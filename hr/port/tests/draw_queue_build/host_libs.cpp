@@ -104,7 +104,7 @@ struct Items {
         i.unk10 = rd<uint32_t>(a + 0x10);
         i.materialIndex = rd<uint16_t>(a + 0x1a);
         i.flags = rd<uint16_t>(a + 0x1e);
-        i.unk28 = rd<uint32_t>(a + 0x28);
+        i.passedViewsSecond = rd<uint32_t>(a + 0x28);
         return &i;
     }
     void records(uint64_t arr, int32_t n) {

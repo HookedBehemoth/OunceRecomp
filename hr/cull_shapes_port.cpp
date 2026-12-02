@@ -435,19 +435,14 @@ struct InstanceHost {
     gsys::ModelInfo Q{};
 };
 
-struct HostQueryObject final : gsys::ModelEventHandler {
-    bool HasListeners() const override { return 0; }
-    void Invoke(gsys::ModelEvent&) const override { throw Unreached{"query_object_adjust (the model's query object)"}; }
-};
-
 struct ViewsObjects;
 
-struct HostViewsModel final : gsys::ViewsModel {
+struct HostViewsModel final : gsys::CullModelUnit {
     ViewsObjects* vo = nullptr;
-    int32_t GetQueryCount() const override;
-    gsys::QueryObject* GetQueryObject(int32_t j) const override;
-    uint32_t CallInstancesView(uint32_t entry, gsys::ModelViewRecord& r, int32_t count, const gsys::CullCalc*,
-                               uint32_t flags16, int32_t arena) const override;
+    bool HasListeners() const override { return false; }
+    void Invoke(gsys::ModelEvent&) const override { throw Unreached{"query_object_adjust (the model's query object)"}; }
+    int32_t GetShapeCount() const override;
+    gsys::ShapeListItem* GetShapeItem(uint16_t j) const override;
 };
 
 /// The model's LOD owner ([model+0x88]): the scene's rule when both LOD functions are the scene's
@@ -460,12 +455,6 @@ struct HostLodOwner final : gsys::SceneLodSettings {
         if (lod1 != kSceneLod1 || lod0 != kSceneLod0) return query.minLod;
         return SceneLodSettings::SelectLod(rec, query, globals);
     }
-};
-
-struct HostInstanceCullModel final : gsys::ModelInstanceCullModel {
-    ViewsObjects* vo = nullptr;
-    int32_t GetQueryCount() const override;
-    gsys::QueryObject* GetQueryObject(int32_t j) const override;
 };
 
 struct ViewsObjects {
@@ -482,10 +471,8 @@ struct ViewsObjects {
     agl::utl::ParameterNode node{};
     gsys::ModelInfo Q{};
     gsys::ModelUnitParams up{};
-    gsys::ModelUnit unit{};
-    HostQueryObject qobj{};
     HostViewsModel vm{};
-    std::vector<gsys::QueryObject> items;
+    std::vector<gsys::ShapeListItem> items;
     std::vector<gsys::ReadbackRecord> rb;
     std::deque<gsys::ReadbackQueue> rq;
     std::deque<std::vector<gsys::ReadbackEntry>> rq_entries;
@@ -505,34 +492,17 @@ struct ViewsObjects {
     std::vector<gsys::ModelInstance*> iptrs;
     gsys::ModelInstanceSet iset{};
     std::vector<gsys::ModelVisibleList> vlists;
-    std::vector<gsys::ModelLodBlock> itables;
-    HostInstanceCullModel icm{};
-    gsys::ReadbackSet rset{};
     std::vector<gsys::ModelVisibleEntry> ventries;
     std::vector<gsys::CullArenaSlot> arena;
     gsys::ArenaGlobals arena_globals{};
     agl::detail::MemoryPool host_pool{};
-    gsys::ModelInstanceCullGlobals cg{};
-    const gsys::ViewsGlobals* vg = nullptr;
+    gsys::ViewsGlobals vg{};
 };
 
-int32_t HostViewsModel::GetQueryCount() const { return vo ? (int32_t)vo->items.size() : 0; }
-gsys::QueryObject* HostViewsModel::GetQueryObject(int32_t j) const {
-    if (!vo || j < 0 || (size_t)j >= vo->items.size()) std::abort();
-    return &vo->items[(size_t)j];
-}
-uint32_t HostViewsModel::CallInstancesView(uint32_t entry, gsys::ModelViewRecord& r, int32_t count,
-                                           const gsys::CullCalc*, uint32_t flags16, int32_t arena) const {
-    if (!vo || !vo->vg) std::abort();
-    gsys::ModelInstanceCullArgs a{};
-    a.pModel = &vo->icm, a.pSelf = &vo->vm, a.pRecord = &r, a.count = count;
-    a.pReadback = &vo->rset, a.pCascades = &vo->k.cascades, a.flags = flags16, a.arena = arena;
-    return gsys::CallModelInstancesView(entry, a, vo->vg->lod, vo->cg, vo->vg->query);
-}
-int32_t HostInstanceCullModel::GetQueryCount() const { return vo ? (int32_t)vo->items.size() : 0; }
-gsys::QueryObject* HostInstanceCullModel::GetQueryObject(int32_t j) const {
-    if (!vo || j < 0 || (size_t)j >= vo->items.size()) std::abort();
-    return &vo->items[(size_t)j];
+int32_t HostViewsModel::GetShapeCount() const { return vo ? (int32_t)vo->items.size() : 0; }
+gsys::ShapeListItem* HostViewsModel::GetShapeItem(uint16_t j) const {
+    if (!vo || j >= vo->items.size()) std::abort();
+    return &vo->items[j];
 }
 
 const gsys::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o) {
@@ -781,7 +751,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         it.pModel = &L->item_model;
         std::memcpy(&it.entryIndex, &b[0x18], 2), std::memcpy(&it.materialIndex, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
         it.keyLow = b[0x20], std::memcpy(&it.keyHigh, &b[0x22], 2), std::memcpy(&it.drawFlags, &b[0x54], 4);
-        std::memcpy(&it.unk10, &b[0x10], 4), std::memcpy(&it.unk28, &b[0x28], 4);
+        std::memcpy(&it.unk10, &b[0x10], 4), std::memcpy(&it.passedViewsSecond, &b[0x28], 4);
         if (it.materialIndex >= nm) throw Unreached{"a shape item's material index past the set's"};
         const uint64_t SL = b64(0x68);
         gsys::ItemSlots& sl = L->slots.emplace_back();
@@ -1963,7 +1933,7 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
             const uint32_t a = u.alignment_fn == g_field_alignment_fn ? std::max<uint32_t>(storage_alignment, 1u) : 0x100u;
             const uint64_t stride = ((uint64_t)size + a - 1) / a * a + a;
             const uint64_t slot = ((uint64_t)((in.ring >> 2) & 3)) * in.index + (in.ring & 3);
-            const size_t need_bytes = stride * (slot + 1) + v.cg.lodFlush.lodMemberOffset + 4;
+            const size_t need_bytes = stride * (slot + 1) + v.vg.instances.lodFlush.lodMemberOffset + 4;
             if (u.map.size() < need_bytes) u.map.resize(need_bytes, 0);
             u.SetCpuAddress(u.map.data());
             in.pUniformBlock = &u;
@@ -2018,16 +1988,6 @@ void build_instances(const GuestObjects& go, uint64_t, const std::array<uint8_t,
         v.iptrs[k] = &in;
     }
     S.ppInstances = v.iptrs.data();
-
-    v.itables.assign(nvi, gsys::ModelLodBlock{});
-    const uint64_t LB = u64(0x40);
-    for (const gsys::ModelView& w : v.views)
-        if (!go.read(LB + sizeof(gsys::ModelLodBlock) * w.viewIndex, &v.itables[w.viewIndex], sizeof(gsys::ModelLodBlock))) throw Missing{"a LOD block [m+0x40] (tag 4)"};
-    gsys::ModelInstanceCullModel& M = v.icm;
-    v.icm.vo = &v;
-    M.queryFlags = v.vm.queryFlags, M.lodCount = v.vm.lodCount, M.pMaterialSet = &v.params;
-    M.pLodBlocks = v.itables.data(), M.pInstanceSet = &S, M.pLodOwner = v.vm.pLodOwner, M.pEventHandler = &v.qobj;
-    v.rset.recordCount = v.k.readbackCount, v.rset.pRecords = v.k.pReadback;
 }
 
 void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
@@ -2072,11 +2032,9 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     v.params.cullBits = o.mset.cullBits;
     for (const gsys::ModelView& w : v.views)
         if (!w.ppCameras[v.params.cameraIndex]) throw Missing{"the model's camera record [V+0x18+8k] (tag 16)"};
-    gsys::ViewsModel& M = v.vm;
+    gsys::CullModelUnit& M = v.vm;
     v.vm.vo = &v;
-    M.pSelf = &v.vm;
-    M.pEventHandler = &v.qobj;
-    M.flags = o.model.cullFlags, M.queryFlags = o.model.state, M.lodCount = mb[0x17];
+    M.cullFlags = o.model.cullFlags, M.state = o.model.state, M.lodCount = mb[0x17];
     M.pMaterialSet = &v.params;
 
     auto resolve_qblock = [&](uint64_t addr) -> gsys::QueryBlock* {
@@ -2149,8 +2107,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
             lod_params(go, QA, v.Q, "the unit's LOD parameters [[m+0x78]+0x18] (0x90 bytes)");
             v.up.pInfo = &v.Q;
         }
-        v.unit.pParams = &v.up;
-        M.pUnit = &v.unit;
+        M.pParams = &v.up;
     }
 
     const size_t ns = o.shape_ptrs.size();
@@ -2164,7 +2121,6 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
     }
 
     gsys::CullCalc& K = v.k;
-    K.pSelf = &K;
     K.readbackCount = need<uint32_t>(go, ctx + 0x130, "the context +0x130 (tag 17)");
     const uint64_t RB = need<uint64_t>(go, ctx + 0x138, "the context +0x138 (tag 17)");
     v.rb.resize(std::max<uint32_t>(K.readbackCount, 1));
@@ -2514,12 +2470,12 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
             const gsys::BlocksGlobals* bg, Tally3& tg, const ModelClass& cls) {
     std::shared_ptr<ViewsObjects> v = std::make_shared<ViewsObjects>();
     g_views_current = v;
-    v->vg = &vg;
-    v->cg = g_instance_globals;
+    v->vg = vg;
+    v->vg.instances = g_instance_globals;
     v->ventries.resize(4096);
     v->arena.resize(64);
     v->arena_globals.pSlots = v->arena.data(), v->arena_globals.coreTlsSlot = 0;
-    v->cg.pArenaCursor = v->ventries.data(), v->cg.pArena = &v->arena_globals;
+    v->vg.instances.pArenaCursor = v->ventries.data(), v->vg.instances.pArena = &v->arena_globals;
     uint32_t result = 0;
     try {
         if (o.model.pInstanceSet && !g_instance_globals_ok) throw Missing{"the instance cull's system words (tag 52)"};
@@ -2528,7 +2484,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         build_views(go, scene, m, views, count, ctx, ix, o, occ, *v);
         if ((ix & 3) && !hq.missing.empty()) throw Missing{hq.missing};
         result = gsys::CallModelViews(ix, v->vm, v->views.data(), (int32_t)count, v->recs.data(), &v->k, o.fr.viewMask,
-                                      o.fr.flags, (int32_t)arena, vg);
+                                      o.fr.flags, (int32_t)arena, v->vg);
     } catch (const Missing& e) {
         t.left["not handed over: " + e.what]++;
         return;

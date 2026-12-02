@@ -410,7 +410,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (a == w) continue;
-        if (libs_compare::near(a, w)) {
+        if (SameWord(a, w)) {
             cmp = std::max(cmp, 1);
             continue;
         }
@@ -424,7 +424,7 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     for (size_t o = first, shown = 0; o < kRegion && shown < 8; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-        if (a == w || libs_compare::near(a, w)) continue;
+        if (a == w || SameWord(a, w)) continue;
         shown++;
         std::printf("case   +%#zx libs %08x engine %08x\n", o, a, w);
     }

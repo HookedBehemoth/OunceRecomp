@@ -47,6 +47,14 @@ constexpr uint64_t kDefaultAlign = 0x8002a580, kFieldAlign = 0x80365940, kGateOn
 constexpr uint64_t kQcountDefault = 0x80517330, kQobjDefault = 0x80517340;
 constexpr uint64_t kSceneVf0 = 0x831f48b0, kSceneVf1 = 0x831f4d80, kParamType = 0x84e5d9b0;
 
+/// Whether two words are the same value: floats within libs_compare's tolerance, the region's addresses exactly (read
+/// as floats they are all tiny)
+bool SameWord(uint32_t a, uint32_t b) {
+    auto isAddress = [](uint32_t w) { return w >= kD && w < kD + kRegion; };
+    if (isAddress(a) || isAddress(b)) return a == b;
+    return libs_compare::near(a, b);
+}
+
 template <class T>
 T get(uint64_t a) {
     T v;
@@ -87,7 +95,7 @@ bool same_args(uint32_t id, const uint64_t* want, const uint64_t* got) {
     for (int i = 1; i < 12; i++)
         for (int h = 0; h < 2; h++) {
             const uint32_t a = (uint32_t)(want[i] >> (32 * h)), b = (uint32_t)(got[i] >> (32 * h));
-            if (a != b && !libs_compare::near(b, a)) return false;
+            if (a != b && !SameWord(b, a)) return false;
         }
     return true;
 }
@@ -169,20 +177,6 @@ struct LogArena final : gsys::ArenaGlobals {
     s32 GetCurrentCoreNumber() const override { return (s32)call(S_CORE, {}).r; }
 };
 
-struct HostQueryObject final : gsys::ModelEventHandler {
-    uint64_t guest = 0;
-    bool HasListeners() const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return true;
-        return call(S_GATE, {guest}).r & 1;
-    }
-    void Invoke(gsys::ModelEvent& q) const override {
-        const Log& e = call(S_ADJ, {guest, (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32, q.pModel ? MODEL : 0,
-                                    addr(q.pInstance), q.unk18, addr(q.pCamera), addr(q.pBoxMin), addr(q.pBoxMax), bits(q.pSphere),
-                                    bits(q.pSphere + 2)});
-        std::memcpy(q.pSphere, e.out, 16);
-    }
-};
-
 }  // namespace
 
 // The occluder's projection modes 1 / 2: the engine's functions are stubs in emu.py that log their arguments and
@@ -200,6 +194,10 @@ void CalcOccluderRectMode2(const GridProjSetup& proj, OccluderRect& rect, const 
 
 namespace {
 
+/// The host's model stands for the guest's in the arguments the stubs log
+const void* g_model = nullptr;
+uint64_t Subject(const void* p) { return p && p == g_model ? MODEL : addr(p); }
+
 /// The scene as the LOD owner: its LOD functions log what the engine's owner stubs log when they are not the scene's
 struct HostScene final : gsys::SceneLodSettings {
     uint64_t guest = 0, lod0 = kSceneVf0, lod1 = kSceneVf1;
@@ -207,7 +205,7 @@ struct HostScene final : gsys::SceneLodSettings {
         return (s32)call(id, {guest, addr(&rec), addr(q.pLodTable), addr(q.pCamera), q.pSphere ? bits(q.pSphere) : 0,
                               q.pSphere ? bits(q.pSphere + 2) : 0, guest, (uint64_t)q.viewIndex | (uint64_t)q.occluderBits << 32,
                               (uint64_t)(uint32_t)q.minLod | (uint64_t)(uint32_t)q.lodCount << 32, bits(&q.viewDepthLimit, 4),
-                              addr(q.pSubject), q.subjectIsInstance}).r;
+                              Subject(q.pSubject), q.subjectIsInstance}).r;
     }
     s32 CalcLod(gsys::InstanceViewRecord& rec, const gsys::LodQuery& q, const gsys::LodGlobals& g) const override {
         if (lod0 != kSceneVf0) return Call(S_OWNER0, rec, q);
@@ -219,19 +217,29 @@ struct HostScene final : gsys::SceneLodSettings {
     }
 };
 
-struct HostModel final : gsys::ModelInstanceCullModel {
+struct HostModel final : gsys::ModelUnit {
     uint64_t guest = 0;
-    s32 GetQueryCount() const override {
+    bool HasListeners() const override {
+        if (get<uint64_t>(get<uint64_t>(guest + 0x90) + 0x10) == kGateOne) return true;
+        return call(S_GATE, {guest + 0x90}).r & 1;
+    }
+    void Invoke(gsys::ModelEvent& q) const override {
+        const Log& e = call(S_ADJ, {guest + 0x90, (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32, q.pModel ? MODEL : 0,
+                                    addr(q.pInstance), q.unk18, addr(q.pCamera), addr(q.pBoxMin), addr(q.pBoxMax), bits(q.pSphere),
+                                    bits(q.pSphere + 2)});
+        std::memcpy(q.pSphere, e.out, 16);
+    }
+    s32 GetShapeCount() const override {
         if (get<uint64_t>(get<uint64_t>(guest) + 0x1e8) == kQcountDefault) return get<uint16_t>(guest + 0xf4);
         return (s32)call(S_QCOUNT, {guest}).r;
     }
-    gsys::QueryObject* GetQueryObject(s32 j) const override {
+    gsys::ShapeListItem* GetShapeItem(u16 j) const override {
         uint64_t q;
         if (get<uint64_t>(get<uint64_t>(guest) + 0x1f0) == kQobjDefault)
             q = get<uint64_t>(get<uint64_t>(guest + 0x158) + 8 * (int64_t)j);
         else
             q = call(S_QOBJ, {guest, (uint32_t)j}).r;
-        return q ? at<gsys::QueryObject>(q + 0x24) : nullptr;   // the passed-view words at +0x24
+        return at<gsys::ShapeListItem>(q);
     }
 };
 
@@ -302,12 +310,12 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     // the model
     HostModel model;
     model.guest = m;
-    model.queryFlags = get<uint16_t>(m + 0x12);
+    model.state = get<uint16_t>(m + 0x12);
     model.lodCount = get<uint8_t>(m + 0x17);
     gsys::PassMaterialSet modelParams;   // [m+0x38]: the camera index
     modelParams.cameraIndex = get<uint8_t>(get<uint64_t>(m + 0x38) + 0x22);
     model.pMaterialSet = &modelParams;
-    model.pLodBlocks = at<const gsys::ModelLodBlock>(get<uint64_t>(m + 0x40));
+    model.pLodBlocks = at<gsys::ModelLodBlock>(get<uint64_t>(m + 0x40));
     const uint64_t is = get<uint64_t>(m + 0x48);
     struct HostSet final : gsys::ModelInstanceSet {} set;
     set.ppInstances = at<gsys::ModelInstance*>(get<uint64_t>(is + 0x10));
@@ -335,9 +343,6 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         std::memcpy(scene.kindSizeFactor, at<void>(S + 0x1518), 16);
         model.pLodOwner = &scene;
     }
-    HostQueryObject query;
-    query.guest = m + 0x90;
-    model.pEventHandler = &query;
 
     // the view record in place; its model parameters on the host
     const uint64_t r = k.args[1];
@@ -445,7 +450,6 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
     qg.pAlloc = &alloc;
     gsys::ModelInstanceCullArgs a;
     a.pModel = &model;
-    a.pSelf = at<const void>(m);
     a.pRecord = &rec;
     a.count = (int32_t)k.args[2];
     a.pReadback = &readback;
@@ -492,7 +496,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         uint32_t g, w;
         std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (g == w) continue;
-        if (libs_compare::near(g, w) || NearSubnormal(o, g, w)) {
+        if (SameWord(g, w) || NearSubnormal(o, g, w)) {
             cmp = std::max(cmp, 1);
             continue;
         }
@@ -508,7 +512,7 @@ Outcome run_case(const Case& k, uint32_t entry, bool print, size_t c) {
         for (size_t o = first, shown = 0; o < kRegion && shown < 6; o += 4) {
             uint32_t g, w;
             std::memcpy(&g, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-            if (g == w || libs_compare::near(g, w) || NearSubnormal(o, g, w)) continue;
+            if (g == w || SameWord(g, w) || NearSubnormal(o, g, w)) continue;
             shown++;
             std::printf("  +%#zx libs %08x engine %08x\n", o, g, w);
         }

@@ -1,4 +1,5 @@
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_ShapeCull.h"
 
 #include <array>
 #include <cmath>
@@ -136,7 +137,7 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec,
         rec.resultSum = 0;
         rec.resultRatio = 0.0f;
         rec.readbackFrame = 0;
-        const s32 qcount = a.pModel ? a.pModel->GetQueryCount() : 0;
+        const s32 qcount = a.pModel ? a.pModel->GetShapeCount() : 0;
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(a.count));
         rec.querySlotCount = static_cast<u32>(slots);
         rec.pQueryBlock = (slots >= 1 && qg.pPool && qg.pAlloc) ? &AllocQueryBlock(*qg.pPool, slots, *qg.pAlloc) : nullptr;
@@ -161,7 +162,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     constexpr bool G3 = (G & 8u) != 0;
     constexpr bool G4 = (G & 16u) != 0;
 
-    const ModelInstanceCullModel& model = *a.pModel;
+    const ModelUnit& model = *a.pModel;
     ModelViewRecord& ctx = *a.pRecord;
     const ModelView* pV = ctx.pView;
     const u32 flags16 = a.flags & 0xffffu;
@@ -177,7 +178,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     L.count = 0;
     L.pEntries = cg.pArenaCursor;
     const s32 n = (flags16 & ModelCullFlags::kLodCount) ? model.lodCount : 1;
-    const u32 gate = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
+    const u32 gate = model.HasListeners();
 
     LodQuery P{};
     P.pLodTable = pT;
@@ -190,7 +191,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     u64 visible = 0;
     const u32 count = pM->liveEnd;
     if (count != 0) {
-        const u32 adjust = gate & ((model.queryFlags >> ModelQueryFlag::kMoveSphereBit) & 1u);
+        const u32 adjust = gate & ((model.state >> ModelQueryFlag::kMoveSphereBit) & 1u);
         const u32 viewBit = 1u << (view & 31);
         for (u32 k = 0; k < count; ++k) {
             ModelInstance& inst = *pM->ppInstances[k];
@@ -220,7 +221,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
                 h.viewIndex = static_cast<s32>(view);
                 h.pCamera = pC;
                 h.pSphere = copy;
-                if (model.pEventHandler) model.pEventHandler->Invoke(h);
+                model.Invoke(h);
             }
 
             const f32 z = ViewRow(*pC, 2, pSp);
@@ -316,7 +317,7 @@ constexpr auto kInstanceViewTable = MakeInstanceViewTable(std::make_integer_sequ
 // ---- Model views template (64 entries) --------------------------------------
 
 template <bool B0, bool B1>
-void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, const ViewsGlobals& g) {
+void ModelQueryTail(ModelUnit& model, ModelLodBlock& T, u32 view, s32 count, const ViewsGlobals& g) {
     if constexpr (B0 && B1) {
         RotateQueryRecord(&model, T.record, view, count, true, g.query);
     } else if constexpr (B0) {
@@ -325,7 +326,7 @@ void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, co
         T.record.resultSum = 0;
         T.record.resultRatio = 0.0f;
         T.record.readbackFrame = 0;
-        const s32 qcount = model.GetQueryCount();
+        const s32 qcount = model.GetShapeCount();
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(count));
         T.record.querySlotCount = static_cast<u32>(slots);
         T.record.pQueryBlock = (slots >= 1 && g.query.pPool && g.query.pAlloc)
@@ -340,7 +341,7 @@ void ModelQueryTail(ViewsModel& model, ModelLodBlock& T, u32 view, s32 count, co
     }
 }
 
-void RequestModelReadback(const ViewsModel& model, const ModelLodBlock& T, const CullCalc& k, u32 view) {
+void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const CullCalc& k, u32 view) {
     if (!(T.record.visibilityMask & ModelViewMask::kView) || T.record.occluderBits != 0) return;
     ReadbackRecord& rr = k.pReadback[k.readbackCount > view ? view : 0u];
     if ((kReadbackRequested & ~static_cast<u32>(rr.flags)) != 0) return;
@@ -350,11 +351,11 @@ void RequestModelReadback(const ViewsModel& model, const ModelLodBlock& T, const
     if (slot >= q.capacity) return;
     ReadbackEntry& e = q.pEntries[static_cast<s32>(slot)];
     e.kind = ReadbackKind::kModel;
-    e.pSubject = model.pSelf;
+    e.pSubject = &model;
 }
 
 template <u32 Index>
-u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
+u32 CullModelViewsEntry(CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
                         u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
     constexpr bool B0 = (Index & 1u) != 0;
     constexpr bool B1 = (Index & 2u) != 0;
@@ -367,7 +368,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
 
     s32 idx[64];
     s32 n = 0;
-    if (count >= 1 && !((model.flags >> ViewsModelFlag::kNoViewsBit) & 1u)) {
+    if (count >= 1 && !((model.cullFlags >> ViewsModelFlag::kNoViewsBit) & 1u)) {
         const ModelView* pV = pViews;
         for (u64 i = 0; i != static_cast<u32>(count); ++i, ++pV) {
             if ((mask >> (pV->viewIndex & 31)) & 1u) idx[n++] = static_cast<s32>(i);
@@ -375,10 +376,10 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
     }
 
     const s32 lodn = (F & ModelCullFlags::kLodCount) ? model.lodCount : 1;
-    const u32 g1 = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
-    const u32 flagsA = model.queryFlags;
-    const u32 g2 = model.pEventHandler ? model.pEventHandler->HasListeners() : false;
-    const u32 flagsB = model.queryFlags;
+    const u32 g1 = model.HasListeners();
+    const u32 flagsA = model.state;
+    const u32 g2 = model.HasListeners();
+    const u32 flagsB = model.state;
     const ModelInstanceSet* pX = model.pInstanceSet;
     f32 copy[4] = {};
     if (n - 1 < 0) {
@@ -414,7 +415,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
             a.viewIndex = static_cast<s32>(view);
             a.pCamera = pC;
             a.pSphere = copy;
-            if (model.pEventHandler) model.pEventHandler->Invoke(a);
+            model.Invoke(a);
             pSet = model.pMaterialSet;
         }
         ModelLodBlock* pBlocks = model.pLodBlocks;
@@ -453,16 +454,16 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                                   (((V.flags >> ModelViewFlag::kRecordFlag5Bit) & 1u) << ModelRecordFlag::kView5Bit));
 
         const u32 bit = 1u << (view & 31);
-        if (model.GetQueryCount() >= 1) {
+        if (model.GetShapeCount() >= 1) {
             s32 j = 0;
             do {
-                QueryObject* pO = model.GetQueryObject(j);
+                ShapeListItem* pO = model.GetShapeItem(static_cast<u16>(j));
                 j = j + 1;
                 if (pO) {
                     pO->passedViews &= ~bit;
                     pO->passedViewsSecond &= ~bit;
                 }
-            } while (j < model.GetQueryCount());
+            } while (j < model.GetShapeCount());
         }
 
         ModelLodBlock& T = pBlocks[view];
@@ -484,7 +485,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                         a.pCamera = pC;
                         a.pBoxMin = clo;
                         a.pBoxMax = chi;
-                        if (model.pEventHandler) model.pEventHandler->Invoke(a);
+                        model.Invoke(a);
                     }
                     const u8 cameraIndex = R.pMaterialSet->cameraIndex;
                     if (!TestCameraAabb5(CameraOf(R), pLo, pHi)) {
@@ -504,7 +505,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                 T.record.visibilityMask = R.mask;
                 if (T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     const u32 entry = kGroup * 4u + (kk == 0 ? 2u : 0u) + (kk == n - 1 ? 1u : 0u);
-                    const u32 r = model.CallInstancesView(entry, R, count, pCalc, F, arena);
+                    const u32 r = model.CallInstancesView(entry, R, count, *pCalc, F, arena, g);
                     keep = (r & 1u) != 0;
                 }
             }
@@ -537,7 +538,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
                 P.minLod = R.minLod;
                 P.lodCount = lodn;
                 P.viewDepthLimit = V.viewDepthLimit;
-                P.pSubject = model.pUnit;
+                P.pSubject = static_cast<const ModelUnit*>(&model);
                 P.subjectIsInstance = 0;
                 ChooseInstanceLod(T.record, P, g.lod);
                 R.mask = T.record.visibilityMask;
@@ -586,7 +587,7 @@ u32 CullModelViewsEntry(ViewsModel& model, const ModelView* pViews, s32 count, M
     return result;
 }
 
-using ModelViewsEntryFn = u32 (*)(ViewsModel&, const ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32,
+using ModelViewsEntryFn = u32 (*)(CullModelUnit&, const ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32,
                                   const ViewsGlobals&);
 
 template <u32... I>
@@ -971,8 +972,7 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
 }
 
 namespace {
-template <typename ModelT>
-void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view, s32 count,
+void RotateQueryRecordImpl(const ModelUnit* pModel, InstanceViewRecord& q, u32 view, s32 count,
                            bool pair, const QueryGlobals& g) {
     const u32 frame = g.frame;
     q.resultSum = 0;
@@ -981,12 +981,12 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view
     const QueryBlock* pB = q.pPreviousBlock;
     if (pB != nullptr && pB->issueFrame + kQueryReadbackLatency == frame) {
         u64 sum = 0;
-        if (pModel && pModel->GetQueryCount() >= 1) {
+        if (pModel && pModel->GetShapeCount() >= 1) {
             const u32 bit = 1u << (view & 31);
             s32 j = 0;
             do {
-                QueryObject* pO = pModel->GetQueryObject(j);
-                const s32 i7 = static_cast<s32>(static_cast<u32>(pModel->GetQueryCount()) * view);
+                ShapeListItem* pO = pModel->GetShapeItem(static_cast<u16>(j));
+                const s32 i7 = static_cast<s32>(static_cast<u32>(pModel->GetShapeCount()) * view);
                 const s32 prev = static_cast<s32>(q.previousSlotCount);
                 pB = q.pPreviousBlock;
                 const s32 u1 = static_cast<s32>(static_cast<u32>(j) + static_cast<u32>(i7));
@@ -1015,7 +1015,7 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view
                     }
                 }
                 j = j + 1;
-            } while (j < pModel->GetQueryCount());
+            } while (j < pModel->GetShapeCount());
         }
         pB = q.pPreviousBlock;
         const u32 n = pB->slotTotal;
@@ -1032,25 +1032,20 @@ void RotateQueryRecordImpl(const ModelT* pModel, InstanceViewRecord& q, u32 view
     s32 slots = 0;
     if (!pair) {
         q.querySlotCount = 0;
-        const s32 qn = pModel ? pModel->GetQueryCount() : 0;
+        const s32 qn = pModel ? pModel->GetShapeCount() : 0;
         slots = static_cast<s32>(static_cast<u32>(qn) * static_cast<u32>(count));
     } else {
         q.querySlotCount = 0xffffffffu;
-        const s32 n = pModel ? pModel->GetQueryCount() : 0;
+        const s32 n = pModel ? pModel->GetShapeCount() : 0;
         q.querySlotCount = static_cast<u32>(n) * static_cast<u32>(count);
-        const s32 n2 = pModel ? pModel->GetQueryCount() : 0;
+        const s32 n2 = pModel ? pModel->GetShapeCount() : 0;
         slots = static_cast<s32>((static_cast<u32>(n2) + static_cast<u32>(n)) * static_cast<u32>(count));
     }
     q.pQueryBlock = (slots >= 1 && g.pPool && g.pAlloc) ? &AllocQueryBlock(*g.pPool, slots, *g.pAlloc) : nullptr;
 }
 }  // namespace
 
-void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view, s32 count,
-                       bool pair, const QueryGlobals& g) {
-    RotateQueryRecordImpl(pModel, q, view, count, pair, g);
-}
-
-void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
+void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g) {
     RotateQueryRecordImpl(pModel, q, view, count, pair, g);
 }
@@ -1241,7 +1236,7 @@ u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const L
     return kInstanceViewTable[entry & 127u](args, lg, cg, qg) ? 1u : 0u;
 }
 
-u32 CallModelViews(u32 index, ViewsModel& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
     return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena, g);
 }

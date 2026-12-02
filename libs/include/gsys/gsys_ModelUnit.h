@@ -338,6 +338,7 @@ struct ModelUnit : ModelUnitBase, ModelEventHandler {
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe
 
+    virtual s32 GetShapeCount() const { return shapeCount; }
     virtual ShapeListItem* GetShapeItem(u16 index) const { return ppShapes[index]; }
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
     Material* GetMaterial(s32 index) const {

@@ -392,7 +392,6 @@ void TestInstanceLodSelection() {
     NN_TEST_CHECK(rec.lod == 1u);
 }
 
-struct TestInstanceCullModel final : gsys::ModelInstanceCullModel {};
 struct TestInstanceSet final : gsys::ModelInstanceSet {};
 
 void TestCullInstancesView() {
@@ -440,7 +439,7 @@ void TestCullInstancesView() {
 
     gsys::ModelLodBlock lodBlock{};
     lodBlock.lodTable.cascadeCut = 16;
-    TestInstanceCullModel model{};
+    gsys::ModelUnit model{};
     model.lodCount = 3;
     model.pMaterialSet = &mp;
     model.pLodBlocks = &lodBlock;

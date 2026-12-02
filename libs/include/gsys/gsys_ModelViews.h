@@ -408,11 +408,6 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
                                                   u32 mask) const;
 
-struct QueryObject {
-    u32 passedViews = 0;
-    u32 passedViewsSecond = 0;
-};
-
 struct QueryGlobals {
     u32 frame = 0;
     QueryPool* pPool = nullptr;
@@ -574,61 +569,16 @@ namespace ViewsModelFlag {
 constexpr s32 kNoViewsBit = 9;
 }  // namespace ViewsModelFlag
 
-struct CullCalc;
-
-struct ViewsModel {
-    virtual ~ViewsModel() = default;
-    const void* pSelf = nullptr;
-    u16 flags = 0;
-    u16 queryFlags = 0;
-    u8 lodCount = 0;
-    const PassMaterialSet* pMaterialSet = nullptr;
-    ModelLodBlock* pLodBlocks = nullptr;
-    const ModelInstanceSet* pInstanceSet = nullptr;
-    QueryBlock* pQueryBlock = nullptr;
-    const f32* pSphere = nullptr;
-    const SceneLodSettings* pLodOwner = nullptr;
-    const ModelEventHandler* pEventHandler = nullptr;
-    const ModelUnit* pUnit = nullptr;
-
-    virtual s32 GetQueryCount() const { return 0; }
-    virtual QueryObject* GetQueryObject(s32 j) const { return nullptr; }
-    virtual u32 CallInstancesView(u32 entry, ModelViewRecord& r, s32 count, const CullCalc* pCalc, u32 flags16,
-                                  s32 arena) const {
-        return 0;
-    }
-};
+struct CullModelUnit;   // gsys_ShapeCull.h
 
 struct CullCalc {
     u32 readbackCount = 0;
     ReadbackRecord* pReadback = nullptr;
     ShadowCullContext cascades{};
-    const void* pSelf = nullptr;
-};
-
-struct ViewsGlobals {
-    LodGlobals lod{};
-    QueryGlobals query{};
-};
-
-
-struct ModelInstanceCullModel {
-    virtual ~ModelInstanceCullModel() = default;
-    u16 queryFlags = 0;
-    u8 lodCount = 0;
-    const PassMaterialSet* pMaterialSet = nullptr;
-    const ModelLodBlock* pLodBlocks = nullptr;   // one per view
-    ModelInstanceSet* pInstanceSet = nullptr;
-    const SceneLodSettings* pLodOwner = nullptr;
-    const ModelEventHandler* pEventHandler = nullptr;
-
-    virtual s32 GetQueryCount() const { return 0; }
-    virtual QueryObject* GetQueryObject(s32 j) const { return nullptr; }
 };
 
 struct ModelInstanceCullArgs {
-    const ModelInstanceCullModel* pModel = nullptr;
-    const void* pSelf = nullptr;
+    const ModelUnit* pModel = nullptr;
     ModelViewRecord* pRecord = nullptr;
     s32 count = 0;
     ReadbackSet* pReadback = nullptr;
@@ -642,6 +592,12 @@ struct ModelInstanceCullGlobals {
     u32 frameParity = 0;
     LodFlushGlobals lodFlush{};
     const ArenaGlobals* pArena = nullptr;
+};
+
+struct ViewsGlobals {
+    LodGlobals lod{};
+    QueryGlobals query{};
+    ModelInstanceCullGlobals instances{};
 };
 
 // ---- Cube cull types --------------------------------------------------------
@@ -683,9 +639,7 @@ void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals
 void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals);
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
 void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst, s32 view, u32 mask, u8 lod);
-void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view, s32 count,
-                       bool pair, const QueryGlobals& g);
-void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
+void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g);
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod);
@@ -706,7 +660,7 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Sh
 u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,
                            const ModelInstanceCullGlobals& cg, const QueryGlobals& qg);
 
-u32 CallModelViews(u32 index, ViewsModel& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
+u32 CallModelViews(u32 index, CullModelUnit& model, const ModelView* pViews, s32 count, ModelViewRecord* pRecs,
                    CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g);
 
 }  // namespace gsys

@@ -7,6 +7,7 @@
 // Build and run: LIBS=1 hr/port/tests/run.sh cull_model_views [seed]
 #define main instances_view_main
 #include "../cull_instances_view_e79/host_libs.cpp"
+#include "gsys/gsys_ShapeCull.h"
 #undef main
 
 namespace {
@@ -14,41 +15,37 @@ namespace {
 enum : uint32_t { S_INST = 20, S_ADJ2, S_CBOX, S_CSPH };
 constexpr uint64_t kDefBox = 0x83565d60, kDefSphere = 0x83565e40;
 
-struct ViewsQueryObject final : gsys::ModelEventHandler {
-    uint64_t guest = 0;
+struct ViewsHostModel final : gsys::CullModelUnit {
+    uint64_t guest = 0, calc = 0;
     bool HasListeners() const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x10) == kGateOne) return true;
-        return call(S_GATE, {guest}).r & 1;
+        if (get<uint64_t>(get<uint64_t>(guest + 0x90) + 0x10) == kGateOne) return true;
+        return call(S_GATE, {guest + 0x90}).r & 1;
     }
     void Invoke(gsys::ModelEvent& q) const override {
         const uint64_t kind = (uint64_t)q.kind | (uint64_t)(uint32_t)q.viewIndex << 32;
         if (q.kind == gsys::ModelEventKind::Sphere) {
-            const Log& e = call(S_ADJ2, {guest, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pSphere), bits(q.pSphere + 2)});
+            const Log& e = call(S_ADJ2, {guest + 0x90, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pSphere), bits(q.pSphere + 2)});
             std::memcpy(q.pSphere, e.out, 16);
         } else {
-            call(S_ADJ2, {guest, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pBoxMin), bits(q.pBoxMin + 2, 4),
+            call(S_ADJ2, {guest + 0x90, kind, MODEL, addr(q.pInstance), q.unk18, addr(q.pCamera), bits(q.pBoxMin), bits(q.pBoxMin + 2, 4),
                           bits(q.pBoxMax), bits(q.pBoxMax + 2, 4)});
         }
     }
-};
-
-struct ViewsHostModel final : gsys::ViewsModel {
-    uint64_t guest = 0;
-    s32 GetQueryCount() const override {
+    s32 GetShapeCount() const override {
         if (get<uint64_t>(get<uint64_t>(guest) + 0x1e8) == kQcountDefault) return get<uint16_t>(guest + 0xf4);
         return (s32)call(S_QCOUNT, {guest}).r;
     }
-    gsys::QueryObject* GetQueryObject(s32 j) const override {
+    gsys::ShapeListItem* GetShapeItem(u16 j) const override {
         uint64_t q;
         if (get<uint64_t>(get<uint64_t>(guest) + 0x1f0) == kQobjDefault)
             q = get<uint64_t>(get<uint64_t>(guest + 0x158) + 8 * (int64_t)j);
         else
             q = call(S_QOBJ, {guest, (uint32_t)j}).r;
-        return q ? at<gsys::QueryObject>(q + 0x24) : nullptr;
+        return at<gsys::ShapeListItem>(q);
     }
-    u32 CallInstancesView(u32 entry, gsys::ModelViewRecord& r, s32 count, const gsys::CullCalc* pCalc, u32 flags16,
-                          s32 arena) const override {
-        const Log& e = call(S_INST, {entry, guest, addr(&r), (uint32_t)count, addr(pCalc->pSelf), flags16, (uint32_t)arena, r.mask});
+    u32 CallInstancesView(u32 entry, gsys::ModelViewRecord& r, s32 count, const gsys::CullCalc&, u32 flags16,
+                          s32 arena, const gsys::ViewsGlobals&) const override {
+        const Log& e = call(S_INST, {entry, guest, addr(&r), (uint32_t)count, calc, flags16, (uint32_t)arena, r.mask});
         r.mask = (uint32_t)e.out[0];
         const uint32_t depth = (uint32_t)e.out[1];
         std::memcpy(&r.maxDepth, &depth, 4);
@@ -131,9 +128,9 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     const uint64_t m = k.args[0];
     ViewsHostModel model;
     model.guest = m;
-    model.pSelf = at<void>(m);
-    model.flags = get<uint16_t>(m + 0x10);
-    model.queryFlags = get<uint16_t>(m + 0x12);
+    g_model = static_cast<const gsys::ModelUnit*>(&model);
+    model.cullFlags = get<uint16_t>(m + 0x10);
+    model.state = get<uint16_t>(m + 0x12);
     model.lodCount = get<uint8_t>(m + 0x17);
     const uint64_t mp = get<uint64_t>(m + 0x38);
     gsys::PassMaterialSet params;
@@ -153,8 +150,8 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     }
     const uint64_t near = get<uint64_t>(m + 0x50);
     if (near) model.pQueryBlock = at<gsys::QueryBlock>(near);
-    model.pSphere = at<const f32>(get<uint64_t>(m + 0x60));
-    model.pUnit = at<const gsys::ModelUnit>(m);
+    model.pSphere = at<f32>(get<uint64_t>(m + 0x60));
+    model.pParams = at<const gsys::ModelUnitParams>(get<uint64_t>(m + 0x78));
     HostScene scene;
     if (const uint64_t S = get<uint64_t>(m + 0x88)) {
         const uint64_t vt = get<uint64_t>(S);
@@ -174,9 +171,6 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
         std::memcpy(scene.kindSizeFactor, at<void>(S + 0x1518), 16);
         model.pLodOwner = &scene;
     }
-    ViewsQueryObject query;
-    query.guest = m + 0x90;
-    model.pEventHandler = &query;
 
     gsys::QueryPool& pool = *at<gsys::QueryPool>(POOL);
     const uint64_t poolMemory = get<uint64_t>(POOL + 0x38);
@@ -188,7 +182,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
 
     const uint64_t K = k.args[4];
     gsys::CullCalc calc;
-    calc.pSelf = at<void>(K);
+    model.calc = K;
     calc.readbackCount = get<uint32_t>(K + 0x130);
     static gsys::ReadbackQueue queues[3][4];
     static gsys::ReadbackEntry entries[3][4][16];
@@ -267,7 +261,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
                 const gsys::ReadbackEntry& e = entries[i][q][j];
                 if (e.pSubject == kNoSubject) continue;
                 put(ea + 0x10 * j, e.kind);
-                put(ea + 0x10 * j + 8, addr(e.pSubject));
+                put(ea + 0x10 * j + 8, Subject(e.pSubject));
             }
         }
 
@@ -280,7 +274,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
         if (a == w) continue;
-        if (libs_compare::near(a, w) || NearSubnormal(o, a, w)) {
+        if (SameWord(a, w) || NearSubnormal(o, a, w)) {
             cmp = std::max(cmp, 1);
             continue;
         }
@@ -299,7 +293,7 @@ Outcome run_views(const ViewsCase& k, bool print, size_t c) {
     for (size_t o = first, shown = 0; o < kRegion && shown < 6; o += 4) {
         uint32_t a, w;
         std::memcpy(&a, data + o, 4), std::memcpy(&w, expect.data() + o, 4);
-        if (a == w || libs_compare::near(a, w) || NearSubnormal(o, a, w)) continue;
+        if (a == w || SameWord(a, w) || NearSubnormal(o, a, w)) continue;
         shown++;
         std::printf("case   +%#zx libs %08x engine %08x\n", o, a, w);
     }

@@ -24,6 +24,12 @@ struct Model final : gsys::CullModelUnit {
 };
 }  // namespace
 
+// (the query buffers' functions are not ported; no case reaches them)
+namespace gsys {
+void FinalizeQueryBuffer(QueryBlock&) { std::abort(); }
+void InitializeQueryBuffer(QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { std::abort(); }
+}  // namespace gsys
+
 int main(int argc, char** argv) {
     if (argc < 2 || !(f = std::fopen(argv[1], "rb"))) return 2;
     const uint32_t n = get<uint32_t>();

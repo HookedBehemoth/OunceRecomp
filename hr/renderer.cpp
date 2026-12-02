@@ -3381,7 +3381,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             gsys::ModelLodBlock lod_block{};
             lod_block.lodTable = gt;
             if (!ruled) lod_block.lodTable = gsys::LodTable{}, lod_block.lodTable.cascadeCut = 16;
-            gsys::ModelInstanceCullModel cm{};
+            gsys::ModelUnit cm{};
             cm.lodCount = (uint8_t)(in.model ? in.model->lod_count : 0);
             cm.pMaterialSet = &m38;
             cm.pLodBlocks = &lod_block;

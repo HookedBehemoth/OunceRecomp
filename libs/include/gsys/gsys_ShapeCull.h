@@ -130,6 +130,20 @@ struct CullModelUnit : ModelUnit {
     /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
     /// null when it is not one)
     virtual const ModelUnit* AsPlacementModel() const { return this; }
+    /// The instances' cull of a view (entry: the table's, by the pass set's and the view's place)
+    virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const CullCalc& calc, u32 flags,
+                                  s32 arena, const ViewsGlobals& g) const {
+        ReadbackSet readback{calc.readbackCount, calc.pReadback};
+        ModelInstanceCullArgs args{};
+        args.pModel = this;
+        args.pRecord = &record;
+        args.count = count;
+        args.pReadback = &readback;
+        args.pCascades = &calc.cascades;
+        args.flags = flags;
+        args.arena = arena;
+        return CallModelInstancesView(entry, args, g.lod, g.instances, g.query);
+    }
     /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
 };
@@ -372,7 +386,7 @@ void UpdateShapeWorldSphere(const nn::g3d::ShapeObj& entry, const nn::g3d::Skele
 
 u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u32 viewCount,
                      ShapeCullContext& ctx, u32 arenaSlot, const nn::g3d::ShapeMemberTable& table, ShapePrepareFrame& fr);
-u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews);
+u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pViews);
 
 CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, const CubeCaptureContext& ctx,
                                        u32 viewTests);

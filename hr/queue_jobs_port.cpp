@@ -264,7 +264,7 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
                             gsys::ShapeListItem& it = F->pre_items.emplace_back();
                             const char* iw = "a listed queue record's item (0x30)";
                             it.unk10 = need<uint32_t>(go, I + 0x10, iw), it.flags = need<uint16_t>(go, I + 0x1e, iw);
-                            it.unk28 = need<uint32_t>(go, I + 0x28, iw);
+                            it.passedViewsSecond = need<uint32_t>(go, I + 0x28, iw);
                             ii->second = &it;
                         }
                         x.pItem = ii->second;

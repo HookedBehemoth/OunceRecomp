@@ -582,7 +582,7 @@ void RenderQueue::Finish() {
         const ShapeListItem& item = *record.pItem;
         const u64 key = record.sortKey;
         const bool bit45 = (flags & Flag_KeyBit45) != 0 && (record.state & RecordState_KeyBit45) != 0 &&
-                           ((item.unk28 >> (itemBit & 31)) & 1) == 0;
+                           ((item.passedViewsSecond >> (itemBit & 31)) & 1) == 0;
         record.sortKey = (key & ~SortKey_BuildBits) | (bit45 ? SortKey_Bit45 : 0);
         const u64 keyClass = key >> SortKey_ClassShift;
         hasClass10 |= keyClass == SortKey_Class10;

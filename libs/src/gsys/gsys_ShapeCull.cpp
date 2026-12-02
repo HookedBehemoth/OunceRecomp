@@ -569,7 +569,7 @@ u32 PrepareCpuShapes(CullModelUnit& model, u32 flags, const FirstView* pViews, u
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
-u32 ComputeModelViewsIndex(u32 F, const ViewsModel& model, const ModelView* pViews) {
+u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pViews) {
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 
