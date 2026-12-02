@@ -687,6 +687,12 @@ public:
         return translate;
     }
 
+    ParticleAttributeRef GetDirectionAttribute() const { return m_DirectionAttribute; }   // f_805ec900
+    ParticleAttributeRef GetSlot18Attribute() const { return m_Slot18Attribute; }         // f_805e9f90
+    ParticleAttributeRef GetSlot1cAttribute() const { return m_Slot1cAttribute; }         // f_805ea930
+    ParticleAttributeRef GetSlot20Attribute() const { return m_Slot20Attribute; }         // f_805e9f70
+    ParticleAttributeRef GetSlot24Attribute() const { return m_Slot24Attribute; }         // f_812627b0
+
     // The attribute rows of the emitter matrix a particle keeps (rows 0 / 1 / 2 of a row-major 4x3 matrix;
     // f_812627d0 / f_812627f0 / f_81262810)
     ParticleAttributeRef GetEmitterMatrixRow0Attribute() const { return m_EmitterMatrixRow0Attribute; }
@@ -737,6 +743,8 @@ public:
     bool IsInitialized() const { return m_IsInitialized == 1; }
     bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
     f32 GetTime() const { return m_Time; }
+    f32 GetTimeSinceCopy() const { return m_TimeSinceCopy; }   // f_81262090
+    void SetRandom(Random* pRandom) { m_pRandom = pRandom; }   // vfx_emitter_set_random
     f32 GetLastEmitTime() const { return m_LastEmitTime; }
     const nn::util::MatrixColumnMajor4x3f& GetSetMatrix() const { return m_SetMatrix; }
     // Last frame's
@@ -980,6 +988,7 @@ public:
     f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
     f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
     f32 GetLifeScale() const { return m_LifeScale; }
+    u32 GetRandomSeed() const { return m_RandomSeed; }                         // f_812711e0
     f32 GetOutwardSpeedScale() const { return m_OutwardSpeedScale; }           // f_81271010
     f32 GetDirectionalSpeedScale() const { return m_DirectionalSpeedScale; }   // f_81271020
     /// Sets the set's matrix, and from it the axes' lengths and the matrix with unit axes
@@ -1103,7 +1112,7 @@ private:
     u8 m_Reserved3a8[4] = {};
     f32 m_CatchUpTime = 0.0f;           // +0x3ac: to calculate before the next step
     f32 m_Duration = 0.0f;
-    u8 m_Reserved3b4[4] = {};
+    u32 m_RandomSeed = 0;               // +0x3b4
     u64 m_Value3b8 = 0;
     s32 m_CalcedEmitterCount = 0;       // +0x3c0: this frame's counts
     s32 m_CpuParticleCount = 0;

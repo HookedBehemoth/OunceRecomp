@@ -1,0 +1,189 @@
+// The modules' setup: where their values are, and what they read once.
+#include <cstdlib>
+
+#include "nn/vfx/vfx_Emission.h"
+#include "nn/vfx/vfx_EmitterCalc.h"
+#include "nn/vfx/vfx_ModuleResource.h"
+
+namespace nn::vfx {
+namespace {
+
+constexpr f32 OneParticle = 1.0f;
+
+}  // namespace
+
+bool EmissionTimeBasedModule::OnInit(ModuleInitInfo& info) {
+    const auto& resource = static_cast<const EmissionTimeBasedResource&>(*GetResource());
+    const u8* pIsOneTime = resource.pIsOneTime;
+    if (pIsOneTime == nullptr) FindBool(&pIsOneTime, "IsOneTimeEnabled");
+    m_IsOneTime = *pIsOneTime;
+    const s32* pDuration = resource.pDuration;
+    if (pDuration == nullptr) FindInt(&pDuration, "EmissionDuration");
+    m_EmissionDuration = *pDuration;
+    CalcMaxFloat(&m_MaxEmissionRate, resource.rateId);
+    const s32* pInterval = resource.pInterval;
+    if (pInterval == nullptr) FindInt(&pInterval, "EmissionInterval");
+    m_EmissionInterval = static_cast<f32>(*pInterval);
+    const u8* pIsInfiniteLifespan = info.pEmitter->GetOwner()->pIsInfiniteLifespan;
+    if (pIsInfiniteLifespan == nullptr) {
+        info.pEmitter->FindBool(&pIsInfiniteLifespan, "ParticleLifetime/IsInfiniteLifespanEnabled");
+    }
+    m_IsInfiniteLifespan = *pIsInfiniteLifespan;
+    return true;
+}
+
+bool EmissionTimeBasedModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const EmissionTimeBasedResource&>(*GetResource());
+    const s32* pStartFrame = resource.pStartFrame;
+    if (pStartFrame == nullptr) FindInt(&pStartFrame, "StartFrame");
+    m_StartTime = static_cast<f32>(*pStartFrame);
+    m_EndTime = static_cast<f32>(m_EmissionDuration + *pStartFrame);
+    if (resource.pRate != nullptr) m_pEmissionRate = resource.pRate;
+    else FindFloat(&m_pEmissionRate, "EmissionRate");
+    const f32* pRateRandom = resource.pRateRandom;
+    if (pRateRandom == nullptr) FindFloat(&pRateRandom, "EmissionRateRandom");
+    m_EmissionRateRandom = *pRateRandom;
+    if (info.isEmissionReplaced) {
+        m_EmissionRateRandom = 0.0f;
+        m_pEmissionRate = &OneParticle;
+    }
+    const s32* pRandomInterval = resource.pRandomInterval;
+    if (pRandomInterval == nullptr) FindInt(&pRandomInterval, "RandomEmissionInterval");
+    m_RandomEmissionInterval = static_cast<f32>(*pRandomInterval);
+    m_Accumulator = 0.0f;
+    m_CurrentInterval = m_EmissionInterval;
+    m_Phase = m_EmissionInterval;
+    return true;
+}
+
+bool EmissionDistanceBasedModule::OnInit(ModuleInitInfo& info) {
+    const auto& resource = static_cast<const EmissionDistanceBasedResource&>(*GetResource());
+    const s32* pMaxParticleCount = resource.pMaxParticleCount;
+    if (pMaxParticleCount == nullptr) FindInt(&pMaxParticleCount, "MaxEmissionParticleCount");
+    m_MaxParticleCount = *pMaxParticleCount;
+    return true;
+}
+
+bool EmissionDistanceBasedModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const EmissionDistanceBasedResource&>(*GetResource());
+    const u8* pIsOneTime = resource.pIsOneTime;
+    if (pIsOneTime == nullptr) FindBool(&pIsOneTime, "IsOneTimeEnabled");
+    m_IsOneTime = *pIsOneTime;
+    const s32* pDuration = resource.pDuration;
+    if (pDuration == nullptr) FindInt(&pDuration, "EmissionDuration");
+    const s32* pStartFrame = resource.pStartFrame;
+    if (pStartFrame == nullptr) FindInt(&pStartFrame, "StartFrame");
+    m_StartTime = static_cast<f32>(*pStartFrame);
+    m_EndTime = static_cast<f32>(*pDuration + *pStartFrame);
+    if (resource.pInterval != nullptr) m_pDistancePerParticle = resource.pInterval;
+    else FindFloat(&m_pDistancePerParticle, "EmissionInterval");
+    if (resource.pMaxDelta != nullptr) m_pMaxDistance = resource.pMaxDelta;
+    else FindFloat(&m_pMaxDistance, "MaxDeltaDistance");
+    if (resource.pMinDelta != nullptr) m_pMinDistance = resource.pMinDelta;
+    else FindFloat(&m_pMinDistance, "MinDeltaDistance");
+    if (resource.pCutOff != nullptr) m_pIgnoredDistance = resource.pCutOff;
+    else FindFloat(&m_pIgnoredDistance, "CutOffThreshold");
+    return true;
+}
+
+bool LifetimeModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const LifetimeResource&>(*GetResource());
+    FindIntRange(&m_LifespanRange, resource.lifespanId);
+    FindIntChannel(&m_Lifespan, resource.lifespanId);
+    if (resource.pRandom != nullptr) m_pRandomPercent = resource.pRandom;
+    else FindFloat(&m_pRandomPercent, "LifespanRandom");
+    const u8* pIsInfinite = resource.pIsInfinite;
+    if (pIsInfinite == nullptr) FindBool(&pIsInfinite, "IsInfiniteLifespanEnabled");
+    m_IsInfinite = *pIsInfinite;
+    return true;
+}
+
+bool StartingVelocityModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const StartingVelocityResource&>(*GetResource());
+    if (resource.pOutwardSpeed != nullptr) m_pOutwardSpeed = resource.pOutwardSpeed;
+    else FindFloat(&m_pOutwardSpeed, "AllDirectionInitialVelocity");
+    if (resource.pHorizontalSpeed != nullptr) m_pHorizontalSpeed = resource.pHorizontalSpeed;
+    else FindFloat(&m_pHorizontalSpeed, "YAxisInitialDiffusionVelocity");
+    if (resource.pSpread != nullptr) m_pSpread = resource.pSpread;
+    else FindFloat3(&m_pSpread, "InitialDiffusionVelocity");
+    if (resource.pDirectionalSpeed != nullptr) m_pDirectionalSpeed = resource.pDirectionalSpeed;
+    else FindFloat(&m_pDirectionalSpeed, "SpecifiedDirectionInitialVelocity");
+    if (resource.pDirection != nullptr) m_pDirection = resource.pDirection;
+    else FindFloat3(&m_pDirection, "SpecifiedDirection");
+    if (resource.pConeAngle != nullptr) m_pConeAngle = resource.pConeAngle;
+    else FindFloat(&m_pConeAngle, "SpecifiedDirectionDispersionAngle");
+    const u8* pIsWorldDirection = resource.pIsWorldDirection;
+    if (pIsWorldDirection == nullptr) FindBool(&pIsWorldDirection, "IsApplyingInWorldCoordinatesEnabled");
+    m_IsWorldDirection = *pIsWorldDirection;
+    if (resource.pRandom != nullptr) m_pRandomPercent = resource.pRandom;
+    else FindFloat(&m_pRandomPercent, "InitialVelocityRandom");
+    return true;
+}
+
+void StartingVelocityModule::OnAttributeBind(AttributeBindInfo& info) {
+    m_VelocityAttribute = info.pEmitter->GetDirectionAttribute();
+}
+
+bool InheritVelocityModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const InheritVelocityResource&>(*GetResource());
+    if (resource.pRate != nullptr) m_pRate = resource.pRate;
+    else FindFloat(&m_pRate, "InheritedEmitterVelocityRatio");
+    if (resource.pMaxSpeed != nullptr) m_pMaxSpeed = resource.pMaxSpeed;
+    else FindFloat(&m_pMaxSpeed, "MaxInheritedEmitterVelocity");
+    return true;
+}
+
+void InheritVelocityModule::OnAttributeBind(AttributeBindInfo& info) {
+    m_VelocityAttribute = info.pEmitter->GetDirectionAttribute();
+}
+
+void InheritVelocityModule::OnCalcBegin(f32 step, ModuleCalcBeginInfo& info) {
+    m_Step = info.pEmitter->GetTimeSinceCopy();
+}
+
+// The module's random numbers become the emitter's
+bool RandomnessModule::OnCreate(ModuleResource&, ModuleCreateInfo& info) {
+    const auto& resource = static_cast<const RandomnessResource&>(*GetResource());
+    if (resource.pRandomType != nullptr) m_pRandomType = resource.pRandomType;
+    else FindInt(&m_pRandomType, "RandomType");
+    switch (*m_pRandomType) {
+    case RandomType_System:
+        m_Seed = info.pContext->random.GetU32Below(~0u);
+        break;
+    case RandomType_Set:
+        m_Seed = info.pEmitterSet->GetRandomSeed();
+        break;
+    case RandomType_Fixed: {
+        const s32* pSeed = resource.pSeed;
+        if (pSeed == nullptr) FindInt(&pSeed, "RandomSeed");
+        m_Seed = static_cast<u32>(*pSeed);
+        break;
+    }
+    default:
+        std::abort();
+    }
+    m_Random.Seed(m_Seed);
+    info.pEmitter->SetRandom(&m_Random);
+    return true;
+}
+
+// The emitter's own four random numbers
+bool RandomnessModule::OnStart(ModuleStartInfo& info) {
+    for (const char* pName :
+         {"EmitterRandomValueX", "EmitterRandomValueY", "EmitterRandomValueZ", "EmitterRandomValueW"}) {
+        f32* pValue = nullptr;
+        FindWritableFloat(&pValue, pName);
+        *pValue = m_Random.GetF32();
+    }
+    return true;
+}
+
+void RandomnessModule::OnAttributeBind(AttributeBindInfo& info) {
+    const Emitter& emitter = *info.pEmitter;
+    m_ValueAttributes[0] = emitter.GetSlot18Attribute();
+    m_ValueAttributes[1] = emitter.GetSlot1cAttribute();
+    m_ValueAttributes[2] = emitter.GetSlot20Attribute();
+    m_ValueAttributes[3] = emitter.GetSlot24Attribute();
+}
+
+}  // namespace nn::vfx

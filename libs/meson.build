@@ -49,6 +49,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_EmitterInit.cpp',
     'src/vfx/vfx_EmitterSetCalc.cpp',
     'src/vfx/vfx_LinearAllocator.cpp',
+    'src/vfx/vfx_ModuleSetup.cpp',
     'src/vfx/vfx_EmitterState.cpp',
     'src/vfx/vfx_LifetimeModule.cpp',
     'src/vfx/vfx_ParticleCalc.cpp',

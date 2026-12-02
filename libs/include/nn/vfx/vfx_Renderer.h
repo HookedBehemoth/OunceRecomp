@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Shader.h"
@@ -221,6 +223,9 @@ struct ParticleCalcInfo;
 struct EmitterStateInfo;
 struct GpuWriteInfo;
 enum EmitterState : s32;
+struct IntChannelRef;
+struct IntRange;
+struct ModuleCreateInfo;
 struct ModuleInitInfo;
 struct ModuleStartInfo;
 struct AttributeBindInfo;
@@ -312,6 +317,16 @@ public:
 
     virtual s32 GetPriority() const { return 0; }                       // the modules' order: smaller first
     virtual ModuleResource* GetResource() const { return nullptr; }
+    // Its values, by the name the effect file has for them in the module. The result stays null when there is none.
+    virtual void FindFloat(const f32** ppOut, std::string_view name) {}
+    virtual void FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {}
+    virtual void FindInt(const s32** ppOut, std::string_view name) {}
+    virtual void FindBool(const u8** ppOut, std::string_view name) {}
+    virtual void FindWritableFloat(f32** ppOut, std::string_view name) {}
+    virtual void CalcMaxFloat(f32* pOut, u64 id) {}                     // the largest an animated value gets (?)
+    virtual void FindIntChannel(IntChannelRef* pOut, u64 id) {}
+    virtual void FindIntRange(IntRange* pOut, u64 id) {}
+    virtual bool OnCreate(ModuleResource&, ModuleCreateInfo&) { return true; }   // false: no module
     virtual bool OnInit(ModuleInitInfo&) { return true; }               // false: the emitter ends
     virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends
     virtual void OnAttributeBind(AttributeBindInfo&) {}

@@ -110,6 +110,13 @@ public:
     void OnCalc(f32 step, ModuleCalcInfo& info) override;
     s32 CalcMaxParticleCount(const MaxParticleArgs& args) const;
     void Reset();
+    bool OnInit(ModuleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    bool HasInitEvent() const override { return true; }
+    bool HasStartEvent() const override { return true; }
+    bool HasCalcEvent() const override { return true; }
+    bool HasUnk16Event() const override { return true; }
+    bool HasRestartEvent() const override { return true; }
 
 private:
     f32 CalcEmissionCount(f32 step, f32 time, f32 rate, f32 randomScale, f32* pPhase);
@@ -140,6 +147,15 @@ private:
 class EmissionDistanceBasedModule : public Module {
 public:
     void OnCalc(f32 step, ModuleCalcInfo& info) override;
+    bool OnInit(ModuleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    void Reset() { m_Accumulator = -1.0f; }
+    s32 GetMaxParticleCount() const { return m_MaxParticleCount; }
+    bool HasInitEvent() const override { return true; }
+    bool HasStartEvent() const override { return true; }
+    bool HasCalcEvent() const override { return true; }
+    bool HasUnk16Event() const override { return true; }
+    bool HasRestartEvent() const override { return true; }
 
 private:
     u8 m_Reserved10[0x20] = {};
@@ -169,15 +185,27 @@ public:
     s32 Evaluate(const Args& args) const;   // not ported
 };
 
+// What a module finds an animated integer with
+struct IntChannelRef {
+    u64 unk00 = 0;
+    const IntChannel* pChannel = nullptr;
+};
+struct IntRange {
+    u64 unk00[3] = {};
+};
+
 /// How long the particle lives
 class LifetimeModule : public Module {
 public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    bool HasStartEvent() const override { return true; }
+    bool HasParticleInitEvent() const override { return true; }
 
 private:
-    u8 m_Reserved10[0x28] = {};
-    const IntChannel* m_pLifespan = nullptr;
-    u8 m_Reserved40[0x18] = {};
+    u8 m_Reserved10[0x20] = {};
+    IntChannelRef m_Lifespan{};
+    IntRange m_LifespanRange{};
     const f32* m_pRandomPercent = nullptr;             // taken off, at most
     u8 m_IsInfinite = 0;                               // with an endless emitter
 
@@ -189,6 +217,11 @@ private:
 class StartingVelocityModule : public Module {
 public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    void OnAttributeBind(AttributeBindInfo& info) override;
+    bool HasStartEvent() const override { return true; }
+    bool HasAttributeBindEvent() const override { return true; }
+    bool HasParticleInitEvent() const override { return true; }
 
 private:
     nn::util::Float3 CalcDirection(const ParticleInitInfo& info) const;
@@ -212,6 +245,14 @@ private:
 class InheritVelocityModule : public Module {
 public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    void OnAttributeBind(AttributeBindInfo& info) override;
+    void OnCalcBegin(f32 step, ModuleCalcBeginInfo& info) override;
+    bool HasStartEvent() const override { return true; }
+    bool HasAttributeBindEvent() const override { return true; }
+    bool HasCalcBeginEvent() const override { return true; }
+    bool HasParticleInitEvent() const override { return true; }
+    bool HasRestartEvent() const override { return true; }
 
 private:
     u8 m_Reserved10[0x20] = {};
@@ -229,10 +270,19 @@ private:
 class RandomnessModule : public Module {
 public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    bool OnCreate(ModuleResource& resource, ModuleCreateInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    void OnAttributeBind(AttributeBindInfo& info) override;
+    bool HasStartEvent() const override { return true; }
+    bool HasAttributeBindEvent() const override { return true; }
+    bool HasParticleInitEvent() const override { return true; }
     Random& RandomRef() { return m_Random; }
 
 private:
-    u8 m_Reserved10[0x30] = {};
+    u8 m_Reserved10[0x20] = {};
+    const s32* m_pRandomType = nullptr;
+    u32 m_Seed = 0;
+    u8 m_Reserved3c[4] = {};
     Random m_Random{};
     ParticleAttributeRef m_ValueAttributes[4] = {};
 
@@ -284,7 +334,7 @@ struct EmissionModuleLayoutAssert {
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_pDistancePerParticle) == 0x30);
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_MaxParticleCount) == 0x54);
     static_assert(NN_OFFSETOF(EmissionDistanceBasedModule, m_LastPosition) == 0x70);
-    static_assert(NN_OFFSETOF(LifetimeModule, m_pLifespan) == 0x38);
+    static_assert(NN_OFFSETOF(LifetimeModule, m_Lifespan) == 0x30);
     static_assert(NN_OFFSETOF(LifetimeModule, m_pRandomPercent) == 0x58);
     static_assert(NN_OFFSETOF(InheritVelocityModule, m_Step) == 0x50);
     static_assert(NN_OFFSETOF(InheritVelocityModule, m_VelocityAttribute) == 0x58);
@@ -294,6 +344,7 @@ struct EmissionModuleLayoutAssert {
     static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_Phase) == 0x64);
     static_assert(NN_OFFSETOF(EmissionTimeBasedModule, m_EndTime) == 0x70);
     static_assert(NN_OFFSETOF(RandomnessModule, m_Random) == 0x40);
+    static_assert(NN_OFFSETOF(RandomnessModule, m_pRandomType) == 0x30);
     static_assert(NN_OFFSETOF(RandomnessModule, m_ValueAttributes) == 0x60);
     static_assert(NN_OFFSETOF(EmitterMatrixPerParticleModule, m_RowAttributes) == 0x30);
     static_assert(NN_OFFSETOF(PhysicsModule, m_RandomMomentumRange) == 0x4c);

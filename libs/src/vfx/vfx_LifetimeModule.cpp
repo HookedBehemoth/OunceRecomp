@@ -10,7 +10,7 @@ bool LifetimeModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo
         IntChannel::Args args;
         args.pModule = this;
         args.particleIndex = particle.index;
-        const s32 value = m_pLifespan->Evaluate(args);
+        const s32 value = m_Lifespan.pChannel->Evaluate(args);
         const s32 randomized = static_cast<s32>(factor * static_cast<f32>(value));
         lifespan = static_cast<s32>(info.pEmitterSet->GetLifeScale() * static_cast<f32>(randomized));
     }
