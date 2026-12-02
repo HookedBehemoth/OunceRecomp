@@ -2,6 +2,8 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/types.h"
+#include "sead/sead_Camera.h"
+#include "sead/sead_Frustum.h"
 #include "sead/sead_Projection.h"
 
 namespace agl {
@@ -148,8 +150,18 @@ struct CubeProjection;
 struct CubeFrustum;
 struct CubeFrameConstants;
 
+// The pool's mutex
+struct CubeUnitPoolMutex {
+    u8 unk00[0x20] = {};
+
+    // The engine's (not ported)
+    void Lock();
+    void Unlock();
+};
+static_assert(sizeof(CubeUnitPoolMutex) == 0x20);
+
 struct CubeUnitPool {
-    u8 unk008[0x220] = {};
+    u8 unk000[0x228] = {};
     CubeListNode units{};
     u32 unitCount = 0;
     s32 unitNodeOffset = 0;
@@ -175,15 +187,10 @@ struct CubeUnitPool {
     u8 unk468[8] = {};
     u32 mode = 0;                   // +0x470 (CubeMode)
     u8 unk474[0x660 - 0x474] = {};
-    u8 mutex[0x20] = {};
-
-    virtual void Lock();
-    virtual void Unlock();
+    CubeUnitPoolMutex mutex{};      // +0x660
 
     bool LinkRequest(CubeUnit& unit);
     void RequestUnit(CubeEntry& entry, s32 face, u32 index);
-
-    ~CubeUnitPool() = default;
 };
 using CubePool = CubeUnitPool;
 #if defined(__GNUC__) || defined(__clang__)
@@ -209,6 +216,7 @@ static_assert(NN_OFFSETOF(CubeUnitPool, mutex) == 0x660);
 static_assert(sizeof(CubeUnitPool) == 0x680);
 
 struct CubeProbeCopy {
+    u8 unk00[8] = {};
     CubeUnitPool* pOwner = nullptr;
     u64 unk10 = 0;
     f32 weight = 0.0f;
@@ -222,9 +230,7 @@ struct CubeProbeCopy {
     u32 flags = 0;
     u8 unk44[0x0c] = {};
 
-    virtual bool UpdateUnitPosition();
-
-    ~CubeProbeCopy() = default;
+    bool UpdateUnitPosition();
 };
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
@@ -299,32 +305,24 @@ struct CubeTargetRef {
 };
 static_assert(NN_OFFSETOF(CubeTargetRef, pTarget) == 0x10);
 
+// The entry's face camera (a sead::DirectCamera in the engine, here by its layout: the engine object's virtual table
+// is the engine's)
 struct CubeFaceCamera {
-    f32 view[3][4] = {};
-    f32 source[3][4] = {};
+    u64 engineVtable = 0;                          // +0x00
+    nn::util::MatrixRowMajor4x3f view{};           // +0x08 (sead::Camera's view matrix)
+    nn::util::MatrixRowMajor4x3f directMatrix{};   // +0x38 (the matrix it is set to)
 
-    virtual void SetView(const f32 m[3][4]);
-
-    // The engine's (sead's Camera::updateViewMatrix): the view matrix from the source by the camera's class
+    // The engine's (sead::Camera::updateViewMatrix, through the camera's virtual table)
     void UpdateViewMatrix();
-
-    ~CubeFaceCamera() = default;
 };
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
 static_assert(NN_OFFSETOF(CubeFaceCamera, view) == 0x08);
-static_assert(NN_OFFSETOF(CubeFaceCamera, source) == 0x38);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
+static_assert(NN_OFFSETOF(CubeFaceCamera, directMatrix) == 0x38);
 static_assert(sizeof(CubeFaceCamera) == 0x68);
 
 // A cube being captured: one unit's six faces over the frames
 struct CubeEntry {
     sead::PerspectiveProjection projection;   // +0x000 (the faces' 90-degree projection)
-    CubeFaceCamera camera;                    // +0x0c0
+    CubeFaceCamera camera;                    // +0x0c0 (the face's view)
     Viewport viewport{};                      // +0x128
     CubeTargetRef* pTarget = nullptr;         // +0x150
     const u8* pTarget2 = nullptr;             // +0x158
@@ -349,6 +347,7 @@ struct CubeEntry {
     s8 faceEnd = 0;                           // +0x1b9
     u8 unk1ba[6] = {};
 
+    // The engine's (not ported): the SH update of the finished cube
     void UpdateSh();
 };
 #if defined(__GNUC__) || defined(__clang__)
@@ -394,81 +393,6 @@ static_assert(NN_OFFSETOF(CubeFaceRecord, rectCopy) == 0x90);
 static_assert(NN_OFFSETOF(CubeFaceRecord, surfaceBytes) == 0xb0);
 static_assert(sizeof(CubeFaceRecord) == 0xc0);
 
-struct CubeProjection {
-    u8 matrixDirty = 0;
-    u8 deviceDirty = 0;
-    u8 depthSwap = 0;
-    s8 depthMode = 0;
-    f32 matrix[4][4] = {};
-    f32 deviceMatrix[4][4] = {};
-    s32 rotation = 0;
-    f32 deviceZScale = 0.0f;
-    f32 deviceZOffset = 0.0f;
-    f32 params[22] = {};
-
-    virtual const f32 (*GetMatrix())[4];
-
-    ~CubeProjection() = default;
-};
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
-static_assert(NN_OFFSETOF(CubeProjection, matrix) == 0x0c);
-static_assert(NN_OFFSETOF(CubeProjection, rotation) == 0x8c);
-static_assert(NN_OFFSETOF(CubeProjection, params) == 0x98);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-static_assert(sizeof(CubeProjection) == 0xf0);
-
-struct CubeFrustum {
-    f32 sidePlanes[4][4] = {};
-    f32 nearCorners[4][3] = {};
-    f32 farCorners[4][3] = {};
-    f32 view[3][4] = {};
-    f32 inverseView[3][4] = {};
-    f32 view44[4][4] = {};
-    f32 projection[4][4] = {};
-    f32 inverseProjection[4][4] = {};
-    f32 nearZ = 0.0f;
-    f32 farZ = 0.0f;
-    f32 fovy = 0.0f;
-    f32 aspect = 0.0f;
-    f32 unk1d8 = 0.0f;
-    f32 tanHalfFovy = 0.0f;
-    f32 invTanHalfFovy = 0.0f;
-    f32 invDepthRange = 0.0f;
-    f32 offset[2] = {};
-    f32 worldPlanes[6][4] = {};
-    f32 aabbMin[3] = {};
-    f32 aabbMax[3] = {};
-    u16 unk268 = 0;
-    u8 pad26a[6] = {};
-
-    virtual void SetProjection(CubeProjection& proj);
-    virtual void UpdateWorld();
-
-    ~CubeFrustum() = default;
-};
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winvalid-offsetof"
-#endif
-static_assert(NN_OFFSETOF(CubeFrustum, sidePlanes) == 0x08);
-static_assert(NN_OFFSETOF(CubeFrustum, view) == 0xa8);
-static_assert(NN_OFFSETOF(CubeFrustum, inverseView) == 0xd8);
-static_assert(NN_OFFSETOF(CubeFrustum, view44) == 0x108);
-static_assert(NN_OFFSETOF(CubeFrustum, projection) == 0x148);
-static_assert(NN_OFFSETOF(CubeFrustum, nearZ) == 0x1c8);
-static_assert(NN_OFFSETOF(CubeFrustum, offset) == 0x1e8);
-static_assert(NN_OFFSETOF(CubeFrustum, worldPlanes) == 0x1f0);
-static_assert(NN_OFFSETOF(CubeFrustum, unk268) == 0x268);
-#if defined(__GNUC__) || defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
-static_assert(sizeof(CubeFrustum) == 0x270);
-
 struct CubeMemberEntry {
     u32 count = 0;
     u32 offset = 0;
@@ -478,14 +402,27 @@ struct CubeMemberEntry {
 static_assert(sizeof(CubeMemberEntry) == 0x0c);
 
 struct CubeViewBlock {
-    u8 unk08[8] = {};
-    const CubeMemberEntry* const* ppLayout = nullptr;
-    u64 currentCpu = 0;
+    u8 unk00[0x10] = {};
+    const CubeMemberEntry* const* ppLayout = nullptr;   // +0x10
+    u64 currentCpu = 0;                                 // +0x18 (the current copy's CPU address)
 
-    virtual u32 GetAlignment() const;
+    static constexpr s32 kMemberScreen = 2;
 
-    ~CubeViewBlock() = default;
+    // A member of the current copy (its CPU mapping)
+    template <typename T>
+    T* GetMember(s32 index) const {
+        return reinterpret_cast<T*>(currentCpu + (*ppLayout)[index].offset);
+    }
 };
+
+// The view block's screen member: the face's size and its reciprocal, twice
+struct CubeViewScreen {
+    f32 size[2] = {};       // +0x00
+    f32 invSize[2] = {};    // +0x08
+    f32 size2[2] = {};      // +0x10
+    f32 invSize2[2] = {};   // +0x18
+};
+static_assert(sizeof(CubeViewScreen) == 0x20);
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
@@ -497,10 +434,11 @@ static_assert(NN_OFFSETOF(CubeViewBlock, currentCpu) == 0x18);
 #endif
 static_assert(sizeof(CubeViewBlock) == 0x20);
 
+// A view record (the layout of sead::CameraView, with the view's uniform block at +0x3e0)
 struct CubeView {
-    f32 viewMatrix[3][4] = {};   // +0x00
-    u8 unk030[0x30] = {};
-    CubeFrustum frustum;         // +0x60 (the cull cameras point at it)
+    nn::util::MatrixRowMajor4x3f viewMatrix{};      // +0x00
+    nn::util::MatrixRowMajor4x3f inverseView{};     // +0x30
+    sead::Frustum frustum;       // +0x60 (the cull cameras point at it)
     u8 unk2d0[0x3e0 - 0x2d0] = {};
     CubeViewBlock block{};
     u8 unk400[0x480 - 0x400] = {};
@@ -530,31 +468,39 @@ struct CubeViewArray {
         u8 unk01[15] = {};
     } slots[44]{};
 
-    void WriteSceneView();
-    void WriteSystemTextureTable(u32 a1);
-    void SetViewCamera(u32 index, const f32 view[3][4], CubeProjection& proj, const f32 frustumCamera[3][4],
-                       const u64* pUnk470Source);
-    void WriteViewPool(u32 index, CubeView* pView, const f32 (*pMatrix)[4], const CubeFrustum& frustum, u32 a5, u32 a6);
+    // The engine's (not ported)
+    void WriteSceneView();                                                         // ubo_model_scene_view_write
+    void WriteSystemTextureTable(u32 arg1);                                        // system_texture_table_write
+    void SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection& projection,
+                       const nn::util::MatrixRowMajor4x3f& frustumCamera, const u64* pUnk470Source);   // view_camera_set
+    void WriteViewPool(u32 index, CubeView* pView, const nn::util::MatrixRowMajor4x4f& projection,
+                       const sead::Frustum& frustum, u32 arg5, u32 arg6);           // ubo_view_pool_write
 };
 static_assert(NN_OFFSETOF(CubeViewArray, viewCount) == 0x10);
 static_assert(NN_OFFSETOF(CubeViewArray, pViews) == 0x18);
 static_assert(NN_OFFSETOF(CubeViewArray, systemTextures) == 0x20);
 static_assert(NN_OFFSETOF(CubeViewArray, slots) == 0x188);
 
+// A pass key queue (gsys::PassKeyQueue's head): the jobs recorded for the faces' key draws
 struct CubeKeyJob {
     u8 unk00[0x10] = {};
-    u64 unk10 = 0;
+    u32 requiredMask = 0;     // +0x10
+    u32 presentMask = 0;      // +0x14
     u64 unk18 = 0;
     u8 unk20[0x0c] = {};
-    u32 unk2c = 0;
+    s32 recordCount = 0;      // +0x2c
     u8 unk30[0x10] = {};
-    u32 unk40 = 0;
+    s32 keyRecordCount = 0;   // +0x40
     u8 unk44[0x100 - 0x44] = {};
 };
+static_assert(NN_OFFSETOF(CubeKeyJob, requiredMask) == 0x10);
+static_assert(NN_OFFSETOF(CubeKeyJob, recordCount) == 0x2c);
+static_assert(NN_OFFSETOF(CubeKeyJob, keyRecordCount) == 0x40);
 static_assert(sizeof(CubeKeyJob) == 0x100);
 
 struct CubeManager {
-    u16 flags = 0;
+    u8 unk000[8] = {};
+    u16 flags = 0;                   // +0x08 (CubeManagerFlag)
     u8 lod = 0;
     u8 facesPerFrame = 0;
     s8 faceCount = 0;
@@ -592,11 +538,7 @@ struct CubeManager {
     u32 unk12ac = 0;
     ViewFrustumCluster* pClusters = nullptr;   // +0x12b0 (one a face)
 
-    virtual void SetGpuRecord(u32 index, const CubeFrustum& frustum);
-
     void SetupFrame(const CubeFrameConstants& constants);
-
-    ~CubeManager() = default;
 };
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
@@ -637,16 +579,14 @@ constexpr u32 kRenderToCube = 1u << 30;   // the faces render into the raw cube 
 }  // namespace CubeMode
 
 
+// The engine globals the frame setup reads
 struct CubeFrameConstants {
-    u32 rotation = 0;
-    f32 zScale = 1.0f;
-    f32 zOffset = 0.0f;
-    u32 depthMode = 0;
-    u32 planeInit[3] = {};
-    u32 identity34[12] = {};
-    u32 identity44[16] = {};
-    const u64* pUnk470Source = nullptr;
-    const f32 (*pFaceTable)[9] = nullptr;
+    u32 rotation = 0;                        // the projections' device rotation and the face records'
+    f32 zScale = 1.0f;                       // the projections' device depth scale
+    f32 zOffset = 0.0f;                      // and offset
+    u32 depthMode = 0;                       // the global depth mode
+    const u64* pUnk470Source = nullptr;      // the views' +0x470 word
+    const f32 (*pFaceTable)[9] = nullptr;    // the six faces' rotations (three rows of three)
 };
 
 // An entry's depth texture as f_8353fd20 creates it
@@ -720,13 +660,5 @@ void ClearCubeTextureLayers(CubeTextureClearer* pClearer, JobHolder& holder, con
                             s32 arg8);                                           // f_8353c990
 void FilterCubeEntry(CubeEntry& entry);                                          // pass_cubemap_filter_caller
 void ReleaseCubeEntry(CubeEntry& entry, bool arg1);                              // env_cube_entry_release
-
-class CubeMap {
-public:
-    static bool LinkRequest(CubeUnitPool& owner, CubeUnit& unit);
-    static bool UpdateUnitPosition(CubeProbeCopy& probeCopy);
-    static void RequestUnit(CubeUnitPool& pool, CubeEntry& entry, s32 face, u32 index);
-    static void SetupFrame(CubeManager& manager, const CubeFrameConstants& constants);
-};
 
 }  // namespace agl::env

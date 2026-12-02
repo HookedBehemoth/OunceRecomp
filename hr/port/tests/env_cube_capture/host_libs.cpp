@@ -312,7 +312,8 @@ int main(int argc, char** argv) {
             const uint32_t bits = uint32_t(prm[0]);
             std::memcpy(&ratio, &bits, 4);
             gsys::DrawEnvCubeBakeLights(ratio, *reinterpret_cast<agl::env::CubeUnit*>(prm[1]), holder,
-                                        reinterpret_cast<const f32(*)[4]>(prm[2]), reinterpret_cast<const f32(*)[4]>(prm[3]),
+                                        *reinterpret_cast<const nn::util::MatrixRowMajor4x4f*>(prm[2]),
+                                        *reinterpret_cast<const nn::util::MatrixRowMajor4x3f*>(prm[3]),
                                         *reinterpret_cast<s32*>(prm[4]), g);
         }
         }

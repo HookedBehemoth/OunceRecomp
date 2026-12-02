@@ -1,6 +1,6 @@
 #include "agl/agl_CubeMap.h"
 
-#include <limits>
+#include "agl/agl_ViewFrustumCluster.h"
 
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Matrix.h"
@@ -11,10 +11,6 @@ namespace agl::env {
 namespace {
 
 constexpr f32 kHalfPi = 1.5707963705062866f;
-constexpr f32 kQuarterPi = 0.7853981852531433f;
-constexpr f32 kInvSqrt2 = 0.7071067690849304f;
-constexpr f32 kDefaultAspect16x9 = 16.0f / 9.0f;
-constexpr f32 kDefaultInvDepthRange = 1.0f / 999.0f;
 
 bool GreaterThanZero(f32 v) {
     return v > 0.0f;
@@ -26,57 +22,12 @@ bool IsLinkable(const CubeUnit& unit) {
     return true;
 }
 
-void InitProjection(CubeProjection& p, const CubeFrameConstants& k, u8 depthSwap, f32 nearZ, f32 farZ) {
-    nn::util::FillMemory(p.matrix, 0, 0x80);
-    p.matrixDirty = 1;
-    p.deviceDirty = 1;
-    p.depthMode = 2;
-    p.depthSwap = depthSwap;
-    p.rotation = static_cast<s32>(k.rotation);
-    p.deviceZScale = k.zScale;
-    p.deviceZOffset = k.zOffset;
-    p.params[0] = nearZ;
-    p.params[1] = farZ;
-    p.params[2] = kHalfPi;
-    p.params[3] = kInvSqrt2;
-    p.params[4] = kInvSqrt2;
-    p.params[5] = 1.0f;
-    p.params[6] = 1.0f;
-    p.params[7] = 0.0f;
-    p.params[8] = 0.0f;
-}
-
-void InitFrustum(CubeFrustum& f, const CubeFrameConstants& k) {
-    for (s32 i = 0; i < 4; ++i) {
-        nn::util::CopyMemory(f.sidePlanes[i], k.planeInit, 12);
-        f.sidePlanes[i][3] = 0.0f;
-    }
-    nn::util::FillMemory(f.nearCorners, 0, sizeof(f.nearCorners));
-    nn::util::FillMemory(f.farCorners, 0, sizeof(f.farCorners));
-    nn::util::CopyMemory(f.view, k.identity34, 0x30);
-    nn::util::CopyMemory(f.inverseView, k.identity34, 0x30);
-    nn::util::CopyMemory(f.view44, k.identity44, 0x40);
-    nn::util::CopyMemory(f.projection, k.identity44, 0x40);
-    nn::util::CopyMemory(f.inverseProjection, k.identity44, 0x40);
-    f.offset[0] = 0.0f;
-    f.offset[1] = 0.0f;
-    f.nearZ = 1.0f;
-    f.farZ = 1000.0f;
-    f.fovy = kQuarterPi;
-    f.aspect = kDefaultAspect16x9;
-    f.unk1d8 = 1.0f;
-    f.tanHalfFovy = 1.0f;
-    f.invTanHalfFovy = 1.0f;
-    f.invDepthRange = kDefaultInvDepthRange;
-    for (s32 i = 0; i < 6; ++i) {
-        nn::util::CopyMemory(f.worldPlanes[i], k.planeInit, 12);
-        f.worldPlanes[i][3] = 0.0f;
-    }
-    for (s32 i = 0; i < 3; ++i) {
-        f.aabbMin[i] = std::numeric_limits<f32>::max();
-        f.aabbMax[i] = -std::numeric_limits<f32>::max();
-    }
-    f.unk268 = static_cast<u16>((k.depthMode & 0xffu) << 8);
+void InitFaceProjection(sead::PerspectiveProjection& projection, const CubeFrameConstants& k, bool depthSwap,
+                         f32 nearZ, f32 farZ) {
+    projection.Set(nearZ, farZ, kHalfPi, 1.0f);
+    projection.SetDepthSwap(depthSwap);
+    projection.SetDeviceRotation(static_cast<s32>(k.rotation));
+    projection.SetDeviceDepthScaleOffset(k.zScale, k.zOffset);
 }
 
 void WriteFaceRecord(CubeFaceRecord& record, const CubeEntry& entry, const f32 rect[4], const CubeFrameConstants& k) {
@@ -95,17 +46,9 @@ void WriteFaceRecord(CubeFaceRecord& record, const CubeEntry& entry, const f32 r
 
 }  // namespace
 
-void CubeUnitPool::Lock() {
-    while (__atomic_exchange_n(&mutex[0], static_cast<u8>(1), __ATOMIC_ACQUIRE) != 0) {}
-}
-
-void CubeUnitPool::Unlock() {
-    __atomic_store_n(&mutex[0], static_cast<u8>(0), __ATOMIC_RELEASE);
-}
-
 bool CubeUnitPool::LinkRequest(CubeUnit& unit) {
     if (!IsLinkable(unit) || unit.entry != 0) return false;
-    Lock();
+    mutex.Lock();
     bool linked = false;
     if (IsLinkable(unit) && unit.entry == 0) {
         auto* pNode = reinterpret_cast<CubeListNode*>(reinterpret_cast<u8*>(&unit) +
@@ -118,12 +61,12 @@ bool CubeUnitPool::LinkRequest(CubeUnit& unit) {
         requestCount += 1;
         linked = true;
     }
-    Unlock();
+    mutex.Unlock();
     return linked;
 }
 
 void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
-    Lock();
+    mutex.Lock();
     CubeListNode* pNode = nullptr;
     if (requestCount >= 1) {
         pNode = requests.pNext;
@@ -190,7 +133,7 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
             pUnit2->flags &= ~CubeUnitFlag::kEnabled;
         }
     }
-    Unlock();
+    mutex.Unlock();
 }
 
 bool CubeProbeCopy::UpdateUnitPosition() {
@@ -235,213 +178,131 @@ bool CubeProbeCopy::UpdateUnitPosition() {
     return true;
 }
 
-void CubeEntry::UpdateSh() {
-    shPending = 0;
-}
-
-u32 CubeViewBlock::GetAlignment() const {
-    return 0x100u;
-}
-
-void CubeViewArray::WriteSceneView() {}
-
-void CubeViewArray::WriteSystemTextureTable(u32 a1) {}
-
-void CubeViewArray::SetViewCamera(u32 index, const f32 view[3][4], CubeProjection& proj, const f32 frustumCamera[3][4],
-                                  const u64* pUnk470Source) {}
-
-void CubeViewArray::WriteViewPool(u32 index, CubeView* pView, const f32 (*pMatrix)[4], const CubeFrustum& frustum, u32 a5,
-                                  u32 a6) {}
-
-const f32 (*CubeProjection::GetMatrix())[4] {
-    matrixDirty = 0;
-    return matrix;
-}
-
-void CubeFrustum::SetProjection(CubeProjection& proj) {
-    nearZ = proj.params[0];
-    farZ = proj.params[1];
-    fovy = proj.params[2];
-    aspect = proj.params[6];
-    invDepthRange = (farZ > nearZ) ? (1.0f / (farZ - nearZ)) : 0.0f;
-    nn::util::CopyMemory(projection, proj.GetMatrix(), sizeof(projection));
-}
-
-void CubeFrustum::UpdateWorld() {}
-
-void CubeFaceCamera::SetView(const f32 m[3][4]) {
-    nn::util::CopyMemory(source, m, sizeof(source));
-    nn::util::CopyMemory(view, m, sizeof(view));
-}
-
-void CubeManager::SetGpuRecord(u32 index, const CubeFrustum& frustum) {}
-
 void CubeManager::SetupFrame(const CubeFrameConstants& k) {
-    keyJob.unk2c = 0;
-    keyJob.unk40 = 0;
-    keyJob.unk10 = 0xffffffffu;
+    keyJob.recordCount = 0;
+    keyJob.keyRecordCount = 0;
+    keyJob.requiredMask = 0xffffffffu;
+    keyJob.presentMask = 0;
     keyJob.unk18 = 0;
-    keyJob2.unk2c = 0;
-    keyJob2.unk10 = 0xffffffffu;
+    keyJob2.recordCount = 0;
+    keyJob2.requiredMask = 0xffffffffu;
+    keyJob2.presentMask = 0;
     keyJob2.unk18 = 0;
-    keyJob2.unk40 = 0;
+    keyJob2.keyRecordCount = 0;
     flags = static_cast<u16>(flags & ~CubeManagerFlag::kActive);
 
-    const s64 count = entryCount;
-    if (count == 0) {
-        faceCount = 0;
-    } else {
-        u32 given = 0;
-        for (u32 index = 0; index < static_cast<u64>(count); ++index) {
-            CubeEntry* pEntry = &pEntries[index];
-            bool have = pEntry->pUnit != nullptr;
-            s32 begin = 0;
-            if (have) {
-                begin = pEntry->faceBegin;
-            } else if (pool.requestCount != 0) {
-                pool.RequestUnit(*pEntry, -1, index);
-                const u64 ef8 = unkEf8;
-                pEntry->filterWhenDone = 0;
-                pEntry->faceBegin = 0;
-                pEntry->faceEnd = 0;
-                pEntry->unk1b0 = ef8;
-                begin = 0;
-                have = pEntry->pUnit != nullptr;
-            }
-            if (have) {
-                const s32 room = static_cast<s32>(views.viewCount - given);
-                const s32 per = facesPerFrame;
-                const s32 take = per < room ? per : room;
-                const s32 end = take + begin;
-                const s32 end7 = end < 7 ? end : 7;
-                const s32 end6 = end < 6 ? end : 6;
-                pEntry->faceEnd = static_cast<s8>(end7);
-                given += (end7 == begin) ? 0u : static_cast<u32>(end6 - begin);
-                flags = static_cast<u16>(flags | CubeManagerFlag::kActive);
-            }
-            if (pEntry->shPending >= 1) pEntry->UpdateSh();
+    u32 given = 0;
+    for (u32 index = 0; index < static_cast<u64>(static_cast<s64>(entryCount)); ++index) {
+        CubeEntry& entry = pEntries[index];
+        if (entry.pUnit == nullptr && pool.requestCount != 0) {
+            pool.RequestUnit(entry, -1, index);
+            entry.filterWhenDone = 0;
+            entry.faceBegin = 0;
+            entry.faceEnd = 0;
+            entry.unk1b0 = unkEf8;
         }
-        faceCount = static_cast<s8>(given);
+        if (entry.pUnit != nullptr) {
+            const s32 begin = entry.faceBegin;
+            const s32 room = static_cast<s32>(views.viewCount - given);
+            const s32 perFrame = facesPerFrame;
+            const s32 end = begin + (perFrame < room ? perFrame : room);
+            const s32 endClamped = end < 7 ? end : 7;
+            const s32 lastFace = end < 6 ? end : 6;
+            entry.faceEnd = static_cast<s8>(endClamped);
+            if (endClamped != begin) given += static_cast<u32>(lastFace - begin);
+            flags = static_cast<u16>(flags | CubeManagerFlag::kActive);
+        }
+        if (entry.shPending >= 1) entry.UpdateSh();
+    }
+    faceCount = static_cast<s8>(given);
 
-        if ((given & 0xffu) != 0) {
-            views.WriteSceneView();
-            if ((views.flags & 2u) == 0) {
-                for (s32 s = 0; s < 44; ++s) {
-                    if (const u64 src = systemTextureSources[s]) {
-                        views.systemTextures[s] = src;
-                        views.slots[s].flags = static_cast<u8>(views.slots[s].flags & 0xfeu);
-                    }
+    if (static_cast<u8>(given) != 0) {
+        views.WriteSceneView();
+        if ((views.flags & 2u) == 0) {
+            for (s32 s = 0; s < 44; ++s) {
+                if (const u64 source = systemTextureSources[s]) {
+                    views.systemTextures[s] = source;
+                    views.slots[s].flags = static_cast<u8>(views.slots[s].flags & 0xfeu);
                 }
             }
-            views.WriteSystemTextureTable(0);
+        }
+        views.WriteSystemTextureTable(0);
 
-            const s64 n = entryCount;
-            if (n != 0) {
-                CubeEntry* const pEntryBegin = pEntries;
-                CubeEntry* const pLast = pEntryBegin + n;
-                u32 c = 0;
-                CubeFaceCamera cam{};
-                CubeProjection p1{};
-                CubeProjection p2{};
-                CubeFrustum f{};
-                for (CubeEntry* pE = pEntryBegin;;) {
-                    CubeUnit* const pU = pE->pUnit;
-                    if (pU) {
-                        const u8 swap = static_cast<u8>((pool.mode >> CubeMode::kDepthSwapBit) & 1u);
-                        const f32 n2 = GreaterThanZero(cullNear) ? cullNear : pU->nearZ;
-                        const f32 f2 = GreaterThanZero(cullFar) ? cullFar : pU->farZ;
-                        InitProjection(p2, k, swap, n2, f2);
-                        InitProjection(p1, k, swap, pU->nearZ, pU->farZ);
-                        InitFrustum(f, k);
-                        const f32 ex = pU->eye[0];
-                        const f32 ey = pU->eye[1];
-                        const f32 ez = pU->eye[2];
-                        f.SetProjection(p1);
+        u32 camera = 0;
+        for (s64 index = 0; index < static_cast<s64>(entryCount); ++index) {
+            CubeEntry& entry = pEntries[index];
+            const CubeUnit* pUnit = entry.pUnit;
+            if (pUnit == nullptr) continue;
 
-                        const s32 endRaw = pE->faceEnd;
-                        const s32 begin = pE->faceBegin;
-                        const s32 end = endRaw < 6 ? endRaw : 6;
-                        if (begin < end) {
-                            u32 c2 = c << 1;
-                            for (s32 face = begin;;) {
-                                const f32* pTable = k.pFaceTable[face];
-                                nn::util::MatrixRowMajor4x3f viewMtx{};
-                                for (s32 i = 0; i < 3; ++i) {
-                                    viewMtx.m[i][0] = pTable[3 * i];
-                                    viewMtx.m[i][1] = pTable[3 * i + 1];
-                                    viewMtx.m[i][2] = pTable[3 * i + 2];
-                                    viewMtx.m[i][3] =
-                                        -(pTable[3 * i] * ex + pTable[3 * i + 1] * ey + pTable[3 * i + 2] * ez);
-                                }
-                                cam.SetView(viewMtx.m);
-                                nn::util::CopyMemory(f.view, viewMtx.m, 0x30);
+            const bool depthSwap = (pool.mode & CubeMode::kDepthSwap) != 0;
+            sead::PerspectiveProjection cullProjection;
+            InitFaceProjection(cullProjection, k, depthSwap, GreaterThanZero(cullNear) ? cullNear : pUnit->nearZ,
+                               GreaterThanZero(cullFar) ? cullFar : pUnit->farZ);
+            sead::PerspectiveProjection projection;
+            InitFaceProjection(projection, k, depthSwap, pUnit->nearZ, pUnit->farZ);
+            sead::Frustum frustum{};
+            frustum.SetProjection(projection, static_cast<s32>(k.depthMode));
 
-                                nn::util::MatrixRowMajor4x3f invMtx{};
-                                if (nn::util::MatrixInverse(&invMtx, viewMtx)) {
-                                    nn::util::CopyMemory(f.inverseView, invMtx.m, 0x30);
-                                }
-                                for (s32 j = 0; j < 4; ++j) {
-                                    for (s32 i = 0; i < 3; ++i) f.view44[j][i] = cam.view[i][j];
-                                    f.view44[j][3] = j == 3 ? 1.0f : 0.0f;
-                                }
-                                f.UpdateWorld();
-
-                                const CubeTarget* pTg = pE->pTarget->pTarget;
-                                const f32* pRect = pTg->renderBuffer.rect;
-                                f32 rect[4] = {pRect[0], pRect[1], pRect[2], pRect[3]};
-                                if ((pool.mode & CubeMode::kDoubleSize) != 0) {
-                                    rect[2] = rect[2] + rect[2];
-                                    rect[3] = rect[3] + rect[3];
-                                }
-                                const u32 gi = c < clusterCount ? c : 0u;
-                                SetGpuRecord(gi, f);
-                                views.SetViewCamera(c, cam.view, p2, cam.view, k.pUnk470Source);
-
-                                CubeView* pV = views.pViews + (c < views.viewCount ? c : 0u);
-                                const u64 cpu = pV->block.currentCpu;
-                                (void)pV->block.GetAlignment();
-                                const f32 w = rect[2] - rect[0];
-                                const f32 iw = 1.0f / w;
-                                const f32 h = rect[3] - rect[1];
-                                const f32 ih = 1.0f / h;
-                                const f32 iwOut = GreaterThanZero(w) ? iw : 0.0f;
-                                const f32 ihOut = GreaterThanZero(h) ? ih : 0.0f;
-                                auto* pM2 = reinterpret_cast<f32*>(cpu + (*pV->block.ppLayout)[2].offset);
-                                pM2[0] = w;
-                                pM2[1] = h;
-                                pM2[4] = w;
-                                pM2[5] = h;
-                                pM2[2] = iwOut;
-                                pM2[3] = ihOut;
-                                pM2[6] = iwOut;
-                                pM2[7] = ihOut;
-
-                                CubeView* pV2 = views.pViews + static_cast<s32>(c);
-                                const f32 (*pMat)[4] = p1.GetMatrix();
-                                views.WriteViewPool(c, pV2, pMat, f, 1, 0);
-
-                                const s64 r = static_cast<s32>(c2);
-                                WriteFaceRecord(pRecords[c2 < recordCount ? r : 0], *pE, rect, k);
-                                WriteFaceRecord(pRecords[recordCount <= (c2 | 1u) ? 0 : r + 1], *pE, rect, k);
-
-                                ++c;
-                                c2 += 2;
-                                ++face;
-                                if (face == end) break;
-                            }
-                        }
-                    }
-                    ++pE;
-                    if (pE == pLast) break;
+            const s32 begin = entry.faceBegin;
+            const s32 end = entry.faceEnd < 6 ? entry.faceEnd : 6;
+            for (s32 face = begin; face < end; ++face) {
+                // The face's view: the table's rows through the unit's eye
+                const f32* pRows = k.pFaceTable[face];
+                nn::util::MatrixRowMajor4x3f viewMatrix{};
+                for (s32 i = 0; i < 3; ++i) {
+                    viewMatrix.m[i][0] = pRows[3 * i];
+                    viewMatrix.m[i][1] = pRows[3 * i + 1];
+                    viewMatrix.m[i][2] = pRows[3 * i + 2];
+                    viewMatrix.m[i][3] = -(pRows[3 * i] * pUnit->eye[0] + pRows[3 * i + 1] * pUnit->eye[1] +
+                                           pRows[3 * i + 2] * pUnit->eye[2]);
                 }
+                sead::DirectCamera faceCamera;
+                faceCamera.setByMatrix(viewMatrix);
+                faceCamera.updateViewMatrix();
+                frustum.SetView(faceCamera.getViewMatrix());
+                frustum.UpdateWorld();
+
+                const CubeRenderBuffer& renderBuffer = entry.pTarget->pTarget->renderBuffer;
+                f32 rect[4] = {renderBuffer.rect[0], renderBuffer.rect[1], renderBuffer.rect[2],
+                               renderBuffer.rect[3]};
+                if ((pool.mode & CubeMode::kDoubleSize) != 0) {
+                    rect[2] = rect[2] + rect[2];
+                    rect[3] = rect[3] + rect[3];
+                }
+                BeginViewFrustumClusterFrame(pClusters[camera < clusterCount ? camera : 0u], frustum);
+                views.SetViewCamera(camera, faceCamera.getViewMatrix(), cullProjection, faceCamera.getViewMatrix(),
+                                    k.pUnk470Source);
+
+                // The view block's screen member: the face's size and its reciprocal, twice
+                CubeView& view = views.pViews[camera < views.viewCount ? camera : 0u];
+                const f32 width = rect[2] - rect[0];
+                const f32 height = rect[3] - rect[1];
+                const f32 invWidth = GreaterThanZero(width) ? 1.0f / width : 0.0f;
+                const f32 invHeight = GreaterThanZero(height) ? 1.0f / height : 0.0f;
+                CubeViewScreen* pScreen = view.block.GetMember<CubeViewScreen>(CubeViewBlock::kMemberScreen);
+                pScreen->size[0] = width;
+                pScreen->size[1] = height;
+                pScreen->invSize[0] = invWidth;
+                pScreen->invSize[1] = invHeight;
+                pScreen->size2[0] = width;
+                pScreen->size2[1] = height;
+                pScreen->invSize2[0] = invWidth;
+                pScreen->invSize2[1] = invHeight;
+
+                views.WriteViewPool(camera, &views.pViews[static_cast<s32>(camera)],
+                                    projection.GetProjectionMatrix(static_cast<s32>(k.depthMode)), frustum, 1, 0);
+
+                const u32 record = camera * 2;
+                WriteFaceRecord(pRecords[record < recordCount ? record : 0u], entry, rect, k);
+                WriteFaceRecord(pRecords[record + 1 < recordCount ? record + 1 : 0u], entry, rect, k);
+                ++camera;
             }
         }
     }
 
     unk018 = 0;
-    const s32 cams = faceCount;
-    cameraCount = cams;
-    for (s32 i = 0; i < cams; ++i) {
+    cameraCount = faceCount;
+    for (s32 i = 0; i < cameraCount; ++i) {
         cameraFrustums[i] = &views.pViews[i].frustum;
     }
     cameraLod = lod;
@@ -449,22 +310,6 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     pKeyJob = &keyJob;
     pKeyJob2 = &keyJob2;
     pUnk030 = unk030;
-}
-
-bool CubeMap::LinkRequest(CubeUnitPool& owner, CubeUnit& unit) {
-    return owner.LinkRequest(unit);
-}
-
-bool CubeMap::UpdateUnitPosition(CubeProbeCopy& probeCopy) {
-    return probeCopy.UpdateUnitPosition();
-}
-
-void CubeMap::RequestUnit(CubeUnitPool& pool, CubeEntry& entry, s32 face, u32 index) {
-    pool.RequestUnit(entry, face, index);
-}
-
-void CubeMap::SetupFrame(CubeManager& manager, const CubeFrameConstants& constants) {
-    manager.SetupFrame(constants);
 }
 
 }  // namespace agl::env

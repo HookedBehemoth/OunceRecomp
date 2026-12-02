@@ -150,7 +150,8 @@ void CaptureEnvCubeFace(agl::env::CubeManager& manager, agl::JobHolder& holder, 
 void EndEnvCubeFace(agl::env::CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptureGlobals& globals);
 void SetupEnvCubeCamera(agl::env::CubeEntry& entry, agl::JobHolder& holder, u32 arg2,
                         const EnvCubeCaptureGlobals& globals);
-void DrawEnvCubeBakeLights(f32 ratio, agl::env::CubeUnit& unit, agl::JobHolder& holder, const f32 (*projection)[4],
-                           const f32 (*view)[4], s32& blendCache, const EnvCubeCaptureGlobals& globals);
+void DrawEnvCubeBakeLights(f32 ratio, agl::env::CubeUnit& unit, agl::JobHolder& holder,
+                           const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view,
+                           s32& blendCache, const EnvCubeCaptureGlobals& globals);
 
 }  // namespace gsys

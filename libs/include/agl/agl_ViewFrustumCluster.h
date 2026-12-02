@@ -3,6 +3,10 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
+namespace sead {
+struct Frustum;
+}  // namespace sead
+
 namespace agl {
 
 namespace ViewFrustumClusterFlag {
@@ -124,5 +128,8 @@ static_assert(sizeof(ViewFrustumCluster) == 0x600);
 
 // The engine's (view_frustum_cluster_dispatch): the cluster's compute passes
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder);
+// The engine's (view_frustum_cluster_frame_begin): when the gate is on, the frame's frustum (planes, near / far),
+// counters cleared, the depth range and the env object index buffer flipped
+void BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum);
 
 }  // namespace agl

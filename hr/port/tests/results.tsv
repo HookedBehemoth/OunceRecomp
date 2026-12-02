@@ -433,3 +433,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	run_list	1	100000	0	-	-
 2026-12-02	material_list@libs	1	20000	0	-	-
 2026-12-02	material_list@libs	2	20000	0	-	-
+2026-12-02	vfx_gsys_cull@libs	1	2928	0	-	-
+2026-12-02	env_cube_capture@libs	1	4000	0	937/964	-
+2026-12-02	occluder_build@libs	1	-	fail	-	-
+2026-12-02	occluder_build@libs	1	4500	0	-	-

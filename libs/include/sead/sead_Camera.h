@@ -54,6 +54,22 @@ private:
     friend struct CameraLayoutAssert;
 };
 
+/// sead::DirectCamera: a camera whose view matrix is given.
+class DirectCamera : public Camera {
+public:
+    DirectCamera() = default;
+
+    void doUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const override { *pDst = m_DirectMatrix; }
+
+    void setByMatrix(const nn::util::MatrixRowMajor4x3f& matrix) { m_DirectMatrix = matrix; }
+    const nn::util::MatrixRowMajor4x3f& getDirectMatrix() const { return m_DirectMatrix; }
+
+private:
+    nn::util::MatrixRowMajor4x3f m_DirectMatrix = {};  // +0x38
+
+    friend struct CameraLayoutAssert;
+};
+
 // The camera classes are polymorphic (not standard layout); their offsets are still fixed by the ABI.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
@@ -63,6 +79,8 @@ struct CameraLayoutAssert {
     static_assert(NN_OFFSETOF(LookAtCamera, m_Pos) == 0x38);
     static_assert(NN_OFFSETOF(LookAtCamera, m_At) == 0x44);
     static_assert(NN_OFFSETOF(LookAtCamera, m_Up) == 0x50);
+    static_assert(sizeof(DirectCamera) == 0x68);
+    static_assert(NN_OFFSETOF(DirectCamera, m_DirectMatrix) == 0x38);
 };
 #pragma GCC diagnostic pop
 

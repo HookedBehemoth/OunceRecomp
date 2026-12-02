@@ -97,6 +97,11 @@ void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u
 }
 
 void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, s32 globalDepthMode) {
+    SetView(cameraView);
+    SetProjection(proj, globalDepthMode);
+}
+
+void Frustum::SetView(const nn::util::MatrixRowMajor4x3f& cameraView) {
     view = cameraView;
     (void)nn::util::MatrixInverse(&inverseView, cameraView);
 
@@ -106,7 +111,9 @@ void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& pr
         }
         view44.m[r][3] = (r == 3) ? 1.0f : 0.0f;
     }
+}
 
+void Frustum::SetProjection(Projection& proj, s32 globalDepthMode) {
     proj.UpdateAttributesForDirectProjection(globalDepthMode);
     const nn::util::Float2 projOffset = proj.GetOffset();
     const nn::util::MatrixRowMajor4x4f& projMtx = proj.GetProjectionMatrix(globalDepthMode);
@@ -181,6 +188,10 @@ void Frustum::SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspect
         tanHalfFovy = height;
     }
 
+    UpdateWorld();
+}
+
+void Frustum::UpdateWorld() {
     worldBox.SetUndef();
     nn::util::Float3 worldCorners[8] = {};
     for (s32 i = 0; i < 8; ++i) {

@@ -149,21 +149,14 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
 
     // The bake lights, with the face camera's view and projection
     const agl::env::CubeView& cubeView = manager.views.pViews[static_cast<s32>(index)];
-    f32 viewMatrix[3][4];
-    for (s32 i = 0; i < 3; ++i) {
-        for (s32 j = 0; j < 4; ++j) viewMatrix[i][j] = cubeView.viewMatrix[i][j];
-    }
-    nn::util::MatrixRowMajor4x4f directMatrix;
-    for (s32 i = 0; i < 4; ++i) {
-        for (s32 j = 0; j < 4; ++j) directMatrix.m[i][j] = cubeView.frustum.projection[i][j];
-    }
+    const nn::util::MatrixRowMajor4x3f viewMatrix = cubeView.viewMatrix;
     sead::DirectProjection projection;
-    projection.SetDirectMatrix(directMatrix, 0, *globals.pProjectionRotation, *globals.pProjectionZScale,
+    projection.SetDirectMatrix(cubeView.frustum.projection, 0, *globals.pProjectionRotation, *globals.pProjectionZScale,
                                *globals.pProjectionZOffset);
     const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(*globals.pDepthMode);
     const f32 ratio = RowLength(matrix.m[1]) / RowLength(matrix.m[0]);
     s32 blendCache = -1;
-    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(*globals.pDepthMode).m,
+    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(*globals.pDepthMode),
                           viewMatrix, blendCache, globals);
 
     if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.keyJob2, globals);
@@ -271,10 +264,10 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
             const f32 x = pBasis[3 * i];
             const f32 y = pBasis[3 * i + 1];
             const f32 z = pBasis[3 * i + 2];
-            entry.camera.source[i][0] = x;
-            entry.camera.source[i][1] = y;
-            entry.camera.source[i][2] = z;
-            entry.camera.source[i][3] = -(x * eyeX + y * eyeY + z * eyeZ);
+            entry.camera.directMatrix.m[i][0] = x;
+            entry.camera.directMatrix.m[i][1] = y;
+            entry.camera.directMatrix.m[i][2] = z;
+            entry.camera.directMatrix.m[i][3] = -(x * eyeX + y * eyeY + z * eyeZ);
         }
         entry.camera.UpdateViewMatrix();
         entry.cameraFace = entry.face;
@@ -295,12 +288,13 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
     agl::env::ApplyViewportScissor(entry.viewport, holder, entry.pTarget->pTarget->renderBuffer);
 }
 
-void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder, const f32 (*projection)[4],
-                           const f32 (*view)[4], s32& blendCache, const EnvCubeCaptureGlobals& globals) {
+void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
+                           const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view,
+                           s32& blendCache, const EnvCubeCaptureGlobals& globals) {
     agl::DrawState state;
     state.flags |= 1;
     state.unk00 = 1;
-    const f32 depthTerm = projection[3][2] < -0.5f ? projection[2][3] : projection[2][2];
+    const f32 depthTerm = projection.m[3][2] < -0.5f ? projection.m[2][3] : projection.m[2][2];
     state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
     state.cullMode = 0;
 
@@ -328,8 +322,8 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder, co
         agl::ShaderProgram* pProgram = light.pTexture ? programs.pTextured : programs.pDefault;
         if (pBound != pProgram) {
             pProgram->Activate(holder);
-            pProgram->SetUniformMatrix44(holder, 0, projection);
-            pProgram->SetUniformMatrix34(holder, 1, view);
+            pProgram->SetUniformMatrix44(holder, 0, projection.m);
+            pProgram->SetUniformMatrix34(holder, 1, view.m);
             pProgram->SetUniformFloat(holder, 3, ratio);
             agl::VertexArray& vertexArray = (*globals.ppPrimitiveVertexArrays)->sphere;
             vertexArray.Validate();
