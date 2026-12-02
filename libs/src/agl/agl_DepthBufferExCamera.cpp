@@ -1,0 +1,125 @@
+// The occlusion depth buffer's cameras
+#include <cmath>
+
+#include "agl/agl_OcclusionDepth.h"
+
+namespace agl {
+
+namespace {
+
+nn::util::Float3 CalcEye(const nn::util::MatrixRowMajor4x3f& view) {
+    const auto& m = view.m;
+    return {-(m[0][3] * m[0][0] + m[1][3] * m[1][0] + m[2][3] * m[2][0]),
+            -(m[0][3] * m[0][1] + m[1][3] * m[1][1] + m[2][3] * m[2][1]),
+            -(m[0][3] * m[0][2] + m[1][3] * m[1][2] + m[2][3] * m[2][2])};
+}
+
+f32 Length(f32 x, f32 y, f32 z) { return std::sqrt(x * x + y * y + z * z); }
+
+/// The angle between two views' depth axes
+f32 CalcTurn(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b) {
+    const f32* p = a.m[2];
+    const f32* q = b.m[2];
+    const f32 x = p[2] * q[1] - p[1] * q[2];
+    const f32 y = p[0] * q[2] - p[2] * q[0];
+    const f32 z = p[1] * q[0] - p[0] * q[1];
+    return std::atan2(Length(x, y, z), p[0] * q[0] + p[1] * q[1] + p[2] * q[2]);
+}
+
+f32 InvertPositive(f32 x) { return x > 0.0f ? 1.0f / x : 1.0f; }
+
+nn::util::Float4 ExtendCorner(const nn::util::Float3& corner) { return {corner.x, corner.y, corner.z, 0.0f}; }
+
+}  // namespace
+
+void DepthGridView::Set(const sead::Frustum& frustum) {
+    const f32 invNear = InvertPositive(frustum.nearZ);
+    const f32 invFar = InvertPositive(frustum.farZ);
+    const bool isReversed = (frustum.flags & sead::Frustum::Flag_ProjectionSign) != 0;
+    nearZ = frustum.nearZ;
+    farZ = frustum.farZ;
+    aspect = frustum.aspect;
+    range = farZ - nearZ;
+    invRange = InvertPositive(range);
+    unk00c = 1.0f - nearZ * invFar;
+    offset = frustum.offset;
+    unk01c = invRange * nearZ;
+    unk020 = range * invFar;
+    unk024 = range * invNear;
+    unk02c = 1.0f / unk00c;
+    tanHalfFovx = frustum.tanHalfFovy * frustum.aspect;
+    tanHalfFovy = frustum.tanHalfFovy;
+    invTanHalfFovx = 1.0f / tanHalfFovx;
+    invTanHalfFovy = 1.0f / tanHalfFovy;
+    fovy = frustum.fovy;
+    view = frustum.view;
+    inverseView = frustum.inverseView;
+    projection = frustum.projection;
+    inverseProjection = frustum.inverseProjection;
+    screenToViewScale = {tanHalfFovx * -2.0f, tanHalfFovy * 2.0f};
+    screenToViewOffset = {tanHalfFovx - projection.m[0][2] * tanHalfFovx, tanHalfFovy - projection.m[1][2] * tanHalfFovy};
+    for (s32 i = 0; i < 4; ++i) {
+        nearCorners[i] = ExtendCorner(frustum.nearCorners[i]);
+        farCorners[i] = ExtendCorner(frustum.farCorners[i]);
+        sidePlanes[i] = frustum.sidePlanes[i];
+    }
+    const f32 lowDepth = frustum.depthRangeZeroToOne != 0 ? 0.0f : -1.0f;
+    const f32 highDepth = frustum.depthRangeZeroToOne > 1 ? 0.0f : 1.0f;
+    depthSign = isReversed ? -1.0f : 1.0f;
+    unk210 = isReversed ? highDepth : lowDepth;
+    unk214 = isReversed ? lowDepth : highDepth;
+    unk200 = isReversed ? nearZ : farZ;
+    unk204 = isReversed ? range : -range;
+    unk208 = isReversed ? farZ : nearZ;
+    unk20c = invRange * (isReversed ? -nearZ : farZ);
+    nearTimesFar = nearZ * farZ;
+}
+
+u8 DepthBufferEx::CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum) {
+    const nn::util::Float3 eye = CalcEye(frustum.view);
+    const nn::util::Float3 lastEye = CalcEye(camera.view);
+    moved = Length(eye.x - lastEye.x, eye.y - lastEye.y, eye.z - lastEye.z);
+    turned = CalcTurn(frustum.view, camera.view);
+    fovyChanged = std::abs(frustum.fovy - camera.fovy);
+    u8 change = 0;
+    if (fovyChanged > newLimitScale * fovyLimit) change |= CameraChange_Fovy;
+    if (moved > newLimitScale * moveLimit) change |= CameraChange_Moved;
+    if (turned > newLimitScale * turnLimit) change |= CameraChange_Turned;
+    if ((flags08 & Flag08_Cut) != 0 || (flags0c & Flag0c_AlwaysCut) != 0) change |= CameraChange_Cut;
+    return (flags0c & Flag0c_NeverCut) != 0 ? static_cast<u8>(0) : change;
+}
+
+void DepthBufferEx::SetCamera(f32 newLimitScale, const sead::Frustum& frustum) {
+    if ((frustum.flags & sead::Frustum::Flag_Perspective) != 0) {
+        flags08 &= ~Flag08_Orthographic;
+    } else {
+        flags08 |= Flag08_Orthographic;
+    }
+    cameraChange = CalcCameraChange(newLimitScale, frustum);
+    if (cameraChange != 0 && (flags08 & Flag08_ReadDepthGrid) != 0) {
+        frame = 0;
+        flags08 &= ~Flag08_Cut;
+        flags10 &= static_cast<u16>(~Flag10_GridValid);
+    }
+    frameView = frustum.view;
+    frameProjection = frustum.projection;
+    flags10 &= static_cast<u16>(~Flag10_Unk345);
+    const u64 vtable = camera.engineVtable;
+    camera = frustum;
+    camera.engineVtable = vtable;
+    cameraView.Set(camera);
+    limitScale = newLimitScale;
+}
+
+void DepthBufferEx::BeginFrame(const nn::util::MatrixRowMajor4x3f& view,
+                               const nn::util::MatrixRowMajor4x4f& projection) {
+    frameView = view;
+    frameProjection = projection;
+    flags10 &= static_cast<u16>(~Flag10_Unk345);
+    viewBlock.FlipCopy();
+    lastInverseViews[previousSlot] = cameraView.inverseView;
+    previousSlot = currentSlot;
+    currentSlot = static_cast<u8>(1 - currentSlot);
+}
+
+}  // namespace agl

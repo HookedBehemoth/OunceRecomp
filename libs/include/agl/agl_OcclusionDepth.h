@@ -136,8 +136,31 @@ struct DepthGridView {
     nn::util::MatrixRowMajor4x3f inverseView = {};      // +0x070
     nn::util::MatrixRowMajor4x4f projection = {};       // +0x0a0
     nn::util::MatrixRowMajor4x4f inverseProjection = {};  // +0x0e0
-    u8 unk120[0x120] = {};                              // +0x120
+    nn::util::Float4 nearCorners[4] = {};               // +0x120: in the view's space, w 0
+    nn::util::Float4 farCorners[4] = {};                // +0x160
+    nn::util::Float4 sidePlanes[4] = {};                // +0x1a0
+    nn::util::Float2 screenToViewScale = {};            // +0x1e0: from a screen position (0..1) to the view's at depth 1
+    nn::util::Float2 screenToViewOffset = {};           // +0x1e8
+    f32 unk1f0 = 0.0f;                                  // +0x1f0
+    f32 invTanHalfFovx = 0.0f;                          // +0x1f4
+    f32 invTanHalfFovy = 0.0f;                          // +0x1f8
+    f32 depthSign = 0.0f;                               // +0x1fc: 1, or -1 when the near plane has the larger depth
+    f32 unk200 = 0.0f;                                  // +0x200: the far distance (the near one when depthSign is -1)
+    f32 unk204 = 0.0f;                                  // +0x204: -range (range)
+    f32 unk208 = 0.0f;                                  // +0x208: the near distance (the far one)
+    f32 unk20c = 0.0f;                                  // +0x20c: far / range (-near / range)
+    f32 unk210 = 0.0f;                                  // +0x210: the near plane's depth, and the far one's
+    f32 unk214 = 0.0f;                                  // +0x214
+    f32 unk218[2] = {};                                 // +0x218
+    f32 nearTimesFar = 0.0f;                            // +0x220
+    f32 unk224[7] = {};                                 // +0x224
+
+    /// All of it from a frustum, but unk03c, unk1f0 and the two unknown spans
+    void Set(const sead::Frustum& frustum);
 };
+static_assert(NN_OFFSETOF(DepthGridView, nearCorners) == 0x120);
+static_assert(NN_OFFSETOF(DepthGridView, screenToViewScale) == 0x1e0);
+static_assert(NN_OFFSETOF(DepthGridView, nearTimesFar) == 0x220);
 static_assert(NN_OFFSETOF(DepthGridView, fovy) == 0x38);
 static_assert(NN_OFFSETOF(DepthGridView, projection) == 0xa0);
 static_assert(sizeof(DepthGridView) == 0x240);
@@ -164,18 +187,27 @@ static_assert(sizeof(OcclusionDepthData) == 0x3970);
 
 // The occlusion depth buffer (DepthBufferEx): the occluders' depth grid and the occlusion data the views read
 struct DepthBufferEx {
-    static constexpr u8 Flag08_ReadDepthGrid = 1u << 3;
+    static constexpr u32 Flag08_Orthographic = 1u << 0;
+    static constexpr u32 Flag08_ReadDepthGrid = 1u << 3;
+    static constexpr u32 Flag08_Cut = 1u << 8;           // the camera jumped
+    static constexpr u8 Flag0c_AlwaysCut = 1u << 2;
+    static constexpr u8 Flag0c_NeverCut = 1u << 3;       // no camera change counts
+    static constexpr u8 CameraChange_Fovy = 1u << 0;
+    static constexpr u8 CameraChange_Moved = 1u << 1;
+    static constexpr u8 CameraChange_Turned = 1u << 2;
+    static constexpr u8 CameraChange_Cut = 1u << 3;
     static constexpr u8 Flag0d_ColorTarget = 1u << 6;
     static constexpr u16 Flag10_GridCurrent = 1u << 0;   // the depth grid read is the last frame's
+    static constexpr u16 Flag10_Unk345 = 7u << 3;        // cleared when the frame's camera is set
     static constexpr u16 Flag10_GridValid = 1u << 1;     // a depth grid was read: the occluders are built and drawn
 
     u8 unk0000[8] = {};
-    u8 flags08 = 0;                              // +0x0008 (Flag08_ReadDepthGrid)
-    u8 unk0009[4] = {};
+    u32 flags08 = 0;                             // +0x0008 (Flag08_*)
+    u8 flags0c = 0;                              // +0x000c (Flag0c_*)
     u8 flags0d = 0;                              // +0x000d (Flag0d_ColorTarget)
     u8 unk000e[2] = {};
     u16 flags10 = 0;                             // +0x0010 (Flag10_*)
-    u8 unk0012 = 0;
+    u8 cameraChange = 0;                         // +0x0012: CameraChange_*
     u8 currentSlot = 0;                          // +0x0013: the occlusion data written this frame
     u8 previousSlot = 0;                         // +0x0014: the one the occluders read
     u8 unk0015[3] = {};
@@ -190,19 +222,36 @@ struct DepthBufferEx {
     DepthGridView gridView;                      // +0x2ce0: its camera
     u8 unk2f20[0x2f50 - 0x2f20] = {};
     sead::Frustum camera;                        // +0x2f50: the view's current frustum
-    u8 unk31c0[0x37bc - 0x31c0] = {};
+    DepthGridView cameraView;                    // +0x31c0: of the camera
+    nn::util::MatrixRowMajor4x3f lastInverseViews[2] = {};   // +0x3400: by slot
+    f32 moveLimit = 0.0f;                        // +0x3460: a larger camera change counts
+    f32 turnLimit = 0.0f;                        // +0x3464
+    f32 fovyLimit = 0.0f;                        // +0x3468
+    f32 moved = 0.0f;                            // +0x346c: the camera's last change: the distance, the angle, the fovy
+    f32 turned = 0.0f;                           // +0x3470
+    f32 fovyChanged = 0.0f;                      // +0x3474
+    f32 limitScale = 0.0f;                       // +0x3478
+    u8 unk347c[0x37bc - 0x347c] = {};
     u32 gridX = 0;                               // +0x37bc
     u32 gridY = 0;                               // +0x37c0
+    u8 unk37c4[8] = {};
+    nn::util::MatrixRowMajor4x3f frameView = {};         // +0x37cc: the frame's camera
+    nn::util::MatrixRowMajor4x4f frameProjection = {};   // +0x37fc
 
     // pass_occlusion_depth: the occluders' depth into a dynamic depth target of the grid's size (8 pixels a cell),
     // then the callback (the queries) into it
     void DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement);
+    // depth_grid_current_frustum_set: the view's camera, and how far it went since the last (limitScale: of the limits)
+    void SetCamera(f32 newLimitScale, const sead::Frustum& frustum);
+    // depth_grid_frame_begin: the frame's camera, the other copy of the view block, the next slot
+    void BeginFrame(const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
     // report_reader_a: the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
     void ReadDepthGrid();
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(JobHolder& holder, const ShaderProgram& program, u32 slot) const;
 
 private:
+    u8 CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum);
     void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags);
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
@@ -213,6 +262,10 @@ static_assert(NN_OFFSETOF(DepthBufferEx, frame) == 0x18);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridSampleCount) == 0x2cd0);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridView) == 0x2ce0);
 static_assert(NN_OFFSETOF(DepthBufferEx, camera) == 0x2f50);
+static_assert(NN_OFFSETOF(DepthBufferEx, flags0d) == 0x0d);
+static_assert(NN_OFFSETOF(DepthBufferEx, lastInverseViews) == 0x3400);
+static_assert(NN_OFFSETOF(DepthBufferEx, moveLimit) == 0x3460);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridX) == 0x37bc);
+static_assert(NN_OFFSETOF(DepthBufferEx, frameView) == 0x37cc);
 
 }  // namespace agl

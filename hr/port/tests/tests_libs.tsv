@@ -222,3 +222,4 @@ precomputed_update	3000 {seed}	{cases}	libs/src/game/game_PrecomputedCullingUpda
 calc_jobs	1500 {seed}	{cases}	libs/src/gsys/gsys_CalcJobs.cpp libs/src/gsys/gsys_RenderPipelineGroups.cpp libs/src/gsys/gsys_ModelGroup.cpp libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/gsys/gsys_RenderPipeline.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/util/util_Arithmetic.cpp
 game_expression	5000 {seed}	{cases}	libs/src/game/game_GameDataExpression.cpp
 preactor_fade	4000 {seed}	{cases}	libs/src/game/game_PreActorInstance.cpp libs/src/gsys/gsys_ModelInstanceRows.cpp libs/src/gsys/gsys_ModelInstance.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+depth_camera	3000 {seed}	{cases}	libs/src/agl/agl_DepthBufferExCamera.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
