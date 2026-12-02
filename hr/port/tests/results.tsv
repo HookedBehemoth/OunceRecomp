@@ -10736,3 +10736,15 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	texture_rollback@libs	3	4000	0	797/821	-
 2026-12-02	texture_name_lock@libs	3	300	0	1593/1708	-
 2026-12-02	texture_name_lock@libs	2	300	0	1600/1708	-
+2026-12-02	res_bind_textures@libs	1	2000	0	-	-
+2026-12-02	anim_texture_bind@libs	1	5000	0	128/130	-
+2026-12-02	texture_rollback@libs	1	4000	0	797/821	-
+2026-12-02	texture_request@libs	2	6000	1	2175/2250	-
+2026-12-02	texture_request@libs	1	6000	0	2177/2250	-
+2026-12-02	texture_request@libs	3	6000	1	2175/2250	-
+2026-12-02	texture_request@libs	2	6000	0	2175/2250	-
+2026-12-02	texture_request@libs	1	6000	0	2177/2250	-
+2026-12-02	texture_request@libs	3	6000	0	2175/2250	-
+2026-12-02	model_textures@libs	1	6000	0	719/724	-
+2026-12-02	model_textures@libs	2	6000	0	719/724	-
+2026-12-02	model_textures@libs	3	6000	0	719/724	-

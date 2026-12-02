@@ -1,9 +1,12 @@
-// gsys::UpdateMaterialTextures (libs/src/gsys/gsys_ModelTextures.cpp) against model_unit_material_textures_update (emu.py). Exact.
+// gsys::UpdateMaterialTextures, PreUpdateModelUnit and UpdateUnitFromScene (libs/src/gsys/gsys_ModelTextures.cpp) against
+// model_unit_material_textures_update, model_unit_pre_update and f_80519cd0 (emu.py). Exact.
+// 6 of 6 planted bugs in UpdateUnitFromScene fail.
 // Build and run: LIBS=1 hr/port/tests/run.sh model_textures [seed]
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include "gsys/gsys_ModelUnit.h"
 
@@ -14,6 +17,11 @@ template <class T> T get() { T v; rd(&v, sizeof v); return v; }
 const char* const kNames[] = {"a", "b", "abc", "ab", "", "zz"};
 struct Text { uint16_t n; char s[14]; };
 struct Samplers { uint8_t pad[8]; int32_t places[0x20]; };
+struct Param { int32_t material, param; float value[4]; };
+struct Unit final : gsys::SetupUnit {
+    std::vector<Param> params;
+    void SetMaterialParamFloat4(s32 material, s32 param, const f32 (&v)[4]) override { params.push_back({material, param, {v[0], v[1], v[2], v[3]}}); }
+};
 }  // namespace
 namespace gsys {
 // (SetupUnit's defaults, not reached)
@@ -32,7 +40,7 @@ int main(int argc, char** argv) {
     for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) samplers[3 * a + b].places[0x1e] = a == 0 ? -1 : a == 1 ? 0 : 5, samplers[3 * a + b].places[0x1f] = b == 0 ? -1 : b == 1 ? 0 : 5;
     for (uint32_t c = 0; c < n; c++) {
         const int nm = get<uint8_t>(), ns = get<uint8_t>();
-        gsys::SetupUnit unit;
+        Unit unit;
         unit.ring = get<uint16_t>(), unit.hasTextures = get<uint8_t>();
         const bool byPtr = get<uint8_t>();
         const int np = get<uint8_t>(), nl = get<uint8_t>();
@@ -49,6 +57,7 @@ int main(int argc, char** argv) {
         for (int m = 0; m < nm; m++) {
             ptrs[m] = &materials[m], materials[m].pShading = &shadings[m], materials[m].pTextures = &textures[m];
             shadings[m].pParams = &resources[m], resources[m].pRenderInfos = &infos[m];
+            resources[m].sceneParam = get<int16_t>();
             resources[m].textureListInfo = get<int16_t>(), resources[m].textureInfoA = get<int16_t>(), resources[m].textureInfoB = get<int16_t>();
             resources[m].textureMember = get<int8_t>(), textures[m].flags = get<uint8_t>();
             for (int i = 0; i < 4; i++) counts[m][i] = get<uint8_t>(), values[m][i] = &texts[get<uint8_t>()], offsets[m][i] = (uint16_t)(8 * i);
@@ -92,7 +101,10 @@ int main(int argc, char** argv) {
         }
         unit.pShapeEntries = entries, unit.ppItems = itemPtrs, unit.pCopyRecords = records;
         for (auto& t : textures) t.pTextureA = t.pTextureB = &unit;
-        if (get<uint8_t>()) gsys::PreUpdateModelUnit(unit, scene);
+        const int kind = get<uint8_t>();
+        scene.unk3b0 = get<uint32_t>(), scene.unk3c00 = get<uint32_t>(), unit.state = get<uint16_t>(), unit.unk0b0 = 0x1234;
+        if (kind == 1) gsys::PreUpdateModelUnit(unit, scene);
+        else if (kind == 2) gsys::UpdateUnitFromScene(unit, scene);
         else gsys::UpdateMaterialTextures(unit, scene);
         bool ok = get<uint16_t>() == unit.ring;
         ok &= get<uint8_t>() == unit.hasTextures;
@@ -105,6 +117,11 @@ int main(int argc, char** argv) {
             const int mask = get<uint8_t>(), index = get<uint8_t>();
             ok &= mask == records[k].copyMask && index == reinterpret_cast<gsys::SetupShapeItem*>(itemMem[k])->textureListIndex;
         }
+        ok &= get<uint16_t>() == unit.state;
+        ok &= get<uint32_t>() == unit.unk0b0;
+        std::vector<Param> want(get<uint8_t>());
+        rd(want.data(), want.size() * sizeof(Param));
+        ok &= want.size() == unit.params.size() && (want.empty() || !std::memcmp(want.data(), unit.params.data(), want.size() * sizeof(Param)));
         if (!ok) std::printf("case %u differs (materials %d, shapes %d, pool %d)\n", c, nm, ns, np);
         bad += !ok;
     }

@@ -114,6 +114,18 @@ void UpdateMaterialTextures(SetupUnit& unit, const SceneTextures& scene) {
     SetFlag(unit.hasTextures, 1u << 0, any);
 }
 
+void UpdateUnitFromScene(SetupUnit& unit, const SceneTextures& scene) {
+    const f32 value[4] = {static_cast<f32>(scene.unk3b0), 0.0f, 0.0f, 1.0f};
+    const s32 materialCount = unit.GetMaterialCount();
+    for (s32 m = 0; m < materialCount; ++m) {
+        const s16 param = unit.GetMaterial(static_cast<u16>(m))->pShading->pParams->sceneParam;
+        if (param != NoMaterialParam) unit.SetMaterialParamFloat4(m, param, value);
+    }
+    UpdateMaterialTextures(unit, scene);
+    unit.unk0b0 = scene.unk3c00;
+    unit.state |= SetupUnitState::SceneUpdated;
+}
+
 void PreUpdateModelUnit(SetupUnit& unit, const SceneTextures& scene) {
     if (unit.hasTextures & 1u) UpdateMaterialTextures(unit, scene);
 }

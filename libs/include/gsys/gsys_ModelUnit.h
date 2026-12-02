@@ -107,7 +107,9 @@ struct MaterialShadingModel {
 
 /// A material's shading: its options' cached answers and the indices of its parameters
 struct MaterialResource {
-    u8 reserved00[0x0c] = {};                          // +0x000
+    u8 reserved00[8] = {};                             // +0x000
+    s16 sceneParam = -1;                               // +0x008: the parameter that gets the scene's number, or -1
+    u8 reserved0a[2] = {};                             // +0x00a
     s16 viewParam = -1;                                // +0x00c: the per-view parameter's index, or -1
     u8 reserved0e[2] = {};                             // +0x00e
     s16 textureListInfo = -1;                          // +0x010: the render infos that name the textures, or -1
@@ -139,6 +141,7 @@ struct MaterialResource {
     s8 textureMember = -1;                             // +0x214: of the named texture's set, or -1
     static constexpr u8 kFar = 3;
 };
+static_assert(NN_OFFSETOF(MaterialResource, sceneParam) == 0x08);
 static_assert(NN_OFFSETOF(MaterialResource, viewParam) == 0x0c);
 static_assert(NN_OFFSETOF(MaterialResource, pRenderInfos) == 0x18);
 static_assert(NN_OFFSETOF(MaterialResource, ppShadingModels) == 0x28);
@@ -924,6 +927,7 @@ constexpr u16 Record1b = 1u << 13;
 /// The unit's state (+0x12) bits the setup writes
 namespace SetupUnitState {
 constexpr u16 CellOffsetChanged = 1u << 8;   // CellOffsetOff changed (meaning unknown)
+constexpr u16 SceneUpdated = 1u << 10;       // by UpdateUnitFromScene (meaning unknown)
 }  // namespace SetupUnitState
 
 /// The unit's query flags (+0x10) the setup writes
@@ -1097,6 +1101,8 @@ struct SetupUnit {
     virtual SetupShapeItem* GetShapeItemB(s32 k) const { return ppItems[k]; }
     virtual s32 GetViewCount() const { return viewCount; }
     virtual s32 GetMaterialCount() const { return materialCount; }
+    /// A material's four-component parameter (+0x158; not ported)
+    virtual void SetMaterialParamFloat4(s32 material, s32 param, const f32 (&value)[4]) {}
     /// The material of shape k (the default reads the shape file)
     virtual s32 GetShapeMaterialIndex(s32 k) const { return pShapeEntries[k].pShape->materialIndex; }
     virtual void SetLodLimit(u32 limit) { lodCount = static_cast<u8>(limit); }
@@ -1136,6 +1142,7 @@ struct SetupUnit {
     ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
     ModelInstanceSet* pInstanceSet = nullptr; // +0x048
     ModelUnitParams* pParams = nullptr;       // +0x078
+    u32 unk0b0 = 0;                           // +0x0b0: the scene's number at +0x3c00
     const ModelFile* pFile = nullptr;         // [[+0x0d8]+0x60]+0x10
     const char* pFileName = nullptr;          // [[+0x0d8]+0x60]+0x3d0
     const u32* pBoneVisibility = nullptr;     // +0x0e0: a bit per bone
@@ -1510,13 +1517,18 @@ struct SceneTexturePool {
 
 /// The scene as the materials' textures read it
 struct SceneTextures {
+    u32 unk3b0 = 0;                           // +0x3b0: for the materials' scene parameter
     SceneTexturePool* pPool = nullptr;        // +0x3108
     s32 listCount = 0;                        // +0x3af0
     SceneTexture* const* ppList = nullptr;    // +0x3af8: only their names
+    u32 unk3c00 = 0;                          // +0x3c00
 };
 
 /// The materials' textures of the scene's pool, for the shapes whose programs read them (gsys_ModelTextures.cpp)
 void UpdateMaterialTextures(SetupUnit& unit, const SceneTextures& scene);
+/// Writes the scene's number (its meaning is unknown) into the materials' scene parameter as (number, 0, 0, 1), and
+/// updates their textures. A virtual function of the model units.
+void UpdateUnitFromScene(SetupUnit& unit, const SceneTextures& scene);
 /// The unit's update before the cull: the textures again, while a material has one
 void PreUpdateModelUnit(SetupUnit& unit, const SceneTextures& scene);
 /// Whether a program of the shape reads sampler `index`
