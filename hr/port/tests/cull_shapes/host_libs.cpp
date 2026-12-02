@@ -58,7 +58,7 @@ f32 AnimCurve(f32 value, f32 a, f32 b, u64 arg) {
 }
 
 struct PrepModel final : gsys::ShapePrepareModel {
-    const gsys::ShapeDef* defs[4] = {};
+    gsys::ShapeListItem* items[4] = {};
     void BuildPassBits(gsys::PassMaterialSet&) override { call(S_BUILD, {g_elog.size() > g_at ? g_elog[g_at].a[0] : 0, g_elog.size() > g_at ? g_elog[g_at].a[1] : 0}); }
     void StepAnim(gsys::ShapeCullContext& ctx, u32 flags, u32 mask, const gsys::FirstView* pViews, u32 n) override {
         if (Vfn(MDL, 0x2a0) == kDefStep) return ShapePrepareModel::StepAnim(ctx, flags, mask, pViews, n);
@@ -68,10 +68,10 @@ struct PrepModel final : gsys::ShapePrepareModel {
         if (Vfn(MDL, 0x2e8) == kDefSpheres) return ShapePrepareModel::UpdateShapeSpheres();
         call(S_SPHERES, {MDL});
     }
-    const gsys::ShapeDef* GetShapeDef(u32 entry) const override {
-        if (Vfn(MDL, 0x1f0) == kDefGet) return ShapePrepareModel::GetShapeDef(entry);
+    gsys::ShapeListItem* GetShapeItem(u16 entry) const override {
+        if (Vfn(MDL, 0x1f0) == kDefGet) return ShapePrepareModel::GetShapeItem(entry);
         call(S_DEFGET, {MDL, entry});
-        return defs[entry & 3];
+        return items[entry & 3];
     }
     void GetInstanceSetScale(f32*, f32 out[3], u32 w3) override {
         const Log& e = call(S_SCALE, {MDL, get<uint64_t>(MDL + 0x48) + 0x40, w3});
@@ -221,13 +221,13 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     M.pSkeleton = &skeleton;
     M.pShapeEntries = at<nn::g3d::ShapeObj>(get<uint64_t>(MDL + 0x100));
     M.pSphereAccumulator = at<gsys::ShapeSphere>(get<uint64_t>(MDL + 0x118));
-    gsys::ShapeDef defs[4];
+    Item items[4];
     for (int i = 0; i < 4; i++) {
-        defs[i].entryIndex = get<uint16_t>(ITEMS + 0x90 * i + 0x18);
-        defs[i].flags = get<uint32_t>(ITEMS + 0x90 * i + 0x54);
-        M.defs[i] = &defs[i];
+        items[i].entryIndex = get<uint16_t>(ITEMS + 0x90 * i + 0x18);
+        items[i].drawFlags = get<uint32_t>(ITEMS + 0x90 * i + 0x54);
+        M.items[i] = &items[i];
     }
-    M.ppShapeDefs = M.defs;
+    M.ppShapes = M.items;
     for (int j = 0; j < 3; j++) M.offset[j] = get<float>(MDL + 0x2d0 + 4 * j);
     M.placementFlags = get<uint16_t>(MDL + 0x2fc);
     // the animation
@@ -299,12 +299,10 @@ Outcome run_shapes(const ShapesCase& k, bool print, size_t c) {
     const gsys::CubeFacesResult faces = gsys::CullCpuShapesCubeFaces(cube, result, cubeCtx, fr.viewTests);
 
     // the view lists
-    Item items[4];
-    gsys::ShapeListItemModel itemModel;
+    gsys::ModelUnit itemModel;
     itemModel.pMaterialSet = &pass;
-    itemModel.pSphere = M.pSphere;
-    itemModel.sphereInline = inlineSphere;
-    itemModel.pShapeEntries = at<const nn::g3d::ShapeObj>(get<uint64_t>(MDL + 0x100));
+    itemModel.pSphere = inlineSphere ? itemModel.inlineSphere : M.pSphere;
+    itemModel.pShapeEntries = M.pShapeEntries;
     ListModel L;
     for (int i = 0; i < 4; i++) {
         Item& it = items[i];

@@ -75,11 +75,6 @@ namespace ShapePassViewFlag {
 constexpr s32 kFirstViewSelectBit = 5;
 }  // namespace ShapePassViewFlag
 
-struct ShapeDef {
-    u16 entryIndex = 0;
-    u32 flags = 0;
-};
-
 namespace ShapeItemFlag {
 constexpr u32 kSubmeshRuns = 0x3u;
 constexpr u32 kSlotAlloc = 1u << 3;
@@ -188,7 +183,7 @@ struct ShapePrepareModel {
     const nn::g3d::SkeletonObj* pSkeleton = nullptr;
     nn::g3d::ShapeObj* pShapeEntries = nullptr;
     ShapeSphere* pSphereAccumulator = nullptr;
-    const ShapeDef* const* ppShapeDefs = nullptr;
+    ShapeListItem* const* ppShapes = nullptr;
     AnimController* pAnim = nullptr;
     f32 offset[3] = {};
     u16 placementFlags = 0;
@@ -200,7 +195,7 @@ struct ShapePrepareModel {
     virtual void UpdateShapeSpheres() { UpdateModelShapeSpheres(*this); }
     /// Its own spheres (not another's) are out of date
     bool NeedsShapeSpheres() const { return ((state >> ShapeModelState::kSpheresDirtyBit) & 1u) && pSphere == sphereStorage; }
-    virtual const ShapeDef* GetShapeDef(u32 entry) const { return ppShapeDefs[entry]; }
+    virtual ShapeListItem* GetShapeItem(u16 idx) const { return ppShapes[idx]; }
     virtual void GetInstanceSetScale(f32* pRows, f32 out[3], u32 w3) {}
     /// The model as the placement model the instance set's matrix mode is read from (a runtime type cast: itself, or
     /// null when it is not one)

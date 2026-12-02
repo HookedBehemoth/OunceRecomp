@@ -215,6 +215,7 @@ static_assert(NN_OFFSETOF(Material, blockSize) == 0x60);
 
 struct ModelUnitParams;
 struct PassMaterialSet;
+struct ModelLodBlock;       // gsys_ModelViews.h
 
 constexpr u32 ModelDirtyCopiesShift = 7u;
 constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
@@ -240,11 +241,11 @@ struct ModelUnit {
     u8 reserved26[0x0a] = {};                 // +0x026
     const u16* pShapeIndices = nullptr;       // +0x030
     PassMaterialSet* pMaterialSet = nullptr;  // +0x038
-    void* pLodBlocks = nullptr;               // +0x040
+    ModelLodBlock* pLodBlocks = nullptr;      // +0x040: one per view
     const void* pInstanceSet = nullptr;       // +0x048
     const void* pPushObject = nullptr;        // +0x050
     u8 reserved58[0x08] = {};                 // +0x058
-    const f32* pSphere = nullptr;             // +0x060
+    f32* pSphere = nullptr;                   // +0x060: its own (inlineSphere) or another's
     f32 inlineSphere[4] = {};                 // +0x068
     const ModelUnitParams* pParams = nullptr;  // +0x078
     u8 reserved80[0x08] = {};                 // +0x080
@@ -272,6 +273,7 @@ struct ModelUnit {
     u16 placementFlags = 0;                   // +0x2fc
     u8 pad2fe[2] = {};                        // +0x2fe
 
+    bool HasInlineSphere() const { return pSphere == inlineSphere; }
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
     }

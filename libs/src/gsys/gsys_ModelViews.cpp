@@ -1055,21 +1055,25 @@ void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord&
     RotateQueryRecordImpl(pModel, q, view, count, pair, g);
 }
 
-s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod) {
+namespace {
+constexpr s32 CubePassWord = 7;   // the cube maps' word of a shape's sort key
+}
+
+s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod) {
     const s32 index = (*set.pRecordCounter)++;
     ModelCubeRecordBuffer& buffer = *set.pRecordBuffer;
     if (buffer.capacity <= index) return -1;
 
-    ModelCubeShadowRecord& rec = buffer.pRecords[index];
-    const s32 keyMiddle = shape.GetKey();
-    rec.pShape = &shape;
-    rec.faceMask = mask;
-    rec.unk0c = 0;
-    const u32 middle = static_cast<u32>(shape.sortSubKey) | (static_cast<u32>(keyMiddle) << 8);
-    rec.key = (static_cast<u64>(shape.sortGroup) << 48) | (static_cast<u64>(middle) << 12);
+    ShapeListRecord& rec = buffer.pRecords[index];
+    const s32 keyMiddle = shape.GetPassWord(CubePassWord);
+    rec.pItem = &shape;
+    rec.mask = mask;
+    rec.subIndex = 0;
+    const u32 middle = static_cast<u32>(shape.keyLow) | (static_cast<u32>(keyMiddle) << 8);
+    rec.sortKey = (static_cast<u64>(shape.keyHigh) << 48) | (static_cast<u64>(middle) << 12);
 
     const u8 stateClass = shape.pModel->pMaterialSet->pMaterials[shape.materialIndex].stateClass;
-    rec.lodMaterial = static_cast<u16>(((shape.drawFlags << 2) & 0x10u) | ((lod & 0xfu) << 6) | (stateClass & 0xfu));
+    rec.state = static_cast<u16>(((shape.flags << 2) & 0x10u) | ((lod & 0xfu) << 6) | (stateClass & 0xfu));
 
     const u32 sel = (stateClass & 6u) != 0 ? 1u : 0u;
     ModelCubeKeyList& list = *set.pKeyLists[sel];
@@ -1149,7 +1153,7 @@ u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box) {
     const s32 lod = set.lodLimit < lmax ? set.lodLimit : lmax;
     const u32 count = model.shapeCount;
     for (u32 i = 0; i < count; ++i) {
-        const ModelCubeShape* pSh = model.GetShapeAt(model.pShapeIndices[i]);
+        const ShapeListItem* pSh = model.GetShapeAt(model.pShapeIndices[i]);
         if (pSh == nullptr) continue;
         if (!(model.pMaterialSet->pMaterials[pSh->materialIndex].state & MaterialCastsIntoCube)) continue;
         const s32 sel = AddModelCubeRecord(set, *pSh, mask, static_cast<u32>(lod));

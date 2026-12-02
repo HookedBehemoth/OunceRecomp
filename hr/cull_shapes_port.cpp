@@ -142,9 +142,9 @@ struct HostPrepareModel final : gsys::ShapePrepareModel {
             throw Unreached{"model_shape_spheres_update_call (vfunc +0x2e8)"};
         gsys::ShapePrepareModel::UpdateShapeSpheres();
     }
-    const gsys::ShapeDef* GetShapeDef(uint32_t entry) const override {
+    gsys::ShapeListItem* GetShapeItem(uint16_t entry) const override {
         if (slots.shape_def_get != slots.shape_def_get_default) throw Unreached{"model_shape_def_get_call"};
-        return gsys::ShapePrepareModel::GetShapeDef(entry);
+        return gsys::ShapePrepareModel::GetShapeItem(entry);
     }
     void GetInstanceSetScale(float*, float[3], uint32_t) override { throw Unreached{"model_instance_set_scale_call"}; }
     const gsys::ShapePrepareModel* AsPlacementModel() const override {
@@ -642,7 +642,7 @@ struct ListObjects {
     std::vector<gsys::MaterialSetEntry> mats;
     std::vector<gsys::MaterialViewEntry> variants;
     gsys::PassMaterialSet item_mats{};
-    gsys::ShapeListItemModel item_model{};
+    gsys::ModelUnit item_model{};
     std::array<float, 4> model_sphere{};
     std::vector<nn::g3d::ShapeObj> entries;
     std::deque<gsys::ShapeSphere> entry_spheres;
@@ -674,7 +674,7 @@ struct ListObjects {
     gsys::SunShadowCullSet F{};
     std::array<gsys::CascadeSkipLimit, 16> skip_limits{};
     HostShapeListContext ctx{};
-    std::vector<gsys::ShapeListModelView> model_views;
+    std::vector<gsys::ModelLodBlock> model_views;
 };
 
 std::vector<std::unique_ptr<ListObjects>> g_list_objects;
@@ -751,15 +751,15 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     L->item_mats.pMaterials = L->mats.data();
     L->item_model.pMaterialSet = &L->item_mats;
     const uint64_t SP = u64(0x60);
-    L->item_model.sphereInline = (SP == m + 0x68);
-    if (!L->item_model.sphereInline) {
+    L->item_model.pSphere = L->item_model.inlineSphere;
+    if (SP != m + 0x68) {
         if (!go.read(SP, L->model_sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
         L->item_model.pSphere = L->model_sphere.data();
     }
-    L->model_views.assign(64, gsys::ShapeListModelView{});
+    L->model_views.assign(64, gsys::ModelLodBlock{});
     if (const uint64_t MV = u64(0x40))
-        for (uint32_t w = 0; w < 64; w++) go.read(MV + 0x100ull * w + 0x60, &L->model_views[w].unk60, 4, GuestTag::kQueueObj);
-    L->item_model.pViews = L->model_views.data();
+        for (uint32_t w = 0; w < 64; w++) go.read(MV + 0x100ull * w + 0x60, &L->model_views[w].record.viewDepth, 4, GuestTag::kQueueObj);
+    L->item_model.pLodBlocks = L->model_views.data();
 
     const uint64_t EN = u64(0x100);
     uint32_t nvi = 0;
@@ -2298,9 +2298,9 @@ struct CubeSetHost {
     std::vector<const gsys::CubeFaceCamera*> cam_ptrs;
     int32_t counter = 0;
     gsys::ModelCubeRecordBuffer buf{};
-    std::vector<gsys::ModelCubeShadowRecord> recs;
+    std::vector<gsys::ShapeListRecord> recs;
     gsys::ModelCubeKeyList lists[2]{};
-    std::vector<gsys::ModelCubeShadowRecord*> entries[2];
+    std::vector<gsys::ShapeListRecord*> entries[2];
     uint64_t list_guest[2] = {};
     gsys::CubeCaptureState state{};
     gsys::CubeCaptureContext ctx{};
@@ -2319,20 +2319,21 @@ struct HostCubeQueryObject final : gsys::ModelQueryObject {
     }
 };
 
-struct HostCubeShape final : gsys::ModelCubeShape {
+struct HostCubeShape final : gsys::ShapeListItem {
+    gsys::ItemSlots slots{};
     uint64_t key_fn = 0, key_fn_default = 0;   // the guest item's vfunc +0x60 and the image's default
-    int32_t GetKey() const override {
+    uint32_t GetPassWord(int32_t k) const override {
         if (key_fn != key_fn_default) throw Unreached{"the shape's vfunc +0x60 (region E1)"};
-        return gsys::ModelCubeShape::GetKey();
+        return gsys::ShapeListItem::GetPassWord(k);
     }
 };
 
 struct HostCubeModel final : gsys::ModelCubeModel {
-    const std::vector<const gsys::ModelCubeShape*>* shape_ptrs = nullptr;
+    const std::vector<const gsys::ShapeListItem*>* shape_ptrs = nullptr;
     uint64_t shape_at = 0, default_shape_at = 0;
     uint64_t cube_cull = 0;
     static constexpr uint64_t kDefaultCubeCull = 0x8366c1d0ull;   // the image's model cube cull
-    const gsys::ModelCubeShape* GetShapeAt(uint16_t idx) const override {
+    const gsys::ShapeListItem* GetShapeAt(uint16_t idx) const override {
         if (shape_at != default_shape_at) throw Unreached{"the model's vfunc +0x1f0 (region E1)"};
         return shape_ptrs && idx < shape_ptrs->size() ? (*shape_ptrs)[idx] : nullptr;
     }
@@ -2344,6 +2345,7 @@ struct HostCubeModel final : gsys::ModelCubeModel {
 
 struct CubeModelHost {
     HostCubeModel model{};
+    gsys::ModelUnit unit{};
     HostCubeQueryObject qobj{};
     gsys::PassMaterialSet params{};
     std::vector<gsys::MaterialSetEntry> mats;
@@ -2351,13 +2353,13 @@ struct CubeModelHost {
     gsys::ModelInstanceSet iset{};
     std::array<float, 4> sphere{};
     std::deque<HostCubeShape> shapes;
-    std::vector<const gsys::ModelCubeShape*> shape_ptrs;
+    std::vector<const gsys::ShapeListItem*> shape_ptrs;
 };
 
 std::unique_ptr<CubeSetHost> g_cube;
 std::string g_cube_why;
 std::deque<std::unique_ptr<CubeModelHost>> g_cube_models;
-std::map<const gsys::ModelCubeShape*, uint64_t> g_cube_shape_si;
+std::map<const gsys::ShapeListItem*, uint64_t> g_cube_shape_si;
 struct CubeTally {
     size_t run = 0, with_records = 0;
     std::map<std::string, int> left;
@@ -2446,7 +2448,7 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
         h->mats.resize(std::max<size_t>(nm, 1));
         if (nm && !go.read(ma, h->mats.data(), nm * sizeof(gsys::MaterialSetEntry))) throw Missing{"the materials [P+8] (tag 19)"};
         h->params.pMaterials = h->mats.data();
-        M.pMaterialSet = &h->params;
+        M.pMaterialSet = &h->params, h->unit.pMaterialSet = &h->params;
         if (const uint64_t X = u64(0x48)) {
             if (!go.read(X + 0x74, &h->iset.bounds, sizeof(h->iset.bounds))) throw Missing{"the instance set [m+0x48] (tag 5)"};
             M.pInstanceSet = &h->iset;
@@ -2474,12 +2476,12 @@ void e1_run(const GuestObjects& go, uint64_t m, const CallObjects& o, const Mode
             if (ic == classes.end()) throw Missing{"a shape item's class slots (record tag 53)"};
             HostCubeShape& s = h->shapes.emplace_back();
             s.key_fn = ic->second.passWord, s.key_fn_default = e2g.passWord;
-            s.pModel = &h->model;
+            s.pModel = &h->unit, s.pSlots = &s.slots;
             uint16_t mat_idx = 0;
             std::memcpy(&mat_idx, &b[0x1a], 2);
             s.materialIndex = mat_idx;
-            std::memcpy(&s.drawFlags, &b[0x1e], 2), s.sortSubKey = b[0x20], std::memcpy(&s.sortGroup, &b[0x22], 2);
-            if (sl) s.keyMiddle = need<int32_t>(go, sl + 0x1f8, "a shape item's slots [SI+0x68] (tag 21)");
+            std::memcpy(&s.flags, &b[0x1e], 2), s.keyLow = b[0x20], std::memcpy(&s.keyHigh, &b[0x22], 2);
+            if (sl) s.slots.passWords[7] = need<uint32_t>(go, sl + 0x1f8, "a shape item's slots [SI+0x68] (tag 21)");
             if (nm && s.materialIndex >= nm) throw Unreached{"a shape item's material index past the set's"};
             h->shape_ptrs[ix] = &s;
             g_cube_shape_si[&s] = SI;
@@ -2503,15 +2505,15 @@ void cube_queues_finish() {
         std::vector<gsys::ShapeListRecord>& out = g_cube_queue_records[g_cube->list_guest[k]];
         size_t& dropped = g_cube_queue_dropped[g_cube->list_guest[k]];
         for (int32_t j = 0; j < g_cube->lists[k].count; j++) {
-            const gsys::ModelCubeShadowRecord& c = *g_cube->lists[k].ppEntries[j];
-            const auto si = g_cube_shape_si.find(c.pShape);
+            const gsys::ShapeListRecord& c = *g_cube->lists[k].ppEntries[j];
+            const auto si = g_cube_shape_si.find(c.pItem);
             const auto it = si != g_cube_shape_si.end() ? item_of.find(si->second) : item_of.end();
             if (it == item_of.end()) {
                 dropped++;
                 continue;
             }
             gsys::ShapeListRecord& x = out.emplace_back();
-            x.sortKey = c.key, x.mask = c.faceMask, x.subIndex = c.unk0c, x.state = c.lodMaterial;
+            x = c;
             x.pItem = it->second;
         }
     }

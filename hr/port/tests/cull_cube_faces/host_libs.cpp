@@ -62,17 +62,18 @@ struct Query final : gsys::ModelQueryObject {
     }
 };
 
-struct Shape final : gsys::ModelCubeShape {
+struct Shape final : gsys::ShapeListItem {
     uint64_t guest = 0;
-    s32 GetKey() const override {
-        if (get<uint64_t>(get<uint64_t>(guest) + 0x60) == DEFAULT_KEY) return keyMiddle;
-        return (s32)next(S_KEY, {guest, 7})->w[3];
+    gsys::ItemSlots slots;
+    u32 GetPassWord(s32 k) const override {
+        if (get<uint64_t>(get<uint64_t>(guest) + 0x60) == DEFAULT_KEY) return ShapeListItem::GetPassWord(k);
+        return (u32)next(S_KEY, {guest, (uint32_t)k})->w[3];
     }
 };
 
 struct Model final : gsys::ModelCubeModel {
     Shape shapes[8];
-    const gsys::ModelCubeShape* GetShapeAt(u16 index) const override {
+    const gsys::ShapeListItem* GetShapeAt(u16 index) const override {
         next(S_SHAPE, {MODEL, index, shapes[index].guest});
         return &shapes[index];
     }
@@ -90,6 +91,8 @@ u32 Run(u32 box) {
     m.shapeCount = get<uint16_t>(MODEL + 0x24);
     m.pShapeIndices = at<const u16>(get<uint64_t>(MODEL + 0x30));
     m.pMaterialSet = &params;
+    gsys::ModelUnit unit;
+    unit.pMaterialSet = &params;
     gsys::ModelInstanceSet bounds;
     if (const uint64_t is = get<uint64_t>(MODEL + 0x48)) {
         std::memcpy(&bounds.bounds, at<void>(is + 0x74), sizeof bounds.bounds);
@@ -100,12 +103,13 @@ u32 Run(u32 box) {
     for (int i = 0; i < 8; i++) {
         Shape& s = m.shapes[i];
         s.guest = SHAPES + 0x80 * i;
-        s.pModel = &m;
+        s.pModel = &unit;
         s.materialIndex = get<uint16_t>(s.guest + 0x1a);
-        s.drawFlags = get<uint16_t>(s.guest + 0x1e);
-        s.sortSubKey = get<uint8_t>(s.guest + 0x20);
-        s.sortGroup = get<uint16_t>(s.guest + 0x22);
-        s.keyMiddle = get<int32_t>(get<uint64_t>(s.guest + 0x68) + 0x1f8);
+        s.flags = get<uint16_t>(s.guest + 0x1e);
+        s.keyLow = get<uint8_t>(s.guest + 0x20);
+        s.keyHigh = get<uint16_t>(s.guest + 0x22);
+        s.slots.passWords[7] = get<uint32_t>(get<uint64_t>(s.guest + 0x68) + 0x1f8);
+        s.pSlots = &s.slots;
     }
     gsys::ModelCubeFaceSet set;
     set.faceCount = get<int32_t>(SET);
@@ -113,13 +117,13 @@ u32 Run(u32 box) {
     set.ppFaceCameras = at<const gsys::CubeFaceCamera* const>(SET + 8);
     set.pRecordCounter = at<s32>(get<uint64_t>(SET + 0x208));
     const uint64_t buffer = get<uint64_t>(SET + 0x210);
-    gsys::ModelCubeRecordBuffer records{get<int32_t>(buffer + 8), at<gsys::ModelCubeShadowRecord>(get<uint64_t>(buffer + 0x10))};
+    gsys::ModelCubeRecordBuffer records{get<int32_t>(buffer + 8), at<gsys::ShapeListRecord>(get<uint64_t>(buffer + 0x10))};
     set.pRecordBuffer = &records;
     gsys::ModelCubeKeyList lists[2];
     for (int l = 0; l < 2; l++) {
         const uint64_t a = get<uint64_t>(SET + 0x218 + 8 * l);
         lists[l].count = get<int32_t>(a + 0x2c);
-        lists[l].ppEntries = at<gsys::ModelCubeShadowRecord*>(get<uint64_t>(a + 0x20));
+        lists[l].ppEntries = at<gsys::ShapeListRecord*>(get<uint64_t>(a + 0x20));
         set.pKeyLists[l] = &lists[l];
     }
     const u32 r = gsys::CullModelCubeFaces(m, set, box & 1);
@@ -128,7 +132,7 @@ u32 Run(u32 box) {
     for (int i = 0; i < 0x1c; i++) {   // the records' shapes back to the guest's
         const uint64_t p = get<uint64_t>(RECS + 0x18 * i + 0x10);
         for (const Shape& s : m.shapes)
-            if (p == addr(static_cast<const gsys::ModelCubeShape*>(&s))) put(RECS + 0x18 * i + 0x10, s.guest);
+            if (p == addr(static_cast<const gsys::ShapeListItem*>(&s))) put(RECS + 0x18 * i + 0x10, s.guest);
     }
     return r;
 }

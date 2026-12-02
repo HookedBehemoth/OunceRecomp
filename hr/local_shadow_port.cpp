@@ -69,7 +69,7 @@ struct Model {
 struct Owner {
     std::vector<gsys::MaterialSetEntry> materials;
     gsys::PassMaterialSet params;
-    gsys::ShapeListItemModel model;
+    gsys::ModelUnit model;
 };
 
 /// The run's answers to the engine functions libs declares

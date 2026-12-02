@@ -129,7 +129,7 @@ int main(int, char** argv) {
         for (gsys::MaterialSetEntry& m : mats2) m.passFlags = rd<uint16_t>(), m.stateClass = rd<uint8_t>();
         gsys::PassMaterialSet own{}, own2{};
         own.pMaterials = mats.data(), own2.pMaterials = mats2.data();
-        gsys::ShapeListItemModel itemModel{}, itemModel2{};
+        gsys::ModelUnit itemModel{}, itemModel2{};
         itemModel.pMaterialSet = &own, itemModel2.pMaterialSet = &own2;
         std::vector<gsys::ShapeListItem*> byId(nitem);
         for (uint32_t i = 0; i < nitem; i++) items[i].pModel = other[i] ? &itemModel2 : &itemModel, byId[i] = &items[i];

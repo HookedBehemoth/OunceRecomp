@@ -4,6 +4,7 @@
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_OcclusionQueryReports.h"
 #include "agl/agl_ViewCamera.h"
+#include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderQueue.h"
@@ -686,20 +687,6 @@ struct ModelInstanceCullGlobals {
 
 struct ModelCubeModel;
 
-struct ModelCubeShape {
-    virtual ~ModelCubeShape() = default;
-    const ModelCubeModel* pModel = nullptr;   // +0x08: the owner model (its material table)
-    u16 materialIndex = 0;                    // +0x1a
-    u16 drawFlags = 0;                        // +0x1e: bit 2 goes to the record's lodMaterial bit 4
-    u8 sortSubKey = 0;                        // +0x20: the key's low field
-    u16 sortGroup = 0;                        // +0x22: the key's high field
-    s32 keyMiddle = 0;                        // [+0x68]+0x1f8: the key's middle field
-    const void* pHostItem = nullptr;
-
-    /// The sort key's middle field
-    virtual s32 GetKey() const { return keyMiddle; }
-};
-
 /// MaterialSetEntry::state bits 2..3: the material casts into the cube map.
 constexpr u32 MaterialCastsIntoCube = 0xcu;
 /// PassMaterialSet::queuesUsed: key list sel sets bit 5 + sel.
@@ -717,31 +704,19 @@ struct ModelCubeModel {
     u16 shapeCount = 0;
     const u16* pShapeIndices = nullptr;
 
-    virtual const ModelCubeShape* GetShapeAt(u16 idx) const { return nullptr; }
+    virtual const ShapeListItem* GetShapeAt(u16 idx) const { return nullptr; }
     /// The model's cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box);
 };
 
-struct ModelCubeShadowRecord {
-    u64 key = 0;                             // +0x00: sortGroup << 48 | (sortSubKey | keyMiddle << 8) << 12
-    u32 faceMask = 0;                        // +0x08
-    u16 unk0c = 0;                           // +0x0c
-    u16 lodMaterial = 0;                     // +0x0e: (lod & 0xf) << 6 | drawFlags bit 2 << 2 | the material nibble
-    const ModelCubeShape* pShape = nullptr;  // +0x10
-};
-static_assert(sizeof(ModelCubeShadowRecord) == 0x18);
-static_assert(NN_OFFSETOF(ModelCubeShadowRecord, faceMask) == 0x08);
-static_assert(NN_OFFSETOF(ModelCubeShadowRecord, lodMaterial) == 0x0e);
-static_assert(NN_OFFSETOF(ModelCubeShadowRecord, pShape) == 0x10);
-
 struct ModelCubeRecordBuffer {
     s32 capacity = 0;
-    ModelCubeShadowRecord* pRecords = nullptr;
+    ShapeListRecord* pRecords = nullptr;
 };
 
 struct ModelCubeKeyList {
     s32 count = 0;
-    ModelCubeShadowRecord** ppEntries = nullptr;
+    ShapeListRecord** ppEntries = nullptr;
 };
 
 struct ModelCubeFaceSet {
@@ -782,7 +757,7 @@ void RotateQueryRecord(const ViewsModel* pModel, InstanceViewRecord& q, u32 view
 void RotateQueryRecord(const ModelInstanceCullModel* pModel, InstanceViewRecord& q, u32 view,
                        s32 count, bool pair, const QueryGlobals& g);
 
-s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ModelCubeShape& shape, u32 mask, u32 lod);
+s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod);
 u32 CullModelCubeFaces(ModelCubeModel& model, ModelCubeFaceSet& set, bool box);
 
 inline u32 ModelCubeModel::CullCubeFaces(ModelCubeFaceSet& set, bool box) {

@@ -117,7 +117,7 @@ void OffsetLodBoxes(const ShapePrepareModel& model, const nn::g3d::ShapeObj& e, 
     } while (j < e.GetResource()->pMeshArray[k].submeshCount);
 }
 
-void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeDef* pDef, bool first) {
+void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeListItem* pDef, bool first) {
     nn::g3d::ShapeObj& e = model.pShapeEntries[idx];
     const nn::g3d::SkeletonObj& skeleton = *model.pSkeleton;
     UpdateShapeWorldSphere(e, skeleton);
@@ -132,7 +132,7 @@ void UpdateShapeWorld(ShapePrepareModel& model, u32 idx, const ShapeDef* pDef, b
         MergeShapeSphere(acc, acc, *pRec);
     }
     sead::CullBox* pBoxes = e.GetWorldBoxes();
-    if (pBoxes != nullptr && (pDef->flags & ShapeItemFlag::kWorldBoxes) != 0) {
+    if (pBoxes != nullptr && (pDef->drawFlags & ShapeItemFlag::kWorldBoxes) != 0) {
         const u32 n = e.GetResource()->meshCount;
         if (n != 0) {
             sead::CullBox* pBox = pBoxes;
@@ -155,12 +155,12 @@ void UpdateModelShapeSpheres(ShapePrepareModel& model) {
     u64 i = 0;
     do {
         const u32 entry = model.pShapeList[i];
-        const u32 idx = model.GetShapeDef(entry)->entryIndex;
-        const ShapeDef* pDef = model.ppShapeDefs[idx];
+        const u32 idx = model.GetShapeItem(static_cast<u16>(entry))->entryIndex;
+        const ShapeListItem* pDef = model.ppShapes[idx];
         UpdateShapeWorld(model, idx, pDef, first);
         for (const ShapeLink* pL = model.pShapeEntries[idx].GetResource()->pUserPtr->pLinks; pL; pL = pL->pNext) {
             const u32 li = pL->pTarget->index;
-            UpdateShapeWorld(model, li, model.ppShapeDefs[li], false);
+            UpdateShapeWorld(model, li, model.ppShapes[li], false);
         }
         ++i;
         first = false;
@@ -271,8 +271,8 @@ void UpdateInstanceSet(ShapePrepareModel& model, ModelInstanceSet& X, const nn::
 
 void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     sph[0] = sph[1] = sph[2] = sph[3] = 0.0f;
-    const ShapeListItemModel& m2 = *si.pModel;
-    if (!m2.sphereInline) {
+    const ModelUnit& m2 = *si.pModel;
+    if (!m2.HasInlineSphere()) {
         std::memcpy(sph, m2.pSphere, 16);
         return;
     }

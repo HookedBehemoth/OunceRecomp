@@ -181,20 +181,6 @@ struct ItemSlots {
     u32 passWords[10] = {};
 };
 
-struct PassMaterialSet;   // gsys_ModelUnit.h
-
-struct ShapeListModelView {
-    f32 unk60 = 0.0f;
-};
-
-struct ShapeListItemModel {
-    const PassMaterialSet* pMaterialSet = nullptr;
-    const ShapeListModelView* pViews = nullptr;
-    const f32* pSphere = nullptr;
-    bool sphereInline = true;
-    const nn::g3d::ShapeObj* pShapeEntries = nullptr;
-};
-
 struct ItemSubmeshRuns {
     SubmeshRun* pRuns = nullptr;               // +0x00
     const SubmeshRun* pSecondRuns = nullptr;   // +0x08
@@ -209,6 +195,7 @@ static_assert(NN_OFFSETOF(ItemSubmeshRuns, pSecondRuns) == 0x08);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, lod) == 0x10);
 static_assert(NN_OFFSETOF(ItemSubmeshRuns, flags) == 0x11);
 
+struct ModelUnit;   // gsys_ModelUnit.h
 struct ShapeViewLocals;
 struct ShapeListItem;
 
@@ -220,7 +207,7 @@ u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k);
 
 struct ShapeListItem {
     virtual ~ShapeListItem() = default;
-    const ShapeListItemModel* pModel = nullptr;
+    const ModelUnit* pModel = nullptr;
     u32 unk10 = 0;
     u16 entryIndex = 0;
     u16 materialIndex = 0;

@@ -609,9 +609,9 @@ void MaterialGroupList::Build(u16 viewBlockIndex) {
     for (const RenderQueue* pQueue : {pFirst, pSecond}) {
         for (s32 i = 0; i < pQueue->recordCount; i++) {
             ShapeListRecord& record = *pQueue->ppRecords[i];
-            const ShapeListItemModel& model = *record.pItem->pModel;
+            const ModelUnit& model = *record.pItem->pModel;
             const u16 id = groupId(record);
-            const f32 depth = model.pViews[viewBlockIndex].unk60 + model.pSphere[3];
+            const f32 depth = model.pLodBlocks[viewBlockIndex].record.viewDepth + model.pSphere[3];
             const u16 minKey = static_cast<u16>(record.sortKey >> 48);
             const u16 group = groupOfId[id];
             if (group == NoGroup) {
