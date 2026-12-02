@@ -2262,8 +2262,8 @@
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 80c55150 model_view_param_set             # hr/port/model/view_param_set.cpp: (unit, slot, value, view) per-view word [unit+0x40]+0x100v+0xb8+8slot, its bit slot+4 at +0xf8, every shape item's +0x14 / +0x16 mask copies, then vfunc +0x2e0
 8051a590 unit_info_create                  # hr/port/model/unit_info_create.cpp: (model, allocator) Q (0x98, vtable 0x84babf30) with its defaults and per-material 0xc records {1.0, 0, 0}, stored at [model+0x78]+0x18
-805ce4c0 byml_try_get_int                 # hr/port/param/byml_dict.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
-80cc1f90 byml_iter_size                   # hr/port/param/byml_dict.h: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
+805ce4c0 byml_try_get_int                 # libs/src/agl/agl_Parameter.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
+80cc1f90 byml_iter_size                   # libs/src/agl/agl_Parameter.cpp: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
 80a36390 tera_descriptor_get_or_add       # hr/port/terrain/resource_slots.cpp: (list scene+0x80, &kind) the texture descriptor of the kind, else one from the free list with slot byte +1 = the count before the add; null when full
 80a364e0 tera_node_resources_set          # hr/port/terrain/resource_slots.cpp: (node, allocator, n, list, callback) per record the callback's resource, bit slot of node +0xc, the array node +0x10 packed by slot, 0-ended
 808fa230 tera_area_file_resource          # hr/port/terrain/README.md: the loader's callback (vtable 0x84c77808 +0): area file record i's resource of kind rotl8(byte 1, 3) (resource +0x10 the kind), none for kind 7

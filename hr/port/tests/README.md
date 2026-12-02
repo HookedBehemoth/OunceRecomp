@@ -92,7 +92,7 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - view/frustum, view/projection (with math/tanf, whose only user was view/frustum: sead::Frustum, sead::Projection, nn::util::Tan); their tests keep emu.py and host_libs.cpp
 - model/shape_item_create, shape_item_init, shape_item_lod, instance_set_create (gsys_ModelItems.cpp, gsys::FinishModelUnitItems, InitModelUnitFlags; a new test model_items; shape_item_init.h stays for the option name type)
 - model/instance_setup_options, instance_setup_tail (with its port host), instance_setup_path_flags, unit_info_create, cascade_mask, variant_flag, shape_pass_bits, setup_hooks.h and model/README.md (gsys::SetupModelInstance, the whole model_instance_setup, gsys_ModelOptions.cpp, and gsys::CreateModelInfo; new tests model_instance_setup, model_pass_bits)
-- model/world_matrix (gsys::SetModelWorldMatrixFull, RefreshRingCopies; new test world_matrix); param/byml_dict's host (agl::utl::BymlDict; the port stays for block/lod_seed_write)
+- model/world_matrix (gsys::SetModelWorldMatrixFull, RefreshRingCopies; new test world_matrix); param/byml_dict and its host (agl::utl::BymlDict), model/unit_info_lod.h
 - texture/res_bind_textures and its host (agl::TexResMgr::BindResTextures; test res_bind_textures@libs)
 - model/probe_point_update with its test, model/wind_params (gsys::UpdateModelComponent, gsys::UpdateModelWind, gsys_ModelComponent.cpp; new tests model_component_update, model_wind); model/unit_material_param, material_param_by_name (gsys::SetModelUnitMaterialParam, ByName; test model_pass_bits); model/lod_table_write.h, view_param_set.h, shape_item_setup_types.h
 
