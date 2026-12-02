@@ -16,6 +16,11 @@ struct JobHolder;
 class UniformBlock;
 }  // namespace agl
 
+namespace sead {
+class Camera;
+class PerspectiveProjection;
+}  // namespace sead
+
 namespace gsys {
 
 // ---- The environment's parameter objects ----------------------------------------------------------------------------
@@ -465,10 +470,42 @@ static_assert(NN_OFFSETOF(EnvC10, ocarinaEventRange) == 0x34);
 
 /// [scene+0xba0]: phase 4's object (its blocks at +0x1c830 / +0x1c8c0 go to the view blocks' update)
 struct EnvBa0 {
-    u8 reserved00[0x1c830] = {};
+    /// A view's camera words
+    struct View {
+        const sead::Camera* pCamera = nullptr;               // +0x0
+        sead::PerspectiveProjection* pProjection = nullptr;  // +0x8: null: the view's projection is of another class
+        const ViewCamera* pFrustum = nullptr;                // +0x10
+        const nn::util::Float4* pSplitDepthRange = nullptr;  // +0x18
+        nn::util::Float3 position{};                         // +0x20
+        nn::util::MatrixRowMajor4x4f viewProjection{};       // +0x2c
+        f32 halfHeight = 0.0f;                               // +0x6c: at depth 1
+        f32 halfWidth = 0.0f;                                // +0x70
+        f32 deltaTime = 0.0f;                                // +0x74
+        f32 offsetX = 0.0f;                                  // +0x78: the off-centre offset at depth 1
+        f32 offsetY = 0.0f;                                  // +0x7c
+        u32 index = 0;                                       // +0x80
+        u8 pad84[4] = {};
+    };
+
+    u8 reserved00[0x28] = {};
+    const RmModelScene* pModelScene = nullptr;   // +0x28
+    u8 reserved30[0xd0a0] = {};
+    u32 viewCount = 0;                           // +0xd0d0
+    u8 padD0d4[4] = {};
+    View* pViews = nullptr;                      // +0xd0d8
+    u8 reservedD0e0[0x1c830 - 0xd0e0] = {};
     u8 unk1c830[0x90] = {};      // +0x1c830
     u8 unk1c8c0[0x10] = {};      // +0x1c8c0
 };
+
+static_assert(NN_OFFSETOF(EnvBa0::View, position) == 0x20);
+static_assert(NN_OFFSETOF(EnvBa0::View, viewProjection) == 0x2c);
+static_assert(NN_OFFSETOF(EnvBa0::View, halfHeight) == 0x6c);
+static_assert(NN_OFFSETOF(EnvBa0::View, index) == 0x80);
+static_assert(sizeof(EnvBa0::View) == 0x88);
+static_assert(NN_OFFSETOF(EnvBa0, pModelScene) == 0x28);
+static_assert(NN_OFFSETOF(EnvBa0, pViews) == 0xd0d8);
+static_assert(NN_OFFSETOF(EnvBa0, unk1c830) == 0x1c830);
 
 /// A small view block of EnvViewBlocks: its uniform data at +0x170
 struct EnvSmallViewBlock {
@@ -2381,6 +2418,8 @@ struct EnvUpdateGlobals {
     const void* pCasterFallback = nullptr;             // the object g_84cb5848 names
     const void* pViewSetupA = nullptr;                 // [g_84c9dee0] (EnvView::RefreshSetup's fifth argument)
     const void* pViewSetupB = nullptr;                 // [g_84ca9d50]
+    const sead::Camera* pDefaultCamera = nullptr;      // the object g_84cb5840 names
+    s32 graphicsDepthMode = 0;                         // [g_84ca5858]
     const char* pOcarinaEventName = nullptr;           // the image's "Dm_SY_Ocarina" (g_83cb8b71)
 };
 
@@ -2406,7 +2445,8 @@ void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
 /// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10);
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10,
+               const EnvUpdateGlobals& globals);
 /// env_light_gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);
 /// ubo_view_small_block_write

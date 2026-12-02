@@ -175,7 +175,8 @@ void EnvView::RefreshSetup(s32 a1, s32 a2, s32 a3, s32 a4, const void* pA5, cons
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView) {
     next(T_PH3, {A(pShadowBoxes), A(pModelScene), A(pView)});
 }
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10) {
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10,
+               const EnvUpdateGlobals&) {
     next(T_PH4, {A(pBa0), A(pView), A(pLightAnchor), A(pUnk10)});
 }
 void EnvC10::Update(u32 viewIndex) {

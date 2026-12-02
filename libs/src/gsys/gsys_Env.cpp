@@ -247,7 +247,6 @@ __attribute__((weak)) void RmLocalShadow::Update(EnvView*, u32, const ViewCamera
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
 __attribute__((weak)) void ConsumeLightSet(const void*, u32, RmViewShadowWords*, EnvView*) {}
-__attribute__((weak)) void UpdateBa0(EnvBa0*, EnvView*, const RmItem::LightAnchor*, const void*) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
 __attribute__((weak)) void WriteViewSmallBlock(u8*) {}
 __attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
@@ -1699,7 +1698,7 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlo
         break;
     case 4: {
         const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
-        UpdateBa0(pScene->pBa0, pView, item.pLightAnchor, item.pUnk10);
+        UpdateBa0(pScene->pBa0, pView, item.pLightAnchor, item.pUnk10, globals);
         if (pScene->pC10) pScene->pC10->Update(viewIndex);
         break;
     }

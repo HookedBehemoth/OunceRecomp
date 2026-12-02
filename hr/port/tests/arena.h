@@ -138,7 +138,8 @@ inline int run(int argc, char** argv, const std::function<void(const Case&)>& ca
             const uint32_t g = at<uint32_t>(kData + off);
             g_want_word = w;
             if (g == w || (skip && skip(k, off))) continue;
-            if (libs_compare::near(g, w)) near = true;
+            // (an address of the arena reads as a tiny float: compared exactly)
+            if (!in(g) && !in(w) && libs_compare::near(g, w)) near = true;
             else if (g_why.empty()) g_why = "word", where = off, ws = w, gs = g;
         }
         if (g_why.empty()) inexact += near;
