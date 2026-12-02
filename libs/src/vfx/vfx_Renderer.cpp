@@ -6,12 +6,6 @@
 namespace nn::vfx {
 namespace {
 
-struct SortRunEntry {
-    f32 key;
-    u32 index;
-};
-static_assert(sizeof(SortRunEntry) == 8);
-
 void BindCachedTexturePair(nn::gfx::CommandBuffer* pCmd, const nn::gfx::DescriptorSlot* pTexture,
                            const nn::gfx::DescriptorSlot* pSampler, const s8 slots[2], s8 s0, s8 s1,
                            nn::gfx::DescriptorSlot& cacheId, u32& cacheS0, u32& cacheS1) {

@@ -89,3 +89,4 @@ shape_item_getters	20000 {seed}	{cases}	libs/src/gsys/gsys_ModelSetup.cpp
 pass_jobs	4000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
 draw_queue_build	2000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipeline.cpp
 ctx_update	3000 {seed}	{cases}	libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_Parameter.cpp
+vfx_particle_sort	5000 {seed}	{cases}	libs/src/vfx/vfx_ParticleSort.cpp

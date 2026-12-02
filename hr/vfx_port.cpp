@@ -1318,25 +1318,15 @@ void BindVfxSystemShaderResources(nn::vfx::CameraBlock&) {
 
 namespace nn::vfx {
 
-void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& ri) {
-    if (!hr::g_Replay) {
-        if (!pOutCount) return;
-        *pOutCount = 0;
-        return;
-    }
-    auto& ctx = *hr::g_Replay;
-    ctx.set_current(ri, this);
-    for (size_t i = 0; i < ctx.r.sorts.size(); ++i) {
-        const hr::SortRec* s = ctx.r.sorts[i].first;
-        if (ctx.r.sorts_used[i] || s->renderer != ctx.cur_renderer || s->emitter != ctx.cur_emitter) continue;
-        ctx.r.sorts_used[i] = true;
-        const uint32_t n = s->count > 0 ? std::min<uint32_t>(static_cast<uint32_t>(s->count), runs.capacity) : 0;
-        std::memcpy(runs.pBuffer, ctx.r.sorts[i].second, 8u * n);
-        *pOutCount = static_cast<s32>(n);
-        return;
-    }
-    ctx.out.misses++;
-    *pOutCount = 0;
+// The engine's per-particle matrix (f_81291390) is not ported: SortParticles (libs) runs on the replayed state with
+// the identity, and the call counts as a miss
+nn::util::MatrixColumnMajor4x3f ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
+    if (hr::g_Replay) hr::g_Replay->out.misses++;
+    nn::util::MatrixColumnMajor4x3f m{};
+    m.c[0].x = 1.0f;
+    m.c[1].y = 1.0f;
+    m.c[2].z = 1.0f;
+    return m;
 }
 
 void EmplaceDrawEntry(DrawEntryVector& v, const DrawEntry& entry) {

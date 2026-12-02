@@ -28,6 +28,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_EmitterBuffer.cpp',
     'src/vfx/vfx_Primitive.cpp',
     'src/vfx/vfx_Renderer.cpp',
+    'src/vfx/vfx_ParticleSort.cpp',
     'src/vfx/vfx_System.cpp',
     'src/vfx/vfx_ViewParam.cpp',
     'src/vfx/vfx_DrawEntrySort.cpp',

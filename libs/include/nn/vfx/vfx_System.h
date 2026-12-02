@@ -314,6 +314,87 @@ enum EmitterCalcType : s32 {
     EmitterCalcType_Gpu = 3,       // in the draw's shaders
 };
 
+// The emitter's per-particle attribute records (Emitter +0x1f8, RenderInfo::pEmitterField1f8): particle i's record
+// is at pData + stride * i
+struct ParticleAttributeBuffer {
+    u8* pData = nullptr;
+    u64 reserved08 = 0;
+    u64 stride = 0;
+    u8 reserved18[0x90 - 0x18] = {};
+};
+static_assert(NN_OFFSETOF(ParticleAttributeBuffer, stride) == 0x10);
+static_assert(sizeof(ParticleAttributeBuffer) == 0x90);
+
+// A particle's birth / life slot (Emitter +0x970 points at one per particle record)
+struct ParticleLifeSlot {
+    f32 birthTime = 0.0f;
+    s32 lifespan = 0;
+};
+static_assert(sizeof(ParticleLifeSlot) == 0x8);
+
+// A particle's CPU slot (Emitter +0x988 points at one per particle record); the attribute sources 3..9 read its
+// vectors and values
+struct ParticleCpuSlot {
+    nn::util::Float3 unk00{};
+    nn::util::Float3 unk0c{};
+    f32 unk18 = 0.0f;
+    f32 unk1c = 0.0f;
+    f32 unk20 = 0.0f;
+    f32 unk24 = 0.0f;
+    nn::util::Float3 unk28{};
+};
+static_assert(NN_OFFSETOF(ParticleCpuSlot, unk18) == 0x18);
+static_assert(NN_OFFSETOF(ParticleCpuSlot, unk28) == 0x28);
+static_assert(sizeof(ParticleCpuSlot) == 0x34);
+
+// Where a particle attribute is kept (ParticleAttributeRef::source); any other source: the attribute buffer
+enum ParticleAttributeSource : s32 {
+    ParticleAttributeSource_LifeSlot = 1,      // ParticleLifeSlot::birthTime
+    ParticleAttributeSource_CpuSlot00 = 3,     // ParticleCpuSlot::unk00
+    ParticleAttributeSource_CpuSlot0c = 4,     // ParticleCpuSlot::unk0c
+    ParticleAttributeSource_CpuSlot28 = 5,     // ParticleCpuSlot::unk28
+    ParticleAttributeSource_CpuSlot18 = 6,     // ParticleCpuSlot::unk18
+    ParticleAttributeSource_CpuSlot1c = 7,     // ParticleCpuSlot::unk1c
+    ParticleAttributeSource_CpuSlot20 = 8,     // ParticleCpuSlot::unk20
+    ParticleAttributeSource_CpuSlot24 = 9,     // ParticleCpuSlot::unk24
+};
+
+// A particle attribute's location (Emitter +0x758 / +0x770, returned by value by f_805e9f50 / f_8003d220)
+struct ParticleAttributeRef {
+    u64 unk00 = 0;
+    u64 offset = 0;                            // in the attribute buffer's record
+    u32 unk10 = 0;
+    ParticleAttributeSource source{};
+};
+static_assert(NN_OFFSETOF(ParticleAttributeRef, offset) == 0x08);
+static_assert(NN_OFFSETOF(ParticleAttributeRef, source) == 0x14);
+static_assert(sizeof(ParticleAttributeRef) == 0x18);
+
+// A particle accessor (vfx_particle_accessor_init): the emitter's particle arrays, no particle selected yet
+struct ParticleAccessor {
+    s32 index = -1;
+    u32 reserved04 = 0;                        // (never written by SortParticles)
+    const ParticleAttributeBuffer* pAttributes = nullptr;
+    const ParticleLifeSlot* const* ppLifeSlots = nullptr;
+    const ParticleCpuSlot* const* ppCpuSlots = nullptr;
+    u64 unk20 = 0;
+    u64 unk28 = 0;
+};
+static_assert(NN_OFFSETOF(ParticleAccessor, pAttributes) == 0x08);
+static_assert(NN_OFFSETOF(ParticleAccessor, unk28) == 0x28);
+static_assert(sizeof(ParticleAccessor) == 0x30);
+
+// The arguments of the system's particle sort callback (System +0x938, ParticleSortKind_Callback)
+struct ParticleSortArgs {
+    Emitter* pEmitter = nullptr;
+    ParticleAccessor* pAccessor = nullptr;
+    ViewParam* pView = nullptr;
+    CameraBlock* pCamera = nullptr;
+};
+static_assert(sizeof(ParticleSortArgs) == 0x20);
+
+using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
+
 class Emitter {
 public:
     EmitterCalcType GetCalcType() const { return m_CalcType; }
@@ -321,6 +402,13 @@ public:
     bool IsComputeEmitter() const { return m_CalcType == EmitterCalcType_Compute; }
     u64 GetMethodMask() const { return m_MethodMask; }
     s32 GetLiveCount() const { return m_LiveCount; }
+    s32 GetParticleCapacity() const { return m_ComputeParticleCount; }   // the particle record count (the ring's size)
+    s32 GetParticleHead() const { return m_ParticleHead; }
+    ParticleAttributeRef GetSortValueAttribute() const { return m_SortValueAttribute; }   // f_805e9f50
+    ParticleAttributeRef GetPositionAttribute() const { return m_PositionAttribute; }     // f_8003d220
+    const ParticleAttributeBuffer& GetAttributeBuffer() const { return m_AttributeBuffer; }
+    const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
+    const ParticleCpuSlot* GetCpuSlots() const { return m_pCpuSlots; }
     bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
 
     const EmitterOwner* GetOwner() const { return m_pOwner; }
@@ -354,7 +442,9 @@ private:
     const EmitterOwner* m_pOwner = nullptr;
     u8 m_Reserved090[8] = {};
     u64 m_ComputeMask = 0;
-    u8 m_Reserved0a0[0xd0 - 0xa0] = {};
+    u8 m_Reserved0a0[0xc8 - 0xa0] = {};
+    s32 m_ParticleHead = 0;   // the newest particle's record (ring head)
+    s32 m_ParticleTail = 0;   // the oldest listed record (ring tail; < 0: empty)
     s32 m_LiveCount = 0;
     u8 m_Reserved0d4[8] = {};
     f32 m_ComputeEmitCount = 0.0f;
@@ -364,7 +454,7 @@ private:
     u8 m_Reserved0ec[0x1b8 - 0xec] = {};
     EmitterBuffer m_EmitterBuffer{};
     u8 m_Reserved1f0[0x1f8 - 0x1f0] = {};
-    u8 m_Field1f8[0x288 - 0x1f8] = {};   // handed to the renderers (RenderInfo::pEmitterField1f8); contents unknown
+    ParticleAttributeBuffer m_AttributeBuffer{};   // handed to the renderers (RenderInfo::pEmitterField1f8)
     EmitterBuffer m_Buffer288{};
     u8 m_Reserved2c0[0x2e0 - 0x2c0] = {};
     EmitterBuffer m_ParticleBuffer{};
@@ -376,9 +466,13 @@ private:
     u8 m_Reserved674[0x710 - 0x674] = {};
     const u8* m_pComputeRendererIndices = nullptr;
     s32 m_ComputeRendererCount = 0;
-    u8 m_Reserved71c[0x970 - 0x71c] = {};
-    u8 m_Field970[0x988 - 0x970] = {};   // handed to the renderers (RenderInfo::pEmitterField970); contents unknown
-    u8 m_Field988[8] = {};               // handed to the renderers (RenderInfo::pEmitterField988); contents unknown
+    u8 m_Reserved71c[0x758 - 0x71c] = {};
+    ParticleAttributeRef m_SortValueAttribute{};   // the value particle sort kinds 1 / 3 order by
+    ParticleAttributeRef m_PositionAttribute{};    // the particle position (vfx_particle_world_pos)
+    u8 m_Reserved788[0x970 - 0x788] = {};
+    const ParticleLifeSlot* m_pLifeSlots = nullptr;   // handed to the renderers (RenderInfo::pEmitterField970)
+    u8 m_Reserved978[0x988 - 0x978] = {};
+    const ParticleCpuSlot* m_pCpuSlots = nullptr;     // handed to the renderers (RenderInfo::pEmitterField988)
 
     friend struct SystemLayoutAssert;
 };
@@ -521,6 +615,8 @@ public:
     nn::gfx::DescriptorSlot*& CoreSlotsRef() { return m_pCoreTexturesA; }
     nn::gfx::DescriptorSlot*& CoreTexturesRef() { return m_pCoreTexturesB; }
     DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
+    ParticleSortCallback GetParticleSortCallback() const { return m_pParticleSortCallback; }
+    ParticleSortCallback& ParticleSortCallbackRef() { return m_pParticleSortCallback; }
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
 
@@ -585,7 +681,8 @@ private:
     nn::gfx::DescriptorSlot* m_pCoreTexturesB = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
     DrawKeyFunction m_pDrawKeyFunction = nullptr;
-    u8 m_Reserved0938[0x950 - 0x938] = {};
+    ParticleSortCallback m_pParticleSortCallback = nullptr;
+    u8 m_Reserved0940[0x950 - 0x940] = {};
     TextureBindCallback m_pTextureBindA = nullptr;
     TextureBindCallback m_pTextureBindB = nullptr;
     u8 m_Reserved0960[0x9a0 - 0x960] = {};
@@ -640,9 +737,13 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_ComputeModuleCount) == 0x670);
     static_assert(NN_OFFSETOF(Emitter, m_pComputeRendererIndices) == 0x710);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeRendererCount) == 0x718);
-    static_assert(NN_OFFSETOF(Emitter, m_Field1f8) == 0x1f8);
-    static_assert(NN_OFFSETOF(Emitter, m_Field970) == 0x970);
-    static_assert(NN_OFFSETOF(Emitter, m_Field988) == 0x988);
+    static_assert(NN_OFFSETOF(Emitter, m_ParticleHead) == 0xc8);
+    static_assert(NN_OFFSETOF(Emitter, m_ParticleTail) == 0xcc);
+    static_assert(NN_OFFSETOF(Emitter, m_AttributeBuffer) == 0x1f8);
+    static_assert(NN_OFFSETOF(Emitter, m_SortValueAttribute) == 0x758);
+    static_assert(NN_OFFSETOF(Emitter, m_PositionAttribute) == 0x770);
+    static_assert(NN_OFFSETOF(Emitter, m_pLifeSlots) == 0x970);
+    static_assert(NN_OFFSETOF(Emitter, m_pCpuSlots) == 0x988);
 
     static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCount) == 0x20);
     static_assert(NN_OFFSETOF(EmitterSet, m_MethodMask) == 0x38);
@@ -679,6 +780,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pCoreTexturesA) == 0x900);
     static_assert(NN_OFFSETOF(System, m_pCoreTexturesB) == 0x918);
     static_assert(NN_OFFSETOF(System, m_pDrawKeyFunction) == 0x930);
+    static_assert(NN_OFFSETOF(System, m_pParticleSortCallback) == 0x938);
     static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
     static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);
     static_assert(NN_OFFSETOF(System, m_PassBind) == 0x9a0);

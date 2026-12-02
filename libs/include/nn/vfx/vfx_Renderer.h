@@ -133,9 +133,9 @@ struct RenderInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    const void* pEmitterField1f8 = nullptr;   // &emitter->m_Field1f8
-    const void* pEmitterField970 = nullptr;   // &emitter->m_Field970
-    const void* pEmitterField988 = nullptr;   // &emitter->m_Field988
+    const void* pEmitterField1f8 = nullptr;   // &emitter->m_AttributeBuffer (a ParticleAttributeBuffer)
+    const void* pEmitterField970 = nullptr;   // &emitter->m_pLifeSlots
+    const void* pEmitterField988 = nullptr;   // &emitter->m_pCpuSlots
     CameraBlock* pCamera = nullptr;
     BindCache cache{};
     s32 drawPass = 0;
@@ -164,6 +164,21 @@ struct SortRuns {
 static_assert(NN_OFFSETOF(SortRuns, liveCount) == 0x08);
 static_assert(NN_OFFSETOF(SortRuns, capacity) == 0x0c);
 static_assert(NN_OFFSETOF(SortRuns, stride) == 0x10);
+
+// One particle of a sorted draw order (the SortRuns buffer): its sort key and particle record
+struct SortRunEntry {
+    f32 key;
+    s32 index;
+};
+static_assert(sizeof(SortRunEntry) == 8);
+
+// How a particle renderer orders its particles (the word Renderer +0x218 points at; 0: unsorted)
+enum ParticleSortKind : s32 {
+    ParticleSortKind_ValueDescending = 1,   // by the emitter's sort value, larger first (ties: lower record first)
+    ParticleSortKind_Depth = 2,             // by the depth through the view's depth columns, smaller first
+    ParticleSortKind_ValueAscending = 3,    // by the emitter's sort value, smaller first (ties: lower record first)
+    ParticleSortKind_Callback = 4,          // the system's particle sort callback (System +0x938)
+};
 
 struct TextureBindArgs {
     System* pSystem = nullptr;
@@ -273,7 +288,7 @@ protected:
     const u32* m_pMeshReady = nullptr;
     Primitive* m_pPrimitive = nullptr;
     u8 m_Reserved200[0x218 - 0x200] = {};
-    const u32* m_pSortEnabled = nullptr;
+    const u32* m_pSortEnabled = nullptr;   // the particle sort kind (ParticleSortKind; 0: unsorted)
 
     friend struct RendererLayoutAssert;
 };
@@ -283,6 +298,8 @@ class ParticleRenderer : public Renderer {
 public:
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
+    // f_81291390: particle i's world matrix (columns); engine code, not ported
+    nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);
     void DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance);
 
 protected:

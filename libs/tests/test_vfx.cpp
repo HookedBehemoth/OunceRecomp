@@ -25,8 +25,8 @@ u64 gsys::GetVfxSystemTick() {
     return 0;
 }
 
-void nn::vfx::ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&) {
-    *pOutCount = 0;
+nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
+    return {};
 }
 
 void nn::vfx::EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry) {

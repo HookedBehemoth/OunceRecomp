@@ -214,9 +214,9 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
     ri.pSystem = emi.pSystem;
     ri.pEmitterSet = emi.pEmitterSet;
     ri.pEmitter = this;
-    ri.pEmitterField1f8 = m_Field1f8;
-    ri.pEmitterField970 = m_Field970;
-    ri.pEmitterField988 = m_Field988;
+    ri.pEmitterField1f8 = &m_AttributeBuffer;
+    ri.pEmitterField970 = &m_pLifeSlots;
+    ri.pEmitterField988 = &m_pCpuSlots;
     ri.pCamera = emi.pCamera;
     ri.cache = emi.cache;
     ri.drawPass = emi.drawPass;
