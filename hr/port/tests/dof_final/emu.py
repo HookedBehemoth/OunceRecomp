@@ -1,9 +1,7 @@
-# Runs the first depth of field's draw 0x80280270 (pass_dof) under unicorn: the gate, the temporary textures and their
-# samplers, the depth's and the picture's mip levels, the release and the vignetting's gate, in place. The other passes (0x80280e28 up to the
-# release at 0x80281578) and the vignetting's draw (0x80282d50) are one log each. The draw calls, the dynamic textures'
+# Runs the first depth of field's draw 0x80280270 (pass_dof) under unicorn, in place. The draw calls, the dynamic textures'
 # allocation and release, the locks and the texture view's registration are stubs that log.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/dof_final/emu.py <cases.bin> [n] [seed]
-import sys, struct
+import math, sys, struct
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
 
@@ -19,23 +17,22 @@ def dta():
     a = st['tex'].pop(); emu.log(1, emu.x(1), *text(w[0]), *w[1:9], u30, L(3), a); return a
 def view():
     emu.log(12, *struct.unpack('<QI', emu.uc.mem_read(emu.x(1), 12)), *struct.unpack('<QQ', emu.uc.mem_read(emu.x(1) + 16, 16)), emu.x(2) if DATA <= emu.x(2) < DATA + (1 << 24) else 1, emu.x(3), L(5), st['id']); return st['id']
-def passes():
-    # (the second target's place keeps a pointer into the stack: marked)
-    o = emu.u64(emu.uc.reg_read(UC_ARM64_REG_X20) + 8) + 0x218; a = emu.u64(o)
-    if a and not DATA <= a < DATA + (1 << 24): emu.put(o, 'Q', 1)
-    emu.log(3); emu.uc.reg_write(UC_ARM64_REG_LR, 0x80281578)
-def vignetting():
-    emu.log(4); emu.uc.reg_write(UC_ARM64_REG_LR, 0x802815c8)
+def release():
+    # (the second target's place keeps a pointer into the stack: marked; then the replaced instruction)
+    draw = emu.uc.reg_read(UC_ARM64_REG_X20); o = emu.u64(draw + 8) + 0x218; a = emu.u64(o)
+    if a and not mine(a): emu.put(o, 'Q', 1)
+    emu.uc.reg_write(UC_ARM64_REG_X8, emu.u32(draw)); emu.uc.reg_write(UC_ARM64_REG_LR, 0x8028157c)
+mine = lambda a: DATA <= a < DATA + (1 << 24)
 on = emu.on
 on(0x8005ed00, dta); on(0x802737a0, lambda: emu.log(2, emu.x(1)))
-on(0x80280e28, passes); on(0x80282d50, vignetting)
+on(0x80281578, release)
 on(0x83c62460, lambda: emu.log(10, emu.x(0))); on(0x83c62470, lambda: emu.log(11, emu.x(0))); on(0x834bf750, view)
 
 def targets(b):
     r = []
     for a in R(b + 0x20, '9Q'):
         r.append(0 if not a else a if DATA <= a < DATA + (1 << 24) else 1)
-    second = emu.u64(b + 0x28)
+    second = emu.u64(b + 0x28) if emu.u32(st['draw'] + 4) < 3 else 0   # (later its stack place holds something else)
     return r[0], r[1], (emu.uc.mem_read(second + 0xde, 1)[0] | emu.u32(second + 0xd8) << 8) if second else 0, sum(1 << i for i in range(2, 9) if r[i])
 def begin():
     b = emu.x(0); emu.log(20, b, emu.x(1), *R(b + 8, '6I'), L(2), *targets(b))
@@ -50,7 +47,20 @@ on(0x802a2bf0, lambda: emu.uc.mem_write(emu.x(0), PATTERN)); on(0x802a2fc0, lamb
 on(0x802a1760, lambda: emu.log(5, emu.x(0), emu.x(1))); on(0x802a67c0, bind_sampler)
 on(0x802aa8f0, lambda: None); on(0x80265760, begin)
 on(0x802a46e0, lambda: emu.log(21, *R(emu.x(0) + 8, '7I'), emu.x(1), emu.x(2)))
-on(0x802851c0, lambda: emu.log(22, emu.x(0), emu.x(1), emu.x(2), emu.u32(emu.x(2) + 4)))
+def draw_words(a): return [a if mine(a) else 1, *R(a, '12I3B')]
+on(0x802851c0, lambda: emu.log(22, emu.x(0), emu.x(1), *draw_words(emu.x(2))))
+for address, tag in ((0x805c0d50, 28), (0x834a5670, 29), (0x834a5500, 30)):
+    on(address, lambda tag=tag: emu.log(tag, emu.x(1), *R(emu.x(0), '29I')))
+on(0x83550fc0, lambda: emu.log(31, emu.x(0), emu.x(1))); on(0x83551120, lambda: emu.log(32, emu.x(0), *draw_words(emu.x(1)), emu.x(2)))
+on(0x802801f0, lambda: emu.log(17, emu.x(0), emu.x(1)))
+def m1(f):
+    def run(): emu.set_s(0, fb(f(bf(emu.s(0)))))
+    return run
+on(0x83c61d60, m1(math.cos)); on(0x83c61d50, m1(math.sin)); on(0x83c61de0, m1(lambda x: 2.0 ** x))
+def uniform_call():
+    n, t = emu.u32(emu.x(0) + 0x38), emu.u64(emu.x(0) + 0x40); loc = emu.u32(t + 16 * (L(2) if L(2) < n else 0))
+    if loc != 0xffffffff: emu.log(25, emu.u64(emu.x(1) + 0xd8), loc, *R(emu.x(3), '4I'))
+on(0x809f11e0, uniform_call)
 emu.put(0x84d67fd8, 'Q', emu.stub(lambda: emu.log(23, emu.x(0), L(1))))
 UNIFORM = emu.stub(lambda: emu.log(25, emu.x(0), emu.x(3) & 0xffffffff, *R(emu.x(5), '4I')))
 
@@ -88,29 +98,36 @@ def case(rng, out):
         p = emu.rnd(0x758)
         for o in (0x360, 0x460, 0x560):
             struct.pack_into('<Q', p, o, rng.choice([0, source()])); struct.pack_into('<I', p, o + 8 + 0x68, vid())
-        struct.pack_into('<Q', p, 0x1f0, vt); struct.pack_into('<Q', p, 0x258, vt); struct.pack_into('<i', p, 0x258 + 0x70, -1)
+        struct.pack_into('<I', p, 0x660 + 0x68, vid())
+        struct.pack_into('<Q', p, 0x218, 0); struct.pack_into('<Q', p, 0x1f0, vt); struct.pack_into('<Q', p, 0x258, vt); struct.pack_into('<i', p, 0x258 + 0x70, -1)
         struct.pack_into('<I', p, 0x258 + 0xd8, rng.getrandbits(31)); struct.pack_into('<HB', p, 0x258 + 0xdc, rng.choice([0, 0, 2]), rng.choice([0, 0, 3]))
         params += bytes(p)
     contexts = []
     for _ in range(3):
         c = emu.rnd(0x588)
-        for o in (0x18, 0x38, 0x58, 0x78, 0x98, 0x118, 0x198, 0x580): c[o] = flag(.75 if o != 0x198 else .4)
+        for o in (0x18, 0x38, 0x58, 0x78, 0x98, 0xb8, 0xd8, 0xf8, 0x118, 0x198, 0x580): c[o] = flag(.75 if o != 0x198 else .4)
         struct.pack_into('<f', c, 0x238, rng.choice([0.0, 0.0, -0.0, -0.5, -1.0, 0.3, 0.9, 1.0, 1.5, 2.0, 2.7, 4.0, 6.0]))
         struct.pack_into('<f', c, 0x258, rng.choice([0.0, 0.0, 0.4, 1.0, 1.2, 2.0, 3.5, -0.5]))
         struct.pack_into('<3f', c, 0x538, rng.choice([.5, 1.0, .25]), rng.choice([.5, 1.0, .33]), rng.choice([.5, 1.0, .7]))
         struct.pack_into('<Q', c, 0x548, rng.choice([0, emu.new(b'\0' * 8), DATA]))
         for o in (0x1b8, 0x1d8, 0x1f8, 0x218): struct.pack_into('<f', c, o, rng.choice([0.0, 0.05, 1.0, 120.0, rng.uniform(0, 2000)]))
-        for o in (0x4d8, 0x4e0, 0x4e8, 0x4f0): struct.pack_into('<Q', c, o, program())
+        for o in range(0x4d8, 0x538, 8): struct.pack_into('<Q', c, o, program())
+        for o in (0x278, 0x298, 0x2b8, 0x2bc, 0x2c0, 0x2c4, 0x340): struct.pack_into('<f', c, o, rng.choice([0.0, 0.3, 1.0, rng.uniform(0, 5000)]))
+        for o in [*range(0x4c8, 0x4d8, 4), *range(0x560, 0x580, 4)]: struct.pack_into('<f', c, o, rng.uniform(-2, 2))
+        struct.pack_into('<i', c, 0x380, rng.choice([0, 0, 1, 2, 3, 4, -1]))
         contexts.append(emu.new(c))
     o = emu.rnd(0x8e0); o[0x188] = flag(.5); struct.pack_into('<f', o, 0x8cc, rng.choice([1.0, 0.7, 2.0]))
+    o[0x68] = flag(.7); o[0x148] = flag(.7); struct.pack_into('<Q', o, 0x578, rng.choice([0, DATA])); struct.pack_into('<I', o, 0x5b4, rng.choice([0, 0, 1]))
+    struct.pack_into('<i3f', o, 0x8c8, rng.choice([0, 0, 1, 1, 2, 3]), rng.choice([1.0, 0.7, 2.0]), rng.choice([0.5, 1.0, 1.5]), rng.choice([0.0, 30.0, 45.0, 200.0]))
+    struct.pack_into('<f', o, 0x8d8, rng.uniform(-2, 2))
     parray = emu.new(params); mask = rng.choice([0, 1, 3, 0xffffffff]); struct.pack_into('<I', o, 0x18, mask); struct.pack_into('<IIQ', o, 0x5b8, count, rng.getrandbits(32), parray)
     ncontext = rng.choice([0, 1, 2, 3]); struct.pack_into('<IIQ', o, 0x5c8, ncontext, 0, emu.new(struct.pack('<3Q', *contexts)))
     stage = emu.new(o)
     t = emu.rnd(0xe0); struct.pack_into('<HH', t, 0x48, *size()); struct.pack_into('<H', t, 0x52, rng.choice([0, 1, 3])); t[0xc0] = rng.choice([0x1a, 0x1a, 1, 0x23, 0x2c])
-    b = emu.rnd(0x68); struct.pack_into('<Q', b, 0x20, emu.new(t))
+    b = bytearray(0x68); struct.pack_into('<Q', b, 0, vt); struct.pack_into('<6f', b, 8, *[rng.choice([0.0, 1.0, 640.0, 1080.0]) for _ in range(6)]); struct.pack_into('<Q', b, 0x20, emu.new(t))
     d = emu.rnd(0x38); view = rng.choice([0, 1, 2, 5]); struct.pack_into('<I', d, 0, view)
     struct.pack_into('<QQ', d, 8, parray + 0x758 * (view if view < count else 0), contexts[view & mask if view & mask < ncontext else 0])
-    n = rng.choice([0.1, 1.0, 5.0]); struct.pack_into('<2f', d, 0x20, n, n * rng.choice([2.0, 100.0, 5000.0])); d[0x30] = flag(.5)
+    n = rng.choice([0.1, 1.0, 5.0]); struct.pack_into('<2f', d, 0x20, n, n * rng.choice([2.0, 100.0, 5000.0])); d[0x30:0x33] = bytes([flag(.5), flag(.5), flag(.5)])
     variations = emu.rnd(0x30); struct.pack_into('<Q', variations, 0x10, program()); struct.pack_into('<IIQ', variations, 0x18, 1, 0, program())
     base = emu.rnd(0x170); struct.pack_into('<Q', base, 8, emu.new(variations)); base = emu.new(base)
     table = emu.new(struct.pack('<Q', base) * 100); manager = bytearray(0x18); struct.pack_into('<Q', manager, 0x10, table)
@@ -121,5 +138,9 @@ def case(rng, out):
     # (the command buffer: its byte +0x10, written by each uniform update, starts set)
     cmd = emu.rnd(0x20); cmd[0x10] = 1; holder = emu.rnd(0x180); struct.pack_into('<Q', holder, 0xd8, emu.new(cmd))
     st['tex'] = [source() for _ in range(3)]
-    emu.run(out, 0, 0x80280270, (stage, emu.new(holder), emu.new(d)))
+    if rng.random() < .6:   # a draw as large as the blur's texture
+        w, h = struct.unpack('<HH', emu.uc.mem_read(st['tex'][-1] + 0x40, 4)); struct.pack_into('<2i', d, 0x28, max(w, 1), rng.choice([max(h, 1), max(h, 1), h + 1]))
+    else: struct.pack_into('<2i', d, 0x28, rng.choice([1, 640, 1920]), rng.choice([1, 360, 1080]))
+    draw = st['draw'] = emu.new(d)
+    emu.run(out, 0, 0x80280270, (stage, emu.new(holder), draw))
 main(case, emu.report, 1200)

@@ -32,6 +32,10 @@ struct DrawState {
     DrawState();
     // The engine's (draw_state_blend)
     void Apply(JobHolder& holder) const;
+    // The engine's: one part of Apply each (f_805c0d50, f_834a5670, f_834a5500)
+    void ApplyDepth(JobHolder& holder) const;
+    void ApplyBlend(JobHolder& holder) const;
+    void ApplyColorMask(JobHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(DrawState, flags) == 0x04);
 static_assert(NN_OFFSETOF(DrawState, colorMask) == 0x1c);

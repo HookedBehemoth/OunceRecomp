@@ -107,14 +107,18 @@ struct DofContext {
     const agl::ShaderProgram* pFinalPrograms[2] = {};         // +0x508
     const agl::ShaderProgram* pFinalIndirectPrograms[2] = {}; // +0x518
     const agl::ShaderProgram* pVignettingProgram = nullptr;   // +0x528
-    u8 reserved530[8] = {};
+    const agl::ShaderProgram* pUpsampleProgram = nullptr;     // +0x530: the reduced draw's picture onto the target
     f32 scale = 0.0f;                                   // +0x538
     f32 scaleX = 0.0f;                                  // +0x53c
     f32 scaleY = 0.0f;                                  // +0x540
     u8 reserved544[4] = {};
     const void* pIndirectTexture = nullptr;             // +0x548
-    u8 reserved550[0x30] = {};
+    nn::util::Float4 indirectUniform{};                 // +0x550: a pixel's size, the size's ratio, the scale
+    f32 unk560[4] = {};
+    f32 unk570[4] = {};
     u8 useBlurWeight = 0;                               // +0x580
+    u8 reserved581[3] = {};
+    u32 unk584 = 0;
 
     bool IsIndirectUsed() const { return indirectEnable.ref() == 1 && pIndirectTexture != nullptr && farEnable.ref() == 1; }
     /// Whether the indirect texture moves the picture as it is, not a smaller one
@@ -131,6 +135,7 @@ static_assert(NN_OFFSETOF(DofContext, pMipmapProgram) == 0x4d8);
 static_assert(NN_OFFSETOF(DofContext, pVignettingProgram) == 0x528);
 static_assert(NN_OFFSETOF(DofContext, pIndirectTexture) == 0x548);
 static_assert(NN_OFFSETOF(DofContext, useBlurWeight) == 0x580);
+static_assert(sizeof(DofContext) == 0x588);
 
 /// What the first version's draw takes (filled by InitDraw)
 struct DofDraw {
@@ -151,6 +156,9 @@ struct DofDraw {
     static constexpr u32 Pass_FirstMipmap = 0;
     static constexpr u32 Pass_Mipmap = 1;
     static constexpr u32 Pass_DepthMipmap = 2;
+    static constexpr u32 Pass_Final = 3;
+    static constexpr u32 Pass_Vignetting = 4;
+    static constexpr u32 Pass_Upsample = 5;
 };
 static_assert(NN_OFFSETOF(DofDraw, nearZ) == 0x20);
 static_assert(NN_OFFSETOF(DofDraw, flagA) == 0x30);
@@ -263,6 +271,8 @@ static_assert(NN_OFFSETOF(DofOther, visualize) == 0xa0);
 struct DofStage {
     static constexpr s32 Type_Final = 0;
     static constexpr s32 Type_Other = 1;
+    static constexpr s32 FinalType_1 = 1;       // other programs of the final picture
+    static constexpr s32 FinalType_Level = 2;   // the target shows one mip level
 
     /// Draws the view's depth of field, when it is on for it. The flags' bit 0 counts.
     void Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
@@ -272,9 +282,8 @@ struct DofStage {
     u32 viewMask = 0;                    // +0x0008: bit v: on for view v
     u8 reserved000c[0xc] = {};
     u32 contextMask = 0;                 // +0x0018: view & it is the view's context
-    u8 reserved001c[0x16c] = {};
-    u8 useOwnTarget = 0;                 // +0x0188
-    u8 reserved0189[0x42f] = {};
+    u8 reserved001c[0x14] = {};
+    DofContext context;                  // +0x0030: the stage's own parameters
     u32 viewParamCount = 0;              // +0x05b8: a view at or past it takes the first
     u8 reserved05bc[4] = {};
     DofViewParam* pViewParams = nullptr;   // +0x05c0
@@ -283,9 +292,14 @@ struct DofStage {
     DofContext* const* ppContexts = nullptr;   // +0x05d0
     u8 reserved05d8[0x1e8] = {};
     s32 type = 0;                        // +0x07c0: Type_*; any other draws nothing
-    u8 reserved07c4[0x108] = {};
+    u8 reserved07c4[0xc] = {};
+    ShadowTextureSampler indirectTexture;   // +0x07d0
+    s32 finalType = 0;                   // +0x08c8: FinalType_*
     f32 texelScale = 0.0f;               // +0x08cc: of the mip levels' sample offsets
-    u8 reserved08d0[0x810] = {};
+    f32 sampleRadius = 0.0f;             // +0x08d0: of the final picture's sample offsets, in pixels
+    f32 sampleAngle = 0.0f;              // +0x08d4: in degrees
+    f32 unk8d8 = 0.0f;
+    u8 reserved08dc[0x804] = {};
     u8 enabled = 0;                      // +0x10e0: 1
     u8 reserved10e1[0x197] = {};
     DofOther other;                      // +0x1278
@@ -310,13 +324,23 @@ private:
     void BindFirstMipmap(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
     // Engine function, not ported (f_80c73380): the uniforms of the vignetting's shapes
     static void SetVignettingUniform(agl::JobHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
-    // Parts of the engine's DrawFinal, not ported
+    // Engine functions, not ported: f_83550fc0 (a mip level onto the target), f_83551120 (the upsampling's uniforms)
+    static void DrawLevel(agl::JobHolder& holder, const DofDraw& draw);
+    static void SetUpsampleUniform(agl::JobHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
+    /// The blurred picture onto the target, with the reduced draw first onto a level of the blur's texture
     void DrawBlur(agl::JobHolder& holder, DofDraw& draw);
+    void BeginReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
+    void EndReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
+    const agl::ShaderProgram& GetFinalProgram(const DofDraw& draw) const;
+    void BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
+    void BindIndirect(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
     void DrawVignetting(agl::JobHolder& holder, DofDraw& draw);
 };
 static_assert(NN_OFFSETOF(DofStage, viewMask) == 0x8);
 static_assert(NN_OFFSETOF(DofStage, contextMask) == 0x18);
-static_assert(NN_OFFSETOF(DofStage, useOwnTarget) == 0x188);
+static_assert(NN_OFFSETOF(DofStage, context) == 0x30);
+static_assert(NN_OFFSETOF(DofStage, indirectTexture) == 0x7d0);
+static_assert(NN_OFFSETOF(DofStage, sampleAngle) == 0x8d4);
 static_assert(NN_OFFSETOF(DofStage, viewParamCount) == 0x5b8);
 static_assert(NN_OFFSETOF(DofStage, ppContexts) == 0x5d0);
 static_assert(NN_OFFSETOF(DofStage, type) == 0x7c0);
