@@ -2,8 +2,9 @@
 # One-command check for a checkout (main tree or a worktree under work/wt/), with a few lines of output:
 #   hr/port/tests/check.sh [-s "1 2 3"] [--changed] [--no-build] [test | test@libs ...]
 # 1. the libs suite (meson test --suite libs) and the hookshot_hrhost build, in the checkout's build/zoo (or build/);
-# 2. each named test (test = the port variant, test@libs = the libs variant) for each seed, all at once through
-#    run.sh (which takes the emulation slots and the case cache); --changed adds every test whose directory differs
+# 2. the hosts of the named tests (test = the port variant, test@libs = the libs variant), in one build (build.py);
+# 3. each test for each seed through run.sh (which takes the emulation slots and the case cache), at most TEST_RUNS
+#    (default: half the processors) runs at once; --changed adds every test whose directory differs
 #    from renderer-rewrite (committed or not), in each variant that has a row.
 # Prints one line per step and per test run; for a failure, the first error lines or the kept log paths.
 # Exit status: 0 when everything passed, 1 otherwise.
@@ -48,13 +49,22 @@ for pair in "tests.tsv host.cpp" "tests_libs.tsv host_libs.cpp"; do
     done
 done
 [ ${#tests[@]} -eq 0 ] && exit $status
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir -p work/port-tests-tmp
+tmp=$(mktemp -d work/port-tests-tmp/check.XXXXXX) || exit 1
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/hosts"
+if ! hr/port/tests/build.py "$tmp/hosts" "${tests[@]}" >"$tmp/build.log" 2>&1; then
+    status=1; echo "hosts: FAIL"
+    grep -E 'error|undefined|build.py:|multiple definition|duplicate' "$tmp/build.log" | head -15
+fi
+runs=${TEST_RUNS:-$(( ($(nproc) + 1) / 2 ))}
 i=0
 for t in "${tests[@]}"; do
     name=${t%@libs}; libs=0; [ "$name" != "$t" ] && libs=1
     for s in $seeds; do
         i=$((i + 1))
-        ( LIBS=$libs hr/port/tests/run.sh "$name" "$s" >"$tmp/$i.out" 2>&1; echo $? >"$tmp/$i.rc"; echo "$t $s" >"$tmp/$i.name" ) &
+        while [ "$(jobs -rp | wc -l)" -ge "$runs" ]; do wait -n; done
+        ( TEST_HOSTS=$tmp/hosts LIBS=$libs hr/port/tests/run.sh "$name" "$s" >"$tmp/$i.out" 2>&1; echo $? >"$tmp/$i.rc"; echo "$t $s" >"$tmp/$i.name" ) &
     done
 done
 wait
