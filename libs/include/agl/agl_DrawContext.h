@@ -3,13 +3,10 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
 #include "sead/sead_Hash.h"
-
-namespace nn::gfx {
-class TextureView;
-}  // namespace nn::gfx
 
 namespace agl {
 
