@@ -1,0 +1,75 @@
+#pragma once
+
+#include "agl/agl_DrawContext.h"
+#include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
+#include "sead/sead_Frustum.h"
+
+// The screen-space shadow: a compute pass that marches the scene depth towards the main light's place on the screen.
+// Offsets are the engine's; spans nobody reads are reserved.
+
+namespace gsys {
+
+/// The pass's context block (member 0 of contextBlock): the view and the march's parameters
+struct ScreenSpaceShadowContext {
+    nn::util::Float3 lightDirection = {};   // +0x00: the light in the view, x and y scaled by the projection
+    f32 nearZ = 0.0f;                       // +0x0c
+    nn::util::Float2 projectionOffset = {}; // +0x10
+    f32 nearOverRange = 0.0f;               // +0x18: near / (far - near)
+    f32 oneMinusNearOverFar = 0.0f;         // +0x1c
+    f32 range = 0.0f;                       // +0x20: far - near
+    f32 invRange = 0.0f;                    // +0x24
+    f32 projection22 = 0.0f;                // +0x28
+    f32 projection23 = 0.0f;                // +0x2c
+    u32 stepCount = 0;                      // +0x30
+    f32 nearDepth = 0.0f;                   // +0x34: the depth buffer's value at nearDistance
+    f32 farDepth = 0.0f;                    // +0x38: and at farDistance
+    f32 unk3C = 0.0f;                       // +0x3c
+    f32 unk40 = 0.0f;                       // +0x40
+};
+static_assert(sizeof(ScreenSpaceShadowContext) == 0x44);
+
+/// The dispatch's size block: the image's size and the light on it
+struct ScreenSpaceShadowSize {
+    u32 width = 0, height = 0;              // +0x00
+    nn::util::Float2 invSize = {};          // +0x08
+    nn::util::Float2 lightPixel = {};       // +0x10
+    f32 lightDepth = 0.0f;                  // +0x18
+    f32 lightSign = 0.0f;                   // +0x1c
+    f32 stepLength = 0.0f;                  // +0x20: in pixels
+};
+static_assert(sizeof(ScreenSpaceShadowSize) == 0x24);
+
+struct ScreenSpaceShadow {
+    static constexpr u8 Flag_Enabled = 1u << 0;
+
+    u8 reserved000[0x280] = {};
+    agl::UniformBlock contextBlock;         // +0x280
+    nn::util::Float2 lightScreen = {};      // +0x308: the light's place, 0 .. 1 on the screen
+    f32 lightDepth = 0.0f;                  // +0x310: its depth, 0 .. 1
+    f32 lightSign = 0.0f;                   // +0x314: 1: in front, -1: behind
+    u8 flags = 0;                           // +0x318: Flag_*
+    u8 reserved319[3] = {};
+    f32 rayLength = 0.0f;                   // +0x31c: in screen heights
+    u32 stepCount = 0;                      // +0x320
+    f32 unk324 = 0.0f;                      // +0x324
+    f32 unk328 = 0.0f;                      // +0x328
+    f32 nearDistance = 0.0f;                // +0x32c: no shadow nearer than it
+    f32 farDistance = 0.0f;                 // +0x330: nor beyond it
+
+    /// Writes the view's context block (its other copy becomes the current one) and the light's place on the screen.
+    /// `lightDirection` is the way the light travels.
+    void UpdateView(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
+    /// The size block for an image of width x height.
+    ScreenSpaceShadowSize GetSizeBlock(u32 width, u32 height) const;
+
+private:
+    void WriteContext(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
+    void UpdateLightScreen(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
+};
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, contextBlock) == 0x280);
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, lightScreen) == 0x308);
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, flags) == 0x318);
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, farDistance) == 0x330);
+
+}  // namespace gsys

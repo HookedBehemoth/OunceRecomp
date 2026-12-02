@@ -2561,3 +2561,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	projection_textures@libs	1	4000	0	334/334	-
 2026-12-02	projection_textures@libs	2	4000	0	334/334	-
 2026-12-02	projection_textures@libs	3	4000	0	334/334	-
+2026-12-02	screen_space_shadow@libs	1	3000	3	296/296	-
+2026-12-02	screen_space_shadow@libs	1	3000	0	296/296	-
+2026-12-02	screen_space_shadow@libs	2	3000	1	296/296	-
+2026-12-02	screen_space_shadow@libs	3	3000	0	296/296	-
+2026-12-02	screen_space_shadow@libs	2	3000	0	296/296	-
+2026-12-02	screen_space_shadow@libs	1	3000	0	296/296	-
+2026-12-02	screen_space_shadow@libs	3	3000	0	296/296	-

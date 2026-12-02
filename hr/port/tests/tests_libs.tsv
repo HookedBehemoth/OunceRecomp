@@ -146,3 +146,4 @@ shadow_boxes	1500 {seed}	{cases}	libs/src/gsys/gsys_ShadowBoxes.cpp libs/src/gsy
 projection_shadow	2000 {seed}	{cases}	libs/src/gsys/gsys_ProjectionShadow.cpp libs/src/gsys/gsys_SunShadowTarget.cpp
 projection_textures	4000 {seed}	{cases}	libs/src/gsys/gsys_CloudScroll.cpp libs/src/gsys/gsys_ProjectionShadow.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 local_shadow_component	3000 {seed}	{cases}	libs/src/gsys/gsys_LocalShadowComponent.cpp
+screen_space_shadow	3000 {seed}	{cases}	libs/src/gsys/gsys_ScreenSpaceShadow.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
