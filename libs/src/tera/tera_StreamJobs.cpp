@@ -216,6 +216,56 @@ void StreamManager::Drop(const StreamDrop& drop) {
     ReleaseName(info.name, info.name_hash);
 }
 
+void StreamManager::RetireTexture(StreamTexture* texture, u32 noticeFlags) {
+    if ((texture->told & StreamTexture::Told_Loaded) != 0 && (texture->told & StreamTexture::Told_Retired) == 0) {
+        if (texture->owner != nullptr) {
+            StreamNotice notice = texture->MakeNotice(0);
+            notice.flags = noticeFlags;
+            texture->owner->Notify(notice, 2);
+        }
+        SetBits(texture->told, StreamTexture::Told_Retired);
+    }
+
+    nn::os::LockMutex(&mutex);
+    if ((texture->state & StreamTexture::State_Kept) == 0) {
+        sead::OffsetList<StreamJob>& list = second_jobs_by_name[texture->name_hash & 0xffu];
+        for (sead::ListNode* node = list.head.next; node != &list.head;) {
+            StreamJob* job = list.itemOf(node);
+            node = node->next;
+            if ((job->info.flags & StreamJobInfo::Flag_Drop) != 0 || job->info.texture != texture) continue;
+            second_jobs.erase(job);
+            second_jobs_by_name[job->info.name_hash & 0xffu].erase(job);
+            FreeJob(job);
+        }
+        nn::os::LockMutex(&heap_mutex);
+        texture->cpu.UnlockIfLocked();
+        texture->gpu.UnlockIfLocked();
+        nn::os::UnlockMutex(&heap_mutex);
+    }
+    if (texture->IsLocked()) {
+        nn::os::LockMutex(&resource_mutex);
+        if (texture->IsLocked()) {
+            ClearBits(texture->state, StreamTexture::State_Moving);
+            ClearBits(texture->state, StreamTexture::State_Unk0);
+            locked_textures.erase(texture);
+            nn::os::LockMutex(&heap_mutex);
+            texture->cpu.Unlock();
+            texture->gpu.Unlock();
+            nn::os::UnlockMutex(&heap_mutex);
+        }
+        nn::os::UnlockMutex(&resource_mutex);
+    }
+
+    present_textures[texture->name_hash & 0xffu].erase(texture);
+    ClearBits(texture->state, StreamTexture::State_Present);
+    textures[texture->name_hash & 0xffu].pushBack(texture);
+    SetBits(texture->state, StreamTexture::State_Released);
+    all_textures.pushFront(texture);
+    if (StreamTexture** at = present_queue.Find(*texture)) present_queue.Erase(at);
+    std::atomic_ref<u32>(unk_7a48).exchange(0);
+    nn::os::UnlockMutex(&mutex);
+}
+
 // ---- A texture's memory ----
 
 void StreamMemory::Lock() {

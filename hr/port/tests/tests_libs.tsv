@@ -212,3 +212,4 @@ pipeline_create	800 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineCreate.cpp l
 dof_stage	3000 {seed}	{cases}	libs/src/gsys/gsys_DofStage.cpp libs/src/gsys/gsys_ShadowTextureSampler.cpp hr/port/tests/block_bind_stubs.cpp
 terrain_stream_jobs	500 {seed}	{cases}	libs/src/tera/tera_StreamJobs.cpp libs/src/tera/tera_StreamQueue.cpp libs/src/tera/tera_Stream.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 terrain_tile_load	2500 {seed}	{cases}	libs/src/tera/tera_TileLoad.cpp libs/src/tera/tera_StreamHeaps.cpp
+terrain_tile_parts	900 {seed}	{cases}	libs/src/tera/tera_DescriptorCopy.cpp libs/src/tera/tera_NodeTree.cpp libs/src/tera/tera_TexelDecode.cpp libs/src/tera/tera_TextureFormat.cpp

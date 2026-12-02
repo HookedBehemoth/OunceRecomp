@@ -33,7 +33,7 @@ def stub(uc, a, s, k):
         uc.mem_write(x(0), bytes(m)); args = (x(1), 0, 0, 0)
     elif k == 4: r = st['found']; args = (x(0), w(1), r, 0)
     elif k == 5: uc.mem_write(x(1), bytes(uc.mem_read(PLAIN, 0x800))); args, r = (x(1), w(2), x(3), w(4)), 0
-    elif k == 6: r = rng.randrange(2); args = (x(0), x(1), w(2), w(3))
+    elif k == 6: r = rng.randrange(2); args = (x(0), x(1), 0, 0)
     elif k == 7: r = rng.randrange(2); args = (x(1), x(2), w(3), w(4))
     elif k == 8: r = rng.randrange(2); args = (0, 0, 0, 0)
     elif k == 9: args = (x(1), w(2), x(3), w(4))

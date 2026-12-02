@@ -2294,7 +2294,7 @@
 807d78e0 stream_name_acquire              # libs tera::StreamManager::AcquireName
 807d8590 stream_name_release              # libs tera::StreamManager::ReleaseName
 807dc980 stream_texture_load              # loads a job's file; not ported
-807d6ca0 stream_texture_retire            # takes a texture out of use; not ported
+807d6ca0 stream_texture_retire            # libs tera::StreamManager::RetireTexture: takes a texture out of use
 80a34ab0 tera_scene_set_folder            # (scene, &path, strip): the scene's folder, its last part (+0x48), flags bit 14
 80a34330 tera_scene_unload                # lets go of the nodes and their textures
 808fcc30 tera_texture_name                # "[<scene index>]<folder>/<node name>[.<variant>].<type>" (libs/src/tera/tera_Stream.cpp)

@@ -168,6 +168,7 @@ struct StreamTexture {
     static constexpr u8 Flag_Shared = 1u << 3;
     static constexpr u8 State_Unk0 = 1u << 0;
     static constexpr u8 State_Moving = 1u << 1;      // its memory is being moved
+    static constexpr u8 State_Present = 1u << 2;     // in the list of the present ones
     static constexpr u8 State_Released = 1u << 3;    // in the list of the released ones
     static constexpr u8 State_Kept = 1u << 4;
     static constexpr u8 Told_Unk0 = 1u << 0;         // (into the notice of a running job)
@@ -175,13 +176,14 @@ struct StreamTexture {
     static constexpr u8 Told_Loaded = 1u << 2;       // the events its listeners were told of
     static constexpr u8 Told_Posted = 1u << 3;
     static constexpr u8 Told_Dropped = 1u << 4;
+    static constexpr u8 Told_Retired = 1u << 5;
     static constexpr u8 Told_Unk6 = 1u << 6;
     static constexpr usize kDataOffset = 0x138;
 
     u8 unk_000[0x4];
     u32 name_hash;             // +0x004
     const char* name;          // +0x008
-    u32 unk_010;
+    u32 retire_order;          // +0x010: low first
     u8 flags;                  // +0x014
     u8 state;                  // +0x015
     u8 told;                   // +0x016
@@ -203,6 +205,8 @@ struct StreamTexture {
     u8 texture[0x60];          // +0x0d8
 
     bool IsLocked() const { return locked_node.isLinked(); }
+    // Which of two textures goes first
+    bool IsBefore(const StreamTexture& other) const;
     StreamNotice MakeNotice(u32 flags) const;
     void NotifyRelease();
 };
@@ -333,19 +337,20 @@ struct StreamJob {
 static_assert(NN_OFFSETOF(StreamJob, info) == 0x20);
 static_assert(sizeof(StreamJob) == 0xe0);
 
-// The waiting jobs, the next one first (a binary heap)
-struct StreamJobQueue {
-    StreamJob** items;   // +0x00
+// The next one first (a binary heap)
+template <typename T>
+struct StreamQueue {
+    T** items;           // +0x00
     s32 capacity;        // +0x08
     s32 count;           // +0x0c
 
-    StreamJob** Find(const StreamJob& job);
-    StreamJob** SiftUp(StreamJob** at);
-    void SiftDown(StreamJob** at);
-    void Push(StreamJob* job);
-    void Erase(StreamJob** at);
+    T** Find(const T& item);
+    T** SiftUp(T** at);
+    void SiftDown(T** at);
+    void Push(T* item);
+    void Erase(T** at);
 };
-static_assert(sizeof(StreamJobQueue) == 0x10);
+static_assert(sizeof(StreamQueue<StreamJob>) == 0x10);
 
 // Is told that there are jobs.
 class StreamJobSignal {
@@ -422,11 +427,13 @@ struct TileFile {
 };
 static_assert(NN_OFFSETOF(TileFile, packed_size) == 0x10);
 
-// The engine's (not ported): zstd (f_8010b380), the texels' decoder (f_80eb8460) and the end of f_80c17040, which makes
-// the texture and copies the texels to the GPU
+// The engine's (not ported): zstd (f_8010b380) and the end of f_80c17040, which makes the texture and copies the texels
+// to the GPU
 u64 DecompressFrames(void* workspace, void* out, u64 outSize, const void* in, u64 inSize);
-bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor& desc);
 void UploadTexels(const TileLoad& load, const Descriptor& desc, const u8* texels);
+
+// Decodes a texture's texels; false for a format without a decoder
+bool DecodeTexels(u8* out, const u8* file, const Descriptor& desc);
 
 struct TileContent {
     // Data of the file: an offset from itself, 0 for none
@@ -465,13 +472,15 @@ struct StreamManager {
     sead::OffsetList<StreamTexture> textures[0x100];           // +0x18d0: the released ones, the same
     sead::OffsetList<StreamTexture> all_textures;   // +0x30d0: the released ones
     sead::OffsetList<StreamTexture> locked_textures;   // +0x30e8
-    u8 unk_3100[0x10];
+    StreamQueue<StreamTexture> present_queue;   // +0x3100: the first one to go first
     StreamJob* free_jobs;                    // +0x3110
     u8 unk_3118[0x8];
     sead::OffsetList<StreamJob> loads;       // +0x3120: the waiting jobs
-    StreamJobQueue queue;                    // +0x3138: the same
+    StreamQueue<StreamJob> queue;            // +0x3138: the same
     sead::OffsetList<StreamJob> jobs_by_name[0x100];   // +0x3148
-    u8 unk_4948[0x6178 - 0x4948];
+    sead::OffsetList<StreamJob> second_jobs;   // +0x4948: loads of a texture that is made
+    sead::OffsetList<StreamJob> second_jobs_by_name[0x100];   // +0x4960
+    u8 unk_6160[0x18];
     nn::os::MutexType name_mutex;            // +0x6178
     StreamName* free_names;                  // +0x6198
     u8 unk_61a0[0x8];
@@ -491,7 +500,8 @@ struct StreamManager {
     u8 layout_version[2];                    // +0x7a30: the files' GPU texels must have the same
     u8 unk_7a32[0xe];
     void* unpack_workspace;                  // +0x7a40
-    u8 unk_7a48[0x7a90 - 0x7a48];
+    u32 unk_7a48;                            // +0x7a48: cleared when a texture is retired
+    u8 unk_7a4c[0x7a90 - 0x7a4c];
     StreamJobSignal* job_signal;             // +0x7a90
     u32 signaled_jobs;                       // +0x7a98
     u32 unk_7a9c;
@@ -527,8 +537,9 @@ struct StreamManager {
     StreamPost Post(const StreamRequest& request, bool limited);
     void Drop(const StreamDrop& drop);
     void DestroyTexture(StreamTexture* texture);
-    // The engine's (not ported): f_807dc980 loads a job's texture, f_807d6ca0 takes a texture out of use
+    // The engine's (f_807dc980, not ported): loads a job's texture
     u32 LoadTexture(StreamJobInfo& info);
+    // Takes a texture out of use: it is in the released ones then
     void RetireTexture(StreamTexture* texture, u32 noticeFlags);
 
     // Loads a terrain texture from its file; false when its node is gone or the file is bad

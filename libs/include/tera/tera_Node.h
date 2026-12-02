@@ -261,7 +261,7 @@ public:
     virtual void Destroy() = 0;                                  // +0x10
     virtual void unk_18() = 0;
     virtual void unk_20() = 0;
-    virtual void unk_28() = 0;
+    virtual ResourceType* Clone(void* buffer, u32 size) = 0;     // +0x28
     virtual void unk_30() = 0;
     virtual void unk_38() = 0;
     virtual void unk_40() = 0;
@@ -324,7 +324,7 @@ struct Descriptor {
     u32 GetDependencyCount() const { return (load_flags >> kDependencyCountShift) & 3u; }
     s32 GetLoadPriority() const { return static_cast<s32>(static_cast<u32>(flags) << 26) >> 26; }
 
-    // The engine's (f_83a70b20, not ported): its fields, strings and resource type but not the slot
+    // Takes its fields, strings and resource type (but not the slot)
     void CopyFrom(const Descriptor& other);
     // The engine's (f_80a33220, not ported): the texture's memory sizes
     void UpdateTextureSize();
@@ -523,7 +523,6 @@ struct Scene {
     u8 unk_3418[0x3438 - 0x3418];
     const SceneSettings* settings;
 
-    // The engine's (f_83a73f60, not ported)
     Node* FindNodeBySerial(u32 serial);
     const Descriptor* FindDescriptor(u8 id) const;
     u32 GetNodeCount() const { return level_ends[max_level]; }
@@ -963,6 +962,8 @@ extern const TextureFormatInfo kTextureFormats[kTextureFormatCount];
 
 u64 TextureFormatOffset(u32 format);
 const TextureFormatInfo* TextureFormatEntry(u32 format);
+// The format a compressed one (0x30 to 0x59) is made from; others are their own
+u32 BaseFormat(u32 format);
 
 // ---- Resource Slots ----
 

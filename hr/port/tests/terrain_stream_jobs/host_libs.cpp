@@ -76,7 +76,6 @@ u32 StreamManager::LoadTexture(StreamJobInfo& info) {
     }
     return static_cast<u32>(hook(3, 0, bytes(&info, 0xc0, {{2, 2}, {0xac, 4}, {0xb1, 15}})));
 }
-void StreamManager::RetireTexture(StreamTexture* t, u32 flags) { hook(4, at(t), value(flags)); }
 bool IsBlockLocked(StreamHeapBlock* b, void* m) { return hook(5, at(b), value(at(m))) & 1; }
 void SetBlockLocked(StreamHeapBlock* b, void* m, bool l) { hook(6, at(b), value(at(m)) + value(u32(l))); }
 }  // namespace tera
@@ -130,6 +129,7 @@ int main(int, char** argv) {
             if (kind == 1) post = man.Post(*reinterpret_cast<tera::StreamRequest*>(args[0]), args[1] & 1);
             if (kind < 2) r0 = static_cast<uint32_t>(post.result), r1 = at(post.job);
             if (kind == 2) man.Drop(*reinterpret_cast<tera::StreamDrop*>(args[0]));
+            if (kind == 6) man.RetireTexture(reinterpret_cast<tera::StreamTexture*>(args[0]), args[1]);
             if (kind == 3) man.DestroyTexture(reinterpret_cast<tera::StreamTexture*>(args[0]));
             if (kind == 4) r0 = man.Load(*reinterpret_cast<tera::Scene*>(mem + 0x8000), *reinterpret_cast<tera::Node*>(mem + 0xb800), mem[0xc040], args[0], args[1] & 1);
             ok = !g_bad && g_at == nl && r0 == x0 && r1 == x1;

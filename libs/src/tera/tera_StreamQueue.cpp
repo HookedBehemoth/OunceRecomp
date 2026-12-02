@@ -17,7 +17,13 @@ bool StreamJob::IsBefore(const StreamJob& other) const {
     return this < &other;
 }
 
-StreamJob** StreamJobQueue::Find(const StreamJob& job) {
+bool StreamTexture::IsBefore(const StreamTexture& other) const {
+    if (retire_order != other.retire_order) return retire_order < other.retire_order;
+    return this > &other;
+}
+
+template <typename T>
+T** StreamQueue<T>::Find(const T& job) {
     // Depth first, left first; not below a job that comes after the one searched
     s32 at = 0;
     if (count == 0) return nullptr;
@@ -38,9 +44,10 @@ StreamJob** StreamJobQueue::Find(const StreamJob& job) {
     }
 }
 
-StreamJob** StreamJobQueue::SiftUp(StreamJob** at) {
+template <typename T>
+T** StreamQueue<T>::SiftUp(T** at) {
     s32 i = static_cast<s32>(at - items);
-    StreamJob* job = items[i];
+    T* job = items[i];
     while (i > 0) {
         const s32 parent = (i - 1) / 2;
         if (!job->IsBefore(*items[parent])) break;
@@ -51,9 +58,10 @@ StreamJob** StreamJobQueue::SiftUp(StreamJob** at) {
     return &items[i];
 }
 
-void StreamJobQueue::SiftDown(StreamJob** at) {
+template <typename T>
+void StreamQueue<T>::SiftDown(T** at) {
     s32 i = static_cast<s32>(at - items);
-    StreamJob* job = items[i];
+    T* job = items[i];
     for (;;) {
         s32 child = i * 2 + 1;
         if (child >= count) break;
@@ -65,19 +73,24 @@ void StreamJobQueue::SiftDown(StreamJob** at) {
     items[i] = job;
 }
 
-void StreamJobQueue::Push(StreamJob* job) {
+template <typename T>
+void StreamQueue<T>::Push(T* job) {
     if (count == capacity) return;
     items[count] = job;
     count++;
     SiftUp(&items[count - 1]);
 }
 
-void StreamJobQueue::Erase(StreamJob** at) {
+template <typename T>
+void StreamQueue<T>::Erase(T** at) {
     count--;
     if (at == &items[count]) return;
     *at = items[count];
     if (SiftUp(at) == at) SiftDown(at);
 }
+
+template struct StreamQueue<StreamJob>;
+template struct StreamQueue<StreamTexture>;
 
 // ---- The names ----
 

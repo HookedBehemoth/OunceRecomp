@@ -139,4 +139,29 @@ Node* SceneGetOrCreateNode(Scene* scene, Heap* heap, const nn::util::Float2& pos
     return node;
 }
 
+Node* Scene::FindNodeBySerial(u32 value) {
+    constexpr u32 kSerialMask = 0x3fffffff;
+    if (list.empty()) {
+        for (Node* node : node_table) {
+            if ((node->serial & kSerialMask) == value) return node;
+        }
+        return nullptr;
+    }
+    // (sorted by serial)
+    s32 first = 0;
+    s32 last = list.size() - 1;
+    while (first < last) {
+        const s32 middle = (first + last) / 2;
+        const u32 serialThere = list.at(middle)->serial & kSerialMask;
+        if (serialThere == value) return list.at(middle);
+        if (serialThere < value) {
+            first = middle + 1;
+        } else {
+            last = middle - 1;
+        }
+    }
+    Node* node = list.at(first);
+    return (node->serial & kSerialMask) == value ? node : nullptr;
+}
+
 }  // namespace tera

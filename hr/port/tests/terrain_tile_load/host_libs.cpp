@@ -32,12 +32,13 @@ uint64_t hook(uint32_t id, uint64_t a = 0, uint64_t b = 0, uint64_t c = 0, uint6
 struct Type : tera::ResourceType {
     void* Cast(const void*) override { return nullptr; }
     void Destroy() override { hook(10); }
+    ResourceType* Clone(void*, u32) override { return nullptr; }
     void GetExtraSize(u32*, tera::Descriptor*) override {}
     void ReadRecord(tera::Resource*, const void*) override {}
     void MakeExtra(void* out, u32 size, const void* texels, u32 texelSize, const tera::Descriptor*) override { hook(9, at(out), size, at(texels), texelSize); }
     u8 GetExtraVersion() override { return static_cast<u8>(hook(8)); }
     bool DecodeTexels(void* out, const void* file, u32 a, u32 b, const tera::Descriptor*) override { return hook(7, at(out), at(file), a, b) & 1; }
-    U(08) U(18) U(20) U(28) U(30) U(38) U(40) U(68) U(70) U(78) U(80) U(88) U(90) U(98)
+    U(08) U(18) U(20) U(30) U(38) U(40) U(68) U(70) U(78) U(80) U(88) U(90) U(98)
 };
 }  // namespace
 namespace nn::os {
@@ -56,7 +57,7 @@ u64 DecompressFrames(void*, void* out, u64 outSize, const void* in, u64 inSize) 
     std::memcpy(out, reinterpret_cast<const void*>(kD + 0x11000), 0x800);
     return hook(5, at(out), outSize, at(in), inSize);
 }
-bool DecodeTexels(void* out, const void* file, u32 a, u32 b, const Descriptor&) { return hook(6, at(out), at(file), a, b) & 1; }
+bool DecodeTexels(u8* out, const u8* file, const Descriptor&) { return hook(6, at(out), at(file)) & 1; }
 void UploadTexels(const TileLoad&, const Descriptor&, const u8* texels) { hook(11, at(texels)); }
 }  // namespace tera
 

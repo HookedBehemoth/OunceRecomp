@@ -34,7 +34,7 @@ struct Type : tera::ResourceType {
     void* Cast(const void*) override { return nullptr; }
     void unk_08() override {}
     void Destroy() override { hook(4, at(this)); }
-    void unk_18() override {} void unk_20() override {} void unk_28() override {} void unk_30() override {}
+    void unk_18() override {} void unk_20() override {} ResourceType* Clone(void*, u32) override { return nullptr; } void unk_30() override {}
     void unk_38() override {} void unk_40() override {}
     void GetExtraSize(u32*, tera::Descriptor*) override {}
     void MakeExtra(void*, u32, const void*, u32, const tera::Descriptor*) override {} u8 GetExtraVersion() override { return 0; }

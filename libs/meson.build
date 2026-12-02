@@ -183,6 +183,8 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_SceneValues.cpp',
     'src/tera/tera_Stream.cpp',
     'src/tera/tera_StreamJobs.cpp',
+    'src/tera/tera_DescriptorCopy.cpp',
+    'src/tera/tera_TexelDecode.cpp',
     'src/tera/tera_TileLoad.cpp',
     'src/tera/tera_StreamQueue.cpp',
     'src/tera/tera_StreamHeaps.cpp',

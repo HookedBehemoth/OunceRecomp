@@ -26,7 +26,7 @@ u32 AlignUp(u32 size, u32 align) {
 
 bool Decode(u8* out, const u8* file, u32 fileSize, const Descriptor& desc) {
     if (desc.resource_type != nullptr) return desc.resource_type->DecodeTexels(out, file, fileSize, fileSize, &desc);
-    return DecodeTexels(out, file, fileSize, fileSize, desc);
+    return DecodeTexels(out, file, desc);
 }
 
 /// A descriptor of its own, with a resource type of its own
