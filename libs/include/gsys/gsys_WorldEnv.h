@@ -7,6 +7,7 @@
 #include "gsys/gsys_EnvValues.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_NamedCamera.h"
+#include "gsys/gsys_WhiteBalance.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Random.h"
@@ -235,13 +236,6 @@ struct EnvStars {
 };
 static_assert(NN_OFFSETOF(EnvStars, isOn) == 0x700);
 static_assert(NN_OFFSETOF(EnvStars, ownBrightness) == 0x7e4);
-
-struct EnvWhiteBalance {
-    u8 reserved00[0xc0] = {};
-    f32 temperature = 0.0f;                     // +0xc0
-    f32 tint = 0.0f;                            // +0xc4
-};
-static_assert(NN_OFFSETOF(EnvWhiteBalance, temperature) == 0xc0);
 
 /// The settings of one projected shadow
 struct CloudShadowSettings {

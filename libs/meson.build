@@ -110,6 +110,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelPoint.cpp',
     'src/gsys/gsys_WaterVolumeItem.cpp',
     'src/gsys/gsys_WaterVolumeRegister.cpp',
+    'src/gsys/gsys_WhiteBalance.cpp',
     'src/gsys/gsys_ModelInstance.cpp',
     'src/gsys/gsys_ModelInstanceRows.cpp',
     'src/gsys/gsys_ModelList.cpp',

@@ -19978,3 +19978,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	volume_fog_update@libs	3	1000	0	889/889	-
 2026-12-02	water_volume_list@libs	3	1500	0	566/568	-
 2026-12-02	world_env_apply@libs	3	3000	0	4690/5150	-
+2026-12-02	white_balance@libs	1	2000	0	500/515	-
+2026-12-02	white_balance@libs	3	2000	0	500/515	-
+2026-12-02	white_balance@libs	2	2000	0	500/515	-
