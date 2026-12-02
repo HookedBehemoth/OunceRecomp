@@ -177,8 +177,36 @@ constexpr u32 Slice = 1u << 0;
 constexpr u32 Layer = 1u << 1;
 }  // namespace ShadowTargetDirty
 
-/// The draw state the cascades are drawn with (the engine's pass holder; opaque here).
-struct ShadowPassHolder;
+/// A render target on the pass holder's stack (opaque: its pop is the engine's virtual function).
+struct ShadowRenderTarget;
+
+/// The draw state the cascades are drawn with (the engine's pass holder; the fields the cascade end changes).
+struct ShadowPassHolder {
+    u8 reserved000[9] = {};                        // +0x000
+    u8 stateFlags = 0;                             // +0x009: bit 1 takes savedFlags' bit 1 at a cascade's end
+    u8 reserved00A[0xce] = {};                     // +0x00a
+    u64 commandBuffer = 0;                         // +0x0d8: the NVN command buffer
+    u8 reserved0E0[0x30] = {};                     // +0x0e0
+    u64 boundState = 0;                            // +0x110: cleared at a cascade's end
+    s32 targetDepth = 0;                           // +0x118: the target stack's depth
+    u8 reserved11C[4] = {};                        // +0x11c
+    ShadowRenderTarget* const* ppTargets = nullptr;   // +0x120: the target stack
+    u8 reserved128[0x40] = {};                     // +0x128
+    u8 savedFlags = 0;                             // +0x168: bit 0 cleared at a cascade's end
+};
+static_assert(NN_OFFSETOF(ShadowPassHolder, stateFlags) == 0x9);
+static_assert(NN_OFFSETOF(ShadowPassHolder, commandBuffer) == 0xd8);
+static_assert(NN_OFFSETOF(ShadowPassHolder, boundState) == 0x110);
+static_assert(NN_OFFSETOF(ShadowPassHolder, targetDepth) == 0x118);
+static_assert(NN_OFFSETOF(ShadowPassHolder, ppTargets) == 0x120);
+static_assert(NN_OFFSETOF(ShadowPassHolder, savedFlags) == 0x168);
+
+/// The engine functions the cascade end calls (not ported): a target's pop off the holder's stack (its virtual
+/// function), the graphics system's flags word (bit 1: the cascade end's barrier also has bit 8) and the NVN command
+/// buffer barrier.
+void PopShadowRenderTarget(ShadowRenderTarget* pTarget, ShadowPassHolder* pHolder);
+u32 GetGraphicsSystemFlags();
+void ShadowCommandBufferBarrier(u64 commandBuffer, u32 bits);
 
 /// A viewport or scissor rectangle as the cascade setup hands it to the draw functions (sead::Viewport's fields; the
 /// object's virtual table is the engine's, the draw functions' concern).
@@ -499,6 +527,9 @@ struct SunShadowTarget {
     void DrawVarianceShadowMap(ShadowPassHolder* pHolder);
     /// The end of the VSM pass (engine function, not ported).
     void FinishVarianceShadowMap();
+    /// Ends cascade k: the holder's target stack popped (once, then the target on top), its state reset; a barrier
+    /// when barrierWord is set; after the last layer the sampled view is the depth array's view.
+    void EndCascade(ShadowPassHolder* pHolder, s32 cascade);
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);
@@ -544,12 +575,25 @@ static_assert(NN_OFFSETOF(SunShadowTarget, flags750) == 0x750);
 static_assert(NN_OFFSETOF(SunShadowTarget, layerCount) == 0x751);
 static_assert(NN_OFFSETOF(SunShadowTarget, layersPerSlice) == 0x752);
 
+struct SunShadow;
+
+/// What the cascade callback is called with (0x18 bytes)
+struct ShadowCascadeArg {
+    s32 cascade = 0;                       // +0x00
+    SunShadow* pShadow = nullptr;          // +0x08
+    ShadowPassHolder* pHolder = nullptr;   // +0x10
+};
+static_assert(sizeof(ShadowCascadeArg) == 0x18);
+
 /// The callable the cascade caller invokes once per cascade (embedded in SunShadow, 0x20 bytes): a bound member
 /// function of the shadow module that records one cascade's jobs.
 struct ShadowCascadeCallback {
     const void* pVtable = nullptr;         // +0x00: the callable's class vtable
     const void* pModule = nullptr;         // +0x08: the shadow module the function runs on
     ShadowMemberFunction function = {};    // +0x10: the module's cascade job call
+
+    /// Calls the function on the module (the callable's virtual function; engine function, not ported here).
+    void Invoke(ShadowCascadeArg* pArg) const;
 };
 static_assert(sizeof(ShadowCascadeCallback) == 0x20);
 static_assert(NN_OFFSETOF(ShadowCascadeCallback, function) == 0x10);
@@ -599,6 +643,11 @@ struct SunShadow {
     ShadowCascadeCallback* pCascadeCallback = nullptr;  // +0x15a0: &cascadeCallback
     ShadowCascadeCallback cascadeCallback = {};     // +0x15a8
     u8 reserved15C8[8] = {};                        // +0x15c8
+
+    /// Draws the cascades: per cascade k (cascadeCount clamped to 1..recordCount) the target set up for it with its
+    /// record's scissor pair, the cascade callback, the cascade's end; then the VSM pass when the target's finishMode
+    /// is 1.
+    void DrawCascades(ShadowPassHolder* pHolder);
 
     /// Fits every cascade's record to its casters (ShadowCascadeRecord::FitToCasters): the texel grid is the map size
     /// over mapDivisor, the first cascade takes lispsmNearOffset and the last lispsmFarOffset.

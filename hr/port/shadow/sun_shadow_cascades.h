@@ -1,4 +1,7 @@
 // Verified against 0x8028f770..0x8028f970 by line on 2026-11-27: 0 deviations fixed
+// Retired: the functions below are libs' gsys::SunShadow::DrawCascades and gsys::SunShadowTarget::EndCascade
+// (gsys_SunShadowCascades.cpp; test hr/port/tests/sun_shadow_cascades/, LIBS=1); the declarations stay for
+// sun_shadow_pass.cpp and local_shadow_entry.cpp until they move too.
 // The sun shadow's cascade loop. Spans: pass_sun_shadow_cascade_caller 0x8028f770..0x8028f868 and
 // sun_shadow_cascade_end 0x8028f870..0x8028f970 (f_8028f870), each whole; pass_sun_shadow_cascade 0x8028f980 (the
 // cascade's target and viewport, 260 instructions) follows: shadow/sun_shadow_cascade_target.h.

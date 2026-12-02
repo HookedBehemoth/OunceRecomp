@@ -91,6 +91,11 @@ s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}
 // The local shadow's frustum bounds (no hr caller yet: inert)
 void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
+// The cascade loop's engine functions (no hr caller yet: inert)
+void PopShadowRenderTarget(ShadowRenderTarget*, ShadowPassHolder*) {}
+u32 GetGraphicsSystemFlags() { return 0; }
+void ShadowCommandBufferBarrier(u64, u32) {}
+void ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 // The VSM pass' draw functions (no hr caller yet: inert)
 ShadowShaderVariations& GetVsmShaderVariations() {
     static ShadowShaderVariations variations;

@@ -760,3 +760,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	light_camera@libs	2	40000	0	-	-
 2026-12-02	local_shadow_sources	2	25000	0	646/646	10/10
 2026-12-02	local_shadow_sources@libs	2	40000	0	646/646	10/10
+2026-12-02	sun_shadow_cascades@libs	1	20000	6664	-	-

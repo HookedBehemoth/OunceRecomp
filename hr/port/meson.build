@@ -38,7 +38,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'vfx/renderer_state.cpp', 'vfx/vertex_bind.cpp', 'vfx/view_block_upload.cpp',
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
-    'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp',
+    'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp',
     'render/record_loop_plain.cpp', 'render/record_loop_helper.cpp', 'render/draw_occlusion_helper.cpp', 'render/record_loop_gated.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp', 'render/occlusion_depth.cpp', 'render/camera_alpha.cpp', 'render/draw_shape.cpp', 'render/primitive_shapes.cpp',
     'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp',
     'env/cube_unit_position.cpp',
