@@ -848,7 +848,7 @@ public:
     /// c3 m3, the four clock phases t_i / P_i (blocks-camera.md "The m3 clocks"): a sample's captured ones (history
     /// state), else the clocks at their start (t = 0)
     float clocks[4] = {0, 0, 0, 0};
-    /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view/scene_clocks.h), handed over: c3 m3 is then
+    /// The scene's four clocks as the game holds them (S+0x3bd8.., libs gsys::SceneClocks), handed over: c3 m3 is then
     /// written by job_scheduler's B693 (gsys::RenderPipeline::WriteViewClocks) from them, not from `clocks`
     bool have_clock_scene = false;
     gsys::SceneClocks clock_scene;
