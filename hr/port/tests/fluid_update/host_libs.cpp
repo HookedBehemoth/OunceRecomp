@@ -39,12 +39,14 @@ void fix(uint64_t array) {
         put_vtable(array, c);
     }
 }
-void exact(const void* p, int words) {
-    for (int i = 0; i < words; i++) {
-        uint32_t w;
-        std::memcpy(&w, static_cast<const uint32_t*>(p) + i, 4);
-        if (w != fb(wanted(static_cast<uint32_t>(u(p) - kData) + 4 * i))) fail("an integer");
-    }
+/// The block's floats: all but the resolution, the grid's size, the cells moved, the origin, the quality flag, the mask's type
+/// and the words of unknown type
+void block_floats(const gsys::FluidBlock* p) {
+    floats(&p->cellsPerUnit, 1);
+    floats(&p->volumeLevelAdd, (0x60 - 0xc) / 4);
+    floats(&p->height, (0x21c - 0x70) / 4);
+    floats(&p->invDensityCorrection, (0x280 - 0x220) / 4);
+    floats(p->unk288), floats(p->unk290), floats(p->unk2a4);
 }
 constexpr uint32_t kUnset = 0xa5a5a5a5;
 bool skip(const Case&, uint32_t off) { return g_want_word == kUnset && at<uint32_t>(kData + off) == 0; }
@@ -100,16 +102,12 @@ int main(int argc, char** argv) {
         auto& fluid = at<gsys::EnvFluid>(k.a[0]);
         for (int i = 0; i < 2; i++) block(&fluid.pViews[i].block);
         gsys::UpdateFluid(fluid, at<gsys::RmModelScene>(k.a[1]), at<gsys::EnvView>(k.a[2]), globals);
-        // (negative integers read as NaN and the flags as a tiny float: compared exactly)
-        exact(&fluid.flags, 1), exact(&fluid.activeArea, 2), exact(&fluid.resolution, 5);
+        for (const gsys::FluidArea& area : fluid.areas)
+            for (const gsys::FluidAreaTexture& texture : area.textures) floats(texture.phaseA), floats(texture.phaseB);
         for (int i = 0; i < 2; i++) {
             const gsys::FluidView& view = fluid.pViews[i];
-            exact(&view.cell, 3), exact(&view.originX, 2), exact(&view.previousCell, 3);
-            exact(&view.velocity.current, 1), exact(&view.fogState.current, 1), exact(&view.density.current, 1);
-            if (i != (at<gsys::EnvView>(k.a[2]).index < fluid.viewCount ? at<gsys::EnvView>(k.a[2]).index : 0)) continue;
-            auto& block = view.block;
-            if (const auto* p = reinterpret_cast<const gsys::FluidBlock*>(block.GetMemberAddress(0)); in(u(p)) && in(u(p + 1)) && fluid.enabled == 1)
-                exact(p->moveUnits, 4), exact(&p->resolution, 1), exact(&p->gridSize, 1);
+            floats(view.centre), floats(view.time), floats(view.sineTime);
+            if (const auto* p = reinterpret_cast<const gsys::FluidBlock*>(view.block.GetMemberAddress(0)); in(u(p)) && in(u(p + 1))) block_floats(p);
         }
     }, skip);
 }
