@@ -1,6 +1,9 @@
 // The environment update's hand-over on hr (see env_port.h).
 #include "env_port.h"
 
+#include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -242,9 +245,9 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
     S->pB88 = nullptr;
     S->pB90 = rg.at(S->pB90, "scene pB90");
     S->pBa0 = rg.at_start(S->pBa0, "scene pBa0", kBa0Bytes, *h);
-    S->pLocalShadow = rg.at_bytes(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes);
+    S->pLocalShadow = rg.at_start(S->pLocalShadow, "scene pLocalShadow", kLocalShadowBytes, *h);
     S->pCubeProbe = nullptr;
-    S->pShadingAnalyzer = rg.at_bytes(S->pShadingAnalyzer, "scene pShadingAnalyzer", kShadingAnalyzerBytes);
+    S->pShadingAnalyzer = rg.at_start(S->pShadingAnalyzer, "scene pShadingAnalyzer", kShadingAnalyzerBytes, *h);
     S->pScreenSpaceShadow = nullptr;
     S->pC10 = rg.at(S->pC10, "scene pC10");
     S->pViewBlocks = rg.at_start(S->pViewBlocks, "scene pViewBlocks", kViewBlocksBytes, *h);
