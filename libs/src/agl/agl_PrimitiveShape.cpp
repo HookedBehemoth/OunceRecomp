@@ -12,6 +12,15 @@ namespace {
 
 constexpr u32 kIndexSizes[3] = {1u, 2u, 4u};
 
+constexpr u8 kQuadTriangles[PrimitiveQuadTriangleIndexCount] = {0x00, 0x02, 0x01, 0x01, 0x02, 0x03};
+
+constexpr f32 kQuadVertices[PrimitiveQuadVertexCount][8] = {
+    {-0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f},
+    {0.5f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f},
+    {-0.5f, -0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f},
+    {0.5f, -0.5f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f},
+};
+
 constexpr u8 kBoxTriangles[PrimitiveBoxTriangleIndexCount] = {
     0x00, 0x01, 0x02, 0x02, 0x01, 0x03, 0x04, 0x05, 0x06, 0x06, 0x05, 0x07, 0x08, 0x09, 0x0a, 0x0a, 0x09, 0x0b,
     0x0c, 0x0d, 0x0e, 0x0e, 0x0d, 0x0f, 0x10, 0x11, 0x12, 0x12, 0x11, 0x13, 0x14, 0x15, 0x16, 0x16, 0x15, 0x17,
@@ -97,6 +106,19 @@ void PackPrimitiveVertex(PrimitiveVertex& out,
     out.normal[2] = ToHalf(normal.z);
     out.uv[0] = ToHalf(uv.x);
     out.uv[1] = ToHalf(uv.y);
+}
+
+void BuildPrimitiveQuadVertices(PrimitiveVertex out[PrimitiveQuadVertexCount], PrimitiveVertexBufferDesc* pOutDesc) {
+    for (u32 i = 0; i < PrimitiveQuadVertexCount; ++i) {
+        const f32* v = kQuadVertices[i];
+        PackPrimitiveVertex(out[i], {v[0], v[1], v[2]}, {v[3], v[4], v[5]}, {v[6], v[7]});
+    }
+    if (pOutDesc) InitShapeVertexBufferDesc(*pOutDesc, PrimitiveVertexStride, PrimitiveQuadVertexBytes);
+}
+
+void BuildPrimitiveQuadTriangles(u8 out[PrimitiveQuadTriangleIndexCount], PrimitiveIndexMeshDesc* pOutDesc) {
+    nn::util::CopyMemory(out, kQuadTriangles, sizeof(kQuadTriangles));
+    if (pOutDesc) InitIndexMeshDesc(*pOutDesc, 0u, PrimitiveTopology::kTriangles, PrimitiveQuadTriangleIndexCount);
 }
 
 void BuildPrimitiveBoxVertices(PrimitiveVertex out[PrimitiveBoxVertexCount], PrimitiveVertexBufferDesc* pOutDesc) {

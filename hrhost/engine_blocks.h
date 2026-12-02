@@ -47,8 +47,6 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {0x819, 1, "the guest address of 0x818's O (u64), the same present"},
     {0x20000, 0x100, "the water-volume list | view"},
     {0x20100, 1, "the screen-space shadow's settings ([scene+0xc08]+0x318)"},
-    {0x20200, 0x100, "the cascade skip words | view"},
-    {0x20300, 0x100, "the cascade cameras | k"},
     {0x20400, 0x100, "the cascade masks | view"},
     {0x20500, 0x100, "the sun shadow record | view"},
     {0x20600, 0x100, "the sun shadow's cascade ranges inputs at sun_shadow_view_update | view"},

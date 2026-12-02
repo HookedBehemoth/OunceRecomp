@@ -46,7 +46,7 @@ struct ShadowPort {
     /// adjustment, the box test and its adjustment, the functions they resolve to (the engine's code addresses)
     uint64_t record_fns[6] = {};
     /// The cascade cameras after the bind (views 5..7's F, the cull's camera records): F+0x108..+0x147 (the view by
-    /// columns) and F+0x1c8 / +0x1cc (near, far), the engine block 0x20300 | k's layout
+    /// columns) and F+0x1c8 / +0x1cc (near, far), as the cascade test reads them
     float cascade_cameras[3][0x48 / 4] = {};
     std::string bind_left;                               // (why the bind or the words did not run)
     /// The cascades' world -> clip transforms as the bind left the views k + 5: F+0x148 (the projection) times the view

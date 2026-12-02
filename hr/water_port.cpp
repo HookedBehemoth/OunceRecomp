@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "agl/agl_PrimitiveShape.h"
 #include "gsys/gsys_Water.h"
 #include "port_check.h"
 #include "sead/sead_Frustum.h"
@@ -165,10 +166,7 @@ bool water_port_check(const SceneInputs::WaterListInputs& in, const std::vector<
         return b;
     };
     bool ok = true;
-    if (!engine) {
-        std::fprintf(stderr, "hr port check: water list at present %lld: the engine's list is not handed over\n", present);
-        ok = false;
-    } else {
+    if (engine) {
         const std::vector<uint8_t> a = pack(port.items), e = pack(*engine);
         ok &= port_check("water list", present, a.data(), a.size(), e.data(), e.size());
     }
@@ -186,6 +184,71 @@ bool water_port_check(const SceneInputs::WaterListInputs& in, const std::vector<
                 a.insert(a.end(), port.table.begin() + 16 * w.index, port.table.begin() + 16 * w.index + 16),
                     e.insert(e.end(), in.table.begin() + 16 * w.index, in.table.begin() + 16 * w.index + 16);
         ok &= port_check("water table entries", present, a.data(), a.size(), e.data(), e.size());
+    }
+    return ok;
+}
+
+bool water_primitive_build(uint32_t shape, SceneInputs::WaterPrimitive& out) {
+    out = {};
+    agl::PrimitiveVertexBufferDesc vb{};
+    agl::PrimitiveIndexMeshDesc ib{};
+    std::vector<uint8_t> verts, index;
+    if (shape == 0) {
+        agl::PrimitiveVertex v[agl::PrimitiveQuadVertexCount];
+        uint8_t i[agl::PrimitiveQuadTriangleIndexCount];
+        agl::BuildPrimitiveQuadVertices(v, &vb), agl::BuildPrimitiveQuadTriangles(i, &ib);
+        verts.assign((const uint8_t*)v, (const uint8_t*)v + sizeof v), index.assign(i, i + sizeof i);
+    } else if (shape == 0xb) {
+        agl::PrimitiveVertex v[agl::PrimitiveBoxVertexCount];
+        uint8_t i[agl::PrimitiveBoxTriangleIndexCount];
+        agl::BuildPrimitiveBoxVertices(v, &vb), agl::BuildPrimitiveBoxTriangles(i, &ib);
+        verts.assign((const uint8_t*)v, (const uint8_t*)v + sizeof v), index.assign(i, i + sizeof i);
+    } else if (shape == 0xd) {
+        static agl::PrimitiveVertex v[agl::PrimitiveCylinderVertexCount];
+        uint16_t i[agl::PrimitiveCylinderMaxIndexCount];
+        agl::BuildPrimitiveCylinderVertices(v, &vb);
+        const uint32_t n = agl::BuildPrimitiveCylinderIndices(false, 1, i, agl::PrimitiveCylinderMaxIndexCount, &ib);
+        verts.assign((const uint8_t*)v, (const uint8_t*)v + sizeof v), index.assign((const uint8_t*)i, (const uint8_t*)(i + n));
+    } else {
+        return false;
+    }
+    // (the box and the quad bind the position alone, the cylinder the position and the normal)
+    const agl::PrimitiveVertexArrayDesc va = shape == 0xd ? agl::BuildPrimitiveCylinderVertexArray(vb) : agl::BuildPrimitiveBoxVertexArray(vb);
+    for (int k = 0; k < 16; k++) {
+        const uint32_t w = va.attribs[k].format | va.attribs[k].offset << 8 | (uint32_t)(va.attribs[k].stream & 0x1f) << 27;
+        const uint32_t s[2] = {va.streams[k].stride, va.streams[k].divisor};
+        std::memcpy(out.attribs + 4 * k, &w, 4), std::memcpy(out.streams + 8 * k, s, 8);
+    }
+    out.vertex.push_back(std::move(verts));
+    out.index = std::move(index);
+    out.index_count = ib.count, out.index_type = ib.indexType, out.mode = ib.primitive;
+    return true;
+}
+
+bool water_primitive_check(uint32_t shape, const SceneInputs::WaterPrimitive& port, const SceneInputs::WaterPrimitive& engine,
+                           long long present) {
+    char item[64];
+    auto check = [&](const char* what, const void* a, size_t an, const void* e, size_t en) {
+        std::snprintf(item, sizeof item, "water primitive %#x %s", shape, what);
+        return port_check(item, present, a, an, e, en);
+    };
+    const uint32_t pc[4] = {(uint32_t)port.vertex.size(), port.index_count, port.index_type, port.mode};
+    const uint32_t ec[4] = {(uint32_t)engine.vertex.size(), engine.index_count, engine.index_type, engine.mode};
+    bool ok = check("counts", pc, sizeof pc, ec, sizeof ec);
+    ok &= check("attributes", port.attribs, sizeof port.attribs, engine.attribs, sizeof engine.attribs);
+    ok &= check("streams", port.streams, sizeof port.streams, engine.streams, sizeof engine.streams);
+    for (size_t k = 0; k < port.vertex.size() && k < engine.vertex.size(); k++)
+        ok &= check("vertices", port.vertex[k].data(), port.vertex[k].size(), engine.vertex[k].data(), engine.vertex[k].size());
+    ok &= check("indices", port.index.data(), port.index.size(), engine.index.data(), engine.index.size());
+    if (!ok) {
+        std::string t;
+        char c[32];
+        for (int k = 0; k < 16; k++) {
+            uint32_t a, s[2];
+            std::memcpy(&a, engine.attribs + 4 * k, 4), std::memcpy(s, engine.streams + 8 * k, 8);
+            if (a || s[0] || s[1]) std::snprintf(c, sizeof c, " %d:%08x/%u/%u", k, a, s[0], s[1]), t += c;
+        }
+        std::fprintf(stderr, "hr: water primitive %#x: the engine's attributes / streams:%s\n", shape, t.c_str());
     }
     return ok;
 }

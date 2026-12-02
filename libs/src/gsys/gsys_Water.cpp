@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "nvn/nvn_Enum.h"
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 
@@ -71,16 +73,15 @@ u8* ComputeBlockCopyCpu(WaterGpuBlock& blk, u32 copy) {
 }
 
 void FlushBlockCopy(const WaterGpuBlock& blk) {
-    WaterMemoryPool* pPool = blk.pMemoryPool;
-    if (!pPool || !pPool->pFlushMappedRange) return;
-    if ((pPool->flags & WaterPoolFlag::kCpuCached) == 0) return;
+    agl::detail::MemoryPool* pPool = blk.pMemoryPool;
+    if (!pPool || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
     const u32 copy = static_cast<u32>(blk.copyState) >> kCurrentCopyShift;
     const u32 align = blk.alignment != 0 ? blk.alignment : WaterDefaultUboAlignment;
     const u32 aligned = (blk.copySize + align - 1u) & ~(align - 1u);
     const u64 start = static_cast<u64>(copy) * static_cast<u64>(blk.copyStride) * static_cast<u64>(aligned) + blk.offset;
     const u64 lo = start & ~(WaterFlushGranule - 1u);
     const u64 hi = (start + blk.copySize + (WaterFlushGranule - 1u)) & ~(WaterFlushGranule - 1u);
-    pPool->pFlushMappedRange(pPool, lo, hi - lo);
+    agl::detail::FlushMappedRange(pPool, static_cast<s64>(lo), static_cast<s64>(hi - lo));
 }
 
 inline void SetSystemSlot(ViewSystemSlots* pSlots, s32 k, u64 texture) {
@@ -468,3 +469,9 @@ void UpdateWaterSurfaceSim(WaterSurfaceSim* pSim,
 }
 
 }  // namespace gsys
+
+namespace agl::detail {
+
+__attribute__((weak)) void FlushMappedRange(MemoryPool*, s64, s64) {}
+
+}  // namespace agl::detail

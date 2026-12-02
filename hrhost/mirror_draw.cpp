@@ -53,6 +53,7 @@
 #include "tera/tera_NormalMap.h"
 #include "hr/port_check.h"
 #include "hr/view_camera_port.h"
+#include "hr/water_port.h"
 #include "hrhost/engine_blocks.h"
 
 namespace hrhost {
@@ -2152,40 +2153,29 @@ void draw(const Job& job, CmpFrame* subst_out) {
                      h.view_count, h.capacity, h.item_count, h.items_given, listed, model_rows, tn);
             }
         }
-        // (the plain items' primitives (engine block 0x21900 | shape, model_mirror.c water_primitive_handover; file-like,
-        // once): shape 0 the surface quad (water_primitive), 0xb and 0xd the box passes' (water_box_primitive))
-        for (const uint32_t shape : {0u, 0xbu, 0xdu})
-        if (const auto pb = lit.engine_blocks.find(0x21900 | shape); pb != lit.engine_blocks.end() && !pb->second.empty()) {
-            const std::vector<uint8_t>& v = pb->second.rbegin()->second;
+        // (the plain items' primitives from agl::PrimitiveShape (hr::water_primitive_build): shape 0 the surface quad
+        // (water_primitive), 0xb and 0xd the box passes' (water_box_primitive). The engine's (engine block 0x21900 | shape,
+        // model_mirror.c water_primitive_handover; file-like, once) are the check values)
+        for (const uint32_t shape : {0u, 0xbu, 0xdu}) {
             hr::SceneInputs::WaterPrimitive& wp = shape ? scene.water_box_prims[shape] : scene.water_prim;
+            hr::water_primitive_build(shape, wp);
+            const auto pb = lit.engine_blocks.find(0x21900 | shape);
+            if (pb == lit.engine_blocks.end() || pb->second.empty()) continue;
+            const std::vector<uint8_t>& v = pb->second.rbegin()->second;
+            hr::SceneInputs::WaterPrimitive ew;
             uint32_t h[4] = {}, o = 16;
             bool ok = v.size() >= 16 + 0xc0;
-            if (ok) std::memcpy(h, v.data(), 16), std::memcpy(wp.attribs, v.data() + o, 0x40), o += 0x40, std::memcpy(wp.streams, v.data() + o, 0x80), o += 0x80;
+            if (ok) std::memcpy(h, v.data(), 16), std::memcpy(ew.attribs, v.data() + o, 0x40), o += 0x40, std::memcpy(ew.streams, v.data() + o, 0x80), o += 0x80;
             for (uint32_t k = 0; ok && k <= h[0]; k++) {
                 uint32_t sz = 0;
                 if ((ok = o + 4 <= v.size())) std::memcpy(&sz, v.data() + o, 4), o += 4;
                 if ((ok = ok && o + sz <= v.size())) {
                     std::vector<uint8_t> by(v.begin() + o, v.begin() + o + sz);
-                    (k < h[0] ? wp.vertex.emplace_back(std::move(by)), void() : void(wp.index = std::move(by))), o += sz;
+                    (k < h[0] ? ew.vertex.emplace_back(std::move(by)), void() : void(ew.index = std::move(by))), o += sz;
                 }
             }
-            if (ok) wp.index_count = h[1], wp.index_type = h[2], wp.mode = h[3];
-            else wp = {};
-            logf("hr mirror draw at present %lld: water primitive %#x %s: %zu vertex buffers (%s bytes), %u indices (type %u, mode %u)", (long long)present,
-                 shape, ok ? "handed over" : "malformed", wp.vertex.size(), [&] { std::string t; for (const auto& x : wp.vertex) t += (t.empty() ? "" : " ") + std::to_string(x.size()); return t; }().c_str(),
-                 wp.index_count, wp.index_type, wp.mode);
-            std::string t;
-            char c[48];
-            if (!wp.vertex.empty()) for (size_t o = 0; o + 4 <= wp.vertex[0].size() && o < 0x40; o += 4) { float f; std::memcpy(&f, wp.vertex[0].data() + o, 4); std::snprintf(c, sizeof c, " %g", f); t += c; }
-            t += " | indices";
-            for (size_t o = 0; o < wp.index.size() && o < 8; o++) std::snprintf(c, sizeof c, " %u", wp.index[o]), t += c;
-            if (!scene.water_items.empty()) {
-                t += " | item 0 rows";
-                for (float f : scene.water_items[0].rows) std::snprintf(c, sizeof c, " %g", f), t += c;
-                t += " sphere";
-                for (float f : scene.water_items[0].sphere) std::snprintf(c, sizeof c, " %g", f), t += c;
-            }
-            logf("hr mirror draw at present %lld: water primitive vertex buffer 0:%s", (long long)present, t.c_str());
+            if (ok) ew.index_count = h[1], ew.index_type = h[2], ew.mode = h[3], hr::water_primitive_check(shape, wp, ew, present);
+            else logf("hr mirror draw at present %lld: water primitive %#x: the engine's block is malformed", (long long)present, shape);
         }
         // (the local depth shadow pass's inputs (engine block 0x21700, model_mirror.c mirror_local_shadow; game state))
         {
@@ -2847,7 +2837,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // smoothing's state is past frames'), the view update's, the light's, the bind's (the cull's caster boxes and the
     // module's set-up) and the words' blocks. Its results drive the draws: the cascade transforms, c3's m7 / m8 / m9 /
     // m25 and the cascade cull's record F. hr::port_check compares them with the engine's blocks of the same present:
-    // 0x20500 (F at the cull), 0x20200 (the skip words), 0x20300 | k (the cascade cameras) and engine-c3)
+    // 0x20500 (F at the cull, which also gives the module's set-up words) and engine-c3. The skip words and the cascade
+    // cameras matched the engine's (0x20200, 0x20300 | k: HF child and DMT child, present 1500, 1-4 ulp) and are no longer handed over)
     scene.shadow_port.reset();
     scene.shadow_words_on = false;
     scene.sun_shadow_given = false;
@@ -2949,16 +2940,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         hr::port_check(item.c_str(), at, &F.records[k], 0x184, fb->data() + 0x80 + 0x184 * k, 0x184);
                     }
                 }
-                if (const std::vector<uint8_t>* sb = block_of(0x20200); sb && sb->size() >= 12 && sp->split_run) {
-                    const size_t n = 4ull * std::min(3, sp->skip_count);
-                    hr::port_check("sun shadow cascade skip words", at, sp->skip_limit, n, sb->data(), n);
-                }
-                if (sp->bind_run)
-                    for (int k = 0; k < 3 && k < sp->cascade_count; k++)
-                        if (const std::vector<uint8_t>* cb = block_of(0x20300 | (uint32_t)(kFirstCascadeSlot + k)); cb && cb->size() >= 0x48) {
-                            const std::string item = "sun shadow cascade camera " + std::to_string(kFirstCascadeSlot + k);
-                            hr::port_check(item.c_str(), at, sp->cascade_cameras[k], 0x48, cb->data(), 0x48);
-                        }
             } else
                 logf("hr mirror draw at present %lld: sun shadow on the ports: %s", (long long)present, why.c_str());
         }

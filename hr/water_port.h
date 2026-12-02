@@ -25,4 +25,14 @@ bool water_port_list(const SceneInputs::WaterListInputs& in, WaterPortList& out,
 bool water_port_check(const SceneInputs::WaterListInputs& in, const std::vector<SceneInputs::WaterItem>* engine, const WaterPortList& port,
                       long long present);
 
+/// The plain items' primitive of `shape` (0 the surface quad, 0xb the box, 0xd the cylinder at level 1) from
+/// agl::PrimitiveShape as the module's setup builds it: one vertex buffer, the attribute states (NVN words {format:8,
+/// offset:19, stream:5}: the position, and the cylinder's normal), the stream states {stride, divisor}, the indices.
+/// false: another shape
+bool water_primitive_build(uint32_t shape, SceneInputs::WaterPrimitive& out);
+
+/// The built primitive against the engine's (engine block 0x21900 | shape) through hr::port_check
+bool water_primitive_check(uint32_t shape, const SceneInputs::WaterPrimitive& port, const SceneInputs::WaterPrimitive& engine,
+                           long long present);
+
 }  // namespace hr

@@ -2,16 +2,13 @@
 
 #include <limits>
 
+#include "agl/agl_GPUMemBlock.h"
 #include "nn/types.h"
 #include "sead/sead_Frustum.h"
 
 namespace gsys {
 
 // ---- Water volume view list (water/water_volume_list) -----------------------
-
-namespace WaterPoolFlag {
-constexpr u32 kCpuCached = 1u << 2;
-}  // namespace WaterPoolFlag
 
 namespace WaterObjectFlag {
 constexpr u8 kEnabled = 1u << 0;
@@ -42,17 +39,12 @@ struct WaterBlockLayout {
     const WaterBlockMemberEntry* pEntries = nullptr;
 };
 
-struct WaterMemoryPool {
-    u32 flags = 0;
-    void (*pFlushMappedRange)(WaterMemoryPool* pPool, u64 offset, u64 size) = nullptr;
-};
-
 struct WaterGpuBlock {
     const WaterBlockLayout* pLayout = nullptr;
     u8* pCurrentCpu = nullptr;
     u8* pCpuBase = nullptr;
     u64 offset = 0;
-    WaterMemoryPool* pMemoryPool = nullptr;
+    agl::detail::MemoryPool* pMemoryPool = nullptr;
     u32 copySize = 0;
     u16 copyStride = 1;
     u8 copyState = 0;  // low nibble: copy count, high nibble: current copy

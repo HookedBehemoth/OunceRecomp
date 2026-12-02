@@ -405,7 +405,8 @@ void sun_shadow_cascade_cameras_bind_libs(SunShadowModuleView& a, sead::DirectCa
     std::vector<gsys::ShadowCascadeRecord> records(f.record_count);
     for (uint32_t k = 0; k < f.record_count; k++) {
         const CascadeFitRecord& r = f.records[k];
-        if ((r.box_fn[0] != kFitBoxFn && r.box_fn[0] != kPlainBoxFn) || (r.box_fn[1] & 1))
+        // (the records past the cascade count are not fitted (SunShadow::FitCascades): their box function is not called)
+        if ((int32_t)k < f.cascade_count && ((r.box_fn[0] != kFitBoxFn && r.box_fn[0] != kPlainBoxFn) || (r.box_fn[1] & 1)))
             throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
         records[k] = *to_gsys(r);
     }

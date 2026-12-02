@@ -3,6 +3,7 @@
 
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Enum.h"
 #include "test_harness.h"
 
 namespace {
@@ -29,11 +30,19 @@ s32 g_FlushCalls = 0;
 u64 g_LastFlushOffset = 0;
 u64 g_LastFlushSize = 0;
 
-void MockFlushPool(gsys::WaterMemoryPool*, u64 offset, u64 size) {
+}  // namespace
+
+namespace agl::detail {
+
+void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
     ++g_FlushCalls;
-    g_LastFlushOffset = offset;
-    g_LastFlushSize = size;
+    g_LastFlushOffset = static_cast<u64>(offset);
+    g_LastFlushSize = static_cast<u64>(size);
 }
+
+}  // namespace agl::detail
+
+namespace {
 
 void MockModelWorldMatrix(gsys::WaterVolumeModel&, gsys::WaterVolumeBlock& out) {
     out.world[0][0] = 1.0f;
@@ -84,7 +93,9 @@ void TestWaterVolumeViewList() {
 
     gsys::WaterBlockMemberEntry member0 = {1u, 0u};
     gsys::WaterBlockLayout layout = {&member0};
-    gsys::WaterMemoryPool pool = {gsys::WaterPoolFlag::kCpuCached, &MockFlushPool};
+    agl::detail::MemoryPool pool;
+    const u32 poolFlags = 0x80000000u | nvn::MemoryPoolFlags_CpuCached;   // (initialized, CPU cached: +0x108)
+    std::memcpy(reinterpret_cast<u8*>(&pool) + 0x108, &poolFlags, sizeof(poolFlags));
 
     alignas(16) u8 tableBuf[0x1000] = {};
     alignas(16) u8 blk0Buf[0x400] = {};

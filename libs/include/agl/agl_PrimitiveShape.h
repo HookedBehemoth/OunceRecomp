@@ -21,6 +21,9 @@ constexpr u32 PrimitiveBoxVertexCount = 24u;
 constexpr u32 PrimitiveBoxVertexBytes = PrimitiveBoxVertexCount * PrimitiveVertexStride;
 constexpr u32 PrimitiveBoxTriangleIndexCount = 36u;
 constexpr u32 PrimitiveBoxLineIndexCount = 48u;
+constexpr u32 PrimitiveQuadVertexCount = 4u;
+constexpr u32 PrimitiveQuadVertexBytes = PrimitiveQuadVertexCount * PrimitiveVertexStride;
+constexpr u32 PrimitiveQuadTriangleIndexCount = 6u;
 constexpr u32 PrimitiveCylinderVertexCount = 0x262u;
 constexpr u32 PrimitiveCylinderVertexBytes = PrimitiveCylinderVertexCount * PrimitiveVertexStride;
 constexpr u32 PrimitiveCylinderMaxIndexCount = 1280u;
@@ -83,6 +86,11 @@ void PackPrimitiveVertex(PrimitiveVertex& out,
                          const nn::util::Float3& position,
                          const nn::util::Float3& normal,
                          const nn::util::Float2& uv);
+
+/// The unit quad in the xy plane facing +z (y up, the uv's v down)
+void BuildPrimitiveQuadVertices(PrimitiveVertex out[PrimitiveQuadVertexCount],
+                                PrimitiveVertexBufferDesc* pOutDesc = nullptr);
+void BuildPrimitiveQuadTriangles(u8 out[PrimitiveQuadTriangleIndexCount], PrimitiveIndexMeshDesc* pOutDesc = nullptr);
 
 void BuildPrimitiveBoxVertices(PrimitiveVertex out[PrimitiveBoxVertexCount],
                                PrimitiveVertexBufferDesc* pOutDesc = nullptr);

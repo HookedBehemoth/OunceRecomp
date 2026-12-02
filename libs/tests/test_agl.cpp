@@ -67,6 +67,16 @@ void TestPrimitiveShapes() {
     agl::BuildPrimitiveBoxTriangles(boxTris, &triDesc);
     NN_TEST_CHECK(triDesc.count == 36u && triDesc.indexSize == 1u && triDesc.primitive == agl::PrimitiveTopology::kTriangles);
 
+    agl::PrimitiveVertex quadVerts[agl::PrimitiveQuadVertexCount] = {};
+    agl::PrimitiveVertexBufferDesc quadDesc{};
+    agl::BuildPrimitiveQuadVertices(quadVerts, &quadDesc);
+    NN_TEST_CHECK(quadDesc.count == agl::PrimitiveQuadVertexCount && quadDesc.size == agl::PrimitiveQuadVertexBytes);
+    NN_TEST_CHECK(quadVerts[3].position[0].GetBits() == 0x3800u && quadVerts[3].normal[2].GetBits() == 0x3c00u);
+    u8 quadTris[agl::PrimitiveQuadTriangleIndexCount] = {};
+    agl::PrimitiveIndexMeshDesc quadDescIdx{};
+    agl::BuildPrimitiveQuadTriangles(quadTris, &quadDescIdx);
+    NN_TEST_CHECK(quadDescIdx.count == 6u && quadTris[1] == 2u && quadTris[5] == 3u);
+
     u8 boxLines[agl::PrimitiveBoxLineIndexCount] = {};
     agl::PrimitiveIndexMeshDesc lineDesc{};
     agl::BuildPrimitiveBoxLines(boxLines, &lineDesc);

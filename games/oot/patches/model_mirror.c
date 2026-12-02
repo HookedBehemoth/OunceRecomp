@@ -1633,7 +1633,6 @@ enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
 static volatile uint32_t s_snap_used, s_snap_writers, s_snap_dropped;
 static volatile int s_snap_sent;
-static volatile uint64_t s_snap_keys[kSnapSlots];
 static int snap_on(void) { return hr.engine_block && hos_present_count == dump_present() && !s_snap_sent; }
 /* (sends the objects once no writer is inside snap: at the compared present's fence (at_fence), before the host takes
    the frame's state (hr_host_mirror_draw copies the engine blocks then: a block sent later is not in that frame's
@@ -1823,14 +1822,21 @@ static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
     if (!snap_on()) return fs;
     __atomic_fetch_add(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
     int took = 0;
-    const uint64_t key = (a ^ ((uint64_t)size << 44) ^ ((uint64_t)tag << 58)) | 1;
-    uint32_t h = (uint32_t)((key * 0x9e3779b97f4a7c15ull) >> 47) & (kSnapSlots - 1);
-    for (uint32_t probe = 0; probe < 64; probe++, h = (h + 1) & (kSnapSlots - 1)) {
-        uint64_t cur = s_snap_keys[h];
-        if (cur == key) goto out;
-        if (cur) continue;
-        if (__atomic_compare_exchange_n(&s_snap_keys[h], &cur, key, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
-        if (cur == key) goto out;
+    {   /* (taken before: the same address, size and tag; the key only places it) */
+        static struct fs_slot tab[kSnapSlots];
+        const uint64_t key = fs_key(a, size, tag);
+        uint32_t h = (uint32_t)((key * 0x9e3779b97f4a7c15ull) >> 47) & (kSnapSlots - 1);
+        for (uint32_t probe = 0; probe < 64; probe++, h = (h + 1) & (kSnapSlots - 1)) {
+            uint64_t cur = __atomic_load_n(&tab[h].key, __ATOMIC_ACQUIRE);
+            if (!cur && __atomic_compare_exchange_n(&tab[h].key, &cur, key, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+                tab[h].a = a, tab[h].tag = tag;
+                __atomic_store_n(&tab[h].size, size, __ATOMIC_RELEASE);
+                break;
+            }
+            if (cur != key) continue;
+            while (!__atomic_load_n(&tab[h].size, __ATOMIC_ACQUIRE)) {}   /* (its taker is filling it) */
+            if (tab[h].a == a && tab[h].size == size && tab[h].tag == tag) goto out;
+        }
     }
     {
         const uint32_t need = 16 + ((size + 7) & ~7u);
@@ -2961,13 +2967,6 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
         const uint64_t V = x2 + 0x830ull * i;
         uint16_t h0 = 0xffff;
         if (!sread(V, &h0, 2) || h0 != 0) continue;
-        /* (the main view's shadow cameras F = [V+0x18 + 8k], k = 5, 6, 7, as the cascade test reads them: the view matrix
-           by columns F+0x108 (0x40 bytes), near / far F+0x1c8 / +0x1cc; engine block 0x20300 | k) */
-        for (uint32_t k = 5; k < 8; k++) {
-            const uint64_t F = rq(V + 0x18 + 8ull * k);
-            uint8_t c[0x48];
-            if (F && sread(F + 0x108, c, 0x40) && sread(F + 0x1c8, c + 0x40, 8)) hr.engine_block(0x20300 | k, pc, c, sizeof c);
-        }
         const uint64_t O = rq(V + 0x818);
         __atomic_store_n(&s_main_occluder, O, __ATOMIC_RELEASE);
         static uint8_t b[0x6e0 + (1u << 21)];
@@ -2990,8 +2989,7 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
     }
 }
 /* (the cascade test of cull_cpu_shapes, 0x800a0550 (every path of the test passes it; 0x800a054c is a branch target): x25 the cull context K, x28
-   the skip words' cursor (the cascade i's at [x28 + 8i]), [sp+0x128] the view index. Engine block 0x20200 | view, once
-   per present: the 3 skip words, then x28 - x25 (8 bytes, a check of the offset 0xd88)) */
+   the skip words' cursor (the cascade i's at [x28 + 8i]), [sp+0x128] the view index; once per present and view) */
 static volatile long long s_skip_present[4] = {-1, -1, -1, -1};
 PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x28, sp) {
     if (!level() || !hr.engine_block) return;
@@ -3002,12 +3000,6 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
     const long long pc = hos_present_count;
     long long old = s_skip_present[view];
     if (old == pc || !__atomic_compare_exchange_n(&s_skip_present[view], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
-    uint8_t b[12 + 8];
-    for (int i = 0; i < 3; i++)
-        if (!sread(x28 + 8ull * i, b + 4 * i, 4)) return;
-    const uint64_t d = x28 - x25;
-    memcpy(b + 12, &d, 8);
-    hr.engine_block(0x20200 | (uint32_t)view, pc, b, sizeof b);
     /* (the view's shadow record F = [K+0xd60] + 0x15d0·view (0x800a04d4..0x800a04e0) as cascade_sphere_bits /
        cascade_box_test read it (hr/port/cull/cascade_box.h SunShadow, ShadowContext). Engine block 0x20500 | view:
        +0x00 the sphere test's pointer to member F+0x1d0 / +0x1d8 and +0x10 the box test's F+0x1c0 / +0x1c8 (the
