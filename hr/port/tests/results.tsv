@@ -8559,3 +8559,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	foliage_gather_queue@libs	1	3000	0	-	-
 2026-12-02	foliage_gather_queue@libs	3	3000	0	-	-
 2026-12-02	foliage_gather_queue@libs	2	3000	0	-	-
+2026-12-02	scene_shading_analyzer@libs	1	2000	1356	973/973	-
+2026-12-02	scene_shading_analyzer@libs	1	2000	0	973/973	-
+2026-12-02	scene_shading_analyzer@libs	1	2000	0	973/973	-
+2026-12-02	volume_fog_update@libs	2	1000	0	889/889	-
+2026-12-02	volume_fog_update@libs	1	1000	0	889/889	-
+2026-12-02	volume_fog_update@libs	3	1000	0	889/889	-
+2026-12-02	scene_shading_analyzer@libs	3	2000	0	973/973	-
+2026-12-02	scene_shading_analyzer@libs	2	2000	0	973/973	-
