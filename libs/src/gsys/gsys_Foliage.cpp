@@ -162,7 +162,7 @@ namespace {
 constexpr s32 HeightMapTexture = 26;   // in the view's texture table: the impostor texture 1
 
 bool IsSpecialMode(u32 specialMode) {
-    return specialMode != FoliageSpecialModeOff;
+    return specialMode != FoliageCtxArgUnset;
 }
 
 // The view's environment block: written by its first bind in the frame, then bound as Env
@@ -225,7 +225,7 @@ const agl::TextureSampler& GetFluidTexture(bool valid) {
 
 void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool includeGrids) {
     const FoliageSystem& system = GetFoliageSystem();
-    if (system.flags141 & 1u) return;
+    if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
@@ -291,7 +291,7 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool in
 
 void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
     const FoliageSystem& system = GetFoliageSystem();
-    if (system.flags141 & 1u) return;
+    if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
@@ -333,7 +333,7 @@ void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
             }
             BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.GetCurrentHeader(), nullptr);
             BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList",
-                                       kind == 0 ? scene.drawListLowTree : scene.drawListOrnament, 0);
+                                       kind == 0 ? scene.drawListLowTree.blocks : scene.drawListOrnament.blocks, 0);
             BindStorageBlockListByName(holder, program, "SsboGather", scene.gather.blocks, 0);
             BindStorageBlockByName(holder, program, "SsboVegeBehaviour",
                                    kind == 0 ? manager.behaviourLowTree : manager.behaviourOrnament, nullptr);
@@ -358,7 +358,7 @@ void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
 void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
     static constexpr u32 FoliageTypes[6] = {2, 2, 3, 4, 5, 6};   // the placement types 4..9's FOLIAGE_TYPE
     const FoliageSystem& system = GetFoliageSystem();
-    if (system.flags141 & 1u) return;
+    if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
@@ -384,7 +384,7 @@ void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
         record.unitPlacement.Barrier(holder, option);
         BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
         BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.unitPlacement, nullptr);
-        BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", record.drawList, 0);
+        BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", record.drawList.blocks, 0);
         if (vfc) {
             BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
                                    "GridDrawList");
@@ -408,7 +408,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
         if (kind == 0 && (system.flags & FoliageSystemFlag::LowTreeImpostorOff)) continue;
         if (kind == 1 && (system.flags & FoliageSystemFlag::OrnamentOff)) continue;
         const FoliageScene& scene = *pScene;
-        const StorageBlockList& drawList = kind == 0 ? scene.drawListLowTree : scene.drawListOrnament;
+        const StorageBlockList& drawList = kind == 0 ? scene.drawListLowTree.blocks : scene.drawListOrnament.blocks;
         drawList.GetCurrentBlock().FlushForRead(holder, 0);
         if (!scene.HasUnits(kind)) continue;
 
@@ -417,7 +417,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
         if (kind == 1) {
             // Ornament: FOLIAGE_TYPE 0, VFC_TYPE 0
             u32 index = shadow ? variations.GetOptionStride(2) : 0u;                   // IS_DEPTH_SHADOW
-            index += IsSpecialMode(specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
+            index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
             program.Activate(holder);
             program.BindTextureSampler(holder, 0, fluid);
@@ -426,7 +426,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             BindUniformBlockByName(holder, program, "UboCtx", 1, *pViews->pCtxBlocks, 0);
             BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
             BindStorageBlockByName(holder, program, "SsboNodeTree", manager.nodeTree, nullptr);
-            BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListOrnament, 0);
+            BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListOrnament.blocks, 0);
             BindUnitPlacements(holder, program, scene, 1);
             BindStorageBlockListByName(holder, program, "SsboImpostorTransState_ShootLeaf",
                                        shadow ? scene.transStateShootLeafOrnamentShadow : scene.transStateShootLeafOrnament,
@@ -447,7 +447,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             u32 index = variations.GetOptionStride(0);                                 // FOLIAGE_TYPE 1
             index += occlusion != 0 ? variations.GetOptionStride(1) : 0u;              // VFC_TYPE
             index += shadow ? variations.GetOptionStride(2) : 0u;                      // IS_DEPTH_SHADOW
-            index += IsSpecialMode(specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
+            index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
             program.Activate(holder);
             program.BindTextureSampler(holder, 0, fluid);
@@ -460,7 +460,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
                 BindStorageBlockByName(holder, program, "SsboVegeBehaviour", manager.behaviourLowTree, nullptr);
             }
-            BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListLowTree, 0);
+            BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListLowTree.blocks, 0);
             BindUnitPlacements(holder, program, scene, 0);
             if (occlusion != 0) {
                 BindStorageBlockByName(holder, program, "AglOcclusionDepthData",
@@ -480,18 +480,18 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
 
         // The indirect arguments: the draw list's record (the depth shadow's second)
         const FoliageScene& sceneAfter = *pScene;
-        const StorageBlockList& arguments = kind == 0 ? sceneAfter.drawListLowTree : sceneAfter.drawListOrnament;
+        const StorageBlockList& arguments = kind == 0 ? sceneAfter.drawListLowTree.blocks : sceneAfter.drawListOrnament.blocks;
         DispatchIndirect(holder, arguments, shadow ? 0x20u : 0u);
     }
 }
 
 void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRecord& view) const {
     const FoliageSystem& system = GetFoliageSystem();
-    if (system.flags141 & 1u) return;
+    if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     if (!(__atomic_load_n(&pScene->state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    const bool special = IsSpecialMode(specialMode);
+    const bool special = IsSpecialMode(ctxArg.specialMode);
     FoliageMeshObjects& objects = *pMeshObjects;
     const agl::TextureSampler& fluid = GetFluidTexture(GetFoliageFluidTexture().flags == 1);
     VegetationManager& manager = *system.pManager;
@@ -528,9 +528,9 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                     BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
                                            "TurfTemp");
                 }
-                turf.drawList.GetCurrentBlock().FlushForRead(holder, 0);
-                BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", turf.drawList, 0);
-                DispatchIndirect(holder, turf.drawList, 0);
+                turf.drawList.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", turf.drawList.blocks, 0);
+                DispatchIndirect(holder, turf.drawList.blocks, 0);
             }
         }
 
@@ -580,12 +580,12 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                     BindStorageBlockListByName(holder, program, "FoliageSsboGather", scene.gridGather.blocks, 0);
                     FlushAndDispatchIndirect(holder, meshTemp);
                 } else {
-                    BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", grid.drawList, 0);
+                    BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", grid.drawList.blocks, 0);
                     if (vfoc) {
                         BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
                                                "GridLeafMesh");
                     }
-                    FlushAndDispatchIndirect(holder, grid.drawList);
+                    FlushAndDispatchIndirect(holder, grid.drawList.blocks);
                 }
             } else if (group == 3) {
                 BindUniformBlockByName(holder, program, "UboCtx", 1, ctxBlock, 0);
@@ -611,9 +611,9 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                     BindUniformBlockByName(holder, program, "UboShootBranchParam", 3, manager.shootBranchParam, 0);
                     BindStorageBlockByName(holder, program, "SsboVegeBehaviour", manager.behaviourLowTree, nullptr);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
-                    scene.drawListLowTree.GetCurrentBlock().FlushForRead(holder, 0);
-                    BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListLowTree, 0);
-                    DispatchIndirect(holder, scene.drawListLowTree, 0x10);
+                    scene.drawListLowTree.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                    BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListLowTree.blocks, 0);
+                    DispatchIndirect(holder, scene.drawListLowTree.blocks, 0x10);
                 }
             } else {
                 // Ornament (the second step only)
@@ -633,10 +633,10 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                     BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
                                            "BancLeafMesh(Ornament)");
                 }
-                BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListOrnament, 0);
+                BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListOrnament.blocks, 0);
                 BindStorageBlockByName(holder, program, "SsboVegeBehaviour", manager.behaviourOrnament, nullptr);
-                scene.drawListOrnament.GetCurrentBlock().FlushForRead(holder, 0);
-                DispatchIndirect(holder, scene.drawListOrnament, 0x10);
+                scene.drawListOrnament.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                DispatchIndirect(holder, scene.drawListOrnament.blocks, 0x10);
             }
         }
     }
@@ -1059,7 +1059,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     }
 
     // the flags word
-    u32 debugValue = arg.debugValue;
+    u32 debugValue = arg.specialMode;
     u32 flags = ctxFlags & ~1u;
     if (debugValue != FoliageCtxArgUnset) flags += 1u;
     if (debugValue == FoliageCtxArgUnset) debugValue = 0;
@@ -1527,7 +1527,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             bindless.unitHeaders[set][kind].address = record.GetCurrentHeader().GetCurrentGpuAddress();
             const StorageBlockList& lists = record.pLists[static_cast<s32>(record.currentIndex < record.listCount ? record.currentIndex : 0u)];
             bindless.unitLists[set][kind].address = lists.GetCurrentBlock().GetCurrentGpuAddress();
-            const StorageBlockList& drawList = kind == 0 ? pScene->drawListLowTree : pScene->drawListOrnament;
+            const StorageBlockList& drawList = kind == 0 ? pScene->drawListLowTree.blocks : pScene->drawListOrnament.blocks;
             bindless.drawLists[set][kind].address = drawList.GetCurrentBlock().GetCurrentGpuAddress();
         }
     }
@@ -1535,7 +1535,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         const FoliageGridRecord& record = pScene->grids[grid];
         if (record.loaded != 1) continue;
         bindless.gridHeaders[grid].address = record.unitPlacement.GetCurrentGpuAddress();
-        bindless.gridDrawLists[grid].address = record.drawList.GetCurrentBlock().GetCurrentGpuAddress();
+        bindless.gridDrawLists[grid].address = record.drawList.blocks.GetCurrentBlock().GetCurrentGpuAddress();
     }
     FlushCurrentCopy(bindlessBlock);
 }

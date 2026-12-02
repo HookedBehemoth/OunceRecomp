@@ -225,7 +225,7 @@ void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& p
     using Src = Foliage::Src;
     w.system.pShaderTable = &programs.table;
     w.system.pManager = &w.manager;
-    w.system.flags141 = s.system_141;
+    w.system.ctxArg.dispatchOff = s.system_141;
     w.system.flags = s.system_flags;
     w.source(&w.manager.nodeTree, Src::Buf, -1, "SsboNodeTree");
     w.source(&w.manager.shootBranchParam, Src::ShootBranch);
@@ -245,7 +245,7 @@ void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& p
     w.source(&c.bindlessBlock, Src::Bindless);
     c.pScene = &w.scene;
     c.pMeshObjects = &w.objects;
-    c.specialMode = s.special_mode;
+    c.ctxArg.specialMode = s.special_mode;
     if (s.has_stage) {
         w.stageParam.ownDisableVfocImpostor = 1;
         w.stageParam.disableVfocImpostor = s.disable_vfoc_impostor;
@@ -277,17 +277,17 @@ void build(World& w, const SceneInputs::FoliageStateInputs& s, const Programs& p
             w.source(&w.unitHeaders[set][kind], Src::Header, (set == 1 ? 2 : 0) + kind);
         }
     // (the draw lists' indirect blocks: one copy, its address the list's kind << 16)
-    one_block(scn.drawListLowTree, w.drawListBlocks[0], tag(kDrawList) | 0ull << 16);
-    one_block(scn.drawListOrnament, w.drawListBlocks[1], tag(kDrawList) | 1ull << 16);
-    w.source(&scn.drawListLowTree, Src::List, 2);
-    w.source(&scn.drawListOrnament, Src::List, 3);
+    one_block(scn.drawListLowTree.blocks, w.drawListBlocks[0], tag(kDrawList) | 0ull << 16);
+    one_block(scn.drawListOrnament.blocks, w.drawListBlocks[1], tag(kDrawList) | 1ull << 16);
+    w.source(&scn.drawListLowTree.blocks, Src::List, 2);
+    w.source(&scn.drawListOrnament.blocks, Src::List, 3);
     // (grid record u: placement type u + 4)
     for (int u = 0; u < 6; u++) {
         gsys::FoliageGridRecord& g = scn.grids[u];
         g.loaded = s.grids[u].loaded, g.cellCount = s.grids[u].cells;
-        one_block(g.drawList, w.gridBlocks[u], tag(kIndirect) | (kIndirectGrid + u) << 16);
+        one_block(g.drawList.blocks, w.gridBlocks[u], tag(kIndirect) | (kIndirectGrid + u) << 16);
         w.source(&g.unitPlacement, Src::Header, u + 4);
-        w.source(&g.drawList, Src::List, u + 4);
+        w.source(&g.drawList.blocks, Src::List, u + 4);
     }
 
     // (the mesh objects' lists (hr/foliage.cpp kBufs); leaf group 1's (Undergrowth8) SsboMeshTemp has no hr buffer)

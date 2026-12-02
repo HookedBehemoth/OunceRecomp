@@ -280,8 +280,39 @@ namespace FoliageSystemFlag31 {
 constexpr u8 GatherDraw = 1u << 1;
 }  // namespace FoliageSystemFlag31
 
+// The update's argument (0x32 bytes): words holding FoliageCtxArgUnset are not set
+constexpr u32 FoliageCtxArgUnset = 0x7fc00000u;
+constexpr usize FoliageCtxArgSize = 0x32;
+
+struct FoliageCtxArg {
+    u8 forceFarBands = 0;                        // +0x00: the LOD overrides of the system's flags 22 / 24 on
+    u8 dispatchOff = 0;                          // +0x01: bit 0: the dispatches return at once
+    u8 unk02[2] = {};
+    u32 globalParam14 = FoliageCtxArgUnset;      // +0x04: the global parameters' +0x14
+    u32 specialMode = FoliageCtxArgUnset;         // +0x08: sets the flags word's bit 0; the global parameters' +0x15c
+    u32 turfStart = FoliageCtxArgUnset;          // +0x0c: the turf band's start (TurfStart)
+    u32 turfEnd = FoliageCtxArgUnset;            // +0x10: its end (written 0 when only the start is set)
+    u32 turf1PolyLen = FoliageCtxArgUnset;       // +0x14: Turf_1PolyLen
+    u32 turfFarPow = FoliageCtxArgUnset;         // +0x18: TurfFarPow
+    u8 flags1c = 0;                              // +0x1c: the flags word's bits 18..
+    u8 overrideDistances = 0;                    // +0x1d: bit 0 the distances below
+    u8 unk1e[2] = {};
+    f32 distOrnament = 0.0f;                     // +0x20
+    f32 distLowTreeShootLeaf = 0.0f;             // +0x24
+    f32 distLowTree = 0.0f;                      // +0x28
+    f32 globalParam7c = 0.0f;                    // +0x2c: the global parameters' +0x7c (else 100)
+    u8 clearFlags = 0;                           // +0x30: clears the flags word's bits 1 and 3
+    u8 flags31 = 0;                              // +0x31: the flags word's bits 5..
+};
+static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam14) == 0x04);
+static_assert(NN_OFFSETOF(FoliageCtxArg, turfFarPow) == 0x18);
+static_assert(NN_OFFSETOF(FoliageCtxArg, flags1c) == 0x1c);
+static_assert(NN_OFFSETOF(FoliageCtxArg, distOrnament) == 0x20);
+
 // The foliage system (the engine's singleton)
 struct FoliageCullContext;
+struct FrameTimer;
+struct ModelView;
 enum class FoliageGatherSubmit : u32;
 struct FoliageGatherQuery;
 
@@ -296,9 +327,9 @@ struct FoliageSystem {
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
     u8 unk100[0x120 - 0x100] = {};
     VegetationManager* pManager = nullptr;       // +0x120
-    u8 unk128[0x141 - 0x128] = {};
-    u8 flags141 = 0;                             // +0x141: bit 0 the dispatches return at once
-    u8 unk142[0x2b0 - 0x142] = {};
+    u8 unk128[0x140 - 0x128] = {};
+    FoliageCtxArg ctxArg;                        // +0x140: the contexts' argument of the frame
+    u8 unk174[0x2b0 - 0x174] = {};
     u64 flags = 0;                               // +0x2b0: FoliageSystemFlag
     u64 lodFlags = 0;                            // +0x2b8: FoliageSystemLodFlag
 
@@ -312,9 +343,139 @@ static_assert(NN_OFFSETOF(FoliageSystem, contexts) == 0xb8);
 static_assert(NN_OFFSETOF(FoliageSystem, pCullContext) == 0xf0);
 static_assert(NN_OFFSETOF(FoliageSystem, pShaderTable) == 0xf8);
 static_assert(NN_OFFSETOF(FoliageSystem, pManager) == 0x120);
-static_assert(NN_OFFSETOF(FoliageSystem, flags141) == 0x141);
+static_assert(NN_OFFSETOF(FoliageSystem, ctxArg) == 0x140);
 static_assert(NN_OFFSETOF(FoliageSystem, flags) == 0x2b0);
 static_assert(NN_OFFSETOF(FoliageSystem, lodFlags) == 0x2b8);
+
+// A dynamic unit as the GPU reads it (SsboUnitPlacement)
+struct FoliageTaskRecord {
+    nn::util::Float3 position{};                 // +0x00
+    u8 unk0c[0x30 - 0x0c] = {};
+    u16 kind = 0;                                // +0x30
+    u8 unk32[0x40 - 0x32] = {};
+};
+static_assert(NN_OFFSETOF(FoliageTaskRecord, kind) == 0x30);
+static_assert(sizeof(FoliageTaskRecord) == 0x40);
+
+// A unit the GPU cut (SsboGrassCut)
+struct FoliageCutRecord {
+    static constexpr u32 Flag_Task = 1u << 0;        // of a unit the game placed,
+    static constexpr u32 Flag_LowTree = 1u << 1;     // of the LowTree kind (else the Ornament)
+
+    nn::util::Float3 position{};                 // +0x00
+    u32 kind = 0;                                // +0x0c
+    u32 flags = 0;                               // +0x10
+    u32 unk14 = 0;
+    u32 unk18 = 0;
+    u32 unk1c = 0;
+};
+static_assert(sizeof(FoliageCutRecord) == 0x20);
+
+// A cut to test the grass with: a sphere, or one swept both ways along a vector
+struct FoliageGrassCutQuery {
+    static constexpr u8 Flag_Swept = 1u << 0;        // along unk24 with a scale,
+    static constexpr u8 Flag_SweptByRadius = 1u << 1;    // with both: along unk30, by the radius
+    static constexpr u8 Flag_Unk2 = 1u << 2;         // the GPU's flag 2
+
+    nn::util::Float3 position{};                 // +0x00
+    f32 radius = 0.0f;                           // +0x0c
+    f32 unk10 = 0.0f;
+    u8 flags = 0;                                // +0x14
+    u8 unk15[0x24 - 0x15] = {};
+    nn::util::Float3 unk24{};                    // +0x24: vectors (no such when the x is the default not-a-number)
+    nn::util::Float3 unk30{};                    // +0x30
+};
+static_assert(NN_OFFSETOF(FoliageGrassCutQuery, flags) == 0x14);
+static_assert(NN_OFFSETOF(FoliageGrassCutQuery, unk24) == 0x24);
+static_assert(sizeof(FoliageGrassCutQuery) == 0x3c);
+
+// The grass cut block's members
+namespace FoliageGrassCutMember {
+enum : s32 { Start, Radius, Direction, Length, RecordCount, Unk5, Flags, Unk7, Records };
+}  // namespace FoliageGrassCutMember
+
+// A ring of messages with the free ones of their array
+template <typename T>
+struct FoliageMessagePool {
+    // The free list's head: the first free message's index (-1 none), and a count of the changes
+    static constexpr u32 None = 0xffffffffu;
+    static constexpr u64 ChangeStep = 1ull << 32;
+    static constexpr u64 ChangeMask = 0xffffffff00000000ull;
+
+    PointerRing<T> ring;                         // +0x00
+    T* pMessages = nullptr;                      // +0x28
+    u64 freeHead = 0;                            // +0x30
+
+    // A free message, or null (its first word is the next one's index)
+    T* Allocate() {
+        std::atomic_ref<u64> head(freeHead);
+        u64 seen = head.load(std::memory_order_acquire);
+        for (;;) {
+            const u32 index = static_cast<u32>(seen);
+            if (index == None) return nullptr;
+            T& message = pMessages[index];
+            s32 next;
+            nn::util::CopyMemory(&next, &message, sizeof(next));
+            const u64 changed = ((seen & ChangeMask) + ChangeStep) | static_cast<u64>(static_cast<s64>(next));
+            if (head.compare_exchange_strong(seen, changed)) return &message;
+        }
+    }
+    void Free(T* pMessage) {
+        std::atomic_ref<u64> head(freeHead);
+        u64 seen = head.load(std::memory_order_acquire);
+        for (;;) {
+            const u32 next = static_cast<u32>(seen);
+            nn::util::CopyMemory(pMessage, &next, sizeof(next));
+            const u64 index = static_cast<u64>(pMessage - pMessages);
+            if (head.compare_exchange_strong(seen, index | ((seen & ChangeMask) + ChangeStep))) return;
+        }
+    }
+};
+
+// Who hears of the cuts
+struct FoliageCutReceiver {
+    u8 unk000[0x80] = {};
+    FoliageMessagePool<FoliageCutRecord> cuts;   // +0x080
+    u8 unk0b8[0x1b8 - 0xb8] = {};
+    u8 hasCutItems = 0;                          // +0x1b8: the gather list has cut plants
+};
+static_assert(NN_OFFSETOF(FoliageCutReceiver, cuts) == 0x80);
+static_assert(NN_OFFSETOF(FoliageCutReceiver, hasCutItems) == 0x1b8);
+
+// A unit the game placed
+struct FoliageTask {
+    static constexpr u32 Flag_Cut = 1u << 0;
+
+    u8 unk00[0xc] = {};
+    u32 flags = 0;                               // +0x0c
+    FoliageTaskRecord record;                    // +0x10
+    u8 unk50[0x60 - 0x50] = {};
+    void* pOwner = nullptr;                      // +0x60: told of the cut
+
+    // grass_cut_task_notify
+    void NotifyCut();
+    // The engine's (f_82e39e40): the owner's actor gets the event, or is deleted
+    static void NotifyOwner(void* pOwner);
+};
+static_assert(NN_OFFSETOF(FoliageTask, flags) == 0x0c);
+static_assert(NN_OFFSETOF(FoliageTask, pOwner) == 0x60);
+
+// A kind's units the game placed (0x98 bytes)
+struct FoliageTaskList {
+    u8 unk00[0x28] = {};
+    nn::os::MutexType mutex;                     // +0x28
+    u8 unk48[0x70 - 0x48] = {};
+    s32 taskCount = 0;                           // +0x70
+    u32 unk74 = 0;
+    FoliageTask** ppTasks = nullptr;             // +0x78
+    u8 unk80[0x98 - 0x80] = {};
+
+    // grass_cut_task_match: the units a cut is of are told; whether one of them was not cut yet
+    bool NotifyCut(const FoliageCutRecord& cut);
+};
+static_assert(NN_OFFSETOF(FoliageTaskList, mutex) == 0x28);
+static_assert(NN_OFFSETOF(FoliageTaskList, ppTasks) == 0x78);
+static_assert(sizeof(FoliageTaskList) == 0x98);
 
 // A unit placement record (0x48 bytes): the units of one kind (0 LowTree, 1 Ornament) of a set (0 the dynamic units,
 // 1 the placement files)
@@ -336,6 +497,8 @@ struct FoliageUnitRecord {
     u32 unk3c = 0;
     StorageBlockList* pLists = nullptr;          // +0x40: SsboUnitPlacementForWrite
 
+    // cull_veg_task_records_write: a dynamic record's units into the current blocks
+    void WriteTasks(const FoliageTaskList& tasks);
     bool IsFilled() const { return (flags & 1u) != 0; }
     bool IsDynamic() const { return enabled == 0; }
     // cull_task_block_create: the record's blocks (its headers and lists), for n units and the file's word and byte counts
@@ -363,6 +526,23 @@ static_assert(NN_OFFSETOF(FoliageUnitRecord, listCount) == 0x38);
 static_assert(NN_OFFSETOF(FoliageUnitRecord, pLists) == 0x40);
 static_assert(sizeof(FoliageUnitRecord) == 0x48);
 
+// A list the GPU fills whose counters the game takes each frame (engine: actor_records_read_b)
+struct FoliageCounterList {
+    static constexpr u32 ArgumentCount = 3;
+
+    u8 unk00[0x9] = {};
+    u8 argument = 0;                             // +0x09: into the block's indirect arguments
+    u8 unk0a[0x2] = {};
+    u32 counts[3] = {};                          // +0x0c: the counters read back (0, 1 and 3)
+    StorageBlockList blocks;                     // +0x18
+
+    // Takes the current block's counters and starts it anew
+    void ReadBack();
+};
+static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
+static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
+static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
+
 // A grid placement record (0x130 bytes): placement types 4..9
 struct FoliageGridRecord {
     u8 unk00[8] = {};
@@ -377,15 +557,15 @@ struct FoliageGridRecord {
     f32 unk2c = 0.0f;                            // +0x2c
     u8 unk30[0x38 - 0x30] = {};
     agl::ShaderStorageBlock unitPlacement;       // +0x38: SsboUnitPlacement
-    u8 unkc8[0x108 - 0xc8] = {};
-    StorageBlockList drawList;                   // +0x108: SsboUnitPlacement_DrawList (the indirect arguments)
+    u8 unkc8[0xf0 - 0xc8] = {};
+    FoliageCounterList drawList;                 // +0x0f0: SsboUnitPlacement_DrawList (the indirect arguments)
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unk18) == 0x18);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unk2c) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageGridRecord, unitPlacement) == 0x38);
-static_assert(NN_OFFSETOF(FoliageGridRecord, drawList) == 0x108);
+static_assert(NN_OFFSETOF(FoliageGridRecord, drawList) == 0xf0);
 static_assert(sizeof(FoliageGridRecord) == 0x130);
 
 // A plant the GPU cut, as the game takes it.
@@ -532,6 +712,7 @@ static_assert(NN_OFFSETOF(FoliageGatherList, points) == 0xe8);
 static_assert(sizeof(FoliageGatherList) == 0x128);
 
 namespace FoliageSceneState {
+constexpr u32 TasksChanged = 1u << 0;   // (cleared when the dynamic units' blocks are written)
 constexpr u32 Ready = 1u << 1;
 }  // namespace FoliageSceneState
 
@@ -540,18 +721,19 @@ struct FoliageScene {
     u8 unk000[8] = {};
     u32 state = 0;                               // +0x008: FoliageSceneState (read with acquire)
     u32 unk00c = 0;
-    u32 grassCutOff = 0;                         // +0x010: ENABLE_GRASS_CUT when 0
-    u8 unk014[0x58 - 0x14] = {};
-    StorageBlockList grassCut;                   // +0x058: SsboGrassCut
+    s32 grassCutOff = 0;                         // +0x010: the frames since the last cut; ENABLE_GRASS_CUT when 0
+    u32 unk014 = 0;
+    FoliageCutReceiver* pCutReceiver = nullptr;  // +0x018
+    FoliageMessagePool<FoliageGrassCutQuery> grassCutQueries;   // +0x020
+    StorageBlockList grassCut;                   // +0x058: SsboGrassCut (FoliageGrassCutMember)
     FoliageGatherList gather;                    // +0x080: SsboGather
     FoliageGatherList gridGather;                // +0x1a8: the grid leaf meshes' FoliageSsboGather
     FoliageGatherList drawGather;                // +0x2d0: the gather draws' list
-    u8 unk3f8[0x598 - 0x3f8] = {};
+    FoliageTaskList tasks[2];                    // +0x3f8: the dynamic units' (LowTree, Ornament)
+    u8 unk528[0x598 - 0x528] = {};
     FoliageUnitRecord units[2][2];               // +0x598: [set][kind]
-    u8 unk6b8[0x6d0 - 0x6b8] = {};
-    StorageBlockList drawListLowTree;            // +0x6d0: SsboUnitPlacement_DrawList of LowTree
-    u8 unk6f8[0x710 - 0x6f8] = {};
-    StorageBlockList drawListOrnament;           // +0x710: of Ornament
+    FoliageCounterList drawListLowTree;          // +0x6b8: SsboUnitPlacement_DrawList of LowTree
+    FoliageCounterList drawListOrnament;         // +0x6f8: of Ornament
     StorageBlockList lieStateOrnament;           // +0x738: SsboLieState of the Ornament leaf mesh
     StorageBlockList lieStateLowTree;            // +0x760: of the LowTree leaf mesh
     StorageBlockList transStateShootLeafOrnament;        // +0x788: SsboImpostorTransState_ShootLeaf
@@ -561,6 +743,10 @@ struct FoliageScene {
     StorageBlockList transStateShootLeafLowTreeShadow;   // +0x828
     StorageBlockList transStateShootBranchLowTreeShadow; // +0x850
     FoliageGridRecord grids[6];                  // +0x878: placement types 4..9
+
+    // The frame's start: the dynamic units' blocks written, the counters and what the GPU cut and gathered taken, the
+    // next cut posted
+    void BeginFrame(const FoliageSystem& system, sead::Random& random);
 
     const FoliageUnitRecord& GetDynamicUnits(u32 kind) const { return units[0][kind]; }
     const FoliageUnitRecord& GetFileUnits(u32 kind) const { return units[1][kind]; }
@@ -574,8 +760,8 @@ static_assert(NN_OFFSETOF(FoliageScene, gather) == 0x80);
 static_assert(NN_OFFSETOF(FoliageScene, gridGather) == 0x1a8);
 static_assert(NN_OFFSETOF(FoliageScene, drawGather) == 0x2d0);
 static_assert(NN_OFFSETOF(FoliageScene, units) == 0x598);
-static_assert(NN_OFFSETOF(FoliageScene, drawListLowTree) == 0x6d0);
-static_assert(NN_OFFSETOF(FoliageScene, drawListOrnament) == 0x710);
+static_assert(NN_OFFSETOF(FoliageScene, drawListLowTree) == 0x6b8);
+static_assert(NN_OFFSETOF(FoliageScene, drawListOrnament) == 0x6f8);
 static_assert(NN_OFFSETOF(FoliageScene, lieStateOrnament) == 0x738);
 static_assert(NN_OFFSETOF(FoliageScene, lieStateLowTree) == 0x760);
 static_assert(NN_OFFSETOF(FoliageScene, transStateShootLeafOrnament) == 0x788);
@@ -669,7 +855,8 @@ static_assert(NN_OFFSETOF(FoliageMeshObjects, turfTemp) == 0x610);
 // A culling view (0x498 bytes): its camera, the planes the culling tests, the light test's view, and its UboCtx copies
 struct FoliageCullView {
     u32 index = 0;                               // +0x000: the context objects' update argument
-    u8 unk004[0x10 - 0x4] = {};
+    s32 cullViewId = -1;                         // +0x004: the cull's view (below 0: none)
+    u8 unk008[0x10 - 0x8] = {};
     nn::util::Float3 eye{};                      // +0x010
     nn::util::Float3 unk01c{};                   // +0x01c: UboCtx member 2
     nn::util::Float3 direction{};                // +0x028
@@ -871,23 +1058,6 @@ static_assert(NN_OFFSETOF(FoliageGatherQuery, blockCount) == 0x28);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, pBlocks) == 0x30);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, resultCount) == 0x38);
 
-// A list the GPU fills whose counters the game takes each frame (engine: actor_records_read_b)
-struct FoliageCounterList {
-    static constexpr u32 ArgumentCount = 3;
-
-    u8 unk00[0x9] = {};
-    u8 argument = 0;                             // +0x09: into the block's indirect arguments
-    u8 unk0a[0x2] = {};
-    u32 counts[3] = {};                          // +0x0c: the counters read back (0, 1 and 3)
-    StorageBlockList blocks;                     // +0x18
-
-    // Takes the current block's counters and starts it anew
-    void ReadBack();
-};
-static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
-static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
-static_assert(NN_OFFSETOF(FoliageCounterList, blocks) == 0x18);
-
 // The queries waiting for the cull
 struct FoliageGatherQueryQueue : PointerRing<FoliageGatherQuery> {
     // The oldest query, or null
@@ -982,32 +1152,6 @@ void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram
 
 // ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
 
-// The update's argument (0x32 bytes): words holding FoliageCtxArgUnset are not set
-constexpr u32 FoliageCtxArgUnset = 0x7fc00000u;
-
-struct FoliageCtxArg {
-    u8 forceFarBands = 0;                        // +0x00: the LOD overrides of the system's flags 22 / 24 on
-    u8 unk01[3] = {};
-    u32 globalParam14 = FoliageCtxArgUnset;      // +0x04: the global parameters' +0x14
-    u32 debugValue = FoliageCtxArgUnset;         // +0x08: sets the flags word's bit 0; the global parameters' +0x15c
-    u32 turfStart = FoliageCtxArgUnset;          // +0x0c: the turf band's start (TurfStart)
-    u32 turfEnd = FoliageCtxArgUnset;            // +0x10: its end (written 0 when only the start is set)
-    u32 turf1PolyLen = FoliageCtxArgUnset;       // +0x14: Turf_1PolyLen
-    u32 turfFarPow = FoliageCtxArgUnset;         // +0x18: TurfFarPow
-    u8 flags1c = 0;                              // +0x1c: the flags word's bits 18..
-    u8 overrideDistances = 0;                    // +0x1d: bit 0 the distances below
-    u8 unk1e[2] = {};
-    f32 distOrnament = 0.0f;                     // +0x20
-    f32 distLowTreeShootLeaf = 0.0f;             // +0x24
-    f32 distLowTree = 0.0f;                      // +0x28
-    f32 globalParam7c = 0.0f;                    // +0x2c: the global parameters' +0x7c (else 100)
-    u8 clearFlags = 0;                           // +0x30: clears the flags word's bits 1 and 3
-    u8 flags31 = 0;                              // +0x31: the flags word's bits 5..
-};
-static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam14) == 0x04);
-static_assert(NN_OFFSETOF(FoliageCtxArg, turfFarPow) == 0x18);
-static_assert(NN_OFFSETOF(FoliageCtxArg, flags1c) == 0x1c);
-static_assert(NN_OFFSETOF(FoliageCtxArg, distOrnament) == 0x20);
 static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam7c) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 
@@ -1381,6 +1525,7 @@ const FoliageWindManager* GetFoliageWindManager();
 const FoliageEnvValues* GetFoliageEnvValues();
 
 namespace FoliageCullFlag {
+constexpr u32 OcclusionOffNext = 1u << 10, OcclusionOffNow = 1u << 11, OcclusionOffLast = 1u << 12;   // (a frame each)
 constexpr u32 Occlusion = 1u << 2;
 constexpr u32 UnifiedDrawList = 1u << 8;
 constexpr u32 OcclusionOff = (1u << 11) | (1u << 12);
@@ -1391,8 +1536,6 @@ constexpr u32 TurfVfocMask = 0x1844u, TurfVfocOn = 0x44u;
 constexpr u32 ImpostorVfc = (1u << 2) | (1u << 5);
 }  // namespace FoliageCullFlag
 
-// SPECIAL_MODE is set when the context's word is not the NaN its constructor stores
-constexpr u32 FoliageSpecialModeOff = 0x7fc00000u;
 
 // The foliage culling context C
 // What a view slot draws of the foliage
@@ -1447,9 +1590,8 @@ struct FoliageCullContext {
     u32 unk2a44 = 0;
     FoliageTurfState turfState;                  // +0x2a48
     const FoliageStage* pStage = nullptr;        // +0x2a90
-    u8 unk2a98[0x2aa0 - 0x2a98] = {};
-    u32 specialMode = FoliageSpecialModeOff;     // +0x2aa0
-    u8 unk2aa4[0x2ad0 - 0x2aa4] = {};
+    FoliageCtxArg ctxArg;                        // +0x2a98: the system's, taken at the frame's start
+    u8 unk2acc[0x2ad0 - 0x2acc] = {};
     FoliageGatherQueryQueue gatherQueries;       // +0x2ad0
     FoliageGatherQueryQueue gatherQueriesTaken;  // +0x2af8
 
@@ -1470,6 +1612,9 @@ struct FoliageCullContext {
     // index, the view's matrices and planes, the flags, the wind, the global parameters with the nearest lights; the
     // lights' lists sorted by distance in place), after the update list's objects are updated
     void UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& arg);
+    // cull_frame_begin: the frame's start of the scene, the mesh lists and the views the cull has (with their blocks)
+    void BeginFrame(const FoliageSystem& system, const FrameTimer& timer, sead::Random& random,
+                    const ModelView* pCullViews, s32 cullViewCount);
 };
 static_assert(NN_OFFSETOF(FoliageCullContext, ctxFlags) == 0x118);
 static_assert(NN_OFFSETOF(FoliageCullContext, pDrawViews) == 0x290);
@@ -1493,7 +1638,7 @@ static_assert(NN_OFFSETOF(FoliageCullContext, bindlessBlock) == 0x2a8);
 static_assert(NN_OFFSETOF(FoliageCullContext, pScene) == 0x338);
 static_assert(NN_OFFSETOF(FoliageCullContext, pMeshObjects) == 0x340);
 static_assert(NN_OFFSETOF(FoliageCullContext, pStage) == 0x2a90);
-static_assert(NN_OFFSETOF(FoliageCullContext, specialMode) == 0x2aa0);
+static_assert(NN_OFFSETOF(FoliageCullContext, ctxArg) == 0x2a98);
 static_assert(NN_OFFSETOF(FoliageCullContext, gatherQueries) == 0x2ad0);
 static_assert(NN_OFFSETOF(FoliageCullContext, gatherQueriesTaken) == 0x2af8);
 

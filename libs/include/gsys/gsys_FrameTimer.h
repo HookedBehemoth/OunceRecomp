@@ -19,11 +19,14 @@ struct FrameTimer {
     f32 step = 0.0f;                  // +0x000
     u8 reserved004[4] = {};
     f32 unk08 = 0.0f;                 // +0x008
-    u8 reserved00c[0x14] = {};
+    u8 reserved00c[4] = {};
+    f32 unk10 = 0.0f;                 // +0x010: the foliage's step rate
+    u8 reserved014[0xc] = {};
     CoreRecord cores[CoreCount];      // +0x020
     u8 reserved140[0x84] = {};
     u32 usesCoreRecords = 0;          // +0x1c4
 };
+static_assert(NN_OFFSETOF(FrameTimer, unk10) == 0x10);
 static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
 static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
 static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);

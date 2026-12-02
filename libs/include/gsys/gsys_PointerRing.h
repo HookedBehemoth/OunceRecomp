@@ -52,6 +52,33 @@ struct PointerRing {
         }
     }
 
+    /// False when the item is null or the ring full
+    bool Push(T* pItem) {
+        if (pItem == nullptr) return false;
+        std::atomic_ref<u64> write(writePosition);
+        u64 position = write.load();
+        for (;;) {
+            Slot& slot = GetSlot(position);
+            std::atomic_ref<u64> sequence(slot.sequence);
+            const u64 seen = sequence.load(std::memory_order_acquire);
+            if (seen == position) {
+                if (!write.compare_exchange_strong(position, position + 1)) continue;
+                std::atomic_ref<T*>(slot.pItem).store(pItem);
+                sequence.store(position + 1, std::memory_order_release);
+                sequence.notify_all();
+                return true;
+            }
+            if (seen < position) {
+                const u64 waiting = position - std::atomic_ref<u64>(readPosition).load();
+                if (waiting >= static_cast<u64>(static_cast<s64>(capacity))) return false;
+                sequence.wait(seen);
+            } else if ((seen & Sequence_Taking) != 0) {
+                sequence.wait(seen);
+            }
+            position = write.load();
+        }
+    }
+
     Slot& GetSlot(u64 position) {
         return pSlots[capacity != 0 ? static_cast<u32>(capacity - 1) & static_cast<u32>(position) : 0u];
     }

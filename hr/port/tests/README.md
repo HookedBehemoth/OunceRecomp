@@ -75,7 +75,9 @@ one line per retirement at the end of this list (one item a line, so concurrent 
 - terrain_stream_jobs
 - terrain_stream_load
 - terrain_range_job
+- foliage_frame_begin
 - foliage_mesh_lists
+- foliage_scene_frame
 - gather_list_read
 - terrain_ground_material
 - terrain_scene_file
@@ -386,6 +388,8 @@ hr/port/README.md's "Test" column is filled from that file.
 | terrain_stream_load/ | libs only: tera::StreamManager::LoadTexture (tera_StreamLoad.cpp: f_807dc980 whole), Allocate and GetLargestFree (tera_StreamAlloc.cpp: f_80adbd60 with f_80adc110, f_807d6550): the result, every call with its bytes, the region after. Stubs: the locks, the heaps' own functions (f_83538d10, f_83538b70, f_807998c0, f_807999d0, f_807d66b0) and all virtual calls (heaps, file device, file, loader, owner). The frame heap's allocation never fails there (the engine stores its result unchecked). |
 | terrain_stream_jobs/ | libs only: the stream manager's jobs (tera_StreamJobs.cpp, tera_StreamQueue.cpp: cancel f_807db1e0, post f_83ac7130, drop f_83ac7d40, destroy f_83ac8550; tera_Stream.cpp: the terrain's load 0x83ac75e0), up to 29 steps on one manager: results, every lock, notice and heap call, and the memory after. The retiring f_807d6ca0 runs in every step that asks for it and at the end. The load of a file f_807dc980 is a logged stub. 500 cases, seeds 1..3, 0 differ; 38 planted bugs: 37 caught (one changes nothing: the drop's age is not used by Drop). |
 | terrain_range_job/ | libs only: tera::HeightBounds::ReleaseRangeJob (tera_HeightJob.cpp) against f_8093dc50: the owner's destructors and its pool's free as logged stubs. 300 cases, seeds 1..3, 0 differ; 4 planted bugs caught (3 with differing cases, one crashes the host). |
+| foliage_frame_begin/ | libs only: the foliage cull's frame start (gsys_FoliageCullFrame.cpp) |
+| foliage_scene_frame/ | libs only: the foliage scene's frame start: units, cuts (gsys_FoliageScene.cpp) |
 | foliage_mesh_lists/ | libs only: the reset of the foliage mesh lists (gsys_FoliageMeshLists.cpp) |
 | gather_list_read/ | libs only: gsys::FoliageGatherList::ReadBack (gsys_FoliageGatherList.cpp) against actor_records_read_a 0x82c1d750, up to three frames each: the counters, the cut plants, the moving things matched with last frame's, the points. Directions, speeds and turns within 1e-3; the rest exactly. 400 cases, seeds 1..3, 0 differ; 25 planted bugs: 24 caught (one changes nothing). |
 | terrain_ground_material/ | libs only: tera::QueryGroundMaterial (tera_GroundMaterial.cpp) against 0x83a6b480: the four materials at a point, their weights and the holes. 2500 cases, seeds 1..3, 0 differ; 15 planted bugs caught. |

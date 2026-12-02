@@ -12,29 +12,7 @@ FoliageGatherQuery* FoliageGatherQueryQueue::Pop() {
 }
 
 bool FoliageGatherQueryQueue::PushBack(FoliageGatherQuery* pQuery) {
-    if (pQuery == nullptr) return false;
-    std::atomic_ref<u64> write(writePosition);
-    u64 position = write.load();
-    for (;;) {
-        Slot& slot = GetSlot(position);
-        std::atomic_ref<u64> sequence(slot.sequence);
-        const u64 seen = sequence.load(std::memory_order_acquire);
-        if (seen == position) {
-            if (!write.compare_exchange_strong(position, position + 1)) continue;
-            std::atomic_ref<FoliageGatherQuery*>(slot.pItem).store(pQuery);
-            sequence.store(position + 1, std::memory_order_release);
-            sequence.notify_all();
-            return true;
-        }
-        if (seen < position) {
-            const u64 waiting = position - std::atomic_ref<u64>(readPosition).load();
-            if (waiting >= static_cast<u64>(static_cast<s64>(capacity))) return false;
-            sequence.wait(seen);
-        } else if ((seen & Sequence_Taking) != 0) {
-            sequence.wait(seen);
-        }
-        position = write.load();
-    }
+    return Push(pQuery);
 }
 
 FoliageGatherSubmit FoliageSystem::PostGatherQuery(FoliageGatherQuery* pQuery) {

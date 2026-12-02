@@ -308,11 +308,11 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
         one_block(w.unitLists[k >> 1][k & 1], w.unitListBlocks[k >> 1][k & 1]);
         r.listCount = 1, r.pLists = &w.unitLists[k >> 1][k & 1];
     }
-    one_block(scn.drawListLowTree, w.drawListBlocks[0]);
-    one_block(scn.drawListOrnament, w.drawListBlocks[1]);
+    one_block(scn.drawListLowTree.blocks, w.drawListBlocks[0]);
+    one_block(scn.drawListOrnament.blocks, w.drawListBlocks[1]);
     for (int u = 0; u < 6; u++) {
         scn.grids[u].loaded = h.grid_loaded[u], scn.grids[u].cellCount = h.grid_cells[u];
-        one_block(scn.grids[u].drawList, w.gridBlocks[u]);
+        one_block(scn.grids[u].drawList.blocks, w.gridBlocks[u]);
     }
     f32 c20[6];
     std::memcpy(c20, h.scn_c20, sizeof c20);

@@ -273,3 +273,5 @@ cluster_block	1500 {seed}	{cases}	libs/src/agl/agl_ViewFrustumClusterBlock.cpp l
 vfx_channels	1200 {seed}	{cases}	libs/src/vfx/vfx_Channel.cpp libs/src/vfx/vfx_Curve.cpp libs/src/vfx/vfx_LinearAllocator.cpp libs/src/util/util_Hash.cpp
 env_block_write	1200 {seed}	{cases}	libs/src/gsys/gsys_EnvBlockWrite.cpp
 foliage_mesh_lists	600 {seed}	{cases}	libs/src/gsys/gsys_FoliageMeshLists.cpp
+foliage_scene_frame	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageScene.cpp
+foliage_frame_begin	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageCullFrame.cpp
