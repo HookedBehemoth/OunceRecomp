@@ -3,7 +3,6 @@
 // entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
 #include <algorithm>
-#include <cmath>
 
 #include "gsys/gsys_VfxDraw.h"
 
@@ -96,11 +95,8 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     }
     cb.pCameraExtra = pCamera;
     cb.cullPlaneSetIndex = cullPlaneSetIndex;
-    // The eye: minus the rows' translations through their axes, as the engine sums them (row 1's product, then rows 0
-    // and 2 fused in; an overflowing product stays infinite rather than meeting another one)
     for (s32 i = 0; i < 3; ++i) {
-        const f32 term1 = -cb.view[1][3] * cb.view[1][i];
-        cb.eye[i] = std::fma(-cb.view[2][i], cb.view[2][3], std::fma(-cb.view[0][i], cb.view[0][3], term1));
+        cb.eye[i] = -(cb.view[0][i] * cb.view[0][3] + cb.view[1][i] * cb.view[1][3] + cb.view[2][i] * cb.view[2][3]);
     }
 
     const VfxPrimitiveTexture* pDepth = prims.pDepth32;
