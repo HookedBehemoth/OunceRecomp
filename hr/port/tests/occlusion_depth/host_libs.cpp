@@ -157,6 +157,16 @@ agl::ShaderProgramVariations g_entryVariations;
 agl::ShaderProgram g_entry;
 }  // namespace
 
+agl::DynamicTextureAllocator* agl::GetDynamicTextureAllocator() {
+    return reinterpret_cast<DynamicTextureAllocator*>(g_c.dta);
+}
+s32 agl::GetViewportMode() { return s32(g_c.mode); }
+const agl::PrimitiveShapeMeshes& agl::GetPrimitiveShapeMeshes() {
+    return *reinterpret_cast<const PrimitiveShapeMeshes*>(g_c.mesh);
+}
+const agl::PrimitiveShapeVertexArrays& agl::GetPrimitiveShapeVertexArrays() {
+    return *reinterpret_cast<const PrimitiveShapeVertexArrays*>(g_c.quad);
+}
 const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) {
     if (index != SystemShaderProgram::kOcclusionDepth) { std::puts("unexpected system program"); std::exit(2); }
     return &g_entry;
@@ -278,18 +288,9 @@ int main(int argc, char** argv) {
         give_host_class(dbx + 0x2bb0 + 0x90 * uint64_t(*reinterpret_cast<const uint8_t*>(dbx + 0x14)));
         auto* holder = reinterpret_cast<agl::JobHolder*>(g_c.holder);
         holder->commandBuffer.SetBackend(&backend);
-        auto* pAllocator = reinterpret_cast<agl::DynamicTextureAllocator*>(g_c.dta);
-        const s32 mode = s32(g_c.mode);
-        auto* pMeshes = reinterpret_cast<agl::PrimitiveShapeMeshes*>(g_c.mesh);
-        auto* pVertexArrays = reinterpret_cast<agl::PrimitiveShapeVertexArrays*>(g_c.quad);
-        agl::OcclusionDepthGlobals globals;
-        globals.ppAllocator = &pAllocator;
-        globals.pViewportMode = &mode;
-        globals.ppMeshes = &pMeshes;
-        globals.ppVertexArrays = &pVertexArrays;
         g_log.clear();
         reinterpret_cast<agl::DepthBufferEx*>(dbx)->DrawOcclusionDepth(
-            *holder, *reinterpret_cast<agl::OcclusionDepthCallback*>(g_c.cb), reinterpret_cast<void*>(g_c.x3), globals);
+            *holder, *reinterpret_cast<agl::OcclusionDepthCallback*>(g_c.cb), reinterpret_cast<void*>(g_c.x3));
         for (const Entry& e : want) colour += e.id == 12, drawn += e.id == 7, instanced += e.id == 8;
         if (g_log == want) continue;
         if (viewStorage) {

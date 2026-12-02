@@ -21,8 +21,9 @@ void DepthBufferEx::BindDepthGrid(JobHolder& holder, const ShaderProgram& progra
     occlusionData[static_cast<s32>(slot)].Bind(holder, program.GetStorageBlockLocation(1), 0);
 }
 
-void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement,
-                                       const OcclusionDepthGlobals& globals) {
+void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement) {
+    DynamicTextureAllocator* pAllocator = GetDynamicTextureAllocator();
+
     // The depth target: 8 pixels a grid cell
     DynamicTextureDesc depthDesc;
     depthDesc.pName = "agl::utl::DepthBufferEx::OcclusionDepthBuffer";
@@ -32,7 +33,7 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
     depthDesc.height = gridY << 3;
     depthDesc.depth = 1;
     depthDesc.mipLevels = 1;
-    TextureData* pDepthData = AllocDynamicTexture(*globals.ppAllocator, holder, depthDesc, 1);
+    TextureData* pDepthData = AllocDynamicTexture(pAllocator, holder, depthDesc, 1);
     RenderTargetColor colorTarget;
     RenderTargetDepth depthTarget;
     depthTarget.ApplyTextureData(pDepthData, 0, 0);
@@ -50,7 +51,7 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
         colorDesc.height = depthDesc.height;
         colorDesc.depth = 1;
         colorDesc.mipLevels = 1;
-        pColorData = AllocDynamicTexture(*globals.ppAllocator, holder, colorDesc, 1);
+        pColorData = AllocDynamicTexture(pAllocator, holder, colorDesc, 1);
         colorTarget.ApplyTextureData(pColorData, colorTarget.GetMipLevel(), colorTarget.GetLayer());
         renderBuffer.SetRenderTargetColor(0, &colorTarget);
     }
@@ -71,7 +72,7 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
     viewport.bounds.y0 = FLT_MAX;
     viewport.bounds.x1 = -FLT_MAX;
     viewport.bounds.y1 = -FLT_MAX;
-    viewport.bounds.mode = *globals.pViewportMode;
+    viewport.bounds.mode = GetViewportMode();
     viewport.bounds.depthNear = 0.0f;
     viewport.bounds.depthFar = 1.0f;
     const u32 mode = static_cast<u32>(viewport.bounds.mode);
@@ -108,8 +109,8 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
             *GetSystemShaderProgram(SystemShaderProgram::kOcclusionDepth)->pVariations->pDefault;
         program.Activate(holder);
         BindDepthGrid(holder, program, previousSlot);
-        (*globals.ppVertexArrays)->box.Bind(holder);
-        const IndexStream& mesh = (*globals.ppMeshes)->boxTriangles;
+        GetPrimitiveShapeVertexArrays().box.Bind(holder);
+        const IndexStream& mesh = GetPrimitiveShapeMeshes().boxTriangles;
         if (mesh.indexCount != 0) {
             const u32 cellCount = gridY * gridX;
             if (cellCount < 2u) mesh.Draw(holder);
@@ -125,8 +126,8 @@ void DepthBufferEx::DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback
     callback.Invoke(arg);
 
     renderBuffer.End(holder);
-    if (pColorData != nullptr) FreeDynamicTexture(*globals.ppAllocator, pColorData);
-    FreeDynamicTexture(*globals.ppAllocator, pDepthData);
+    if (pColorData != nullptr) FreeDynamicTexture(pAllocator, pColorData);
+    FreeDynamicTexture(pAllocator, pDepthData);
 }
 
 }  // namespace agl

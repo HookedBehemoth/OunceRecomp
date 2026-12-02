@@ -717,3 +717,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	cull_instances_view_e79@libs	2	1146	0	1843/1906	-
 2026-12-02	cull_instances_view_e111@libs	1	1171	0	1931/1999	-
 2026-12-02	cull_instances_view_e111@libs	2	1231	0	1939/1999	-
+2026-12-02	occlusion_depth@libs	1	17365	0	394/502	-
+2026-12-02	occlusion_depth@libs	2	17493	0	394/502	-

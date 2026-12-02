@@ -183,14 +183,6 @@ struct OcclusionDepthCallback {
     void Invoke(const OcclusionDepthCallbackArg& arg);
 };
 
-// The engine globals the occlusion depth reads
-struct OcclusionDepthGlobals {
-    DynamicTextureAllocator* const* ppAllocator = nullptr;
-    const s32* pViewportMode = nullptr;                          // sead's device rotation
-    PrimitiveShapeMeshes* const* ppMeshes = nullptr;
-    PrimitiveShapeVertexArrays* const* ppVertexArrays = nullptr;
-};
-
 // The occlusion depth buffer (DepthBufferEx): the occluders' depth grid and the occlusion data the views read
 struct DepthBufferEx {
     static constexpr u8 Flag0d_ColorTarget = 1u << 6;
@@ -213,8 +205,7 @@ struct DepthBufferEx {
 
     // pass_occlusion_depth: the occluders' depth into a dynamic depth target of the grid's size (8 pixels a cell),
     // then the callback (the queries) into it
-    void DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement,
-                            const OcclusionDepthGlobals& globals);
+    void DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement);
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(JobHolder& holder, const ShaderProgram& program, u32 slot) const;
 };
