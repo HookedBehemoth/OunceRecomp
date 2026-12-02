@@ -100,7 +100,8 @@ bool ShapeLookup(const Drawer& s, const DrawerUnit& unit, u32 viewIndex, const D
     if (s.scene == nullptr) return false;
 
     void* stage = nullptr;
-    for (void* p : tv->stages) {
+    for (s32 i = 0; i < tv->stages.size(); i++) {   // (a count below 1 finds no stage)
+        void* p = tv->stages[i];
         u32 type;
         nn::util::CopyMemory(&type, static_cast<const u8*>(p) + 0x10, 4);
         if (type == kGroundStageType) {

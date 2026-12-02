@@ -690,7 +690,8 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     const u32 view = a.drawer_view < static_cast<u32>(s->views.size()) ? a.drawer_view : 0u;
     const DrawViewEntry& ve = s->views[static_cast<s32>(view)];
     void* stage = nullptr;
-    for (void* st : ve.view->stages) {
+    for (s32 i = 0; i < ve.view->stages.size(); i++) {   // (a count below 1 finds no stage)
+        void* st = ve.view->stages[i];
         if (static_cast<const StageHeader*>(st)->type == kGroundStageType) {
             stage = st;
             break;

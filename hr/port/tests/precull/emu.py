@@ -321,8 +321,8 @@ def drawer(rng, m, vt_ground, vt_other):
     for v in range(max(nv, 1)):
         e = bytearray(rng.getrandbits(8) for _ in range(0xf8))
         dv = bytearray(0x100)
-        ns = rng.choice([1, 1, 2, 3, 0])
-        sts = [stage(rng, m, vt_ground, vt_other) for _ in range(ns)]
+        ns = rng.choice([1, 1, 2, 3, 0, -1, -0x80000000])   # (a negative count: the engine's 0 < count finds no stage)
+        sts = [stage(rng, m, vt_ground, vt_other) for _ in range(max(ns, 0))]
         aps = m.new(b''.join(struct.pack('<Q', p) for p in sts) or b'\0' * 8)
         struct.pack_into('<iIQ', dv, 0xf0, ns, 0, aps)
         struct.pack_into('<Q', e, 8, m.new(dv))

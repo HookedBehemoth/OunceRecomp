@@ -63,6 +63,20 @@ public:
     u64 GetSize() const { return m_Size; }
     MemoryPool& GetMemoryPool() { return m_MemoryPool; }
     s32 GetBlockCount() const { return m_BlockCount; }
+    /// 6, or 7 for a pool made without a block size
+    u32 GetKind() const { return m_Kind; }
+    /// The heap that made it
+    void* GetOwner() const { return m_pOwner; }
+    /// The blocks' list (self-linked when empty): its head and tail, and the list node's offset in a GPUMemBlockBase
+    void* GetBlockListHead() const { return m_pBlockListHead; }
+    void* GetBlockListTail() const { return m_pBlockListTail; }
+    u32 GetBlockNodeOffset() const { return m_BlockNodeOffset; }
+    /// +0x158..+0x170, which gpu_pool_create zeroes (their readers are not found yet)
+    u64 GetUnk158() const { return m_Unk158; }
+    u64 GetUnk160() const { return m_Unk160; }
+    u64 GetUnk168() const { return m_Unk168; }
+    u64 GetUnk170() const { return m_Unk170; }
+    const sead::SafeString& GetName() const { return m_Name; }
 
 private:
     u32 m_Kind = 0;                   // +0x08: 6, or 7 for a pool made without a block size
@@ -97,6 +111,14 @@ public:
     u64 GetSize() const { return m_Size; }
     /// The block's offset in its pool: from the heap's storage, 0 for a pool of its own.
     u64 GetMemoryPoolOffset() const;
+    /// The heap's block list node (f_834bbc80 links a block at the list's head): the next and previous nodes
+    void* GetListNext() const { return m_pListNext; }
+    void* GetListPrev() const { return m_pListPrev; }
+    /// The flags: bit 3 set when the block has a pool
+    u8 GetFlags() const { return m_Flags; }
+    /// +0x18 and +0x38, whose writers are not read yet (the set-up leaves them)
+    u64 GetUnk18() const { return m_Unk18; }
+    u16 GetUnk38() const { return m_Unk38; }
 
     /// The fields f_834bbc80 sets on a block: its memory, its pool (flag bit 3) and its size. (The heap's block list
     /// link is not made: a block set up here belongs to no heap.)
@@ -111,10 +133,10 @@ private:
     void* m_pMemory = nullptr;                    // +0x08
     detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x10
     u64 m_Unk18 = 0;                              // +0x18
-    void* m_pListNext = nullptr;                  // +0x20: the heap's block list
-    void* m_pList = nullptr;                      // +0x28
+    void* m_pListNext = nullptr;                  // +0x20: the heap's block list: the next node
+    void* m_pListPrev = nullptr;                  // +0x28: the previous node (the list's head for the first)
     u64 m_Size = 0;                               // +0x30
-    u8 m_Reserved38[2] = {};                      // +0x38
+    u16 m_Unk38 = 0;                              // +0x38
     u8 m_Flags = 0;                               // +0x3a: bit 3 set when it has a pool
 
     friend struct detail::GPUMemLayoutAssert;
