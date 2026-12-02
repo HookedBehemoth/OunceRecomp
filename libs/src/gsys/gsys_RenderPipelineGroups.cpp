@@ -48,9 +48,9 @@ void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
                     if (pFirst != nullptr) CullVisible(*pFirst, static_cast<s32>(arg.coreIndex));
                 }
             }
-            ++arg.unk04;
+            ++arg.jobCount;
         }
-        const s32 done = static_cast<s32>(arg.unk04);
+        const s32 done = static_cast<s32>(arg.jobCount);
         if (done < 1) return;
         if (std::atomic_ref<s32>(sharedGroupsDone).fetch_add(done) != count - done) return;
     }

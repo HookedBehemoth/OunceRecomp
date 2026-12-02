@@ -1,4 +1,5 @@
 // Steps of a render pipeline's creation.
+#include "agl/agl_CubeMap.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCreate.h"
