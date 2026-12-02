@@ -429,3 +429,7 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	run_list_bound	1	100000	0	-	-
 2026-12-02	material_list@libs	1	20000	0	-	-
 2026-12-02	material_list@libs	2	20000	0	-	-
+2026-12-02	run_list	2	100000	0	-	-
+2026-12-02	run_list	1	100000	0	-	-
+2026-12-02	material_list@libs	1	20000	0	-	-
+2026-12-02	material_list@libs	2	20000	0	-	-

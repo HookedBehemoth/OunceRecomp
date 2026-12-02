@@ -12,7 +12,7 @@ the commands from the repository root unless a step says otherwise.
 The tests use the regrouped ports (hr/port/<subsystem>/); the literal top-level files they were first written
 against are retired.
 
-## Running: run.sh, run_all.sh
+## Running: run.sh, run_all.sh, check.sh
 
 - `hr/port/tests/run.sh <test> [seed]` (seed 1 by default) runs one seed of one test:
   - builds the host (`host.cpp` plus the sources in `tests.tsv`) into `work/port-tests-tmp/<test>/host`;
@@ -28,6 +28,10 @@ against are retired.
   - removes the case file and logs on a pass; keeps them on a failure.
 - `hr/port/tests/run_all.sh [seed...]` (seeds 1 2 3 by default) runs every test in `tests.tsv` through run.sh, one
   after another.
+- `hr/port/tests/check.sh [-s "1 2 3"] [--changed] [--no-build] [test | test@libs ...]` checks a change in one
+  command: the libs suite and the hookshot_hrhost build (in the checkout's `build/zoo`), then each named test
+  (`test@libs`: the libs variant) on every seed at once through run.sh. `--changed` adds every test whose directory
+  differs from renderer-rewrite, in each variant that has a row. One line per step and run; exit 0 when all pass.
 - `tests.tsv` is the one table of default arguments: emu arguments, host arguments and sources per test. The seeds
   and counts in the rows below are the ones it sets.
 - The qemu, exhaustive and scripted tests (a64, rsqrte, occluder_box, crc32cx, logf, sincosf, instance_draws, texsrt)
