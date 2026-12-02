@@ -1544,11 +1544,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             if (!std::getenv("HR_PASS_CULL_OFF") && !std::getenv("HR_CASCADE_CULL_OFF") && pass_byte == hr::SLOT_DEPTHSHADOW && slot >= kFirstCascadeSlot && slot < kFirstCascadeSlot + 3) {   // (HR_CASCADE_CULL_OFF: an A/B)
                 const int layer = slot - kFirstCascadeSlot;
-                long long at = -1;   // (the cull view's camera k: engine block 0x20300 | k, model_mirror.c mirror_ccs_entry)
-                if (const std::vector<uint8_t>* cb = engine_block_at(0x20300 | (uint32_t)slot, at); cb && cb->size() >= 0x48) {
-                    std::memcpy(pc.view_columns, cb->data(), 0x40), std::memcpy(&pc.near_distance, cb->data() + 0x40, 4), std::memcpy(&pc.far_distance, cb->data() + 0x44, 4);
-                    pc.camera_given = true;
-                }
                 scene.pass_culls[layer] = pc;
             }
         }
@@ -1560,24 +1555,11 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 hp += t;
                 for (const auto& [pr, bb] : by) hp += " " + std::to_string(pr);
             }
-        // (the cascade skip words (engine block 0x20200 | view, model_mirror.c mirror_cascade_skip): cascade i's into
-        // layer i's PassCull)
         {
-            long long at = -1;
-            if (const std::vector<uint8_t>* sb = engine_block_at(0x20200, at); sb && sb->size() >= 20) {
-                float sk[3];
-                uint64_t d = 0;
-                std::memcpy(sk, sb->data(), 12), std::memcpy(&d, sb->data() + 12, 8);
-                for (int i = 0; i < 3; i++)
-                    if (auto pcl = scene.pass_culls.find(i); pcl != scene.pass_culls.end()) pcl->second.cascade_skip = sk[i], pcl->second.skip_given = true;
-                logf("hr mirror draw at present %lld: cascade skip words of present %lld: %g %g %g (cursor at context +%#llx)", (long long)present, at, sk[0],
-                     sk[1], sk[2], (unsigned long long)d);
-            }
             std::string cl;
             for (const auto& [layer, p] : scene.pass_culls) {
-                char t[160];
-                std::snprintf(t, sizeof t, " [layer %d w21 %#x near %g far %g skip %s%g]", layer, p.w21, p.near_distance, p.far_distance, p.skip_given ? "" : "(none) ",
-                              p.cascade_skip);
+                char t[64];
+                std::snprintf(t, sizeof t, " [layer %d w21 %#x]", layer, p.w21);
                 cl += t;
             }
             logf("hr mirror draw at present %lld: pass culls:%s", (long long)present, cl.c_str());
@@ -2777,123 +2759,38 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (hist[t]) h += " T" + std::to_string(t) + ":" + std::to_string(hist[t]);
         logf("hr mirror draw at present %lld: cascade mask inputs of present %lld: %u instances, %u shapes with T or e+5,%s; %u with T != "
              "((R+0x10 >> 5) & 0xf if R+0x1b bit 6) & e+5 (a gate failed: R+0x1b bit 4, or e+5 & (0x20 | the model's bits) bit 5)", (long long)present, cmask_at, given, shapes, h.c_str(), bad);
-        // (the main view's sun shadow record F (engine block 0x20500 | 0, model_mirror.c mirror_cascade_skip) into
-        // scene.sun_shadow; then Player_Child: its model sphere and shape spheres against cascade record 0's planes,
-        // n·c - d per plane)
-        if (const auto pb = lit.engine_blocks.find(0x20500); pb != lit.engine_blocks.end() && !pb->second.empty()) {
-            auto pit = pb->second.upper_bound(present);
-            if (pit != pb->second.begin() && (--pit)->second.size() >= 0x80 + 8 * 0x184) {
-                const std::vector<uint8_t>& c = pit->second;
-                hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
-                std::memcpy(&F.sphere_fn, c.data(), 8), std::memcpy(&F.sphere_adj, c.data() + 8, 8);
-                std::memcpy(&F.box_fn, c.data() + 0x10, 8), std::memcpy(&F.box_adj, c.data() + 0x18, 8);
-                std::memcpy(&F.sphere_resolved, c.data() + 0x20, 8), std::memcpy(&F.box_resolved, c.data() + 0x28, 8);
-                std::memcpy(&F.cascade_count, c.data() + 0x30, 4), std::memcpy(&F.unk_2b0, c.data() + 0x34, 4);
-                std::memcpy(&F.planes_count, c.data() + 0x38, 4), std::memcpy(&F.shadow_count, c.data() + 0x3c, 4);
-                std::memcpy(F.skip_limit, c.data() + 0x40, 0x40);
-                F.records.assign(std::min<uint32_t>(F.planes_count, 8), {});
-                std::string rs;
-                for (size_t k = 0; k < F.records.size(); k++) {
-                    std::memcpy(&F.records[k].plane_count, c.data() + 0x80 + k * 0x184, 4);
-                    std::memcpy(F.records[k].planes, c.data() + 0x84 + k * 0x184, 0x180);
-                    rs += " " + std::to_string(F.records[k].plane_count);
-                }
-                scene.sun_shadow_given = !std::getenv("HR_SUN_SHADOW_RECORD_OFF");
-                std::string sk;
-                for (int k = 0; k < 16 && k < F.cascade_count; k++) sk += " " + std::to_string(F.skip_limit[k]);
-                logf("hr mirror draw at present %lld: shadow record of present %lld: sphere test %#llx (adj %lld) -> %#llx, box test %#llx (adj %lld) -> %#llx, "
-                     "F+0x250 %d, F+0x2b0 %d, F+0x388 %u, K+0xd58 %u, skip limits%s, plane counts%s", (long long)present, pit->first,
-                     (unsigned long long)F.sphere_fn, (long long)F.sphere_adj, (unsigned long long)F.sphere_resolved, (unsigned long long)F.box_fn,
-                     (long long)F.box_adj, (unsigned long long)F.box_resolved, F.cascade_count, F.unk_2b0, F.planes_count, F.shadow_count, sk.c_str(), rs.c_str());
-                const uint32_t np0 = F.records.empty() ? 0 : (uint32_t)F.records[0].plane_count;
-                const float* pl = F.records.empty() ? nullptr : &F.records[0].planes[0][0];
-                auto against = [&](const float* sp) {
-                    std::string o;
-                    for (uint32_t p = 0; p < np0 && p < 24; p++) {
-                        char t[32];
-                        std::snprintf(t, sizeof t, " %.4g", pl[4 * p] * sp[0] + pl[4 * p + 1] * sp[1] + pl[4 * p + 2] * sp[2] - pl[4 * p + 3]);
-                        o += t;
-                    }
-                    return o;
-                };
-                for (const hr::MirrorDrawItem& d : set) {
-                    if (d.name != "Player_Child") continue;
-                    for (uint32_t view = 1; view < 4; view++)
-                        if (const auto co = cmask_other[view].find(d.id); co != cmask_other[view].end())
-                            logf("hr mirror draw at present %lld: Player_Child in view %u's cascade test: %zu shapes, R+0x1b %#x R+0x10 %#x", (long long)present, view,
-                                 co->second.e5t.size(), co->second.r1b, co->second.r10);
-                    for (const hr::Instance& in : inst)
-                        if (in.model && in.model->name == "Player_Child" && in.view_record_given) {
-                            logf("hr mirror draw at present %lld: Player_Child's view record (present %lld): VR+0x1b %#x, e+0x74 %#x, VR+0x10 %#llx, VR+0x18 %#x, h[model+0x10] %#x", (long long)present, vrecs_at,
-                                 in.vr_1b, in.vr_entry_74, (unsigned long long)in.vr_10, in.vr_18, in.model_h10);
-                            break;
-                        }
-                    {
-                        uint32_t n = 0, skip_e = 0, skip_b = 0;
-                        for (const auto& [m, r] : vrecs) n++, skip_e += r.e74 & 1, skip_b += !(r.e74 & 1) && (r.r1b & 0x18);
-                        logf("hr mirror draw at present %lld: view records: %u models; %u skip by e+0x74 bit 0, %u by VR+0x1b bits 3 / 4", (long long)present, n, skip_e, skip_b);
-                    }
-                    const auto pc0 = cmask.find(d.id);
-                    logf("hr mirror draw at present %lld: Player_Child in view 0's cascade test: %s (R+0x1b %#x R+0x10 %#x); other views:%s", (long long)present,
-                         pc0 != cmask.end() ? "yes" : "no", pc0 != cmask.end() ? pc0->second.r1b : 0, pc0 != cmask.end() ? pc0->second.r10 : 0, cmask_views.c_str());
-                    if (const auto ms = lit.model_spheres.find(d.id); ms != lit.model_spheres.end())
-                        logf("hr mirror draw at present %lld: Player_Child model sphere [model+0x60] %g %g %g r %g; n·c - d:%s", (long long)present, ms->second[0],
-                             ms->second[1], ms->second[2], ms->second[3], against(ms->second.data()).c_str());
-                    if (const auto cm = cmask.find(d.id); cm != cmask.end())
-                        for (const auto& [idx, s] : cm->second.sphere) {
-                            const auto et = cm->second.e5t.find(idx);
-                            logf("hr mirror draw at present %lld: Player_Child shape %u e+5 %#x T %#x sphere %g %g %g r %g; n·c - d (outside when > r):%s", (long long)present,
-                                 idx, et->second[0], et->second[1], s[0], s[1], s[2], s[3], against(s.data()).c_str());
-                        }
-                    break;
-                }
-            }
-        }
     }
-    // (the main view's sun shadow on the ports (hr/shadow_port.h): the cascade ranges, the records' setup and refits
-    // from the view update's state at the ranges' call (engine block 0x20600 | 0, model_mirror.c mirror_shadow_ranges))
+    // (the main view's sun shadow, computed by hr (hr/shadow_port.h) from its entry state: the ranges' inputs (engine
+    // block 0x20600 | 0, model_mirror.c mirror_shadow_ranges), the split update's (0x20700), the focus (0x20800: the
+    // smoothing's state is past frames'), the view update's, the light's, the bind's (the cull's caster boxes and the
+    // module's set-up) and the words' blocks. Its results drive the draws: the cascade transforms, c3's m7 / m8 / m9 /
+    // m25 and the cascade cull's record F. hr::port_check compares them with the engine's blocks of the same present:
+    // 0x20500 (F at the cull), 0x20200 (the skip words), 0x20300 | k (the cascade cameras) and engine-c3)
     scene.shadow_port.reset();
     scene.shadow_words_on = false;
-    const bool engine_record = scene.sun_shadow_given;
-    scene.sun_shadow_given = false;   // (F's class functions, counts and planes come from the port; the engine's block
-                                      // gives the skip limits and K+0xd58 only)
+    scene.sun_shadow_given = false;
     if (const auto rb = lit.engine_blocks.find(0x20600); rb != lit.engine_blocks.end() && !rb->second.empty()) {
         auto rit = rb->second.upper_bound(present);
         if (rit != rb->second.begin()) {
             --rit;
+            const long long at = rit->first;
             auto sp = std::make_shared<hr::ShadowPort>();
             std::string why;
             auto block_of = [&](uint32_t id) -> const std::vector<uint8_t>* {   // (the same present's, else none)
                 const auto bb = lit.engine_blocks.find(id);
                 if (bb == lit.engine_blocks.end()) return nullptr;
-                const auto it = bb->second.find(rit->first);
+                const auto it = bb->second.find(at);
                 return it != bb->second.end() ? &it->second : nullptr;
             };
             const std::vector<uint8_t>* split = block_of(0x20700);
             const std::vector<uint8_t>* focus = block_of(0x20800);
-            {   // (the view update's, the light's, the bind's and the cascade words' blocks: their presence and the cascade
-                // camera's vtable and vfunc +0x20)
-                const std::vector<uint8_t>* vu = block_of(EB_SHADOW_VIEW_UPDATE);
-                uint64_t cam[2] = {};
-                if (vu && vu->size() >= 0x268) std::memcpy(cam, vu->data() + 0x258, 16);
-                auto near = [&](uint32_t id) {
-                    std::string t;
-                    if (const auto bb = lit.engine_blocks.find(id); bb != lit.engine_blocks.end())
-                        for (auto it = bb->second.lower_bound(rit->first - 2); it != bb->second.end() && it->first <= rit->first + 2; ++it)
-                            t += " " + std::to_string(it->first);
-                    return t.empty() ? std::string(" none") : t;
-                };
-                logf("hr mirror draw at present %lld: sun shadow blocks: view update %s, light%s, bind%s, words%s (presents near %lld); cascade camera vtable %#llx +0x20 %#llx",
-                     (long long)present, vu ? "yes" : "no", near(EB_SHADOW_LIGHT).c_str(), near(EB_SHADOW_BIND).c_str(), near(EB_SHADOW_WORDS).c_str(),
-                     rit->first, (unsigned long long)cam[0], (unsigned long long)cam[1]);
-            }
             if (!split || !focus)
                 logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: the sun shadow's %s block of present %lld", (long long)present,
-                     !split ? "split update" : "focus", rit->first);
+                     !split ? "split update" : "focus", at);
             hr::ShadowPortBlocks more;
             more.view_update = block_of(EB_SHADOW_VIEW_UPDATE), more.light = block_of(EB_SHADOW_LIGHT);
             more.bind = block_of(EB_SHADOW_BIND), more.words = block_of(EB_SHADOW_WORDS);
-            if (more.bind && more.bind->size() >= 0x38 && rit->first == present) {   // (E's views as handed over at this present)
+            if (more.bind && more.bind->size() >= 0x38 && at == present) {   // (E's views as handed over at this present)
                 uint64_t E = 0;
                 std::memcpy(&E, more.bind->data() + 0x30, 8);
                 if (const uint8_t* eb = scene.guest_objs.find(E, 0x20, hr::GuestTag::kViewPassesObj)) {
@@ -2907,40 +2804,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             if (hr::shadow_port_run(rit->second, split, focus, more, *sp, why)) {
                 scene.shadow_port = sp;
-                uint32_t eq = 0, n = 0;
-                if (engine_record)   // (a check value: the engine's planes at the cull)
-                    for (size_t k = 0; k < sp->planes.size() && k < scene.sun_shadow_rec.records.size(); k++, n++)
-                        eq += sp->planes[k].planeCount == scene.sun_shadow_rec.records[k].plane_count &&
-                              !std::memcmp(sp->planes[k].planes, scene.sun_shadow_rec.records[k].planes, sizeof sp->planes[k].planes);
-                logf("hr mirror draw at present %lld: sun shadow on the ports (present %lld): %d cascades, %zu records, fit type %u, "
-                     "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
-                     (long long)present, rit->first, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type,
-                     sp->depth_mode, sp->f_83566020_calls, eq, n);
-                logf("hr mirror draw at present %lld: sun shadow view update on the ports: %s (splits, fit state, F+0x1528 equal to the ranges' "
-                     "inputs: %u of %u); bind: %s (F words and views 5.. equal to the engine's: %u of %u; records: %u of %u)%s%s; words: %s",
-                     (long long)present, sp->view_update_run ? "run" : "not run", sp->vu_equal, sp->vu_checks,
-                     sp->bind_run ? "run" : "not run", sp->bind_equal, sp->bind_checks, sp->rec_equal, sp->rec_checks,
-                     sp->bind_left.empty() ? "" : ": ", sp->bind_left.c_str(), sp->words_run ? "run" : "not run");
+                logf("hr mirror draw at present %lld: sun shadow (present %lld): %d cascades, %zu records, fit type %u, depth mode %u; "
+                     "split update %s, focus %s, view update %s, bind %s, words %s%s%s",
+                     (long long)present, at, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type, sp->depth_mode,
+                     sp->split_run ? "run" : "not run", sp->focus_run ? "run" : "not run", sp->view_update_run ? "run" : "not run",
+                     sp->bind_run ? "run" : "not run", sp->words_run ? "run" : "not run", sp->bind_left.empty() ? "" : ": ", sp->bind_left.c_str());
                 if (sp->bind_run && sp->words_run) {
-                    // (the cascades on the ports: hr's sun shadow takes the views' transforms and the words; c3's words are
-                    // the port's (scene_inputs.cpp writes them over engine-c3), compared with engine-c3 here)
+                    // (hr's sun shadow takes the cascades' transforms and the words; scene_inputs.cpp writes the words into
+                    // c3's m7, m8, m9 and m25)
                     const float* w = sp->words;   // (m25's order)
-                    uint32_t cn = 0;
-                    std::string cdiff;
-                    if (more.words && more.words->size() >= 0x80) {
-                        float g[16];
-                        std::memcpy(g, more.words->data() + 0x40, sizeof g);
-                        char t[256];
-                        std::snprintf(t, sizeof t, " g_84d65840: %g %g %g %g / %g %g %g %g / %g %g %g %g / %g %g %g %g;", g[0], g[1], g[2], g[3], g[4],
-                                      g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[15]);
-                        cdiff += t;
-                    }
-                    const uint32_t ceq = scene.shadow_words_engine_equal(w, cn, &cdiff);
-                    double dmax = 0;
-                    for (int k = 0; k < hr::SunShadow::kCascades && k < sp->cascade_count; k++)
-                        for (int e = 0; e < 16; e++) dmax = std::max(dmax, (double)std::fabs(scene.shadow.view_proj[k][e] - sp->view_proj[k][e]));
-                    logf("hr mirror draw at present %lld: sun shadow cascade words on the ports equal to engine-c3 in %u of %u (m7, m8, m9, m25); "
-                         "the cascades' transforms differ from hr's own by up to %g;%s", (long long)present, ceq, cn, dmax, cdiff.c_str());
                     for (int k = 0; k < hr::SunShadow::kCascades && k < sp->cascade_count; k++) {
                         std::memcpy(scene.shadow.view_proj[k], sp->view_proj[k], sizeof sp->view_proj[k]);
                         std::memcpy(scene.shadow.proj[k], sp->proj[k], sizeof sp->proj[k]);
@@ -2950,34 +2822,61 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     scene.shadow_words_on = true;
                     static_assert(sizeof sp->words == sizeof scene.shadow_words);
                     std::memcpy(scene.shadow_words, w, sizeof scene.shadow_words);
+                    scene.shadow_words_port_check(w, at);
                 }
-                if (sp->split_run)
-                    logf("hr mirror draw at present %lld: sun shadow split update on the ports: %d cascades, focus %s%.9g (the env's copy "
-                         "%.9g), splits %s, %u of %u view update values equal; skip limits%s",
-                         (long long)present, sp->cascade_count, sp->focus_run ? "" : "(not run) ", sp->focus, sp->focus_engine,
-                         sp->splits_from_split ? "from the split update" : "from the config (the view update's, handed over)",
-                         sp->split_equal, sp->split_checks, [&] {
-                             std::string t;
-                             for (int k = 0; k < sp->skip_count; k++) t += " " + std::to_string(sp->skip_limit[k]);
-                             return t;
-                         }().c_str());
-                if (engine_record) {
-                    hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
-                    if (sp->split_run) {   // (the skip limits and K+0xd58 from the split update; the engine's for k >= n)
-                        uint32_t eq = 0;
-                        for (int k = 0; k < sp->skip_count; k++) eq += !std::memcmp(&F.skip_limit[k], &sp->skip_limit[k], 4), F.skip_limit[k] = sp->skip_limit[k];
-                        F.shadow_count = sp->shadow_count;
-                        logf("hr mirror draw at present %lld: skip limits equal to the engine's at the cull: %u of %d", (long long)present, eq, sp->skip_count);
-                    }
-                    const gsys::SunShadowCullSet& c = sp->cull;
-                    F.cascade_count = c.cascadeCount, F.planes_count = c.planesCount;
-                    F.records.assign(sp->planes.size(), {});
-                    for (size_t k = 0; k < sp->planes.size(); k++) {
-                        F.records[k].plane_count = sp->planes[k].planeCount;
-                        std::memcpy(F.records[k].planes, sp->planes[k].planes, sizeof F.records[k].planes);
-                    }
-                    scene.sun_shadow_given = true;
+                // (the cascade cull's record F: hr's class functions, counts, planes and skip limits; the skip limits past
+                // the split update's count and K+0xd58 without it are the module's set-up (registration): the engine's
+                // 0x20500 block's. Without the view update, the class functions are the block's too)
+                const std::vector<uint8_t>* fb = block_of(0x20500);
+                const bool fb_ok = fb && fb->size() >= 0x80 + 8 * 0x184;
+                hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
+                static_assert(sizeof(hr::SceneInputs::SunShadowRecord::Planes) == 0x184);
+                F = {};
+                if (fb_ok) {
+                    std::memcpy(&F.unk_2b0, fb->data() + 0x34, 4), std::memcpy(&F.shadow_count, fb->data() + 0x3c, 4);
+                    std::memcpy(F.skip_limit, fb->data() + 0x40, 0x40);
                 }
+                uint64_t fns[6] = {};
+                if (sp->view_update_run) std::memcpy(fns, sp->record_fns, sizeof fns);
+                else if (fb_ok) std::memcpy(fns, fb->data(), sizeof fns);
+                F.sphere_fn = fns[0], F.sphere_adj = (int64_t)fns[1], F.box_fn = fns[2], F.box_adj = (int64_t)fns[3];
+                F.sphere_resolved = fns[4], F.box_resolved = fns[5];
+                if (sp->split_run) {
+                    for (int k = 0; k < sp->skip_count; k++) F.skip_limit[k] = sp->skip_limit[k];
+                    F.shadow_count = sp->shadow_count;
+                }
+                const gsys::SunShadowCullSet& c = sp->cull;
+                F.cascade_count = c.cascadeCount, F.planes_count = c.planesCount;
+                F.records.assign(sp->planes.size(), {});
+                for (size_t k = 0; k < sp->planes.size(); k++) {
+                    F.records[k].plane_count = sp->planes[k].planeCount;
+                    std::memcpy(F.records[k].planes, sp->planes[k].planes, sizeof F.records[k].planes);
+                }
+                scene.sun_shadow_given = !std::getenv("HR_SUN_SHADOW_RECORD_OFF");
+                // (hr's against the engine's blocks)
+                if (fb_ok) {
+                    if (sp->view_update_run) hr::port_check("sun shadow F: class functions", at, fns, sizeof fns, fb->data(), sizeof fns);
+                    hr::port_check("sun shadow F: cascade count", at, &F.cascade_count, 4, fb->data() + 0x30, 4);
+                    hr::port_check("sun shadow F: record count", at, &F.planes_count, 4, fb->data() + 0x38, 4);
+                    if (sp->split_run) {
+                        hr::port_check("sun shadow F: K+0xd58", at, &F.shadow_count, 4, fb->data() + 0x3c, 4);
+                        hr::port_check("sun shadow F: skip limits", at, sp->skip_limit, 4ull * sp->skip_count, fb->data() + 0x40, 4ull * sp->skip_count);
+                    }
+                    for (size_t k = 0; k < F.records.size() && k < 8; k++) {
+                        const std::string item = "sun shadow F: record " + std::to_string(k) + "'s planes";
+                        hr::port_check(item.c_str(), at, &F.records[k], 0x184, fb->data() + 0x80 + 0x184 * k, 0x184);
+                    }
+                }
+                if (const std::vector<uint8_t>* sb = block_of(0x20200); sb && sb->size() >= 12 && sp->split_run) {
+                    const size_t n = 4ull * std::min(3, sp->skip_count);
+                    hr::port_check("sun shadow cascade skip words", at, sp->skip_limit, n, sb->data(), n);
+                }
+                if (sp->bind_run)
+                    for (int k = 0; k < 3 && k < sp->cascade_count; k++)
+                        if (const std::vector<uint8_t>* cb = block_of(0x20300 | (uint32_t)(kFirstCascadeSlot + k)); cb && cb->size() >= 0x48) {
+                            const std::string item = "sun shadow cascade camera " + std::to_string(kFirstCascadeSlot + k);
+                            hr::port_check(item.c_str(), at, sp->cascade_cameras[k], 0x48, cb->data(), 0x48);
+                        }
             } else
                 logf("hr mirror draw at present %lld: sun shadow on the ports: %s", (long long)present, why.c_str());
         }

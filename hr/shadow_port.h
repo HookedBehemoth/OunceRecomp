@@ -7,10 +7,9 @@
 //  2. with the bind's block (EB_SHADOW_BIND | 0) and the view element E's views: view_slots_shadow_bind 0x803594d0's
 //     cascade part (cascade_records_fit, the cascade cameras and projections, view_camera_set on views 5..7 with
 //     sead_persp_proj_inline_b's port); the cull's caster boxes R+0x358..+0x48f are the bind block's (the cull runs
-//     between the view update and the bind; not ported here). Check values: the bind block's F words and records,
-//     E's views 5..7 as handed over (after the bind);
+//     between the view update and the bind; not ported here), the map size F+0x408 / +0x428 the split update's;
 //  3. with the cascade words' block (EB_SHADOW_WORDS | 0): ubo_shadow_cascade_write's cascade words (m7, m8, m9, m25).
-// Not run: the target's descriptor sync and allocation (F+0x408 / +0x428 are the bind block's), the light's vfunc
+// Not run: the target's allocation, the light's vfunc
 // +0x88 (its directions are the light block's), the write to [A+0x228]'s records (not read by hr).
 #pragma once
 
@@ -30,22 +29,25 @@ struct ShadowPort {
     uint8_t fit_type = 0;                                // the fit state's +0x70
     uint32_t depth_mode = 0;                             // [[g_84ca5858]]
     uint8_t vsm = 0;                                     // F+0x3e8 (1: sun_shadow_vsm_pass after the cascades)
-    uint32_t f_83566020_calls = 0;                       // the view update's f_83566020 calls (not ported)
     // (the split update, sun_shadow_split_update 0x80492370, on its entry block 0x20700 | view, with the focus from
     // view_focus_smooth 0x8035d270 on its block 0x20800 | view: F+0x250, the margins and the records' matrix calc types
     // into the ranges' inputs, the splits when A+0x234 bit 1 is set, and the skip limits [K+0xd88 + 8k] for k < n)
     bool split_run = false, focus_run = false, splits_from_split = false;
-    float focus = 0, focus_engine = 0;                   // (the port's focus; the one the env update copied, a check value)
-    uint32_t split_checks = 0, split_equal = 0;          // (F+0x250, the margins, the calc types against the view update's)
+    float focus = 0;                                     // (the port's focus)
     float skip_limit[16] = {};
     int32_t skip_count = 0;
     uint32_t shadow_count = 0;                           // K+0xd58
     /// The records' cull planes and F as gsys::TestCascadeBox/Sphere reads them
     std::vector<gsys::ShadowCascadePlanes> planes;
     gsys::SunShadowCullSet cull;
-    // (the view update, the bind and the words on the ports, and their check values: "equal / compared")
+    // (the view update, the bind and the words on the ports)
     bool view_update_run = false, bind_run = false, words_run = false;
-    uint32_t vu_equal = 0, vu_checks = 0, rec_equal = 0, rec_checks = 0, bind_equal = 0, bind_checks = 0;
+    /// F's cull class functions after the view update in the engine block 0x20500's order: the sphere test and its
+    /// adjustment, the box test and its adjustment, the functions they resolve to (the engine's code addresses)
+    uint64_t record_fns[6] = {};
+    /// The cascade cameras after the bind (views 5..7's F, the cull's camera records): F+0x108..+0x147 (the view by
+    /// columns) and F+0x1c8 / +0x1cc (near, far), the engine block 0x20300 | k's layout
+    float cascade_cameras[3][0x48 / 4] = {};
     std::string bind_left;                               // (why the bind or the words did not run)
     /// The cascades' world -> clip transforms as the bind left the views k + 5: F+0x148 (the projection) times the view
     /// (port/shadow/cascade_record_fit.h proj_times_view's form), and the projections

@@ -551,12 +551,11 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     if (block.size() < kHead) return why = "the ranges block is short", false;
     const uint8_t* b = block.data();
     int32_t n = 0, bct = 0;
-    uint32_t nrec = 0, cfg_1a58 = 0, ef8_on = 0;
+    uint32_t nrec = 0;
     uint8_t u1528 = 0;
     float eps = 0;
     get(b, 0x00, n), get(b, 0x04, bct), get(b, 0x08, eps), get(b, 0x0c, nrec), get(b, 0x10, u1528);
-    get(b, 0x14, out.depth_mode), get(b, 0x26, out.vsm), get(b, 0x18, cfg_1a58), get(b, 0x20, ef8_on);
-    out.f_83566020_calls = __builtin_popcount(cfg_1a58 & 0xf) + ef8_on;
+    get(b, 0x14, out.depth_mode), get(b, 0x26, out.vsm);
     if (nrec == 0 || nrec > kRecs || block.size() < kHead + nrec * kRec) return why = "the record count is past the block's", false;
     const int32_t nc = n > 1 ? n : 1;
     if (nc > 15) return why = "the cascade count is past the block's splits", false;
@@ -602,6 +601,7 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     // the records' matrix calc types, the skip limits; the splits when A+0x234 bit 1 is set (else the view update
     // writes them from the config: the block's))
     out.split_run = false;
+    int32_t map_size[2] = {};   // (the split update's F+0x408 / +0x428)
     if (split) {
         if (split->size() < 0x360) return why = "the split block is short", false;
         const uint8_t* sb = split->data();
@@ -619,7 +619,6 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         float focus = 0;
         if (focus_stage(focus_block, o, focus, why)) {
             out.focus_run = true, out.focus = focus;
-            out.focus_engine = o.q_views[view < o.q.view_count ? view : 0].focus;
             o.q_views[view < o.q.view_count ? view : 0].focus = focus;   // (the env update's copy, 0x804987f0..)
         } else if (!why.empty())
             return false;
@@ -656,13 +655,11 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
             view, camera, reinterpret_cast<const gsys::ShadowDepthRange*>(&o.range),
             *reinterpret_cast<const gsys::ShadowDepthSource*>(o.source.get()),
             hb ? reinterpret_cast<gsys::ShadowLayoutTarget*>(&o.b28) : nullptr);
+        if (fi >= ns) return why = "the split block's sun shadow index is past its count", false;
         const ps::SplitSunShadow& F = o.shadows[fi];
-        // (check values: the view update's state against the port's)
-        uint32_t same = F.cascade_count == n;
         const int32_t m = F.cascade_count > 1 ? F.cascade_count : 1;
-        for (int32_t k = 0; k < m && k < 16; k++) same += !std::memcmp(&F.margins[k], &o.margins[k], 4);
-        for (uint32_t r = 0; r < nrec; r++) same += F.records[r].matrix_calc_type == o.records[r].matrix_calc_type;
-        out.split_checks = (uint32_t)(1 + std::min(m, 16) + nrec), out.split_equal = same;
+        map_size[0] = reinterpret_cast<const gsys::SunShadow&>(F).target.mapWidth;
+        map_size[1] = reinterpret_cast<const gsys::SunShadow&>(F).target.mapHeight;
         n = F.cascade_count;
         for (int32_t k = 0; k < 16; k++) std::memcpy(&o.margins[k], &F.margins[k], 4);
         for (uint32_t r = 0; r < nrec; r++) o.records[r].matrix_calc_type = F.records[r].matrix_calc_type;
@@ -738,20 +735,16 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
             // (F's state before the update: the ranges block's, less what the update writes: the splits (unless kept),
             // the fit state (with a light))
             const bool keep = a.flags & ps::ViewUpdateFlag::kKeepSplits;
-            std::vector<float> splits_in(o.splits);
             if (!keep) std::fill(o.splits.begin(), o.splits.end(), 0.0f);
-            ps::CascadeFitState fit_in = o.fit_state;
             if (a.light_source) o.fit_state = {}, f.unk_1528 = 0;
             f.lispsm_near_offset = f.lispsm_far_offset = 0;
             ps::sun_shadow_view_update_libs(a, V, o.vu_default, proj);
             out.view_update_run = true;
-            // (check values: the ranges block's fit state and splits at the ranges' call, F+0x1528)
-            uint32_t eq = 0, nc2 = 0;
-            const int32_t ns2 = (f.cascade_count > 1 ? f.cascade_count : 1);
-            for (int32_t k = 0; k <= ns2 && k < 17; k++, nc2++) eq += !std::memcmp(&o.splits[k], &splits_in[k], 4);
-            eq += !std::memcmp(&o.fit_state, &fit_in, sizeof fit_in), nc2++;
-            eq += f.unk_1528 == u1528, nc2++;
-            out.vu_equal = eq, out.vu_checks = nc2;
+            // (F's cull class functions; a non-virtual one resolves to itself)
+            out.record_fns[0] = f.sphere_test_fn, out.record_fns[1] = f.sphere_test_adj;
+            out.record_fns[2] = f.box_test_fn, out.record_fns[3] = f.box_test_adj;
+            out.record_fns[4] = (f.sphere_test_adj & 1) ? 0 : f.sphere_test_fn;
+            out.record_fns[5] = (f.box_test_adj & 1) ? 0 : f.box_test_fn;
         } else {
             ps::sun_shadow_cascade_ranges(f, view, proj);   // 0x80731464
             for (int32_t k = 0; k < f.cascade_count; k++)   // 0x807314c8..0x807314fc
@@ -779,35 +772,14 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     const std::vector<uint8_t>& bb = *more.bind;
     if (bb.size() < kBdHead + 8 * 0x628) return why = "the bind block is short", false;
     const uint8_t* bd = bb.data();
-    {
-        // (check values: F's words as the bind finds them, the records but for the cull's boxes)
-        int32_t bn = 0;
-        float o2d = 0, o2f = 0;
-        uint32_t brec = 0;
-        get(bd, 0x00, bn), get(bd, 0x04, o2d), get(bd, 0x08, o2f), get(bd, 0x10, brec);
-        uint32_t eq = (bn == f.cascade_count) + !std::memcmp(&o2d, &f.lispsm_near_offset, 4) + !std::memcmp(&o2f, &f.lispsm_far_offset, 4) + (brec == nrec);
-        out.bind_checks = 4, out.bind_equal = eq;
-        uint32_t req = 0, rn = 0;
-        for (uint32_t k = 0; k < nrec && k < 8; k++) {
-            const uint8_t* r = bd + kBdHead + 0x628 * k;
-            const ps::CascadeFitRecord& R = o.records[k];
-            auto same = [&](size_t off, const void* p, size_t n) { rn++, req += !std::memcmp(r + off, p, n); };
-            same(0x130, &R.same_point_epsilon, 4), same(0x138, R.corner_min, 12), same(0x144, &R.near_distance, 4);
-            same(0x148, R.corner_max, 12), same(0x154, &R.far_distance, 4), same(0x158, R.light_view, 0x30);
-            same(0x188, R.light_proj, 0x40), same(0x1c8, R.warp_view, 0x30), same(0x1f8, R.warp_proj, 0x40);
-            same(0x238, R.planes_view, 0x30), same(0x268, R.planes_proj, 0x40), same(0x2e8, R.camera_view, 0x30);
-            same(0x318, R.camera_proj, 0x40), same(0x490, &R.planes.plane_count, 4), same(0x494, R.planes.planes, sizeof R.planes.planes);
-            same(0x614, &R.fit_type, 1), same(0x618, R.fit_offset, 8), same(0x620, R.fit_scale, 8);
-            same(0x80 + 0x48, &R.body.current, 4), same(0x80 + 0x4c, R.body.corners, 0x60), same(0x80 + 0xac, &R.body.diameter, 4);
-        }
-        out.rec_equal = req, out.rec_checks = rn;
-    }
-    // (the cull's caster boxes and F's target words, as the bind finds them)
+    // (the cull's caster boxes as the bind finds them; F's map divisor (the module's set-up); the map size the split
+    // update's, else the bind block's)
     for (uint32_t k = 0; k < nrec; k++) {
         const uint8_t* r = bd + kBdHead + 0x628 * k;
         get(r, 0x358, o.records[k].boxes), get(r, 0x478, o.records[k].union_box);
     }
     get(bd, 0x0c, f.unk_310), get(bd, 0x14, f.unk_408), get(bd, 0x18, f.unk_428);
+    if (out.split_run) f.unk_408 = map_size[0], f.unk_428 = map_size[1];
     hc.bias = reinterpret_cast<const float*>(bd + 0x40);
     std::memcpy(hc.k.got, bd + 0x80, sizeof hc.k.got);
     get(bd, 0x1c, hc.k.depth_mode);
@@ -857,18 +829,11 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     }
     out.bind_run = true;
     {
-        // (check values: views 5.. as handed over, after the bind: the view, its inverse, F's planes and box, the
-        // flags and the cull volume)
-        uint32_t eq = 0, nchk = 0;
         for (int32_t k = 0; k < nb; k++) {
             const uint32_t i = (uint32_t)k + 5;
-            const uint8_t* v = more.e_views + 0x480ull * i;
             const port::view::CameraView& w = o.views[i];
-            auto same = [&](size_t off, const void* p, size_t n) { nchk++, eq += !std::memcmp(v + off, p, n); };
-            same(0x00, &w.view, 0x30), same(0x30, &w.inverse_view, 0x30), same(0x46a, &w.flags, 1);
-            same(0x60, o.frustums[i].data(), 0x270);
-            same(0x2f0, w.volume.min, 12), same(0x300, w.volume.max, 12), same(0x3d0, &w.volume.plane_count, 4);
-            for (int p = 0; p < w.volume.plane_count && p < 6; p++) same(0x310 + 0x20 * p, w.volume.planes[p].normal, 16), same(0x320 + 0x20 * p, &w.volume.planes[p].d, 4);
+            // (the cascade camera: F+0x108 and near / far)
+            if (k < 3) std::memcpy(out.cascade_cameras[k], o.frustums[i].data() + 0x108, 0x40), std::memcpy(&out.cascade_cameras[k][16], o.frustums[i].data() + 0x1c8, 8);
             // (the cascade's transform: F+0x148 times the view)
             nn::util::MatrixRowMajor4x4f pr{};
             nn::util::MatrixRowMajor4x3f vw{};
@@ -878,7 +843,6 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
             const nn::util::MatrixRowMajor4x4f vp = gsys::MultiplyProjView(pr, vw);
             std::memcpy(out.view_proj[k], vp.m, sizeof vp.m);
         }
-        out.bind_equal += eq, out.bind_checks += nchk;
     }
 
     // ---- ubo_shadow_cascade_write's cascade words via gsys::CalcShadowCascadeWords

@@ -19,18 +19,9 @@ struct Shape;
 /// A pass's inputs to the path choice, handed over per hr pass (SceneInputs::pass_cull): the draw flags w21
 /// (hr/port/render/job_record.h job_mask_compute: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
 /// ([P+0x18] + 0x480·b[ctx+0x63] + 0x2f0)
-///
-/// For a cascade layer (camera slots 5, 6, 7 = layers 0, 1, 2), also what the cascade test of cull_cpu_shapes
-/// 0x800a0464..0x800a06a0 reads: the main cull view V's camera F = [V+0x18 + 8k]'s view matrix by columns (F+0x108) and its
-/// near / far (F+0x1c8 / F+0x1cc) (camera_given), and the cascade's skip word (skip_given; engine-computed)
 struct PassCull {
     uint32_t w21 = 0;
     sead::CameraVolume volume;
-    bool camera_given = false;
-    float view_columns[16] = {};
-    float near_distance = 0, far_distance = 0;
-    bool skip_given = false;
-    float cascade_skip = 0;
     /// The job's context setup inputs (render/job_context.h job_context_setup), handed over at the compared present
     /// (model_mirror.c mirror_rjr_p): K 0xb0, P 0x5d0, the view P.views + 0x480 i 0x480, P+0x450's entry 0x18 and its
     /// item 8, then i and the job's draw flags w21 (a word each); empty: not handed over

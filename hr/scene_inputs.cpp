@@ -2,6 +2,7 @@
 // each value the game's writer gives (named at its store), or a neutral or captured value tagged STOPGAP(<id>)
 // (docs/graphics/zoo-inputs.md lists the ids).
 #include "scene_inputs.h"
+#include "port_check.h"
 
 #include <algorithm>
 #include <cmath>
@@ -589,32 +590,14 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     }
 }
 
-uint32_t BlankScene::shadow_words_engine_equal(const float* w, uint32_t& n, std::string* detail) const {
-    uint32_t eq = 0;
-    n = 0;
-    auto cmp = [&](const char* name, uint32_t at, const void* p, size_t len) {
-        n++;
-        if (engine_c3.size() < at + len) return;
-        if (!std::memcmp(engine_c3.data() + at, p, len)) return void(eq++);
-        if (!detail) return;
-        int shown = 0;
-        *detail += std::string(" ") + name + ":";
-        for (size_t i = 0; i < len && shown < 4; i += 4) {
-            uint32_t a, b;
-            std::memcpy(&a, engine_c3.data() + at + i, 4), std::memcpy(&b, static_cast<const uint8_t*>(p) + i, 4);
-            if (a == b) continue;
-            float fa, fb;
-            std::memcpy(&fa, &a, 4), std::memcpy(&fb, &b, 4);
-            char t[96];
-            std::snprintf(t, sizeof t, " +%#zx engine %.9g port %.9g", i, fa, fb);
-            *detail += t, shown++;
-        }
+void BlankScene::shadow_words_port_check(const float* w, long long present) const {
+    auto check = [&](const char* name, uint32_t at, const void* p, size_t len) {
+        if (engine_c3.size() >= at + len) port_check(name, present, p, len, engine_c3.data() + at, len);
     };
-    cmp("m7", ctx::shadow_cascade_matrices, w, 0x100);
-    cmp("m8", ctx::shadow_cascade_splits, w + 0x110 / 4, 0x10);
-    cmp("m9", ctx::shadow_texel_scale, w + 0x120 / 4, 8);
-    cmp("m25", ctx::shadow_block__cascade_matrices, w, 0x128);
-    return eq;
+    check("sun shadow c3 m7 (cascade matrices)", ctx::shadow_cascade_matrices, w, 0x100);
+    check("sun shadow c3 m8 (cascade splits)", ctx::shadow_cascade_splits, w + 0x110 / 4, 0x10);
+    check("sun shadow c3 m9 (texel scale)", ctx::shadow_texel_scale, w + 0x120 / 4, 8);
+    check("sun shadow c3 m25 (cascade block)", ctx::shadow_block__cascade_matrices, w, 0x128);
 }
 
 void BlankScene::prepare_shadow(float aspect) {

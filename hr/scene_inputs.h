@@ -935,8 +935,8 @@ public:
     /// bytes): written into c3's m7, m8, m9 and m25 over engine-c3 when set
     bool shadow_words_on = false;
     float shadow_words[0x128 / 4] = {};
-    /// Words in shadow_words' order against engine-c3's m7, m8, m9 and m25: the members equal (n set to 4; 0 without engine-c3)
-    uint32_t shadow_words_engine_equal(const float* words, uint32_t& n, std::string* detail = nullptr) const;
+    /// hr::port_check of words in shadow_words' order against engine-c3's m7, m8, m9 and m25 (nothing without engine-c3)
+    void shadow_words_port_check(const float* words, long long present) const;
     // (env 0x3e0..0x3ec, scene_env_procedural_update f_80494700: the Model FS's fades, f0 = the sun mask's fade-out from [0] to [1], f1 = the
     // bake's fade-in from [2] to [3] (view distance). The static depth shadow's gate set (GameBancParam
     // IsEnableStaticDepthShadow): ModelSceneEnvParam BakeShadowStartDist, StaticDepthShadowEndDist twice (10, 20);

@@ -174,6 +174,8 @@ Dependencies: N1 must come before N5 and N7. N2 and N4 must come before N5, N7 a
 
 When each package lands, delete its check paths (C rows) unless they also serve as the B-later references.
 
+**N4 status (2026-12-02):** hr computes the sun shadow from its entry state (`hrhost/mirror_draw.cpp`, `hr/shadow_port.cpp` on libs gsys_SunShadow): the cascade transforms, c3 m7/m8/m9/m25 and the cascade cull's record F drive the draws. The map size comes from hr's split update. Still read as input: the focus (0x20800, **P**), the cull's caster boxes in the bind block (N5's), the module's set-up words (map divisor, the skip limits past the split update's count, K+0xd58 without it), the light directions and E's views. `hr::port_check` compares the outputs with 0x20500, 0x20200, 0x20300 | k and engine-c3 at each present. Removed: the port's internal check counters, the 0x20200 / 0x20300 reads into PassCull, the Player_Child cascade diagnostics and `shadow_words_engine_equal`. Drop those blocks once the checks have stayed equal over the HF, Water Temple and Death Mountain presents.
+
 ## What the wholesale phase must own
 
 1. **Registration and setup:** model_unit_init and model_instance_setup on hr's own ModelUnit (0x21f00, 0x23000, shape flags, the LOD table, the precompiled lists and slots). This is the same object the models.md interface requires, keeping its frozen layout (`models.md:375`). It also owns probe-slot allocation, water and foliage item registration, the rendering-mode apply at stage setup, foliage parameter blocks, the shadow module init, the cube manager, queue managers and view elements, local-shadow targets, and terrain scene, node-tree and residency streaming.
