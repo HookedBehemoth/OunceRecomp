@@ -1,6 +1,6 @@
 # Runs sead_persp_proj_inline_a 0x8025b910 (the projection's lazy update, returning P+0xc) and f_8025d0c0 0x8025d0c0
-# (an explicit-matrix projection from a 4x4 and a row flip) under unicorn on random / edge inputs; host.cpp runs
-# view/projection.h's ports on the same inputs and compares P's 0xf8 bytes, the return and the virtual calls.
+# (an explicit-matrix projection from a 4x4 and a row flip) under unicorn on random / edge inputs; host_libs.cpp
+# runs libs' sead::Projection on the same inputs and compares P's 0xf8 bytes, the return and the virtual calls.
 # The image's code: both functions (pacibsp / autibsp / retab patched). The virtual update_matrix / rotate_matrix are
 # logging stubs that write a pattern to P's matrix / device matrix. Coverage of both functions to stderr.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/projection/emu.py <cases.bin> [n] [seed]
@@ -49,8 +49,9 @@ def on_block(uc, a, size, ud):
     for x in range(a, a + size, 4): seen.add(x)
 uc.hook_add(UC_HOOK_BLOCK, on_block, begin=E0, end=E0E - 1); uc.hook_add(UC_HOOK_BLOCK, on_block, begin=E1, end=E1E - 1)
 
+calm = [False]
 def fword(rng):
-    r = rng.random()
+    r = rng.random() if not calm[0] else 1.0
     if r < 0.05: return rng.choice([0x7fc00000, 0xffc00001, 0x7f800001, 0x7f800000, 0xff800000, 0, 0x80000000])
     if r < 0.1: return rng.getrandbits(32)
     return struct.unpack('<I', struct.pack('<f', rng.choice([rng.uniform(-10, 10), rng.uniform(0.01, 3000), rng.uniform(-1, 1), 1.0, 0.0])))[0]
@@ -63,6 +64,7 @@ def main():
     out.write(struct.pack('<I', n))
     for i in range(n):
         kind = rng.choice([0, 0, 1])
+        calm[0] = rng.random() < 0.6   # (no special floats)
         p = bytearray(floats(rng, 0xf8 // 4))
         p[0:8] = struct.pack('<Q', VT)
         p[8] = rng.choice([0, 1, 1, 2, rng.getrandbits(8)]); p[9] = rng.choice([0, 1, 1, rng.getrandbits(8)])

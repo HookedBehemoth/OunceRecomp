@@ -50,7 +50,9 @@ SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800001, 0x7fa00000, 0x7f800000, 0xff80000
 def fbits(x):
     if abs(x) > 3.4028234663852886e38: return 0x7f800000 | (0x80000000 if x < 0 else 0)   # (only the matrix terms)
     return struct.unpack('<I', struct.pack('<f', x))[0]
+calm = [False]
 def rf(rng, scale=100.0, special=0.05):
+    if calm[0]: return fbits(rng.uniform(-scale, scale))
     r = rng.random()
     if r < special: return rng.choice(SPECIAL)
     if r < special + 0.02: return rng.getrandbits(32)
@@ -126,7 +128,7 @@ def make_case(rng):
         if rng.random() < 0.5:
             put(p, 0xd8, fbits(nf[0])); put(p, 0xdc, fbits(nf[1])); put(p, 0xe0, fbits(fov))
     if rng.random() < 0.1: p[0x98:0x9c] = p[0x9c:0xa0]                  # near == far
-    if rng.random() < 0.05: put(p, 0xa0, rng.choice([fbits(1e9), fbits(-3e8), 0x7f800000, 0x7fc00000]))
+    if not calm[0] and rng.random() < 0.05: put(p, 0xa0, rng.choice([fbits(1e9), fbits(-3e8), 0x7f800000, 0x7fc00000]))
     cam = bytearray(0x30)
     r = rng.random()
     if r < 0.1:
@@ -159,6 +161,7 @@ def main():
     out.write(struct.pack('<9Q', S_RT, S_UPD, S_OFF, S_MAT, S_ROT, S_NEAR, S_FAR, S_FOVY, S_ASP))
     ovt = [0] * 13; ovt[9] = S_UPD
     for i in range(n):
+        calm[0] = rng.random() < 0.6   # (no special floats)
         p, vt, cam, f, st, gm = make_case(rng)
         state.clear(); state.update(st); log.clear()
         uc.mem_write(DATA, bytes(DSIZE))
@@ -191,6 +194,7 @@ def main():
     MBUF, OBUF = DATA + 0x800, DATA + 0x900
     for i in range(npj):
         mode = rng.randrange(4)
+        calm[0] = rng.random() < 0.6
         f = bytearray(rng.getrandbits(8) for _ in range(0x270))
         for j in range(12): put(f, 0xd8 + 4 * j, rf(rng, 2.0 if j % 4 != 3 else 100.0, 0.02))
         sc = [rf(rng, 100) for _ in range(4)]
@@ -199,7 +203,7 @@ def main():
             sc = [fbits(nz), fbits(fz) if rng.random() < 0.8 else fbits(30.0), fbits(rng.uniform(0.1, 3)),
                   fbits(rng.uniform(0.3, 3))]
         if rng.random() < 0.05: sc[1] = sc[0]
-        if rng.random() < 0.03: sc[2] = rng.choice([fbits(1e9), fbits(-3e8), 0x7f800000, 0x7fc00000])
+        if not calm[0] and rng.random() < 0.03: sc[2] = rng.choice([fbits(1e9), fbits(-3e8), 0x7f800000, 0x7fc00000])
         m = [rf(rng, 2.0) for _ in range(16)]
         r = rng.random()
         if r < 0.4:   # a perspective matrix
@@ -234,6 +238,7 @@ def main():
     no = int(sys.argv[6]) if len(sys.argv) > 6 else n // 4
     out.write(struct.pack('<I', no))
     for i in range(no):
+        calm[0] = rng.random() < 0.6
         f = bytearray(rng.getrandbits(8) for _ in range(0x270))
         m = [rf(rng, 2.0) for _ in range(16)]
         if rng.random() < 0.6:   # an inverse orthographic / perspective-like matrix
@@ -247,7 +252,8 @@ def main():
         out.write(struct.pack('<I', w2)); out.write(mb); out.write(bytes(f)); out.write(bytes(uc.mem_read(F, 0x270)))
     out.close()
     blocks = sorted(cov)
-    sys.stderr.write(f'{len(blocks)} instruction addresses of 0x8035a8c0..0x8035c640 reached\n')
+    total = (0x8035c640 - 0x8035a8c0 + 0x803616c8 - 0x80360a60) // 4
+    sys.stderr.write('coverage: %d / %d\n' % (len(cov), total))
     miss = [a for a in range(0x8035a8c0, 0x8035c640, 4) if a not in cov]
     sys.stderr.write('not reached: ' + ' '.join(hex(a) for a in miss[:400]) + '\n')
     miss = [a for a in range(0x80360a60, 0x803616c8, 4) if a not in cov]

@@ -1327,3 +1327,14 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	env_cube_unit_position@libs	1	3000	0	115/120	-
 2026-12-02	env_cube_unit_position@libs	2	3000	0	115/120	-
 2026-12-02	env_cube_unit_position@libs	3	3000	0	115/120	-
+2026-12-02	projection@libs	1	20000	0	340/340	-
+2026-12-02	projection@libs	1	20000	0	340/340	-
+2026-12-02	projection@libs	3	20000	0	340/340	-
+2026-12-02	projection@libs	2	20000	0	340/340	-
+2026-12-02	projection@libs	1	19934	135	340/340	-
+2026-12-02	projection@libs	1	20000	0	340/340	-
+2026-12-02	projection@libs	2	20000	0	340/340	-
+2026-12-02	projection@libs	3	20000	0	340/340	-
+2026-12-02	frustum_set@libs	1	246758	0	2583/2682	-
+2026-12-02	frustum_set@libs	2	246803	0	2583/2682	-
+2026-12-02	frustum_set@libs	3	246654	0	2583/2682	-

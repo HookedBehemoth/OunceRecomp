@@ -20,7 +20,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'cull/model_views.cpp', 'cull/cube_record.cpp', 'cull/occluder_build.cpp', 'cull/depth_grid.cpp',
     'view/view_camera_m23.cpp',
     'render/cull_cpu_shapes.cpp', 'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',
-    'view/camera_volume.cpp', 'view/frustum.cpp', 'view/projection.cpp', 'math/tanf.cpp', 'math/rem_pio2_large.cpp', 'draw/shape_draw_state.cpp',
+    'view/camera_volume.cpp', 'math/rem_pio2_large.cpp', 'draw/shape_draw_state.cpp',
     'terrain/ground_select.cpp', 'math/logf.cpp', 'math/powf.cpp', 'math/mtx34_inverse.cpp', 'block/skeleton_palette_block.cpp',
     'render/occlusion_gated_draw.cpp', 'terrain/ground_select_post.cpp',
     'terrain/work_heap.cpp', 'terrain/ground_draw.cpp', 'terrain/shape_lookup.cpp',
