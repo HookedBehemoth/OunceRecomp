@@ -674,6 +674,7 @@ void ViewSetSize(DrawView* view, const Scene* scene, f32 size) {
 void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     MaskCache& cache = d->cache;
     if (a.camera == nullptr) {
+        // (both walks only skip a count of 0, as the engine's: a negative count runs on past the array)
         for (MaskCacheEntry& e : cache.entries) e.key = kReleased;
         return;
     }

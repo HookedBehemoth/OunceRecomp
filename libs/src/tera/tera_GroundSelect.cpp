@@ -88,6 +88,8 @@ void InvalidateResourceMemory(Resource* resource) {
 }
 
 Descriptor* FindSceneDescriptor(const Scene& scene, u8 descriptorId) {
+    // The engine's search only skips a count of 0 and steps until its end (!=): a negative count runs on past the
+    // array, as this begin / end walk does.
     for (Descriptor* desc : scene.descriptors) {
         if (desc->id == descriptorId) return desc;
     }
@@ -1051,9 +1053,8 @@ void CollectSeamsAndWriteConstants(GroundStage* stage, const Scene& scene, const
     stage->half_resolution = {halfRes, halfRes * 0.5f, 1.0f / halfRes, 2.0f / halfRes};
 
     stage->tile_fractions[0] = CalcTileFractions(ownDesc);
-    s32 extraIdx = 0;
-    for (const Descriptor* extraDesc : stage->extra_descriptors) {
-        stage->tile_fractions[1 + extraIdx++] = CalcTileFractions(*extraDesc);
+    for (s32 i = 0; i < stage->extra_descriptors.size(); i++) {   // (a count below 1 writes none)
+        stage->tile_fractions[1 + i] = CalcTileFractions(*stage->extra_descriptors[i]);
     }
     stage->output_extra_count = static_cast<u32>(stage->extra_descriptors.size());
 
@@ -1115,8 +1116,8 @@ u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageInd
     // Resolve primary and extra texture descriptors for this stage.
     stage->descriptor = FindSceneDescriptor(*scene, stage->descriptor_id);
     stage->extra_descriptors.clear();
-    for (u8 extraId : stage->extra_ids) {
-        stage->extra_descriptors.pushBack(FindSceneDescriptor(*scene, extraId));
+    for (s32 i = 0; i < stage->extra_ids.size(); i++) {   // (a count below 1 resolves none)
+        stage->extra_descriptors.pushBack(FindSceneDescriptor(*scene, stage->extra_ids[i]));
     }
 
     // Derive max virtual subdivision bias from tile texels relative to grid resolution.

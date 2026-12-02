@@ -1,7 +1,6 @@
 #include "tera/tera_GroundDraw.h"
 
 #include <bit>
-#include <cmath>
 #include <cstring>
 
 namespace tera {
@@ -21,8 +20,8 @@ void WriteTextureUvBlock(TextureUvBlock& out, const TileFractions& fractions, co
 
     out.uv_scale = fractions.inner[0] * placement.uv_scale;
     out.tile_world_size = worldSize / static_cast<f32>(tileDivisions);
-    out.u_offset = std::fma(fractions.inner[0], u, fractions.border[0]);
-    out.v_offset = std::fma(fractions.inner[1], v, fractions.border[1]);
+    out.u_offset = fractions.inner[0] * u + fractions.border[0];
+    out.v_offset = fractions.inner[1] * v + fractions.border[1];
 }
 
 void WriteEntryTextureBlocks(const GroundStage& stage, const TextureEntry& entry, TextureUvBlock& outMain,
@@ -42,8 +41,8 @@ PatchInverseBlock MakeInverseBlock(const Record& record) {
     return {
         invSize,
         invSize,
-        std::fma(-record.centre.x, invSize, 0.5f),
-        std::fma(-record.centre.y, invSize, 0.5f),
+        0.5f - record.centre.x * invSize,
+        0.5f - record.centre.y * invSize,
     };
 }
 
@@ -129,10 +128,9 @@ void RecordTextureEntry(GroundStage* stage, TextureEntry* entry, const Record* r
     const f32 baseU = static_cast<f32>(record->placement.u_half);
     const f32 baseV = static_cast<f32>(record->placement.v_half);
 
-    s32 extraIdx = 0;
-    for (const Descriptor* extraDesc : stage->extra_descriptors) {
-        const u8 slot = extraDesc->slot;
-        TexturePlacement& out = entry->extras[extraIdx++];
+    for (s32 i = 0; i < stage->extra_descriptors.size(); i++) {
+        const u8 slot = stage->extra_descriptors[i]->slot;
+        TexturePlacement& out = entry->extras[i];
 
         if (slot == 0xff) {
             out = {record->placement.u_half, record->placement.v_half, record->placement.uv_scale, nullptr};

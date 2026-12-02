@@ -354,6 +354,7 @@ ResidencyContext ResidencyBuildContext(const DrawView* view, u64* bits, const Sc
     c.bits = bits;
 
     const Descriptor* d = Descriptor::Default();
+    // (the engine's search only skips a count of 0: a negative count runs on past the array, as this walk does)
     for (const Descriptor* e : scene->descriptors) {
         if (e->id == view->descriptor_id) {
             d = e;
@@ -662,8 +663,8 @@ void Node::AscendUvToParent(f32& u, f32& v, f32& scale) const {
     };
     const u32 quadrant = (parent != nullptr) ? (GetChildIndex() & 3u) : 0u;
     scale *= 0.5f;
-    u = std::fma(kChildUvOrigin[quadrant][0], 0.5f, u * 0.5f);
-    v = std::fma(kChildUvOrigin[quadrant][1], 0.5f, v * 0.5f);
+    u = kChildUvOrigin[quadrant][0] * 0.5f + u * 0.5f;
+    v = kChildUvOrigin[quadrant][1] * 0.5f + v * 0.5f;
 }
 
 namespace {
