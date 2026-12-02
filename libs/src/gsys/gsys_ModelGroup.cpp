@@ -37,6 +37,13 @@ void ModelGroup::TellSceneChange() {
     sceneChange = pPipeline->sceneChangeCount;
 }
 
+void ModelGroup::RunCalcJob() {
+    if ((calcFlags & Calc_Animation) != 0) ApplyGroupAnimation(*this);
+    if ((calcFlags & Calc_Listener) != 0) UpdateGroupListener(*this, pListener);
+    if ((calcFlags & Calc_Points) == 0) return;
+    for (s32 i = 0; i < preparedCount; ++i) PrepareUnitPoints(*ppPrepared[i]->pUnit);
+}
+
 bool ModelGroup::UpdateFrame() {
     if ((flags240 & Flag240_Off) != 0 || (flags241 & Flag241_Off) != 0) {
         flags241 &= static_cast<u8>(~(Flag241_Unk1 | Flag241_Calc | Flag241_Updated));
@@ -45,7 +52,7 @@ bool ModelGroup::UpdateFrame() {
     const bool hasCalc = (flags241 & Flag241_Calc) != 0;
     flags241 &= static_cast<u8>(~(Flag241_Off | Flag241_Unk1 | Flag241_Updated));
     if (hasCalc) {
-        RunGroupCalcJob(*this);
+        RunCalcJob();
         flags241 &= static_cast<u8>(~Flag241_Calc);
     }
     if (pivotHead != NoIndex && pivotBone != NoIndex) UpdatePlace();

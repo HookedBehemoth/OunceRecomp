@@ -207,6 +207,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_RenderPipelineFrame.cpp',
     'src/gsys/gsys_RenderPipelineGroups.cpp',
     'src/gsys/gsys_CalcJobs.cpp',
+    'src/gsys/gsys_DynamicResolution.cpp',
     'src/gsys/gsys_RenderPipelineBiases.cpp',
     'src/gsys/gsys_RenderPipelineFrameJobs.cpp',
     'src/gsys/gsys_RenderPipelineView.cpp',

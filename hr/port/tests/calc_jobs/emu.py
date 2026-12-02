@@ -10,7 +10,7 @@ from arena import *
 
 RUN, GROUP, WORKER, SORTG, SORTH = 0x800998a0, 0x800ad910, 0x800995a0, 0x80099350, 0x800991c0
 VIEWS = (0x80099a70, 0x8009a388)
-emu = Emu(((RUN, VIEWS[0]), (VIEWS[1], 0x8009b764), (GROUP, 0x800adc20), (WORKER, 0x8009988c), (SORTG, 0x800994a4), (SORTH, 0x80099338)), code=((0x836286f0, 0x83628768),))
+emu = Emu(((RUN, VIEWS[0]), (VIEWS[1], 0x8009b764), (GROUP, 0x800adc20), (WORKER, 0x8009988c), (SORTG, 0x800994a4), (SORTH, 0x80099338), (0x835afcb0, 0x835afd20)), code=((0x836286f0, 0x83628768),))
 G = lambda a: struct.unpack_from('<Q', emu.img, a - B)[0]
 for g in (0x84ca3058, 0x84ca2d28): emu.uc.mem_write(G(g), b'\1')
 for g in (0x84ca2bc8, 0x84ca2d20): emu.uc.mem_write(G(g), q(0x123456789))
@@ -30,7 +30,7 @@ emu.on(0x8034dac0, dynres); emu.on(0x83c62de0, sleep); emu.on(0x83c623e0, lambda
 emu.on(0x83c61cf0, lambda: st['tls']); emu.on(0x83c61f60, lambda: 5); emu.on(0x83c62df0, lambda: None)
 emu.on(0x8035c940, lambda: emu.log(4, emu.x(0))); emu.on(0x807ce270, lambda: emu.log(5, emu.x(0)))
 emu.on(0x800ad2b0, lambda: emu.log(6)); emu.on(0x807f6960, lambda: emu.log(7, emu.x(0), emu.u32(emu.x(1)), emu.u64(emu.x(1) + 8)))
-emu.on(0x835afcb0, lambda: emu.log(8, emu.x(0)))
+emu.on(0x802c6a30, lambda: emu.log(8, emu.x(0))); emu.on(0x802d0ca0, lambda: emu.log(13, emu.x(0), emu.x(1))); emu.on(0x800ac970, lambda: emu.log(14, emu.x(0)))
 def cull(): emu.log(9, emu.x(0), emu.x(1) & 0xffff, emu.x(2), emu.x(3) & 0xff, emu.x(4), emu.x(5) & 0xffffffff)
 emu.on(0x8009bb80, cull)
 S_BONE = emu.stub(bone)
@@ -71,6 +71,8 @@ def make_group(rng, pipe, single):
     lis = 0
     if rng.random() < .4: lis = emu.new(q(emu.vtable(v20=S_LISTEN)))
     struct.pack_into('<Q', g, 0x48, lis); struct.pack_into('<Q', g, 0x60, pipe)
+    prepared = [nodes + 0x38 * rng.randrange(n) for _ in range(rng.choice((0, 0, 1, 3)))]
+    struct.pack_into('<i', g, 0x30, len(prepared)); struct.pack_into('<Q', g, 0x38, emu.new(q(*prepared, 0))); g[0x243] = rng.getrandbits(8)
     g[0x240] = rng.getrandbits(8) & ~8 | 8 * (rng.random() < .1); g[0x241] = rng.getrandbits(8) & ~1 | (rng.random() < .1)
     struct.pack_into('<I', g, 0x244, rng.choice((3, 4, 5))); struct.pack_into('<H', g, 0x248, rng.choice((0, 1, 3, 9)))
     struct.pack_into('<hh', g, 0x24c, rng.choice((-1, 0, 0, max(heads, 1) - 1)), rng.choice((-1, 0, 1, 2)))

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_DynamicResolution.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderJobEvent.h"
 #include "gsys/gsys_JobRecord.h"
@@ -377,9 +378,6 @@ void CullModel(ModelUnit& unit, u16 queueBuildFlags, ModelView* pQueueSets, u8 s
 
 /// The block that stands for the environment objects' without one (a word of the graphics system; not ported)
 const agl::ShaderStorageBlock* GetDefaultEnvObjectBlock();
-
-/// (not ported) A single step of the calc: the manager's object +0x58 with every pipeline
-void RunCalcObject58(void* pObject, s32 pipelineCount, RenderPipeline* const* ppPipelines);
 
 /// The pipeline's object +0x38 (meaning U): its words, and whether it changed
 struct PipelineObject38 {
@@ -1143,7 +1141,8 @@ struct RenderPipelineManager {
     u8 reserved034[4] = {};
     RenderPipeline* const* ppPipelines = nullptr; // +0x38
     u8 reserved040[0x58 - 0x40] = {};
-    u8 unk058[0x178] = {};                        // +0x058: the calc's second single step's object
+    DynamicResolution dynamicResolution;          // +0x058
+    u8 reserved088[0x1d0 - 0x88] = {};
     u32 singleSteps = 0;                          // +0x1d0: SingleStep_* claimed
     u32 unk1d4 = 0;
     u32 resolutionDone = 0;                       // +0x1d8: the calc's steps, bit i: pipeline i's claimed or done

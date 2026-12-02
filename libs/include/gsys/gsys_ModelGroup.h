@@ -55,6 +55,9 @@ struct ModelGroup {
     static constexpr u8 Flag241_Unk3 = 1u << 3;       // set by every update
     static constexpr u8 Flag241_Unk5 = 1u << 5;       // set by every update
     static constexpr u8 Flag241_Updated = 1u << 6;    // in this frame
+    static constexpr u8 Calc_Animation = 1u << 0;
+    static constexpr u8 Calc_Listener = 1u << 1;
+    static constexpr u8 Calc_Points = 1u << 2;
     static constexpr s16 NoIndex = -1;
 
     u8 reserved000[0x10] = {};
@@ -64,14 +67,18 @@ struct ModelGroup {
     s32 headCount = 0;                          // +0x020
     u8 reserved024[4] = {};
     ModelGroupNode** ppHeads = nullptr;         // +0x028
-    u8 reserved030[0x48 - 0x30] = {};
+    s32 preparedCount = 0;                      // +0x030: the models whose points are prepared in the calc
+    u8 reserved034[4] = {};
+    ModelGroupNode** ppPrepared = nullptr;      // +0x038
+    u8 reserved040[8] = {};
     ModelGroupListener* pListener = nullptr;    // +0x048
     u8 reserved050[0x60 - 0x50] = {};
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x240 - 0x68] = {};
     u8 flags240 = 0;                            // +0x240: Flag240_*
     u8 flags241 = 0;                            // +0x241: Flag241_*
-    u8 reserved242[2] = {};
+    u8 reserved242 = 0;
+    u8 calcFlags = 0;                           // +0x243: Calc_*
     u32 sceneChange = 0;                        // +0x244: the pipeline's sceneChangeCount the models were told of
     u16 nodeLimit = 0;                          // +0x248: the nodes past it are left out of the updates
     u8 reserved24a[2] = {};
@@ -80,6 +87,8 @@ struct ModelGroup {
 
     /// The group's part of the frame: its calc job, its models' place. False when the group is off.
     bool UpdateFrame();
+    /// The group's calc job: the parts calcFlags asks for
+    void RunCalcJob();
     /// Links the head's visible models (pNextVisible), tells the listener of them and returns the first; null: none.
     /// order counts the group's visible models.
     ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
@@ -100,6 +109,8 @@ nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone)
 // The engine's (not ported)
 nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone);   // the model's virtual +0x78
 ModelUnit* CastModelUnit(ModelUnit* pUnit);                // null: another kind of model
-void RunGroupCalcJob(ModelGroup& group);                   // group_calc_job
+void ApplyGroupAnimation(ModelGroup& group);               // group_anim_apply_job
+void UpdateGroupListener(ModelGroup& group, ModelGroupListener* pListener);
+void PrepareUnitPoints(ModelUnit& unit);                   // model_unit_spheres_prepare
 
 }  // namespace gsys

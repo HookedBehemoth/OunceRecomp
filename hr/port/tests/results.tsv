@@ -9790,3 +9790,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	frame_jobs@libs	2	3000	0	985/985	-
 2026-12-02	frame_jobs@libs	3	3000	0	985/985	-
 2026-12-02	calc_jobs@libs	1	1500	0	1670/1949	-
+2026-12-02	dynamic_resolution@libs	1	6000	1215	605/605	-
+2026-12-02	dynamic_resolution@libs	1	6000	83	605/605	-
+2026-12-02	dynamic_resolution@libs	1	6000	0	605/605	-
+2026-12-02	dynamic_resolution@libs	2	6000	0	605/605	-
+2026-12-02	dynamic_resolution@libs	3	6000	0	605/605	-
+2026-12-02	calc_jobs@libs	1	1500	0	1698/1977	-
+2026-12-02	calc_jobs@libs	2	1500	0	1698/1977	-
+2026-12-02	calc_jobs@libs	3	1500	0	1698/1977	-

@@ -53,7 +53,9 @@ nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone) 
 ModelUnit* CastModelUnit(ModelUnit* p) {
     return slot(p, 0) == kDefaultCast || !(at<uint32_t>(u(p) + 0x18) & 1) ? p : nullptr;
 }
-void RunGroupCalcJob(ModelGroup& group) { next(8, {u(&group)}); }
+void ApplyGroupAnimation(ModelGroup& group) { next(8, {u(&group)}); }
+void UpdateGroupListener(ModelGroup& group, ModelGroupListener* p) { next(13, {u(&group), u(p)}); }
+void PrepareUnitPoints(ModelUnit& unit) { next(14, {u(&unit)}); }
 void CullModel(ModelUnit& unit, u16 flags, ModelView* pSets, u8 count, const RenderPipeline& p, s32 core) {
     next(9, {u(&unit), flags, u(pSets), count, u(&p), static_cast<uint32_t>(core)});
 }
@@ -62,8 +64,8 @@ VfxManager* GetPipelineVfxManager() {
     return &manager;
 }
 void VfxManager::Calc() { next(6, {}); }
-void RunCalcObject58(void*, s32 count, RenderPipeline* const* pp) {
-    next(7, {u(g_manager) + 0x58, static_cast<uint32_t>(count), u(pp)});
+void DynamicResolution::Update(s32 count, RenderPipeline* const* pp) {
+    next(7, {u(this), static_cast<uint32_t>(count), u(pp)});
 }
 void RenderPipeline::RunFrameJobs(f32 step, RenderViewUpdateArg& arg) {
     next(1, {u(this), fb(step), arg.coreIndex});

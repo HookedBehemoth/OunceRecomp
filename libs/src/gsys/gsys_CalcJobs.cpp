@@ -135,7 +135,7 @@ void RenderPipelineManager::RunCalcJobs(f32 frameStep, nn::os::TlsSlot coreSlot)
         }
     }
     if (biasDone == allPipelines && Claim(singleSteps, SingleStep_Object58)) {
-        RunCalcObject58(unk058, pipelineCount, ppPipelines);
+        dynamicResolution.Update(pipelineCount, ppPipelines);
     }
 
     // the groups, until every pipeline has its visible heads listed
