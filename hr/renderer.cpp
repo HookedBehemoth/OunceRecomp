@@ -7100,6 +7100,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vpd.bytes.assign(cd, 0), vpd.guest = cube_cluster_data_guest_, vpd.placed = true;
                 cube_cluster_bound = int(k);
             };
+            // (the game captures a face a frame and keeps the cube: what the earlier frames left is hr's own, six faces and the
+            // filter. Without it the port's faces (none in most frames) would come into an empty cube)
+            if (!ec_port_.ran || !cube_kept_) {
+                for (int face = 0; face < 6 && !arena.full; face++) {
+                    const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
+                    face_begin(face, cam, false, nullptr, 1.0f);
+                    face_keys(face, ec->eye);
+                    face_sky(face);
+                    face_end();
+                }
+                scene.face_camera = nullptr;
+                fc = main_fc;
+                faces_done();
+                cube_filter();
+                cube_kept_ = !arena.full;
+            }
             if (ec_port_.ran) {
                 // (the compared present: the env cube capture on its port (env_cube_port.h), its ops drawn in the engine's
                 // order. The faces the engine captures this frame, each: the camera's set-up (on the first face the raw
@@ -7192,18 +7208,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (the main view's ClusterData again for the draws after the faces)
                 if (had_vpd) storage["gsys_view_proj_data"] = main_vpd_value;
                 else storage.erase("gsys_view_proj_data");
-            } else {
-                for (int face = 0; face < 6 && !arena.full; face++) {
-                    const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
-                    face_begin(face, cam, false, nullptr, 1.0f);
-                    face_keys(face, ec->eye);
-                    face_sky(face);
-                    face_end();
-                }
-                scene.face_camera = nullptr;
-                fc = main_fc;
-                faces_done();
-                cube_filter();
             }
             // (pass_env_cubemap 0x8025fee0, the frame's copy: texture_cube_map into the probe cube, every mip, the six faces unblended (the
             // weight >= 1 path). Its one block, c3 at location 0 for both stages (the captures' 1edafd48 blocks): +0x20 the

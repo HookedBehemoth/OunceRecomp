@@ -702,6 +702,7 @@ private:
     Program cube_mipmap_, cube_copy_;
     ComputeProgram cube_analyze_;
     bool cube_ready_ = false, cube_frame_ = false;
+    bool cube_kept_ = false;   // (the raw cube has all six faces, of an earlier frame or of this one)
     bool cube_face_ = false;   // (while recording a cube face's draws: the cube context's system textures, renderer.cpp)
     const EnvCubeFaceCamera* cube_m21_ = nullptr;   // (the port's face being drawn: its gsys_context m21, cluster_m21; null the default)
     bool cube_static_ = false;   // (while recording: the static depth shadow's maps are drawn for this frame's key)
