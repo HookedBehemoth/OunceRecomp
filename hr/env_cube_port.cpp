@@ -57,10 +57,18 @@ public:
     /// The host bytes of a guest address, or a zeroed scratch block standing in for them
     uint8_t* host_or_scratch(uint64_t g, size_t n) {
         if (uint8_t* p = host(g, n)) return p;
-        if (missing && missing->size() < 64) missing->push_back(g);
+        // (an object sent in pieces, the fields that are read: put together from every piece inside it, the rest zero)
         Copy& c = scratch_.emplace_back();
         c.mem.reset(new uint64_t[(n + 7) / 8 + 8]());
         c.size = n;
+        bool any = false;
+        for (const auto& [at, piece] : segs_) {
+            if (at >= g + n || at + piece.size <= g) continue;
+            const uint64_t first = std::max(at, g), end = std::min(at + piece.size, g + n);
+            std::memcpy(c.data() + (first - g), piece.data() + (first - at), end - first);
+            any = true;
+        }
+        if (!any && missing && missing->size() < 64) missing->push_back(g);
         scratch_guest_[c.data()] = g;
         return c.data();
     }
