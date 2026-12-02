@@ -8,6 +8,7 @@
 #include <cstring>
 #include <vector>
 
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace {
@@ -26,10 +27,17 @@ struct Listener : gsys::RenderPipelineListener {
 uint64_t vtable(const void* p) { uint64_t v; std::memcpy(&v, p, 8); return v; }
 }  // namespace
 
+namespace agl::env {
+const CubeFrameConstants& GetCubeFrameConstants() {
+    static const CubeFrameConstants constants;
+    return constants;
+}
+void CubeManager::SetupFrame(const CubeFrameConstants&) { g_log.push_back({4, addr(this), 0}); }
+}  // namespace agl::env
+
 namespace gsys {
 void RenderPipeline::BeginQueueBuild(u16 flags) { g_log.push_back({1, addr(this) + 0x31f8, flags}); }
 void RenderPipeline::PollEnvFiles() { g_log.push_back({3, addr(this) + 0x1c8, 0}); }
-void SetupProbeFrame(ProbeSet& probes, u8 copy) { g_log.push_back({4, addr(&probes), copy}); }
 bool BeginObject3108Frame(void* p) { g_log.push_back({5, addr(p), 0}); return g_on != 0; }
 void RenderPipeline::UpdateProbePart() { g_log.push_back({6, addr(this) + 0x2f00, 0}); }
 void RenderPipeline::BeginPostFrame(const FrameOverride* p) { g_log.push_back({7, addr(this) + 0x1b58, addr(p)}); }

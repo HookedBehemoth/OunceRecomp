@@ -92,7 +92,7 @@ ShapeListRecord& TakeRecord(RecordPool& pool, u32 index, const ShapeListItem* pS
 }
 
 /// The record appended to the queue's records
-void AppendRecord(PassKeyQueue& queue, ShapeListRecord* pRecord) {
+void AppendRecord(RenderQueue& queue, ShapeListRecord* pRecord) {
     const s32 i = queue.recordCount;
     queue.recordCount = i + 1;
     queue.ppRecords[i] = pRecord;

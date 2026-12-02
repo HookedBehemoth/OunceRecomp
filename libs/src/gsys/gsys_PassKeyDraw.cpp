@@ -17,7 +17,7 @@ u32 Crc32(u32 crc, const u8* pData, usize size) {
     return crc;
 }
 
-const PassKeyRecord* FindKeyRecord(const PassKeyQueue& queue, const PassCallKey& key) {
+const PassKeyRecord* FindKeyRecord(const RenderQueue& queue, const PassCallKey& key) {
     if (queue.keyRecordCount < 1) return nullptr;
     const u32 checksum = CalcPassKeyChecksum(key);
     for (s32 i = 0; i < queue.keyRecordCount; ++i) {
@@ -48,7 +48,7 @@ u32 CalcPassKeyChecksum(const PassCallKey& key) {
 }
 
 void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key) {
-    PassKeyQueue* pQueue = key.pQueue;
+    RenderQueue* pQueue = key.pQueue;
     if (pQueue->recordCount < 1 || (pQueue->presentMask & key.key.itemMask) == 0) return;
     if ((pass.flags & RmViewRecord::Flag_NoJobs) != 0) return;
 

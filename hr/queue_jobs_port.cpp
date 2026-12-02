@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "cull_shapes_port.h"
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace hr {
@@ -70,9 +71,9 @@ struct PassInputs {
     bool have_rt = false;
     bool have_rt_format = false;
     uint32_t rt_format = 0;              // (g_83e400e0's word by the target's format index, record tag 70)
-    std::unique_ptr<gsys::ProbeSet> probes;
+    std::unique_ptr<agl::env::CubeManager> probes;
     std::vector<gsys::RenderPassKey> probe_keys;
-    std::vector<gsys::ProbeEntry> probe_entries;
+    std::vector<agl::env::CubeEntry> probe_entries;
     std::vector<s32> probe_list;
     std::unique_ptr<gsys::RmViewRecord> e = std::make_unique<gsys::RmViewRecord>();
     std::vector<u8> pass_enable;
@@ -446,25 +447,25 @@ void decode_pass_inputs(const GuestObjects& go, PassInputs& p, gsys::RenderPipel
     // the probe set
     const uint64_t X = vp<uint64_t>(go, L + 0x30f0, "L+0x30f0 0x10");
     if (X) {
-        p.probes = std::make_unique<gsys::ProbeSet>();
-        gsys::ProbeSet& x = *p.probes;
+        p.probes = std::make_unique<agl::env::CubeManager>();
+        agl::env::CubeManager& x = *p.probes;
         load_queue(go, x.queues[0], X + 0x48), load_queue(go, x.queues[1], X + 0x148);
         const char* xw = "the probe set [L+0x30f0] 0xf18";
-        x.keyLimit = vp<uint32_t>(go, X + 0x248, xw);
-        p.probe_keys.resize(std::max<uint32_t>(x.keyLimit, 1));
-        if (x.keyLimit) {
-            std::vector<uint8_t> raw(0xc0ull * x.keyLimit);
+        x.keyCount = vp<uint32_t>(go, X + 0x248, xw);
+        p.probe_keys.resize(std::max<uint32_t>(x.keyCount, 1));
+        if (x.keyCount) {
+            std::vector<uint8_t> raw(0xc0ull * x.keyCount);
             vp_bytes(go, vp<uint64_t>(go, X + 0x250, xw), raw.data(), raw.size(), "the probe keys (0xc0 x key_limit)");
-            for (uint32_t k = 0; k < x.keyLimit; k++) copy_guest_key(p.probe_keys[k], raw.data() + 0xc0ull * k);
+            for (uint32_t k = 0; k < x.keyCount; k++) copy_guest_key(p.probe_keys[k], raw.data() + 0xc0ull * k);
         }
         x.pKeys = p.probe_keys.data();
         x.entryCount = vp<int32_t>(go, X + 0xee8, xw);
         p.probe_entries.resize(std::max<int32_t>(x.entryCount, 1));
         for (int32_t j = 0; j < x.entryCount; j++) {
             const uint64_t P = vp<uint64_t>(go, X + 0xef0, xw) + 0x1c0ull * j;
-            p.probe_entries[j].unk160 = vp<uint64_t>(go, P + 0x160, "a probe entry (0x1c0)");
-            p.probe_entries[j].first = vp<int8_t>(go, P + 0x1b8, "a probe entry (0x1c0)");
-            p.probe_entries[j].last = vp<int8_t>(go, P + 0x1b9, "a probe entry (0x1c0)");
+            p.probe_entries[j].pUnit = reinterpret_cast<agl::env::CubeUnit*>(vp<uint64_t>(go, P + 0x160, "a probe entry (0x1c0)"));   // (only told from null)
+            p.probe_entries[j].faceBegin = vp<int8_t>(go, P + 0x1b8, "a probe entry (0x1c0)");
+            p.probe_entries[j].faceEnd = vp<int8_t>(go, P + 0x1b9, "a probe entry (0x1c0)");
         }
         x.pEntries = p.probe_entries.data();
         x.listLimit = vp<uint32_t>(go, X + 0xf00, xw);

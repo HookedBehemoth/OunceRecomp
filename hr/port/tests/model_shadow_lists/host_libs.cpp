@@ -44,7 +44,7 @@ struct Shadow {
     gsys::LocalShadowLight lights[kMaxSlots];
     gsys::LocalShadowCullCamera camera;
     gsys::LightPassListEntry list[kMaxLists];
-    gsys::PassKeyQueue queues[kMaxLists + 1];
+    gsys::RenderQueue queues[kMaxLists + 1];
     gsys::ShapeListRecord* entries[kMaxLists + 1][256];
     gsys::RecordPool pool;
     gsys::ShapeListRecord records[kMaxRecs];
@@ -54,7 +54,7 @@ struct Shadow {
 struct SceneList {
     gsys::RecordPool pool;
     gsys::ShapeListRecord records[kMaxRecs];
-    gsys::PassKeyQueue queue;
+    gsys::RenderQueue queue;
     gsys::ShapeListRecord* entries[256];
 };
 gsys::ShapeListRecord g_dummies[4];   // the queues' entries from before the call
@@ -282,7 +282,7 @@ int main(int, char** argv) {
             for (uint32_t i = 0; i < nitem; i++) if (p == &items[i]) return int32_t(i);
             return -2;
         };
-        auto putQueue = [&](const gsys::PassKeyQueue& q, const gsys::ShapeListRecord* recs) {
+        auto putQueue = [&](const gsys::RenderQueue& q, const gsys::ShapeListRecord* recs) {
             got.push_back(uint32_t(q.recordCount));
             for (int32_t k = 0; k < std::min(q.recordCount, 200); k++) got.push_back(uint32_t(EntryId(q.ppRecords[k], recs)));
         };

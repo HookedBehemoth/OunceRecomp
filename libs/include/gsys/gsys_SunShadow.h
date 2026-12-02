@@ -22,7 +22,7 @@
 
 namespace gsys {
 
-struct PassKeyQueue;
+struct RenderQueue;
 struct RmViewRecord;
 
 /// A C++ pointer to member function as the engine stores it (0x10 bytes): the code address, or the vtable offset
@@ -1259,7 +1259,7 @@ struct ShadowPassSlot {
 
     s32 kind = 0;                               // +0x00: Kind_*
     u8 reserved04[4] = {};
-    PassKeyQueue* pQueues = nullptr;            // +0x08: the view's pass queues
+    RenderQueue* pQueues = nullptr;            // +0x08: the view's pass queues
     u64 range = 0;                              // +0x10: start 0, count -1 (the whole queue)
     RmViewRecord* pView = nullptr;              // +0x18: the view whose passes the cascade jobs call
     u8 isEntry = 0;                             // +0x20: 1: an other shadow entry's

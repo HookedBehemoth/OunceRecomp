@@ -1,3 +1,4 @@
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "sead/sead_PtrArray.h"
 
@@ -546,23 +547,23 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
     InitPass(view, PassIndex::AfterToneMapping, viewportVtable);
 
     // the probe set: its list of indices, then its two queues' records cut into jobs per listed index
-    ProbeSet* pSet = pProbes;
+    agl::env::CubeManager* pSet = pProbes;
     if (pSet != nullptr && pProbeOptions->probeJobs == 1 && (view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow)) {
         pSet->listCount = 0;
         s32 index = 0;
         for (s32 j = 0; j < pSet->entryCount; j++) {
-            const ProbeEntry& probe = pSet->pEntries[j];
-            if (probe.unk160 == 0 || probe.first > 5 || probe.last <= probe.first) continue;
-            const s32 end = std::min<s32>(probe.last, 6);
-            s32 k = probe.first;
+            const agl::env::CubeEntry& probe = pSet->pEntries[j];
+            if (probe.pUnit == nullptr || probe.faceBegin > 5 || probe.faceEnd <= probe.faceBegin) continue;
+            const s32 end = std::min<s32>(probe.faceEnd, 6);
+            s32 k = probe.faceBegin;
             do {
                 const u32 at = static_cast<u32>(pSet->listCount++);
                 pSet->pList[at < pSet->listLimit ? at : 0] = index++;
             } while (++k < end);
         }
         for (s32 i = 0; i < pSet->listCount * 2; i++) {
-            const u32 key = static_cast<u32>(i) < pSet->keyLimit ? static_cast<u32>(i) : 0;
-            CutQueueJobs(pSet->pass, &pSet->queues[i & 1], &pSet->pKeys[key]);
+            const u32 key = static_cast<u32>(i) < pSet->keyCount ? static_cast<u32>(i) : 0;
+            CutQueueJobs(&pSet->views, &pSet->queues[i & 1], &pSet->pKeys[key]);
         }
     }
     if (pListener != nullptr) pListener->OnViewEvent(RenderPipelineListener::Event_ViewPassesCreated, *this, view);

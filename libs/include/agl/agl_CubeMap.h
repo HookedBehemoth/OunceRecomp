@@ -2,6 +2,8 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewCamera.h"
+#include "gsys/gsys_RenderPassKey.h"
+#include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
@@ -355,23 +357,6 @@ static_assert(NN_OFFSETOF(CubeEntry, unk1b0) == 0x1b0);
 static_assert(NN_OFFSETOF(CubeEntry, faceBegin) == 0x1b8);
 static_assert(sizeof(CubeEntry) == 0x1c0);
 
-struct CubeFaceRecord {
-    u8 unk00[0x78] = {};
-    f32 rect[4] = {};
-    u8 unk88[8] = {};
-    f32 rectCopy[4] = {};
-    u32 rotation = 0;
-    u32 unkA4 = 0;
-    f32 unkA8 = 0.0f;
-    u8 unkAc[4] = {};
-    u8 surfaceBytes[8] = {};
-    u8 unkB8 = 0;
-    u8 unkB9[7] = {};
-};
-static_assert(NN_OFFSETOF(CubeFaceRecord, rect) == 0x78);
-static_assert(NN_OFFSETOF(CubeFaceRecord, rectCopy) == 0x90);
-static_assert(NN_OFFSETOF(CubeFaceRecord, surfaceBytes) == 0xb0);
-static_assert(sizeof(CubeFaceRecord) == 0xc0);
 
 // The view block's screen member: the face's size and its reciprocal, twice
 struct CubeViewScreen {
@@ -420,23 +405,6 @@ static_assert(NN_OFFSETOF(CubeViewArray, pViews) == 0x18);
 static_assert(NN_OFFSETOF(CubeViewArray, systemTextures) == 0x20);
 static_assert(NN_OFFSETOF(CubeViewArray, slots) == 0x188);
 
-// A pass key queue (gsys::PassKeyQueue's head): the jobs recorded for the faces' key draws
-struct CubeKeyJob {
-    u8 unk00[0x10] = {};
-    u32 requiredMask = 0;     // +0x10
-    u32 presentMask = 0;      // +0x14
-    u64 unk18 = 0;
-    u8 unk20[0x0c] = {};
-    s32 recordCount = 0;      // +0x2c
-    u8 unk30[0x10] = {};
-    s32 keyRecordCount = 0;   // +0x40
-    u8 unk44[0x100 - 0x44] = {};
-};
-static_assert(NN_OFFSETOF(CubeKeyJob, requiredMask) == 0x10);
-static_assert(NN_OFFSETOF(CubeKeyJob, recordCount) == 0x2c);
-static_assert(NN_OFFSETOF(CubeKeyJob, keyRecordCount) == 0x40);
-static_assert(sizeof(CubeKeyJob) == 0x100);
-
 struct CubeManager {
     u8 unk000[8] = {};
     u16 flags = 0;                   // +0x08 (CubeManagerFlag)
@@ -450,27 +418,32 @@ struct CubeManager {
     f32 clearColor[4] = {};          // +0x1c (the faces' clear colour)
     u32 unk02c = 0;
     u8 unk030[0x48 - 0x30] = {};
-    CubeKeyJob keyJob{};
-    CubeKeyJob keyJob2{};
-    u32 recordCount = 0;
+    gsys::RenderQueue queues[2];     // +0x48: the records of the faces' first and second keys
+    u32 keyCount = 0;                // +0x248
     u32 unk24c = 0;
-    CubeFaceRecord* pRecords = nullptr;
+    gsys::RenderPassKey* pKeys = nullptr;   // +0x250: two a face (an index past the count takes key 0)
     CubeViewArray views{};
-    u8 unk6a0[0x848 - 0x6a0] = {};
+    u8 unk6a0[0x798 - 0x6a0] = {};
+    const ShaderStorageBlock* pClusterData = nullptr;   // +0x798: (in the views) the light clusters' data block
+    u8 unk7a0[0x848 - 0x7a0] = {};
     CubeUnitPool pool{};
     u8 unkEc8[0xee8 - 0xec8] = {};
     s32 entryCount = 0;
     u32 unkEec = 0;
     CubeEntry* pEntries = nullptr;
     u64 unkEf8 = 0;
-    u8 unkF00[0xf18 - 0xf00] = {};
+    u32 listLimit = 0;               // +0xf00: a list entry at or past it goes to entry 0
+    u32 unkF04 = 0;
+    s32* pList = nullptr;            // +0xf08: the frame's face indices
+    s32 listCount = 0;               // +0xf10
+    u32 unkF14 = 0;
     s32 cameraCount = 0;
     u32 cameraLod = 0;
     const void* cameraFrustums[64] = {};   // the faces' views' frustums (ViewCamera::frustum)
     const u32* pUnk018 = nullptr;           // +0x1120: &unk018
     const u8* pUnk030 = nullptr;            // +0x1128: unk030
-    const CubeKeyJob* pKeyJob = nullptr;    // +0x1130: &keyJob
-    const CubeKeyJob* pKeyJob2 = nullptr;   // +0x1138: &keyJob2
+    const gsys::RenderQueue* pQueue = nullptr;    // +0x1130: &queues[0]
+    const gsys::RenderQueue* pQueue2 = nullptr;   // +0x1138: &queues[1]
     CubeCaptureListener* pListener = nullptr;   // +0x1140
     u64 systemTextureSources[44] = {};
     u32 clusterCount = 0;            // +0x12a8
@@ -480,17 +453,20 @@ struct CubeManager {
     void SetupFrame(const CubeFrameConstants& constants);
 };
 static_assert(NN_OFFSETOF(CubeManager, cullNear) == 0x10);
-static_assert(NN_OFFSETOF(CubeManager, keyJob) == 0x48);
-static_assert(NN_OFFSETOF(CubeManager, keyJob2) == 0x148);
-static_assert(NN_OFFSETOF(CubeManager, recordCount) == 0x248);
+static_assert(NN_OFFSETOF(CubeManager, queues) == 0x48);
+static_assert(NN_OFFSETOF(CubeManager, keyCount) == 0x248);
 static_assert(NN_OFFSETOF(CubeManager, views) == 0x258);
+static_assert(NN_OFFSETOF(CubeManager, pClusterData) == 0x798);
 static_assert(NN_OFFSETOF(CubeManager, pool) == 0x848);
 static_assert(NN_OFFSETOF(CubeManager, entryCount) == 0xee8);
 static_assert(NN_OFFSETOF(CubeManager, pEntries) == 0xef0);
+static_assert(NN_OFFSETOF(CubeManager, listLimit) == 0xf00);
+static_assert(NN_OFFSETOF(CubeManager, pList) == 0xf08);
+static_assert(NN_OFFSETOF(CubeManager, listCount) == 0xf10);
 static_assert(NN_OFFSETOF(CubeManager, cameraCount) == 0xf18);
 static_assert(NN_OFFSETOF(CubeManager, cameraFrustums) == 0xf20);
 static_assert(NN_OFFSETOF(CubeManager, pUnk018) == 0x1120);
-static_assert(NN_OFFSETOF(CubeManager, pKeyJob2) == 0x1138);
+static_assert(NN_OFFSETOF(CubeManager, pQueue2) == 0x1138);
 static_assert(NN_OFFSETOF(CubeManager, systemTextureSources) == 0x1148);
 static_assert(NN_OFFSETOF(CubeManager, clearColor) == 0x1c);
 static_assert(NN_OFFSETOF(CubeManager, pListener) == 0x1140);
@@ -520,6 +496,9 @@ struct CubeFrameConstants {
     const u64* pUnk470Source = nullptr;      // the views' +0x470 word
     const f32 (*pFaceTable)[9] = nullptr;    // the six faces' rotations (three rows of three)
 };
+
+// The engine's (its globals; not ported)
+const CubeFrameConstants& GetCubeFrameConstants();
 
 // An entry's depth texture as f_8353fd20 creates it
 struct CubeDepthTextureDesc {

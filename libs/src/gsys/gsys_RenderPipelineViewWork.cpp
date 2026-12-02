@@ -2,6 +2,7 @@
 #include <atomic>
 #include <limits>
 
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
@@ -38,7 +39,7 @@ void RenderPipeline::BeginFrame() {
     PollEnvFiles();
 
     if (pProbes != nullptr && pProbeOptions->probeJobs == 1) {
-        SetupProbeFrame(*pProbes, blockCopy);
+        pProbes->SetupFrame(agl::env::GetCubeFrameConstants());
         for (RenderQueue& queue : pProbes->queues) ListQueue(*this, queue);
     }
     if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1 && BeginObject3108Frame(pObject3108)) {

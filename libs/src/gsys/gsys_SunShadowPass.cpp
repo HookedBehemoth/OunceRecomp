@@ -50,7 +50,7 @@ void SunShadowModule::CallCascadeJobs(ShadowCascadeArg* pArg) {
 }
 
 void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
-    PassKeyQueue* pQueues = view.pQueues;
+    RenderQueue* pQueues = view.pQueues;
 
     // The other shadow entries drawn into the view
     if (pParam->drawShadowEntries == 1) {

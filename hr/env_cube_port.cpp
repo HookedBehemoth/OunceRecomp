@@ -182,13 +182,13 @@ struct Recorder {
     /// The probe key [M+0x250] + 0xc0 k whose first 0x70 bytes are the key's, recorded on the queue (k & 1) (the pass
     /// setup cuts key k on the queue M+0x48 + 0x100 (k & 1)); 0: none
     uint64_t probe_key(const void* key, uint32_t which) const {
-        const uint32_t n = manager->recordCount;
+        const uint32_t n = manager->keyCount;
         for (uint32_t k = which; k < n && k < 0x40; k += 2)
-            if (std::memcmp(&manager->pRecords[k], key, 0x70) == 0) return m.guest(&manager->pRecords[k]);
+            if (std::memcmp(&manager->pKeys[k], key, 0x70) == 0) return m.guest(&manager->pKeys[k]);
         return 0;
     }
-    gsys::PassKeyQueue& queue(uint32_t which) const {
-        return reinterpret_cast<gsys::PassKeyQueue&>(which == 0 ? manager->keyJob : manager->keyJob2);
+    gsys::RenderQueue& queue(uint32_t which) const {
+        return manager->queues[which == 0 ? 0 : 1];
     }
     /// The entry whose face target is t (and whose face is face, when one is)
     const CubeEntry* entry_of(const agl::env::CubeTarget& t, int32_t face) const {
@@ -283,14 +283,13 @@ gsys::EnvCubeCaptureGlobals relocate(SegMirror& m, gsys::EnvCubeScene& s, gsys::
             if (agl::env::CubeUnitPool* P = m.fix(e.pPool, 0x480)) m.fix(P->pFaceEndListener, 8);
             m.fix(e.pDepthTexture, sizeof(agl::env::CubeTextureHeader));
         }
-        const uint32_t nr = M->recordCount < 0x40 ? M->recordCount : 0x40u;
-        m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));
+        const uint32_t nr = M->keyCount < 0x40 ? M->keyCount : 0x40u;
+        m.fix(M->pKeys, sizeof(gsys::RenderPassKey) * (nr ? nr : 1));
         const uint32_t nv = M->views.viewCount < 0x40 ? M->views.viewCount : 0x40u;
         m.fix(M->views.pViews, sizeof(agl::ViewCamera) * (nv ? nv : 1));
         m.fix(M->pListener, 8);
         // (the clusters M+0x12b0: not relocated; env_cube_port_run gives the manager hr's)
-        for (agl::env::CubeKeyJob* q : {&M->keyJob, &M->keyJob2}) {
-            auto& queue = reinterpret_cast<gsys::PassKeyQueue&>(*q);
+        for (gsys::RenderQueue& queue : M->queues) {
             const int32_t nk = queue.keyRecordCount > 0 && queue.keyRecordCount < 256 ? queue.keyRecordCount : 0;
             gsys::PassKeyRecord* rs = m.fix(queue.pKeyRecords, sizeof(gsys::PassKeyRecord) * (nk ? nk : 1));
             for (int32_t k = 0; k < nk; k++) {
@@ -390,7 +389,7 @@ bool gsys::PassDrawObserver::IsEnabled() {
     return false;
 }
 void gsys::PassDrawObserver::Notify(const PassDrawEvent&) {}
-void gsys::DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder*, const PassCallKey* pKey, RmViewRecord*, const u64*, s32,
+void gsys::DrawPassInline(RenderQueue* pQueue, agl::JobHolder*, const PassCallKey* pKey, RmViewRecord*, const u64*, s32,
                           u32*, u64) {
     Recorder& r = *g_rec;
     EnvCubeOp& o = r.op(EnvCubeOp::kKeyDraw);
@@ -508,7 +507,7 @@ EnvCubeRun env_cube_port_run(const GuestObjects* go, const std::shared_ptr<EnvCu
         run.state = b;
         // (the queues' recorded jobs by command list)
         for (uint32_t which = 0; which < 2; which++) {
-            const gsys::PassKeyQueue& q = rec.queue(which);
+            const gsys::RenderQueue& q = rec.queue(which);
             for (int32_t k = 0; k < q.keyRecordCount && k < 256; k++) {
                 const gsys::PassKeyRecord& r = q.pKeyRecords[k];
                 for (int32_t j = 0; j < r.jobCount && j < 255; j++)
@@ -886,9 +885,9 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     if (!M) return run.why = "no manager", run;
 
     // (the objects SetupFrame follows, each pointer relocated by its field)
-    if (M->entryCount < 0 || M->entryCount > 0x40 || M->views.viewCount > 0x40 || M->recordCount > 0x40)
+    if (M->entryCount < 0 || M->entryCount > 0x40 || M->views.viewCount > 0x40 || M->keyCount > 0x40)
         return run.why = "counts past the hand-over's (entries " + std::to_string(M->entryCount) + ", views " +
-                         std::to_string(M->views.viewCount) + ", records " + std::to_string(M->recordCount) + ")", run;
+                         std::to_string(M->views.viewCount) + ", records " + std::to_string(M->keyCount) + ")", run;
     const uint32_t ne = uint32_t(M->entryCount);
     agl::env::CubeUnitPool& P = M->pool;
     const auto fix_ref = [&m](agl::env::CubeTargetRef& ref) {
@@ -946,8 +945,8 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
         if (blk.GetCpuAddress() && has) screen_guest[i] = reinterpret_cast<uintptr_t>(blk.GetCpuAddress()) + offset;
         blk.SetCpuAddress(reinterpret_cast<u8*>(&screens[i]) - offset);
     }
-    const uint32_t nr = M->recordCount;
-    m.fix(M->pRecords, sizeof(agl::env::CubeFaceRecord) * (nr ? nr : 1));   // (a record past the count is record 0)
+    const uint32_t nr = M->keyCount;
+    m.fix(M->pKeys, sizeof(gsys::RenderPassKey) * (nr ? nr : 1));   // (a record past the count is record 0)
     const uint64_t clusters_guest = guest_of(m, M->pClusters);
     if (!missing.empty()) {
         char t[64];
@@ -1091,9 +1090,9 @@ EnvCubeFrameRun env_cube_frame_run(const uint8_t* b, size_t n, long long present
     const uint32_t cams = M->cameraCount > 0 ? uint32_t(M->cameraCount) : 0u;
     {   // (the face records SetupFrame writes: +0x78..+0xbf of records 0 .. 2 x cameras)
         const uint32_t nrec = std::min(2 * cams, nr);
-        const auto* GR = nrec ? reinterpret_cast<const uint8_t*>(g.host(guest_of(m, M->pRecords), sizeof(agl::env::CubeFaceRecord) * nrec)) : nullptr;
+        const auto* GR = nrec ? reinterpret_cast<const uint8_t*>(g.host(guest_of(m, M->pKeys), sizeof(gsys::RenderPassKey) * nrec)) : nullptr;
         std::vector<uint32_t> pw, ew;
-        const auto* PR = reinterpret_cast<const uint8_t*>(M->pRecords);
+        const auto* PR = reinterpret_cast<const uint8_t*>(M->pKeys);
         for (uint32_t r = 0; r < nrec && GR; r++)
             for (uint32_t at = 0x78; at < 0xc0; at += 4) {
                 uint32_t a, e;

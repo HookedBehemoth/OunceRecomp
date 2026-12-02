@@ -6,6 +6,7 @@
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
+#include "gsys/gsys_RenderQueue.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
 #include "nn/os/os_Thread.h"
@@ -17,41 +18,11 @@
 // here: the draw queue build (the schedulers' first job: the queues' sort keys, masks and order, the views' material
 // groups), the pass setup (each view's pass keys, their registration and job entries) and the job cut and claim.
 
+namespace agl::env {
+struct CubeManager;
+}  // namespace agl::env
+
 namespace gsys {
-
-/// A pass queue of a queue set (0x100 bytes; the records a pass draws, render_job_record's x0)
-struct RenderQueue {
-    static constexpr u8 Flag_HasKeyTop10 = 1u << 0;   // a record's sort key has top bits 10 (written by the build)
-    static constexpr u8 Flag_HasKeyTop00 = 1u << 1;   // a record's sort key has top bits 00 (written by the build)
-    static constexpr u8 Flag_KeyBit45 = 1u << 5;      // the sort keys take bit 45 (RecordState_KeyBit45, item bit)
-
-    /// sortMode: 0 .. 4 sort the records by key (all the same heap sort); others leave them
-    static constexpr s32 SortMode_Last = 4;
-
-    u8 reserved00[8] = {};
-    u8 flags = 0;                                 // +0x08: Flag_*
-    u8 itemBit = 0;                               // +0x09: the ShapeListItem::unk28 bit that keeps bit 45 off
-    u8 reserved0a[2] = {};
-    s32 sortMode = 0;                             // +0x0c: from the pipeline's sortModes
-    u32 requiredMask = 0;                         // +0x10: jobs only for a key whose item mask is inside it
-    u32 presentMask = 0;                          // +0x14: the records' masks, or'ed
-    u32 itemBits = 0;                             // +0x18: the records' items' unk10, or'ed
-    u32 registeredMask = 0;                       // +0x1c: the registered keys' item masks
-    ShapeListRecord** ppRecords = nullptr;        // +0x20
-    s32 capacity = 0;                             // +0x28
-    s32 recordCount = 0;                          // +0x2c
-    u8 reserved30[0x100 - 0x30] = {};
-
-    /// The queue's finish once its records are in: each record's sort key (bits 44..47 cleared, bit 45 by
-    /// Flag_KeyBit45), the flags' key classes, the masks, then the records' sort by key
-    void Finish();
-};
-static_assert(NN_OFFSETOF(RenderQueue, flags) == 0x08);
-static_assert(NN_OFFSETOF(RenderQueue, requiredMask) == 0x10);
-static_assert(NN_OFFSETOF(RenderQueue, registeredMask) == 0x1c);
-static_assert(NN_OFFSETOF(RenderQueue, ppRecords) == 0x20);
-static_assert(NN_OFFSETOF(RenderQueue, recordCount) == 0x2c);
-static_assert(sizeof(RenderQueue) == 0x100);
 
 constexpr s32 RenderQueueCount = 6;
 
@@ -380,56 +351,6 @@ static_assert(NN_OFFSETOF(ReflectionTarget, scaleX) == 0x330);
 /// The reflection target's format (not ported)
 u32 GetReflectionTargetFormat(const ReflectionTarget& target);
 
-/// An entry of the probe set (0x1c0 bytes)
-struct ProbeEntry {
-    u8 reserved000[0x160] = {};
-    u64 unk160 = 0;                               // +0x160: != 0: listed
-    u8 reserved168[0x1b8 - 0x168] = {};
-    s8 first = 0;                                 // +0x1b8: listed when at most 5
-    s8 last = 0;                                  // +0x1b9: its list indices first .. min(last, 6) - 1
-    u8 reserved1ba[6] = {};
-};
-static_assert(NN_OFFSETOF(ProbeEntry, unk160) == 0x160);
-static_assert(NN_OFFSETOF(ProbeEntry, first) == 0x1b8);
-static_assert(sizeof(ProbeEntry) == 0x1c0);
-
-/// The probe set: two queues whose records are cut into jobs per listed index
-struct ProbeSet {
-    u8 reserved000[0x48] = {};
-    RenderQueue queues[2];                        // +0x048
-    u32 keyLimit = 0;                             // +0x248: a job index at or past it uses key 0
-    u8 reserved24c[4] = {};
-    const RenderPassKey* pKeys = nullptr;         // +0x250
-    u8 pass[0x798 - 0x258] = {};                  // +0x258: the jobs' pass object
-    const void* pClusterData = nullptr;           // +0x798: (in it) the light clusters' data block
-    u8 reserved7a0[0xee8 - 0x7a0] = {};
-    s32 entryCount = 0;                           // +0xee8
-    u8 reservedEec[4] = {};
-    const ProbeEntry* pEntries = nullptr;         // +0xef0
-    u8 reservedEf8[8] = {};
-    u32 listLimit = 0;                            // +0xf00: an index at or past it writes slot 0
-    u8 reservedF04[4] = {};
-    s32* pList = nullptr;                         // +0xf08
-    s32 listCount = 0;                            // +0xf10
-    u8 reservedF14[0x12a8 - 0xf14] = {};
-    s32 blockCount = 0;                           // +0x12a8: the view phases' small view blocks
-    u8 reserved12ac[4] = {};
-    SmallViewBlock* pBlocks = nullptr;            // +0x12b0
-};
-static_assert(NN_OFFSETOF(ProbeSet, queues) == 0x48);
-static_assert(NN_OFFSETOF(ProbeSet, keyLimit) == 0x248);
-static_assert(NN_OFFSETOF(ProbeSet, pKeys) == 0x250);
-static_assert(NN_OFFSETOF(ProbeSet, pass) == 0x258);
-static_assert(NN_OFFSETOF(ProbeSet, pClusterData) == 0x798);
-static_assert(NN_OFFSETOF(ProbeSet, entryCount) == 0xee8);
-static_assert(NN_OFFSETOF(ProbeSet, pEntries) == 0xef0);
-static_assert(NN_OFFSETOF(ProbeSet, listLimit) == 0xf00);
-static_assert(NN_OFFSETOF(ProbeSet, pList) == 0xf08);
-static_assert(NN_OFFSETOF(ProbeSet, listCount) == 0xf10);
-static_assert(NN_OFFSETOF(ProbeSet, blockCount) == 0x12a8);
-static_assert(NN_OFFSETOF(ProbeSet, pBlocks) == 0x12b0);
-static_assert(sizeof(ProbeSet) == 0x12b8);   // (the known bytes)
-
 class RenderPipeline;
 
 /// The pipeline's listener: told when a view's passes are created, and given the view phases' listener jobs
@@ -583,7 +504,6 @@ struct ViewWorkEnd {
 };
 
 /// The frame's first step's engine calls (not ported)
-void SetupProbeFrame(ProbeSet& probes, u8 copy);
 bool BeginObject3108Frame(void* pObject);   // true: the object's flag +0x2a70 bit 7 is on after it
 u32 GetFrameCounter();
 
@@ -652,7 +572,7 @@ public:
     u8 reserved2efa[0x2f08 - 0x2efa] = {};
     const ProbeOptions* pProbeOptions = nullptr;  // +0x2f08
     u8 reserved2f10[0x30f0 - 0x2f10] = {};
-    ProbeSet* pProbes = nullptr;                  // +0x30f0
+    agl::env::CubeManager* pProbes = nullptr;     // +0x30f0
     const ReflectionTarget* pReflection = nullptr;   // +0x30f8
     void* pObject3100 = nullptr;                  // +0x3100: the view phase 3's object (null: none)
     void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's

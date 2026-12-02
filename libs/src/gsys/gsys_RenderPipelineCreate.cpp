@@ -94,8 +94,8 @@ void RenderPipeline::CreateClusterData(sead::Heap* pHeap) {
 
     if (pProbes != nullptr && pOptions->useClusters == 1 && (pOptions->useProbeClusters & 1) != 0) {
         pProbes->pClusterData = pClusterData;
-        for (s32 i = 0; i < pProbes->blockCount; ++i) pProbes->pBlocks[i].pClusterData = pClusterData;
-        for (s32 i = 0; i < pProbes->blockCount; ++i) envObjects.clusters.pushBack(&pProbes->pBlocks[i]);
+        for (u32 i = 0; i < pProbes->clusterCount; ++i) pProbes->pClusters[i].pClusterData = pClusterData;
+        for (u32 i = 0; i < pProbes->clusterCount; ++i) envObjects.clusters.pushBack(&pProbes->pClusters[i]);
     }
     pViews[0].smallBlock.ClearData(*pClusterData);
 }

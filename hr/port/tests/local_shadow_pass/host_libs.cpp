@@ -34,7 +34,7 @@ agl::JobHolder g_holder;
 gsys::RmViewRecord g_views[kMaxViews];
 gsys::RmViewRecord g_passView;
 gsys::LightPassListEntry g_passList[kMaxViews];
-gsys::PassKeyQueue g_queues[kMaxViews];
+gsys::RenderQueue g_queues[kMaxViews];
 gsys::PassKeyRecord g_records[kMaxViews][kMaxRecords];
 gsys::PassKeyJob g_jobs[kMaxViews][kMaxJobs];
 gsys::PassKeyJob* g_jobList[kMaxViews][kMaxJobs];
@@ -144,7 +144,7 @@ void install_records(const Plan& plan) {
     std::memcpy(static_cast<void*>(&call), key, sizeof key);
     const u32 crc = gsys::CalcPassKeyChecksum(call);
     for (uint32_t q = 0; q < kMaxViews; q++) {
-        gsys::PassKeyQueue& queue = g_queues[q];
+        gsys::RenderQueue& queue = g_queues[q];
         queue.recordCount = s32(plan.recordCount);
         queue.presentMask = plan.present;
         queue.keyRecordCapacity = plan.capacity;
@@ -278,13 +278,13 @@ void PassDrawObserver::Notify(const PassDrawEvent& e) {
     record({'N', holder_ok(e.pHolder), uint64_t(uint32_t(e.kind)), uint64_t(uint32_t(e.passKind)), e.reserved10, e.reserved18,
             uint64_t(static_cast<const RmViewRecord*>(e.pOwner) - g_views), uint64_t(static_cast<const RmViewRecord*>(e.pOwner2) - g_views)});
 }
-void DrawPassInline(PassKeyQueue*, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass, const u64* pRange,
+void DrawPassInline(RenderQueue*, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass, const u64* pRange,
                     s32 arg5, u32* pOut, u64 inlineArg) {
     Entry e = {'I', holder_ok(pHolder), uint64_t(pPass - g_views), *pRange, uint64_t(uint32_t(arg5)),
                reinterpret_cast<uint64_t>(pOut), inlineArg};
     uint64_t words[28];
     std::memcpy(words, static_cast<const void*>(pKey), sizeof words);
-    normalise_key(words, reinterpret_cast<uint64_t>(&g_manager), reinterpret_cast<uint64_t>(g_queues), sizeof(PassKeyQueue),
+    normalise_key(words, reinterpret_cast<uint64_t>(&g_manager), reinterpret_cast<uint64_t>(g_queues), sizeof(RenderQueue),
                   true);
     e.insert(e.end(), words, words + 28);
     record(e);

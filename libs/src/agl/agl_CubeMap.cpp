@@ -30,18 +30,21 @@ void InitFaceProjection(sead::PerspectiveProjection& projection, const CubeFrame
     projection.SetDeviceDepthScaleOffset(k.zScale, k.zOffset);
 }
 
-void WriteFaceRecord(CubeFaceRecord& record, const CubeEntry& entry, const f32 rect[4], const CubeFrameConstants& k) {
-    nn::util::CopyMemory(record.rect, rect, 16);
-    nn::util::CopyMemory(record.rectCopy, record.rect, 16);
-    record.rotation = k.rotation;
-    record.unkA4 = 0;
-    record.unkA8 = 1.0f;
+void WriteFaceKey(gsys::RenderPassKey& key, const CubeEntry& entry, const f32 rect[4], const CubeFrameConstants& k) {
+    for (s32 i = 0; i < 4; ++i) key.scissor[i] = rect[i];
+    key.viewport.bounds.x0 = rect[0];
+    key.viewport.bounds.y0 = rect[1];
+    key.viewport.bounds.x1 = rect[2];
+    key.viewport.bounds.y1 = rect[3];
+    key.viewport.bounds.mode = static_cast<s32>(k.rotation);
+    key.viewport.bounds.depthNear = 0.0f;
+    key.viewport.bounds.depthFar = 1.0f;
     const CubeTarget* pTarget = entry.pTarget->pTarget;
     for (s32 i = 0; i < 8; ++i) {
         const CubeSurface* pSurface = pTarget->renderBuffer.pSurfaces[i];
-        record.surfaceBytes[i] = pSurface ? pSurface->unkC0 : 0;
+        key.channels[i] = pSurface ? pSurface->unkC0 : 0;
     }
-    record.unkB8 = 0x5c;
+    key.channels[8] = 0x5c;
 }
 
 }  // namespace
@@ -178,16 +181,14 @@ bool CubeProbeCopy::UpdateUnitPosition() {
 }
 
 void CubeManager::SetupFrame(const CubeFrameConstants& k) {
-    keyJob.recordCount = 0;
-    keyJob.keyRecordCount = 0;
-    keyJob.requiredMask = 0xffffffffu;
-    keyJob.presentMask = 0;
-    keyJob.unk18 = 0;
-    keyJob2.recordCount = 0;
-    keyJob2.requiredMask = 0xffffffffu;
-    keyJob2.presentMask = 0;
-    keyJob2.unk18 = 0;
-    keyJob2.keyRecordCount = 0;
+    for (gsys::RenderQueue& queue : queues) {
+        queue.recordCount = 0;
+        queue.keyRecordCount = 0;
+        queue.requiredMask = 0xffffffffu;
+        queue.presentMask = 0;
+        queue.itemBits = 0;
+        queue.registeredMask = 0;
+    }
     flags = static_cast<u16>(flags & ~CubeManagerFlag::kActive);
 
     u32 given = 0;
@@ -280,9 +281,9 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                 views.WriteViewPool(camera, &views.pViews[static_cast<s32>(camera)],
                                     projection.GetProjectionMatrix(static_cast<s32>(k.depthMode)), frustum, 1, 0);
 
-                const u32 record = camera * 2;
-                WriteFaceRecord(pRecords[record < recordCount ? record : 0u], entry, rect, k);
-                WriteFaceRecord(pRecords[record + 1 < recordCount ? record + 1 : 0u], entry, rect, k);
+                const u32 key = camera * 2;
+                WriteFaceKey(pKeys[key < keyCount ? key : 0u], entry, rect, k);
+                WriteFaceKey(pKeys[key + 1 < keyCount ? key + 1 : 0u], entry, rect, k);
                 ++camera;
             }
         }
@@ -295,8 +296,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
     }
     cameraLod = lod;
     pUnk018 = &unk018;
-    pKeyJob = &keyJob;
-    pKeyJob2 = &keyJob2;
+    pQueue = &queues[0];
+    pQueue2 = &queues[1];
     pUnk030 = unk030;
 }
 

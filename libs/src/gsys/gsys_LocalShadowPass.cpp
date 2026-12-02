@@ -18,7 +18,7 @@ constexpr u32 kWriteMaskG = 2u, kWriteMaskB = 4u;
 constexpr u16 kTargetKindFullHeight = 3;
 
 /// The pass key of the light's casters (the depth shadow pass in view slot `slot`)
-PassCallKey MakeCastersKey(LocalShadowManager& manager, PassKeyQueue* pQueue, u32 slot,
+PassCallKey MakeCastersKey(LocalShadowManager& manager, RenderQueue* pQueue, u32 slot,
                            const LocalShadowPassKeyWords& words) {
     PassCallKey call;
     RenderPassKey& key = call.key;

@@ -37,14 +37,14 @@ void NotifyListener(CubeManager& manager, agl::JobHolder& holder, agl::env::Cube
     pListener->OnCapture(holder, event);
 }
 
-// Draws the jobs recorded for a face's pass key (the face records are pass keys; the view array is the key draw pass)
-void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 recordIndex, agl::env::CubeKeyJob& queue,
+// Draws the jobs recorded for a face's pass key (the view array is the key draw pass)
+void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 keyIndex, RenderQueue& queue,
                  const EnvCubeCaptureGlobals& globals) {
-    const u32 index = recordIndex < manager.recordCount ? recordIndex : 0u;
+    const u32 index = keyIndex < manager.keyCount ? keyIndex : 0u;
     PassCallKey call;
-    call.key = reinterpret_cast<const RenderPassKey&>(manager.pRecords[index]);
+    call.key = manager.pKeys[index];
     call.key.viewport.vtable = globals.viewportVtable;   // the copied viewport's vtable
-    call.pQueue = reinterpret_cast<PassKeyQueue*>(&queue);
+    call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;        // start 0, count -1: the whole queue
     call.pOut = nullptr;
     call.reservedD8 = 0;
@@ -144,7 +144,7 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
                                 depth);
 
     NotifyListener(manager, holder, event, Phase_BeforeKeys);
-    if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.keyJob, globals);
+    if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.queues[0], globals);
     NotifyListener(manager, holder, event, Phase_AfterKeys);
 
     // The bake lights, with the face camera's view and projection
@@ -159,7 +159,7 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
     DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(*globals.pDepthMode),
                           viewMatrix, blendCache, globals);
 
-    if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.keyJob2, globals);
+    if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.queues[1], globals);
     NotifyListener(manager, holder, event, Phase_End);
     EndEnvCubeFace(entry, holder, globals);
 }

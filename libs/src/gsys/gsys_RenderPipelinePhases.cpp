@@ -1,6 +1,7 @@
 // The pipeline's view phases (one thread's share of every view's phase indices)
 #include <atomic>
 
+#include "agl/agl_CubeMap.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
@@ -81,9 +82,9 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
     case 8: {
         if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0) break;
         if (pObject3108 != nullptr && pProbeOptions->object3108Update == 1) UpdateObject3108(pObject3108);
-        ProbeSet* pProbeSet = pProbes;
+        const agl::env::CubeManager* pProbeSet = pProbes;
         if (pProbeSet == nullptr || pProbeOptions->probeJobs != 1) break;
-        for (s32 i = 0; i < pProbeSet->blockCount; i++) WriteSmallViewBlock(&pProbeSet->pBlocks[i]);
+        for (s32 i = 0; i < static_cast<s32>(pProbeSet->clusterCount); i++) WriteSmallViewBlock(&pProbeSet->pClusters[i]);
         break;
     }
     case 9:

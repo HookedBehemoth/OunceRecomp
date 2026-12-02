@@ -297,7 +297,7 @@ static_assert(NN_OFFSETOF(LocalShadowLightSlot, pLight) == 0x10);
 /// into the view (+0x4d0 its second word, +0x4d4 its first).
 struct LightPassListEntry {
     RmViewRecord* pView = nullptr;  // +0x00: the casters' view element
-    PassKeyQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
+    RenderQueue* pQueue = nullptr;   // +0x08: the casters' pass queue (the record list the casters' lists append to)
 };
 static_assert(sizeof(LightPassListEntry) == 0x10);
 static_assert(NN_OFFSETOF(LightPassListEntry, pQueue) == 0x08);
@@ -417,7 +417,7 @@ struct LocalShadowManager {
     u8 reserved0b14[4] = {};
     LightPassListEntry* pPassList = nullptr;          // +0xb18
     u8 reserved0b20[8] = {};
-    PassKeyQueue* pCasterQueue = nullptr;             // +0xb28: the casters' list (the queue the casters' records go to)
+    RenderQueue* pCasterQueue = nullptr;             // +0xb28: the casters' list (the queue the casters' records go to)
     s32 casterModelCount = 0;                         // +0xb30
     s32 casterModelCapacity = 0;                      // +0xb34
     const CasterModel** ppCasterModels = nullptr;     // +0xb38: the models that went into the casters' list
@@ -810,7 +810,7 @@ struct SceneShapeList {
     u8 reserved00[0x4c] = {};
     u32 recordsTaken = 0;                  // +0x4c (no limit but the pool's capacity)
     RecordPool* pRecordPool = nullptr;     // +0x50
-    PassKeyQueue* pQueue = nullptr;        // +0x58
+    RenderQueue* pQueue = nullptr;        // +0x58
 };
 static_assert(NN_OFFSETOF(SceneShapeList, recordsTaken) == 0x4c);
 static_assert(NN_OFFSETOF(SceneShapeList, pRecordPool) == 0x50);
@@ -822,7 +822,7 @@ struct SceneMaterialList {
     u32 recordsTaken = 0;                  // +0x08 (no limit but the pool's capacity)
     u8 reserved0c[4] = {};
     RecordPool* pRecordPool = nullptr;     // +0x10
-    PassKeyQueue* pQueue = nullptr;        // +0x18
+    RenderQueue* pQueue = nullptr;        // +0x18
 };
 static_assert(NN_OFFSETOF(SceneMaterialList, recordsTaken) == 0x08);
 static_assert(NN_OFFSETOF(SceneMaterialList, pRecordPool) == 0x10);

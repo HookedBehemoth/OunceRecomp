@@ -44,7 +44,7 @@ struct Shadow {
     gsys::LocalShadowCullCamera camera;
     std::vector<gsys::LightPassListEntry> list;
     std::vector<uint64_t> queue_guest;          // (the pass list's queues as the game holds them)
-    std::deque<gsys::PassKeyQueue> queues;      // (the pass list's, then the casters')
+    std::deque<gsys::RenderQueue> queues;      // (the pass list's, then the casters')
     std::vector<std::vector<gsys::ShapeListRecord*>> entries;
     std::vector<int32_t> counts_at_entry;
     gsys::RecordPool pool;
@@ -138,7 +138,7 @@ bool read_shadow(Reader& r, Shadow& s, std::string& why) {
     for (uint32_t q = 0; q <= h.pass_list_count; q++) {
         const int32_t c0 = s.counts_at_entry[q];
         if (c0 < 0 || c0 > kMaxArray) return why = "a queue's record count out of range", false;
-        gsys::PassKeyQueue& queue = s.queues.emplace_back();
+        gsys::RenderQueue& queue = s.queues.emplace_back();
         s.entries[q].assign(size_t(c0) + kMaxQueueRecords + 1u, nullptr);
         queue.ppRecords = s.entries[q].data();
         queue.recordCount = c0;
@@ -313,7 +313,7 @@ LocalShadowListsRun local_shadow_lists_run(const uint8_t* data, size_t size, lon
     for (const Shadow& s : shadows) {
         if (!s.guest) continue;
         for (size_t q = 0; q < s.list.size(); q++) {
-            const gsys::PassKeyQueue& queue = s.queues[q];
+            const gsys::RenderQueue& queue = s.queues[q];
             for (int32_t k = s.counts_at_entry[q]; k < queue.recordCount; k++) {
                 const gsys::ShapeListRecord* rec = queue.ppRecords[k];
                 auto v = std::find_if(out.lists.views.begin(), out.lists.views.end(), [&](const auto& x) {
@@ -323,7 +323,7 @@ LocalShadowListsRun local_shadow_lists_run(const uint8_t* data, size_t size, lon
                 v->items.push_back(item_guest(rec->pItem));
             }
         }
-        const gsys::PassKeyQueue& cq = s.queues.back();
+        const gsys::RenderQueue& cq = s.queues.back();
         for (int32_t k = s.counts_at_entry.back(); k < cq.recordCount; k++) out.lists.caster_items.push_back(item_guest(cq.ppRecords[k]->pItem));
         for (int32_t k = 0; k < std::min(s.m.casterModelCount, s.m.casterModelCapacity); k++)
             if (s.models[k]) out.lists.caster_models.push_back(model_guest[s.models[k]]);

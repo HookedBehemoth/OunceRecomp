@@ -108,7 +108,7 @@ bool PassDrawObserver::IsEnabled() {
 void PassDrawObserver::Notify(const PassDrawEvent& event) {
     log(3, {reinterpret_cast<uint64_t>(this)}, &event, sizeof event);
 }
-void DrawPassInline(PassKeyQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
+void DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
                     const u64* pRange, s32 arg5, u32* pOut, u64 inlineArg) {
     uint8_t key[0xe0];
     std::memcpy(key, static_cast<const void*>(pKey), sizeof key);

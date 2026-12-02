@@ -30,7 +30,7 @@ st = {}
 def on_call(uc, a, sz, ud):
     x = lambda i: uc.reg_read(UC_ARM64_REG_X0 + i)
     i = CALLS[a]
-    st['log'].append((i, x(0), x(1) & 0xffff if i == 1 else x(1) & 0xff if i == 4 else x(1) & 0xffffffff if i == 2 else x(1) if i == 7 else 0))
+    st['log'].append((i, x(0), x(1) & 0xffff if i == 1 else x(1) & 0xffffffff if i == 2 else x(1) if i == 7 else 0))
     if i == 5:      # the object's flag after the call
         uc.mem_write(END + 0x970, struct.pack('<H', st['on'] << 7))
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))

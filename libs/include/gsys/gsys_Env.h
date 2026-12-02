@@ -1058,7 +1058,7 @@ struct RmViewShadowHolder {
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
 struct EnvUniformBlock;   // gsys_EnvUniformBlock.h
-struct PassKeyQueue;
+struct RenderQueue;
 
 /// An event of a view's pass draw (its observer's begin and end of an inline pass draw)
 struct PassDrawEvent {
@@ -1208,7 +1208,7 @@ struct RmViewRecord {
     u64 inlineArg = 0;                                  // +0x5e8: passed on to the inline pass draw
     const EnvCasterRecord* pCasterRecord = nullptr;     // +0x5f0
     const RmViewShadowHolder* pShadowHolder = nullptr;  // +0x5f8
-    PassKeyQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
+    RenderQueue* pQueues = nullptr;                    // +0x600: the pass queues (0x100 each)
     GridOccluder occluder;                              // +0x608: the shadow updates are given it
     u8 reservedd40[0x3160 - 0xd40] = {};
     SmallViewBlock smallBlock;                          // +0x3160: written by the view phase 0
