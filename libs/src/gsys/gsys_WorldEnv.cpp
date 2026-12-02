@@ -7,6 +7,9 @@
 
 namespace gsys {
 
+const agl::utl::ParameterTypeId VolumeFogNoiseParamTypeId{&VolumeFogNoiseParamTypeId};
+const agl::utl::ParameterTypeId WorldParamTypeId{&WorldParamTypeId};
+
 namespace {
 
 constexpr f32 DefaultKelvin = 6500.0f;
@@ -208,6 +211,99 @@ void WorldEnv::ApplySkyFog(const WorldEnvGlobals& globals) {
     fog.end = limit(end, std::max(end, skyFogMinEnd));
 
     pScene->unkDbc = std::fmax(values.Get(0x53, 0), 0.001f);
+}
+
+void WorldEnv::SetVolumeFogNoise(VolumeFogRecord& record) const {
+    record.usesNoise[0] = GetParam(&WorldParam::volumeFogEnableNoise, &WorldParam::ownVolumeFogEnableNoise);
+    if (record.usesNoise[0] != 1) return;
+
+    using Param = VolumeFogNoiseParam;
+    const Param* pParam = GetParam(&WorldParam::pVolumeFogNoise, &WorldParam::ownVolumeFogNoise);
+    const auto get = [pParam](auto pValue, u8 Param::*pOwn) {
+        return agl::utl::GetInheritedValue(pParam, pValue, pOwn, VolumeFogNoiseParamTypeId);
+    };
+    record.noises[0] = {get(&Param::noise1Scale, &Param::ownNoise1Scale),
+                        get(&Param::noise1Velocity, &Param::ownNoise1Velocity),
+                        get(&Param::noise1Strength, &Param::ownNoise1Strength),
+                        get(&Param::noise1Cutoff, &Param::ownNoise1Cutoff)};
+    record.noises[1] = {get(&Param::noise2Scale, &Param::ownNoise2Scale),
+                        get(&Param::noise2Velocity, &Param::ownNoise2Velocity),
+                        get(&Param::noise2Strength, &Param::ownNoise2Strength),
+                        get(&Param::noise2Cutoff, &Param::ownNoise2Cutoff)};
+    record.unkb4 = get(&Param::windScale, &Param::ownWindScale);
+}
+
+void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
+    constexpr s32 EnableFog[] = {0x18, 0x19};
+    for (s32 i = 0; i < VolumeFogRecord::SetCount; i++) {
+        record.sets[i].unk00[0] = values.GetFlag(EnableFog[i], 0);
+        if (record.sets[i].unk00[0]) FillVolumeFogSet(&record.sets[i], *this, i);
+    }
+
+    // (the override settings' values, from the first one's index on)
+    const auto setDistances = [this](EnvFogRecord& set, s32 first) {
+        set.unk58 = values448.Get(first, 0);
+        set.unk5c = values448.Get(first + 1, 0);
+        set.unk60 = values448.Get(first + 2, 0);
+        set.unk64 = values448.Get(first + 3, 0);
+        set.unk68 = values448.Get(first + 4, 0);
+        set.unk6c = values448.Get(first + 5, 0);
+    };
+    if (values448.HasFlag(0xd)) {
+        record.sets[0].unk70 = values448.Get(0x13, 0);
+        record.sets[1].unk70 = values448.Get(0x1b, 0);
+    }
+    if (values448.HasFlag(0x14)) setDistances(record.sets[0], 0x15);
+    if (values448.HasFlag(0x1c)) setDistances(record.sets[1], 0x1d);
+}
+
+void WorldEnv::ApplyVolumeFog(const WorldEnvGlobals& globals) {
+    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr) return;
+    EnvVolumeFog& fog = *pScene->pVolumeFog;
+
+    const bool isOn = values.GetFlag(0x10, 0) && (flagsCf8 & Flag_NoVolumeFog) == 0;
+    if (isOn) {
+        fog.flags &= ~EnvVolumeFog::Flag_Off;
+        fog.clearSkyFogCopy10 = values.GetFlag(0x11, 0);
+        fog.unk1258 = GetParam(&WorldParam::volumeFogStartDistance, &WorldParam::ownVolumeFogStartDistance);
+        fog.unk125c = GetParam(&WorldParam::volumeFogEndDistance, &WorldParam::ownVolumeFogEndDistance);
+        fog.usesFixedZPower =
+            GetParam(&WorldParam::volumeFogEnableConstantZPow, &WorldParam::ownVolumeFogEnableConstantZPow);
+        fog.fixedZPower = GetParam(&WorldParam::volumeFogConstantZPow, &WorldParam::ownVolumeFogConstantZPow);
+
+        // the lights' scales: the main light, the probes' baked, sky and bounced light, the dynamic lights
+        const bool isOverridden = values448.HasFlag(0xd);
+        const auto getScale = [&](s32 index, s32 overrideIndex) {
+            return isOverridden ? values448.Get(overrideIndex, 0) : values.Get(index, 0);
+        };
+        fog.unk1288 = getScale(0x12, 0xe);
+        fog.unk128c = {getScale(0x13, 0xf), getScale(0x14, 0x10), getScale(0x15, 0x11), getScale(0x16, 0x12)};
+        fog.unk1270 = values.Get(0x17, 0);
+
+        fog.sceneRecord.SetDefaults();
+        SetVolumeFogNoise(fog.sceneRecord);
+        SetVolumeFogSets(fog.sceneRecord);
+    } else {
+        fog.flags |= EnvVolumeFog::Flag_Off;
+        fog.clearSkyFogCopy10 = 0;
+        fog.unk1258 = 1.0f;
+        fog.unk125c = 200.0f;
+        fog.usesFixedZPower = 0;
+        fog.fixedZPower = 1.0f;
+        fog.unk1288 = 1.0f;
+        fog.unk128c = {1.0f, 1.0f, 1.0f, 1.0f};
+        fog.unk1270 = 1.0f;
+    }
+    fog.clearUnk49c = isOn;
+    fog.unk1276 = isOn;
+    fog.usesOwnLightColor = 0;
+    fog.unk1260 = 0.4f;
+    fog.unk1264 = 15.0f;
+    fog.ownLightColor = {1.0f, 1.0f, 1.0f};
+    fog.unk1284 = 1.0f;
+    fog.unk1180 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);
+    fog.unk118c = GetParam(&WorldParam::volumeFogResScale, &WorldParam::ownVolumeFogResScale);
 }
 
 }  // namespace gsys

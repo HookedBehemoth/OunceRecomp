@@ -8,9 +8,9 @@
 
 using namespace arena;
 
-enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR };
+enum Tag : uint32_t { T_KELVIN = 1, T_EXPOSURE, T_CHARA, T_CHARA_OVERRIDE, T_DIFFUSE, T_SPECULAR, T_FILL };
 
-static uint64_t g_color, g_override, g_has, g_type, g_world;
+static uint64_t g_color, g_override, g_has, g_type, g_world, g_fog;
 static uint64_t index_of(int index, uint32_t kind) { return kind * 0x90 + static_cast<uint32_t>(index); }
 static nn::util::Float4 float4(uint64_t a) { return {at<float>(a), at<float>(a + 4), at<float>(a + 8), at<float>(a + 12)}; }
 
@@ -24,6 +24,10 @@ struct Source final : gsys::EnvValueSource {
     nn::util::Float3 GetVector(int, unsigned) const override { return {}; }
     nn::util::Float4 GetColor(int, unsigned) const override { return {}; }
 };
+
+namespace agl::utl {
+const void* CastParameterObject(const void* pObject, const ParameterTypeId&) { return at<const void*>(u(pObject) + 8); }
+}  // namespace agl::utl
 
 namespace nn::os {
 void LockMutex(MutexType*) {}
@@ -55,6 +59,10 @@ void SetSceneExposure(RmScene& scene, f32 ev, f32 scale, f32 baseScale, bool isF
 }
 void CharaLightUpdater::Apply(const EnvPlayer&) { next(T_CHARA, {u(this)}); }
 void CharaLightUpdater::ApplyOverride(const EnvPlayer&) { next(T_CHARA_OVERRIDE, {u(this)}); }
+void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind) {
+    const uint64_t* e = next(T_FILL, {u(&world), kind, at<uint32_t>(u(pSet))});
+    for (int i = 0; i < 27; i++) at<uint32_t>(u(pSet) + 8 + 4 * i) = static_cast<uint32_t>(e[3 + i]);
+}
 void SetDiffuseAmbientIntensity(RmScene& scene, f32 intensity) { next(T_DIFFUSE, {u(&scene), fb(intensity)}, 2); }
 void SetSpecularAmbientIntensity(RmScene& scene, f32 intensity) { next(T_SPECULAR, {u(&scene), fb(intensity)}, 2); }
 }  // namespace gsys
@@ -68,6 +76,13 @@ static void exact(const void* p, int words = 1) {
         std::memcpy(&want, &g_want[a - kData], 4);
         if (want != at<uint32_t>(a)) fail("integer");
     }
+}
+
+// a word whose last byte the engine does not set
+static void exact3(const void* p) {
+    uint32_t want;
+    std::memcpy(&want, &g_want[u(p) - kData], 4);
+    if ((want ^ at<uint32_t>(u(p))) & 0xffffff) fail("bytes");
 }
 
 int main(int argc, char** argv) {
@@ -92,6 +107,19 @@ int main(int argc, char** argv) {
         case 1:
             world.ApplySkyFog(globals);
             break;
+        case 2:
+            world.ApplyVolumeFog(globals);
+            g_fog = u(pScene->pVolumeFog);
+            exact(&pScene->pVolumeFog->flags), exact(&pScene->pVolumeFog->clearUnk49c);
+            exact(&pScene->pVolumeFog->usesFixedZPower), exact(&pScene->pVolumeFog->sceneRecord.unk64);
+            for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact(&set);
+            exact3(&pScene->pVolumeFog->sceneRecord.usesNoise);
+            for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact3(&set.unk04);
+            break;
         }
+    }, [](const Case& k, uint32_t off) {
+        // (three bytes the engine copies from its stack, checked without them by exact3)
+        const uint64_t record = g_fog + offsetof(gsys::EnvVolumeFog, sceneRecord), a = kData + off;
+        return k.kind == 2 && (a == record + 0x70 || a == record + 0xb8 + 4 || a == record + 0x12c + 4);
     });
 }

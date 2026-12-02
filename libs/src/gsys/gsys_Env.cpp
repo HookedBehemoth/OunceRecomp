@@ -879,32 +879,6 @@ void SetFogRecords(EnvFogRecord records[5], const ParamObjGroup<WaterFogParam>& 
     });
 }
 
-void SetFogRecordDefaults(EnvFogRecord& record) {
-    record.unk00[0] = 1;
-    record.unk00[1] = 1;
-    record.unk00[2] = 1;
-    record.unk00[3] = 1;
-    record.unk04 = 1;
-    record.unk05 = 0;
-    record.unk06 = 0;
-    record.unk0cDensity = 7.0f;
-    record.unk0c = {1.0f, 1.0f, 1.0f, 1.0f};
-    record.colorDensity = 7.0f;
-    record.color = {1.0f, 1.0f, 1.0f, 1.0f};
-    record.unk30 = 0.4f;
-    record.unk34 = 7.0f;
-    record.mulColorDensity = 7.0f;
-    record.mulColor = {0.0f, 0.0f, 0.0f, 1.0f};
-    record.unk4c = {0.5f, 100.0f, 0.0f};
-    record.unk58 = 1.0f;
-    record.unk5c = 3.0f;
-    record.unk60 = 4.0f;
-    record.unk64 = 1.0f;
-    record.unk68 = 30.0f;
-    record.unk6c = 100.0f;
-    record.unk70 = 1.0f;
-}
-
 f32 Clamp01(f32 x) {
     const f32 upper = x > 1.0f ? 1.0f : x;
     return x < 0.0f ? 0.0f : upper;
@@ -1537,7 +1511,7 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
 
     BlendWaterFog(pScene, pItem);
     EnvFogRecord records[5];
-    for (EnvFogRecord& record : records) SetFogRecordDefaults(record);
+    for (EnvFogRecord& record : records) record.SetDefaults();
     SetFogRecords(records, GetEnvParam(pScene).GetWaterFogs());
     if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
         if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->GetWaterFogs());

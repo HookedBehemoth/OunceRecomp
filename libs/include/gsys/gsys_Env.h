@@ -651,6 +651,7 @@ static_assert(sizeof(EnvVolumeFogContext) == 0x200);
 /// The volume fog ([scene+0xc50], volume_fog_update).
 struct EnvVolumeFog {
     static constexpr s32 AreaCountMax = 32;
+    static constexpr u32 Flag_Off = 1u << 0;
     static constexpr u32 Flag_History = 1u << 1;
 
     u8 reserved0000[0x18] = {};
@@ -703,13 +704,13 @@ struct EnvVolumeFog {
     u8 usesFixedZPower = 0;                    // +0x1268
     u8 reserved1269[3] = {};
     f32 fixedZPower = 0.0f;                    // +0x126c
-    u8 reserved1270[4] = {};
+    f32 unk1270 = 0.0f;                        // +0x1270
     u8 clearUnk49c = 0;                        // +0x1274: 1: EnvProcedural::unk49c = 0
     u8 clearSkyFogCopy10 = 0;                  // +0x1275: 1: EnvProcedural::skyFogCopy[10] = 0
     u8 unk1276 = 0;                            // +0x1276
     u8 usesOwnLightColor = 0;                  // +0x1277
     nn::util::Float3 ownLightColor{};          // +0x1278
-    u8 reserved1284[4] = {};
+    f32 unk1284 = 0.0f;                        // +0x1284
     f32 unk1288 = 0.0f;                        // +0x1288
     nn::util::Float4 unk128c{};                // +0x128c
     u8 reserved129c[0x64] = {};

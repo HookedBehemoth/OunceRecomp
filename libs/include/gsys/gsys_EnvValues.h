@@ -8,7 +8,10 @@
 
 namespace gsys {
 
+template <typename T>
+struct ParamResource;
 struct RmScene;
+struct WorldParam;
 
 /// One set of environment settings (game logic). (Slots 0 to 5 are not used here.)
 struct EnvValueSource {
@@ -314,7 +317,9 @@ struct EnvWorldParams {
     u8 reserved000[8] = {};
     nn::os::MutexType mutex;      // +0x8
     u8 flags28 = 0;               // +0x28
-    u8 reserved029[0x37] = {};
+    u8 reserved029[7] = {};
+    const ParamResource<WorldParam>* pParamResource = nullptr;   // +0x30
+    u8 reserved038[0x28] = {};
     SceneEnvValues values;        // +0x60
     u8 reserved2f0[0x158] = {};
     EnvValues448 values448;       // +0x448

@@ -29,6 +29,32 @@ struct EnvFogRecord {
     f32 unk68 = 0.0f;                // +0x68: unk64
     f32 unk6c = 0.0f;                // +0x6c: unk60
     f32 unk70 = 0.0f;                // +0x70
+
+    void SetDefaults() {
+        unk00[0] = 1;
+        unk00[1] = 1;
+        unk00[2] = 1;
+        unk00[3] = 1;
+        unk04 = 1;
+        unk05 = 0;
+        unk06 = 0;
+        unk0cDensity = 7.0f;
+        unk0c = {1.0f, 1.0f, 1.0f, 1.0f};
+        colorDensity = 7.0f;
+        color = {1.0f, 1.0f, 1.0f, 1.0f};
+        unk30 = 0.4f;
+        unk34 = 7.0f;
+        mulColorDensity = 7.0f;
+        mulColor = {0.0f, 0.0f, 0.0f, 1.0f};
+        unk4c = {0.5f, 100.0f, 0.0f};
+        unk58 = 1.0f;
+        unk5c = 3.0f;
+        unk60 = 4.0f;
+        unk64 = 1.0f;
+        unk68 = 30.0f;
+        unk6c = 100.0f;
+        unk70 = 1.0f;
+    }
 };
 static_assert(NN_OFFSETOF(EnvFogRecord, unk0cDensity) == 0x8);
 static_assert(NN_OFFSETOF(EnvFogRecord, colorDensity) == 0x1c);
@@ -38,10 +64,10 @@ static_assert(sizeof(EnvFogRecord) == 0x74);
 
 /// A noise of a fog record
 struct VolumeFogNoise {
-    nn::util::Float3 unk00{};
-    nn::util::Float3 unk0c{};
-    f32 unk18 = 0.0f;
-    f32 unk1c = 0.0f;
+    nn::util::Float3 unk00{};   // the scale
+    nn::util::Float3 unk0c{};   // the velocity
+    f32 unk18 = 0.0f;           // the strength
+    f32 unk1c = 0.0f;           // the cutoff
 };
 static_assert(sizeof(VolumeFogNoise) == 0x20);
 
@@ -62,6 +88,26 @@ struct VolumeFogRecord {
     VolumeFogNoise noises[NoiseCount];     // +0x74
     f32 unkb4 = 0.0f;                      // +0xb4
     EnvFogRecord sets[SetCount];           // +0xb8
+
+    /// No noise, the whole scene
+    void SetDefaults() {
+        for (auto* pRows : {matrix, inverseMatrix}) {
+            pRows[0] = {1.0f, 0.0f, 0.0f, 0.0f};
+            pRows[1] = {0.0f, 1.0f, 0.0f, 0.0f};
+            pRows[2] = {0.0f, 0.0f, 1.0f, 0.0f};
+        }
+        unk60 = 0.0f;
+        unk64 = 0;
+        unk68 = 0.0f;
+        unk6c = 1.0f;
+        usesNoise[0] = 0;
+        usesNoise[1] = 0;
+        unk72 = 0;
+        noises[0] = {{0.1f, 0.1f, 0.1f}, {0.0f, 0.0f, 0.0f}, 1.0f, 0.5f};
+        noises[1] = {{0.1f, 0.1f, 0.1f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.5f};
+        unkb4 = 1.0f;
+        for (EnvFogRecord& set : sets) set.SetDefaults();
+    }
 };
 static_assert(NN_OFFSETOF(VolumeFogRecord, unk60) == 0x60);
 static_assert(NN_OFFSETOF(VolumeFogRecord, noises) == 0x74);

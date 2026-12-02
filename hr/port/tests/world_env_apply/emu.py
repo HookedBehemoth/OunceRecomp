@@ -5,9 +5,9 @@
 import sys, math
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
-SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144)]
+SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144), (0x803db144, 0x803dba00)]
 ENDS = [hi for lo, hi in SECTIONS] + [0x803dbfc4]
-emu = Emu(((0x803da7d0, 0x803df848),), code=((0x803da5b0, 0x803da7cc), (0x803c8810, 0x803c88b0), (0x831fa480, 0x831fa48c)))
+emu = Emu(((0x803da7d0, 0x803df848),), code=((0x803da5b0, 0x803da7cc), (0x803c8810, 0x803c88b0), (0x831fa480, 0x831fa48c), (0x811f3e10, 0x811f3e90), (0x803dfc10, 0x803dfccc)))
 uc = emu.uc
 emu.ends = ()
 def stop(u, a, size, d):
@@ -53,12 +53,32 @@ emu.on(0x803e5420, lambda: emu.log(4, emu.x(0)))
 emu.on(0x803d8b70, lambda: emu.log(5, emu.x(0), emu.s(0)))
 emu.on(0x803d8a60, lambda: emu.log(6, emu.x(0), emu.s(0)))
 
+def fill():
+    emu.log(7, emu.x(0), emu.x(2) & 1, emu.u32(emu.x(1)), *emu.fill)
+    uc.mem_write(emu.x(1) + 8, struct.pack('<27I', *emu.fill))
+emu.on(0x803da300, fill)
+emu.on(0x80000000 + 0x2d4280, lambda: 0)
+for guard in (0x84e07d28, 0x84e04da8): uc.mem_write(guard, b'\1')   # the types' ids are made
+S_CAST = emu.stub(lambda: emu.u64(emu.x(0) + 8))
+
 NAN = 0x7fc00000
 def number(rng): return fb(rng.choice([0.0, 1.0, rng.uniform(0, 2), rng.uniform(-3, 3), rng.uniform(0, 1), rng.uniform(0, 100), rng.uniform(0, 0.002)]))
 def numbers(rng, size): return b''.join(struct.pack('<I', number(rng)) for _ in range(size // 4))
 
+def chain(rng, size, fill):
+    made, vt = [], emu.vtable(v0=S_CAST)
+    for _ in range(rng.choice([1, 2, 3])):
+        b = bytearray(numbers(rng, size)); fill(b)
+        gen, parent = rng.getrandbits(32), made[-1] if made else 0
+        target = emu.new(q(vt, rng.choice([parent] * 6 + [0])))
+        link = emu.new(struct.pack('<QII', rng.choice([target] * 6 + [0]), 0, gen if rng.random() < 0.9 else gen ^ 1))
+        struct.pack_into('<QQQQI', b, 0, vt, 0, rng.choice([1] * 6 + [0]), rng.choice([link] * 8 + [0]) if parent else 0, gen)
+        made.append(emu.new(b))
+    return made[-1]
+
 def case(rng, out):
     emu.begin(rng)
+    emu.fill = [number(rng) for _ in range(27)]
     emu.t_color, emu.t_override = emu.new(numbers(rng, 16 * 0x90 * 4)), emu.new(numbers(rng, 16 * 0x90))
     p = rng.choice([0.0, 0.2, 0.5, 0.8, 1.0])
     emu.t_has = emu.new(b''.join(struct.pack('<I', (rng.random() < p) | (rng.random() < p) << 1) for _ in range(0x90)))
@@ -67,6 +87,8 @@ def case(rng, out):
     vt = emu.vtable(v30=S_FLAG, v38=S_VALUE)
     for _ in range(3):
         flags = emu.new(b''.join(struct.pack('<I', rng.getrandbits(32)) for _ in range(0x90 * 4)))
+        for o in (0x10, 0x18, 0x19):
+            if rng.random() < 0.6: emu.put(flags + 4 * o, 'I', 1)
         vals = emu.new(b''.join(struct.pack('<I', NAN if rng.random() < 0.04 else number(rng)) for _ in range(0x90 * 4)))
         sources.append(emu.new(struct.pack('<QQQ', vt, flags, vals)))
     w = emu.w = emu.new(numbers(rng, 0xd60))
@@ -78,7 +100,7 @@ def case(rng, out):
         emu.put(w + o, 'QQ', rng.choice([0, 0, 0, 0x1000]), rng.choice([0, 0, res, res]))
     for o in (0xaf4, 0xaf8, 0xc80): emu.put(w + o, 'f', rng.choice([0.0, 0.0, rng.random(), rng.random(), 1.0, 1.5, -0.5]))
     for o in (0xc9c, 0xca0): emu.put(w + o, 'I', rng.choice([NAN, NAN, number(rng)]))
-    emu.put(w + 0xcf8, 'I', rng.getrandbits(32)); emu.put(w + 0xd00, 'I', rng.randrange(4))
+    emu.put(w + 0xcf8, 'I', rng.getrandbits(32) & ~(rng.choice([0, 0x10]))); emu.put(w + 0xd00, 'I', rng.randrange(4))
     if rng.random() < 0.3:   # what is already applied
         emu.put(w + 0x6bc, 'ff', 1.0, 1.0); emu.put(w + 0xcf8, 'I', 1 << 6); emu.put(w + 0xc9c, 'I', emu.u32(w + 0xd34))
         emu.put(w + 0x60 + 0x28c, 'f', 1.0)
@@ -92,14 +114,25 @@ def case(rng, out):
     def pointer(o, size, chance=0.9):
         p = emu.new(numbers(rng, size)); emu.put(scene + o, 'Q', p if rng.random() < chance else 0); return p
     pointer(0x9a8, 0x1c0), pointer(0x9e8, 0x1e0), pointer(0x9f0, 0x1a0), pointer(0xc00, 0x3c0, 1), pointer(0xca8, 0x260, 1)
+    fog = pointer(0xc50, 0x1300, 1)
+    emu.put(fog + 0x24, 'I', rng.getrandbits(32)); emu.put(fog + 0x1274, 'I', rng.getrandbits(32))
+    def noise(b):
+        for o in range(0x7c, 0x85): b[o] = rng.choice([0, 0, 1])
+    noises = [chain(rng, 0x90, noise) for _ in range(2)]
+    def world(b):
+        for o in range(0x198, 0x1a8): b[o] = rng.choice([0, 0, 1])
+        b[0x170], b[0x171] = rng.randrange(2), rng.choice([0, 1, 1, 2])
+        struct.pack_into('<Q', b, 0x98, rng.choice(noises))
+    resource = emu.alloc(0x160); emu.put(resource + 0x150, 'Q', chain(rng, 0x1b0, world)); emu.put(w + 0x30, 'Q', resource)
     main = emu.alloc(0x40); cell = emu.new(q(main if rng.random() < 0.8 else 0)); root = emu.alloc(0x60); emu.put(root + 0x58, 'Q', cell)
     player = emu.alloc(0x300); emu.put(player + 0x1e8, 'Q', scene if rng.random() < 0.95 else 0)
     manager = emu.new(emu.rnd(0x500)); rain = emu.alloc(16)
     g_player, g_root, g_manager = emu.new(q(player)), emu.new(q(root)), emu.new(q(manager))
     emu.put(0x84c9e740, 'Q', g_player); emu.put(0x84c9e880, 'Q', g_root); emu.put(0x84c9e898, 'Q', g_manager); emu.put(0x84ca9e00, 'Q', rain)
     kind = rng.randrange(len(SECTIONS))
+    if kind == 2: emu.put(player + 0x1e8, 'Q', scene)
     start = SECTIONS[kind][0]
     emu.ends = [e for e in ENDS if e != start]
-    for r, v in ((UC_ARM64_REG_X19, w), (UC_ARM64_REG_X26, g_player), (UC_ARM64_REG_X28, g_root), (UC_ARM64_REG_X22, w + 0x448)): uc.reg_write(r, v)
+    for r, v in ((UC_ARM64_REG_X19, w), (UC_ARM64_REG_X26, g_player), (UC_ARM64_REG_X28, g_root), (UC_ARM64_REG_X22, w + 0x448 if kind < 2 else scene), (UC_ARM64_REG_X25, 0x84e07d28)): uc.reg_write(r, v)
     emu.run(out, kind, start, [w, player, root, manager, rain, emu.t_color, emu.t_override, emu.t_has, emu.t_type][:8])
 main(case, emu.report, 1500)
