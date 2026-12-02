@@ -406,6 +406,13 @@ static_assert(NN_OFFSETOF(EnvLight, enabled) == 0x60);
 static_assert(NN_OFFSETOF(EnvLight, viewCount) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvLight, pViewDirections) == 0x1d0);
 
+/// The scene's object at +0xb50
+struct EnvB50 {
+    u8 reserved00[0x34] = {};
+    f32 altitude = 0.0f;             // +0x34: the world's
+};
+static_assert(NN_OFFSETOF(EnvB50, altitude) == 0x34);
+
 /// The sky's distance fog ([scene+0x9f0])
 struct EnvSkyFog {
     u8 reserved00[0x118] = {};
@@ -2053,7 +2060,9 @@ struct RmScene {
     u8 reservedB18[0x10] = {};
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
     RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
-    u8 reservedB38[0x28] = {};
+    u8 reservedB38[0x18] = {};
+    EnvB50* pB50 = nullptr;                  // +0xb50
+    u8 reservedB58[8] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
     EnvFluid* pFluid = nullptr;              // +0xb68
     u8 reservedB70[8] = {};
@@ -2133,7 +2142,8 @@ struct RmScene {
     s8 paramContext = 0;                     // +0xe64
     u8 reservedE65[3] = {};
     f32 unkE68 = 0.0f;                       // +0xe68
-    u8 reservedE6c[0xc] = {};
+    u8 reservedE6c[8] = {};
+    f32 unkE74 = 0.0f;                       // +0xe74
     f32 causticsIntensity = 0.0f;            // +0xe78
     f32 causticsReflectionIntensity = 0.0f;  // +0xe7c
     u8 causticsOverride = 0;                 // +0xe80: 1: the next two replace the parameters

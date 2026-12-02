@@ -21,6 +21,20 @@ RmScene* GetActiveScene(const EnvPlayer& player) {
     return pScene;
 }
 
+/// A vector's direction (0 for a tiny one; a vector too long to measure is made shorter first)
+nn::util::Float3 CalcDirection(nn::util::Float3 v) {
+    const auto getLength = [](const nn::util::Float3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+    f32 length = getLength(v);
+    if (length <= 9.0949472e-14f) return {0.0f, 0.0f, 0.0f};
+    if (std::isinf(length)) {
+        constexpr f32 Shorter = 3.1298223e-20f;
+        v = {v.x * Shorter, v.y * Shorter, v.z * Shorter};
+        length = getLength(v);
+    }
+    const f32 scale = 1.0f / length;
+    return {v.x * scale, v.y * scale, v.z * scale};
+}
+
 f32 Lerp(f32 from, f32 to, f32 t) { return from + (to - from) * t; }
 }
 
@@ -304,6 +318,58 @@ void WorldEnv::ApplyVolumeFog(const WorldEnvGlobals& globals) {
     fog.unk1284 = 1.0f;
     fog.unk1180 = GetParam(&WorldParam::volumeFogResScale1, &WorldParam::ownVolumeFogResScale1);
     fog.unk118c = GetParam(&WorldParam::volumeFogResScale, &WorldParam::ownVolumeFogResScale);
+}
+
+void WorldEnv::ApplySkyColors(RmSkyGround& sky) {
+    const nn::util::Float4 sun = values.GetColor(0x3b, 0);
+    sky.unk6f0 = {sun.x, sun.y, sun.z};
+    sky.unk6fc = 1.0f;
+    sky.unk718 = sun.w * exposureScale;
+    for (s32 i = 0; i < 7; i++) sky.colorKeys[i].color = values.GetColor(0x6b + i, 0);
+
+    sky.unkAb0 = GetParam(&WorldParam::unkD0, &WorldParam::ownUnkD0);
+    sky.unkAd0 = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
+    sky.unkAf0 = GetParam(&WorldParam::unk100, &WorldParam::ownUnk100);
+    sky.colorKeys[6].unk10 = skyB5c;
+}
+
+void WorldEnv::ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog) {
+    sky.fogStart = values.Get(0x43, 0);
+    sky.fogEnd = values.Get(0x44, 0);
+    sky.unk8c0 = flagsCf8 & Flag_NoFog ? 0.0f : std::max(values.Get(0x45, 0), 0.0f);
+    sky.unk8e0 = std::max(values.Get(0x46, 0), 0.0f);
+    sky.unk900 = std::max(values.Get(0x47, 0), 0.0f);
+    if (pFog == nullptr) return;
+
+    sky.unk920 = values448.HasFlag(8) ? values448.Get(9, 0) : pFog->start;
+    sky.unk940 = values448.HasFlag(0xa) ? values448.Get(0xb, 0) : pFog->end;
+    sky.unk960 = std::max(values.Get(0x4f, 0), 0.0f);
+    sky.unk980 = std::max(values.Get(0x50, 0), 0.5f);
+    sky.unk9a0 = 0.3f;
+    sky.unk9c0 = pFog->color;
+}
+
+void WorldEnv::ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
+    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    if (pScene == nullptr || pScene->pSkySource == nullptr) return;
+    RmSkyGround& sky = *pScene->pSkySource;
+
+    const nn::util::Float3 toSun =
+        CalcDirection({sunDirection.x, std::max(sunDirection.y, std::sin(sunHeightAngle)), sunDirection.z});
+    const nn::util::Float3 direction = CalcDirection(toSun);
+    sky.sunDirection = {-direction.x, -direction.y, -direction.z};
+    ApplySkyColors(sky);
+    ApplySkyDistanceFog(sky, pScene->pSkyFog);
+
+    const auto pick = [](f32 set, f32 value) { return std::isnan(set) ? value : set; };
+    sky.unk678 = std::max(values.Get(0x3c, 0), 0.0f);
+    sky.unk698 = std::clamp(pick(override.sky698, values.Get(0x3d, 0)), 0.0f, 1.0f);
+    sky.unk6b8 = std::max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
+
+    const f32 value = values.Get(0xf, 0);
+    if (*globals.pRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
+    pScene->unkDe8 = values.Get(0x81, 0);
+    if (pScene->pB50 != nullptr) pScene->pB50->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
 }
 
 }  // namespace gsys

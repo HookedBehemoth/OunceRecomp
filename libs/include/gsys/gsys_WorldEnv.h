@@ -105,6 +105,14 @@ struct WorldEnvGlobals {
     f32* pRainRate = nullptr;
 };
 
+/// Values the game sets for a frame, in place of the world's (NaN: none)
+struct WorldEnvOverride {
+    u8 reserved0000[0x10d8] = {};
+    f32 sky698 = 0.0f;                  // +0x10d8
+    f32 sky6b8 = 0.0f;                  // +0x10dc
+};
+static_assert(NN_OFFSETOF(WorldEnvOverride, sky6b8) == 0x10dc);
+
 struct WorldEnv : EnvWorldParams {
     enum class LightMode : u32 {
         Override = 0,   // the override settings decide
@@ -125,12 +133,18 @@ struct WorldEnv : EnvWorldParams {
     f32 mainLightIntensity = 0.0f;             // +0x704
     u8 reserved708[0x10] = {};
     CharaLightUpdater charaLights[3];          // +0x718
-    u8 reserved850[0x280] = {};
+    u8 reserved850[0x54] = {};
+    f32 sunHeightAngle = 0.0f;                 // +0x8a4
+    u8 reserved8a8[0x228] = {};
     nn::util::Float4 lightningColor{};         // +0xad0
     u8 reservedAe0[0x14] = {};
     f32 lightning = 0.0f;                      // +0xaf4: the main light's flash
     f32 skyFogOverride = 0.0f;                 // +0xaf8: to fixed sky fog values
-    u8 reservedAfc[0x184] = {};
+    u8 reservedAfc[0x30] = {};
+    nn::util::Float3 sunDirection{};           // +0xb2c: to the sun
+    u8 reservedB38[0x24] = {};
+    f32 skyB5c = 0.0f;                         // +0xb5c
+    u8 reservedB60[0x120] = {};
     f32 skyFogLimit = 0.0f;                    // +0xc80: to the limits below
     u8 reservedC84[4] = {};
     f32 skyFogMaxDensity = 0.0f;               // +0xc88
@@ -151,6 +165,7 @@ struct WorldEnv : EnvWorldParams {
     void ApplyLights(const WorldEnvGlobals& globals);
     void ApplySkyFog(const WorldEnvGlobals& globals);
     void ApplyVolumeFog(const WorldEnvGlobals& globals);
+    void ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
 
 private:
     template <typename V>
@@ -164,6 +179,8 @@ private:
     void ApplyLightColor(RmScene& scene);
     void ApplyAmbient(RmScene& scene);
     void ApplyHemisphere(RmScene& scene);
+    void ApplySkyColors(RmSkyGround& sky);
+    void ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog);
     void SetVolumeFogNoise(VolumeFogRecord& record) const;
     void SetVolumeFogSets(VolumeFogRecord& record);
     void ApplyBlendedLight(RmScene& scene, EnvLight& light);

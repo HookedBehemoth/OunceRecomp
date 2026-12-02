@@ -88,8 +88,9 @@ static void exact3(const void* p) {
 int main(int argc, char** argv) {
     return run(argc, argv, [](const Case& k) {
         auto& world = at<gsys::WorldEnv>(k.a[0]);
-        g_world = k.a[0], g_color = k.a[5], g_override = k.a[6], g_has = k.a[7];
+        g_world = k.a[0], g_color = k.a[5], g_override = g_color + 16 * 0x90 * 4, g_has = g_override + 16 * 0x90;
         g_type = g_has + 4 * 0x90;
+        auto& override = at<gsys::WorldEnvOverride>(k.a[6]);
         const gsys::WorldEnvGlobals globals{&at<gsys::EnvPlayer>(k.a[1]), &at<gsys::RmRoot>(k.a[2]),
                                             &at<gsys::WorldManager>(k.a[3]), &at<float>(k.a[4])};
         static const Source source;
@@ -115,6 +116,9 @@ int main(int argc, char** argv) {
             for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact(&set);
             exact3(&pScene->pVolumeFog->sceneRecord.usesNoise);
             for (auto& set : pScene->pVolumeFog->sceneRecord.sets) exact3(&set.unk04);
+            break;
+        case 3:
+            world.ApplySky(globals, override);
             break;
         }
     }, [](const Case& k, uint32_t off) {

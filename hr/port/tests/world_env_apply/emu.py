@@ -5,8 +5,8 @@
 import sys, math
 sys.path.insert(0, 'hr/port/tests')
 from arena import *
-SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144), (0x803db144, 0x803dba00)]
-ENDS = [hi for lo, hi in SECTIONS] + [0x803dbfc4]
+SECTIONS = [(0x803da81c, 0x803dad1c), (0x803dad1c, 0x803db144), (0x803db144, 0x803dba00), (0x803dba00, 0x803dbfc4)]
+ENDS = [hi for lo, hi in SECTIONS]
 emu = Emu(((0x803da7d0, 0x803df848),), code=((0x803da5b0, 0x803da7cc), (0x803c8810, 0x803c88b0), (0x831fa480, 0x831fa48c), (0x811f3e10, 0x811f3e90), (0x803dfc10, 0x803dfccc)))
 uc = emu.uc
 emu.ends = ()
@@ -23,7 +23,7 @@ def powf():
     try: v = f32(math.pow(bf(emu.s(0)), bf(emu.s(1))))
     except (ValueError, OverflowError): v = float('nan')
     emu.set_s(0, fb(v))
-emu.on(0x83c61db0, m1(math.log)); emu.on(PLT_EXP2F, m1(lambda x: 2.0 ** x)); emu.on(0x83c61d10, powf)
+emu.on(0x83c61db0, m1(math.log)); emu.on(PLT_EXP2F, m1(lambda x: 2.0 ** x)); emu.on(0x83c61d10, powf); emu.on(0x83c61d50, m1(math.sin))
 emu.on(0x83c62460, lambda: None); emu.on(0x83c62470, lambda: None)
 
 # the tables: 0x90 indices of 4 kinds
@@ -124,15 +124,21 @@ def case(rng, out):
         b[0x170], b[0x171] = rng.randrange(2), rng.choice([0, 1, 1, 2])
         struct.pack_into('<Q', b, 0x98, rng.choice(noises))
     resource = emu.alloc(0x160); emu.put(resource + 0x150, 'Q', chain(rng, 0x1b0, world)); emu.put(w + 0x30, 'Q', resource)
+    sky = pointer(0xc98, 0xc40)
+    pointer(0xb50, 0x40, 0.7)
+    override = emu.w2 = emu.new(numbers(rng, 0x1140))
+    for o in (0x10d8, 0x10dc): emu.put(override + o, 'I', rng.choice([NAN, number(rng)]))
+    if rng.random() < 0.05: emu.put(w + 0xb2c, 'fff', 0.0, rng.choice([0.0, -1.0]), 0.0); emu.put(w + 0x8a4, 'f', 0.0)
+    if rng.random() < 0.05: emu.put(w + 0xb2c, 'fff', 1e25, -3e24, 2e24)
     main = emu.alloc(0x40); cell = emu.new(q(main if rng.random() < 0.8 else 0)); root = emu.alloc(0x60); emu.put(root + 0x58, 'Q', cell)
     player = emu.alloc(0x300); emu.put(player + 0x1e8, 'Q', scene if rng.random() < 0.95 else 0)
     manager = emu.new(emu.rnd(0x500)); rain = emu.alloc(16)
     g_player, g_root, g_manager = emu.new(q(player)), emu.new(q(root)), emu.new(q(manager))
     emu.put(0x84c9e740, 'Q', g_player); emu.put(0x84c9e880, 'Q', g_root); emu.put(0x84c9e898, 'Q', g_manager); emu.put(0x84ca9e00, 'Q', rain)
     kind = rng.randrange(len(SECTIONS))
-    if kind == 2: emu.put(player + 0x1e8, 'Q', scene)
+    if kind >= 2: emu.put(player + 0x1e8, 'Q', scene)
     start = SECTIONS[kind][0]
     emu.ends = [e for e in ENDS if e != start]
-    for r, v in ((UC_ARM64_REG_X19, w), (UC_ARM64_REG_X26, g_player), (UC_ARM64_REG_X28, g_root), (UC_ARM64_REG_X22, w + 0x448 if kind < 2 else scene), (UC_ARM64_REG_X25, 0x84e07d28)): uc.reg_write(r, v)
-    emu.run(out, kind, start, [w, player, root, manager, rain, emu.t_color, emu.t_override, emu.t_has, emu.t_type][:8])
+    for r, v in ((UC_ARM64_REG_X19, w), (UC_ARM64_REG_X26, g_player), (UC_ARM64_REG_X28, g_root), (UC_ARM64_REG_X22, w + 0x448 if kind < 2 else scene), (UC_ARM64_REG_X20, override), (UC_ARM64_REG_X25, 0x84e07d28)): uc.reg_write(r, v)
+    emu.run(out, kind, start, [w, player, root, manager, rain, emu.t_color, override])
 main(case, emu.report, 1500)
