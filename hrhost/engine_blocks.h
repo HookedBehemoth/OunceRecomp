@@ -41,7 +41,7 @@ enum {
     EB_ENV_CUBE_FRAME_IN = 0x23c00, /* mirror_env_cube_frame: env_cube_frame_setup's inputs at its entry, every present it runs (struct ecf_header) */
     EB_DOF_IN = 0x23e00, /* mirror_dof_view: the depth of field's view update's inputs at its entry (struct dof_in) */
     EB_LOCAL_SHADOW_LISTS_IN = 0x23d00, /* mirror_lsl_*: the local shadows' lists at the present's first region F, the models' region F inputs, the occluder's answers (struct lsl_header) */
-    EB_WORLD_ENV_IN = 0x23e00,     /* mirror_world_env_*: scene_env_wm_update's inputs at its entry, its results and the palettes' values at scene_env_wm_apply's entry (struct we_header) */
+    EB_WORLD_ENV_IN = 0x24800,     /* mirror_world_env_*: scene_env_wm_update's inputs at its entry, its results and the palettes' values at scene_env_wm_apply's entry (struct we_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
