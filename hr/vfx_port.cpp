@@ -78,6 +78,7 @@ struct SortRec {
     int32_t count, pad;
 };
 #pragma pack(pop)
+constexpr int32_t kSortRecordEntries = 8192;   // (mirror_vfx_sort sends at most this many of a run's entries)
 
 struct Missing {
     std::string what;
@@ -202,6 +203,7 @@ public:
     }
 
     std::map<uint64_t, std::pair<uint32_t, uint64_t>> index_buffers;
+    std::set<const nn::vfx::Emitter*> particles_missing;   // (sorting emitters whose particle storage was not handed over)
     void mark(const void* at) { fixed_.insert(at); }
     std::deque<std::vector<uint8_t>>& owned() { return owned_; }
     std::deque<nn::gfx::vk::VulkanBufferHandle>& vk_handles() { return vk_handles_; }
@@ -255,7 +257,6 @@ struct CallRecords {
     std::vector<OutRec> outs;
     std::vector<bool> used;
     std::vector<std::pair<const SortRec*, const uint8_t*>> sorts;
-    std::vector<bool> sorts_used;
 };
 
 struct EngineOcc {
@@ -316,6 +317,15 @@ struct ReplayContext {
     size_t foreign_calls = 0;
     const nn::vfx::DrawEntry* list = nullptr;   // (the draw list's entries as the dispatch left them: its reset keeps them)
     size_t listed = 0;
+
+    // The particle sort runs the port's draws made (libs ParticleRenderer::SortParticles), in draw order: the run buffer's
+    // entries after the sort, as mirror_vfx_sort takes the engine's
+    struct ParticleSort {
+        uint64_t renderer = 0, emitter = 0;   // (guest)
+        std::vector<uint8_t> runs;
+        bool paired = false;
+    };
+    std::vector<ParticleSort> sorts;
 
     void set_current(const nn::vfx::RenderInfo& ri, const nn::vfx::Renderer* rdr) {
         cur_eset = m.guest(ri.pEmitterSet);
@@ -681,7 +691,29 @@ private:
 class HostParticleRenderer final : public nn::vfx::Renderer {
 public:
     void Draw(nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info) override {
+        auto& ctx = *g_Replay;
+        const u32* sort_kind = SortEnabledRef();
+        const nn::vfx::CoreSortRunStorage* storage = info.pSortRunStorage;
+        const s32 live = info.pEmitter->GetLiveCount();
+        const bool sorts = sort_kind && *sort_kind != 0 && storage && storage->pBuffer &&
+                           storage->sizeBytes >= sizeof(nn::vfx::SortRunEntry) && live > 0;
+        if (sorts && ctx.m.particles_missing.count(info.pEmitter))
+            throw Missing{"a sorting emitter's particle storage (Emitter +0x1f8's records, +0x970, +0x988)"};
+        // (whether the sort ran (the draw's setup can end the draw before it): SortParticles writes every entry it
+        // counts, the first one's record index (>= 0) over this mark)
+        auto* entries = sorts ? reinterpret_cast<nn::vfx::SortRunEntry*>(storage->pBuffer) : nullptr;
+        if (entries) entries[0].index = -1;
         reinterpret_cast<nn::vfx::ParticleRenderer*>(this)->nn::vfx::ParticleRenderer::Draw(pCmd, info);
+        if (!entries || entries[0].index == -1) return;
+        // (the run's count: the live count, as SortParticles gives it for every kind it writes (the callback kind's
+        // trampoline leaves it))
+        const size_t n = std::min<size_t>({static_cast<size_t>(live), static_cast<size_t>(kSortRecordEntries),
+                                           storage->sizeBytes / sizeof(nn::vfx::SortRunEntry)});
+        ReplayContext::ParticleSort& s = ctx.sorts.emplace_back();
+        s.renderer = ctx.m.guest(this);
+        s.emitter = ctx.m.guest(info.pEmitter);
+        const auto* bytes = reinterpret_cast<const uint8_t*>(entries);
+        s.runs.assign(bytes, bytes + n * sizeof(nn::vfx::SortRunEntry));
     }
 };
 static_assert(sizeof(HostParticleRenderer) == sizeof(nn::vfx::ParticleRenderer));
@@ -763,6 +795,11 @@ f32 host_draw_key_callback(nn::vfx::EmitterSet*, const nn::vfx::DrawKeyArgs&) {
     g_Replay->out.misses++;
     return 0.0f;
 }
+/// The system's particle sort callback (the sort's callback kind; the game sets none): counted as a foreign call, the
+/// entries and count as SortParticles wrote them
+void host_particle_sort_callback(nn::vfx::SortRunEntry*, s32*, nn::vfx::ParticleSortArgs*) {
+    g_Replay->foreign_calls++;
+}
 
 void relocate_primitive(Mirror& m, nn::vfx::Primitive* p) {
     if (!p) return;
@@ -783,6 +820,7 @@ void relocate_primitive(Mirror& m, nn::vfx::Primitive* p) {
 struct Builder {
     Mirror& m;
     std::map<uint64_t, bool> built;
+    std::set<const nn::vfx::Renderer*> sorting;   // (the particle renderers whose sort kind is not 0)
     size_t unbuilt = 0;
     HostGsysCallback gsys_cb{};
     HostForeignCallback foreign_cb{};
@@ -907,7 +945,8 @@ struct Builder {
         if (vt == kRendererParticleVtable) {
             patch_vptr<HostParticleRenderer>(r);
             m.fix(r->MeshReadyRef(), 4, true, "a particle renderer's mesh ready word");
-            m.fix(r->SortEnabledRef(), 4, true, "a particle renderer's sort word");
+            const u32* sort_kind = m.fix(r->SortEnabledRef(), 4, true, "a particle renderer's sort word");
+            if (sort_kind && *sort_kind != 0) sorting.insert(r);
             m.fix(r->FollowTypeRef(), 4, true, "a particle renderer's follow type word");
             primitive(m.fix(r->PrimitiveRef(), sizeof(nn::vfx::Primitive), true, "a particle renderer's primitive"));
         } else if (vt == kRendererVolumeVtable) {
@@ -937,8 +976,31 @@ struct Builder {
         if (renderer_count <= 0) return;
         auto** rs = const_cast<nn::vfx::Renderer**>(
             m.fix(em->RenderersRef(), 8u * renderer_count, true, "an emitter's renderers"));
+        bool sorted = false;
         for (s32 q = 0; q < renderer_count; ++q)
-            if (nn::vfx::Renderer* r = m.fix(rs[q], sizeof(nn::vfx::Renderer), true, "a renderer")) renderer(r);
+            if (nn::vfx::Renderer* r = m.fix(rs[q], sizeof(nn::vfx::Renderer), true, "a renderer")) {
+                renderer(r);
+                sorted = sorted || sorting.count(r) != 0;
+            }
+        if (sorted) particles(em);
+    }
+
+    // The particle storage a sorting renderer's draw reads (libs ParticleRenderer::SortParticles: the keys and positions
+    // of the ring's records; CalcParticleMatrix: follow types 1 and 2 read the live particles' kept emitter matrix
+    // rows): the attribute records (stride x n), the life slots and the CPU slots, n the ring's record count or the
+    // live count, whichever is larger (mirror_vfx_walk takes the same)
+    void particles(nn::vfx::Emitter* em) {
+        const s32 n = std::max(em->GetParticleCapacity(), em->GetLiveCount());
+        if (n <= 0) return;
+        auto relocated = [&](auto& field, uint64_t bytes) {
+            const bool had = field != nullptr;
+            return m.fix(field, bytes, false, "") != nullptr || !had;
+        };
+        nn::vfx::ParticleAttributeBuffer& attributes = em->AttributeBufferRef();
+        const bool records = relocated(attributes.pData, attributes.stride * static_cast<uint64_t>(n));
+        const bool life = relocated(em->LifeSlotsRef(), sizeof(nn::vfx::ParticleLifeSlot) * static_cast<uint64_t>(n));
+        const bool cpu = relocated(em->CpuSlotsRef(), sizeof(nn::vfx::ParticleCpuSlot) * static_cast<uint64_t>(n));
+        if (!records || !life || !cpu) m.particles_missing.insert(em);
     }
 
     void eset(nn::vfx::EmitterSet* e) {
@@ -985,6 +1047,7 @@ struct Builder {
             if (cb.pFunction) cb.pFunction = &host_pass_draw_callback;
         }
         if (s->DrawKeyFunctionRef()) s->DrawKeyFunctionRef() = &host_draw_key_callback;
+        if (s->ParticleSortCallbackRef()) s->ParticleSortCallbackRef() = &host_particle_sort_callback;
         if (s->TextureBindCallbackARef()) s->TextureBindCallbackARef() = &host_texture_bind_callback;
         if (s->TextureBindCallbackBRef()) s->TextureBindCallbackBRef() = &host_texture_bind_callback;
 
@@ -1100,11 +1163,8 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             c.outs.push_back(r), c.used.push_back(false);
         } else if (x.tag == Tag::kSort && b.size() >= sizeof(SortRec)) {
             const SortRec* s = reinterpret_cast<const SortRec*>(b.data());
-            const uint32_t n = s->count > 0 ? static_cast<uint32_t>(s->count) : 0;
-            if (b.size() >= sizeof(SortRec) + 8ull * n) {
-                c.sorts.push_back({s, b.data() + sizeof(SortRec)});
-                c.sorts_used.push_back(false);
-            }
+            const uint32_t n = static_cast<uint32_t>(std::clamp(s->count, 0, kSortRecordEntries));
+            if (b.size() >= sizeof(SortRec) + 8ull * n) c.sorts.push_back({s, b.data() + sizeof(SortRec)});
         }
     }
     if (calls.empty()) {
@@ -1230,6 +1290,30 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
                 port_check(item, go.present, port_order.data(), port_order.size() * 8, game_order.data(), game_order.size() * 8);
                 std::snprintf(item, sizeof item, "effects dispatch %zu draw list keys", out.calls.size() - 1);
                 port_check(item, go.present, port_keys.data(), port_keys.size() * 4, game_keys.data(), game_keys.size() * 4);
+            }
+
+            // (the particle sort runs (libs ParticleRenderer::SortParticles), per renderer and emitter in draw order,
+            // against the engine's run buffer after vfx_particle_sort_runs (SNAP_VFX_SORT): count x (key, record))
+            for (const auto& [s, engine_runs] : c.sorts) {
+                ReplayContext::ParticleSort* port = nullptr;
+                for (ReplayContext::ParticleSort& p : rctx.sorts)
+                    if (!p.paired && p.renderer == s->renderer && p.emitter == s->emitter) {
+                        p.paired = true, port = &p;
+                        break;
+                    }
+                const size_t n = static_cast<size_t>(std::clamp(s->count, 0, kSortRecordEntries));
+                char item[128];
+                std::snprintf(item, sizeof item, "effects dispatch %zu particle sort runs (renderer %#llx, emitter %#llx)",
+                              out.calls.size() - 1, (unsigned long long)s->renderer, (unsigned long long)s->emitter);
+                port_check(item, go.present, port ? port->runs.data() : nullptr, port ? port->runs.size() : 0, engine_runs,
+                           8 * n);
+            }
+            for (const ReplayContext::ParticleSort& p : rctx.sorts) {
+                if (p.paired) continue;
+                char item[128];
+                std::snprintf(item, sizeof item, "effects dispatch %zu particle sort runs (renderer %#llx, emitter %#llx)",
+                              out.calls.size() - 1, (unsigned long long)p.renderer, (unsigned long long)p.emitter);
+                port_check(item, go.present, p.runs.data(), p.runs.size(), nullptr, 0);
             }
 
             o.run = true, run++, draws += o.draws.size();

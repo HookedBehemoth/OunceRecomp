@@ -1,8 +1,9 @@
 // The effects' draw path on its port (libs nn::vfx; hr/port/vfx retired): every draw_method_dispatch call of the compared present, run on
 // draw_method_dispatch's port from the handed-over guest objects (hr/guest_objects.h tags 62..67, model_mirror.c
-// mirror_vfx_dispatch / mirror_vfx_walk), with the engine outputs of the hooks (view parameters, the list order, the
-// eset cull, the DrawPass switch, resource readiness / type, the sub-module slots, the particle sort runs) from the
-// records the game's own calls left. The draws and binds the port reaches are recorded per call.
+// mirror_vfx_dispatch / mirror_vfx_walk), with the engine outputs of the hooks (resource readiness / type, the
+// sub-module slots, the switch parameter) from the records the game's own calls left; the view parameters, the list
+// order and the particle sort runs are the port's, checked (hr::port_check) against the engine's records. The draws
+// and binds the port reaches are recorded per call.
 #pragma once
 #include <cstdint>
 #include <string>

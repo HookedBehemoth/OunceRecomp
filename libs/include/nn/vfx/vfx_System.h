@@ -409,6 +409,9 @@ public:
     const ParticleAttributeBuffer& GetAttributeBuffer() const { return m_AttributeBuffer; }
     const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
     const ParticleCpuSlot* GetCpuSlots() const { return m_pCpuSlots; }
+    ParticleAttributeBuffer& AttributeBufferRef() { return m_AttributeBuffer; }
+    const ParticleLifeSlot*& LifeSlotsRef() { return m_pLifeSlots; }
+    const ParticleCpuSlot*& CpuSlotsRef() { return m_pCpuSlots; }
     bool IsComputeActive() const { return m_ComputeActive == 1 && (m_ComputePaused & 1u) == 0; }
 
     const EmitterOwner* GetOwner() const { return m_pOwner; }

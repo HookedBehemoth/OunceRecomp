@@ -4711,7 +4711,11 @@ static void vfx_walk_renderer(uint64_t r) {
 /* (an emitter: 0xc00 (its buffers +0x1b8 / +0x288 / +0x2e0 / +0x4f0 inline), its owner [+0x88] 0x158 (the ring buffer
    +0xc8 inline) and the owner's state [[+0x88]+0x30] 0x90, the renderers [+0x50] 8 x w[+0x58]; the translation's
    vectors [+0x558] / [+0x560] 0xc each (f_8003c3e0, vfx_gsys_renderer_pass_switch); the scale and rotation vectors
-   [+0x530] / [+0x538] / [+0x540] 0xc each (f_8003d210, vfx_emitter_rotation: the particle matrix f_81291390)) */
+   [+0x530] / [+0x538] / [+0x540] 0xc each (f_8003d210, vfx_emitter_rotation: the particle matrix f_81291390); when
+   one of its renderers sorts ([[r+0x218]] != 0), the particles' storage vfx_particle_sort_runs and f_81291390 read: the
+   attribute records [+0x1f8] q[+0x208] (the stride) x n, the life slots [+0x970] 8 x n and the CPU slots [+0x988]
+   0x34 x n, n the larger of the ring's record count w[+0x7c] (the sort's records, newest first from the head
+   w[+0xc8]) and the live count w[+0xd0] (f_81291390's particle index)) */
 static void vfx_walk_emitter(uint64_t em) {
     if (!vfx_obj(em, 0xc00)) return;
     vfx_obj(rq(em + 0x558), 0xc), vfx_obj(rq(em + 0x560), 0xc);
@@ -4722,7 +4726,21 @@ static void vfx_walk_emitter(uint64_t em) {
     sread(em + 0x58, &nr, 4);
     const uint64_t rs = rq(em + 0x50);
     if (nr <= 0 || nr > 16 || !vfx_obj(rs, 8u * nr)) return;
-    for (int32_t q = 0; q < nr; q++) vfx_walk_renderer(rq(rs + 8ull * q));
+    int sorted = 0;
+    for (int32_t q = 0; q < nr; q++) {
+        const uint64_t r = rq(rs + 8ull * q);
+        vfx_walk_renderer(r);
+        uint32_t kind = 0;
+        if (r && rq(r + 0x218) && sread(rq(r + 0x218), &kind, 4) && kind) sorted = 1;
+    }
+    if (!sorted) return;
+    int32_t capacity = 0, live = 0;
+    sread(em + 0x7c, &capacity, 4), sread(em + 0xd0, &live, 4);
+    const int32_t n = capacity > live ? capacity : live;
+    if (n <= 0 || n > 0x100000) return;
+    const uint64_t stride = rq(em + 0x208);
+    if (stride && stride <= (8u << 20) / (uint32_t)n) vfx_obj(rq(em + 0x1f8), (uint32_t)(stride * (uint32_t)n));
+    vfx_obj(rq(em + 0x970), 8u * (uint32_t)n), vfx_obj(rq(em + 0x988), 0x34u * (uint32_t)n);
 }
 /* (an emitter set: 0x388 (the ring buffer +0x1d8 inline), [+0x50] 4, the owner [+0x378] 0x178 (the ring buffer +0xe8
    inline) and its state [[+0x378]+0x48] 0x68, the emitters [+0xf0] 8 x w[+0x20]; vfx_gsys_eset_cull's [+0x108] 4,
