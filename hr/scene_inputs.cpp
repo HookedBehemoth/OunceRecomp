@@ -17,7 +17,6 @@
 #include "view_camera_port.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "port/block/types.h"
-#include "port/env/env_update.h"
 #include "port/block/shape_world_block.h"
 #include "romfs.h"
 #include "sky.h"
@@ -831,21 +830,20 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2], hemi_alpha[0]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2], hemi_alpha[1]});
     // (the update's inputs handed over: c6 +0x210.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
-    // main view (hr/port/env/env_update.h), the item's other words as its entry image holds them, i.e. their
-    // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that the port
-    // has as hooks (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
-    // updates; hr/port/env/env_update.h) keep the entry image's bytes)
+    // main view (gsys::UpdateSceneEnv), the item's other words as its entry image holds them, i.e. their
+    // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that libs
+    // declares (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
+    // updates; libs/include/gsys/gsys_Env.h) keep the entry image's bytes)
     if (env_handover) {
         if (env_item.empty()) {
             EnvHandover& h = *env_handover;
             g_env_handover = &h;
-            const port::env::UpdateArgs a{&h.frame, &h.view, 0};
-            port::env::scene_env_procedural_update(h.scene, a, h.globals);
+            gsys::UpdateSceneEnv(h.scene, h.arg, h.globals);
             g_env_handover = nullptr;
-            const uint32_t idx = h.view.index;
-            const port::env::Item& it = h.scene.items[h.scene.item_count > idx ? idx : 0];
+            const uint32_t idx = h.arg.pView->index;
+            const gsys::RmItem& it = h.scene->pItems[h.scene->itemCount > idx ? idx : 0];
             const uint8_t* ib = reinterpret_cast<const uint8_t*>(&it);
-            env_item.assign(ib, ib + offsetof(port::env::Item, unk_650) + sizeof it.unk_650);
+            env_item.assign(ib, ib + sizeof it);
         }
         // (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f keep hr's own)
         if (out.size() > 0x210 && env_item.size() > 0x20)
@@ -1078,82 +1076,60 @@ void release_shape_slot(ShapeSlot*) {}
 
 }  // namespace hr::port
 
-// The hooks of scene_env_procedural_update (hr/port/env/env_update.h, env/types.h) as BlankScene::environment runs it:
-// the handover's values for the virtual calls; the engine's updates the port does not have write nothing here
-// (STOPGAP(env-hook-words), BlankScene::environment), but for the two whose results the update copies (the feeds).
-namespace hr::port::env {
+// The engine functions of scene_env_procedural_update (gsys::UpdateSceneEnv, libs/include/gsys/gsys_Env.h) as
+// BlankScene::environment runs it: the handover's values for the virtual calls; the engine's updates libs does not
+// have write nothing (libs' defaults; STOPGAP(env-hook-words), BlankScene::environment), but for the two whose results
+// the update copies (the feeds).
 namespace {
-EnvHandover& env_h() {
-    if (!g_env_handover) {
+hr::EnvHandover& env_h() {
+    if (!hr::g_env_handover) {
         std::fprintf(stderr, "hr: an environment hook outside BlankScene::environment\n");
         std::abort();
     }
-    return *g_env_handover;
+    return *hr::g_env_handover;
 }
 }  // namespace
 
-// (U: the guest's libm; the host's powf / log10f)
-float math_powf(float x, float y) { return std::pow(x, y); }
-float math_log10f(float x) { return std::log10(x); }
-void libc_memcpy(void* dst, const void* src, uint64_t n) { std::memcpy(dst, src, n); }
-void volume_fog_update(VolumeFog*, Frame*, View*) {}
-void fluid_update(Fluid* fluid, Frame*, View*) {
-    if (fluid && env_h().have_fluid) std::memcpy((void*)fluid->grid_words, env_h().fluid_2860, sizeof env_h().fluid_2860);
+namespace agl::utl {
+// (outside the environment update no object is handed over: every cast fails)
+const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
+    if (!hr::g_env_handover) return nullptr;
+    const auto it = env_h().casts.find({pObject, &type});
+    return it != env_h().casts.end() ? it->second : nullptr;
 }
-void water_surface_sim_update(const WaterSurface* water, Frame*, View*) {
-    if (water && env_h().have_water) std::memcpy((void*)const_cast<WaterSurface*>(water)->words, env_h().water_1c0, sizeof env_h().water_1c0);
+}  // namespace agl::utl
+
+namespace gsys {
+void EnvFluid::Update(RmModelScene*, EnvView*) {
+    if (env_h().have_fluid) std::memcpy(gridWords, env_h().fluid_2860, sizeof env_h().fluid_2860);
 }
-void sky_atmosphere_update(Sky*, uint32_t, const Camera*, float, float) {}
-void scene_env_height_map_params(float, Raw<float>*, Raw<float>*, const void*, uint32_t) {}
-void scene_env_height_map_params_b(float, uint8_t*, uint8_t*, const void*) {}
-uint64_t util_hash_murmur64a_cstr(const char* str, uint64_t seed) {
+void EnvWaterSurface::Update(RmModelScene*, EnvView*) {
+    if (env_h().have_water) std::memcpy(&words, env_h().water_1c0, sizeof env_h().water_1c0);
+}
+u64 CalcMurmurHash64A(const char* str, u64 seed) {
     const auto it = env_h().murmur64a.find({str ? str : "", seed});
     if (it != env_h().murmur64a.end()) return it->second;
     std::fprintf(stderr, "hr: environment: no murmur64a of \"%s\" (seed %#llx) handed over\n", str ? str : "", (unsigned long long)seed);
     return 0;
 }
-bool release_queue_accepts(const void*, const ParamHandle* h) {
-    const auto it = env_h().release_filter.find(h);
+bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
+    const auto it = env_h().release_filter.find(pResource);
     return it != env_h().release_filter.end() && it->second;
 }
-uint64_t handle_hash_seed(const ParamObject* obj) {
-    const auto it = env_h().hash_seeds.find(obj);
+u64 GameBancParam::GetNameHashSeed() const {
+    const auto it = env_h().hash_seeds.find(this);
     return it != env_h().hash_seeds.end() ? it->second : 0;
 }
-int32_t flag_object_ready_count(const FlagObject* obj) {
-    const auto it = env_h().table2_ready.find(obj);
+s32 NamedFlagObject::GetReadyCount() const {
+    const auto it = env_h().table2_ready.find(this);
     return it != env_h().table2_ready.end() ? it->second : 0;
 }
-const ParamNode* cast_param_object(const ParamObject* object, ParamType type) {
-    const auto it = env_h().casts.find({object, (int)type});
-    return it != env_h().casts.end() ? it->second : nullptr;
-}
-const void* cast_shadow_caster(const void* object) {
-    const auto it = env_h().caster_cast.find(object);
-    return it != env_h().caster_cast.end() ? it->second : nullptr;
-}
-float caster_value_30(const void* c) {
-    const auto it = env_h().caster_f30_f20.find(c);
+f32 EnvShadowCaster::GetUnk30() const {
+    const auto it = env_h().caster_f30_f20.find(this);
     return it != env_h().caster_f30_f20.end() ? it->second.first : 0;
 }
-float caster_value_20(const void* c) {
-    const auto it = env_h().caster_f30_f20.find(c);
+f32 EnvShadowCaster::GetUnk20() const {
+    const auto it = env_h().caster_f30_f20.find(this);
     return it != env_h().caster_f30_f20.end() ? it->second.second : 0;
 }
-void scene_env_procedural_lights(Scene*, Item*, uint32_t) {}
-void light_set_consume(const void*, uint32_t, LightSet*, View*) {}
-void ef8_object_update(const void*, Frame*, View*) {}
-void view_setup_refresh(View*, const void*, const void*) {}
-void phase3_update(const void*, Frame*, View*) {}
-void phase4_update(const void*, View*, const void*, const void*) {}
-void phase4_c10_update(C10Object*, uint32_t) {}
-void sun_shadow_split_update(Sun*, uint32_t, const uint8_t*, uint8_t*, CascadeRecord*, B28Object*) {}
-void d60_record_update(uint8_t*) {}
-void light_local_shadow_update(LocalDepthShadow*, View*, uint32_t, const uint8_t*, uint8_t*, const float[3], float, float) {}
-void ca8_update(void*, uint32_t) {}
-void view_blocks_update(const void*, View*, const void*) {}
-void phase4_object_view0_update(const void*) {}
-void mutex_lock(const void*) {}
-void mutex_unlock(const void*) {}
-void ubo_view_small_block_write(void*) {}
-}  // namespace hr::port::env
+}  // namespace gsys

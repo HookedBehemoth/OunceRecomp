@@ -14,7 +14,7 @@
 #include "bfsha.h"
 #include "guest_objects.h"
 #include "palette.h"
-#include "port/env/types.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_View.h"
 #include "shadows.h"
 #include "submesh_runs.h"
@@ -80,15 +80,15 @@ struct DrawContext {
                                                                //  whole block as ubo_material_copy_write left it; null: none)
 };
 
-/// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env/env_update.h) as game logic and the engine
-/// hold them at the call's entry (phase 0, the main view), handed over: the port's structs with the objects they point
-/// at kept in `storage`, and the values of the callees the port does not have (hr/port/env/env_update.h) that return one.
-/// BlankScene::environment runs the update once on them and takes c6 +0x1f0.. from the item (item + k is c6 +0x1f0 + k)
+/// The inputs of scene_env_procedural_update 0x80494700 (gsys::UpdateSceneEnv, libs/include/gsys/gsys_Env.h) as game
+/// logic and the engine hold them at the call's entry (phase 0, the main view), handed over: the engine-layout objects
+/// (the scene, the model scene, the view and everything they point at, kept in `storage`), and the values of the
+/// engine functions libs declares that return one. BlankScene::environment runs the update once on them and takes
+/// c6 +0x1f0.. from the item (item + k is c6 +0x1f0 + k)
 struct EnvHandover {
-    port::env::Scene scene;
-    port::env::Frame frame;
-    port::env::View view;
-    port::env::Globals globals;
+    gsys::RmScene* scene = nullptr;
+    gsys::EnvUpdateArg arg;   // (the model scene and the view; phase 0)
+    gsys::EnvUpdateGlobals globals;
     /// The objects the structs above point at (the filler allocates them with keep)
     std::vector<std::shared_ptr<void>> storage;
     template <class T>
@@ -102,15 +102,14 @@ struct EnvHandover {
     /// images keep their entry bytes
     bool have_fluid = false, have_water = false;
     uint8_t fluid_2860[0x20] = {}, water_1c0[0x10] = {};
-    /// The virtual calls' results, by object: the cast of a parameter object to a node of a type (vfunc 0), a handle's
-    /// hash seed (vfunc +0x60), a table 2 object's ready count (vfunc +0x20), the release filter's answer for a handle,
-    /// a shadow record object as a caster and the caster's two floats (vfuncs +0x30, +0x20)
-    std::map<std::pair<const port::env::ParamObject*, int>, const port::env::ParamNode*> casts;
-    std::map<const port::env::ParamObject*, uint64_t> hash_seeds;
-    std::map<const port::env::FlagObject*, int32_t> table2_ready;
-    std::map<const port::env::ParamHandle*, bool> release_filter;
-    std::map<const void*, const void*> caster_cast;
-    std::map<const void*, std::pair<float, float>> caster_f30_f20;
+    /// The virtual calls' results, by object: the cast of a parameter object to a type (vfunc 0; the shadow caster's
+    /// too), a GameBancParam's hash seed (vfunc +0x60), a table 2 object's ready count (vfunc +0x20), the release
+    /// filter's answer for a resource, the caster's two floats (vfuncs +0x30, +0x20)
+    std::map<std::pair<const void*, const agl::utl::ParameterTypeId*>, const void*> casts;
+    std::map<const gsys::GameBancParam*, uint64_t> hash_seeds;
+    std::map<const gsys::NamedFlagObject*, int32_t> table2_ready;
+    std::map<const gsys::GameBancParamResource*, bool> release_filter;
+    std::map<const gsys::EnvShadowCaster*, std::pair<float, float>> caster_f30_f20;
     /// util_hash_murmur64a_cstr 0x80689bf0 (not ported): (string, seed) -> the hash
     std::map<std::pair<std::string, uint64_t>, uint64_t> murmur64a;
 };
