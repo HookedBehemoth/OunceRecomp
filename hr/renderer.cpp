@@ -4232,8 +4232,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     // (draw_state_blend 0x802a2fc0: flags bit t blends target t with its six bytes at +0x28 + 6t: the
                     // colour / alpha source functions (+0, +1), destination functions (+2, +3), equations (+4, +5), NVN's)
                     const VkBool32 blend = (st.flags & 1u) ? VK_TRUE : VK_FALSE;
-                    const VkColorBlendEquationEXT eq{vfx_port_blend_factor(st.unk28 & 0xffu), vfx_port_blend_factor(st.unk2a), vfx_port_blend_op(st.unk2c[0]),
-                                                     vfx_port_blend_factor(st.unk28 >> 8), vfx_port_blend_factor(st.unk2b), vfx_port_blend_op(st.unk2c[1])};
+                    const VkColorBlendEquationEXT eq{vfx_port_blend_factor(st.blend[0].srcColor), vfx_port_blend_factor(st.blend[0].dstColor), vfx_port_blend_op(st.blend[0].colorEquation),
+                                                     vfx_port_blend_factor(st.blend[0].srcAlpha), vfx_port_blend_factor(st.blend[0].dstAlpha), vfx_port_blend_op(st.blend[0].alphaEquation)};
                     dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &blend);
                     dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
                 }

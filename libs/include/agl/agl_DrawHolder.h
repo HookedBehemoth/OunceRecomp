@@ -26,13 +26,17 @@ static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
 /// The render manager's fields the recording uses
 struct RenderManager {
     static constexpr u8 Flag_ConservativeRaster = 1u << 4;
+    static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0xc97 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 jobs[0x9cc - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 barrierFlags = 0;          // +0x9cc: BarrierFlag_*
+    u8 reserved9cd[0xc97 - 0x9cd] = {};
     u8 flags = 0;                 // +0xc97: Flag_*
     u8 reserved098[0xd1c - 0xc98] = {};
     s32 openCommandBuffers = 0;   // +0xd1c
 };
+static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, flags) == 0xc97);
 static_assert(NN_OFFSETOF(RenderManager, openCommandBuffers) == 0xd1c);
 

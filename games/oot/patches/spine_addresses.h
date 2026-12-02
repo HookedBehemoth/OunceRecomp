@@ -22,5 +22,9 @@
 #define SPINE_AT_pLayerPostDraw 0x84ca9be0
 #define SPINE_AT_pItemInvoke 0x84cb5c60
 #define SPINE_AT_pItemDrawLayer3d 0x84cb5c28
+#define SPINE_AT_pSystemConstants 0x84cb4fd0
+#define SPINE_AT_pUniformBlockBindStage 0x84cb56e8
+#define SPINE_AT_pStorageBlockBindStage 0x84cb4fb8
+#define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0

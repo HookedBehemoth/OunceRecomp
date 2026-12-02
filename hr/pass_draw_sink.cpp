@@ -18,9 +18,8 @@ agl::DrawState::DrawState() {
     unk02 = 0;
     flags = 0xff;
     colorMask = 0xffffffffu;
-    unk28 = 0x505;
-    unk2a = 6;
-    unk2b = 6;
+    blend[0].srcColor = blend[0].srcAlpha = 5;
+    blend[0].dstColor = blend[0].dstAlpha = 6;
     depthFunc = 4;
     cullMode = 2;
     depthClamp = 0;

@@ -1,6 +1,7 @@
 #include "agl/agl_Layer.h"
 
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Layer3D.h"
 
@@ -178,7 +179,7 @@ void Layer::ClearTarget(LayerStep& step) {
     values.depth = clearDepth;
     values.stencil = kClearStencil;
     DrawHolder* pHolder = step.pHolder;
-    calls.draw_viewport_scissor(step.pViewport, pHolder, step.GetTarget());
+    record::SetViewport(*pHolder, *static_cast<const Viewport*>(step.pViewport), *static_cast<const RenderBuffer*>(step.GetTarget()));
     calls.pass_rt_setup(step.GetTarget(), pHolder, step.pViewport, 0, (clear | clear << 6) & kClearMask, &values);
     void* pTarget = step.GetTarget();
     calls.render_buffer_end(engine::GetVirtual(pTarget, kRenderBufferEnd), pTarget, step.pHolder);

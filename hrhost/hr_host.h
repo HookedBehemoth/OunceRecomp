@@ -287,6 +287,20 @@ void hr_host_spine_layer_item_step(void *layer, void *step);
 void hr_host_spine_layer_step_kind0(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_decals_static_shadow(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_step_kind1(void *pipeline, int32_t view);
+/* (the drawing helpers: spine_draw.cpp) */
+void hr_host_spine_init_state(void *state);
+void hr_host_spine_apply_state(const void *state, void *holder);
+void hr_host_spine_bind_program(const void *program, void *holder);
+uint32_t hr_host_spine_resolve_program(uint32_t *dirty, const void *program);
+uint32_t hr_host_spine_bind_texture(const void *program, void *holder, uint32_t slot, void *sampler);
+uint32_t hr_host_spine_bind_block(const void *block, void *holder, uint32_t location, int32_t element);
+void hr_host_spine_set_viewport(const void *viewport, void *holder, const void *buffer);
+void hr_host_spine_push_target(void *holder, void *target, const char *name);
+void hr_host_spine_pop_target(void *target, void *holder);
+void hr_host_spine_draw_indices(const void *indices, void *holder, uint32_t primitive, uint32_t instances);
+void hr_host_spine_bind_vertex_buffers(const void *array, void *holder);
+void hr_host_spine_bind_vertex_states(const void *array, void *holder);
+void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
 void hr_host_player_wind(const float *words);
 void hr_host_scene_clocks(const uint8_t *bytes);
 
@@ -297,6 +311,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    linker binds when the module is opened, to the executable's exports of those names (ounce/builder link.rs); the
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
+    X(spine_init_state) X(spine_apply_state) X(spine_bind_program) X(spine_resolve_program) X(spine_bind_texture) X(spine_bind_block) X(spine_set_viewport) X(spine_push_target) X(spine_pop_target) X(spine_draw_indices) X(spine_bind_vertex_buffers) X(spine_bind_vertex_states) X(spine_barrier) \
     X(spine_setup) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \

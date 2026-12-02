@@ -1,0 +1,333 @@
+#include "agl/agl_DrawRecord.h"
+
+#include <cmath>
+#include <limits>
+
+#include "agl/agl_DirtyWord.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_SunShadow.h"
+#include "nvn/nvn_Enum.h"
+#include "nvn/nvn_Procs.h"
+
+namespace agl::record {
+
+namespace {
+
+constexpr u32 kBothFaces = static_cast<u32>(nvn::Face::FrontAndBack);
+constexpr u32 kAllStages = 0xff;
+constexpr s32 kNoSlot = -1;
+
+const nvn::Procs& Nvn() { return nvn::GetProcs(); }
+
+u32 ToUnsigned(f32 value) {
+    if (!(value > 0.0f)) return 0;
+    if (value >= 4294967296.0f) return std::numeric_limits<u32>::max();
+    return static_cast<u32>(value);
+}
+
+/// bind(stage, slot) for each stage a location word names
+template <typename F>
+void ForEachStage(u32 location, F&& bind) {
+    const s32 slot0 = static_cast<s8>(location);
+    const s32 slot1 = static_cast<s8>(location >> LocationWord::kSlot1Shift);
+    const s32 slot2 = static_cast<s8>(location >> LocationWord::kSlot2Shift);
+    const auto bindSlot = [&](nvn::ShaderStage stage, s32 slot) {
+        if (slot != kNoSlot) bind(stage, slot);
+    };
+    switch (static_cast<LocationMode>(location >> LocationWord::kModeShift)) {
+    case LocationMode::kGraphics:
+        bindSlot(nvn::ShaderStage::Vertex, slot0);
+        bindSlot(nvn::ShaderStage::Fragment, slot2);
+        bindSlot(nvn::ShaderStage::Geometry, slot1);
+        break;
+    case LocationMode::kMesh:
+        bindSlot(nvn::ShaderStage::Fragment, slot2);
+        bindSlot(nvn::ShaderStage::Task, slot0);
+        bindSlot(nvn::ShaderStage::Mesh, slot1);
+        break;
+    case LocationMode::kAllStages:
+        for (const nvn::ShaderStage stage : {nvn::ShaderStage::Vertex, nvn::ShaderStage::Fragment, nvn::ShaderStage::Geometry,
+                                             nvn::ShaderStage::Compute, nvn::ShaderStage::Task, nvn::ShaderStage::Mesh}) {
+            bindSlot(stage, slot0);
+        }
+        break;
+    case LocationMode::kCompute:
+        bindSlot(nvn::ShaderStage::Compute, slot0);
+        break;
+    case LocationMode::kStage8:
+        bindSlot(nvn::ShaderStage::Stage8, slot0);
+        break;
+    }
+}
+
+void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
+    UpdateDirty(dirty, [&](u32 bits) { engine::GetCalls().program_resolve(const_cast<ShaderProgram*>(&program), bits); });
+}
+
+constexpr usize kVirtual_RenderBufferBegin = 0x20 / 8;
+constexpr usize kVirtual_RenderBufferEnd = 0x28 / 8;
+constexpr usize kVirtual_BlockBindStage = 0x50 / 8;
+
+void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, u64 size) {
+    void* pCode = engine::GetVirtual(&block, kVirtual_BlockBindStage);
+    const u32 nvnStage = static_cast<u32>(stage);
+    if (pCode == engine::GetAddresses().pUniformBlockBindStage) {
+        Nvn().CommandBufferBindUniformBuffer(pCmd, nvnStage, slot, address, size);
+    } else if (pCode == engine::GetAddresses().pStorageBlockBindStage) {
+        Nvn().CommandBufferBindStorageBuffer(pCmd, nvnStage, slot, address, size);
+    } else {
+        engine::GetCalls().block_bind_stage(pCode, &block, pCmd, nvnStage, slot, address, size);
+    }
+}
+
+}  // namespace
+
+void Initialize(DrawState& state) {
+    state.depthTest = 1;
+    state.depthWrite = 1;
+    state.unk02 = 0;
+    state.stencilTest = 0;
+    state.flags = 0xff;
+    for (f32& channel : state.blendColor) channel = 1.0f;
+    state.unk18 = 0;
+    state.colorMask = 0xffffffffu;
+    state.stencilRef = 0;
+    state.stencilValueMask = 0xffffffffu;
+    for (DrawStateBlend& blend : state.blend) {
+        blend.srcColor = blend.srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
+        blend.dstColor = blend.dstAlpha = static_cast<u8>(nvn::BlendFunc::OneMinusSrcAlpha);
+        blend.colorEquation = blend.alphaEquation = static_cast<u8>(nvn::BlendEquation::Add);
+    }
+    state.polygonOffsetFactor = 0.0f;
+    state.polygonOffsetUnits = 0.0f;
+    state.polygonOffsetClamp = 0.0f;
+    state.depthFunc = static_cast<u8>(nvn::DepthFunc::Lequal);
+    state.cullMode = static_cast<u8>(nvn::Face::Back);
+    state.unk66 = 5;
+    state.stencilFail = 1;
+    state.stencilDepthFail = 1;
+    state.stencilDepthPass = 1;
+    state.stencilFunc = 1;
+    state.polygonMode = static_cast<u8>(nvn::PolygonMode::Fill);
+    state.unk6c = 2;
+    state.polygonOffset = 0;
+    state.depthClamp = 0;
+    state.unk70 = 0xffffffffu;
+}
+
+void Apply(DrawHolder& holder, const DrawState& state) {
+    const nvn::Procs& nvn = Nvn();
+    void* pCmd = holder.pCommands;
+
+    u64 blend = 0;
+    u32 color = 0;
+    nvn.BlendStateSetDefaults(&blend);
+    nvn.ColorStateSetDefaults(&color);
+    for (s32 t = 0; t < DrawState::TargetCount; t++) {
+        if ((state.flags >> t & 1u) == 0) continue;
+        const DrawStateBlend& target = state.blend[t];
+        nvn.ColorStateSetBlendEnable(&color, t, 1);
+        nvn.BlendStateSetBlendTarget(&blend, t);
+        nvn.BlendStateSetBlendFunc(&blend, target.srcColor, target.dstColor, target.srcAlpha, target.dstAlpha);
+        nvn.BlendStateSetBlendEquation(&blend, target.colorEquation, target.alphaEquation);
+        nvn.CommandBufferBindBlendState(pCmd, &blend);
+    }
+    nvn.ColorStateSetLogicOp(&color, static_cast<u32>(nvn::LogicOp::Copy));
+    nvn.CommandBufferBindColorState(pCmd, &color);
+    nvn.CommandBufferSetBlendColor(pCmd, state.blendColor);
+
+    u32 channels = 0;
+    for (s32 t = 0; t < DrawState::TargetCount; t++) {
+        const u32 mask = state.colorMask >> (4 * t);
+        nvn.ChannelMaskStateSetChannelMask(&channels, t, mask & 1u, mask >> 1 & 1u, mask >> 2 & 1u, mask >> 3 & 1u);
+    }
+    nvn.CommandBufferBindChannelMaskState(pCmd, &channels);
+
+    u64 depthStencil = 0;
+    nvn.DepthStencilStateSetDepthTestEnable(&depthStencil, state.depthTest);
+    nvn.DepthStencilStateSetDepthWriteEnable(&depthStencil, state.depthWrite);
+    nvn.DepthStencilStateSetDepthFunc(&depthStencil, state.depthFunc);
+    nvn.DepthStencilStateSetStencilTestEnable(&depthStencil, state.stencilTest);
+    nvn.DepthStencilStateSetStencilFunc(&depthStencil, kBothFaces, state.stencilFunc);
+    nvn.DepthStencilStateSetStencilOp(&depthStencil, kBothFaces, state.stencilFail, state.stencilDepthFail, state.stencilDepthPass);
+    nvn.CommandBufferBindDepthStencilState(pCmd, &depthStencil);
+    if (state.stencilTest == 1) {
+        nvn.CommandBufferSetStencilValueMask(pCmd, kBothFaces, state.stencilValueMask);
+        nvn.CommandBufferSetStencilMask(pCmd, kBothFaces, 0xff);
+        nvn.CommandBufferSetStencilRef(pCmd, kBothFaces, state.stencilRef);
+    }
+
+    u32 polygon = 0;
+    nvn.PolygonStateSetCullFace(&polygon, state.cullMode);
+    nvn.PolygonStateSetFrontFace(&polygon, static_cast<u32>(nvn::FrontFace::Ccw));
+    nvn.PolygonStateSetPolygonMode(&polygon, state.polygonMode);
+    nvn.PolygonStateSetPolygonOffsetEnables(&polygon, (state.polygonOffset & 1u) != 0 ? 7u : 0u);   // points, lines and fills
+    nvn.CommandBufferBindPolygonState(pCmd, &polygon);
+    nvn.CommandBufferSetPolygonOffsetClamp(pCmd, state.polygonOffsetFactor, state.polygonOffsetUnits, state.polygonOffsetClamp);
+    nvn.CommandBufferSetDepthClamp(pCmd, state.depthClamp);
+}
+
+void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
+    ResolveWhenDirty(program.createState.lock, program);
+    if ((program.flags & ShaderProgram::Flag_Ready) == 0) return;
+    const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nvn::ShaderStageBits_Compute) : kAllStages;
+    Nvn().CommandBufferBindProgram(holder.pCommands, program.nvnProgram, stages);
+    if (program.usesConstants == 0) return;
+    const SystemConstants& constants = **static_cast<SystemConstants**>(engine::GetAddresses().pSystemConstants);
+    ForEachStage(program.constantsLocation, [&](nvn::ShaderStage stage, s32 slot) {
+        Nvn().CommandBufferBindUniformBuffer(holder.pCommands, static_cast<u32>(stage), slot, constants.address, constants.size);
+    });
+}
+
+bool ResolveProgram(u32& dirty, const ShaderProgram& program) {
+    return UpdateDirty(dirty, [&](u32 bits) { engine::GetCalls().program_resolve(const_cast<ShaderProgram*>(&program), bits); });
+}
+
+bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler) {
+    ResolveWhenDirty(program.state.lock, program);
+    const u32 location = static_cast<u32>(program.GetTextureLocation(slot));
+    if (location == LocationWord::kNone) return false;
+    // (the same sampler, its registrations typed)
+    auto& registered = reinterpret_cast<gsys::ShadowTextureSampler&>(sampler);
+    UpdateDirty(registered.dirty, [&](u32 bits) { engine::GetCalls().texture_sampler_update(&sampler, bits); });
+    if (registered.viewId == -1 || registered.samplerId == -1) return false;
+    const u64 handle = Nvn().DeviceGetTextureHandle(GetGraphicsDevice().pNvnDevice, registered.viewId, registered.samplerId);
+    ForEachStage(location, [&](nvn::ShaderStage stage, s32 stageSlot) {
+        Nvn().CommandBufferBindTexture(holder.pCommands, static_cast<u32>(stage), stageSlot, handle);
+    });
+    return true;
+}
+
+bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element) {
+    if (location == LocationWord::kNone) return false;
+    const s32 index = static_cast<s32>(block.GetElementCount() * block.GetCurrentCopy() + static_cast<u32>(element));
+    const u64 address = block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * static_cast<u64>(static_cast<s64>(index));
+    ForEachStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+        BindBlockStage(block, holder.pCommands, stage, slot, address, block.GetSize());
+    });
+    return true;
+}
+
+void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+    const ViewportBounds& bounds = viewport.bounds;
+    const f32* pArea = buffer.GetPhysicalArea();
+    const f32 virtualWidth = buffer.GetVirtualWidth();
+    const f32 virtualHeight = buffer.GetVirtualHeight();
+
+    // The rectangle's corner as the device is turned
+    f32 left = bounds.x0;
+    f32 top = bounds.y0;
+    switch (bounds.mode) {
+    case 1:
+        left = bounds.y0;
+        top = virtualHeight - bounds.x1;
+        break;
+    case 2:
+        left = virtualWidth - bounds.y1;
+        top = bounds.x0;
+        break;
+    case 3:
+        left = virtualWidth - bounds.x1;
+        top = virtualHeight - bounds.y1;
+        break;
+    case 4:
+        left = virtualWidth - bounds.x1;
+        break;
+    case 5:
+        top = virtualHeight - bounds.y1;
+        break;
+    }
+    const f32 sizeX = bounds.x1 - bounds.x0;
+    const f32 sizeY = bounds.y1 - bounds.y0;
+    const bool isTurned = bounds.mode == 1 || bounds.mode == 2;
+    const f32 width = isTurned ? sizeY : sizeX;
+    const f32 height = isTurned ? sizeX : sizeY;
+
+    const f32 areaWidth = pArea[2] - pArea[0];
+    const f32 areaHeight = pArea[3] - pArea[1];
+    const f32 x = areaWidth * left / virtualWidth + pArea[0];
+    const f32 bottom = std::fma(pArea[1], -2.0f, pArea[3]) - areaHeight * top / virtualHeight;
+    const f32 y = bottom - height * areaHeight / virtualHeight;
+
+    const s32 pixelX = static_cast<s32>(x);
+    const s32 pixelY = static_cast<s32>(y);
+    const u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
+    const u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
+    Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
+    Nvn().CommandBufferSetViewport(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
+    Nvn().CommandBufferSetDepthRange(holder.pCommands, bounds.depthNear, bounds.depthFar);
+}
+
+void PopTarget(DrawHolder& holder) {
+    if (holder.targetDepth > 0) holder.targetDepth--;
+    holder.boundState = 0;
+    const u8 savedFlags = holder.savedFlags;
+    holder.savedFlags = static_cast<u8>(savedFlags & ~DrawHolder::SavedFlag_Label);
+    holder.stateFlags = static_cast<u8>((holder.stateFlags & ~DrawHolder::StateFlag_Saved) | (savedFlags & DrawHolder::SavedFlag_State));
+    if (holder.targetDepth <= 0) return;
+    // (the one under it is pushed again as it begins)
+    holder.targetDepth--;
+    void* pBelow = holder.ppTargets[holder.targetDepth];
+    if (pBelow == nullptr) return;
+    engine::GetCalls().render_buffer_begin(engine::GetVirtual(pBelow, kVirtual_RenderBufferBegin), pBelow, &holder);
+}
+
+void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
+    const auto push = [&](void* pTarget) {
+        if (holder.targetDepth < holder.targetCapacity) holder.ppTargets[holder.targetDepth++] = pTarget;
+    };
+    auto* pCurrent = reinterpret_cast<void*>(holder.boundState);
+    if ((holder.savedFlags & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) != 0 && pCurrent != nullptr) {
+        void* pEnd = engine::GetVirtual(pCurrent, kVirtual_RenderBufferEnd);
+        if (pEnd == engine::GetAddresses().pRenderBufferEnd) {
+            PopTarget(holder);
+        } else {
+            engine::GetCalls().render_buffer_end(pEnd, pCurrent, &holder);
+        }
+        push(pCurrent);
+    }
+    if (holder.targetDepth < DrawHolder::MaxTargets) holder.labels[holder.targetDepth] = pName;
+    holder.boundState = reinterpret_cast<u64>(&target);
+    holder.savedFlags |= DrawHolder::SavedFlag_Label;
+    holder.stateFlags |= DrawHolder::StateFlag_Saved;
+    push(&target);
+}
+
+void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances) {
+    if (indices.indexCount == 0) return;
+    const u64 address = Nvn().BufferGetAddress(&indices.buffer);
+    const s32 count = static_cast<s32>(indices.indexCount);
+    if (instances >= 2) {
+        Nvn().CommandBufferDrawElementsInstanced(holder.pCommands, primitive, indices.indexType, count, address, 0, 0,
+                                                 static_cast<s32>(instances));
+    } else {
+        Nvn().CommandBufferDrawElements(holder.pCommands, primitive, indices.indexType, count, address);
+    }
+}
+
+void BindVertexBuffers(DrawHolder& holder, const VertexArray& array) {
+    for (s32 i = 0; i < array.bufferCount; i++) {
+        const VertexBuffer* pBuffer = array.ppBuffers[i];
+        if (pBuffer == nullptr) continue;
+        const u64 address = Nvn().BufferGetAddress(&pBuffer->buffer);
+        Nvn().CommandBufferBindVertexBuffer(holder.pCommands, i, address, static_cast<u32>(pBuffer->size));
+    }
+}
+
+void BindVertexStates(DrawHolder& holder, const VertexArray& array) {
+    Nvn().CommandBufferBindVertexAttribState(holder.pCommands, VertexArray::AttributeCount, array.attributeStates);
+    Nvn().CommandBufferBindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
+}
+
+void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages) {
+    if (target.pPool == nullptr) return;
+    u32 bits = stages.flags & BarrierStages::OrderMask;
+    if (bits != 0) {
+        if ((stages.flags & BarrierStages::ZCull) != 0) bits |= nvn::BarrierBits_InvalidateZcull;
+        bits |= nvn::BarrierBits_InvalidateTexture;
+        if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
+    }
+    Nvn().CommandBufferBarrier(holder.pCommands, bits);
+}
+
+}  // namespace agl::record

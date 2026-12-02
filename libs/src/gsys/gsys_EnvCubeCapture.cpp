@@ -307,13 +307,11 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
         if (static_cast<u32>(blendCache) != static_cast<u32>(light.blendMode)) {
             blendCache = static_cast<s32>(light.blendMode);
             if (light.blendMode == 0) {
-                state.unk28 = 0x505;
-                state.unk2a = 2;
-                state.unk2b = 2;
+                state.blend[0].srcColor = state.blend[0].srcAlpha = 5;
+                state.blend[0].dstColor = state.blend[0].dstAlpha = 2;
             } else if (light.blendMode == 1) {
-                state.unk28 = 0x505;
-                state.unk2a = 6;
-                state.unk2b = 6;
+                state.blend[0].srcColor = state.blend[0].srcAlpha = 5;
+                state.blend[0].dstColor = state.blend[0].dstAlpha = 6;
             }
             state.Apply(holder);
         }

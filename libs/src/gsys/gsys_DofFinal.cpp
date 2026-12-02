@@ -105,11 +105,10 @@ void SetVignettingBlend(agl::DrawState* pState, s32 blend) {
     if (static_cast<u32>(blend) >= kVignettingBlendCount) return;
     const u8 source = kVignettingBlendSources[blend];
     const u8 destination = kVignettingBlendDestinations[blend];
-    pState->unk28 = static_cast<u16>(source << 8 | source);
-    pState->unk2a = destination;
-    pState->unk2b = destination;
-    pState->unk2c[0] = kBlendAdd;
-    pState->unk2c[1] = kBlendAdd;
+    agl::DrawStateBlend& target = pState->blend[0];
+    target.srcColor = target.srcAlpha = source;
+    target.dstColor = target.dstAlpha = destination;
+    target.colorEquation = target.alphaEquation = kBlendAdd;
 }
 
 /// Only what is behind the far blur's edge, or before the near blur's, when one of them is all that blurs

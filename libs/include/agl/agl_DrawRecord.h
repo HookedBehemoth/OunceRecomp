@@ -1,0 +1,64 @@
+#pragma once
+
+#include "agl/agl_Draw.h"
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_RenderTarget.h"
+
+// agl's drawing calls recorded into the holder's NVN command buffer. The same calls declared with their classes are what
+// hr's own drawing takes instead
+
+namespace agl::record {
+
+/// The state a draw state starts with (f_802a2bf0)
+void Initialize(DrawState& state);
+void Apply(DrawHolder& holder, const DrawState& state);   // draw_state_blend
+
+/// The program, made or resolved first when it is out of date, and the constants it asks for (shader_program_bind)
+void BindProgram(DrawHolder& holder, const ShaderProgram& program);
+/// Resolves a program's locations when the word is set; true when it did (f_80654cc0)
+bool ResolveProgram(u32& dirty, const ShaderProgram& program);
+/// The texture at a program's texture slot; false when the program or the sampler has none (shader_program_texture_bind)
+bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler);
+/// An element of a block's current copy at a location; false for no location (ubo_object_bind_uniform, ubo_object_bind)
+bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element);
+
+/// The viewport's rectangle as scissor and viewport, and its depth range (draw_viewport_scissor)
+void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+
+/// The target becomes the holder's; the one before ends (draw_target_push)
+void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
+/// The holder's target ends, and the one under it begins again (draw_target_end)
+void PopTarget(DrawHolder& holder);
+
+void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances);   // agl_index_mesh_draw
+void BindVertexBuffers(DrawHolder& holder, const VertexArray& array);   // agl_vertex_array_buffers_bind
+void BindVertexStates(DrawHolder& holder, const VertexArray& array);    // f_809f1180
+
+/// The constants of the whole system, which a program may ask for (its class is not known)
+struct SystemConstants {
+    u8 unk00[0x38] = {};
+    u64 size = 0;      // +0x38
+    u8 unk40[0x38] = {};
+    u64 address = 0;   // +0x78
+};
+static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);
+static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
+
+/// What a barrier waits for
+struct BarrierStages {
+    static constexpr u32 OrderMask = 7;
+    static constexpr u32 ZCull = 1u << 3;
+
+    u32 flags = 0;
+};
+/// What the barrier is for: without a pool there is nothing to wait for
+struct BarrierTarget {
+    u8 unk00[0x10] = {};
+    const void* pPool = nullptr;   // +0x10
+};
+static_assert(NN_OFFSETOF(BarrierTarget, pPool) == 0x10);
+void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages);   // f_809ebc00
+
+}  // namespace agl::record

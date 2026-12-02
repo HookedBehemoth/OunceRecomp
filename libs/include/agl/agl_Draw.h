@@ -9,24 +9,48 @@ namespace agl {
 
 struct JobHolder;
 
+// How a target blends: NVN's functions and equations
+struct DrawStateBlend {
+    u8 srcColor = 0;
+    u8 srcAlpha = 0;
+    u8 dstColor = 0;
+    u8 dstAlpha = 0;
+    u8 colorEquation = 0;
+    u8 alphaEquation = 0;
+};
+static_assert(sizeof(DrawStateBlend) == 6);
+
 // A draw state (blend, depth, cull), built by its constructor and applied whole
 struct DrawState {
-    u8 depthTest = 0;             // +0x00
-    u8 depthWrite = 0;            // +0x01
-    u16 unk02 = 0;
-    u32 flags = 0;                // +0x04 (bit t: target t blends, with its six bytes from +0x28 + 6t: draw_state_blend)
-    u8 unk08[0x1c - 0x08] = {};
-    u32 colorMask = 0;            // +0x1c (the color targets' write mask)
-    u8 unk20[0x28 - 0x20] = {};
-    u16 unk28 = 0;                // +0x28 (0x505 with a blend set)
-    u8 unk2a = 0;                 // +0x2a (the blend)
-    u8 unk2b = 0;                 // +0x2b (the blend)
-    u8 unk2c[0x64 - 0x2c] = {};
-    u8 depthFunc = 0;             // +0x64
-    u8 cullMode = 0;              // +0x65
-    u8 unk66[0x6e - 0x66] = {};
-    u8 depthClamp = 0;            // +0x6e
-    u8 unk6f[0x74 - 0x6f] = {};
+    static constexpr s32 TargetCount = 8;
+
+    u8 depthTest = 0;                     // +0x00
+    u8 depthWrite = 0;                    // +0x01
+    u8 unk02 = 0;
+    u8 stencilTest = 0;                   // +0x03
+    u32 flags = 0;                        // +0x04 (bit t: target t blends, as blend[t] says)
+    f32 blendColor[4] = {};               // +0x08
+    u32 unk18 = 0;
+    u32 colorMask = 0;                    // +0x1c (four bits for each target)
+    s32 stencilRef = 0;                   // +0x20
+    u32 stencilValueMask = 0;             // +0x24
+    DrawStateBlend blend[TargetCount];    // +0x28
+    f32 polygonOffsetFactor = 0.0f;       // +0x58
+    f32 polygonOffsetUnits = 0.0f;        // +0x5c
+    f32 polygonOffsetClamp = 0.0f;        // +0x60
+    u8 depthFunc = 0;                     // +0x64
+    u8 cullMode = 0;                      // +0x65
+    u8 unk66 = 0;
+    u8 stencilFail = 0;                   // +0x67
+    u8 stencilDepthFail = 0;              // +0x68
+    u8 stencilDepthPass = 0;              // +0x69
+    u8 stencilFunc = 0;                   // +0x6a
+    u8 polygonMode = 0;                   // +0x6b
+    u8 unk6c = 0;
+    u8 polygonOffset = 0;                 // +0x6d
+    u8 depthClamp = 0;                    // +0x6e
+    u8 unk6f = 0;
+    u32 unk70 = 0;
 
     // The engine's (f_802a2bf0)
     DrawState();
@@ -40,7 +64,9 @@ struct DrawState {
 static_assert(NN_OFFSETOF(DrawState, flags) == 0x04);
 static_assert(NN_OFFSETOF(DrawState, colorMask) == 0x1c);
 static_assert(NN_OFFSETOF(DrawState, depthClamp) == 0x6e);
-static_assert(NN_OFFSETOF(DrawState, unk28) == 0x28);
+static_assert(NN_OFFSETOF(DrawState, blend) == 0x28);
+static_assert(NN_OFFSETOF(DrawState, polygonOffsetFactor) == 0x58);
+static_assert(NN_OFFSETOF(DrawState, stencilRef) == 0x20);
 static_assert(NN_OFFSETOF(DrawState, depthFunc) == 0x64);
 static_assert(sizeof(DrawState) == 0x74);
 
@@ -140,11 +166,15 @@ static_assert(NN_OFFSETOF(ShaderProgramVariations, optionCount) == 0x28);
 static_assert(NN_OFFSETOF(ShaderProgramVariations, pOptions) == 0x30);
 
 struct ShaderProgram {
+    static constexpr u8 Flag_Ready = 1u << 0;
+
     u8 unk00[8] = {};
     const ShaderProgramVariations* pVariations = nullptr;   // +0x08
     mutable ShaderProgramState createState{};     // +0x10
     mutable ShaderProgramState state{};           // +0x14
-    u8 unk18[0x21 - 0x18] = {};
+    u32 usesConstants = 0;                        // +0x18: not 0: the system's constants are bound with it
+    u32 constantsLocation = 0xffffffffu;          // +0x1c: where
+    u8 flags = 0;                                 // +0x20: Flag_*
     ShaderProgramKind kind = ShaderProgramKind::kGraphics;   // +0x21
     u16 variation = 0;                                     // +0x22: its index in the variations
     u8 unk24[0x48 - 0x24] = {};
@@ -159,7 +189,8 @@ struct ShaderProgram {
     const ShaderLocationEntry* pTextureLocations = nullptr;   // +0x70: the textures' locations, by slot (-1: no texture)
     u8 unk78[0x88 - 0x78] = {};
     ShaderProgramStage stages[3];             // +0x88: vertex, task, compute or stage 8; geometry or mesh; fragment
-    u8 unkb8[0x168 - 0xb8] = {};
+    u8 unkb8[8] = {};
+    u8 nvnProgram[0x168 - 0xc0] = {};         // +0xc0: the NVN program
     u16 stageMask = 0;                        // +0x168: the stages the program has, nvn's stage bits
     u8 unk16a[6] = {};
 
@@ -198,6 +229,9 @@ struct ShaderProgram {
 static_assert(NN_OFFSETOF(ShaderProgram, pVariations) == 0x08);
 static_assert(NN_OFFSETOF(ShaderProgram, createState) == 0x10);
 static_assert(NN_OFFSETOF(ShaderProgram, state) == 0x14);
+static_assert(NN_OFFSETOF(ShaderProgram, constantsLocation) == 0x1c);
+static_assert(NN_OFFSETOF(ShaderProgram, flags) == 0x20);
+static_assert(NN_OFFSETOF(ShaderProgram, nvnProgram) == 0xc0);
 static_assert(NN_OFFSETOF(ShaderProgram, kind) == 0x21);
 static_assert(NN_OFFSETOF(ShaderProgram, stages) == 0x88);
 static_assert(NN_OFFSETOF(ShaderProgram, stageMask) == 0x168);
@@ -228,10 +262,26 @@ const ShaderProgram* GetSystemShaderProgram(s32 index);
 // Binds a registered texture and sampler at a program location; nothing with an id of -1 (agl_TextureBind.cpp)
 void BindTexture(JobHolder& holder, s32 location, const s32* pTextureId, const s16* pSamplerId);
 
+// A vertex array's buffer, as a draw binds it
+struct VertexBuffer {
+    u64 unk00 = 0;
+    nvn::Buffer buffer{};                     // +0x08
+    u8 unk38[0x120 - 0x08 - sizeof(nvn::Buffer)] = {};
+    s32 size = 0;                             // +0x120
+};
+static_assert(NN_OFFSETOF(VertexBuffer, size) == 0x120);
+
 // A vertex array (0x1e0 bytes): +0x108 the buffer count, +0x110 the buffers, +0x11c / +0x160 the attribute and
 // stream states
 struct VertexArray {
-    u8 unk000[0x1e0] = {};
+    u8 unk000[0x108] = {};
+    s32 bufferCount = 0;                      // +0x108
+    u8 unk10c[4] = {};
+    const VertexBuffer* const* ppBuffers = nullptr;   // +0x110: null: the binding keeps its buffer
+    u8 unk118[4] = {};
+    u8 attributeStates[0x160 - 0x11c] = {};   // +0x11c: NVN's, of AttributeCount
+    u8 streamStates[0x1e0 - 0x160] = {};      // +0x160
+    static constexpr s32 AttributeCount = 0x10;
 
     // The engine's (not ported)
     void Validate();                          // f_809f1180
@@ -239,6 +289,10 @@ struct VertexArray {
     void BindAttributes(JobHolder& holder) const;   // (inlined there) the attribute and stream states
     void BindBuffers(JobHolder& holder) const;      // f_809f0a20: the vertex buffers
 };
+static_assert(NN_OFFSETOF(VertexArray, bufferCount) == 0x108);
+static_assert(NN_OFFSETOF(VertexArray, ppBuffers) == 0x110);
+static_assert(NN_OFFSETOF(VertexArray, attributeStates) == 0x11c);
+static_assert(NN_OFFSETOF(VertexArray, streamStates) == 0x160);
 static_assert(sizeof(VertexArray) == 0x1e0);
 
 struct IndexMesh {

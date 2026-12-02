@@ -453,7 +453,7 @@ void agl::env::BeginCubeFace(CubeTarget& t, JobHolder&, s32 face, u32) { hr::fac
 void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRenderBuffer&) {}
 void agl::DrawState::Apply(JobHolder&) const {
     if (hr::g_draw_sink) return hr::g_draw_sink->state(*this);
-    g_rec->note("bake state blend %u", unk2a);
+    g_rec->note("bake state blend %u", blend[0].dstColor);
 }
 void agl::ShaderProgram::Activate(JobHolder&) const {
     if (hr::g_program_sink) return hr::g_program_sink->activate(*this);

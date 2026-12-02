@@ -80,3 +80,24 @@ Left out or still in the game:
 - The engine asks some virtual functions and drops the answer (step skipped, step name). The translation leaves these
   out in `layer_item_step`.
 - The other copies of the list code (`layer_list_record_b`, `layer_list_end_b`, f_8007b520) run in the game.
+
+## The drawing helpers
+
+`libs/src/agl/agl_DrawRecord.cpp` (`agl::record`), patched in `games/oot/patches/frame_spine_draw.c`.
+
+| Game function | libs |
+|---|---|
+| f_802a2bf0, `draw_state_blend` | `Initialize`, `Apply` of a `DrawState` |
+| `shader_program_bind`, f_80654cc0 | `BindProgram`, `ResolveProgram` |
+| `shader_program_texture_bind` | `BindTexture` |
+| `ubo_object_bind_uniform` (location by pointer), `ubo_object_bind` (location by value) | `BindBlock` |
+| `draw_viewport_scissor` | `SetViewport` |
+| `draw_target_push`, `draw_target_end` | `PushTarget`, `PopTarget` |
+| `agl_index_mesh_draw` | `DrawIndices` |
+| `agl_vertex_array_buffers_bind`, f_809f1180 | `BindVertexBuffers`, `BindVertexStates` |
+| f_809ebc00 | `Barrier` |
+
+- Still in the game: making or resolving a program (f_80654d70), registering a texture sampler again (f_802a6d70).
+- With `hr.spine` the At row of the save picture in wide aspect ratios (0x802a4824, `oot_probes.c`) does not run.
+- NVN calls with floats have their own list, `NVN_FLOAT_PROC_LIST`.
+- The game's flag at command buffer +0x10 is not written: the renderer does not read it (`renderer/api/rx_nvn.h`).

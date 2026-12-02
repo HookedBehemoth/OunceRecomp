@@ -19,7 +19,6 @@
     ENGINE_CALL(void, layer_scene_layers, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_post_effects, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, layer_step_kind9, (void* pPipeline, void* pStep, int32_t view)) \
-    ENGINE_CALL(void, draw_viewport_scissor, (void* pViewport, void* pHolder, void* pBuffer)) \
     ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
     ENGINE_CALL(void, job_gpu_sync, (void* pJobs, void* pHolder, uint32_t kind, int32_t list, uint32_t isWaited)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
@@ -30,6 +29,8 @@
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
+    ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
+    ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color))
 
@@ -42,6 +43,8 @@
     ENGINE_CALL(void, layer_step_event, (void* pCode, void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_item_event, (void* pCode, void* pLayer, void* pStep, void* pItem)) \
     ENGINE_CALL(void, layer_item_draw, (void* pCode, void* pObject, void* pStep)) \
+    ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size)) \
+    ENGINE_CALL(void, render_buffer_begin, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, render_buffer_end, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
@@ -83,6 +86,10 @@
     ENGINE_ADDRESS(pLayerPostDraw) \
     ENGINE_ADDRESS(pItemInvoke)             /* the 3D layer's draw item: its call, and the method it calls */ \
     ENGINE_ADDRESS(pItemDrawLayer3d) \
+    ENGINE_ADDRESS(pSystemConstants)        /* -> the constants a program may ask for */ \
+    ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
+    ENGINE_ADDRESS(pStorageBlockBindStage) \
+    ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */
 
 // The same for data at an address of its own
