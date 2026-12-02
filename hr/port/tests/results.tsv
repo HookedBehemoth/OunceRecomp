@@ -1059,3 +1059,12 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	mask_cache@libs	3	4000	0	155/155	-
 2026-12-02	mask_cache@libs	2	4000	0	155/155	-
 2026-12-02	precull	2	6000	0	485/485	-
+2026-12-02	terrain_view_mask@libs	2	80000	0	-	-
+2026-12-02	terrain_view_mask@libs	3	80000	0	-	-
+2026-12-02	terrain_view_mask@libs	1	80000	0	-	-
+2026-12-02	mask_cache@libs	2	4000	0	155/155	-
+2026-12-02	precull@libs	2	6000	0	485/485	-
+2026-12-02	precull@libs	1	6000	0	485/485	-
+2026-12-02	precull@libs	3	6000	0	485/485	-
+2026-12-02	mask_cache@libs	3	4000	0	155/155	-
+2026-12-02	mask_cache@libs	1	4000	0	155/155	-

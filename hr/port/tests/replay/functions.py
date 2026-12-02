@@ -36,14 +36,6 @@ FUNCTIONS = {
                  ('O.current_proj.columns', '[x1+0x5a8]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h'),
                  ('O.current_proj.rows', '[x1+0x5b8]', 'hr::port::cull::grid::ProjEntry', 'port/cull/occluder_build.h')],
     ),
-    'tera_view_mask_build': dict(
-        entry=0x8043d720,
-        range=(0x8043d720, 0x8043e080),
-        adapter='tera_view_mask_build.cpp',
-        sources=['hr/port/terrain/view_mask.cpp', 'hr/port/render/cull_cpu_shapes.cpp'],
-        hooks={},
-        objects=[('mask', 'x0', 'uint64_t', None)],
-    ),
     # (no adapter: the port has no whole-function entry that runs in place (hr/port/render/cull_cpu_shapes.h: regions
     # A, E1, F, E2, G on host copies, wired by hr/cull_shapes_port.cpp); replay.sh runs the engine side only: the
     # coverage, the writes and the direct callees. range: the function's area up to cull_occluder_rect_points.)

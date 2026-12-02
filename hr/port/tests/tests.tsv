@@ -40,5 +40,3 @@ run_list	100000 {seed}	{cases}	hr/port/draw/run_list.cpp
 run_list_bound	100000 {seed}	{cases}	hr/port/draw/run_list_bound.cpp
 submesh_range	20000 {seed}	{cases}	hr/port/draw/submesh_range.cpp
 submesh_range_tris	20000 {seed}	{cases}	hr/port/draw/submesh_range_tris.cpp
-precull	3000 3000 {seed}	{cases}	hr/port/terrain/precull.cpp hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp
-mask_cache	4000 {seed}	{cases}	hr/port/terrain/mask_cache.cpp hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp

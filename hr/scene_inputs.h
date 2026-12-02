@@ -561,8 +561,8 @@ public:
         bool cascades_disabled = false;            // ([[g_84ca7c50]] + 0x1e8 bit 0)
         uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
         int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)
-        /// tera_view_mask_build's inputs at its call (0x83a7437c, f_83a741c0; registers as hr/port/terrain/view_mask.h
-        /// TeraViewMaskArgs): hr runs libs tera::ViewMaskBuild on hr's records with them, and `mask` is the check value.
+        /// tera_view_mask_build's inputs at its call (0x83a7437c, f_83a741c0; registers as libs
+        /// tera::ViewMaskArgs): hr runs libs tera::ViewMaskBuild on hr's records with them, and `mask` is the check value.
         /// given false: not handed over (the engine's mask is drawn)
         struct MaskInputs {
             bool given = false;

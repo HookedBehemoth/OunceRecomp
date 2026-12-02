@@ -54,7 +54,7 @@ const uint8_t* tera_default_texture_entry();
 /// A stage's vfunc +0x40 (stage, S, &context, index, flag): the per-view selection (C: tera_ground_select for the
 /// Ground stage, ground_select.h)
 void tera_stage_select(void* stage, const uint8_t* drawer, void* context, uint32_t index, uint32_t flag);
-/// The stage's vtable[0](stage, g_84ca7bf0's type info): the RTTI cast (null: not a record stage); also precull.h
+/// The stage's vtable[0](stage, g_84ca7bf0's type info): the RTTI cast (null: not a record stage)
 void* tera_stage_cast(void* stage);
 
 }  // namespace hr::port::terrain

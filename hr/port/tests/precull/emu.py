@@ -1,6 +1,7 @@
 # Runs the engine's tera_scene_precull f_83a741c0 (kind 0: the scene's drawable list, tera_drawable_precull 0x83398530
 # inlined) and tera_drawable_precull 0x83398530 itself (kind 1: one drawable) under unicorn on random inputs, and writes
-# the cases with the engine's results for host.cpp / host_libs.cpp. tera_view_mask_build 0x8043d720 runs from the image
+# the cases with the engine's results for host_libs.cpp (the port's host.cpp retired with the port).
+# tera_view_mask_build 0x8043d720 runs from the image
 # (libc_memset and the deformable list's mutex calls done here; its entry is logged for host_libs.cpp's classifier) on
 # tame inputs (finite, normal floats: its NaN / inf paths are terrain_view_mask's). The stubs, logged in order: a
 # drawable's own vfunc +0x38 (1, x0, w1, w2, w3, x4, x5) and the stage's RTTI cast vtable[0] (2, x0, x1; returns the

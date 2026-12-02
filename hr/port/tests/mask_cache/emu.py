@@ -1,9 +1,9 @@
 # Runs the engine's record mask cache, draw_deformable_model 0x80435bc0's block 0x80435fe0..0x80436140 with its
 # branches 0x80436ca4..0x80436d18, 0x80436d7c..0x80436dd8, 0x80436e10, 0x80436ffc..0x8043701c and 0x80437e38 (entered
 # at 0x80435fe0 after the pass gates, or 0x80435ff4 for pass 8 whose gate passed; stopped at 0x80436140 with the entry
-# at [sp+0xd0]), under unicorn on random inputs, and writes the cases with the engine's results for host.cpp /
-# host_libs.cpp. The registers are the function's at that point: x8 the draw context, x2 the cell holding it, w1 the
-# drawer view, x15 the drawable (its cache +0x90 / +0x98), x25 its drawer S, w23 = w28 the pass byte, x19 = the
+# at [sp+0xd0]), under unicorn on random inputs, and writes the cases with the engine's results for host_libs.cpp
+# (the port's host.cpp retired with the port). The registers are the function's at that point: x8 the draw context,
+# x2 the cell holding it, w1 the drawer view, x15 the drawable (its cache +0x90 / +0x98), x25 its drawer S, w23 = w28 the pass byte, x19 = the
 # worker count's chain head g_84eb0cf8, x30 = [g_84ca7c50] (the alternate far distance's holder); [sp+0x100] the
 # context cell and [sp+0x108] the Ground stage. tera_view_mask_build 0x8043d720 runs from the image (libc_memset and
 # the deformable list's mutex calls done here; its entry logged for host_libs.cpp's classifier) on tame inputs

@@ -10,8 +10,8 @@
 //   tera_patch_draw_call                 0x804382f8..0x804383b8, 0x80439480..0x8043960c
 //   tera_ground_draws                    0x804368b0..0x804380e8 (records), 0x80436af0..0x8043ad28 (seams)
 // Elsewhere: the global gates and the shape lookup (0x80435bc0..0x80435de0) in terrain/shape_lookup.cpp,
-// tera_view_mask_build 0x8043d720 in terrain/view_mask.cpp, the record mask cache that calls it (0x80435ffc..
-// 0x80436140) in terrain/mask_cache.cpp, the sampler and view / record block binds (0x80436140..0x80436844 and per
+// tera_view_mask_build 0x8043d720 and the record mask cache that calls it (0x80435ffc..0x80436140) in libs
+// (tera::ViewMaskBuild, tera::MaskCacheLookup; their ports retired), the sampler and view / record block binds (0x80436140..0x80436844 and per
 // draw 0x80438144..0x804382f8) in terrain/ground_binds.cpp. Not ported: the seam block binds, the blend state
 // (draw_state_blend, f_80078b10) and the end vfunc +0x40 of mesh 0.
 #include "port/terrain/ground_draw.h"

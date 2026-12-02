@@ -8,7 +8,7 @@
 // 0x80438dd4.., 0x80438f40.., 0x804390ac.., 0x80439308.., 0x804394a8.., 0x80439518.., 0x80439568.., 0x80439584..,
 // 0x80439644..0x804399xx), and f_8043cbf0 (0x8043cbf0, 198 instructions: one texture slot's bind, also inlined at
 // 0x804366e4..0x80436814, 0x804387a0..0x8043889c and in each rebind block). The record and seam loops around these
-// are terrain/ground_draw; the mask cache before them terrain/mask_cache.
+// are terrain/ground_draw; the mask cache before them libs' tera::MaskCacheLookup.
 //
 // What it binds (C from the code; the texture meanings are I). Per shape:
 //   1. the view block: the view entry's uniform object (entry +0x38) member 0 of its current copy, at the location
