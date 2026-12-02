@@ -244,6 +244,8 @@ struct RenderOptions {
     u8 indirectPasses = 0;                        // +0x800: passes 0x1b..0x1d
     u8 reserved801[0x1588 - 0x801] = {};
     u8 waterReducedTarget = 0;                    // +0x1588: != 0: the water keys take the B blocks
+    u8 reserved1589[0x15e8 - 0x1589] = {};
+    u8 frameOverride = 0;                         // +0x15e8: 1: the pipeline's frame override is used
 };
 static_assert(NN_OFFSETOF(RenderOptions, noZPrePassBlend) == 0x5a0);
 static_assert(NN_OFFSETOF(RenderOptions, object3b70Update) == 0x680);
@@ -251,6 +253,7 @@ static_assert(NN_OFFSETOF(RenderOptions, passes14) == 0x720);
 static_assert(NN_OFFSETOF(RenderOptions, xluPasses) == 0x7e0);
 static_assert(NN_OFFSETOF(RenderOptions, indirectPasses) == 0x800);
 static_assert(NN_OFFSETOF(RenderOptions, waterReducedTarget) == 0x1588);
+static_assert(NN_OFFSETOF(RenderOptions, frameOverride) == 0x15e8);
 
 /// The deferred options (1 on)
 struct DeferredOptions {
@@ -397,6 +400,7 @@ class RenderPipeline;
 /// The pipeline's listener: told when a view's passes are created, and given the view phases' listener jobs
 class RenderPipelineListener {
 public:
+    static constexpr u32 Event_FrameBegin = 0;
     static constexpr u32 Event_ViewPassesCreated = 3;
     static constexpr u8 JobFlag_Notify = 1u << 0;
 
@@ -406,6 +410,7 @@ public:
         if ((jobFlags & JobFlag_Notify) != 0) NotifyViewJob(index);
     }
     virtual void OnViewEvent(u32 event, RenderPipeline& pipeline, RmViewRecord& view) = 0;
+    virtual void OnFrameEvent(u32 event, RenderPipeline& pipeline) {}
 
     /// The default view job's per-core listener list walk (each listener told {0, jobArg, index}; not ported)
     void NotifyViewJob(u32 index);
@@ -520,6 +525,27 @@ void UpdateObject3108(void* pObject);
 /// Writes a small view uniform block (not ported)
 void WriteSmallViewBlock(SmallViewBlock* pBlock);
 
+/// An object that gives the frame's first step its override of the pipeline's part +0x1b58
+struct FrameOverride {
+    static constexpr u8 Flag_On = 1u << 0;
+
+    u8 reserved00[0x1c] = {};
+    u8 flags = 0;   // +0x1c: Flag_*
+};
+
+/// The pipeline's object +0x32f0
+struct ViewWorkEnd {
+    static constexpr u32 Flag_NoFrameOverride = 1u << 8;
+
+    u8 reserved00[0x10] = {};
+    u32 flags = 0;   // +0x10: Flag_*
+};
+
+/// The frame's first step's engine calls (not ported)
+void SetupProbeFrame(ProbeSet& probes, u8 copy);
+bool BeginObject3108Frame(void* pObject);   // true: the object's flag +0x2a70 bit 7 is on after it
+u32 GetFrameCounter();
+
 /// The pipeline L
 class RenderPipeline {
 public:
@@ -534,6 +560,16 @@ public:
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
+    static constexpr u8 Flag3b16_QueueBuildA = 1u << 0;
+    static constexpr u8 Flag3b16_QueueBuildB = 1u << 1;
+    static constexpr u8 Flag3b18_TwoCopies = 1u << 6;         // the blocks' copies alternate
+    static constexpr u8 Flag3b18_Unk7 = 1u << 7;
+    static constexpr u32 Flag3b1c_Began = 1u << 2;
+    static constexpr u32 Flag3b24_NoQueueBuildA = 1u << 12;
+    static constexpr u32 Flag3b24_NoQueueBuildB = 1u << 13;
+    static constexpr u16 QueueBuildFlag_A = 1u << 3;
+    static constexpr u16 QueueBuildFlag_B = 1u << 4;
+    static constexpr u16 QueueBuildFlag_Unk7 = 1u << 7;       // Flag3b18_TwoCopies or Flag3b18_Unk7 is off
     static constexpr u8 Flag3b16_EnvObjectBlocks = 1u << 4;   // the environment objects' storage blocks are used
     static constexpr u8 Flag3b16_ConfigQueueBit = 1u << 3;    // the view phase 4 copies queue 0's flag bit 1
     static constexpr s32 ViewPhaseLast = 0x2a;
@@ -600,33 +636,39 @@ public:
     s32 gathersDone = 0;                          // +0x32e4 (zeroed each frame)
     s32 finishClaims = 0;                         // +0x32e8 (zeroed each frame)
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
-    void* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
+    ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
     u8 reserved32f8[0x3310 - 0x32f8] = {};
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35e8[0x3b14 - 0x35e8] = {};
     u8 flags3b14 = 0;                             // +0x3b14: Flag3b14_*
     u8 jobFlags3b15 = 0;                          // +0x3b15
     u8 flags3b16 = 0;                             // +0x3b16: Flag3b16_*
-    u8 reserved3b17[2] = {};
+    u8 reserved3b17 = 0;
+    u8 flags3b18 = 0;                             // +0x3b18: Flag3b18_*
     u8 jobFlags3b19 = 0;                          // +0x3b19
-    u8 reserved3b1a[0x3b24 - 0x3b1a] = {};
+    u8 reserved3b1a[2] = {};
+    u32 flags3b1c = 0;                            // +0x3b1c: bit 2 set each frame
+    u8 reserved3b20[4] = {};
     u32 flags3b24 = 0;                            // +0x3b24: Flag3b24_*
     u8 reserved3b28[4] = {};
     u32 viewMask = 0;                             // +0x3b2c (zeroed each frame): a bit per view that draws, by slot
-    u8 reserved3b30[0x3b3b - 0x3b30] = {};
+    u8 reserved3b30[0x3b3a - 0x3b30] = {};
+    u8 blockCopy = 0;                             // +0x3b3a: the uniform blocks' copy the frame writes
     s8 primaryView = -1;                          // +0x3b3b (-1 each frame): the slot of the view of lowest priority value
     u8 reserved3b3c[0x3b48 - 0x3b3c] = {};
-    const agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;      // +0x3b48: null: none
-    const agl::ShaderStorageBlock* pEnvObjectDataBlock = nullptr;  // +0x3b50
+    agl::ShaderStorageBlock* pEnvObjectBlock = nullptr;      // +0x3b48: null: none
+    agl::ShaderStorageBlock* pEnvObjectDataBlock = nullptr;  // +0x3b50
     u8 reserved3b58[8] = {};
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     u8 reserved3b68[8] = {};
     void* pObject3b70 = nullptr;                  // +0x3b70: the view phase 6's object (null: none)
     u8 reserved3b78[0x3b88 - 0x3b78] = {};
     VfxQueueSet* pVfxQueues = nullptr;            // +0x3b88
-    u8 reserved3b90[0x3bd8 - 0x3b90] = {};
+    const FrameOverride* pFrameOverride = nullptr;   // +0x3b90
+    u8 reserved3b98[0x3bd8 - 0x3b98] = {};
     SceneClock clocks[4] = {};                    // +0x3bd8: the scene's clocks
-    u8 reserved3bf8[0x3c08 - 0x3bf8] = {};
+    u32 frame = 0;                                // +0x3bf8
+    u8 reserved3bfc[0x3c08 - 0x3bfc] = {};
     u64 jobList = 0;                              // +0x3c08: != 0: jobs on (render_job_record's x2)
     u32 entryLimit = 0;                           // +0x3c10: an entry index at or past it uses entry 0
     u8 reserved3c14[4] = {};
@@ -644,6 +686,15 @@ public:
     u8 reserved3c50[0x3c84 - 0x3c50] = {};
     s32 runCounter = 0;                           // +0x3c84 (zeroed each frame): the schedulers' claims
 
+    /// The frame's first step (gsys_RenderPipelineViewWork.cpp): the block copies, the frame counter, the probes' queues,
+    /// the view mask cleared
+    void BeginFrame();
+    /// Its steps (not ported): the queue build's (with QueueBuildFlag_*), the part +0x1b58's
+    void BeginQueueBuild(u16 flags);
+    void BeginPostFrame(const FrameOverride* pOverride);
+    /// Two more: the environment files that changed, the probes' part after their object +0x3108
+    void PollEnvFiles();
+    void UpdateProbePart();
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
     void SetupQueues();
@@ -733,6 +784,9 @@ static_assert(NN_OFFSETOF(RenderPipeline, pProbes) == 0x30f0);
 static_assert(NN_OFFSETOF(RenderPipeline, pReflection) == 0x30f8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3b24) == 0x3b24);
 static_assert(NN_OFFSETOF(RenderPipeline, viewMask) == 0x3b2c);
+static_assert(NN_OFFSETOF(RenderPipeline, flags3b18) == 0x3b18);
+static_assert(NN_OFFSETOF(RenderPipeline, blockCopy) == 0x3b3a);
+static_assert(NN_OFFSETOF(RenderPipeline, frame) == 0x3bf8);
 static_assert(NN_OFFSETOF(RenderPipeline, primaryView) == 0x3b3b);
 static_assert(NN_OFFSETOF(RenderPipeline, unk3208) == 0x3208);
 static_assert(NN_OFFSETOF(RenderPipeline, pListener) == 0x3b60);

@@ -2,6 +2,7 @@
 
 #include "game/game_ActorJudge.h"
 #include "nn/os/os_Mutex.h"
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/types.h"
 
 namespace game {

@@ -450,6 +450,7 @@ struct Scene {
     u8 unk_2ca8[0x8];
     nn::os::MutexType stream_mutex;
     nn::os::ReaderWriterLockType views_lock;  // +0x2cd0
+    u8 unk_2d00[0x10];
     u8 unk_2d10[0x2d38 - 0x2d10];
     nn::os::MutexType deformables_mutex;      // +0x2d38
     sead::OffsetList<Deformable> deformables;

@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
             views[v].viewSlot = (uint8_t)vw[v][0], views[v].flags54dc = (uint16_t)vw[v][1], views[v].pCameras = &cameras[v];
         }
         pipeline->viewCount = h[0], pipeline->pViews = views.get(), pipeline->workItemCount = h[1], pipeline->ppWorkItems = list;
-        pipeline->claimLimit = lim[0], pipeline->pClaims = counters, pipeline->pObject32f0 = lim[1] ? &counters : nullptr;
+        pipeline->claimLimit = lim[0], pipeline->pClaims = counters, pipeline->pObject32f0 = lim[1] ? reinterpret_cast<gsys::ViewWorkEnd*>(&counters) : nullptr;
         g_frame = lim[2];
         g_log.clear();
         pipeline->RunViewWork();

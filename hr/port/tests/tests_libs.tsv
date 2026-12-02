@@ -108,6 +108,7 @@ instance_drawers	6000 {seed}	{cases}	libs/src/gsys/gsys_InstanceDraw.cpp libs/sr
 record_loop_plain	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 view_work	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 view_begin	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+frame_begin	3000 {seed}	{cases}	libs/src/gsys/gsys_RenderPipelineViewWork.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 shape_draw_state	4000 {seed}	{cases}	libs/src/g3d/g3d_ShapeObj.cpp
 draw_shape	4000 {seed}	{cases}	libs/src/gsys/gsys_JobRecord.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/gsys/gsys_FoliageMeshDrawer.cpp libs/src/tera/tera_ShapeDrawer.cpp
 shadow_module_init	1000 {seed}	{cases}	libs/src/gsys/gsys_SunShadowInit.cpp
