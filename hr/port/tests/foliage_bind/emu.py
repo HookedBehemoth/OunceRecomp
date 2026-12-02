@@ -1,6 +1,7 @@
 # Runs the engine's binds by name under unicorn and writes the cases for host_libs.cpp: 0 cull_ubo_bind_named 0x80583170
 # (with program_uniform_locations_resolve 0x80655ea0 and ubo_object_bind_uniform 0x8029f590), 1 cull_header_bind_named
-# 0x805848d0, 2 cull_list_bind_named 0x80585c40, on random programs (every kind, stage mask and reflection table), block
+# 0x805848d0, 2 cull_list_bind_named 0x80585c40; and the mesh draw's
+# binds by a name's index: 3 f_801a4dd0 (a uniform block), 4 mesh_bind_name4 0x801a2d70 (a list), 5 mesh_bind_name5 0x801a6a40, on random programs (every kind, stage mask and reflection table), block
 # names (with "[n]", cut at 0x3f characters, "[" first), location words and blocks (uniform, storage or unknown virtuals).
 # Stubbed and logged: the program's pending work f_80654d70, the NVN binds, the unknown virtuals. The lock's sleep clears
 # the lock words, as their owner would; inline NVN commands off.
@@ -13,7 +14,7 @@ from unicorn.arm64_const import *
 
 IMG, B = 'work/re/oot/export/image.bin', 0x80000000
 img = bytearray(open(IMG, 'rb').read())
-for lo, hi in ((0x80583000, 0x80587000), (0x80655e00, 0x80656420), (0x8029f500, 0x802a0000), (0x8353e500, 0x8353e700)):
+for lo, hi in ((0x801a2d00, 0x801a7300), (0x80583000, 0x80587000), (0x80655e00, 0x80656420), (0x8029f500, 0x802a0000), (0x8353e500, 0x8353e700)):
     for a in range(lo, hi, 4):
         w = struct.unpack_from('<I', img, a - B)[0]
         if w == 0xd503237f: struct.pack_into('<I', img, a - B, 0xd503201f)
@@ -49,7 +50,7 @@ def stub(uc, a, sz, ud):
     uc.reg_write(UC_ARM64_REG_X0, r)
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
 for a in (0x83c62370, 0x83c61ef0, 0x80654d70, 0x80e5a5c0, 0x809667e0, UBO, SSB, BIND, ALIGN): uc.hook_add(UC_HOOK_CODE, stub, begin=a, end=a)
-FN = ((0x80583170, 0x80583d84), (0x805848d0, 0x80585a64), (0x80585c40, 0x80586fd4), (0x80655ea0, 0x80656254), (0x80656260, 0x8065641c))
+FN = ((0x80583170, 0x80583d84), (0x805848d0, 0x80585a64), (0x80585c40, 0x80586fd4), (0x801a4dd0, 0x801a5cf0), (0x801a2d70, 0x801a3cfc), (0x801a6a40, 0x801a7a50), (0x80655ea0, 0x80656254), (0x80656260, 0x8065641c))
 reached = set()
 for lo, hi in FN: uc.hook_add(UC_HOOK_BLOCK, lambda uc, a, sz, ud: reached.update(range(a, a + sz, 4)), begin=lo, end=hi - 1)
 NAMES = [b'UboCtx', b'SsboGather', b'SsboNodeTree', b'Arr', b'Arr[0]', b'x' * 0x3f, b'x' * 0x40, b'']
@@ -60,7 +61,7 @@ def main():
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     out.write(struct.pack('<I', n))
     for case in range(n):
-        which = rng.randrange(3)
+        which = rng.randrange(6)
         mem, top = bytearray(0x8000), [0x100]
         def alloc(k):
             a = (top[0] + 15) & ~15
@@ -104,17 +105,28 @@ def main():
             put(b + 0x80, 'QI', rng.getrandbits(36), rng.choice((0x10, 0x40, 0x100)))
         li = alloc(0x28)
         put(li + 0x10, 'IIIIQ', rng.randrange(4), 0, rng.randrange(1, 4), 0, D + arr)
-        obj = D + (li if which == 2 else arr)
+        obj = D + (li if which in (2, 4) else arr)
         name = string(rng.choice(ASK))
         hint = rng.randrange(5)
+        if which >= 3:
+            element = rng.choice((0, 0, 1, 3, -1))
+            record, program, tables = alloc(0x20), alloc(0x10), alloc(0x10)
+            put(record + 0x10, 'Q', D + program), put(program + 8, 'Q', D + tables)
+            for k in range(2):
+                words = alloc(0x40)
+                put(tables + 8 * k, 'Q', D + words)
+                for w in range(14): put(words + 4 * w, 'I', rng.choice((0xffffffff, 0xffffff05, 0xff03ff02, 0xff04ffff, 0xffff07ff, 0xff010203, 0xfe020100, 0xfeffff06, 0xfeff08ff, 0xfdffff05, 0xfdffffff, 0xfcffff03, 0xfbffff04, 0xfbffffff, 0xfb030201, 0x00010203)))
+            name, hint = D + record, rng.randrange(-1, 12)
         uc.mem_write(D, bytes(mem)); log.clear()
-        for k, v in enumerate((D + holder, D + pr, name) + ((hint, obj, 0) if which == 0 else (obj, 0))): uc.reg_write(UC_ARM64_REG_X0 + k, v)
+        args = (D + holder, D + pr, name) + ((hint, obj, 0) if which == 0 else (obj, 0))
+        if which >= 3: args = (D + holder, name, hint & 0xffffffff, obj, element & 0xffffffff)
+        for k, v in enumerate(args): uc.reg_write(UC_ARM64_REG_X0 + k, v)
         uc.reg_write(UC_ARM64_REG_SP, STK + 0x18000); uc.reg_write(UC_ARM64_REG_X30, STOP)
         try: uc.emu_start(FN[which][0], STOP, count=200000)
         except UcError:
             print(hex(uc.reg_read(UC_ARM64_REG_PC)), hex(uc.reg_read(UC_ARM64_REG_X30)), file=sys.stderr); raise
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP
-        out.write(struct.pack('<IIQQQI', which, hint, D + pr, name, obj, len(mem)) + bytes(mem) + struct.pack('<I', len(log)))
+        out.write(struct.pack('<IIQQQI', which, hint & 0xffffffff, D + pr if which < 3 else element & 0xffffffff, name, obj, len(mem)) + bytes(mem) + struct.pack('<I', len(log)))
         for l in log: out.write(struct.pack('<IIIQQ', *l))
     tot = 0
     hit = 0

@@ -1606,12 +1606,6 @@ __attribute__((weak)) const TiledCacheSettings& GetTiledCacheSettings() {
 __attribute__((weak)) void WriteEnvUniformBlock(const FoliageRenderPipeline&, s32) {}
 __attribute__((weak)) void BindMeshDrawRecord(agl::JobHolder&, const MeshDrawRecord&) {}
 __attribute__((weak)) void BindMeshDrawSettings(agl::JobHolder&, const MeshDrawRecord&, const FoliageMeshDrawSettings*) {}
-__attribute__((weak)) void BindMeshUniformBlock(agl::JobHolder&, const MeshDrawRecord&, s32, const agl::UniformBlock&,
-                                                s32) {}
-__attribute__((weak)) void BindMeshStorageBlockList(agl::JobHolder&, const MeshDrawRecord&, s32,
-                                                    const StorageBlockList&, s32) {}
-__attribute__((weak)) void BindMeshStorageBlock(agl::JobHolder&, const MeshDrawRecord&, s32,
-                                                const agl::ShaderStorageBlock&, s32) {}
 
 FoliageTaskBlockLayout CalcFoliageTaskBlockLayout(u32 n, s32 sWords, s32 bBytes, bool strideCol3) {
     FoliageTaskBlockLayout out{};

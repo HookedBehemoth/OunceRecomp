@@ -1,6 +1,6 @@
 # Runs the engine's height bound functions under unicorn and writes the cases for host.cpp:
 #   0 f_83a71270 (the pyramid's layout), 1 f_802fa780 (the CPU image header), 2 f_802fa900 (with the pyramid levels),
-#   3 f_83a71300 (the pyramid, format 0x14; the type's offsets from f_83a71270 run first), 4 f_83a72dc0 (a range from
+#   3 f_83a71300 (the pyramid, every format; the type's offsets from f_83a71270 run first), 4 f_83a72dc0 (a range from
 #   a file record), 5 f_83a72a40 (a range from the pyramid top and the children).
 # Inputs: random descriptors (n 0..300 and random u16, borders 0..3, formats 0x14 / random / 0x30..0x59, layer bits),
 # texels of random floats with NaN, +-inf, negatives, values above 1 and +-0; random records (special floats, values
@@ -16,7 +16,7 @@ from unicorn import *
 from unicorn.arm64_const import *
 
 B = 0x80000000
-D, RMAX = 0x10000000, 0x100000
+D, RMAX = 0x10000000, 0x200000
 STK, STUB = 0x20000000, 0x30000000
 END = STUB + 0x800
 img = bytearray(open('work/re/oot/export/image.bin', 'rb').read())
@@ -55,6 +55,13 @@ def hook(uc, addr, size, ud):
         state['log'].append((2, 0, 0, bytes(blk)))
     uc.reg_write(UC_ARM64_REG_PC, lr)
 
+def powf(uc, addr, size, ud):
+    a, b = (struct.unpack('<f', struct.pack('<I', uc.reg_read(r)))[0] for r in (UC_ARM64_REG_S0, UC_ARM64_REG_S1))
+    uc.reg_write(UC_ARM64_REG_S0, struct.unpack('<I', struct.pack('<f', a ** b))[0])
+    uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
+
+uc.mem_write(0x85751000, struct.pack('<I', 0xd65f03c0))
+uc.hook_add(UC_HOOK_CODE, powf, begin=0x85751000, end=0x85751000)
 uc.hook_add(UC_HOOK_CODE, hook, begin=RESIDENT, end=RESIDENT)
 uc.hook_add(UC_HOOK_CODE, hook, begin=JOB, end=JOB)
 
@@ -109,17 +116,21 @@ def case(rng, kind):
         pc = 0x802fa780 if kind == 1 else 0x802fa900
     elif kind == 3:
         n = rng.choice((2, 3, 4, 5, 6, 8, 9, 16, 17, 32, 33, 64)) if rng.random() < 0.97 else 256
-        d, n = desc(rng, n, 0x14 if rng.random() < 0.9 else rng.choice((0x40, 0x41, 0x1e)))
+        d, n = desc(rng, n, 0x14 if rng.random() < 0.4 else rng.randrange(0x60))
         b = d[4]
         dim = n + 2 * b
         tex = 0x1000
-        out = (tex + dim * dim * 4 + 0xff) & ~0xff
+        out = (tex + dim * dim * 16 + 0xff) & ~0xff
         size = 4 * sum((n >> k) ** 2 for k in range(1, 17))
         R = (out + size + 0x100 + 0xfff) & ~0xfff
         mem = bytearray(b'\xa5' * R)
         mem[0x40:0x80] = d
         for i in range(dim * dim):
             mem[tex + 4 * i:tex + 4 * i + 4] = f32(special(rng))
+        if d[5] != 0x14:
+            for i in range(tex + (0 if rng.random() < 0.6 else dim * dim * 4), tex + dim * dim * 16): mem[i] = rng.getrandbits(8)
+            for i in range(tex, tex + dim * dim * 16, 4):
+                mem[i + 3] &= 0xbf if rng.random() < 0.97 else 0x3f
         uc.mem_write(D, bytes(mem))
         run(0x83a71270, (D + 0x100, D, D + 0x40))            # the type's level offsets
         mem = bytearray(uc.mem_read(D, R))

@@ -71,25 +71,45 @@ struct HeightRangeRecord {
 };
 static_assert(NN_OFFSETOF(HeightRangeRecord, height_min) == 0x20);
 
-// The range job's arguments: when the address is not resident, the job is posted with a copy of these.
-struct RangeJobOwner {
-    u8 unk_00[0x8];
-    u64 offset;  // +0x08
+// The range job's arguments: when the memory was not freed, the owner is given back.
+class RangeJobOwner;
+
+// Takes back the owners it handed out.
+class RangeJobOwnerPool {
+public:
+    virtual void Virtual0();
+    virtual void Virtual1();
+    virtual void Virtual2();
+    virtual void Virtual3();
+    virtual void Virtual4();
+    virtual void Virtual5();
+    virtual void Virtual6();
+    virtual void Free(RangeJobOwner* owner) = 0;
 };
 
+class RangeJobOwner {
+public:
+    virtual ~RangeJobOwner();
+
+    u64 offset;               // +0x08
+    u64 unk_10;
+    RangeJobOwnerPool* pool;  // +0x18: null: the owner is deleted
+};
+static_assert(NN_OFFSETOF(RangeJobOwner, offset) == 0x08);
+static_assert(NN_OFFSETOF(RangeJobOwner, pool) == 0x18);
+
 struct RangeJobArgs {
-    u64 base;                    // +0x00
-    u32 unk_08;                  // +0x08
-    u32 unk_0c;                  // +0x0c
-    u64 pending;                 // +0x10: 0: no job
-    const RangeJobOwner* owner;  // +0x18
+    u64 base;              // +0x00
+    u32 unk_08;            // +0x08
+    u32 unk_0c;            // +0x0c
+    u64 pending;           // +0x10: 0: no job
+    RangeJobOwner* owner;  // +0x18
 };
 static_assert(sizeof(RangeJobArgs) == 0x20);
 
 struct HeightBounds {
-    static u32 BuildFallback(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
-                             const Descriptor* desc);
-    static void PostRangeJob(const RangeJobArgs& job);
+    // Gives the job's owner back (to its pool, or deletes it) and clears the job
+    static void ReleaseRangeJob(RangeJobArgs& job);
 };
 
 void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Descriptor* desc);

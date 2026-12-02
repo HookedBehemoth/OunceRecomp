@@ -98,7 +98,7 @@ stub `tera_texture_format_info` should return `reinterpret_cast<const uint8_t*>(
 
 | Input | Writer | Kind | Mark |
 |---|---|---|---|
-| the nodes, children, parents | tera_scene_load_tscb: per area record with data, f_80a36910(scene, heap, position, size) gets or creates the node (the root doubled through f_83a6a4e0, new nodes linked by f_80a36ff0); not ported (437 instructions, allocation hooks) | file data, game state | C |
+| the nodes, children, parents | tera_scene_load_tscb: per area record with data, f_80a36910(scene, heap, position, size) gets or creates the node (the root doubled through f_83a6a4e0, new nodes linked by f_80a36ff0); libs tera::ReadSceneFile (tera_SceneFile.cpp, tera_NodeTree.cpp; test terrain_scene_file) | file data, game state | C |
 | the node's name / crc (+0x40 / +0x4b / +0x4c) | f_80a36ff0 ("%X%X%08X" of lz, depth, path; ~crc32), then tera_scene_load_tscb overwrites with the record's +0x60 name and its crc | computed (node_init.cpp) | C |
 | kHasData (+0 bit 7) | tera_scene_load_tscb: the record's +0x40 byte; f_80a36ff0 sets it on every created node | file data | C |
 | level (+0 low nibble), path (+8), id (+2), scene +7 / +0x1e48 / +0x50 table / +0x60 list | f_80a33720 after the load (node_ids.cpp) | computed | C |

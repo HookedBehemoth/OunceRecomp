@@ -304,12 +304,115 @@ void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const Res
     }
 }
 
+namespace {
+
+// How a format's texel holds its first channel, which is the height
+enum class HeightEncoding : u8 {
+    kNone,   // (the heights are 0)
+    kUnorm8,
+    kSnorm8,
+    kUnorm16,
+    kSnorm16,
+    kFloat16,
+    kFloat32,
+    kFloat11,
+    kSrgb8,
+    kHigh5Of16,
+    kLow5Of16,
+    kHigh4Of16,
+    kLow10Of32,
+};
+
+struct HeightTexelFormat {
+    HeightEncoding encoding;
+    u8 size;   // a texel's bytes
+};
+
+HeightTexelFormat GetHeightTexelFormat(u32 format) {
+    using enum HeightEncoding;
+    switch (format) {
+        case 0x01: return {kUnorm8, 1};
+        case 0x03: return {kSnorm8, 1};
+        case 0x05: return {kUnorm16, 2};
+        case 0x07: return {kSnorm16, 2};
+        case 0x09: return {kFloat16, 2};
+        case 0x0a: return {kUnorm8, 2};
+        case 0x0c: return {kSnorm8, 2};
+        case 0x0e: case 0x11: return {kHigh5Of16, 2};
+        case 0x0f: return {kLow5Of16, 2};
+        case 0x10: return {kHigh4Of16, 2};
+        case kFormatR32Float: return {kFloat32, 4};
+        case 0x15: return {kUnorm16, 4};
+        case 0x17: return {kSnorm16, 4};
+        case 0x19: return {kFloat16, 4};
+        case 0x1a: return {kFloat11, 4};
+        case 0x1e: return {kUnorm8, 4};
+        case 0x20: return {kSnorm8, 4};
+        case 0x22: return {kSrgb8, 4};
+        case 0x23: return {kLow10Of32, 4};
+        case 0x27: return {kFloat32, 8};
+        case 0x28: return {kUnorm16, 8};
+        case 0x2a: return {kSnorm16, 8};
+        case 0x2c: return {kFloat16, 8};
+        case 0x2f: return {kFloat32, 16};
+        default: return {kNone, 0};
+    }
+}
+
+template <typename T>
+T ReadTexel(const u8* texel) {
+    T value;
+    nn::util::CopyMemory(&value, texel, sizeof(T));
+    return value;
+}
+
+// (the negative side has one step more)
+f32 SnormToF32(s32 value, f32 steps) {
+    return static_cast<f32>(value) / (value > 0 ? steps : steps + 1.0f);
+}
+
+// A small float of 5 exponent bits. The largest exponent is a number like the others. The smaller subnormals all give
+// the same value (the engine adds their exponent without shifting it into place).
+f32 SmallFloatToF32(u32 bits, s32 mantissaBits) {
+    constexpr f32 kMinSubnormal = 1.0f / 32768.0f;
+    const s32 exponent = static_cast<s32>(bits >> mantissaBits & 0x1fu);
+    const u32 mantissa = bits & ((1u << mantissaBits) - 1u);
+    if (exponent == 0) {
+        if (mantissa == 0) return 0.0f;
+        return std::max(std::ldexp(static_cast<f32>(mantissa), -14 - mantissaBits), kMinSubnormal);
+    }
+    return std::ldexp(static_cast<f32>(mantissa | 1u << mantissaBits), exponent - 15 - mantissaBits);
+}
+
+f32 ReadHeight(HeightEncoding encoding, const u8* texel) {
+    switch (encoding) {
+        case HeightEncoding::kUnorm8: return static_cast<f32>(*texel) / 255.0f;
+        case HeightEncoding::kSnorm8: return SnormToF32(ReadTexel<s8>(texel), 127.0f);
+        case HeightEncoding::kUnorm16: return static_cast<f32>(ReadTexel<u16>(texel)) / 65535.0f;
+        case HeightEncoding::kSnorm16: return SnormToF32(ReadTexel<s16>(texel), 32767.0f);
+        case HeightEncoding::kFloat16: {
+            const u32 bits = ReadTexel<u16>(texel);
+            const f32 magnitude = SmallFloatToF32(bits, 10);
+            return (bits & 0x8000u) != 0 ? -magnitude : magnitude;
+        }
+        case HeightEncoding::kFloat32: return ReadTexel<f32>(texel);
+        case HeightEncoding::kFloat11: return SmallFloatToF32(ReadTexel<u32>(texel) & 0x7ffu, 6);
+        case HeightEncoding::kSrgb8: return std::pow(static_cast<f32>(*texel) / 255.0f, 2.2f);
+        case HeightEncoding::kHigh5Of16: return static_cast<f32>(ReadTexel<u16>(texel) >> 11) / 31.0f;
+        case HeightEncoding::kLow5Of16: return static_cast<f32>(ReadTexel<u16>(texel) & 0x1fu) / 31.0f;
+        case HeightEncoding::kHigh4Of16: return static_cast<f32>(ReadTexel<u16>(texel) >> 12) / 15.0f;
+        case HeightEncoding::kLow10Of32: return static_cast<f32>(ReadTexel<u32>(texel) & 0x3ffu) / 1023.0f;
+        default: return 0.0f;
+    }
+}
+
+}  // namespace
+
 u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
                       const Descriptor* desc) {
-    const u32 format = BaseFormat(desc->format);
+    const HeightTexelFormat format = GetHeightTexelFormat(BaseFormat(desc->format));
     const u32 n = desc->texels;
     if (n < 2) return 1;
-    if (format != kFormatR32Float) return HeightBounds::BuildFallback(info, out, size, texels, cpuSize, desc);
 
     // Level 0: each texel the range of the 3 x 3 heights around it (the texture's texel 2x, 2y and its neighbours), row
     // by row, then the rows. (The engine's comparisons: with a NaN they give the second operand.)
@@ -319,9 +422,7 @@ u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8*
     const u32 row = n + border * 2;
     u32 dim = n >> 1;
     auto height = [&](u32 x, u32 y) {
-        f32 value;
-        nn::util::CopyMemory(&value, texels + (y * row + x) * sizeof(f32), sizeof(f32));
-        return value;
+        return ReadHeight(format.encoding, texels + (y * row + x) * format.size);
     };
     HeightBoundsTexel* level = reinterpret_cast<HeightBoundsTexel*>(out + info->level_offsets[0]);
     for (u32 y = 0; y < dim; y++) {
@@ -395,7 +496,7 @@ void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor
     post.unk_08 = job->unk_08;
     post.pending = job->pending;
     post.owner = job->owner;
-    HeightBounds::PostRangeJob(post);
+    HeightBounds::ReleaseRangeJob(post);
 }
 
 // ---- View Mask ----
@@ -647,11 +748,6 @@ void ScenePrecull(Scene* scene, const PrecullArgs& a) {
 
 // ---- Engine functions (the game's; these defaults stand in where none is bound) ----
 
-__attribute__((weak)) u32 HeightBounds::BuildFallback(const HeightBoundsInfo*, u8*, u32, const u8*, u32,
-                                                      const Descriptor*) {
-    return 0;
-}
-__attribute__((weak)) void HeightBounds::PostRangeJob(const RangeJobArgs&) {}
 __attribute__((weak)) LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }

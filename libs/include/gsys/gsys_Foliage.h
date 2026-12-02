@@ -1487,11 +1487,27 @@ static_assert(NN_OFFSETOF(FoliageCullContext, gatherQueriesTaken) == 0x2af8);
 // A mesh draw's record: the draw context first
 struct JobShapeItem;
 struct JobShapeResource;
+// Where a program's blocks are bound: location words (agl::LocationWord) by the block's name, which starts at -1
+struct MeshBlockLocations {
+    const u32* pUniform = nullptr;               // +0x00
+    const u32* pStorage = nullptr;               // +0x08
+
+    u32 GetUniformLocation(s32 name) const { return pUniform[name + 1]; }
+    u32 GetStorageLocation(s32 name) const { return pStorage[name + 1]; }
+};
+struct MeshDrawProgram {
+    u64 unk00 = 0;
+    const MeshBlockLocations* pLocations = nullptr;   // +0x08
+};
+static_assert(NN_OFFSETOF(MeshDrawProgram, pLocations) == 0x08);
+
 struct MeshDrawRecord {
     agl::DrawContext* pContext = nullptr;        // +0x00
     const JobShapeItem* pItem = nullptr;         // +0x08
-    u8 unk10[0x10] = {};
+    const MeshDrawProgram* pProgram = nullptr;   // +0x10
+    u64 unk18 = 0;
 };
+static_assert(NN_OFFSETOF(MeshDrawRecord, pProgram) == 0x10);
 static_assert(sizeof(MeshDrawRecord) == 0x20);
 
 // The draw's mesh settings (the drawer's +0x20)
@@ -1518,10 +1534,10 @@ static_assert(NN_OFFSETOF(TiledCacheSettings, tileHeight) == 0x16);
 
 const TiledCacheSettings& GetTiledCacheSettings();
 
-// The engine's (not ported): the mesh draw's binds (the record's state, its mesh settings, a uniform block, a storage
-// block list and a storage block by the program's name index)
+// The engine's (not ported): the mesh draw's binds of the record's state and of its mesh settings
 void BindMeshDrawRecord(agl::JobHolder& holder, const MeshDrawRecord& record);
 void BindMeshDrawSettings(agl::JobHolder& holder, const MeshDrawRecord& record, const FoliageMeshDrawSettings* pSettings);
+// A block by the program's name index (a list: its current block)
 void BindMeshUniformBlock(agl::JobHolder& holder, const MeshDrawRecord& record, s32 name, const agl::UniformBlock& block,
                           s32 element);
 void BindMeshStorageBlockList(agl::JobHolder& holder, const MeshDrawRecord& record, s32 name,

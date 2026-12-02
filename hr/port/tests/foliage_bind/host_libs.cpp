@@ -1,4 +1,5 @@
-// gsys::BindUniformBlockByName, BindStorageBlockByName, BindStorageBlockListByName (gsys_FoliageBind.cpp) and
+// gsys::BindUniformBlockByName, BindStorageBlockByName, BindStorageBlockListByName, BindMeshUniformBlock, BindMeshStorageBlockList,
+// BindMeshStorageBlock (gsys_FoliageBind.cpp, gsys_FoliageMeshBind.cpp) and
 // agl::ShaderProgram's block locations (agl_ShaderProgram.cpp) against the engine's binds by name (emu.py): the case's
 // program, names and blocks used in place; every bind and every update of the program, in order.
 // Build and run: LIBS=1 hr/port/tests/run.sh foliage_bind [seed]
@@ -59,7 +60,7 @@ int main(int argc, char** argv) {
             if (std::fread(&w, sizeof w, 1, f) != 1) return 2;
             l = {w.a, w.b, w.c, w.d, w.e};
         }
-        const u64 blocks = h.which == 2 ? rd<u64>(h.object + 0x20) : h.object;
+        const u64 blocks = h.which == 2 || h.which == 4 ? rd<u64>(h.object + 0x20) : h.object;
         const u64 table = rd<u64>(blocks);
         g_alignFn = rd<u64>(table + 0x28), g_bindFn = rd<u64>(table + 0x50);
         alignas(16) const Block host;
@@ -68,8 +69,16 @@ int main(int argc, char** argv) {
         agl::JobHolder holder;
         const auto& program = *reinterpret_cast<const agl::ShaderProgram*>(h.program);
         const char* name = reinterpret_cast<const char*>(h.name);
+        if (h.which >= 3) name = "";
         if (h.which == 0) gsys::BindUniformBlockByName(holder, program, name, static_cast<s32>(h.hint), *reinterpret_cast<agl::UniformBlock*>(blocks), 0);
         else if (h.which == 1) gsys::BindStorageBlockByName(holder, program, name, *reinterpret_cast<agl::ShaderStorageBlock*>(blocks), nullptr);
+        else if (h.which >= 3) {
+            const auto& record = *reinterpret_cast<const gsys::MeshDrawRecord*>(h.name);
+            const s32 id = static_cast<s32>(h.hint), element = static_cast<s32>(h.program);
+            if (h.which == 3) gsys::BindMeshUniformBlock(holder, record, id, *reinterpret_cast<agl::UniformBlock*>(blocks), element);
+            else if (h.which == 4) gsys::BindMeshStorageBlockList(holder, record, id, *reinterpret_cast<gsys::StorageBlockList*>(h.object), element);
+            else gsys::BindMeshStorageBlock(holder, record, id, *reinterpret_cast<agl::ShaderStorageBlock*>(blocks), element);
+        }
         else gsys::BindStorageBlockListByName(holder, program, name, *reinterpret_cast<gsys::StorageBlockList*>(h.object), 0);
         // An unknown alignment is a pure question: how often it is asked is not compared
         std::erase_if(g_log, [](const Log& l) { return l.kind == 4; });
@@ -77,7 +86,7 @@ int main(int argc, char** argv) {
         binds += want.size();
         if (g_log != want) {
             if (bad++ < 5) {
-                std::printf("case %u (%u, '%s', kind %u)\n", c, h.which, name, static_cast<unsigned>(program.kind));
+                std::printf("case %u (%u, '%s', kind %u)\n", c, h.which, name, h.which < 3 ? static_cast<unsigned>(program.kind) : 0u);
                 for (const auto* list : {&g_log, &want}) {
                     for (const Log& l : *list) std::printf("  %u %u %u %llx %llx;", l.kind, l.stage, l.slot, (unsigned long long)l.address, (unsigned long long)l.size);
                     std::printf("%s\n", list == &want ? " (engine)" : "");

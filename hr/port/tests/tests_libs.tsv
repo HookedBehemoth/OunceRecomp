@@ -146,7 +146,7 @@ precomputed_files	2000 {seed}	{cases}	libs/src/game/game_PrecomputedCulling.cpp
 precomputed_boxes	8000 {seed}	{cases}	libs/src/game/game_PrecomputedCulling.cpp
 cull_shapes	3000 {seed}	{cases}	libs/src/gsys/gsys_ShapeCull.cpp libs/src/gsys/gsys_DrawList.cpp libs/src/gsys/gsys_ModelViews.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/sead/sead_Frustum.cpp libs/src/agl/agl_Parameter.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 foliage_task_block	1000 {seed}	{cases}	libs/src/gsys/gsys_FoliageTaskBlock.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp libs/src/agl/agl_UniformBlock.cpp
-foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+foliage_bind	6000 {seed}	{cases}	libs/src/gsys/gsys_FoliageBind.cpp libs/src/gsys/gsys_FoliageMeshBind.cpp libs/src/agl/agl_ShaderProgram.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 vfx_emission	6000 {seed}	{cases}	libs/src/vfx/vfx_Random.cpp libs/src/vfx/vfx_Particle.cpp libs/src/vfx/vfx_Emission.cpp libs/src/vfx/vfx_EmissionModule.cpp libs/src/vfx/vfx_EmitterMatrix.cpp libs/src/util/util_TinyMt.cpp libs/src/util/util_Trigonometric.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp
 vfx_compute_program	4000 {seed}	{cases}	libs/src/vfx/vfx_ComputeProgram.cpp libs/src/vfx/vfx_TemporaryBuffer.cpp libs/src/gfx/gfx_CommandBuffer.cpp
 env_objects	2000 {seed}	{cases}	libs/src/gsys/gsys_EnvObjects.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
@@ -200,3 +200,4 @@ terrain_stream	2000 {seed}	{cases}	libs/src/tera/tera_Stream.cpp libs/src/tera/t
 terrain_scene_file	600 {seed}	{cases}	libs/src/tera/tera_SceneFile.cpp libs/src/tera/tera_SceneValues.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Residency.cpp
 terrain_ground_material	2500 {seed}	{cases}	libs/src/tera/tera_GroundMaterial.cpp libs/src/tera/tera_GroundHeight.cpp libs/src/tera/tera_Residency.cpp libs/src/tera/tera_StreamHeaps.cpp libs/src/tera/tera_Node.cpp libs/src/tera/tera_Height.cpp libs/src/tera/tera_TextureFormat.cpp libs/src/gsys/gsys_Occluder.cpp libs/src/util/util_Arithmetic.cpp libs/src/util/util_Matrix.cpp
 gather_list_read	400 {seed}	{cases}	libs/src/gsys/gsys_FoliageGatherList.cpp libs/src/gsys/gsys_Foliage.cpp libs/src/agl/agl_DrawContext.cpp libs/src/gfx/gfx_CommandBuffer.cpp
+terrain_range_job	300 {seed}	{cases}	libs/src/tera/tera_HeightJob.cpp
