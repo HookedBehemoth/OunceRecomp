@@ -29,6 +29,14 @@ public:
     bool IsInitialized() const { return (m_Flags & Flag_Initialized) != 0; }
     MemoryPoolHeap* GetHeap() const { return m_pHeap; }
 
+    /// The state f_834be840 leaves for a pool that is already mapped (a mirror of a pool made elsewhere): the CPU
+    /// mapping, the NVN flags with Flag_Initialized, no heap. (The NVN pool object itself is not made.)
+    void InitializeMapped(void* pCpuAddress, u32 nvnFlags) {
+        m_pCpuAddress = pCpuAddress;
+        m_Flags = nvnFlags | Flag_Initialized;
+        m_pHeap = nullptr;
+    }
+
     static constexpr u32 Flag_Initialized = 0x80000000u;
 
 private:
@@ -84,6 +92,15 @@ public:
     u64 GetSize() const { return m_Size; }
     /// The block's offset in its pool: from the heap's storage, 0 for a pool of its own.
     u64 GetMemoryPoolOffset() const;
+
+    /// The fields f_834bbc80 sets on a block: its memory, its pool (flag bit 3) and its size. (The heap's block list
+    /// link is not made: a block set up here belongs to no heap.)
+    void SetUp(void* pMemory, detail::MemoryPool* pMemoryPool, u64 size) {
+        m_pMemory = pMemory;
+        m_pMemoryPool = pMemoryPool;
+        m_Size = size;
+        if (pMemoryPool != nullptr) m_Flags |= 8u;
+    }
 
 private:
     void* m_pMemory = nullptr;                    // +0x08
