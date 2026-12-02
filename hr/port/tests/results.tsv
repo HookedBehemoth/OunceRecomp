@@ -8528,3 +8528,8 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_stream_load@libs	3	800	0	1561/1672	-
 2026-12-02	terrain_stream_load@libs	1	800	0	1582/1672	-
 2026-12-02	terrain_stream_load@libs	2	800	0	1579/1672	-
+2026-12-02	volume_fog_pack@libs	1	4000	0	191/191	-
+2026-12-02	volume_fog_pack@libs	1	4000	0	191/191	-
+2026-12-02	volume_fog_pack@libs	1	4000	0	191/191	-
+2026-12-02	volume_fog_pack@libs	2	4000	0	191/191	-
+2026-12-02	volume_fog_pack@libs	3	4000	0	191/191	-

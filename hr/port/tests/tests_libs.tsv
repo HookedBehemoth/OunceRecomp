@@ -240,3 +240,4 @@ vfx_set_init	3000 {seed}	{cases}	libs/src/vfx/vfx_EmitterSetInit.cpp libs/src/vf
 vfx_emitter_owner	2000 {seed}	{cases}	libs/src/vfx/vfx_EmitterOwner.cpp libs/src/vfx/vfx_LinearAllocator.cpp
 vfx_manager_init	200 {seed}	{cases}	libs/src/gsys/gsys_VfxManager.cpp
 vfx_curve	6000 {seed}	{cases}	libs/src/vfx/vfx_Curve.cpp
+volume_fog_pack	4000 {seed}	{cases}	libs/src/gsys/gsys_VolumeFogPack.cpp
