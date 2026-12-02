@@ -180,6 +180,13 @@ enum ParticleSortKind : s32 {
     ParticleSortKind_Callback = 4,          // the system's particle sort callback (System +0x938)
 };
 
+// What a particle's matrix follows (the word Renderer +0x200 points at; ParticleRenderer::CalcParticleMatrix)
+enum EmitterFollowType : s32 {
+    EmitterFollowType_All = 0,       // the emitter's matrix now
+    EmitterFollowType_None = 1,      // the emitter matrix the particle kept (its attribute rows)
+    EmitterFollowType_PosOnly = 2,   // the kept matrix's axes at the emitter's position now
+};
+
 struct TextureBindArgs {
     System* pSystem = nullptr;
     CameraBlock* pCamera = nullptr;
@@ -247,6 +254,7 @@ public:
     const u32*& MeshReadyRef() { return m_pMeshReady; }
     Primitive*& PrimitiveRef() { return m_pPrimitive; }
     const u32*& SortEnabledRef() { return m_pSortEnabled; }
+    const s32*& FollowTypeRef() { return m_pFollowType; }
     s32 GetDrawPass() const { return m_DrawPass; }
 
     bool TestFlag(s32 bit) const { return TestBit64(m_FlagBits, bit); }
@@ -287,7 +295,8 @@ protected:
     u8 m_Reserved198[0x1f0 - 0x198] = {};
     const u32* m_pMeshReady = nullptr;
     Primitive* m_pPrimitive = nullptr;
-    u8 m_Reserved200[0x218 - 0x200] = {};
+    const s32* m_pFollowType = nullptr;   // the particles' EmitterFollowType (other values: the identity matrix)
+    u8 m_Reserved208[0x218 - 0x208] = {};
     const u32* m_pSortEnabled = nullptr;   // the particle sort kind (ParticleSortKind; 0: unsorted)
 
     friend struct RendererLayoutAssert;
@@ -298,7 +307,8 @@ class ParticleRenderer : public Renderer {
 public:
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
-    // f_81291390: particle i's world matrix (columns); engine code, not ported
+    // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
+    // indexes the attribute records
     nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);
     void DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance);
 
@@ -344,6 +354,7 @@ struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(Renderer, m_pResource) == 0x190);
     static_assert(NN_OFFSETOF(Renderer, m_pMeshReady) == 0x1f0);
     static_assert(NN_OFFSETOF(Renderer, m_pPrimitive) == 0x1f8);
+    static_assert(NN_OFFSETOF(Renderer, m_pFollowType) == 0x200);
     static_assert(NN_OFFSETOF(Renderer, m_pSortEnabled) == 0x218);
 };
 

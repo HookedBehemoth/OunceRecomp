@@ -420,6 +420,36 @@ public:
     const EmitterBuffer* GetBuffer288() const { return &m_Buffer288; }
     const EmitterBuffer* GetParticleBuffer() const { return &m_ParticleBuffer; }
     const EmitterBlock* GetEmitterBlock4f0() const { return &m_EmitterBlock4f0; }
+    const nn::util::Float3& GetScale() const { return *m_pScale; }   // f_8003d210
+
+    // The emitter's rotation in degrees (vfx_emitter_rotation): the base plus the emitter's random factor times the
+    // random range, per axis
+    nn::util::Float3 CalcRotate() const {
+        nn::util::Float3 rotate;
+        rotate.x = m_pRotate->x + m_RotateRandom.x * m_pRotateRandomRange->x;
+        rotate.y = m_pRotate->y + m_RotateRandom.y * m_pRotateRandomRange->y;
+        rotate.z = m_pRotate->z + m_RotateRandom.z * m_pRotateRandomRange->z;
+        return rotate;
+    }
+
+    // The emitter's translation (vfx_emitter_translation): as the rotation
+    nn::util::Float3 CalcTranslate() const {
+        nn::util::Float3 translate;
+        translate.x = m_pTranslate->x + m_TranslateRandom.x * m_pTranslateRandomRange->x;
+        translate.y = m_pTranslate->y + m_TranslateRandom.y * m_pTranslateRandomRange->y;
+        translate.z = m_pTranslate->z + m_TranslateRandom.z * m_pTranslateRandomRange->z;
+        return translate;
+    }
+
+    // The attribute rows of the emitter matrix a particle keeps (rows 0 / 1 / 2 of a row-major 4x3 matrix;
+    // f_812627d0 / f_812627f0 / f_81262810)
+    ParticleAttributeRef GetEmitterMatrixRow0Attribute() const { return m_EmitterMatrixRow0Attribute; }
+    ParticleAttributeRef GetEmitterMatrixRow1Attribute() const { return m_EmitterMatrixRow1Attribute; }
+    ParticleAttributeRef GetEmitterMatrixRow2Attribute() const { return m_EmitterMatrixRow2Attribute; }
+
+    const nn::util::Float3*& ScaleRef() { return m_pScale; }
+    const nn::util::Float3*& RotateRef() { return m_pRotate; }
+    const nn::util::Float3*& RotateRandomRangeRef() { return m_pRotateRandomRange; }
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
@@ -460,7 +490,16 @@ private:
     EmitterBuffer m_ParticleBuffer{};
     u8 m_Reserved318[0x4f0 - 0x318] = {};
     EmitterBlock m_EmitterBlock4f0{};
-    u8 m_Reserved528[0x668 - 0x528] = {};
+    u8 m_Reserved528[0x530 - 0x528] = {};
+    const nn::util::Float3* m_pScale = nullptr;               // +0x530
+    const nn::util::Float3* m_pRotate = nullptr;              // degrees
+    const nn::util::Float3* m_pRotateRandomRange = nullptr;
+    nn::util::Float3 m_RotateRandom{};                        // the emitter's random factors (?)
+    u8 m_Reserved554[4] = {};
+    const nn::util::Float3* m_pTranslate = nullptr;           // +0x558 (gsys::VfxEmitterTranslation::pBase)
+    const nn::util::Float3* m_pTranslateRandomRange = nullptr;
+    nn::util::Float3 m_TranslateRandom{};                     // the emitter's random factors (?)
+    u8 m_Reserved574[0x668 - 0x574] = {};
     const u8* m_pComputeModuleIndices = nullptr;
     s32 m_ComputeModuleCount = 0;
     u8 m_Reserved674[0x710 - 0x674] = {};
@@ -469,7 +508,11 @@ private:
     u8 m_Reserved71c[0x758 - 0x71c] = {};
     ParticleAttributeRef m_SortValueAttribute{};   // the value particle sort kinds 1 / 3 order by
     ParticleAttributeRef m_PositionAttribute{};    // the particle position (vfx_particle_world_pos)
-    u8 m_Reserved788[0x970 - 0x788] = {};
+    u8 m_Reserved788[0x818 - 0x788] = {};
+    ParticleAttributeRef m_EmitterMatrixRow0Attribute{};   // the emitter matrix a particle keeps (EmitterFollowType_None)
+    ParticleAttributeRef m_EmitterMatrixRow1Attribute{};
+    ParticleAttributeRef m_EmitterMatrixRow2Attribute{};
+    u8 m_Reserved860[0x970 - 0x860] = {};
     const ParticleLifeSlot* m_pLifeSlots = nullptr;   // handed to the renderers (RenderInfo::pEmitterField970)
     u8 m_Reserved978[0x988 - 0x978] = {};
     const ParticleCpuSlot* m_pCpuSlots = nullptr;     // handed to the renderers (RenderInfo::pEmitterField988)
@@ -491,6 +534,16 @@ public:
     f32 GetSortBias() const { return m_SortBias; }
     f32 GetSortOffset() const { return m_pSortOffset ? *m_pSortOffset : 0.0f; }
     const f32* GetSortAxis() const { return m_SortAxis; }
+
+    // The set's matrix (columns): its axes and m_SortAxis, its position, as the translation
+    nn::util::MatrixColumnMajor4x3f GetMatrix() const {
+        nn::util::MatrixColumnMajor4x3f matrix;
+        matrix.c[0] = m_MatrixAxisX;
+        matrix.c[1] = m_MatrixAxisY;
+        matrix.c[2] = m_MatrixAxisZ;
+        matrix.c[3] = {m_SortAxis[0], m_SortAxis[1], m_SortAxis[2], m_SortAxis[3]};
+        return matrix;
+    }
     const f32* GetCullRadius() const { return m_pCullRadius; }
     const f32* GetCullCentre() const { return m_pCullCentre; }
     const f32*& CullRadiusRef() { return m_pCullRadius; }
@@ -524,8 +577,11 @@ private:
     s64 m_Handle = -1;
     u8 m_Reserved048[8] = {};
     const f32* m_pSortOffset = nullptr;
-    u8 m_Reserved058[0xa0 - 0x58] = {};
-    f32 m_SortAxis[4] = {};
+    u8 m_Reserved058[0x70 - 0x58] = {};
+    nn::util::Float4 m_MatrixAxisX{};   // +0x70: the set's matrix's columns 0..2 (GetMatrix)
+    nn::util::Float4 m_MatrixAxisY{};
+    nn::util::Float4 m_MatrixAxisZ{};
+    f32 m_SortAxis[4] = {};             // +0xa0: the matrix's translation column (the set's position)
     u8 m_OccluderCull = 0;
     u8 m_Reserved0b1[3] = {};
     u8 m_ViewCull = 0;
@@ -742,12 +798,23 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_AttributeBuffer) == 0x1f8);
     static_assert(NN_OFFSETOF(Emitter, m_SortValueAttribute) == 0x758);
     static_assert(NN_OFFSETOF(Emitter, m_PositionAttribute) == 0x770);
+    static_assert(NN_OFFSETOF(Emitter, m_pScale) == 0x530);
+    static_assert(NN_OFFSETOF(Emitter, m_pRotate) == 0x538);
+    static_assert(NN_OFFSETOF(Emitter, m_pRotateRandomRange) == 0x540);
+    static_assert(NN_OFFSETOF(Emitter, m_RotateRandom) == 0x548);
+    static_assert(NN_OFFSETOF(Emitter, m_pTranslate) == 0x558);
+    static_assert(NN_OFFSETOF(Emitter, m_pTranslateRandomRange) == 0x560);
+    static_assert(NN_OFFSETOF(Emitter, m_TranslateRandom) == 0x568);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow0Attribute) == 0x818);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow1Attribute) == 0x830);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterMatrixRow2Attribute) == 0x848);
     static_assert(NN_OFFSETOF(Emitter, m_pLifeSlots) == 0x970);
     static_assert(NN_OFFSETOF(Emitter, m_pCpuSlots) == 0x988);
 
     static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCount) == 0x20);
     static_assert(NN_OFFSETOF(EmitterSet, m_MethodMask) == 0x38);
     static_assert(NN_OFFSETOF(EmitterSet, m_pSortOffset) == 0x50);
+    static_assert(NN_OFFSETOF(EmitterSet, m_MatrixAxisX) == 0x70);
     static_assert(NN_OFFSETOF(EmitterSet, m_SortAxis) == 0xa0);
     static_assert(NN_OFFSETOF(EmitterSet, m_OwnerGated) == 0xb5);
     static_assert(NN_OFFSETOF(EmitterSet, m_ppEmitters) == 0xf0);

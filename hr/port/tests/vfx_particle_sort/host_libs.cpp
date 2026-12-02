@@ -64,7 +64,8 @@ void SortCallback(nn::vfx::SortRunEntry* pEntries, s32* pCount, nn::vfx::Particl
 
 }  // namespace
 
-// f_81291390 (engine code, not ported): logs its arguments and returns the case's next matrix
+// f_81291390 (libs' vfx_ParticleMatrix.cpp, tested by vfx_particle_matrix; not linked here): logs its arguments and
+// returns the case's next matrix
 nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(RenderInfo& info, s32 particle) {
     ev(kIdMatrix, {A(this), A(&info), static_cast<uint32_t>(particle)});
     nn::util::MatrixColumnMajor4x3f m{};
