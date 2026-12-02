@@ -1,7 +1,8 @@
 // libs' per-frame code of one effect emitter (vfx_EmitterCalc, vfx_ParticleCalc) against the engine's functions run by
 // emu.py (its header lists the kinds and the stubs). libs runs on the case's region in place. The modules, renderers and
 // callbacks get a host class's vtable for the call and are restored before the memory is compared. The stubs' results
-// and side effects are taken from the log. Words are compared with libs_compare: floats within its tolerance (the local
+// and side effects are taken from the log. The log is compared exactly, memory with
+// libs_compare: floats within its tolerance (the local
 // matrix also by the size of its column, since sums of products cancel), integers exactly.
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_emitter_calc [seed]
 #include <sys/mman.h>
@@ -151,6 +152,8 @@ uint64_t vptr_of() {
     std::memcpy(&v, &obj, 8);
     return v;
 }
+// a word of an address in the region: as a float it would be within the tolerance of zero
+bool is_address(uint32_t w) { return w >= DATA && w < DATA + SIZE; }
 struct Patch { uintptr_t off; uint64_t value, saved; };
 bool near_column(const uint32_t* a, const uint32_t* b, int i) {
     float scale = 0;
@@ -164,7 +167,9 @@ Tick GetSystemTick() { return g_tick += 1000; }
 s64 ConvertToTimeSpan(Tick tick) { return tick * 3; }
 }  // namespace nn::os
 namespace nn::vfx {
-void EmitterChannels::Update(Emitter* pEmitter) { done({40, low(this), low(pEmitter), 0, 0xffffffff}); }
+void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs& a) {
+    done({40, low(this), low(a.pOwner), 0, static_cast<uint32_t>(a.unk08)});
+}
 }  // namespace nn::vfx
 
 int main(int argc, char** argv) {
@@ -209,7 +214,7 @@ int main(int argc, char** argv) {
         const char* what = r ? "result" : "";
         if (g_log.size() != g_want.size()) r = 2, what = "log length";
         for (size_t i = 0; i < std::min(g_log.size(), g_want.size()); i++) {
-            const int l = libs_compare::compare(g_log[i], g_want[i]);
+            const int l = g_log[i] == g_want[i] ? 0 : 2;
             if (l > r) r = l, what = "log";
             if (l == 2 && shown < 8) { std::printf("  event %zu kind %u, engine %u\n", i, g_log[i][0], g_want[i][0]); break; }
         }
@@ -221,7 +226,7 @@ int main(int argc, char** argv) {
             std::memcpy(b, after.data() + g, 16);
             const int i = static_cast<int>((o - g) / 4);
             const bool local = kind == 0 && o >= EM + 0xa80 && o < EM + 0xac0;
-            r = std::max(r, libs_compare::near(a[i], b[i]) || (local && near_column(a, b, i)) ? 1 : 2);
+            r = std::max(r, (!is_address(b[i]) && libs_compare::near(a[i], b[i])) || (local && near_column(a, b, i)) ? 1 : 2);
             if (r == 2) { what = "memory"; if (shown < 8) std::printf("  +0x%lx: libs %08x engine %08x\n", o, a[i], b[i]); }
         }
         cases[kind]++;

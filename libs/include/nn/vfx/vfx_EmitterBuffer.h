@@ -27,14 +27,18 @@ public:
     void BindConstantBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage, s32 copy) const;
     void BindStorageBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage, s32 copy) const;
     void BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, BufferKind kind, s32 copy) const;
+    bool IsValid() const { return m_IsValid == 1; }
+    u8* GetMapped(s32 copy) const { return m_pMapped + m_Stride * static_cast<s64>(copy); }
 
 private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
 
-    u8 m_Reserved00[8] = {};                      // +0x00
+    u8 m_IsValid = 0;                             // +0x00
+    u8 m_Reserved01[7] = {};
     u64 m_Stride = 0;                             // +0x08
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x10
-    u8 m_Reserved20[0x10] = {};                   // +0x20
+    u8* m_pMapped = nullptr;                      // +0x20
+    u8 m_Reserved28[8] = {};
     u64 m_Size = 0;                               // +0x30
 
     friend struct EmitterBufferLayoutAssert;
@@ -46,12 +50,16 @@ public:
     static constexpr usize BlockSize = 0x1d0;
 
     void BindSlots(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
+    bool IsValid() const { return m_IsValid == 1; }
+    u8* GetMapped(s32 copy) const { return m_pMapped + m_Stride * static_cast<s64>(copy); }
     void BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
 
 private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
 
-    u8 m_Reserved00[0x20] = {};                   // +0x00
+    u8 m_IsValid = 0;                             // +0x00
+    u8 m_Reserved01[0x17] = {};
+    u8* m_pMapped = nullptr;                      // +0x18
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x20
     u64 m_Stride = 0;                             // +0x30
 
@@ -66,6 +74,8 @@ struct EmitterBufferLayoutAssert {
     static_assert(NN_OFFSETOF(EmitterBuffer, m_Stride) == 0x08);
     static_assert(NN_OFFSETOF(EmitterBuffer, m_BaseAddress) == 0x10);
     static_assert(NN_OFFSETOF(EmitterBuffer, m_Size) == 0x30);
+    static_assert(NN_OFFSETOF(EmitterBuffer, m_pMapped) == 0x20);
+    static_assert(NN_OFFSETOF(EmitterBlock, m_pMapped) == 0x18);
 
     static_assert(NN_OFFSETOF(EmitterBlock, m_BaseAddress) == 0x20);
     static_assert(NN_OFFSETOF(EmitterBlock, m_Stride) == 0x30);

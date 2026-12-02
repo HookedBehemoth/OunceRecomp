@@ -1,4 +1,4 @@
-// An emitter's frame (Emitter::Calc) and the state changes it makes.
+// An emitter's frame (Emitter::Calc)
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -11,26 +11,6 @@ void System::InvokeEmitterCalcBegin(Emitter* pEmitter, EmitterCalcInfo& info) {
 
 void System::InvokeEmitterCalcEnd(Emitter* pEmitter, EmitterCalcInfo& info) {
     for (CallbackObject* pObj : m_EmitterCalcEnd) pObj->OnEmitterCalcEnd(pEmitter, info);
-}
-
-void Emitter::Finish() {
-    m_LiveCount = 0;
-    m_IsFinished = 1;
-}
-
-void Emitter::Stop() {
-    m_IsStopping = 1;
-    if (m_pOwner->isFinishedByStop == 1) Finish();
-}
-
-EmitterState Emitter::CheckModuleState(f32 step, EmitterStateInfo& info) {
-    EmitterState state = EmitterState_Continue;
-    for (const u8 index : m_StateModules) {
-        const EmitterState wanted = m_ppModules[index]->OnStateCheck(step, info);
-        if (wanted == EmitterState_Finish) return EmitterState_Finish;
-        if (wanted == EmitterState_Stop) state = EmitterState_Stop;
-    }
-    return state;
 }
 
 bool Emitter::IsLifeSlotAlive(s32 record) const {
@@ -97,7 +77,7 @@ void Emitter::Restart(const EmitterCalcInfo& info) {
     module.pEmitter = this;
     module.pRandom = m_pRandom;
     module.unk20 = info.unk18;
-    module.unk28 = info.unk30;
+    module.unk28 = info.core;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (m_ppModules[i]->HasRestartEvent(RestartEvent_Restart)) m_ppModules[i]->OnRestart(module);
     }
@@ -167,7 +147,7 @@ bool Emitter::CheckFinish(const EmitterCalcInfo& info) {
     module.pEmitter = this;
     module.pAttributes = &m_AttributeBuffer;
     module.unk28 = info.unk18;
-    module.unk30 = info.unk30;
+    module.unk30 = info.core;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (!m_ppModules[i]->HasParticleEvent(ParticleEvent_Finish)) continue;
         if (!m_ppModules[i]->OnFinishCheck(module)) isFinished = false;
@@ -178,7 +158,7 @@ bool Emitter::CheckFinish(const EmitterCalcInfo& info) {
     renderer.pEmitter = this;
     renderer.pAttributes = &m_AttributeBuffer;
     renderer.unk20 = info.unk18;
-    renderer.unk28 = info.unk30;
+    renderer.unk28 = info.core;
     for (s32 i = 0; i < m_RendererCount; ++i) {
         if (!m_ppRenderers[i]->HasParticleEvent(ParticleEvent_Finish)) continue;
         if (!m_ppRenderers[i]->OnFinishCheck(renderer)) isFinished = false;
@@ -191,7 +171,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     System* pSystem = info.pSystem;
     pSystem->InvokeEmitterCalcBegin(this, info);
 
-    m_Age += step;
+    m_TimeSinceCopy += step;
     if (IsComputeEmitter()) m_ComputeEmitCount += step;
     m_SetMatrix = info.pEmitterSet->GetMatrix();
 
@@ -204,7 +184,9 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     }
 
     if (m_pTimeChannel != nullptr) *m_pTimeChannel = m_Time;
-    m_Channels.Update(this);
+    AttributeUpdateArgs update;
+    update.pOwner = this;
+    m_EmitterAttributes.UpdateAnimations(update);
 
     const bool hasParticles = m_AttributeBuffer.IsValid();
     if (hasParticles && IsCpuEmitter()) KillFinishedParticles(info);
@@ -234,7 +216,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     calc.pEmitter = this;
     calc.pRandom = m_pRandom;
     calc.unk20 = info.unk18;
-    calc.unk28 = info.unk30;
+    calc.unk28 = info.core;
     calc.pFadeValue = &m_FadeValue;
     calc.pFadeScale = &m_FadeScale;
     calc.pIsEmissionEnabled = &m_IsEmissionEnabled;
@@ -246,13 +228,13 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     }
 
     if (!isFinishedByModule) {
-        renderer.unk20 = info.unk30;
+        renderer.unk20 = info.core;
         for (const u8 index : m_CalcRenderers) {
             m_ppRenderers[index]->OnCalc(step, renderer);
             m_ppRenderers[index]->OnCalcSecond(step, renderer);
         }
 
-        const bool isCalcedByCpu = IsCpuEmitter() || (info.isGpuDataWritten == 1 && IsComputeEmitter());
+        const bool isCalcedByCpu = IsCpuEmitter() || (info.isCatchUp == 1 && IsComputeEmitter());
         if (hasParticles && isCalcedByCpu) {
             CalcCpuParticles(step, info);
         } else {
@@ -266,7 +248,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
         post.pAttributes = &m_AttributeBuffer;
         post.pRandom = m_pRandom;
         post.unk28 = info.unk18;
-        post.unk30 = info.unk30;
+        post.unk30 = info.core;
         for (const u8 index : m_PostCalcModules) m_ppModules[index]->OnPostCalc(step, post);
         RendererPostCalcInfo rendererPost;
         rendererPost.pSystem = pSystem;
@@ -274,7 +256,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
         rendererPost.pEmitter = this;
         rendererPost.pAttributes = &m_AttributeBuffer;
         rendererPost.unk20 = info.unk18;
-        rendererPost.unk28 = info.unk30;
+        rendererPost.unk28 = info.core;
         for (const u8 index : m_PostCalcRenderers) {
             m_ppRenderers[index]->OnPostCalc(step, rendererPost);
             m_ppRenderers[index]->OnPostCalcSecond(step, rendererPost);

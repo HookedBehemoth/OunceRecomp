@@ -264,8 +264,8 @@ void TestDrawListAndDispatch() {
     nn::vfx::DrawEntryVector entryVec{entryStorage, entryStorage, entryStorage + 8};
     nn::vfx::CoreDrawList coreLists[1] = {{&entryVec, {}}};
 
-    const u64 groupMasks[1] = {0x4u};
-    nn::vfx::GroupMaskEntry maskEntries[1] = {};
+    u64 groupMasks[1] = {0x4u};
+    nn::vfx::CoreCalcResult maskEntries[1] = {};
     maskEntries[0].pGroupMasks = groupMasks;
 
     alignas(8) u8 sysStorage[sizeof(nn::vfx::System)] = {};

@@ -134,12 +134,12 @@ void System::InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, R
 }
 
 void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core) {
-    if ((m_Hidden & 1u) != 0) return;
-    if ((m_Stopped & 1u) != 0) return;
+    if ((m_IsInitPending & 1u) != 0) return;
+    if ((m_IsFinished & 1u) != 0) return;
     if (m_OwnerGated == 1) {
         if (!m_pOwner || !m_pOwner->IsReady()) return;
     }
-    if (std::fabs(m_Alpha) <= kAlphaEpsilon) return;
+    if (std::fabs(m_Color.w) <= kAlphaEpsilon) return;
 
     System* pSys = mi.pSystem;
     EmitterSetInfo ei;
@@ -257,7 +257,7 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
 
 bool System::HasGroupEmitters(s32 group, u64 methodMask) const {
     for (s32 i = 0; i < m_MaskEntryCount; ++i) {
-        if ((m_pMaskEntries[i].pGroupMasks[group] & methodMask) != 0) {
+        if ((m_pCoreCalcResults[i].pGroupMasks[group] & methodMask) != 0) {
             return true;
         }
     }
@@ -278,7 +278,7 @@ void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawC
 
     for (s32 i = range.begin; i < range.end; ++i) {
         EmitterSet* pEset = groupEsets.ppEmitterSets[i];
-        if (!pEset || !pEset->IsAlive() || pEset->IsStopped()) continue;
+        if (!pEset || !pEset->IsAlive() || pEset->IsFinished()) continue;
         if ((pEset->GetGroupMask() & groupMask) == 0) continue;
         if ((pEset->GetMethodMask() & methodMask) == 0) continue;
         if (pEset->GetHandle() != -1) continue;

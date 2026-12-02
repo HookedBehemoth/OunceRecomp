@@ -8,9 +8,8 @@ constexpr f32 DegreeToRadian = 0.017453292f;
 
 }  // namespace
 
-// The scale, then the rotation about x, y and z (degrees), then the translation
-nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalMatrix() const {
-    const nn::util::Float3& scale = GetScale();
+// The rotation about x, y and z (degrees), then the translation
+nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalUnitMatrix() const {
     const nn::util::Float3 rotate = CalcRotate();
     const nn::util::Float3 translate = CalcTranslate();
 
@@ -19,13 +18,22 @@ nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalMatrix() const {
     nn::util::VectorSinCosEst(&sinY, &cosY, rotate.y * DegreeToRadian);
     nn::util::VectorSinCosEst(&sinZ, &cosZ, rotate.z * DegreeToRadian);
 
-    nn::util::MatrixColumnMajor4x3f local;
-    local.c[0] = {cosY * cosZ * scale.x, cosY * sinZ * scale.x, -sinY * scale.x, 0.0f};
-    local.c[1] = {(sinY * cosZ * sinX - sinZ * cosX) * scale.y, (sinY * sinZ * sinX + cosZ * cosX) * scale.y,
-                  cosY * sinX * scale.y, 0.0f};
-    local.c[2] = {(sinY * cosZ * cosX + sinZ * sinX) * scale.z, (sinY * sinZ * cosX - cosZ * sinX) * scale.z,
-                  cosY * cosX * scale.z, 0.0f};
-    local.c[3] = {translate.x, translate.y, translate.z, 0.0f};
+    nn::util::MatrixColumnMajor4x3f unit;
+    unit.c[0] = {cosY * cosZ, cosY * sinZ, -sinY, 0.0f};
+    unit.c[1] = {sinY * cosZ * sinX - sinZ * cosX, sinY * sinZ * sinX + cosZ * cosX, cosY * sinX, 0.0f};
+    unit.c[2] = {sinY * cosZ * cosX + sinZ * sinX, sinY * sinZ * cosX - cosZ * sinX, cosY * cosX, 0.0f};
+    unit.c[3] = {translate.x, translate.y, translate.z, 0.0f};
+    return unit;
+}
+
+// The scale, then CalcLocalUnitMatrix
+nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalMatrix() const {
+    const nn::util::Float3& scale = GetScale();
+    nn::util::MatrixColumnMajor4x3f local = CalcLocalUnitMatrix();
+    const f32 scales[] = {scale.x, scale.y, scale.z};
+    for (s32 i = 0; i < 3; ++i) {
+        local.c[i] = {local.c[i].x * scales[i], local.c[i].y * scales[i], local.c[i].z * scales[i], 0.0f};
+    }
     return local;
 }
 

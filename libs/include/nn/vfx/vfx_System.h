@@ -71,15 +71,31 @@ struct GroupEsets {
 };
 static_assert(sizeof(GroupEsets) == 0x18);
 
-struct GroupMaskEntry {
-    u8 reserved00[0x38] = {};
-    const u64* pGroupMasks = nullptr;
-    u8 reserved40[0x40] = {};
+// What a core's calc jobs add up
+struct CoreCalcResult {
+    u64 unk00 = 0;
+    u64 unk08 = 0;
+    u64 reserved10 = 0;
+    s32 emitterSetCount = 0;
+    s32 emitterCount = 0;
+    s32 cpuParticleCount = 0;
+    s32 computeParticleCount = 0;
+    s32 gpuParticleCount = 0;
+    s32 emitterSetCalcCount = 0;
+    s32 emitterCalcCount = 0;
+    u32 reserved34 = 0;
+    u64* pGroupMasks = nullptr;        // by group: the sets' method masks
+    u64 reserved40[2] = {};
+    u64* pGroupRendererMasksA0 = nullptr;
+    u64 reserved58[2] = {};
+    u64* pGroupRendererMasksA8 = nullptr;
+    u64 reserved70[2] = {};
 };
-static_assert(sizeof(GroupMaskEntry) == 0x80);
+static_assert(NN_OFFSETOF(CoreCalcResult, pGroupMasks) == 0x38);
+static_assert(sizeof(CoreCalcResult) == 0x80);
 
 struct ComputeGroup {
-    Emitter* const* ppEmitters = nullptr;
+    Emitter** ppEmitters = nullptr;
     u8 reserved08[0x10] = {};
 };
 static_assert(sizeof(ComputeGroup) == 0x18);
@@ -214,6 +230,10 @@ struct ParticleAccessor;
 struct ParticleInitInfo;
 struct ParticleKillInfo;
 struct EmitterCalcInfo;
+struct EmitterSetCalcInfo;
+struct StateCallbackInfo;
+struct EmitterGpuWriteInfo;
+struct GpuWriteInfo;
 
 class CallbackObject {
 public:
@@ -236,6 +256,11 @@ public:
     virtual void OnEmitterSetEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
     virtual void OnEmitterBegin(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
     virtual void OnEmitterEnd(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
+    virtual void OnEmitterSetCalcBegin(EmitterSet*, EmitterSetCalcInfo&) {}
+    virtual void OnEmitterSetCalcEnd(EmitterSet*, EmitterSetCalcInfo&) {}
+    virtual EmitterState OnEmitterSetState(f32 step, EmitterSet*, StateCallbackInfo&) { return EmitterState(0); }
+    virtual EmitterState OnEmitterState(f32 step, Emitter*, StateCallbackInfo&) { return EmitterState(0); }
+    virtual void OnEmitterGpuWrite(Emitter*, EmitterGpuWriteInfo&) {}
     virtual void OnEmitterCalcBegin(Emitter*, EmitterCalcInfo&) {}
     virtual void OnEmitterCalcEnd(Emitter*, EmitterCalcInfo&) {}
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
@@ -354,20 +379,36 @@ enum EmitterCalcType : s32 {
     EmitterCalcType_Gpu = 3,       // in the draw's shaders
 };
 
+// Whose animated values are updated
+struct AttributeUpdateArgs {
+    void* pOwner = nullptr;   // an Emitter or an EmitterSet
+    s32 unk08 = -1;
+    u32 reserved0c = 0;
+};
+
 // The emitter's per-particle attribute records (Emitter +0x1f8, RenderInfo::pEmitterField1f8): particle i's record
 // is at pData + stride * i
 struct ParticleAttributeBuffer {
     u8* pData = nullptr;
-    u64 reserved08 = 0;
+    u64 size = 0;
     u64 stride = 0;
-    u64 reserved18 = 0;
+    u32 dirtyByteBegin = 0;   // the bytes the animations changed
+    u32 dirtyByteEnd = 0;     // past the last
     s32 dirtyBegin = 0;   // the records written since the last copy: first
     s32 dirtyEnd = 0;     // and last
-    u8 reserved28[0x88 - 0x28] = {};
+    s32 recordCount = 0;
+    u8 reserved2c[0x88 - 0x2c] = {};
     u8 isValid = 0;       // f_812f0100
     u8 reserved89[7] = {};
 
     bool IsValid() const { return (isValid & 1u) != 0; }
+    void ClearDirtyRange() {
+        dirtyBegin = recordCount - 1;
+        dirtyEnd = 0;
+    }
+    /// f_812f5340, the engine's (not ported: one case per value type, about 1950): brings the animated values to their
+    /// owner's time
+    void UpdateAnimations(const AttributeUpdateArgs& args);
 };
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, isValid) == 0x88);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, stride) == 0x10);
@@ -457,6 +498,7 @@ struct ParticleInitInfo;
 
 struct EmitterCalcInfo;
 struct EmitterStateInfo;
+struct GpuWriteInfo;
 struct ParticleKillInfo;
 
 // What an emitter's modules want it to do
@@ -472,20 +514,6 @@ struct LiveListEntry {
     u32 reserved04[3] = {};
 };
 static_assert(sizeof(LiveListEntry) == 0x10);
-
-class Emitter;
-
-// The emitter's animated values
-class EmitterChannels {
-public:
-    /// f_812f5340, the engine's (not ported: one case per value type, about 1950): brings the values to the emitter's
-    /// time
-    void Update(Emitter* pEmitter);
-
-private:
-    u8 m_Reserved00[0x58] = {};
-};
-static_assert(sizeof(EmitterChannels) == 0x58);
 
 class Emitter {
 public:
@@ -551,6 +579,7 @@ public:
 
     /// The emitter's scale, rotation and translation, without its set's matrix
     nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;
+    nn::util::MatrixColumnMajor4x3f CalcLocalUnitMatrix() const;   // without the scale
     /// The first particle record from start on (around the ring) whose particle is dead; -1: all live
     s32 FindDeadRecord(s32 start) const;
     /// Emits a batch of particles. False when the records ran out.
@@ -558,8 +587,12 @@ public:
 
     /// One frame: emits, moves and kills particles, lists the live ones
     void Calc(f32 step, EmitterCalcInfo& info);
+    /// The emitter's part of its set's frame
+    void CalcInSet(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcInfo& setInfo, EmitterCalcInfo& info);
     /// Moves the particles of an emitter the CPU computes, and lists them
     void CalcCpuParticles(f32 step, EmitterCalcInfo& info);
+    /// Copies what changed, and the emitter's block, to the GPU's buffers
+    void WriteGpuData(EmitterGpuWriteInfo& info);
     /// Lists the particles from the oldest live one to the newest (the dead ones in between too)
     void UpdateLiveList();
     /// Kills every particle, once
@@ -573,12 +606,21 @@ public:
     /// What its modules want it to do
     EmitterState CheckModuleState(f32 step, EmitterStateInfo& info);
 
+    u64 GetRendererMaskA0() const { return m_RendererMaskA0; }
+    u64 GetRendererMaskA8() const { return m_RendererMaskA8; }
+    bool IsInitialized() const { return m_IsInitialized == 1; }
+    bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
     f32 GetTime() const { return m_Time; }
     f32 GetLastEmitTime() const { return m_LastEmitTime; }
     const nn::util::MatrixColumnMajor4x3f& GetSetMatrix() const { return m_SetMatrix; }
 
 private:
     bool IsLifeSlotAlive(s32 record) const;
+    void CopyEmitterValues(s32 copy);
+    void CopyParticles(s32 copy, s32 bufferCount);
+    void WriteBlock(const EmitterGpuWriteInfo& info);
+    void BeginCopyInterval();
+    void UpdateState(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcInfo& setInfo);
     void KillFinishedParticles(const EmitterCalcInfo& info);
     void NotifyKill(ParticleAccessor& particle, ParticleKillInfo& info);
     bool IsEndReached() const;
@@ -602,7 +644,7 @@ private:
     Random* m_pRandom = nullptr;     // +0x68
     u8 m_Reserved070[0x7c - 0x70] = {};
     s32 m_ComputeParticleCount = 0;
-    u8 m_IsFirstCalc = 0;            // +0x80
+    u8 m_IsFirstCalc = 0;            // +0x80: the first step since the GPU's last copy
     u8 m_IsFadingIn = 0;             // +0x81 (?): the fade value starts at 0
     u8 m_IsEmissionStopped = 0;      // +0x82 (?)
     u8 m_IsEmissionEnabled = 0;
@@ -626,15 +668,15 @@ private:
     f32 m_FadeScale = 1.0f;
     f32 m_ComputeEmitCount = 0.0f;
     f32 m_ComputeCounterE0 = 0.0f;
-    f32 m_Age = 0.0f;                // +0xe4: never set back by Restart
+    f32 m_TimeSinceCopy = 0.0f;      // +0xe4: the steps since the GPU's last copy
     f32 m_Time = 0.0f;               // +0xe8: the emitter's age
     f32 m_Duration = 0.0f;           // +0xec: it starts again after this time
     u64* m_pParticleUserData = nullptr;   // +0xf0: one value per particle record
     u8 m_Reserved0f8[0x108 - 0xf8] = {};
     f32* m_pTimeChannel = nullptr;   // +0x108
-    u8 m_Reserved110[0x128 - 0x110] = {};
-    EmitterChannels m_Channels{};
-    u8 m_Reserved180[0x1b8 - 0x180] = {};
+    s32 m_CopyDirtyBegin[3] = {};   // +0x110: by GPU buffer: the particle records it does not have yet: first
+    s32 m_CopyDirtyEnd[3] = {};     // and last
+    ParticleAttributeBuffer m_EmitterAttributes{};   // the emitter's own values
     EmitterBuffer m_EmitterBuffer{};
     u8 m_Reserved1f0[0x1f8 - 0x1f0] = {};
     ParticleAttributeBuffer m_AttributeBuffer{};   // handed to the renderers (RenderInfo::pEmitterField1f8)
@@ -655,8 +697,13 @@ private:
     const nn::util::Float3* m_pTranslate = nullptr;           // +0x558 (gsys::VfxEmitterTranslation::pBase)
     const nn::util::Float3* m_pTranslateRandomRange = nullptr;
     nn::util::Float3 m_TranslateRandom{};                     // the emitter's random factors (?)
-    u8 m_Reserved574[0x5f0 - 0x574] = {};
-    ModuleList m_CalcModules{};            // +0x5f0: the modules and renderers with one event, by index
+    u8 m_Reserved574[4] = {};
+    ModuleList m_CopyRenderers{};          // +0x578: the modules and renderers with one event, by index
+    ModuleList m_GpuWriteSecondRenderers{};
+    ModuleList m_GpuWriteModules{};
+    ModuleList m_GpuWriteRenderers{};
+    u8 m_Reserved5d8[0x5f0 - 0x5d8] = {};
+    ModuleList m_CalcModules{};            // +0x5f0
     ModuleList m_PostCalcModules{};
     u8 m_Reserved620[0x638 - 0x620] = {};
     ModuleList m_ParticlePreCalcModules{};
@@ -707,11 +754,13 @@ private:
     friend struct SystemLayoutAssert;
 };
 
+struct EmitterSetCalcInfo;
+struct SetGpuWriteInfo;
+
 class EmitterSet {
 public:
     bool IsAlive() const { return m_Alive == 1u; }
-    bool IsHidden() const { return (m_Hidden & 1u) != 0; }
-    bool IsStopped() const { return (m_Stopped & 1u) != 0; }
+    bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
     bool IsOccluderCullEnabled() const { return m_OccluderCull == 1u; }
     bool IsViewCullEnabled() const { return m_ViewCull == 1u; }
@@ -738,7 +787,7 @@ public:
     const u8*& CullStateRef() { return m_pCullState; }
     const f32*& SortOffsetRef() { return m_pSortOffset; }
     const EmitterSetOwner*& OwnerRef() { return m_pOwner; }
-    Emitter* const*& EmittersRef() { return m_ppEmitters; }
+    Emitter**& EmittersRef() { return m_ppEmitters; }
     s32 GetEmitterCount() const { return m_EmitterCount; }
     const f32 (*GetWorldMatrix() const)[4] { return m_World; }
     const f32* GetScale() const { return m_Scale; }
@@ -754,55 +803,131 @@ public:
 
     void Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
 
+    /// One frame: the time to catch up in steps of a frame, then the step
+    void Calc(f32 step, EmitterSetCalcInfo& info, s32 core);
+    /// One step of a frame (vfx_calc_b)
+    void CalcStep(f32 step, EmitterSetCalcInfo& info, s32 core, bool isCatchUp);
+    /// Ends it and its emitters. Without force a set that is not drawn since its last frame ends later.
+    void Finish(bool isForced);
+    /// Its emitters emit no more. Without force as Finish.
+    void Fade(bool isForced);
+    /// Kills every emitter's particles
+    void KillAllParticles(const EmitterCalcInfo& info);
+    /// Writes its emitters' GPU data, and lists the emitters to draw
+    void WriteGpuData(s32 copy, const SetGpuWriteInfo& info);
+    /// vfx_eset_init, the engine's (not ported): its values' buffers, its emitters. False: the set ends.
+    bool Init(EmitterSetCalcInfo& info);
+    /// f_8126ff40, the engine's (not ported): its emitters that start later
+    void InitPendingEmitters(EmitterSetCalcInfo& info);
+
+    /// Adds an emitter's frame to the set's counts and masks
+    void AddCalcedEmitter(const Emitter& emitter);
+    void AddToResult(CoreCalcResult& result) const;
+    /// Whether an end that waited can be carried out now, and which
+    bool TakePendingFinish(bool* pOutIsFinish);
+
+    s32 GetIndex() const { return m_Index; }
+    s32 GetEmitterCalcCount() const { return m_EmitterCalcCount; }
+    u64 GetCalcGroupMask() const { return m_CalcGroupMask; }
+    u64 GetValue368() const { return m_Value368; }
+    // The set's matrix with unit axes
+    nn::util::MatrixColumnMajor4x3f GetUnitMatrix() const {
+        nn::util::MatrixColumnMajor4x3f matrix;
+        for (s32 i = 0; i < 4; ++i) matrix.c[i] = {m_World[i][0], m_World[i][1], m_World[i][2], m_World[i][3]};
+        return matrix;
+    }
+    nn::util::Float4 GetColor() const { return m_Color; }       // vfx_eset_color_get
+    nn::util::Float4 GetVector330() const { return m_Vector330; }
+    const nn::util::Float4& GetAxisLengths() const { return m_AxisLengths; }
+
 private:
+    bool IsFinishDeferred() const;
+    bool AreAllEmittersFinished() const;
+
     u8 m_Reserved000[0x18] = {};
     u8 m_Alive = 0;
-    u8 m_Hidden = 0;
-    u8 m_Stopped = 0;
-    u8 m_Reserved01b[0x20 - 0x1b] = {};
-    s32 m_EmitterCount = 0;
-    u8 m_Reserved024[4] = {};
+    u8 m_IsInitPending = 0;
+    u8 m_IsFinished = 0;
+    u8 m_IsFinishPending = 0;
+    s32 m_InitPendingEmitterCount = 0;
+    s32 m_EmitterCount = 0;             // +0x20: of m_ppEmitters
+    s32 m_DrawOrderCount = 0;
     f32 m_SortBias = 0.0f;
     u8 m_Reserved02c[4] = {};
     u64 m_GroupMask = 0;
     u64 m_MethodMask = 0;
     s64 m_Handle = -1;
-    u8 m_Reserved048[8] = {};
+    u64* m_pCalcedSetBits = nullptr;    // +0x48: one bit per set: calculated, not drawn since (?)
     const f32* m_pSortOffset = nullptr;
-    u8 m_Reserved058[0x70 - 0x58] = {};
+    u8 m_Reserved058[4] = {};
+    s32 m_Index = -1;                   // +0x5c: in the bits
+    s32 m_GroupIndex = 0;
+    u8 m_Reserved064[0x70 - 0x64] = {};
     nn::util::Float4 m_MatrixAxisX{};   // +0x70: the set's matrix's columns 0..2 (GetMatrix)
     nn::util::Float4 m_MatrixAxisY{};
     nn::util::Float4 m_MatrixAxisZ{};
     f32 m_SortAxis[4] = {};             // +0xa0: the matrix's translation column (the set's position)
     u8 m_OccluderCull = 0;
-    u8 m_Reserved0b1[3] = {};
+    u8 m_IsFading = 0;                  // +0xb1: its emitters are stopped
+    u8 m_IsFadePending = 0;
+    u8 m_Reserved0b3 = 0;
     u8 m_ViewCull = 0;
     u8 m_OwnerGated = 0;
-    u8 m_Reserved0b6[0xf0 - 0xb6] = {};
-    Emitter* const* m_ppEmitters = nullptr;
+    u8 m_Reserved0b6[0xc0 - 0xb6] = {};
+    Emitter** m_ppAllEmitters = nullptr;
+    s32 m_AllEmitterCount = 0;
+    u8 m_Reserved0cc[4] = {};
+    u8 m_IsEmitterListReady = 0;        // +0xd0
+    u8 m_Reserved0d1[7] = {};
+    Emitter** m_ppDrawOrder = nullptr;  // +0xd8: the emitters in the order they are drawn
+    u8 m_Reserved0e0[0xf0 - 0xe0] = {};
+    Emitter** m_ppEmitters = nullptr;   // +0xf0: the emitters to draw
     u8 m_Reserved0f8[0x108 - 0xf8] = {};
     const f32* m_pCullRadius = nullptr;
     const f32* m_pCullCentre = nullptr;
-    u8 m_Reserved118[0x1d8 - 0x118] = {};
+    u8 m_Reserved118[0x148 - 0x118] = {};
+    ParticleAttributeBuffer m_Attributes{};   // +0x148: the set's own values
     TemporaryBuffer m_Buffer{};
     u8 m_Reserved268[0x270 - 0x268] = {};
     f32 m_World[4][4] = {};
-    f32 m_AxisLengths[4] = {};          // +0x2b0: the matrix's axes' lengths; w 0
+    nn::util::Float4 m_AxisLengths{};   // +0x2b0: the matrix's axes' lengths; w 0
     u8 m_Reserved2c0[0x300 - 0x2c0] = {};
     f32 m_Scale[3] = {};
-    u8 m_Reserved30c[0x32c - 0x30c] = {};
-    f32 m_Alpha = 1.0f;
-    u8 m_Reserved330[0x360 - 0x330] = {};
+    u8 m_Reserved30c[0x320 - 0x30c] = {};
+    nn::util::Float4 m_Color{};         // +0x320
+    nn::util::Float4 m_Vector330{};
+    u64 m_RendererMaskA0 = 0;           // +0x340: its emitters'
+    u64 m_RendererMaskA8 = 0;
+    u8 m_Reserved350[8] = {};
+    u64 m_CalcGroupMask = 0;            // +0x358 (?)
     u64 m_Value360 = 0;
-    u8 m_Reserved368[0x378 - 0x368] = {};
+    u64 m_Value368 = 0;
+    u8 m_Reserved370[0x378 - 0x370] = {};
     const EmitterSetOwner* m_pOwner = nullptr;
     const u8* m_pCullState = nullptr;
-    u8 m_Reserved388[0x394 - 0x388] = {};
+    u8 m_Reserved388[8] = {};
+    f32 m_Time = 0.0f;                  // +0x390
     f32 m_EmissionRateScale = 1.0f;
     f32 m_EmissionIntervalScale = 1.0f;
     f32 m_LifeScale = 1.0f;
+    u8 m_Reserved3a0[0x3ac - 0x3a0] = {};
+    f32 m_CatchUpTime = 0.0f;           // +0x3ac: to calculate before the next step
+    f32 m_Duration = 0.0f;
+    u8 m_Reserved3b4[4] = {};
+    u64 m_Value3b8 = 0;
+    s32 m_CalcedEmitterCount = 0;       // +0x3c0: this frame's counts
+    s32 m_CpuParticleCount = 0;
+    s32 m_ComputeParticleCount = 0;
+    s32 m_GpuParticleCount = 0;
+    s32 m_EmitterCalcCount = 0;
 
     friend struct SystemLayoutAssert;
+};
+
+// What the calc jobs get from the system's resource at +0x5b8
+struct CalcResource {
+    u8 reserved00[0x10] = {};
+    u64 unk10 = 0;                      // f_81277290
 };
 
 class System {
@@ -847,6 +972,21 @@ public:
     void InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
     void InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
 
+    /// A set's frame, when the group mask names its group (vfx_calc_job)
+    void CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core);
+    /// What was asked of a set before it was drawn: it ends, or its emitters stop
+    void ProcessPendingFinish(EmitterSet* pEmitterSet);
+    void InvokeEmitterSetCalcBegin(EmitterSet* pEmitterSet, EmitterSetCalcInfo& info);
+    void InvokeEmitterSetCalcEnd(EmitterSet* pEmitterSet, EmitterSetCalcInfo& info);
+    EmitterState CheckEmitterSetState(f32 step, EmitterSet* pEmitterSet, StateCallbackInfo& info);
+    EmitterState CheckEmitterState(f32 step, Emitter* pEmitter, StateCallbackInfo& info);
+    void InvokeEmitterGpuWrite(Emitter* pEmitter, EmitterGpuWriteInfo& info);
+    bool IsSetCopied(s32 index) const;
+    void ClearSetCopied(s32 index);
+
+    s32 GetBufferCount() const { return m_BufferCount; }
+    nn::util::Float4 GetWind() const { return m_Wind; }         // vfx_system_wind_get
+    void SetWind(const nn::util::Float4& wind) { m_Wind = wind; }
     f32 GetDuration() const { return m_Duration; }
     void InvokeEmitterCalcBegin(Emitter* pEmitter, EmitterCalcInfo& info);
     void InvokeEmitterCalcEnd(Emitter* pEmitter, EmitterCalcInfo& info);
@@ -909,7 +1049,10 @@ public:
     static CallbackDrawArgs BuildCallbackDrawArgs(const RenderInfo& info);
 
 private:
-    u8 m_Reserved0000[0x20] = {};
+    u8 m_Reserved0000[8] = {};
+    u64* m_pCopiedSetBits = nullptr;    // +0x08: one bit per set: the GPU copied its data since its last frame (?)
+    u64* m_pCalcedSetBits = nullptr;
+    u8 m_Reserved0018[8] = {};
     GroupEsets* m_pGroupEsets = nullptr;
     s32 m_GroupCount = 0;
     u8 m_Reserved002c[0x38 - 0x2c] = {};
@@ -917,16 +1060,20 @@ private:
     u8 m_Reserved0040[0x50 - 0x40] = {};
     CoreDrawList* m_pDrawLists = nullptr;
     u8 m_Reserved0058[0x68 - 0x58] = {};
-    const GroupMaskEntry* m_pMaskEntries = nullptr;
+    CoreCalcResult* m_pCoreCalcResults = nullptr;
     s32 m_MaskEntryCount = 0;
     u8 m_Reserved0074[0x80 - 0x74] = {};
     PassDrawCallback m_PassDraw[0x40] = {};
     u8 m_PassDrawEnabled[0x40] = {};
-    const ComputeGroup* m_pComputeGroups = nullptr;
+    ComputeGroup* m_pComputeGroups = nullptr;
     s32 m_ComputeGroupCount = 0;
     u8 m_Reserved04cc[0x4d8 - 0x4cc] = {};
-    const s32* m_pComputeCounts = nullptr;
-    u8 m_Reserved04e0[0x700 - 0x4e0] = {};
+    s32* m_pComputeCounts = nullptr;
+    u8 m_Reserved04e0[0x568 - 0x4e0] = {};
+    s32 m_BufferCount = 0;              // +0x568: the GPU buffers one after the other
+    u8 m_Reserved056c[0x5b8 - 0x56c] = {};
+    const CalcResource* m_pCalcResource = nullptr;
+    u8 m_Reserved05c0[0x700 - 0x5c0] = {};
     f32 m_Duration = 0.0f;           // f_812ae2e0: the emitters' and sets' duration
     u8 m_Reserved0704[4] = {};
     s32 m_BufferSlot = 0;
@@ -955,7 +1102,10 @@ private:
     u8 m_Reserved09b8[0xbc8 - 0x9b8] = {};
     CallbackList m_ParticleInit{};
     CallbackList m_ParticleKill{};
-    u8 m_Reserved0bf8[0xc58 - 0xbf8] = {};
+    CallbackList m_EsetState{};
+    CallbackList m_EmitterState{};
+    u8 m_Reserved0c28[0xc40 - 0xc28] = {};
+    CallbackList m_EmitterGpuWrite{};
     CallbackList m_EsetCheck{};
     CallbackList m_EmitterCheck{};
     CallbackList m_RendererPrepare{};
@@ -968,7 +1118,8 @@ private:
     CallbackList m_ComputeProgram{};
     CallbackList m_ComputeBind{};
     CallbackList m_ComputePost{};
-    u8 m_Reserved0d78[0xda8 - 0xd78] = {};
+    CallbackList m_EsetCalcBegin{};
+    CallbackList m_EsetCalcEnd{};
     CallbackList m_EmitterCalcBegin{};
     CallbackList m_EmitterCalcEnd{};
     CallbackList m_EsetBegin{};
@@ -978,7 +1129,9 @@ private:
     u8 m_Reserved0e38[0xe68 - 0xe38] = {};
     CallbackList m_ComputeBegin{};
     CallbackList m_ComputeEnd{};
-    u8 m_Reserved0e98[0x2238 - 0xe98] = {};
+    u8 m_Reserved0e98[8] = {};
+    nn::util::Float4 m_Wind{};          // +0xea0
+    u8 m_Reserved0eb0[0x2238 - 0xeb0] = {};
     s32 m_DrawPass = 0;
     u8 m_Reserved223c[0x22d0 - 0x223c] = {};
     f32 m_ViewParamFinishS0 = 0.0f;
@@ -1038,10 +1191,10 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_RendererMaskA0) == 0xa0);
     static_assert(NN_OFFSETOF(Emitter, m_EndTime) == 0xc0);
     static_assert(NN_OFFSETOF(Emitter, m_FadeValue) == 0xd4);
-    static_assert(NN_OFFSETOF(Emitter, m_Age) == 0xe4);
+    static_assert(NN_OFFSETOF(Emitter, m_TimeSinceCopy) == 0xe4);
     static_assert(NN_OFFSETOF(Emitter, m_Duration) == 0xec);
     static_assert(NN_OFFSETOF(Emitter, m_pTimeChannel) == 0x108);
-    static_assert(NN_OFFSETOF(Emitter, m_Channels) == 0x128);
+    static_assert(NN_OFFSETOF(Emitter, m_EmitterAttributes) == 0x128);
     static_assert(NN_OFFSETOF(Emitter, m_pLiveList) == 0x2c8);
     static_assert(NN_OFFSETOF(Emitter, m_CalcModules) == 0x5f0);
     static_assert(NN_OFFSETOF(Emitter, m_ParticlePreCalcModules) == 0x638);
@@ -1064,8 +1217,30 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(EmitterSet, m_Buffer) == 0x1d8);
     static_assert(NN_OFFSETOF(EmitterSet, m_World) == 0x270);
     static_assert(NN_OFFSETOF(EmitterSet, m_Scale) == 0x300);
-    static_assert(NN_OFFSETOF(EmitterSet, m_Alpha) == 0x32c);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Color) == 0x320);
     static_assert(NN_OFFSETOF(EmitterSet, m_Value360) == 0x360);
+    static_assert(NN_OFFSETOF(EmitterSet, m_IsFinishPending) == 0x1b);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pCalcedSetBits) == 0x48);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Index) == 0x5c);
+    static_assert(NN_OFFSETOF(EmitterSet, m_IsFadePending) == 0xb2);
+    static_assert(NN_OFFSETOF(EmitterSet, m_ppAllEmitters) == 0xc0);
+    static_assert(NN_OFFSETOF(EmitterSet, m_IsEmitterListReady) == 0xd0);
+    static_assert(NN_OFFSETOF(EmitterSet, m_ppDrawOrder) == 0xd8);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Attributes) == 0x148);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Color) == 0x320);
+    static_assert(NN_OFFSETOF(EmitterSet, m_CalcGroupMask) == 0x358);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Time) == 0x390);
+    static_assert(NN_OFFSETOF(EmitterSet, m_CatchUpTime) == 0x3ac);
+    static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCalcCount) == 0x3d0);
+    static_assert(NN_OFFSETOF(Emitter, m_CopyDirtyBegin) == 0x110);
+    static_assert(NN_OFFSETOF(Emitter, m_CopyRenderers) == 0x578);
+    static_assert(NN_OFFSETOF(System, m_pCalcedSetBits) == 0x10);
+    static_assert(NN_OFFSETOF(System, m_BufferCount) == 0x568);
+    static_assert(NN_OFFSETOF(System, m_pCalcResource) == 0x5b8);
+    static_assert(NN_OFFSETOF(System, m_EsetState) == 0xbf8);
+    static_assert(NN_OFFSETOF(System, m_EmitterGpuWrite) == 0xc40);
+    static_assert(NN_OFFSETOF(System, m_EsetCalcBegin) == 0xd78);
+    static_assert(NN_OFFSETOF(System, m_Wind) == 0xea0);
     static_assert(NN_OFFSETOF(EmitterSet, m_pOwner) == 0x378);
     static_assert(NN_OFFSETOF(EmitterSet, m_pCullState) == 0x380);
 
@@ -1073,7 +1248,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_GroupCount) == 0x28);
     static_assert(NN_OFFSETOF(System, m_pGroupRanges) == 0x38);
     static_assert(NN_OFFSETOF(System, m_pDrawLists) == 0x50);
-    static_assert(NN_OFFSETOF(System, m_pMaskEntries) == 0x68);
+    static_assert(NN_OFFSETOF(System, m_pCoreCalcResults) == 0x68);
     static_assert(NN_OFFSETOF(System, m_MaskEntryCount) == 0x70);
     static_assert(NN_OFFSETOF(System, m_PassDraw) == 0x80);
     static_assert(NN_OFFSETOF(System, m_PassDrawEnabled) == 0x480);

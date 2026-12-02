@@ -218,6 +218,7 @@ struct RendererPostCalcInfo;
 struct ParticlePreCalcInfo;
 struct ParticleCalcInfo;
 struct EmitterStateInfo;
+struct GpuWriteInfo;
 enum EmitterState : s32;
 
 // The particle events a module or a renderer has (its byte +0x09)
@@ -262,6 +263,7 @@ public:
     virtual bool OnFinishCheck(ModuleFinishInfo&) { return true; }   // false: not yet
     virtual void OnRestart(ModuleRestartInfo&) {}
     virtual EmitterState OnStateCheck(f32 step, EmitterStateInfo&) { return EmitterState(0); }
+    virtual void OnGpuWrite(GpuWriteInfo&) {}
     virtual void OnEmitBatch(EmitBatchInfo&, s32 count) {}
     virtual s32 ModifyEmitCount(EmitBatchInfo&, s32 count) { return count; }
     // A new particle's position (added to the other shapes') and direction (the last shape's counts); false: none
@@ -356,6 +358,9 @@ public:
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
     virtual void OnComputePost(nn::gfx::CommandBuffer*, ComputeInfo&) {}
+    virtual void OnCopy(s32 copy) {}
+    virtual void OnGpuWrite(GpuWriteInfo&) {}
+    virtual void OnGpuWriteSecond(GpuWriteInfo&) {}
     virtual u64 GetCalcMethodMask() { return 0; }
     virtual bool HasMaskA0() { return false; }
     virtual bool HasMaskA8() { return false; }

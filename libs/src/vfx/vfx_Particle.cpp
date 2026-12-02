@@ -137,17 +137,18 @@ void EmitterSet::SetMatrix(const nn::util::MatrixColumnMajor4x3f& matrix) {
     m_SortAxis[2] = translation.z;
     m_SortAxis[3] = translation.w;
 
+    f32 lengths[3];
     for (s32 i = 0; i < 3; ++i) {
         const nn::util::Float4& axis = matrix.c[i];
         const f32 length = std::sqrt(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z + axis.w * axis.w);
         const f32 inverse = length > 0.0f ? 1.0f / length : 0.0f;
-        m_AxisLengths[i] = length;
+        lengths[i] = length;
         m_World[i][0] = axis.x * inverse;
         m_World[i][1] = axis.y * inverse;
         m_World[i][2] = axis.z * inverse;
         m_World[i][3] = axis.w * inverse;
     }
-    m_AxisLengths[3] = 0.0f;
+    m_AxisLengths = {lengths[0], lengths[1], lengths[2], 0.0f};
     m_World[3][0] = translation.x;
     m_World[3][1] = translation.y;
     m_World[3][2] = translation.z;

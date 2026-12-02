@@ -8,21 +8,21 @@ namespace nn::vfx {
 struct EmitterCalcInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
-    EmitterSet* pEmitterSet10 = nullptr;   // the same set (the emitters don't read it)
+    u64 unk10 = 0;
     u64 unk18 = 0;
-    u64 unk20 = 0;
-    u64 unk28 = 0;
-    s32 unk30 = 0;
+    const ComputeGroup* pComputeGroup = nullptr;
+    s32* pComputeCount = nullptr;
+    s32 core = 0;
     u32 reserved34 = 0;
     s64 calcTime = 0;                      // out: nanoseconds
     s32 cpuParticleCount = 0;              // added to
     u32 reserved44 = 0;
     u64 reserved48 = 0;
-    u8 isGpuDataWritten = 0;               // +0x50 (?): a GPU emitter's particles are moved by the CPU this time
+    u8 isCatchUp = 0;                      // +0x50: the CPU moves a GPU emitter's particles
     u8 reserved51[7] = {};
 };
-static_assert(NN_OFFSETOF(EmitterCalcInfo, unk30) == 0x30);
-static_assert(NN_OFFSETOF(EmitterCalcInfo, isGpuDataWritten) == 0x50);
+static_assert(NN_OFFSETOF(EmitterCalcInfo, core) == 0x30);
+static_assert(NN_OFFSETOF(EmitterCalcInfo, isCatchUp) == 0x50);
 
 struct ModuleCalcBeginInfo {
     System* pSystem = nullptr;
@@ -105,6 +105,53 @@ struct ParticleCalcInfo {
     u64 userData = 0;
 };
 static_assert(sizeof(ParticleCalcInfo) == 0x40);
+
+/// An emitter set's frame
+struct EmitterSetCalcInfo {
+    u64 unk00 = 0;
+    System* pSystem = nullptr;
+    ComputeGroup* pComputeGroup = nullptr;   // where the emitters the GPU computes are listed
+    s32* pComputeCount = nullptr;
+    u64 unk20 = 0;
+    u64 unk28 = 0;
+    s64 calcTime = 0;                        // out: nanoseconds
+    u64 reserved38[3] = {};
+    u8 isFirstCalc = 0;                      // +0x50: the first frame since the GPU's last copy
+    u8 reserved51[7] = {};
+};
+static_assert(NN_OFFSETOF(EmitterSetCalcInfo, isFirstCalc) == 0x50);
+
+struct StateCallbackInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    u64 unk10 = 0;
+    s32 unk18 = -1;                          // not set for an emitter set's
+    u32 reserved1c = 0;
+};
+
+/// Writing an emitter's GPU data
+struct EmitterGpuWriteInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    u64 unk10 = 0;
+    s32 copy = 0;
+    u32 reserved1c = 0;
+};
+
+// The same, for its modules and renderers
+struct GpuWriteInfo {
+    System* pSystem = nullptr;
+    EmitterSet* pEmitterSet = nullptr;
+    Emitter* pEmitter = nullptr;
+    u64 unk18 = 0;
+    s32 copy = 0;
+    u32 reserved24 = 0;
+};
+
+struct SetGpuWriteInfo {
+    System* pSystem = nullptr;
+    u64 unk08 = 0;
+};
 
 struct EmitterStateInfo {
     System* pSystem = nullptr;
