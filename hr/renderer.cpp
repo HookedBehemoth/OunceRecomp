@@ -3147,10 +3147,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     st = FrameStats{};
     if (dump) dump->clear();
     // (the model setup ports (hr/model_setup_port.h) per unit on the handed-over setup inputs, checked against the
-    // instances' engine values; their outputs are not drawn from yet)
+    // instances' engine values. The draws take the item bits these steps own from them)
+    std::map<uint32_t, std::vector<uint32_t>> setup_path_flags;   // (by instance)
     if (const std::vector<SceneInputs::ModelSetupInputs>* ms = scene.model_setup_inputs()) {
         std::string why;
-        model_setup_port_run(*ms, instances, ms->empty() ? -1 : ms->front().present, why);   // (the hand-over's present, block 0x21f00)
+        for (ModelSetupResult& r : model_setup_port_run(*ms, instances, ms->empty() ? -1 : ms->front().present, why))
+            setup_path_flags[r.instance] = std::move(r.path_flags);   // (the hand-over's present, block 0x21f00)
     }
     // (cull_cpu_shapes on libs from the guest objects as at the calls' entries (hr/cull_shapes_port.h), at every present
     // (N5): the compared present's snapshot, else the registration objects' copy (SceneInputs::frame_objects); checked
@@ -5100,6 +5102,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
             if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
                 path_flags = instances[it.inst].path_flags[d.shape];
+            if (path_flags != kPathFlagsUnknown)
+                if (const auto own = setup_path_flags.find(it.inst); own != setup_path_flags.end() && d.shape < own->second.size())
+                    path_flags = (path_flags & ~kSetupItemBits) | (own->second[d.shape] & kSetupItemBits);
             // (the main view's passes: the item's view 0 list as region E2 built it on the port, when it ran for the model)
             const std::vector<std::array<uint16_t, 3>>* port_list = nullptr;
             if (placed && (layer == SceneInputs::kPassCullDepth || layer == SceneInputs::kPassCullColour) && cull_go)

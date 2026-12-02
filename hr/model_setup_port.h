@@ -14,6 +14,9 @@
 
 namespace hr {
 
+/// The item bits (SI+0x54) these steps own
+constexpr uint32_t kSetupItemBits = 0xc1 | 0x2 | 0x200;
+
 /// The ports' outputs for one unit
 struct ModelSetupResult {
     uint32_t instance = ~0u;

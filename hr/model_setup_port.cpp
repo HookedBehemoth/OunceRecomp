@@ -385,6 +385,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         // (the check: per shape with a handed-over item, the bits these steps own (0xc1, 0x2, 0x200); the unit's bits 7
         // and 10)
         constexpr uint32_t kItemBits = gsys::ItemPathFlag::OccluderSubmeshes | gsys::ItemPathFlag::ViewList | gsys::ItemPathFlag::Record1b;
+        static_assert(kItemBits == kSetupItemBits);
         constexpr uint16_t kUnitBits = gsys::SetupUnitFlag::CellOffsetOff | gsys::SetupUnitFlag::SubmeshPaths;
         std::vector<uint32_t> a, e;
         for (size_t k = 0; k < res.path_flags.size() && k < inst.path_flags.size(); k++) {
