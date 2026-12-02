@@ -5,7 +5,7 @@
 // the engine's proc stub wrote: the native command buffer [cmd+0xd0] / the device [[cmd+8]], then the arguments in
 // the NVN order, 32-bit ones as words, floats as their bits; each call takes the next value of the case's return
 // script). The data region is mapped at emu.py's address and used in place: the command buffer is the guest's object
-// (its +0x00 word, which the engine never reads, points at the host backend for the run), the buffers and states are
+// (its +0x10 word, the host backend's place, points at the host backend for the run), the buffers and states are
 // the guest's. nn::gfx::detail::MapBufferHandle / FlushBufferHandle (nvnBufferMap / nvnBufferFlushMappedRange in the
 // engine, declared in libs) log as emu.py's stubs.
 // gsys::ApplyVfxBlendOverride takes the command buffer and the gsys blend states as arguments where the engine's
@@ -140,7 +140,7 @@ Backend g_backend;
 /// The guest's command buffer at cmd, its backend word pointing at the host backend
 nn::gfx::CommandBuffer* Cmd(uint64_t cmd) {
     const uint64_t backend = A(&g_backend);
-    std::memcpy(P<void>(cmd), &backend, 8);
+    std::memcpy(P<void>(cmd + 0x10), &backend, 8);
     return P<nn::gfx::CommandBuffer>(cmd);
 }
 

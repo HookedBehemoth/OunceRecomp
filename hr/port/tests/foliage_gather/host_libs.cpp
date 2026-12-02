@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
         }
         auto& holder = *reinterpret_cast<agl::JobHolder*>(job);
         uint64_t backend_word;
-        std::memcpy(&backend_word, reinterpret_cast<void*>(job + 8), 8);
+        std::memcpy(&backend_word, reinterpret_cast<void*>(job + 0x18), 8);
         holder.commandBuffer.SetBackend(&g_backend);
 
         const auto& drawer = *reinterpret_cast<const gsys::FoliageGatherDrawer*>(self);
@@ -196,7 +196,7 @@ int main(int argc, char** argv) {
         if (which == 0) w0_ok = uint32_t(drawer.IsDrawable()) == uint32_t(w0);
         else drawer.Draw(*reinterpret_cast<const gsys::MeshDrawRecord*>(prm[1]), uint32_t(prm[3]));
 
-        std::memcpy(reinterpret_cast<void*>(job + 8), &backend_word, 8);
+        std::memcpy(reinterpret_cast<void*>(job + 0x18), &backend_word, 8);
         for (const auto& [e, vt] : g_vptrs) std::memcpy(reinterpret_cast<void*>(e), &vt, 8);
         calls += nl;
         const bool log_ok = g_got == want;

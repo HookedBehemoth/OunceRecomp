@@ -11,7 +11,7 @@
 // gsys::ApplyVfxBlendOverride on the camera block's gfx context's command buffer and the gsys blend states), a
 // foreign object logs per slot; the renderers' resources log their type (+0x330). Function words: the per-DrawPass
 // callbacks, the draw key function and the manager's bind function point at logging host functions (gsys's
-// f_80664580: libs' gsys::BindVfxSystem); the command buffers' +0x00 words at the logging backend (the NVN calls of
+// f_80664580: libs' gsys::BindVfxSystem); the command buffers' +0x10 words (the host backend's place) at the logging backend (the NVN calls of
 // emu.py's proc stubs). Every replaced word is restored before the data region is compared.
 // Declared functions defined here as emu.py's stubs: gsys::GetVfxCoreNumber (the TLS read and its fallback),
 // GetVfxSystemTick, BindVfxSystemShaderResources (sysbind_system), nn::vfx::ViewParam::Build / Finish, SortDrawEntries
@@ -520,7 +520,7 @@ int main(int argc, char** argv) {
                 if (Q(r + 0x190)) patches.set(Q(r + 0x190), vtResource);
                 auto& ri = *P<nn::vfx::RenderInfo>(p[3]);
                 if (ri.pCamera && ri.pCamera->pGfxContext)
-                    patches.set(A(ri.pCamera->pGfxContext) + 8, A(&g_backend));   // the gfx context's command buffer
+                    patches.set(A(ri.pCamera->pGfxContext) + 0x18, A(&g_backend));   // the gfx context's command buffer
                 g_gsys = p[7];
                 auto* cmd = P<nn::gfx::CommandBuffer>(p[4]);
                 auto* rr = P<nn::vfx::Renderer>(r);
@@ -550,14 +550,14 @@ int main(int argc, char** argv) {
                     if (fn == kSystemBind) patches.set(mgr + 0x1380, A(reinterpret_cast<void*>(&gsys::BindVfxSystem)));
                     else if (fn == stub(kIdBindOther)) patches.set(mgr + 0x1380, A(reinterpret_cast<void*>(&BindOther)));
                 }
-                patches.set(p[1] + 8, A(&g_backend));                       // the gfx context's command buffer
+                patches.set(p[1] + 0x18, A(&g_backend));                       // the gfx context's command buffer
                 if (kind == 6) {
                     P<gsys::VfxManager>(mgr)->DrawByMethod(*P<gsys::VfxFogSet>(p[0]), P<gsys::VfxGfxContext>(p[1]),
                                                            (u32)p[2], (u32)p[3], *P<gsys::VfxDrawView>(p[4]),
                                                            *P<gsys::VfxViewSet>(p[5]), (u32)p[6], (u32)p[7]);
                 } else {
                     auto* ctx = P<gsys::VfxPassContext>(p[5]);
-                    if (ctx && ctx->pGfx) patches.set(A(ctx->pGfx) + 8, A(&g_backend));
+                    if (ctx && ctx->pGfx) patches.set(A(ctx->pGfx) + 0x18, A(&g_backend));
                     gsys::VfxManager::DrawSceneMethod(*P<gsys::VfxDrawView>(p[0]), P<gsys::VfxGfxContext>(p[1]),
                                                       *P<gsys::VfxViewSet>(p[2]), (u32)p[3], (u32)p[4], ctx,
                                                       (gsys::VfxViewKind)(s32)p[6], P<gsys::VfxManager>(mgr),

@@ -10,7 +10,7 @@ constexpr u32 kBarrierBitsExtended = 0x112;   // with GetGraphicsSystemFlags() b
 
 }  // namespace
 
-void SunShadow::DrawCascades(ShadowPassHolder* pHolder) {
+void SunShadow::DrawCascades(agl::JobHolder* pHolder) {
     ShadowCascadeArg arg;
     arg.pShadow = this;
     arg.pHolder = pHolder;
@@ -28,22 +28,23 @@ void SunShadow::DrawCascades(ShadowPassHolder* pHolder) {
     if (target.finishMode == kFinishVarianceShadowMap) target.DrawVarianceShadowMap(pHolder);
 }
 
-void SunShadowTarget::EndCascade(ShadowPassHolder* pHolder, s32 cascade) {
+void SunShadowTarget::EndCascade(agl::JobHolder* pHolder, s32 cascade) {
     // The holder's target stack: one level dropped, the state reset, then the target on top popped
     if (pHolder->targetDepth > 0) pHolder->targetDepth--;
     const u8 savedFlags = pHolder->savedFlags;
     pHolder->boundState = 0;
     pHolder->savedFlags = static_cast<u8>(savedFlags & ~1u);
-    pHolder->stateFlags = static_cast<u8>((pHolder->stateFlags & ~2u) | (savedFlags & 2u));
+    const u8 stateFlags = pHolder->commandBuffer.GetStateFlags();
+    pHolder->commandBuffer.SetStateFlags(static_cast<u8>((stateFlags & ~2u) | (savedFlags & 2u)));
     if (pHolder->targetDepth > 0) {
         pHolder->targetDepth--;
-        ShadowRenderTarget* pTop = pHolder->ppTargets[pHolder->targetDepth];
+        agl::RenderTarget* pTop = pHolder->ppTargets[pHolder->targetDepth];
         if (pTop != nullptr) PopShadowRenderTarget(pTop, pHolder);
     }
 
     if (barrierWord != 0) {
         const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kBarrierBitsExtended : kBarrierBits;
-        ShadowCommandBufferBarrier(pHolder->commandBuffer, bits);
+        pHolder->commandBuffer.Barrier(bits);
     }
     if (cascade == static_cast<s32>(layerCount) - 1) pSampledView = &depthView;
 }

@@ -30,7 +30,7 @@ constexpr size_t kProjectionVtable = 0x198;   // the light projection's virtual 
 constexpr uint64_t kEngineManager = 0x1000000, kEngineQueues = 0x1800000, kEngineQueueStride = 0x100;
 
 gsys::LocalShadowManager g_manager;
-gsys::ShadowPassHolder g_holder;
+agl::JobHolder g_holder;
 gsys::KeyDrawPass g_views[kMaxViews];
 gsys::KeyDrawPass g_passView;
 gsys::LightPassListEntry g_passList[kMaxViews];
@@ -93,7 +93,8 @@ void check_targets(gsys::LocalShadowTargets* p) {
     if (p != g_pTargets) std::abort();
 }
 uint64_t holder_ok(const void* p) { return p == &g_holder; }
-void check_cmd(u64 cmd) { if (cmd != g_holder.commandBuffer) std::abort(); }
+void check_cmd(const nn::gfx::CommandBuffer& cb) { if (&cb != &g_holder.commandBuffer) std::abort(); }
+uint64_t native_cmd() { return reinterpret_cast<uint64_t>(g_holder.commandBuffer.GetNativeCommandBuffer()); }
 uint64_t light_index(const gsys::LocalShadowLight* p) { return uint64_t(p - g_lights); }
 uint64_t program_id(const gsys::LocalShadowResolveProgram* p) {
     if (p == &g_program0) return 0;
@@ -159,9 +160,13 @@ void UnlockMutex(MutexType* p) { record({'U', uint64_t(reinterpret_cast<uint8_t*
 }  // namespace nn::os
 
 namespace nn::gfx {
+void CommandBuffer::Barrier(u32 bits) {
+    if (this != &g_holder.commandBuffer) std::abort();
+    record({'Z', native_cmd(), bits});
+}
 void CommandBuffer::CallCommands(s32 count, const u64* pHandles) {
-    if (this != &reinterpret_cast<agl::JobHolder*>(&g_holder)->commandBuffer) std::abort();
-    Entry e = {'K', g_holder.commandBuffer, uint64_t(count)};
+    if (this != &g_holder.commandBuffer) std::abort();
+    Entry e = {'K', native_cmd(), uint64_t(count)};
     for (s32 i = 0; i < count; i++) e.push_back(pHandles[i]);
     record(e);
 }
@@ -179,38 +184,37 @@ void SetupLocalShadowFrameBuffer(LocalShadowTargets* p, const LocalShadowEntryIn
     check_targets(p);
     record({'F', std::bit_cast<uint32_t>(rect.virtualWidth), std::bit_cast<uint32_t>(rect.virtualHeight)});
 }
-void PushLocalShadowFrameBuffer(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), record({'P'}), (void)h; }
-void SetLocalShadowRenderTargets(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), record({'G'}), (void)h; }
+void PushLocalShadowFrameBuffer(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), record({'P'}), (void)h; }
+void SetLocalShadowRenderTargets(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), record({'G'}), (void)h; }
 bool IsLocalShadowVfxPending() { return g_pending; }
-void DrawLocalShadowVfx(LocalShadowTargets* p, ShadowPassHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {
+void DrawLocalShadowVfx(LocalShadowTargets* p, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {
     check_targets(p), record({'X'});
 }
-void PopLocalShadowFrameBuffer(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), record({'O', holder_ok(h)}); }
-void DrawLocalShadowPostPass(LocalShadowManager&, ShadowPassHolder*, LocalShadowTargets* p, const LocalShadowEntryInputs&) {
+void PopLocalShadowFrameBuffer(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), record({'O', holder_ok(h)}); }
+void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets* p, const LocalShadowEntryInputs&) {
     check_targets(p), record({'Q'});
 }
 void ReleaseLocalShadowTargets(LocalShadowTargets* p) { check_targets(p); }
-void ShadowCommandBufferSetScissor(u64 cmd, s32 x, s32 y, u32 w, u32 h) { check_cmd(cmd), record({'C', uint32_t(x), uint32_t(y), w, h}); }
-void ShadowCommandBufferSetViewport(u64 cmd, s32 x, s32 y, u32 w, u32 h) { check_cmd(cmd), record({'V', uint32_t(x), uint32_t(y), w, h}); }
-void ShadowCommandBufferSetDepthRange(u64 cmd, f32 n, f32 f) {
+void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer& cmd, s32 x, s32 y, u32 w, u32 h) { check_cmd(cmd), record({'C', uint32_t(x), uint32_t(y), w, h}); }
+void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer& cmd, s32 x, s32 y, u32 w, u32 h) { check_cmd(cmd), record({'V', uint32_t(x), uint32_t(y), w, h}); }
+void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer& cmd, f32 n, f32 f) {
     check_cmd(cmd), record({'R', std::bit_cast<uint32_t>(n), std::bit_cast<uint32_t>(f)});
 }
-void ShadowCommandBufferBarrier(u64 cmd, u32 bits) { record({'Z', cmd, bits}); }
 u32 GetGraphicsSystemFlags() { return g_gflags; }
 s32 GetDeviceRotation() { return g_rotation; }
 void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) { std::abort(); }
 
 // the light's
-void BeginLocalShadowMap(LocalShadowLight* pLight, ShadowPassHolder* pHolder, s32 mode) {
+void BeginLocalShadowMap(LocalShadowLight* pLight, agl::JobHolder* pHolder, s32 mode) {
     record({'D', light_index(pLight), 0x100, holder_ok(pHolder), uint64_t(uint32_t(mode))});
     if (g_planIndex >= g_plans.size()) std::abort();
     install_records(g_plans[g_planIndex++]);
 }
-void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, ShadowPassHolder*) {
+void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, agl::JobHolder*) {
     record({'p', uint64_t((reinterpret_cast<uint8_t*>(pTarget) - reinterpret_cast<uint8_t*>(g_lights)) / sizeof(LocalShadowLight))});
 }
 void PublishLocalShadowMapHandle(LocalShadowLight* pLight) { record({'h', light_index(pLight)}); }
-ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* p, ShadowPassHolder*) {
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* p, agl::JobHolder*) {
     check_targets(p);
     if (g_maskSizes.empty()) std::abort();
     const ResolveTargetSize size = g_maskSizes.front();
@@ -218,7 +222,7 @@ ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* p, ShadowPassHolde
     record({'b', size.width, size.height, size.kind});
     return size;
 }
-void SetLocalShadowBlendState(const ResolveBlendState& state, ShadowPassHolder* pHolder, f32 aoScale) {
+void SetLocalShadowBlendState(const ResolveBlendState& state, agl::JobHolder* pHolder, f32 aoScale) {
     uint8_t bytes[0x74];
     std::memcpy(bytes, &state, sizeof bytes);
     bytes[0x6f] = 0;
@@ -226,8 +230,8 @@ void SetLocalShadowBlendState(const ResolveBlendState& state, ShadowPassHolder* 
     for (int i = 0; i < 29; i++) { uint32_t w; std::memcpy(&w, bytes + 4 * i, 4); e.push_back(w); }
     record(e);
 }
-void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* p, ShadowPassHolder*) { record({'g', program_id(p)}); }
-void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* p, LocalShadowLight* pLight, ShadowPassHolder*) {
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* p, agl::JobHolder*) { record({'g', program_id(p)}); }
+void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* p, LocalShadowLight* pLight, agl::JobHolder*) {
     record({'t', program_id(p), light_index(pLight)});
     g_textureLight = pLight;
 }
@@ -236,8 +240,8 @@ LocalShadowBlock* AllocLocalShadowBlock() {
     g_blockLight[g_blockCount] = g_textureLight;
     return &g_blocks[g_blockCount++];
 }
-void DrawLocalShadowResolve(const LocalShadowResolveProgram* p, LocalShadowBlock*, ShadowPassHolder*) { record({'r', program_id(p)}); }
-void EndLocalShadowResolve(LocalShadowTargets* p, ShadowPassHolder*) { check_targets(p), record({'e'}); }
+void DrawLocalShadowResolve(const LocalShadowResolveProgram* p, LocalShadowBlock*, agl::JobHolder*) { record({'r', program_id(p)}); }
+void EndLocalShadowResolve(LocalShadowTargets* p, agl::JobHolder*) { check_targets(p), record({'e'}); }
 
 // the casters' draw
 bool PassDrawObserver::IsEnabled() {
@@ -268,7 +272,7 @@ int main(int, char** argv) {
     for (uint32_t c = 0; c < n; c++) {
         const uint32_t views = rd<uint32_t>(f), lights = rd<uint32_t>(f);
         g_holder = {};
-        g_holder.commandBuffer = rd<uint64_t>(f);
+        g_holder.commandBuffer.SetNativeCommandBuffer(reinterpret_cast<void*>(rd<uint64_t>(f)));
         gsys::LocalShadowEntryInputs in;
         in.rendererPresent = true;
         in.rendererState = 1;

@@ -74,7 +74,7 @@ namespace gsys {
 s32 GetDeviceRotation() { return (s32)g_rotation; }
 ShadowShaderVariations& GetVsmShaderVariations() { return g_variations; }
 s32 GetShadowTextureLayerCount(const ShadowDepthArray& d) { if (&d != &g_depth) std::abort(); record({ev('L')}); return g_needed; }
-void AllocateShadowTexture(void** pp, ShadowPassHolder*, u8 keep, const ShadowTextureDesc& d) {
+void AllocateShadowTexture(void** pp, agl::JobHolder*, u8 keep, const ShadowTextureDesc& d) {
     if (pp != &g_target.pVsmTarget) std::abort();
     Entry e{ev('E'), keep};
     desc(e, d);
@@ -85,34 +85,34 @@ void CreateShadowTextureView(void* pView, void* pTexture) {
     if (pView != g_target.vsmView) std::abort();
     record({ev('V'), tag(pTexture)});
 }
-void* AllocateShadowTemporary(ShadowPassHolder*, const ShadowTextureDesc& d, u32 mode) {
+void* AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc& d, u32 mode) {
     Entry e{ev('A'), mode};
     desc(e, d);
     record(e);
     return g_temp;
 }
 void FreeShadowTemporary(void* p) { record({ev('Q'), tag(p)}); }
-void SetVsmDrawState(ShadowPassHolder*) { record({ev('S')}); }
-void SetShadowViewportScissor(const ShadowViewport& vp, ShadowPassHolder*, const ShadowFramebufferSize& fb) {
+void SetVsmDrawState(agl::JobHolder*) { record({ev('S')}); }
+void SetShadowViewportScissor(const ShadowViewport& vp, agl::JobHolder*, const ShadowFramebufferSize& fb) {
     Entry e{ev('P')};
     vpfb(e, vp, fb, false);
     record(e);
 }
-void BindFullscreenQuad(ShadowPassHolder*) { record({ev('G', 1)}); record({ev('G', 2)}); }
-void BindShaderProgram(ShadowShaderProgram& p, ShadowPassHolder*) { record({ev('B'), pid(p)}); }
+void BindFullscreenQuad(agl::JobHolder*) { record({ev('G', 1)}); record({ev('G', 2)}); }
+void BindShaderProgram(ShadowShaderProgram& p, agl::JobHolder*) { record({ev('B'), pid(p)}); }
 void SetupShaderProgram(ShadowShaderProgram& p) { record({ev('Y'), pid(p)}); p.setupPending = 0; }
-void SetShaderUniform(const ShadowShaderUniform& u, ShadowPassHolder*, u32 count, const f32* v) {
+void SetShaderUniform(const ShadowShaderUniform& u, agl::JobHolder*, u32 count, const f32* v) {
     const size_t i = (size_t)(&u - &g_slots[0][0]);
     Entry e{ev('U'), i / 4, i % 4, count};
     for (uint32_t k = 0; k < count; k++) e.push_back(f2u(v[k]));
     record(e);
 }
-void CommitShaderProgram(ShadowShaderProgram& p, ShadowPassHolder*) { record({ev('C'), pid(p)}); }
-void BindShaderTexture(ShadowShaderProgram& p, ShadowPassHolder*, u32 sampler, const ShadowSamplerTexture& t) {
+void CommitShaderProgram(ShadowShaderProgram& p, agl::JobHolder*) { record({ev('C'), pid(p)}); }
+void BindShaderTexture(ShadowShaderProgram& p, agl::JobHolder*, u32 sampler, const ShadowSamplerTexture& t) {
     if (sampler != 0) std::abort();
     record({ev('T'), pid(p), tag(t.pTexture), t.viewBytes[0], t.viewBytes[1], t.viewBytes[2]});
 }
-void BeginShadowColorTarget(ShadowColorTargetView& v, ShadowPassHolder*, const ShadowFramebufferSize& fb,
+void BeginShadowColorTarget(ShadowColorTargetView& v, agl::JobHolder*, const ShadowFramebufferSize& fb,
                             const ShadowViewport& vp) {
     record({ev('R'), tag(v.pTexture), v.dirty, v.layer, v.slice});
     v.dirty = 0;
@@ -120,15 +120,15 @@ void BeginShadowColorTarget(ShadowColorTargetView& v, ShadowPassHolder*, const S
     vpfb(e, vp, fb, true);
     record(e);
 }
-void DrawFullscreenQuad(ShadowPassHolder*) { if (g_quad) record({ev('D'), 5, 2, g_quad, 0x1234567890}); }
-void EndShadowColorTarget(const ShadowFramebufferSize&, ShadowPassHolder*) { record({ev('X')}); }
-void ShadowTextureBarrier(const void* t, ShadowPassHolder*, u64 bits) { record({ev('Z'), tag(t), bits}); }
+void DrawFullscreenQuad(agl::JobHolder*) { if (g_quad) record({ev('D'), 5, 2, g_quad, 0x1234567890}); }
+void EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) { record({ev('X')}); }
+void ShadowTextureBarrier(const void* t, agl::JobHolder*, u64 bits) { record({ev('Z'), tag(t), bits}); }
 void SunShadowTarget::FinishVarianceShadowMap() { record({ev('W')}); }
 
 // The rest of the target's declared functions (not called here)
-void SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
 void FreeShadowBlock(void*) {}
 s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}

@@ -53,7 +53,7 @@ PassCallKey MakeCastersKey(const LocalShadowManager& manager, PassKeyQueue* pQue
 
 }  // namespace
 
-void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, ShadowPassHolder* pHolder,
+void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder,
                                    const LocalShadowEntryInputs& in, LocalShadowTargets* pTargets) {
     LocalShadowLight& light = *slot.pLight;
     if ((light.flags & LocalLightFlag::kDrawDepth) == 0) return;
@@ -79,9 +79,8 @@ void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, ShadowPassH
         entry.pView->depthBias[1] = pBias->x;
 
         BeginLocalShadowMap(&light, pHolder, kMapTargetMode);
-        // The holder is the engine's job holder (its command buffer object at +0x08)
         const PassCallKey key = MakeCastersKey(*this, entry.pQueue, viewSlot, in.passKey);
-        DrawPassByKey(*entry.pView, *reinterpret_cast<agl::JobHolder*>(pHolder), key);
+        DrawPassByKey(*entry.pView, *pHolder, key);
         PopLocalShadowMapTarget(&light.depthTarget, pHolder);
         light.state &= ~LocalLightState::kDepthPending;
         if (light.pTextureHandle != nullptr) PublishLocalShadowMapHandle(&light);

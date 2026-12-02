@@ -5,7 +5,7 @@
 // engine skips the default enabled slot f_835c3bb0 without calling it; so does the stub, which is that slot's
 // behaviour), DrawPassInline, and the command buffer's backend for CallCommands. NVN's call (and the engine's inline
 // copy of it) sets the native command buffer's byte +0x10; the backend stub does the same. The holder's command buffer
-// backend word (holder +0x08) points at the stub for the run and is restored before the memory compare.
+// backend word (holder +0x18) points at the stub for the run and is restored before the memory compare.
 // Build and run: LIBS=1 hr/port/tests/run.sh pass_key_draw [seed]
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -149,11 +149,11 @@ int main(int argc, char** argv) {
         g_got.clear();
         auto* holder = reinterpret_cast<agl::JobHolder*>(prm[1]);
         uint64_t savedBackend, hostBackend = reinterpret_cast<uint64_t>(&backend);
-        std::memcpy(&savedBackend, reinterpret_cast<uint8_t*>(holder) + 8, 8);
-        std::memcpy(reinterpret_cast<uint8_t*>(holder) + 8, &hostBackend, 8);
+        std::memcpy(&savedBackend, reinterpret_cast<uint8_t*>(holder) + 0x18, 8);
+        std::memcpy(reinterpret_cast<uint8_t*>(holder) + 0x18, &hostBackend, 8);
         gsys::DrawPassByKey(*reinterpret_cast<gsys::KeyDrawPass*>(prm[0]), *holder,
                             *reinterpret_cast<const gsys::PassCallKey*>(prm[2]));
-        std::memcpy(reinterpret_cast<uint8_t*>(holder) + 8, &savedBackend, 8);
+        std::memcpy(reinterpret_cast<uint8_t*>(holder) + 0x18, &savedBackend, 8);
         calls += nl;
         const bool log_ok = g_got == want;
         const bool mem_ok = std::memcmp(g_data, expect.data(), expect.size()) == 0;

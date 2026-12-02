@@ -430,10 +430,10 @@ struct LocalShadowManager {
     /// and the frame buffer are set up, each light of the list draws (DrawLight), and the pass ends: the scissor,
     /// viewport and depth range, the render targets, the vfx draw when pending, the frame buffer pop, the post pass
     /// (call flag bit 0 and kPostPass), a barrier and the targets' release.
-    void DrawShadows(ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in);
+    void DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in);
     /// One light of the pass's list: its depth map from its casters and its resolve onto the mask (engine function,
     /// not ported yet).
-    void DrawLight(const LocalShadowLightSlot& slot, ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in,
+    void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 };
 
@@ -511,18 +511,18 @@ void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode);
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in);
 void SetupLocalShadowFrameBuffer(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in,
                                  const LocalShadowFrameRect& rect);
-void PushLocalShadowFrameBuffer(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
-void SetLocalShadowRenderTargets(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+void PushLocalShadowFrameBuffer(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
+void SetLocalShadowRenderTargets(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
 bool IsLocalShadowVfxPending();
-void DrawLocalShadowVfx(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in,
+void DrawLocalShadowVfx(LocalShadowTargets* pTargets, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                         const LocalShadowFrameRect& rect);
-void PopLocalShadowFrameBuffer(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
-void DrawLocalShadowPostPass(LocalShadowManager& manager, ShadowPassHolder* pHolder, LocalShadowTargets* pTargets,
+void PopLocalShadowFrameBuffer(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
+void DrawLocalShadowPostPass(LocalShadowManager& manager, agl::JobHolder* pHolder, LocalShadowTargets* pTargets,
                              const LocalShadowEntryInputs& in);
 void ReleaseLocalShadowTargets(LocalShadowTargets* pTargets);
-void ShadowCommandBufferSetScissor(u64 commandBuffer, s32 x, s32 y, u32 width, u32 height);
-void ShadowCommandBufferSetViewport(u64 commandBuffer, s32 x, s32 y, u32 width, u32 height);
-void ShadowCommandBufferSetDepthRange(u64 commandBuffer, f32 nearZ, f32 farZ);
+void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer& commandBuffer, s32 x, s32 y, u32 width, u32 height);
+void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer& commandBuffer, s32 x, s32 y, u32 width, u32 height);
+void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer& commandBuffer, f32 nearZ, f32 farZ);
 
 /// The mask target's size words the block reads
 struct ResolveTargetSize {
@@ -659,27 +659,27 @@ struct LightCameraInput {
 // ---- the light's draw: the engine functions it calls (not ported) --------------------------------------------------
 
 /// The light's map as the render target (pass_local_shadow_depth on the light's +0x100, mode 1: set and cleared)
-void BeginLocalShadowMap(LocalShadowLight* pLight, ShadowPassHolder* pHolder, s32 mode);
+void BeginLocalShadowMap(LocalShadowLight* pLight, agl::JobHolder* pHolder, s32 mode);
 /// The map target's pop off the holder's target stack (the target's virtual function)
-void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, ShadowPassHolder* pHolder);
+void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, agl::JobHolder* pHolder);
 /// The map's texture handle into *pTextureHandle (unless another path publishes it: handleBusy)
 void PublishLocalShadowMapHandle(LocalShadowLight* pLight);
 /// The resolve's barrier, viewport, scissor, depth range and the mask target (the frame buffer's): returns the mask
 /// target's size words
-ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
 /// The blend / depth state (draw_state_blend, with the light's AO scale)
-void SetLocalShadowBlendState(const ResolveBlendState& state, ShadowPassHolder* pHolder, f32 aoScale);
+void SetLocalShadowBlendState(const ResolveBlendState& state, agl::JobHolder* pHolder, f32 aoScale);
 /// The resolve program's bind, and its textures (the light's depth map with its compare sampler, the linear depth)
-void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, ShadowPassHolder* pHolder);
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, agl::JobHolder* pHolder);
 void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* pProgram, LocalShadowLight* pLight,
-                                    ShadowPassHolder* pHolder);
+                                    agl::JobHolder* pHolder);
 /// The block's place in the constant ring (null when the ring has no buffer)
 LocalShadowBlock* AllocLocalShadowBlock();
 /// The block's, the camera's and the environment's uniform blocks bound and the unit cube drawn
 void DrawLocalShadowResolve(const LocalShadowResolveProgram* pProgram, LocalShadowBlock* pBlock,
-                            ShadowPassHolder* pHolder);
+                            agl::JobHolder* pHolder);
 /// The mask target's pop
-void EndLocalShadowResolve(LocalShadowTargets* pTargets, ShadowPassHolder* pHolder);
+void EndLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
 
 /// The resolve's blend state: false when the light writes neither output (aoType 0 and shadowAlpha <= 0)
 bool MakeLocalShadowBlendState(ResolveBlendState* pState, const LocalShadowLight& light);

@@ -21,7 +21,7 @@ void record(Entry e) { g_log.push_back(std::move(e)); }
 
 constexpr uint32_t kMaxViews = 4, kMaxLights = 4;
 gsys::LocalShadowManager g_manager;
-gsys::ShadowPassHolder g_holder;
+agl::JobHolder g_holder;
 gsys::KeyDrawPass g_views[kMaxViews];
 gsys::KeyDrawPass g_passView;
 gsys::LightPassListEntry g_passList[kMaxViews];
@@ -37,8 +37,9 @@ void check_targets(gsys::LocalShadowTargets* p) {
     if (g_pTargets == nullptr) g_pTargets = p;
     if (p != g_pTargets) std::abort();
 }
-void check_holder(gsys::ShadowPassHolder* p) { if (p != &g_holder) std::abort(); }
-void check_cmd(u64 cmd) { if (cmd != g_holder.commandBuffer) std::abort(); }
+void check_holder(agl::JobHolder* p) { if (p != &g_holder) std::abort(); }
+void check_cmd(const nn::gfx::CommandBuffer& cb) { if (&cb != &g_holder.commandBuffer) std::abort(); }
+uint64_t native_cmd() { return reinterpret_cast<uint64_t>(g_holder.commandBuffer.GetNativeCommandBuffer()); }
 
 template <class T> T rd(FILE* f) { T v{}; if (std::fread(&v, sizeof v, 1, f) != 1) { std::puts("short read"); std::exit(2); } return v; }
 
@@ -48,6 +49,13 @@ namespace nn::os {
 void LockMutex(MutexType* p) { record({'M', uint64_t(reinterpret_cast<uint8_t*>(p) - reinterpret_cast<uint8_t*>(&g_manager))}); }
 void UnlockMutex(MutexType* p) { record({'U', uint64_t(reinterpret_cast<uint8_t*>(p) - reinterpret_cast<uint8_t*>(&g_manager))}); }
 }  // namespace nn::os
+
+namespace nn::gfx {
+void CommandBuffer::Barrier(u32 bits) {
+    if (this != &g_holder.commandBuffer) std::abort();
+    record({'Z', native_cmd(), bits});
+}
+}  // namespace nn::gfx
 
 namespace gsys {
 void WritePassSystemTextureTable(KeyDrawPass* pView, u32 mode) { record({'T', uint64_t(pView - g_views), mode}); }
@@ -60,31 +68,30 @@ void SetupLocalShadowFrameBuffer(LocalShadowTargets* p, const LocalShadowEntryIn
     check_targets(p);
     record({'F', std::bit_cast<uint32_t>(rect.virtualWidth), std::bit_cast<uint32_t>(rect.virtualHeight)});
 }
-void PushLocalShadowFrameBuffer(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), check_holder(h), record({'P'}); }
-void SetLocalShadowRenderTargets(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), check_holder(h), record({'G'}); }
+void PushLocalShadowFrameBuffer(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), check_holder(h), record({'P'}); }
+void SetLocalShadowRenderTargets(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), check_holder(h), record({'G'}); }
 bool IsLocalShadowVfxPending() { return g_pending; }
-void DrawLocalShadowVfx(LocalShadowTargets* p, ShadowPassHolder* h, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {
+void DrawLocalShadowVfx(LocalShadowTargets* p, agl::JobHolder* h, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {
     check_targets(p), check_holder(h), record({'X'});
 }
-void PopLocalShadowFrameBuffer(LocalShadowTargets* p, ShadowPassHolder* h) { check_targets(p), check_holder(h), record({'O', 1}); }
-void DrawLocalShadowPostPass(LocalShadowManager& m, ShadowPassHolder* h, LocalShadowTargets* p, const LocalShadowEntryInputs&) {
+void PopLocalShadowFrameBuffer(LocalShadowTargets* p, agl::JobHolder* h) { check_targets(p), check_holder(h), record({'O', 1}); }
+void DrawLocalShadowPostPass(LocalShadowManager& m, agl::JobHolder* h, LocalShadowTargets* p, const LocalShadowEntryInputs&) {
     if (&m != &g_manager) std::abort();
     check_targets(p), check_holder(h), record({'Q'});
 }
 void ReleaseLocalShadowTargets(LocalShadowTargets* p) { check_targets(p); }
-void ShadowCommandBufferSetScissor(u64 cmd, s32 x, s32 y, u32 w, u32 h) {
+void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer& cmd, s32 x, s32 y, u32 w, u32 h) {
     check_cmd(cmd), record({'C', uint32_t(x), uint32_t(y), w, h});
 }
-void ShadowCommandBufferSetViewport(u64 cmd, s32 x, s32 y, u32 w, u32 h) {
+void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer& cmd, s32 x, s32 y, u32 w, u32 h) {
     check_cmd(cmd), record({'V', uint32_t(x), uint32_t(y), w, h});
 }
-void ShadowCommandBufferSetDepthRange(u64 cmd, f32 n, f32 f) {
+void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer& cmd, f32 n, f32 f) {
     check_cmd(cmd), record({'R', std::bit_cast<uint32_t>(n), std::bit_cast<uint32_t>(f)});
 }
-void ShadowCommandBufferBarrier(u64 cmd, u32 bits) { record({'Z', cmd, bits}); }
 u32 GetGraphicsSystemFlags() { return g_gflags; }
 s32 GetDeviceRotation() { return g_rotation; }
-void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, ShadowPassHolder* h, const LocalShadowEntryInputs&,
+void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* h, const LocalShadowEntryInputs&,
                                    LocalShadowTargets* p) {
     // (the engine's lights here do not draw: none is logged)
     if (&slot < g_slots || &slot >= g_slots + kMaxLights) std::abort();
@@ -118,7 +125,7 @@ int main(int, char** argv) {
         g_rotation = rd<int32_t>(f);
         g_gflags = rd<uint32_t>(f);
         g_pending = rd<uint8_t>(f) != 0;
-        g_holder.commandBuffer = rd<uint64_t>(f);
+        g_holder.commandBuffer.SetNativeCommandBuffer(reinterpret_cast<void*>(rd<uint64_t>(f)));
         if (views > kMaxViews) return 2;
         for (uint32_t i = 0; i < views; i++) {
             g_views[i] = {};

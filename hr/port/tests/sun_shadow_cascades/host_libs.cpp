@@ -20,9 +20,9 @@ void record(Entry e) { g_log.push_back(std::move(e)); }
 
 gsys::SunShadow g_shadow;
 gsys::ShadowCascadeRecord g_records[8];
-gsys::ShadowPassHolder g_holder;
+agl::JobHolder g_holder;
 char g_targets[8];
-gsys::ShadowRenderTarget* g_stack[8];
+agl::RenderTarget* g_stack[8];
 uint32_t g_gword;
 uint64_t g_cmd;
 
@@ -35,12 +35,12 @@ template <class T> T rd(FILE* f) { T v{}; if (std::fread(&v, sizeof v, 1, f) != 
 }  // namespace
 
 namespace gsys {
-void SunShadowTarget::BeginCascade(ShadowPassHolder* pHolder, s32 cascade, const nn::util::Float2& offset,
+void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const nn::util::Float2& offset,
                                    const nn::util::Float2& scale, u32 clear) {
     if (this != &g_shadow.target || pHolder != &g_holder) std::abort();
     record({'B', uint32_t(cascade), record_offset(&offset), record_offset(&scale), clear});
 }
-void SunShadowTarget::DrawVarianceShadowMap(ShadowPassHolder* pHolder) {
+void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
     if (this != &g_shadow.target || pHolder != &g_holder) std::abort();
     record({'W'});
 }
@@ -48,16 +48,19 @@ void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
     if (this != &g_shadow.cascadeCallback || pArg->pShadow != &g_shadow || pArg->pHolder != &g_holder) std::abort();
     record({'D', uint32_t(pArg->cascade)});
 }
-void PopShadowRenderTarget(ShadowRenderTarget* pTarget, ShadowPassHolder* pHolder) {
+void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder) {
     if (pHolder != &g_holder) std::abort();
     record({'P', uint64_t(reinterpret_cast<char*>(pTarget) - g_targets)});
 }
 u32 GetGraphicsSystemFlags() { return g_gword; }
-void ShadowCommandBufferBarrier(u64 commandBuffer, u32 bits) {
-    if (commandBuffer != g_cmd) std::abort();
+}  // namespace gsys
+
+namespace nn::gfx {
+void CommandBuffer::Barrier(u32 bits) {
+    if (this != &g_holder.commandBuffer || GetNativeCommandBuffer() != reinterpret_cast<void*>(g_cmd)) std::abort();
     record({'Z', bits});
 }
-}  // namespace gsys
+}  // namespace nn::gfx
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -80,13 +83,14 @@ int main(int argc, char** argv) {
         s.target.pSampledView = reinterpret_cast<const void*>(sampled);
         g_holder = {};
         g_holder.targetDepth = rd<int32_t>(f);
-        g_holder.commandBuffer = g_cmd = rd<uint64_t>(f);
-        g_holder.stateFlags = rd<uint8_t>(f);
+        g_cmd = rd<uint64_t>(f);
+        g_holder.commandBuffer.SetNativeCommandBuffer(reinterpret_cast<void*>(g_cmd));
+        g_holder.commandBuffer.SetStateFlags(rd<uint8_t>(f));
         g_holder.savedFlags = rd<uint8_t>(f);
         g_holder.boundState = rd<uint64_t>(f);
         for (int i = 0; i < 8; i++) {
             const uint8_t kind = rd<uint8_t>(f);
-            g_stack[i] = kind == 0 ? nullptr : reinterpret_cast<gsys::ShadowRenderTarget*>(&g_targets[i]);
+            g_stack[i] = kind == 0 ? nullptr : reinterpret_cast<agl::RenderTarget*>(&g_targets[i]);
         }
         g_holder.ppTargets = g_stack;
         const uint64_t e_sampled = rd<uint64_t>(f);
@@ -103,7 +107,7 @@ int main(int argc, char** argv) {
         const uint64_t got_sampled = s.target.pSampledView == &s.target.depthView
                                          ? 0x398 + NN_OFFSETOF(gsys::SunShadowTarget, depthView)
                                          : reinterpret_cast<uint64_t>(s.target.pSampledView);
-        const bool ok = g_log == elog && got_sampled == e_sampled && g_holder.stateFlags == e_9 &&
+        const bool ok = g_log == elog && got_sampled == e_sampled && g_holder.commandBuffer.GetStateFlags() == e_9 &&
                         g_holder.savedFlags == e_168 && g_holder.boundState == e_110 && g_holder.targetDepth == e_depth;
         if (!ok && bad++ < 5) {
             std::printf("case %u differs: log %zu / %zu, sampled %llx / %llx, depth %d / %d\n", c, elog.size(),

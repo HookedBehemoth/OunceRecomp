@@ -44,61 +44,60 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 const void* gsys::GetDefaultShadowView() { return nullptr; }
 void gsys::RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
 s32 gsys::GetDeviceRotation() { return 0; }
-void gsys::SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void gsys::SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void gsys::SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
+void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
+void gsys::SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
 void gsys::FreeShadowBlock(void*) {}
 s32 gsys::SunShadowTarget::GetNeededLayerCount() { return 0; }
 void gsys::SunShadowTarget::Release() {}
-void gsys::PopShadowRenderTarget(ShadowRenderTarget*, ShadowPassHolder*) {}
+void gsys::PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
 u32 gsys::GetGraphicsSystemFlags() { return 0; }
-void gsys::ShadowCommandBufferBarrier(u64, u32) {}
 void gsys::ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 void gsys::CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
 void gsys::WritePassSystemTextureTable(KeyDrawPass*, u32) {}
 gsys::LocalShadowTargetWords gsys::SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
 void gsys::SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void gsys::PushLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
-void gsys::SetLocalShadowRenderTargets(LocalShadowTargets*, ShadowPassHolder*) {}
+void gsys::PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
+void gsys::SetLocalShadowRenderTargets(LocalShadowTargets*, agl::JobHolder*) {}
 bool gsys::IsLocalShadowVfxPending() { return false; }
-void gsys::DrawLocalShadowVfx(LocalShadowTargets*, ShadowPassHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void gsys::PopLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
-void gsys::DrawLocalShadowPostPass(LocalShadowManager&, ShadowPassHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
+void gsys::DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
+void gsys::PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
+void gsys::DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
 void gsys::ReleaseLocalShadowTargets(LocalShadowTargets*) {}
-void gsys::ShadowCommandBufferSetScissor(u64, s32, s32, u32, u32) {}
-void gsys::ShadowCommandBufferSetViewport(u64, s32, s32, u32, u32) {}
-void gsys::ShadowCommandBufferSetDepthRange(u64, f32, f32) {}
-void gsys::BeginLocalShadowMap(LocalShadowLight*, ShadowPassHolder*, s32) {}
-void gsys::PopLocalShadowMapTarget(LocalShadowDepthTarget*, ShadowPassHolder*) {}
+void gsys::ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
+void gsys::ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
+void gsys::ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer&, f32, f32) {}
+void gsys::BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) {}
+void gsys::PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) {}
 void gsys::PublishLocalShadowMapHandle(LocalShadowLight*) {}
-gsys::ResolveTargetSize gsys::BeginLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) { return {}; }
-void gsys::SetLocalShadowBlendState(const ResolveBlendState&, ShadowPassHolder*, f32) {}
-void gsys::BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, ShadowPassHolder*) {}
-void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, ShadowPassHolder*) {}
+gsys::ResolveTargetSize gsys::BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { return {}; }
+void gsys::SetLocalShadowBlendState(const ResolveBlendState&, agl::JobHolder*, f32) {}
+void gsys::BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) {}
+void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) {}
 gsys::LocalShadowBlock* gsys::AllocLocalShadowBlock() { return nullptr; }
-void gsys::DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, ShadowPassHolder*) {}
-void gsys::EndLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) {}
+void gsys::DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) {}
+void gsys::EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) {}
 gsys::ShadowShaderVariations& gsys::GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
     return variations;
 }
 s32 gsys::GetShadowTextureLayerCount(const ShadowDepthArray&) { return 0; }
-void gsys::AllocateShadowTexture(void**, ShadowPassHolder*, u8, const ShadowTextureDesc&) {}
+void gsys::AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) {}
 void gsys::CreateShadowTextureView(void*, void*) {}
-void* gsys::AllocateShadowTemporary(ShadowPassHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
+void* gsys::AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
 void gsys::FreeShadowTemporary(void*) {}
-void gsys::SetVsmDrawState(ShadowPassHolder*) {}
-void gsys::SetShadowViewportScissor(const ShadowViewport&, ShadowPassHolder*, const ShadowFramebufferSize&) {}
-void gsys::BindFullscreenQuad(ShadowPassHolder*) {}
-void gsys::BindShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
+void gsys::SetVsmDrawState(agl::JobHolder*) {}
+void gsys::SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) {}
+void gsys::BindFullscreenQuad(agl::JobHolder*) {}
+void gsys::BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
 void gsys::SetupShaderProgram(ShadowShaderProgram&) {}
-void gsys::SetShaderUniform(const ShadowShaderUniform&, ShadowPassHolder*, u32, const f32*) {}
-void gsys::CommitShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
-void gsys::BindShaderTexture(ShadowShaderProgram&, ShadowPassHolder*, u32, const ShadowSamplerTexture&) {}
-void gsys::BeginShadowColorTarget(ShadowColorTargetView&, ShadowPassHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
-void gsys::DrawFullscreenQuad(ShadowPassHolder*) {}
-void gsys::EndShadowColorTarget(const ShadowFramebufferSize&, ShadowPassHolder*) {}
-void gsys::ShadowTextureBarrier(const void*, ShadowPassHolder*, u64) {}
+void gsys::SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) {}
+void gsys::CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
+void gsys::BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) {}
+void gsys::BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
+void gsys::DrawFullscreenQuad(agl::JobHolder*) {}
+void gsys::EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) {}
+void gsys::ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
 void gsys::SunShadowTarget::FinishVarianceShadowMap() {}
 void gsys::UpdateCameraView(SunShadowViewElement&, u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
                             const nn::util::MatrixRowMajor4x3f&, const void*) {}

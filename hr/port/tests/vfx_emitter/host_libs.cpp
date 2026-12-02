@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
             }
         }
         for (int i = 1; i <= 2; ++i) patches.set(g_prims[i], Q(g_prims[i]) == kVtMesh ? vtMesh : vtPrim);
-        patches.set(p[1], A(&backend));
+        patches.set(p[1] + 0x10, A(&backend));
 
         reinterpret_cast<nn::vfx::EmitterSet*>(p[0])->Draw(reinterpret_cast<nn::gfx::CommandBuffer*>(p[1]),
                                                            (s32)p[2], p[3], *reinterpret_cast<nn::vfx::MethodInfo*>(mi),

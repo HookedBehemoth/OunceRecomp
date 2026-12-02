@@ -95,18 +95,25 @@ public:
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }
     void* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }
+    u8 GetStateFlags() const { return m_StateFlags; }
+    void SetStateFlags(u8 flags) { m_StateFlags = flags; }
 
 private:
-    CommandBufferBackend* m_pBackend = nullptr;   // +0x00
+    u8 m_Reserved00 = 0;                          // +0x00
+    u8 m_StateFlags = 0;                          // +0x01: bit 1 restored from the job holder's saved flags (U)
+    u8 m_Reserved02[6] = {};                      // +0x02
     void* m_pDevice = nullptr;                    // +0x08
-    u8 m_Reserved10[0xc0] = {};                   // +0x10
+    CommandBufferBackend* m_pBackend = nullptr;   // +0x10 (the host's backend, in the engine's reserved words)
+    u8 m_Reserved18[0xb8] = {};                   // +0x18
     void* m_pNativeCommandBuffer = nullptr;       // +0xd0
 
     friend struct CommandBufferLayoutAssert;
 };
 
 struct CommandBufferLayoutAssert {
+    static_assert(NN_OFFSETOF(CommandBuffer, m_StateFlags) == 0x01);
     static_assert(NN_OFFSETOF(CommandBuffer, m_pDevice) == 0x08);
+    static_assert(NN_OFFSETOF(CommandBuffer, m_pBackend) == 0x10);
     static_assert(NN_OFFSETOF(CommandBuffer, m_pNativeCommandBuffer) == 0xd0);
 };
 

@@ -4,7 +4,7 @@
 // order with the info block's 0x88 bytes, the NVN uniform / storage binds, the dispatch, and the region afterwards.
 // The region is used in place (the system, emitters, owners at the engine's layout). The engine objects whose
 // virtuals the pass calls (callback objects, modules, renderers; emu.py gives them stub vtables) get a host vtable for
-// the run, and the command buffer (cmd +0x00) the host backend; those words are restored before the memory compare.
+// the run, and the command buffer (cmd +0x10) the host backend; those words are restored before the memory compare.
 // EmitterOwner::BindComputeProgram (the engine's, not ported) is defined here: it logs and replays the engine's bool.
 // Degenerate: a group size of 0 or a particle count / group size beyond the int range gives a group count the engine
 // saturates (fcvtps) and libs' static_cast does not define; such dispatches are counted apart ("degenerate"), with
@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 8; i++)
         patches.push_back({CBOBJ + 0x10u * i, vtCb, 0}), patches.push_back({MOBJ + 0x10u * i, vtMod, 0}),
             patches.push_back({ROBJ + 0x10u * i, vtRen, 0});
-    patches.push_back({CMD, vtBackend, 0});
+    patches.push_back({CMD + 0x10, vtBackend, 0});
     for (uint32_t c = 0; c < n; c++) {
         rd(D, SIZE);
         int64_t a[4];

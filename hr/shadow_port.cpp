@@ -83,9 +83,9 @@ void SunShadowTarget::RefreshDescription() {}
 // (SunShadowTarget::BeginCascade, pass_sun_shadow_cascade 0x8028f980: hr draws the cascades itself and does not run
 // the target's draw state: its engine functions are inert here)
 s32 GetDeviceRotation() { return 0; }
-void SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
 void FreeShadowBlock(void*) {}
 s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}
@@ -95,30 +95,29 @@ void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, 
 void WritePassSystemTextureTable(KeyDrawPass*, u32) {}
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
 void SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void PushLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
-void SetLocalShadowRenderTargets(LocalShadowTargets*, ShadowPassHolder*) {}
+void PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
+void SetLocalShadowRenderTargets(LocalShadowTargets*, agl::JobHolder*) {}
 bool IsLocalShadowVfxPending() { return false; }
-void DrawLocalShadowVfx(LocalShadowTargets*, ShadowPassHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void PopLocalShadowFrameBuffer(LocalShadowTargets*, ShadowPassHolder*) {}
-void DrawLocalShadowPostPass(LocalShadowManager&, ShadowPassHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
+void DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
+void PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
+void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
 void ReleaseLocalShadowTargets(LocalShadowTargets*) {}
-void ShadowCommandBufferSetScissor(u64, s32, s32, u32, u32) {}
-void ShadowCommandBufferSetViewport(u64, s32, s32, u32, u32) {}
-void ShadowCommandBufferSetDepthRange(u64, f32, f32) {}
-void BeginLocalShadowMap(LocalShadowLight*, ShadowPassHolder*, s32) {}
-void PopLocalShadowMapTarget(LocalShadowDepthTarget*, ShadowPassHolder*) {}
+void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
+void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
+void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer&, f32, f32) {}
+void BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) {}
+void PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) {}
 void PublishLocalShadowMapHandle(LocalShadowLight*) {}
-ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) { return {}; }
-void SetLocalShadowBlendState(const ResolveBlendState&, ShadowPassHolder*, f32) {}
-void BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, ShadowPassHolder*) {}
-void BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, ShadowPassHolder*) {}
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { return {}; }
+void SetLocalShadowBlendState(const ResolveBlendState&, agl::JobHolder*, f32) {}
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) {}
+void BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) {}
 LocalShadowBlock* AllocLocalShadowBlock() { return nullptr; }
-void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, ShadowPassHolder*) {}
-void EndLocalShadowResolve(LocalShadowTargets*, ShadowPassHolder*) {}
+void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) {}
+void EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) {}
 // The cascade loop's engine functions (no hr caller yet: inert)
-void PopShadowRenderTarget(ShadowRenderTarget*, ShadowPassHolder*) {}
+void PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
 u32 GetGraphicsSystemFlags() { return 0; }
-void ShadowCommandBufferBarrier(u64, u32) {}
 void ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 // The VSM pass' draw functions (no hr caller yet: inert)
 ShadowShaderVariations& GetVsmShaderVariations() {
@@ -126,22 +125,22 @@ ShadowShaderVariations& GetVsmShaderVariations() {
     return variations;
 }
 s32 GetShadowTextureLayerCount(const ShadowDepthArray&) { return 0; }
-void AllocateShadowTexture(void**, ShadowPassHolder*, u8, const ShadowTextureDesc&) {}
+void AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) {}
 void CreateShadowTextureView(void*, void*) {}
-void* AllocateShadowTemporary(ShadowPassHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
+void* AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
 void FreeShadowTemporary(void*) {}
-void SetVsmDrawState(ShadowPassHolder*) {}
-void SetShadowViewportScissor(const ShadowViewport&, ShadowPassHolder*, const ShadowFramebufferSize&) {}
-void BindFullscreenQuad(ShadowPassHolder*) {}
-void BindShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
+void SetVsmDrawState(agl::JobHolder*) {}
+void SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) {}
+void BindFullscreenQuad(agl::JobHolder*) {}
+void BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
 void SetupShaderProgram(ShadowShaderProgram&) {}
-void SetShaderUniform(const ShadowShaderUniform&, ShadowPassHolder*, u32, const f32*) {}
-void CommitShaderProgram(ShadowShaderProgram&, ShadowPassHolder*) {}
-void BindShaderTexture(ShadowShaderProgram&, ShadowPassHolder*, u32, const ShadowSamplerTexture&) {}
-void BeginShadowColorTarget(ShadowColorTargetView&, ShadowPassHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
-void DrawFullscreenQuad(ShadowPassHolder*) {}
-void EndShadowColorTarget(const ShadowFramebufferSize&, ShadowPassHolder*) {}
-void ShadowTextureBarrier(const void*, ShadowPassHolder*, u64) {}
+void SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) {}
+void CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
+void BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) {}
+void BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
+void DrawFullscreenQuad(agl::JobHolder*) {}
+void EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) {}
+void ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
 void SunShadowTarget::FinishVarianceShadowMap() {}
 }  // namespace gsys
 

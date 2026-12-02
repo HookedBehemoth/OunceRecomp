@@ -11,7 +11,7 @@
 // object (vtable 0x84b3ffb8, whose +0x120 / +0x128 are the engine's empty defaults) libs' default CallbackObject, any
 // other a logging one; the static mesh (vtable 0x848989f8, +0x78 f_812aaa90) libs' MeshPrimitive, any other
 // primitive a logging one. The systems' texture bind callbacks (+0x950 / +0x958, emu.py's stubs) point at logging host
-// functions and the command buffer's +0x00 word at the logging backend. Every replaced word is restored before the
+// functions and the command buffer's +0x10 word (the host backend's place) at the logging backend. Every replaced word is restored before the
 // data region's hash. The resource and renderer vtables are not read by libs (BindParticleResource and the module
 // fan-outs are direct calls) and stay as they are.
 // Build and run: LIBS=1 hr/port/tests/run.sh vfx_renderer_bind [seed]
@@ -369,7 +369,7 @@ int main(int argc, char** argv) {
             if (Q(sys + 0x958) == kTexCbB) patches.set(sys + 0x958, A(reinterpret_cast<void*>(&TextureBindB)));
         }
         for (int i = 1; i <= 2; ++i) patches.set(g_prims[i], Q(g_prims[i]) == kMeshVtable ? vtMesh : vtPrim);
-        patches.set(p[1], A(&backend));
+        patches.set(p[1] + 0x10, A(&backend));
 
         nn::vfx::BindParticleResource(reinterpret_cast<const nn::vfx::ParticleResource*>(p[0]),
                                       reinterpret_cast<nn::gfx::CommandBuffer*>(p[1]),

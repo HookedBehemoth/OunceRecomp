@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_Cull.h"
 #include "gsys/gsys_Shadow.h"
 #include <cfloat>
@@ -178,35 +179,11 @@ constexpr u32 Layer = 1u << 1;
 }  // namespace ShadowTargetDirty
 
 /// A render target on the pass holder's stack (opaque: its pop is the engine's virtual function).
-struct ShadowRenderTarget;
-
-/// The draw state the cascades are drawn with (the engine's pass holder; the fields the cascade end changes).
-struct ShadowPassHolder {
-    u8 reserved000[9] = {};                        // +0x000
-    u8 stateFlags = 0;                             // +0x009: bit 1 takes savedFlags' bit 1 at a cascade's end
-    u8 reserved00A[0xce] = {};                     // +0x00a
-    u64 commandBuffer = 0;                         // +0x0d8: the NVN command buffer
-    u8 reserved0E0[0x30] = {};                     // +0x0e0
-    u64 boundState = 0;                            // +0x110: cleared at a cascade's end
-    s32 targetDepth = 0;                           // +0x118: the target stack's depth
-    u8 reserved11C[4] = {};                        // +0x11c
-    ShadowRenderTarget* const* ppTargets = nullptr;   // +0x120: the target stack
-    u8 reserved128[0x40] = {};                     // +0x128
-    u8 savedFlags = 0;                             // +0x168: bit 0 cleared at a cascade's end
-};
-static_assert(NN_OFFSETOF(ShadowPassHolder, stateFlags) == 0x9);
-static_assert(NN_OFFSETOF(ShadowPassHolder, commandBuffer) == 0xd8);
-static_assert(NN_OFFSETOF(ShadowPassHolder, boundState) == 0x110);
-static_assert(NN_OFFSETOF(ShadowPassHolder, targetDepth) == 0x118);
-static_assert(NN_OFFSETOF(ShadowPassHolder, ppTargets) == 0x120);
-static_assert(NN_OFFSETOF(ShadowPassHolder, savedFlags) == 0x168);
 
 /// The engine functions the cascade end calls (not ported): a target's pop off the holder's stack (its virtual
-/// function), the graphics system's flags word (bit 1: the cascade end's barrier also has bit 8) and the NVN command
-/// buffer barrier.
-void PopShadowRenderTarget(ShadowRenderTarget* pTarget, ShadowPassHolder* pHolder);
+/// function) and the graphics system's flags word (bit 1: the cascade end's barrier also has bit 8).
+void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder);
 u32 GetGraphicsSystemFlags();
-void ShadowCommandBufferBarrier(u64 commandBuffer, u32 bits);
 
 /// A viewport or scissor rectangle as the cascade setup hands it to the draw functions (sead::Viewport's fields; the
 /// object's virtual table is the engine's, the draw functions' concern).
@@ -226,9 +203,9 @@ ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, con
 /// scissor, the render target's setup with its clear (depth and stencil flags, the 33 clear values), and the free of
 /// a target's block.
 s32 GetDeviceRotation();
-void SetShadowViewport(const ShadowViewport& viewport, ShadowPassHolder* pHolder, void* pPassTarget);
-void SetShadowScissor(const ShadowViewport& scissor, ShadowPassHolder* pHolder, void* pPassTarget);
-void SetupShadowRenderTarget(void* pPassTarget, ShadowPassHolder* pHolder, const ShadowViewport& viewport,
+void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, void* pPassTarget);
+void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, void* pPassTarget);
+void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport,
                              u32 clearDepth, u32 clearStencil, const f32 clearValues[33]);
 void FreeShadowBlock(void* pBlock);
 
@@ -311,25 +288,25 @@ struct ShadowSamplerTexture {
 /// begin and end, and the texture barrier after each pass.
 ShadowShaderVariations& GetVsmShaderVariations();
 s32 GetShadowTextureLayerCount(const ShadowDepthArray& texture);
-void AllocateShadowTexture(void** ppTexture, ShadowPassHolder* pHolder, u8 keep, const ShadowTextureDesc& desc);
+void AllocateShadowTexture(void** ppTexture, agl::JobHolder* pHolder, u8 keep, const ShadowTextureDesc& desc);
 void CreateShadowTextureView(void* pView, void* pTexture);
-void* AllocateShadowTemporary(ShadowPassHolder* pHolder, const ShadowTextureDesc& desc, u32 mode);
+void* AllocateShadowTemporary(agl::JobHolder* pHolder, const ShadowTextureDesc& desc, u32 mode);
 void FreeShadowTemporary(void* pTexture);
-void SetVsmDrawState(ShadowPassHolder* pHolder);
-void SetShadowViewportScissor(const ShadowViewport& viewport, ShadowPassHolder* pHolder,
+void SetVsmDrawState(agl::JobHolder* pHolder);
+void SetShadowViewportScissor(const ShadowViewport& viewport, agl::JobHolder* pHolder,
                               const ShadowFramebufferSize& framebuffer);
-void BindFullscreenQuad(ShadowPassHolder* pHolder);
-void BindShaderProgram(ShadowShaderProgram& program, ShadowPassHolder* pHolder);
+void BindFullscreenQuad(agl::JobHolder* pHolder);
+void BindShaderProgram(ShadowShaderProgram& program, agl::JobHolder* pHolder);
 void SetupShaderProgram(ShadowShaderProgram& program);
-void SetShaderUniform(const ShadowShaderUniform& uniform, ShadowPassHolder* pHolder, u32 count, const f32* pValues);
-void CommitShaderProgram(ShadowShaderProgram& program, ShadowPassHolder* pHolder);
-void BindShaderTexture(ShadowShaderProgram& program, ShadowPassHolder* pHolder, u32 sampler,
+void SetShaderUniform(const ShadowShaderUniform& uniform, agl::JobHolder* pHolder, u32 count, const f32* pValues);
+void CommitShaderProgram(ShadowShaderProgram& program, agl::JobHolder* pHolder);
+void BindShaderTexture(ShadowShaderProgram& program, agl::JobHolder* pHolder, u32 sampler,
                        const ShadowSamplerTexture& texture);
-void BeginShadowColorTarget(ShadowColorTargetView& view, ShadowPassHolder* pHolder,
+void BeginShadowColorTarget(ShadowColorTargetView& view, agl::JobHolder* pHolder,
                             const ShadowFramebufferSize& framebuffer, const ShadowViewport& viewport);
-void DrawFullscreenQuad(ShadowPassHolder* pHolder);
-void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, ShadowPassHolder* pHolder);
-void ShadowTextureBarrier(const void* pTexture, ShadowPassHolder* pHolder, u64 bits);
+void DrawFullscreenQuad(agl::JobHolder* pHolder);
+void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, agl::JobHolder* pHolder);
+void ShadowTextureBarrier(const void* pTexture, agl::JobHolder* pHolder, u64 bits);
 
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
 /// A texture view's descriptor info as the shadow target holds it (SunShadowTarget::depthView; its words' meaning is
@@ -514,7 +491,7 @@ struct SunShadowTarget {
     /// Sets the target up for drawing cascade k: the reallocation when flagged,
     /// the layer and slice, the view size and bounds, the viewport, the record's scissor rectangle (with
     /// scissorEnabled), the render target with its clear (`clear` bit 0: depth and stencil).
-    void BeginCascade(ShadowPassHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
+    void BeginCascade(agl::JobHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
                       const nn::util::Float2& scissorScale, u32 clear);
     /// The layer count the depth array needs (engine function, not ported).
     s32 GetNeededLayerCount();
@@ -524,12 +501,12 @@ struct SunShadowTarget {
     /// target (as many layers as the depth array), then per layer three fullscreen passes of the VSM program
     /// (moments, a horizontal blur into a temporary, a vertical blur back), and the sampled view pointed at the
     /// VSM target's view.
-    void DrawVarianceShadowMap(ShadowPassHolder* pHolder);
+    void DrawVarianceShadowMap(agl::JobHolder* pHolder);
     /// The end of the VSM pass (engine function, not ported).
     void FinishVarianceShadowMap();
     /// Ends cascade k: the holder's target stack popped (once, then the target on top), its state reset; a barrier
     /// when barrierWord is set; after the last layer the sampled view is the depth array's view.
-    void EndCascade(ShadowPassHolder* pHolder, s32 cascade);
+    void EndCascade(agl::JobHolder* pHolder, s32 cascade);
 };
 static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);
@@ -581,7 +558,7 @@ struct SunShadow;
 struct ShadowCascadeArg {
     s32 cascade = 0;                       // +0x00
     SunShadow* pShadow = nullptr;          // +0x08
-    ShadowPassHolder* pHolder = nullptr;   // +0x10
+    agl::JobHolder* pHolder = nullptr;   // +0x10
 };
 static_assert(sizeof(ShadowCascadeArg) == 0x18);
 
@@ -647,7 +624,7 @@ struct SunShadow {
     /// Draws the cascades: per cascade k (cascadeCount clamped to 1..recordCount) the target set up for it with its
     /// record's scissor pair, the cascade callback, the cascade's end; then the VSM pass when the target's finishMode
     /// is 1.
-    void DrawCascades(ShadowPassHolder* pHolder);
+    void DrawCascades(agl::JobHolder* pHolder);
 
     /// Fits every cascade's record to its casters (ShadowCascadeRecord::FitToCasters): the texel grid is the map size
     /// over mapDivisor, the first cascade takes lispsmNearOffset and the last lispsmFarOffset.

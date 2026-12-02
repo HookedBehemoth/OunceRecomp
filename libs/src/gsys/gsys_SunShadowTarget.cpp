@@ -99,7 +99,7 @@ ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, con
     return scissor;
 }
 
-void SunShadowTarget::BeginCascade(ShadowPassHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
+void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const nn::util::Float2& scissorOffset,
                                    const nn::util::Float2& scissorScale, u32 clear) {
     // The depth array reallocated when flagged
     if ((flags750 & ShadowTargetFlag::Reallocate) != 0) {
@@ -171,7 +171,7 @@ namespace {
 
 /// The VSM program's uniforms: cInvTexSize (slot 0, a vector) and cSlice (slot 1 when the program has more than
 /// one, else 0).
-void SetVsmUniforms(ShadowShaderProgram& program, ShadowPassHolder* pHolder, const f32* pInvTexSize, f32 slice) {
+void SetVsmUniforms(ShadowShaderProgram& program, agl::JobHolder* pHolder, const f32* pInvTexSize, f32 slice) {
     BindShaderProgram(program, pHolder);
     if (program.setupPending != 0) SetupShaderProgram(program);
     if (pInvTexSize != nullptr) {
@@ -202,7 +202,7 @@ void SetColorTarget(ShadowColorTargetView& view, const void* pTexture, u32 layer
 }
 
 /// Draws one fullscreen pass into the view and waits for its texture.
-void DrawVsmPass(ShadowColorTargetView& view, ShadowPassHolder* pHolder, const ShadowFramebufferSize& framebuffer,
+void DrawVsmPass(ShadowColorTargetView& view, agl::JobHolder* pHolder, const ShadowFramebufferSize& framebuffer,
                  const ShadowViewport& viewport, const void* pTexture) {
     BeginShadowColorTarget(view, pHolder, framebuffer, viewport);
     DrawFullscreenQuad(pHolder);
@@ -214,7 +214,7 @@ constexpr u32 kFormatRG32F = 0x27;
 
 }  // namespace
 
-void SunShadowTarget::DrawVarianceShadowMap(ShadowPassHolder* pHolder) {
+void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
     // The "vsm" target: as many layers as the depth array needs or has
     const s32 needed = GetShadowTextureLayerCount(*pDepthArray);
     const s32 have = pDepthArray->layerCount;

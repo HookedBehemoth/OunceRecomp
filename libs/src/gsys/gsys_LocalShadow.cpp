@@ -409,7 +409,7 @@ LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 
     return out;
 }
 
-void LocalShadowManager::DrawShadows(ShadowPassHolder* pHolder, const LocalShadowEntryInputs& in) {
+void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in) {
     if (!in.rendererPresent || in.rendererState != 1) return;
     if ((flags & LocalManagerFlag::kOff) != 0) return;
 
@@ -443,7 +443,7 @@ void LocalShadowManager::DrawShadows(ShadowPassHolder* pHolder, const LocalShado
         DrawLocalShadowPostPass(*this, pHolder, &targets, in);
     }
     const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kPassBarrierBitsExtended : kPassBarrierBits;
-    ShadowCommandBufferBarrier(pHolder->commandBuffer, bits);
+    pHolder->commandBuffer.Barrier(bits);
     ReleaseLocalShadowTargets(&targets);
     nn::os::UnlockMutex(&mutex);
 }

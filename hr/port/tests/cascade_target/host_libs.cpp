@@ -17,9 +17,9 @@
 
 namespace gsys {
 s32 GetDeviceRotation() { return 0; }
-void SetShadowViewport(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetShadowScissor(const ShadowViewport&, ShadowPassHolder*, void*) {}
-void SetupShadowRenderTarget(void*, ShadowPassHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
+void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
+void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
 void FreeShadowBlock(void*) {}
 s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
 void SunShadowTarget::Release() {}
