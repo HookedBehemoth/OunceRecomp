@@ -3820,6 +3820,389 @@ PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x
     }
     hr.engine_block(key, pc, c, !s_rjr_ctx_ok ? (uint32_t)(sizeof b + 0x20) : s_rjr_in_ok ? (uint32_t)sizeof c : (uint32_t)(sizeof b + 0x20 + sizeof s_rjr_ctx));
 }
+/* scene_env_procedural_update 0x80494700's hand-over (EB_ENV_UPDATE_IN, its layout in hrhost/engine_blocks.h; hr runs
+   libs gsys::UpdateSceneEnv on it in hr/env_port.cpp and BlankScene::environment, and checks the item against block
+   6). At the call of phase 0 for the main view (mirror_env_enter): the objects the update follows, as libs' structs
+   (libs/include/gsys/gsys_Env.h) lay them out, each from the pointer the update reads (eu_collect; the view index is 0,
+   so of each per-view array only record 0); during the call: the results of the calls libs declares (mirror_eu_*);
+   at its return (mirror_env_exit): the feeds, and the block is sent with block 6. */
+#define EU_BUF_MAX 0x60000
+struct eu_span { uint64_t base, lo, hi, end; uint32_t tag; };   /* (absolute addresses) */
+static struct eu_span s_eu_span[EU_MAX_REGIONS];
+static uint32_t s_eu_nspan;
+static int s_eu_overflow;
+static uint8_t s_eu_buf[EU_BUF_MAX];
+static uint32_t s_eu_used;   /* (the regions appended at the entry, after room for the header and the calls) */
+static struct eu_call s_eu_calls[EU_MAX_CALLS];
+static uint32_t s_eu_ncalls, s_eu_calls_dropped;
+static _Thread_local int s_eu_on;
+static _Thread_local uint64_t s_eu_seed, s_eu_ready_obj;
+static uint64_t s_eu_model_scene, s_eu_view;
+
+static uint32_t eu_r32(uint64_t a) { uint32_t v = 0; if (a) sread(a, &v, 4); return v; }
+static uint8_t eu_r8(uint64_t a) { uint8_t v = 0; if (a) sread(a, &v, 1); return v; }
+/* (the object at base spans [base, base + end); its bytes [base + lo, base + hi) are read; a span overlapping one
+   already taken is merged with it) */
+static void eu_part(uint32_t tag, uint64_t base, uint32_t lo, uint32_t hi, uint32_t end) {
+    if (!base || hi <= lo) return;
+    struct eu_span n = {base, base + lo, base + hi, base + end, tag};
+    for (uint32_t i = 0; i < s_eu_nspan;) {
+        const struct eu_span *o = &s_eu_span[i];
+        if (o->base < n.end && n.base < o->end) {
+            if (o->base < n.base) n.base = o->base, n.tag = o->tag;
+            if (o->lo < n.lo) n.lo = o->lo;
+            if (o->hi > n.hi) n.hi = o->hi;
+            if (o->end > n.end) n.end = o->end;
+            s_eu_span[i] = s_eu_span[--s_eu_nspan];
+            i = 0;
+            continue;
+        }
+        i++;
+    }
+    if (s_eu_nspan >= EU_MAX_REGIONS) { s_eu_overflow = 1; return; }
+    s_eu_span[s_eu_nspan++] = n;
+}
+static void eu_obj(uint32_t tag, uint64_t base, uint32_t size) { eu_part(tag, base, 0, size, size); }
+/* (a parameter object of size bytes and its $parent chain: the header's +0x10 (has a parent), +0x18 the link, the
+   link's +0 the parent (agl::utl::ParameterObjHeader, ParameterNodeLink)) */
+static void eu_param(uint32_t tag, uint64_t obj, uint32_t size) {
+    for (int d = 0; obj && d < 16; d++) {
+        eu_obj(tag, obj, size);
+        const uint64_t link = rq(obj + 0x18);
+        if (!rq(obj + 0x10) || !link) return;
+        eu_obj(EU_PARAM_LINK, link, 0x10);
+        obj = rq(link);
+    }
+}
+/* (a WaterFogParam list: the group at g (count +8, the objects +0x10, the next group +0x18), each object a
+   WaterFogParam with its chain) */
+static void eu_water_fogs(uint64_t g, int embedded) {
+    for (int d = 0; g && d < 16; d++, embedded = 0) {
+        if (!embedded) eu_obj(EU_PARAM_GROUP, g, 0x20);
+        const uint32_t n = eu_r32(g + 8);
+        const uint64_t list = rq(g + 0x10);
+        if (n && n <= 256 && list) {
+            eu_obj(EU_PARAM_LIST, list, 8 * n);
+            for (uint32_t i = 0; i < n; i++) eu_param(EU_WATER_FOG, rq(list + 8ull * i), 0xa0);
+        }
+        g = rq(g + 0x18);
+    }
+}
+/* (the stage mode's named flag (key 0xaae0bd8b) probed as the update probes it: the index of the slot holding it, or
+   -1) */
+static int64_t eu_flag_probe(uint64_t slots, uint32_t count, int empty_ends) {
+    if (!slots || !count) return -1;
+    const uint32_t start = 0xaae0bd8bu % count;
+    uint32_t s = start;
+    for (;;) {
+        const uint32_t key = eu_r32(slots + 8ull * s);
+        if (key == 0xaae0bd8bu) return eu_r32(slots + 8ull * s + 4);
+        if (key == 0 && empty_ends) return -1;
+        s = s + 1 >= count ? 0 : s + 1;
+        if (s == start) return -1;
+    }
+}
+static void eu_collect(uint64_t S, uint64_t M, uint64_t V) {
+    s_eu_nspan = 0, s_eu_overflow = 0;
+    /* the scene and its objects (gsys::RmScene) */
+    eu_obj(EU_SCENE, S, 0x1600);
+    const uint64_t items = rq(S + 0x990);
+    eu_obj(EU_ITEM, items, 0x8d0);
+    if (items) eu_obj(EU_LIGHT_ANCHOR, rq(items + 8), 0x44);
+    eu_obj(EU_LIGHT_STATE, rq(S + 0x9a8), 0x1b0);
+    const uint64_t co = rq(S + 0xb28);
+    eu_obj(EU_CASCADES, co, 0x20);
+    if (co) eu_part(EU_CASCADE_RECORD, rq(co + 0x18), 0x7358, 0x7368, 0x7408);
+    const uint64_t q = rq(S + 0xb30);
+    eu_obj(EU_QUALITY, q, 0x100);
+    if (q) eu_obj(EU_SUN_VIEW, rq(q + 0x18), 0x10);
+    eu_part(EU_FLUID, rq(S + 0xb68), 0x2860, 0x2898, 0x2900);
+    const uint64_t b78 = rq(S + 0xb78);
+    eu_obj(EU_B78, b78, 0x18);
+    if (b78) eu_obj(EU_B78_RECORD, rq(b78 + 0x10), 0x28);
+    eu_obj(EU_B90, rq(S + 0xb90), 0x30);
+    eu_part(EU_BA0, rq(S + 0xba0), 0x1c830, 0x1c8d0, 0x1c8d0);
+    eu_obj(EU_LOCAL_SHADOW, rq(S + 0xba8), 0xc30);
+    eu_obj(EU_C00, rq(S + 0xc00), 0x3a8);
+    eu_obj(EU_C10, rq(S + 0xc10), 0x40);
+    const uint64_t vb = rq(S + 0xc18);
+    eu_obj(EU_VIEW_BLOCKS, vb, 0x48);
+    if (vb) {
+        const int32_t n = (int32_t)eu_r32(vb + 0x18);
+        const uint64_t list = rq(vb + 0x20);
+        if (n > 0 && n <= 64 && list) {
+            eu_obj(EU_VIEW_BLOCK_LIST, list, 8u * (uint32_t)n);
+            for (int32_t i = 0; i < n; i++) eu_obj(EU_VIEW_BLOCK, rq(list + 8ull * (uint32_t)i), 0x180);
+        }
+    }
+    const uint64_t vf = rq(S + 0xc50);
+    eu_obj(EU_VOLUME_FOG, vf, 0x1300);
+    if (vf) eu_obj(EU_VOLUME_FOG_CONTEXT, rq(vf + 0x1250), 0x200);
+    eu_obj(EU_WATER_SURFACE, rq(S + 0xc58), 0x1d0);
+    eu_obj(EU_C60, rq(S + 0xc60), 0x2a0);
+    for (int k = 0; k < 2; k++) {
+        const uint64_t sky = rq(S + (k ? 0xca0 : 0xc98));
+        eu_obj(EU_SKY, sky, 0xc00);
+        if (sky) eu_obj(EU_SKY_FOG_SETTINGS, rq(sky + 0x528), 0xb78);
+    }
+    const uint64_t ca8 = rq(S + 0xca8);
+    eu_obj(EU_CA8, ca8, 0x1f0);
+    if (ca8) eu_obj(EU_CA8_RECORD, rq(ca8 + 0x1c8), 0x388);
+    /* the env parameter (ModelSceneEnvParam [[S+0xd28]+0x150]): each object of its chain with its water fog (+0x38)
+       and its WaterFogParam list (+0x48) */
+    const uint64_t res = rq(S + 0xd28);
+    eu_obj(EU_ENV_PARAM_RESOURCE, res, 0x158);
+    for (uint64_t p = res ? rq(res + 0x150) : 0, d = 0; p && d < 16; d++) {
+        eu_obj(EU_ENV_PARAM, p, 0x1f8);
+        eu_param(EU_WATER_FOG, rq(p + 0x38), 0xa0);
+        eu_water_fogs(p + 0x48, 1);
+        const uint64_t link = rq(p + 0x18);
+        if (!rq(p + 0x10) || !link) break;
+        eu_obj(EU_PARAM_LINK, link, 0x10);
+        p = rq(link);
+    }
+    /* the model scene (gsys::RmModelScene) */
+    eu_obj(EU_MODEL_SCENE, M, 0x3b48);
+    const uint64_t rec = rq(M + 0x138);
+    eu_part(EU_VIEW_RECORD, rec, 0x5f0, 0x618, 0x5548);
+    const uint64_t cr = rec ? rq(rec + 0x5f0) : 0;
+    eu_obj(EU_CASTER_RECORD, cr, 0x1f8);
+    if (cr) eu_obj(EU_LIGHT_TRANSFORM, rq(cr + 0x78), 0x38);
+    eu_obj(EU_CF8, rq(M + 0xcf8), 0x52c);
+    const uint64_t d60 = rq(M + 0xd60);
+    eu_part(EU_D60_RECORD, d60, 0x378, 0x3a8, 0x15d0);
+    if (d60) eu_obj(EU_D60_POSITION, rq(d60 + 0x378), 0xc);
+    eu_obj(EU_A58, rq(M + 0x1a58), 0x10e4);
+    const uint64_t l1a70 = rq(M + 0x1a70);
+    eu_obj(EU_L1A70, l1a70, 0x2c0);
+    if (l1a70) eu_obj(EU_A70_RECORD, rq(l1a70 + 0x1c8), 0x140);
+    eu_obj(EU_B28, rq(M + 0x1b28), 0x2b1);
+    eu_obj(EU_CUBE_CULL, rq(M + 0x30f0), 0xb40);
+    /* the view and its camera records 0..b[V+0x54e0] */
+    eu_obj(EU_VIEW, V, 0x5600);
+    eu_obj(EU_CAMERAS, rq(V + 0x18), 0x480u * (1u + eu_r8(V + 0x54e0)));
+    /* the globals */
+    eu_obj(EU_PLAYER, g_scene_owner, 0x2e8);
+    eu_obj(EU_E898, g_84e9eab0, 0x4d3);
+    const uint64_t owner = g_84eb19d0, sres = owner ? rq(owner + 0x38) : 0;
+    eu_obj(EU_STAGE_OWNER, owner, 0x40);
+    eu_obj(EU_STAGE_RESOURCE, sres, 0x168);
+    if (sres) {
+        const int32_t n = (int32_t)eu_r32(sres + 0x40);
+        if (n > 0 && n <= 0x400) eu_obj(EU_STAGE_NAME, rq(sres + 0x38), (uint32_t)n);
+        for (uint64_t p = rq(sres + 0x150), d = 0; p && d < 16; d++) {   /* (GameBancParam: its list +0x200) */
+            eu_obj(EU_STAGE_PARAM, p, 0x3d8);
+            eu_water_fogs(p + 0x200, 1);
+            const uint64_t link = rq(p + 0x18);
+            if (!rq(p + 0x10) || !link) break;
+            eu_obj(EU_PARAM_LINK, link, 0x10);
+            p = rq(link);
+        }
+    }
+    /* the named flag table (gsys::NamedFlagTable): its slot arrays whole, of the value and object arrays only the
+       entry the stage mode's key finds (the arrays' spans whole) */
+    const uint64_t T = g_oot_gamedata;
+    eu_obj(EU_FLAG_TABLE, T, 0x90);
+    if (T) {
+        const uint32_t nv = eu_r32(T + 0x10), ns = eu_r32(T + 0x2c), no = eu_r32(T + 0x70), nos = eu_r32(T + 0x8c);
+        const uint64_t values = rq(T + 0x18), slots = rq(T + 0x20), objects = rq(T + 0x78), oslots = rq(T + 0x80);
+        if (ns <= 0x4000) eu_obj(EU_FLAG_SLOTS, slots, 8 * ns);
+        if (nos <= 0x4000) eu_obj(EU_FLAG_OBJECT_SLOTS, oslots, 8 * nos);
+        const int64_t vi = eu_flag_probe(slots, ns <= 0x4000 ? ns : 0, 0);
+        if (vi >= 0 && nv <= 0x100000) {
+            const uint32_t i = (uint32_t)vi < nv ? (uint32_t)vi : 0;
+            eu_part(EU_FLAG_VALUES, values, 0x18 * i, 0x18 * i + 0x18, 0x18 * (nv ? nv : 1));
+        }
+        const int64_t oi = eu_flag_probe(oslots, nos <= 0x4000 ? nos : 0, 1);
+        if (oi >= 0 && no <= 0x100000) {
+            const uint32_t i = (uint32_t)oi < no ? (uint32_t)oi : 0;
+            eu_part(EU_FLAG_OBJECTS, objects, 0x40 * i, 0x40 * i + 0x40, 0x40 * (no ? no : 1));
+            if (objects) eu_obj(EU_FLAG_OBJECT_VALUE, rq(objects + 0x40ull * i + 0x28), 4);
+        }
+    }
+    /* the release queue (gsys::ResourceReleaseQueue) */
+    const uint64_t rq_ = g_84e9f7c8;
+    eu_obj(EU_RELEASE_QUEUE, rq_, 0x78);
+    if (rq_) {
+        eu_obj(EU_RELEASE_FILTER, rq(rq_ + 0x18), 8);
+        const int32_t cap = (int32_t)eu_r32(rq_ + 0x60);
+        if (cap > 0 && cap <= 0x1000) eu_obj(EU_RELEASE_RING, rq(rq_ + 0x68), 8u * (uint32_t)cap);
+    }
+}
+/* (the spans' headers and bytes appended after room for the header and the calls; 0 when they do not fit) */
+static int eu_append(void) {
+    s_eu_used = (uint32_t)sizeof(struct eu_header) + EU_MAX_CALLS * (uint32_t)sizeof(struct eu_call);
+    for (uint32_t i = 0; i < s_eu_nspan; i++) {
+        const struct eu_span *s = &s_eu_span[i];
+        const struct eu_region r = {s->base, (uint32_t)(s->lo - s->base), (uint32_t)(s->hi - s->base), (uint32_t)(s->end - s->base), s->tag};
+        const uint32_t n = r.hi - r.lo, pad = (n + 7u) & ~7u;
+        if (s_eu_used + sizeof r + pad > EU_BUF_MAX) return 0;
+        memcpy(s_eu_buf + s_eu_used, &r, sizeof r);
+        memset(s_eu_buf + s_eu_used + sizeof r, 0, pad);
+        if (!sread(s->lo, s_eu_buf + s_eu_used + sizeof r, n)) return 0;
+        s_eu_used += (uint32_t)sizeof r + pad;
+    }
+    return 1;
+}
+static void eu_enter(uint64_t S, uint64_t args) {
+    s_eu_on = 0;
+    const uint64_t M = rq(args), V = rq(args + 8);
+    if (!S || !M || !V) return;
+    eu_collect(S, M, V);
+    if (s_eu_overflow || !eu_append()) {
+        static int logged;
+        if (logged++ < 4)
+            hos_log("model mirror: env update hand-over at present %lld: %u regions (max %u) or their bytes do not fit, or a read failed",
+                    (long long)hos_present_count, s_eu_nspan, (unsigned)EU_MAX_REGIONS);
+        return;
+    }
+    s_eu_ncalls = 0, s_eu_calls_dropped = 0;
+    s_eu_model_scene = M, s_eu_view = V;
+    s_eu_on = 1;
+}
+static void eu_call(uint32_t kind, uint64_t key, uint64_t value, uint64_t seed, const char *name) {
+    if (!s_eu_on || !key) return;
+    for (uint32_t i = 0; i < s_eu_ncalls; i++)
+        if (s_eu_calls[i].kind == kind && s_eu_calls[i].key == key && (kind != EU_CALL_MURMUR || s_eu_calls[i].seed == seed)) return;
+    if (s_eu_ncalls >= EU_MAX_CALLS) { s_eu_calls_dropped++; return; }
+    struct eu_call *c = &s_eu_calls[s_eu_ncalls++];
+    memset(c, 0, sizeof *c);
+    c->kind = kind, c->key = key, c->value = value, c->seed = seed;
+    if (name) for (uint32_t k = 0; k + 1 < EU_NAME_MAX && name[k]; k++) c->name[k] = name[k];
+}
+static void eu_exit(uint64_t S, uint64_t item) {
+    if (!s_eu_on) return;
+    s_eu_on = 0;
+    if (s_eu_calls_dropped) {
+        hos_log("model mirror: env update hand-over at present %lld: %u calls past %u; not sent", (long long)hos_present_count,
+                s_eu_ncalls + s_eu_calls_dropped, (unsigned)EU_MAX_CALLS);
+        return;
+    }
+    struct eu_header h;
+    memset(&h, 0, sizeof h);
+    h.version = EU_VERSION, h.regions = s_eu_nspan, h.calls = s_eu_ncalls;
+    h.scene = S, h.model_scene = s_eu_model_scene, h.view = s_eu_view;
+    h.player = g_scene_owner, h.stage_owner = g_84eb19d0, h.flag_table = g_oot_gamedata, h.e898 = g_84e9eab0;
+    h.release_queue = g_84e9f7c8;
+    sread(rq(S + 0xb68) + 0x2860, h.fluid_2860, sizeof h.fluid_2860);
+    sread(rq(S + 0xc58) + 0x1c0, h.water_1c0, sizeof h.water_1c0);
+    sread(rq(S + 0xc50) + 0x1160, h.volume_fog_1160, sizeof h.volume_fog_1160);
+    if (item) sread(item + 0x1a0, h.item_1a0, sizeof h.item_1a0);
+    /* (the calls packed after the header: the regions move down over the unused call slots) */
+    const uint32_t calls_at = (uint32_t)sizeof h, regions_at = calls_at + EU_MAX_CALLS * (uint32_t)sizeof(struct eu_call);
+    const uint32_t packed = calls_at + s_eu_ncalls * (uint32_t)sizeof(struct eu_call);
+    memcpy(s_eu_buf, &h, sizeof h);
+    memcpy(s_eu_buf + calls_at, s_eu_calls, s_eu_ncalls * sizeof(struct eu_call));
+    memmove(s_eu_buf + packed, s_eu_buf + regions_at, s_eu_used - regions_at);
+    hr.engine_block(EB_ENV_UPDATE_IN, hos_present_count, s_eu_buf, s_eu_used - (regions_at - packed));
+    static int logged;
+    if (logged++ < 4)
+        hos_log("model mirror: env update hand-over at present %lld: %u regions, %u calls, %u bytes sent", (long long)hos_present_count,
+                h.regions, h.calls, s_eu_used - (regions_at - packed));
+}
+/* (the calls' results, at the instruction after each call (mode after: x0 / w0 the result; a callee-saved register
+   the update keeps its argument in)) */
+PATCH_AT(0x80494f94, word(0xd63f0100), after, none, mirror_eu_cast_env, x0) { eu_call(EU_CALL_CAST_ENV, x0, x0, 0, 0); }
+PATCH_AT_SITE(0x804956b8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804957b4, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80495808, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80495858, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804958b0, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80495904, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80495958, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496634, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496a14, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496a80, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496aec, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496b58, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496c18, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496c88, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496ce0, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496d34, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496d9c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496e00, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496eac, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496f14, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496f80, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80496fe8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804970d8, word(0x94b4c626), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804971b4, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804971fc, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497244, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x8049728c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804972d0, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497308, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497354, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804973a0, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804973e8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497430, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x8049747c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804974c8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497510, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497544, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80497574, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498bc4, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498c28, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498c8c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498cf0, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498d54, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498db8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498e1c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498e84, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80498f58, word(0x94b4be86), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80499068, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804990ac, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x804990e8, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x8049911c, word(0xd63f0100), after, none, mirror_eu_cast_env, x0);
+PATCH_AT_SITE(0x80494328, word(0x94b4d1ba), after, none, mirror_eu_cast_env, x0);   /* f_80494300 */
+PATCH_AT_SITE(0x80499758, word(0x94b4bc86), after, none, mirror_eu_cast_env, x0);   /* scene_env_param_node_list */
+PATCH_AT_SITE(0x8049aef8, word(0x94b4b6c6), after, none, mirror_eu_cast_env, x0);   /* f_8049aed0 */
+PATCH_AT_SITE(0x8049a758, word(0x94b4b8ae), after, none, mirror_eu_cast_env, x0);   /* f_8049a730 */
+PATCH_AT_SITE(0x804997b8, word(0x94b4bc96), after, none, mirror_eu_cast_env, x0);   /* f_80499790 */
+PATCH_AT_SITE(0x80499818, word(0x94b4bc7e), after, none, mirror_eu_cast_env, x0);   /* f_804997f0 */
+PATCH_AT_SITE(0x8049afb8, word(0x94b4b696), after, none, mirror_eu_cast_env, x0);   /* f_8049af90 */
+PATCH_AT_SITE(0x8049af58, word(0x94b4b6ae), after, none, mirror_eu_cast_env, x0);   /* f_8049af30 */
+PATCH_AT_SITE(0x80499878, word(0x94b4bc66), after, none, mirror_eu_cast_env, x0);   /* f_80499850 */
+PATCH_AT_SITE(0x804998d8, word(0x94b4bc4e), after, none, mirror_eu_cast_env, x0);   /* f_804998b0 */
+PATCH_AT_SITE(0x80499938, word(0x94b4bc36), after, none, mirror_eu_cast_env, x0);   /* gfx_msep_shadow_offset_viewz_scale */
+PATCH_AT_SITE(0x80499998, word(0x94b4bc1e), after, none, mirror_eu_cast_env, x0);   /* f_80499970 */
+PATCH_AT_SITE(0x804999f8, word(0x94b4bc06), after, none, mirror_eu_cast_env, x0);   /* f_804999d0 */
+PATCH_AT_SITE(0x80499a58, word(0x94b4bbee), after, none, mirror_eu_cast_env, x0);   /* f_80499a30 */
+PATCH_AT_SITE(0x80499ab8, word(0x94b4bbd6), after, none, mirror_eu_cast_env, x0);   /* f_80499a90 */
+PATCH_AT_SITE(0x80499b18, word(0x94b4bbbe), after, none, mirror_eu_cast_env, x0);   /* gfx_msep_static_shadow_end_dist */
+PATCH_AT_SITE(0x80499b78, word(0x94b4bba6), after, none, mirror_eu_cast_env, x0);   /* gfx_msep_bake_shadow_start_dist */
+PATCH_AT_SITE(0x804942c8, word(0x94b4d1d2), after, none, mirror_eu_cast_env, x0);   /* f_804942a0 */
+PATCH_AT_SITE(0x80499bd8, word(0x94b4bb8e), after, none, mirror_eu_cast_env, x0);   /* f_80499bb0 */
+PATCH_AT_SITE(0x80494268, word(0x94b4d1ea), after, none, mirror_eu_cast_env, x0);   /* f_80494240 */
+PATCH_AT_SITE(0x80499c38, word(0x94b4bb76), after, none, mirror_eu_cast_env, x0);   /* f_80499c10 */
+PATCH_AT(0x8049545c, word(0xd63f0100), after, none, mirror_eu_cast_stage, x0) { eu_call(EU_CALL_CAST_STAGE, x0, x0, 0, 0); }
+PATCH_AT_SITE(0x80496698, word(0xd63f0100), after, none, mirror_eu_cast_stage, x0);
+PATCH_AT_SITE(0x80496bc0, word(0xd63f0100), after, none, mirror_eu_cast_stage, x0);
+PATCH_AT_SITE(0x80496e54, word(0xd63f0100), after, none, mirror_eu_cast_stage, x0);
+PATCH_AT_SITE(0x804970f4, word(0x940e88e3), after, none, mirror_eu_cast_stage, x0);
+PATCH_AT_SITE(0x804946c8, word(0x940e936e), after, none, mirror_eu_cast_stage, x0);   /* scene_env_param_handle_list */
+PATCH_AT(0x80495280, word(0xd63f0100), after, none, mirror_eu_cast_caster, x0) { eu_call(EU_CALL_CAST_CASTER, x0, x0, 0, 0); }
+PATCH_AT(0x80497038, word(0xd63f0100), after, none, mirror_eu_hash_seed, x0, as(x22, resource)) {   /* blr [[param]+0x60] */
+    if (!s_eu_on) return;
+    s_eu_seed = x0;
+    eu_call(EU_CALL_HASH_SEED, rq(resource + 0x150), x0, 0, NULL);
+}
+PATCH_AT_SITE(0x80498ee0, word(0xd63f0100), after, none, mirror_eu_hash_seed, x0, as(x21, resource));
+PATCH_AT(0x80497044, word(0x9407caeb), after, none, mirror_eu_murmur, x0, x24) {   /* bl util_hash_murmur64a_cstr (x0 [res+0x38]) */
+    if (!s_eu_on) return;
+    char name[EU_NAME_MAX] = {0};
+    for (uint32_t k = 0; k + 1 < sizeof name; k++)
+        if (!sread(x24 + k, &name[k], 1) || !name[k]) break;
+    eu_call(EU_CALL_MURMUR, x24, x0, s_eu_seed, name);
+}
+PATCH_AT_SITE(0x80498eec, word(0x9407c341), after, none, mirror_eu_murmur, x0, x24);
+PATCH_AT(0x80497010, word(0xd63f0100), after, none, mirror_eu_release_filter, w0, as(x22, resource)) {   /* blr [[filter]+0x20] */
+    eu_call(EU_CALL_RELEASE_FILTER, resource, w0, 0, NULL);
+}
+PATCH_AT_SITE(0x80498eb8, word(0xd63f0100), after, none, mirror_eu_release_filter, w0, as(x21, resource));
+PATCH_AT(0x804975a8, word(0xd63f0100), before, none, mirror_eu_ready_object, x0) { s_eu_ready_obj = x0; }   /* blr [[object]+0x20] */
+PATCH_AT(0x804975a8, word(0xd63f0100), after, none, mirror_eu_ready, w0) { eu_call(EU_CALL_READY, s_eu_ready_obj, w0, 0, NULL); }
+
 static _Thread_local uint64_t s_env_scene;
 PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {
     s_env_scene = 0;
@@ -3827,10 +4210,12 @@ PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {
     uint32_t phase = 1;
     uint8_t vi = 0xff;
     if (sread(x1 + 0x10, &phase, 4) && phase == 0 && sread(rq(x1 + 8) + 8, &vi, 1) && vi == 0) s_env_scene = x0;
+    if (s_env_scene) eu_enter(x0, x1);
 }
 PATCH_AT(0x8049438c, word(0x940000dd), after, none, mirror_env_exit) {
     if (!s_env_scene) return;
     const uint64_t item = rq(s_env_scene + 0x990);
+    eu_exit(s_env_scene, item);
     s_env_scene = 0;
     static uint8_t b[0x8d0];
     if (item && sread(item, b, sizeof b)) hr.engine_block(6, hos_present_count, b, sizeof b);

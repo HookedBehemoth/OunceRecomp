@@ -112,6 +112,17 @@ struct EnvHandover {
     std::map<const gsys::EnvShadowCaster*, std::pair<float, float>> caster_f30_f20;
     /// util_hash_murmur64a_cstr 0x80689bf0 (not ported): (string, seed) -> the hash
     std::map<std::pair<std::string, uint64_t>, uint64_t> murmur64a;
+    /// The present the hand-over was sent with (EB_ENV_UPDATE_IN, hr/env_port.h); -1: the hand path
+    long long present = -1;
+    /// More feeds (hr/env_port.cpp's definitions): the item's height map words scene_env_height_map_params 0x8048ea60
+    /// writes (item +0x1a0..+0x1bf), and the volume fog's words the update reads as volume_fog_update 0x80491580
+    /// leaves them; unset, they keep their entry bytes
+    bool have_height_map = false, have_volume_fog = false;
+    nn::util::Float4 height_map_param0{}, height_map_param1{};
+    struct VolumeFogWords {
+        float unk1168 = 0, unk116c = 0, unk1170 = 0, unk11a8 = 0, unk1258 = 0, unk125c = 0;
+        uint8_t clearUnk49c = 0, clearSkyFogCopy10 = 0, unk1276 = 0;
+    } volume_fog;
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
@@ -815,7 +826,8 @@ public:
     bool have_clock_scene = false;
     gsys::SceneClocks clock_scene;
     /// The environment update's inputs, handed over (EnvHandover): c6 +0x210.. is then the port's item (item +0x20..); null: the hand
-    /// path (the zoo). env_item: the item after the update ran (once: the update advances its own history, the wind clock)
+    /// path (the zoo). The mirror hands a new one over every present (EB_ENV_UPDATE_IN, hr/env_port.h). env_item: the item
+    /// after the update ran (once per handover: the update advances its own history, the wind clock)
     std::shared_ptr<EnvHandover> env_handover;
     /// Engine-computed blocks (pure functions, taken until ported; docs/graphics/zoo-inputs.md "engine-computed"),
     /// handed over by the mirror (MirrorLighting::engine_blocks); empty: none. engine_c3: the main view's gsys_context
@@ -890,6 +902,9 @@ public:
         return it == terrain_selections.end() ? nullptr : &it->second;
     }
     mutable std::vector<uint8_t> env_item;
+    /// The handover env_item was computed from (the update runs once per handover: each present's is new)
+    mutable const EnvHandover* env_item_from = nullptr;
+    mutable long long env_item_present = -1, env_item_checked = -2;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room

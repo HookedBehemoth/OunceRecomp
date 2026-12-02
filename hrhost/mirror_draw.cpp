@@ -29,6 +29,7 @@
 #include "hr/occlusion_inputs.h"
 #include "hr/shadow_port.h"
 #include "hr/rendering_mode_port.h"
+#include "hr/env_port.h"
 #include "hr/foliage_ctx_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
@@ -1717,7 +1718,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         // (banks 3, 6 and 0x818 only: 0x819 (0x818's O address, 8 bytes) is not the occluder)
         if (const auto it = by.find(want); it != by.end()) {
             if (bank == 3) scene.engine_c3 = it->second;
-            else if (bank == 6) scene.engine_c6 = it->second;
+            else if (bank == 6) scene.engine_c6 = it->second;   // (with EB_ENV_UPDATE_IN, below: the check value)
             else if (bank == 0x818) scene.engine_o818 = hr::parse_view_occluder(it->second);
         }
         if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
@@ -1727,6 +1728,19 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 if (FILE* f = std::fopen(fn, "wb")) std::fwrite(bb.data(), 1, bb.size(), f), std::fclose(f);
             }
         }
+    }
+    // (N3: scene_env_procedural_update's inputs at block 6's lag (EB_ENV_UPDATE_IN, model_mirror.c mirror_env_*): hr runs
+    // libs gsys::UpdateSceneEnv on them every present (BlankScene::environment, hr/env_port.h); block 6 of the same
+    // present is then its check value, and the item without a handover)
+    if (const auto eb = lit.engine_blocks.find(EB_ENV_UPDATE_IN); eb != lit.engine_blocks.end()) {
+        const long long want = present - engine_block_lag(6);
+        if (const auto it = eb->second.find(want); it != eb->second.end()) {
+            std::string why;
+            scene.env_handover = hr::env_handover_from_block(it->second.data(), it->second.size(), want, why);
+            if (!scene.env_handover)
+                logf("hr mirror draw at present %lld: env update hand-over of present %lld NOT TAKEN (%s): the engine's item (block 6)", (long long)present, want, why.c_str());
+        } else
+            logf("hr mirror draw at present %lld: no env update hand-over of present %lld: the engine's item (block 6)", (long long)present, want);
     }
     // (N2: the main view's c3 camera members from hr's camera (hr/view_camera_port.h): the record from job.camera with the
     // engine record's registration fields (EB_VIEW_CAMERA_IN at this present), the members written by libs; they replace

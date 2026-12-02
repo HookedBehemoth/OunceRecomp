@@ -38,6 +38,7 @@ enum {
     EB_SHADOW_WORDS = 0x23800,      /* | view: mirror_shadow_words, ubo_shadow_cascade_write's view 0 inverse and texel default */
     EB_RENDERING_MODE = 0x23900,    /* mirror_rendering_mode_*: scene_rendering_mode_apply's regions in and out, its calls' results (struct rm_header) */
     EB_RENDERING_MODE_NOW = 0x23901, /* ss_shadow_block at the compared present: the skies' ground and the cube cull far then (struct rm_now) */
+    EB_ENV_UPDATE_IN = 0x23b00,     /* mirror_env_*: scene_env_procedural_update's inputs (phase 0, the main view), every present (struct eu_header) */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -97,6 +98,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_SHADOW_WORDS, 0x100, "ubo_shadow_cascade_write's view 0 inverse view and texel default | view"},
     {EB_RENDERING_MODE, 1, "scene_rendering_mode_apply's regions at its entry and its tail call, and its calls' results"},
     {EB_RENDERING_MODE_NOW, 1, "the skies' +0xa48..+0xa57 and the cube cull far at the compared present"},
+    {EB_ENV_UPDATE_IN, 1, "scene_env_procedural_update's inputs at its entry (phase 0, the main view) and its calls' results, every present"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */
@@ -225,3 +227,51 @@ struct rm_header { uint32_t version, mode; uint64_t scene; uint32_t regions, cal
 struct rm_call { uint32_t site, value; };
 struct rm_region { uint32_t tag, index; uint64_t addr; uint32_t off, size; };
 struct rm_now { uint8_t sky_have[2], cube_have, mode; float cube_far; uint8_t sky_ground[2][0x10]; };
+
+
+/* EB_ENV_UPDATE_IN (model_mirror.c mirror_env_* / mirror_eu_*; hr/env_port.cpp builds hr::EnvHandover from it), every
+   present beside block 6 (the item after the call), for the call of scene_env_procedural_update 0x80494700 at
+   scene_env_state 0x8049438c with phase 0 and the main view (b[view+8] == 0): struct eu_header, then header.calls
+   struct eu_call, then header.regions regions. A region is struct eu_region and its bytes [base + lo, base + hi) as at
+   the call's entry, padded to 8; the object spans [base, base + end) (the bytes outside [lo, hi) are not read: zero on
+   the host). Regions are disjoint (the patch merges overlapping spans); a pointer the update follows is relocated to
+   the region that contains it. The calls: the engine's results of the virtual and image calls libs declares
+   (gsys_Env.h), each (kind, key) once:
+   - EU_CALL_CAST_*: a parameter object's cast (vfunc 0) that returned non-null, key the result (the casts return
+     their object or null: f_805943e0 returns x0 unchanged or tail-calls the base class's cast), at the instruction
+     after each cast call of the update and of its parameter getters (the env statics g_84ca99f0 / g_84ca99e0 /
+     g_84ca99b8 and f_831c8a10 / f_831c8970: ENV; g_84c9e838 and f_80839480: STAGE; g_84c9fea0: CASTER);
+   - EU_CALL_HASH_SEED: a GameBancParam's vfunc +0x60 (key the object, value x0);
+   - EU_CALL_READY: a named flag object's vfunc +0x20 (key the object, value w0);
+   - EU_CALL_RELEASE_FILTER: the release queue's filter vfunc +0x20 (key the resource, value w0);
+   - EU_CALL_MURMUR: util_hash_murmur64a_cstr 0x80689bf0 (name the string, seed, value the hash).
+   The feeds (header, read at the call's return: no other code of the update writes them): the fluid's +0x2860 (0x20,
+   fluid_update 0x8048b8a0), the water surface's +0x1c0 (0x10, water_surface_sim_update 0x8048d9a0), the volume fog's
+   +0x1160..+0x127f (volume_fog_update 0x80491580), the item's +0x1a0 (0x20, scene_env_height_map_params 0x8048ea60:
+   used only when the update calls it). */
+enum { EU_VERSION = 1, EU_MAX_REGIONS = 768, EU_MAX_CALLS = 256, EU_NAME_MAX = 64 };
+enum eu_tag {                      /* (the object a region was taken for; a diagnostic: the host relocates by address) */
+    EU_SCENE = 1, EU_ITEM, EU_LIGHT_ANCHOR, EU_LIGHT_STATE, EU_CASCADES, EU_CASCADE_RECORD, EU_QUALITY, EU_SUN_VIEW,
+    EU_FLUID, EU_B78, EU_B78_RECORD, EU_B90, EU_BA0, EU_LOCAL_SHADOW, EU_C00, EU_C10, EU_VIEW_BLOCKS,
+    EU_VIEW_BLOCK_LIST, EU_VIEW_BLOCK, EU_VOLUME_FOG, EU_VOLUME_FOG_CONTEXT, EU_WATER_SURFACE, EU_C60, EU_SKY,
+    EU_SKY_FOG_SETTINGS, EU_CA8, EU_CA8_RECORD, EU_ENV_PARAM_RESOURCE, EU_ENV_PARAM, EU_WATER_FOG, EU_PARAM_LINK,
+    EU_PARAM_GROUP, EU_PARAM_LIST, EU_MODEL_SCENE, EU_VIEW_RECORD, EU_CASTER_RECORD, EU_LIGHT_TRANSFORM, EU_CF8,
+    EU_D60_RECORD, EU_D60_POSITION, EU_A58, EU_L1A70, EU_A70_RECORD, EU_B28, EU_CUBE_CULL, EU_VIEW, EU_CAMERAS,
+    EU_PLAYER, EU_STAGE_OWNER, EU_STAGE_RESOURCE, EU_STAGE_NAME, EU_STAGE_PARAM, EU_FLAG_TABLE, EU_FLAG_VALUES,
+    EU_FLAG_SLOTS, EU_FLAG_OBJECTS, EU_FLAG_OBJECT_SLOTS, EU_FLAG_OBJECT_VALUE, EU_E898, EU_RELEASE_QUEUE,
+    EU_RELEASE_FILTER, EU_RELEASE_RING,
+};
+enum eu_call_kind {
+    EU_CALL_CAST_ENV = 1, EU_CALL_CAST_STAGE, EU_CALL_CAST_CASTER, EU_CALL_HASH_SEED, EU_CALL_READY,
+    EU_CALL_RELEASE_FILTER, EU_CALL_MURMUR,
+};
+struct eu_header {
+    uint32_t version, regions, calls, pad;
+    uint64_t scene, model_scene, view;   /* x0, [x1], [x1+8] */
+    /* the globals' values: *[g_84c9e740] (the player), *[g_84c9e8a0] (the stage owner), *[g_84c9e180] (the named
+       flag table), *[g_84c9e898], *[g_84ca0448] (the release queue) */
+    uint64_t player, stage_owner, flag_table, e898, release_queue;
+    uint8_t fluid_2860[0x20], water_1c0[0x10], item_1a0[0x20], volume_fog_1160[0x120];
+};
+struct eu_call { uint32_t kind, pad; uint64_t key, value, seed; char name[EU_NAME_MAX]; };
+struct eu_region { uint64_t base; uint32_t lo, hi, end, tag; };

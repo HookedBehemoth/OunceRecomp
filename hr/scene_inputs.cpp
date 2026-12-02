@@ -832,11 +832,13 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the update's inputs handed over: c6 +0x210.. is the item scene_env_procedural_update 0x80494700 phase 0 leaves for the
     // main view (gsys::UpdateSceneEnv), the item's other words as its entry image holds them, i.e. their
     // writers' last stores before the call. STOPGAP(env-hook-words): the words the update's callees write that libs
-    // declares (scene_env_procedural_lights, the height map params, sky_atmosphere_update, f_8048fee0, the shadow
-    // updates; libs/include/gsys/gsys_Env.h) keep the entry image's bytes)
+    // declares (scene_env_procedural_lights, sky_atmosphere_update, f_8048fee0, the shadow updates;
+    // libs/include/gsys/gsys_Env.h) keep the entry image's bytes; the mirror's handover gives the results of the fluid,
+    // water surface, volume fog and height map updates (hr/env_port.h))
     if (env_handover) {
-        if (env_item.empty()) {
+        if (env_item_from != env_handover.get() || env_item_present != env_handover->present) {
             EnvHandover& h = *env_handover;
+            env_item_from = &h, env_item_present = h.present;
             g_env_handover = &h;
             gsys::UpdateSceneEnv(h.scene, h.arg, h.globals);
             g_env_handover = nullptr;
@@ -848,11 +850,32 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         // (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f keep hr's own)
         if (out.size() > 0x210 && env_item.size() > 0x20)
             std::memcpy(out.data() + 0x210, env_item.data() + 0x20, std::min(env_item.size() - 0x20, out.size() - 0x210));
-    }
-    // (the main view's environment item as the engine's scene_env_procedural_update 0x80494700 left it, handed over
-    // (engine-c6, docs/graphics/zoo-inputs.md "Engine-computed inputs"): item + k = c6 +0x1f0 + k for k >= 0x20; it
-    // replaces the words above from c6 +0x210 on)
-    if (engine_c6.size() > 0x20 && out.size() > 0x210)
+        // (N3: engine block 6 of the same present is the check value: the item from +0x20 word by word, then the words
+        // that differ split into float rounding (within 4 ulps) and the rest, the first of those named)
+        if (engine_c6.size() == env_item.size() && env_item.size() > 0x20 && env_item_checked != env_item_present) {
+            env_item_checked = env_item_present;
+            const size_t n = env_item.size() - 0x20;
+            if (!port_check("env item (c6)", env_handover->present, env_item.data() + 0x20, n, engine_c6.data() + 0x20, n)) {
+                size_t rounding = 0, other = 0;
+                std::string first;
+                for (size_t k = 0x20; k + 4 <= env_item.size(); k += 4) {
+                    int32_t a, e;
+                    std::memcpy(&a, env_item.data() + k, 4), std::memcpy(&e, engine_c6.data() + k, 4);
+                    if (a == e) continue;
+                    if ((a ^ e) >= 0 && std::abs((int64_t)a - e) <= 4) rounding++;
+                    else if (other++ < 8) {
+                        char t[48];
+                        std::snprintf(t, sizeof t, " +%#zx (%08x, engine %08x)", k, (uint32_t)a, (uint32_t)e);
+                        first += t;
+                    }
+                }
+                std::fprintf(stderr, "hr port check: env item (c6) at present %lld: %zu words within 4 ulps, %zu others:%s\n",
+                             env_handover->present, rounding, other, first.empty() ? " none" : first.c_str());
+            }
+        }
+    } else if (engine_c6.size() > 0x20 && out.size() > 0x210)
+        // (no handover: the main view's environment item as the engine's scene_env_procedural_update 0x80494700 left
+        // it (engine-c6, docs/graphics/zoo-inputs.md "Engine-computed inputs"): item + k = c6 +0x1f0 + k for k >= 0x20)
         std::memcpy(out.data() + 0x210, engine_c6.data() + 0x20, std::min(engine_c6.size() - 0x20, out.size() - 0x210));
 }
 

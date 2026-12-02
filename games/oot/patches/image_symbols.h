@@ -78,6 +78,8 @@ IMAGE_DATA(0x84ea2ea8, uint64_t, g_84ea2ea8);     /* the vfx manager (vfx_manage
 IMAGE_DATA(0x84eb3030, uint64_t, g_84eb3030);     /* the draw-method defaults */
 IMAGE_DATA(0x84eb7dd8, uint64_t, g_84eb7dd8);     /* [0x84ca2e00]: +0x20 the foliage word */
 IMAGE_DATA(0x84e9eab0, uint64_t, g_84e9eab0);     /* the env holder whose +0x578 is the wind object [0x84c9e898] */
+IMAGE_DATA(0x84eb19d0, uint64_t, g_84eb19d0);     /* the stage parameter owner (+0x38 its GameBancParam resource) [0x84c9e8a0] */
+IMAGE_DATA(0x84e9f7c8, uint64_t, g_84e9f7c8);     /* the resource release queue [0x84ca0448] */
 IMAGE_DATA(0x84e97e68, uint64_t, g_84e97e68);     /* the terrain object (+0x1e8 cascades disabled, +0x1b0 the alternate meshes) [0x84ca7c50] */
 IMAGE_DATA(0x84e41c70, uint64_t, g_84e41c70);     /* the ModelUnit cast's static [0x84ca3050] */
 IMAGE_DATA(0x84e41c78, uint8_t, g_84e41c78);      /* its guard [0x84ca3058] */
