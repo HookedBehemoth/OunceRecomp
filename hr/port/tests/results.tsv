@@ -6077,3 +6077,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-12-02	terrain_tile_parts@libs	2	900	0	877/892	-
 2026-12-02	terrain_stream_jobs@libs	2	500	0	2755/2977	-
 2026-12-02	terrain_stream_jobs@libs	3	500	0	2742/2977	-
+2026-12-02	env_settings@libs	1	4000	0	607/612	-
+2026-12-02	env_values@libs	2	4000	0	238/238	-
+2026-12-02	env_values@libs	3	4000	0	238/238	-
+2026-12-02	env_values@libs	1	4000	0	238/238	-
+2026-12-02	env_settings@libs	1	4000	0	607/612	-
+2026-12-02	env_settings@libs	3	4000	0	607/612	-
+2026-12-02	env_settings@libs	2	4000	0	607/612	-

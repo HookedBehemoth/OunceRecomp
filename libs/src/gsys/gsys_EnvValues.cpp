@@ -35,15 +35,8 @@ f32 ValueOrOne(f32 value) {
 
 }  // namespace
 
-f32 SceneEnvValues::Blend(s32 index, u32 kind) const {
-    const EnvValueSource& from = pPrevious != nullptr ? *pPrevious : *pBase;
-    const EnvValueSource& to = pNext != nullptr ? *pNext : *pBase;
-    if (blend <= 0.0f) return from.GetValue(index, kind);
-    if (blend >= 1.0f) return to.GetValue(index, kind);
-
-    const f32 previous = from.GetValue(index, kind);
-    const f32 next = to.GetValue(index, kind);
-    switch (GetEnvBlendType(index)) {
+f32 BlendEnvValues(EnvBlendType type, f32 previous, f32 next, f32 blend) {
+    switch (type) {
     case EnvBlendType::Linear:
         return previous + (next - previous) * blend;
     case EnvBlendType::Step:
@@ -54,6 +47,17 @@ f32 SceneEnvValues::Blend(s32 index, u32 kind) const {
         return BlendPowers(previous, next, blend);
     }
     return next;
+}
+
+f32 SceneEnvValues::Blend(s32 index, u32 kind) const {
+    const EnvValueSource& from = pPrevious != nullptr ? *pPrevious : *pBase;
+    const EnvValueSource& to = pNext != nullptr ? *pNext : *pBase;
+    if (blend <= 0.0f) return from.GetValue(index, kind);
+    if (blend >= 1.0f) return to.GetValue(index, kind);
+
+    const f32 previous = from.GetValue(index, kind);
+    const f32 next = to.GetValue(index, kind);
+    return BlendEnvValues(GetEnvBlendType(index), previous, next, blend);
 }
 
 f32 SceneEnvValues::Get(s32 index, u32 kind) {
@@ -94,7 +98,7 @@ f32 EnvWorldParams::GetExposure(RmScene& scene) {
         }
         value = ValueOrOne(value);
     }
-    return ValueOrOne(GetEnvValue448(values448, 0x23, 0)) + value;
+    return ValueOrOne(values448.Get(0x23, 0)) + value;
 }
 
 f32 EnvWorldParams::GetAdjusted(s32 index, RmScene& scene) {

@@ -30,8 +30,8 @@ namespace gsys {
 EnvBlendType GetEnvBlendType(s32 index) {
     return static_cast<EnvBlendType>(static_cast<int>(next(4, {static_cast<uint32_t>(index)})[1]));
 }
-f32 GetEnvValue448(const EnvValues448& values, s32 index, u32 kind) {
-    return bf(static_cast<uint32_t>(next(5, {u(&values), static_cast<uint32_t>(index), kind})[3]));
+f32 EnvValues448::Get(s32 index, u32 kind) const {
+    return bf(static_cast<uint32_t>(arena::next(5, {u(this), static_cast<uint32_t>(index), kind})[3]));
 }
 }  // namespace gsys
 
