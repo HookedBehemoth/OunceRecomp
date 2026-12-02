@@ -969,7 +969,7 @@ struct SunShadowViewElement {
     u8 reserved009[0x7] = {};                     // +0x9
     u32 cameraViewCount = 0;                      // +0x10: the pipeline's camera views (UpdateCameraView's)
     u8 reserved014[0x4] = {};                     // +0x14
-    void* pCameraViews = nullptr;                 // +0x18
+    sead::CameraView* pCameraViews = nullptr;     // +0x18
     u8 reserved020[0x5d0] = {};                   // +0x20
     const ShadowCameraHolder* pHolder = nullptr;  // +0x5f0
 };
