@@ -57,16 +57,20 @@ constexpr u32 LodStartDistCoef = 0xbddffe56;         // GameModelController_LodS
 
 // ---- The actor's models ---------------------------------------------------------------------------------------------
 
-/// One unit of a model, in the two views of the one object
+/// One unit of a model, in the three views of the one object
 struct ModelListUnit {
     SetupUnit* pSetup = nullptr;
     ModelUnit* pModel = nullptr;
+    PassUnit* pPass = nullptr;
 };
 
 struct ModelList {
     s32 count = 0;                           // +0x20
     const ModelListUnit* pUnits = nullptr;   // +0x28
+    s32 pointUnitCount = 0;                  // +0x30
+    const ModelListUnit* pPointUnits = nullptr;   // +0x38: the units its point is computed from
     const f32* pPoint = nullptr;             // +0x70: the model's point, once computed
+    f32 scale[3] = {};                       // +0x228
 };
 
 struct ChildModelList {
@@ -92,7 +96,13 @@ struct ModelEnvBlock {
     s32 table = 0;                           // +0x2c: 0 or the second table
 };
 
-struct ModelEnvRecord;   // (not ported)
+/// A record of the environment's table
+struct ModelEnvRecord {
+    static constexpr s32 Kind13 = 13;
+    s32 kind = 0;       // +0x7e8: 13: ModelInfoFlag::EnvRecord13
+    s32 unk824 = 0;     // +0x824: into ModelInfo::unk28
+};
+
 struct ModelEnvTable {
     u32 count = 0;                              // +0xa88
     ModelEnvRecord* const* ppRecords = nullptr; // +0xa90
@@ -141,6 +151,8 @@ struct ModelComponent {
 /// The render scene as the component uses it
 struct ModelComponentEnv {
     const ModelManager* pManager = nullptr;       // +0x1e0
+    const u8* pSetup = nullptr;                   // +0x1e0: the same object, as FinishModelInstanceSetup takes it
+    const nn::g3d::ShapeMemberTable* pShapeMembers = nullptr;   // the shape blocks' members
     const ModelEnvTable* pTables[2] = {};         // +0x1e8: +0xba8, +0xcc0
     ProbePointManager* pProbePoints = nullptr;    // +0x1e8: +0xc80
     const char* pSwitchParam = nullptr;           // the name of the material parameter of MaterialSwitch
@@ -150,18 +162,28 @@ struct ModelComponentEnv {
 // Calls that are not ported
 void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelList& list);
 void RegisterWaterVolumeModel(ModelActor& actor, s32 mode);
-void ApplyEnvRecord(ModelEnvRecord& record, SetupUnit& unit);
-void ApplyEnvRecord(ModelEnvRecord& record, ModelList& list);
 bool IsEnvBlockMaterialReset(const ModelEnvBlock& env);
-void ResetModelMaterials(PassMaterialSet& set, s32 unk1, s32 unk2, s32 view);
-void SetModelListSwitch(const ModelManager& manager, ModelList& list, u8 value);
-void WriteShapeUserParam(SetupUnit& unit, s32 index, const u32 (&words)[4]);
 bool IsProbePointFromModel();
 void PrepareModelPoint(ModelList& list);
-void CalcModelPoint(ModelList& list, f32 out[4]);
-void FinishModelList(const ModelManager& manager, ModelList& list);
-void UpdateModelListPose(const ModelManager& manager, ModelList& list, const f32 (&zero)[3], f32 unk);
-void UpdateModelListBounds(const ModelManager& manager, ModelList& list, const f32 (&box)[6], const f32 (&zero)[3]);
+
+// ---- gsys_ModelList.cpp ----
+
+/// The record into the unit: its materials no longer ask for the casts it has in the passes (f_8050fb60, f_831e6570)
+void ApplyEnvRecord(const ModelEnvRecord& record, PassUnit& unit, const u8* pSetup);
+void ApplyEnvRecord(const ModelEnvRecord& record, ModelList& list, const u8* pSetup);
+/// A variant flag of every material of the set (f_80946670)
+void SetModelVariantFlagAll(PassMaterialSet& set, u32 flag, u32 value, s32 view);
+/// The switch parameter, 1 or 0, of every material (f_831f0050)
+void SetModelListSwitch(ModelList& list, const char* pName, u8 value);
+/// A row into the unit's shape blocks (shape_user_param_write)
+void WriteShapeUserParam(const ModelListUnit& unit, s32 index, const u32 (&words)[4], const nn::g3d::ShapeMemberTable& table);
+/// The sphere around the units' spheres: each in turn, starting from the first (f_807e5bb0)
+void CalcModelPoint(const ModelList& list, f32 out[4]);
+/// The rows of the shape blocks of every model unit: the scale and its largest component (f_80511d50); row 5
+/// (f_8050ee60); the box and row 4 (f_800a8e20)
+void WriteModelListScale(ModelList& list, const nn::g3d::ShapeMemberTable& table);
+void WriteModelListParams(ModelList& list, const f32 (&value)[3], f32 w, const nn::g3d::ShapeMemberTable& table);
+void WriteModelListBounds(ModelList& list, const f32 (&box)[6], const f32 (&row4)[3], const nn::g3d::ShapeMemberTable& table);
 
 /// model_probe_point_update
 void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& env);

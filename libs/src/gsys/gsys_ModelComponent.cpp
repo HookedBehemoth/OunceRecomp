@@ -27,11 +27,11 @@ void ForEachList(const ModelActor& actor, F f) {
     for (s32 i = 0; i < pChildren->count; ++i) f(*pChildren->ppLists[i], false);
 }
 
-void SetUserParam(const ModelList& list, s32 index, const u32 (&words)[4]) {
+void SetUserParam(const ModelList& list, s32 index, const u32 (&words)[4], const ModelComponentEnv& env) {
     for (s32 i = 0; i < list.count; ++i) {
         SetupUnit* pUnit = list.pUnits[i].pSetup;
         if (pUnit == nullptr) continue;
-        if (SetupUnit* pShapeUnit = pUnit->AsModelUnit()) WriteShapeUserParam(*pShapeUnit, index, words);
+        if (pUnit->AsModelUnit()) WriteShapeUserParam(list.pUnits[i], index, words, *env.pShapeMembers);
     }
 }
 
@@ -59,8 +59,8 @@ void SetupEnvRecord(ModelComponent& component, const ModelEnvBlock& block, const
     component.flags120 |= ModelComponent::EnvChanged;
     component.envRecord = block.record;
     ForEachList(*component.pActor, [&](ModelList& list, bool own) {
-        if (!own) return ApplyEnvRecord(*pRecord, list);
-        for (s32 i = 0; i < list.count; ++i) ApplyEnvRecord(*pRecord, *list.pUnits[i].pSetup);
+        if (!own) return ApplyEnvRecord(*pRecord, list, env.pSetup);
+        for (s32 i = 0; i < list.count; ++i) ApplyEnvRecord(*pRecord, *list.pUnits[i].pPass, env.pSetup);
     });
 }
 
@@ -73,7 +73,7 @@ void SetupEnvBlock(ModelComponent& component, const ModelEnvBlock& block, const 
         for (s32 i = 0; i < list.count; ++i) {
             SetupUnit& unit = *list.pUnits[i].pSetup;
             if (unit.pParams && unit.pParams->pInfo) unit.pParams->pInfo->envLodMode = lodMode;
-            if (reset) ResetModelMaterials(*unit.pMaterialSet, 0, 0, AllViews);
+            if (reset) SetModelVariantFlagAll(*unit.pMaterialSet, 0, 0, AllViews);
         }
     });
 }
@@ -82,7 +82,7 @@ void SetupMaterialSwitch(const ModelComponent& component, const ModelControllerP
     const u8* pSwitch = params.bools.Find(ControllerKey::MaterialSwitch);
     if (pSwitch == nullptr) return;
     ForEachList(*component.pActor, [&](ModelList& list, bool own) {
-        if (!own) return SetModelListSwitch(*env.pManager, list, *pSwitch);
+        if (!own) return SetModelListSwitch(list, env.pSwitchParam, *pSwitch);
         for (s32 i = 0; i < list.count; ++i) {
             ModelUnit& unit = *list.pUnits[i].pModel;
             SetModelUnitMaterialParamByName(unit, unit.materialCount, *pSwitch ? 1.0f : 0.0f, env.pSwitchParam);
@@ -98,7 +98,7 @@ void SetupInstanceParams(ModelComponent& component, const ModelControllerParams*
     const f32 startCoefficient = get(ControllerKey::LodStartDistCoef);
     const f32 maxLevelScale = get(ControllerKey::LodMaxLevelDistScale);
     ForEachList(*component.pActor, [&](ModelList& list, bool) {
-        SetUserParam(list, UserParamInstance, words);
+        SetUserParam(list, UserParamInstance, words, env);
         for (s32 i = 0; i < list.count; ++i) {
             SetupUnit& unit = *list.pUnits[i].pSetup;
             if (unit.pParams && unit.pParams->pInfo) {
@@ -117,7 +117,7 @@ void SetupProbePoint(ModelComponent& component, const ModelComponentEnv& env) {
     if (component.probeSlot != ModelComponent::NoProbeSlot) return;
     component.probeSlot = env.pProbePoints->AllocPoint();
     const u32 words[4] = {static_cast<u32>(component.probeSlot), 0, 0, 0};
-    ForEachList(*component.pActor, [&](ModelList& list, bool) { SetUserParam(list, UserParamProbeSlot, words); });
+    ForEachList(*component.pActor, [&](ModelList& list, bool) { SetUserParam(list, UserParamProbeSlot, words, env); });
 
     f32 point[4] = {};
     const ActorModel& model = *component.pActor->pModel;
@@ -161,9 +161,9 @@ void UpdateModelComponent(ModelComponent& component, const ModelComponentEnv& en
     static constexpr f32 Zero[3] = {0.0f, 0.0f, 0.0f};
     static constexpr f32 UnitBox[6] = {-1.0f, -1.0f, -1.0f, 1.0f, 1.0f, 1.0f};
     ForEachList(actor, [&](ModelList& list, bool) {
-        FinishModelList(*env.pManager, list);
-        UpdateModelListPose(*env.pManager, list, Zero, 0.0f);
-        UpdateModelListBounds(*env.pManager, list, UnitBox, Zero);
+        WriteModelListScale(list, *env.pShapeMembers);
+        WriteModelListParams(list, Zero, 0.0f, *env.pShapeMembers);
+        WriteModelListBounds(list, UnitBox, Zero, *env.pShapeMembers);
     });
 }
 

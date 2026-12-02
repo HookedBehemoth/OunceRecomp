@@ -32,14 +32,15 @@ uint32_t g_reset;
 bool g_fromModel, g_nodeCast;
 float g_point[4];
 int32_t g_slot;
-uint8_t g_records[6];
+gsys::ModelEnvRecord g_records[6];
 struct HostUnit final : gsys::SetupUnit {
     int index = 0;
     gsys::SetupUnit* AsModelUnit() override { return g_cast[index] ? this : nullptr; }
 } g_units[6];
-uint32_t list_of(gsys::ModelList& l) { return (uint32_t)(&l - g_lists); }
+uint32_t list_of(const gsys::ModelList& l) { return (uint32_t)(&l - g_lists); }
 uint32_t unit_of(gsys::SetupUnit& u) { return (uint32_t)static_cast<HostUnit&>(u).index; }
-uint32_t record_of(gsys::ModelEnvRecord& r) { return (uint32_t)(reinterpret_cast<uint8_t*>(&r) - g_records); }
+alignas(gsys::PassUnit) uint8_t g_passes[6][sizeof(gsys::PassUnit)];   // (only their addresses are used)
+uint32_t record_of(const gsys::ModelEnvRecord& r) { return (uint32_t)(&r - g_records); }
 struct HostPoints final : gsys::ProbePointManager {
     s32 AllocPoint() override { return g_slot; }
     void SetPoint(s32 slot, const f32 p[3]) override { note(16, (uint32_t)slot, fb(p[0]), fb(p[1]), fb(p[2])); }
@@ -55,18 +56,18 @@ const void* CastParameterObject(const void* p, const ParameterTypeId&) { return 
 namespace gsys {
 void ApplyLightTimeTable(ModelComponent&, const u32* pHash, ModelList& l) { note(1, list_of(l), pHash != nullptr, pHash ? *pHash : 0); }
 void RegisterWaterVolumeModel(ModelActor&, s32 mode) { note(2, (uint32_t)mode); }
-void ApplyEnvRecord(ModelEnvRecord& r, SetupUnit& u) { note(3, unit_of(u), record_of(r)); }
-void ApplyEnvRecord(ModelEnvRecord& r, ModelList& l) { note(4, list_of(l), record_of(r)); }
+void ApplyEnvRecord(const ModelEnvRecord& r, PassUnit& u, const u8*) { note(3, (uint32_t)((reinterpret_cast<uint8_t*>(&u) - g_passes[0]) / sizeof(gsys::PassUnit)), record_of(r)); }
+void ApplyEnvRecord(const ModelEnvRecord& r, ModelList& l, const u8*) { note(4, list_of(l), record_of(r)); }
 bool IsEnvBlockMaterialReset(const ModelEnvBlock&) { return g_reset & 1; }
-void ResetModelMaterials(PassMaterialSet& s, s32 a, s32 b, s32 c) { note(5, (uint32_t)(&s - g_sets), (uint32_t)a, (uint32_t)b, (uint32_t)c); }
-void SetModelListSwitch(const ModelManager&, ModelList& l, u8 v) { note(6, list_of(l), v); }
-void WriteShapeUserParam(SetupUnit& u, s32 k, const u32 (&x)[4]) { note(7, unit_of(u), (uint32_t)k, x[0], x[1]), note(8, 0, 0, x[2], x[3]); }
+void SetModelVariantFlagAll(PassMaterialSet& s, u32 a, u32 b, s32 c) { note(5, (uint32_t)(&s - g_sets), a, b, (uint32_t)c); }
+void SetModelListSwitch(ModelList& l, const char*, u8 v) { note(6, list_of(l), v); }
+void WriteShapeUserParam(const ModelListUnit& u, s32 k, const u32 (&x)[4], const nn::g3d::ShapeMemberTable&) { note(7, unit_of(*u.pSetup), (uint32_t)k, x[0], x[1]), note(8, 0, 0, x[2], x[3]); }
 bool IsProbePointFromModel() { return g_fromModel; }
 void PrepareModelPoint(ModelList& l) { note(9, list_of(l)); }
-void CalcModelPoint(ModelList& l, f32 out[4]) { for (int i = 0; i < 4; i++) out[i] = g_point[i]; note(10, list_of(l)); }
-void FinishModelList(const ModelManager&, ModelList& l) { note(11, list_of(l), 0x228); }
-void UpdateModelListPose(const ModelManager&, ModelList& l, const f32 (&z)[3], f32 s) { note(12, list_of(l), fb(s), fb(z[0]), fb(z[1])); }
-void UpdateModelListBounds(const ModelManager&, ModelList& l, const f32 (&b)[6], const f32 (&)[3]) { note(13, list_of(l), fb(b[0]), fb(b[5])); }
+void CalcModelPoint(const ModelList& l, f32 out[4]) { for (int i = 0; i < 4; i++) out[i] = g_point[i]; note(10, list_of(l)); }
+void WriteModelListScale(ModelList& l, const nn::g3d::ShapeMemberTable&) { note(11, list_of(l), 0x228); }
+void WriteModelListParams(ModelList& l, const f32 (&z)[3], f32 s, const nn::g3d::ShapeMemberTable&) { note(12, list_of(l), fb(s), fb(z[0]), fb(z[1])); }
+void WriteModelListBounds(ModelList& l, const f32 (&b)[6], const f32 (&)[3], const nn::g3d::ShapeMemberTable&) { note(13, list_of(l), fb(b[0]), fb(b[5])); }
 void SetModelUnitMaterialParamByName(ModelUnit& u, s32, f32 v, const char* p) { note(14, (uint32_t)(&u - g_models), fb(v), p == kSwitch ? 0x5357 : 0); }
 // (SetupUnit's defaults, not reached)
 SubmeshRun* AllocModelViewRunBuffer(SetupUnit&, void*) { std::abort(); }
@@ -106,9 +107,9 @@ int main(int argc, char** argv) {
             infos[u].startCoefficient = infos[u].maxLevelScale = 0.0f, infos[u].envLodMode = 0;
             params[u].pInfo = info == 2 ? &infos[u] : nullptr;
             g_units[u].index = u, g_units[u].pMaterialSet = &g_sets[u], g_units[u].pParams = info ? &params[u] : nullptr;
-            units[u / 2][u % 2] = {&g_units[u], &g_models[u]};
+            units[u / 2][u % 2] = {&g_units[u], &g_models[u], reinterpret_cast<gsys::PassUnit*>(g_passes[u])};
         }
-        for (int l = 0; l < 3; l++) g_lists[l] = {counts[l], units[l], hasPoint ? points : nullptr};
+        for (int l = 0; l < 3; l++) g_lists[l].count = counts[l], g_lists[l].pUnits = units[l], g_lists[l].pPoint = hasPoint ? points : nullptr;
         gsys::ModelList* const childLists[2] = {&g_lists[1], &g_lists[2]};
         gsys::ChildModelList child;
         child.count = children > 0 ? children : 0, child.ppLists = nullEntries ? nullptr : childLists;
@@ -118,7 +119,7 @@ int main(int argc, char** argv) {
         tables[0].count = tables[1].count = get<uint32_t>();
         const bool recordNull = get<uint8_t>();
         gsys::ModelEnvRecord* recs[6];
-        for (int i = 0; i < 6; i++) recs[i] = recordNull ? nullptr : reinterpret_cast<gsys::ModelEnvRecord*>(&g_records[i]);
+        for (int i = 0; i < 6; i++) recs[i] = recordNull ? nullptr : &g_records[i];
         tables[0].ppRecords = recs, tables[1].ppRecords = recs + 3;
         gsys::EnvBlockParam nodes[3];
         agl::utl::ParameterNodeLink links[3];

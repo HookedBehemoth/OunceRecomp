@@ -68,7 +68,6 @@ void* AllocSetupMemory(void*, u64 size, s32) {
 void InitModelInstanceHeap(ModelInstanceHeap&, void*, s64, s32) { std::abort(); }
 void* AllocFromModelInstanceHeap(ModelInstanceHeap&, u64, s32) { std::abort(); }
 void FinishModelInstanceHeap(ModelInstanceHeap&) { std::abort(); }
-void ConstructModelInstance(ModelInstance*) { std::abort(); }
 void InitModelInstances(ModelInstance*, s32, const ModelInstanceParams&, SetupAllocContext*) { std::abort(); }
 void RegisterModelInstanceSet(SetupUnit&, ModelInstanceSet&, SetupAllocContext*) { std::abort(); }
 void FreeSetupMemory(void*) { std::abort(); }

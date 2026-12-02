@@ -6,11 +6,6 @@ namespace {
 
 constexpr u32 FadeVariantFlag = ViewEntryFlag::TranslucentBit;
 
-void MarkRebuild(PassMaterialSet& set, s32 material) {
-    set.flags |= MaterialSetRebuildFlag;
-    set.pMaterials[material].flags |= MaterialFlag::Rebuild;
-}
-
 }  // namespace
 
 void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view) {
@@ -20,7 +15,7 @@ void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 mate
     const s32 endView = view == AllViews ? set.viewCount : view + 1;
     for (s32 m = firstMaterial; m < endMaterial; ++m) {
         for (s32 v = firstView; v < endView; ++v) {
-            if (unit.SetViewParam(m, v, value)) MarkRebuild(set, m);
+            if (unit.SetViewParam(m, v, value)) MarkMaterialChanged(set, m);
         }
     }
 }
@@ -41,7 +36,7 @@ void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
     const bool on = fade & 1u;
     if (on == ((entry.state & MaterialState::Fade) != 0)) return;
     entry.state = on ? (entry.state | MaterialState::Fade) : (entry.state & ~MaterialState::Fade);
-    MarkRebuild(set, material);
+    MarkMaterialChanged(set, material);
 }
 
 }  // namespace gsys

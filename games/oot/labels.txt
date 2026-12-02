@@ -1781,7 +1781,7 @@
 82d03360 probe_points_set                 # hr/renderer.cpp: vfunc +0x18 (mgr, slot, float3*): slot entry +0x20/+0x28 = pos, +0x2c = slot, +0x30 = frame stamp
 82d033e0 probe_points_free                # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): vfunc +0x20: pushes the slot back, entry +0x2c = -1
 8050d9f0 model_probe_point_update         # hr/renderer.cpp; docs/graphics/light-probes.md STOPGAP(probe-slot-owner): allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre only on the call that allocates the slot (+0xf0 == -1; f_810a54c0 resets it to -1 and frees the slot); port: hr/port/model/probe_point_update
-800a8ae0 shape_user_param_write           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
+800a8ae0 shape_user_param_write           # libs/src/gsys/gsys_ModelList.cpp WriteShapeUserParam: STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
 803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
@@ -2406,3 +2406,12 @@
 83607df0 shape_occlusion_query_index_stream # libs/src/gsys/gsys_ShapeOcclusionQuery.cpp ResolveIndexStream: (query, material, entry) the program's culled index block into +0x2c
 801805a0 res_program_storage_location     # libs/src/g3d/g3d_ResShaderProgram.cpp: (&location, program, &name)
 83628800 model_unit_draw_items_count      # libs/src/gsys/gsys_ShapeBindings.cpp NotifyModelInstancesChanged: +0x20 = +0x1c, the shapes and the instances
+8050fb60 model_unit_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, unit)
+831e6570 model_list_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, list)
+80946670 model_variant_flag_set_all       # libs/src/gsys/gsys_ModelList.cpp SetModelVariantFlagAll: (set, flag, value, view) every material
+831f0050 model_list_switch_set            # libs/src/gsys/gsys_ModelList.cpp SetModelListSwitch: (_, list, value)
+807e5bb0 model_list_point_calc            # libs/src/gsys/gsys_ModelList.cpp CalcModelPoint: (list, sphere) the sphere around the units' spheres
+80511d50 model_list_scale_write           # libs/src/gsys/gsys_ModelList.cpp WriteModelListScale: (_, list, scale) shape block row 1
+8050ee60 model_list_params_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListParams: (w, _, list, vec3) shape block row 5
+800a8e20 model_list_bounds_write          # libs/src/gsys/gsys_ModelList.cpp WriteModelListBounds: (_, list, box, vec3) shape block rows 2, 3, 4
+835b1fb0 model_instance_construct         # libs/src/gsys/gsys_ModelInstance.cpp ConstructModelInstance (0x98 bytes)

@@ -303,6 +303,20 @@ struct LodSeedList {
     LodSeedEntry* pEntries = nullptr;
 };
 
+/// The instance rows of the shape block (ShapeMemberTable::Member_Rows + RowStride * row).
+enum InstanceRow : s32 {
+    Row_Scale = 1,
+    Row_BoundsMin = 2,
+    Row_BoundsMax = 3,
+    Row_Unk4 = 4,
+    Row_Params = 5,
+    Row_Id = 6,
+    Row_GeneralInstanceParams = 7,
+};
+
+/// A row into the next copy of every shape's block; the other copies are behind (shape_user_param_write)
+void WriteShapeUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, const nn::util::Float4& value);
+
 void WriteShapeUnitSeed(f32 seed,
                         ShapeUnit& unit,
                         const ShapeMemberTable& table);

@@ -167,3 +167,5 @@ model_fade	10000 {seed}	{cases}	libs/src/gsys/gsys_ModelFade.cpp libs/src/gsys/g
 shape_bindings	6000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBindings.cpp libs/src/gsys/gsys_ShapeOcclusionQuery.cpp libs/src/g3d/g3d_ResShaderProgram.cpp libs/src/util/util_ResDic.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
 shape_item_alloc	10000 {seed}	{cases}	libs/src/gsys/gsys_ShapeBindings.cpp libs/src/gsys/gsys_ShapeOcclusionQuery.cpp libs/src/g3d/g3d_ResShaderProgram.cpp libs/src/util/util_ResDic.cpp libs/src/gsys/gsys_ModelItems.cpp libs/src/gsys/gsys_ModelSetup.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
 model_blocks	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelBlocks.cpp
+model_lists	4000 {seed}	{cases}	libs/src/gsys/gsys_ModelList.cpp libs/src/g3d/g3d_ShapeObj.cpp libs/src/util/util_Matrix.cpp libs/src/util/util_Arithmetic.cpp libs/src/gsys/gsys_ModelUnit.cpp hr/port/tests/model_setup_stubs.cpp
+model_instance_construct	200 {seed}	{cases}	libs/src/gsys/gsys_ModelInstance.cpp

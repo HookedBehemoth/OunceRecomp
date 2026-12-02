@@ -315,10 +315,6 @@ void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
     }
 }
 
-void MarkMaterialChanged(PassMaterialSet& set, s32 material) {
-    set.flags |= MaterialSetRebuildFlag;
-    set.pMaterials[static_cast<s64>(material)].flags |= MaterialFlag::Rebuild;
-}
 
 }  // namespace
 
@@ -522,6 +518,11 @@ void RefreshRingCopies(nn::g3d::ShapeInstance& inst,
 }
 
 // ---- Variant flags, pass bits, cascade masks --------------------------------
+
+void MarkMaterialChanged(PassMaterialSet& set, s32 material) {
+    set.flags |= MaterialSetRebuildFlag;
+    set.pMaterials[static_cast<s64>(material)].flags |= MaterialFlag::Rebuild;
+}
 
 void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view) {
     const u32 bit = 1u << (flag & 31u);

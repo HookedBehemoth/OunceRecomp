@@ -65,6 +65,8 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ModelBlocks.cpp',
     'src/gsys/gsys_ModelComponent.cpp',
     'src/gsys/gsys_ModelOptions.cpp',
+    'src/gsys/gsys_ModelInstance.cpp',
+    'src/gsys/gsys_ModelList.cpp',
     'src/gsys/gsys_ModelSetup.cpp',
     'src/gsys/gsys_ShapeBindings.cpp',
     'src/gsys/gsys_ShapeOcclusionQuery.cpp',

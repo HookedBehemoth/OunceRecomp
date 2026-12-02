@@ -199,7 +199,8 @@ constexpr u32 ModelDirtyCopiesMask = 7u << ModelDirtyCopiesShift;
 constexpr s32 NoMaterialParam = -1;
 
 struct ModelUnit {
-    u8 reserved00[0x0c] = {};                 // +0x000
+    u8 reserved00[8] = {};                    // +0x000
+    u32 unk08 = 0;                            // +0x008: 0: the model has no sphere (meaning unknown)
     u32 viewResult = 0;                       // +0x00c
     u16 cullFlags = 0;                        // +0x010
     u16 state = 0;                            // +0x012
@@ -462,6 +463,8 @@ struct ModelInfoRecord {
     u32 unk04 = 0;        // +0x04
     u16 flags = 0;        // +0x08: MaterialShadowOption and the bits below
     u8 pad0a[2] = {};     // +0x0a
+    static constexpr u32 CastShift = 12;               // two bits: view 0's cast flags before ApplyEnvRecord
+    static constexpr u16 CastField = 3u << CastShift;
     static constexpr u16 WaterBehave = 1u << 6;        // o_special_material_behave 2 with o_water_type 1
     static constexpr u16 SpecialBehave5 = 1u << 7;
     static constexpr u16 SpecialBehave7 = 1u << 8;
@@ -495,6 +498,7 @@ constexpr u32 Handheld1080 = 1u << 23;      // user data "lod_ignore_low_resolut
 constexpr u32 FovyRule = 1u << 24;          // user data "lod_ignore_fovy_scale_timeline"
 constexpr u32 ForceIndoor = 1u << 25;       // the ActorInfo's: p_force_indoor / p_force_outdoor
 constexpr u32 ForceOutdoor = 1u << 26;
+constexpr u32 EnvRecord13 = 1u << 27;       // the environment record's kind is 13 (meaning unknown)
 constexpr u32 NoLodTables = 1u << 29;       // (set from the ActorInfo row; meaning unknown)
 constexpr u32 SpecialBehave7 = 1u << 31;    // a SpecialBehave7 material
 }  // namespace ModelInfoFlag
@@ -680,6 +684,8 @@ struct PassUnit {
 };
 
 void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
+/// The material is rebuilt with its set's next update
+void MarkMaterialChanged(PassMaterialSet& set, s32 material);
 u64 GetParamTypeSize(u32 type);
 f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view);
 /// The ModelUnit's SetViewParam: the parameter's component of the view

@@ -39,7 +39,6 @@ void InitModelInstanceHeap(ModelInstanceHeap& heap, void* pAllocator, s64 size, 
 void* AllocFromModelInstanceHeap(ModelInstanceHeap& heap, u64 size, s32 alignment);
 /// Closes the heap (the memory stays)
 void FinishModelInstanceHeap(ModelInstanceHeap& heap);
-void ConstructModelInstance(ModelInstance* pInstance);
 void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params, SetupAllocContext* pCtx);
 /// The set into the instance manager, when there is one
 void RegisterModelInstanceSet(SetupUnit& unit, ModelInstanceSet& set, SetupAllocContext* pCtx);
@@ -50,6 +49,8 @@ constexpr MaterialOptionName GeometryCullingOption = {"gsys_geometry_culling", 2
 
 /// The model's draw items: its own, a shape each, an instance each (f_83628800)
 void NotifyModelInstancesChanged(SetupUnit& unit);
+/// An instance at the origin, in every view (model_instance_construct; its vtable is the engine's)
+void ConstructModelInstance(ModelInstance* pInstance);
 /// The low byte of the CRC-32 of an item's address
 u8 HashShapeItemAddress(u64 address);
 /// The unit's empty instance set, registered; with ModelInstancing::Allocate also its instances

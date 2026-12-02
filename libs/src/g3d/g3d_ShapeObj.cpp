@@ -144,16 +144,6 @@ void BlendAttribute(nn::gfx::AttributeFormat format, const VertexStream& out, co
 
 // ---- Shape block members & instance rows ---------------------------------------
 
-/// The instance rows of the shape block (ShapeMemberTable::Member_Rows + RowStride * row).
-enum InstanceRow : s32 {
-    Row_Scale = 1,
-    Row_BoundsMin = 2,
-    Row_BoundsMax = 3,
-    Row_Params = 5,
-    Row_Id = 6,
-    Row_GeneralInstanceParams = 7,
-};
-
 struct InstanceParamRow {
     u32 param0 = 0;
     u32 param1 = 0;
@@ -419,6 +409,10 @@ void WriteShapeUnitSeed(f32 seed,
         }
     }
     unit.ring = UpdateRingWrittenMask(unit.ring);
+}
+
+void WriteShapeUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, const nn::util::Float4& value) {
+    WriteUnitRow(unit, table, row, value);
 }
 
 void StoreShapeInstanceSeed(ShapeInstance& inst,
