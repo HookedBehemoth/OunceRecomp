@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Runs one differential test: hr/port/tests/run.sh <test> [seed]   (repository root or anywhere; seed 1 by default)
 # 1. builds the test's host.cpp with the sources from tests.tsv into work/port-tests-tmp/<test>/host;
-# 2. runs the emulation (emu.py, with the arguments from tests.tsv), then the host, each in the foreground under the
-#    shared lock with a 4 GiB memory cap (one emulation test process on the machine at a time);
+# 2. runs the emulation (emu.py, with the arguments from tests.tsv) in one of TEST_SLOTS (default 6) machine-wide slots,
+#    or takes its case files from the cache (work/port-tests-cache/ of the main checkout, shared by the worktrees),
+#    keyed by the test's *.py, the emu arguments, the seed and the game image; then the host, without a slot (each
+#    under a 4 GiB memory cap). An emulation is one core and well under 100 MiB, so several run at once;
+#    PORT_TESTS_NO_CACHE=1 forces a fresh emulation;
 # 3. appends one line to hr/port/tests/results.tsv: date, test, seed, cases, differ, reached / total, caught / planted;
 # 4. deletes the case files on a pass (by name); keeps them on a failure.
 # The coverage and mutation columns come from lines "coverage: <reached> / <total>" and "mutations: <caught> /
@@ -27,7 +30,23 @@ if [ "${LIBS:-0}" = 1 ]; then
     extra_inc=(-Ilibs/include)
 fi
 RESULTS=hr/port/tests/results.tsv
-LOCK=(flock "$ROOT/work/test.lock" systemd-run --user --scope -q -p MemoryMax=4G)
+CAP=(systemd-run --user --scope -q -p MemoryMax=4G)
+# (the main checkout: its work/ holds the slot locks and the case cache for every worktree)
+MAIN=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
+SLOTS=${TEST_SLOTS:-6}
+CACHE=$MAIN/work/port-tests-cache
+
+# Takes a free slot (work/test.slot.<i>, held through file descriptor slot_fd until the script exits or closes it)
+take_slot() {
+    while :; do
+        for ((i = 0; i < SLOTS; i++)); do
+            exec {slot_fd}>"$MAIN/work/test.slot.$i"
+            if flock -n "$slot_fd"; then return 0; fi
+            exec {slot_fd}>&-
+        done
+        sleep 2
+    done
+}
 
 line=$(awk -F'\t' -v t="$test_name" '$1 == t' "$TABLE")
 if [ -z "$line" ]; then echo "run.sh: $test_name is not in $TABLE" >&2; exit 2; fi
@@ -54,12 +73,34 @@ fi
 
 read -r -a eargs <<<"$(sub "$emu_args")"
 read -r -a hargs <<<"$(sub "$host_args")"
-if ! "${LOCK[@]}" work/venv/bin/python -I "hr/port/tests/$test_name/emu.py" "$cases" "${eargs[@]}" 2>"$emu_log"; then
-    echo "run.sh: $test_name seed $seed: emu.py failed (log kept: $emu_log)" >&2
-    tail -5 "$emu_log" >&2
-    exit 2
+# The cache key: everything the emulation's output depends on (the case paths themselves excluded)
+key=$( { printf '%s\n%s\n%s\n' "$test_name" "$emu_args" "$seed"
+         cat "hr/port/tests/$test_name"/*.py
+         stat -L -c '%s %Y' work/re/oot/export/image.bin; } | sha256sum | cut -c1-32)
+entry=$CACHE/$test_name/$key
+if [ "${PORT_TESTS_NO_CACHE:-0}" != 1 ] && [ -f "$entry/done" ]; then
+    cp "$entry/cases.bin" "$cases"
+    [ -f "$entry/cases2.bin" ] && cp "$entry/cases2.bin" "$cases2"
+    cp "$entry/emu.log" "$emu_log"
+    echo "run.sh: $test_name seed $seed: cases from the cache ($entry)"
+else
+    take_slot
+    if ! "${CAP[@]}" work/venv/bin/python -I "hr/port/tests/$test_name/emu.py" "$cases" "${eargs[@]}" 2>"$emu_log"; then
+        echo "run.sh: $test_name seed $seed: emu.py failed (log kept: $emu_log)" >&2
+        tail -5 "$emu_log" >&2
+        exit 2
+    fi
+    exec {slot_fd}>&-
+    tmp=$CACHE/$test_name/.tmp.$$
+    mkdir -p "$tmp"
+    cp "$cases" "$tmp/cases.bin"
+    [ -f "$cases2" ] && cp "$cases2" "$tmp/cases2.bin"
+    cp "$emu_log" "$tmp/emu.log"
+    touch "$tmp/done"
+    rm -rf "$entry"
+    mv "$tmp" "$entry" 2>/dev/null || rm -rf "$tmp"
 fi
-"${LOCK[@]}" "$host" "${hargs[@]}" >"$host_log" 2>&1
+"${CAP[@]}" "$host" "${hargs[@]}" >"$host_log" 2>&1
 status=$?
 grep -v "^case " "$host_log" | tail -12
 grep -hE "^(coverage|unreached|mutations):" "$emu_log" | cut -c1-400

@@ -16,8 +16,12 @@ against are retired.
 
 - `hr/port/tests/run.sh <test> [seed]` (seed 1 by default) runs one seed of one test:
   - builds the host (`host.cpp` plus the sources in `tests.tsv`) into `work/port-tests-tmp/<test>/host`;
-  - runs `emu.py`, then the host, each in the foreground under
-    `flock work/test.lock systemd-run --user --scope -q -p MemoryMax=4G`;
+  - runs `emu.py` in one of `TEST_SLOTS` (default 6) machine-wide slots (`work/test.slot.<i>` of the main checkout,
+    shared by the worktrees; an emulation is one core and well under 100 MiB), each under
+    `systemd-run --user --scope -q -p MemoryMax=4G`; then the host, outside the slots, under the same cap;
+  - takes the case files from `work/port-tests-cache/<test>/<key>/` instead when they are there: the key hashes the
+    test's `*.py`, the emu arguments, the seed and the game image (size and mtime), so the port and libs variants and
+    every rerun share one emulation; `PORT_TESTS_NO_CACHE=1` forces a fresh one;
   - appends one line to `results.tsv`: date, test, seed, cases, differ, coverage reached/total, mutations
     caught/planted. The last two are taken from `coverage: R / T` and `mutations: C / P` lines that emu.py or the
     host prints, else `-`;
