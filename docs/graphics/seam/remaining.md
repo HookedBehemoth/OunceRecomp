@@ -1,0 +1,362 @@
+# Remaining engine code
+
+This page lists the engine functions that `libs/` still lacks, and splits the work into chunks for single agents. It is a
+shallow pass: function starts, calls, labels and notes were read, not whole functions.
+
+- **Analysed commit:** `1c2ddf63` (renderer-rewrite, 2026-12-02). Other agents' unmerged branches were read too; their
+  work is marked "in work".
+- **Size** is the number of instructions from the call data of `tools/re/re`.
+- **Guess** marks what was not checked in the code.
+
+## Total
+
+| Bound | Instructions | What it assumes |
+|---|---|---|
+| Low | about 28,000 | Only functions marked needed. Game logic keeps the environment update (no C1, 8,600). The pipeline build (C8) is left out |
+| Likely | about 65,000 | All needed functions (39,200), half of the unclear ones (15,500), small callees that are not in the tables (+15%), and about 4,000 of effect modules |
+| High | about 110,000 | All needed and unclear functions (70,200), the small callees, and all effect modules and renderers (28,800) that the files might use |
+
+Not in any bound: the engine's drawing passes. 285 labelled functions (`pass_*`, `layer_*`, `texdata_*` and others) that no
+test runs have 131,400 instructions. hr draws these passes itself. If hr must record them as the engine does, add
+those (the bloom, depth of field and noise rows below are among them).
+Game logic (14,300) and the code hr replaces (57,100) are not counted either. Half of the replaced code is one 31,276
+instruction switch (`0x81464fd0`) that a table replaces.
+
+The sizes in the tables subtract what is already in libs where the split is known: the local shadow update (1,900),
+`model_unit_init` (300) and the pre-actor update (800). These three are guesses.
+
+Count per area (functions / instructions, without work in progress):
+
+| Area | Needed | Unclear | hr replaces | Game logic | Dead | Functions | Instructions |
+|---|---|---|---|---|---|---|---|
+| Shadows and post | 0 / 0 | 2 / 1195 | 5 / 12336 | 0 / 0 | 0 / 0 | 7 | 13531 |
+| Environment, fog, water, probes | 16 / 10023 | 8 / 10852 | 1 / 1173 | 4 / 8704 | 0 / 0 | 29 | 30752 |
+| Terrain | 6 / 4513 | 0 / 0 | 1 / 2553 | 0 / 0 | 0 / 0 | 7 | 7066 |
+| Foliage | 7 / 4827 | 0 / 0 | 2 / 1875 | 1 / 2468 | 0 / 0 | 10 | 9170 |
+| Models and textures | 10 / 6091 | 10 / 6493 | 2 / 2651 | 1 / 2601 | 1 / 467 | 24 | 18303 |
+| Visibility and pre-actors | 9 / 2514 | 3 / 1105 | 0 / 0 | 1 / 514 | 0 / 0 | 13 | 4133 |
+| Views and frame | 21 / 6482 | 3 / 2267 | 2 / 4624 | 1 / 28 | 1 / 285 | 28 | 13686 |
+| Effects | 6 / 4784 | 5 / 9011 | 2 / 31881 | 0 / 0 | 0 / 0 | 13 | 45676 |
+| Total | 75 / 39234 | 31 / 30923 | 15 / 57093 | 8 / 14315 | 2 / 752 | 131 | 142317 |
+
+In work on other branches: 17 functions, 15,500 instructions (whole sizes; `pass_dof` is 5,074 of it and only its gate is
+done).
+
+## What surprised
+
+- **One group of about 23 small per-view functions blocks three roots.** The two scene job handlers `0x831f25a0` and
+  `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
+  two levels of calls reach 13,300.
+- **The pass record draw is not ported.** `DrawPassInline` (`0x80681320`, 2,206) is declared and hr has a stub body.
+- **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
+  `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
+- **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)
+  wrote. Both read palettes. Whether the second is game logic is a choice, not a fact in the code.
+- **`83bb56e0` loads animation events** (its strings say so). It is not picture code (guess).
+- **The effect channel update looks huge but is not.** Its 1,950 call targets are copies of small readers.
+
+The two largest chunks below are also split: C1 and C10 in the function tables are C1a / C1b and C10a / C10b under
+"Chunks".
+
+## Stale rows of hr/port/README.md (corrected here only)
+
+| Row | What the row says | What libs has |
+|---|---|---|
+| 2 | `0x80a36910` and `0x80a3b500` not ported | Both, with tests (terrain_node_tree, terrain_residency) |
+| line 41 (the duplicates table) | `0x835b8550` open | `gsys::UpdateModelUnits` |
+| 46 | "all setup from channels" not ported | The setup of several modules is in libs; the channel reading itself is not |
+| 51 | `fluid_update` not ported | Done on agent-vfx's branch (unmerged); the other functions of the row are in libs |
+| 52 | Not ported | `0x80491580` (UpdateVolumeFog) and `0x80df8aa0` in libs |
+| 54 | `0x80357060` not ported | In libs (SceneShadingAnalyzer::Update) |
+| 56 | Record reads not ported | `0x82c1d750` whole, with test gather_list_read |
+| 47, 48, 59 | Parts not ported | View cameras, light probe points and the texture bind are on agent-viewdata's branch |
+
+Row 53 is right: `0x80b02db0` is still missing.
+
+## Functions
+
+"Unported callees" counts calls to functions no test runs. It leaves out operating system stubs, not heap or texture
+helpers. Those helper classes (group runtime, heap, driver and OS) are not listed as rows.
+
+### Shadows and post
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x8026a9e0` pass_bloom_detect | 5265 | 10 (pass_bloom_blur, 80298d10) | Bloom: find the bright parts of the picture, start the blur | commands | the post context, temporary textures | H: long, many draws, 35 virtual calls | hr replaces: hr draws the bloom itself (hr/renderer.cpp) | - | skip |
+| `0x80267200` pass_bloom_blur | 3575 | 2 (802a6d70, 80e5a620) | Bloom: the blur passes | commands | the bright part above | H: long | hr replaces: same | - | skip |
+| `0x80298d10`  | 510 | 3 (80298a70, 802a6d70) | Helper of the bloom draws | commands | - | L | hr replaces: same (guess: not opened) | - | skip |
+| `0x80280270` pass_dof | 5074 | 12 (80c73380, 802851c0) | Depth of field, final pass | commands | DofContext | M: gate and textures exist on the agent's branch, the passes are left | hr replaces: hr draws it; STOPGAP(dof-params) still needs its register values | agent-shadow (in work) | in work |
+| `0x80c73380`  | 547 | 1 (835512b0) | Helper of the depth of field | commands | - | M | hr replaces: only reached from pass_dof (guess) | agent-shadow | in work |
+| `0x802851c0`  | 358 | 0 (-) | Helper of the depth of field | commands | - | L | hr replaces: same (guess) | agent-shadow | in work |
+| `0x80653a60` noise_render_common | 780 | 6 (ubo_ring_16mb, 809ebaf0) | Draws the noise volume slice by slice | commands | full screen triangle, temporary block | L | hr replaces: hr/renderer.cpp already draws the 64 slices | - | C11 |
+| `0x80681320` pass_draw_inline | 2206 | 2 (draw_state_bind_d, 802798a0) | Draw a pass's records (DrawPassInline) | commands | queues, jobs, draw state | H: 2206, the hot draw loop | hr replaces: hr/env_cube_port.cpp stubs it; hr's renderer draws the records | - | C11 |
+| `0x80667d20` system_texture_table_write | 404 | 4 (desc_reregister, 80ce3570) | Fill a pass's system texture table | per frame | system textures | L | unclear: hr/shadow_port.cpp has an empty body; no game file decides it | - | C11 |
+| `0x8049dd00` light_local_shadow_update | 2691 | 12 (80c4f790, 831e5480) | Local shadow: the part not covered by the box and camera tests | per frame | lights list | M: 2691 in all, the arithmetic and box parts are in libs | unclear: no sample scene has such a light: data question | - | C11 |
+
+### Environment, fog, water, probes
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x803da7d0` scene_env_wm_apply | 5272 | 30 (803dfcd0, scene_env_color_get) | Apply the weather and time environment to the scene | per frame | world manager, palette | H: 5272, 45 virtual calls | needed: row 49; c6, fog and light words come from it; hr takes results today | - | C1 |
+| `0x803dfcd0`  | 1651 | 8 (83431710, 834314e0) | Blend colours between palettes (74 callers) | logic | palette | M: 1651 | needed: called six times from 803da7d0 | - | C1 |
+| `0x803e2380` scene_env_color_get | 438 | 4 (env_palette_color_get, 803e2a70) | Read one environment colour | logic | palette | L | needed: same | - | C1 |
+| `0x803e5420` env_chara_light_apply_override | 212 | 4 (803dfcd0, 8064a130) | Character light: the override | logic | palette | L | needed: same | - | C1 |
+| `0x803da300` env_volume_fog_set_fill | 164 | 1 (scene_env_color_get) | Fill the volume fog settings from the environment | logic | palette | L | needed: same | - | C1 |
+| `0x803f1e40`  | 104 | 4 (803dfcd0, 803f2130) | Colour helper (guess) | logic | palette | L | needed: same | - | C1 |
+| `0x803dfa90` env_chara_light_apply | 94 | 2 (8064a130, shading_analyzer_chara_light_curve) | Character light: apply | logic | palette | L | needed: same | - | C1 |
+| `0x831fa050` math_color_temperature_to_rgb | 203 | 0 (-) | Colour temperature to RGB | logic | - | L | needed: same | - | C1 |
+| `0x8045fd50`  | 89 | 2 (80460170, 80038900) | Parameter lookup (guess) | logic | parameters | L | needed: same | - | C1 |
+| `0x83440280`  | 125 | 0 (-) | Parameter visit (guess) | logic | parameters | L | needed: same | - | C1 |
+| `0x803ccba0`  | 115 | 2 (83434840, 83434c30) | Parameter visit (guess) | logic | parameters | L | needed: same | - | C1 |
+| `0x803e16a0` exposure_env_set | 86 | 0 (-) | Set the exposure environment | logic | - | L | needed: same | - | C1 |
+| `0x803ce120` scene_env_wm_update | 4120 | 29 (803dfcd0, 803d32a0) | Update the weather and time environment (light direction, EV) | per frame | palette, clock | H: 4120, guards and game state | unclear: seam decision: game logic or ours; palette-chain.md describes it | - | C2 |
+| `0x834378d0`  | 2348 | 10 (804029e0, 8343ba70) | Callee of that update (guess: parameter blend) | logic | - | M | unclear: same | - | C2 |
+| `0x803d4840`  | 1759 | 14 (803aaef0, 803d71c0) | Player side of the environment (called by actor_player_calc) | logic | game state | H: 1759, locks and events | game logic: caller is player logic | - | skip |
+| `0x832c4c40`  | 6387 | 57 (804b7ea0, 804c7780) | Player and wind words | logic | game state | H: 6387 | game logic: row 61: game logic, keep as input | - | skip |
+| `0x803e9130`  | 525 | 9 (803ea400, 803e9d90) | Player and wind words, second writer | logic | game state | M | game logic: row 61 | - | skip |
+| `0x80a634d0` player_param_env_words_set | 33 | 2 (80a63560, player_game_param_3d0_get) | Writes player words to the environment | logic | - | L | game logic: row 61 | - | skip |
+| `0x80b02db0`  | 633 | 0 (-) | Flag map reader beside the volume flags | logic | the flag map | L: 633 but no own callees | unclear: the map's filler is unknown | - | C3 |
+| `0x80366e00` env_light_gather | 291 | 0 (-) | Gather the environment's lights (GatherEnvLights) | per frame | light objects (virtual) | M: 28 virtual calls | needed: weak stand-in in gsys_Env.cpp | - | C3 |
+| `0x80075d40` ubo_view_small_block_write | 259 | 0 (-) | Small per view block (WriteSmallViewBlock) | per frame | view block | L | needed: declared, hr has an empty body | - | C3 |
+| `0x80354ac0` ubo_view_pool_write | 559 | 0 (-) | Per view camera pool block (env cube faces, small views) | per frame | view block | M | needed: tests stub it twice | - | C3 |
+| `0x8048b8a0` fluid_update | 1682 | 2 (8113f450, 80bec0b0) | Fluid simulation update | per frame | - | M | needed: weak stand-in | agent-vfx (done, unmerged) | in work |
+| `0x8083fba0` bake_scene_stream_update | 1771 | 19 (bake_stream_candidates_sort, 80845540) | Choose and load the bake files near the player | resource loading | loader, file jobs | H: 1771, many loader callees | unclear: hr/bake.cpp has its own rule (STOPGAP bake-stream-base) | - | C4 |
+| `0x80842640` bake_stream_candidates_sort | 1173 | 3 (832978c0, 808438a0) | Sort of the bake candidates (std::sort) | logic | - | L: replace by std::sort | hr replaces: std::sort | - | C4 |
+| `0x80845540`  | 526 | 9 (801b4870, 80fd2c00) | Bake file loading step | resource loading | loader | M | unclear: same as 8083fba0 | - | C4 |
+| `0x80841fb0`  | 213 | 3 (801b4090, 80dcbe70) | Bake helper | resource loading | loader | L | unclear: same | - | C4 |
+| `0x80841840` probe_stream_level_update | 159 | 1 (probe_stream_request_push) | Light probe level update | resource loading | loader | L | unclear: same | - | C4 |
+| `0x80c5c5a0` gpu_calc_block_create | 1082 | 2 (8093e230, ubo_object_block_alloc) | Create the light probe blocks | setup | memory | M | unclear: row 59; hr hands over bytes | agent-viewdata (probe storage, in work: check) | C4 |
+| `0x80364080` cull_gpu_dispatch | 649 | 2 (ubo_ring_16mb, 80296b40) | Light probes at the models' points | commands | probe block | M | needed: row 59 | agent-viewdata (done, unmerged) | in work |
+| `0x802a67c0` shader_program_texture_bind | 320 | 4 (desc_reregister, sampler_desc_register) | Bind a texture to a program's slot | commands | - | L | needed: callee of many passes | agent-viewdata (done, unmerged) | in work |
+| `0x80839fc0` scene_banc_shadow_setting_apply | 361 | 31 (8083abe0, 8083aaf0) | Apply a stage's shadow settings | setup | banc parameters | L: 25 tiny getters | needed: rendering_mode test already stubs its callees | - | skip |
+
+### Terrain
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x80b0c4e0` terrain_scene_load | 585 | 10 (tera_scene_init, 80a38110) | Build and load the terrain scene | setup | terrain scene, loader | M | needed: row 67 | - | C5 |
+| `0x80a38800` tera_scene_init | 1065 | 7 (80a38500, sead_exp_heap_create_b) | Set up the terrain scene (views, blocks) | setup | memory, blocks | M: 1065 | needed: called by 80b0c4e0 | - | C5 |
+| `0x80a320e0`  | 1104 | 0 (-) | Callee of the scene set up (guess: view set up) | setup | - | M: 1104 | needed: same | - | C5 |
+| `0x80a31e80` tera_scene_ctor | 152 | 1 (80a320e0) | Terrain scene constructor | setup | - | L | needed: same | - | C5 |
+| `0x80a34fa0` tera_scene_load_tscb | 1274 | 8 (tera_scene_unload, 80a371d0) | Scene file read, colours and texture layers (SetUpMaterialTextures part) | setup | scene file | M | needed: declared, not defined | agent-terrain (near) | C5 |
+| `0x80a3a6a0` tera_residency_nodes_change | 333 | 0 (-) | Residency: request and drop nodes | resource loading | node textures | M | needed: callee of 80a3b500 | - | C5 |
+| `0x80902560` terrain_streams_create | 2553 | 10 (80905050, 80904fa0) | Make terrain vertex and index pools | setup | memory | M: 2553, all but the grid loop | hr replaces: hr makes its own buffers | - | skip |
+| `0x80a34330` tera_scene_unload | 186 | 2 (80a34820, 80a34620) | Unload the terrain scene | setup | - | L | needed: needed for map changes | agent-terrain (in work) | in work |
+| `0x82ee2d80` tera_scene_game_setup | 788 | 2 (8083b650, 8083f7c0) | Terrain game set up, stage search | setup | stage name | L | needed: - | agent-terrain (in work) | in work |
+| `0x80a36910` tera_node_get_or_create | 437 | 0 (-) | Get or create a terrain node | logic | - | - | already in libs (stale row): test terrain_node_tree and libs have it: README row 2 is stale | - | - |
+| `0x80a3b500` tera_residency_update | 325 | 1 (tera_residency_nodes_change) | Residency difference | logic | - | - | already in libs (stale row): test terrain_residency has it: row 2 is stale | - | - |
+
+### Foliage
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x801a7a60`  | 1625 | 5 (83564aa0, 80602830) | Bind a foliage mesh draw record (BindMeshDrawRecord) | commands | programs, vertex state | M: 1625, 14 callers | hr replaces: hr/foliage.cpp draws; weak stand-in | - | C6 |
+| `0x801a5d00`  | 250 | 0 (-) | Bind the draw settings (BindMeshDrawSettings) | commands | - | L | hr replaces: weak stand-in | - | C6 |
+| `0x808a3050` ubo_env_block_write | 1205 | 1 (834a51e0) | Write the environment block on its first bind (WriteEnvUniformBlock) | per frame | environment | M: 1205, 31 virtual | needed: weak stand-in; also needed by cull, mesh placement and probes | - | C6 |
+| `0x805879e0` cull_frame_begin | 82 | 2 (cull_gpu_lists_reset, cull_object_b_frame) | Cull frame start: reset the GPU lists | per frame | - | L | needed: found by this pass, not in any list | - | C7 |
+| `0x80361c80` cull_gpu_lists_reset | 1241 | 2 (report_reader_b, cull_gpu_list_reset_one) | Reset every GPU culling list and read counts | per frame | GPU lists | M: 1241 | needed: hr has patch cull_lists.c in its place (unclear if hr needs it) | - | C7 |
+| `0x80362ff0` report_reader_b | 435 | 0 (-) | Read a header list | per frame | - | L | needed: only called from the reset | - | C7 |
+| `0x80586fd0` cull_object_b_frame | 639 | 3 (std_atomic_wait_backoff, 82c21c30) | Culling object b's frame step (grass cut read) | per frame | GPU lists | M | needed: grass cut goes back to game logic (answers.md) | - | C7 |
+| `0x8058cb20` foliage_actor_contacts_update | 2468 | 14 (foliage_bone_segment_push_a, foliage_contact_point_push) | Player and actor contacts pushed to the foliage | logic | actor state | M: 2468 | game logic: called from player_movement: seam value | - | skip |
+| `0x80cb4c40` vegetation_default4leaf_params | 655 | 1 (80cb5680) | Default 4 leaf parameters | logic | - | L | needed: found by this pass | - | C7 |
+| `0x80cb4350` vegetation_default8leaf_params | 570 | 1 (80cb5680) | Default 8 leaf parameters | logic | - | L | needed: same | - | C7 |
+
+### Models and textures
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x80c7bd00` job_list_build_b | 2420 | 40 (model_unit_init, 809ca980) | Build the render jobs and the pipeline (rest) | setup | every module | H: 54 calls in many modules | needed: wholesale phase; most of it makes engine memory hr replaces | - | C8 |
+| `0x809ca980`  | 493 | 20 (835bab80, 835a3e00) | Pipeline module set up | setup | heap | M | unclear: callee of 80c7bd00 (guess) | - | C8 |
+| `0x808269d0`  | 447 | 28 (809cb970, 834c1780) | View environment blocks set up | setup | - | M | unclear: same | - | C8 |
+| `0x809cf1d0`  | 383 | 7 (80037980, 8355e9e0) | Pipeline module set up | setup | - | M | unclear: same | - | C8 |
+| `0x80ec3c70` scene_stages_init | 313 | 14 (807d1720, model_unit_init) | Scene stages | setup | - | L | needed: same | - | C8 |
+| `0x80ddd1b0`  | 307 | 7 (80ddcd50, 80ddc9f0) | Pipeline module set up | setup | - | L | unclear: same | - | C8 |
+| `0x809dcd00` model_group_create | 295 | 1 (809dd1a0) | Model group: create | setup | - | L | needed: same | - | C8 |
+| `0x8051c740` model_unit_init | 887 | 13 (model_autoplay_anim_bind, 8051e0a0) | Model unit: init (rest; flags and items are in libs) | setup | bfres | M | needed: row 9 | - | C9 |
+| `0x809bd550` model_autoplay_anim_bind | 560 | 10 (809bcbe0, 809bde10) | Bind a unit's automatic animations | setup | animations | M | needed: callee of it | - | C9 |
+| `0x8051e0a0`  | 370 | 6 (814e6fe0, 814e74a0) | Model unit helper | setup | - | L | needed: same | - | C9 |
+| `0x80516f10` material_set_build | 264 | 2 (model_shape_flags_from_material, material_set_ctor) | Build the material set | setup | materials | L | needed: same | - | C9 |
+| `0x8051bd80`  | 249 | 3 (814e6fe0, 80450a40) | Model unit helper | setup | - | L | needed: same | - | C9 |
+| `0x806002e0` shape_list_build_instance | 2181 | 11 (83564aa0, job_gpu_sync) | Record a shape's own command list | commands | - | M: 2181, 62 virtual | hr replaces: retiring-the-engine-frame.md: nothing needs it; hr throws Unreached | - | skip |
+| `0x835b8550`  | 1149 | 0 (-) | Update a model unit | - | - | - | already in libs (stale row): the same as gsys::UpdateModelUnits (README line 41) | - | - |
+| `0x82dfa8a0` model_component_calc | 2601 | 28 (803c8bb0, 803adb00) | An actor's component update | per frame | game state | H: 2601, 11000 in callees | game logic: row 14: only the two by-name writes touch a block; they are ported | - | skip |
+| `0x80520a20`  | 638 | 2 (8022e220, 80a54f40) | Fade of materials (vtable slot) | per frame | parameters | M | unclear: test model_fade stubs it; data question (guess) | - | C9 |
+| `0x805c5ca0` texres_request | 1322 | 13 (texdata_create, texres_register_file) | Request a texture by name | resource loading | texture manager | M: 1322 | unclear: hr/model.cpp resolves names itself | agent-texstream (next, guess) | C10 |
+| `0x80798d00` texdata_create | 470 | 10 (texdata_evict, 8079d540) | Create a texture | resource loading | device | M | hr replaces: hr makes its textures | - | C10 |
+| `0x83ad27c0` texres_register_file | 462 | 6 (809ef1e0, texres_release) | Register a texture file | resource loading | loader | M | unclear: callee of 805c5ca0 | - | C10 |
+| `0x809ef1e0`  | 385 | 1 (texheap_mark_evictable) | Texture set up (guess) | resource loading | - | M | unclear: same | - | C10 |
+| `0x80517d80` texres_release | 380 | 2 (texdata_evict, texheap_mark_evictable) | Release a texture resource | resource loading | - | M | unclear: test texture_rollback stubs it | - | C10 |
+| `0x83bb56e0`  | 467 | 5 (814eacc0, texres_load_file) | Load animation event files | resource loading | loader | M | dead / unused: strings "AnimationEvent/%s.baev": animation events, not pictures (guess) | - | skip |
+| `0x803fbc80`  | 591 | 2 (8071fa60, 8071b8f0) | Build a file path for a resource | logic | - | L | needed: libs declares ResolveParamPath | - | C10 |
+| `0x8071fa60`  | 1676 | 2 (8071b8f0, 8382ffc0) | Callee of the path builder (guess: string tables) | logic | - | M | unclear: same | - | C10 |
+| `0x83bc2a30`  | 442 | 3 (805d5850, 80e91760) | Tag test of an actor parameter | logic | tag file | L | needed: libs declares HasFileTag | - | C10 |
+| `0x8079b260`  | 572 | 2 (8079a690, 809eec20) | Take a texture name lock | logic | - | - | needed: - | agent-texstream (in work) | in work |
+| `0x8079cbd0`  | 592 | 1 (8079c620) | Release a texture name lock | logic | - | - | needed: - | agent-texstream (in work) | in work |
+
+### Visibility and pre-actors
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x83b06a60`  | 187 | 0 (-) | Pre-actor: are the resources loaded | resource loading | loader state | L | needed: called twice from 83b0a9e0 | - | C12 |
+| `0x83b0d8c0`  | 211 | 0 (-) | Pre-actor: part of the model side | per frame | - | L | needed: also used by model set up | - | C12 |
+| `0x83b0ea10`  | 334 | 5 (bake_entry_bind, bake_entry_bind_check) | Pre-actor: bind its bake entry | per frame | bake entries | L | needed: light-probes.md | - | C12 |
+| `0x83b0ef50`  | 168 | 0 (-) | Pre-actor: part of the model side | per frame | - | L | needed: - | - | C12 |
+| `0x83b0a9e0` actor_preactor_render_update | 1566 | 10 (83bf4030, 83bf3ad0) | Pre-actor render update (rest) | per frame | all above | M: 1566, about half in libs | needed: row 65 | - | C12 |
+| `0x83bf4030`  | 435 | 2 (83bf4cf0, 808f0ed0) | Pre-actor load step | resource loading | loader | M | unclear: test preactor_loads stubs it | - | C12 |
+| `0x83bf3ad0`  | 342 | 2 (elink_instance_build, 83bf4cf0) | Pre-actor load step | resource loading | loader | M | unclear: same | - | C12 |
+| `0x80715430`  | 328 | 2 (801b13c0, 80717dd0) | Pre-actor load step | resource loading | loader | L | unclear: same | - | C12 |
+| `0x80431560` bake_entry_bind | 255 | 1 (bake_entry_resolve) | Bake entry bind | per frame | bake entries | L | needed: callee of 83b0ea10 | - | C12 |
+| `0x80430d00` bake_entry_bind_check | 226 | 0 (-) | Bake entry bind check | per frame | - | L | needed: same | - | C12 |
+| `0x83b0dcd0`  | 222 | 0 (-) | Bake entry helper | per frame | - | L | needed: same | - | C12 |
+| `0x83b0e200` bake_entry_words_build | 145 | 0 (-) | Bake entry words | per frame | - | L | needed: same | - | C12 |
+| `0x800b34d0`  | 514 | 19 (828abae0, 83aebb90) | Game expressions (operators) | logic | - | L: 19 tiny callees | game logic: game script values; stubbed on purpose | - | skip |
+
+### Views and frame
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x831f25a0`  | 386 | 18 (8002b300, 80356530) | Scene job: update dynamic resolution and view data | per frame | view records | L: a jump table | needed: its 13 callees are the same as dynres_a's | agent-cull (dynres part in work) | C13 |
+| `0x80ad5850` env_blocks_view_bind | 334 | 10 (8034c1b0, 803546f0) | Scene job: bind environment blocks per view | per frame | - | L | needed: same | - | C13 |
+| `0x8002b300`  | 1026 | 4 (8002c370, water_volume_register_actor) | Register water volumes of actors (per view, guess) | per frame | view records | M: 1026 | needed: called from dynres_update, dynres_ratio_listener | - | C13 |
+| `0x80356530`  | 714 | 10 (800370a0, 807857f0) | Per frame list step (locks) | per frame | locks | M: 714 | needed: same | - | C13 |
+| `0x80357ec0`  | 595 | 6 (80358820, 80f29b20) | Per frame list step (guess: shadow boxes, queries) | per frame | locks | M: 595 | unclear: same | - | C13 |
+| `0x80358820`  | 624 | 1 (80359200) | String compare helper of it | logic | - | M | unclear: same | - | C13 |
+| `0x80355d20` scene_white_balance_update | 515 | 0 (-) | White balance matrix and its block | per frame | - | M: UE4 formula known | needed: palette-chain.md | - | C13 |
+| `0x8034f440` dynres_gpu_timing_read | 285 | 0 (-) | Read the GPU timing | per frame | timings | L | dead / unused: label: no reads at 60 fps in Kokiri or Market | - | C13 |
+| `0x80354390`  | 215 | 1 (env_cube_entry_release) | View flag step | per frame | - | L | needed: ambient-probe.md | - | C13 |
+| `0x80364ac0` ubo_view_copy_flip | 214 | 6 (80c4f3f0, 804a0740) | Flip a view block copy | per frame | - | L | needed: - | - | C13 |
+| `0x80354060` render_light_visibility_readback | 203 | 0 (-) | Read light visibility back | per frame | GPU memory | L | needed: - | - | C13 |
+| `0x80350840`  | 191 | 0 (-) | View step | per frame | - | L | needed: - | - | C13 |
+| `0x80351da0`  | 176 | 1 (83b48db0) | View step | per frame | - | L | needed: - | - | C13 |
+| `0x8034c1b0`  | 282 | 7 (8034c860, 8034c620) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x803546f0`  | 241 | 1 (ubo_view_pool_write) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x8034fc80`  | 246 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x8034f8c0`  | 236 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80353810`  | 232 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80355990`  | 227 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80350060`  | 213 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80350610`  | 139 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80351bb0`  | 121 | 0 (-) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x80352060`  | 91 | 3 (8122c190, ubo_view_pool_write) | View step | per frame | - | L | needed: - | - | C14 |
+| `0x807ce630`  | 480 | 5 (83572370, ubo_object_invalidate) | Depth biases per view (callee of view_bias_table_update) | per frame | view | M | needed: shadows.md "the depth bias"; a logged stub in the agent's test | - | C14 |
+| `0x80352340` dynres_state_forward | 1048 | 26 (8002b300, 80356530) | Dynamic resolution, second entry | per frame | - | M: 1048 | unclear: same vtable as above | - | C14 |
+| `0x835afcb0` group_calc_job | 28 | 2 (802d0ca0, group_anim_apply_job) | Group calc job: animations, nodes | per frame | model groups | L, but its callees (1300) are animations | game logic: injection.md: the pose crosses the seam here | - | skip |
+| `0x8034dac0` dynres_a | 1255 | 30 (8002b300, 80356530) | The frame's jobs | per frame | - | - | needed: - | agent-cull (done, unmerged) | in work |
+| `0x807ce270` view_bias_table_update | 238 | 2 (807ce630, 807ce1f0) | View bias table | per frame | - | - | needed: - | agent-cull (done, unmerged) | in work |
+| `0x800ad2b0` job_calc_once_a | 356 | 3 (836d3640, 836c06d0) | Effects' single calc | per frame | - | - | needed: - | agent-cull (done, unmerged) | in work |
+| `0x807f6960`  | 572 | 1 (835b3300) | Dynamic resolution update | per frame | - | - | needed: - | agent-cull (in work) | in work |
+| `0x806dc520` ubo_view_camera_write | 1532 | 0 (-) | View camera block, rest | per frame | - | - | needed: row 48 | agent-viewdata (done, unmerged) | in work |
+| `0x80364ee0` ubo_model_scene_view_write | 661 | 0 (-) | View scene block | per frame | - | - | needed: row 48 | agent-viewdata (done, unmerged) | in work |
+| `0x8007b3c0` ubo_view_m19_write | 84 | 0 (-) | View block member 19 | per frame | - | - | needed: row 48 | agent-viewdata (done, unmerged) | in work |
+| `0x8007fe60` job_scheduler | 3338 | 35 (render_job_record, 80130600) | Job scheduler, rest | per frame | every job | H: 3338, 36 unported callees | hr replaces: hr owns its frame: only view words and job cut are needed and ported | - | skip |
+| `0x80083960` job_scheduler_virtual | 1286 | 28 (render_job_record, layer_list_record_post) | Job scheduler, other copy, rest | per frame | every job | H | hr replaces: same | - | skip |
+
+### Effects
+
+| Function | Size | Unported callees (2 largest) | What it does | Kind | Needs first | Difficulty | Need: evidence | Owner | Chunk |
+|---|---|---|---|---|---|---|---|---|---|
+| `0x812f5340`  | 5484 | 1950 (81327dc0, 813290c0) | Channel update: generated call table | logic | channel table | M: 5484, but its 1950 targets are copies of small readers | unclear: libs has the 60 curve functions game files use: data question for the rest | - | C15 |
+| `0x812c9aa0`  | 976 | 155 (812eafc0, 812ebac0) | Lifespan channel, rest | logic | - | L | unclear: same: 155 generated targets | - | C15 |
+| `0x81464fd0`  | 31276 | 0 (-) | Find a curve by its id | logic | - | L: a 31276 instruction switch, replace by a table | hr replaces: libs vfx_Curve looks up by id | - | skip |
+| `0x812ef8c0` vfx_boot_effect_hot_b | 167 | 3 (812f2f40, 8087f940) | Set up an effect file's channels | setup | - | M | unclear: 352 ms at boot | - | C15 |
+| `0x812f2f40`  | 1261 | 3 (812f4620, 812f4d40) | Channel set up, recursive step | setup | - | M: 1261 | unclear: callee | - | C15 |
+| `0x812efb80` vfx_attr_buffer_init | 252 | 9 (vfx_attr_channel_defaults, 812ef2a0) | Fill a particle attribute buffer | setup | channel layout | L | needed: stubbed by 3 tests | - | C15 |
+| `0x81337e80` vfx_attr_channel_defaults | 1207 | 62 (81348200, 813581e0) | Default values of each channel | setup | channel layout | M: 1207 | needed: callee of it | - | C15 |
+| `0x812ef2a0`  | 307 | 46 (812f2320, 812f1890) | Attribute buffer helper | setup | - | L | needed: callee of it | - | C15 |
+| `0x81269280` vfx_emitter_channel_hashes | 375 | 2 (cityhash64, vfx_channel_path_join) | Names of an emitter's channels | setup | - | L | needed: test vfx_emitter_owner stubs it | - | C15 |
+| `0x8128e0c0` vfx_particle_renderer_res_init | 1323 | 42 (80442be0, cityhash64) | Particle renderer: set up from channels | setup | channels | M: 1323 | needed: row 46, STOPGAP(vfx-cb3) | - | C16 |
+| `0x812964a0`  | 1123 | 35 (81297730, cityhash64) | Renderer set up, another kind | setup | channels | M: 1123 | unclear: used by files? data question | - | C16 |
+| `0x81272760` vfx_resource_load | 1320 | 35 (812a9700, 81271340) | Load an effect file | setup | file | M: 1320 | needed: file setup | agent-vfx (guess: next) | C16 |
+| `0x81273c00`  | 605 | 12 (81271f80, 812aa760) | Effect textures from a file | setup | textures | M: 605 | hr replaces: hr makes its textures | - | skip |
+
+## Weak stand-ins and declared functions
+
+`git grep '__attribute__((weak))' libs/src` finds 71 stand-ins in these files:
+
+- `gsys_Env.cpp`: 29, mostly parameter handles, the murmur hash, mutexes and lists that other libs files already
+  define. Real gaps: `GatherEnvLights` and `EnvWaterSurface::Update` (its address was not looked up).
+  `EnvFluid::Update` is done on a branch. `RmSkyGround::UpdateAtmosphere`, the height map words and the fog have definitions in libs
+  that hr does not bind yet (guess: check before deleting the stand-ins).
+- `gsys_Foliage.cpp`: 23, mostly getters of game singletons. Real gaps: C6 and `FoliageCtxObject` and `GetWind` (virtual
+  game objects: keep as input).
+- `tera_*`, `agl_DrawContext.cpp`, `gsys_ModelViews.cpp`: memory flushes, thread numbers, heaps (driver class).
+
+A link check of the built libs shows 395 undefined symbols of the engine's namespaces. Nearly all are operating system,
+heap, program, render target and game singletons that hr's hosts answer.
+
+## What hr needs per area, and the smallest chain to connect
+
+Every area needs the same three Vulkan pieces, which already exist in small form in `hr/renderer.cpp`:
+`ClusterBackend` (compute: program, blocks, dispatch, barrier) and `PassDraws` (the same plus draws, textures, queries and
+render targets). Both are written for one caller each. Making `PassDraws` a file of its own, with a texture table
+and a program table, is the one piece of shared work to do first (call it C0: about 600 lines of hr code, no engine code).
+
+| Area | Inputs per frame | State across frames | Load-time set-up | hr resources and draws | Smallest chain |
+|---|---|---|---|---|---|
+| Shadows and post | post context values, depth, colour | exposure, focus | post parameters | temporary textures with mip levels | `DofStage::Draw` with DofContext: five passes, all in libs, after agent-shadow's final pass |
+| Environment, fog, water | palette, player and wind words, clock | fog history, wind clocks, fluid field | parameter objects | blocks of c6 | `UpdateSceneEnv` runs already: bind `UpdateVolumeFog` and `GatherEnvLights` in place of the feeds |
+| Light probes | model points, probe block bytes | probe streams | `gpu_calc_block_create` | one compute program | `LightProbePoints::Dispatch` on `ClusterBackend` |
+| Terrain | eye, views, stage name | node tree, residency | scene and material files | tile uploads exist | Load by name, residency update, tile upload: `terrain_stream_load` after C5 |
+| Foliage | camera, wind, occlusion block | GPU list copies, unit lists | parameter blocks | compute dispatches, indirect draws | Cull context update (already runs), cull dispatch on `ClusterBackend`, then compare the counts |
+| Models and textures | bfres, model calls | block rings | model unit set-up | hr has textures and geometry | `SetupModelInstance` on hr's own model unit (takeover.md package 2) |
+| Visibility and pre-actors | actors, boxes, save values | judge state | actor tables | none | `game::ActorJudge::JudgeDisplay` against the engine's draw set |
+| Effects | emitters, wind, view | particles, random state | effect files | buffers for particle data | One emitter: calc, then draw list, checked against the mirrored particles |
+| Views and frame | camera, clock | previous camera, resolution | view records | none | `RunCalcJobs` on hr's copies of the registration objects (N0 exists), without the cull |
+
+Link these to the mirror: N0's delta copy already brings the registration objects each frame. The rest of the state in
+"across frames" must be owned by hr or handed over; takeover.md lists it.
+
+## Chunks
+
+Size is the tables' remaining instructions. The header names say where two agents would collide.
+
+| Chunk | Functions | Instructions | Needs | Main headers | Difficulty |
+|---|---|---|---|---|---|
+| C0 | Turn `PassDraws` into a shared hr adapter | no engine code | - | `hr/renderer.cpp` | medium |
+| C1a | `scene_env_wm_apply` itself | 5,272 | palette words as input | `gsys_Env.h` | high |
+| C1b | Its colour helpers (`0x803dfcd0`, `0x803e2380`, ...) | 3,300 | - | new `gsys_EnvPalette.h` | medium |
+| C2 | `scene_env_wm_update` and `0x834378d0` | 6,500 | the seam decision | `gsys_Env.h` | high |
+| C3 | Light gathering, small view block, pool block, flag map | 1,700 | - | `gsys_EnvObjects.h` | low |
+| C4 | Bake choice and probe streaming, without the sort | 3,750 | the loader's interface | new `gsys_BakeStream.h` | high |
+| C5 | Terrain scene load and residency change | 4,500 | agent-terrain merged | `tera_SceneSetup.h`, `tera_Node.h` | medium |
+| C6 | Environment block, mesh record binds | 3,100 | - | `gsys_Foliage.h` | medium |
+| C7 | Foliage GPU list frame steps, default leaf parameters | 3,600 | - | `gsys_Foliage.h` (same as C6: run after it) | medium |
+| C8 | Build of the pipeline and its modules (rest) | 4,700 | C9 and a choice of what hr really owns | `gsys_RenderPipeline.h` | high |
+| C9 | `model_unit_init` rest, material set, animations | 2,700 | agent-found's next step | `gsys_ModelUnit.h` | medium |
+| C10a | `texres_request`, file registration, release | 2,400 | agent-texstream merged; name locks | `agl_DrawContext.h` | medium |
+| C10b | Path builder and file tag test | 2,800 | - | `gsys_ResourceName.h` | low |
+| C11 | Record draw, system textures, noise slices, local shadow rest | 4,200 | C0 | `gsys_PassKeyDraw.h` | high |
+| C12 | Pre-actor model side, bake entry binds, load steps | 3,600 | - | `game_PreActorRenderer.h` | medium |
+| C13 | Scene job handlers, white balance, water registration, per-view steps | 5,500 (split at 2,700) | agent-cull merged | `gsys_View.h`, `gsys_RenderPipeline.h` | medium |
+| C14 | The other per-view steps, bias callee | 3,600 | agent-cull merged | `gsys_RenderPipeline.h` | medium |
+| C15 | Effect channels: defaults, file set-up, channel kinds the files use | 4,500 (and 5,484 generated) | data scan | `nn/vfx` | high |
+| C16 | Effect file load, particle renderer set-up | 3,800 | C15 | `nn/vfx` | medium |
+| C17 | Effect modules the files use | 0 to 21,800 | data scan | `nn/vfx` | unclear |
+
+Order:
+
+1. C0, C3, C6, C10b and C12 at once: different headers, no waiting.
+2. C1b, C7 (after C6), C9 and the data scan for C15 and C17.
+3. When the four agents in work have merged: C5, C10a, C13 and C14. C13 and C14 share `gsys_RenderPipeline.h`: run them
+   one after the other, or split the file first. C8 comes after both and after C9.
+4. C1a, C4 and C11. C2 only when the lead decides the seam.
+5. C15, C16 and C17 in this order (one agent).
+
+Skip: bloom and depth of field helpers as drawn (hr has them, the open question is their parameter values), the precompiled
+shape lists, the job schedulers' rest, the pool creation of the terrain, curve look-up by switch, game logic
+(`model_component_calc`, player and wind writers, foliage contacts, group animations), animation events.
+
+Data questions that decide a lot (answer by scanning the game's files, not by reading code):
+
+- Which effect modules and channel kinds do the 1,432 effect files use? (C15, C17)
+- Does any scene have a local shadow light? (the local shadow rest in C11; no sample scene does)
+- Does any material use the fade in `0x80520a20`? (C9)
+- Which files override `after_g_buffer` and `draw_timing`? (row 38)
+
+## Not looked at
+
+- Whole bodies of large functions; what `0x8034c1b0` and the other "View step" rows compute.
+- Rows with no known engine function ("U" in the README: 16, 38, 61, 62, 67, 68), and the inputs behind `[scene]` fields.
+- Callees deeper than two levels (the pipeline build and the effect file load spread out fast: 22,000 and 48,000).
+- Virtual call targets: the counts name direct calls only.
+- Shader code, dkb, and whether hr's own passes match the engine's.
