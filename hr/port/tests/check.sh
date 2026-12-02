@@ -40,6 +40,13 @@ if [ "$build" = 1 ]; then
     if [ $? -eq 0 ]; then echo "hrhost: builds"
     else status=1; echo "hrhost: FAIL"; grep -E 'error|undefined' <<<"$out" | head -10; fi
 fi
+# Every table row must name a host that exists (a retired port drops its row with its host.cpp)
+for pair in "tests.tsv host.cpp" "tests_libs.tsv host_libs.cpp"; do
+    set -- $pair
+    for t in $(grep -v '^#' "hr/port/tests/$1" | cut -f1 | grep -v '^$'); do
+        [ -f "hr/port/tests/$t/$2" ] || { status=1; echo "tables: $1 row '$t' has no hr/port/tests/$t/$2"; }
+    done
+done
 [ ${#tests[@]} -eq 0 ] && exit $status
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 i=0
