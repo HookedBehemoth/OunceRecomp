@@ -888,10 +888,11 @@ struct EnvRecord3280 {
 };
 static_assert(sizeof(EnvRecord3280) == 0x830);
 
-struct DofSettings;      // gsys_WorldEnv.h
+struct DofSettings;         // gsys_DofSettings.h
 struct EnvPost1a48;         // gsys_WorldEnv.h
 struct EnvStars;            // gsys_WorldEnv.h
-struct EnvWhiteBalance;     // gsys_WorldEnv.h
+struct EnvWhiteBalance;     // gsys_WhiteBalance.h
+struct Ssao;                // gsys_Ssao.h
 struct SkyObjectRegistry;   // gsys_WorldEnv.h
 
 /// The player / focus object *[g_84c9e740] (game logic).
@@ -1896,11 +1897,6 @@ struct RmC08 {
     u8 flags = 0;  // +0x318: bit 0 the screen-space shadow
 };
 
-struct RmC28 {
-    u8 reserved00[0x1e8] = {};
-    u8 enable = 0;  // +0x1e8
-};
-
 struct RmC60 {
     u8 reserved00[0x290] = {};
     u32 flags = 0;      // +0x290
@@ -2117,7 +2113,7 @@ struct RmScene {
     EnvC10* pC10 = nullptr;                  // +0xc10
     EnvViewBlocks* pViewBlocks = nullptr;    // +0xc18
     u8 reservedC20[8] = {};
-    RmC28* pC28 = nullptr;                   // +0xc28
+    Ssao* pSsao = nullptr;                   // +0xc28
     u8 reservedC30[8] = {};
     EnvStars* pStars = nullptr;              // +0xc38
     u8 reservedC40[0x10] = {};
@@ -2284,7 +2280,7 @@ static_assert(NN_OFFSETOF(RmScene, pC00) == 0xc00);
 static_assert(NN_OFFSETOF(RmScene, pC08) == 0xc08);
 static_assert(NN_OFFSETOF(RmScene, pC10) == 0xc10);
 static_assert(NN_OFFSETOF(RmScene, pViewBlocks) == 0xc18);
-static_assert(NN_OFFSETOF(RmScene, pC28) == 0xc28);
+static_assert(NN_OFFSETOF(RmScene, pSsao) == 0xc28);
 static_assert(NN_OFFSETOF(RmScene, pVolumeFog) == 0xc50);
 static_assert(NN_OFFSETOF(RmScene, pWaterSurface) == 0xc58);
 static_assert(NN_OFFSETOF(RmScene, pC60) == 0xc60);

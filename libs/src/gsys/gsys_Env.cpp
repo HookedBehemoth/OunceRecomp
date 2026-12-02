@@ -1,5 +1,6 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvViewBlocks.h"
+#include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 
@@ -504,7 +505,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
         RmCascadeOwner* pCascades = pScene->pCascades;
         pCascades->pRecords[static_cast<u32>(i) < pCascades->count ? i : 0].splitRatio = splitRatio;
     }
-    if (RmC28* pC28 = pScene->pC28) pC28->enable = mode != RenderingMode::Unnamed5 ? 1 : 0;
+    if (Ssao* pSsao = pScene->pSsao) pSsao->isOn = mode != RenderingMode::Unnamed5 ? 1 : 0;
     pScene->flagsE2c |= 3u;
     pScene->pB88->flags &= ~1u;
     pScene->pLocalShadow->unkBfe = 0;

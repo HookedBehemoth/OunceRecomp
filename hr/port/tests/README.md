@@ -434,6 +434,7 @@ hr/port/README.md's "Test" column is filled from that file.
 | local_shadow_frame/ | libs' LocalShadowManager::BeginFrame and ReadLightVisibility (gsys_LocalShadowFrame.cpp). Seeds 1..3: 0 differ. | passes |
 | dof_settings/ | libs' DofSettings::Update / UpdateView and DofContext::SetLens (gsys_DofSettings.cpp). Seeds 1..3: 0 differ. | passes |
 | cube_probe_update/ | libs' CubeProbeCopy::Update (agl_CubeMap.cpp). Seeds 1..3: 0 differ. | passes |
+| ssao_blur/ | libs' Ssao::UpdateBlur (gsys_Ssao.cpp). Seeds 1..3: 0 differ. | passes |
 
 ## Building the qemu side
 

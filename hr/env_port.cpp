@@ -231,7 +231,7 @@ std::shared_ptr<EnvHandover> env_handover_from_block(const uint8_t* b, size_t n,
         vb->blockCount = 0;
         vb->ppBlocks = nullptr;
     }
-    S->pC28 = nullptr;
+    S->pSsao = nullptr;
     S->pVolumeFog = rg.at(S->pVolumeFog, "scene pVolumeFog");
     if (gsys::EnvVolumeFog* vf = S->pVolumeFog) vf->pContext = rg.at(vf->pContext, "volume fog pContext");
     S->pWaterSurface = rg.at(S->pWaterSurface, "scene pWaterSurface");
