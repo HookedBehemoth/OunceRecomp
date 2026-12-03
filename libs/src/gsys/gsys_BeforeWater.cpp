@@ -255,7 +255,7 @@ void DrawLastEffects(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
     VfxManager::DrawSceneMethod(reinterpret_cast<const VfxDrawView&>(view), reinterpret_cast<VfxGfxContext*>(&holder),
                                 reinterpret_cast<const VfxViewSet&>(config), kMethod, 0, nullptr, VfxViewKind::None, pManager, pManager);
-    engine::GetCalls().pass_fog_type3(pass.pFogSource, &holder, view.viewSlot, &view, &config);
+    pass.pFogSource->DrawReduced(holder, view.viewSlot, view);
     scene::EndView(holder, view);
     SceneDispatchSource::View& textures = pass.pFogSource->GetView(view.viewSlot);
     agl::record::FreeTexture(textures.pTextureD);
