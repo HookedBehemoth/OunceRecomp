@@ -528,7 +528,7 @@ void OpaqueXluStep::FreeDepthCopy() {
 }
 
 void OpaqueXluStep::End() {
-    if (pipeline.pObject32f0 != nullptr) calls.pass_visualize_opa_debug(pipeline.pObject32f0, &holder, &view);
+    if (pipeline.pObject32f0 != nullptr) pipeline.pObject32f0->DrawOpaque(holder, view);
     if (pipeline.pListener != nullptr) {
         calls.listener_draw_end(engine::GetVirtual(pipeline.pListener, kListenerDrawEnd), pipeline.pListener, &holder, 0,
                                 &pipeline, &GetIndexedView());

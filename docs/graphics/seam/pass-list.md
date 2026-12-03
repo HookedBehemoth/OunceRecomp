@@ -371,10 +371,10 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 | 62 | done (libs, `gsys_Bloom.cpp`; the debug pictures are still the game's): `pass_bloom_detect` 0x8026a9e0 | 5265 | `pass_bloom_stage` | test | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | `f_80298d10`, `shader_uniform_block_bind`, `f_8093d1f0`, `f_8354c2e0`; 20 shared | 15 |
 | 63 | done (libs, `gsys_LensFlare.cpp`: the lens flares): `f_809d0690` 0x809d0690 | 360 | – | – | – | `f_834a52d0`, `f_8356dd10`; 13 shared | 2 |
 | 63 | done (libs, `gsys_LensFlare.cpp`: how much of a light can be seen; with `f_8027f3a0`): `f_809ed4d0` 0x809ed4d0 | 416 | `f_8027f3a0` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 8 shared | 2 |
-| – | `pass_visualize_debug` 0x8027e440 | 159 | `layer_post_effects` | – | – | 2 shared | 0 |
+| – | done, untested (libs, `gsys_DebugPasses.cpp`; what it calls for each shape, 0x83613d40, is still the game's): `pass_visualize_debug` 0x8027e440 | 159 | `layer_post_effects` | – | – | 2 shared | 0 |
 | – | done (libs, `BloomStage::Draw`; it reads the bloom setting): `pass_bloom_stage` 0x8027e6c0 | 93 | `layer_post_effects` | test | – | `f_8354c2d0` | 0 |
-| – | `pass_visualize_opa_debug` 0x83614030 | 60 | `pass_opaque_xlu` | – | – | 2 shared | 0 |
-| – | `pass_pick_debug` 0x83614120 | 173 | `pass_visualize_debug`, `pass_scene_pipeline` | – | – | `f_834bb910`, `f_80c559e0`; 11 shared | 2 |
+| – | done, untested (libs, `gsys_DebugPasses.cpp`): `pass_visualize_opa_debug` 0x83614030 | 60 | `pass_opaque_xlu` | – | – | 2 shared | 0 |
+| – | done, untested (libs, `gsys_DebugPasses.cpp`): `pass_pick_debug` 0x83614120 | 173 | `pass_visualize_debug`, `pass_scene_pipeline` | – | – | `f_834bb910`, `f_80c559e0`; 11 shared | 2 |
 
 ### 14. Tone mapping, SMAA, final blit, UI clear: 13 functions, 3,719 instructions
 

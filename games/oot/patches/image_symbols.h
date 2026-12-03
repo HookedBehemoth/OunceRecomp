@@ -102,6 +102,7 @@ IMAGE_DATA(0x83f0ffb0, const uint8_t[0x10], g_83f0ffb0);   /* [0x84ca3490] */
 IMAGE_DATA(0x83e400e0, const uint8_t[0x100], g_83e400e0);
 IMAGE_DATA(0x83f47b44, const uint8_t[], g_83f47b44);    /* a 0x15-byte record a format (+0xa read) */
 IMAGE_FN(0x831e5d50, f_draw_bias_per_shape);             /* the same, taken at 0x80256610 */
+IMAGE_FN(0x83613d40, f_debug_shape_draw);                /* the same, taken at 0x8027e50c */
 IMAGE_FN(0x806ae3a0, f_static_shadow_bias);              /* a pass key's delegate, taken at 0x80664000 */
 IMAGE_FN(0x80513400, f_model_unit_material_param_set);  /* ModelUnit's vtable +0x128 */
 IMAGE_FN(0x83444850, f_wind_entry_get);                 /* the wind object's default vtable +0x148 [0x84cad020] */

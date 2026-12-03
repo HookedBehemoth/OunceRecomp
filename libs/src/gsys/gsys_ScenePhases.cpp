@@ -254,18 +254,15 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     calls.pass_key_draw(&view, &holder, &translucentKey);
 
     if (ViewWorkEnd* pDebug = event.pPipeline->pObject32f0) {
-        const auto isPicked = [&] {
-            const u32 index = view.viewSlot < pDebug->debugViewCount ? view.viewSlot : 0u;
-            return (reinterpret_cast<const u8&>(pDebug->pDebugViews[index]) & 1) != 0;
-        };
-        if ((pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0 || isPicked()) {
+        const bool isPicked = pDebug->IsPicked(view);
+        if ((pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0 || isPicked) {
             PassCallKey key = MakeKey("Model(Visualize/IndirectOpaAfterOpa)", opaque, kItem, kByte_Visualize, kPass, kFlags_Visualize);
             calls.pass_key_draw(&view, &holder, &key);
             key = MakeKey("Model(Visualize/IndirectXluAfterOpa)", translucent, kItem, kByte_Visualize, kPass, kFlags_Visualize);
             calls.pass_key_draw(&view, &holder, &key);
-            if (isPicked()) {
-                calls.pass_pick_debug(pDebug, &holder, &view, &opaque, kItem, 0);
-                calls.pass_pick_debug(pDebug, &holder, &view, &translucent, kItem, 1);
+            if (isPicked) {
+                pDebug->DrawPicked(holder, view, opaque, kItem, false);
+                pDebug->DrawPicked(holder, view, translucent, kItem, true);
             }
         }
     }

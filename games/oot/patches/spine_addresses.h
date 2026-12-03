@@ -108,6 +108,9 @@
 #define SPINE_AT_pPrimitiveTextures 0x84ea1ba8
 #define SPINE_AT_pLayerJobRun 0x84cb55b8
 #define SPINE_AT_pPipelineManager 0x84ea2780
+#define SPINE_AT_pDebugMemberShapeDraw 0x84c2bb68
+#define SPINE_AT_pRenderBufferType 0x84cb4f78
+#define SPINE_AT_pRenderBufferTypeVtable 0x84cb4900
 #define SPINE_AT_pMemberShapeDraw 0x84baa450
 #define SPINE_AT_pLayerRenderer 0x84ea2de0
 #define SPINE_AT_pCameraLayers 0x84ea1cf0
@@ -180,6 +183,7 @@
     X(DofTiles, 0x835161f4, 0x83caebf1) \
     X(DofTilesVertical, 0x835160d0, 0x83caebf1) \
     X(DofTilesHorizontal, 0x83516150, 0x83caebf1) \
+    X(PickColor, 0x83614290, 0x83d955c6) \
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
     X(CubeFaceColor, 0x8025ec88, 0x83caec7f) \

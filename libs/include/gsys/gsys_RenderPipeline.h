@@ -1061,11 +1061,13 @@ struct ViewWorkEnd {
     static constexpr u32 Flag_Unk5 = 1u << 5;
     static constexpr u32 Flag_Unk6 = 1u << 6;
     static constexpr u32 Flag_Unk11 = 1u << 11;
+    static constexpr u32 Flag_VisualizeWithPick = 1u << 12;   // (the name is a guess)
     static constexpr u32 Flag_SetupBit1 = 1u << 13;
     static constexpr u32 Flag_SetupBit2 = 1u << 16;
     static constexpr u32 Flag_SetupBit3 = 1u << 17;
     static constexpr u32 Flag_Unk19 = 1u << 19;
     static constexpr u32 Flag_KeepTextures = 1u << 20;
+    static constexpr u32 Flag_PickIntoOwnTarget = 1u << 21;
     static constexpr u32 Flag_Unk9 = 1u << 9;
     static constexpr u32 Mask_On = 1u << 16;
     static constexpr u32 Mask_Unk17 = 1u << 17;
@@ -1098,8 +1100,17 @@ struct ViewWorkEnd {
     void UpdateMask();
     /// The view's part of the update
     void BeginView(RmViewRecord& view);
+    /// The debug draws after the opaque models (pass_visualize_opa_debug)
+    void DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const;
+    /// The debug draws after the translucent models (pass_visualize_debug)
+    void DrawTranslucent(agl::DrawHolder& holder, RmViewRecord& view) const;
+    /// Whether the model under a point is looked for in the view
+    bool IsPicked(const RmViewRecord& view) const;
+    /// A queue's models, for which one is under the point (pass_pick_debug)
+    void DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, RenderQueue& queue, u32 itemMask, bool isXlu) const;
 
 private:
+    void DrawVisualized(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, RenderQueue& queue, u32 itemMask, s32 pass) const;
     void ReadLines(GpuDebugTarget& target);
     void ResetLines(GpuDebugTarget& target);
 };

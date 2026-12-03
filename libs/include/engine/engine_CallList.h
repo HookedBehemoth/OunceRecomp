@@ -26,7 +26,6 @@
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
     ENGINE_CALL(void, vfx_draw_scene_method, (void* pView, void* pHolder, void* pConfig, uint32_t method, uint32_t unk4, uint32_t unk5, void* pUnk6, uint32_t unk7)) \
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
-    ENGINE_CALL(void, pass_visualize_debug, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
     ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
     ENGINE_CALL(void, shadow_cascade_debug_draw, (void* pRecord, void* pHolder, void* pFit, const void* pCamera, const void* pProjection)) \
@@ -91,7 +90,6 @@
     ENGINE_CALL(void, pass_ssao_work, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_ssao_chain, (void* pObject, void* pHolder, void* pDepth, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
@@ -156,7 +154,6 @@
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_visualize_opa_debug, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
@@ -320,6 +317,7 @@
     ENGINE_PLACE(DofTiles) \
     ENGINE_PLACE(DofTilesVertical) \
     ENGINE_PLACE(DofTilesHorizontal) \
+    ENGINE_PLACE(PickColor) \
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
     ENGINE_PLACE(CubeFaceColor) \
@@ -361,6 +359,8 @@
     ENGINE_ADDRESS(pClearColor)             /* four floats */ \
     ENGINE_ADDRESS(pDynamicTextures)        /* -> the dynamic texture allocator */ \
     ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
+    ENGINE_ADDRESS(pRenderBufferType)       /* a class, for runtime_cast */ \
+    ENGINE_ADDRESS(pRenderBufferTypeVtable) /* its table of functions */ \
     ENGINE_ADDRESS(pDisplayRenderer)        /* -> the one that draws the layers */ \
     ENGINE_ADDRESS(pWindowOwnerType)        /* a class, for runtime_cast */ \
     ENGINE_ADDRESS(pWindowOwnerTypeVtable)  /* its table of functions */ \
@@ -434,6 +434,7 @@
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
+    ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
     ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
     ENGINE_ADDRESS(pFormatInfos) \

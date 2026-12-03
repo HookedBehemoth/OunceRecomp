@@ -354,7 +354,7 @@ bool EffectStep::DrawXluZPrePass() {
 void EffectStep::DrawDebug() {
     if (pipeline.pObject32f0 == nullptr) return;
     SetViewport();
-    calls.pass_visualize_debug(pipeline.pObject32f0, &holder, &view);
+    pipeline.pObject32f0->DrawTranslucent(holder, view);
     EndViewTarget();
 }
 
