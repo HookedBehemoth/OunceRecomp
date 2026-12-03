@@ -1103,70 +1103,27 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
     count_call(&n, "layer_item_step");
     api->spine_layer_item_step(GP(layer), GP(step));
 }
-PATCH_FUNC(0x8006fe10, word(0xd503237f), body(0x4146cb6577db9a44), aapcs, none, layer_step_kind0, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
+/* the 3D layer's draw, and the function object that calls it (the compiler copied the draw into it). The steps they lead to
+   have no other callers (guest(): the functions the steps run) */
+PATCH_FUNC(0x83613900, word(0x79510808), body(0xf1d3b1bd9353bd4d), aapcs, none, layer_3d_draw_method, orig,
+           as(x0, layer), as(x1, step)) {
     const hr_host_api *api = spine();
     if (!api) {
-        guest_orig(orig, pipeline, step, view);
+        guest_orig(orig, layer, step);
         return;
     }
-    api->spine_layer_step_kind0(GP(pipeline), GP(step), (int32_t)view);
+    api->spine_layer_3d_draw(GP(layer), GP(step));
 }
-PATCH_FUNC(0x806dc280, word(0xd503237f), body(0xa3dc6ea34ce749cc), aapcs, none, layer_step_kind1, orig,
-           as(x0, pipeline), as(w1, view)) {
+PATCH_FUNC(0x8006f8b0, word(0xf9400408), body(0x93a1039b97e33923), aapcs, none, layer_3d_delegate_invoke, orig,
+           as(x0, delegate), as(x1, step)) {
     const hr_host_api *api = spine();
     if (!api) {
-        guest_orig(orig, pipeline, view);
+        guest_orig(orig, delegate, step);
         return;
     }
-    api->spine_layer_step_kind1(GP(pipeline), (int32_t)view);
-}
-PATCH_FUNC(0x8006f9c0, word(0xd503237f), body(0x57ac9c016461ee5e), aapcs, none, layer_decals_static_shadow, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, pipeline, step, view);
-        return;
-    }
-    api->spine_layer_decals_static_shadow(GP(pipeline), GP(step), (int32_t)view);
-}
-PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, pass_opaque_xlu, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, pipeline, step, view);
-        return;
-    }
-    api->spine_pass_opaque_xlu(GP(pipeline), GP(step), (int32_t)view);
+    api->spine_layer_item_invoke(GP(delegate), GP(step));
 }
 
-PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, layer_scene_layers, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, pipeline, step, view);
-        return;
-    }
-    api->spine_layer_scene_layers(GP(pipeline), GP(step), (int32_t)view);
-}
-PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, layer_post_effects, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, pipeline, step, view);
-        return;
-    }
-    api->spine_layer_post_effects(GP(pipeline), GP(step), (int32_t)view);
-}
-PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, layer_step_kind9, orig,
-           as(x0, pipeline), as(x1, step), as(w2, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, pipeline, step, view);
-        return;
-    }
-    api->spine_layer_step_kind9(GP(pipeline), GP(step), (int32_t)view);
-}
 /* ---- the node's parts 9, 0xa and 0xf of job_scheduler, in its order, with nothing between them: their bits are taken out of the node's
    word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */
 enum { NODE_PARTS = 1 << 9 | 1 << 10 | 1 << 15 };

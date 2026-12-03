@@ -60,13 +60,8 @@ void hr_host_spine_setup(const spine_nvn *procs, const spine_calls *calls, const
 void hr_host_spine_layer_lists_call(void *holder, const void *lists, int32_t count);
 void hr_host_spine_layer_list_record_post(void *display, void *layer, int32_t sort_key);
 void hr_host_spine_layer_item_step(void *layer, void *step);
-void hr_host_spine_layer_step_kind0(void *pipeline, void *step, int32_t view);
-void hr_host_spine_layer_decals_static_shadow(void *pipeline, void *step, int32_t view);
 void hr_host_spine_record_frame(uint32_t parts);
 void hr_host_spine_layer_job_run(void *job);
-void hr_host_spine_layer_scene_layers(void *pipeline, void *step, int32_t view);
-void hr_host_spine_layer_post_effects(void *pipeline, void *step, int32_t view);
-void hr_host_spine_layer_step_kind9(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_lists_sort_and_call(void *display, void *holder, uint32_t sorts);
 void hr_host_spine_layer_lists_caller(void *renderer, void *holder, uint32_t display);
 void hr_host_spine_vfx_system_bind(const void *camera);
@@ -99,6 +94,8 @@ uint32_t hr_host_spine_terrain_normal_map(const void *maker, void *holder, const
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
+void hr_host_spine_layer_3d_draw(void *layer, void *step);
+void hr_host_spine_layer_item_invoke(void *delegate, void *step);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
 void hr_host_spine_layer_target_begin(void *step);
 void hr_host_spine_scene_source_draw(void *source, void *holder, uint32_t view_slot, void *view);
@@ -126,8 +123,6 @@ void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
 uint64_t hr_host_spine_main_screen(void *screen, void *holder);
 void hr_host_spine_window_blit(void *blit, void *holder, void *window);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
-void hr_host_spine_pass_opaque_xlu(void *pipeline, void *step, int32_t view);
-void hr_host_spine_layer_step_kind1(void *pipeline, int32_t view);
 /* (the drawing helpers: spine_draw.cpp) */
 void hr_host_spine_init_state(void *state);
 void hr_host_spine_apply_state(const void *state, void *holder);
@@ -290,6 +285,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
 #define HR_HOST_API(X) \
     X(spine_draw_texture) \
     X(spine_bloom) \
+    X(spine_layer_3d_draw) \
+    X(spine_layer_item_invoke) \
     X(spine_dof) \
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \
@@ -408,9 +405,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_texture_reset_swizzle) \
     X(spine_texture_set_memory) \
     X(spine_layer_lists_sort_and_call) \
-    X(spine_layer_scene_layers) \
-    X(spine_layer_post_effects) \
-    X(spine_layer_step_kind9) \
     X(spine_material_bind) \
     X(spine_env_block_write) \
     X(spine_resolution_update) \
@@ -485,13 +479,9 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_layer_lists_call) \
     X(spine_layer_list_record_post) \
     X(spine_layer_item_step) \
-    X(spine_layer_step_kind0) \
-    X(spine_layer_decals_static_shadow) \
     X(spine_record_frame) \
     X(spine_frame) \
-    X(spine_layer_job_run) \
-    X(spine_pass_opaque_xlu) \
-    X(spine_layer_step_kind1)
+    X(spine_layer_job_run)
 #define HR_HOST_API_FIELD_(n) __typeof__(hr_host_##n) *n;
 typedef struct hr_host_api {
     uint32_t size;   /* sizeof(hr_host_api) */
