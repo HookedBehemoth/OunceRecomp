@@ -419,6 +419,7 @@
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
     ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
     ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \
+    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
     ENGINE_ADDRESS(pPrimitiveVertexArrays)  /* -> the primitive shapes' vertex arrays, and their meshes */ \
     ENGINE_ADDRESS(pPrimitiveMeshes) \
     ENGINE_ADDRESS(pBlitUnkA)  /* two objects the window copy is given */ \

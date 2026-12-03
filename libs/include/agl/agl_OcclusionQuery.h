@@ -46,6 +46,7 @@ static_assert(sizeof(OcclusionQuery) == 0x80);
 // A query set (0xb8 bytes)
 struct OcclusionQuerySet {
     static constexpr u32 Flag_Enabled = 3u;          // both bits: the queries are drawn
+    static constexpr u32 Flag_Shown = 1u << 0 | 1u << 2;   // both bits: the queries' shapes are drawn over the picture
     static constexpr u32 Flag_ColorTarget = 1u << 5;   // the depth pass has a color target (written per pass)
 
     u32 flags = 0;                               // +0x00
@@ -71,20 +72,28 @@ struct OcclusionDepthView {
     u8 index = 0;                     // +0x08: the view's index in the query set
 };
 
-// The queries' owner (the depth pass's callback object reaches it)
+// The queries' owner (gsys::PipelineListener begins with it)
 struct OcclusionQueryContext {
+    static constexpr u8 Status_On = 1u << 0;
     static constexpr u8 Status_Ran = 1u << 1;
     static constexpr u8 Status_Drawn = 1u << 2;
 
     u8 unk00[0x48] = {};
     OcclusionQuerySet* pQuerySet = nullptr;   // +0x48
-    u8 unk50[0x70 - 0x50] = {};
+    u8 unk50[0x68 - 0x50] = {};
+    s32 eventKind = 0;                        // +0x68: the kind of the events its calls send
+    u8 unk6c[4] = {};
     u8 status = 0;                            // +0x70
 
     // f_80684a40: the queries' draw state and the queries of the view, reported
     void DrawQueries(DrawHolder& holder, const OcclusionDepthView& view, bool hasColorTarget);
+    // The same against the scene's depth, when they have not run in this frame
+    void DrawLateQueries(DrawHolder& holder, const OcclusionDepthView& view);
+    // The shapes over the picture, not reported
+    void ShowQueries(DrawHolder& holder, const OcclusionDepthView& view);
 };
 static_assert(NN_OFFSETOF(OcclusionQueryContext, pQuerySet) == 0x48);
+static_assert(NN_OFFSETOF(OcclusionQueryContext, eventKind) == 0x68);
 static_assert(NN_OFFSETOF(OcclusionQueryContext, status) == 0x70);
 
 }  // namespace agl

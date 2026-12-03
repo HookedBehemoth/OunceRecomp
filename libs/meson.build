@@ -240,6 +240,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Reprojection.cpp',
     'src/gsys/gsys_DecalAo.cpp',
     'src/gsys/gsys_LightExposure.cpp',
+    'src/gsys/gsys_PipelineListener.cpp',
     'src/gsys/gsys_ScenePrepare.cpp',
     'src/gsys/gsys_SkyTables.cpp',
     'src/gsys/gsys_ShadingRateImage.cpp',

@@ -22,6 +22,7 @@
 #define SPINE_AT_pProfiler 0x84cb5c20
 #define SPINE_AT_pWorld 0x84c9e740
 #define SPINE_AT_pPipelineList 0x84c9e880
+#define SPINE_AT_pPipelineListeners 0x84eb53d8
 #define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
 #define SPINE_AT_pPrimitiveMeshes 0x84ca9c30
 #define SPINE_AT_pBlitUnkA 0x84caa560

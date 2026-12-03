@@ -1922,6 +1922,32 @@ PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, oc
     if (alternate) spine_alternate_end();
     return drawn;
 }
+/* the pipeline's listener (gsys::PipelineListener). No check of its own: what the hooks draw is checked inside */
+#define PIPELINE_HOOK(name, hook) \
+    const hr_host_api *api = spine(); \
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) { \
+        guest_orig(orig, self, holder, point, pipeline, view); \
+        return; \
+    } \
+    static volatile int32_t n; \
+    count_call(&n, name); \
+    api->spine_pipeline_hook(GP(self), hook, GP(holder), (int32_t)point, GP(pipeline), GP(view));
+PATCH_FUNC(0x80076640, word(0x3941c008), body(0x280e33c99be1e59b), aapcs, none, hook_prepare, orig, guest(0x83c62460, 0x83c62470), sp, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
+    PIPELINE_HOOK("pipeline hook prepare", 0)
+}
+PATCH_FUNC(0x80076cd0, word(0x3941c008), body(0xe5d71e2a6eb95b51), aapcs, none, hook_draw, orig, guest(0x83c62460, 0x83c62470), sp, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
+    PIPELINE_HOOK("pipeline hook draw", 1)
+}
+PATCH_FUNC(0x80076c10, word(0x3941c008), body(0x05f079fa87834470), aapcs, none, hook_scene_layers, orig, guest(0x83c62460, 0x83c62470), sp, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
+    PIPELINE_HOOK("pipeline hook scene_layers", 2)
+}
+PATCH_FUNC(0x80076580, word(0x3941c008), body(0xd47a53e3c46409d4), aapcs, none, hook_effects, orig, guest(0x83c62460, 0x83c62470), sp, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
+    PIPELINE_HOOK("pipeline hook effects", 3)
+}
+PATCH_FUNC(0x80077ae0, word(0x3941c008), body(0x72e53f0b935d9c50), aapcs, none, hook_last, orig, guest(0x83c62460, 0x83c62470), sp, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
+    PIPELINE_HOOK("pipeline hook last", 4)
+}
+#undef PIPELINE_HOOK
 PATCH_FUNC(0x802910a0, word(0xb9401c28), body(0xdfda3398699c4a3c), aapcs, x0, vegetation_compute, orig, guest(0x80290cc0, 0x80291850, 0x80291950, 0x80291c60, 0x8353a610, 0x80587b30, 0x806668b0, 0x82c235c0, 0x8351dda0), sp, as(x0, pass), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, pass, event);

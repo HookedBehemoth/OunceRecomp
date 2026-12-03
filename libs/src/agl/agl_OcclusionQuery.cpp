@@ -21,6 +21,17 @@ const ShaderProgram& GetQueryProgram(u32 index) {
     return programs.pPrograms[index < programs.count ? index : 0];
 }
 
+void ApplyQueryState(DrawHolder& holder, u32 blendTargets, u32 colorMask) {
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 0;
+    state.flags = blendTargets;
+    state.colorMask = colorMask;
+    state.depthClamp = 1;
+    record::Apply(holder, state);
+}
+
 }  // namespace
 
 bool OcclusionQuery::Test(const void* pViewArg) const {
@@ -121,18 +132,25 @@ void OcclusionQueryContext::DrawQueries(DrawHolder& holder, const OcclusionDepth
         return;
     }
 
-    DrawState state;
-    record::Initialize(state);
-    state.depthTest = 1;
-    state.depthWrite = 0;
-    state.flags = 0;
-    state.colorMask = (pSet->flags & OcclusionQuerySet::Flag_ColorTarget) != 0 ? 0xfu : 0u;
-    state.depthClamp = 1;
-    record::Apply(holder, state);
+    ApplyQueryState(holder, 0, (pSet->flags & OcclusionQuerySet::Flag_ColorTarget) != 0 ? 0xfu : 0u);
 
     const bool drawn = pSet->Draw(holder, view.index, true);
     if (drawn) status |= Status_Drawn;
     status |= Status_Ran;
+}
+
+void OcclusionQueryContext::DrawLateQueries(DrawHolder& holder, const OcclusionDepthView& view) {
+    if ((status & Status_Ran) == 0) DrawQueries(holder, view, false);
+}
+
+void OcclusionQueryContext::ShowQueries(DrawHolder& holder, const OcclusionDepthView& view) {
+    if (pQuerySet == nullptr || (pQuerySet->flags & OcclusionQuerySet::Flag_Shown) != OcclusionQuerySet::Flag_Shown) return;
+    constexpr u32 kFirstTarget = 1;
+    // (ORed into the constructor's mask, which has every channel already)
+    DrawState defaults;
+    record::Initialize(defaults);
+    ApplyQueryState(holder, kFirstTarget, defaults.colorMask | 0xfu);
+    pQuerySet->Draw(holder, view.index, false);
 }
 
 }  // namespace agl
