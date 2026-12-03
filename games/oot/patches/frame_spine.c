@@ -102,7 +102,8 @@ GUEST_FN(0x809ec950, none, pass_static_shadow_depth, as(x0, void *, shadow), as(
 GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *, holder), as(x2, int32_t, pass));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80288be0, none, pass_env_cube_capture_gate, as(x0, void *, probes), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
+GUEST_FN(0x808a9970, none, env_cube_entry_release, as(x0, void *, entry), as(w1, uint32_t, keeps));
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
 GUEST_FN(0x834c0540, none, holder_submit, as(x0, void *, jobs), as(x1, void *, holder), as(w2, uint32_t, flushes), as(w3, uint32_t, finishes));
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
@@ -307,6 +308,9 @@ GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
+GUEST_FN_PTR(p_cube_listener_call, none, as(x0, void *, listener), as(x1, void *, holder), as(x2, void *, event));
+GUEST_FN_PTR(p_cube_target_set, none, as(x0, void *, target), as(x1, const void *, texture));
+GUEST_FN_PTR(p_camera_matrix_update, none, as(x0, void *, camera), as(x1, void *, matrix));
 GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, type));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
@@ -386,6 +390,9 @@ static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_s
 static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
+static void cube_listener_call(void *code, void *listener, void *holder, void *event) { p_cube_listener_call(CODE(code), listener, holder, event); }
+static void cube_target_set(void *code, void *target, const void *texture) { p_cube_target_set(CODE(code), target, texture); }
+static void camera_matrix_update(void *code, void *camera, void *matrix) { p_camera_matrix_update(CODE(code), camera, matrix); }
 static void *settings_cast(void *code, void *target, const void *type) { return (void *)p_settings_cast(CODE(code), target, type); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
 
@@ -509,7 +516,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
     {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
     {0x80293f10, 491, "exposure_pass_sum_a"}, {0x80294720, 567, "exposure_pass_sum_b"}, {0x802b69c0, 940, "exposure_pass_sum_c"},
-    {0x80295f30, 388, "view_frustum_cluster_dispatch"}, {0x8025fee0, 1804, "pass_env_cubemap"}, {0x80291ab0, 106, "exposure_record_pass"}, {0x802952b0, 231, "env_cube_exposure_pass"}, {0x80295060, 147, "pass_env_cube_compute"},
+    {0x80288be0, 75, "pass_env_cube_capture_gate"}, {0x80288d10, 79, "pass_env_cube_capture"}, {0x80288e50, 248, "pass_env_cube_capture_face"}, {0x80664d00, 244, "pass_compute_242"}, {0x80295f30, 388, "view_frustum_cluster_dispatch"}, {0x8025fee0, 1804, "pass_env_cubemap"}, {0x80291ab0, 106, "exposure_record_pass"}, {0x802952b0, 231, "env_cube_exposure_pass"}, {0x80295060, 147, "pass_env_cube_compute"},
     {0x80658660, 2655, "light_visibility_pass"},
     {0x80290f20, 91, "cull_pass_calls_a"}, {0x82c21140, 41, "cull_pass_calls_a_scene"}, {0x808832f0, 60, "cull_pass_vegetation"}, {0x80583d90, 55, "cull_pass_calls_c"},
     {0x80582be0, 354, "cull_grass_cut_dispatch"}, {0x80583e70, 663, "cull_dispatch_lists"}, {0x808833e0, 1418, "vegetation_mesh_placement"},
@@ -850,7 +857,8 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x8356dd10,
                0x8027f2b0,
                0x8027f6e0,
-               0x80288be0,
+               0x8086e790,
+               0x808a9970,
                0x8028c510,
                0x80656e30,
                0x80664210,
@@ -953,7 +961,8 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8356dd10,
                0x8027f2b0,
                0x8027f6e0,
-               0x80288be0,
+               0x8086e790,
+               0x808a9970,
                0x8028c510,
                0x80656e30,
                0x80664210,
@@ -1047,7 +1056,7 @@ PATCH_FUNC(0x806dc280, word(0xd503237f), body(0xa3dc6ea34ce749cc), aapcs, none, 
     api->spine_layer_step_kind1(GP(pipeline), (int32_t)view);
 }
 PATCH_FUNC(0x8006f9c0, word(0xd503237f), body(0x57ac9c016461ee5e), aapcs, none, layer_decals_static_shadow, orig,
-           guest(0x806668b0, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8006fc90, 0x80288be0, 0x835bc620),
+           guest(0x806668b0, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8006fc90, 0x8086e790, 0x808a9970, 0x835bc620),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1321,7 +1330,8 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x8356dd10,
                0x8027f2b0,
                0x8027f6e0,
-               0x80288be0,
+               0x8086e790,
+               0x808a9970,
                0x8028c510,
                0x80656e30,
                0x80664210,
@@ -1605,20 +1615,6 @@ PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_xlu_zprepass");
     if (alternate == 1) guest_orig(orig, groups, holder, view, item_mask, quiet, arg, camera);
     else api->spine_xlu_zprepass(GP(groups), GP(holder), GP(view), (uint32_t)item_mask, (uint32_t)quiet, GP(arg), (uint32_t)camera);
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x80664d00, word(0xd503237f), body(0x220b20f431946c48), aapcs, none, pass_view_clusters, orig, guest(0x806668b0, 0x834bb6b0, 0x834bf260),
-           sp, as(x0, pipeline), as(x1, holder), as(w2, view), as(w3, waits)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, pipeline, holder, view, waits);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "pass_compute_242");
-    const int alternate = spine_alternate_begin("pass_compute_242");
-    if (alternate == 1) guest_orig(orig, pipeline, holder, view, waits);
-    else api->spine_view_clusters(GP(pipeline), GP(holder), (int32_t)view, (uint32_t)waits);
     if (alternate) spine_alternate_end();
 }
 /* ---- the G-buffer's merge (pass_linear_depth_grid's, pass_pre_deferred_depth's) */

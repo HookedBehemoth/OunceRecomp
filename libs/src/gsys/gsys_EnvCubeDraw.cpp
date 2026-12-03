@@ -1,0 +1,318 @@
+#include <algorithm>
+#include <cmath>
+
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
+#include "agl/agl_ViewFrustumCluster.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_EnvCubeCapture.h"
+#include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_ScenePhaseParts.h"
+#include "nvn/nvn_Enum.h"
+
+// The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
+
+namespace gsys {
+
+using namespace scene;
+
+namespace {
+
+using agl::env::CubeBakeLight;
+using agl::env::CubeEntry;
+using agl::env::CubeManager;
+using agl::env::CubeTarget;
+using agl::env::CubeUnit;
+
+constexpr s32 kFaceCount = 6;
+constexpr f32 kHalfPi = 1.5707963705062866f;
+
+enum CapturePhase : u32 { Phase_BeforeKeys = 0, Phase_AfterKeys = 1, Phase_End = 2 };
+enum CaptureFlag : u32 { CaptureFlag_FirstKeys = 1u << 0, CaptureFlag_SecondKeys = 1u << 1 };
+
+bool IsBlockCompressed(const agl::env::CubeTextureHeader& texture) {
+    return static_cast<const agl::TextureFormatInfo*>(engine::GetAddresses().pFormatInfos)[texture.format].isBlockCompressed == 1;
+}
+
+void SetVirtuals(agl::Viewport& viewport) {
+    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
+}
+
+void Notify(void* pListener, agl::DrawHolder& holder, void* pEvent) {
+    constexpr usize kVirtual_Notify = 0;
+    if (pListener == nullptr) return;
+    engine::GetCalls().cube_listener_call(engine::GetVirtual(pListener, kVirtual_Notify), pListener, &holder, pEvent);
+}
+
+void DrawFaceKey(CubeManager& manager, agl::DrawHolder& holder, u32 index, RenderQueue& queue) {
+    PassCallKey call;
+    call.key = manager.pKeys[index < manager.keyCount ? index : 0u];
+    SetVirtuals(call.key.viewport);
+    call.pQueue = &queue;
+    call.range = 0xffffffff00000000ull;   // (start 0, count -1: the whole queue)
+    engine::GetCalls().pass_key_draw(&manager.views, &holder, &call);
+}
+
+f32 GetRowLength(const f32 (&row)[4]) {
+    return std::sqrt(std::fma(row[2], row[2], std::fma(row[0], row[0], row[1] * row[1])));
+}
+
+/// The lights that are drawn into a cube's faces as spheres (f_80289240)
+void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, const nn::util::MatrixRowMajor4x4f& projection,
+                    const nn::util::MatrixRowMajor4x3f& view) {
+    enum Constant : u32 { Constant_Projection, Constant_View, Constant_Center, Constant_Ratio, Constant_4, Constant_5, Constant_6, Constant_IsSwizzled };
+    enum Blend : u64 { Blend_Add = 0, Blend_Mix = 1 };
+    constexpr s32 kProgram_BakeLight = 118;
+    constexpr s32 kNoBlend = -1;
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.flags |= 1u;
+    state.depthTest = 1;
+    state.depthWrite = 0;
+    state.cullMode = static_cast<u8>(nvn::Face::None);
+    const bool isPerspective = projection.m[3][2] < -0.5f;
+    const f32 depthTerm = isPerspective ? projection.m[2][3] : projection.m[2][2];
+    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
+
+    const agl::ShaderProgram* pBound = nullptr;
+    s32 blend = kNoBlend;
+    for (const CubeBakeLight& light : unit.bakeLights) {
+        if (light.state != CubeBakeLight::kEnabled || light.pLight == nullptr) continue;
+        if (blend != static_cast<s32>(light.blendMode)) {
+            blend = static_cast<s32>(light.blendMode);
+            if (light.blendMode == Blend_Add || light.blendMode == Blend_Mix) {
+                const auto target = light.blendMode == Blend_Add ? nvn::BlendFunc::One : nvn::BlendFunc::OneMinusSrcAlpha;
+                state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
+                state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(target);
+            }
+            agl::record::Apply(holder, state);
+        }
+        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(kProgram_BakeLight).pVariations;
+        const agl::ShaderProgram& program = light.pTexture != nullptr ? *variations.pPrograms : *variations.pDefault;
+        const auto set = [&](Constant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, &value, sizeof value); };
+        if (pBound != &program) {
+            agl::record::BindProgram(holder, program);
+            set(Constant_Projection, projection.m);
+            set(Constant_View, view.m);
+            set(Constant_Ratio, ratio);
+            agl::record::BindVertexStates(holder, agl::record::GetShapeVertexArrays().sphere);
+            agl::record::BindVertexBuffers(holder, agl::record::GetShapeVertexArrays().sphere);
+            pBound = &program;
+        }
+        const f32* pPosition = light.pLight->pPosition;
+        const f32 center[4] = {-(pPosition[0] * light.radius), -(pPosition[1] * light.radius), -(pPosition[2] * light.radius), 1.0f};
+        set(Constant_Center, center);
+        set(Constant_4, light.unk2c);
+        set(Constant_5, light.unk30);
+        set(Constant_6, light.unk28);
+
+        struct Textures {
+            u8 unk00[0x40] = {};
+            agl::TextureSamplerData* pBakeLight = nullptr;   // +0x40
+        };
+        agl::TextureSamplerData* pTexture = GetObject<Textures>(engine::GetAddresses().pPrimitiveTextures).pBakeLight;
+        if (light.pTexture != nullptr) {
+            constexpr u8 kSwizzledBit = 1u << 0;
+            pTexture = reinterpret_cast<agl::TextureSamplerData*>(light.pTexture->pTexture);
+            const s32 isSwizzled = (pTexture->flags & kSwizzledBit) != 0 ? 1 : 0;
+            set(Constant_IsSwizzled, isSwizzled);
+        }
+        agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(*pTexture));
+        const auto& indices = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().sphere);
+        agl::record::DrawIndices(holder, indices, indices.primitive, 1);
+    }
+}
+
+/// The texture the faces are drawn to: the cube, or one of its own when the cube can not be drawn to
+void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
+    constexpr u32 kCube = 8;
+    constexpr usize kVirtual_SetTexture = 0x28 / 8;
+    const CubeUnit& unit = *entry.pUnit;
+    const agl::env::CubeUnitPool& pool = *entry.pPool;
+    const void* pTexture = unit.pTexture;
+    if (IsBlockCompressed(*unit.pTexture) || (pool.mode & agl::env::CubeMode::kRenderToCube) == 0 || unit.unk2998 != 0) {
+        const u32 kind = entry.depthKind;
+        agl::DynamicTextureDesc desc;
+        desc.format = pool.unk2dc;
+        desc.type = kCube;
+        desc.width = desc.height = std::max<u32>(unit.pTexture->width, 1);
+        desc.unk28 = (kind & ~2u) != 0 ? 1u : 0u;
+        const bool isTransient = (kind & ~1u) != 2;
+        auto*& pOwn = reinterpret_cast<void*&>(entry.pDepthTexture);
+        agl::record::FreeTexture(pOwn);
+        const u32 place = static_cast<u32>(engine::TexturePlace::CubeFaces0) + kind;
+        pOwn = &agl::record::AllocateTexture(holder, desc, static_cast<engine::TexturePlace>(place), isTransient);
+        pTexture = pOwn;
+    }
+    engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget, kVirtual_SetTexture), entry.pTarget, pTexture);
+}
+
+void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
+    const CubeUnit& unit = *entry.pUnit;
+    const bool isArray = (entry.pPool->mode & agl::env::CubeMode::kArray) != 0;
+    const u32 cubeIndex = isArray ? unit.arrayIndex : 0u;
+    if (IsBlockCompressed(*unit.pTexture)) {
+        // (the game draws black into every layer and level: f_8353c990, not translated yet)
+        engine::GetCalls().fatal("gsys::EnvCubeDraw: a block compressed cube is to be cleared");
+        return;
+    }
+    static constexpr f32 kBlack[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    reinterpret_cast<CubeTarget*>(const_cast<agl::env::CubeTextureHeader*>(unit.pTexture))->ClearFaces(holder, cubeIndex, kBlack);
+}
+
+void SetFaceCamera(CubeEntry& entry) {
+    constexpr usize kVirtual_UpdateMatrix = 0x20 / 8;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const auto word = [](const void* pSlot) { return *static_cast<const f32*>(pSlot); };
+    sead::PerspectiveProjection& projection = entry.projection;
+    projection.SetDepthSwap((entry.pPool->mode & agl::env::CubeMode::kDepthSwap) != 0);
+    projection.SetDeviceRotation(*static_cast<const s32*>(addresses.pViewportMode));
+    projection.SetNear(entry.nearZ);
+    projection.SetFar(entry.farZ);
+    projection.SetOffset({0.0f, 0.0f});
+    projection.SetDepthMode(sead::DepthMode::kGlobal);
+    projection.SetFovy(kHalfPi);
+    projection.SetAspect(1.0f);
+    projection.SetDeviceDepthScaleOffset(word(addresses.pDeviceDepthScale), word(addresses.pDeviceDepthOffset));
+
+    const f32* pBasis = static_cast<const f32(*)[9]>(addresses.pCubeFaceBasis)[entry.face];
+    for (s32 i = 0; i < 3; ++i, pBasis += 3) {
+        f32(&row)[4] = entry.camera.directMatrix.m[i];
+        for (s32 j = 0; j < 3; ++j) row[j] = pBasis[j];
+        row[3] = std::fma(-pBasis[2], entry.eye[2], -std::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
+    }
+    engine::GetCalls().camera_matrix_update(engine::GetVirtual(&entry.camera, kVirtual_UpdateMatrix), &entry.camera, &entry.camera.view);
+    entry.cameraFace = entry.face;
+}
+
+/// pass_env_cube_camera
+void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
+    if (entry.face == 0) {
+        SetFaceTexture(entry, holder);
+        const CubeUnit& unit = *entry.pUnit;
+        if (unit.unk29c0 == unit.unk29c8 && (unit.flags & agl::env::CubeUnitFlag::kClearOnCapture) != 0) ClearCube(entry, holder);
+    }
+    if (entry.cameraFace != entry.face) SetFaceCamera(entry);
+
+    CubeTarget& target = *entry.pTarget->pTarget;
+    target.BeginDrawing(holder, (entry.pPool->mode & agl::env::CubeMode::kDoubleSize) != 0, true);
+    const bool isInArray = entry.pDepthTexture == nullptr && (entry.pPool->mode & agl::env::CubeMode::kArray) != 0;
+    target.BeginFace(holder, entry.face, 0, isInArray ? static_cast<s32>(entry.pUnit->arrayIndex) : 0);
+
+    agl::ViewportBounds& bounds = entry.viewport.bounds;
+    if (static_cast<u32>(bounds.mode) < 6u) {
+        const agl::ViewportBounds whole = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height, bounds.mode);
+        bounds.x0 = whole.x0;
+        bounds.y0 = whole.y0;
+        bounds.x1 = whole.x1;
+        bounds.y1 = whole.y1;
+    }
+    agl::record::SetViewport(holder, entry.viewport, target.GetBuffer());
+}
+
+void Filter(CubeEntry& entry, agl::DrawHolder& holder) { engine::GetCalls().pass_cubemap_filter_caller(&entry, &holder); }
+
+/// pass_env_cube_face_end
+void EndFace(CubeEntry& entry, agl::DrawHolder& holder) {
+    CubeTarget& target = *entry.pTarget->pTarget;
+    agl::env::CubeFaceEndEvent event;
+    event.pBuffer = &target.renderBuffer;
+    event.face = entry.face;
+    Notify(entry.pPool->pFaceEndListener, holder, &event);
+    target.EndFace(holder);
+    target.EndDrawing(holder);
+    if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) {
+        entry.cancelled = 1;
+        return;
+    }
+    entry.face++;
+    if (static_cast<u32>(entry.face) >= static_cast<u32>(kFaceCount) && (entry.filterWhenDone & 1) != 0) Filter(entry, holder);
+}
+
+/// pass_env_cube_capture_face
+void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry, u32 index, s32 face) {
+    CubeTarget& target = *entry.pTarget->pTarget;
+    agl::DispatchViewFrustumCluster(manager.pClusters[index < manager.clusterCount ? index : 0u], holder);
+
+    u32 flags = CaptureFlag_FirstKeys | CaptureFlag_SecondKeys;
+    agl::env::CubeCaptureEvent event;
+    event.pManager = &manager;
+    event.pBuffer = &target.renderBuffer;
+    event.pViews = &manager.views;
+    event.pEntry = &entry;
+    event.pFlags = &flags;
+    event.face = face;
+    event.index = index;
+    const auto notify = [&](CapturePhase phase) {
+        event.phase = phase;
+        Notify(manager.pListener, holder, &event);
+    };
+
+    const bool clearsColor = (manager.flags & agl::env::CubeManagerFlag::kClearColor) != 0;
+    BeginFace(entry, holder);
+    agl::Viewport viewport;
+    SetVirtuals(viewport);
+    viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
+                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
+    const u32 clear = agl::record::ClearFlag::Depth | (clearsColor ? agl::record::ClearFlag::Color : 0u);
+    agl::record::ClearTarget(holder, target.GetBuffer(), 0, clear, {manager.clearColor, depth, 0}, viewport);
+
+    notify(Phase_BeforeKeys);
+    if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.queues[0]);
+    notify(Phase_AfterKeys);
+
+    const agl::ViewCamera& view = manager.views.pViews[index];
+    const nn::util::MatrixRowMajor4x3f viewMatrix = view.viewMatrix;
+    const nn::util::MatrixRowMajor4x4f projection = view.frustum.projection;
+    const f32 ratio = GetRowLength(projection.m[1]) / GetRowLength(projection.m[0]);
+    DrawBakeLights(ratio, *entry.pUnit, holder, projection, viewMatrix);
+
+    if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.queues[1]);
+    notify(Phase_End);
+    EndFace(entry, holder);
+}
+
+/// pass_env_cube_capture
+void Capture(CubeManager& manager, agl::DrawHolder& holder, const EnvCubeQueryResult* pFound) {
+    if (pFound != nullptr) {
+        for (s32 i = 0; i < 3; ++i) manager.pool.defaultEye[i] = pFound->eye[i];
+    }
+    manager.pool.depthKind = manager.facesPerFrame == 1 ? 3u : 0u;
+    if ((manager.flags & agl::env::CubeManagerFlag::kActive) == 0) return;
+    u32 index = 0;
+    for (s32 i = 0; i < manager.entryCount; ++i) {
+        CubeEntry& entry = manager.pEntries[i];
+        if (entry.pUnit == nullptr) continue;
+        const s32 end = std::min<s32>(entry.faceEnd, kFaceCount);
+        for (s32 face = entry.faceBegin; face < end; ++face) CaptureFace(manager, holder, entry, index++, face);
+        if (entry.faceEnd > kFaceCount && (entry.cancelled & 1) == 0) Filter(entry, holder);
+        if (entry.cancelled == 1 && entry.shPending < 1) engine::GetCalls().env_cube_entry_release(&entry, 0);
+        entry.faceBegin = entry.faceEnd;
+    }
+}
+
+}  // namespace
+
+void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record) {
+    constexpr u8 kMode_Capture = 1;
+    constexpr usize kVirtual_Cast = 0;
+    const auto& view = reinterpret_cast<const EnvCubeView&>(record);
+    if ((view.flags & EnvCubeView::Flag_EnvCubeCapture) == 0) return;
+    if (scene.pCubeManager == nullptr || scene.pState->captureMode != kMode_Capture) return;
+
+    const engine::Addresses& addresses = engine::GetAddresses();
+    EnvCubeSceneView& sceneView = *view.pSceneView;
+    const bool hasHolder = (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryA) != 0 &&
+                           (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryB) != 0 && sceneView.pQueryHolder != nullptr;
+    void* pQuery = sceneView.pQuery != nullptr ? static_cast<void*>(sceneView.pQuery) : addresses.pDefaultCamera;
+    if (hasHolder) pQuery = &sceneView.pQueryHolder->query;
+    // (the class's type object is made at its first use; it is only its table of virtual functions)
+    *static_cast<void**>(addresses.pCubeQueryType) = static_cast<u8*>(addresses.pCubeQueryTypeVtable) + agl::kVirtualTableHeader;
+    const void* pFound = engine::GetCalls().settings_cast(engine::GetVirtual(pQuery, kVirtual_Cast), pQuery, addresses.pCubeQueryType);
+    Capture(*scene.pCubeManager, holder, static_cast<const EnvCubeQueryResult*>(pFound));
+}
+
+}  // namespace gsys

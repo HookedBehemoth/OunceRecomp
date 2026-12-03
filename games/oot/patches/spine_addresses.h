@@ -105,6 +105,11 @@
 #define SPINE_AT_pVfxManager 0x84ea2ea8
 #define SPINE_AT_pComputeListNames 0x84c1b000
 #define SPINE_AT_pScaledDrawPrograms 0x84ea1dc0
+#define SPINE_AT_pCubeQueryType 0x84c9e7e8
+#define SPINE_AT_pCubeQueryTypeVtable 0x84c9e7f8
+#define SPINE_AT_pDeviceDepthScale 0x84cb4c40
+#define SPINE_AT_pDeviceDepthOffset 0x84cb4c48
+#define SPINE_AT_pCubeFaceBasis 0x84ea18c0
 #define SPINE_AT_pPrimitiveTextures 0x84ea1ba8
 #define SPINE_AT_pLayerJobRun 0x84cb55b8
 #define SPINE_AT_pPipelineManager 0x84ea2780
@@ -188,6 +193,10 @@
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
     X(CubeFaceColor, 0x8025ec88, 0x83caec7f) \
     X(CubeFaceDepth, 0x8025ebcc, 0x83d8894e) \
+    X(CubeFaces0, 0x8353fd68, 0x83e16fe9) \
+    X(CubeFaces1, 0x8353fd68, 0x83dae047) \
+    X(CubeFaces2, 0x8353fd68, 0x83e3e978) \
+    X(CubeFaces3, 0x8353fd68, 0x83cf02d9) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \

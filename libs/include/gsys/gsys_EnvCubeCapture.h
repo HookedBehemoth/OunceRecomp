@@ -141,6 +141,10 @@ struct EnvCubeCaptureGlobals {
 // The engine's (dta_free)
 void FreeDta(DtaAllocator* pAllocator, void* pBlock);
 
+struct RmViewRecord;
+/// The gate, recorded into the holder's command buffer
+void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record);
+
 void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view,
                             const EnvCubeCaptureGlobals& globals);
 void CaptureEnvCubes(agl::env::CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult,

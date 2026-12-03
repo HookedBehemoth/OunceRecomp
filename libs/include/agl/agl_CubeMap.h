@@ -309,9 +309,11 @@ struct CubeTarget {
     /// (pass_cubemap_depth_alloc)
     bool BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDepth);
     /// A face's level is what is drawn to (pass_env_cubemap_face)
-    bool BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel);
+    bool BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex = 0);
     /// The face drawn at double size is drawn into the cube (f_802b80d0)
     void EndFace(DrawHolder& holder);
+    /// Every face and level of a cube becomes the color (f_8353ed30)
+    void ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]);
     /// Gives the textures back
     void EndDrawing(DrawHolder& holder);
 
@@ -334,8 +336,9 @@ struct CubeTarget {
     u8 unk630[0x7a8 - 0x630] = {};
     u8 flags = 0;                             // +0x7a8
 
-private:
     RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
+
+private:
     void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, u8 format, u8 samples, u32 size);
     /// Draws to a texture's layer and level (f_8026fc50)
     void BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);

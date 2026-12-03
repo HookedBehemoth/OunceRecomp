@@ -110,7 +110,7 @@ void CubeTarget::BeginTarget(DrawHolder& holder, const RegisteredTextureData& te
     record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
 }
 
-bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel) {
+bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex) {
     if ((flags & Flag_Drawing) == 0) return false;
     const u32 size = GetSizeAt(cube.shape, newLevel) << ((flags & Flag_DoubleSize) != 0 ? 1u : 0u);
     if ((flags & Flag_FaceSizeSet) == 0 || faceSize != static_cast<s32>(size)) {
@@ -120,14 +120,14 @@ bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel) {
             SetUpFaceTexture(faceColor, allocated, allocated.format, allocated.shape.samples, size);
         }
     }
-    cubeIndex = 0;
+    cubeIndex = newCubeIndex;
     face = newFace;
     level = static_cast<s32>(newLevel);
     faceSize = static_cast<s32>(size);
     if (pFaceBuffer != nullptr) {
         BeginTarget(holder, faceColor, 0, 0, pFaceBuffer2 != nullptr);
     } else {
-        BeginTarget(holder, cube, newLevel, static_cast<u32>(newFace), pFaceBuffer2 != nullptr);
+        BeginTarget(holder, cube, newLevel, static_cast<u32>(newFace + newCubeIndex * static_cast<s32>(kFaceCount)), pFaceBuffer2 != nullptr);
     }
     flags |= Flag_FaceSizeSet;
     return true;
@@ -159,6 +159,30 @@ void CubeTarget::EndFace(DrawHolder& holder) {
     cubeIndex = NoFace;
     face = NoFace;
     level = NoFace;
+}
+
+void CubeTarget::ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]) {
+    RenderBuffer& buffer = GetBuffer();
+    RenderBufferClearValues values;
+    for (auto& clear : values.colors) std::copy(color, color + 4, clear);
+    values.depth = 1.0f;
+    for (u32 i = 0; i < cube.shape.levels; i++) {
+        SetWholeViewport(holder, buffer);
+        for (u32 side = 0; side < kFaceCount; side++) {
+            for (s32 k = 0; k < RenderBuffer::ColorTargetCount; k++) buffer.SetRenderTargetColor(k, nullptr);
+            buffer.SetRenderTargetDepth(nullptr);
+            colorTarget.Show(cube, i, index * kFaceCount + side);
+            buffer.SetRenderTargetColor(0, reinterpret_cast<RenderTargetColor*>(&colorTarget));
+            const f32 size = static_cast<f32>(GetSizeAt(cube.shape, i));
+            buffer.SetVirtualSize(size, size);
+            buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
+            Viewport viewport;
+            viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
+            viewport.bounds = CalcViewportBounds(size, size, GetViewportMode());
+            record::SetUpTargets(holder, buffer, viewport, 1, 1, values);
+            record::PopTarget(holder);
+        }
+    }
 }
 
 void CubeTarget::EndDrawing(DrawHolder& holder) {

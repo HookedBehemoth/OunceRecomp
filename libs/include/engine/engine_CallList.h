@@ -12,7 +12,11 @@
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_env_cube_capture_gate, (void* pProbes, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_cubemap_filter_caller, (void* pEntry, void* pHolder)) \
+    ENGINE_CALL(void, env_cube_entry_release, (void* pEntry, uint32_t keeps)) \
+    ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
+    ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
+    ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
     ENGINE_CALL(void, holder_submit, (void* pJobs, void* pHolder, uint32_t flushes, uint32_t finishes)) \
     ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
@@ -321,6 +325,10 @@
     ENGINE_PLACE(BloomBlur) \
     ENGINE_PLACE(CubeFaceColor) \
     ENGINE_PLACE(CubeFaceDepth) \
+    ENGINE_PLACE(CubeFaces0) \
+    ENGINE_PLACE(CubeFaces1) \
+    ENGINE_PLACE(CubeFaces2) \
+    ENGINE_PLACE(CubeFaces3) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \
@@ -421,6 +429,10 @@
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
     ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
+    ENGINE_ADDRESS(pCubeQueryType)          /* the type object of what the cubes' capture asks the camera for */ \
+    ENGINE_ADDRESS(pCubeQueryTypeVtable) \
+    ENGINE_ADDRESS(pDeviceDepthScale)       /* of the projections */ \
+    ENGINE_ADDRESS(pDeviceDepthOffset) \
     ENGINE_ADDRESS(pLightExposureType)      /* the type object of the light sums' settings */ \
     ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
     ENGINE_ADDRESS(pSettingsTypeVtable) \
@@ -458,4 +470,5 @@
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
     ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \
+    ENGINE_ADDRESS(pCubeFaceBasis)       /* three rows of three, for each face */ \
     ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */

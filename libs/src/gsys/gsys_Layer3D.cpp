@@ -1,3 +1,4 @@
+#include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_Layer3D.h"
 
 #include "agl/agl_Layer.h"
@@ -141,7 +142,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     DrawStaticShadow(pipeline.shadowModule, pHolder, view);
     DrawDecalAo(pipeline.itemRenderer, pHolder);
     calls.cull_geometry_draw_view(const_cast<PipelineObject3b78*>(pipeline.pObject3b78), pHolder, &view);
-    calls.pass_env_cube_capture_gate(pipeline.probeCapture, pHolder, &view);
+    DrawEnvCubeCaptures(reinterpret_cast<const EnvCubeScene&>(pipeline.probeCapture), *pHolder, view);
     if (!onlyThisStep && pipeline.lateCompute == 1) {
         const bool hasProbes = (view.flags54dc & kProbeView) != 0 && pipeline.pProbes != nullptr;
         DispatchViewClusters(pipeline, *pHolder, viewIndex, hasProbes && (pipeline.pProbeOptions->probeJobs & 1) != 0);
