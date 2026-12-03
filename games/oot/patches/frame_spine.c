@@ -155,7 +155,6 @@ GUEST_FN(0x8065dca0, none, pass_shadow_prepass_light, as(x0, void *, object), as
 GUEST_FN(0x80663ac0, none, local_shadow_view_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80663f00, none, pass_local_shadow_updatable, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80255be0, none, pass_local_shadow, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, pipeline), as(x4, void *, textureA), as(x5, void *, textureB), as(w6, uint32_t, flag));
-GUEST_FN(0x8065c660, none, pass_depth_buffer, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, source));
 GUEST_FN(0x802a5e20, none, sky_draw, as(s0, float, nearDistance), as(s1, float, farDistance), as(s2, float, scale), as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, projection), as(x4, const void *, viewMatrix), as(w5, uint32_t, kind));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
@@ -166,7 +165,6 @@ GUEST_FN(0x80289590, none, pass_fog_half_depth, as(x0, void *, object), as(x1, v
 GUEST_FN(0x8027a310, none, pass_reduce_prepass, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config));
 GUEST_FN(0x8028b110, none, pass_fog_water, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config));
 GUEST_FN(0x8065f190, none, pass_shading_rate_image, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
-GUEST_FN(0x802a81e0, none, shading_rate_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config), as(x5, const void *, textureB), as(x6, const void *, textureD), as(w7, uint32_t, flag));
 GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
@@ -686,7 +684,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80663ac0, 0x80663f00, 0x80255be0, 0x8065c660, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x802a81e0, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80663ac0, 0x80663f00, 0x80255be0, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
@@ -1677,5 +1675,34 @@ PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_soft_edge_depth");
     if (alternate == 1) guest_orig(orig, config, holder, view, in_list, moves_format);
     else api->spine_soft_edge_depth(GP(config), GP(holder), (uint32_t)view, (uint32_t)in_list, (uint32_t)moves_format);
+    if (alternate) spine_alternate_end();
+}
+/* ---- the last frame's textures moved, and the shading rates' image */
+PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+           sp, as(x0, views), as(x1, holder), as(w2, view), as(x3, depth)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, views, holder, view, depth);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_depth_buffer");
+    const int alternate = spine_alternate_begin("pass_depth_buffer");
+    if (alternate == 1) guest_orig(orig, views, holder, view, depth);
+    else api->spine_reprojection(GP(views), GP(holder), (uint32_t)view, GP(depth));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802a81e0, word(0xd503237f), body(0x8616e5acd2e255ce), aapcs, none, shading_rate_image_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+           sp, as(x0, part), as(x1, holder), as(w2, slot), as(x3, view), as(x4, config), as(x5, texture_b), as(x6, texture_d), as(w7, has_surface)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, part, holder, slot, view, config, texture_b, texture_d, has_surface);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "shading_rate_draw");
+    const int alternate = spine_alternate_begin("shading_rate_draw");
+    if (alternate == 1) guest_orig(orig, part, holder, slot, view, config, texture_b, texture_d, has_surface);
+    else api->spine_shading_rate_image(GP(part), GP(holder), GP(view), GP(config), GP(texture_b), GP(texture_d), (uint32_t)has_surface);
     if (alternate) spine_alternate_end();
 }

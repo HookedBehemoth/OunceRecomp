@@ -140,4 +140,6 @@
     X(DofDepth, 0x80282074, 0x83d14766) \
     X(RadialBlur, 0x8361b838, 0x83d88a4d) \
     X(RadialBlurHalf, 0x8361b338, 0x83cfc9a5) \
-    X(MotionBlur, 0x8357ab24, 0x83def61f)
+    X(MotionBlur, 0x8357ab24, 0x83def61f) \
+    X(Reprojection, 0x8065cc54, 0x83de1a6e) \
+    X(ReprojectionDepth, 0x8065d078, 0x83d072c3)

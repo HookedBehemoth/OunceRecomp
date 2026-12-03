@@ -114,32 +114,66 @@ struct ColorCopyPass {
         void* pDraw = nullptr;               // +0x08
     };
     struct OptionalPart {
-        struct View {
-            void* pTexture = nullptr;        // a dynamic texture
-            u8 reserved008[0x1700 - 8] = {};
+        /// A part of the picture in -1..1, and where it is moved to
+        struct Rectangle {
+            f32 min[2] = {};
+            f32 max[2] = {};
+            f32 movedMin[2] = {};            // +0x10
+            f32 movedMax[2] = {};            // +0x18
+            u32 unk20 = 0;
+            u8 unk24 = 0;
+            u8 move = 0;                     // +0x25: 0: none, 1: both corners, else the max
+            u8 reserved26[2] = {};
         };
+        static_assert(sizeof(Rectangle) == 0x28);
+        struct View {
+            static constexpr u32 MaxRectangles = 128;
+
+            void* pTexture = nullptr;        // a dynamic texture
+            agl::RenderBuffer buffer;        // +0x0008
+            u8 reserved0070[0x270 - 0x70] = {};
+            Rectangle rectangles[MaxRectangles];   // +0x0270
+            u32 rectangleCount = 0;          // +0x1670: of the next draw
+            u32 drawnCount = 0;              // +0x1674
+            agl::UniformBlock block;         // +0x1678
+        };
+        static_assert(NN_OFFSETOF(View, rectangles) == 0x270);
+        static_assert(NN_OFFSETOF(View, block) == 0x1678);
         static_assert(sizeof(View) == 0x1700);
         struct Rates {
             u8 rates[0x40] = {};
         };
 
-        u8 reserved00[0x10] = {};
+        u8 reserved00[8] = {};
+        u8 bindsTexture = 0;                 // +0x08: 1: once more
+        u8 reserved09[7] = {};
         u32 viewCount = 0;                   // +0x10
         u8 reserved14[4] = {};
         View* pViews = nullptr;              // +0x18
         u8 hasShadingRates = 0;              // +0x20: 1
         u8 reserved21 = 0;
         u8 isOn = 0;                         // +0x22: 1; bit 0 set: its textures are kept
-        u8 reserved23[0x15] = {};
+        u8 reserved23[2] = {};
+        u8 programOptions[3] = {};           // +0x25: the numbers of the program's options 1..3
+        u8 reserved28[8] = {};
+        f32 values[2] = {};                  // +0x30: for the program (meaning U)
         s32 rateCount = 0;                   // +0x38
         u8 reserved3c[4] = {};
         const Rates* pRates = nullptr;       // +0x40: for each viewport
+        const agl::ShaderProgram* pRectangleProgram = nullptr;   // +0x48
+        const agl::ShaderProgram* pProgram = nullptr;            // +0x50
+        u8 reserved58[0xe0 - 0x58] = {};
+        agl::TextureSamplerData sampler;     // +0xe0
+        const u32* pTextureId = nullptr;     // +0x1d8
     };
     static_assert(NN_OFFSETOF(OptionalPart, viewCount) == 0x10);
     static_assert(NN_OFFSETOF(OptionalPart, hasShadingRates) == 0x20);
     static_assert(NN_OFFSETOF(OptionalPart, isOn) == 0x22);
     static_assert(NN_OFFSETOF(OptionalPart, rateCount) == 0x38);
     static_assert(NN_OFFSETOF(OptionalPart, pRates) == 0x40);
+    static_assert(NN_OFFSETOF(OptionalPart, values) == 0x30);
+    static_assert(NN_OFFSETOF(OptionalPart, pProgram) == 0x50);
+    static_assert(NN_OFFSETOF(OptionalPart, pTextureId) == 0x1d8);
     /// The textures of the fog through the air, as the views read them
     struct VolumeFog {
         u8 reserved000[0x18] = {};
@@ -169,11 +203,25 @@ struct ColorCopyPass {
     };
     struct SampledViews {
         struct Entry {
-            u8 reserved00[0x100] = {};
-            u8 texture[8] = {};              // +0x100: a texture sampler (its first part)
+            static constexpr u8 Flag_HasLast = 1u << 0;   // the last frame's texture can be read
+
+            agl::TextureSamplerData source;  // +0x000 (meaning U; the new texture has its format)
+            u8 reservedf8[8] = {};
+            agl::TextureSamplerData texture; // +0x100: the last frame's
+            void* pMoved = nullptr;          // +0x1f8: the new one, a dynamic texture
+            agl::TextureSamplerData moved;   // +0x200: shows it
+            u8 reserved2f8[8] = {};
+            u8 flags = 0;                    // +0x300: Flag_*
+            u8 reserved301[7] = {};
         };
+        static_assert(NN_OFFSETOF(Entry, pMoved) == 0x1f8);
+        static_assert(NN_OFFSETOF(Entry, flags) == 0x300);
+        static_assert(sizeof(Entry) == 0x308);
         struct View {
-            u8 reserved00[0x10] = {};
+            u32 width = 0;
+            u32 height = 0;
+            u32 entryCount = 0;              // +0x08
+            u8 reserved0c[4] = {};
             Entry* pEntry = nullptr;         // +0x10
             u8 reserved18[8] = {};
         };

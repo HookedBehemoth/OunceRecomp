@@ -226,7 +226,7 @@ void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {
     engine::GetCalls().sampled_view_draw(pSampledViews, &holder, viewSlot, config.GetEntry(viewSlot).blurTextureA);
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
         const u32 index = viewSlot < pSampledViews->viewCount ? viewSlot : 0;
-        SetTexture(view, kTexture_Sampled, pSampledViews->pViews[index].pEntry->texture);
+        SetTexture(view, kTexture_Sampled, &pSampledViews->pViews[index].pEntry->texture);
     }
     DrawIndirectModels(event);
 }

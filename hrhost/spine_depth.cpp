@@ -3,7 +3,9 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_SceneClear.h"
+#include "gsys/gsys_Reprojection.h"
 #include "gsys/gsys_SceneDepth.h"
+#include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_ViewClusters.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_XluZPrePass.h"
@@ -69,6 +71,16 @@ SPINE_ENTRY void hr_host_spine_gbuffer_merge(void* format, void* holder) {
 SPINE_ENTRY void hr_host_spine_scene_clear(void* config, void* holder, void* view, const void* debug) {
     const hr::TranslatedFrame frame;
     gsys::ClearScene(Config(config), Holder(holder), *static_cast<gsys::RmViewRecord*>(view), static_cast<const gsys::ViewWorkEnd*>(debug));
+}
+SPINE_ENTRY void hr_host_spine_reprojection(void* views, void* holder, uint32_t view, void* depth) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawReprojection(*static_cast<gsys::ColorCopyPass::SampledViews*>(views), Holder(holder), view, *static_cast<agl::DepthBufferDraw*>(depth));
+}
+SPINE_ENTRY void hr_host_spine_shading_rate_image(void* part, void* holder, void* view, const void* config, const void* texture_b,
+                                                  const void* texture_d, uint32_t has_surface) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawShadingRateImage(*static_cast<gsys::ColorCopyPass::OptionalPart*>(part), Holder(holder), *static_cast<gsys::RmViewRecord*>(view),
+                               *static_cast<const gsys::RenderPassConfig*>(config), texture_b, texture_d, (has_surface & 1) != 0);
 }
 SPINE_ENTRY void hr_host_spine_scene_depth_prepare(void* config, void* holder, uint32_t view, uint32_t options, const void* frustum) {
     const hr::TranslatedFrame frame;

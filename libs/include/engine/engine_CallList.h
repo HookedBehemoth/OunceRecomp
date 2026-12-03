@@ -64,7 +64,6 @@
     ENGINE_CALL(void, local_shadow_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_local_shadow_updatable, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_local_shadow, (void* pObject, void* pHolder, void* pView, void* pPipeline, void* pTextureA, void* pTextureB, uint32_t flag)) \
-    ENGINE_CALL(void, pass_depth_buffer, (void* pObject, void* pHolder, uint32_t viewSlot, void* pSource)) \
     ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
@@ -75,7 +74,6 @@
     ENGINE_CALL(void, pass_reduce_prepass, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_fog_water, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_shading_rate_image, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
-    ENGINE_CALL(void, shading_rate_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig, const void* pTextureB, const void* pTextureD, uint32_t flag)) \
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
@@ -297,7 +295,9 @@
     ENGINE_PLACE(DofDepth) \
     ENGINE_PLACE(RadialBlur) \
     ENGINE_PLACE(RadialBlurHalf) \
-    ENGINE_PLACE(MotionBlur)
+    ENGINE_PLACE(MotionBlur) \
+    ENGINE_PLACE(Reprojection) \
+    ENGINE_PLACE(ReprojectionDepth)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

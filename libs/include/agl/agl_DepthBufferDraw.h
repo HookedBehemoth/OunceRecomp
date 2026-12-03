@@ -98,6 +98,7 @@ struct DepthBufferDraw {
     static constexpr u32 Flag_RangeFormat = 1u << 15;
     static constexpr u32 Options_FirstSampler = 1u << 0;   // the raw depth is read with its first sampler
     static constexpr u32 Options_NoGridAtHalf = 1u << 11;
+    static constexpr u32 Options_MovesCells = 1u << 16;    // (the other program that draws a texture by the cells, meaning U)
     static constexpr u32 Options_NoHalf = 1u << 17;
     static constexpr u16 GridFlag_Nearest = 1u << 3;       // the nearest depths are still to be made
     static constexpr u16 GridFlag_NearestZ = 1u << 4;
@@ -121,7 +122,8 @@ struct DepthBufferDraw {
     u16 gridFlags = 0;                    // +0x0010: GridFlag_*
     u8 unk0012 = 0;
     u8 currentSlot = 0;                   // +0x0013
-    u8 unk0014[0xc] = {};
+    u8 previousSlot = 0;                  // +0x0014
+    u8 unk0015[0xb] = {};
     DepthLevel levels[DepthLevel::Count];   // +0x0020
     TextureSamplerData edgeAdjust;        // +0x1e68
     void* pEdgeAdjust = nullptr;          // +0x1f60
@@ -159,6 +161,7 @@ struct DepthBufferDraw {
     void WriteConstants();                                                 // depth_grid_constants_write
     void ClearGrid(DrawHolder& holder);                                    // (the first program of the grid, for every cell)
     void GatherGrid(DrawHolder& holder);                                   // pass_occlusion_grid_gather
+    void DrawByCells(DrawHolder& holder, TextureSampler& texture);         // f_8351d020: the last frame's grid places the cells
     void DispatchNearest(DrawHolder& holder, bool isZPrePass);             // job_occlusion_grid_dispatch
 
 private:

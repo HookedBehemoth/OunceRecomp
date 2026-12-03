@@ -4,6 +4,8 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_LocalTargets.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_Reprojection.h"
+#include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -130,7 +132,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     if ((debugFlags & kDebugFog) != 0) DrawLightPrepass(event);
     DrawLocalShadows(event);
     void* pSource = pDepthSources->pViews[viewSlot < pDepthSources->viewCount ? viewSlot : 0].pSource;
-    calls.pass_depth_buffer(pSampledViews, &holder, viewSlot, pSource);
+    DrawReprojection(*pSampledViews, holder, viewSlot, *static_cast<agl::DepthBufferDraw*>(pSource));
     DrawSky(event);
     if (!pDispatchSource->IsOn()) calls.volume_fog_draw(pVolumeFog, &holder, &view, 1);
 
@@ -406,8 +408,7 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
         pTextureB = textures.samplerB;
         if (textures.pTextureC != nullptr) pTextureD = textures.samplerD;
     }
-    calls.shading_rate_draw(pOptional, &holder, viewSlot, &view, event.pPipeline->pPassConfig, pTextureB, pTextureD,
-                            pMiddle->flags >> kSurfaceBit & 1);
+    DrawShadingRateImage(*pOptional, holder, view, *event.pPipeline->pPassConfig, pTextureB, pTextureD, (pMiddle->flags >> kSurfaceBit & 1) != 0);
     calls.shading_rate_finish(pOptional, &holder, viewSlot);
     calls.shading_rate_set(pOptional, &holder, viewSlot, 1);
 }

@@ -70,9 +70,10 @@ struct AglPrograms {
         const ShaderProgram* pReduced = nullptr;   // +0x778
         u8 reserved780[8] = {};
         const ShaderProgram* pGrid = nullptr;      // +0x788
+        const ShaderProgram* pCells = nullptr;     // +0x790
     };
     static_assert(NN_OFFSETOF(List, pLinear) == 0x770);
-    static_assert(NN_OFFSETOF(List, pGrid) == 0x788);
+    static_assert(NN_OFFSETOF(List, pCells) == 0x790);
 
     u8 reserved00[0x10] = {};
     const List* pList = nullptr;   // +0x10
@@ -224,6 +225,28 @@ void DepthBufferDraw::ReleaseRaw(u32 level) {
 
 void DepthBufferDraw::BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const {
     reinterpret_cast<const record::DepthGridBlocks*>(this)->Bind(holder, program, static_cast<s32>(slot));
+}
+
+void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
+    constexpr u32 kSlot_Texture = 1;
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 1;
+    state.flags = 0;
+    state.colorMask = kColor0;
+    record::Apply(holder, state);
+    const ShaderProgramVariations& variations = *GetPrograms().pCells->pVariations;
+    const u32 option = (options & Options_MovesCells) != 0 ? 1u : 2u;
+    const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(0) * option);
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, previousSlot);
+    record::BindTexture(holder, program, kSlot_Texture, texture);
+    const auto& box = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).box;
+    record::BindVertexStates(holder, box);
+    record::BindVertexBuffers(holder, box);
+    const IndexStream& triangles = GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes).boxTriangles;
+    record::DrawIndices(holder, triangles, triangles.primitive, gridX * gridY);
 }
 
 void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
