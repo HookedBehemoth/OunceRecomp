@@ -1,4 +1,5 @@
 // The translated frame's entry points (docs/graphics/seam/frame-spine.md)
+#include <bit>
 #include "hr_host.h"
 #include "hr/stand_in.h"
 #include "spine_calls.h"
@@ -22,6 +23,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_MaterialBind.h"
+#include "gsys/gsys_ResolutionControl.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderJob.h"
 #include "agl/agl_MainScreen.h"
@@ -142,6 +144,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
                           *static_cast<agl::lyr::ListRecorder*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
                           static_cast<gsys::PassInlineArg*>(inline_arg));
+}
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_resolution_update(void* resolution, const void* frame) {
+    const gsys::ResolutionChoice choice =
+        static_cast<gsys::ResolutionControl*>(resolution)->Update(*static_cast<const gsys::ResolutionFrame*>(frame));
+    return static_cast<uint64_t>(choice.state) << 32 | std::bit_cast<uint32_t>(choice.scale);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_quality_init(void* quality, void* context, void* heap) {
     static_cast<gsys::SunShadowQuality*>(quality)->Init(*static_cast<gsys::ShadowCalcContext*>(context), heap);

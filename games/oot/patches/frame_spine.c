@@ -370,6 +370,15 @@ static void depth_target_changed(void *code, void *target) { p_depth_target_chan
 static uint32_t shadow_entry_kind(void *code, const void *object) { return p_shadow_entry_kind(CODE(code), object); }
 float oot_sun_shadow_scale(void);   /* graphics.c */
 static uint32_t is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
+extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
+extern volatile uint32_t hos_fixed_scale_bits;
+static float fixed_render_scale(void) {
+    float f;
+    const uint32_t u = hos_fixed_scale_bits;
+    memcpy(&f, &u, 4);
+    return hos_fixed_resolution ? f : 0.0f;
+}
+static void dynamic_resolution_ran(void) { hos_dynres_runs++; }
 static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
 static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
@@ -552,7 +561,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x802a41f0, 260, "the sky tables' target"}, {0x802ab030, 420, "sampled_view_draw"}, {0x8361ef90, 145, "pass_decal_ao"}, {0x8361f5e0, 442, "the decals' layer draw"},
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
-    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"},
+    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
@@ -573,7 +582,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -1667,6 +1676,39 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
     spine_check_memory_libs();
     api->spine_env_block_write(GP(pass), (int32_t)index);
     spine_check_memory_end("environment block");
+}
+
+/* The choice of the 3D's scale. With hr.spine_check the game's version runs first, then libs' from the same state: the
+   result, the object and its samples are compared */
+PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, resolution_update, orig, guest(0x83c61d20, 0x83c61d30), sp, as(x0, resolution), as(x1, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) return guest_orig(orig, resolution, frame);
+    if (spine_check_control() != 1) return api->spine_resolution_update(GP(resolution), GP(frame));
+    enum { OBJECT = 0x1cc, SAMPLES = 2000 * 8 };
+    static uint8_t object[2][OBJECT], samples[2][SAMPLES];
+    const uint32_t n = G32(resolution + 0x28) * 8u <= SAMPLES ? G32(resolution + 0x28) * 8u : SAMPLES;
+    const uint64_t at = G64(resolution + 0x30);
+    const int runs = hos_dynres_runs;
+    memcpy(object[0], GP(resolution), OBJECT), memcpy(samples[0], GP(at), n);
+    const uint64_t game = guest_orig(orig, resolution, frame);
+    memcpy(object[1], GP(resolution), OBJECT), memcpy(samples[1], GP(at), n);
+    memcpy(GP(resolution), object[0], OBJECT), memcpy(GP(at), samples[0], n);
+    hos_dynres_runs = runs;
+    const uint64_t libs = api->spine_resolution_update(GP(resolution), GP(frame));
+    static int32_t checks, differ;
+    static int32_t dynamic;
+    dynamic += hos_dynres_runs != runs;
+    const int wrong = (game & 0xffffffffffull) != libs || memcmp(object[1], GP(resolution), OBJECT) || memcmp(samples[1], GP(at), n);
+    if (wrong && differ++ < 5) {
+        hos_log("spine check: resolution: DIFFERS: result game %#llx, libs %#llx; samples %s", (unsigned long long)game, (unsigned long long)libs,
+                memcmp(samples[1], GP(at), n) ? "differ" : "equal");
+        for (int i = 0, shown = 0; i < OBJECT && shown < 8; i += 4)
+            if (memcmp(object[1] + i, GP(resolution + i), 4))
+                hos_log("spine check: resolution: +%#x: game %#x, libs %#x", i, *(const uint32_t *)(object[1] + i), G32(resolution + i)), shown++;
+    }
+    if (++checks % 100 == 1)
+        hos_log("spine check: resolution: %d updates (%d of them the game's own choice), %d differ; last %#llx", checks, dynamic, differ, (unsigned long long)libs);
+    return libs;
 }
 
 /* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the

@@ -86,6 +86,7 @@
 #define SPINE_AT_pSettingsTypeVtable 0x84c9dbd8
 #define SPINE_AT_pBakeLightParamType 0x84ca9710
 #define SPINE_AT_pWaterSurfaceType 0x84ca9af0
+#define SPINE_AT_pGpuTimeSource 0x84ea1dd0
 #define SPINE_AT_pFrameTimer 0x84c9e890
 #define SPINE_AT_pThreadSystem 0x84c9dc40
 #define SPINE_AT_pThreadRegistry 0x84cb4890

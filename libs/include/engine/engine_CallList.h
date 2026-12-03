@@ -207,6 +207,8 @@
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
+    ENGINE_CALL(float, fixed_render_scale, (void))          /* the player's setting, 0: the game still chooses */ \
+    ENGINE_CALL(void, dynamic_resolution_ran, (void)) \
     ENGINE_CALL(float, sun_shadow_scale, (void))            /* the player's setting */ \
     ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
@@ -495,6 +497,7 @@
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
+    ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
     ENGINE_ADDRESS(pCubeFilterVirtuals)  /* the cube filter's functions, translated here */ \
