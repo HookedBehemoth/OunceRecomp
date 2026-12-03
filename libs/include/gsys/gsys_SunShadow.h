@@ -534,7 +534,8 @@ struct ShadowTextureSampler {
     u8 viewExtra[0x28] = {};                   // +0x90: the registered view's copied block
     u16 viewFlags = 0;                         // +0xb8: copied from the source
     u8 viewFlagsBA = 0;                        // +0xba: copied from the source
-    u8 reservedBB[0x15] = {};                  // +0xbb
+    u8 reservedBB[0x11] = {};                  // +0xbb
+    f32 unkCC = 0.0f;                          // +0xcc
     f32 minLod = 0.0f;                         // +0xd0
     f32 maxLod = 0.0f;                         // +0xd4
     f32 lodBias = 0.0f;                        // +0xd8

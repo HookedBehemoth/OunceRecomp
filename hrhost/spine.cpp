@@ -11,7 +11,9 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
+#include "agl/agl_WindowBlit.h"
 #include "gsys/gsys_Smaa.h"
+#include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
 
 #include <memory>
@@ -163,4 +165,12 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
     const hr::TranslatedFrame frame;
     static_cast<agl::lyr::TargetBegin*>(step)->Begin();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
+    const hr::TranslatedFrame frame;
+    static_cast<const gsys::ToneMapping*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::ToneMapping::Input*>(input));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_window_blit(void* blit, void* holder, void* window) {
+    const hr::TranslatedFrame frame;
+    static_cast<const agl::WindowBlit*>(blit)->DrawRgba8(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::BlitWindow*>(window));
 }

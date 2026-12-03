@@ -51,6 +51,14 @@
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
+    ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
+    ENGINE_CALL(void, texture_sampler_show_default, (void* pSampler)) \
+    ENGINE_CALL(void, texture_sampler_set, (void* pSampler, void* pSource)) \
+    ENGINE_CALL(void, blit_copy, (void* pHolder, void* pArguments)) \
+    ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
+    ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
+    ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
+    ENGINE_CALL(void, ubo_ring_16mb, (void* pResult, const void* pData, uint64_t size)) \
     ENGINE_CALL(void, pass_aa_color, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, aa_color_end, (void* pConfig, uint32_t viewSlot)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
@@ -190,6 +198,13 @@
     ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
+    ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
+    ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \
+    ENGINE_ADDRESS(pPrimitiveVertexArrays)  /* -> the primitive shapes' vertex arrays, and their meshes */ \
+    ENGINE_ADDRESS(pPrimitiveMeshes) \
+    ENGINE_ADDRESS(pBlitUnkA)  /* two objects the window copy is given */ \
+    ENGINE_ADDRESS(pBlitUnkB) \
+    ENGINE_ADDRESS(pBlitOverlay)  /* -> what draws over the window copy, null: none */ \
     ENGINE_ADDRESS(pEmptyString) \
     ENGINE_ADDRESS(pDefaultCamera) \
     ENGINE_ADDRESS(pDefaultProjection) \

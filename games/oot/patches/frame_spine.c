@@ -141,6 +141,14 @@ GUEST_FN(0x8360e020, w0, pass_tone_target_gate, as(x0, void *, deferred), as(x1,
 GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
 GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot), as(w2, uint32_t, unk));
+GUEST_FN(0x834bf510, none, sampler_pool_check, as(x0, void *, manager));
+GUEST_FN(0x802b6720, none, texture_sampler_show_default, as(x0, void *, sampler));
+GUEST_FN(0x809e8270, none, texture_sampler_set, as(x0, void *, sampler), as(x1, void *, source));
+GUEST_FN(0x8113f120, none, blit_copy, as(x0, void *, holder), as(x1, void *, arguments));
+GUEST_FN(0x835598a0, none, blit_convert, as(x0, void *, holder), as(x1, void *, sampler), as(x2, void *, viewport), as(x3, void *, unkA), as(x4, void *, unkB), as(x5, void *, rectangle));
+GUEST_FN(0x835553c0, none, blit_debug, as(x0, void *, holder), as(x1, void *, arguments));
+GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
+GUEST_FN(0x802a8fc0, none, ubo_ring_16mb, as(x0, void *, result), as(x1, const void *, data), as(x2, uint64_t, size));
 GUEST_FN(0x802707b0, none, pass_aa_color, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80270f20, none, aa_color_end, as(x0, void *, config), as(w1, uint32_t, viewSlot));
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
@@ -468,7 +476,10 @@ PATCH_FUNC(0x80271be0, word(0xd503237f), body(0x5124aa39cbfb3e45), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_smaa_edge");
-    api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
+    const int alternate = spine_alternate_begin("pass_smaa_edge");
+    if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, offset, flags);
+    else api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
+    if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, pass_ui_layer_b, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, step)) {
     const hr_host_api *api = spine();
@@ -487,6 +498,34 @@ PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, 
     count_call(&n, "pass_ui_layer_b");
     api->spine_layer_target_begin(GP(step));
     if (checked) spine_check_end();
+}
+PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig, guest(0x834bf510, 0x802b6720, 0x809e8270, 0x802a8fc0, 0x80654d70, 0x802a6d70, 0x8025dae0, 0x802801f0),
+           sp, as(x0, pass), as(x1, holder), as(x2, input)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, pass, holder, input);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_copy_aa");
+    const int alternate = spine_alternate_begin("pass_copy_aa");
+    if (alternate == 1) guest_orig(orig, pass, holder, input);
+    else api->spine_tone_mapping(GP(pass), GP(holder), GP(input));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x834bf510, 0x802b6720, 0x809e8270, 0x8113f120, 0x835598a0, 0x835553c0, 0x83539e90, 0x834bb6b0, 0x8007de00),
+           sp, as(x0, blit), as(x1, holder), as(x2, window)) {
+    const hr_host_api *api = spine();
+    if (!api || G32(window + 0x68) != 0x25) {
+        guest_orig(orig, blit, holder, window);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_final_blit");
+    const int alternate = spine_alternate_begin("pass_final_blit");
+    if (alternate == 1) guest_orig(orig, blit, holder, window);
+    else api->spine_window_blit(GP(blit), GP(holder), GP(window));
+    if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, layer_lists_call, orig, as(x0, holder), as(x1, lists), as(w2, count)) {
     const hr_host_api *api = spine();

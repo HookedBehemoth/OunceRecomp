@@ -58,6 +58,15 @@ struct RegisteredTexture {
 static_assert(NN_OFFSETOF(RegisteredTexture, pHandle) == 0x18);
 static_assert(sizeof(RegisteredTexture) == 0x28);
 
+/// The manager's sampler of a sampler id
+struct RegisteredSampler {
+    u8 unk00[0x76] = {};
+    u16 references = 0;   // +0x76
+    u8 unk78[8] = {};
+};
+static_assert(NN_OFFSETOF(RegisteredSampler, references) == 0x76);
+static_assert(sizeof(RegisteredSampler) == 0x80);
+
 /// A list of unused objects
 template <typename T>
 struct UnusedList {
@@ -128,7 +137,16 @@ struct RenderManager {
     u16 firstTextureId = 0;       // +0xa62
     u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
-    u8 reserveda6c[0xc94 - 0xa6c] = {};
+    u8 reserveda6c[0xbd8 - 0xa6c] = {};
+    nn::os::MutexType samplerMutex;   // +0xbd8
+    u32 samplerCount = 0;         // +0xbf8
+    u8 reservedbfc[4] = {};
+    RegisteredSampler* pSamplers = nullptr;   // +0xc00
+    u8 reservedc08[0x10] = {};
+    u16 firstSamplerId = 0;       // +0xc18
+    u8 reservedc1a[2] = {};
+    s16 usedSamplers = 0;         // +0xc1c
+    u8 reservedc1e[0xc94 - 0xc1e] = {};
     u8 clearFlags = 0;            // +0xc94: ClearFlag_*
     u8 reservedc95 = 0;
     u8 useFlags = 0;              // +0xc96: UseFlag_*
@@ -163,6 +181,10 @@ static_assert(NN_OFFSETOF(RenderManager, textureObjectCount) == 0xd20);
 static_assert(NN_OFFSETOF(RenderManager, textureCount) == 0x9f0);
 static_assert(NN_OFFSETOF(RenderManager, firstTextureId) == 0xa62);
 static_assert(NN_OFFSETOF(RenderManager, clearFlags) == 0xc94);
+static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
+static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
+static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
+static_assert(NN_OFFSETOF(RenderManager, usedSamplers) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
 static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);

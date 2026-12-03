@@ -165,6 +165,12 @@ Tree / Hyrule Field):
   opened: the passes inside them now count one by one
 - 2026-12-03, render_job_record in libs, views and targets begun in libs: 180 functions / 210 (virtual ones 634 / 904 more:
   render_job_record was one call a job and its own calls were not counted; now its delegates and shape draws are)
+- 2026-12-03, package 14 (anti-aliasing, tone mapping, window copy): 191 / 221 functions, 636 / 906 virtual ones
+
+Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
+`layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
+`layer_lists_caller` and `pass_final_blit` come after it and are libs' now. `pass_draw_main_screen` comes after it too and is
+still the game's.
 
 Run of 2026-12-03: functions of pass-list.md entered with none of our code on the stack, a frame, Deku Tree / Hyrule Field
 (presents 600 to 800; 214 of the 258 functions were watched; the others have a patch at their entry already, or are
@@ -197,6 +203,12 @@ The count sees only calls that start in translated code. What the game's schedul
 
 Step 4 calls `pass_gbuffer_begin` and `pass_opaque` once a frame, but
 not `gbuffer_textures_set` or the other G-buffer passes: its G-buffer path (`DrawGBuffer`) does not run in these scenes.
+
+### Comparing a pass over two frames
+
+For a pass that cannot run twice in a frame, `spine_alternate_begin` (`spine_check.h`, on with `hr.spine_check=1`) runs the
+game's version in one frame and libs' in the next. Compared: the names and order of the command buffer and state calls, and
+their small numbers. Not compared: addresses, handles, the contents of uniform blocks and push constants.
 
 ### Uniform writes after the hand-over: who does each
 

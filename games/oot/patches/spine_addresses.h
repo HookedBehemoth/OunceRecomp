@@ -12,6 +12,13 @@
 #define SPINE_AT_pDynamicTextures 0x84ca9c68
 #define SPINE_AT_pViewportMode 0x84cb4c38
 #define SPINE_AT_pProfiler 0x84cb5c20
+#define SPINE_AT_pWorld 0x84c9e740
+#define SPINE_AT_pPipelineList 0x84c9e880
+#define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
+#define SPINE_AT_pPrimitiveMeshes 0x84ca9c30
+#define SPINE_AT_pBlitUnkA 0x84caa560
+#define SPINE_AT_pBlitUnkB 0x84ca23c0
+#define SPINE_AT_pBlitOverlay 0x84cb5680
 #define SPINE_AT_pEmptyString 0x84c9dad0
 #define SPINE_AT_pDefaultCamera 0x84cb5840
 #define SPINE_AT_pDefaultProjection 0x84cb5848

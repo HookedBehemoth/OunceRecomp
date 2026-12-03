@@ -320,3 +320,62 @@ void spine_check_memory_end(const char *what) {
     }
     if (r % 500 == 1) hos_log("spine check: %s: %d writes compared, %d differ (%u bytes)", what, r, differ, m.size);
 }
+/* ---- the game's version in one frame, libs' in the next */
+enum { ALTERNATE_LIBS = 16, ALTERNATES = 8 };   /* (a mode of its own: every call is made) */
+typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; call *calls; } alternate;
+static alternate s_alternates[ALTERNATES];
+static _Thread_local alternate *t_alternate;
+
+int spine_alternate_begin(const char *what) {
+    if (on() != 1 || t.mode) return 0;
+    alternate *a = NULL;
+    for (int i = 0; i < ALTERNATES && !a; i++) {
+        const char *none = NULL;
+        if (__atomic_load_n(&s_alternates[i].what, __ATOMIC_ACQUIRE) == what ||
+            __atomic_compare_exchange_n(&s_alternates[i].what, &none, what, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) || none == what)
+            a = &s_alternates[i];
+    }
+    if (!a) return 0;
+    for (int i = 0; i < 2; i++)
+        if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
+    t.n[0] = t.n[1] = t.overflow = 0, t.what = what, t.shape = NULL, t.queue = t.holder = t.pass = t.out = 0;
+    t_alternate = a;
+    const int isGame = (a->turn++ & 1) == 0;
+    t.mode = isGame ? SPINE_CHECK_GAME : ALTERNATE_LIBS;
+    return isGame ? 1 : 2;
+}
+static int same_constants(const call *a, const call *b) {
+    if (strcmp(a->name, b->name)) return 0;
+    for (size_t k = 0; k < sizeof s_procs / sizeof *s_procs; k++) {
+        if (strcmp(s_procs[k].name, a->name)) continue;
+        for (int i = 0; i < s_procs[k].count; i++)
+            if (a->x[i] != b->x[i] && (uint32_t)a->x[i] != (uint32_t)b->x[i] && (a->x[i] < 0x10000 || b->x[i] < 0x10000)) return 0;
+            else if (a->x[i] != b->x[i] && a->x[i] < 0x10000 && b->x[i] < 0x10000) return 0;
+        return !memcmp(a->f, b->f, 4 * (size_t)s_procs[k].floats);
+    }
+    return 1;
+}
+void spine_alternate_end(void) {
+    alternate *a = t_alternate;
+    const int isGame = t.mode == SPINE_CHECK_GAME;
+    t.mode = SPINE_CHECK_OFF;
+    const int n = t.n[isGame];
+    const call *now = t.calls[isGame];
+    if (isGame) {
+        free(a->calls);
+        a->calls = (call *)malloc((size_t)n * sizeof(call) + 1);
+        memcpy(a->calls, now, (size_t)n * sizeof(call));
+        a->n = n;
+        return;
+    }
+    int i = 0;
+    while (i < n && i < a->n && same_constants(&now[i], &a->calls[i])) i++;
+    const int wrong = i != n || i != a->n;
+    a->runs++, a->differ += wrong, a->equal += i;
+    if (wrong && a->shown++ < 3) {
+        hos_log("spine check: alternate %s: DIFFERS at libs' call %d of %d, the game's of %d", a->what, i, n, a->n);
+        if (i < n) print_call("* libs", &now[i]);
+        if (i < a->n) print_call("* game", &a->calls[i]);
+    }
+    if (a->runs % 100 == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
+}
