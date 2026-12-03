@@ -1,0 +1,31 @@
+#pragma once
+
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
+
+// The texture objects of the render manager: their NVN textures and the ids they are registered under
+
+namespace agl {
+
+/// An NVNtextureBuilder
+struct TextureBuilder {
+    u8 storage[0x80] = {};
+};
+
+/// The builder of a texture's description (desc_texture_slot_c)
+void SetUpBuilder(TextureBuilder& builder, const DynamicTextureShape& shape);
+/// The memory a texture of the description needs, and its stride (texdata_init_from_desc_b)
+void MeasureTexture(DynamicTextureShape& shape);
+
+/// An unused handle with an object: the one of the id, a new one for -1. Null: none is left (desc_texture_slot_b)
+TextureHandle* TakeTextureHandle(RenderManager& manager, s32 id);
+/// Registers an object's texture: its id, -1: none is left (desc_register_texture)
+s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName);
+/// Makes the objects of released textures usable again (desc_deferred_free_drain)
+void DrainReleasedTextures(RenderManager& manager, u32 list);
+/// Gives up a handle and its reference of its object; under the manager's lock
+void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle);
+/// Clears the texture when textures are cleared at their first use (f_834bf140)
+void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const DynamicTexture& texture, const f32 (&color)[4]);
+
+}  // namespace agl

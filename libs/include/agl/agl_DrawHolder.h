@@ -20,9 +20,12 @@ struct GraphicsDevice {
     u8 reserved048[0x170 - 0x48] = {};
     void* pNvnDevice = nullptr;           // +0x170
     void* pGfxDevice = nullptr;           // +0x178
+    u8 texturePool[0x240 - 0x180] = {};   // +0x180: the NVNtexturePool
+    nn::os::MutexType texturePoolMutex;   // +0x240
 };
 static_assert(NN_OFFSETOF(GraphicsDevice, pImmediateCommands) == 0x40);
 static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
+static_assert(NN_OFFSETOF(GraphicsDevice, texturePoolMutex) == 0x240);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's
@@ -46,7 +49,9 @@ struct RegisteredTexture {
 
     s32 references = 0;
     u32 flags = 0;                             // +0x04: Flag_*
-    u8 unk08[0x10] = {};
+    u32 lastFrame = 0;                         // +0x08: when it was registered
+    u32 unk0c = 0;
+    const char* pName = nullptr;               // +0x10
     TextureHandle* pHandle = nullptr;          // +0x18
     const void* pNvnTexture = nullptr;         // +0x20
 };
@@ -83,16 +88,30 @@ enum class UseReport : u8 {
     Counter16 = 4,
 };
 
+/// The storage classes of a format: plain, compressible, linear
+struct TextureStorageClasses {
+    s16 plain = 0;
+    s16 compressible = 0;
+    s16 linear = 0;
+};
+static_assert(sizeof(TextureStorageClasses) == 6);
+
 struct RenderManager {
     static constexpr u8 ClearFlag_AtUse = 1u << 5;           // textures are cleared at their first use
     static constexpr u8 UseFlag_Conditional = 1u << 4;       // only when the GPU finds the record not used
     static constexpr u8 UseFlag_EnableEach = 1u << 5;        // rendering goes on after each clear, else after the last
     static constexpr u8 UseFlag_ReportFirst = 1u << 6;       // the use is recorded before the clear, else after
     static constexpr u8 Flag_ConservativeRaster = 1u << 4;
+    static constexpr u32 OptionFlag_DepthUnk10 = 1u << 10;
+    static constexpr u8 BarrierFlag_ReadBuilderFlags = 1u << 0;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0x9cc - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 jobs[0x9a8 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u32 storageClassCount = 0;    // +0x9a8
+    u32 reserved9ac = 0;
+    const TextureStorageClasses* pStorageClasses = nullptr;   // +0x9b0
+    u8 reserved9b8[0x9cc - 0x9b8] = {};
     u8 barrierFlags = 0;          // +0x9cc: BarrierFlag_*
     u8 reserved9cd[3] = {};
     nn::os::MutexType textureMutex;   // +0x9d0: for the lists of unused objects
@@ -105,9 +124,9 @@ struct RenderManager {
     u8 reserveda40[0x10] = {};
     UnusedList<TextureObject> unusedObjects;   // +0xa50
     u8 releasedList = 0;          // +0xa60: the list releases go to; past the end: the first
-    u8 reserveda61 = 0;
+    u8 otherReleasedList = 0;     // +0xa61
     u16 firstTextureId = 0;       // +0xa62
-    u8 reserveda64[4] = {};
+    u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
     u8 reserveda6c[0xc94 - 0xa6c] = {};
     u8 clearFlags = 0;            // +0xc94: ClearFlag_*
@@ -121,7 +140,7 @@ struct RenderManager {
     detail::MemoryPool* pUsePool = nullptr;  // +0xcb0: the pool they are in
     u8 reservedcb8[0xd10 - 0xcb8] = {};
     u64 useAddress = 0;           // +0xd10: their GPU address
-    u8 reservedd18[0xd1c - 0xd18] = {};
+    u32 optionFlags = 0;          // +0xd18: OptionFlag_*
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
 
@@ -132,6 +151,10 @@ struct RenderManager {
     }
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, storageClassCount) == 0x9a8);
+static_assert(NN_OFFSETOF(RenderManager, pStorageClasses) == 0x9b0);
+static_assert(NN_OFFSETOF(RenderManager, textureCursor) == 0xa64);
+static_assert(NN_OFFSETOF(RenderManager, optionFlags) == 0xd18);
 static_assert(NN_OFFSETOF(RenderManager, textureMutex) == 0x9d0);
 static_assert(NN_OFFSETOF(RenderManager, unusedHandles) == 0xa30);
 static_assert(NN_OFFSETOF(RenderManager, unusedObjects) == 0xa50);

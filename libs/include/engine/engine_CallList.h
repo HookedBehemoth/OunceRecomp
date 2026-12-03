@@ -62,14 +62,8 @@
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
     ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
-    ENGINE_CALL(void, texdata_init_from_desc, (void* pTexture, const void* pKey)) \
     ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
     ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
-    ENGINE_CALL(uint64_t, desc_texture_slot_b, (void* pManager, int32_t* pId)) \
-    ENGINE_CALL(void, desc_texture_slot_c, (const void* pShape, void* pBuilder)) \
-    ENGINE_CALL(uint32_t, desc_register_texture, (void* pManager, void* pObject, const void* pUnk, const char* pName, uint32_t flags)) \
-    ENGINE_CALL(void, texture_object_finalize, (void* pManager, void* pObject)) \
-    ENGINE_CALL(void, texture_clear, (void* pManager, void* pHolder, void* pTexture, const float* pColor)) \
     ENGINE_CALL(void, ubo_env_block_write, (const void* pPass, int32_t index)) \
     ENGINE_CALL(uint64_t, texture_sampler_refresh, (void* pState, void* pSampler)) \
     ENGINE_CALL(void, draw_shape_lod, (const void* pShape, void* pHolder, int32_t lod, uint32_t instances)) \
@@ -209,6 +203,9 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
+    ENGINE_ADDRESS(pFormatInfos) \
+    ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \
     ENGINE_ADDRESS(pFormatSwizzles)      /* the components of agl's texture formats */ \
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
     ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \

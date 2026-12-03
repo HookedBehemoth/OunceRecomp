@@ -462,7 +462,7 @@ static uint32_t shadow_size(uint64_t obj, uint32_t w);
 static void alloc_gave(uint64_t entry);
 /* DTA::alloc(dta, ctx, desc, flags): the alloc's body (orig) runs from here, so the entry it gives is seen (alloc_gave) */
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, rt_slots_alloc,
-           orig, guest(0x802737a0, 0x80057580, 0x8093dc50, 0x80c49380, 0x800656b0, 0x80065880, 0x80064920, 0x80064bf0, 0x834bf140), as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
+           orig, guest(0x802737a0, 0x8093dc50, 0x80c49380), as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
     uint64_t e = 0;
     const hr_host_api *api = frame_spine();
     if (api) return rt_slots_alloc_for(lr, dta, holder, desc, flags);

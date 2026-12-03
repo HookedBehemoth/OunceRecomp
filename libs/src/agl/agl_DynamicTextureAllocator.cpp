@@ -1,8 +1,10 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 
+#include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Hash.h"
 #include "nvn/nvn_Enum.h"
@@ -299,13 +301,13 @@ void DynamicTextureArena::Free(DynamicTextureBlock& block) {
 
 bool DynamicTextureShape::IsSame(const DynamicTextureShape& other) const {
     return width == other.width && height == other.height && depth == other.depth && nvnFormat == other.nvnFormat &&
-           unk08[0] == other.unk08[0] && unk08[1] == other.unk08[1] && type == other.type && flags == other.flags &&
+           samples == other.samples && levels == other.levels && type == other.type && flags == other.flags &&
            std::memcmp(swizzle, other.swizzle, sizeof(swizzle)) == 0;
 }
 
 bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
     return hash == other.hash && format == other.format && type == other.type && width == other.width && height == other.height &&
-           unk10 == other.unk10 && depth == other.depth && mipLevels == other.mipLevels && flags == other.flags;
+           samples == other.samples && depth == other.depth && mipLevels == other.mipLevels && flags == other.flags;
 }
 
 bool DynamicTexture::IsRegistered(const GPUMemAddress& withMemory) const {
@@ -329,15 +331,12 @@ void DynamicTexture::Unregister() {
 }
 
 void DynamicTexture::Register(const GPUMemAddress& newMemory) {
-    const engine::Calls& calls = engine::GetCalls();
     RenderManager& manager = GetRenderManager();
     s32 id = NoTexture;
-    auto* pHandle = reinterpret_cast<TextureHandle*>(calls.desc_texture_slot_b(&manager, &id));
+    TextureHandle* pHandle = TakeTextureHandle(manager, NoTexture);
     if (pHandle != nullptr) {
-        struct Builder {
-            u8 storage[0x80];
-        } builder;
-        calls.desc_texture_slot_c(&shape, &builder);
+        TextureBuilder builder;
+        SetUpBuilder(builder, shape);
         Nvn().TextureBuilderSetStorage(&builder, const_cast<detail::MemoryPool*>(newMemory.pPool), static_cast<s64>(newMemory.offset));
         Nvn().TextureBuilderGetStorageSize(&builder);   // (not used)
         TextureObject* pObject = pHandle->pObject;
@@ -345,19 +344,14 @@ void DynamicTexture::Register(const GPUMemAddress& newMemory) {
         Nvn().TextureInitialize(pObject->nvnTexture, &builder);
         std::atomic_ref<s32>(manager.textureObjectCount).fetch_add(1);
 
-        id = static_cast<s32>(calls.desc_register_texture(&manager, pHandle->pObject, nullptr, nullptr, 0));
+        id = RegisterTexture(manager, pObject->nvnTexture, nullptr, nullptr);
         if (id == NoTexture) {
             const Lock lock(manager.textureMutex);
-            if (std::atomic_ref<s32>(pHandle->pObject->references).fetch_sub(1) == 1) {
-                calls.texture_object_finalize(&manager, pHandle->pObject);
-                manager.unusedObjects.Add(pHandle->pObject);
-            }
-            pHandle->pObject = nullptr;
-            manager.unusedHandles.Add(pHandle);
+            ReleaseTextureHandle(manager, *pHandle);
         } else {
             RegisteredTexture& texture = manager.GetTexture(id);
             texture.pHandle = pHandle;
-            if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) ResetUseRecord(manager, *pHandle->pObject);
+            if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) ResetUseRecord(manager, *pObject);
         }
     }
     textureId = id;
@@ -365,12 +359,125 @@ void DynamicTexture::Register(const GPUMemAddress& newMemory) {
     registeredShape = shape;
 }
 
-void DynamicTexture::ResetSwizzle() {
+void DynamicTexture::SetFormatSwizzle() {
     struct FormatSwizzle {
         u32 components[4];
     };
     const auto* pSwizzles = static_cast<const FormatSwizzle*>(engine::GetAddresses().pFormatSwizzles);
     for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[format].components[i]);
+}
+
+void DynamicTexture::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples) {
+    using Shape = DynamicTextureShape;
+    const auto clearMemory = [](GPUMemAddress& address) {
+        address.offset = 0;
+        address.pPool = nullptr;
+        address.pBlock = nullptr;
+    };
+    clearMemory(memory);
+    clearMemory(secondMemory);
+    shape.width = static_cast<u16>(width);
+    shape.height = static_cast<u16>(height);
+    shape.depth = static_cast<u16>(depth);
+    shape.nvnFormat = static_cast<u16>(static_cast<const u32*>(engine::GetAddresses().pNvnFormats)[format]);
+    shape.samples = samples;
+    shape.type = type;
+    SetFormatSwizzle();
+    shape.flags = shapeFlags;
+    shape.stride = 0;
+
+    if (type == Shape::Type_2dMultisample || type == Shape::Type_2dMultisampleArray) {
+        maxLevels = 1;
+        shape.levels = 1;
+    } else {
+        // Levels go on until the size stops changing
+        const auto atLevel = [](u32 size, u32 level, u32 minimum) { return std::max(size >> level, minimum); };
+        const u32 minHeight = type == Shape::Type_1dArray ? shape.height : 1u;
+        const bool isDepthKept = type == Shape::Type_2dArray || type == Shape::Type_Cube || type == Shape::Type_CubeArray;
+        u32 level = 1;
+        while (atLevel(shape.width, level, 1) != atLevel(shape.width, level - 1, 1) ||
+               atLevel(shape.height, level, minHeight) != atLevel(shape.height, level - 1, minHeight) ||
+               (!isDepthKept && atLevel(shape.depth, level, 1) != atLevel(shape.depth, level - 1, 1))) {
+            level++;
+        }
+        maxLevels = static_cast<u8>(level);
+        shape.levels = static_cast<u8>(mipLevels == 0 ? 1u : std::min<u32>(mipLevels, maxLevels));
+    }
+    MeasureTexture(shape);
+}
+
+void DynamicTexture::SetUpStorage() {
+    const RenderManager& manager = GetRenderManager();
+    const auto* pSampleOffsets = static_cast<const s32*>(engine::GetAddresses().pSampleClassOffsets);
+    constexpr u32 kFirstSamples = 2;
+    constexpr u32 kSampleOffsetCount = 7;
+    const u32 sampleIndex = shape.samples - kFirstSamples;
+    const s32 sampleOffset = sampleIndex < kSampleOffsetCount ? pSampleOffsets[sampleIndex] : 0;
+    const u32 classIndex = static_cast<u32>(format + sampleOffset - 1);
+    const TextureStorageClasses& classes = manager.pStorageClasses[classIndex < manager.storageClassCount ? classIndex : 0u];
+
+    storage.unk00 = key.format;
+    storage.kind = 0;
+    storage.storageClass = (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 ? classes.compressible
+                           : (shape.flags & DynamicTextureShape::Flag_Linear) != 0     ? classes.linear
+                                                                                       : classes.plain;
+    storage.alignment = shape.alignment;
+    storage.size = shape.size;
+    storage.secondSize = shape.levels < 2 ? 0u : shape.secondSize;
+    storage.extraSize = 0;
+    storage.extraAlignment = 4;
+    storage.totalSize = storage.size;
+    if (storage.secondSize != 0) storage.totalSize = storage.secondSize + AlignUp(storage.size, storage.alignment);
+    storage.totalSize += static_cast<u64>(static_cast<s64>(storage.alignment));
+}
+
+void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
+    using Shape = DynamicTextureShape;
+    pBlock = nullptr;
+    pLane = nullptr;
+    references = 0;
+    unk139 = 0;
+    recordIndex = 0;
+    unk13c |= 1;
+    key = newKey;
+
+    const u8 keyFormat = static_cast<u8>(key.format);
+    const auto* pInfos = static_cast<const TextureFormatInfo*>(engine::GetAddresses().pFormatInfos);
+    const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && keyFormat != 0 && !IsCompressedFormat(keyFormat) &&
+                           (unk13b & Flag13b_NotCompressible) == 0;
+    u8 shapeFlags = 0;
+    if ((key.flags & DynamicTextureKey::Flag_Linear) != 0) shapeFlags |= Shape::Flag_Linear;
+    if (isVirtual || pInfos[keyFormat].isBlockCompressed == 1) shapeFlags |= Shape::Flag_Compressible;
+    if ((key.flags & DynamicTextureKey::Flag_Unk3) != 0) shapeFlags |= Shape::Flag_Unk2;
+    if ((key.flags & DynamicTextureKey::Flag_Unk4) != 0) shapeFlags |= Shape::Flag_Unk5;
+    if ((key.flags & DynamicTextureKey::Flag_Unk5) != 0) shapeFlags |= Shape::Flag_Unk7;
+
+    const auto setUp = [&](u16 type, u32 height, u32 depth, u32 mipLevels, u8 samples) {
+        format = keyFormat;
+        SetUpShape(type, key.width, height, depth, mipLevels, shapeFlags, samples);
+    };
+    switch (key.type) {
+    case Shape::Type_1d: setUp(Shape::Type_1d, 1, 1, key.mipLevels, 0); break;
+    case Shape::Type_2d: setUp(Shape::Type_2d, key.height, 1, key.mipLevels, 0); break;
+    case Shape::Type_3d: setUp(Shape::Type_3d, key.height, key.depth, key.mipLevels, 0); break;
+    case Shape::Type_1dArray: setUp(Shape::Type_1dArray, key.depth, 1, key.mipLevels, 0); break;
+    case Shape::Type_2dArray: setUp(Shape::Type_2dArray, key.height, key.depth, key.mipLevels, 0); break;
+    case Shape::Type_2dMultisample:
+        if (static_cast<s32>(key.samples) < 1) {
+            setUp(Shape::Type_2d, key.height, 1, 1, 0);
+        } else {
+            setUp(Shape::Type_2dMultisample, key.height, 1, 1, static_cast<u8>(key.samples));
+        }
+        break;
+    case Shape::Type_Cube: setUp(Shape::Type_Cube, key.height, 6, key.mipLevels, 0); break;
+    case Shape::Type_CubeArray: setUp(Shape::Type_CubeArray, key.height, key.depth * 6u, key.mipLevels, 0); break;
+    default: break;
+    }
+    SetUpStorage();
+}
+
+void DynamicTexture::ResetSwizzle() {
+    SetFormatSwizzle();
     if (memory.pPool != nullptr && textureId != NoTexture && IsRegistered(memory)) return;
     if (textureId != NoTexture) Unregister();
     if (memory.pPool != nullptr) Register(memory);
@@ -385,7 +492,7 @@ void DynamicTexture::SetMemory(const GPUMemAddress& newMemory, bool isForced) {
 }
 
 DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& desc) const {
-    constexpr u32 kDesc_Compressible = 1u << 0;
+    constexpr u32 kDesc_Linear = 1u << 0;
     constexpr u32 kDesc_Unk4 = 1u << 1;
     constexpr u32 kDesc_Unk5 = 1u << 3;
     constexpr u32 kDesc_NotVirtual = 1u << 4;
@@ -395,10 +502,10 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     key.type = desc.type;
     key.width = desc.width;
     key.height = desc.height;
-    key.unk10 = desc.unk2c;
+    key.samples = desc.samples;
     key.depth = static_cast<u16>(desc.depth);
     key.mipLevels = static_cast<u16>(desc.mipLevels);
-    if ((desc.unk30 & kDesc_Compressible) != 0 || (flags & Flag_Compressible) != 0) key.flags |= DynamicTextureKey::Flag_Compressible;
+    if ((desc.unk30 & kDesc_Linear) != 0 || (flags & Flag_Linear) != 0) key.flags |= DynamicTextureKey::Flag_Linear;
     if (desc.pExtra != nullptr) key.flags |= DynamicTextureKey::Flag_Extra;
     if ((flags & Flag_VirtualPools) != 0 && (desc.unk30 & kDesc_NotVirtual) == 0) key.flags |= DynamicTextureKey::Flag_Virtual;
     if ((flags & Flag_Key3) != 0) key.flags |= DynamicTextureKey::Flag_Unk3;
@@ -408,7 +515,7 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     const auto hashWords = [](u32 crc, u32 low, u32 high) { return nn::util::UpdateCrc32c(crc, static_cast<u64>(high) << 32 | low); };
     u32 crc = hashWords(nn::util::Crc32InitialValue, key.format, key.type);
     crc = hashWords(crc, key.width, key.height);
-    crc = hashWords(crc, key.unk10, static_cast<u32>(key.mipLevels) << 16 | key.depth);
+    crc = hashWords(crc, key.samples, static_cast<u32>(key.mipLevels) << 16 | key.depth);
     for (u32 shift = 0; shift < 32; shift += 8) crc = nn::util::UpdateCrc32c(crc, static_cast<u8>(key.flags >> shift));
     key.hash = ~crc;
     return key;
@@ -532,7 +639,7 @@ bool DynamicTextureAllocator::ChooseTexture(DynamicTexture*& pTexture, const Dyn
             pTexture = &TakeFree();
         }
     }
-    engine::GetCalls().texdata_init_from_desc(pTexture, &key);
+    pTexture->Initialize(key);
     return true;
 }
 
@@ -555,7 +662,7 @@ DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const Dyn
             pTexture = &TakeFree();
         }
     }
-    if (!isKept) calls.texdata_init_from_desc(pTexture, &key);
+    if (!isKept) pTexture->Initialize(key);
 
     const TextureStorage storage = pTexture->storage;
     DynamicTextureBlock* pBlock = nullptr;
@@ -594,7 +701,7 @@ DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const Dyn
                                                   : pTexture->state | DynamicTexture::StateFlags_All);
     if (isRegisteredOnReuse && !isForced) {
         const f32 clearColor[4] = {};
-        calls.texture_clear(&GetRenderManager(), pHolder, pTexture, clearColor);
+        ClearTextureAtUse(GetRenderManager(), *pHolder, *pTexture, clearColor);
     }
     return pTexture;
 }

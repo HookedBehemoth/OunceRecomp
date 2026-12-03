@@ -282,3 +282,71 @@ PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, 
     count_call(&n, "draw_viewport");
     api->spine_begin_view(GP(view), GP(holder));
 }
+PATCH_FUNC(0x800656b0, word(0xd503237f), body(0x28ec7115e1c0529d), aapcs, x0, spine_desc_texture_slot_b, orig, as(x0, manager), as(x1, id)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, manager, id);
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_texture_slot_b");
+    return (uint64_t)(uintptr_t)api->spine_texture_handle_take(GP(manager), GP(id));
+}
+PATCH_FUNC(0x80065880, word(0xd503237f), body(0x3b7b278b4e8f7e88), aapcs, none, spine_desc_texture_slot_c, orig, as(x0, shape), as(x1, builder)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shape, builder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_texture_slot_c");
+    api->spine_texture_builder_set(GP(shape), GP(builder));
+}
+PATCH_FUNC(0x80064920, word(0xd503237f), body(0x6ef2acf1d929e05b), aapcs, x0, spine_desc_register_texture, orig, as(x0, manager), as(x1, texture), as(x2, view), as(x3, name)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, manager, texture, view, name);
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_register_texture");
+    return (uint32_t)api->spine_texture_register(GP(manager), GP(texture), GP(view), GP(name));
+}
+PATCH_FUNC(0x80557420, word(0xd503237f), body(0x0134b4cb29cc661c), aapcs, none, spine_desc_deferred_free_drain, orig, as(x0, manager), as(w1, list)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, manager, list);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_deferred_free_drain");
+    api->spine_textures_drain(GP(manager), list);
+}
+PATCH_FUNC(0x80057c40, word(0xd503237f), body(0x175e367afdcc8c93), aapcs, none, spine_texdata_init_from_desc_b, orig, as(x0, shape)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shape);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texdata_init_from_desc_b");
+    api->spine_texture_measure(GP(shape));
+}
+PATCH_FUNC(0x80064180, word(0xd503237f), body(0x0ec395458fca5055), aapcs, none, spine_dta_resize_a, orig, as(x0, texture)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, texture);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "dta_resize_a");
+    api->spine_texture_reset_swizzle(GP(texture));
+}
+PATCH_FUNC(0x80065b10, word(0xd503237f), body(0x4b898a6ce186c092), aapcs, none, spine_dta_alloc_b, orig, as(x0, texture), as(x1, memory), as(w2, flags)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, texture, memory, flags);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "dta_alloc_b");
+    api->spine_texture_set_memory(GP(texture), GP(memory), flags);
+}

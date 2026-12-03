@@ -181,7 +181,7 @@ agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator* pAllocator, 
     for (uint32_t x : {desc.format, desc.type, desc.width, desc.height, desc.depth, desc.mipLevels}) v.push_back(x);
     v.push_back(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(desc.pExtra)));
     v.push_back(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(desc.pExtra) >> 32));
-    v.push_back(desc.unk28), v.push_back(desc.unk2c);
+    v.push_back(desc.unk28), v.push_back(desc.samples);
     v.push_back(desc.unk30);
     v.push_back(count);
     log(10, v);

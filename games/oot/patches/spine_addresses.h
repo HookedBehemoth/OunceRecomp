@@ -28,6 +28,9 @@
 #define SPINE_AT_pColorTargetUpdate 0x84cb56c0
 #define SPINE_AT_pDepthTargetUpdate 0x84cb56d0
 #define SPINE_AT_pFrameCounter 0x84ca6db8
+#define SPINE_AT_pNvnFormats 0x83f4848c
+#define SPINE_AT_pFormatInfos 0x83f47b44
+#define SPINE_AT_pSampleClassOffsets 0x83f49570
 #define SPINE_AT_pFormatSwizzles 0x83f47554
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pDrawShapeItem 0x84cb5dc0

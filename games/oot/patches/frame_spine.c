@@ -154,16 +154,9 @@ GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, voi
          as(x3, void *, buffer), as(x4, void *, viewport));
 GUEST_FN(0x835a00b0, none, layer_capture_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, buffer),
          as(x3, void *, viewport));
-GUEST_FN(0x80057580, none, texdata_init_from_desc, as(x0, void *, texture), as(x1, const void *, key));
 GUEST_FN(0x8093dc50, none, gpu_memory_release, as(x0, void *, address));
 GUEST_FN(0x80c49380, none, dta_pool_record_create, as(x0, void *, record), as(w1, uint32_t, unk), as(w2, uint32_t, index), as(w3, uint32_t, arenas),
          as(w4, uint32_t, textures), as(x5, uint64_t, size), as(w6, uint32_t, flags), as(x7, void *, heap));
-GUEST_FN(0x800656b0, x0, desc_texture_slot_b, as(x0, void *, manager), as(x1, int32_t *, id));
-GUEST_FN(0x80065880, none, desc_texture_slot_c, as(x0, const void *, shape), as(x1, void *, builder));
-GUEST_FN(0x80064920, w0, desc_register_texture, as(x0, void *, manager), as(x1, void *, object), as(x2, const void *, unk),
-         as(x3, const char *, name), as(w4, uint32_t, flags));
-GUEST_FN(0x80064bf0, none, texture_object_finalize, as(x0, void *, manager), as(x1, void *, object));
-GUEST_FN(0x834bf140, none, texture_clear, as(x0, void *, manager), as(x1, void *, holder), as(x2, void *, texture), as(x3, const float *, color));
 GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
 GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w1, uint32_t, dirty));

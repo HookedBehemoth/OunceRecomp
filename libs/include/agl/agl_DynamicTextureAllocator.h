@@ -17,6 +17,16 @@ struct FrameCounter {
     u32 frame = 0;
 };
 
+/// What the engine knows of an agl texture format
+struct TextureFormatInfo {
+    u8 unk00[8] = {};
+    u8 texelBytes = 0;             // +0x08: of a block for the block compressed ones
+    u8 unk09 = 0;
+    u8 isBlockCompressed = 0;      // +0x0a
+    u8 unk0b[10] = {};
+};
+static_assert(sizeof(TextureFormatInfo) == 0x15);
+
 /// What a texture needs of memory
 struct TextureStorage {
     u32 unk00 = 0;
@@ -146,16 +156,35 @@ struct DynamicTextureShape {
     u16 height = 0;
     u16 depth = 0;
     u16 nvnFormat = 0;
-    u8 unk08[2] = {};
-    u16 type = 0;
+    u8 samples = 0;       // +0x08
+    u8 levels = 0;
+    u16 type = 0;         // +0x0a: Type_*, NVN's texture targets
     u8 unk0c[4] = {};
-    u64 unk10[2] = {};
+    u64 size = 0;         // +0x10: of the memory
+    s32 alignment = 0;    // +0x18
+    u32 secondSize = 0;   // +0x1c
     u8 swizzle[4] = {};   // +0x20
     u8 flags = 0;         // +0x24
     u8 unk25 = 0;
     u16 stride = 0;       // +0x26
 
+    static constexpr u8 Flag_Linear = 1u << 0;
     static constexpr u8 Flag_Compressible = 1u << 1;
+    static constexpr u8 Flag_Unk2 = 1u << 2;
+    static constexpr u8 Flag_Unk3 = 1u << 3;
+    static constexpr u8 Flag_Unk4 = 1u << 4;
+    static constexpr u8 Flag_Unk5 = 1u << 5;
+    static constexpr u8 Flag_Unk7 = 1u << 7;
+
+    static constexpr u16 Type_1d = 0;
+    static constexpr u16 Type_2d = 1;
+    static constexpr u16 Type_3d = 2;
+    static constexpr u16 Type_1dArray = 3;
+    static constexpr u16 Type_2dArray = 4;
+    static constexpr u16 Type_2dMultisample = 5;
+    static constexpr u16 Type_2dMultisampleArray = 6;
+    static constexpr u16 Type_Cube = 8;
+    static constexpr u16 Type_CubeArray = 9;
     bool IsSame(const DynamicTextureShape& other) const;
 };
 static_assert(NN_OFFSETOF(DynamicTextureShape, swizzle) == 0x20);
@@ -167,13 +196,13 @@ struct DynamicTextureKey {
     u32 type = 0;
     u32 width = 0;
     u32 height = 0;
-    u32 unk10 = 0;
+    u32 samples = 0;
     u16 depth = 0;
     u16 mipLevels = 0;
     u32 flags = 0;
     u32 hash = 0;
 
-    static constexpr u32 Flag_Compressible = 1u << 0;
+    static constexpr u32 Flag_Linear = 1u << 0;
     static constexpr u32 Flag_Extra = 1u << 1;
     static constexpr u32 Flag_Virtual = 1u << 2;
     static constexpr u32 Flag_Unk3 = 1u << 3;
@@ -205,7 +234,7 @@ struct DynamicTexture {
     GPUMemAddress registeredMemory{};    // +0x70: what it was registered with
     DynamicTextureShape registeredShape{};   // +0x90
     u8 format = 0;                       // +0xb8: agl's
-    u8 unkb9 = 0;
+    u8 maxLevels = 0;                    // +0xb9
     u8 state = 0;                        // +0xba
     u8 unkbb[5] = {};
     DynamicTextureBlock* pBlock = nullptr;   // +0xc0
@@ -216,14 +245,18 @@ struct DynamicTexture {
     u8 unk139 = 0;
     u8 recordIndex = 0;                  // +0x13a
     u8 unk13b = 0;
-    u8 unk13c[2] = {};
+    u8 unk13c = 0;
+    u8 unk13d = 0;
     u8 references = 0;                   // +0x13e
     u8 unk13f = 0;
     DynamicTextureKey key{};             // +0x140
     u8 unk160[0x20] = {};
 
     static constexpr u8 Flag13b_Unregister = 1u << 0;
+    static constexpr u8 Flag13b_NotCompressible = 1u << 5;
 
+    /// A texture of the key without memory (texdata_init_from_desc)
+    void Initialize(const DynamicTextureKey& newKey);
     /// The format's own component order again
     void ResetSwizzle();
     /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
@@ -231,6 +264,9 @@ struct DynamicTexture {
     void SetMemory(const GPUMemAddress& newMemory, bool isForced);
 
 private:
+    void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
+    void SetUpStorage();
+    void SetFormatSwizzle();
     void Register(const GPUMemAddress& newMemory);
     void Unregister();
     bool IsRegistered(const GPUMemAddress& withMemory) const;
@@ -247,7 +283,7 @@ static_assert(sizeof(DynamicTexture) == 0x180);
 struct DynamicTextureAllocator {
     static constexpr u32 LaneCount = 7;
     static constexpr u32 BucketCount = 256;
-    static constexpr u32 Flag_Compressible = 1u << 4;
+    static constexpr u32 Flag_Linear = 1u << 4;
     static constexpr u32 Flag_KeepFreed = 1u << 6;
     static constexpr u32 Flag_VirtualPools = 1u << 7;
     static constexpr u32 Flag_Key3 = 1u << 8;

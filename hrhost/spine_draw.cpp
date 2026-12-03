@@ -7,6 +7,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "agl/agl_TextureRegistry.h"
 #include "nn/os/os_Tick.h"
 
 // The system's clock and sleep, for a thread that waits for another's update of a program or a sampler
@@ -88,4 +89,30 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_dta_alloc(
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_dta_free(void* dta, void* texture) {
     static_cast<agl::DynamicTextureAllocator*>(dta)->Free(*static_cast<agl::DynamicTexture*>(texture));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texture_handle_take(void* manager, const int32_t* id) {
+    return agl::TakeTextureHandle(*static_cast<agl::RenderManager*>(manager), *id);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_builder_set(const void* shape, void* builder) {
+    agl::SetUpBuilder(*static_cast<agl::TextureBuilder*>(builder), *static_cast<const agl::DynamicTextureShape*>(shape));
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_texture_register(void* manager, const void* texture, const void* view, const char* name) {
+    return agl::RegisterTexture(*static_cast<agl::RenderManager*>(manager), texture, view, name);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_textures_drain(void* manager, uint32_t list) {
+    agl::DrainReleasedTextures(*static_cast<agl::RenderManager*>(manager), list);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_measure(void* shape) {
+    agl::MeasureTexture(*static_cast<agl::DynamicTextureShape*>(shape));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_reset_swizzle(void* texture) {
+    static_cast<agl::DynamicTexture*>(texture)->ResetSwizzle();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_set_memory(void* texture, const void* memory, uint32_t flags) {
+    constexpr uint32_t kNotRegistered = 1u << 0;
+    constexpr uint32_t kNotForced = 1u << 1;
+    auto& target = *static_cast<agl::DynamicTexture*>(texture);
+    const auto& address = *static_cast<const agl::GPUMemAddress*>(memory);
+    if ((flags & kNotRegistered) != 0) target.memory = address;
+    else target.SetMemory(address, (flags & kNotForced) == 0);
 }
