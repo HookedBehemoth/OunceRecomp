@@ -2,6 +2,7 @@
 #include <atomic>
 
 #include "agl/agl_Parameter.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_LocalShadowScene.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -54,6 +55,10 @@ void LocalShadowTree::Clear() {
     Free(pRoot);
     count = 0;
     pRoot = nullptr;
+}
+
+void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size) {
+    engine::GetCalls().local_shadow_memory_remake(this, &map, &memory, size);
 }
 
 void LocalShadowManager::ChooseBias() {

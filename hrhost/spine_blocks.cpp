@@ -1,8 +1,13 @@
 // The entries of the views' and the environment's blocks (hr_host.h)
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvObjects.h"
+#include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScreenSpaceShadow.h"
+#include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_ShapeBlock.h"
 #include "gsys/gsys_SkyAtmosphere.h"
 #include "gsys/gsys_Ssao.h"
@@ -114,4 +119,38 @@ SPINE_ENTRY void hr_host_spine_volume_fog(void* fog, const void* scene, const vo
 SPINE_ENTRY void hr_host_spine_scene_view(void* view, int32_t copy) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::RmViewRecord*>(view)->WriteSceneView(copy);
+}
+SPINE_ENTRY void hr_host_spine_view_pool(void* view, uint32_t index, const void* world_to_view, const void* projection, const void* frustum, uint32_t always,
+                                        uint32_t cut) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::RmViewRecord*>(view)->WriteViewPool(index, *static_cast<const nn::util::MatrixRowMajor4x3f*>(world_to_view),
+                                                          *static_cast<const nn::util::MatrixRowMajor4x4f*>(projection), Frustum(frustum),
+                                                          (always & 1) != 0, (cut & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_projection_shadows(void* shadow) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::SunShadowModule*>(shadow)->UpdateFrame();
+}
+SPINE_ENTRY void hr_host_spine_local_shadow_begin(void* manager, void* pipeline, const void* sun) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowManager*>(manager)->BeginFrame(*static_cast<gsys::RenderPipeline*>(pipeline),
+                                                                static_cast<const gsys::EnvLightState*>(sun));
+}
+SPINE_ENTRY void hr_host_spine_local_shadow_lights(void* lights, uint32_t view, void* manager) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::EnvBa0*>(lights)->WriteLights(view, *static_cast<gsys::LocalShadowManager*>(manager));
+}
+SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void* lights, const void* env_view) {
+    const hr::TranslatedFrame frame;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const gsys::FrameTimerGlobals timer = GetTimer();
+    gsys::EnvUpdateGlobals globals;
+    globals.pFrameTimer = &timer;
+    globals.pVfxManager = *static_cast<const gsys::VfxManager* const*>(addresses.pVfxManager);
+    globals.pStageOwner = Load<const gsys::StageParamOwner>(addresses.pStageOwner);
+    globals.pFlagTable = Load<const gsys::NamedFlagTable>(addresses.pNamedFlags);
+    globals.pObject878 = Load<const gsys::WaterObject878>(addresses.pHeightMapFlags);
+    globals.pReleaseQueue = Load<gsys::ResourceReleaseQueue>(addresses.pReleaseQueue);
+    static_cast<gsys::VfxGsysState*>(vfx)->UpdateViewBlock(view, static_cast<const gsys::RmViewShadowWords*>(lights),
+                                                           *static_cast<const gsys::EnvView*>(env_view), globals);
 }

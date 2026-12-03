@@ -100,6 +100,12 @@
 #define SPINE_AT_pConsoleMode 0x84ca2e00
 #define SPINE_AT_pGameFlags 0x84cda6d8
 #define SPINE_AT_pStageHolder 0x84c9e090
+#define SPINE_AT_pStageParamType 0x84c9e838
+#define SPINE_AT_pStageParamTypeVtable 0x84c9e848
+#define SPINE_AT_pStageOwner 0x84c9e8a0
+#define SPINE_AT_pNamedFlags 0x84c9e180
+#define SPINE_AT_pHeightMapFlags 0x84c9e878
+#define SPINE_AT_pReleaseQueue 0x84ca0448
 #define SPINE_AT_pPictureSettings 0x84ca9c20
 #define SPINE_AT_pEmptyViewCamera 0x84e5eb70
 #define SPINE_AT_pEmptyViewProjection 0x84e5eab0

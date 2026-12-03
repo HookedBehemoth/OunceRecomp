@@ -218,6 +218,9 @@ GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *,
 GUEST_FN(0x800700a0, none, debug_view_write, as(x0, void *, object), as(x1, void *, view), as(x2, void *, config));
 GUEST_FN(0x806dc370, none, debug_view_flip, as(x0, void *, object), as(x1, void *, view));
 GUEST_FN(0x834bb6b0, none, draw_holder_finish, as(x0, void *, holder));
+GUEST_FN(0x80c4f3f0, none, local_shadow_memory_remake, as(x0, void *, manager), as(x1, void *, map), as(x2, void *, memory), as(w3, uint32_t, size));
+GUEST_FN(0x831e6360, none, local_shadow_handle_write, as(x0, void *, map));
+GUEST_FN(0x80689bf0, x0, util_hash_murmur64a_cstr, as(x0, const char *, name), as(x1, uint64_t, second));
 GUEST_FN(0x83562810, none, layer_debug_draw, as(x0, void *, layer), as(x1, void *, step));
 GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, unk),
          as(x3, void *, buffer), as(x4, void *, viewport));
@@ -370,6 +373,14 @@ static void decal_item_begin(void *code, void *item) { p_decal_item_begin(CODE(c
 static void decal_item_draw(void *code, void *item, void *holder, void *buffer, const void *viewport) { p_decal_item_draw(CODE(code), item, holder, buffer, viewport); }
 GUEST_FN_PTR(p_block_shape_write, none, as(x0, const void *, shape), as(x1, const void *, block), as(w2, uint32_t, element));
 GUEST_FN_PTR(p_water_model_world_matrix, none, as(x0, const void *, model), as(x1, void *, matrix), as(x2, const void *, post));
+GUEST_FN_PTR(p_env_object_block_data, w0, as(x0, void *, object), as(x1, void *, data));
+GUEST_FN_PTR(p_named_flag_ready_count, w0, as(x0, const void *, flag));
+GUEST_FN_PTR(p_release_filter_accepts, w0, as(x0, const void *, filter), as(x1, const void *, resource));
+GUEST_FN_PTR(p_stage_name_seed, x0, as(x0, const void *, param));
+static int32_t env_object_block_data(void *code, void *object, void *data) { return (int32_t)p_env_object_block_data(CODE(code), object, data); }
+static int32_t named_flag_ready_count(void *code, const void *flag) { return (int32_t)p_named_flag_ready_count(CODE(code), flag); }
+static uint32_t release_filter_accepts(void *code, const void *filter, const void *resource) { return p_release_filter_accepts(CODE(code), filter, resource) & 1; }
+static uint64_t stage_name_seed(void *code, const void *param) { return p_stage_name_seed(CODE(code), param); }
 static void block_shape_write(void *code, const void *shape, const void *block, uint32_t element) { p_block_shape_write(CODE(code), shape, block, element); }
 static void water_model_world_matrix(void *code, const void *model, void *matrix, const void *post) { p_water_model_world_matrix(CODE(code), model, matrix, post); }
 GUEST_FN_PTR(p_foliage_object_is_ready, w0, as(x0, const void *, object));

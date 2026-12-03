@@ -421,3 +421,86 @@ PATCH_FUNC(0x80364ee0, word(0xd503237f), body(0x4a628d681315ae58), aapcs, none, 
     api->spine_scene_view(GP(view), (int32_t)copy);
     if (checked) spine_check_state_end("ubo_model_scene_view_write");
 }
+
+PATCH_FUNC(0x80354ac0, word(0xd503237f), body(0x32d2c46f6f1225ef), aapcs, none, blocks_view_pool, orig, as(x0, view), as(w1, index), as(x2, world_to_view), as(x3, projection), as(x4, frustum), as(w5, always), as(w6, cut)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, view, index, world_to_view, projection, frustum, always, cut);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ubo_view_pool_write");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add_block("a camera's block", G64(view + 0x18) + 0x480 * element(view + 0x10, index) + 0x3e0);
+        guest_orig(orig, view, index, world_to_view, projection, frustum, always, cut);
+        spine_check_state_libs();
+    }
+    api->spine_view_pool(GP(view), (uint32_t)index, GP(world_to_view), GP(projection), GP(frustum), (uint32_t)always, (uint32_t)cut);
+    if (checked) spine_check_state_end("ubo_view_pool_write");
+}
+
+/* (a shadow's texture view is counted in the view manager: a check only runs in a frame with none) */
+PATCH_FUNC(0x805283d0, word(0xd503237f), body(0xb027fc48af3e1243), aapcs, none, blocks_projection_shadows, orig, as(x0, shadow)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shadow);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "proj_shadow_items_update");
+    int has_texture = 0;
+    for (uint32_t i = 0; i < G32(shadow + 0xed8); i++) has_texture |= G64(G64(shadow + 0xee0) + 0x5d8 * (uint64_t)i + 0x498) != 0;
+    const int checked = !has_texture && spine_check_state_begin();
+    if (checked) {
+        for (uint32_t i = 0; i < G32(shadow + 0xed8); i++) add("a projection shadow's state", G64(shadow + 0xee0) + 0x5d8 * (uint64_t)i + 0x1c0, 0x5d8 - 0x1c0);
+        guest_orig(orig, shadow);
+        spine_check_state_libs();
+    }
+    api->spine_projection_shadows(GP(shadow));
+    if (checked) spine_check_state_end("proj_shadow_items_update");
+}
+
+/* (it lists its queues in the pipeline for other threads, and counts them: not run twice, so not compared) */
+PATCH_FUNC(0x80364ac0, word(0xd503237f), body(0xf72c25b5deb0a159), aapcs, none, blocks_local_shadow_begin, orig, as(x0, manager), as(x1, pipeline), as(x2, sun)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, manager, pipeline, sun);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ubo_view_copy_flip");
+    api->spine_local_shadow_begin(GP(manager), GP(pipeline), GP(sun));
+}
+
+/* (it adds the lights to the cluster that other threads fill too: not run twice, so not compared) */
+PATCH_FUNC(0x803521d0, word(0xd503237f), body(0xbab8f5750b6c8a09), aapcs, none, blocks_local_shadow_lights, orig, as(x0, lights), as(w1, view), as(x2, manager)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, lights, view, manager);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_803521d0");
+    api->spine_local_shadow_lights(GP(lights), (uint32_t)view, GP(manager));
+}
+
+/* (its ring of points: other threads fill it, so a check only runs in a frame with none) */
+PATCH_FUNC(0x8048fee0, word(0xd503237f), body(0xd9307b466dd7d371), aapcs, none, blocks_effects_view, orig, as(x0, vfx), as(w1, view), as(x2, light_set), as(x3, env_view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, vfx, view, light_set, env_view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_8048fee0");
+    const int checked = G64(vfx + 0xf2f8) == G64(vfx + 0xf300) && spine_check_state_begin();
+    if (checked) {
+        add("the effects' matrices", vfx + 0x310, 0x8c);
+        add_block("the effects' view block", G64(vfx + 0xf2c8) + 0x88 * element(vfx + 0xf2c0, view));
+        guest_orig(orig, vfx, view, light_set, env_view);
+        spine_check_state_libs();
+    }
+    api->spine_effects_view(GP(vfx), (uint32_t)view, GP(light_set), GP(env_view));
+    if (checked) spine_check_state_end("f_8048fee0");
+}

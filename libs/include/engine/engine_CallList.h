@@ -117,6 +117,9 @@
     ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_view_flip, (void* pObject, void* pView)) \
     ENGINE_CALL(void, draw_holder_finish, (void* pHolder)) \
+    ENGINE_CALL(void, local_shadow_memory_remake, (void* pManager, void* pMap, void* pMemory, uint32_t size)) \
+    ENGINE_CALL(void, local_shadow_handle_write, (void* pMap)) \
+    ENGINE_CALL(uint64_t, util_hash_murmur64a_cstr, (const char* pName, uint64_t second)) \
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
@@ -214,6 +217,10 @@
     ENGINE_CALL(void, query_draw, (void* pCode, const void* pQuery, void* pHolder, const void* pObjects, int32_t index)) \
     ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
     ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
+    ENGINE_CALL(int32_t, env_object_block_data, (void* pCode, void* pObject, void* pData)) \
+    ENGINE_CALL(int32_t, named_flag_ready_count, (void* pCode, const void* pFlag)) \
+    ENGINE_CALL(uint32_t, release_filter_accepts, (void* pCode, const void* pFilter, const void* pResource)) \
+    ENGINE_CALL(uint64_t, stage_name_seed, (void* pCode, const void* pParam)) \
     ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \
     ENGINE_CALL(void, water_model_world_matrix, (void* pCode, const void* pModel, void* pMatrix, const void* pPost)) \
     ENGINE_CALL(uint32_t, foliage_object_is_ready, (void* pCode, const void* pObject)) \
@@ -525,6 +532,12 @@
     ENGINE_ADDRESS(pGameFlags)              /* -> the game's named flags */ \
     ENGINE_ADDRESS(pStageHolder)            /* -> the object with the stage's demos */ \
     ENGINE_ADDRESS(pPictureSettings) \
+    ENGINE_ADDRESS(pStageParamType)         /* the type object of a stage's parameters, and its class */ \
+    ENGINE_ADDRESS(pStageParamTypeVtable) \
+    ENGINE_ADDRESS(pStageOwner)             /* -> the object with the stage's parameters */ \
+    ENGINE_ADDRESS(pNamedFlags)             /* -> the flags by name */ \
+    ENGINE_ADDRESS(pHeightMapFlags)         /* -> the object whose flags take the upper height map layer */ \
+    ENGINE_ADDRESS(pReleaseQueue)           /* -> the queue of resources to release */ \
     ENGINE_ADDRESS(pRenderSizeType)         /* the type objects of the resolution's parameters */ \
     ENGINE_ADDRESS(pBaseResolutionType) \
     ENGINE_ADDRESS(pResolutionModesType) \

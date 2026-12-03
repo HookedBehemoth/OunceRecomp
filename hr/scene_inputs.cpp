@@ -13,8 +13,10 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "agl/agl_TextureSampling.h"
 #include "bfres.h"
 #include "cull_shapes_port.h"
+#include "engine/engine_Calls.h"
 #include "foliage_ctx_port.h"
 #include "layouts.h"
 #include "map.h"
@@ -22,6 +24,7 @@
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "romfs.h"
 #include "sky.h"
+#include "stand_in.h"
 
 namespace hr {
 
@@ -1095,6 +1098,15 @@ hr::EnvHandover& env_h() {
 namespace agl::utl {
 // (outside the environment update no object is handed over: every cast fails)
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
+    if (hr::t_translated_frame) {
+        const engine::Addresses& addresses = engine::GetAddresses();
+        void* pType = &type == &gsys::GameBancParamTypeId ? addresses.pStageParamType : nullptr;
+        if (!pType) hr::stand_in_reached("CastParameterObject: a type without its engine type object");
+        // (a type object is made at its first use; it is only its table of virtual functions)
+        *static_cast<void**>(pType) = static_cast<u8*>(addresses.pStageParamTypeVtable) + agl::kVirtualTableHeader;
+        void* pTarget = const_cast<void*>(pObject);
+        return engine::GetCalls().settings_cast(engine::GetVirtual(pTarget, 0), pTarget, pType);
+    }
     if (hr::g_foliage_ctx_cast) return hr::g_foliage_ctx_cast(pObject, type);   // (hr/foliage_ctx_port.cpp's run)
     if (!hr::g_env_handover) return nullptr;
     const auto it = env_h().casts.find({pObject, &type});
@@ -1110,21 +1122,25 @@ void EnvWaterSurface::Update(RmModelScene*, EnvView*) {
     if (env_h().have_water) std::memcpy(&words, env_h().water_1c0, sizeof env_h().water_1c0);
 }
 u64 CalcMurmurHash64A(const char* str, u64 seed) {
+    if (hr::t_translated_frame) return engine::GetCalls().util_hash_murmur64a_cstr(str, seed);
     const auto it = env_h().murmur64a.find({str ? str : "", seed});
     if (it != env_h().murmur64a.end()) return it->second;
     std::fprintf(stderr, "hr: environment: no murmur64a of \"%s\" (seed %#llx) handed over\n", str ? str : "", (unsigned long long)seed);
     return 0;
 }
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
+    if (hr::t_translated_frame) return engine::GetCalls().release_filter_accepts(engine::GetVirtual(this, 4), this, pResource) != 0;
     const auto it = env_h().release_filter.find(pResource);
     return it != env_h().release_filter.end() && it->second;
 }
 u64 GameBancParam::GetNameHashSeed() const {
+    if (hr::t_translated_frame) return engine::GetCalls().stage_name_seed(engine::GetVirtual(this, 12), this);
     const auto it = env_h().hash_seeds.find(this);
     return it != env_h().hash_seeds.end() ? it->second : 0;
 }
 s32 NamedFlagObject::GetReadyCount() const {
     if (hr::t_translated_frame) return engine::GetCalls().flag_object_count(engine::GetVirtual(this, 4), this);
+    if (hr::t_translated_frame) return engine::GetCalls().named_flag_ready_count(engine::GetVirtual(this, 4), this);
     const auto it = env_h().table2_ready.find(this);
     return it != env_h().table2_ready.end() ? it->second : 0;
 }

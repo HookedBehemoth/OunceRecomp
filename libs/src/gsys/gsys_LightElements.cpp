@@ -1,4 +1,5 @@
 #include "agl/agl_ViewFrustumCluster.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LocalShadow.h"
 
@@ -48,13 +49,23 @@ bool LocalShadowLight::UpdateResolve(const LocalShadowManager& manager) {
     return true;
 }
 
+void LocalShadowLight::WriteTextureHandle() {
+    constexpr usize kMapOffset = 0x100;
+    engine::GetCalls().local_shadow_handle_write(reinterpret_cast<u8*>(this) + kMapOffset);
+}
+
+s32 LocalShadowLight::GetBlockData(EnvObjectBlockData& data) {
+    constexpr usize kVirtual_GetBlockData = 19;
+    return engine::GetCalls().env_object_block_data(engine::GetVirtual(this, kVirtual_GetBlockData), this, &data);
+}
+
 void EnvBa0::WriteLight(LocalShadowLight& light, const LocalShadowManager& manager) {
     light.pTextureHandle = nullptr;
     if (!light.UpdateResolve(manager)) return;
     const EnvObjectElement element{};
     const EnvObjectBounds bounds{};
     EnvObjectBlockData data{&element, &bounds};
-    const s32 count = light.AsEnvObject().GetBlockData(data);
+    const s32 count = light.GetBlockData(data);
     if (count <= 0) return;
     const s32 index = elementCount;
     elementCount += count;

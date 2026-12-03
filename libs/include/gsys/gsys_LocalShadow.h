@@ -274,6 +274,8 @@ struct LocalShadowLight {
     bool UpdateResolve(const LocalShadowManager& manager);
     /// The depth map's texture handle to pTextureHandle (engine function, not ported: f_831e6360)
     void WriteTextureHandle();
+    /// The light's data for the storage blocks (its virtual function; not ported)
+    s32 GetBlockData(EnvObjectBlockData& data);
     /// Takes the visibility the GPU summed up and clears the sum
     void ReadVisibility();
 
@@ -655,7 +657,7 @@ struct LocalShadowManager {
     s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
 
 private:
-    /// Makes the memory again when it was made before (not ported)
+    /// Makes the memory again when it was made before (the engine's f_80c4f3f0)
     void RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size);
     /// The boxes of the casters together (engine function, not ported: f_81215b00)
     void CollectCasterBox(RmViewRecord& mainView);

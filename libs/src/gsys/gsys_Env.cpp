@@ -10,6 +10,7 @@
 #include "gsys/gsys_Water.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -247,8 +248,6 @@ __attribute__((weak)) void RmShadowQuality::UpdateSplit(u32, const ViewCamera*, 
 __attribute__((weak)) void LocalShadowManager::Update(EnvView*, u32, const ViewCamera*, const GridOccluder*,
                                                  const nn::util::Float3&, f32, f32) {}
 __attribute__((weak)) void RmSkyGround::UpdateAtmosphere(u32, const EnvCameraRecord*, f32, f32) {}
-__attribute__((weak)) void VfxGsysState::UpdateViewBlock(u32, const RmViewShadowWords*, const EnvView&,
-                                                         const EnvUpdateGlobals&) {}
 __attribute__((weak)) void GatherEnvLights(EnvBa0*) {}
 __attribute__((weak)) void CalcHeightMapParams(f32, nn::util::Float4*, nn::util::Float4*, const void*, u32) {}
 __attribute__((weak)) void CalcHeightMapParamsB(f32, nn::util::Float4*, nn::util::Float4*, const void*) {}
@@ -915,34 +914,35 @@ GameBancParamResource* AcquireStageResource(const StageParamOwner& owner) {
     if (!agl::utl::CastParameterObject(pResource->pParam, GameBancParamTypeId)) return nullptr;
     pResource = owner.pResource;
     if (!pResource) return nullptr;
-    ++pResource->refCount;
+    std::atomic_ref<u32>(pResource->refCount).fetch_add(1);
     return pResource;
 }
 
 /// Releases a reference; the last one first queues the resource name's hash for release when the filter accepts it
 /// (a zero hash or a full ring queues nothing).
 void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue* pQueue) {
+    std::atomic_ref<u32> refCount(pResource->refCount);
     for (;;) {
-        const u32 count = pResource->refCount;
+        u32 count = refCount.load();
         if (count != 1) {
-            pResource->refCount = count - 1;
-            return;
+            if (refCount.compare_exchange_strong(count, count - 1)) return;
+            continue;
         }
         if (pQueue->pFilter->Accepts(pResource)) {
             pResource->pName[pResource->nameBufferSize - 1] = '\0';
             const u64 hash = CalcMurmurHash64A(pResource->pName, pResource->pParam->GetNameHashSeed());
             if (hash != 0) {
-                const s32 head = pQueue->head;
-                if (static_cast<s32>(static_cast<u32>(head) - static_cast<u32>(pQueue->tail)) < pQueue->capacity) {
-                    pQueue->head = head + 1;
-                    pQueue->pRing[static_cast<u32>(pQueue->capacity - 1) & static_cast<u32>(head)] = hash;
+                std::atomic_ref<s32> head(pQueue->head);
+                s32 place = head.load();
+                while (static_cast<s32>(static_cast<u32>(place) - static_cast<u32>(std::atomic_ref<s32>(pQueue->tail).load())) <
+                       pQueue->capacity) {
+                    if (!head.compare_exchange_strong(place, place + 1)) continue;
+                    pQueue->pRing[static_cast<u32>(pQueue->capacity - 1) & static_cast<u32>(place)] = hash;
+                    break;
                 }
             }
         }
-        if (pResource->refCount == 1) {
-            pResource->refCount = 0;
-            return;
-        }
+        if (refCount.compare_exchange_strong(count, 0)) return;
     }
 }
 

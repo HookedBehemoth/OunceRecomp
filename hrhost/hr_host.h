@@ -224,6 +224,11 @@ void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_volume_fog(void *fog, const void *scene, const void *view);
 void hr_host_spine_scene_view(void *view, int32_t copy);
+void hr_host_spine_view_pool(void *view, uint32_t index, const void *world_to_view, const void *projection, const void *frustum, uint32_t always, uint32_t cut);
+void hr_host_spine_projection_shadows(void *shadow);
+void hr_host_spine_local_shadow_begin(void *manager, void *pipeline, const void *sun);
+void hr_host_spine_local_shadow_lights(void *lights, uint32_t view, void *manager);
+void hr_host_spine_effects_view(void *vfx, uint32_t view, const void *lights, const void *env_view);
 void hr_host_spine_shape_block(void *shapes);
 void hr_host_spine_cluster_block(void *cluster);
 void hr_host_spine_water_volumes(void *volumes, uint32_t view, const void *frustum);
@@ -410,6 +415,11 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_foliage_frame_begin) \
     X(spine_volume_fog) \
     X(spine_scene_view) \
+    X(spine_view_pool) \
+    X(spine_projection_shadows) \
+    X(spine_local_shadow_begin) \
+    X(spine_local_shadow_lights) \
+    X(spine_effects_view) \
     X(spine_shape_block) \
     X(spine_cluster_block) \
     X(spine_water_volumes) \
