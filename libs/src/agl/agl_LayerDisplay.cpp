@@ -1,4 +1,5 @@
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
 
@@ -114,6 +115,29 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     commandBytes = 0;
     for (s32 i = 0; i < calledCount; ++i) commandBytes += ppCalled[i]->commandUsed;
     if (commandBytes > maxCommandBytes) maxCommandBytes = commandBytes;
+}
+
+void TargetBegin::Begin() {
+    if ((isBegun & 1) != 0) return;
+    record::BeginTargets(*pHolder, *pBuffer, 0);
+    isBegun = 1;
+}
+
+void LayerRenderer::CallLists(DrawHolder& holder, u32 display) {
+    const bool isCalled = frameInterval == 0 ? frame == 0 : frame % frameInterval == 0;
+    if (!isCalled) return;
+    const engine::Calls& calls = engine::GetCalls();
+    if (recordsLists == 1) {
+        if ((flags & Flag_Restart) != 0) {
+            flags &= ~Flag_Restart;
+            calls.layer_display_restart(&GetDisplay(display));
+        }
+        GetDisplay(display).CallLists(holder, (flags & Flag_SortLists) != 0);
+    } else {
+        calls.layer_display_draw(&GetDisplay(display), &holder);
+    }
+    calls.layer_display_lists_end(&GetDisplay(display));
+    flags &= ~Flag_Unk7;
 }
 
 }  // namespace agl::lyr

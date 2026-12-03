@@ -11,6 +11,7 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
+#include "gsys/gsys_Smaa.h"
 #include "nvn/nvn_Procs.h"
 
 #include <memory>
@@ -147,4 +148,19 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_lists
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_env_block_write(void* pass, int32_t index) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::RmViewRecord*>(pass)->WriteEnvBlock(index);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_lists_caller(void* renderer, void* holder, uint32_t display) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::lyr::LayerRenderer*>(renderer)->CallLists(*static_cast<agl::DrawHolder*>(holder), display);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* smaa, void* holder, void* color, uint64_t size, void* output,
+                                                                         uint64_t offset, uint32_t flags) {
+    const hr::TranslatedFrame frame;
+    const auto pair = [](uint64_t v) { return gsys::SmaaRenderer::Size{static_cast<s32>(v), static_cast<s32>(v >> 32)}; };
+    static_cast<gsys::SmaaRenderer*>(smaa)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color), pair(size),
+                                                 *static_cast<agl::DynamicTexture*>(output), pair(offset), flags);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::lyr::TargetBegin*>(step)->Begin();
 }

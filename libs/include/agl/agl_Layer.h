@@ -183,6 +183,44 @@ static_assert(NN_OFFSETOF(LayerDisplay, commandBytes) == 0x818);
 static_assert(NN_OFFSETOF(LayerDisplay, pCalled) == 0x840);
 static_assert(NN_OFFSETOF(LayerDisplay, ppCalled) == 0x850);
 static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
+
+/// Begins a draw's target the first time it is asked for (pass_ui_layer_b)
+struct TargetBegin {
+    u64 unk00 = 0;
+    DrawHolder* pHolder = nullptr;   // +0x08
+    RenderBuffer* pBuffer = nullptr; // +0x10
+    u8 isBegun = 0;                  // +0x18
+
+    void Begin();
+};
+static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
+
+/// Calls the displays' lists in the draw phase (its first part)
+struct LayerRenderer {
+    static constexpr u32 Flag_Restart = 1u << 6;
+    static constexpr u32 Flag_Unk7 = 1u << 7;
+    static constexpr u32 Flag_SortLists = 1u << 8;
+
+    u8 reserved000[0x10] = {};
+    u32 displayCount = 0;                // +0x010
+    u8 reserved014[4] = {};
+    LayerDisplay** ppDisplays = nullptr; // +0x018
+    u8 reserved020[0x1d4 - 0x20] = {};
+    u32 flags = 0;                       // +0x1d4: Flag_*
+    u8 recordsLists = 0;                 // +0x1d8: 1
+    u8 reserved1d9[0x501 - 0x1d9] = {};
+    u8 frame = 0;                        // +0x501
+    u8 frameInterval = 0;                // +0x502: the lists are called each time the frame is a multiple of it
+
+    /// A display's lists of the frame (layer_lists_caller)
+    void CallLists(DrawHolder& holder, u32 display);
+
+    LayerDisplay& GetDisplay(u32 index) const { return *ppDisplays[index < displayCount ? index : 0u]; }
+};
+static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
+static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
+static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
+static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);
 static_assert(NN_OFFSETOF(LayerDisplay, pRecorder) == 0x798);

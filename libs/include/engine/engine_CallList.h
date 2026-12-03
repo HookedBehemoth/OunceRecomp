@@ -48,7 +48,16 @@
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(void, debug_object_draw_b, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(uint32_t, pass_tone_target_gate, (void* pDeferred, void* pView)) \
-    ENGINE_CALL(void, pass_aa, (void* pHelper, void* pHolder, void* pView, void* pConfig, uint32_t isToneMapped, void* pResult)) \
+    ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
+    ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
+    ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
+    ENGINE_CALL(void, pass_aa_color, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, aa_color_end, (void* pConfig, uint32_t viewSlot)) \
+    ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
+    ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
+    ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
+    ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
+    ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
     ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
     ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
@@ -117,6 +126,8 @@
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
+    ENGINE_CALL(uint32_t, smaa_output_is_ready, (void* pCode, void* pObject)) \
+    ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
     ENGINE_CALL(uint32_t, layer_step_count, (void* pCode, void* pLayer)) \
     ENGINE_CALL(uint64_t, layer_step_name, (void* pCode, void* pLayer, int32_t step)) \
     ENGINE_CALL(uint32_t, layer_step_test, (void* pCode, void* pLayer, int32_t step)) \

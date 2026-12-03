@@ -648,25 +648,47 @@ struct ViewHelperOptions {
     u8 motionBlur = 0;                            // +0x880: 1
     u8 reserved881[0x920 - 0x881] = {};
     u8 object78 = 0;                              // +0x920: 1: the object +0x78 draws
+    u8 reserved921[0x940 - 0x921] = {};
+    u8 smaa = 0;                                  // +0x940: 1
+    u8 reserved941[0x960 - 0x941] = {};
+    u8 output = 0;                                // +0x960: 1
 };
 static_assert(NN_OFFSETOF(ViewHelperOptions, motionBlur) == 0x880);
 static_assert(NN_OFFSETOF(ViewHelperOptions, object78) == 0x920);
+static_assert(NN_OFFSETOF(ViewHelperOptions, smaa) == 0x940);
+static_assert(NN_OFFSETOF(ViewHelperOptions, output) == 0x960);
 
 struct RenderViewHelper {
     u8 reserved00[8] = {};
     const ViewHelperOptions* pOptions = nullptr;  // +0x08
-    u8 reserved10[0x60 - 0x10] = {};
+    u8 reserved10[0x54 - 0x10] = {};
+    u8 noSmaaOutput = 0;              // +0x54: bit 0: the output object is not used
+    u8 reserved55[3] = {};
+    u8 flags58 = 0;                   // +0x58: Flag58_*
+    u8 reserved59[7] = {};
     EnvPost1a48* pPost60 = nullptr;   // +0x60: null: none
     void* pMotionBlur = nullptr;      // +0x68: null: none
     EnvA58* pPost70 = nullptr;        // +0x70: null: none
     void* pObject78 = nullptr;        // +0x78: null: none
-    u8 reserved80[0x30] = {};
+    struct OutputObject {
+        u8 reserved00[0x230] = {};
+        u8 isOn = 0;                  // +0x230
+    };
+    OutputObject* pOutput = nullptr;  // +0x80: null: none
+    void* pSmaa = nullptr;            // +0x88: null: none
+    void* smaaOutput[4] = {};         // +0x90: an object of the game's, its functions first
+
+    static constexpr u8 Flag58_NoSmaa = 1u << 0;
+    static constexpr u8 Flag58_NoPost60 = 1u << 1;
 
     /// The view phase 9's update with the pipeline's flag (not ported)
     void UpdateView(RmViewRecord& view, u32 flag);
 };
 static_assert(sizeof(RenderViewHelper) == 0xb0);
 static_assert(NN_OFFSETOF(RenderViewHelper, pOptions) == 0x08);
+static_assert(NN_OFFSETOF(RenderViewHelper, flags58) == 0x58);
+static_assert(NN_OFFSETOF(RenderViewHelper, pOutput) == 0x80);
+static_assert(NN_OFFSETOF(RenderViewHelper, smaaOutput) == 0x90);
 static_assert(NN_OFFSETOF(RenderViewHelper, pMotionBlur) == 0x68);
 static_assert(NN_OFFSETOF(RenderViewHelper, pObject78) == 0x78);
 

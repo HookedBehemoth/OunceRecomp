@@ -91,6 +91,8 @@ private:
     void DrawDebugObject();
     void EndShadows(RmViewRecord& shown);
     bool IsToneMapped();
+    void DrawAntiAliasing(bool isToneMapped, u8& result);
+    void DrawSmaa(void* pBuffer, const agl::Viewport* pViewport);
     void DrawAfterToneMapping(bool isToneMapped);
 
     void TellListener(u32 phase, u32 index) {
@@ -372,6 +374,112 @@ bool EffectStep::IsToneMapped() {
     return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
 }
 
+/// The settings of the anti-aliasing (the game's object; its first part)
+struct SmaaSettings {
+    static constexpr u32 Flag_History = 1u << 0;
+    static constexpr u32 Flag_SecondHistory = 1u << 1;
+    static constexpr u32 Flag_Unk2 = 1u << 2;
+
+    struct View {
+        u8 reserved000[0x100] = {};
+        void* pSecondHistory = nullptr;   // +0x100
+        void* pHistory = nullptr;         // +0x108
+        u8 reserved110[0x10] = {};
+        void* pUnk120 = nullptr;          // +0x120
+        u8 reserved128[0x18] = {};
+    };
+    static_assert(sizeof(View) == 0x140);
+
+    u8 reserved000[0x1c0] = {};
+    u32 viewCount = 0;      // +0x1c0
+    u8 reserved1c4[4] = {};
+    View* pViews = nullptr; // +0x1c8
+    u8 reserved1d0[0x278 - 0x1d0] = {};
+    u32 flags = 0;          // +0x278
+
+    View& GetView(u32 slot) const { return pViews[slot < viewCount ? slot : 0u]; }
+};
+static_assert(NN_OFFSETOF(SmaaSettings, pViews) == 0x1c8);
+static_assert(NN_OFFSETOF(SmaaSettings, flags) == 0x278);
+
+/// What the game's anti-aliasing object is given
+struct SmaaInput {
+    const RmViewRecord* pView = nullptr;
+    void* pColor = nullptr;
+    void* pLinearDepth = nullptr;
+    void* pReducedDepth = nullptr;
+    void* pTextureB = nullptr;
+    void* pBuffer = nullptr;
+    const agl::Viewport* pViewport = nullptr;
+    void* pHistory = nullptr;
+    void* pSecondHistory = nullptr;
+    void* pUnk120 = nullptr;
+    u8 isUnk2 = 0;
+};
+
+void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
+    RenderViewHelper& helper = pipeline.viewHelper;
+    RenderPassConfigEntry& entry = GetEntry();
+    auto& settings = *static_cast<SmaaSettings*>(helper.pSmaa);
+    constexpr u32 kIsReady = 2;
+    constexpr u32 kDraw = 0;
+    void* pOutput = helper.smaaOutput;
+    const bool isReady = (calls.smaa_output_is_ready(engine::GetVirtual(pOutput, kIsReady), pOutput) & 1) != 0;
+    if (!isReady || (helper.noSmaaOutput & 1) != 0) {
+        constexpr agl::record::BarrierStages kStages = {2};
+        agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);
+        calls.smaa_draw(&settings, &holder, view.viewSlot, pBuffer, const_cast<agl::Viewport*>(pViewport), entry.blurTextureA);
+        return;
+    }
+    const SmaaSettings::View& record = settings.GetView(view.viewSlot);
+    SmaaInput input;
+    input.pView = &view;
+    input.pColor = entry.blurTextureA;
+    input.pLinearDepth = entry.depthBuffer.linearDepth;
+    const bool hasReducedDepth = (entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0;
+    input.pReducedDepth = hasReducedDepth ? entry.depthBuffer.reducedLinearDepth : nullptr;
+    input.pTextureB = entry.depthBuffer.textureB;
+    input.pBuffer = pBuffer;
+    input.pViewport = pViewport;
+    if ((settings.flags & SmaaSettings::Flag_History) != 0) input.pHistory = record.pHistory;
+    if ((settings.flags & SmaaSettings::Flag_SecondHistory) != 0) input.pSecondHistory = record.pSecondHistory;
+    input.pUnk120 = record.pUnk120;
+    input.isUnk2 = (settings.flags & SmaaSettings::Flag_Unk2) != 0 ? 1 : 0;
+    calls.smaa_output_draw(engine::GetVirtual(pOutput, kDraw), pOutput, &holder, &input);
+}
+
+/// The anti-aliasing (pass_aa). result: whether the game's output object draws the picture
+void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
+    RenderViewHelper& helper = pipeline.viewHelper;
+    bool hasOutput = false;
+    result = helper.pOutput != nullptr ? helper.pOptions->output : 0;
+    if (result == 1) {
+        hasOutput = true;
+        if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
+            calls.output_object_begin(helper.pOutput, &holder);
+            result &= helper.pOutput->isOn;
+            hasOutput = result != 0;
+        }
+    }
+    if (helper.pOptions->smaa == 1 && helper.pSmaa != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoSmaa) == 0) {
+        if (isToneMapped) {
+            calls.pass_aa_color(&config, &holder, view.viewSlot);
+            DrawSmaa(GetViewTarget(), view.pViewport528);
+            calls.aa_color_end(&config, view.viewSlot);
+        } else {
+            RenderPassConfigEntry& entry = GetEntry();
+            DrawSmaa(entry.preToneTarget, &entry.preToneViewport);
+        }
+        hasOutput = false;
+        result = 0;
+    }
+    if (helper.pPost60 != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoPost60) == 0) {
+        calls.post60_view_end(helper.pPost60, view.viewSlot, view.viewSlot);
+        hasOutput = result == 1;
+    }
+    if (hasOutput) calls.output_object_draw(helper.pOutput, &holder, view.viewSlot, GetViewTarget());
+}
+
 void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
     if (!IsPassOn(kPass_AfterToneMapping)) return;
     RenderPassConfigEntry& entry = GetEntry();
@@ -390,7 +498,7 @@ void EffectStep::DrawLast() {
     DrawDebugObject();
     u8 result = 0;
     const bool isToneMapped = IsToneMapped();
-    calls.pass_aa(&pipeline.viewHelper, &holder, &view, &config, isToneMapped ? 1u : 0u, &result);
+    DrawAntiAliasing(isToneMapped, result);
     DrawAfterToneMapping(isToneMapped);
     TellListener(1);
     calls.layer3d_frame_output(GetDeferred(), &holder, &view, &pipeline.viewHelper, result);

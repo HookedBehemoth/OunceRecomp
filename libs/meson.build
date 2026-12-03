@@ -84,7 +84,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_TextureRegistry.cpp',
     'src/gsys/gsys_Layer3D.cpp',
     'src/gsys/gsys_Layer3DOpaqueXlu.cpp',
-    'src/gsys/gsys_Layer3DEffects.cpp',
+    'src/gsys/gsys_Layer3DEffects.cpp', 'src/gsys/gsys_Smaa.cpp',
     'src/agl/agl_GpuEvent.cpp',
     'src/agl/agl_CubeMap.cpp',
     'src/agl/agl_PrimitiveShape.cpp',

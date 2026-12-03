@@ -106,6 +106,18 @@
     NVN_PROC(void, CommandBufferDrawMeshTasks, (void* pCmd, uint32_t first, uint32_t count), pCmd, first, count) \
     NVN_PROC(void, CommandBufferSetConservativeRasterEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetConservativeRasterMode, (void* pCmd, uint32_t mode, uint32_t bits), pCmd, mode, bits) \
+    NVN_PROC(void, CommandBufferBindImages, (void* pCmd, uint32_t stage, int32_t first, int32_t count, const uint64_t* pHandles), pCmd, stage, first, count, pHandles) \
+    NVN_PROC(void, CommandBufferBindTextures, (void* pCmd, uint32_t stage, int32_t first, int32_t count, const uint64_t* pHandles), pCmd, stage, first, count, pHandles) \
+    NVN_PROC(void, CommandBufferBindStorageBuffers, (void* pCmd, uint32_t stage, int32_t first, int32_t count, const void* pRanges), pCmd, stage, first, count, pRanges) \
+    NVN_PROC(void, CommandBufferPushComputeConstants, (void* pCmd, uint32_t unk, int32_t offset, uint32_t size, const void* pData), pCmd, unk, offset, size, pData) \
+    NVN_PROC(void, CommandBufferDispatchCompute, (void* pCmd, int32_t x, int32_t y, int32_t z), pCmd, x, y, z) \
+    NVN_PROC(void, CommandBufferDispatchComputeIndirect, (void* pCmd, uint64_t address), pCmd, address) \
+    NVN_PROC(int32_t, TextureGetWidth, (const void* pTexture), pTexture) \
+    NVN_PROC(int32_t, TextureGetHeight, (const void* pTexture), pTexture) \
+    NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \
+    NVN_PROC(uint64_t, TextureGetTextureAddress, (const void* pTexture), pTexture) \
+    NVN_PROC(uint64_t, DeviceGetImageHandle, (const void* pDevice, int32_t texture), pDevice, texture) \
+    NVN_PROC(void, TextureViewSetFormat, (void* pView, uint32_t format), pView, format) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size)
 
