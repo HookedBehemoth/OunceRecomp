@@ -72,7 +72,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
         waterEvent.Wait(compute);
         pWater->Update(compute, view);
         DrawCubeExposure(event, compute);
-        calls.scene_cull_gate(this, &holder, &compute, &view);
+        Cull(holder, compute, view);
         DrawFluid(holder, compute, view);
         SetFluidTexture(view);
         return;
@@ -85,17 +85,20 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     pWater->Update(compute, view);
     DrawCubeExposure(event, compute);
 
+    Cull(holder, compute, view);
+    DrawFluid(holder, compute, view);
+    SetFluidTexture(view);
+    agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
+    calls.gsys_vfx_compute(GetVfxManager(), &lastHolder, &view, &config, kVfxSecond);
+}
+
+void ColorCopyPass::Cull(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {
     TexturePart::View& textures = pTexturePart->pViews[view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u];
     GpuCull::Input input;
     input.pTextureA = reinterpret_cast<agl::TextureSampler*>(textures.input);
     input.pTextureB = reinterpret_cast<agl::TextureSampler*>(textures.inputB);
     input.pView = &view;
     pCull->Dispatch((listOptions & ListOption_Cull) != 0 ? compute : holder, input);
-
-    DrawFluid(holder, compute, view);
-    SetFluidTexture(view);
-    agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
-    calls.gsys_vfx_compute(GetVfxManager(), &lastHolder, &view, &config, kVfxSecond);
 }
 
 void ColorCopyPass::SetFluidTexture(RmViewRecord& view) const {

@@ -57,7 +57,6 @@
     ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
     ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \

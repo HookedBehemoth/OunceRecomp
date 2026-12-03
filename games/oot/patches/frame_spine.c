@@ -153,7 +153,6 @@ GUEST_FN(0x80939bd0, none, texture_copy_levels, as(x0, void *, from), as(x1, voi
 GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
 GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
@@ -1032,20 +1031,6 @@ PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_copy_target");
     if (alternate == 1) guest_orig(orig, from, holder, to);
     else api->spine_copy_texture(GP(from), GP(holder), GP(to));
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, cull_gpu_dispatch, orig,
-           as(x0, cull), as(x1, holder), as(x2, input)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, cull, holder, input);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "cull_gpu_dispatch");
-    const int alternate = spine_alternate_begin("cull_gpu_dispatch");
-    if (alternate == 1) guest_orig(orig, cull, holder, input);
-    else api->spine_gpu_cull(GP(cull), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,

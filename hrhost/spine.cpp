@@ -352,9 +352,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_bloom(void*
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_dof(void* stage, void* holder, void* draw) {
     static_cast<gsys::DofStage*>(stage)->DrawFinal(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::DofDraw*>(draw));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_gpu_cull(void* cull, void* holder, void* input) {
-    static_cast<gsys::GpuCull*>(cull)->Dispatch(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::GpuCull::Input*>(input));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(void* scene, const void* event) {
     static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
 }
