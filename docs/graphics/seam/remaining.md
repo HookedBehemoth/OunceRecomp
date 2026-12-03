@@ -77,9 +77,9 @@ done).
 - The light clusters: the snapshot's were not compared. Whether the scenes use the occlusion data was not looked up.
 - The cubes' capture (`gsys_EnvCubeDraw.cpp`): clearing a block compressed cube (f_8353c990) is not translated; libs stops there.
 - The cubes' capture, untested: bake lights in the faces, cube arrays, faces drawn at double size, `ClearFaces`.
-- The sky (`gsys_SkyDraw.cpp`): compared in Deku Tree and Hyrule Field child with one set of values each, the camera at rest. Untested: the cube's sky (depth tested), and any options of the program the two scenes do not use.
-- The bake lights (`gsys_BakeLightDraw.cpp`): untested; not yet built into a game or compared. Infinitely long vectors are not expected to occur.
-- What the scene adds to a cube's face (`gsys_CubeFaceDraw.cpp`): untested; not yet built into a game or compared.
+- The sky (`gsys_SkyDraw.cpp`): compared in Deku Tree and Hyrule Field child with one set of values each, the camera at rest. The cube's sky (depth tested) is compared too. Untested: any options of the program the two scenes do not use.
+- The bake lights (`gsys_BakeLightDraw.cpp`): calls and values compared in the cubes of Deku Tree and Hyrule Field child; the equal brightness of the main view compared there too. Untested: the main view (its flag is off in both scenes) and infinitely long vectors.
+- What the scene adds to a cube's face (`gsys_CubeFaceDraw.cpp`): the sky and the bake lights compared in both scenes. Untested or not known to have run: the effects, the sky models, the cube with one model only and the second kind of event.
 - The cubes' filter (`agl_CubeFilter.cpp`, `Filter` in `gsys_EnvCubeDraw.cpp`): Deku Tree and Hyrule Field child use only the filter object, in the cube itself. Every other case is still the game's `pass_cubemap_filter_caller`: no filter object (`pass_cubemap_gaussian_caller`, `f_80275cc0`, `f_80261b40`), a copy of its own or a block compressed cube (`f_8353fda0`, `f_8353fde0`, `f_8353c990`), the dispatch (`f_8353f450`) and the listener. Untested in the translated part: cube arrays and a roughness curve that is on. When too few samples lie above the surface, the game's loop in `MakeSamples` seems not to end; libs stops.
 - The exposure sums: Hyrule Field makes all three, the Deku Tree one (which one was not looked up). Whether a parent's value is ever used (`GetParent`) was not looked up.
 - `pass_vegetation_compute`: the foliage in the frame's own list, and the view that skips it, were not looked for.
