@@ -72,7 +72,7 @@ void rx_load(void) {
     DIRECT_FN(queue_wait_fence) DIRECT_FN(present_queue) DIRECT_FN(assets_open) DIRECT_FN(asset_load) DIRECT_FN(asset_rebind)
     DIRECT_FN(asset_pool) DIRECT_FN(texels) DIRECT_FN(pass_known) DIRECT_FN(pass_inline) DIRECT_FN(upscale) DIRECT_FN(shots)
     DIRECT_FN(transient_pool) DIRECT_FN(image_need) DIRECT_FN(transient_slot) DIRECT_FN(target_given) DIRECT_FN(host_event)
-    DIRECT_FN(texture_cached) DIRECT_FN(pool_texture) DIRECT_FN(pool_sampler) DIRECT_FN(vram_free) DIRECT_FN(vram_textures)
+    DIRECT_FN(texture_cached) DIRECT_FN(vram_free) DIRECT_FN(vram_textures)
     DIRECT_FN(measure)
 #undef DIRECT_FN
     renderer_cmd_api = gpu_cmd_api();

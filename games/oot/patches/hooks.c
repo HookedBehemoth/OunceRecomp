@@ -13,7 +13,7 @@ void game_frame(void) {
     dta_frame();
     if (target_patch) target_patch->frame();
     patches_frame();   /* (the patches' lines) */
-    hr_host_frame();   /* (hr_host.c, hr.host: hr's module loaded at the first present, its state every 600 presents) */
+    hr_host_frame();   /* (hr_host.c: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 

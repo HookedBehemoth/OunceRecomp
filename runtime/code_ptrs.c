@@ -39,16 +39,3 @@ void hos_data_ptrs_init(void) {
     hos_log("boot: data pointers: %u relocated slots shifted into hos_image_mem (%p)", a64_data_slot_count,
             (void *)hos_image_mem);
 }
-
-/* A host code pointer as its function's relocated address inside hos_image_mem. Its one user is the capture's
-   translation in games/oot/patches/model_mirror.c, kept until the capture's readability pass; the game's own compare
-   of a code pointer with module bounds (__nnmusl_init_dso) is answered by a row (games/oot/patches/hooks.c) */
-static volatile uint64_t guest_values;
-uint64_t hos_code_ptr_as_guest(uint64_t v) {
-    const uint64_t n = __atomic_add_fetch(&guest_values, 1, __ATOMIC_RELAXED);
-    const uint64_t g = a64_guest_of(v);
-    const uint64_t r = (g >= hos_image_base && g <= hos_image_end) ? hos_img_addr(g) : g;
-    if (n <= 4) hos_log("code pointers: a guest check reads %#llx as %#llx (orig %#llx, row %llu)",
-                        (unsigned long long)v, (unsigned long long)r, (unsigned long long)g, (unsigned long long)n);
-    return r;
-}

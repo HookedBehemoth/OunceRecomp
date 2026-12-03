@@ -64,9 +64,6 @@ int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
 int hos_bench_on(void);
 void hos_bench_fs_read(void);
 void hos_bench_message(void);   /* (a message a worker thread of the game took, counted by its thread group) */
-/* (code_ptrs.c) a host code pointer as its function's address in hos_image_mem; its one user is the capture's
-   translation in games/oot/patches/model_mirror.c (kept until the capture's readability pass) */
-uint64_t hos_code_ptr_as_guest(uint64_t v);
 void hos_bench_player(int loading, int event_playing);
 void hos_bench_present(int64_t now);
 void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1) and EndRecording (0) on this thread) */

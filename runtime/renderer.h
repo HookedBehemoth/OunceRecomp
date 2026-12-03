@@ -39,9 +39,6 @@ typedef struct {
     void (*texture_cached)(const void *tex, int cached);
     void (*measure)(uint32_t presents);   /* the GPU's time by pass over the next presents (renderer/vk_passtime.h) */
     int64_t (*vram_free)(void);   /* free VRAM, the driver's figure */
-    /* (hr's capture) what a texture / sampler descriptor id holds (renderer/vk_pool.cpp pool_texture_info / pool_sampler_info) */
-    int (*pool_texture)(int id, char *name, int cap, uint32_t *words);
-    int (*pool_sampler)(int id, void *nvn_samp_par);
     void (*vram_textures)(int64_t out[3]);   /* the process's texture bytes, VRAM heap size, its usage (gpu_vram_textures) */   /* a texture released to agl's LRU cache (1), taken back (0) */
 } gpu_fns;
 
