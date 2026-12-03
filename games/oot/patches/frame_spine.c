@@ -302,6 +302,8 @@ GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
+GUEST_FN_PTR(p_depth_listener_is_set, w0, as(x0, void *, listener));
+GUEST_FN_PTR(p_depth_listener_tell, none, as(x0, void *, listener), as(x1, void *, event));
 GUEST_FN_PTR(p_cube_listener_call, none, as(x0, void *, listener), as(x1, void *, holder), as(x2, void *, event));
 GUEST_FN_PTR(p_cube_target_set, none, as(x0, void *, target), as(x1, const void *, texture));
 GUEST_FN_PTR(p_camera_matrix_update, none, as(x0, void *, camera), as(x1, void *, matrix));
@@ -416,6 +418,11 @@ static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_s
 static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
+static uint32_t depth_listener_is_set(void *code, void *listener) { return p_depth_listener_is_set(CODE(code), listener); }
+/* (while libs' version is compared, the game's has told the listener already) */
+static void depth_listener_tell(void *code, void *listener, void *event) {
+    if (!spine_check_state_is_second()) p_depth_listener_tell(CODE(code), listener, event);
+}
 static void cube_listener_call(void *code, void *listener, void *holder, void *event) { p_cube_listener_call(CODE(code), listener, holder, event); }
 static void cube_target_set(void *code, void *target, const void *texture) { p_cube_target_set(CODE(code), target, texture); }
 static void camera_matrix_update(void *code, void *camera, void *matrix) { p_camera_matrix_update(CODE(code), camera, matrix); }

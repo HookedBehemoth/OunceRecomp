@@ -115,6 +115,10 @@ SPINE_ENTRY void hr_host_spine_visibility_read(void* query) {
     const hr::TranslatedFrame frame;
     static_cast<agl::VisibilityQuery*>(query)->ReadResult();
 }
+SPINE_ENTRY void hr_host_spine_depth_work_read(void* buffer, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::DepthBufferEx*>(buffer)->ReadDepthWork(view);
+}
 SPINE_ENTRY void hr_host_spine_foliage_lists_reset(void* objects) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::FoliageMeshObjects*>(objects)->ResetLists();

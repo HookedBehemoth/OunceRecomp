@@ -92,8 +92,8 @@ void DepthBufferDraw::WriteConstants() {
     constants.invPixels[0] = 1.0f / static_cast<f32>(pixelsX);
     constants.invPixels[1] = 1.0f / static_cast<f32>(pixelsY);
     for (s32 i = 0; i < 2; ++i) {
-        constants.unk320[i] = buffer.unk37c4[i];
-        constants.invUnk320[i] = Invert(buffer.unk37c4[i]);
+        constants.unk320[i] = buffer.workSize[i];
+        constants.invUnk320[i] = Invert(buffer.workSize[i]);
     }
 
     const f32 invTan = 1.0f / camera.tanHalfFovy;

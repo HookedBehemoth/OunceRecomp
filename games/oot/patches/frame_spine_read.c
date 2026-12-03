@@ -216,3 +216,28 @@ PATCH_FUNC(0x80825460, word(0xd503237f), body(0x64eaf40405afb767), aapcs, none, 
     if (checked) spine_check_state_end("visibility query's read");
     if ((*(const uint8_t *)GP(query + 0x20) & 1) && os_atomic_inc(&results) <= 5) hos_log("frame spine: a visibility query's result: %llu samples", (unsigned long long)G64(query + 0x18));
 }
+
+/* ---- the depth analysis (agl::DepthBufferEx): the cells', the picture's and the ranges' depths */
+PATCH_FUNC(0x80652a80, word(0x79402008), body(0xb31c578f5ac4fad1), aapcs, none, spine_depth_work_read, orig, as(x0, buffer), as(x1, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, view);
+        return;
+    }
+    static volatile int32_t n, on;
+    count_call(&n, "depth_grid_result_read");
+    if ((G32(buffer + 8) >> 7 & 1) && os_atomic_inc(&on) == 1) hos_log("frame spine: the depth analysis is on");
+    const int checked = spine_check_state_begin();
+    const uint64_t work = member_0(buffer + 0x2b20);
+    uint32_t stamp = 0;
+    if (checked) {
+        stamp = G32(work + 0x58e4);
+        spine_check_state_add("flags", buffer + 0x8, 0x14);
+        spine_check_state_add("the depths", buffer + 0x2f20, 0x30);
+        spine_check_state_add("the cells", G64(buffer + 0x2f28), 12 * G32(buffer + 0x2f20));
+        guest_orig(orig, buffer, view);
+        spine_check_state_libs();
+    }
+    api->spine_depth_work_read(GP(buffer), (uint32_t)view);
+    if (checked) spine_check_state_end(G32(work + 0x58e4) == stamp ? "depth analysis' read" : "depth analysis' read, the GPU wrote meanwhile");
+}

@@ -177,6 +177,45 @@ static_assert(NN_OFFSETOF(OcclusionDepthData, frame) == 0x1540);
 static_assert(NN_OFFSETOF(OcclusionDepthData, occluderGrid) == 0x1550);
 static_assert(sizeof(OcclusionDepthData) == 0x3970);
 
+// What the GPU wrote of the depth's ranges (storage AglDepthBufferExWork): depths as fractions of nearDepth..farDepth
+struct DepthWorkData {
+    struct Cell {
+        f32 depths[3];
+        f32 unk0c;
+    };
+    u8 unk0000[0x5600] = {};
+    Cell cells[0x2d] = {};                  // +0x5600
+    f32 depths[3] = {};                     // +0x58d0: of the whole picture
+    f32 unk58dc = 0.0f;
+    u32 rangeCount = 0;                     // +0x58e0
+    u32 frame = 0;                          // +0x58e4: the frame that wrote it
+    u8 unk58e8[8] = {};
+    f32 nearDepth = 0.0f;                   // +0x58f0
+    f32 farDepth = 0.0f;                    // +0x58f4
+    u8 unk58f8[0x5b30 - 0x58f8] = {};
+    f32 ranges[4] = {};                     // +0x5b30
+};
+static_assert(NN_OFFSETOF(DepthWorkData, cells) == 0x5600);
+static_assert(NN_OFFSETOF(DepthWorkData, depths) == 0x58d0);
+static_assert(NN_OFFSETOF(DepthWorkData, nearDepth) == 0x58f0);
+static_assert(NN_OFFSETOF(DepthWorkData, ranges) == 0x5b30);
+static_assert(sizeof(DepthWorkData) == 0x5b40);
+
+/// The depths of a cell of the analysis
+struct DepthWorkCell {
+    f32 depths[3];
+};
+
+struct DepthBufferEx;
+/// What the analysis' listener is told
+struct DepthWorkEvent {
+    DepthBufferEx* pBuffer;
+    u32 view;
+    u32 unk0c;
+    const f32* pNearDepth;                  // +0x10: the data's nearDepth and what follows
+};
+static_assert(NN_OFFSETOF(DepthWorkEvent, pNearDepth) == 0x10);
+
 /// What the grid's block is told of a range (meaning U)
 struct DepthGridRange {
     f32 unk00[2] = {};
@@ -203,6 +242,9 @@ struct DepthBufferEx {
     static constexpr u8 CameraChange_Cut = 1u << 3;
     static constexpr u8 Flag0d_ColorTarget = 1u << 6;
     static constexpr u16 Flag10_GridCurrent = 1u << 0;   // the depth grid read is the last frame's
+    static constexpr u16 Flag10_WorkCurrent = 1u << 2;   // the depth analysis read is the frame's before the last
+    static constexpr u32 Flag08_ReadWork = 1u << 7;
+    static constexpr u8 Flag0d_WorkNotCurrent = 1u << 5;
     static constexpr u16 Flag10_Unk345 = 7u << 3;        // cleared when the frame's camera is set
     static constexpr u16 Flag10_GridValid = 1u << 1;     // a depth grid was read: the occluders are built and drawn
 
@@ -239,7 +281,12 @@ struct DepthBufferEx {
     u32 unk2cd4 = 0;
     DepthGridSample* pGridSamples = nullptr;     // +0x2cd8: the depth grid read back
     DepthGridView gridView;                      // +0x2ce0: its camera
-    u8 unk2f20[0x2f50 - 0x2f20] = {};
+    u32 workCellCount = 0;                       // +0x2f20
+    u32 unk2f24 = 0;
+    DepthWorkCell* pWorkCells = nullptr;         // +0x2f28: the depth analysis read back
+    f32 workDepths[3] = {};                      // +0x2f30
+    f32 workRanges[4] = {};                      // +0x2f3c
+    u32 workFrame = 0;                           // +0x2f4c
     sead::Frustum camera;                        // +0x2f50: the view's current frustum
     DepthGridView cameraView;                    // +0x31c0: of the camera
     nn::util::MatrixRowMajor4x3f lastInverseViews[2] = {};   // +0x3400: by slot
@@ -250,7 +297,8 @@ struct DepthBufferEx {
     f32 turned = 0.0f;                           // +0x3470
     f32 fovyChanged = 0.0f;                      // +0x3474
     f32 limitScale = 0.0f;                       // +0x3478
-    u8 unk347c[0x3530 - 0x347c] = {};
+    u8 unk347c[0x3480 - 0x347c] = {};
+    u64 workListener[(0x3530 - 0x3480) / 8] = {};   // +0x3480: a delegate (its size is not known)
     DepthGridRange ranges[MaxRanges] = {};       // +0x3530
     u8 rangeCount = 0;                           // +0x3560
     u8 unk3561[0x37b4 - 0x3561] = {};
@@ -258,7 +306,7 @@ struct DepthBufferEx {
     f32 ownNear = 0.0f;                          // +0x37b8: with Flag08_OwnNear
     u32 gridX = 0;                               // +0x37bc
     u32 gridY = 0;                               // +0x37c0
-    u32 unk37c4[2] = {};                         // +0x37c4: a size, its inverse is told too
+    u32 workSize[2] = {};                        // +0x37c4: the cells of the analysis, its inverse is told too
     nn::util::MatrixRowMajor4x3f frameView = {};         // +0x37cc: the frame's camera
     nn::util::MatrixRowMajor4x4f frameProjection = {};   // +0x37fc
 
@@ -271,6 +319,9 @@ struct DepthBufferEx {
     void BeginFrame(const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
     // report_reader_a: the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
     void ReadDepthGrid();
+    // depth_grid_result_read: the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
+    // is told
+    void ReadDepthWork(u32 view);
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
 
@@ -294,6 +345,10 @@ static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);
 static_assert(NN_OFFSETOF(DepthBufferEx, frame) == 0x18);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridSampleCount) == 0x2cd0);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridView) == 0x2ce0);
+static_assert(NN_OFFSETOF(DepthBufferEx, pWorkCells) == 0x2f28);
+static_assert(NN_OFFSETOF(DepthBufferEx, workFrame) == 0x2f4c);
+static_assert(NN_OFFSETOF(DepthBufferEx, workListener) == 0x3480);
+static_assert(NN_OFFSETOF(DepthBufferEx, workSize) == 0x37c4);
 static_assert(NN_OFFSETOF(DepthBufferEx, camera) == 0x2f50);
 static_assert(NN_OFFSETOF(DepthBufferEx, flags0d) == 0x0d);
 static_assert(NN_OFFSETOF(DepthBufferEx, lastInverseViews) == 0x3400);
