@@ -102,7 +102,6 @@ GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
 GUEST_FN(0x809ec950, none, pass_static_shadow_depth, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *, holder), as(x2, int32_t, pass));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
-GUEST_FN(0x8361ef90, none, pass_decal_ao, as(x0, void *, decals), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80288be0, none, pass_env_cube_capture_gate, as(x0, void *, probes), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
@@ -196,7 +195,12 @@ GUEST_FN(0x802a0590, none, pass_ssao_chain, as(x0, void *, object), as(x1, void 
 GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x83614120, none, pass_pick_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, queue), as(w4, uint32_t, itemMask), as(w5, uint32_t, kind));
 GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));
-GUEST_FN(0x802ab030, none, sampled_view_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, texture));
+GUEST_FN(0x8025fee0, none, pass_env_cubemap, as(x0, void *, cubes), as(x1, void *, holder));
+GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
+GUEST_FN(0x80291950, none, pass_end_view_images, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, pipeline), as(x4, void *, inputs), as(x5, void *, unk));
+GUEST_FN(0x80291850, none, sky_bake_on_demand_gate, as(x0, void *, sky), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
+GUEST_FN(0x80291c60, none, noise_gen_holder_render, as(x0, void *, object), as(x1, void *, holder));
+GUEST_FN(0x80291ab0, none, exposure_record_pass, as(x0, void *, exposure), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
 GUEST_FN(0x80696dd0, none, color_copy_end_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, size));
 GUEST_FN(0x80697fd0, none, color_copy_middle_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
@@ -341,6 +345,10 @@ static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_o
 static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
 GUEST_FN_PTR(p_storage_block_flush, none, as(x0, const void *, block), as(x1, void *, holder), as(w2, uint32_t, unk));
 static void storage_block_flush(void *code, const void *block, void *holder, uint32_t unk) { p_storage_block_flush(CODE(code), block, holder, unk); }
+GUEST_FN_PTR(p_decal_item_begin, none, as(x0, void *, item));
+GUEST_FN_PTR(p_decal_item_draw, none, as(x0, void *, item), as(x1, void *, holder), as(x2, void *, buffer), as(x3, const void *, viewport));
+static void decal_item_begin(void *code, void *item) { p_decal_item_begin(CODE(code), item); }
+static void decal_item_draw(void *code, void *item, void *holder, void *buffer, const void *viewport) { p_decal_item_draw(CODE(code), item, holder, buffer, viewport); }
 GUEST_FN_PTR(p_foliage_object_is_ready, w0, as(x0, const void *, object));
 GUEST_FN_PTR(p_foliage_object_dispatch, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 static uint32_t foliage_object_is_ready(void *code, const void *object) { return p_foliage_object_is_ready(CODE(code), object); }
@@ -457,6 +465,10 @@ static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), 
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
+void cull_lists_pass_by_hand(uint64_t holder, int in_frame_list);   /* cull_lists.c's rows in the game's function */
+static void foliage_lists_reset(void *holder, uint32_t in_frame_list) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) cull_lists_pass_by_hand(ARG(holder), (int)in_frame_list);
+}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
@@ -496,9 +508,17 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
     {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
+    {0x80290f20, 91, "cull_pass_calls_a"}, {0x82c21140, 41, "cull_pass_calls_a_scene"}, {0x808832f0, 60, "cull_pass_vegetation"}, {0x80583d90, 55, "cull_pass_calls_c"},
+    {0x80582be0, 354, "cull_grass_cut_dispatch"}, {0x80583e70, 663, "cull_dispatch_lists"}, {0x808833e0, 1418, "vegetation_mesh_placement"},
+    {0x82c222a0, 350, "vegetation_draw_list_dispatch"}, {0x82c22820, 177, "vegetation_grid_draw_list_dispatch"}, {0x80583170, 774, "cull_ubo_bind_named"},
+    {0x805848d0, 1239, "cull_header_bind_named"}, {0x80585c40, 1248, "cull_list_bind_named"}, {0x802ad740, 502, "pass_occlusion_depth"}, {0x80684a10, 64, "the occlusion queries' callback"},
+    {0x80684b20, 960, "the occlusion queries' draw"}, {0x80291fc0, 969, "pass_camera_alpha"}, {0x80292ef0, 165, "camera_alpha_depth_draw"},
+    {0x8043f6a0, 172, "camera_alpha_colour_draw"}, {0x8043f950, 1370, "camera_alpha_item_draw"}, {0x802910a0, 489, "pass_vegetation_compute"}, {0x802a1ab0, 748, "pass_sky_lut"},
+    {0x802a41f0, 260, "the sky tables' target"}, {0x802ab030, 420, "sampled_view_draw"}, {0x8361ef90, 145, "pass_decal_ao"}, {0x8361f5e0, 442, "the decals' layer draw"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
+    {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -697,7 +717,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80255be0, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80255be0, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
@@ -871,7 +891,6 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x836143e0,
                0x836189c0,
                0x83618cb0,
-               0x8361ef90,
                0x83620810,
                0x83621ef0,
                0x83626e70,
@@ -974,7 +993,6 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x836143e0,
                0x836189c0,
                0x83618cb0,
-               0x8361ef90,
                0x83620810,
                0x83621ef0,
                0x83626e70,
@@ -1014,7 +1032,7 @@ PATCH_FUNC(0x806dc280, word(0xd503237f), body(0xa3dc6ea34ce749cc), aapcs, none, 
     api->spine_layer_step_kind1(GP(pipeline), (int32_t)view);
 }
 PATCH_FUNC(0x8006f9c0, word(0xd503237f), body(0x57ac9c016461ee5e), aapcs, none, layer_decals_static_shadow, orig,
-           guest(0x80295f30, 0x806668b0, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620),
+           guest(0x80295f30, 0x806668b0, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8006fc90, 0x80288be0, 0x835bc620),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1363,7 +1381,6 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x836143e0,
                0x836189c0,
                0x83618cb0,
-               0x8361ef90,
                0x83620810,
                0x83621ef0,
                0x83626e70,
@@ -1758,6 +1775,60 @@ PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, oc
                                           : api->spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
     if (alternate) spine_alternate_end();
     return drawn;
+}
+PATCH_FUNC(0x802910a0, word(0xb9401c28), body(0xdfda3398699c4a3c), aapcs, x0, vegetation_compute, orig, guest(0x8025fee0, 0x80290cc0, 0x80291850, 0x80291950, 0x80291ab0, 0x80291c60, 0x8353a610, 0x80587b30, 0x806668b0, 0x82c235c0, 0x8351dda0), sp, as(x0, pass), as(x1, event)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, pass, event);
+    static const char *const names[] = {"pass_vegetation_compute 0", "pass_vegetation_compute 1", "pass_vegetation_compute (another)"};
+    const int32_t phase = *(const int32_t *)GP(event + 0x18), kind = *(const int32_t *)GP(event + 0x1c);   /* (gsys::ColorCopyEvent's) */
+    const int which = kind || phase < 0 || phase > 1 ? 2 : phase;
+    static volatile int32_t n[3];
+    count_call(&n[which], names[which]);
+    const int alternate = spine_alternate_begin(names[which]);
+    uint64_t result = 1;
+    if (alternate == 1) result = guest_orig(orig, pass, event);
+    else api->spine_vegetation_compute(GP(pass), GP(event));
+    if (alternate) spine_alternate_end();
+    return result;
+}
+PATCH_FUNC(0x802a1ab0, word(0xb94bc008), body(0x5da1ecb1b3b1321d), aapcs, none, sky_tables, orig, guest(0x8353a610), sp, as(x0, sky), as(x1, holder), as(w2, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, sky, holder, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sky_tables");
+    const int alternate = spine_alternate_begin("sky_tables");
+    if (alternate == 1) guest_orig(orig, sky, holder, view);
+    else api->spine_sky_tables(GP(sky), GP(holder), (uint32_t)view);
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802ab030, word(0x39406008), body(0xd7d83d5d72468350), aapcs, none, sampled_view, orig, guest(0x8353a610), sp, as(x0, views), as(x1, holder), as(w2, view), as(x3, texture)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, views, holder, view, texture);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sampled_view");
+    const int alternate = spine_alternate_begin("sampled_view");
+    if (alternate == 1) guest_orig(orig, views, holder, view, texture);
+    else api->spine_sampled_view(GP(views), GP(holder), (uint32_t)view, GP(texture));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x8361ef90, word(0x39470008), body(0xa5e0643d8b8499ae), aapcs, none, decal_ao, orig, guest(0x8353a610, 0x8351dda0), sp, as(x0, decals), as(x1, holder)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, decals, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "decal_ao");
+    const int alternate = spine_alternate_begin("decal_ao");
+    if (alternate == 1) guest_orig(orig, decals, holder);
+    else api->spine_decal_ao(GP(decals), GP(holder));
+    if (alternate) spine_alternate_end();
 }
 /* ---- the last frame's textures moved, and the shading rates' image */
 PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),

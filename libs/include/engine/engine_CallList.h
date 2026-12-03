@@ -12,7 +12,6 @@
     ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
-    ENGINE_CALL(void, pass_decal_ao, (void* pDecals, void* pHolder)) \
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_env_cube_capture_gate, (void* pProbes, void* pHolder, void* pView)) \
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
@@ -107,7 +106,12 @@
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
-    ENGINE_CALL(void, sampled_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pTexture)) \
+    ENGINE_CALL(void, pass_env_cubemap, (void* pCubeMaps, void* pHolder)) \
+    ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
+    ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
+    ENGINE_CALL(void, sky_bake_on_demand_gate, (void* pSky, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, noise_gen_holder_render, (void* pObject, void* pHolder)) \
+    ENGINE_CALL(void, exposure_record_pass, (void* pExposure, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
     ENGINE_CALL(void, color_copy_middle_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
@@ -223,6 +227,8 @@
     ENGINE_CALL(const void*, query_program, (void* pCode, const void* pQuery)) \
     ENGINE_CALL(void, query_bind, (void* pCode, const void* pQuery, void* pHolder, const void* pViewBlock)) \
     ENGINE_CALL(void, query_draw, (void* pCode, const void* pQuery, void* pHolder, const void* pObjects, int32_t index)) \
+    ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
+    ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
     ENGINE_CALL(uint32_t, foliage_object_is_ready, (void* pCode, const void* pObject)) \
     ENGINE_CALL(void, foliage_object_dispatch, (void* pCode, void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, storage_block_flush, (void* pCode, const void* pBlock, void* pHolder, uint32_t unk)) \
@@ -241,6 +247,7 @@
     ENGINE_CALL(void*, take_early_layer_job, (void)) \
     ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
+    ENGINE_CALL(void, foliage_lists_reset, (void* pHolder, uint32_t inFrameList)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
@@ -331,7 +338,10 @@
     ENGINE_PLACE(OcclusionDepth) \
     ENGINE_PLACE(OcclusionColor) \
     ENGINE_PLACE(CameraAlphaColor) \
-    ENGINE_PLACE(CameraAlphaDepth)
+    ENGINE_PLACE(CameraAlphaDepth) \
+    ENGINE_PLACE(DecalDepth) \
+    ENGINE_PLACE(DecalTemporaryA) \
+    ENGINE_PLACE(DecalTemporaryB)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
@@ -358,6 +368,7 @@
     ENGINE_ADDRESS(pPrimitiveMeshes) \
     ENGINE_ADDRESS(pBlitUnkA)  /* two objects the window copy is given */ \
     ENGINE_ADDRESS(pBlitUnkB) \
+    ENGINE_ADDRESS(pSkyTableFill)   /* three floats */ \
     ENGINE_ADDRESS(pBlitOverlay)  /* -> what draws over the window copy, null: none */ \
     ENGINE_ADDRESS(pEmptyString) \
     ENGINE_ADDRESS(pDefaultCamera) \

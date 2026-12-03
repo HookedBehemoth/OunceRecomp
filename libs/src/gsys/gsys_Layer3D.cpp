@@ -2,6 +2,7 @@
 
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCameraHolder.h"
@@ -81,7 +82,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
 void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
     const ViewItemOptions& options = *renderer.pOptions;
     if (options.decals != 1 || renderer.pDecals == nullptr || options.decalAo != 1) return;
-    engine::GetCalls().pass_decal_ao(renderer.pDecals, pHolder);
+    renderer.pDecals->Draw(*pHolder);
 }
 
 }  // namespace

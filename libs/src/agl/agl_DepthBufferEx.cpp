@@ -2,6 +2,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 
@@ -65,7 +66,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
     record::DrawIndices(holder, mesh, mesh.primitive, gridY * gridX);
 }
 
-void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, const void* pCallback, const void* pViewElement) {
+void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext& queries, const OcclusionDepthView& view) {
     const auto allocate = [&](const char* pName, u32 format, engine::TexturePlace place) {
         constexpr u32 kPixelsPerCellShift = 3;
         DynamicTextureDesc desc;
@@ -107,8 +108,7 @@ void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, const void* pCallback
         // The occluders of the last frame, where there are any
         if ((flags10 & Flag10_GridValid) != 0) DrawOccluders(holder);
 
-        const OcclusionDepthCallbackArg arg = {&holder, this, pViewElement, hasColorTarget};
-        engine::GetCalls().delegate_invoke(engine::GetVirtual(pCallback, 0), pCallback, &arg);
+        queries.DrawQueries(holder, view, hasColorTarget);
         record::PopTarget(holder);
         if (hasColorTarget) record::FreeTexture(pColorTexture);
         record::FreeTexture(pDepthTexture);

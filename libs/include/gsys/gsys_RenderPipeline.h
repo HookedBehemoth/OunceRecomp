@@ -736,6 +736,8 @@ struct ViewItemObject90 {
 };
 static_assert(NN_OFFSETOF(ViewItemObject90, isOn) == 0x2b0);
 
+struct DecalAo;   // gsys_DecalAo.h
+
 struct ViewItemRenderer {
     u8 reserved00[8] = {};
     const ViewItemOptions* pOptions = nullptr;    // +0x08
@@ -743,7 +745,7 @@ struct ViewItemRenderer {
     const ViewItemSet* pItems = nullptr;          // +0x58 (null: none)
     RadialBlur* pRadialBlur = nullptr;            // +0x60 (null: none)
     u8 reserved68[0x80 - 0x68] = {};
-    void* pDecals = nullptr;                      // +0x80 (null: none)
+    DecalAo* pDecals = nullptr;                   // +0x80 (null: none)
     u8 reserved88[8] = {};
     ViewItemObject90* pObject90 = nullptr;        // +0x90 (null: none)
     f32 frameStep = 0.0f;                         // +0x98: the pipeline's clockStep

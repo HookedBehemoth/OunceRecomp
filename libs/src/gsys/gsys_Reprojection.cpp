@@ -1,6 +1,7 @@
 #include "gsys/gsys_Reprojection.h"
 
 #include "agl/agl_LocalTargets.h"
+#include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
@@ -29,6 +30,12 @@ void AllocateMoved(agl::DrawHolder& holder, const SampledViews::View& view, Samp
         agl::record::AllocateTexture(holder, MakeDesc("Reprojection", view, entry.source.format), TexturePlace::Reprojection);
     entry.pMoved = &texture;
     agl::record::SetSamplerTexture(&entry.moved, agl::record::GetShown(texture));
+}
+
+agl::record::Size GetSize(const agl::DynamicTextureShape& shape) {
+    constexpr u16 k2dArray = 3;
+    const u32 least = shape.type == k2dArray ? shape.height : 1u;
+    return {static_cast<f32>(std::max<u32>(shape.width, 1)), static_cast<f32>(std::max<u32>(shape.height, least))};
 }
 
 void WaitForTargets(agl::DrawHolder& holder) {
@@ -74,6 +81,44 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
     }
     WaitForTargets(holder);
     agl::record::FreeTexture(pDepth);
+}
+
+void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlot, agl::TextureSamplerData& texture) {
+    if ((flags18 & Flag18_On) == 0) return;
+    Entry& entry = *pViews[viewSlot < viewCount ? viewSlot : 0].pEntry;
+    agl::record::LocalColorTarget target;
+    agl::record::SetTargetTexture(target.Get(), entry.source);
+    agl::record::LocalBuffer buffer;
+    buffer.buffer.SetRenderTargetColor(0, &target.Get());
+    buffer.SetSize(agl::record::GetSize(target.Get()));
+    agl::TextureSamplerData* pSource = &texture;
+    if ((flags19 & Flag19_Plain) != 0) {
+        struct Textures {
+            u8 reserved00[0x18] = {};
+            agl::TextureSamplerData* pPlain = nullptr;   // +0x18
+        };
+        pSource = (**static_cast<const Textures* const*>(engine::GetAddresses().pPrimitiveTextures)).pPlain;
+    }
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    agl::record::Apply(holder, state);
+    agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+    agl::record::BeginTargets(holder, buffer.buffer, 0);
+    const agl::record::Size size = agl::record::GetSize(target.Get());
+    const agl::record::Size sourceSize = GetSize(pSource->shape);
+    const f32 scale[2] = {size.width / sourceSize.width, size.height / sourceSize.height};
+    agl::record::TextureDraw draw;
+    draw.pSampler = pSource;
+    draw.pViewport = &buffer.viewport;
+    draw.pScale = scale;
+    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    agl::record::DrawPlainTexture(holder, draw);
+    agl::record::PopTarget(holder);
+    WaitForTargets(holder);
 }
 
 }  // namespace gsys

@@ -6,7 +6,9 @@
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_SceneClear.h"
+#include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Reprojection.h"
+#include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_SceneDepth.h"
 #include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_ViewClusters.h"
@@ -109,9 +111,9 @@ SPINE_ENTRY void hr_host_spine_foliage_shadow_impostors(void* system, void* hold
     const hr::TranslatedFrame frame;
     static_cast<gsys::FoliageSystem*>(system)->DispatchShadowImpostors(Holder(holder), *static_cast<gsys::RmViewRecord*>(view));
 }
-SPINE_ENTRY void hr_host_spine_occlusion_depth(void* buffer, void* holder, const void* callback, const void* view) {
+SPINE_ENTRY void hr_host_spine_occlusion_depth(void* buffer, void* holder, const void*, const void* view) {
     const hr::TranslatedFrame frame;
-    static_cast<agl::DepthBufferEx*>(buffer)->DrawOcclusionDepth(Holder(holder), callback, view);
+    static_cast<agl::DepthBufferEx*>(buffer)->DrawOcclusionDepth(Holder(holder), gsys::GetOcclusionQueries(), *static_cast<const agl::OcclusionDepthView*>(view));
 }
 SPINE_ENTRY uint32_t hr_host_spine_occlusion_queries(void* set, void* holder, uint32_t view, uint32_t report) {
     const hr::TranslatedFrame frame;
@@ -120,4 +122,20 @@ SPINE_ENTRY uint32_t hr_host_spine_occlusion_queries(void* set, void* holder, ui
 SPINE_ENTRY void hr_host_spine_camera_alpha(void* renderer, void* holder, uint32_t view) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::CameraAlphaRenderer*>(renderer)->Draw(Holder(holder), view);
+}
+SPINE_ENTRY void hr_host_spine_vegetation_compute(void* pass, const void* event) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass*>(pass)->Prepare(*static_cast<const gsys::ColorCopyEvent*>(event));
+}
+SPINE_ENTRY void hr_host_spine_sky_tables(void* sky, void* holder, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawSkyTables(*static_cast<gsys::RmSkyGround*>(sky), Holder(holder), view);
+}
+SPINE_ENTRY void hr_host_spine_sampled_view(void* views, void* holder, uint32_t view, void* texture) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass::SampledViews*>(views)->DrawFirst(Holder(holder), view, *static_cast<agl::TextureSamplerData*>(texture));
+}
+SPINE_ENTRY void hr_host_spine_decal_ao(void* decals, void* holder) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::DecalAo*>(decals)->Draw(Holder(holder));
 }

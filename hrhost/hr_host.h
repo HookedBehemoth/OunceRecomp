@@ -396,6 +396,10 @@ void hr_host_spine_foliage_shadow_impostors(void *system, void *holder, void *vi
 void hr_host_spine_occlusion_depth(void *buffer, void *holder, const void *callback, const void *view);
 uint32_t hr_host_spine_occlusion_queries(void *set, void *holder, uint32_t view, uint32_t report);
 void hr_host_spine_camera_alpha(void *renderer, void *holder, uint32_t view);
+void hr_host_spine_vegetation_compute(void *pass, const void *event);
+void hr_host_spine_sky_tables(void *sky, void *holder, uint32_t view);
+void hr_host_spine_sampled_view(void *views, void *holder, uint32_t view, void *texture);
+void hr_host_spine_decal_ao(void *decals, void *holder);
 void hr_host_spine_scene_clear(void *config, void *holder, void *view, const void *debug);
 void hr_host_spine_depth_write_constants(void *buffer);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
@@ -516,6 +520,10 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_scene_clear) \
     X(spine_scene_depth_prepare) \
     X(spine_reprojection) \
+    X(spine_vegetation_compute) \
+    X(spine_sky_tables) \
+    X(spine_sampled_view) \
+    X(spine_decal_ao) \
     X(spine_foliage_culling) \
     X(spine_foliage_mesh_placement) \
     X(spine_foliage_shadow_impostors) \

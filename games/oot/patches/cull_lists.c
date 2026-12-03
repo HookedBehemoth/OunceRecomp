@@ -412,6 +412,13 @@ PATCH_AT(0x802917c0, word(0xaa1303e1), before, none, cull_lists_pass_b, guest(co
     os_atomic_inc(&n.pass_b);
 }
 
+/* both, for the pass drawn by libs (frame_spine.c) */
+void cull_lists_pass_by_hand(uint64_t holder, int in_frame_list) {
+    if (!gpu_reset()) return;
+    pass_resets(G64(holder + 0xd8));
+    if (in_frame_list) os_atomic_inc(&n.pass_b);
+}
+
 /* actor_records_read_b (object b's CPU-built indirect mesh records, in f_80c5f870's pool), after its three records
    {0, n, n, 0} (x8 the first): n = 0 becomes 1, Vulkan's y and z */
 PATCH_AT(0x82c1d4c8, word(0xb9402a68), before, none, cull_lists_cpu_records, as(x8, rec)) {

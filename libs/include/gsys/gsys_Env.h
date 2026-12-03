@@ -3,6 +3,7 @@
 #include "agl/agl_ViewCamera.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_FogRecord.h"
@@ -884,16 +885,35 @@ struct EnvSkyFogSettings {
     u8 enabledB = 0;                 // +0x2
     u8 unk03 = 0;                    // +0x3: to the atmosphere block
     u8 reserved04[4] = {};
-    SlotTextureView texture;         // +0x8: the views' slot kUser0
-    u8 reserved10[0x470] = {};
+    union {
+        SlotTextureView texture;     // +0x8: the views' slot kUser0
+        agl::TextureSamplerData table;
+    };
+    u8 tableB[0xf8] = {};            // +0x100: two more (GetTableB, GetTableC)
+    u8 tableC[0xf8] = {};            // +0x1f8
+    u8 reserved2f0[0x190] = {};
     u8 atmosphereBlock[0x88] = {};   // +0x480: an agl::UniformBlock (GetAtmosphereBlock)
     u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
-    u8 reserved50c[0x664] = {};
+    u8 reserved50c[4] = {};
+    u8 buffer[0x68] = {};            // +0x510: an agl::RenderBuffer (GetBuffer)
+    u8 target[0x108] = {};           // +0x578: an agl::TargetData (GetTarget); the tables are drawn with it
+    u8 reserved680[0x4e8] = {};
+    u8 usedTargets = 0;              // +0xb68: a bit for each target of the buffer
+    u8 reservedB69[7] = {};
     f32 cameraRadius = 0.0f;         // +0xb70: the camera's distance from the planet's centre, in km
     f32 unkB74 = 0.0f;               // +0xb74: the horizon's cosine from there
 
+    EnvSkyFogSettings() : table() {}
     agl::UniformBlock& GetAtmosphereBlock() { return reinterpret_cast<agl::UniformBlock&>(atmosphereBlock); }
+    agl::TextureSamplerData& GetTableB() { return reinterpret_cast<agl::TextureSamplerData&>(tableB); }
+    agl::TextureSamplerData& GetTableC() { return reinterpret_cast<agl::TextureSamplerData&>(tableC); }
+    agl::RenderBuffer& GetBuffer() { return reinterpret_cast<agl::RenderBuffer&>(buffer); }
+    agl::TargetData& GetTarget() { return reinterpret_cast<agl::TargetData&>(target); }
 };
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, tableC) == 0x1f8);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, buffer) == 0x510);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, target) == 0x578);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, usedTargets) == 0xb68);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlock) == 0x480);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, atmosphereBlockCopy) == 0x508);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, cameraRadius) == 0xb70);
@@ -1843,6 +1863,14 @@ struct RmSkyGround {
     static constexpr u32 Flag_Copy = 1u << 2;   // the source is copied into the per-frame sky
     static constexpr u32 Flag_WriteDims = 1u << 17;   // the dimensions block is to be written (cleared once it is)
     static constexpr u32 Flag_Unk5 = 1u << 5;   // with Flag_Copy (as Flag_Fog): the fog settings' texture is the views' slot kUser0
+    static constexpr u32 Flag_TablesKept = 1u << 16;   // the views' tables are not drawn
+    static constexpr u32 Flag_MoreTables = 1u << 19;   // a view has three tables
+    static constexpr u32 Flag_TableOption1 = 1u << 20;   // the first table's program: its options (meaning U)
+    static constexpr u32 Flag_TableOption2 = 1u << 24;
+    static constexpr u32 Flag_FillTables = 1u << 25;   // the tables are one colour
+    static constexpr s32 Program_Table = 6;     // draw a view's tables
+    static constexpr s32 Program_TableB = 7;
+    static constexpr s32 Program_TableC = 8;
     static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
 
     struct ColorKey {                           // (0x28 bytes)
@@ -1851,7 +1879,11 @@ struct RmSkyGround {
         u8 reserved14[0x14] = {};
     };
 
-    u8 reserved00[0x1d8] = {};
+    u8 reserved00[0x1c0] = {};
+    s32 programCount = 0;                // +0x1c0
+    u8 reserved1c4[4] = {};
+    const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x1c8
+    u8 reserved1d0[8] = {};
     u32 transmittanceWidth = 0;          // +0x1d8: the sizes and sample counts of the sky's tables (the dimensions block)
     u32 transmittanceHeight = 0;         // +0x1dc
     u32 unk1e0Width = 0;                 // +0x1e0
@@ -1864,7 +1896,10 @@ struct RmSkyGround {
     u32 unk1f8Width = 0;                 // +0x1fc
     u32 unk200Width = 0;                 // +0x200
     u32 unk200Height = 0;                // +0x204
-    u8 reserved208[0x318] = {};
+    u8 reserved208[0x30] = {};
+    u8 texture238[0xf8] = {};            // +0x238: texture samplers (GetTexture238..): what the views' tables are made of
+    u8 texture330[0xf8] = {};            // +0x330
+    u8 texture428[0xf8] = {};            // +0x428
     u32 viewCount = 0;                   // +0x520
     u8 pad524[4] = {};
     EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528: a record per view
@@ -1929,11 +1964,17 @@ struct RmSkyGround {
     u32 flags = 0;                       // +0xbc0
     u8 reservedBc4[0x3c] = {};
 
+    agl::TextureSamplerData& GetTexture238() { return reinterpret_cast<agl::TextureSamplerData&>(texture238); }
+    agl::TextureSamplerData& GetTexture330() { return reinterpret_cast<agl::TextureSamplerData&>(texture330); }
+    agl::TextureSamplerData& GetTexture428() { return reinterpret_cast<agl::TextureSamplerData&>(texture428); }
+    const agl::ShaderProgram& GetProgram(s32 index) const { return *ppPrograms[index < programCount ? index : 0]; }
     agl::UniformBlock& GetDimsBlock() { return reinterpret_cast<agl::UniformBlock&>(dimsBlock); }
 
     /// sky_atmosphere_update (gsys::UpdateSkyAtmosphere; hr/sky.h writes the blocks itself)
     void UpdateAtmosphere(u32 viewIndex, const EnvCameraRecord* pCamera, f32 nearDistance, f32 farDistance);
 };
+static_assert(NN_OFFSETOF(RmSkyGround, programCount) == 0x1c0);
+static_assert(NN_OFFSETOF(RmSkyGround, texture238) == 0x238);
 static_assert(NN_OFFSETOF(RmSkyGround, viewCount) == 0x520);
 static_assert(NN_OFFSETOF(RmSkyGround, pFogSettings) == 0x528);
 static_assert(NN_OFFSETOF(RmSkyGround, rayleigh) == 0x5f0);

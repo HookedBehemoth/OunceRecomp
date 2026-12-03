@@ -9,6 +9,10 @@
 #include "gsys/gsys_Stars.h"
 #include "gsys/gsys_ViewSteps.h"
 
+namespace agl {
+struct OcclusionQueryContext;
+}
+
 namespace gsys {
 
 /// What the pipeline gives its listener as a view is drawn
@@ -25,7 +29,11 @@ struct ColorCopyEvent {
 static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
+struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
 struct SnapshotPass;   // gsys_Snapshot.h
+
+/// The queries of what the scene's occluders hide
+agl::OcclusionQueryContext& GetOcclusionQueries();
 
 /// The listener: the passes of the scene drawn at the pipeline's points (its first part). What most of the parts draw is
 /// not known; they are named by the place in which they are called
@@ -231,7 +239,15 @@ struct ColorCopyPass {
         u32 viewCount = 0;                   // +0x08
         u8 reserved0c[4] = {};
         View* pViews = nullptr;              // +0x10
+        u8 flags18 = 0;                      // +0x18: Flag18_*
+        u8 flags19 = 0;                      // +0x19: Flag19_*
+        static constexpr u8 Flag18_On = 1u << 7;
+        static constexpr u8 Flag19_Plain = 1u << 0;   // one of agl's own textures in place of the given
+
+        /// The texture drawn over the view's first (sampled_view_draw)
+        void DrawFirst(agl::DrawHolder& holder, u32 viewSlot, agl::TextureSamplerData& texture);
     };
+    static_assert(NN_OFFSETOF(SampledViews, flags18) == 0x18);
     struct LocalShadowView {
         u8 reserved000[8] = {};
         void* pTextureA = nullptr;           // +0x008
@@ -322,11 +338,8 @@ struct ColorCopyPass {
         u32 flags = 0;                       // +0x290
     };
     static_assert(NN_OFFSETOF(ClosestSurfaces, flags) == 0x290);
-    struct Sky {
-        static constexpr u32 Flags_Drawn = 0x24;
-
-        u8 reserved000[0xbc0] = {};
-        u32 flags = 0;                       // +0xbc0
+    struct Sky : RmSkyGround {
+        static constexpr u32 Flags_Drawn = Flag_Copy | Flag_Unk5;
     };
     /// Settings that take what they do not have themselves from another
     struct SettingsNode {
@@ -388,14 +401,19 @@ struct ColorCopyPass {
     u8 reserved0998[0x68] = {};
     void* pSkyModel = nullptr;                         // +0x0a00: null: none
     u8 reserved0a08[0xaf8 - 0xa08] = {};
-    CameraAlpha* pCameraAlpha = nullptr;               // +0x0af8
+    union {
+        CameraAlpha* pCameraAlpha = nullptr;           // +0x0af8
+        CameraAlphaRenderer* pCameraAlphaRenderer;     // (the same object)
+    };
     u8 reserved0b00[8] = {};
     void* pFirst = nullptr;                            // +0x0b08: drawn first
     BakeLights* pBakeLights = nullptr;                 // +0x0b10
     u8 reserved0b18[0x10] = {};
     DepthSources* pDepthSources = nullptr;             // +0x0b28
     LightTextureSwitch* pLightSwitch = nullptr;        // +0x0b30
-    u8 reserved0b38[0x18] = {};
+    u8 reserved0b38[8] = {};
+    void* pRequests = nullptr;                         // +0x0b40 (meaning U)
+    u8 reserved0b48[8] = {};
     union {
         SunOcclusion* pSunOcclusion = nullptr;         // +0x0b50: null: none
         SceneDispatch* pDispatch;                      // (the same object, as the scene's small compute pass reads it)
@@ -416,7 +434,10 @@ struct ColorCopyPass {
     u8 reserved0bc0[0x10] = {};
     WetInputs* pWetInputs = nullptr;                   // +0x0bd0
     SampledViews* pSampledViews = nullptr;             // +0x0bd8
-    u8 reserved0be0[0x20] = {};
+    void* pUnk0be0 = nullptr;                          // +0x0be0: an argument of the end object's draw
+    u8 reserved0be8[8] = {};
+    void* pCubeMaps = nullptr;                         // +0x0bf0
+    u8 reserved0bf8[8] = {};
     void* pExposure = nullptr;                         // +0x0c00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;                // +0x0c08
     OptionalPart* pOptional = nullptr;                 // +0x0c10: null: none
@@ -436,7 +457,7 @@ struct ColorCopyPass {
     void* pCopy = nullptr;                             // +0x0c88
     u8 reserved0c90[8] = {};
     Sky* pSky = nullptr;                               // +0x0c98
-    u8 reserved0ca0[8] = {};
+    Sky* pFrameSky = nullptr;                          // +0x0ca0: the per-frame copy
     MiddleTexturePart* pMiddleTextures = nullptr;      // +0x0ca8: null: none
     void* pSecondCopy = nullptr;                       // +0x0cb0
     u8 reserved0cb8[0x10] = {};
@@ -455,7 +476,11 @@ struct ColorCopyPass {
     u32 debugFlags = 0;                                // +0x0e34
     u8 reserved0e38[0x10] = {};
     void* pSkyModelDraw = nullptr;                     // +0x0e48
-    u8 reserved0e50[0x1248 - 0xe50] = {};
+    u8 reserved0e50[0x15] = {};
+    u8 startFrames = 0;                                // +0x0e65: counts to 5, then a switch is set
+    u8 reserved0e66[0x11d8 - 0xe66] = {};
+    agl::ListEvent foliageCullingEvent;                // +0x11d8
+    agl::ListEvent foliagePlacementEvent;              // +0x1210
     agl::ListEvent surfaceEvent;                       // +0x1248: what the lists of a view wait on
     agl::ListEvent ssaoEvent;                          // +0x1280
     agl::ListEvent event12b8;
@@ -484,6 +509,7 @@ struct ColorCopyPass {
     static constexpr s32 Phase_AfterOpaque = 0x10;
 
     static constexpr u32 ListOption_Compute = 1u << 0;
+    static constexpr u32 ListOption_Foliage = 1u << 1;
     static constexpr u32 ListOption_Fog = 1u << 2;
     static constexpr u32 ListOption_SumB = 1u << 4;
     static constexpr u32 ListOption_SumA = 1u << 10;
@@ -497,10 +523,15 @@ struct ColorCopyPass {
 
     /// The passes of a phase (pass_scene_pipeline)
     void DrawPhase(const ColorCopyEvent& event);
+    /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
+    void Prepare(const ColorCopyEvent& event);
     /// (pass_copy_color_buffer)
     void Handle(const ColorCopyEvent& event);
 
 private:
+    void PrepareView(const ColorCopyEvent& event);
+    void PrepareMiddle(const ColorCopyEvent& event);
+    void DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view);
     void DrawView(const ColorCopyEvent& event);
     void DrawMiddle(const ColorCopyEvent& event);
     void EndView(const ColorCopyEvent& event);
@@ -533,6 +564,12 @@ private:
     void SetFogTextures(RmViewRecord& view);
     void DrawIndirectModels(const ColorCopyEvent& event);
 };
+static_assert(NN_OFFSETOF(ColorCopyPass, pRequests) == 0xb40);
+static_assert(NN_OFFSETOF(ColorCopyPass, pCubeMaps) == 0xbf0);
+static_assert(NN_OFFSETOF(ColorCopyPass, pFrameSky) == 0xca0);
+static_assert(NN_OFFSETOF(ColorCopyPass, startFrames) == 0xe65);
+static_assert(NN_OFFSETOF(ColorCopyPass, foliageCullingEvent) == 0x11d8);
+static_assert(NN_OFFSETOF(ColorCopyPass, surfaceEvent) == 0x1248);
 static_assert(NN_OFFSETOF(ColorCopyPass, secondArgument) == 0x858);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCameraAlpha) == 0xaf8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pBakeLights) == 0xb10);

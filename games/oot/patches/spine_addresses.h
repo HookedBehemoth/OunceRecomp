@@ -22,6 +22,7 @@
 #define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
 #define SPINE_AT_pPrimitiveMeshes 0x84ca9c30
 #define SPINE_AT_pBlitUnkA 0x84caa560
+#define SPINE_AT_pSkyTableFill 0x84cb5608
 #define SPINE_AT_pBlitUnkB 0x84ca23c0
 #define SPINE_AT_pBlitOverlay 0x84cb5680
 #define SPINE_AT_pEmptyString 0x84c9dad0
@@ -182,4 +183,7 @@
     X(OcclusionDepth, 0x802ad7d8, 0x83d080b1) \
     X(OcclusionColor, 0x802ade54, 0x83def3e0) \
     X(CameraAlphaColor, 0x802920f8, 0x83d1c412) \
-    X(CameraAlphaDepth, 0x8029214c, 0x83cfb3fa)
+    X(CameraAlphaDepth, 0x8029214c, 0x83cfb3fa) \
+    X(DecalDepth, 0x8361f088, 0x83e24b03) \
+    X(DecalTemporaryA, 0x8361f794, 0x83cbd976) \
+    X(DecalTemporaryB, 0x8361f7c8, 0x83cd6bc3)

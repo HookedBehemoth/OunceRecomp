@@ -104,16 +104,8 @@ s32 GetViewportMode();
 // The engine's global (g_84ca5858): the clip space depths, 0: -1 to 1, 1: 0 to 1
 u32 GetGraphicsDepthMode();
 
-struct DepthBufferEx;
-
-// What the occlusion depth's callback receives
-struct OcclusionDepthCallbackArg {
-    DrawHolder* pHolder = nullptr;              // +0x00
-    DepthBufferEx* pDepthBuffer = nullptr;      // +0x08
-    const void* pViewElement = nullptr;         // +0x10
-    bool hasColorTarget = false;                // +0x18
-};
-static_assert(sizeof(OcclusionDepthCallbackArg) == 0x20);
+struct OcclusionDepthView;
+struct OcclusionQueryContext;
 
 // The camera a depth grid was made with (the first 0x240 bytes of the AglDepthBufferExView block)
 struct DepthGridView {
@@ -270,8 +262,8 @@ struct DepthBufferEx {
     nn::util::MatrixRowMajor4x4f frameProjection = {};   // +0x37fc
 
     // pass_occlusion_depth: the occluders' depth into a dynamic depth target of the grid's size (8 pixels a cell),
-    // then the callback (the queries) into it
-    void DrawOcclusionDepth(DrawHolder& holder, const void* pCallback, const void* pViewElement);
+    // then the queries into it
+    void DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext& queries, const OcclusionDepthView& view);
     // depth_grid_current_frustum_set: the view's camera, and how far it went since the last (limitScale: of the limits)
     void SetCamera(f32 newLimitScale, const sead::Frustum& frustum);
     // depth_grid_frame_begin: the frame's camera, the other copy of the view block, the next slot
