@@ -1017,17 +1017,23 @@ static_assert(NN_OFFSETOF(EnvCf8, unk528) == 0x528);
 struct EnvA58 {
     u8 reserved00[0x148] = {};
     u8 unk148 = 0;                   // +0x148
-    u8 reserved149[0xbf] = {};
+    u8 reserved149[0x5f] = {};
+    u8 isOn = 0;                     // +0x1a8: 1
+    u8 reserved1a9[0x5f] = {};
     f32 ocarinaEventValue = 0.0f;    // +0x208
     u8 reserved20c[0x5c] = {};
     f32 unk268 = 0.0f;               // +0x268: >= 2: the event is on
-    u8 reserved26c[0x300] = {};
+    u8 reserved26c[0x3c] = {};
+    f32 distance = 0.0f;             // +0x2a8: (the name is a guess)
+    u8 reserved2ac[0x2c0] = {};
     f32 viewScaleX = 0.0f;           // +0x56c: of the view's target to 1920 x 1080
     f32 viewScaleY = 0.0f;           // +0x570: the same
     u8 reserved574[0xb6c] = {};
     u8 unk10e0 = 0;                  // +0x10e0: 1: the event is on
 };
 static_assert(NN_OFFSETOF(EnvA58, ocarinaEventValue) == 0x208);
+static_assert(NN_OFFSETOF(EnvA58, isOn) == 0x1a8);
+static_assert(NN_OFFSETOF(EnvA58, distance) == 0x2a8);
 static_assert(NN_OFFSETOF(EnvA58, unk10e0) == 0x10e0);
 
 /// A record of [[model scene+0x1a70]+0x1c8] (0x140 bytes).

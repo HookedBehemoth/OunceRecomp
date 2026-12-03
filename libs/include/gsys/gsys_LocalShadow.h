@@ -176,7 +176,9 @@ using LightProjection = sead::OrthoProjection;
 /// the default)
 struct LocalShadowDepthTarget {
     const void* pVtable = nullptr;  // +0x00
-    u8 reserved08[0x230] = {};      // +0x08
+    u8 reserved08[0x168] = {};      // +0x08
+    void* pTexture = nullptr;       // +0x170: a dynamic texture: the depth map
+    u8 reserved178[0xc0] = {};
 };
 static_assert(sizeof(LocalShadowDepthTarget) == 0x238);
 

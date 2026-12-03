@@ -264,8 +264,8 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 |---|---|---|---|---|---|---|---|
 | 30 | done (libs, `gsys_ScreenSpaceShadow.cpp`): `screen_space_shadow_dispatch` 0x8065e9a0 | 506 | `pass_scene_pipeline` | doc | DispatchCompute | 11 shared | 0 |
 | 31 | done (libs, `gsys_SsaoDraw.cpp`; the maker of the depth's levels, 0x8353cbc0, is still the game's): `pass_ssao_chain` 0x802a0590 | 1136 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | `f_8353cbc0`; 12 shared | 0 |
-| 58 | `pass_vrs_bilateral` 0x802740c0 | 715 | – | – | Barrier, BindShadingRateImage, ShadingRateImagePalette, SignalEvent, WaitEvent | `f_80276210`, `f_80274bf0`, `f_80274e40`, `f_802750a0`, `f_831f4600`, `f_831e2b50`, `f_809f1170`, `f_8025d950`; 11 shared | 3 |
-| 58 | `f_802757d0` 0x802757d0 | 219 | `pass_vrs_bilateral` | – | DrawArrays | 9 shared | 0 |
+| 58 | done (libs, `gsys_SceneEnd.cpp`; the second event kind was only forced, its freeing step with no NVN calls to compare): `pass_vrs_bilateral` 0x802740c0 | 715 | – | – | Barrier, BindShadingRateImage, ShadingRateImagePalette, SignalEvent, WaitEvent | `f_80276210`, `f_80274bf0`, `f_80274e40`, `f_802750a0`, `f_831f4600`, `f_831e2b50`, `f_809f1170`, `f_8025d950`; 11 shared | 3 |
+| 58 | done (libs, `gsys_SceneEnd.cpp`): `pass_vrs_bilateral`'s draw 0x802757d0 | 219 | `pass_vrs_bilateral` | – | DrawArrays | 9 shared | 0 |
 | 58 | done (libs, `agl_DepthBufferDraw.cpp`, `DispatchEnd`; from the linear depth and in a compute list are untested): `depth_buffer_effects_end` 0x8067e030 | 200 | `pass_vrs_bilateral`, `layer_post_effects` | – | Barrier, DispatchCompute | `f_80d33650`, `f_834bbd20`, `f_834bbd40`, `f_834bbe40`, `f_80b5ba80`; 4 shared | 0 |
 | – | `pass_bilateral_grid` 0x802754d0 | 190 | `pass_vrs_bilateral` | – | – | 3 shared | 0 |
 | – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass_light` 0x8065dca0 | 82 | `pass_scene_pipeline` | – | – | – | 0 |

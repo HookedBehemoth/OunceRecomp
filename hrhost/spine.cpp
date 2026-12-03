@@ -274,6 +274,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(v
     const hr::TranslatedFrame frame;
     static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_end(void* scene, const void* event) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass*>(scene)->DrawEnd(*static_cast<const gsys::ColorCopyEvent*>(event));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_stars(void* stars, void* holder, void* view) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::Stars*>(stars)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));

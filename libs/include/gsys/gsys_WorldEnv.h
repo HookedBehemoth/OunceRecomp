@@ -123,7 +123,9 @@ struct EnvPost1a48 {
         u8 reserved10[0x18] = {};
     };
 
-    u8 reserved000[0x48] = {};
+    u8 reserved000[8] = {};
+    u32 viewMask = 0;                           // +0x08: the views it is for
+    u8 reserved00c[0x3c] = {};
     f32 unk48 = 0.0f;                           // +0x48
     u8 reserved04c[0x3c] = {};
     f32 unk88 = 0.0f;                           // +0x88
@@ -146,7 +148,10 @@ struct EnvPost1a48 {
     u32 viewCount = 0;                          // +0x600
     u8 pad604[4] = {};
     View* pViews = nullptr;                     // +0x608
+    u8 reserved610[0x1f8] = {};
+    u8 isOn = 0;                                // +0x808: 1
 };
+static_assert(NN_OFFSETOF(EnvPost1a48, isOn) == 0x808);
 static_assert(NN_OFFSETOF(EnvPost1a48, viewCount) == 0x600);
 static_assert(NN_OFFSETOF(EnvPost1a48, unkA8) == 0xa8);
 static_assert(NN_OFFSETOF(EnvPost1a48, layers) == 0x378);

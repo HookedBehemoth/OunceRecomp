@@ -64,6 +64,9 @@
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
     ENGINE_CALL(void, pass_wet_mask, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_skin_shading, (void* pObject, void* pHolder, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, scene_end_target_draw, (void* pTargets, void* pHolder, void* pView, void* pTexture)) \
+    ENGINE_CALL(void, pass_bilateral_grid, (void* pObject, void* pHolder, void* pTexture, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_bilateral_grid_compute, (void* pObject, void* pHolder, void* pTexture, void* pPost, void* pTextureB, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \

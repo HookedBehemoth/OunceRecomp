@@ -356,6 +356,7 @@ void hr_host_spine_image_show(void *image, const void *texture, uint32_t level, 
 void hr_host_spine_target_show(void *target, const void *texture, uint32_t level, uint32_t layer);
 void hr_host_spine_target_init(void *target, const void *texture, uint32_t level, uint32_t layer, uint32_t is_depth);
 void hr_host_spine_compute_list_begin(void *holder, void *parent, uint32_t kind, uint32_t options, int32_t sort_key);
+void hr_host_spine_scene_end(void *scene, const void *event);
 void hr_host_spine_depth_grid_end(void *buffer, void *holder, uint32_t has_xlu);
 void hr_host_spine_depth_grid_bind(const void *grid, void *holder, const void *program, int32_t view);
 void hr_host_spine_clear_target(const void *buffer, void *holder, int32_t index, uint32_t flags, const void *color, int32_t stencil, const void *viewport, float depth);
@@ -485,6 +486,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_compute_list_begin) \
     X(spine_depth_grid_bind) \
     X(spine_depth_grid_end) \
+    X(spine_scene_end) \
     X(spine_setup) \
     X(spine_half_color) \
     X(spine_scene_dispatch) \

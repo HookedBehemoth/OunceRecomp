@@ -17,6 +17,7 @@ struct OcclusionQueryContext;
 
 namespace gsys {
 
+struct LocalShadowManager;   // gsys_LocalShadow.h
 struct WaterSim;   // gsys_SurfaceVfx.h
 
 /// What the pipeline gives its listener as a view is drawn
@@ -53,7 +54,9 @@ struct ColorCopyPass {
             void* pMask = nullptr;           // +0x1f0: a dynamic texture
             void* pTextureA = nullptr;       // +0x1f8: dynamic textures
             void* pTextureB = nullptr;       // +0x200
-            u8 output[0x318 - 0x208] = {};   // +0x208: a texture sampler
+            u8 output[0xf8] = {};            // +0x208: a texture sampler
+            void* pOutput = nullptr;         // +0x300: a dynamic texture
+            u8 reserved308[0x10] = {};
         };
         static_assert(NN_OFFSETOF(View, pMask) == 0x1f0);
         static_assert(NN_OFFSETOF(View, pTextureA) == 0x1f8);
@@ -107,6 +110,41 @@ struct ColorCopyPass {
         u8 reserved1d0[0x18] = {};
         u8 isOn = 0;                         // +0x1e8: 1
     };
+    /// A draw with a vertex for each cell of the depth grid (what it draws is not known)
+    struct CellDraw {
+        struct Program {
+            u8 reserved00[8] = {};
+            const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
+        };
+
+        u8 reserved00[8] = {};
+        u8 isOn = 0;                         // +0x08: 1
+        u8 isSecondProgram = 0;              // +0x09: not 0
+        u8 reserved0a[6] = {};
+        const Program* pProgram = nullptr;   // +0x10
+        f32 offset = 0.0f;                   // +0x18: for the program, as the next two
+        f32 scale = 0.0f;                    // +0x1c
+        f32 limit = 0.0f;                    // +0x20
+
+        void Draw(agl::DrawHolder& holder, u32 viewSlot, const RenderPipeline& pipeline, RmViewRecord& view) const;
+    };
+    static_assert(NN_OFFSETOF(CellDraw, pProgram) == 0x10);
+    static_assert(NN_OFFSETOF(CellDraw, offset) == 0x18);
+    /// The small targets a picture is drawn into (scene_end_target_draw)
+    struct EndTargets {
+        struct View {
+            u8 reserved00[0x20] = {};
+            void* pTexture = nullptr;        // +0x20: a dynamic texture
+            u8 reserved28[0x90] = {};
+            u32 isOther = 0;                 // +0xb8: 1: the second of two (meaning U); turns each frame
+        };
+        static_assert(NN_OFFSETOF(View, pTexture) == 0x20);
+        static_assert(NN_OFFSETOF(View, isOther) == 0xb8);
+
+        u8 reserved00[0x18] = {};
+        View* const* ppViews = nullptr;      // +0x18
+    };
+    static_assert(NN_OFFSETOF(EndTargets, ppViews) == 0x18);
     struct CameraAlpha {
         u8 reserved00[0x28] = {};
         u8 flags = 0;                        // +0x28: bit 0: on
@@ -323,7 +361,9 @@ struct ColorCopyPass {
         Input* pInputs = nullptr;            // +0x10
     };
     struct ClosestSurfaces {
-        u8 reserved000[0x198] = {};
+        u8 reserved000[0xd0] = {};
+        void* pTexture = nullptr;            // +0x0d0: a dynamic texture
+        u8 reserved0d8[0xc0] = {};
         u8 texture[0xf8] = {};               // +0x198: a texture sampler
         u32 flags = 0;                       // +0x290
     };
@@ -399,7 +439,7 @@ struct ColorCopyPass {
         CameraAlpha* pCameraAlpha = nullptr;           // +0x0af8
         CameraAlphaRenderer* pCameraAlphaRenderer;     // (the same object)
     };
-    u8 reserved0b00[8] = {};
+    CellDraw* pCellDraw = nullptr;                     // +0x0b00
     void* pFirst = nullptr;                            // +0x0b08: drawn first
     BakeLightDraw* pBakeLights = nullptr;                 // +0x0b10
     u8 reserved0b18[0x10] = {};
@@ -412,7 +452,7 @@ struct ColorCopyPass {
         SunOcclusion* pSunOcclusion = nullptr;         // +0x0b50: null: none
         SceneDispatch* pDispatch;                      // (the same object, as the scene's small compute pass reads it)
     };
-    u8 reserved0b58[8] = {};
+    EndTargets* pEndTargets = nullptr;                 // +0x0b58
     TexturePart* pTexturePart = nullptr;               // +0x0b60
     Fluid* pFluid = nullptr;                           // +0x0b68
     void* pMapFrame = nullptr;                         // +0x0b70
@@ -454,7 +494,8 @@ struct ColorCopyPass {
     Sky* pFrameSky = nullptr;                          // +0x0ca0: the per-frame copy
     MiddleTexturePart* pMiddleTextures = nullptr;      // +0x0ca8: null: none
     void* pSecondCopy = nullptr;                       // +0x0cb0
-    u8 reserved0cb8[0x10] = {};
+    u8 reserved0cb8[8] = {};
+    LocalShadowManager* pSecondLocalShadows = nullptr; // +0x0cc0
     void* pSecondLayerDraw = nullptr;                  // +0x0cc8
     u8 reserved0cd0[0x10] = {};
     SceneDispatchSource* pFogSource = nullptr;         // +0x0ce0: the same of the fog of type 3
@@ -475,7 +516,8 @@ struct ColorCopyPass {
     void* pSkyModelDraw = nullptr;                     // +0x0e48
     u8 reserved0e50[0x15] = {};
     u8 startFrames = 0;                                // +0x0e65: counts to 5, then a switch is set
-    u8 reserved0e66[0xe] = {};
+    u8 reserved0e66[0xe70 - 0xe66] = {};
+    f32 fade = 0.0f;                                   // +0x0e70: (the name is a guess)
     f32 cubeSkyScale = 0.0f;                           // +0x0e74
     u8 reserved0e78[0x11d8 - 0xe78] = {};
     agl::ListEvent foliageCullingEvent;                // +0x11d8
@@ -506,11 +548,16 @@ struct ColorCopyPass {
     static constexpr s32 Phase_Shadows = 9;
     static constexpr s32 Phase_Lights = 0xc;
     static constexpr s32 Phase_AfterOpaque = 0x10;
+    static constexpr s32 Phase_EndStart = 0;   // of DrawEnd
+    static constexpr s32 Phase_EndTarget = 1;
+    static constexpr s32 Phase_EndFog = 2;
+    static constexpr s32 Phase_EndFree = 3;
 
     static constexpr u32 ListOption_Compute = 1u << 0;
     static constexpr u32 ListOption_Foliage = 1u << 1;
     static constexpr u32 ListOption_Fog = 1u << 2;
     static constexpr u32 ListOption_SumB = 1u << 4;
+    static constexpr u32 ListOption_DepthEnd = 1u << 11;
     static constexpr u32 ListOption_CubeExposure = 1u << 9;
     static constexpr u32 ListOption_SumA = 1u << 10;
     static constexpr u32 ListOption_SumC = 1u << 12;
@@ -527,6 +574,8 @@ struct ColorCopyPass {
     void Prepare(const ColorCopyEvent& event);
     /// What the scene adds to a face of an environment cube (scene_listener_draw)
     void DrawCubeFace(const CubeFaceDrawEvent& event);
+    /// The passes after the translucent models (pass_vrs_bilateral)
+    void DrawEnd(const ColorCopyEvent& event);
     /// (pass_copy_color_buffer)
     void Handle(const ColorCopyEvent& event);
 
@@ -566,8 +615,18 @@ private:
     void DrawFog(const ColorCopyEvent& event);
     void DrawShadingRates(const ColorCopyEvent& event);
     void SetFogTextures(RmViewRecord& view);
+    void DrawEndStart(const ColorCopyEvent& event);
+    void DrawEndTarget(const ColorCopyEvent& event);
+    void DrawEndFog(const ColorCopyEvent& event);
+    void DrawEndFree(const ColorCopyEvent& event);
+    void DrawEndSecond(const ColorCopyEvent& event);
+    void FreeEndTextures(RmViewRecord& view);
     void DrawIndirectModels(const ColorCopyEvent& event);
 };
+static_assert(NN_OFFSETOF(ColorCopyPass, pCellDraw) == 0xb00);
+static_assert(NN_OFFSETOF(ColorCopyPass, pEndTargets) == 0xb58);
+static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLocalShadows) == 0xcc0);
+static_assert(NN_OFFSETOF(ColorCopyPass, fade) == 0xe70);
 static_assert(NN_OFFSETOF(ColorCopyPass, pRequests) == 0xb40);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCubeMaps) == 0xbf0);
 static_assert(NN_OFFSETOF(ColorCopyPass, pFrameSky) == 0xca0);

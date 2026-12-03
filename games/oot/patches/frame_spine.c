@@ -146,6 +146,9 @@ GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
 GUEST_FN(0x80669b80, none, pass_wet_mask, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8028ca00, none, pass_skin_shading, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
+GUEST_FN(0x80276210, none, scene_end_target_draw, as(x0, void *, targets), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, texture));
+GUEST_FN(0x802754d0, none, pass_bilateral_grid, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, viewSlot));
+GUEST_FN(0x808bf670, none, pass_bilateral_grid_compute, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, texture), as(x3, void *, post), as(x4, void *, textureB), as(w5, uint32_t, viewSlot));
 GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
@@ -534,6 +537,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8065ddf0, 226, "pass_shadow_prepass_temp"},
     {0x8065e180, 519, "pass_shadow_prepass"},
     {0x8067e030, 200, "depth_buffer_effects_end"},
+    {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
@@ -867,6 +871,22 @@ PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, 
     if (alternate == 1) guest_orig(orig, scene, event);
     else api->spine_scene_phase(GP(scene), GP(event));
     if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802740c0, word(0xd503237f), body(0xe8461870fd9b4123), aapcs, w0, pass_vrs_bilateral, orig,
+           guest(0x8027c330, 0x802a54e0, 0x80276210, 0x802754d0, 0x808bf670), sp, as(x0, scene), as(x1, event)) {
+    const hr_host_api *api = spine();
+    if (!api) return guest_orig(orig, scene, event);
+    static const char *const names[2][4] = {{"pass_vrs_bilateral 0", "pass_vrs_bilateral 1", "pass_vrs_bilateral 2", "pass_vrs_bilateral 3"},
+                                            {"pass_vrs_bilateral second 0", "pass_vrs_bilateral second 1", "pass_vrs_bilateral second 2", "pass_vrs_bilateral second 3"}};
+    static volatile int32_t n[2][4];
+    const uint32_t *point = (const uint32_t *)((const char *)GP(event) + 0x18);   /* the phase and the kind */
+    const int known = point[0] < 4 && point[1] < 2;
+    if (known) count_call(&n[point[1]][point[0]], names[point[1]][point[0]]);
+    const int alternate = known ? spine_alternate_begin(names[point[1]][point[0]]) : 0;
+    if (alternate == 1) guest_orig(orig, scene, event);
+    else api->spine_scene_end(GP(scene), GP(event));
+    if (alternate) spine_alternate_end();
+    return 1;
 }
 PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pass_copy_color_buffer, orig,
            guest(
