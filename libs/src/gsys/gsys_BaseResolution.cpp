@@ -131,7 +131,8 @@ Size GetDisplaySize() {
     const DisplaySettings& settings = *pLayers->pDisplaySettings;
     const DisplaySettings::Profile& profile = settings.profiles[settings.profile];
     const DisplaySettings::Scale& scale = profile.scales[settings.mode];
-    return {static_cast<s32>(scale.x * static_cast<f32>(profile.width)), static_cast<s32>(scale.y * static_cast<f32>(profile.height))};
+    const DisplaySize& size = profile.outputs[0].size;
+    return {static_cast<s32>(scale.x * static_cast<f32>(size.width)), static_cast<s32>(scale.y * static_cast<f32>(size.height))};
 }
 
 }  // namespace

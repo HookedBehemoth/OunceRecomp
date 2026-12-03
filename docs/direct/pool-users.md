@@ -89,5 +89,5 @@ Once per capture. DKB's is 0x81663430.
 
 - **Object b's grass-cut ring:** `cull_grass_cut_dispatch` is its only GPU writer. Its count stays 0 at the Kokiri
   bridge and in Market.
-- **`dynres_timing_block_create`, `gpu_result_block_b_create`:** read by `dynres_gpu_timing_read` (only while dynamic resolution
-  times items) and `gpu_result_block_b_read`.
+- **`dynres_timing_block_create`, `gpu_result_block_b_create`:** read by `dynres_gpu_timing_read` (misnamed: the
+  pixel counts of objects near the camera, only with registered objects) and `gpu_result_block_b_read`.

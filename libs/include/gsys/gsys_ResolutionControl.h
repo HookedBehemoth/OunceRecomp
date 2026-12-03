@@ -1,47 +1,12 @@
 #pragma once
 
 #include "agl/agl_DrawHolder.h"
+#include "gsys/gsys_DisplaySettings.h"
 
 namespace gsys {
 
 struct RmScene;
 struct ResolutionModesParam;
-
-/// The display's size by its profile (docked or not), and the 3D's scale by its mode
-struct DisplaySettings {
-    struct Scale {
-        f32 x = 0.0f;
-        f32 y = 0.0f;
-    };
-    struct Profile {
-        u8 reserved000[4] = {};
-        s32 width = 0;                          // +0x004
-        s32 height = 0;                         // +0x008
-        u8 reserved00C[0x1e4 - 0xc] = {};
-        Scale scales[3];                        // +0x1e4: by the mode
-        u8 reserved1FC[0x208 - 0x1fc] = {};
-    };
-    static_assert(sizeof(Profile) == 0x208);
-
-    u8 reserved000[0xc] = {};
-    u32 flags = 0;                              // +0x00c
-    u8 reserved010[4] = {};
-    s32 height = 0;                             // +0x014
-    u8 reserved018[0xf0 - 0x18] = {};
-    Profile profiles[2];                        // +0x0f0
-    u8 reserved500[0x520 - 0x500] = {};
-    Scale firstScale;                           // +0x520
-    u8 reserved528[8] = {};
-    Scale secondScale;                          // +0x530
-    u8 reserved538[0x547 - 0x538] = {};
-    s8 profile = 0;                             // +0x547
-    u8 reserved548[2] = {};
-    s8 mode = 0;                                // +0x54a
-};
-static_assert(NN_OFFSETOF(DisplaySettings, profiles) == 0xf0);
-static_assert(NN_OFFSETOF(DisplaySettings, firstScale) == 0x520);
-static_assert(NN_OFFSETOF(DisplaySettings, profile) == 0x547);
-static_assert(NN_OFFSETOF(DisplaySettings, mode) == 0x54a);
 
 /// What a frame tells the resolution's choice
 struct ResolutionFrame {

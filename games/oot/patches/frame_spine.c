@@ -423,6 +423,9 @@ static float fixed_render_scale(void) {
 static void dynamic_resolution_ran(void) { hos_dynres_runs++; }
 uint64_t oot_picture_size(void), oot_window_frame_size(void);   /* oot_probes.c */
 static uint64_t picture_size(void) { return oot_picture_size(); }
+uint32_t oot_display_refresh(uint64_t config);
+int oot_frame_refresh(int set);
+static uint32_t display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 static uint64_t window_frame_size(void) { return oot_window_frame_size(); }
 static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
@@ -627,7 +630,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
-    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"},
+    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x8114c5e0, 23, "display_frame_max_size"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
@@ -645,6 +648,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
+    {0x80670308, "libs' DisplaySettings"}, {0x806705f8, "libs' DisplaySettings"}, {0x8114c604, "libs' DisplaySettings"},
     {0x831f3fec, "libs' ApplyScale"}, {0x831f3efc, "libs' ChooseScale"}, {0x831f3f08, "libs' ChooseScale"}, {0x831f3200, "diagnosis only"},
     {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
     {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
@@ -1995,6 +1999,58 @@ PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, 
     }
     differ += bad;
     if (++compared % 100 == 1) hos_log("spine check: scene update: %d compared, %d differ, %d not compared; %d regions, %u bytes", compared, differ, plain, s_scene_region_count, s_scene_bytes);
+}
+
+/* The display's size and mode. With hr.spine_check the game's version runs first, then libs' from the same state: what they
+   write in the settings, the target, the display and the window is compared. The listeners are called by both */
+static void display_regions(uint64_t settings, uint64_t target) {
+    s_scene_region_count = s_scene_full = 0, s_scene_bytes = 0;
+    scene_region("settings", settings + 8, 0x550 - 8);
+    scene_region("settings' last byte", settings + 0x5a4, 1);
+    const uint64_t display = G64(G64(G64(G64(ARG(IMG_PTR(0x84ca6bc0)))) + 0x18));
+    scene_region("output's flags", display + 0x590, 5), scene_region("output's size", display + 0x780, 8), scene_region("output's changes", display + 0x7d0, 4);
+    scene_region("window's crop", G64(G64(G64(ARG(IMG_PTR(0x84cacc98)))) + 0x80) + 0xab, 0x11);
+    if (target) scene_region("target", target + 0x233, 0x15);
+}
+GUEST_FN_PTR(p_display_cast, x0, as(x0, uint64_t, object), as(x1, uint64_t, type));
+PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, display_update, orig, guest(0x83c61d20, 0x83c61d30), sp, as(x0, settings), as(x1, target)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, settings, target);
+        return;
+    }
+    if (spine_check_control() != 1) {
+        api->spine_display_update(GP(settings), GP(target));
+        return;
+    }
+    static int32_t compared, differ, changed;
+    const int refresh = oot_frame_refresh(0);
+    const uint32_t frame = G32(settings + 0x10) ^ G32(settings + 0x14) << 16;
+    const uint64_t type = G64(ARG(IMG_PTR(0x84cb4810)));
+    const uint64_t owner = G64(type) ? p_display_cast(CODE(*(void **)GP(G64(target))), target, type) : 0;
+    display_regions(settings, owner);
+    scene_copy_out(s_scene_before);
+    guest_orig(orig, settings, target);
+    scene_copy_out(s_scene_game);
+    scene_copy_in(s_scene_before);
+    if (refresh) oot_frame_refresh(1);
+    api->spine_display_update(GP(settings), GP(target));
+    int bad = 0;
+    for (int i = 0; i < s_scene_region_count; i++) {
+        const SceneRegion *r = &s_scene_regions[i];
+        for (uint32_t k = 0; k < r->size; k++)
+            if (s_scene_game[r->offset + k] != *(uint8_t *)GP(r->at + k)) {
+                if (differ < 8) hos_log("spine check: display: %s +%#x: game %#x, libs %#x", r->name, k, s_scene_game[r->offset + k], *(uint8_t *)GP(r->at + k));
+                bad = 1;
+                break;
+            }
+    }
+    differ += bad;
+    const int is_changed = refresh || frame != (G32(settings + 0x10) ^ G32(settings + 0x14) << 16);
+    changed += is_changed;
+    if (++compared % 100 == 1 || is_changed)
+        hos_log("spine check: display: %d compared, %d differ, %d with a new frame size or a refresh; frame %u x %u, mode %u, profile %u, target %s", compared, differ, changed, G32(settings + 0x10),
+                G32(settings + 0x14), *(uint8_t *)GP(settings + 0x54a), *(uint8_t *)GP(settings + 0x547), owner ? "compared" : "not compared");
 }
 
 /* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the

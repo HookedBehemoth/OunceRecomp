@@ -162,6 +162,13 @@ PATCH_AT(0x80670308, word(0x3955280e), after, w14, hos_oot_scene_mode, as(x0, co
     return mode;
 }
 
+/* libs' code asks (frame_spine.c): whether the mode counts as changed; the HUD's part is done here */
+uint32_t oot_display_refresh(uint64_t config) { return hos_oot_scene_mode(config, 0x100) != 0x100; }
+int oot_frame_refresh(int set) {   /* (hr.spine_check: the game's run takes the request, libs' needs it again) */
+    if (set) __atomic_store_n(&frame_refresh, 1, __ATOMIC_RELEASE);
+    return __atomic_load_n(&frame_refresh, __ATOMIC_ACQUIRE);
+}
+
 /* ---- frame seconds, movie frames */
 
 /* after fdiv: the quotient, or base * the frame's seconds while the host gives them */

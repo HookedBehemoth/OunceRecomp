@@ -431,16 +431,15 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMod
 
 /// The views' scale from the 3D's
 void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings& settings, s32 viewCount) {
-    constexpr u32 kSecondScale = 1u << 1;
     constexpr f32 kRoundUp = 1e-6f;
     const bool isFixedStep = (scene.renderFlags & (kThreeQuarters | kHalf)) != 0;
     if (!isFixedStep && (scene.flagsE2c & kScaleChanged) == 0) return;
 
-    const DisplaySettings::Scale& displayScale = (settings.flags & kSecondScale) != 0 ? settings.secondScale : settings.firstScale;
+    const DisplaySettings::Scale& displayScale = (settings.flags & DisplaySettings::Select_SecondScale) != 0 ? settings.secondScale : settings.firstScale;
     // (the engine cuts the scale so that the 3D is no larger than the output; the player's scale may make it larger)
     const f32 scale = scene.resolutionScale;
     const s32 step = GetSizeStep(scene);
-    const f32 size = scale * static_cast<f32>(settings.height) * displayScale.y;
+    const f32 size = scale * static_cast<f32>(settings.frameSize.height) * displayScale.y;
     const f32 stepped = static_cast<f32>(static_cast<s32>(size) / step * step);
     const f32 ratio = scale * stepped / size + kRoundUp;
     for (s32 i = 0; i < viewCount; i = static_cast<u8>(i + 1)) {

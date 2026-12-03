@@ -94,7 +94,7 @@ item tables, so they are one row below.
 | `cull_cpu_occlusion_reader` 0x812342c0 | occlusion reports, shape blocks, report slots | read, write | every frame, per shape and view | libs, not connected | `CallModelInstancesView` (entry 79); hook with the CPU cull | 1896 |
 | `cull_instances_view_e111` 0x83647b20 | the same for the instances of another kind | read, write | every frame | libs, not connected | `CallModelInstancesView` (entry 111); hook with the CPU cull | 1987 |
 | `gpu_result_block_b_read` 0x807068e0 | small result blocks (0x40 bytes), one item | read | every frame (guess) | game | port (small) | 175 |
-| `dynres_gpu_timing_read` 0x8034f440 | dynamic resolution's GPU times | read, write | every frame with timing on | game | port; or turn the timing off if ours decides the resolution | 285 |
+| `dynres_gpu_timing_read` 0x8034f440 | misnamed: not GPU times. Pixel counts per registered object, from the `active_camera_alpha_renderer` shaders, made into a number from 0 to 1 (object +0x9c; its reader is not traced) | read, write | every frame (counts only with registered objects) | game | port, with the readbacks (models agent) | 285 |
 | `f_8007a8f0` | GPU time stamps of the frame | read | every frame | game | port (small), or drop: no game logic reads it (retiring page) | 271 |
 | `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | libs, not connected | `ViewWorkEnd::BeginView`; hook it | 480 |
 | `f_83572370` | the debug object's result, flips its block | read, write | from 807ce630 | libs, not connected | `ViewWorkEndD8::Update`; hook it | 133 |

@@ -226,6 +226,7 @@
     ENGINE_CALL(float, fixed_render_scale, (void))          /* the player's setting, 0: the game still chooses */ \
     ENGINE_CALL(void, dynamic_resolution_ran, (void)) \
     ENGINE_CALL(uint64_t, picture_size, (void))             /* the settings' picture: the width, and the height above it */ \
+    ENGINE_CALL(uint32_t, display_refresh_wanted, (void* pSettings))   /* the mode counts as changed (and what the HUD needs is done) */ \
     ENGINE_CALL(uint64_t, window_frame_size, (void))        /* the same of the frame that follows the window, 0: it does not */ \
     ENGINE_CALL(float, sun_shadow_scale, (void))            /* the player's setting */ \
     ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \

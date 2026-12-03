@@ -157,6 +157,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_base_resolu
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_resolution_restart(void* scene) {
     gsys::RestartResolution(*static_cast<gsys::RmScene*>(scene));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_display_update(void* settings, void* target) {
+    static_cast<gsys::DisplaySettings*>(settings)->Update(target);
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_update(void* scene, uint32_t paused) {
     gsys::UpdateScene(*static_cast<gsys::RmScene*>(scene), (paused & 1) != 0);
 }
