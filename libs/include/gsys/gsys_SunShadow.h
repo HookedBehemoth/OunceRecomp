@@ -1785,7 +1785,8 @@ struct SunShadowQuality {
     u8 qualityLevel = 0;                    // +0x21: the map size row
     u8 reserved022[0x2] = {};               // +0x22
     u32 flags = 0;                          // +0x24: SunShadowQualityFlag
-    u8 reserved028[0x8] = {};               // +0x28
+    f32 unk28 = 0.0f;                       // +0x28
+    f32 unk2C = 0.0f;                       // +0x2c
     u8 cascadeParams[0x48] = {};             // +0x30: 0x14 per cascade: its margin first
     u16 mapSizes[3][3] = {};                 // +0x78: per level: high, low, low-res
     u8 reserved08A[0x2] = {};               // +0x8a
@@ -1801,9 +1802,9 @@ struct SunShadowQuality {
     f32 farStartHalf = 0.0f;                // +0xb8: the far start with HalfOffset
     f32 farMinOffset = 0.0f;                // +0xbc
     f32 farMargin = 0.0f;                   // +0xc0
-    u8 reserved0C4[0x4] = {};               // +0xc4
+    f32 unkC4 = 0.0f;                       // +0xc4
     f32 farMax = 0.0f;                      // +0xc8: written: max(far, farEnd)
-    u8 reserved0CC[0x4] = {};               // +0xcc
+    f32 unkCC = 0.0f;                       // +0xcc
     f32 nearMin = 0.0f;                     // +0xd0
     f32 nearMax = 0.0f;                     // +0xd4
     f32 depthNearOffset = 0.0f;             // +0xd8
@@ -1825,6 +1826,12 @@ struct SunShadowQuality {
     /// skip limits. The engine's debug prints of the values (formatted, then dropped) are left out.
     void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
                       const ShadowDepthSource& depthSource, ShadowLayoutTarget* pLayoutTarget);
+    /// Once, when the scene's quality object is made (pass_sun_shadow_quality_init). The map sizes take the player's setting.
+    void Init(ShadowCalcContext& context, void* pHeap);
+    /// The settings' first values (sun_shadow_quality_reset)
+    void Reset(u8 target);
+    /// The map sizes follow a changed setting
+    static void FollowSizeSetting();
     /// The margin of cascade k.
     f32 GetCascadeMargin(s32 k) const {
         f32 margin = 0.0f;
@@ -1870,9 +1877,12 @@ static_assert(NN_OFFSETOF(SunShadowQuality, resoRatioEnd) == 0x104);
 
 /// The scene's calc context: the shadow module inside it.
 struct ShadowCalcContext {
-    u8 reserved000[0xae0] = {};         // +0x0
+    u8 reserved000[0x130] = {};         // +0x0
+    s32 viewCount = 0;                  // +0x130
+    u8 reserved134[0xae0 - 0x134] = {};  // +0x134
     SunShadowModule shadowModule = {};  // +0xae0
 };
+static_assert(NN_OFFSETOF(ShadowCalcContext, viewCount) == 0x130);
 static_assert(sizeof(ShadowCalcContext) == 0x19e8);
 static_assert(NN_OFFSETOF(ShadowCalcContext, shadowModule) == 0xae0);
 

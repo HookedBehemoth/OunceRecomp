@@ -168,6 +168,7 @@ void hr_host_spine_begin_view(const void *view, void *holder);
 void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
 void *hr_host_spine_check_pool_make(const void *pool);   /* (a copy that a render job can be recorded from without effect) */
 void hr_host_spine_check_pool_free(void *copy);
+void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
 void hr_host_spine_sun_shadow_pass(void *shadow, void *holder, void *view);
 void hr_host_spine_linear_depths(void *config, void *holder, uint32_t view_slot);
 void hr_host_spine_reduced_depth(void *config, void *holder, uint32_t view_slot, uint32_t mask, uint32_t second, uint32_t quarter, uint32_t from_linear);
@@ -311,6 +312,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_layer_step_kind9) \
     X(spine_material_bind) \
     X(spine_env_block_write) \
+    X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \
     X(spine_linear_depths) \

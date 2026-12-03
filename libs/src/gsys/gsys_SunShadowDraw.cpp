@@ -141,7 +141,7 @@ void SunShadowTarget::ReleaseReduced() {
 
 void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 cascadeCount, u32 allocArg) {
     SunShadowTarget& target = *pTarget;
-    Game().sun_shadow_sizes_follow();
+    SunShadowQuality::FollowSizeSetting();
     target.layerCount = static_cast<u8>(cascadeCount);
     u32 layers = static_cast<u32>(cascadeCount);
     u32 levels = allocArg;

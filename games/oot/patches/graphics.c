@@ -94,6 +94,8 @@ void graphics_sun_shadow_follow(void) {
 }
 PATCH_AT(0x80669460, word(0xd503237f), before, none, oot_sun_shadow_follow) { graphics_sun_shadow_follow(); }
 
+float oot_sun_shadow_scale(void) { return resolution_scale(SET_SHADOW_RESOLUTION); }   /* (libs) */
+
 /* ---- the local lights' shadows (rt_slots.c's size classes take the scale) */
 float oot_local_shadow_scale(void) { return resolution_scale(SET_LOCAL_SHADOW_RESOLUTION); }
 

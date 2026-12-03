@@ -207,7 +207,7 @@
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, sun_shadow_sizes_follow, (void)) \
+    ENGINE_CALL(float, sun_shadow_scale, (void))            /* the player's setting */ \
     ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \

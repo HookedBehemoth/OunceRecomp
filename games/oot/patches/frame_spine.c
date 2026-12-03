@@ -368,9 +368,9 @@ static void shape_item_draw(void *code, const void *item, void *context, uint32_
 }
 static void depth_target_changed(void *code, void *target) { p_depth_target_changed(CODE(code), target); }
 static uint32_t shadow_entry_kind(void *code, const void *object) { return p_shadow_entry_kind(CODE(code), object); }
-void graphics_sun_shadow_follow(void);   /* graphics.c */
+float oot_sun_shadow_scale(void);   /* graphics.c */
 static uint32_t is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
-static void sun_shadow_sizes_follow(void) { graphics_sun_shadow_follow(); }
+static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
 static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
 static void vfx_item_before(void *code, void *holder, void *views, const void *pass, uint32_t view, void *context) {
@@ -552,7 +552,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x802a41f0, 260, "the sky tables' target"}, {0x802ab030, 420, "sampled_view_draw"}, {0x8361ef90, 145, "pass_decal_ao"}, {0x8361f5e0, 442, "the decals' layer draw"},
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
-    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"},
+    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
@@ -573,7 +573,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -1667,6 +1667,40 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
     spine_check_memory_libs();
     api->spine_env_block_write(GP(pass), (int32_t)index);
     spine_check_memory_end("environment block");
+}
+
+/* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the
+   two write in the object and in its views is compared */
+PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, sun_shadow_quality_init, orig, guest(0x8005ea70), sp, as(x0, quality), as(x1, context),
+           as(x2, heap)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, quality, context, heap);
+        return;
+    }
+    if (!spine_check_control()) {
+        api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
+    } else {
+        uint8_t before[0x108], game[0x108], libs[0x108];
+        memcpy(before, GP(quality), sizeof before);
+        guest_orig(orig, quality, context, heap);
+        memcpy(game, GP(quality), sizeof game);
+        memcpy(GP(quality), before, sizeof before);
+        api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
+        memcpy(libs, GP(quality), sizeof libs);
+        uint64_t a, b;
+        memcpy(&a, game + 0x18, 8), memcpy(&b, libs + 0x18, 8);
+        const uint32_t views = *(const uint32_t *)(game + 0x10);
+        const int views_differ = !a || !b || memcmp(GP(a), GP(b), views * 16ull) != 0;
+        memcpy(game + 0x18, libs + 0x18, 8);   /* (each its own array) */
+        int differ = 0;
+        for (int i = 0; i < 0x108; i += 4)
+            if (memcmp(game + i, libs + i, 4) && differ++ < 8)
+                hos_log("spine check: sun shadow quality +%#x: libs %#x, game %#x", i, *(const uint32_t *)(libs + i), *(const uint32_t *)(game + i));
+        hos_log("spine check: sun shadow quality: %d words of 66 differ, %u views %s", differ, views, views_differ ? "DIFFER" : "equal");
+    }
+    const uint16_t *s = (const uint16_t *)GP(quality + 0x78);
+    hos_log("frame spine: sun shadow sizes by libs: %u %u %u %u %u %u %u %u %u", s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]);
 }
 
 /* The sun shadow's pass, with hr.spine_check only (libs' step calls it here then, else its own): one frame the game's, the
