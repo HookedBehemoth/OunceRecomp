@@ -12,7 +12,11 @@ __attribute__((weak)) void FlushMappedRange(MemoryPool* pPool, s64 offset, s64 s
     if (nvn.MemoryPoolFlushMappedRange == nullptr || !pPool->HasNvnMemoryPool()) return;
     nvn.MemoryPoolFlushMappedRange(pPool->GetNvnMemoryPool(), offset, static_cast<u64>(size));
 }
-__attribute__((weak)) void InvalidateMappedRange(MemoryPool*, s64, s64) {}
+__attribute__((weak)) void InvalidateMappedRange(MemoryPool* pPool, s64 offset, s64 size) {
+    const nvn::Procs& nvn = nvn::GetProcs();
+    if (nvn.MemoryPoolInvalidateMappedRange == nullptr || !pPool->HasNvnMemoryPool()) return;
+    nvn.MemoryPoolInvalidateMappedRange(pPool->GetNvnMemoryPool(), offset, static_cast<u64>(size));
+}
 }  // namespace agl::detail
 
 namespace agl {

@@ -2,3 +2,5 @@
 # build pass: it needs a real version.
 # (a real one: it flushes the game's own pools through NVN)
 _ZN3agl6detail16FlushMappedRangeEPNS0_10MemoryPoolEll  agl::detail::FlushMappedRange(agl::detail::MemoryPool*, long, long)
+# (a real one: it invalidates them through NVN)
+_ZN3agl6detail21InvalidateMappedRangeEPNS0_10MemoryPoolEll  agl::detail::InvalidateMappedRange(agl::detail::MemoryPool*, long, long)
