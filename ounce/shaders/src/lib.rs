@@ -5,7 +5,7 @@
 //! static options it sets; the programs of that model whose static key is the material's are the ones it can draw with
 //! (gsys's own static options taken from the material's render infos where gsys sets them, any choice otherwise; the
 //! dynamic ones, the pass and the skinning, are chosen per draw). The other shader archives (agl's BAHS, its NDSR
-//! networks, the movie upscaler's NDVE, the BNSH inside particle sets and layouts) are taken whole. `Scope::All` takes
+//! networks, the movie upscaler's NDVE, the BNSH inside particle sets and the layouts' bfsha) are taken whole. `Scope::All` takes
 //! every program of every archive instead, bfsha included (the shader census's seed). A game whose patches make a kind
 //! of archive or a file unreachable (OoT's and DKB's movies play without NDVE, OoT's NDSR stage runs one network of
 //! three) leaves it out (`make`'s `left_out`).
@@ -848,8 +848,13 @@ fn bfres_paths(romfs: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A bfsha of the models' materials (Shader/). The layouts' (Layout2Shader/) is none: no material names its programs
+fn is_models_bfsha(romfs: &Path, p: &Path) -> bool {
+    p.starts_with(romfs.join("Shader")) && p.to_string_lossy().contains(".bfsha")
+}
+
 /// The pack's format and what this crate reads: a change to either changes it
-const VERSION: u64 = 2;
+const VERSION: u64 = 3;
 
 /// A key of what a pack is made from: the files it reads (their paths, sizes and modification times) and VERSION
 pub fn inputs_key(romfs: &Path, scope: Scope, left_out: &[LeftOut]) -> u64 {
@@ -878,7 +883,7 @@ pub fn make(romfs: &Path, dictionaries: &Path, scope: Scope, left_out: &[LeftOut
     let dicts = Dicts::load(dictionaries)?;
     let mut st = Stats::default();
     let mut pack = Pack::default();
-    let archives: Vec<PathBuf> = archive_paths(romfs).into_iter().filter(|p| scope == Scope::All || !p.to_string_lossy().contains(".bfsha")).collect();
+    let archives: Vec<PathBuf> = archive_paths(romfs).into_iter().filter(|p| scope == Scope::All || !is_models_bfsha(romfs, p)).collect();
     let bfres = if scope == Scope::Reached { bfres_paths(romfs) } else { Vec::new() };
     let total = archives.len() + bfres.len();
     let done = std::sync::atomic::AtomicUsize::new(0);
