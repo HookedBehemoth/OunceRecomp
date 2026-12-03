@@ -194,7 +194,8 @@ struct CubeUnitPool {
     u32 unk2dc = 0;                 // +0x2dc (a depth texture's +0x08)
     u8 unk2e0[8] = {};
     u32 filterLevelCount = 0;       // +0x2e8 (a filter's)
-    u8 unk2ec[0x440 - 0x2ec] = {};
+    u32 sumsLevel = 0;              // +0x2ec (the level the light sums are gathered from)
+    u8 unk2f0[0x440 - 0x2f0] = {};
     u32 depthKind = 0;              // +0x440 (the entries' depth texture kind: 3 with one face a frame, else 0)
     u32 unk444 = 0;
     f32 unk448 = 0.0f;
@@ -320,6 +321,8 @@ struct CubeTarget {
     void EndFace(DrawHolder& holder);
     /// Every face and level of a cube becomes the color (f_8353ed30)
     void ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]);
+    /// Begins to gather the light sums of a level of a cube (f_8353f450)
+    void GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 sourceLevel);
     /// Gives the textures back
     void EndDrawing(DrawHolder& holder);
 
@@ -341,7 +344,9 @@ struct CubeTarget {
     TargetData depthTarget;                   // +0x528
     u8 unk630[0x710 - 0x630] = {};
     s32 computeId = NoFace;                   // +0x710: not NoFace: the filter begins a dispatch for the cube
-    u8 unk714[0x7a8 - 0x714] = {};
+    s32 sumsKind = 0;                         // +0x714
+    UniformBlock sums;                        // +0x718: the light sums a dispatch writes
+    u8 unk7a0[8] = {};
     u8 flags = 0;                             // +0x7a8
 
     RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
@@ -362,6 +367,7 @@ static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer) == 0x1f8);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer2) == 0x2c0);
 static_assert(NN_OFFSETOF(CubeTarget, renderBuffer) == 0x3b8);
 static_assert(NN_OFFSETOF(CubeTarget, computeId) == 0x710);
+static_assert(NN_OFFSETOF(CubeTarget, sums) == 0x718);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
 struct CubeTargetRef {
@@ -628,6 +634,12 @@ struct CubeCaptureListener {
 struct CubeFaceEndEvent {
     const CubeRenderBuffer* pBuffer = nullptr;
     s32 face = 0;
+};
+
+/// A finished cube, before it is filtered
+struct CubeFilterEvent {
+    CubeTarget* pTarget = nullptr;
+    u8 isFiltered = 1;   // +0x08: the listener may clear it
 };
 
 struct CubeFaceEndListener {

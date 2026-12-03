@@ -221,8 +221,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
 bool IsFilteredInPlace(const CubeEntry& entry) {
     const agl::env::CubeUnitPool& pool = *entry.pPool;
     const agl::env::CubeTextureHeader& texture = *entry.pUnit->pTexture;
-    return (entry.pUnit->unk180 | entry.pUnit->unk188) != 0 && pool.pFilterListener == nullptr &&
-           reinterpret_cast<const CubeTarget&>(texture).computeId == CubeTarget::NoFace && !IsBlockCompressed(texture) &&
+    return (entry.pUnit->unk180 | entry.pUnit->unk188) != 0 && !IsBlockCompressed(texture) &&
            (pool.mode & agl::env::CubeMode::kRenderToCube) != 0 && (pool.mode & agl::env::CubeMode::kClearsName) == 0 &&
            entry.pDepthTexture == nullptr && entry.pFilter != nullptr &&
            entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals;
@@ -235,7 +234,21 @@ void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
         engine::GetCalls().pass_cubemap_filter_caller(&entry, &holder);
         return;
     }
+    agl::env::CubeFilterEvent event;
+    event.pTarget = entry.pTarget->pTarget;
+    Notify(entry.pPool->pFilterListener, holder, &event);
     CubeUnit& unit = *entry.pUnit;
+    auto& cube = reinterpret_cast<CubeTarget&>(const_cast<agl::env::CubeTextureHeader&>(*unit.pTexture));
+    if (cube.computeId != CubeTarget::NoFace) {
+        constexpr s32 kFramesUntilSums = 2;
+        cube.GatherSums(holder, event.pTarget->sampler, entry.pPool->sumsLevel);
+        entry.shPending = kFramesUntilSums;
+    }
+    if (event.isFiltered != 1) {
+        unit.unk29c8--;
+        entry.cancelled = 1;
+        return;
+    }
     engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget2, kVirtual_SetTexture), entry.pTarget2, unit.pTexture);
     agl::env::CubeFilterJob job;
     job.pHolder = &holder;

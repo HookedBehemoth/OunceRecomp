@@ -1,10 +1,12 @@
 #include <algorithm>
+#include <cmath>
 
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
+#include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
@@ -183,6 +185,65 @@ void CubeTarget::ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]
             record::PopTarget(holder);
         }
     }
+}
+
+namespace {
+
+/// The directions a sums' dispatch looks at
+struct SumsBlock {
+    f32 steps[2] = {};
+    f32 weight = 0.0f;   // of a direction: its part of the sphere
+    f32 level = 0.0f;
+    f32 unk10[20] = {};
+};
+static_assert(sizeof(SumsBlock) == 0x60);
+
+/// (f_8353fc20)
+SumsBlock MakeSumsBlock(s32 kind, u32 size, const f32* pDegrees) {
+    constexpr s32 kKind_Texels = 1;
+    constexpr f32 kRadians = __builtin_bit_cast(f32, 0x3c8efa35u);
+    constexpr f32 kPi = __builtin_bit_cast(f32, 0x40490fdbu);
+    constexpr f32 kTwoPi = __builtin_bit_cast(f32, 0x40c90fdbu);
+    constexpr f32 kFourPi = __builtin_bit_cast(f32, 0x41490fdbu);
+    SumsBlock block;
+    u32 count = 0;
+    if (kind == kKind_Texels) {
+        block.steps[0] = static_cast<f32>(size);
+        block.steps[1] = 1.0f / block.steps[0];
+        count = size * size * kFaceCount;
+    } else {
+        block.steps[0] = pDegrees[0] * kRadians;
+        block.steps[1] = pDegrees[1] * kRadians;
+        count = static_cast<u32>(static_cast<s32>(std::floor(kTwoPi / block.steps[1])) * static_cast<s32>(std::ceil(kPi / block.steps[0])));
+    }
+    block.weight = kFourPi / static_cast<f32>(count);
+    return block;
+}
+
+}  // namespace
+
+void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 sourceLevel) {
+    constexpr s32 kProgram_Sums = 179;
+    enum Option : u32 { Option_Source, Option_Id, Option_Kind };
+    constexpr s32 kTurnedOn = 1;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(kProgram_Sums).pVariations;
+    u32 variation = 0;   // (Option_Source asks for a second texture, which is never given)
+    if (computeId == kTurnedOn) variation += variations.GetOptionStride(Option_Id);
+    if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
+    const ShaderProgram& program = *variations.GetVariation(variation);
+
+    const auto* pDegrees = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);   // 1, 1
+    SumsBlock block = MakeSumsBlock(sumsKind, GetSizeAt(source.shape, sourceLevel), pDegrees);
+    block.level = static_cast<f32>(sourceLevel);
+
+    record::BindProgram(holder, program);
+    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlock(holder, sums, program.GetStorageBlockLocation(0), 0);
+    const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(0), 0);
+    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
 }
 
 void CubeTarget::EndDrawing(DrawHolder& holder) {
