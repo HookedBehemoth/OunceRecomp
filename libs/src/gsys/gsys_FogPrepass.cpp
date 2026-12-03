@@ -8,6 +8,7 @@
 #include "gsys/gsys_FluidFog.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_VfxDraw.h"
 
 // The depths the fog's passes read (the water's, and the reduced one with the water in it), and the fog around the water
 
@@ -128,10 +129,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
 void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const {
     constexpr u32 kFormat = 0x2c;
     constexpr u32 kBothColors = 3;
-    constexpr u32 kMethod_SkyCloud = 5;
-    constexpr u32 kMethod_MidFogHalf = 3;
     if (!IsOn()) return;
-    const engine::Calls& calls = engine::GetCalls();
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const auto& reduced = reinterpret_cast<const agl::RenderBuffer&>(entry.reducedBuffer);
@@ -139,6 +137,11 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     const f32* pArea = reduced.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]);
+    VfxManager& effects = *static_cast<VfxManager*>(scene::GetVfxManager());
+    const auto drawEffects = [&](u32 method) {
+        effects.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), reinterpret_cast<VfxGfxContext*>(&holder), viewSlot, method,
+                             reinterpret_cast<const VfxDrawView&>(view), reinterpret_cast<const VfxViewSet&>(config), width, height);
+    };
     EnvFluid* pFluid = hasFluid == 1 ? scene::GetObject<EnvPlayer>(engine::GetAddresses().pWorld).pScene->pFluid : nullptr;
     if (pFluid != nullptr) DrawFluidDepth(*pFluid, holder, view, width, height);
 
@@ -170,7 +173,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     for (auto& color : values.colors) std::copy_n(clearColor, 4, color);
     values.depth = 1.0f;
     agl::record::SetUpTargets(holder, buffer, local.viewport, kBothColors, kBothColors, values);
-    calls.vfx_draw_by_method(this, &holder, viewSlot, kMethod_SkyCloud, &view, &config, width, height);
+    drawEffects(VfxDrawMethod_SkyCloud);
     if (pFluid != nullptr) {
         // With the half depth there is, the fluid is drawn against it
         const auto* pHalfDepth = static_cast<const agl::DynamicTexture*>(fogView.pTextureE);
@@ -187,7 +190,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
             agl::record::SetUpTargets(holder, buffer, local.viewport, 0, 0, values);
         }
     }
-    calls.vfx_draw_by_method(this, &holder, viewSlot, kMethod_MidFogHalf, &view, &config, width, height);
+    drawEffects(VfxDrawMethod_MidFogHalf);
     agl::record::PopTarget(holder);
     if (before.memory.pPool != nullptr) scene::Barrier(holder, scene::kTargetBarrier);
     if (after.memory.pPool != nullptr) scene::Barrier(holder, scene::kTargetBarrier);
