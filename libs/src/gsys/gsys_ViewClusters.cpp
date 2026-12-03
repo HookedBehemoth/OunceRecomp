@@ -42,7 +42,7 @@ void DispatchViewClusters(RenderPipeline& pipeline, agl::DrawHolder& parent, s32
     agl::DispatchViewFrustumCluster(reinterpret_cast<agl::ViewFrustumCluster&>(view.smallBlock), holder);
     TakeEvent(view, manager);
     manager.Signal(holder, view.eventIndex, view.eventValue);
-    calls.frame_list_end_submit(&holder);
+    agl::EndComputeList(holder);
 }
 
 }  // namespace gsys

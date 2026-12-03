@@ -155,7 +155,7 @@ void ColorCopyPass::DrawExposure(const ColorCopyEvent& event) {
     shadowEvent.Wait(compute);
     DrawExposureSums(event, compute);
     endEvent.Signal(compute);
-    engine::GetCalls().frame_list_end_submit(&compute);
+    agl::EndComputeList(compute);
 }
 
 void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolder& compute) {

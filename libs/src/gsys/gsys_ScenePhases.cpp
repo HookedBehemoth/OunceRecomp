@@ -164,7 +164,7 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
         pSsao->Dispatch(ssaoHolder, AsShown(pSource), viewSlot);
         ssaoEvent.Signal(ssaoHolder);
     }
-    calls.frame_list_end_submit(&compute);
+    agl::EndComputeList(compute);
 }
 
 void ColorCopyPass::FreeViewTextures(u32 viewSlot) {

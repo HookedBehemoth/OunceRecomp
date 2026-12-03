@@ -148,7 +148,7 @@ void CopyBesideList(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     CopyTexture(job, source, copy, 0, 0);
     nvn::GetProcs().CommandBufferBarrier(job.pCommands, kDrawnThenRead);
     entry.depthEvent.Signal(job);
-    engine::GetCalls().frame_list_end_submit(&job);
+    agl::EndComputeList(job);
     agl::record::PopTarget(holder);
 }
 

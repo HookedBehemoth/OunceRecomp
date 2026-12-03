@@ -1,5 +1,7 @@
 #include "agl/agl_DrawHolder.h"
 
+#include "agl/agl_ComputeList.h"
+
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
@@ -43,22 +45,7 @@ DrawHolder::~DrawHolder() {
         rasterBits = Raster_Off;
     }
     if ((flags187 & Flag187_Finish) != 0) calls.draw_holder_finish(this);
-    if ((flags187 & Flag187_Submit) != 0) {
-        const bool isWaited = jobKind == Job_WaitedA || jobKind == Job_WaitedB;
-        const u8 kind = jobKind;
-        if (pLastList != nullptr) {
-            calls.job_gpu_sync(GetRenderManager().jobs, this, kind, listIndex, isWaited ? 1u : 0u);
-        } else {
-            pList = nullptr;
-            pCommands = GetGraphicsDevice().pImmediateCommands;
-        }
-        if (isWaited) {
-            flags187 |= Flag187_WaitedJob;
-        } else {
-            jobKind = 0;
-            flags187 &= static_cast<u8>(~Flag187_Submit);
-        }
-    }
+    if ((flags187 & Flag187_Submit) != 0) EndComputeList(*this);
     stateKind = 0;
     pVtable = GetVtable(addresses.pHolderBaseVtable);
 }

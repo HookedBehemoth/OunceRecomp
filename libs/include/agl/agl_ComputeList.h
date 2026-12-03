@@ -15,8 +15,32 @@ struct GpuJobs {
     static constexpr u16 OverlapFlag_Off = 1u << 5;        // (wins over _On)
     static constexpr u16 OverlapFlag_On = 1u << 6;
 
+    static constexpr u16 SubmitFlag_NoFence = 1u << 9;     // (of overlapFlags)
+    static constexpr u16 SubmitFlag_WaitFence = 1u << 13;  // the CPU waits for the fence at once
+    static constexpr u32 BankCount = 2;
+
+    /// The lists that wait for the frame's submit
+    struct WaitingLists {
+        s32 count = 0;
+        s32 capacity = 0;
+        lyr::LayerList** ppLists = nullptr;
+    };
+    static_assert(sizeof(WaitingLists) == 0x10);
+
     struct Kind {
-        u8 unk00[0x5c] = {};
+        static constexpr u16 Flag_FenceOption = 1u << 1;
+        static constexpr u16 Flag_Submits = 1u << 10;
+        static constexpr u16 Flag_Fences = 1u << 11;
+
+        void* pQueue = nullptr;                  // +0x00: the NVN queue
+        nn::os::MutexType* pMutex = nullptr;     // +0x08
+        WaitingLists waiting[BankCount];         // +0x10
+        u8 unk30[0x58 - 0x30] = {};
+        u16 flags = 0;                           // +0x58: Flag_*
+        u8 unk5a[2] = {};
+
+        bool CanSubmit() const { return pQueue != nullptr && (flags & Flag_Submits) != 0; }
+        void Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const;
         s32 listCount = 0;   // +0x5c
     };
     static_assert(sizeof(Kind) == 0x60);
@@ -27,12 +51,35 @@ struct GpuJobs {
     u16 overlapFlags = 0;                        // +0x24a: OverlapFlag_*
     u8 unk24c[4] = {};
     lyr::ListRecorder* pRecorder = nullptr;      // +0x250
-    u8 unk258[0x480 - 0x258] = {};
+    u8 unk258[0x280 - 0x258] = {};
+    u8 recordBank = 0;                           // +0x280: of the waiting lists
+    u8 submitBank = 0;                           // +0x281
+    u8 unk282[6] = {};
+    nn::os::MutexType submitMutex;               // +0x288
+    u8 unk2a8[0x2c0 - 0x2a8] = {};
+    u8 fences[KindCount][0x40] = {};             // +0x2c0: NVNsync
+    u8 unk440[0x480 - 0x440] = {};
     u8 overlapMode = 0;                          // +0x480: the usual one
+
+    /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced (job_gpu_sync)
+    void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
+    /// Submits what the holder has recorded so far and records on (holder_submit)
+    void Submit(DrawHolder& holder, bool flushes, bool finishes);
+    /// All kinds' waiting lists, by their sort keys (frame_submit_queues)
+    void SubmitWaiting();
+    /// The lists that have commands (layer_lists_submit)
+    void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
+
+private:
+    void SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 kind);
 };
 static_assert(NN_OFFSETOF(GpuJobs, kinds) == 0x8);
 static_assert(NN_OFFSETOF(GpuJobs, flags) == 0x248);
 static_assert(NN_OFFSETOF(GpuJobs, pRecorder) == 0x250);
+static_assert(NN_OFFSETOF(GpuJobs, recordBank) == 0x280);
+static_assert(NN_OFFSETOF(GpuJobs, submitMutex) == 0x288);
+static_assert(NN_OFFSETOF(GpuJobs, fences) == 0x2c0);
+static_assert(NN_OFFSETOF(GpuJobs::Kind, flags) == 0x58);
 static_assert(NN_OFFSETOF(GpuJobs, overlapMode) == 0x480);
 
 namespace ComputeListOption {
@@ -44,5 +91,26 @@ constexpr u32 Overlap = 1u << 2;
 /// The holder records a job of the kind: into a list of its own, or on into the parent's (frame_compute_list_begin).
 /// sortKey -1: the list's number
 void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 options, s32 sortKey);
+/// The holder's job ends (frame_list_end_submit)
+void EndComputeList(DrawHolder& holder);
+
+/// How often each way of submitting ran (for the log)
+struct SubmitCounts {
+    u32 submittedNow = 0;
+    u32 fenced = 0;
+    u32 fenceWaits = 0;
+    u32 putOnWaiting = 0;
+    u32 sortedSubmits = 0;
+    u32 sortedLists = 0;        // of all sorted submits
+    u32 mostSortedLists = 0;    // of one
+    u32 lockMisses = 0;         // sorted submits without the lock
+    u32 layerSubmits = 0;
+    u32 holderSubmits = 0;
+    u32 flushes = 0;
+    u32 finishes = 0;
+};
+extern SubmitCounts g_SubmitCounts;
+
+GpuJobs& GetGpuJobs();
 
 }  // namespace agl

@@ -20,6 +20,7 @@ const hr_host_api *hr_host_table(void);       /* hr_host.c */
 void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
+void imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
 void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os11YieldThreadEv(Ctx *c);                 /* hos_thread.c */
@@ -100,7 +101,6 @@ static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN
 
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x8093aea0, none, layer_capture_begin, as(x0, void *, capture), as(x1, void *, holder), as(x2, const void *, texture));
-GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
@@ -121,9 +121,7 @@ static void grass_cut_owner_tell(void *owner) {
 }
 GUEST_FN(0x808a9970, none, env_cube_entry_release, as(x0, void *, entry), as(w1, uint32_t, keeps));
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
-GUEST_FN(0x834c0540, none, holder_submit, as(x0, void *, jobs), as(x1, void *, holder), as(w2, uint32_t, flushes), as(w3, uint32_t, finishes));
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
-GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
@@ -207,8 +205,6 @@ GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void 
 GUEST_FN_PTR(p_smaa_output_draw, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, input));
 GUEST_FN(0x8027aa60, none, layer3d_frame_output, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, helper), as(w4, uint32_t, result));
 GUEST_FN(0x80270700, none, depth_buffer_last_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
-GUEST_FN(0x8007de00, none, job_gpu_sync, as(x0, void *, jobs), as(x1, void *, holder), as(w2, uint32_t, kind),
-         as(w3, int32_t, list), as(w4, uint32_t, waited));
 GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *, holder), as(w2, uint32_t, view),
          as(x3, void *, buffer), as(x4, void *, viewport));
 GUEST_FN(0x800700a0, none, debug_view_write, as(x0, void *, object), as(x1, void *, view), as(x2, void *, config));
@@ -502,6 +498,10 @@ static void check_shape(const char *name) { spine_check_shape(name); }
 static void lock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return;
     call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+static uint32_t try_lock_mutex(void *m) {
+    if (spine_check_skips_mutex(m)) return 1;
+    return (uint32_t)call_host(imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) & 1;
+}
 static void unlock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return;
     call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
@@ -674,7 +674,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
-    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x8114c5e0, 23, "display_frame_max_size"},
+    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x806668b0, 282, "frame_list_end_submit"}, {0x834c0540, 70, "holder_submit"}, {0x8007de00, 251, "job_gpu_sync"}, {0x83539880, 68, "layer_lists_submit"}, {0x80527f00, 306, "frame_submit_queues"}, {0x8114c5e0, 23, "display_frame_max_size"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},

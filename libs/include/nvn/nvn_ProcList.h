@@ -174,6 +174,11 @@
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(void, BufferInvalidateMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
+    NVN_PROC(void, QueueSubmitCommands, (void* pQueue, int32_t count, const uint64_t* pHandles), pQueue, count, pHandles) \
+    NVN_PROC(void, QueueFlush, (void* pQueue), pQueue) \
+    NVN_PROC(void, QueueFinish, (void* pQueue), pQueue) \
+    NVN_PROC(void, QueueFenceSync, (void* pQueue, void* pSync, uint32_t condition, uint32_t flags), pQueue, pSync, condition, flags) \
+    NVN_PROC(uint32_t, SyncWait, (const void* pSync, uint64_t timeout), pSync, timeout)
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \

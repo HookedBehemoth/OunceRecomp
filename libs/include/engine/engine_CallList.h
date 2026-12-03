@@ -7,7 +7,6 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_cubemap_filter_caller, (void* pEntry, void* pHolder)) \
@@ -26,9 +25,7 @@
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
     ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
-    ENGINE_CALL(void, holder_submit, (void* pJobs, void* pHolder, uint32_t flushes, uint32_t finishes)) \
     ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
-    ENGINE_CALL(void, layer_lists_submit, (uint32_t kind, void* pLists, int32_t count, uint32_t isSplit, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
@@ -107,7 +104,6 @@
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
     ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
     ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
-    ENGINE_CALL(void, job_gpu_sync, (void* pJobs, void* pHolder, uint32_t kind, int32_t list, uint32_t isWaited)) \
     ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_view_flip, (void* pObject, void* pView)) \
@@ -244,6 +240,7 @@
     ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
+    ENGINE_CALL(uint32_t, try_lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint64_t, atomic_monitor, (const void* pValue))   /* a wait's state, read before the value */ \
     ENGINE_CALL(void, atomic_wait, (const void* pValue, uint64_t monitor)) \

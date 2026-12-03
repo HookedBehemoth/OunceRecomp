@@ -97,6 +97,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_TextureSampling.cpp',
     'src/agl/agl_TextureDraw.cpp',
     'src/agl/agl_ComputeList.cpp',
+    'src/agl/agl_GpuJobs.cpp',
     'src/agl/agl_UniformRing.cpp',
     'src/agl/agl_ShaderProgramCreate.cpp',
     'src/gsys/gsys_Layer3D.cpp',

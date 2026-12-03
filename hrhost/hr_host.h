@@ -207,6 +207,13 @@ void hr_host_spine_check_pool_free(void *copy);
 uint64_t hr_host_spine_resolution_update(void *resolution, const void *frame);
 void hr_host_spine_base_resolution(void *scene, int32_t mode);
 void hr_host_spine_resolution_restart(void *scene);
+/* (the submits: spine_submit.cpp) */
+void hr_host_spine_submit_end_list(void *jobs, void *holder, uint32_t kind, int32_t list, uint32_t now);
+void hr_host_spine_submit_end_compute_list(void *holder);
+void hr_host_spine_submit_holder(void *jobs, void *holder, uint32_t flushes, uint32_t finishes);
+void hr_host_spine_submit_lists(uint32_t kind, void *lists, int32_t count, uint32_t flushes, uint32_t finishes);
+void hr_host_spine_submit_waiting(void *jobs);
+void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
@@ -418,7 +425,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_base_resolution) \
     X(spine_resolution_restart) \
     X(spine_scene_update) \
-    X(spine_display_update) \
+    X(spine_display_update) X(spine_submit_end_list) X(spine_submit_end_compute_list) X(spine_submit_holder) X(spine_submit_lists) X(spine_submit_waiting) X(spine_submit_counts) \
     X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \

@@ -1,6 +1,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_ComputeList.h"
 #include "engine/engine_Calls.h"
 
 // The end of the frame's recording: the lists of all layers in their order
@@ -85,10 +86,10 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
         CallLayerLists(holder.GetJobHolder(), pLists, count);
         return;
     }
-    const u32 isSplit = (flags & Flag_SplitLists) != 0 ? 1u : 0u;
-    calls.layer_lists_submit(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, 0);
+    const bool isSplit = (flags & Flag_SplitLists) != 0;
+    GetGpuJobs().SubmitLists(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, false);
     if (split >= count) return;
-    calls.layer_lists_submit(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, 0);
+    GetGpuJobs().SubmitLists(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, false);
 }
 
 void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
@@ -96,7 +97,7 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     if (sorts) CopySorted();
     constexpr u32 kSubmit = Flag_ListKind | Flag_SubmitBefore;
     if ((flags & kSubmit) == kSubmit || (flags & Flag_SubmitAlways) != 0) {
-        calls.holder_submit(GetRenderManager().jobs, &holder, 0, 0);
+        GetGpuJobs().Submit(holder, false, false);
     }
     s32 split = calledCount;
     if ((flags & Flag_SplitLists) != 0 && (flags & Flag_SplitAtLateList) != 0) {

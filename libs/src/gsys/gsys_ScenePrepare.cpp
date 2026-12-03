@@ -76,7 +76,7 @@ void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view)
         foliagePlacementEvent.Signal(compute);
     }
     surfaceEvent.Signal(compute);
-    calls.frame_list_end_submit(&compute);
+    agl::EndComputeList(compute);
 }
 
 void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {

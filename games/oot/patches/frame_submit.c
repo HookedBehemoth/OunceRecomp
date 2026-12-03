@@ -1,0 +1,147 @@
+/* Game patch: what the CPU submits to the NVN queues (docs/graphics/seam/nvn-ownership.md, section A): with hr.spine,
+   libs' functions (libs/src/agl/agl_GpuJobs.cpp) instead of the game's. Off: the game's own functions */
+#include "hos.h"
+#include "os.h"
+#include "patches.h"
+#include "image_symbols.h"
+#include "spine_check.h"
+#include <string.h>
+#include "../../../hrhost/hr_host.h"
+
+extern volatile int64_t hos_present_count;
+const hr_host_api *frame_spine_any(void);   /* frame_spine.c */
+
+/* (a line at the first call and at each 10,000th) */
+static void count_call(volatile int32_t *n, const char *what) {
+    const int32_t k = os_atomic_inc(n);
+    if (k % 10000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
+}
+
+/* (each 300 presents: how often each way of submitting ran so far) */
+static void log_counts(const hr_host_api *api) {
+    static volatile int32_t logged;
+    const int32_t now = (int32_t)(hos_present_count / 300);
+    if (os_atomic_xchg(&logged, now) == now) return;
+    uint32_t c[12];
+    api->spine_submit_counts(c);
+    hos_log("frame spine: submits so far: at once %u, fenced %u, fence waits %u, put on the waiting list %u, sorted submits %u (%u lists, %u at most, %u without the lock), layer lists %u, holder %u, flushes %u, finishes %u",
+            c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11]);
+}
+
+/* ---- a list ends: it waits for the frame's submit or is submitted now */
+PATCH_FUNC(0x8007de00, word(0xd503237f), body(0x581d81c23e293b9a), aapcs, none, submit_end_list, orig, as(x0, jobs), as(x1, holder), as(w2, kind), as(w3, list), as(w4, now)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, jobs, holder, kind, list, now);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "job_gpu_sync");
+    api->spine_submit_end_list(GP(jobs), GP(holder), kind, (int32_t)list, now);
+}
+PATCH_FUNC(0x806668b0, word(0xd503237f), body(0xa327128f2da66741), aapcs, none, submit_end_compute_list, orig, as(x0, holder)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_list_end_submit");
+    log_counts(api);
+    const int alternate = spine_alternate_begin_for("frame_list_end_submit", *(uint8_t *)GP(holder + 0x182) + 0x100u * (G64(holder + 0x178) != 0));
+    if (alternate == 1)
+        guest_orig(orig, holder);
+    else
+        api->spine_submit_end_compute_list(GP(holder));
+    if (alternate) spine_alternate_end();
+}
+
+/* ---- submits */
+PATCH_FUNC(0x834c0540, word(0xd503237f), body(0x9d29e8ed8ec8a25d), aapcs, none, submit_holder, orig, as(x0, jobs), as(x1, holder), as(w2, flushes), as(w3, finishes)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, jobs, holder, flushes, finishes);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "holder_submit");
+    const int alternate = spine_alternate_begin("holder_submit");
+    if (alternate == 1)
+        guest_orig(orig, jobs, holder, flushes, finishes);
+    else
+        api->spine_submit_holder(GP(jobs), GP(holder), flushes, finishes);
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x83539880, word(0x34000862), body(0xd50d0adde48d1525), aapcs, none, submit_lists, orig, as(w0, kind), as(x1, lists), as(w2, count), as(w3, flushes), as(w4, finishes)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, kind, lists, count, flushes, finishes);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "layer_lists_submit");
+    api->spine_submit_lists(kind, GP(lists), (int32_t)count, flushes, finishes);
+}
+/* With hr.spine_check=1: the order of the lists. The game's function first sorts copies of the lists, which have no
+   commands, so it submits nothing. Then ours sorts and submits the real ones */
+enum { KINDS = 6, LIST_SIZE = 0x98, MOST_LISTS = 256 };
+#define ARG_OF(p) (uint64_t)(uintptr_t)(p)
+static struct {
+    uint8_t jobs[0x490];
+    uint8_t lists[KINDS][MOST_LISTS][LIST_SIZE];
+    uint64_t order[KINDS][MOST_LISTS];
+    uint64_t real[KINDS][MOST_LISTS];
+    uint32_t count[KINDS];
+} s_copy __attribute__((aligned(16)));
+static uint64_t waiting_of(uint64_t jobs, int kind) { return jobs + 8 + (uint64_t)kind * 0x60 + 0x10 + *(uint8_t *)GP(jobs + 0x281) * 0x10u; }
+static int copy_jobs(uint64_t jobs) {
+    memcpy(s_copy.jobs, GP(jobs), sizeof s_copy.jobs);
+    memset(s_copy.jobs + 0x288, 0, 0x20);   /* (the lock: the copy's is free) */
+    for (int k = 0; k < KINDS; k++) {
+        const uint64_t w = waiting_of(jobs, k);
+        const uint32_t n = G32(w);
+        if (n > MOST_LISTS) return 0;
+        s_copy.count[k] = n;
+        for (uint32_t i = 0; i < n; i++) {
+            s_copy.real[k][i] = ((uint64_t *)GP(G64(w + 8)))[i];
+            memcpy(s_copy.lists[k][i], GP(s_copy.real[k][i]), LIST_SIZE);
+            s_copy.lists[k][i][0x58] &= (uint8_t)~1u;   /* (no commands) */
+            s_copy.order[k][i] = ARG_OF(s_copy.lists[k][i]);
+        }
+        const uint64_t order = ARG_OF(s_copy.order[k]);
+        memcpy(s_copy.jobs + (w - jobs) + 8, &order, 8);
+    }
+    return 1;
+}
+static void compare_order(uint64_t jobs) {
+    static int32_t compared, differ, lists, moved, equal_keys;
+    int bad = 0;
+    for (int k = 0; k < KINDS; k++) {
+        const uint64_t *ours = (const uint64_t *)GP(G64(waiting_of(jobs, k) + 8));
+        for (uint32_t i = 0; i < s_copy.count[k]; i++) {
+            const uint32_t from = (uint32_t)((s_copy.order[k][i] - ARG_OF(s_copy.lists[k])) / LIST_SIZE);
+            lists++;
+            moved += from != i;
+            if (i && G32(ours[i] + 0x68) == G32(ours[i - 1] + 0x68)) equal_keys++;
+            if (s_copy.real[k][from] == ours[i]) continue;
+            if (!bad && differ < 5) hos_log("spine check: submit order: kind %d, place %u: the game's list is another than libs'", k, i);
+            bad = 1;
+        }
+    }
+    differ += bad;
+    if (++compared % 100 == 0)
+        hos_log("spine check: submit order: %d compared, %d differ; %d lists, %d of them moved by the sort, %d with the key of the one before", compared, differ, lists, moved, equal_keys);
+}
+PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, submit_waiting, orig, as(x0, jobs)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, jobs);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_submit_queues");
+    const int checked = spine_check_control() == 1 && copy_jobs(jobs);
+    if (checked) guest_orig(orig, ARG_OF(s_copy.jobs));
+    api->spine_submit_waiting(GP(jobs));
+    if (checked) compare_order(jobs);
+}
