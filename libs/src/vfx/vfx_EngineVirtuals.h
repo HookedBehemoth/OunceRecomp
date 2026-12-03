@@ -48,6 +48,7 @@ constexpr usize kGpuHeap_Allocate = 2;
 constexpr usize kGpuHeap_GetMemoryPool = 7;
 constexpr usize kGpuHeap_GetMemoryPoolType = 11;
 constexpr usize kAllocator_Allocate = 3;
+constexpr usize kHeap_Free = 2;
 constexpr usize kCurveFunctions_Find = 3;
 constexpr usize kValues_FindFloat = 3;
 constexpr usize kValues_FindFloat3 = 5;
@@ -154,6 +155,7 @@ inline void* Allocate(Allocator& allocator, u64 size, u64 alignment) {
     if (!engine::IsEngineObject(&allocator)) return allocator.Allocate(size, alignment);
     return reinterpret_cast<void*>(Call(allocator, kAllocator_Allocate, size, alignment));
 }
+inline void Free(Heap& heap, void* pMemory) { Call(static_cast<HeapBase&>(heap), kHeap_Free, pMemory); }
 inline void* GetMemoryPool(GpuHeap& heap) {
     if (!engine::IsEngineObject(&heap)) return heap.GetMemoryPool();
     return reinterpret_cast<void*>(Call(heap, kGpuHeap_GetMemoryPool));

@@ -17,6 +17,8 @@
 
 namespace nn::vfx {
 
+struct RendererData;
+
 struct DrawEntry {
     EmitterSet* pEmitterSet = nullptr;
     f32 key = 0.0f;
@@ -24,10 +26,17 @@ struct DrawEntry {
 };
 static_assert(sizeof(DrawEntry) == 0x10);
 
+class Heap;
+
 struct DrawEntryVector {
     DrawEntry* pBegin = nullptr;
     DrawEntry* pEnd = nullptr;
     DrawEntry* pCapacity = nullptr;
+    u64 reserved18 = 0;
+    Heap* pHeap = nullptr;
+
+    /// (vfx_draw_list_add: its memory is the game's)
+    DrawEntry& Add(const DrawEntry& entry);
 
     usize size() const { return pEnd >= pBegin ? static_cast<usize>(pEnd - pBegin) : 0; }
     bool empty() const { return pBegin == pEnd; }
@@ -37,6 +46,8 @@ struct DrawEntryVector {
     const DrawEntry* begin() const { return pBegin; }
     const DrawEntry* end() const { return pEnd; }
 };
+
+static_assert(NN_OFFSETOF(DrawEntryVector, pHeap) == 0x20);
 
 struct DrawContext {
     ViewParam* pView = nullptr;
@@ -55,7 +66,6 @@ static_assert(sizeof(DrawKeyArgs) == 0x18);
 
 using DrawKeyFunction = f32 (*)(EmitterSet* pEmitterSet, const DrawKeyArgs& args);
 
-void EmplaceDrawEntry(DrawEntryVector& vec, const DrawEntry& entry);
 void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd);
 
 struct CoreDrawList {
@@ -490,6 +500,8 @@ struct ParticleAttributeBuffer {
                      s64 recordStride, const AttributeBufferInitInfo& info, s32 count, std::string_view name);
     /// Where a channel of this type is (unchanged when there is none). kind: at least this one
     void FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind);
+    /// A value that all of them share (vfx_channel_table_find)
+    FindResult FindFloat(const f32** ppOut, u64 id) const;
 
 private:
     static const AttributeChannel& GetChannel(const ChannelValue& value) {
@@ -787,6 +799,8 @@ public:
     EmitterCalcType GetCalcType() const { return m_CalcType; }
     bool IsCpuEmitter() const { return m_CalcType == EmitterCalcType_Cpu; }
     bool IsComputeEmitter() const { return m_CalcType == EmitterCalcType_Compute; }
+    /// A value of one of its renderers (vfx_renderer_find_float). Its own values first, then its owner's
+    FindResult FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const;
     u64 GetMethodMask() const { return m_MethodMask; }
     s32 GetLiveCount() const { return m_LiveCount; }
     s32 GetParticleCapacity() const { return m_ComputeParticleCount; }   // the particle record count (the ring's size)

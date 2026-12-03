@@ -331,7 +331,7 @@ void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info) 
     constexpr s32 kFlag_StaysAfterDof = 3;
     if (renderer.GetDrawPass() != VfxDrawMethod_AfterDof || renderer.TestFlag(kFlag_StaysAfterDof)) return;
     const f32* pDistance = nullptr;
-    engine::GetCalls().vfx_renderer_find_float(&renderer, &pDistance, kName, sizeof(kName) - 1);
+    info.pEmitter->FindRendererFloat(&pDistance, *nn::vfx::GetRendererData(*renderer.GetResource()), kName);
     if (pDistance != nullptr) {
         SwitchVfxRendererPass(&renderer, info, GetGlobals(), *pDistance);
     } else {

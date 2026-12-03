@@ -122,8 +122,6 @@
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
-    ENGINE_CALL(void, vfx_renderer_find_float, (void* pRenderer, const float** ppOut, const char* pName, uint64_t length)) \
-    ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \

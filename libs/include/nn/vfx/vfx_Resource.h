@@ -128,7 +128,8 @@ struct RendererData {
     u64 typeId = 0;   // the renderer's class
     u8 reserved18[7] = {};
     u8 flags = 0;
-    u8 reserved20[0x10] = {};
+    const char* pTypeName = nullptr;   // +0x20: the renderer's class
+    u8 reserved28[8] = {};
     NameTable variations{};   // "_0", "_1": the shaders' keys
     NameTable textures{};     // the samplers' names: the textures' numbers, as text
     NameTable meshes{};       // the meshes' numbers, as text
@@ -136,6 +137,7 @@ struct RendererData {
 };
 static_assert(NN_OFFSETOF(RendererData, typeId) == 0x10);
 static_assert(NN_OFFSETOF(RendererData, flags) == 0x1f);
+static_assert(NN_OFFSETOF(RendererData, pTypeName) == 0x20);
 static_assert(NN_OFFSETOF(RendererData, modules) == 0x90);
 
 class RendererResource : public ValueSource {

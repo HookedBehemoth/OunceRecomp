@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <string>
 
 #include "nn/util/util_Memory.h"
 #include "vfx_EngineVirtuals.h"
@@ -113,6 +114,33 @@ void EmitterBlock::Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::g
     m_MemorySize = m_TotalSize;
     m_pMapped = pMapped;
     m_IsValid = 1;
+}
+
+FindResult ParticleAttributeBuffer::FindFloat(const f32** ppOut, u64 id) const {
+    constexpr s32 kKind_Shared = 1;   // (0: each particle has its own)
+    if (isChannelTableReady != 1) return FindResult::NotFound;
+    const AttributeChannel* pBegin = pChannels;
+    const AttributeChannel* pEnd = pBegin + channelCount;
+    const AttributeChannel* pChannel =
+        std::lower_bound(pBegin, pEnd, id, [](const AttributeChannel& a, u64 b) { return a.id > b; });
+    if (pChannel == pEnd || pChannel->id != id) return FindResult::NotFound;
+    const AttributeChannelDesc& desc = *pChannel->pDesc;
+    if (desc.GetKind() < kKind_Shared) return FindResult::WrongKind;
+    if (desc.GetType() != AttributeType_Float) return FindResult::WrongType;
+    if (pChannel->value.pValue == nullptr) return FindResult::NotFound;
+    *ppOut = static_cast<const f32*>(pChannel->value.pValue);
+    return FindResult::Found;
+}
+
+FindResult Emitter::FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const {
+    std::string channel(renderer.pTypeName);
+    channel.append("/").append(name);
+    const u64 id = m_pOwner->CalcChannelId(channel);
+    for (const ParticleAttributeBuffer* pValues : {&m_AttributeBuffer, &m_EmitterAttributes, &m_pOwner->attributes}) {
+        const FindResult result = pValues->FindFloat(ppOut, id);
+        if (result != FindResult::NotFound) return result;
+    }
+    return FindResult::NotFound;   // (the set's owner, which the game asks last, has no values of a renderer)
 }
 
 void ParticleAttributeBuffer::FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind) {

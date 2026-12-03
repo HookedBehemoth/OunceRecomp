@@ -123,8 +123,6 @@ GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, vo
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
-GUEST_FN(0x81252f10, none, vfx_renderer_find_float, as(x0, void *, renderer), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
-GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
 GUEST_FN(0x8351dda0, none, shadow_reduced_allocate, as(x0, void *, reduced), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, unk));
@@ -876,8 +874,7 @@ PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, 
     else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x812b9c10),
-           sp, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
+PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, sp, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
     const hr_host_api *api = spine();
     if (!api) {
         guest_orig(orig, view, holder, views, method, variation, unk5, context, kind);
@@ -1048,7 +1045,7 @@ PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, 
     if (checked) spine_check_state_end("effect set's copies");
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
-           guest(0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
+           guest(0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
            sp, as(x0, pass), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t *ev = GP(event);
@@ -1062,8 +1059,7 @@ PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pa
     if (alternate) spine_alternate_end();
     return 1;
 }
-PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x812b9c10),
-           sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
+PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
         guest_orig(orig, fluid, holder, slot, view);
@@ -1076,8 +1072,7 @@ PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, 
     else api->spine_fluid_effects(GP(fluid), GP(holder), slot, GP(view), 1);
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, guest(0x812b9c10),
-           sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
+PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
         guest_orig(orig, fluid, holder, slot, view);
@@ -1119,7 +1114,7 @@ PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
-           guest(0x812b9c10, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
+           guest(0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
@@ -1156,7 +1151,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x812b9c10, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
