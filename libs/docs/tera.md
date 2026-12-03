@@ -63,7 +63,7 @@ Kinds 0x8a, 0x92 and 0x9a are constants at 0x84d61f80..82.
 engine computes it at load (`HeightBoundsBuild`: 128² down to 1², as u16 max, min). The caller of the function that
 widens a tile's range by its children (f_83a72a40) is not found.
 
-**Normal maps.** Made on the GPU at tile load (`gen_normalmap`, `tera_common.sharcb` variation 0). The height scale is
+**Normal maps.** Made on the GPU at tile load by `NormalMapResource::Draw` (the hook: `tera_normalmap_resource_draw`; `gen_normalmap`, `tera_common.sharcb` variation 0). The height scale is
 8.0 (`tera_scene_game_setup` 0x82ee2d80 writes it), the input 260 texels wide, so k = 1/1040. The lower mips are
 bilinear, one tap each.
 

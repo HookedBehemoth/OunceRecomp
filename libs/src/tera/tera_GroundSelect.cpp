@@ -612,45 +612,16 @@ void FlushBucketsToStage(GroundStage* stage, BucketStore* buckets, bool overflow
 
 // ---- Neighbour Grid & Linking ----
 
-Heap* GetThreadHeap(HeapManager* mgr) {
-    const auto* state = reinterpret_cast<const ThreadHeapState*>(Thread::GetTlsValue(HeapManager::GetTlsSlot()));
-    return state == nullptr ? mgr->root_heap : state->current_heap;
-}
-
-NeighbourGrid* CreateHeapNeighbourGrid() {
-    Heap* overrideHeap = Heap::GetOverride();
-    HeapManager* mgr = HeapManager::GetInstance();
-
-    void* gridMem = (mgr == nullptr) ? Heap::AlignedAlloc(8, sizeof(NeighbourGrid))
-                                     : (overrideHeap ? overrideHeap : GetThreadHeap(mgr))->Alloc(sizeof(NeighbourGrid), 8);
-    auto* grid = static_cast<NeighbourGrid*>(gridMem);
-    grid->levels.setBuffer(0, nullptr);
-
-    void* levelsMem = nullptr;
-    if (mgr == nullptr) {
-        levelsMem = Heap::AlignedAlloc(8, sizeof(NeighbourLevel) * kMaxGridLevels);
-    } else {
-        Heap* allocHeap = overrideHeap ? overrideHeap : GetThreadHeap(mgr);
-        if (allocHeap == nullptr) return grid;
-        levelsMem = allocHeap->Alloc(sizeof(NeighbourLevel) * kMaxGridLevels, 8);
-    }
-
-    if (levelsMem != nullptr) {
-        grid->levels.setBuffer(static_cast<s32>(kMaxGridLevels), static_cast<NeighbourLevel*>(levelsMem));
-        for (NeighbourLevel& level : grid->levels) {
-            level.bounds.SetUndef();
-        }
-    }
+NeighbourGrid* CreateNeighbourGrid() {
+    auto* grid = new NeighbourGrid;
+    grid->levels.setBuffer(static_cast<s32>(kMaxGridLevels), new NeighbourLevel[kMaxGridLevels]);
+    for (NeighbourLevel& level : grid->levels) level.bounds.SetUndef();
     return grid;
 }
 
-void DestroyHeapNeighbourGrid(NeighbourGrid* grid) {
-    Heap* heap = Heap::GetOverride();
-    if (grid->levels.data() != nullptr) {
-        Heap::Free(grid->levels.data(), heap);
-        grid->levels.setBuffer(0, nullptr);
-    }
-    Heap::FreeObject(heap, grid);
+void DestroyNeighbourGrid(NeighbourGrid* grid) {
+    delete[] grid->levels.data();
+    delete grid;
 }
 
 void PopulateNeighbourGrid(GroundStage* stage, NeighbourGrid* grid, u32 maxLevel) {
@@ -794,7 +765,7 @@ NeighbourGrid* LinkNeighbours(GroundStage* stage, const ViewParams& view) {
     const u32 maxLevel = stage->records[0]->level;
     const bool useHeapWork = (stage->flags & static_cast<u8>(StageFlag::kHeapWork)) != 0;
     NeighbourGrid* grid = useHeapWork
-                              ? CreateHeapNeighbourGrid()
+                              ? CreateNeighbourGrid()
                               : &stage->work->grid;
 
     PopulateNeighbourGrid(stage, grid, maxLevel);
@@ -884,7 +855,7 @@ void StitchCornerHeights(GroundStage* stage) {
 
 void ResolveLeafTextures(GroundStage* stage, NeighbourGrid* grid) {
     if ((stage->flags & static_cast<u8>(StageFlag::kHeapWork)) != 0) {
-        DestroyHeapNeighbourGrid(grid);
+        DestroyNeighbourGrid(grid);
     }
 
     const ResidencyBitset bitset = stage->residency->GetActiveBitset();
@@ -1201,7 +1172,7 @@ u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageInd
         }
 
         FlushBucketsToStage(stage, work.buckets, walk.poolOverflowed);
-        if (useHeapWork) GroundWorkDestroy(stage, work);
+        if (useHeapWork) GroundWorkDestroy(work);
     }
 
     if (!stage->records.empty()) {

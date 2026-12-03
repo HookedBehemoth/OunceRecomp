@@ -33,3 +33,12 @@ PATCH_FUNC(0x80a33ad0, word(0xd503237f), body(0xf6c766b93df75914), aapcs, none, 
     if (os_atomic_inc(&n) == 1) hos_log("terrain: a view block is written, by %s", done ? "libs" : "the game");
     if (!done) guest_orig(orig, scene, view, all_copies);
 }
+
+/* The tiles of a view: which are drawn, their neighbours, seams and textures */
+PATCH_FUNC(0x807f75e0, word(0x3951a00c), body(0x1d0ed049d80d02e9), aapcs, w0, terrain_select, orig, sp, as(x0, stage), as(x1, scene), as(x2, context), as(w3, stage_index), as(w4, frame_parity)) {
+    const hr_host_api *api = frame_spine();
+    static volatile int32_t n;
+    if (os_atomic_inc(&n) == 1) hos_log("terrain: tiles are chosen, by %s", api ? "libs" : "the game");
+    if (api) return api->spine_terrain_select(GP(stage), GP(scene), GP(context), (uint32_t)stage_index, (uint32_t)frame_parity);
+    return (uint32_t)guest_orig(orig, stage, scene, context, stage_index, frame_parity);
+}

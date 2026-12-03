@@ -1,3 +1,4 @@
+#include "agl/agl_DrawContext.h"
 #include "engine/engine_Calls.h"
 #include "tera/tera_Node.h"
 
@@ -35,7 +36,7 @@ void MarkResident(u64* bits, u16 id, u32 set) {
 
 constexpr u32 kBucketCount = 40;
 constexpr u64 kItemSlotBytes = 0x48;
-constexpr u64 kPageBytes = 0x400;
+constexpr u32 kPageRecords = 0x80;
 
 Heap* ThreadOrOverride(HeapManager* mgr, Heap* overrideHeap) {
     if (overrideHeap != nullptr) return overrideHeap;
@@ -44,32 +45,17 @@ Heap* ThreadOrOverride(HeapManager* mgr, Heap* overrideHeap) {
     return state->current_heap;
 }
 
-void* AllocChecked(Heap* overrideHeap, u64 size, bool* skipped) {
-    *skipped = false;
-    HeapManager* mgr = HeapManager::GetInstance();
-    if (mgr == nullptr) return Heap::AlignedAlloc(8, size);
-    Heap* h = ThreadOrOverride(mgr, overrideHeap);
-    if (h == nullptr) {
-        *skipped = true;
-        return nullptr;
-    }
-    return h->Alloc(size, 8);
-}
-
-void ListItemsInit(WorkList* list, u8* block, s32 cap) {
-    if (block == nullptr) return;
-    // (the items, then their pointer table)
+/// Memory for a list's items, then their pointer table
+void ListCreate(WorkList* list, s32 capacity) {
+    if (capacity < 1) return;
+    auto* block = static_cast<u8*>(std::malloc(static_cast<u64>(capacity) * kItemSlotBytes));
     WorkItem* items = reinterpret_cast<WorkItem*>(block);
-    list->setBuffer(cap, reinterpret_cast<WorkItem**>(items + static_cast<u32>(cap)), items);
+    list->setBuffer(capacity, reinterpret_cast<WorkItem**>(items + static_cast<u32>(capacity)), items);
 }
 
-void ListZero(WorkList* list) { list->reset(); }
-
-void ListRelease(WorkList* list, Heap* h) {
-    if (list->mPtrs.data() == nullptr) return;
-    list->clear();
-    Heap::Free(list->mFreeList.mWork, h);
-    list->reset();
+void ListDestroy(WorkList* list) {
+    if (list->mPtrs.data() != nullptr) std::free(list->mFreeList.mWork);
+    delete list;
 }
 
 }  // namespace
@@ -366,95 +352,36 @@ void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const Descript
 
 // ---- Work Heap ----
 
+// (from the thread's heap in the game, and given back before the tile choice returns)
 WorkParts GroundWorkCreate(GroundStage* stage) {
-    Heap* const overrideHeap = Heap::GetOverride();
-    const s32 cap = stage->record_pool.size();
+    const s32 capacity = stage->record_pool.size();
+    const u32 pageCount = std::max(((static_cast<u32>(capacity) + 0x7fu) >> 6) & 0x3fffffeu, kBucketCount);
 
-    BucketStore* store;
-    {
-        HeapManager* mgr = HeapManager::GetInstance();
-        if (mgr == nullptr) {
-            store = static_cast<BucketStore*>(Heap::AlignedAlloc(8, 0x38));
-        } else {
-            Heap* h = ThreadOrOverride(mgr, overrideHeap);
-            store = h == nullptr ? nullptr : static_cast<BucketStore*>(h->Alloc(0x38, 8));
-        }
+    auto* store = new BucketStore{};
+    store->buckets.setBuffer(static_cast<s32>(kBucketCount), new Bucket[kBucketCount]);
+    for (Bucket& bucket : store->buckets) {
+        bucket.pages[0] = nullptr;
+        bucket.page_index = -1;
+        bucket.page_count = 0;
     }
-    store->pages.setBuffer(0, nullptr);
-    store->buckets.setBuffer(0, nullptr);
-    store->pool = nullptr;
-    store->pages_used = 0;
+    store->pages.setBuffer(static_cast<s32>(pageCount), new Record*[pageCount * kPageRecords]);
+    store->pool = store;
 
-    bool skipped;
-    auto* buckets = static_cast<Bucket*>(AllocChecked(overrideHeap, 0x2940, &skipped));
-    if (!skipped && buckets != nullptr) {
-        store->buckets.setBuffer(static_cast<s32>(kBucketCount), buckets);
-        for (Bucket& bucket : store->buckets) {
-            bucket.pages[0] = nullptr;
-            bucket.page_index = -1;
-            bucket.page_count = 0;
-        }
+    auto* first = new WorkList;
+    auto* second = new WorkList;
+    for (WorkList* list : {first, second}) {
+        list->reset();
+        ListCreate(list, capacity);
     }
-
-    u32 pagesN = ((static_cast<u32>(cap) + 0x7fu) >> 6) & 0x3fffffeu;
-    pagesN = pagesN > kBucketCount ? pagesN : kBucketCount;
-    void* pages = AllocChecked(overrideHeap, static_cast<u64>(pagesN) * kPageBytes, &skipped);
-    if (skipped) {
-        store->pool = store;
-        store->allocator = nullptr;
-    } else {
-        if (pages != nullptr) {
-            store->pages.setBuffer(static_cast<s32>(pagesN), static_cast<Record**>(pages));
-        }
-        store->pool = store;
-        store->allocator = overrideHeap;
-    }
-
-    WorkList* lists[2];
-    HeapManager* mgr = HeapManager::GetInstance();
-    if (mgr == nullptr) {
-        lists[0] = static_cast<WorkList*>(Heap::AlignedAlloc(8, 0x20));
-        ListZero(lists[0]);
-        lists[1] = static_cast<WorkList*>(Heap::AlignedAlloc(8, 0x20));
-    } else {
-        lists[0] = static_cast<WorkList*>(ThreadOrOverride(mgr, overrideHeap)->Alloc(0x20, 8));
-        ListZero(lists[0]);
-        mgr = HeapManager::GetInstance();
-        if (mgr == nullptr) {
-            lists[1] = static_cast<WorkList*>(Heap::AlignedAlloc(8, 0x20));
-        } else {
-            Heap* h = ThreadOrOverride(mgr, overrideHeap);
-            lists[1] = h == nullptr ? nullptr : static_cast<WorkList*>(h->Alloc(0x20, 8));
-        }
-    }
-    ListZero(lists[1]);
-
-    if (cap >= 1) {
-        const u64 bytes = static_cast<u64>(cap) * kItemSlotBytes;
-        for (s32 k = 0; k < 2; k++) {
-            auto* block = static_cast<u8*>(AllocChecked(overrideHeap, bytes, &skipped));
-            if (!skipped) ListItemsInit(lists[k], block, cap);
-        }
-    }
-    return WorkParts{store, {lists[0], lists[1]}};
+    return WorkParts{store, {first, second}};
 }
 
-void GroundWorkDestroy(GroundStage* stage, WorkParts work) {
-    Heap* const h = Heap::GetOverride();
-    ListRelease(work.lists[1], h);
-    ListRelease(work.lists[0], h);
-    Heap::FreeObject(h, work.lists[1]);
-    Heap::FreeObject(h, work.lists[0]);
-    BucketStore* store = work.buckets;
-    if (store->pages.data() != nullptr) {
-        Heap::Free(store->pages.data(), static_cast<Heap*>(store->allocator));
-        store->pages.setBuffer(0, nullptr);
-    }
-    if (store->buckets.data() != nullptr) {
-        Heap::Free(store->buckets.data(), static_cast<Heap*>(store->allocator));
-        store->buckets.setBuffer(0, nullptr);
-    }
-    Heap::FreeObject(h, store);
+void GroundWorkDestroy(WorkParts work) {
+    ListDestroy(work.lists[1]);
+    ListDestroy(work.lists[0]);
+    delete[] work.buckets->pages.data();
+    delete[] work.buckets->buckets.data();
+    delete work.buckets;
 }
 
 namespace {
@@ -463,7 +390,7 @@ void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
     if (pool == nullptr || (pool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
     const u64 alignedLo = offset & ~0x3full;
     const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
-    tera::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
+    agl::detail::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));
 }
 
 }  // namespace
@@ -514,8 +441,6 @@ void Descriptor::SetDefault(Descriptor* desc) {
     t_defaultDescriptor = desc;
 }
 
-__attribute__((weak)) void InvalidateMappedRange(agl::detail::MemoryPool*, s64, s64) {}
-
 __attribute__((weak)) u64 Thread::GetTlsValue(u32) {
     return 0;
 }
@@ -524,22 +449,10 @@ __attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {
     return AlignedAlloc(align, size);
 }
 
-__attribute__((weak)) Heap* Heap::GetOverride() {
-    return reinterpret_cast<Heap*>(&g_defaultHeapManager);
-}
-
 __attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {
     const u64 a = align > 16u ? align : 16u;
     const u64 s = (size + a - 1u) & ~(a - 1u);
     return std::aligned_alloc(a, s);
-}
-
-__attribute__((weak)) void Heap::FreeObject(Heap*, void* p) {
-    std::free(p);
-}
-
-__attribute__((weak)) void Heap::Free(void* p, Heap*) {
-    std::free(p);
 }
 
 __attribute__((weak)) HeapManager* HeapManager::GetInstance() {

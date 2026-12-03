@@ -42,6 +42,7 @@
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
 #include "tera/tera_GroundDraw.h"
+#include "tera/tera_GroundSelect.h"
 #include "tera/tera_NormalMap.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_GlyphTexture.h"
@@ -265,6 +266,10 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_en
 extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_glyphs_texels(const void* texture) { return static_cast<const ui2d::GlyphTexture*>(texture)->GetPlotted(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain_select(void* stage, void* scene, void* context, uint32_t stage_index,
+                                                                                        uint32_t frame_parity) {
+    return tera::GroundSelect(static_cast<tera::GroundStage*>(stage), static_cast<tera::Scene*>(scene), static_cast<tera::ViewContext*>(context), stage_index, frame_parity);
 }
 extern "C" __attribute__((visibility("default"))) int hr_host_spine_terrain_view_block(void* scene, uint32_t view, uint32_t all_copies) {
     auto& s = *static_cast<tera::Scene*>(scene);

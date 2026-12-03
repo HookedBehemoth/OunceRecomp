@@ -91,6 +91,7 @@ int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
 const void *hr_host_spine_ui_glyphs_texels(const void *texture);
 void hr_host_spine_shader_params(void *params, int32_t buffer);
+uint32_t hr_host_spine_terrain_select(void *stage, void *scene, void *context, uint32_t stage_index, uint32_t frame_parity);
 int hr_host_spine_terrain_view_block(void *scene, uint32_t view, uint32_t all_copies);   /* 0: the game has to do it */
 uint32_t hr_host_spine_terrain_normal_map(const void *maker, void *holder, const void *target, const void *resources);
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
@@ -396,6 +397,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_smaa) \
     X(spine_ui_layout_draw) \
     X(spine_terrain_draw) \
+    X(spine_terrain_select) \
     X(spine_terrain_view_block) \
     X(spine_terrain_normal_map) \
     X(spine_ui_constants_write) \

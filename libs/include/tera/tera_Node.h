@@ -130,8 +130,6 @@ enum class SceneFlag : u32 {
     kClassify = 1u << 9,
 };
 
-// nvnMemoryPoolInvalidateMappedRange on the pool's NVN object (not ported).
-void InvalidateMappedRange(agl::detail::MemoryPool* pool, s64 offset, s64 size);
 
 struct HeightBoundsLevel {
     const u8* texels;
@@ -926,12 +924,9 @@ struct Thread {
 struct Heap {
     void* Alloc(u64 size, u64 align);
 
-    static Heap* GetOverride();
     // From the heap, or the thread's current one when it is null
     static void* AllocFor(Heap* heap, u64 size, u64 align);
     static void* AlignedAlloc(u64 align, u64 size);
-    static void FreeObject(Heap* heap, void* p);
-    static void Free(void* p, Heap* heap);
 };
 
 // The thread's heap state (the heap manager's TLS slot): the current heap.
@@ -1083,6 +1078,6 @@ void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const Descript
 // ---- Work Heap ----
 
 WorkParts GroundWorkCreate(GroundStage* stage);
-void GroundWorkDestroy(GroundStage* stage, WorkParts work);
+void GroundWorkDestroy(WorkParts work);
 
 }  // namespace tera
