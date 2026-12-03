@@ -271,6 +271,18 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain
                                                                                         uint32_t frame_parity) {
     return tera::GroundSelect(static_cast<tera::GroundStage*>(stage), static_cast<tera::Scene*>(scene), static_cast<tera::ViewContext*>(context), stage_index, frame_parity);
 }
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_terrain_view_frame_lock(void* scene) {
+    auto& s = *static_cast<tera::Scene*>(scene);
+    return s.HasViewBlocks() && s.view_block_writer == nullptr ? &s.views_lock : nullptr;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_view_frame(void* scene, uint32_t view) {
+    static_cast<tera::Scene*>(scene)->WriteViewBlock(view);
+}
+extern "C" __attribute__((visibility("default"))) int hr_host_spine_terrain_view_update(float range_scale, void* view, void* scene, const void* eye) {
+    auto& v = *static_cast<tera::DrawView*>(view);
+    if (!v.IsAllGround()) return -1;
+    return v.Update(range_scale, *static_cast<tera::Scene*>(scene), static_cast<const f32*>(eye));
+}
 extern "C" __attribute__((visibility("default"))) int hr_host_spine_terrain_view_block(void* scene, uint32_t view, uint32_t all_copies) {
     auto& s = *static_cast<tera::Scene*>(scene);
     if (s.view_block_writer != nullptr) return 0;

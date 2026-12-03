@@ -29,7 +29,7 @@ void SceneList::Add(Scene& scene, SceneLoadArg& arg) {
     if ((arg.draws & 1) == 0) scene.flags &= ~static_cast<u32>(SceneFlag::kDraw);
     if (arg.GetCallback().IsSet()) arg.GetCallback().OnSceneAdded(scene);
 
-    System& system = *System::s_pInstance;
+    System& system = System::GetInstance();
     nn::os::LockMutex(&system.mutex_a48);
     nn::os::LockMutex(&system.mutex_a68);
     if ((system.flags & System::Flag_Unk2) != 0) Show(system.shown_scenes, stage, scene, arg.unk_35);

@@ -53,6 +53,7 @@
 #define SPINE_AT_pSystemConstants 0x84cb4fd0
 #define SPINE_AT_pUniformBlockBindStage 0x84cb56e8
 #define SPINE_AT_pStorageBlockBindStage 0x84cb4fb8
+#define SPINE_AT_pResidencyFill 0x84c77b08
 #define SPINE_AT_pColorTargetUpdate 0x84cb56c0
 #define SPINE_AT_pColorTextureChanged 0x84cb56b8
 #define SPINE_AT_pDepthTextureChanged 0x84cb56c8

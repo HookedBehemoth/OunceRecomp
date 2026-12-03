@@ -65,7 +65,7 @@ void Scene::SetSecondFolder(const char* path) {
     NormalizePath(folder.top, folder.size, path, '/', false);
     const bool isPlain = !HasVariable(folder.top);
     flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, isPlain);
-    if ((System::s_pInstance->flags & System::Flag_Unk5) != 0 && isPlain) {
+    if ((System::GetInstance().flags & System::Flag_Unk5) != 0 && isPlain) {
         flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, PrepareFolder(folder.top));
     }
 }
@@ -82,14 +82,14 @@ void Scene::MarkSecondFolder(Node& node, bool ifAnyChild) {
                 if (child != nullptr && child->HasSlot(desc->slot)) count++;
             }
             const bool isMade = ifAnyChild ? count != 0 : count == 4;
-            if (!isMade && System::s_pInstance->HasFile(*this, node, *desc)) continue;
+            if (!isMade && System::GetInstance().HasFile(*this, node, *desc)) continue;
         }
         SetFlag(*resource, ResourceFlag::kSecondFolder);
     }
 }
 
 void Scene::MarkSecondFolder() {
-    Node** nodes = new (System::s_pInstance->temp_heap, kQueueAlign, std::nothrow) Node*[kQueueSize];
+    Node** nodes = new (System::GetInstance().temp_heap, kQueueAlign, std::nothrow) Node*[kQueueSize];
     if (nodes == nullptr) return;
     NodeQueue queue(nodes);
     queue.Push(root);
@@ -106,7 +106,7 @@ void Scene::MarkSecondFolder() {
 void Scene::SetUpFolders(sead::Heap* loadHeap, bool isMarked) {
     heap = loadHeap;
     char path[0x104];
-    std::snprintf(path, sizeof(path), "%s/%s/%s", System::s_pInstance->cache_root.top, "Cache", folder_name);
+    std::snprintf(path, sizeof(path), "%s/%s/%s", System::GetInstance().cache_root.top, "Cache", folder_name);
     SetSecondFolder(path);
     InlineString<char, 0x100>& third = folders[2];
     NormalizePath(third.top, third.size, "", '/', false);

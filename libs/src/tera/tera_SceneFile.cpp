@@ -293,7 +293,7 @@ bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file) {
         if (const char* name = file.names[i].Get()) SetString(scene.file_names[i], name);
     }
 
-    System& system = *System::s_pInstance;
+    System& system = System::GetInstance();
     SceneListener& listener = system.GetSceneListener();
     if (listener.IsSet()) listener.OnSceneRead(scene);
     if ((system.flags & (System::Flag_Polishing | System::Flag_Unk5)) != 0) {

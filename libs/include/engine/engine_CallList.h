@@ -445,6 +445,7 @@
     ENGINE_ADDRESS(pWindowOwnerTypeVtable)  /* its table of functions */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
+    ENGINE_ADDRESS(pResidencyFill)          /* what chooses a terrain view's tiles to load */ \
     ENGINE_ADDRESS(pDrawGlobals)            /* -> what says whether the terrain draws */ \
     ENGINE_ADDRESS(pTerrainDescriptor)      /* what a kind of texture without a descriptor has */ \
     ENGINE_ADDRESS(pTerrainManager)         /* -> the terrain's manager */ \

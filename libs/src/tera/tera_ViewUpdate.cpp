@@ -1,7 +1,10 @@
 #include <atomic>
 #include <cmath>
+#include <iterator>
 
+#include "nn/util/util_Memory.h"
 #include "tera/tera_GridMesh.h"
+#include "tera/tera_GroundSelect.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
@@ -16,8 +19,43 @@ constexpr f32 kRangeScaleStep = 0.01f;
 
 u32 DrawView::s_Resolution = 0;
 
+void Mutex::Lock() { nn::os::LockMutex(reinterpret_cast<nn::os::MutexType*>(this)); }
+void Mutex::Unlock() { nn::os::UnlockMutex(reinterpret_cast<nn::os::MutexType*>(this)); }
+
+GridMesh* GridMesh::CastFrom(LodMesh* mesh) { return reinterpret_cast<GridMesh*>(mesh); }
+
+void StageHeader::Select(Scene* scene, ViewContext* ctx, u32 index, u32 frameParity) {
+    GroundSelect(GroundStage::CastFrom(this), scene, ctx, index, frameParity);
+}
+
+void StageHeader::Reset() {
+    GroundStage& ground = *GroundStage::CastFrom(this);
+    ground.records.clear();
+    ground.seams_z.clear();
+    ground.seams_x.clear();
+}
+
+u32 StageHeader::WriteTiles(nn::util::Float4* out, u32) {
+    constexpr u32 kLevels = 8;
+    const GroundStage& ground = *GroundStage::CastFrom(this);
+    nn::util::CopyMemory(out, ground.lod_rows, sizeof ground.lod_rows);
+    out += std::size(ground.lod_rows);
+    for (u32 k = 0; k < kLevels; k++) {
+        const f32 scale = static_cast<f32>(1u << k);
+        out[k] = {scale, scale * 0.5f, 1.0f / scale, 2.0f / scale};
+    }
+    return static_cast<u32>(std::size(ground.lod_rows)) + kLevels;
+}
+
+bool DrawView::IsAllGround() const {
+    for (const void* stage : stages) {
+        if (static_cast<const StageHeader*>(stage)->type != kGroundStageType) return false;
+    }
+    return true;
+}
+
 void DrawView::SelectMeshes(GridMesh** meshes, u32 resolution) {
-    const PatchMeshes& patch = *System::s_pInstance->patch_meshes;
+    const PatchMeshes& patch = *System::GetInstance().patch_meshes;
 
     u32 index;
     switch (resolution) {
@@ -46,13 +84,13 @@ void DrawView::UpdateOrigin(const Scene& scene, const f32 eye[3]) {
     const f32 dx = last_eye[0] - eye[0];
     const f32 dy = last_eye[1] - eye[1];
     const f32 dz = last_eye[2] - eye[2];
-    f32 movedSq = dz * dz + dx * dx;
-    if (params.mode_3d != 0 || level_base != 0) movedSq = dy * dy + dx * dx + dz * dz;
+    f32 movedSq = std::fma(dx, dx, dz * dz);
+    if (params.mode_3d != 0 || level_base != 0) movedSq = std::fma(dz, dz, std::fma(dx, dx, dy * dy));
 
     const f32 size = scene.world_scale * scene.root_size;
     const f32 x = scene.world_scale * scene.root_x + scene.offset_x;
     const f32 z = scene.world_scale * scene.root_z + scene.offset_z;
-    const bool rootMoved = root_size != size || (root_z - z) * (root_z - z) + (root_x - x) * (root_x - x) > kRefreshDistanceSq;
+    const bool rootMoved = root_size != size || std::fma(root_x - x, root_x - x, (root_z - z) * (root_z - z)) > kRefreshDistanceSq;
     const bool changed = rootMoved || (flags & Flag_ForceOrigin) != 0;
 
     root_size = size;
@@ -124,7 +162,7 @@ bool DrawView::Update(f32 rangeScale, Scene& scene, const f32 eye[3]) {
     ResetStages();
     mutex.Unlock();
 
-    const System& system = *System::s_pInstance;
+    const System& system = System::GetInstance();
     constexpr u32 kSceneDraw = static_cast<u32>(SceneFlag::kResident) | static_cast<u32>(SceneFlag::kDraw);
     if ((system.flags & System::Flag_Draw) == System::Flag_Draw && system.unk_200 == 0 &&
         (scene.flags & kSceneDraw) == kSceneDraw) {
@@ -167,7 +205,7 @@ void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
         u32 expected = 1;
         const u32 next = (flags & static_cast<u32>(SceneFlag::kUpdateAlways)) != 0 ? 1 : 0;
         const bool requested = std::atomic_ref<u32>(entry.update_request).compare_exchange_strong(expected, next);
-        if (requested || (System::s_pInstance->flags & System::Flag_UpdateViews) == System::Flag_UpdateViews) {
+        if (requested || (System::GetInstance().flags & System::Flag_UpdateViews) == System::Flag_UpdateViews) {
             entry.eye[0] = entry.next_eye[0];
             entry.eye[1] = entry.next_eye[1];
             entry.eye[2] = entry.next_eye[2];

@@ -13,6 +13,7 @@ namespace tera {
 class SceneListener;
 struct GridMesh;
 struct LodMesh;
+struct DrawOverride;
 
 // The grid meshes of one resolution along a patch's seams.
 struct SeamMeshes {
@@ -748,10 +749,16 @@ struct System {
     u8 unk_070[0x8];
     PatchMeshes* patch_meshes;      // +0x078
     StreamManager* streams;         // +0x080
-    u8 unk_088[0xa8 - 0x88];
-    f32 unk_0a8;                    // +0x0a8: into the view blocks
+    u8 unk_088[0xa0 - 0x88];
+    f32 unk_0a0;                    // +0x0a0: (these are for the view blocks)
+    u8 unk_0a4[0x4];
+    f32 unk_0a8;                    // +0x0a8
     f32 unk_0ac;
-    u8 unk_0b0[0x1d0 - 0xb0];
+    f32 unk_0b0;
+    f32 unk_0b4;                    // +0x0b4: how fast the phase runs
+    f32 unk_0b8;
+    f32 unk_0bc;
+    u8 unk_0c0[0x1d0 - 0xc0];
     void* editor;                   // +0x1d0: into the file requests
     u8 unk_1d8[0x200 - 0x1d8];
     u32 unk_200;                    // +0x200
@@ -759,7 +766,10 @@ struct System {
     u8 scene_listener[0x8];         // +0x438: a SceneListener
     u8 unk_440[0x4d0 - 0x440];
     InlineString<char, 0x100> cache_root;  // +0x4d0: the folder of the cache
-    u8 unk_5e0[0xa48 - 0x5e0];
+    u8 unk_5e0[0x928 - 0x5e0];
+    f64 time;                       // +0x928
+    u8 unk_930[0xa40 - 0x930];
+    const DrawOverride* draw_override;   // +0xa40
     nn::os::MutexType mutex_a48;    // +0xa48
     nn::os::MutexType mutex_a68;    // +0xa68
     u8 unk_a88[0xaa8 - 0xa88];
@@ -772,8 +782,7 @@ struct System {
 
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
-    static System* s_pInstance;
-    static const System& GetInstance();   // the game's
+    static System& GetInstance();
 };
 static_assert(NN_OFFSETOF(System, temp_heap) == 0x20);
 static_assert(NN_OFFSETOF(System, cache_root) == 0x4d0);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Calls.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_TexData.h"
 #include "agl/agl_GPUMemBlock.h"
@@ -369,11 +370,14 @@ struct NormalMapType {
 };
 static_assert(NN_OFFSETOF(NormalMapType, scale) == 0x08);
 
-// What fills a residency's current bitset: the nodes the eye needs (the engine's own one calls ResidencyFill).
-class ResidencyFiller {
-public:
-    virtual void Fill(u64* bits, const Scene* scene, const f32 eye[3]) = 0;
-    virtual bool IsSet() const = 0;
+struct DrawView;
+
+// What fills a residency's current bitset: the nodes the eye needs (its virtual function 0 is ResidencyFill, the only one known).
+struct ResidencyFiller {
+    const void* vtable;
+    const DrawView* view;
+
+    bool IsSet() const { return engine::GetVirtual(this, 0) == engine::GetAddresses().pResidencyFill; }
 };
 
 // The nodes one tera view keeps loaded: two bits per node (the two sets), this update's and the last one's. A node
@@ -574,6 +578,9 @@ struct Scene {
 
     Node* FindNodeBySerial(u32 serial);
     const Descriptor* FindDescriptor(u8 id) const;
+    /// The frame's values of a view's block, and the whole block when it is out of date (f_8068eee0). The views' read lock is held
+    bool HasViewBlocks() const;
+    void WriteViewBlock(u32 viewIndex);
     u32 GetNodeCount() const { return level_ends[max_level]; }
 
     void RequestResource(Node& node, const Descriptor& desc);

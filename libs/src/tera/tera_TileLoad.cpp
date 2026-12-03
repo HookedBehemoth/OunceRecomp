@@ -100,7 +100,7 @@ bool StreamManager::LoadTile(StreamLoad& load, const u8* fileData) {
         content = Unpack(file);
     }
 
-    const bool isPolishing = (System::s_pInstance->flags & System::Flag_Polishing) != 0;
+    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
     const bool isEncoded = (content->flags & TileContent::Flag_Encoded) != 0;
     const u32 alignMask = desc.extra_align != 0 ? desc.extra_align - 1 : 0;
     u8* cpuTexels = load.cpu_memory;

@@ -308,7 +308,7 @@ u32 StreamManager::Load(Scene& scene, Node& node, const u8& descriptorId, u32 pr
 
     const u32 result = LoadTexture(info);
     const u8 kind = static_cast<u8>(result);
-    const bool isPolishing = (System::s_pInstance->flags & System::Flag_Polishing) != 0;
+    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
     if (kind == 1 || kind == 3 || (kind == 9 && isPolishing)) {
         TellLoaded(info, kind == 3);
         if (notify) {

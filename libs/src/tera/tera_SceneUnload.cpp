@@ -65,7 +65,7 @@ void Scene::DeleteNode(Node* node, bool isStreaming) {
     }
 
     if (isStreaming) {
-        StreamManager& streams = *System::s_pInstance->streams;
+        StreamManager& streams = *System::GetInstance().streams;
         nn::os::LockMutex(&streams.mutex);
         for (Descriptor* desc : descriptors) {
             if (node->HasSlot(desc->slot)) streams.ReleaseTexture(*this, *node, desc->id, false);
@@ -96,7 +96,7 @@ void Scene::SetRoot(Node* newRoot, u32 maxLevel) {
 void Scene::Unload() {
     if (root == nullptr) return;
     nn::os::AcquireWriteLock(&views_lock);
-    System* system = System::s_pInstance;
+    System* system = &System::GetInstance();
     StreamManager* streams = nullptr;
     if (system != nullptr && (system->flags & System::Flag_Unk2) != 0) streams = system->streams;
     const bool isStreaming = streams != nullptr && streams->HasScene(*this);

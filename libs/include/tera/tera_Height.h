@@ -353,6 +353,8 @@ struct HeightQueries {
 static_assert(NN_OFFSETOF(HeightQueries, count) == 0x10);
 
 struct DrawView {
+    bool IsAllGround() const;   // the only class of stage known
+
     static u32 s_Resolution;  // the last view's resolution index
 
     static constexpr u32 kTileCount = 0x40;

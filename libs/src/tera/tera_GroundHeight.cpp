@@ -1,3 +1,4 @@
+#include <cmath>
 #include <atomic>
 
 #include "nn/os/os_Mutex.h"
@@ -80,7 +81,7 @@ void AddDeformableHeight(f32* height, const nn::util::Float2& point, Scene* scen
         const f32 u = (point.x - minX) / (maxX - minX);
         const f32 v = (point.y - minZ) / (maxZ - minZ);
         const f32 t = SampleHeightLevel(deformable->image, imageLevel, IsImageFloat(deformable->image, imageLevel), u, v);
-        *height = *height + deformable->offset_lo + t * (deformable->offset_hi - deformable->offset_lo);
+        *height = std::fma(deformable->offset_hi - deformable->offset_lo, t, *height + deformable->offset_lo);
         break;
     }
     nn::os::UnlockMutex(&scene->deformables_mutex);
@@ -146,7 +147,7 @@ GroundResult FindLoadedNode(Node** outNode, nn::util::Float2* centre, f32* size,
 GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene* scene, u32 maxLevel, u32 imageLevel,
                                bool withMaterial, bool withDeformables) {
     if (scene == nullptr || scene->root == nullptr) return GroundResult::kNone;
-    if ((System::s_pInstance->flags & System::Flag_Draw) != System::Flag_Draw) return GroundResult::kNone;
+    if ((System::GetInstance().flags & System::Flag_Draw) != System::Flag_Draw) return GroundResult::kNone;
 
     const Descriptor& desc = *scene->FindDescriptor(kHeightKind);
     const f32 heightLo = scene->height_lo;
@@ -163,7 +164,7 @@ GroundResult QueryGroundHeight(f32* height, const nn::util::Float2& point, Scene
         const f32 u = (1.0f / size) * (point.x - (centre.x - size * 0.5f));
         const f32 v = (1.0f / size) * (point.y - (centre.y - size * 0.5f));
         const f32 t = SampleHeightLevel(image, imageLevel, IsImageFloat(image, imageLevel), u, v);
-        *height = heightLo + t * (heightHi - heightLo);
+        *height = std::fma(heightHi - heightLo, t, heightLo);
         std::atomic_ref<u32>(resource->state).fetch_sub(1);
         if (withDeformables && scene->deformables.size() != 0) AddDeformableHeight(height, point, scene, imageLevel);
     }

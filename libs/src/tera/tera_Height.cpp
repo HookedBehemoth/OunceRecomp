@@ -489,7 +489,7 @@ void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor
     own->height_lo = HeightToQ14Floor(lo);
     own->height_hi = HeightToQ14Ceil(hi);
     if (job->pending == 0) return;
-    if (System::s_pInstance->streams->FreeMemory(job->base + job->owner->offset)) return;
+    if (System::GetInstance().streams->FreeMemory(job->base + job->owner->offset)) return;
     RangeJobArgs post{};
     post.base = job->base;
     post.unk_08 = job->unk_08;
@@ -747,7 +747,7 @@ void ScenePrecull(Scene* scene, const PrecullArgs& a) {
 
 // ---- Engine functions (the game's; these defaults stand in where none is bound) ----
 
-__attribute__((weak)) LodRanges* GroundStage::GetStageRanges(void* stage) {
+LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }
 GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }

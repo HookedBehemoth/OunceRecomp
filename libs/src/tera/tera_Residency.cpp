@@ -29,7 +29,7 @@ u32 DirtyIndex(const Node& node, const Descriptor& desc) {
 
 bool DependenciesFollow(const Descriptor& desc) {
     if ((desc.load_flags & Descriptor::Flag_DependsWhenPolishing) == 0) return true;
-    return (System::s_pInstance->flags & System::Flag_Polishing) != 0;
+    return (System::GetInstance().flags & System::Flag_Polishing) != 0;
 }
 
 Node* NextSibling(const Node& node) {
@@ -104,7 +104,7 @@ public:
         Node& node = *m_scene.node_table.get(static_cast<s32>(index >> kSlotBits));
         const Descriptor& desc = *m_scene.descriptors[index & 0xf];
         const Resource* resource = node.FindResource(desc.slot);
-        StreamManager& streams = *System::s_pInstance->streams;
+        StreamManager& streams = *System::GetInstance().streams;
 
         if (resource == nullptr || resource->GetRequestCount() == 0) {
             if (!m_wait) return streams.CancelLoad(m_scene, node, desc.id) != StreamResult::Busy;
@@ -194,7 +194,7 @@ void Scene::ReleaseResource(Node& node, const Descriptor& desc) {
 }
 
 bool Scene::RequestLevels(u32 levels, bool request) {
-    if ((System::s_pInstance->flags & System::Flag_Polishing) != 0 || levels == 0) return false;
+    if ((System::GetInstance().flags & System::Flag_Polishing) != 0 || levels == 0) return false;
     ChangeLevels(*this, root, 1, static_cast<s32>(levels), request);
     return true;
 }
@@ -204,7 +204,7 @@ void Scene::StreamRefresh(bool wait, bool notify) {
     nn::os::LockMutex(&stream_mutex);
 
     // The nodes have changed: once the old loads are done, the set is made anew.
-    if ((flags & static_cast<u32>(SceneFlag::kNodesChanged)) != 0 && !System::s_pInstance->streams->HasLoadsOf(*this)) {
+    if ((flags & static_cast<u32>(SceneFlag::kNodesChanged)) != 0 && !System::GetInstance().streams->HasLoadsOf(*this)) {
         flags &= ~static_cast<u32>(SceneFlag::kNodesChanged);
         DiscardVisitor discard;
         dirty_resources->Visit(discard, 0, 0);
@@ -279,7 +279,7 @@ void Residency::Update(Scene& scene, const f32 eye[3], bool fill) {
     const u64* const previous = bitsets[((flags >> 1) & 1u) ^ 1u];
     if (fill) {
         nn::util::FillMemory(current, 0, BitsetBytes(node_count));
-        if (GetFiller()->IsSet()) GetFiller()->Fill(current, &scene, eye);
+        if (GetFiller()->IsSet()) ResidencyFill(GetFiller()->view, current, &scene, eye);
     } else {
         nn::util::CopyMemory(current, previous, BitsetBytes(node_count));
     }

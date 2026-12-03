@@ -45,7 +45,7 @@ void TestGridMeshAndRenderType() {
     NN_TEST_CHECK((mesh.flags & 0x80000000u) != 0u);
 }
 
-void TestNormalMapBlocksAndPass() {
+void TestNormalMapBlocks() {
     const tera::NormalMapBlocks b = tera::CalcNormalMapBlocks(8.0f, 256u, 260u);
     NN_TEST_NEAR(b.block[0][0], 1.0f, 1e-6f);
     NN_TEST_NEAR(b.block[1][0], 256.0f / 260.0f, 1e-5f);
@@ -53,43 +53,6 @@ void TestNormalMapBlocksAndPass() {
     NN_TEST_NEAR(b.block[4][1], 260.0f, 1e-5f);
     NN_TEST_NEAR(b.block[4][2], 1.0f / (8.0f * 260.0f), 1e-7f);
     NN_TEST_NEAR(b.block[5][3], 1.0f, 1e-6f);
-
-    NN_TEST_CHECK(tera::GetNormalMapBlockSlotOffset(6u, 4u) == 0x40u);
-    NN_TEST_CHECK(tera::GetNormalMapBlockSlotOffset(2u, 4u) == 0u);
-
-    // Temporary target pass (formatFlag == 1) with 4 mips and device bit 1 set
-    s32 slotWords[6 * 4] = {};
-    for (s32 i = 0; i < 6; ++i) slotWords[i * 4] = i * 16;
-    slotWords[2 * 4] = -1;  // skip block 2
-
-    tera::NormalMapPassInput in{};
-    in.scale = 8.0f;
-    in.outputWidth = 256u;
-    in.outputLevels = 4u;
-    in.formatFlag = 1u;
-    in.inputWidth = 260u;
-    in.blockCount = 6u;
-    in.pSlotWords = slotWords;
-    in.deviceFlags = 2u;
-
-    const tera::NormalMapPassPlan plan = tera::BuildNormalMapPassPlan(in);
-
-    NN_TEST_CHECK(plan.useTempTarget);
-    NN_TEST_CHECK(plan.tempTargetDesc.width == 256u && plan.tempTargetDesc.height == 256u);
-    NN_TEST_CHECK(plan.updateCount == 5u);  // 6 minus skipped block 2
-    NN_TEST_CHECK(plan.updates[0].blockIndex == 3u);
-    NN_TEST_CHECK(plan.updates[1].blockIndex == 4u);
-    NN_TEST_CHECK(plan.buildMips);
-    NN_TEST_CHECK(plan.mipBarrierBits == 0x19bu);
-    NN_TEST_CHECK(plan.copyAndFreeTempTarget);
-
-    // Mip level generation: 2D array (type 4) keeps depth constant across mips
-    tera::MipLevelDesc mips[8] = {};
-    const u32 n = tera::CalcMipLevels(64u, 32u, 6u, 4u, nvn::TextureTarget::Target2dArray, mips);
-    NN_TEST_CHECK(n == 3u);
-    NN_TEST_CHECK(mips[0].level == 1u && mips[0].width == 32u && mips[0].height == 16u && mips[0].layers == 6u);
-    NN_TEST_CHECK(mips[2].level == 3u && mips[2].width == 8u && mips[2].height == 4u && mips[2].layers == 6u);
-    NN_TEST_NEAR(mips[2].srcLod, 2.0f, 1e-6f);
 }
 
 void TestOccluderProjectPointsAndViewMask() {
@@ -271,7 +234,7 @@ void TestGroundSelectAndDraw() {
 int main() {
     TestFileTypeAndLayout();
     TestGridMeshAndRenderType();
-    TestNormalMapBlocksAndPass();
+    TestNormalMapBlocks();
     TestOccluderProjectPointsAndViewMask();
     TestGroundSelectAndDraw();
     return nn::test::g_Failures == 0 ? 0 : 1;

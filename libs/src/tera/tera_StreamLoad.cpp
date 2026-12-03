@@ -25,7 +25,7 @@ void Place(StreamGpuMemory* out, const StreamTexture& texture) {
 }
 
 bool ReadFile(StreamManager& streams, StreamFile* out, const StreamJobInfo& info, const char* path, u32* status) {
-    const System& system = *System::s_pInstance;
+    const System& system = System::GetInstance();
     StreamFileDevice* device = StreamFileDevice::GetDefault();
     StreamFileRequest request{};
     // (a path with a ':' names its device itself)
@@ -167,7 +167,7 @@ u32 StreamManager::FillTexture(StreamJobInfo& info, StreamAllocation* allocation
     load.data = texture->data_size != 0 ? reinterpret_cast<ResourceData*>(texture->GetData()) : nullptr;
     if (info.GetLoader()->Load(load, path, file.data, file.size)) {
         status = ToStatus(StreamLoadResult::Loaded);
-    } else if (load.failed == 1 && (System::s_pInstance->flags & System::Flag_KeepBlank) != 0) {
+    } else if (load.failed == 1 && (System::GetInstance().flags & System::Flag_KeepBlank) != 0) {
         texture->ClearMemory();
         SetBits(texture->flags, StreamTexture::Flag_Blank);
     } else {

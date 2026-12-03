@@ -273,9 +273,12 @@ static_assert(NN_OFFSETOF(GraphicsConfig, workers) == 0x240);
 static_assert(NN_OFFSETOF(GraphicsConfig, flags) == 0x25c);
 
 struct DrawOverride {
+    static constexpr u32 Flag_Unk24 = 1u << 24;
+    static constexpr u32 Flag_Unk25 = 1u << 25;
+
     u8 unk_00[0x10];
-    u8 flags;    // +0x10: bit 0: the terrain does not draw
-    u8 unk_11[0x58 - 0x11];
+    u32 flags;   // +0x10: bit 0: the terrain does not draw
+    u8 unk_14[0x58 - 0x14];
     u32 mode;    // +0x58
 };
 static_assert(NN_OFFSETOF(DrawOverride, mode) == 0x58);

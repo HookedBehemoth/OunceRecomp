@@ -176,7 +176,7 @@ bool StreamManager::TellDropped(StreamJobInfo& info) {
         }
     }
 
-    if ((System::s_pInstance->flags & System::Flag_Polishing) == 0) {
+    if ((System::GetInstance().flags & System::Flag_Polishing) == 0) {
         u32 age = job_clock - info.other_time;
         if (info.other_time > job_clock) age += 0x80000001u;
         if (age < kMinDropAge) return false;

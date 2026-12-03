@@ -197,8 +197,8 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 80369d90	f_80369d90	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1110	1	f_831e1e80	0	game	models	-	-
 803b3eb0	f_803b3eb0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	86	1	f_803b3e50	0	game	terrain	-	-
 8042cd20	frame_end_wait_and_gate	EventSignal SyncWait	184	1	f_8042cd10	1	game	submit	-	-
-80435bc0	draw_deformable_model	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced CommandBufferSetPrimitiveRestart DeviceGetTextureHandle	7175	0	-	1	libs, not connected	terrain	-	test ground_shape
-8043cbf0	tera_texture_bind	CommandBufferBindTexture DeviceGetTextureHandle	198	1	draw_deformable_model	0	libs, not connected	terrain	-	test ground_shape
+80435bc0	draw_deformable_model	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced CommandBufferSetPrimitiveRestart DeviceGetTextureHandle	7175	0	-	1	ours (hook)	terrain	-	built, not run
+8043cbf0	tera_texture_bind	CommandBufferBindTexture DeviceGetTextureHandle	198	1	draw_deformable_model	0	ours (all callers)	terrain	-	built, not run
 8043f950	camera_alpha_item_draw	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1370	2	camera_alpha_depth_draw*; camera_alpha_colour_draw*	0	ours (all callers)	-	-	-
 80442be0	f_80442be0	VertexAttribStateSetDefaults VertexAttribStateSetFormat VertexAttribStateSetStreamIndex VertexStreamStateSetDefaults VertexStreamStateSetDivisor VertexStreamStateSetStride	200	6	f_800200a0; f_80442080; f_808807d0; f_80881980; vfx_particle_renderer_res_init; f_81564250	0	game	mesh data	-	-
 80445020	shape_list_build_material	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData DeviceGetTextureHandle MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	7564	1	shape_material_list_driver	0	game	shape lists	-	-
@@ -274,7 +274,7 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 80684790	f_80684790	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState	128	0	-	1	libs, not connected	cull	-	test occlusion_queries
 80684b20	f_80684b20	BufferGetAddress CommandBufferBarrier CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetPointSize	960	4	lyr_hook_58_scene_pipeline; lyr_hook_70_color_copy; f_80684a40*; f_8360a9b0	0	ours (hook)	-	-	-
 8068e390	f_8068e390	MemoryPoolFlushMappedRange MemoryPoolGetFlags	628	0	-	1	game	terrain	-	-
-8068eee0	f_8068eee0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	286	1	f_8068e390	0	game	terrain	-	-
+8068eee0	f_8068eee0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	286	1	f_8068e390	0	ours (hook)	terrain	-	built, not run
 80697370	pass_copy_color_buffer	CommandBufferWaitEvent	601	0	-	0	ours (hook)	-	-	-
 80698e20	f_80698e20	CommandBufferUpdateUniformBuffer	260	4	f_80278ef0; color_copy_draw; agl_multi_filter_trimming_init; f_835a2090	0	game	leftover draws	-	-
 806ace20	probe_calc_fields_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	187	1	f_806acde0	0	game	probes	-	-
@@ -302,7 +302,7 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 807cfa00	draw_visible_list_queried	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetGeometryProcessingMode	1292	0	-	1	ours (all callers)	-	-	-
 807d3000	pass_cubemap_filter	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1281	1	pass_cubemap_filter_mips	0	game	leftover draws	-	-
 807d45e0	pass_cubemap_filter_b	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1728	0	-	1	game	leftover draws	-	-
-807fb000	tera_ground_node_test	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	1095	1	tera_ground_select	0	libs, not connected	terrain	-	gpu-memory.md: part of `tera_ground_select` in libs; hook it. Texels are th
+807fb000	tera_ground_node_test	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	1095	1	tera_ground_select	0	ours (all callers)	terrain	-	built, not run
 80825460	occl_query_result_read	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	169	2	occl_query_job; f_80825710	0	game	views	readbacks	-
 80827830	instance_array_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	293	5	instance_set_init; f_80827310; f_808276d0; f_80ed6f00; model_component_models_build	0	libs, not connected	models	-	gpu-memory.md: `InitModelInstances`; hook it
 80827cd0	model_instance_elements_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	97	1	instance_array_init	0	libs, not connected	models	-	test model_instance_init
@@ -364,15 +364,15 @@ address	name	nvn procs (without nvn)	instructions	caller count	callers (* = repl
 809f0c60	f_809f0c60	BufferGetAddress CommandBufferDrawElements	322	1	f_806836e0	0	game	leftover draws	-	-
 809f1180	f_809f1180	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	23	61	f_8025d260; pass_vrs_bilateral*; f_80289240; pass_snapshot*; f_8067cfc0*; color_copy_second_draw; +55	0	ours (hook)	-	-	-
 809f11e0	shader_uniform_block_bind	CommandBufferUpdateUniformBuffer	109	30	pass_bloom_detect*; pass_dof*; f_80289240; f_809f0c60; f_80a25570; f_834c3570; +24	0	partly	leftover draws	-	-
-809f13a0	texture_mip_chain_draw	CommandBufferBarrier	532	6	noise_render_common; tera_normalmap_draw; terrain_tera_polish; f_83a6d100; f_83aca6a0; f_83aca900	0	libs, not connected	terrain	-	test terrain_mip_levels
+809f13a0	texture_mip_chain_draw	CommandBufferBarrier	532	6	noise_render_common; tera_normalmap_draw; terrain_tera_polish; f_83a6d100; f_83aca6a0; f_83aca900	0	partly	terrain	-	the terrain's normal maps: DrawTextureLevels; the other callers are the game's
 809f1bf0	texture_mip_level_draw_2d	CommandBufferUpdateUniformBuffer	134	3	texture_mip_chain_draw; f_809f3900; dof_level_draw*	0	partly	leftover draws	-	-
-809f1e80	tera_normalmap_draw	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	880	1	tera_normalmap_resource_draw	0	libs, not connected	terrain	-	test terrain_normalmap_pass
-809f2f10	f_809f2f10	CommandBufferBarrier	555	8	f_809f0c60; tera_normalmap_draw; f_809f43c0; f_83ac9bc0; f_83aca6a0; f_83aca900; +2	0	game	terrain	-	-
+809f1e80	tera_normalmap_draw	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	880	1	tera_normalmap_resource_draw	0	ours (all callers)	terrain	-	built, not run
+809f2f10	f_809f2f10	CommandBufferBarrier	555	8	f_809f0c60; tera_normalmap_draw; f_809f43c0; f_83ac9bc0; f_83aca6a0; f_83aca900; +2	0	partly	terrain	-	the terrain's normal maps; the other callers are the game's
 809f43c0	f_809f43c0	CommandBufferUpdateUniformBuffer MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	466	1	f_809f43b0	0	game	leftover draws	-	-
 809f4b20	f_809f4b20	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	300	2	f_809f43c0; f_83ac9bc0	0	game	leftover draws	-	-
 80a25570	f_80a25570	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	1999	1	f_80a252c0	0	game	leftover draws	-	-
 80a30a00	f_80a30a00	BufferFinalize	72	48	f_80a2f0a0; f_80a2fcf0; f_80a30050; f_80a30280; f_80a30310; f_80a30490; +42	0	game	blocks	-	-
-80a33ad0	tera_scene_view_refresh	MemoryPoolFlushMappedRange MemoryPoolGetFlags	536	3	f_8068eee0; tera_scene_node_ids; f_80a398b0	0	libs, not connected	terrain	-	gpu-memory.md: tera_ViewBlock.cpp has it; hr uses it, not hooked
+80a33ad0	tera_scene_view_refresh	MemoryPoolFlushMappedRange MemoryPoolGetFlags	536	3	f_8068eee0; tera_scene_node_ids; f_80a398b0	0	ours (hook)	terrain	-	built, not run
 80a38800	tera_scene_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1065	1	terrain_scene_load	0	game	terrain	-	-
 80a3dfc0	f_80a3dfc0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	164	3	cull_cpu_shapes; f_80369d90; model_world_matrix_set_full	0	libs, not connected	models	-	gpu-memory.md: ring writer used by `SetModelWorldMatrixFull` and the cull; 
 80a47660	pass_opaque_xlu	CommandBufferBarrier CommandBufferWaitEvent	1649	3	layer_item_step*; layer_3d_delegate_invoke; layer_3d_draw_method	0	ours (hook)	-	-	-

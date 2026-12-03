@@ -8,7 +8,7 @@
 namespace tera {
 
 void SetUpMaterialTextures(Scene& scene, const SceneFile& file) {
-    const bool isPolishing = (System::s_pInstance->flags & System::Flag_Polishing) != 0;
+    const bool isPolishing = (System::GetInstance().flags & System::Flag_Polishing) != 0;
     const u32 count = file.material_count;
     SceneView* view = scene.view_slots[0];
     if (isPolishing) view->SetMaterialCount(count);
@@ -54,7 +54,7 @@ bool StreamManager::ResetLayoutMisses(const Scene& scene) {
 void Scene::FinishLoad() {
     if (view_slots != nullptr) UpdateMaterials();
 
-    StreamManager& streams = *System::s_pInstance->streams;
+    StreamManager& streams = *System::GetInstance().streams;
     nn::os::LockMutex(&streams.mutex);
     SceneNodeIds(this);
     nn::os::UnlockMutex(&streams.mutex);

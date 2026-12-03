@@ -2,7 +2,6 @@
 
 namespace tera {
 
-System* System::s_pInstance = nullptr;
 
 bool StreamManager::FreeMemory(u64 address) {
     bool freed = false;

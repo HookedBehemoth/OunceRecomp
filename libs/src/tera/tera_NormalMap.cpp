@@ -9,7 +9,6 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_TextureLevels.h"
-#include "nn/util/util_Memory.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 #include "tera/tera_GroundDraw.h"
@@ -36,65 +35,6 @@ NormalMapBlocks CalcNormalMapBlocks(f32 scale, u16 outputWidth, u16 inputWidth) 
     b.block[4][2] = k;
     for (f32& v : b.block[5]) v = 1.0f;
     return b;
-}
-
-u32 GetNormalMapBlockSlotOffset(u32 blockCount, u32 blockIndex) {
-    return blockCount > blockIndex ? 0x10u * blockIndex : 0u;
-}
-
-NormalMapPassPlan BuildNormalMapPassPlan(const NormalMapPassInput& input) {
-    NormalMapPassPlan plan{};
-    const u32 outW = input.outputWidth > 1u ? input.outputWidth : 1u;
-    if (input.formatFlag == 1u) {
-        plan.useTempTarget = true;
-        plan.tempTargetDesc.width = outW;
-        plan.tempTargetDesc.height = outW;
-    }
-
-    plan.blocks = CalcNormalMapBlocks(input.scale, input.outputWidth, input.inputWidth);
-    if (input.pSlotWords) {
-        for (u32 k : NormalMapBlockOrder) {
-            const s32 slotOffset = input.pSlotWords[GetNormalMapBlockSlotOffset(input.blockCount, k) / 4u];
-            if (slotOffset != -1) {
-                NormalMapBlockUpdate& upd = plan.updates[plan.updateCount++];
-                upd.blockIndex = k;
-                upd.slotOffset = slotOffset;
-                nn::util::CopyMemory(upd.values, plan.blocks.block[k], sizeof(upd.values));
-            }
-        }
-    }
-
-    if ((input.formatFlag & 1u) != 0 || (input.graphicsFlags & 1u) == 0) {
-        if (input.outputLevels != 1u) {
-            plan.buildMips = true;
-            plan.mipBarrierBits = (input.deviceFlags & 2u) != 0 ? 0x19bu : 0x9bu;
-        }
-        if (input.formatFlag != 0) {
-            plan.copyAndFreeTempTarget = true;
-        }
-    }
-    return plan;
-}
-
-u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, nvn::TextureTarget target, MipLevelDesc* pOut) {
-    if (levels < 2u || !pOut) return 0;
-    u32 count = 0;
-    for (u32 l = 1u; l < levels; ++l) {
-        const u32 shift = l & 31u;
-        u32 lw = static_cast<u32>(width) >> shift;
-        if (lw < 1u) lw = 1u;
-
-        // (a 1D array's height is its layer count, kept; a layered target keeps its layer count, even 0)
-        const bool layeredHeight = target == nvn::TextureTarget::Target1dArray;
-        const bool layered = target == nvn::TextureTarget::Target2dArray ||
-                             target == nvn::TextureTarget::Target2dMultisampleArray ||
-                             target == nvn::TextureTarget::TargetCubemap || target == nvn::TextureTarget::TargetCubemapArray;
-        const u32 lh = std::max<u32>(layeredHeight ? height : 1u, static_cast<u32>(height) >> shift);
-        const u32 layers = std::max<u32>(layered ? depth : 1u, static_cast<u32>(depth) >> shift);
-
-        pOut[count++] = {l, lw, lh, layers, static_cast<f32>(l - 1u)};
-    }
-    return count;
 }
 
 namespace {
