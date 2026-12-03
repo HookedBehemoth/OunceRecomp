@@ -300,6 +300,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_SunShadowDraw.cpp',
     'src/gsys/gsys_SunShadowQuality.cpp',
     'src/gsys/gsys_BaseResolution.cpp',
+    'src/gsys/gsys_SceneResolution.cpp',
     'src/gsys/gsys_ResolutionControl.cpp',
     'src/gsys/gsys_SunShadowInit.cpp',
     'src/gsys/gsys_SunShadowCameras.cpp',

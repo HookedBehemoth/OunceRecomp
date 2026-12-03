@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sead/sead_OffsetList.h"
+#include "sead/sead_PtrArray.h"
 #include "agl/agl_DrawContext.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -64,11 +66,19 @@ struct EnvAf8 {
     };
     static_assert(sizeof(View) == 0xa0);
 
+    struct Object {
+        u8 reserved00[8] = {};
+        u32 kind = 0;                                // +0x08
+    };
+
     u8 reserved000[0x30] = {};
     u32 viewCount = 0;                               // +0x030
     u8 pad034[4] = {};
     View* pViews = nullptr;                          // +0x038
-    u8 reserved040[0xe0] = {};
+    sead::OffsetList<Object> added;                  // +0x040: the frame's
+    sead::PtrArray<Object> others;                   // +0x058
+    sead::PtrArray<Object> main;                     // +0x068: of kind 0
+    u8 reserved078[0xa8] = {};
     u16 unk120 = 0;                                  // +0x120
     u16 pad122 = 0;
     u32 width = 0;                                   // +0x124
@@ -76,6 +86,8 @@ struct EnvAf8 {
     /// A view's size and block (in its current copy)
     void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
 };
+static_assert(NN_OFFSETOF(EnvAf8, others) == 0x58);
+static_assert(NN_OFFSETOF(EnvAf8, main) == 0x68);
 static_assert(NN_OFFSETOF(EnvAf8, unk120) == 0x120);
 static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);
 

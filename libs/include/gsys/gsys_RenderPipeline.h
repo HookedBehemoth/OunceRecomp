@@ -184,7 +184,9 @@ struct RenderPassConfigEntry {
     agl::ListEvent depthEvent;                    // +0x5220: the depth's copy is made
     u8 reserved5258[8] = {};
     void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
-    u8 reserved5268[0x5338 - 0x5268] = {};
+    u8 reserved5268[0x5328 - 0x5268] = {};
+    f32 renderScale[2] = {};                      // +0x5328: the 3D's size over the target's
+    u8 reserved5330[8] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
     agl::UniformBlock halfColorBlock;             // +0x5340
     f32 nearZ = 0.0f;                             // +0x53c8: the camera's
@@ -214,6 +216,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, pHalfColorTexture) == 0x4010);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedBuffer) == 0x47e0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedTexture) == 0x4958);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pAntiAliasingTexture) == 0x5260);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, renderScale) == 0x5328);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBlock) == 0x5340);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);

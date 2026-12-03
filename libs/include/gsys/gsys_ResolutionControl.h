@@ -23,14 +23,23 @@ struct DisplaySettings {
     };
     static_assert(sizeof(Profile) == 0x208);
 
-    u8 reserved000[0xf0] = {};
+    u8 reserved000[0xc] = {};
+    u32 flags = 0;                              // +0x00c
+    u8 reserved010[4] = {};
+    s32 height = 0;                             // +0x014
+    u8 reserved018[0xf0 - 0x18] = {};
     Profile profiles[2];                        // +0x0f0
-    u8 reserved500[0x547 - 0x500] = {};
+    u8 reserved500[0x520 - 0x500] = {};
+    Scale firstScale;                           // +0x520
+    u8 reserved528[8] = {};
+    Scale secondScale;                          // +0x530
+    u8 reserved538[0x547 - 0x538] = {};
     s8 profile = 0;                             // +0x547
     u8 reserved548[2] = {};
     s8 mode = 0;                                // +0x54a
 };
 static_assert(NN_OFFSETOF(DisplaySettings, profiles) == 0xf0);
+static_assert(NN_OFFSETOF(DisplaySettings, firstScale) == 0x520);
 static_assert(NN_OFFSETOF(DisplaySettings, profile) == 0x547);
 static_assert(NN_OFFSETOF(DisplaySettings, mode) == 0x54a);
 
@@ -180,5 +189,8 @@ static_assert(NN_OFFSETOF(ResolutionControl, raiseDelay) == 0x1c4);
 void SetBaseResolution(RmScene& scene, s32 modeIndex);
 /// The next choice starts over, and the level of detail's offset is the parameter's again (dynres_fixed_flag)
 void RestartResolution(RmScene& scene);
+
+/// The scene's update before its pictures (scene_resolution_update)
+void UpdateScene(RmScene& scene, bool isPaused);
 
 }  // namespace gsys

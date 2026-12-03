@@ -175,6 +175,7 @@ void hr_host_spine_check_pool_free(void *copy);
 uint64_t hr_host_spine_resolution_update(void *resolution, const void *frame);
 void hr_host_spine_base_resolution(void *scene, int32_t mode);
 void hr_host_spine_resolution_restart(void *scene);
+void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
 void hr_host_spine_sun_shadow_pass(void *shadow, void *holder, void *view);
 void hr_host_spine_linear_depths(void *config, void *holder, uint32_t view_slot);
@@ -333,6 +334,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_resolution_update) \
     X(spine_base_resolution) \
     X(spine_resolution_restart) \
+    X(spine_scene_update) \
     X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \

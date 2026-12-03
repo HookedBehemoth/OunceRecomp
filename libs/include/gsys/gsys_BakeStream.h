@@ -368,6 +368,8 @@ struct BakeLightResourceManager {
     u8 reserved00[8] = {};
     nn::os::MutexType mutex;   // +0x08
     s32 state = 0;             // +0x28: 0: nothing is loaded
+    u8 pad2c[4] = {};
+    u8 handle[0x28] = {};      // +0x30: the resource's
 };
 static_assert(NN_OFFSETOF(BakeLightResourceManager, state) == 0x28);
 

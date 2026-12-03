@@ -94,6 +94,10 @@
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
+    ENGINE_CALL(void, light_actor_restart, (void* pActor)) \
+    ENGINE_CALL(uint32_t, resource_handle_update, (void* pHandle, uint64_t unk)) \
+    ENGINE_CALL(uint32_t, resource_handle_is_failed, (const void* pHandle)) \
+    ENGINE_CALL(void, resource_handle_release, (void* pHandle)) \
     ENGINE_CALL(void, ndsr_stage_settings, (void* pScene)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, ndsr_network_run_kind1, (void* pNetwork, void* pCommands, void* pArguments)) \
@@ -170,6 +174,7 @@
     ENGINE_CALL(float, vfx_draw_key, (void* pCode, void* pSet, const void* pArguments)) \
     ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
+    ENGINE_CALL(uint32_t, demo_is_ending, (void* pCode, void* pSequence)) \
     ENGINE_CALL(uint32_t, smaa_output_is_ready, (void* pCode, void* pObject)) \
     ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
     ENGINE_CALL(uint32_t, layer_step_count, (void* pCode, void* pLayer)) \
@@ -504,6 +509,14 @@
     ENGINE_ADDRESS(pSettingsTypeVtable) \
     ENGINE_ADDRESS(pBakeLightParamType)     /* the type object of the bake lights' settings */ \
     ENGINE_ADDRESS(pWaterSurfaceType)       /* the type object of the water surface's parameters */ \
+    ENGINE_ADDRESS(pLayer3DType)            /* the type object of a display layer with a 3D view, and its class */ \
+    ENGINE_ADDRESS(pLayer3DTypeVtable) \
+    ENGINE_ADDRESS(pPerspectiveType)        /* and of a perspective projection */ \
+    ENGINE_ADDRESS(pPerspectiveTypeVtable) \
+    ENGINE_ADDRESS(pConsoleMode)            /* -> the mode the console runs in */ \
+    ENGINE_ADDRESS(pGameFlags)              /* -> the game's named flags */ \
+    ENGINE_ADDRESS(pStageHolder)            /* -> the object with the stage's demos */ \
+    ENGINE_ADDRESS(pPictureSettings) \
     ENGINE_ADDRESS(pRenderSizeType)         /* the type objects of the resolution's parameters */ \
     ENGINE_ADDRESS(pBaseResolutionType) \
     ENGINE_ADDRESS(pResolutionModesType) \
@@ -521,6 +534,8 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
+    ENGINE_ADDRESS(pEmptyViewProjection) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
     ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \

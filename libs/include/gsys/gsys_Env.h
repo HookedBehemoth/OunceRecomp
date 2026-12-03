@@ -1800,7 +1800,9 @@ struct RmCascadeRecord {
 
     u8 reserved00[0x6f54] = {};
     FogWord fogWords[FogWordCount];   // +0x6f54: the volume fog compares them
-    u8 reserved7104[0x234] = {};
+    u8 reserved7104[0x728c - 0x7104] = {};
+    f32 focus = 0.0f;       // +0x728c: the shadows' focus distance
+    u8 reserved7290[0x7338 - 0x7290] = {};
     u16 flags7338 = 0;      // +0x7338: Flag7338_*
     u8 reserved733a[0x1e] = {};
     f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
@@ -1818,6 +1820,7 @@ struct RmCascadeRecord {
     u8 reserved7394[0x7408 - 0x7394] = {};
 };
 static_assert(NN_OFFSETOF(RmCascadeRecord, fogWords) == 0x6f54);
+static_assert(NN_OFFSETOF(RmCascadeRecord, focus) == 0x728c);
 static_assert(NN_OFFSETOF(RmCascadeRecord, unk7358) == 0x7358);
 static_assert(NN_OFFSETOF(RmCascadeRecord, splitRatio) == 0x7364);
 static_assert(sizeof(RmCascadeRecord) == 0x7408);
@@ -2237,7 +2240,9 @@ struct RmItem {
     f32 unk638 = 0.0f;                       // +0x638
     f32 unk63c = 0.0f;                       // +0x63c
     nn::util::Float4 unk640{};               // +0x640
-    u8 reserved650[0x280] = {};
+    u8 reserved650[0x8c8 - 0x650] = {};
+    s32 count8c8 = 0;                        // +0x8c8: both are costs of the choice of the 3D's scale
+    s32 count8cc = 0;                        // +0x8cc
 };
 static_assert(NN_OFFSETOF(RmItem, pLightAnchor) == 0x8);
 static_assert(NN_OFFSETOF(RmItem, cameraPosition) == 0x20);
@@ -2260,7 +2265,17 @@ static_assert(NN_OFFSETOF(RmItem, skyFogCopy) == 0x450);
 static_assert(NN_OFFSETOF(RmItem, unk510) == 0x510);
 static_assert(NN_OFFSETOF(RmItem, skyFogScale) == 0x600);
 static_assert(NN_OFFSETOF(RmItem, unk640) == 0x640);
+static_assert(NN_OFFSETOF(RmItem, count8c8) == 0x8c8);
 static_assert(sizeof(RmItem) == 0x8d0);
+
+/// A view of the second scene
+struct RmSecondItem {
+    const ViewCameraHolder* pCameraHolder = nullptr;   // +0x00
+    void* pLightAnchor = nullptr;                      // +0x08: its look-at camera
+    const void* pUnk10 = nullptr;                      // +0x10: its projection
+    u8 reserved18[0x648 - 0x18] = {};
+};
+static_assert(sizeof(RmSecondItem) == 0x648);
 
 /// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and wm_mgr_update
 /// write most of its words). The camera words at +0xf08.. are copies of the view camera's (ViewCamera +0x8..
@@ -2281,7 +2296,9 @@ struct RmScene {
     u32 itemCount = 0;                       // +0x988
     u8 pad98c[4] = {};
     RmItem* pItems = nullptr;                // +0x990
-    u8 reserved998[0x10] = {};
+    u32 secondItemCount = 0;                 // +0x998
+    u8 pad99c[4] = {};
+    RmSecondItem* pSecondItems = nullptr;    // +0x9a0
     EnvLights lights;                        // +0x9a8
     EnvSkyFog* pSkyFog = nullptr;            // +0x9f0
     u8 reserved9f8[0x20] = {};
@@ -2308,7 +2325,7 @@ struct RmScene {
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
     EnvFluid* pFluid = nullptr;              // +0xb68
     u8 reservedB70[8] = {};
-    const EnvB78* pB78 = nullptr;            // +0xb78
+    const EnvB78* pB78 = nullptr;            // +0xb78: a FocusSet
     u8 reservedB80[8] = {};
     RmB88* pB88 = nullptr;                   // +0xb88
     const EnvB90* pB90 = nullptr;            // +0xb90
@@ -2360,7 +2377,7 @@ struct RmScene {
     f32 lodDistanceOffset = 0.0f;            // +0xd84
     f32 lodFovy = 0.0f;                      // +0xd88
     f32 lodDistanceLimit = 0.0f;             // +0xd8c: phase 1 writes it
-    u8 reservedD90[4] = {};
+    f32 unkD90 = 0.0f;                       // +0xd90
     f32 unkD94 = 0.0f;                       // +0xd94
     f32 unkD98 = 0.0f;                       // +0xd98
     f32 unkD9c = 0.0f;                       // +0xd9c
@@ -2391,14 +2408,20 @@ struct RmScene {
     u32 flagsE2c = 0;                        // +0xe2c
     u32 lodFlags = 0;                        // +0xe30 (EnvLodFlag)
     u32 envFlags = 0;                        // +0xe34 (EnvFlag)
-    u8 reservedE38[0x18] = {};
+    u8 reservedE38[8] = {};
+    u8 restartsView = 0;                     // +0xe40: 1: the probe and the light actors start over
+    u8 restartsViewAlways = 0;               // +0xe41: bit 0: though the view is the same
+    u8 restartsExposure = 0;                 // +0xe42: 1: the exposure and the fog start over
+    u8 reservedE43[0xd] = {};
     f32 outputSize = 0.0f;                   // +0xe50: the height the 3D's scale is taken against
     f32 baseFrameWidth = 0.0f;               // +0xe54
     f32 baseFrameSize = 0.0f;                // +0xe58: the BaseResolution-clamped frame size (the height)
     f32 resolutionScale = 0.0f;              // +0xe5c
-    u8 reservedE60[4] = {};
+    s32 baseMode = 0;                        // +0xe60: of the base sizes
     s8 paramContext = 0;                     // +0xe64
-    u8 reservedE65[3] = {};
+    u8 reservedE65[1] = {};
+    s8 resolutionHoldFrames = 0;             // +0xe66
+    u8 reservedE67[1] = {};
     f32 unkE68 = 0.0f;                       // +0xe68
     u8 reservedE6c[8] = {};
     f32 unkE74 = 0.0f;                       // +0xe74
@@ -2440,24 +2463,30 @@ struct RmScene {
     u8 cameraReserved268[2] = {};            // +0x1168: the copy's last two bytes
     u8 reserved116a[0xe] = {};
     u8 flags1178 = 0;                        // +0x1178
-    u8 reserved1179[0x27] = {};
+    u8 reserved1179[7] = {};
+    u32 lightActorCount = 0;                 // +0x1180
+    u8 reserved1184[4] = {};
+    void* const* ppLightActors = nullptr;    // +0x1188
+    u8 reserved1190[0x10] = {};
     u8 unk11a0 = 0;                          // +0x11a0
     u8 unk11a1 = 0;                          // +0x11a1
     u8 unk11a2 = 0;                          // +0x11a2
     u8 unk11a3 = 0;                          // +0x11a3
     u8 reserved11a4[1] = {};
     u8 unk11a5 = 0;                          // +0x11a5: 1: the volume fog reads the views' storage blocks
-    u8 reserved11a6[1] = {};
+    u8 holdsResolution = 0;                  // +0x11a6: bit 0: the 3D's scale stays
     u8 defaultDofFovy = 0;                   // +0x11a7: bit 0: the depth of field keeps the default angle
     u8 blendsDofFovy = 0;                    // +0x11a8: 1: back to the camera's angle
     u8 upscales = 0;                         // +0x11a9: bit 0: the network enlarges the 3D
     u8 followsDisplaySize = 0;               // +0x11aa: bit 0: the base size is at most the display's, too
-    u8 reserved11ab[0x11] = {};
+    u8 usesAnySize = 0;                      // +0x11ab: 1: the 3D's height needs no step
+    u8 reserved11ac[0x10] = {};
     RmUint3 unk11bc;                         // +0x11bc
     RmUint3 unk11c8;                         // +0x11c8
     u8 unk11d4 = 0;                          // +0x11d4
     u8 staticDepthShadowOn = 0;              // +0x11d5
-    u8 reserved11d6[0x316] = {};
+    u8 reserved11d6[0x14e8 - 0x11d6] = {};
+    s32 antiAliasing = 0;                    // +0x14e8 (the name is a guess)
     f32 dofFovyBlend = 0.0f;                 // +0x14ec: 1: the camera's angle
     f32 unk14f0 = 0.0f;                      // +0x14f0
     u8 reserved14f4[4] = {};
@@ -2466,7 +2495,8 @@ struct RmScene {
     f32 unk1504 = 0.0f;                      // +0x1504
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
     f32 staticDepthShadowClampMax = 0.0f;    // +0x150c
-    u8 reserved1510[0x18] = {};
+    f32 lodReferenceHeight = 0.0f;           // +0x1510
+    u8 reserved1514[0x14] = {};
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
     f32 lightDirectionBlend = 0.0f;          // +0x1530: the main light's direction to EnvLights::pBlended's
@@ -2534,6 +2564,15 @@ static_assert(NN_OFFSETOF(RmScene, lodFlags) == 0xe30);
 static_assert(NN_OFFSETOF(RmScene, envFlags) == 0xe34);
 static_assert(NN_OFFSETOF(RmScene, baseFrameSize) == 0xe58);
 static_assert(NN_OFFSETOF(RmScene, pResolution) == 0xb48);
+static_assert(NN_OFFSETOF(RmScene, secondItemCount) == 0x998);
+static_assert(NN_OFFSETOF(RmScene, unkD90) == 0xd90);
+static_assert(NN_OFFSETOF(RmScene, restartsView) == 0xe40);
+static_assert(NN_OFFSETOF(RmScene, resolutionHoldFrames) == 0xe66);
+static_assert(NN_OFFSETOF(RmScene, lightActorCount) == 0x1180);
+static_assert(NN_OFFSETOF(RmScene, holdsResolution) == 0x11a6);
+static_assert(NN_OFFSETOF(RmScene, usesAnySize) == 0x11ab);
+static_assert(NN_OFFSETOF(RmScene, antiAliasing) == 0x14e8);
+static_assert(NN_OFFSETOF(RmScene, lodReferenceHeight) == 0x1510);
 static_assert(NN_OFFSETOF(RmScene, pSizeParamResource) == 0xd18);
 static_assert(NN_OFFSETOF(RmScene, outputSize) == 0xe50);
 static_assert(NN_OFFSETOF(RmScene, upscales) == 0x11a9);

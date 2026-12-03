@@ -87,6 +87,16 @@
 #define SPINE_AT_pBakeLightParamType 0x84ca9710
 #define SPINE_AT_pWaterSurfaceType 0x84ca9af0
 #define SPINE_AT_pGpuTimeSource 0x84ea1dd0
+#define SPINE_AT_pLayer3DType 0x84ca6b80
+#define SPINE_AT_pLayer3DTypeVtable 0x84ca6b90
+#define SPINE_AT_pPerspectiveType 0x84c9fea0
+#define SPINE_AT_pPerspectiveTypeVtable 0x84c9feb0
+#define SPINE_AT_pConsoleMode 0x84ca2e00
+#define SPINE_AT_pGameFlags 0x84cda6d8
+#define SPINE_AT_pStageHolder 0x84c9e090
+#define SPINE_AT_pPictureSettings 0x84ca9c20
+#define SPINE_AT_pEmptyViewCamera 0x84e5eb70
+#define SPINE_AT_pEmptyViewProjection 0x84e5eab0
 #define SPINE_AT_pRenderSizeType 0x84ca6da8
 #define SPINE_AT_pBaseResolutionType 0x84ca9a08
 #define SPINE_AT_pResolutionModesType 0x84ca9798

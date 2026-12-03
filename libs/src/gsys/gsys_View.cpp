@@ -110,7 +110,7 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwne
     if (pOwner == nullptr || pOwner->pCamera == nullptr) return;
     FocusView& r = set.pViews[viewIndex < set.viewCount ? viewIndex : 0u];
     const f32 weight = 1.0f - std::pow(1.0f - set.smoothing, step);
-    r.smoothed = r.smoothed + (r.target - r.smoothed) * weight;
+    r.smoothed = std::fma(r.target - r.smoothed, weight, r.smoothed);
     if (set.mode == static_cast<u8>(FocusMode::kDirect)) {
         r.focus = r.direct;
     } else if (set.mode == static_cast<u8>(FocusMode::kSmoothed)) {

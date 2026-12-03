@@ -182,11 +182,16 @@ GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *,
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
 GUEST_FN(0x81502210, none, ndsr_network_run_kind1, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x815022c0, none, ndsr_network_run_kind2, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
+GUEST_FN(0x82e3e830, none, light_actor_restart, as(x0, void *, actor));
+GUEST_FN(0x80383bc0, w0, resource_handle_update, as(x0, void *, handle), as(x1, uint64_t, unk));
+GUEST_FN(0x80717dd0, w0, resource_handle_is_failed, as(x0, const void *, handle));
+GUEST_FN(0x801b4090, none, resource_handle_release, as(x0, void *, handle));
 GUEST_FN(0x80ea3470, none, ndsr_stage_settings, as(x0, void *, scene));
 GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
 GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));
+GUEST_FN_PTR(p_demo_is_ending, w0, as(x0, void *, sequence));
 GUEST_FN_PTR(p_smaa_output_is_ready, w0, as(x0, void *, object));
 GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
 GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
@@ -341,6 +346,7 @@ static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t 
 }
 static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
+static uint32_t demo_is_ending(void *code, void *sequence) { return p_demo_is_ending(CODE(code), sequence); }
 static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_output_is_ready(CODE(code), object); }
 static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
 static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
@@ -604,7 +610,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
-    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"},
+    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
@@ -622,6 +628,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
+    {0x831f3fec, "libs' ApplyScale"}, {0x831f3efc, "libs' ChooseScale"}, {0x831f3f08, "libs' ChooseScale"}, {0x831f3200, "diagnosis only"},
     {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
     {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
@@ -1868,6 +1875,109 @@ PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, 
     *(uint16_t *)GP(control + 0x180) = 0x101;
     api->spine_resolution_restart(GP(scene));
     resolution_base_compare("resolution restart", &game, scene);
+}
+
+/* (only what the function writes is put back: there are locks of other threads between the fields)
+   The scene's update before its pictures. With hr.spine_check the game's version runs first, then libs' from the same
+   state, and all that the two write is compared. Not when something starts over or loads (a second run would do it twice) */
+enum { SCENE_REGIONS = 1024, SCENE_BYTES = 0x60000 };
+typedef struct { uint64_t at; uint32_t size, offset; const char *name; } SceneRegion;
+static SceneRegion s_scene_regions[SCENE_REGIONS];
+static int s_scene_region_count, s_scene_full;   /* (full: not all can be put back) */
+static uint32_t s_scene_bytes;
+static uint8_t s_scene_before[SCENE_BYTES], s_scene_game[SCENE_BYTES];
+static void scene_region(const char *name, uint64_t at, uint32_t size) {
+    if (!at) return;
+    if (s_scene_region_count == SCENE_REGIONS || s_scene_bytes + size > SCENE_BYTES) {
+        s_scene_full = 1;
+        return;
+    }
+    s_scene_regions[s_scene_region_count++] = (SceneRegion){at, size, s_scene_bytes, name};
+    s_scene_bytes += (size + 7) & ~7u;
+}
+static void scene_regions(uint64_t scene) {
+    s_scene_region_count = s_scene_full = 0, s_scene_bytes = 0;
+    const uint64_t list = G64(G64(ARG(IMG_PTR(0x84c9e880))));
+    const uint64_t slots = G64(list + 0x58), pipeline = G64(slots), control = G64(scene + 0xb48), grid = G64(scene + 0xaf8);
+    scene_region("scene", scene, 0xcf8);   /* (a lock is next) */
+    scene_region("scene's second part", scene + 0xd18, 0x1600 - 0xd18);
+    /* (a frame's last word but one is an unused gap in which the game leaves stack bytes; the object holds three frames) */
+    static const uint32_t choice[][2] = {{0, 0xa4}, {0xa8, 0x108}, {0x10c, 0x16c}, {0x170, 0x1cc}};
+    for (size_t i = 0; i < sizeof choice / sizeof *choice; i++) scene_region("choice", control + choice[i][0], choice[i][1] - choice[i][0]);
+    scene_region("samples", G64(control + 0x30), G32(control + 0x28) * 8 <= 16000 ? G32(control + 0x28) * 8 : 16000);
+    scene_region("pipeline time", pipeline + 0x3b3c, 4);
+    scene_region("pipeline flags", pipeline + 0x3b14, 4);
+    if (G64(pipeline + 0x30f0)) scene_region("probe texture a", G64(pipeline + 0x30f0) + 0x1168, 8), scene_region("probe texture b", G64(pipeline + 0x30f0) + 0x1218, 8);
+    for (uint32_t i = 0; i < G32(scene + 0x988) && i < 4; i++) {
+        scene_region("item", G64(scene + 0x990) + 0x8d0 * i, 0x18);
+        const uint64_t holder = G64(G64(scene + 0x990) + 0x8d0 * i);
+        if (holder) {
+            scene_region("holder's camera", holder + 0x78, 16), scene_region("holder's flags", holder + 0x90, 4);
+            scene_region("holder's color", holder + 0x9c, 16), scene_region("holder's last flags", holder + 0x8e8, 4);
+        }
+    }
+    for (uint32_t i = 0; i < G32(scene + 0x998) && i < 4; i++) scene_region("second item", G64(scene + 0x9a0) + 0x648 * i, 0x18);
+    scene_region("grid's lists", grid + 0x40, 0x38);
+    scene_region("grid's count", grid + 0x120, 4);
+    scene_region("grid's others", G64(grid + 0x60), G32(grid + 0x5c) * 8);
+    scene_region("grid's main", G64(grid + 0x70), G32(grid + 0x6c) * 8);
+    for (uint64_t n = G64(grid + 0x48); n != grid + 0x40; n = G64(n + 8)) scene_region("grid's node", n, 16);
+    scene_region("focus", G64(scene + 0xb78), 0x28);
+    scene_region("focus views", G64(G64(scene + 0xb78) + 0x10), G32(G64(scene + 0xb78) + 8) * 0x28);
+    scene_region("depth of field", G64(G64(scene + 0xb38) + 0x10), G32(G64(scene + 0xb38) + 8) * 0x2e0);
+    scene_region("sun shadow", G64(scene + 0xb30) + 0x24, 4);
+    scene_region("sun shadow's view", G64(G64(scene + 0xb30) + 0x18), 0x10);
+    scene_region("probe copy", G64(scene + 0xbf0), 0x50);
+    scene_region("fog", G64(scene + 0xc50) + 0x18, 8);
+    scene_region("local shadow flags", G64(scene + 0xba8) + 0xc0c, 4);
+    const uint64_t config = G64(pipeline + 0x1b70);
+    for (uint32_t i = 0; i < G32(config + 8) && i < 4; i++) scene_region("view scale", G64(config + 0x10) + 0x53d8 * i + 0x5328, 8);
+    scene_region("picture settings", G64(G64(ARG(IMG_PTR(0x84ca9c20)))) + 8, 2);
+    scene_region("anti-aliasing", G64(G64(ARG(IMG_PTR(0x84ca9c20)))) + 0xb0, 1);
+    scene_region("bake state", G64(scene + 0xc70) + 0x28, 4);
+}
+static void scene_copy_out(uint8_t *to) { for (int i = 0; i < s_scene_region_count; i++) memcpy(to + s_scene_regions[i].offset, GP(s_scene_regions[i].at), s_scene_regions[i].size); }
+static void scene_copy_in(const uint8_t *from) { for (int i = 0; i < s_scene_region_count; i++) memcpy(GP(s_scene_regions[i].at), from + s_scene_regions[i].offset, s_scene_regions[i].size); }
+extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
+PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, orig, guest(0x83c61d20, 0x83c61d30), sp, as(x0, scene), as(w1, paused)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, scene, paused);
+        return;
+    }
+    hos_res_module = scene;
+    static int32_t compared, plain, differ;
+    const int quiet = spine_check_control() != 1 || !(G32(scene + 0xe20) & 2) || (G32(scene + 0xe40) & 0xffffff) || G32(G64(scene + 0xc70) + 0x28) == 1 || G32(G64(scene + 0xc70) + 0x28) == 3 || (G32(scene + 0xe20) & 0x40) || (G64(scene + 0xe20) & (1u << 10));
+    if (quiet) {
+        api->spine_scene_update(GP(scene), paused);
+        plain++;
+        return;
+    }
+    const int runs = hos_dynres_runs;
+    scene_regions(scene);
+    if (s_scene_full) {
+        api->spine_scene_update(GP(scene), paused);
+        plain++;
+        return;
+    }
+    scene_copy_out(s_scene_before);
+    guest_orig(orig, scene, paused);
+    scene_copy_out(s_scene_game);
+    scene_copy_in(s_scene_before);
+    hos_dynres_runs = runs;
+    api->spine_scene_update(GP(scene), paused);
+    int bad = 0;
+    for (int i = 0; i < s_scene_region_count; i++) {
+        const SceneRegion *r = &s_scene_regions[i];
+        if (!memcmp(s_scene_game + r->offset, GP(r->at), r->size)) continue;
+        bad = 1;
+        if (differ < 8)
+            for (uint32_t k = 0, shown = 0; k + 4 <= r->size && shown < 4; k += 4)
+                if (*(uint32_t *)(s_scene_game + r->offset + k) != G32(r->at + k))
+                    hos_log("spine check: scene update: %s +%#x: game %#x, libs %#x", r->name, k, *(uint32_t *)(s_scene_game + r->offset + k), G32(r->at + k)), shown++;
+    }
+    differ += bad;
+    if (++compared % 100 == 1) hos_log("spine check: scene update: %d compared, %d differ, %d not compared; %d regions, %u bytes", compared, differ, plain, s_scene_region_count, s_scene_bytes);
 }
 
 /* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the

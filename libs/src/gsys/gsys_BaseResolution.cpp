@@ -4,9 +4,10 @@
 
 #include "agl/agl_Layer.h"
 #include "agl/agl_Parameter.h"
-#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_LodParam.h"
 #include "gsys/gsys_ResolutionControl.h"
 
 namespace gsys {
@@ -110,39 +111,11 @@ static_assert(NN_OFFSETOF(RenderSizeParam, ownModes) == 0x1a9);
 
 namespace {
 
-struct LodParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x10] = {};
-    f32 otherOffset = 0.0f;   // +0x38
-    f32 offset = 0.0f;        // +0x3c
-    u8 reserved40[0x18] = {};
-    u8 ownOtherOffset = 0;    // +0x58
-    u8 ownOffset = 0;         // +0x59
-};
-static_assert(NN_OFFSETOF(LodParam, ownOtherOffset) == 0x58);
-
 struct World {
     u8 reserved000[0x2e9] = {};
     u8 takesOtherLodOffset = 0;   // +0x2e9
 };
 static_assert(NN_OFFSETOF(World, takesOtherLodOffset) == 0x2e9);
-
-/// The first of the object and its parents that has the value itself, else the last
-template <typename T>
-const T& FindOwner(const T& param, u8 T::*pOwn, void* pType) {
-    const T* pOwner = &param;
-    while ((pOwner->*pOwn & agl::utl::kOwnParameterValue) == 0) {
-        const agl::utl::ParameterNodeLink* pLink = pOwner->hasParent != 0 ? pOwner->pParentLink : nullptr;
-        if (pLink == nullptr || pLink->generation != pOwner->linkGeneration || pLink->pObject == nullptr) break;
-        // (a type object is made at its first use; it is only its table of virtual functions)
-        *static_cast<void**>(pType) = static_cast<u8*>(engine::GetAddresses().pSettingsTypeVtable) + agl::kVirtualTableHeader;
-        constexpr usize kVirtual_Cast = 0;
-        void* pTarget = const_cast<void*>(pLink->pObject);
-        const void* pParent = engine::GetCalls().settings_cast(engine::GetVirtual(pTarget, kVirtual_Cast), pTarget, pType);
-        if (pParent == nullptr) break;
-        pOwner = static_cast<const T*>(pParent);
-    }
-    return *pOwner;
-}
 
 struct Size {
     s32 width = 0;
@@ -175,9 +148,9 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
     constexpr s32 kMostLevels = 16;
     constexpr f32 kBudgetByMode[] = {-3.0f, -12.0f, -16.0f};
     const engine::Addresses& addresses = engine::GetAddresses();
-    const ResolutionSetParam& set = FindOwner(modes, &ResolutionModesParam::ownSets, addresses.pResolutionModesType).sets.Get(index);
+    const ResolutionSetParam& set = engine::FindOwner(modes, &ResolutionModesParam::ownSets, addresses.pResolutionModesType).sets.Get(index);
     const auto find = [&](u8 ResolutionSetParam::*pOwn) -> const ResolutionSetParam& {
-        return FindOwner(set, pOwn, addresses.pResolutionSetType);
+        return engine::FindOwner(set, pOwn, addresses.pResolutionSetType);
     };
     const ResolutionLevelList& list = find(&ResolutionSetParam::ownLevels).levels;
     if (list.count > kMostLevels) return;
@@ -206,8 +179,8 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
     for (const ResolutionLevelList* pList : lists) {
         for (s32 i = 0; i < pList->count; ++i) {
             const ResolutionLevelParam& param = *pList->ppLevels[i];
-            const f32 scale = FindOwner(param, &ResolutionLevelParam::ownScale, addresses.pResolutionLevelType).scale;
-            const u32 levelIndex = FindOwner(param, &ResolutionLevelParam::ownIndex, addresses.pResolutionLevelType).index;
+            const f32 scale = engine::FindOwner(param, &ResolutionLevelParam::ownScale, addresses.pResolutionLevelType).scale;
+            const u32 levelIndex = engine::FindOwner(param, &ResolutionLevelParam::ownIndex, addresses.pResolutionLevelType).index;
             if (levelCount >= levelCapacity) continue;
             ResolutionLevel* pLevel = pFreeLevels;
             pFreeLevels = *reinterpret_cast<ResolutionLevel**>(pLevel);
@@ -228,8 +201,8 @@ void RestartResolution(RmScene& scene) {
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const World* pWorld = *static_cast<const World* const*>(addresses.pWorld);
     scene.lodDistanceOffset = pWorld->takesOtherLodOffset != 0
-                                  ? FindOwner(param, &LodParam::ownOtherOffset, addresses.pLodParamType).otherOffset
-                                  : FindOwner(param, &LodParam::ownOffset, addresses.pLodParamType).offset;
+                                  ? engine::FindOwner(param, &LodParam::ownOtherOffset, addresses.pLodParamType).otherOffset
+                                  : engine::FindOwner(param, &LodParam::ownOffset, addresses.pLodParamType).offset;
     scene.pResolution->ForgetLevel();
     scene.flagsE2c |= kApplyScale;
 }
@@ -242,9 +215,9 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     const Size display = GetDisplaySize();
     const RenderSizeParam& sizes = *scene.pSizeParamResource->pParam;
     const BaseResolutionParam& base =
-        FindOwner(sizes, &RenderSizeParam::ownBaseResolutions, addresses.pRenderSizeType).baseResolutions.Get(modeIndex);
-    const BaseResolutionParam& sizeOwner = FindOwner(base, &BaseResolutionParam::ownSize, addresses.pBaseResolutionType);
-    const s32 mode = FindOwner(base, &BaseResolutionParam::ownResolutionMode, addresses.pBaseResolutionType).resolutionMode;
+        engine::FindOwner(sizes, &RenderSizeParam::ownBaseResolutions, addresses.pRenderSizeType).baseResolutions.Get(modeIndex);
+    const BaseResolutionParam& sizeOwner = engine::FindOwner(base, &BaseResolutionParam::ownSize, addresses.pBaseResolutionType);
+    const s32 mode = engine::FindOwner(base, &BaseResolutionParam::ownResolutionMode, addresses.pBaseResolutionType).resolutionMode;
 
     // The sizes are for the shipped picture: they follow the settings' one
     Size largest = {sizeOwner.width, sizeOwner.height};
@@ -259,7 +232,7 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     scene.baseFrameSize = static_cast<f32>(baseSize.height);
     scene.outputSize = static_cast<f32>(display.height);
 
-    scene.pResolution->SetLevels(*FindOwner(sizes, &RenderSizeParam::ownModes, addresses.pRenderSizeType).pModes, mode);
+    scene.pResolution->SetLevels(*engine::FindOwner(sizes, &RenderSizeParam::ownModes, addresses.pRenderSizeType).pModes, mode);
     scene.flagsE2c |= kApplyScaleAndRestart;
     engine::GetCalls().ndsr_stage_settings(&scene);
 }
