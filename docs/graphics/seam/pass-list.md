@@ -162,17 +162,17 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 1 | `cull_grass_cut_dispatch` 0x80582be0 | 354 | – | test | DispatchCompute | `cull_gather_queue_pop`, `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`, `cull_gather_done_push`; 2 shared | 0 |
-| 2 | `cull_dispatch_lists` 0x80583e70 | 663 | – | test | Barrier, DispatchComputeIndirect | `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`; 3 shared | 7 |
-| 3 | `vegetation_mesh_placement` 0x808833e0 | 1418 | – | test | Barrier, DispatchComputeIndirect | `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`; 3 shared | 20 |
-| 5 | `pass_occlusion_depth` 0x802ad740 | 502 | `pass_vegetation_compute` | test | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, DrawElementsInstanced | 9 shared | 3 |
+| 1 | done (libs, `gsys_Foliage.cpp`): `cull_grass_cut_dispatch` 0x80582be0 | 354 | – | test | DispatchCompute | `cull_gather_queue_pop`, `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`, `cull_gather_done_push`; 2 shared | 0 |
+| 2 | done (libs, `gsys_Foliage.cpp`): `cull_dispatch_lists` 0x80583e70 | 663 | – | test | Barrier, DispatchComputeIndirect | `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`; 3 shared | 7 |
+| 3 | done (libs, `gsys_Foliage.cpp`): `vegetation_mesh_placement` 0x808833e0 | 1418 | – | test | Barrier, DispatchComputeIndirect | `cull_ubo_bind_named`, `cull_header_bind_named`, `cull_list_bind_named`; 3 shared | 20 |
+| 5 | done (libs, `agl_DepthBufferEx.cpp`): `pass_occlusion_depth` 0x802ad740 | 502 | `pass_vegetation_compute` | test | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, DrawElementsInstanced | 9 shared | 3 |
 | 6 | `f_80684a40` 0x80684a40 | 55 | – | test | – | 2 shared | 0 |
-| 7 | `pass_camera_alpha` 0x80291fc0 | 969 | `pass_vegetation_compute` | test | Barrier, DispatchCompute | `camera_alpha_colour_draw`; 14 shared | 4 |
-| 8 | `camera_alpha_depth_draw` 0x80292ef0 | 165 | `pass_camera_alpha`, `pass_copy_color_buffer` | test | – | `camera_alpha_item_draw`; 5 shared | 0 |
+| 7 | done (libs, `gsys_CameraAlphaRenderer.cpp`): `pass_camera_alpha` 0x80291fc0 | 969 | `pass_vegetation_compute` | test | Barrier, DispatchCompute | `camera_alpha_colour_draw`; 14 shared | 4 |
+| 8 | done (libs, `gsys_CameraAlphaRenderer.cpp`): `camera_alpha_depth_draw` 0x80292ef0 | 165 | `pass_camera_alpha`, `pass_copy_color_buffer` | test | – | `camera_alpha_item_draw`; 5 shared | 0 |
 | 9 | `pass_sky_lut` 0x802a1ab0 | 748 | `pass_vegetation_compute` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_802a41f0`, `f_8093bd90`, `f_83559ab0`; 14 shared | 1 |
 | 10 | `pass_vegetation_compute` 0x802910a0 | 489 | – | – | Barrier, SignalEvent | `f_80290cc0`, `cull_pass_calls_a`, `cull_pass_vegetation`, `cull_pass_calls_c`, `frame_list_end_submit`, `f_80291950`, `sky_bake_on_demand_gate`, `noise_gen_holder_render`, `exposure_record_pass`, `cull_pass_calls_a_scene`, `f_8002d4c0`, `f_834bbd40`; 3 shared | 0 |
 | 51 | `f_802ab030` 0x802ab030 | 420 | `pass_scene_pipeline` | – | Barrier | `agl_quad_texture_draw`; 7 shared | 2 |
-| 51 | `f_80684b20` 0x80684b20 | 960 | `f_80684a40` | test | Barrier, BindUniformBuffer, BindVertexAttribState, BindVertexStreamState, BufferGetAddress, DrawElements, ReportCounter, ResetCounter, SetPointSize | `uniform_block_bind`; 6 shared | 19 |
+| 51 | done (libs, `agl_OcclusionQuery.cpp`): `f_80684b20` 0x80684b20 | 960 | `f_80684a40` | test | Barrier, BindUniformBuffer, BindVertexAttribState, BindVertexStreamState, BufferGetAddress, DrawElements, ReportCounter, ResetCounter, SetPointSize | `uniform_block_bind`; 6 shared | 19 |
 | – | done (libs, `gsys_Layer3D.cpp`): `layer_decals_static_shadow` 0x8006f9c0 | 127 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | – | `f_8006fbc0`, `cull_geometry_draw_view`, `f_835bc620` | 1 |
 | – | `pass_decal_ao` 0x8361ef90 | 145 | `layer_decals_static_shadow` | – | – | `f_8361f5e0`; 8 shared | 2 |
 

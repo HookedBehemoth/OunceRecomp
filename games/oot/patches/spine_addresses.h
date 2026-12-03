@@ -56,6 +56,16 @@
 #define SPINE_AT_pUnitShapeCount 0x84ca30f8
 #define SPINE_AT_pArenaSlots 0x84cb5a10
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
+#define SPINE_AT_pStorageBlockBarrier 0x84cb4f98
+#define SPINE_AT_pStorageBlockFlush 0x84cb4fa0
+#define SPINE_AT_pQueryTest 0x84cb5938
+#define SPINE_AT_pQueryProgram 0x84cb5940
+#define SPINE_AT_pQueryDraw 0x84cb5948
+#define SPINE_AT_pQueryBind 0x80684790
+#define SPINE_AT_pFoliageObjectIsReady 0x84ca3020
+#define SPINE_AT_pFoliageObjectDispatch 0x84ca3030
+#define SPINE_AT_pFoliageSystem 0x84c9f2c8
+#define SPINE_AT_pFoliageStageType 0x84ca3288
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8
 #define SPINE_AT_pLayerVirtuals 0x84ba9c48
 #define SPINE_AT_pLayer3DVirtuals 0x84c2b9f0
@@ -166,4 +176,8 @@
     X(SmaaComputeList, 0x80271f2c, 0x83cca876) \
     X(SmaaEdge, 0x802720e4, 0x83cd6529) \
     X(SmaaWeights, 0x80272124, 0x83def38d) \
-    X(SmaaStencil, 0x80272164, 0x83d0804c)
+    X(SmaaStencil, 0x80272164, 0x83d0804c) \
+    X(OcclusionDepth, 0x802ad7d8, 0x83d080b1) \
+    X(OcclusionColor, 0x802ade54, 0x83def3e0) \
+    X(CameraAlphaColor, 0x802920f8, 0x83d1c412) \
+    X(CameraAlphaDepth, 0x8029214c, 0x83cfb3fa)

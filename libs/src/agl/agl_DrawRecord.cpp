@@ -548,4 +548,41 @@ void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages
     if (HasTarget(buffer)) RecordBarrier(holder, stages);
 }
 
+const PrimitiveShapeMeshes& GetShapeMeshes() {
+    return **static_cast<const PrimitiveShapeMeshes* const*>(engine::GetAddresses().pPrimitiveMeshes);
+}
+
+const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
+    return **static_cast<const PrimitiveShapeVertexArrays* const*>(engine::GetAddresses().pPrimitiveVertexArrays);
+}
+
+const ShaderProgram& GetSystemProgram(s32 index) {
+    struct Programs {
+        u8 reserved00[0x10] = {};
+        const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
+    };
+    static_assert(NN_OFFSETOF(Programs, ppPrograms) == 0x10);
+    return *(**static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms)).ppPrograms[index];
+}
+
+void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
+    constexpr usize kVirtual_Barrier = 0x58 / 8;
+    void* pCode = engine::GetVirtual(&block, kVirtual_Barrier);
+    if (pCode != engine::GetAddresses().pStorageBlockBarrier) {
+        engine::GetCalls().storage_block_barrier(pCode, const_cast<ShaderStorageBlock*>(&block), &holder, &option);
+        return;
+    }
+    if (block.IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, ShaderStorageBlock::GetBarrierBits(option));
+}
+
+void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
+    constexpr usize kVirtual_FlushForRead = 0x10 / 8;
+    void* pCode = engine::GetVirtual(&block, kVirtual_FlushForRead);
+    if (pCode != engine::GetAddresses().pStorageBlockFlush) {
+        engine::GetCalls().storage_block_flush(pCode, &block, &holder, 0);
+        return;
+    }
+    Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});
+}
+
 }  // namespace agl::record

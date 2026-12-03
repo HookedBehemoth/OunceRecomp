@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_Draw.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
@@ -318,11 +319,14 @@ struct FoliageGatherQuery;
 
 struct FoliageSystem {
     u8 unk000[0x30] = {};
-    u8 flags30 = 0;                              // +0x030: bit 0 no shader table
+    static constexpr u8 Flag30_NoShaderTable = 1u << 0;
+    static constexpr u8 Flag30_Running = 1u << 3;
+
+    u8 flags30 = 0;                              // +0x030: Flag30_*
     u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
     u8 unk032[0xb8 - 0x32] = {};
     sead::OffsetList<FoliageCullContext> contexts;      // +0x0b8
-    u8 unk0d0[0xf0 - 0xd0] = {};
+    nn::os::MutexType contextMutex;              // +0x0d0: for the contexts
     const FoliageCullContext* pCullContext = nullptr;   // +0x0f0
     const FoliageShaderTable* pShaderTable = nullptr;   // +0x0f8
     u8 unk100[0x120 - 0x100] = {};
@@ -337,7 +341,18 @@ struct FoliageSystem {
 
     // Queues a query in the first culling context
     FoliageGatherSubmit PostGatherQuery(FoliageGatherQuery* pQuery);
+
+    // The frame's compute work of every context: the draw lists and the impostors (cull_pass_calls_a_scene), the meshes'
+    // placement (cull_pass_vegetation), the depth shadow's impostors (cull_pass_calls_c)
+    void DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view);
+    void DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view);
+    void DispatchShadowImpostors(agl::DrawHolder& holder, RmViewRecord& view);
+
+private:
+    template <typename F>
+    void ForEachContext(F dispatch);
 };
+static_assert(NN_OFFSETOF(FoliageSystem, contextMutex) == 0xd0);
 static_assert(NN_OFFSETOF(FoliageSystem, flags31) == 0x31);
 static_assert(NN_OFFSETOF(FoliageSystem, contexts) == 0xb8);
 static_assert(NN_OFFSETOF(FoliageSystem, pCullContext) == 0xf0);
@@ -1143,11 +1158,11 @@ const SceneDepthResources& GetSceneDepthResources();
 
 // The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; cull_header_bind_named
 // with its debug label; cull_list_bind_named: the list's current block): gsys_FoliageBind.cpp
-void BindUniformBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
+void BindUniformBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
                             const agl::UniformBlock& block, s32 element);
-void BindStorageBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
+void BindStorageBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                             const agl::ShaderStorageBlock& block, const char* pLabel);
-void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
+void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                                 const StorageBlockList& list, s32 element);
 
 // ---- The UboCtx update (vegetation_ctx_update) ------------------------------------------------------------------
@@ -1534,6 +1549,7 @@ const FoliageEnvValues* GetFoliageEnvValues();
 namespace FoliageCullFlag {
 constexpr u32 OcclusionOffNext = 1u << 10, OcclusionOffNow = 1u << 11, OcclusionOffLast = 1u << 12;   // (a frame each)
 constexpr u32 Occlusion = 1u << 2;
+constexpr u32 ComputeMode = 1u << 7;   // its dispatches are recorded in compute mode
 constexpr u32 UnifiedDrawList = 1u << 8;
 constexpr u32 OcclusionOff = (1u << 11) | (1u << 12);
 constexpr u32 GridInVegetationPass = 1u << 13;
@@ -1602,19 +1618,23 @@ struct FoliageCullContext {
     FoliageGatherQueryQueue gatherQueries;       // +0x2ad0
     FoliageGatherQueryQueue gatherQueriesTaken;  // +0x2af8
 
+    // cull_pass_calls_a: the objects' own work, the draw lists, the impostors
+    void DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view);
+    // What the context's objects that are ready dispatch
+    void DispatchObjects(agl::DrawHolder& holder, RmViewRecord& view) const;
     // cull_grass_cut_dispatch: the unified draw list's dispatch (foliage_draw_list_unified): every unit set and kind,
     // and with includeGrids the grid records, in one dispatch of a group per 128 units
-    void DispatchUnifiedDrawList(agl::JobHolder& holder, bool includeGrids);
+    void DispatchUnifiedDrawList(agl::DrawHolder& holder, bool includeGrids);
     // vegetation_draw_list_dispatch: the draw lists' dispatches (foliage_draw_list), one per unit set and kind, for when
     // the unified draw list is off
-    void DispatchDrawLists(agl::JobHolder& holder);
+    void DispatchDrawLists(agl::DrawHolder& holder);
     // vegetation_grid_draw_list_dispatch: the grid records' draw lists, one dispatch per loaded record
-    void DispatchGridDrawLists(agl::JobHolder& holder) const;
+    void DispatchGridDrawLists(agl::DrawHolder& holder) const;
     // cull_dispatch_lists: the impostor mesh dispatches (foliage_mesh_impostor), LowTree then Ornament, indirect from
     // their draw lists (the depth shadow's record with isDepthShadow)
-    void DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRecord& view, u32 isDepthShadow) const;
+    void DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewRecord& view, u32 isDepthShadow) const;
     // vegetation_mesh_placement: the mesh placement dispatches (foliage_mesh_turf, foliage_mesh_leaf) of both steps
-    void DispatchMeshPlacement(agl::JobHolder& holder, RmViewRecord& view) const;
+    void DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view) const;
     // vegetation_ctx_update: the view's UboCtx copies and UboBindless swapped and written for the frame (the copy
     // index, the view's matrices and planes, the flags, the wind, the global parameters with the nearest lights; the
     // lights' lists sorted by distance in place), after the update list's objects are updated

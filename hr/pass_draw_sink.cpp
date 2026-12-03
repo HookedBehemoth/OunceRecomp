@@ -55,9 +55,6 @@ void agl::TextureSampler::ApplyTextureData(const TextureData& data) { HR_STAND_I
 s32 agl::GetViewportMode() { HR_STAND_IN();
     return g_draw_sink ? g_draw_sink->viewport_mode() : 0;
 }
-u32 gsys::GetGraphicsBarrierFlags() { HR_STAND_IN();
-    return g_draw_sink ? g_draw_sink->graphics_barrier_flags() : 0u;
-}
 void agl::ApplyViewportScissor(const Viewport& viewport, JobHolder&, const RenderBuffer& renderBuffer) { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->viewport(viewport, renderBuffer);
 }
@@ -73,9 +70,6 @@ void agl::RenderBuffer::Bind(JobHolder&, u32, u32) const { HR_STAND_IN();
 }
 void agl::RenderBuffer::End(JobHolder&) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->end(*this);
-}
-void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg& arg) { HR_STAND_IN();
-    if (g_draw_sink) g_draw_sink->occlusion_callback(arg);
 }
 const agl::PrimitiveShapeMeshes& agl::GetPrimitiveShapeMeshes() { HR_STAND_IN();
     static const PrimitiveShapeMeshes none{};

@@ -118,8 +118,8 @@
     ENGINE_CALL(void, color_copy_first_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, color_copy_layers_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, color_copy_last_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, camera_alpha_depth_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t mode)) \
-    ENGINE_CALL(void, camera_alpha_colour_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pTexture, uint32_t mode)) \
+    ENGINE_CALL(uint64_t, cull_gather_queue_pop, (void* pQueue)) \
+    ENGINE_CALL(void, cull_gather_done_push, (void* pQueue, void* pQuery)) \
     ENGINE_CALL(void, bake_light_cube_draw, (float scale, void* pObject, void* pHolder, void* pView, uint32_t viewSlot, uint32_t mode)) \
     ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
     ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
@@ -221,6 +221,13 @@
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
+    ENGINE_CALL(uint32_t, query_test, (void* pCode, const void* pQuery, const void* pViewArg)) \
+    ENGINE_CALL(const void*, query_program, (void* pCode, const void* pQuery)) \
+    ENGINE_CALL(void, query_bind, (void* pCode, const void* pQuery, void* pHolder, const void* pViewBlock)) \
+    ENGINE_CALL(void, query_draw, (void* pCode, const void* pQuery, void* pHolder, const void* pObjects, int32_t index)) \
+    ENGINE_CALL(uint32_t, foliage_object_is_ready, (void* pCode, const void* pObject)) \
+    ENGINE_CALL(void, foliage_object_dispatch, (void* pCode, void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, storage_block_flush, (void* pCode, const void* pBlock, void* pHolder, uint32_t unk)) \
     ENGINE_CALL(void, storage_block_barrier, (void* pCode, void* pBlock, void* pHolder, const void* pOption)) \
     ENGINE_CALL(void*, settings_cast, (void* pCode, void* pTarget, const void* pType)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
@@ -320,7 +327,11 @@
     ENGINE_PLACE(SmaaComputeList) \
     ENGINE_PLACE(SmaaEdge) \
     ENGINE_PLACE(SmaaWeights) \
-    ENGINE_PLACE(SmaaStencil)
+    ENGINE_PLACE(SmaaStencil) \
+    ENGINE_PLACE(OcclusionDepth) \
+    ENGINE_PLACE(OcclusionColor) \
+    ENGINE_PLACE(CameraAlphaColor) \
+    ENGINE_PLACE(CameraAlphaDepth)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
@@ -381,6 +392,15 @@
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
+    ENGINE_ADDRESS(pStorageBlockBarrier)    /* ... its barrier, and its barrier before it is read as arguments */ \
+    ENGINE_ADDRESS(pStorageBlockFlush) \
+    ENGINE_ADDRESS(pQueryTest)              /* an occlusion query's own functions, translated here */ \
+    ENGINE_ADDRESS(pQueryProgram) \
+    ENGINE_ADDRESS(pQueryDraw) \
+    ENGINE_ADDRESS(pFoliageObjectIsReady)   /* an object of the foliage's own functions: always, and nothing */ \
+    ENGINE_ADDRESS(pFoliageObjectDispatch) \
+    ENGINE_ADDRESS(pFoliageSystem) \
+    ENGINE_ADDRESS(pFoliageStageType)       /* the type object of a stage's parameters (its class is the settings') */ \
     ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */ \
     ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
     ENGINE_ADDRESS(pBlockBindStorage) \
@@ -396,6 +416,7 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
     ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
     ENGINE_ADDRESS(pFormatInfos) \
     ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \

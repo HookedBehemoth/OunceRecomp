@@ -4,8 +4,13 @@
 #include <cstdio>
 #include <cstring>
 
+#include "agl/agl_BlockBind.h"
+#include "agl/agl_DrawRecord.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
+
+#include "nvn/nvn_Procs.h"
 
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Hash.h"
@@ -165,8 +170,65 @@ bool IsSpecialMode(u32 specialMode) {
     return specialMode != FoliageCtxArgUnset;
 }
 
+/// The game's object that a pointer variable of it points to
+template <typename T>
+T& GetObject(const void* pVariable) {
+    return **static_cast<T* const*>(pVariable);
+}
+
+const FoliageSystem& GetSystem() {
+    return GetObject<FoliageSystem>(engine::GetAddresses().pFoliageSystem);
+}
+
+struct World {
+    u8 reserved000[0x1e8] = {};
+    const RmScene* pScene = nullptr;   // +0x1e8
+};
+static_assert(NN_OFFSETOF(World, pScene) == 0x1e8);
+
+const FoliageFluidTexture& GetFluid() {
+    return reinterpret_cast<const FoliageFluidTexture&>(*GetObject<World>(engine::GetAddresses().pWorld).pScene->pFluid);
+}
+
+const FoliageDefaultTextures& GetDefaultTextures() {
+    return GetObject<FoliageDefaultTextures>(engine::GetAddresses().pSystemTextures);
+}
+
+const SceneDepthResources& GetDepthResources() {
+    struct PipelineList {
+        u8 reserved00[0x58] = {};
+        const SceneDepthResources* const* ppPipelines = nullptr;   // +0x58
+    };
+    static_assert(NN_OFFSETOF(PipelineList, ppPipelines) == 0x58);
+    return *GetObject<PipelineList>(engine::GetAddresses().pPipelineList).ppPipelines[0];
+}
+
+/// The first of a stage's parameters and their parents that has its own value, else the last
+const FoliageStageParam& FindParameterOwner(const FoliageStageParam& param) {
+    constexpr usize kVirtualTableHeader = 0x10;
+    constexpr usize kVirtual_Cast = 0;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const FoliageStageParam* pParam = &param;
+    while ((pParam->ownDisableVfocImpostor & agl::utl::kOwnParameterValue) == 0) {
+        const agl::utl::ParameterNodeLink* pLink = pParam->hasParent != 0 ? pParam->pParentLink : nullptr;
+        if (pLink == nullptr || pLink->generation != pParam->linkGeneration || pLink->pObject == nullptr) break;
+        // (the class's type object is made at its first use; it is only its table of virtual functions)
+        *static_cast<void**>(addresses.pFoliageStageType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + kVirtualTableHeader;
+        void* pObject = const_cast<void*>(static_cast<const void*>(pLink->pObject));
+        const void* pParent =
+            engine::GetCalls().settings_cast(engine::GetVirtual(pObject, kVirtual_Cast), pObject, addresses.pFoliageStageType);
+        if (pParent == nullptr) break;
+        pParam = static_cast<const FoliageStageParam*>(pParent);
+    }
+    return *pParam;
+}
+
+void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::TextureSampler& texture) {
+    agl::record::BindTexture(holder, program, slot, const_cast<agl::TextureSampler&>(texture));
+}
+
 // The view's environment block: written by its first bind in the frame, then bound as Env
-void BindEnv(agl::JobHolder& holder, const agl::ShaderProgram& program, RmViewRecord& view) {
+void BindEnv(agl::DrawHolder& holder, const agl::ShaderProgram& program, RmViewRecord& view) {
     EnvUniformBlock& env = view.envBlocks.mBuffer[0];
     const u32 claimed = __atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_RELAXED);
     if (claimed == 0) view.WriteEnvBlock(0);
@@ -174,16 +236,16 @@ void BindEnv(agl::JobHolder& holder, const agl::ShaderProgram& program, RmViewRe
 }
 
 // The leaf meshes' textures: the fluid velocity, the height map, the two projection shadows
-void BindLeafTextures(agl::JobHolder& holder, const agl::ShaderProgram& program, const agl::TextureSampler& fluid,
+void BindLeafTextures(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::TextureSampler& fluid,
                       const agl::TextureSampler& heightMap, const SceneDepthResources& depth) {
-    program.BindTextureSampler(holder, 0, fluid);
-    program.BindTextureSampler(holder, 3, heightMap);
-    program.BindTextureSampler(holder, 1, depth.GetProjectionShadowTexture0());
-    program.BindTextureSampler(holder, 2, depth.GetProjectionShadowTexture1());
+    BindTexture(holder, program, 0, fluid);
+    BindTexture(holder, program, 3, heightMap);
+    BindTexture(holder, program, 1, depth.GetProjectionShadowTexture0());
+    BindTexture(holder, program, 2, depth.GetProjectionShadowTexture1());
 }
 
 // A unit kind's placement headers: the placement files' and the dynamic units', when filled
-void BindUnitPlacements(agl::JobHolder& holder, const agl::ShaderProgram& program, const FoliageScene& scene, u32 kind) {
+void BindUnitPlacements(agl::DrawHolder& holder, const agl::ShaderProgram& program, const FoliageScene& scene, u32 kind) {
     const FoliageUnitRecord& fileUnits = scene.GetFileUnits(kind);
     if (fileUnits.IsFilled()) {
         BindStorageBlockByName(holder, program, "SsboUnitPlacement", fileUnits.GetCurrentHeader(), nullptr);
@@ -195,14 +257,14 @@ void BindUnitPlacements(agl::JobHolder& holder, const agl::ShaderProgram& progra
 }
 
 // The indirect dispatch from the list's current block (its current copy, at the record's offset)
-void DispatchIndirect(agl::JobHolder& holder, const StorageBlockList& list, u64 recordOffset) {
-    const u64 address = list.GetCurrentBlock().GetCurrentGpuAddress();
-    holder.commandBuffer.DispatchIndirect(address + recordOffset);
+void DispatchIndirect(agl::DrawHolder& holder, const StorageBlockList& list, u64 recordOffset) {
+    const u64 address = agl::GetBlockAddress(list.GetCurrentBlock(), 0);
+    nvn::GetProcs().CommandBufferDispatchComputeIndirect(holder.pCommands, address + recordOffset);
 }
 
 // The list's current block flushed for the dispatch that reads it, then the dispatch
-void FlushAndDispatchIndirect(agl::JobHolder& holder, const StorageBlockList& list) {
-    list.GetCurrentBlock().FlushForRead(holder, 0);
+void FlushAndDispatchIndirect(agl::DrawHolder& holder, const StorageBlockList& list) {
+    agl::record::FlushForRead(holder, list.GetCurrentBlock());
     DispatchIndirect(holder, list, 0);
 }
 
@@ -217,22 +279,22 @@ StorageBlockList MakeQueryList(const FoliageGatherQuery& query) {
 }
 
 const agl::TextureSampler& GetFluidTexture(bool valid) {
-    if (valid) return GetFoliageFluidTexture().pOwner->velocity;
-    return *GetFoliageDefaultTextures().pTexture;
+    if (valid) return GetFluid().pOwner->velocity;
+    return *GetDefaultTextures().pTexture;
 }
 
 }  // namespace
 
-void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool includeGrids) {
-    const FoliageSystem& system = GetFoliageSystem();
+void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool includeGrids) {
+    const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    FoliageGatherQuery* pQuery = gatherQueries.Pop();
-    if (pQuery != nullptr) gatherQueriesTaken.PushBack(pQuery);
+    FoliageGatherQuery* pQuery = reinterpret_cast<FoliageGatherQuery*>(engine::GetCalls().cull_gather_queue_pop(&gatherQueries));
+    if (pQuery != nullptr) engine::GetCalls().cull_gather_done_push(&gatherQueriesTaken, pQuery);
 
     const FoliageShaderTable& table = *system.pShaderTable;
     const agl::ShaderProgramVariations& variations = *table.GetProgram(FoliageProgram::DrawListUnified).pVariations;
@@ -244,7 +306,7 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool in
     index += (projShadowCulling & 1u) ? variations.GetOptionStride(2) : 0u;   // UPDATE_PROJ_SHADOW_CULLING
     index += pQuery != nullptr ? variations.GetOptionStride(3) : 0u;          // IS_OUTPUT_GATHER_QUERY
     const agl::ShaderProgram& program = *variations.GetVariation(index);
-    program.Activate(holder);
+    agl::record::BindProgram(holder, program);
 
     // The units' subgroups of 32, each filled kind's parameters bound
     u32 subgroupCount = 0;
@@ -274,33 +336,33 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::JobHolder& holder, bool in
     BindUniformBlockByName(holder, program, "UboBindless", 1, bindlessBlock, 0);
     BindStorageBlockListByName(holder, program, "SsboGather", scene.gather.blocks, 0);
     BindStorageBlockListByName(holder, program, "SsboGrassCut", scene.grassCut, 0);
-    const SceneDepthResources& depth = GetSceneDepthResources();
+    const SceneDepthResources& depth = GetDepthResources();
     if (vfcBits == FoliageCullFlag::DrawListVfcOn) {
         BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(), "BancDrawList");
     }
     if (projShadowCulling & 1u) {
-        program.BindTextureSampler(holder, 0, depth.GetProjectionShadowTexture0());
-        program.BindTextureSampler(holder, 1, depth.GetProjectionShadowTexture1());
+        BindTexture(holder, program, 0, depth.GetProjectionShadowTexture0());
+        BindTexture(holder, program, 1, depth.GetProjectionShadowTexture1());
     }
     if (pQuery != nullptr) {
         const StorageBlockList queryList = MakeQueryList(*pQuery);
         BindStorageBlockListByName(holder, program, "SsboGatherQuery", queryList, 0);
     }
-    holder.commandBuffer.Dispatch(static_cast<s32>(((subgroupCount - 1u) >> 2) + 1u), 1, 1);
+    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((subgroupCount - 1u) >> 2) + 1u), 1, 1);
 }
 
-void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
-    const FoliageSystem& system = GetFoliageSystem();
+void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
+    const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     VegetationManager& manager = *system.pManager;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    FoliageGatherQuery* pQuery = gatherQueries.Pop();
-    if (pQuery != nullptr) gatherQueriesTaken.PushBack(pQuery);
+    FoliageGatherQuery* pQuery = reinterpret_cast<FoliageGatherQuery*>(engine::GetCalls().cull_gather_queue_pop(&gatherQueries));
+    if (pQuery != nullptr) engine::GetCalls().cull_gather_done_push(&gatherQueriesTaken, pQuery);
 
-    const SceneDepthResources& depth = GetSceneDepthResources();
+    const SceneDepthResources& depth = GetDepthResources();
     const agl::ShaderProgram* pProgram =
         (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
 
@@ -324,7 +386,7 @@ void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
             pProgram = variations.GetVariation(index);
             const agl::ShaderProgram& program = *pProgram;
 
-            program.Activate(holder);
+            agl::record::BindProgram(holder, program);
             BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
             if (kind == 0) {
                 BindUniformBlockByName(holder, program, "UboShootBranchParam", 2, manager.shootBranchParam, 0);
@@ -344,26 +406,26 @@ void FoliageCullContext::DispatchDrawLists(agl::JobHolder& holder) {
                                        "BancDrawList");
             }
             if (projShadowCulling & 1u) {
-                program.BindTextureSampler(holder, 0, depth.GetProjectionShadowTexture0());
-                program.BindTextureSampler(holder, 1, depth.GetProjectionShadowTexture1());
+                BindTexture(holder, program, 0, depth.GetProjectionShadowTexture0());
+                BindTexture(holder, program, 1, depth.GetProjectionShadowTexture1());
             }
             if (pQuery != nullptr) {
                 BindStorageBlockListByName(holder, program, "SsboGatherQuery", MakeQueryList(*pQuery), 0);
             }
-            holder.commandBuffer.Dispatch(static_cast<s32>(((record.unitCount - 1u) >> 7) + 1u), 1, 1);
+            nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((record.unitCount - 1u) >> 7) + 1u), 1, 1);
         }
     }
 }
 
-void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
+void FoliageCullContext::DispatchGridDrawLists(agl::DrawHolder& holder) const {
     static constexpr u32 FoliageTypes[6] = {2, 2, 3, 4, 5, 6};   // the placement types 4..9's FOLIAGE_TYPE
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    const SceneDepthResources& depth = GetSceneDepthResources();
+    const SceneDepthResources& depth = GetDepthResources();
     const agl::ShaderProgram* pProgram =
         (system.flags30 & 1u) ? nullptr : &system.pShaderTable->GetProgram(FoliageProgram::DrawList);
 
@@ -378,10 +440,10 @@ void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
         pProgram = variations.GetVariation(index);
         const agl::ShaderProgram& program = *pProgram;
 
-        program.Activate(holder);
+        agl::record::BindProgram(holder, program);
         agl::ShaderStorageBlock::BarrierOption option;
         option.flags = agl::ShaderStorageBlock::BarrierFlag_Shader;
-        record.unitPlacement.Barrier(holder, option);
+        agl::record::Barrier(holder, record.unitPlacement, option);
         BindUniformBlockByName(holder, program, "UboCtx", 0, *pViews->pCtxBlocks, 0);
         BindStorageBlockByName(holder, program, "SsboUnitPlacement", record.unitPlacement, nullptr);
         BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", record.drawList.blocks, 0);
@@ -390,16 +452,16 @@ void FoliageCullContext::DispatchGridDrawLists(agl::JobHolder& holder) const {
                                    "GridDrawList");
         }
         if (record.cellCount == 0) continue;
-        holder.commandBuffer.Dispatch(static_cast<s32>(((record.cellCount - 1u) >> 7) + 1u), 1, 1);
+        nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((record.cellCount - 1u) >> 7) + 1u), 1, 1);
     }
 }
 
-void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRecord& view,
+void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewRecord& view,
                                                 u32 isDepthShadow) const {
-    const agl::TextureSampler& fluid = GetFluidTexture((GetFoliageFluidTexture().flags & 1u) != 0);
+    const agl::TextureSampler& fluid = GetFluidTexture((GetFluid().flags & 1u) != 0);
     const u32 shadow = isDepthShadow & 1u;
     const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = GetSystem();
     VegetationManager& manager = *system.pManager;
     const FoliageMeshObjects& objects = *pMeshObjects;
     const FoliageMeshPlacementSet& placements = objects.placements[shadow];
@@ -409,7 +471,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
         if (kind == 1 && (system.flags & FoliageSystemFlag::OrnamentOff)) continue;
         const FoliageScene& scene = *pScene;
         const StorageBlockList& drawList = kind == 0 ? scene.drawListLowTree.blocks : scene.drawListOrnament.blocks;
-        drawList.GetCurrentBlock().FlushForRead(holder, 0);
+        agl::record::FlushForRead(holder, drawList.GetCurrentBlock());
         if (!scene.HasUnits(kind)) continue;
 
         const agl::ShaderProgramVariations& variations =
@@ -419,9 +481,9 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             u32 index = shadow ? variations.GetOptionStride(2) : 0u;                   // IS_DEPTH_SHADOW
             index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            program.Activate(holder);
-            program.BindTextureSampler(holder, 0, fluid);
-            program.BindTextureSampler(holder, 1, heightMap);
+            agl::record::BindProgram(holder, program);
+            BindTexture(holder, program, 0, fluid);
+            BindTexture(holder, program, 1, heightMap);
             BindEnv(holder, program, view);
             BindUniformBlockByName(holder, program, "UboCtx", 1, *pViews->pCtxBlocks, 0);
             BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
@@ -437,9 +499,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             // shadow and the occlusion is not off
             u32 vfoc = 1;
             if (pStage != nullptr && pStage->pParam != nullptr) {
-                vfoc = agl::utl::GetInheritedValue(pStage->pParam, &FoliageStageParam::disableVfocImpostor,
-                                                   &FoliageStageParam::ownDisableVfocImpostor, FoliageStageParamTypeId) ^
-                       1u;
+                vfoc = FindParameterOwner(*pStage->pParam).disableVfocImpostor ^ 1u;
             }
             if ((FoliageCullFlag::ImpostorVfc & ~flags) != 0) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;
@@ -449,9 +509,9 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             index += shadow ? variations.GetOptionStride(2) : 0u;                      // IS_DEPTH_SHADOW
             index += IsSpecialMode(ctxArg.specialMode) ? variations.GetOptionStride(4) : 0u;  // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            program.Activate(holder);
-            program.BindTextureSampler(holder, 0, fluid);
-            program.BindTextureSampler(holder, 1, heightMap);
+            agl::record::BindProgram(holder, program);
+            BindTexture(holder, program, 0, fluid);
+            BindTexture(holder, program, 1, heightMap);
             BindUniformBlockByName(holder, program, "UboCtx", 1, *pViews->pCtxBlocks, 0);
             BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.shootLeafParam, 0);
             BindUniformBlockByName(holder, program, "UboShootBranchParam", 3, manager.shootBranchParam, 0);
@@ -464,7 +524,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
             BindUnitPlacements(holder, program, scene, 0);
             if (occlusion != 0) {
                 BindStorageBlockByName(holder, program, "AglOcclusionDepthData",
-                                       GetSceneDepthResources().GetOcclusionDepthData(), "ImpostorMesh");
+                                       GetDepthResources().GetOcclusionDepthData(), "ImpostorMesh");
             }
             BindStorageBlockListByName(holder, program, "SsboImpostorTransState_ShootLeaf",
                                        shadow ? scene.transStateShootLeafLowTreeShadow : scene.transStateShootLeafLowTree,
@@ -485,17 +545,17 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::JobHolder& holder, RmViewRe
     }
 }
 
-void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRecord& view) const {
-    const FoliageSystem& system = GetFoliageSystem();
+void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view) const {
+    const FoliageSystem& system = GetSystem();
     if (system.ctxArg.dispatchOff & 1u) return;
     if (system.flags & FoliageSystemFlag::DrawListsOff) return;
     if (!(__atomic_load_n(&pScene->state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
     const bool special = IsSpecialMode(ctxArg.specialMode);
     FoliageMeshObjects& objects = *pMeshObjects;
-    const agl::TextureSampler& fluid = GetFluidTexture(GetFoliageFluidTexture().flags == 1);
+    const agl::TextureSampler& fluid = GetFluidTexture(GetFluid().flags == 1);
     VegetationManager& manager = *system.pManager;
-    const SceneDepthResources& depth = GetSceneDepthResources();
+    const SceneDepthResources& depth = GetDepthResources();
     const agl::TextureSampler& heightMap = *static_cast<const agl::TextureSampler*>(view.pTextures[HeightMapTexture]);
     const agl::UniformBlock& ctxBlock = *pViews->pCtxBlocks;
 
@@ -511,7 +571,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
             const agl::ShaderProgram& program = *variations.GetVariation(index);
             const FoliageScene& scene = *pScene;
             const FoliageGridRecord& turf = scene.grids[3];
-            program.Activate(holder);
+            agl::record::BindProgram(holder, program);
             BindUniformBlockByName(holder, program, "UboCtx", 1, ctxBlock, 0);
             BindStorageBlockByName(holder, program, "SsboUnitPlacement", turf.unitPlacement, nullptr);
             BindStorageBlockListByName(holder, program, "SsboMeshTemp", objects.turfTemp, 0);
@@ -520,15 +580,15 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                 BindUniformBlockByName(holder, program, "UboShootLeafParam", 2, manager.turfParam, 0);
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement1", objects.meshPlacement1, 0);
                 BindStorageBlockListByName(holder, program, "SsboMeshPlacement4", objects.meshPlacement4, 0);
-                program.BindTextureSampler(holder, 0, fluid);
-                program.BindTextureSampler(holder, 1, heightMap);
+                BindTexture(holder, program, 0, fluid);
+                BindTexture(holder, program, 1, heightMap);
                 FlushAndDispatchIndirect(holder, objects.turfTemp);
             } else {
                 if (vfocBits == FoliageCullFlag::TurfVfocOn) {
                     BindStorageBlockByName(holder, program, "AglOcclusionDepthData", depth.GetOcclusionDepthData(),
                                            "TurfTemp");
                 }
-                turf.drawList.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                agl::record::FlushForRead(holder, turf.drawList.blocks.GetCurrentBlock());
                 BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", turf.drawList.blocks, 0);
                 DispatchIndirect(holder, turf.drawList.blocks, 0);
             }
@@ -561,7 +621,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
             index += vfoc ? variations.GetOptionStride(2) : 0u;      // ENABLE_VFOC
             index += special ? variations.GetOptionStride(4) : 0u;   // SPECIAL
             const agl::ShaderProgram& program = *variations.GetVariation(index);
-            program.Activate(holder);
+            agl::record::BindProgram(holder, program);
 
             if (group == 0 || group == 1) {
                 const FoliageGridRecord& grid = scene.grids[group];
@@ -611,7 +671,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                     BindUniformBlockByName(holder, program, "UboShootBranchParam", 3, manager.shootBranchParam, 0);
                     BindStorageBlockByName(holder, program, "SsboVegeBehaviour", manager.behaviourLowTree, nullptr);
                     BindStorageBlockListByName(holder, program, "SsboMeshPlacement_Stalk", objects.stalk, 0);
-                    scene.drawListLowTree.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                    agl::record::FlushForRead(holder, scene.drawListLowTree.blocks.GetCurrentBlock());
                     BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListLowTree.blocks, 0);
                     DispatchIndirect(holder, scene.drawListLowTree.blocks, 0x10);
                 }
@@ -635,7 +695,7 @@ void FoliageCullContext::DispatchMeshPlacement(agl::JobHolder& holder, RmViewRec
                 }
                 BindStorageBlockListByName(holder, program, "SsboUnitPlacement_DrawList", scene.drawListOrnament.blocks, 0);
                 BindStorageBlockByName(holder, program, "SsboVegeBehaviour", manager.behaviourOrnament, nullptr);
-                scene.drawListOrnament.blocks.GetCurrentBlock().FlushForRead(holder, 0);
+                agl::record::FlushForRead(holder, scene.drawListOrnament.blocks.GetCurrentBlock());
                 DispatchIndirect(holder, scene.drawListOrnament.blocks, 0x10);
             }
         }

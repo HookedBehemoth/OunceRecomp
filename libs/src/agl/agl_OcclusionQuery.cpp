@@ -1,43 +1,83 @@
 #include "agl/agl_OcclusionQuery.h"
 
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_RecordTexture.h"
+#include "engine/engine_Calls.h"
+#include "nvn/nvn_Procs.h"
+
 namespace agl {
 
 namespace {
 
 constexpr u32 kReportSlotShift = 5;   // 32 bytes a report
-constexpr u32 kBarrierOrderIndirectData = 8;
+constexpr usize kVirtual_Test = 0x28 / 8;
+constexpr usize kVirtual_GetProgram = 0x30 / 8;
+constexpr usize kVirtual_Bind = 0x38 / 8;
+constexpr usize kVirtual_Draw = 0x40 / 8;
 
-const ShaderProgramVariations& GetQueryPrograms() {
-    return *GetSystemShaderProgram(SystemShaderProgram::kOcclusionQuery)->pVariations;
+/// A variation of the queries' program
+const ShaderProgram& GetQueryProgram(u32 index) {
+    const ShaderProgramVariations& programs = *record::GetSystemProgram(SystemShaderProgram::kOcclusionQuery).pVariations;
+    return programs.pPrograms[index < programs.count ? index : 0];
 }
 
 }  // namespace
 
-bool OcclusionQuery::Test(const void*) const {
-    return false;
+bool OcclusionQuery::Test(const void* pViewArg) const {
+    void* pCode = engine::GetVirtual(this, kVirtual_Test);
+    if (pCode == engine::GetAddresses().pQueryTest) return false;
+    return (engine::GetCalls().query_test(pCode, this, pViewArg) & 1) != 0;
 }
 
 const ShaderProgram* OcclusionQuery::GetProgram() const {
-    const ShaderProgramVariations& programs = GetQueryPrograms();
-    return &programs.pPrograms[programs.count > 1u ? 1 : 0];
+    constexpr u32 kShapeProgram = 1;
+    void* pCode = engine::GetVirtual(this, kVirtual_GetProgram);
+    if (pCode == engine::GetAddresses().pQueryProgram) return &GetQueryProgram(kShapeProgram);
+    return static_cast<const ShaderProgram*>(engine::GetCalls().query_program(pCode, this));
 }
 
-void OcclusionQuery::Bind(JobHolder& holder, const UniformBlock& viewBlock) const {
-    const ShaderProgram* pProgram = GetProgram();
-    pProgram->Activate(holder);
-    viewBlock.Bind(holder, pProgram->GetUniformBlockLocation(0), 0);
-    GetPrimitiveShapeVertexArrays().cylinder.Bind(holder);
+void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
+    void* pCode = engine::GetVirtual(this, kVirtual_Bind);
+    if (pCode != engine::GetAddresses().pQueryBind) {
+        engine::GetCalls().query_bind(pCode, this, &holder, &viewBlock);
+        return;
+    }
+    const ShaderProgram& program = *GetProgram();
+    record::BindProgram(holder, program);
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlock(holder, viewBlock, program.GetUniformBlockLocation(0), 0);
+    const VertexArray& cylinder = record::GetShapeVertexArrays().cylinder;
+    record::BindVertexStates(holder, cylinder);
+    record::BindVertexBuffers(holder, cylinder);
 }
 
-void OcclusionQuery::Draw(JobHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
-    const ShaderProgram* pProgram = GetProgram();
-    objectsBlock.Bind(holder, pProgram->GetUniformBlockLocation(3), index);
-    const IndexStream& mesh = GetPrimitiveShapeMeshes().cylinders[meshKind < 3u ? meshKind : 0];
-    if (mesh.indexCount != 0) mesh.Draw(holder);
+void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
+    constexpr u32 kObjectsSlot = 3;
+    void* pCode = engine::GetVirtual(this, kVirtual_Draw);
+    if (pCode != engine::GetAddresses().pQueryDraw) {
+        engine::GetCalls().query_draw(pCode, this, &holder, &objectsBlock, index);
+        return;
+    }
+    const ShaderProgram& program = *GetProgram();
+    record::ResolveProgram(program.state.lock, program);
+    record::BindBlock(holder, objectsBlock, program.GetUniformBlockLocation(kObjectsSlot), index);
+    const IndexStream& mesh = record::GetShapeMeshes().cylinders[meshKind < 3u ? meshKind : 0];
+    record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }
 
-bool OcclusionQuerySet::Draw(JobHolder& holder, u32 viewIndex, bool report) {
-    holder.commandBuffer.SetPointSize(pointSize);
+void OcclusionQuery::DrawBox(DrawHolder& holder) {
+    constexpr u32 kBoxProgram = 2;
+    const VertexArray& box = record::GetShapeVertexArrays().unk968;
+    record::BindVertexStates(holder, box);
+    record::BindVertexBuffers(holder, box);
+    record::BindProgram(holder, GetQueryProgram(kBoxProgram));
+    record::DrawIndices(holder, record::GetShapeMeshes().boxTriangles, 0, 1);
+}
+
+bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
+    constexpr u32 kSamplesPassed = 1;
+    const nvn::Procs& nvn = nvn::GetProcs();
+    nvn.CommandBufferSetPointSize(holder.pCommands, pointSize);
     const s32 count = queries.size();
     if (count == 0) return false;
 
@@ -47,16 +87,10 @@ bool OcclusionQuerySet::Draw(JobHolder& holder, u32 viewIndex, bool report) {
     for (s32 i = 0; i < count; ++i) {
         OcclusionQuery& query = *queries[i];
         if ((query.nearViews & viewBit) == 0) continue;
-        if (report) holder.commandBuffer.ResetCounter();
+        if (report) nvn.CommandBufferResetCounter(holder.pCommands, kSamplesPassed);
 
         if (query.Test(view.unk08)) {
-            // The box, with program 134's third variation
-            const PrimitiveShapeVertexArrays& vertexArrays = GetPrimitiveShapeVertexArrays();
-            vertexArrays.unk968.BindAttributes(holder);
-            vertexArrays.unk968.BindBuffers(holder);
-            const ShaderProgramVariations& programs = GetQueryPrograms();
-            programs.pPrograms[programs.count > 2u ? 2 : 0].Activate(holder);
-            GetPrimitiveShapeMeshes().boxTriangles.DrawInstances(holder, 0, 1);
+            OcclusionQuery::DrawBox(holder);
             pBoundProgram = nullptr;
         } else {
             if (pBoundProgram != query.GetProgram()) {
@@ -70,14 +104,14 @@ bool OcclusionQuerySet::Draw(JobHolder& holder, u32 viewIndex, bool report) {
             const u32 slot = static_cast<u32>(query.slotsPerRow) * query.row;
             query.GetSlotFlags(slot) |= 1;
             const u64 offset = static_cast<u64>(slot) << kReportSlotShift;
-            holder.commandBuffer.ReportCounter(query.reportBuffer.GetAddress() + offset);
+            nvn.CommandBufferReportCounter(holder.pCommands, kSamplesPassed, nvn.BufferGetAddress(&query.reportBuffer) + offset);
         }
     }
-    holder.commandBuffer.Barrier(kBarrierOrderIndirectData);
+    nvn.CommandBufferBarrier(holder.pCommands, nvn::BarrierBits_OrderIndirectData);
     return true;
 }
 
-void OcclusionQueryContext::DrawQueries(JobHolder& holder, const OcclusionDepthView& view, bool hasColorTarget) {
+void OcclusionQueryContext::DrawQueries(DrawHolder& holder, const OcclusionDepthView& view, bool hasColorTarget) {
     OcclusionQuerySet* pSet = pQuerySet;
     if (pSet == nullptr) return;
     pSet->flags &= ~OcclusionQuerySet::Flag_ColorTarget;
@@ -88,12 +122,13 @@ void OcclusionQueryContext::DrawQueries(JobHolder& holder, const OcclusionDepthV
     }
 
     DrawState state;
+    record::Initialize(state);
     state.depthTest = 1;
     state.depthWrite = 0;
     state.flags = 0;
     state.colorMask = (pSet->flags & OcclusionQuerySet::Flag_ColorTarget) != 0 ? 0xfu : 0u;
     state.depthClamp = 1;
-    state.Apply(holder);
+    record::Apply(holder, state);
 
     const bool drawn = pSet->Draw(holder, view.index, true);
     if (drawn) status |= Status_Drawn;

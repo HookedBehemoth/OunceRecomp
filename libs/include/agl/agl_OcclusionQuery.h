@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionQueryReports.h"
 #include "nn/types.h"
 #include "nvn/nvn_Buffer.h"
@@ -26,14 +27,17 @@ class OcclusionQuery : public cull::OcclusionQueryReports {
 public:
     virtual ~OcclusionQuery() = default;
 
-    // +0x28: true when the query draws the box of program 134's third variation instead (default: false)
-    virtual bool Test(const void* pViewArg) const;
-    // +0x30: the program the query draws with (default: program 134's second variation, f_80684990)
-    virtual const ShaderProgram* GetProgram() const;
-    // +0x38: the program, the view block and the unit cylinder's vertex array (default: f_80684790)
-    virtual void Bind(JobHolder& holder, const UniformBlock& viewBlock) const;
-    // +0x40: the object's element of the objects block and its unit mesh (default: f_8356b640)
-    virtual void Draw(JobHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
+    // (asked of the object's own virtual functions; the defaults are translated)
+    // True when the query draws the box instead (default: false)
+    bool Test(const void* pViewArg) const;
+    // The program the query draws with (default: program 134's second variation, f_80684990)
+    const ShaderProgram* GetProgram() const;
+    // The program, the view block and the unit cylinder's vertex array (default: f_80684790)
+    void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    // The object's element of the objects block and its unit mesh (default: f_8356b640)
+    void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
+    // The box, with program 134's third variation
+    static void DrawBox(DrawHolder& holder);
 
     nvn::Buffer reportBuffer{};        // +0x50: the reports (32 bytes a slot)
 };
@@ -53,7 +57,7 @@ struct OcclusionQuerySet {
     u32 unkb4 = 0;
 
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
-    bool Draw(JobHolder& holder, u32 viewIndex, bool report);
+    bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
 };
 static_assert(NN_OFFSETOF(OcclusionQuerySet, queries) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, objectsBlock) == 0x18);
@@ -78,7 +82,7 @@ struct OcclusionQueryContext {
     u8 status = 0;                            // +0x70
 
     // f_80684a40: the queries' draw state and the queries of the view, reported
-    void DrawQueries(JobHolder& holder, const OcclusionDepthView& view, bool hasColorTarget);
+    void DrawQueries(DrawHolder& holder, const OcclusionDepthView& view, bool hasColorTarget);
 };
 static_assert(NN_OFFSETOF(OcclusionQueryContext, pQuerySet) == 0x48);
 static_assert(NN_OFFSETOF(OcclusionQueryContext, status) == 0x70);

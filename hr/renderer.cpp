@@ -3991,7 +3991,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint32_t* query_n = nullptr;
             std::vector<int64_t>* query_of = nullptr;
             int64_t open = -1;
-            std::function<void(const agl::OcclusionDepthCallbackArg&)> on_callback;
             uint32_t viewport_mode_ = 0, barrier_flags_ = 0;
             uint32_t draws = 0, failed = 0, dispatched = 0, barriers = 0, skipped_barriers = 0, unknown = 0;
 
@@ -4190,9 +4189,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (word == 0xffffffffu || !loc.valid || loc.fragmentSlot < 0) return;   // (the program does not sample it)
                 fs_tex.emplace_back((uint32_t)loc.fragmentSlot, Pool::handle(t->pool_id, (uint32_t)r.nearest_sampler_));
             }
-            void occlusion_callback(const agl::OcclusionDepthCallbackArg& arg) override {
-                if (on_callback) on_callback(arg);
-            }
             const agl::PrimitiveShapeMeshes& primitive_meshes() override { return *r.prim_meshes_; }
             const agl::PrimitiveShapeVertexArrays& primitive_vertex_arrays() override { return *r.prim_arrays_; }
             void draw(const agl::IndexStream& s, uint32_t first, uint32_t instances) override {
@@ -4343,7 +4339,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             context.pQuerySet = hd.have_queries ? &set : nullptr;
             agl::OcclusionDepthView depth_view{};
             depth_view.index = hd.q_view;
-            pd.on_callback = [&](const agl::OcclusionDepthCallbackArg& arg) { context.DrawQueries(*arg.pHolder, depth_view, arg.hasColorTarget); };
             // (the programs: 242's variation 0; 134's set, its variation 2 the one hr translated (pPrograms[1]))
             HostProgram p242, p134[3];
             p242.set({occ_uniform_[0]}, {occ_storage_[0], occ_storage_[4]});
@@ -4376,8 +4371,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 g_system_programs[agl::SystemShaderProgram::kOcclusionQuery] = &e134;
                 g_program_sink = &pd;
                 g_draw_sink = &pd;
-                agl::OcclusionDepthCallback callback;
-                dbx->DrawOcclusionDepth(holder, callback, nullptr);
+                // (the pass runs in the game's frame only: libs records it into the game's command list)
                 g_draw_sink = nullptr;
                 g_program_sink = nullptr;
                 g_system_programs[agl::SystemShaderProgram::kOcclusionDepth] = nullptr;
@@ -4459,7 +4453,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 holder.commandBuffer.SetBackend(&pd);
                 g_program_sink = &pd;
                 g_draw_sink = &pd;
-                renderer->Draw(holder, hd.view);
+                // (as above)
                 g_draw_sink = nullptr;
                 g_program_sink = nullptr;
                 if (pd.rendering) end_rendering(cb), pd.rendering = false;

@@ -207,8 +207,8 @@ GUEST_FN(0x831f7f00, none, color_copy_optional_draw, as(x0, void *, object), as(
 GUEST_FN(0x80697e10, none, color_copy_first_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80698290, none, color_copy_layers_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80697ce0, none, color_copy_last_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80292ef0, none, camera_alpha_depth_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, mode));
-GUEST_FN(0x8043f6a0, none, camera_alpha_colour_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, texture), as(w4, uint32_t, mode));
+GUEST_FN(0x80587b30, x0, cull_gather_queue_pop, as(x0, void *, queue));
+GUEST_FN(0x82c235c0, none, cull_gather_done_push, as(x0, void *, queue), as(x1, void *, query));
 GUEST_FN(0x8098bff0, none, bake_light_cube_draw, as(s0, float, scale), as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, viewSlot), as(w4, uint32_t, mode));
 GUEST_FN(0x831fb660, none, color_copy_textures_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, config));
 GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
@@ -341,6 +341,20 @@ static void render_target_update(void *code, void *target) { p_render_target_upd
 static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
 static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_output_is_ready(CODE(code), object); }
 static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
+GUEST_FN_PTR(p_storage_block_flush, none, as(x0, const void *, block), as(x1, void *, holder), as(w2, uint32_t, unk));
+static void storage_block_flush(void *code, const void *block, void *holder, uint32_t unk) { p_storage_block_flush(CODE(code), block, holder, unk); }
+GUEST_FN_PTR(p_foliage_object_is_ready, w0, as(x0, const void *, object));
+GUEST_FN_PTR(p_foliage_object_dispatch, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+static uint32_t foliage_object_is_ready(void *code, const void *object) { return p_foliage_object_is_ready(CODE(code), object); }
+static void foliage_object_dispatch(void *code, void *object, void *holder, void *view) { p_foliage_object_dispatch(CODE(code), object, holder, view); }
+GUEST_FN_PTR(p_query_test, w0, as(x0, const void *, query), as(x1, const void *, view));
+GUEST_FN_PTR(p_query_program, x0, as(x0, const void *, query));
+GUEST_FN_PTR(p_query_bind, none, as(x0, const void *, query), as(x1, void *, holder), as(x2, const void *, view));
+GUEST_FN_PTR(p_query_draw, none, as(x0, const void *, query), as(x1, void *, holder), as(x2, const void *, objects), as(w3, int32_t, index));
+static uint32_t query_test(void *code, const void *query, const void *view) { return p_query_test(CODE(code), query, view); }
+static const void *query_program(void *code, const void *query) { return (const void *)p_query_program(CODE(code), query); }
+static void query_bind(void *code, const void *query, void *holder, const void *view) { p_query_bind(CODE(code), query, holder, view); }
+static void query_draw(void *code, const void *query, void *holder, const void *objects, int32_t index) { p_query_draw(CODE(code), query, holder, objects, index); }
 GUEST_FN_PTR(p_storage_block_barrier, none, as(x0, void *, block), as(x1, void *, holder), as(x2, const void *, option));
 static void storage_block_barrier(void *code, void *block, void *holder, const void *option) { p_storage_block_barrier(CODE(code), block, holder, option); }
 static void lens_flare_draw(void *code, void *flare, void *holder, uint32_t view, void *buffer, const void *viewport, const void *flare_view, void *occlusion) {
@@ -703,8 +717,6 @@ PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, 
 }
 PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pass_copy_color_buffer, orig,
            guest(
-               0x80292ef0,
-               0x8043f6a0,
                0x80696910,
                0x80696dd0,
                0x80697170,
@@ -1669,6 +1681,83 @@ PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, 
     if (alternate == 1) guest_orig(orig, config, holder, view, in_list, moves_format);
     else api->spine_soft_edge_depth(GP(config), GP(holder), (uint32_t)view, (uint32_t)in_list, (uint32_t)moves_format);
     if (alternate) spine_alternate_end();
+}
+/* ---- the foliage's dispatches, the occlusion depth and the camera alpha (called by pass_vegetation_compute) */
+PATCH_FUNC(0x80290f20, word(0xd503237f), body(0x71f159742d1a9ae6), aapcs, none, foliage_culling, orig, guest(0x80587b30, 0x82c235c0), sp, as(x0, context), as(x1, holder), as(x2, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, context, holder, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "foliage_culling");
+    const int alternate = spine_alternate_begin("foliage_culling");
+    if (alternate == 1) guest_orig(orig, context, holder, view);
+    else api->spine_foliage_culling(GP(context), GP(holder), GP(view));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x808832f0, word(0xb9403008), body(0xe98219578a41dfb1), aapcs, none, foliage_mesh_placement, orig, sp, as(x0, system), as(x1, holder), as(x2, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, system, holder, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "foliage_mesh_placement");
+    const int alternate = spine_alternate_begin("foliage_mesh_placement");
+    if (alternate == 1) guest_orig(orig, system, holder, view);
+    else api->spine_foliage_mesh_placement(GP(system), GP(holder), GP(view));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80583d90, word(0xb9403008), body(0x0a85f2cac27b8aed), aapcs, none, foliage_shadow_impostors, orig, sp, as(x0, system), as(x1, holder), as(x2, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, system, holder, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "foliage_shadow_impostors");
+    const int alternate = spine_alternate_begin("foliage_shadow_impostors");
+    if (alternate == 1) guest_orig(orig, system, holder, view);
+    else api->spine_foliage_shadow_impostors(GP(system), GP(holder), GP(view));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802ad740, word(0xd503237f), body(0x70de81a06fd26b47), aapcs, none, occlusion_depth, orig, guest(0x8353a610, 0x8351dda0), sp, as(x0, buffer), as(x1, holder), as(x2, callback), as(x3, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, buffer, holder, callback, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "occlusion_depth");
+    const int alternate = spine_alternate_begin("occlusion_depth");
+    if (alternate == 1) guest_orig(orig, buffer, holder, callback, view);
+    else api->spine_occlusion_depth(GP(buffer), GP(holder), GP(callback), GP(view));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80291fc0, word(0xd503237f), body(0x0b0c99b4ddf7d97d), aapcs, none, camera_alpha, orig, guest(0x8353a610, 0x8351dda0), sp, as(x0, renderer), as(x1, holder), as(w2, view)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, renderer, holder, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "camera_alpha");
+    const int alternate = spine_alternate_begin("camera_alpha");
+    if (alternate == 1) guest_orig(orig, renderer, holder, view);
+    else api->spine_camera_alpha(GP(renderer), GP(holder), (uint32_t)view);
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, occlusion_queries, orig, sp, as(x0, set), as(x1, holder), as(w2, view), as(w3, report)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, holder, view, report);
+    static volatile int32_t n;
+    count_call(&n, "occlusion_queries");
+    const int alternate = spine_alternate_begin("occlusion_queries");
+    const uint64_t drawn = alternate == 1 ? guest_orig(orig, set, holder, view, report)
+                                          : api->spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
+    if (alternate) spine_alternate_end();
+    return drawn;
 }
 /* ---- the last frame's textures moved, and the shading rates' image */
 PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),

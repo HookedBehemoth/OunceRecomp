@@ -1,3 +1,4 @@
+#include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
 
 #include <cstring>
@@ -93,8 +94,9 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
     if ((pState->flags & 1) != 0) SetTestState(holder);
     if (AreLayersDrawn()) calls.color_copy_layers_draw(pLayerDraw, &holder, &view);
     if ((pCameraAlpha->flags & 1) != 0) {
-        calls.camera_alpha_depth_draw(pCameraAlpha, &holder, viewSlot, 1);
-        calls.camera_alpha_colour_draw(pCameraAlpha, &holder, viewSlot, nullptr, 1);
+        const auto& cameraAlpha = reinterpret_cast<const CameraAlphaRenderer&>(*pCameraAlpha);
+        cameraAlpha.DrawDepthItems(holder, viewSlot, true);
+        cameraAlpha.DrawColorItems(holder, viewSlot, nullptr, true);
     }
     calls.color_copy_last_draw(pLast, &holder, &view);
     if ((pBakeLights->flags & 1) != 0) calls.bake_light_cube_draw(1.0f, pBakeLights, &holder, &view, viewSlot, 1);

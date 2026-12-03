@@ -1,6 +1,9 @@
 // The entries of the view's depths (hr_host.h)
 #include "agl/agl_DepthBufferDraw.h"
+#include "agl/agl_OcclusionQuery.h"
+#include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DepthPasses.h"
+#include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_Reprojection.h"
@@ -93,4 +96,28 @@ SPINE_ENTRY void hr_host_spine_soft_edge_depth(void* config, void* holder, uint3
 SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
     const hr::TranslatedFrame frame;
     Depth(buffer).WriteConstants();
+}
+SPINE_ENTRY void hr_host_spine_foliage_culling(void* context, void* holder, void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::FoliageCullContext*>(context)->DispatchCulling(Holder(holder), *static_cast<gsys::RmViewRecord*>(view));
+}
+SPINE_ENTRY void hr_host_spine_foliage_mesh_placement(void* system, void* holder, void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::FoliageSystem*>(system)->DispatchMeshPlacement(Holder(holder), *static_cast<gsys::RmViewRecord*>(view));
+}
+SPINE_ENTRY void hr_host_spine_foliage_shadow_impostors(void* system, void* holder, void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::FoliageSystem*>(system)->DispatchShadowImpostors(Holder(holder), *static_cast<gsys::RmViewRecord*>(view));
+}
+SPINE_ENTRY void hr_host_spine_occlusion_depth(void* buffer, void* holder, const void* callback, const void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::DepthBufferEx*>(buffer)->DrawOcclusionDepth(Holder(holder), callback, view);
+}
+SPINE_ENTRY uint32_t hr_host_spine_occlusion_queries(void* set, void* holder, uint32_t view, uint32_t report) {
+    const hr::TranslatedFrame frame;
+    return static_cast<agl::OcclusionQuerySet*>(set)->Draw(Holder(holder), view, (report & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_camera_alpha(void* renderer, void* holder, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::CameraAlphaRenderer*>(renderer)->Draw(Holder(holder), view);
 }

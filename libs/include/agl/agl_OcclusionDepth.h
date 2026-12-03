@@ -9,6 +9,8 @@
 
 namespace agl {
 
+struct DrawHolder;
+
 struct DecodedShaderLocation {
     bool valid = false;
     s32 vertexSlot = -1;
@@ -106,18 +108,12 @@ struct DepthBufferEx;
 
 // What the occlusion depth's callback receives
 struct OcclusionDepthCallbackArg {
-    JobHolder* pHolder = nullptr;               // +0x00
+    DrawHolder* pHolder = nullptr;              // +0x00
     DepthBufferEx* pDepthBuffer = nullptr;      // +0x08
-    void* pViewElement = nullptr;               // +0x10
+    const void* pViewElement = nullptr;         // +0x10
     bool hasColorTarget = false;                // +0x18
 };
 static_assert(sizeof(OcclusionDepthCallbackArg) == 0x20);
-
-// The occlusion depth's callback object (the view set's: its queries)
-struct OcclusionDepthCallback {
-    // The engine's (the object's virtual slot 0)
-    void Invoke(const OcclusionDepthCallbackArg& arg);
-};
 
 // The camera a depth grid was made with (the first 0x240 bytes of the AglDepthBufferExView block)
 struct DepthGridView {
@@ -275,7 +271,7 @@ struct DepthBufferEx {
 
     // pass_occlusion_depth: the occluders' depth into a dynamic depth target of the grid's size (8 pixels a cell),
     // then the callback (the queries) into it
-    void DrawOcclusionDepth(JobHolder& holder, OcclusionDepthCallback& callback, void* pViewElement);
+    void DrawOcclusionDepth(DrawHolder& holder, const void* pCallback, const void* pViewElement);
     // depth_grid_current_frustum_set: the view's camera, and how far it went since the last (limitScale: of the limits)
     void SetCamera(f32 newLimitScale, const sead::Frustum& frustum);
     // depth_grid_frame_begin: the frame's camera, the other copy of the view block, the next slot
@@ -283,9 +279,10 @@ struct DepthBufferEx {
     // report_reader_a: the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
     void ReadDepthGrid();
     // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
-    void BindDepthGrid(JobHolder& holder, const ShaderProgram& program, u32 slot) const;
+    void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
 
 private:
+    void DrawOccluders(DrawHolder& holder) const;
     u8 CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum);
     void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags);
 };

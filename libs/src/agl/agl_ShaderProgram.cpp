@@ -2,20 +2,25 @@
 #include <algorithm>
 #include <cstring>
 
+#include "agl/agl_DirtyWord.h"
 #include "agl/agl_ShaderReflection.h"
 
 namespace agl {
 
 namespace {
 
+void ResolveWhenDirty(const ShaderProgram& program) {
+    UpdateDirty(program.createState.lock, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
+}
+
 template <typename FindStageSlot>
 u32 FindLocation(const ShaderProgram& program, FindStageSlot findStageSlot) {
     LocationBuilder builder;
     for (s32 stage = 0; stage < StageCount; stage++) {
-        if (program.createState.lock != 0) program.createState.Update(program);
+        ResolveWhenDirty(program);
         s32 slot = SlotNone;
         if ((StageBits[stage] & program.stageMask) != 0) {
-            if (program.createState.lock != 0) program.createState.Update(program);
+            ResolveWhenDirty(program);
             const ShaderStageReflection* pReflection = GetReflection(program, stage);
             if (pReflection != nullptr) slot = findStageSlot(*pReflection);
         }

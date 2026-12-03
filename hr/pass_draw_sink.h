@@ -36,7 +36,6 @@ struct DrawSink {
     virtual void draw(const agl::IndexStream& stream, uint32_t firstInstance, uint32_t instanceCount) = 0;
     virtual void texture_sampler(int32_t slot, const agl::TextureData* pData) = 0;
     /// The depth pass's callback (the view set's queries)
-    virtual void occlusion_callback(const agl::OcclusionDepthCallbackArg& arg) = 0;
     virtual const agl::PrimitiveShapeMeshes& primitive_meshes() = 0;
     virtual const agl::PrimitiveShapeVertexArrays& primitive_vertex_arrays() = 0;
 };

@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
 #include "sead/sead_Buffer.h"
@@ -9,6 +10,10 @@
 #include "sead/sead_PtrArray.h"
 #include "nn/types.h"
 #include "nvn/nvn_Enum.h"
+
+namespace agl::record {
+struct LocalBuffer;
+}
 
 namespace gsys {
 
@@ -41,7 +46,7 @@ struct CameraAlphaItem {
     sead::ListNode node{};              // +0xa0: the renderer's entry list
 
     // f_8043f950: the shape's vertex array and block, then its triangles (with lines set: by mode, the lines too)
-    void Draw(agl::JobHolder& holder, u32 location, bool lines) const;
+    void Draw(agl::DrawHolder& holder, u32 location, bool lines) const;
 };
 static_assert(sizeof(CameraAlphaItem) == 0xb0);
 
@@ -63,15 +68,16 @@ struct CameraAlphaRenderer {
     u8 unk120[8] = {};
 
     // f_80291fc0: the compute, then (with items) the depth items and the colour items into dynamic targets
-    void Draw(agl::JobHolder& holder, u32 viewIndex);
+    void Draw(agl::DrawHolder& holder, u32 viewIndex);
     // f_80292ef0: the depth items (second: the draw program's second variation, the lines)
-    void DrawDepthItems(agl::JobHolder& holder, u32 viewIndex, bool second) const;
+    void DrawDepthItems(agl::DrawHolder& holder, u32 viewIndex, bool second) const;
     // f_8043f6a0: the colour items, with the texture when there is one
-    void DrawColorItems(agl::JobHolder& holder, u32 viewIndex, const agl::TextureSampler* pTexture, bool second) const;
-};
+    void DrawColorItems(agl::DrawHolder& holder, u32 viewIndex, agl::TextureSampler* pTexture, bool second) const;
 
-// The engine's: the graphics flags word (bit 1: the barrier also invalidates the L2 cache)
-u32 GetGraphicsBarrierFlags();
+private:
+    /// ... then the buffer is bound again for the colour items
+    void DrawDepthItemsInto(agl::DrawHolder& holder, u32 viewIndex, agl::record::LocalBuffer& buffer) const;
+};
 
 static_assert(NN_OFFSETOF(CameraAlphaView, block) == 0x10);
 static_assert(NN_OFFSETOF(CameraAlphaView, width) == 0x98);

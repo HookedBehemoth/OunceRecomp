@@ -435,6 +435,7 @@ public:
     };
     static constexpr u32 BarrierFlag_Shader = 1u << 0;
     static constexpr u32 BarrierFlag_Indirect = 1u << 1;
+    static u32 GetBarrierBits(const BarrierOption& option);
 
     u32 GetAlignment() const override { return m_Alignment; }
     void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const override;
@@ -469,16 +470,16 @@ inline void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::Sha
 }
 
 inline void ShaderStorageBlock::Barrier(JobHolder& holder, const BarrierOption& option) const {
-    if (!IsGpuWritten()) return;
+    if (IsGpuWritten()) holder.commandBuffer.Barrier(GetBarrierBits(option));
+}
+
+inline u32 ShaderStorageBlock::GetBarrierBits(const BarrierOption& option) {
     const bool shader = (option.flags & BarrierFlag_Shader) != 0;
-    u32 bits;
     if ((option.flags & BarrierFlag_Indirect) != 0) {
-        bits = nvn::BarrierBits_OrderIndirectData | nvn::BarrierBits_InvalidateShader;
-        if (shader) bits |= nvn::BarrierBits_OrderPrimitives;
-    } else {
-        bits = shader ? nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateShader : 0u;
+        const u32 bits = nvn::BarrierBits_OrderIndirectData | nvn::BarrierBits_InvalidateShader;
+        return shader ? bits | nvn::BarrierBits_OrderPrimitives : bits;
     }
-    holder.commandBuffer.Barrier(bits);
+    return shader ? nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateShader : 0u;
 }
 
 inline void ShaderStorageBlock::FlushForRead(JobHolder& holder, s32 unk) const {

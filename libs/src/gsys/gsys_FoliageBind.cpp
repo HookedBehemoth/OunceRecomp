@@ -1,25 +1,25 @@
 // The foliage's binds by block name
-#include "agl/agl_Draw.h"
+#include "agl/agl_DrawRecord.h"
 #include "gsys/gsys_Foliage.h"
 
 namespace gsys {
 
-void BindUniformBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
+void BindUniformBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
                             const agl::UniformBlock& block, s32 element) {
-    if (program.state.lock != 0) program.state.Update(program);
+    agl::record::ResolveProgram(program.state.lock, program);
     u32 location = program.GetUniformBlockLocation(static_cast<u32>(slotHint));
     if (location == agl::LocationWord::kNone) location = program.FindUniformBlockLocation(pName);
-    block.Bind(&holder.commandBuffer, location, element);
+    agl::record::BindBlock(holder, block, location, element);
 }
 
-void BindStorageBlockByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
+void BindStorageBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                             const agl::ShaderStorageBlock& block, const char*) {
-    block.Bind(&holder.commandBuffer, program.FindStorageBlockLocation(pName), 0);
+    agl::record::BindBlock(holder, block, program.FindStorageBlockLocation(pName), 0);
 }
 
-void BindStorageBlockListByName(agl::JobHolder& holder, const agl::ShaderProgram& program, const char* pName,
+void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName,
                                 const StorageBlockList& list, s32 element) {
-    list.GetCurrentBlock().Bind(&holder.commandBuffer, program.FindStorageBlockLocation(pName), element);
+    agl::record::BindBlock(holder, list.GetCurrentBlock(), program.FindStorageBlockLocation(pName), element);
 }
 
 }  // namespace gsys

@@ -133,5 +133,14 @@ static_assert(NN_OFFSETOF(BarrierTarget, pPool) == 0x10);
 void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages);   // f_809ebc00
 /// The same for a buffer's targets: without a target there is nothing to wait for (f_809f03f0)
 void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages);
+/// The shapes the system keeps, and its own programs
+const PrimitiveShapeMeshes& GetShapeMeshes();
+const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
+const ShaderProgram& GetSystemProgram(s32 index);
+
+/// After a dispatch that wrote the block (the block's own virtual function)
+void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option);
+/// Before the block is read as a draw's or dispatch's arguments
+void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block);
 
 }  // namespace agl::record

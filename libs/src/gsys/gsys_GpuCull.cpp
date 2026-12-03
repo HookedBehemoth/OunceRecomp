@@ -15,7 +15,6 @@ namespace {
 
 constexpr s32 kMaxExtraGroups = 2000;   // of groups that were not drawn this frame
 constexpr u32 kGroupsPerDispatch = 1024;
-constexpr usize kVirtual_Barrier = 0x58 / 8;
 
 template <typename T>
 T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
@@ -140,7 +139,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     agl::record::BindTexture(holder, program, 1, *input.pTextureB);
     nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(kGroupsX), 1, 1);
     const agl::ShaderStorageBlock::BarrierOption option = {0, kIndirect};
-    engine::GetCalls().storage_block_barrier(engine::GetVirtual(results, kVirtual_Barrier), results, &holder, &option);
+    agl::record::Barrier(holder, GetStorage(results), option);
 }
 
 }  // namespace gsys
