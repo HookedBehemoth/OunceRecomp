@@ -7,6 +7,7 @@
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "gsys/gsys_BeforeWater.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_LensFlare.h"
@@ -284,6 +285,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_dispa
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_texture(void* from, void* holder, void* to) {
     const hr::TranslatedFrame frame;
     gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_before_water(void* pass, void* event) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawBeforeWater(*static_cast<gsys::ColorCopyPass*>(pass), *static_cast<const gsys::BeforeWaterEvent*>(event));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_fluid_effects(void* fluid, void* holder, uint32_t slot, void* view, int32_t is_fog) {
     const hr::TranslatedFrame frame;

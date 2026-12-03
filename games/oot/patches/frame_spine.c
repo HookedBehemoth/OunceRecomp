@@ -232,6 +232,8 @@ GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, 
 GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void *, holder), as(x2, void *, viewport));
 GUEST_FN(0x8067d890, none, pass_occlusion_grid_gather, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
+GUEST_FN(0x802780d0, none, before_water_goal_models, as(x0, void *, pairs), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view),
+         as(x4, void *, config));
 GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
 GUEST_FN(0x80947090, none, pass_ao_bilateral, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
 GUEST_FN(0x80656e30, none, pass_shadow_after_ao, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
@@ -718,6 +720,21 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "vfx_scene_method");
     api->spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
+}
+PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
+           guest(0x8027c9e0, 0x8027be40, 0x8007f690, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802780d0, 0x802731c0),
+           sp, as(x0, pass), as(x1, event)) {
+    const hr_host_api *api = spine();
+    const uint32_t *ev = GP(event);
+    /* after the water (phase 1) nothing calls it yet in what was played: the game's own code */
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME || ev[7] != 0) return guest_orig(orig, pass, event);
+    static volatile int32_t n;
+    count_call(&n, "pass_water_depth_copy");
+    const int alternate = ev[6] <= 1 ? spine_alternate_begin(ev[6] ? "before_water_free" : "before_water") : 0;
+    if (alternate == 1) guest_orig(orig, pass, event);
+    else api->spine_before_water(GP(pass), GP(event));
+    if (alternate) spine_alternate_end();
+    return 1;
 }
 PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x8027c9e0, 0x8027be40, 0x8007f690),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
