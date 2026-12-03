@@ -38,6 +38,14 @@ int spine_check_skips_mutex(const void *mutex);   /* (a copied object's) */
 int spine_check_memory_game(uint64_t data, uint32_t size);
 void spine_check_memory_libs(void);
 void spine_check_memory_end(const char *what);
+/* The same for several places, each of any size (a thread's at a time): the game's version, the places put back, libs'
+   version; the state stays as the game left it when they differ.
+   if (!spine_check_state_begin()) -> only libs' runs; else spine_check_state_add for each place, guest_orig,
+   spine_check_state_libs, libs', spine_check_state_end */
+int spine_check_state_begin(void);
+void spine_check_state_add(const char *name, uint64_t data, uint32_t size);
+void spine_check_state_libs(void);
+void spine_check_state_end(const char *what);
 /* The other check, for a pass that cannot run twice in a frame: the game's version runs in one frame and libs' in the next.
    Both write down their NVN calls, all of which are made. Compared: the calls' names in order, and the arguments that are
    no addresses (small numbers), and the data of UpdateUniformBuffer and ClearColor.

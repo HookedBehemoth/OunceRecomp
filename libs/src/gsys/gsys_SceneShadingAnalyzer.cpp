@@ -24,9 +24,11 @@ s32 GetFrameCount(const SceneShadingAnalyzer& analyzer, s32 SceneShadingAnalyzer
 template <typename T>
 T& BeginRead(const agl::ShaderStorageBlock& block) {
     block.InvalidateCurrentCopy();
-    block.BeginCpuRead(sizeof(T));
+    block.AskCpuRead(sizeof(T));
     return *reinterpret_cast<T*>(block.GetMemberAddress(0));
 }
+
+f32 AtLeast(f32 value, f32 least) { return value < least ? least : value; }   // (a NaN stays)
 
 f32 Saturate(f32 value) {
     if (value < 0.0f) return 0.0f;
@@ -130,9 +132,9 @@ void SceneShadingAnalyzer::UpdateLight(const RmScene& scene) {
     block.unk10 = unk37c;
     block.scale = scene.exposureDac * sky.unk9c0.w;
     const bool isLit = block.scale > 0.0f;
-    block.unk20 = isLit ? std::fmax(sky.unk960, 0.0f) : 0.0f;
-    block.unk24 = isLit ? std::fmax(sky.unk980, 0.5f) : 1.0f;
-    block.unk28 = isLit ? std::fmax(sky.unk9a0, 0.0f) : 1.0f;
+    block.unk20 = isLit ? AtLeast(sky.unk960, 0.0f) : 0.0f;
+    block.unk24 = isLit ? AtLeast(sky.unk980, 0.5f) : 1.0f;
+    block.unk28 = isLit ? AtLeast(sky.unk9a0, 0.0f) : 1.0f;
     block.color = {sky.unk9c0.x, sky.unk9c0.y, sky.unk9c0.z, 1.0f};
 
     light.FlipCopy();

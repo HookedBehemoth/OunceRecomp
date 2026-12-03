@@ -1,5 +1,6 @@
 // The entries of the view's depths (hr_host.h)
 #include "agl/agl_DepthBufferDraw.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_OcclusionQuery.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DepthPasses.h"
@@ -95,6 +96,10 @@ SPINE_ENTRY void hr_host_spine_soft_edge_depth(void* config, void* holder, uint3
 SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
     const hr::TranslatedFrame frame;
     Depth(buffer).WriteConstants();
+}
+SPINE_ENTRY void hr_host_spine_depth_read_grid(void* buffer) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::DepthBufferEx*>(buffer)->ReadDepthGrid();
 }
 SPINE_ENTRY void hr_host_spine_foliage_culling(void* context, void* holder, void* view) {
     const hr::TranslatedFrame frame;

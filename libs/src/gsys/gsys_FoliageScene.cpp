@@ -90,7 +90,7 @@ void TakeCuts(FoliageScene& scene) {
         const agl::ShaderStorageBlock& block = scene.grassCut.GetCurrentBlock();
         const auto* pRecords =
             reinterpret_cast<const FoliageCutRecord*>(block.GetMemberAddress(FoliageGrassCutMember::Records));
-        block.BeginCpuRead(sizeof(FoliageCutRecord));
+        block.AskCpuRead(sizeof(FoliageCutRecord));
         const FoliageCutRecord& cut = pRecords[i];
         if ((cut.flags & FoliageCutRecord::Flag_Task) != 0) {
             const u32 kind = (cut.flags & FoliageCutRecord::Flag_LowTree) != 0 ? 0u : 1u;

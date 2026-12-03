@@ -306,6 +306,10 @@ public:
     }
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
     static constexpr usize EngineVirtual_GetAlignment = 0x28 / 8;
+    /// BeginCpuRead, for a block the game made too (its two kinds' do nothing: ssb_invalidate_none)
+    void AskCpuRead(u32 size) const {
+        if (!engine::IsEngineObject(this)) BeginCpuRead(size);
+    }
 
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
     u32 GetAlignedSize() const {

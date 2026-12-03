@@ -23,7 +23,7 @@ u8* GetElementData(const agl::UniformBlock& block, s32 element) {
 
 const GpuDebugBlock& ReadElement(const agl::UniformBlock& block, s32 element) {
     const u8* pData = GetElementData(block, element);
-    block.BeginCpuRead(sizeof(GpuDebugBlock));
+    block.AskCpuRead(sizeof(GpuDebugBlock));
     return *reinterpret_cast<const GpuDebugBlock*>(pData);
 }
 

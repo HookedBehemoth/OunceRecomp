@@ -108,7 +108,7 @@ void LocalShadowLight::ReadVisibility() {
     constexpr u32 kSumOfCell = 12;
     agl::ShaderStorageBlock& block = GetVisibilityBlock();
     block.InvalidateCurrentCopy();
-    block.BeginCpuRead(sizeof(f32));
+    block.AskCpuRead(sizeof(f32));
     f32& sum = *reinterpret_cast<f32*>(block.GetMemberData(kMemberSum));
     visibility = sum / static_cast<f32>(visibilityCells * kSumOfCell);
     if (visibility > 1.0f) visibility = 1.0f;

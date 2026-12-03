@@ -27,7 +27,7 @@ void DepthBufferEx::ReadDepthGrid() {
 
 void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, u16 readFlags) {
     block.InvalidateCurrentCopy();
-    block.BeginCpuRead(sizeof(OcclusionDepthData));
+    block.AskCpuRead(sizeof(OcclusionDepthData));
     const auto* pData = reinterpret_cast<const OcclusionDepthData*>(block.GetCpuAddress() +
                                                                    block.GetLayout()->pMembers[0].offset);
     if (pData->frame == writtenFrame) {

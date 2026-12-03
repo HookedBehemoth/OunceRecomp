@@ -372,6 +372,69 @@ void spine_check_memory_end(const char *what) {
     }
     if (r % 500 == 1) hos_log("spine check: %s: %d writes compared, %d differ (%u bytes)", what, r, differ, m.size);
 }
+/* ---- several places */
+enum { PLACES_MAX = 512, PLACES_BYTES = 0x100000 };
+typedef struct { const char *name; uint64_t data; uint32_t size, at; } place;
+static _Thread_local struct {
+    int n;
+    uint32_t used, dropped;
+    place places[PLACES_MAX];
+    uint8_t *before, *game;
+} s;
+int spine_check_state_begin(void) {
+    if (on() != 1) return 0;
+    if (!s.before) s.before = malloc(PLACES_BYTES), s.game = malloc(PLACES_BYTES);
+    s.n = 0, s.used = s.dropped = 0;
+    return 1;
+}
+void spine_check_state_add(const char *name, uint64_t data, uint32_t size) {
+    if (!data || !size) return;
+    if (s.n == PLACES_MAX || s.used + size > PLACES_BYTES) {
+        s.dropped++;
+        return;
+    }
+    s.places[s.n++] = (place){name, data, size, s.used};
+    memcpy(s.before + s.used, GP(data), size);
+    s.used += size;
+}
+void spine_check_state_libs(void) {
+    for (int i = 0; i < s.n; i++) {
+        const place *p = &s.places[i];
+        memcpy(s.game + p->at, GP(p->data), p->size);
+        if (memcmp(s.game + p->at, s.before + p->at, p->size)) memcpy(GP(p->data), s.before + p->at, p->size);
+    }
+}
+void spine_check_state_end(const char *what) {
+    enum { WHATS = 16 };
+    static struct { const char *what; volatile int32_t runs, differ, wrote, written, dropped; } counts[WHATS];
+    static os_mutex lock = OS_MUTEX_INIT;
+    int c = 0;
+    os_mutex_lock(&lock);
+    while (c < WHATS - 1 && counts[c].what && strcmp(counts[c].what, what)) c++;
+    counts[c].what = what;
+    os_mutex_unlock(&lock);
+    int wrong = 0, wrote = 0, shown = 0;
+    for (int i = 0; i < s.n; i++) {
+        const place *p = &s.places[i];
+        if (memcmp(s.game + p->at, s.before + p->at, p->size)) wrote = 1, os_atomic_inc(&counts[c].written);
+        if (!memcmp(s.game + p->at, GP(p->data), p->size)) continue;
+        wrong = 1;
+        for (uint32_t k = 0; k + 4 <= p->size && shown < 6; k += 4) {
+            uint32_t b, g, l;
+            memcpy(&b, s.before + p->at + k, 4), memcpy(&g, s.game + p->at + k, 4), memcpy(&l, GP(p->data + k), 4);
+            if (g != l && counts[c].differ < 10) hos_log("spine check: %s: %s +%#x: before %#x, game %#x, libs %#x", what, p->name, k, b, g, l), shown++;
+        }
+        memcpy(GP(p->data), s.game + p->at, p->size);
+    }
+    if (wrong) os_atomic_inc(&counts[c].differ);
+    if (wrote) os_atomic_inc(&counts[c].wrote);
+    if (s.dropped) os_atomic_inc(&counts[c].dropped);
+    const int32_t r = os_atomic_inc(&counts[c].runs);
+    if (r == 1 || r == 100 || r % 500 == 0)
+        hos_log("spine check: %s: %d runs compared, %d differ; the game wrote something in %d (%d places changed); %d with places left out", what, r,
+                counts[c].differ, counts[c].wrote, counts[c].written, counts[c].dropped);
+}
+
 /* ---- the game's version in one frame, libs' in the next */
 extern volatile int64_t hos_present_count;
 enum { ALTERNATE_FROM = 750 };   /* (the scene of a run has been up for about 300 frames) */

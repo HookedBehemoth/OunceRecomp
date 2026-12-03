@@ -45,7 +45,7 @@ void ReadCounts(const StorageBlockList& list, s32 countMember, u32* pCount, u32*
     constexpr u32 kReadSize = 0xc;
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
     *pCount = ReadWord(block, countMember);
-    block.BeginCpuRead(kReadSize);
+    block.AskCpuRead(kReadSize);
     *pDrawn = ReadWord(block, 0);
 }
 
@@ -89,7 +89,7 @@ void ResetLeafList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
 
 // (the list's old block is read, its new one written)
 void ResetLeafTemp(StorageBlockList& list) {
-    list.GetCurrentBlock().BeginCpuRead(kArgumentSize);
+    list.GetCurrentBlock().AskCpuRead(kArgumentSize);
     list.SwapBuffer();
     WriteDispatchArguments(list.GetCurrentBlock());
     list.GetCurrentBlock().FlushCurrentCopy();
@@ -100,12 +100,12 @@ void ResetLeafTemp(StorageBlockList& list) {
 void FoliageMeshPlacement::ReadBack() {
     block.FlipCopy();
     block.InvalidateCurrentCopy();
-    block.BeginCpuRead(kArgumentSize);
+    block.AskCpuRead(kArgumentSize);
     unk98 = ReadWord(block, 0, 3);
     unk9c = ReadWord(block, 0, 0);
     if (kind == Kind_ThreeArguments) {
         for (u32 i = 0; i < ArgumentCount; i++) {
-            block.BeginCpuRead(kArgumentSize);
+            block.AskCpuRead(kArgumentSize);
             argumentCounts[i] = ReadWord(block, 1, i * kArgumentSize / sizeof(u32) + 3);
         }
     }
@@ -142,7 +142,7 @@ void FoliageMeshObjects::ResetLists() {
 
     turfTemp.SwapBuffer();
     const agl::ShaderStorageBlock& turf = turfTemp.GetCurrentBlock();
-    turf.BeginCpuRead(kArgumentSize);
+    turf.AskCpuRead(kArgumentSize);
     WriteDispatchArguments(turf);
     turf.FlushCurrentCopy();
 }
