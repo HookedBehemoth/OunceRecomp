@@ -33,7 +33,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 4. Models write their points (`model_probe_point_update` 0x8050d9f0 into the point slots). `LightProbePoints::Dispatch`
    sends the new points and at most 2000 older ones to the GPU.
 5. `CubeManager::SetupFrame` picks the faces of this frame. The capture draws them, then filters the cube's mips.
-   `pass_env_cubemap` 0x8025fee0 (engine code) blends the cube into the probe cube.
+   `pass_env_cubemap` 0x8025fee0 (`CubeProbeCopy::Draw`) blends the cube into the probe cube.
 6. The lighting shaders read the clusters, the probe result, the bake records and the probe cube.
 
 The order 1 to 5 is I. Step 3 runs on the job's command buffer (C).
