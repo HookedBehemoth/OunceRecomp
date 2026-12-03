@@ -24,6 +24,26 @@ bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, Tex
 /// An element of a block's current copy at a location; false for no location (ubo_object_bind_uniform, ubo_object_bind)
 bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element);
 
+/// What drawing with the depth grid binds (depth_grid_pass_bind)
+struct DepthGridBlocks {
+    static constexpr s32 AllViews = -1;
+
+    u8 unk0000[0x2a98] = {};
+    UniformBlock constants;   // +0x2a98: at uniform slot 0
+    UniformBlock grid;        // +0x2b20: at storage slot 0
+    u8 unk2ba8[8] = {};
+    struct View {
+        UniformBlock block;
+        u8 unk88[8] = {};
+    } views[1];               // +0x2bb0: by the view (how many is not known), at storage slot 1
+
+    void Bind(DrawHolder& holder, const ShaderProgram& program, s32 view) const;
+};
+static_assert(NN_OFFSETOF(DepthGridBlocks, constants) == 0x2a98);
+static_assert(NN_OFFSETOF(DepthGridBlocks, grid) == 0x2b20);
+static_assert(NN_OFFSETOF(DepthGridBlocks, views) == 0x2bb0);
+static_assert(sizeof(DepthGridBlocks::View) == 0x90);
+
 /// The viewport's rectangle as scissor and viewport, and its depth range (draw_viewport_scissor)
 void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
 

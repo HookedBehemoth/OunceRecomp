@@ -601,3 +601,29 @@ PATCH_FUNC(0x80264e70, word(0xd503237f), body(0x7c3b58f1bdbba9aa), aapcs, none, 
     count_call(&n, "depth_target_init");
     api->spine_target_init(GP(target), GP(texture), level, layer, 1);
 }
+PATCH_FUNC(0x806650d0, word(0xd503237f), body(0x1ebafa0690c7dc53), aapcs, none, spine_frame_compute_list_begin, orig, sp, as(x0, holder), as(x1, parent), as(w2, kind), as(w3, options), as(w4, sort_key)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, holder, parent, kind, options, sort_key);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_compute_list_begin");
+    api->spine_compute_list_begin(GP(holder), GP(parent), kind, options, (int32_t)sort_key);
+}
+PATCH_FUNC(0x8067e350, word(0xd503237f), body(0x9c6c2578a5c731ce), aapcs, none, spine_depth_grid_pass_bind, orig, guest(0x8353e5d0, 0x834bc160), sp, as(x0, grid), as(x1, holder), as(x2, program), as(w3, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, grid, holder, program, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "depth_grid_pass_bind");
+    const int checked = spine_check_game("depth_grid_pass_bind", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, grid, holder, program, view);
+        spine_check_dry();
+    }
+    api->spine_depth_grid_bind(GP(grid), GP(holder), GP(program), (int32_t)view);
+    if (checked) spine_check_end();
+}

@@ -75,6 +75,7 @@
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pEventCounter 0x84ca6db8
 #define SPINE_AT_pVfxManager 0x84ea2ea8
+#define SPINE_AT_pComputeListNames 0x84c1b000
 #define SPINE_AT_pPrimitiveTextures 0x84ea1ba8
 #define SPINE_AT_pLayerJobRun 0x84cb55b8
 #define SPINE_AT_pPipelineManager 0x84ea2780

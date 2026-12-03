@@ -8,6 +8,8 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureRegistry.h"
+#include "agl/agl_ComputeList.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
@@ -180,4 +182,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init
     auto& made = *static_cast<agl::TargetData*>(target);
     made.Initialize(static_cast<const uint8_t*>(pTable) + agl::kVirtualTableHeader, level, layer);
     made.Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_compute_list_begin(void* holder, void* parent, uint32_t kind, uint32_t options, int32_t sort_key) {
+    agl::BeginComputeList(*static_cast<agl::DrawHolder*>(holder), static_cast<agl::DrawHolder*>(parent), kind, options, sort_key);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_bind(const void* grid, void* holder, const void* program, int32_t view) {
+    static_cast<const agl::record::DepthGridBlocks*>(grid)->Bind(*static_cast<agl::DrawHolder*>(holder),
+                                                                 *static_cast<const agl::ShaderProgram*>(program), view);
 }

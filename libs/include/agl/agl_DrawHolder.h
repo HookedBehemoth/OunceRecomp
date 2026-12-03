@@ -246,6 +246,7 @@ struct DrawHolder {
     static constexpr u8 SavedFlag_State = 1u << 1;
     static constexpr u8 Flag187_Finish = 1u << 0;
     static constexpr u8 Flag187_Submit = 1u << 1;
+    static constexpr u8 Flag187_OverlapSet = 1u << 2;
     static constexpr u8 Flag187_WaitedJob = 1u << 3;
     static constexpr u8 Raster_Off = 3;
     static constexpr u8 Job_WaitedA = 3;

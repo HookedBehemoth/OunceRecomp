@@ -145,6 +145,7 @@ struct ListRecorder {
         bool setsLabel = false;   // the list's name becomes the holder's label
         const void* pJobKey = nullptr;   // a render job's list: its key record, for the profiler's name
         u32 kind = 0;             // not 0: LayerList::Flag_Kind; 2, 3: the recording mode 1, 2
+        bool isCompute = false;   // a list of GpuJobs: no profiler name, other recording modes
     };
     /// The frame's next list, recorded by the holder (layer_list_record_b); its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);

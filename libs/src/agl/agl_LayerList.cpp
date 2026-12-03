@@ -67,7 +67,7 @@ void TakeReports(LayerList& list, ListReports* pReports) {
     }
 }
 
-void BeginCommands(LayerList& list, const void* pJobKey) {
+void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     const nvn::Procs& nvn = nvn::GetProcs();
     void* pCmd = list.pHolder->GetCommands();
     list.pHolder->pCommands = pCmd;
@@ -76,9 +76,9 @@ void BeginCommands(LayerList& list, const void* pJobKey) {
     nvn.CommandBufferAddControlMemory(pCmd, list.pControlMemory, list.controlSize);
     nvn.CommandBufferAddCommandMemory(pCmd, list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
-    if (pJobKey != nullptr) {
-        engine::GetCalls().name_job_list(pJobKey);
-    } else {
+    if (info.pJobKey != nullptr) {
+        engine::GetCalls().name_job_list(info.pJobKey);
+    } else if (!info.isCompute) {
         engine::GetCalls().name_layer_list();
     }
     nvn.CommandBufferBeginRecording(pCmd);
@@ -159,7 +159,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     list.pName = info.pName;
     list.sortKey = info.sortKey;
     list.pLayer = nullptr;
-    SetFlag(list.flags, LayerList::Flag_Kind, info.kind != 0);
+    SetFlag(list.flags, LayerList::Flag_Kind, info.isCompute || info.kind != 0);
     TakeReports(list, pReports);
 
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
@@ -170,12 +170,13 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     SetFlag(list.flags, LayerList::Flag_Ended, false);
     SetFlag(list.flags, LayerList::Flag_HasCommands, list.controlUsed != 0);
     list.controlUsed = 0;
-    BeginCommands(list, info.pJobKey);
+    BeginCommands(list, info);
     if (info.setsLabel) SetLabel(list);
     list.flags |= LayerList::Flag_Recording;
 
     if ((options & Option_KeepRecordingMode) == 0) {
-        const u32 mode = info.kind == 2 ? 1u : info.kind == 3 ? 2u : 0u;
+        u32 mode = info.kind == 2 ? 1u : info.kind == 3 ? 2u : 0u;
+        if (info.isCompute) mode = info.kind >= 1 && info.kind <= 3 ? 1u : 2u;
         nvn.CommandBufferSetRecordingMode(holder.GetCommands(), mode);
         holder.recordingMode = static_cast<u8>(mode);
     }
