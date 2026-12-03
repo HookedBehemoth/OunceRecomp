@@ -170,7 +170,7 @@ The lines it reads, one per line on standard output:
 The last step of a build makes the shaders, so the first start finds them ready.
 
 1. **The pack** (`ounce/shaders`): `shaders.pack`, every program the game can draw with. It depends on the romfs alone (OoT:
-   37,552 programs, 483 MB, 5 s) and is made again when its inputs change (`shaders.pack.key`). `shaders.pack.origins` names each
+   38,743 programs, 512 MB, 8 s) and is made again when its inputs change (`shaders.pack.key`). `shaders.pack.origins` names each
    code's archive and file. `game.toml`'s `[assets].shaders_left_out` leaves out archives that the patches make unreachable.
    An entry that covers no program stops the build. OoT leaves out NDVE (the movies' network; `movie.c` passes no resource)
    and two of three NDSR networks (`ndsr.c` builds only `agl_ndsr_vr_light.pck`). A game that still sets a left-out code logs an

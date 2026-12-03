@@ -4,7 +4,7 @@
 //! Two sources make it up. The models (bfres): each material names a shading model of a shader archive (bfsha) and the
 //! static options it sets; the programs of that model whose static key is the material's are the ones it can draw with
 //! (gsys's own static options taken from the material's render infos where gsys sets them, any choice otherwise; the
-//! dynamic ones, the pass and the skinning, are chosen per draw). The other shader archives (agl's BAHS, its NDSR
+//! dynamic ones, the pass and the skinning, are chosen per draw). A shading model no material names is taken whole. The other shader archives (agl's BAHS, its NDSR
 //! networks, the movie upscaler's NDVE, the BNSH inside particle sets and the layouts' bfsha) are taken whole. `Scope::All` takes
 //! every program of every archive instead, bfsha included (the shader census's seed). A game whose patches make a kind
 //! of archive or a file unreachable (OoT's and DKB's movies play without NDVE, OoT's NDSR stage runs one network of
@@ -676,6 +676,8 @@ pub struct Stats {
     pub materials: usize,
     pub resolved: usize,
     pub bfsha_programs: usize,
+    /// the shading models no material names (taken whole)
+    pub unnamed: Vec<String>,
     pub bfsha_reached: usize,
     pub other_programs: usize,
     /// the programs of each kind of archive the pack took, and of those it left out
@@ -854,7 +856,7 @@ fn is_models_bfsha(romfs: &Path, p: &Path) -> bool {
 }
 
 /// The pack's format and what this crate reads: a change to either changes it
-const VERSION: u64 = 3;
+const VERSION: u64 = 4;
 
 /// A key of what a pack is made from: the files it reads (their paths, sizes and modification times) and VERSION
 pub fn inputs_key(romfs: &Path, scope: Scope, left_out: &[LeftOut]) -> u64 {
@@ -913,6 +915,13 @@ pub fn make(romfs: &Path, dictionaries: &Path, scope: Scope, left_out: &[LeftOut
             st.materials += n;
             st.resolved += ok;
             reached.extend(r);
+        }
+        // (a shading model no material names, as the meshlets' one, which the game takes in a material's place: all of it)
+        for (id, m) in models.iter().enumerate() {
+            if !reached.iter().any(|r| r.0 == id) {
+                st.unnamed.push(format!("{} {}", m.source, m.name()));
+                reached.extend((0..m.keys.len() as u32).map(|p| (id, p)));
+            }
         }
         st.bfsha_reached = reached.len();
         for (id, p) in reached {

@@ -63,6 +63,9 @@ pub fn pack(romfs: &Path, g: &ounce_lift::game::Game, scope: ounce_shaders::Scop
         t.elapsed().as_secs_f64()
     );
     let by: Vec<String> = st.by_archive.iter().map(|(a, n)| format!("{} {n}", a.magic())).collect();
+    for m in &st.unnamed {
+        println!("shaders: {m}: no material names it, taken whole");
+    }
     println!("shaders: programs by archive: {}", by.join(", "));
     if !left_out.is_empty() {
         let names: Vec<&str> = left_out.iter().map(|l| l.text()).collect();
