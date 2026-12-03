@@ -644,6 +644,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8067e030, 200, "depth_buffer_effects_end"},
     {0x80101ec0, 3015, "sysbind_system"}, {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
     {0x81261320, 165, "vfx_emitter_draw"}, {0x81291e00, 177, "vfx_particle_renderer_inst_draw"}, {0x805e5a30, 102, "vfx_renderer_draw_setup"}, {0x812902e0, 146, "vfx_particle_renderer_draw"}, {0x81269c40, 71, "vfx_compute_program_bind"}, {0x80105170, 827, "f_80105170"},
+    {0x81270c20, 73, "vfx_set_write"}, {0x81260600, 620, "vfx_particle_stream_write"}, {0x81299720, 172, "f_81299720"}, {0x812a3dc0, 90, "f_812a3dc0"}, {0x812a87c0, 90, "f_812a87c0"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
@@ -893,6 +894,15 @@ PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "vfx_compute_2x1");
     api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
+}
+/* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
+PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, orig, sp, as(x0, set), as(w1, copy), as(x2, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, set, copy, info);
+        return;
+    }
+    api->spine_vfx_set_write(GP(set), copy, GP(info));
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
            guest(0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),

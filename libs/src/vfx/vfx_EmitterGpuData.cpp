@@ -5,6 +5,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterBlockData.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
+#include "vfx_StripeEngine.h"
 
 namespace nn::vfx {
 namespace {
@@ -100,14 +101,23 @@ void Emitter::WriteBlock(const EmitterGpuWriteInfo& info) {
     nn::util::CopyMemory(m_EmitterBlock4f0.GetMapped(info.copy), &block, sizeof(block));
 }
 
-void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
+void Emitter::WriteBuffers(const EmitterGpuWriteInfo& info) {
     CopyEmitterValues(info.copy);
     CopyParticles(info.copy, info.pSystem->GetBufferCount());
     if (m_ParticleBuffer.IsValid() && m_LiveCount > 0) {
         nn::util::CopyMemory(m_ParticleBuffer.GetMapped(info.copy), m_pLiveList, m_LiveCount * sizeof(LiveListEntry));
     }
     if (m_EmitterBlock4f0.IsValid()) WriteBlock(info);
+}
 
+// (of the engine's modules, renderers and callback objects only the stripes have something to write)
+void Emitter::WriteEngineGpuData(const EmitterGpuWriteInfo& info) {
+    WriteBuffers(info);
+    for (const u8 index : m_CopyRenderers) WriteStripes(*m_ppRenderers[index], info.copy);
+}
+
+void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
+    WriteBuffers(info);
     GpuWriteInfo write;
     write.pSystem = info.pSystem;
     write.pEmitterSet = info.pEmitterSet;
@@ -121,18 +131,11 @@ void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
     info.pSystem->InvokeEmitterGpuWrite(this, info);
 }
 
-void EmitterSet::WriteGpuData(s32 copy, const SetGpuWriteInfo& setInfo) {
-    if (m_Alive != 1 || (m_IsInitPending & 1) != 0 || (m_IsFinished & 1) != 0) return;
+bool EmitterSet::IsGpuWriteNeeded() const {
+    return m_Alive == 1 && (m_IsInitPending & 1) == 0 && (m_IsFinished & 1) == 0;
+}
 
-    EmitterGpuWriteInfo info;
-    info.pSystem = setInfo.pSystem;
-    info.pEmitterSet = this;
-    info.unk10 = setInfo.unk08;
-    info.copy = copy;
-    for (s32 i = 0; i < m_AllEmitterCount; ++i) {
-        if (m_ppAllEmitters[i]->IsInitialized()) m_ppAllEmitters[i]->WriteGpuData(info);
-    }
-
+void EmitterSet::ListDrawnEmitters() {
     s32 count = 0;
     for (s32 i = 0; i < m_DrawOrderCount; ++i) {
         Emitter* pEmitter = m_ppDrawOrder[i];
@@ -144,6 +147,33 @@ void EmitterSet::WriteGpuData(s32 copy, const SetGpuWriteInfo& setInfo) {
         m_ppEmitters[count++] = pEmitter;
     }
     m_EmitterCount = count;
+}
+
+EmitterGpuWriteInfo EmitterSet::MakeGpuWriteInfo(s32 copy, const SetGpuWriteInfo& setInfo) {
+    EmitterGpuWriteInfo info;
+    info.pSystem = setInfo.pSystem;
+    info.pEmitterSet = this;
+    info.unk10 = setInfo.unk08;
+    info.copy = copy;
+    return info;
+}
+
+void EmitterSet::WriteGpuData(s32 copy, const SetGpuWriteInfo& setInfo) {
+    if (!IsGpuWriteNeeded()) return;
+    EmitterGpuWriteInfo info = MakeGpuWriteInfo(copy, setInfo);
+    for (s32 i = 0; i < m_AllEmitterCount; ++i) {
+        if (m_ppAllEmitters[i]->IsInitialized()) m_ppAllEmitters[i]->WriteGpuData(info);
+    }
+    ListDrawnEmitters();
+}
+
+void EmitterSet::WriteEngineGpuData(s32 copy, const SetGpuWriteInfo& setInfo) {
+    if (!IsGpuWriteNeeded()) return;
+    const EmitterGpuWriteInfo info = MakeGpuWriteInfo(copy, setInfo);
+    for (s32 i = 0; i < m_AllEmitterCount; ++i) {
+        if (m_ppAllEmitters[i]->IsInitialized()) m_ppAllEmitters[i]->WriteEngineGpuData(info);
+    }
+    ListDrawnEmitters();
 }
 
 }  // namespace nn::vfx

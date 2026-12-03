@@ -348,6 +348,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_textur
     const hr::TranslatedFrame frame;
     gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_write(void* set, int32_t copy, void* info) {
+    const hr::TranslatedFrame frame;
+    static_cast<nn::vfx::EmitterSet*>(set)->WriteEngineGpuData(copy, *static_cast<const nn::vfx::SetGpuWriteInfo*>(info));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
     const hr::TranslatedFrame frame;
     static_cast<nn::vfx::Emitter*>(emitter)->DispatchEngineCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));

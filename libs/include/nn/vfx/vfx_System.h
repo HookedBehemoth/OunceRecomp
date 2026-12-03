@@ -890,6 +890,8 @@ public:
     void CalcCpuParticles(f32 step, EmitterCalcInfo& info);
     /// Copies what changed, and the emitter's block, to the GPU's buffers
     void WriteGpuData(EmitterGpuWriteInfo& info);
+    /// The same for an emitter the engine made (vfx_particle_stream_write)
+    void WriteEngineGpuData(const EmitterGpuWriteInfo& info);
     /// Lists the particles from the oldest live one to the newest (the dead ones in between too)
     void UpdateLiveList();
     /// Kills every particle, once
@@ -946,6 +948,7 @@ private:
     void CopyEmitterValues(s32 copy);
     void CopyParticles(s32 copy, s32 bufferCount);
     void WriteBlock(const EmitterGpuWriteInfo& info);
+    void WriteBuffers(const EmitterGpuWriteInfo& info);
     void BeginCopyInterval();
     void UpdateState(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcInfo& setInfo);
     void KillFinishedParticles(const EmitterCalcInfo& info);
@@ -1196,6 +1199,8 @@ public:
     void KillAllParticles(const EmitterCalcInfo& info);
     /// Writes its emitters' GPU data, and lists the emitters to draw
     void WriteGpuData(s32 copy, const SetGpuWriteInfo& info);
+    /// The same for a set the engine made (f_81270c20)
+    void WriteEngineGpuData(s32 copy, const SetGpuWriteInfo& info);
     /// vfx_eset_init (vfx_EmitterSetInit.cpp): its values' buffers, its emitters. False: the set ends.
     bool Init(EmitterSetCalcInfo& info);
     /// f_8126ff40: its emitters that start later
@@ -1226,6 +1231,9 @@ private:
     bool InitValues(LinearAllocator& allocator, const struct EmitterSetInitInfo& init, std::string_view name);
     bool InitEmitterSlots(EmitterInitInfo& emitterInit, std::string_view name);
     void SetEmitterMemory(EmitterInitInfo& emitterInit, s32 index, u8* pGpuMemory) const;
+    bool IsGpuWriteNeeded() const;
+    void ListDrawnEmitters();
+    EmitterGpuWriteInfo MakeGpuWriteInfo(s32 copy, const SetGpuWriteInfo& setInfo);
     bool FindBounds();
     bool IsFinishDeferred() const;
     bool AreAllEmittersFinished() const;

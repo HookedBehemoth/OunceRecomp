@@ -220,14 +220,14 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `vfx_particle_stream_write` 0x81260600 | particles of CPU emitters into the stream | write | every frame, per emitter | libs, not connected | gsys effects: in vfx_EmitterGpuData.cpp; hook with the set's frame step (vfx_calc_job) | 620 |
+| `vfx_particle_stream_write` 0x81260600 | an emitter's values, particles, live list and block; the stripes' vertices | write | every frame, per emitter | libs, under `hr.spine` | hook 0x81270c20 (`EmitterSet::WriteEngineGpuData`); no run reached the stripes | 620 |
 | `vfx_attr_buffer_copy_dirty` 0x81267bc0 | an effect owner's set-up: channels, values, buffers (the label names one piece of it) | write | once per emitter set resource | libs, not connected | `EmitterOwner` set-up (vfx_EmitterOwner.cpp); hook it | 691 |
 | `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs, not connected | `Emitter::Init`; hook it | 2685 |
 | `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs, not connected | `EmitterSet::Init`; hook it | 565 |
 | `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | libs, not connected | `TemporaryBuffer::UploadBlock`; reached through the effects draw that libs has. Which game callers are left is not traced | 49 |
-| `f_8124dd90` | GPU emitters' block | write | per compute | libs, not connected | part of `EmitterOwner::BindComputeProgram`; libs' `vfx_compute` still calls the game's | 79 |
-| `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | game | trace it | 827 |
-| `f_81298aa0` | renderers' buffers (81299720, 812a1020, 812a3dc0, 812a6bc0, 812a87c0) | write | per emitter, by pointer | game | port with the renderers | 415 |
+| `f_8124dd90` | GPU emitters' block | write | per compute | libs, under `hr.spine` | part of `EmitterOwner::BindComputeProgram` | 79 |
+| `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | libs, under `hr.spine` | `BindVfxRenderer` | 827 |
+| `f_81298aa0` | renderers' buffers (812a1020, 812a6bc0; the frame's writes 81299720, 812a3dc0, 812a87c0 are libs', vfx_StripeEngine.cpp) | write | per emitter, by pointer | game | port with the renderers | 415 |
 | `vfx_particle_set_f32` 0x812f0eb0 | GPU particles' fields set by the CPU (812f0eb0..812f1030, five setters) | write | per new particle | libs, not connected | particle setters in vfx_Particle.cpp; they go with the effect simulation | 17 |
 | `f_83577c80` | a debug or tool mesh (f_83577c80) | write | not traced | game | trace it | 117 |
 
