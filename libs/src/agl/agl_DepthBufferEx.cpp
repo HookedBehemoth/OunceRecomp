@@ -42,6 +42,7 @@ void DepthBufferEx::ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writt
 }
 
 void DepthBufferEx::BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const {
+    record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, viewBlock, program.GetUniformBlockLocation(0), 0);
     record::BindBlock(holder, workBlock, program.GetStorageBlockLocation(0), 0);
     if (slot == kNoSlot) return;
