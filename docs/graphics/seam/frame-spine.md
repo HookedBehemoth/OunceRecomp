@@ -172,6 +172,8 @@ Tree / Hyrule Field):
 - 2026-12-03, `f_802a7380` and the sun shadow pass: 140 / 172 functions, 565 / 730 virtual ones
 - 2026-12-03, `cull_gpu_dispatch`, `pass_volume_mask`, `pass_stars` and `pass_copy_color_buffer`: 140 / 172 functions, 565 / 729
   virtual ones (the four were entered by the game, and what they call now counts one by one)
+- 2026-12-03, phases 0, 8, 9 and 0x10 of `pass_scene_pipeline`: 159 / 188 functions, 565 / 728 virtual ones. The number goes
+  up (139 / 168 before) because one large call was opened: the passes inside it now count one by one
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.

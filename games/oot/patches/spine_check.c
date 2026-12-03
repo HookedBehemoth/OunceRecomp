@@ -379,8 +379,10 @@ typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; 
 static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
 
+static _Thread_local int t_alternate_first;
 int spine_alternate_begin(const char *what) {
-    if (on() != 1 || t.mode || hos_present_count < ALTERNATE_FROM) return 0;
+    const int isControl = on() == 2;   /* (the game in both frames: what differs then is not libs' doing) */
+    if ((on() != 1 && !isControl) || t.mode || hos_present_count < ALTERNATE_FROM) return 0;
     alternate *a = NULL;
     for (int i = 0; i < ALTERNATES && !a; i++) {
         const char *none = NULL;
@@ -394,8 +396,9 @@ int spine_alternate_begin(const char *what) {
     t.n[0] = t.n[1] = t.overflow = 0, t.what = what, t.shape = NULL, t.queue = t.holder = t.pass = t.out = 0;
     t_alternate = a;
     const int isGame = (a->turn++ & 1) == 0;
-    t.mode = isGame ? SPINE_CHECK_GAME : ALTERNATE_LIBS;
-    return isGame ? 1 : 2;
+    t_alternate_first = isGame;
+    t.mode = isGame || isControl ? SPINE_CHECK_GAME : ALTERNATE_LIBS;
+    return isGame || isControl ? 1 : 2;
 }
 static int same_constants(const call *a, const call *b) {
     if (strcmp(a->name, b->name)) return 0;
@@ -421,7 +424,7 @@ void spine_alternate_end(void) {
     t.mode = SPINE_CHECK_OFF;
     const int n = t.n[isGame];
     const call *now = t.calls[isGame];
-    if (isGame) {
+    if (t_alternate_first) {
         free(a->calls);
         a->calls = (call *)malloc((size_t)n * sizeof(call) + 1);
         memcpy(a->calls, now, (size_t)n * sizeof(call));
