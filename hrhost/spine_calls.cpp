@@ -16,7 +16,7 @@
 extern "C" __attribute__((weak)) void hr_host_log(const char* line);
 
 namespace {
-constexpr int64_t k_first_present = 600, k_last_present = 800;
+constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
 
 enum class Kind { Function, Virtual, System };
 enum Id : int {
@@ -88,8 +88,11 @@ engine::Calls counted_calls(const engine::Calls& game) {
 }  // namespace hrhost
 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64_t present) {
-    if (present == k_first_present) g_counting = true;
-    if (present != k_last_present || !g_counting) return;
+    if (present >= k_first_present && (present - k_first_present) % k_every == 0) {
+        for (Entry& e : g_entries) e.count = 0;
+        g_counting = true;
+    }
+    if (present < k_last_present || (present - k_last_present) % k_every != 0 || !g_counting) return;
     g_counting = false;
     const double frames = double(k_last_present - k_first_present);
     struct Row { int id; uint64_t code; uint32_t count; };
@@ -97,7 +100,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     double totals[3] = {};
     for (const Entry& e : g_entries) {
         const uint64_t key = e.key.load();
-        if (!key) continue;
+        if (!key || !e.count.load()) continue;
         const int id = int(key >> 48) - 1;
         rows.push_back({id, key & 0xffffffffffffull, e.count.load()});
         totals[int(k_names[id].kind)] += e.count.load();
@@ -105,8 +108,8 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.count > b.count; });
     char line[256];
     const auto put = [&] { if (hr_host_log) hr_host_log(line); };
-    std::snprintf(line, sizeof line, "frame spine: calls back into the game, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
-                  totals[0] / frames, totals[1] / frames, totals[2] / frames, g_not_kept.load());
+    std::snprintf(line, sizeof line, "frame spine: calls back into the game, presents %lld to %lld, a frame: %.1f functions, %.1f virtual ones; %.1f of the system (%u not kept)",
+                  (long long)(present - (k_last_present - k_first_present)), (long long)present, totals[0] / frames, totals[1] / frames, totals[2] / frames, g_not_kept.load());
     put();
     for (const Row& r : rows) {
         const char* kinds[] = {"function", "virtual", "system"};
