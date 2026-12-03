@@ -122,7 +122,6 @@ GUEST_FN(0x808a9970, none, env_cube_entry_release, as(x0, void *, entry), as(w1,
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
-GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
 GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
@@ -179,8 +178,6 @@ GUEST_FN(0x801b1a30, x0, bake_light_lists, as(x0, void *, manager));
 GUEST_FN(0x831fb660, none, color_copy_textures_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, config));
 GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, argument), as(x4, const void *, target), as(x5, const void *, viewport));
-GUEST_FN(0x8027f6e0, w0, reduced_target_begin, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, isQuat));
-GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));

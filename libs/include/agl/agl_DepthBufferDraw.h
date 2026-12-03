@@ -99,6 +99,8 @@ struct DepthBufferDraw {
     static constexpr u32 Options_FirstSampler = 1u << 0;   // the raw depth is read with its first sampler
     static constexpr u32 Flag_EndGrid = 1u << 7;           // DispatchEnd
     static constexpr u32 Flag_EndOnCompute = 1u << 16;     // in a compute list
+    static constexpr u32 Options_SmallPlain = 1u << 1;     // a small picture's pixels are not chosen by the depths
+    static constexpr u32 Options_SmallOpaque = 1u << 18;   // it does not blend
     static constexpr u32 Options_EndFromRaw = 1u << 12;    // from the raw depth, never from the linear one
     static constexpr u32 Options_NoGridAtHalf = 1u << 11;
     static constexpr u32 Options_MovesCells = 1u << 16;    // (the other program that draws a texture by the cells, meaning U)
@@ -172,6 +174,9 @@ struct DepthBufferDraw {
     void DispatchNearest(DrawHolder& holder, bool isZPrePass);             // job_occlusion_grid_dispatch
     /// The last step of the view (what it makes is not known)
     void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
+    /// A picture of half the size (fromQuarter: a quarter) is drawn over one of the size above, by the depths of both
+    void DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const RegisteredTextureData& target,
+                        bool byDepth);                                     // f_8351d6f0
     /// The ranges are given up, and the grid's compute list ends
     void FinishGrid(DrawHolder& holder);                                   // depth_buffer_frame_end
     /// The compute list of DispatchEnd ends

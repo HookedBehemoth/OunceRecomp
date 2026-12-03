@@ -72,7 +72,7 @@ struct AglPrograms {
         u8 reserved000[0x770] = {};
         const ShaderProgram* pLinear = nullptr;    // +0x770: the default one of each
         const ShaderProgram* pReduced = nullptr;   // +0x778
-        u8 reserved780[8] = {};
+        const ShaderProgram* pSmallColor = nullptr;   // +0x780
         const ShaderProgram* pGrid = nullptr;      // +0x788
         const ShaderProgram* pCells = nullptr;     // +0x790
         const ShaderProgram* pEnd = nullptr;       // +0x798
@@ -400,6 +400,49 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     const bool isLate = (flags & Flag_BarrierLate) != 0 && (drawFlags & Draw_FromLinear) == 0;
     Barrier(holder, kFragmentsBefore | (isLate ? kTexturesAndLaterAfter : kTexturesAfter));
     if (makesPyramid) pyramid.state = DepthPyramid::State_AfterHalf;
+}
+
+void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const RegisteredTextureData& target,
+                                     bool byDepth) {
+    constexpr s32 kOption_FromQuarter = 0;
+    constexpr s32 kOption_ByDepth = 1;
+    constexpr u32 kBlendTarget0 = 1u << 0;
+    constexpr DrawStateBlend kBlend = {2, 7, 5, 1};
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags = (options & Options_SmallOpaque) != 0 ? 0u : kBlendTarget0;
+    state.colorMask = kColor0;
+    state.blend[0].srcColor = kBlend.srcColor;
+    state.blend[0].srcAlpha = kBlend.srcAlpha;
+    state.blend[0].dstColor = kBlend.dstColor;
+    state.blend[0].dstAlpha = kBlend.dstAlpha;
+    record::Apply(holder, state);
+
+    const ShaderProgramVariations& variations = *GetPrograms().pSmallColor->pVariations;
+    u32 variation = fromQuarter ? variations.GetOptionStride(kOption_FromQuarter) : 0u;
+    if (byDepth && (options & Options_SmallPlain) == 0) variation += variations.GetOptionStride(kOption_ByDepth);
+    const ShaderProgram& program = *variations.GetVariation(variation);
+
+    record::LocalColorTarget color;
+    color.SetTexture(&target);
+    record::LocalBuffer targets;
+    targets.buffer.SetRenderTargetColor(0, &color.Get());
+    targets.SetSize(record::GetSize(color.Get()));
+    RenderBufferClearValues values = MakeClearValues(0.0f, 1.0f);
+    for (auto& clear : values.colors) std::copy_n(static_cast<const f32*>(engine::GetAddresses().pClearColor), 4, clear);
+    targets.Begin(holder, 0, 0, values);
+
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, NoSlot);
+    const u32 above = fromQuarter ? 1 : 0;
+    BindTexture(holder, program, 1, small);
+    BindTexture(holder, program, 0, levels[above].kinds[DepthLevel::Linear].samplers[0]);
+    BindTexture(holder, program, 2, levels[above + 1].kinds[DepthLevel::Linear].samplers[0]);
+    BindQuad(holder);
+    DrawQuad(holder, true);
+    record::PopTarget(holder);
 }
 
 void DepthBufferDraw::Draw(DrawHolder& holder, u32 level, u32 drawFlags) {

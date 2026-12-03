@@ -9,6 +9,7 @@
 #include "gsys/gsys_RadialBlur.h"
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_ReducedTarget.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_ModelViews.h"
@@ -43,8 +44,10 @@ constexpr s32 kSlot_HalfColor = 18;
 
 constexpr u32 kTargets_All = 0xffffffff;          // what view_targets_free gives back
 constexpr u32 kTargets_AfterEffects = 0xfff7fff4;
-constexpr s32 kPostPoint_BeforeEffects = 0;       // of post_pass_at
-constexpr s32 kPostPoint_SceneLayers = 1;
+constexpr s32 kPass_Reduced = 0x1e;
+constexpr s32 kPass_Quarter = 0x1f;
+constexpr s32 kTextures_ReducedPass = 0x16;
+constexpr s32 kTextures_QuarterPass = 0x17;
 constexpr u8 kVfxDrawsView = 3;
 constexpr u32 kXluMask = 1u << 31 | 1u << 17;              // of a queue's presentMask
 constexpr u32 kXluNoExtraDepth = 0x40000;
@@ -89,6 +92,8 @@ public:
 private:
     void MakeHalfColor(bool isFlagSet);
     void DrawReducedLayers();
+    void DrawReducedPasses();
+    void DrawQuarterPass();
     void DrawXluLate();
     void DrawIndirect();
     void DrawShadowMaskTemp();
@@ -157,6 +162,34 @@ void EffectStep::MakeHalfColor(bool isFlagSet) {
 }
 
 /// The layers drawn into the reduced target, or without one into the view's (pass_scene_layers_b)
+/// The passes into the reduced and the quarter target (post_pass_at)
+void EffectStep::DrawReducedPasses() {
+    if (!BeginReducedTarget(config, holder, view.viewSlot, true)) return;
+    const bool isQuarterLast = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_QuarterLast) != 0;
+    if (!isQuarterLast) DrawQuarterPass();
+    if (IsPassOn(kPass_Reduced)) {
+        WriteTextures(kTextures_ReducedPass);
+        CallJobs(kPass_Reduced);
+    }
+    if (isQuarterLast) DrawQuarterPass();
+    EndReducedTarget(config, holder, view.viewSlot);
+}
+
+/// (the quarter target is drawn over the reduced one, which is drawn to again after it)
+void EffectStep::DrawQuarterPass() {
+    if (!IsPassOn(kPass_Quarter)) return;
+    RenderPassConfigEntry& entry = GetEntry();
+    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(entry.reducedBuffer);
+    agl::record::EndBuffer(holder, buffer);
+    if (BeginQuarterTarget(config, holder, view.viewSlot)) {
+        WriteTextures(kTextures_QuarterPass);
+        CallJobs(kPass_Quarter);
+        EndQuarterTarget(config, holder, view.viewSlot);
+    }
+    agl::record::BeginTargets(holder, buffer, 0);
+    agl::record::SetViewport(holder, entry.reducedViewport, buffer);
+}
+
 void EffectStep::DrawReducedLayers() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     RenderPassConfigEntry& entry = GetEntry();
@@ -170,11 +203,11 @@ void EffectStep::DrawReducedLayers() {
         if ((options.depthAfterLayers & 1) != 0) calls.linear_depth_steps(GetDeferred(), &holder, kPointAfterLayers, &view);
         return;
     }
-    calls.reduced_target_begin(&config, &holder, view.viewSlot, 0);
+    BeginReducedTarget(config, holder, view.viewSlot, false);
     WriteTextures(kTextures_Reduced);
     CallJobs(kPass_ReducedA);
     CallJobs(kPass_ReducedB);
-    calls.reduced_target_end(&config, &holder, view.viewSlot);
+    EndReducedTarget(config, holder, view.viewSlot);
     constexpr u32 kModeReduced = 2;
     if (entry.depthBuffer.pReducedLevelPool != nullptr) DrawReducedDepth(config, holder, view.viewSlot, kModeReduced, false, false, false);
     const u32 depthA = options.depthReducedA;
@@ -244,7 +277,7 @@ void EffectStep::DrawSceneLayers() {
         MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_LateHalfColor) != 0);
     }
     DrawIndirect();
-    calls.post_pass_at(GetDeferred(), &holder, &view, kPostPoint_SceneLayers);
+    if (pipeline.pDeferredOptions->reducedLate == 0) DrawReducedPasses();
     DrawShadowMaskTemp();
     FreeLightTexture();
 }
@@ -386,7 +419,7 @@ void EffectStep::DrawEffects() {
         DrawRadialBlurs();
         DrawMotionBlur();
     }
-    calls.post_pass_at(GetDeferred(), &holder, &view, kPostPoint_BeforeEffects);
+    if (pipeline.pDeferredOptions->reducedLate == 1) DrawReducedPasses();
     constexpr u32 kVfxMethodA = 7;
     constexpr u32 kVfxMethodB = 9;
     DrawVfxMethod(kVfxMethodA);

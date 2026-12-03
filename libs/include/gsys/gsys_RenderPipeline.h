@@ -185,9 +185,16 @@ struct RenderPassConfigEntry {
     u8 reserved4360[0x47b8 - 0x4360] = {};
     agl::Viewport viewportC;                      // +0x47b8
     u8 reducedBuffer[0x68] = {};                  // +0x47e0: the reduced target's render buffer
-    u8 reserved4848[0x4958 - 0x4848] = {};
+    u8 reducedTarget[0x108] = {};                 // +0x4848: its color target
+    void* pReducedTexture = nullptr;              // +0x4950: a dynamic texture
     u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
-    u8 reserved4c58[0x5120 - 0x4c58] = {};
+    agl::Viewport reducedViewport;                // +0x4c58
+    agl::RenderBuffer quarterBuffer;              // +0x4c80: the quarter target's
+    agl::TargetData quarterTarget;                // +0x4ce8: its color target
+    void* pQuarterTexture = nullptr;              // +0x4df0: a dynamic texture
+    agl::TextureSamplerData quarterSampler;       // +0x4df8
+    u8 reserved4ef0[0x50f8 - 0x4ef0] = {};
+    agl::Viewport quarterViewport;                // +0x50f8
     void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
     u8 softEdgeDepth[0xf8] = {};                  // +0x5128: a texture sampler
     agl::ListEvent depthEvent;                    // +0x5220: the depth's copy is made
@@ -205,6 +212,10 @@ struct RenderPassConfigEntry {
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEvent) == 0x5220);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedTarget) == 0x4848);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedViewport) == 0x4c58);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, quarterSampler) == 0x4df8);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, quarterViewport) == 0x50f8);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, unk0c) == 0xc);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags8) == 0x8);
@@ -248,6 +259,8 @@ struct RenderPassConfig {
     static constexpr u32 Flag_HalfSecondSampler = 1u << 11;   // the half depth is drawn with the second sampler
     static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
+    static constexpr u32 Flag_ReducedByDepth = 1u << 4;  // the reduced target's pixels are chosen by the depths (an option of the draw)
+    static constexpr u32 Flag_QuarterIsLevel = 1u << 5;  // the quarter target is a level of the reduced one's texture
     static constexpr u32 Flag_EarlyLinearDepth = 1u << 20;   // the linear depth is drawn before the colour passes
     static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
     static constexpr u32 Flag_ForceTone = 1u << 17;      // the tone settings are forced
@@ -256,6 +269,7 @@ struct RenderPassConfig {
     static constexpr u32 Flag_MotionBuffer = 1u << 13;
     static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into ModelView::QueueFlag_PassConfig13; pass 0x15's flags
     static constexpr u32 Flag1c_NoDepthBarrier = 1u << 12;
+    static constexpr u32 Flag1c_KeepReduced = 1u << 11;  // the reduced target is not cleared
 
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
@@ -272,9 +286,13 @@ struct RenderPassConfig {
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
     u8 reserved40[4] = {};
     u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
-    u8 reserved48[0x94 - 0x48] = {};
+    u8 reserved48[0x84 - 0x48] = {};
+    f32 reducedClearColor[4] = {};                // +0x84
     f32 linearScales[2] = {};                     // +0x94: (meaning U)
     u32 clearStencil = 0;                         // +0x9c
+    u8 reserveda0[0x10] = {};
+    u8 listener[0x20] = {};                       // +0xb0: a delegate, told of the reduced targets
+    u16 listenerMask = 0;                         // +0xd0: a bit for each kind of event
 
     RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }
 };
@@ -288,6 +306,8 @@ static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedQuatChannelByte8) == 0x3c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
 static_assert(NN_OFFSETOF(RenderPassConfig, clearStencil) == 0x9c);
+static_assert(NN_OFFSETOF(RenderPassConfig, listener) == 0xb0);
+static_assert(NN_OFFSETOF(RenderPassConfig, listenerMask) == 0xd0);
 
 /// A value of the options (0x20 bytes)
 struct RenderOptionValue {
@@ -433,7 +453,10 @@ struct DeferredOptions {
                                                   // into the occlusion grid too (unless unk11a8)
     u8 reserved1189[0x11a8 - 0x1189] = {};
     u8 noZPrePassGrid = 0;                        // +0x11a8: bit 0
-    u8 reserved11a9[0x1528 - 0x11a9] = {};
+    u8 reserved11a9[0x1288 - 0x11a9] = {};
+    s32 reducedLate = 0;                         // +0x1288: 1: the reduced passes are drawn before the effects, 0: after the
+                                                  // scene's layers
+    u8 reserved128c[0x1528 - 0x128c] = {};
     u8 softEdgeOptions = 0;                       // +0x1528: bit 0
     u8 reserved1529[0x1568 - 0x1529] = {};
     u8 depthAfterLayers = 0;                      // +0x1568: bit 0
@@ -1191,6 +1214,7 @@ public:
     static constexpr u8 Flag2ee2_HalfColor = 1u << 0;         // passed on to the half color, inverted (the early one)
     static constexpr u8 Flag2ee2_LateHalfColor = 1u << 1;     // (the late one)
     static constexpr u8 Flag3b14_PostEffects = 1u << 5;
+    static constexpr u8 Flag2ee1_QuarterLast = 1u << 1;       // the quarter target's pass is drawn after the reduced one's
     static constexpr u8 Flag2ee1_ToneTarget = 1u << 2;        // the tone target gate on
     static constexpr u8 Flag2ee1_ToneMapped = 1u << 3;        // pass 0x20's gate on
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
