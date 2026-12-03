@@ -29,6 +29,8 @@ constexpr s32 kKind_XluZOnly = 0xe;
 constexpr s32 kKind_OpaDraw = 0xf;
 constexpr s32 kKind_XluDraw = 0x10;
 
+constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bound from the table's handles
+
 constexpr u32 kEvent_Begin = 0;
 constexpr u32 kEvent_End = 4;
 constexpr u32 kDelegateInvoke = 0;
@@ -133,7 +135,8 @@ private:
         RenderPassKey key;
         FillKey(key, step, group);
         if (!isQuiet) TellObserver(key, kEvent_Begin);
-        RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), RenderJobRange{.start = 0, .count = -1}, 0, nullptr, pInlineArg);
+        RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), RenderJobRange{.start = 0, .count = -1},
+                         isQuiet ? kInline_TextureHandles : 0, nullptr, pInlineArg);
         if (!isQuiet) TellObserver(key, kEvent_End);
     }
 
