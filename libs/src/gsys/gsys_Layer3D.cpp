@@ -75,7 +75,8 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
     }
     constexpr s32 kStaticShadowPass = 0;
     if ((view.passes[kStaticShadowPass].flags & RenderPassEntry::Flag_On) == 0) return;
-    calls.pass_static_shadow_depth(shadow.staticShadowDraw, pHolder);
+    reinterpret_cast<StaticShadowDraw&>(shadow.staticShadowDraw)
+        .Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel), static_cast<u32>(shadow.staticShadowSize));
     calls.pass_job_caller(&view, pHolder, kStaticShadowPass);
     calls.pass_static_shadow_end(shadow.staticShadowDraw, pHolder);
 }

@@ -1594,6 +1594,33 @@ struct ShadowInitArg {
 /// (not ported) The frustum halfway between two
 void CalcMiddleFrustum(sead::Frustum& out, const sead::Frustum& a, const sead::Frustum& b);
 
+/// The object that draws the static depth shadow (SunShadowModule::staticShadowDraw)
+struct StaticShadowDraw {
+    static constexpr u32 Mode_OwnMemory = 2;   // the texture lies in memory of its own; else it lasts for the pass
+
+    u8 reserved000[0x20] = {};
+    agl::RenderBuffer buffer;                              // +0x020
+    agl::TargetData depthTarget;                           // +0x088
+    void* pTexture = nullptr;                              // +0x190: the one that lasts for the pass
+    u8 reserved198[0x480 - 0x198] = {};
+    u8 sampler[0xf8] = {};                                 // +0x480: on the texture in its own memory
+    agl::RegisteredTextureData texture;                    // +0x578
+    agl::GPUMemAddress memory{};                           // +0x638: the own memory
+    u8 reserved658[0x7fc - 0x658] = {};
+    u32 mode = 0;                                          // +0x7fc
+
+    /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
+    void Begin(agl::DrawHolder& holder, u8 format, u32 size);
+};
+static_assert(NN_OFFSETOF(StaticShadowDraw, buffer) == 0x20);
+static_assert(NN_OFFSETOF(StaticShadowDraw, depthTarget) == 0x88);
+static_assert(NN_OFFSETOF(StaticShadowDraw, pTexture) == 0x190);
+static_assert(NN_OFFSETOF(StaticShadowDraw, sampler) == 0x480);
+static_assert(NN_OFFSETOF(StaticShadowDraw, texture) == 0x578);
+static_assert(NN_OFFSETOF(StaticShadowDraw, memory) == 0x638);
+static_assert(NN_OFFSETOF(StaticShadowDraw, mode) == 0x7fc);
+static_assert(sizeof(StaticShadowDraw) == 0x800);
+
 struct SunShadowModule {
     static constexpr u16 Flag_StaticDepthShadow = 1u << 0;
 

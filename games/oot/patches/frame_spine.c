@@ -98,7 +98,6 @@ static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN
 
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
-GUEST_FN(0x809ec950, none, pass_static_shadow_depth, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *, holder), as(x2, int32_t, pass));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));

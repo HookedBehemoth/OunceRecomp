@@ -9,7 +9,6 @@
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
     ENGINE_CALL(void, texture_levels_make, (void* pTexture, void* pHolder, const uint32_t* pOption)) \
     ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
-    ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
@@ -373,7 +372,8 @@
     ENGINE_PLACE(BilateralGrid) \
     ENGINE_PLACE(BilateralGridTemporary) \
     ENGINE_PLACE(SunShadowReduce) \
-    ENGINE_PLACE(ShadowMask)
+    ENGINE_PLACE(ShadowMask) \
+    ENGINE_PLACE(StaticShadow)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
