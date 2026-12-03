@@ -17,7 +17,7 @@ today. It was made by reading code only; nothing was run. It describes 19d256074
 - **Counts are per row.** A row can stand for a family; the size is the first function's. So the sizes are a lower bound, and
   big functions do much more than memory access (`cull_cpu_shapes` alone is 12,451).
 - **The drawing passes are done, the data is not.** Most blocks a pass reads are still filled by the game's frame update.
-- **Easiest first:** the 83 "libs, not connected" rows. The code exists; each needs a hook and its inputs. The order is below.
+- **Easiest first:** the 57 "libs, not connected" rows. The code exists; each needs a hook and its inputs. The order is below.
 - **Pools:** the game makes every memory pool. Patches only say what kind of memory each is.
 - **Reads that game logic waits for:** the AI visibility query, depth picks and the save picture have no libs code. The grass cut has, but is not connected.
 
@@ -25,11 +25,11 @@ today. It was made by reading code only; nothing was run. It describes 19d256074
 
 One hook per row, next to the spine's other hooks. Small and once-a-frame first, shared parts before their users.
 
-1. **The view's blocks.** Everything drawn reads them, and their writes are many small functions: `ubo_view_copy_flip`,
+1. **The view's blocks** (done). Everything drawn reads them, and their writes are many small functions: `ubo_view_copy_flip`,
    `ubo_model_scene_view_write`, `ubo_view_pool_write`, `ubo_view_small_block_write`, then the per view steps from `screen_space_shadow_view_update`
    to `scene_white_balance_update`.
-2. **The environment's blocks.** `env_light_gather`, `f_803521d0`, sky, fluid, water, fog, `f_80493950`, `f_80499dd0`, `f_8048fee0`,
-   `proj_shadow_items_update`. The weak functions in libs (`EnvFluid::Update` and others) must be given their real bodies here.
+2. **The environment's blocks** (done). `env_light_gather`, `f_803521d0`, sky, fluid, water, fog, `f_80493950`, `f_80499dd0`, `f_8048fee0`,
+   `proj_shadow_items_update`.
 3. **The reads of GPU results.** `exposure_light_readback`, `render_light_visibility_readback`, `report_reader_a`, `f_807ce630` with `f_83572370`.
    Each has a game side that must get the same answer.
 4. **Foliage, as one group.** `cull_gpu_lists_reset` with its two helpers, `cull_object_b_frame`, `actor_records_read_a` and `_b`, the gather query,
@@ -112,31 +112,31 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `ubo_view_small_block_write` 0x80075d40 | light cluster block of a view | write | every frame | libs, not connected | `ViewFrustumCluster::WriteBlock`; hook it | 259 |
-| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | libs, not connected | `RmViewRecord::WriteSceneView`; hook it | 661 |
-| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | libs, not connected | `LocalShadowManager::BeginFrame`; hook it | 214 |
-| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | libs, not connected | `RmViewRecord::WriteViewPool`; hook it | 559 |
-| `env_light_gather` 0x80366e00 | environment lights | write | every frame | libs, not connected | `EnvLightScene::Gather`; hook it (the weak `GatherEnvLights` must then go) | 291 |
-| `water_volume_view_list_build` 0x8034cea0 | water volume blocks (0x70 bytes each) | write | every frame, per view | libs, not connected | `BuildWaterVolumeViewList`; hook it | 499 |
-| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | libs, not connected | `ScreenSpaceShadow::UpdateView`; hook it | 272 |
-| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | libs, not connected | `SunOcclusion::UpdateView`; hook it | 236 |
-| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | libs, not connected | `ShapeBlock::Update`; hook it. Some shapes have their own functions | 246 |
-| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | libs, not connected | `EnvItemCamera::Update`; hook it | 213 |
-| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | libs, not connected | `GpuCullCamera::Update`; hook it | 139 |
-| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | libs, not connected | `Ssao::UpdateBlur`; hook it | 191 |
-| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | libs, not connected | `EnvAf8::UpdateView`; hook it | 121 |
-| `f_803521d0` | local shadows' lights | write | every frame, per view | libs, not connected | `EnvBa0::WriteLights`; hook it | 84 |
-| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | libs, not connected | `Ssao::UpdateView`; hook it | 227 |
-| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | libs, not connected | `EnvWhiteBalance::Update`; hook it | 515 |
-| `fluid_update` 0x8048b8a0 | fluid grid block | write | every frame | libs, not connected | `UpdateFluid`; hook it | 1682 |
-| `water_surface_sim_update` 0x8048d9a0 | water surface simulation's block | write | every frame | libs, not connected | `UpdateWaterSurface`; hook it | 999 |
-| `volume_fog_update` 0x80491580 | volume fog's block and areas | write | every frame | libs, not connected | `UpdateVolumeFog`; hook it | 889 |
-| `f_80493950` | exposure and tone curve blocks | write | every frame | libs, not connected | `UpdateToneCurve`: it is whole in gsys_EnvObjects.cpp; `EnvCa8::Update` must call it (an empty weak function now) | 269 |
-| `f_80499dd0` | a phase 4 block of the scene | write | every frame | libs, not connected | `EnvC10::Update`; hook it | 122 |
-| `sky_atmosphere_block_write` 0x8049a0c0 | sky's atmosphere block | write | every frame | libs, not connected | `WriteSkyAtmosphereBlock`; hook it | 410 |
-| `sky_dims_block_write` 0x808462f0 | sky's dimensions block | write | at set-up and on changes (guess) | libs, not connected | `WriteSkyDimsBlock`; hook it | 194 |
-| `f_8049bac0` | an environment block filled by a job (f_8049bac0) | write | every frame (guess) | game | trace it | 464 |
-| `f_8049ce90` | the same, f_8049ce90 | write | every frame (guess) | game | trace it | 588 |
+| `ubo_view_small_block_write` 0x80075d40 | light cluster block of a view | write | every frame | libs, under `hr.spine` | `ViewFrustumCluster::WriteBlock` | 259 |
+| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | libs, under `hr.spine` | `RmViewRecord::WriteSceneView` | 661 |
+| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | libs, under `hr.spine` | `LocalShadowManager::BeginFrame` | 214 |
+| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | libs, under `hr.spine` | `RmViewRecord::WriteViewPool` | 559 |
+| `env_light_gather` 0x80366e00 | environment lights | write | every frame | libs, under `hr.spine` | `EnvLightScene::Gather` | 291 |
+| `water_volume_view_list_build` 0x8034cea0 | water volume blocks (0x70 bytes each) | write | every frame, per view | libs, under `hr.spine` | `BuildWaterVolumeViewList` | 499 |
+| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | libs, under `hr.spine` | `ScreenSpaceShadow::UpdateView` | 272 |
+| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | libs, under `hr.spine` | `SunOcclusion::UpdateView` | 236 |
+| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | libs, under `hr.spine` | `ShapeBlock::Update` | 246 |
+| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | libs, under `hr.spine` | `EnvItemCamera::Update` | 213 |
+| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | libs, under `hr.spine` | `GpuCullCamera::Update` | 139 |
+| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | libs, under `hr.spine` | `Ssao::UpdateBlur` | 191 |
+| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | libs, under `hr.spine` | `EnvAf8::UpdateView` | 121 |
+| `f_803521d0` | local shadows' lights | write | every frame, per view | libs, under `hr.spine` | `EnvBa0::WriteLights` | 84 |
+| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | libs, under `hr.spine` | `Ssao::UpdateView` | 227 |
+| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | libs, under `hr.spine` | `EnvWhiteBalance::Update` | 515 |
+| `fluid_update` 0x8048b8a0 | fluid grid block | write | every frame | libs, under `hr.spine` | `UpdateFluid` | 1682 |
+| `water_surface_sim_update` 0x8048d9a0 | water surface simulation's block | write | every frame | libs, under `hr.spine` | `UpdateWaterSurface` | 999 |
+| `volume_fog_update` 0x80491580 | volume fog's block and areas | write | every frame | libs, under `hr.spine` | `UpdateVolumeFog` | 889 |
+| `f_80493950` | exposure and tone curve blocks | write | every frame | libs, under `hr.spine` | `UpdateToneCurve` | 269 |
+| `f_80499dd0` | a phase 4 block of the scene | write | every frame | libs, under `hr.spine` | `EnvC10::Update` | 122 |
+| `sky_atmosphere_block_write` 0x8049a0c0 | sky's atmosphere block | write | every frame | libs, under `hr.spine` | `WriteSkyAtmosphereBlock` | 410 |
+| `sky_dims_block_write` 0x808462f0 | sky's dimensions block | write | at set-up and on changes (guess) | libs, under `hr.spine` | `WriteSkyDimsBlock` | 194 |
+| `f_8049bac0` | the pushes on the water | write | every frame | libs, under `hr.spine` | `WaterPushes::Write` | 464 |
+| `f_8049ce90` | the pushes on the fluid | write | every frame | libs, under `hr.spine` | `WriteFluidPushes` | 588 |
 | `ubo_view_camera_write` 0x806dc520 | view's camera block | write | every frame | libs | – | 1532 |
 | `ubo_env_block_write` 0x808a3050 | environment block | write | first bind each frame | libs | – | 1205 |
 | `depth_grid_constants_write` 0x80680730 | depth grid's constants (0x390) | write | every frame | libs | – | 276 |
@@ -149,7 +149,7 @@ item tables, so they are one row below.
 | `f_807d1720` | a 1567-instruction scene set-up with blocks and a texture | write | once a scene | game | port | 1567 |
 | `f_80802990` | caller of f_83579030, which writes a block with exponentials | write | not traced | game | trace it | 210 |
 | `f_8007e200` | shadow projection items' block | write | every frame | game | port (bit 6 of the graphics node) | 549 |
-| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | libs, not connected | `SunShadowModule::UpdateFrame`; hook it | 292 |
+| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | libs, under `hr.spine` | `SunShadowModule::UpdateFrame` | 292 |
 | `f_800700a0` | a block in layer step 0 | write | every frame | game | libs calls it as the game's; port (170) | 170 |
 | `f_83625e60` | a block with f_83626740 (f_83625e60, f_83626230) | write | not traced | game | trace it | 241 |
 | `f_83b402f0` | blocks named "Neutral" (with f_83b40c20, f_83b41d80, f_83b41e50, f_83b41ff0) | write | not traced | game | trace it (color correction by its string, guess) | 493 |
@@ -162,7 +162,7 @@ item tables, so they are one row below.
 | `f_8068e390` | terrain frame step: views' blocks (with f_8068eee0) | write | every frame | game | port; by pointer | 628 |
 | `f_80c9b090` | a block copy flip in a 1014-instruction function | write | not traced | game | trace it | 1014 |
 | `f_8035fc80` | a block copy flip (f_8035fc80, 884) | write | not traced | game | trace it | 884 |
-| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | libs, not connected | `VfxGsysState::UpdateViewBlock`; hook it | 818 |
+| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | libs, under `hr.spine` | `VfxGsysState::UpdateViewBlock` | 818 |
 | `f_80464e60` | a block copy flip (f_80464e60, 642) | write | not traced | game | trace it | 642 |
 | `ubo_object_set_copy` 0x80c55070 | the shared flip of a block's copy (23 callers) | write | per caller | game | goes with its callers | 53 |
 | `ubo_object_flush` 0x80c583d0 | the shared flush of a block's copy (58 callers) | flush | per caller | game | goes with its callers | 89 |

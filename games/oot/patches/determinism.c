@@ -104,7 +104,8 @@ static uint64_t fluid_slot;   /* (guest: +0 the sead::Random*, +8 its four words
 typedef struct { uint64_t fluid; long updates; } FluidSeen;
 static FluidSeen fluids[16];
 static os_mutex fluid_lock = OS_MUTEX_INIT;
-PATCH_AT(0x8048c7cc, word(0xf947854a), after, x10, determinism_fluid, as(x10, slot), as(x19, fluid)) {
+/* (also asked by libs' fluid_update, frame_spine_blocks.c) */
+uint64_t determinism_fluid_slot(uint64_t slot, uint64_t fluid) {
     if (!on()) return slot;
     os_mutex_lock(&fluid_lock);
     if (!fluid_slot) {
@@ -126,6 +127,9 @@ PATCH_AT(0x8048c7cc, word(0xf947854a), after, x10, determinism_fluid, as(x10, sl
     }
     os_mutex_unlock(&fluid_lock);
     return fluid_slot;
+}
+PATCH_AT(0x8048c7cc, word(0xf947854a), after, x10, determinism_fluid, as(x10, slot), as(x19, fluid)) {
+    return determinism_fluid_slot(slot, fluid);
 }
 
 /* the fluids' update counts at a present (debug.blockdump's present: n at the dumped frame) */

@@ -243,7 +243,7 @@ void SetMainLight(FluidBlock& block, const EnvLightState& light, f32 areaIntensi
 
 void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, f32 multiplier) {
     const f32 speed = vfx.unk46c;
-    block.unk18 = fluid.unk64 * speed + fluid.unk4c;
+    block.unk18 = std::fma(fluid.unk64, speed, fluid.unk4c);
     block.worldWind = {fluid.unk5c * speed * vfx.unk478.x, fluid.unk5c * speed * vfx.unk478.z, fluid.unk60 * speed,
                        multiplier};
 }

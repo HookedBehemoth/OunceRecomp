@@ -521,35 +521,6 @@ PATCH_FUNC(0x8048fee0, word(0xd503237f), body(0xd9307b466dd7d371), aapcs, none, 
     if (checked) spine_check_state_end("f_8048fee0");
 }
 
-/* ---- a view's debug readback (the game's own function while it reads lines: it tells its listeners of them) */
-#define DEBUG_VIEW 0xf8
-#define DEBUG_TARGET 0x3a8
-PATCH_FUNC(0x807ce630, word(0x79401828), body(0xd495d9b630dedfd2), aapcs, none, blocks_debug_view, orig, as(x0, debug), as(x1, view)) {
-    const hr_host_api *api = frame_spine();
-    const uint64_t own = G64(debug + 0x90) + DEBUG_VIEW * element(debug + 0x88, *(const uint8_t *)GP(view + 8));
-    const uint32_t count = G32(own + 8), next = (uint8_t)(*(const uint8_t *)GP(own + 1) + 1);
-    const uint64_t target = G64(own + 0x10) + DEBUG_TARGET * (next < count ? next : 0);
-    if (!api || ((int32_t)G32(target + 0x27c) > 0 && G32(target + 0x280) != 0)) {
-        guest_orig(orig, debug, view);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "f_807ce630");
-    const int checked = !G64(debug + 0xd8) && (int32_t)G32(target + 0x27c) <= 0 && spine_check_state_begin();
-    if (checked) {
-        add("the view's flags", view + 9, 5);
-        add("the view's debug blocks", view + 0x538, 0x28);
-        add("the view's depth biases", view + 0x4d0, 0x18);
-        add("the view's setup", view + 0x5d0, 4);
-        add("the debug view's target", own + 1, 1);
-        add_block("the debug view's block", own + 0x18);
-        guest_orig(orig, debug, view);
-        spine_check_state_libs();
-    }
-    api->spine_debug_view(GP(debug), GP(view));
-    if (checked) spine_check_state_end("f_807ce630");
-}
-
 /* ---- the environment's lights. The lists and what a light tells of itself are the game's; the blocks' copies and what goes
    into them are libs' (a light at a time: the lists call the second function) */
 PATCH_FUNC(0x80366e00, word(0xd503237f), body(0xbe46544938ca9b54), aapcs, none, blocks_env_lights, orig, as(x0, scene), as(w1, view)) {
@@ -588,7 +559,6 @@ PATCH_FUNC(0x80366a20, word(0xd503237f), body(0x1f2074aaefdef666), aapcs, none, 
 
 /* ---- the fluid's and the water surface's grids */
 #define FLUID_VIEW 0x1600
-#define RANDOM (*(uint64_t *)IMG_PTR(0x84c9df08))   /* (the variable that points to the random numbers) */
 PATCH_FUNC(0x8048b8a0, word(0x3940c008), body(0xfec4fb4f1e470427), aapcs, none, blocks_fluid, orig, as(x0, fluid), as(x1, scene), as(x2, view)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
@@ -597,6 +567,7 @@ PATCH_FUNC(0x8048b8a0, word(0x3940c008), body(0xfec4fb4f1e470427), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "fluid_update");
+    const uint64_t random = G64(determinism_fluid_slot(*(uint64_t *)IMG_PTR(0x84c9df08), fluid));
     const int checked = spine_check_state_begin();
     if (checked) {
         const uint64_t own = G64(fluid + 0x80) + FLUID_VIEW * element(fluid + 0x78, *(const uint8_t *)GP(view + 8));
@@ -605,7 +576,7 @@ PATCH_FUNC(0x8048b8a0, word(0x3940c008), body(0xfec4fb4f1e470427), aapcs, none, 
         add("the fluid's areas", fluid + 0xa0, 0x880);
         add("the fluid's grid", fluid + 0x2860, 0x20);
         add("the fluid's state", fluid + 0x2888, 0x20);
-        add("the random numbers", G64(RANDOM), 0x10);
+        add("the random numbers", random, 0x10);
         /* (not the samplers, which count their texture views: both runs release and take one) */
         add("the fluid's textures", own + 8, 0xe68);
         add("the fluid's block's copy", own + 0x1538 + 0x18, 8);
@@ -625,7 +596,7 @@ PATCH_FUNC(0x8048b8a0, word(0x3940c008), body(0xfec4fb4f1e470427), aapcs, none, 
         guest_orig(orig, fluid, scene, view);
         spine_check_state_libs();
     }
-    api->spine_fluid(GP(fluid), GP(scene), GP(view));
+    api->spine_fluid(GP(fluid), GP(scene), GP(view), GP(random));
     if (checked) spine_check_state_end("fluid_update");
 }
 
@@ -661,7 +632,7 @@ static void add_unused(const char *name, uint64_t unused, uint64_t ring, uint32_
     add(name, unused, 0x10);
     if (G32(ring)) add(name, G64(unused), size * (uint64_t)G32(ring));
 }
-PATCH_FUNC(0x8049bac0, word(0xd503237f), body(0x0), aapcs, none, blocks_water_pushes, orig, as(x0, surface)) {
+PATCH_FUNC(0x8049bac0, word(0xd503237f), body(0xccb3fc59b50d2037), aapcs, none, blocks_water_pushes, orig, as(x0, surface)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, surface);
@@ -685,7 +656,7 @@ PATCH_FUNC(0x8049bac0, word(0xd503237f), body(0x0), aapcs, none, blocks_water_pu
     if (checked) spine_check_state_end("f_8049bac0");
 }
 
-PATCH_FUNC(0x8049ce90, word(0xd503237f), body(0x0), aapcs, none, blocks_fluid_pushes, orig, as(s0, step), as(x0, fluid)) {
+PATCH_FUNC(0x8049ce90, word(0xd503237f), body(0xc475c74f7fc415ae), aapcs, none, blocks_fluid_pushes, orig, as(s0, step), as(x0, fluid)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, fluid);

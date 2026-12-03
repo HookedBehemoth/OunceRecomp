@@ -39,6 +39,8 @@ extern const target_patch_hooks *target_patch;   /* (hooks.c) */
 float oot_local_shadow_scale(void);
 /* determinism.c : debug.seed: at debug.blockdump's present, the fluids' update counts logged */
 void determinism_present(long long present);
+/* The slot of the sead::Random* the fluid draws from: `slot`, or with debug.seed its own */
+uint64_t determinism_fluid_slot(uint64_t slot, uint64_t fluid);
 /* hr_host.c (docs/graphics/hr-in-process.md): at each present */
 void hr_host_frame(void);
 const struct hr_host_api *hr_host_table(void);   /* (hr_host.c: hookshot_hrhost.so's functions, loaded once from any thread; NULL: it did not load) */

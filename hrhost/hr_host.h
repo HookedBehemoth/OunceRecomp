@@ -253,9 +253,8 @@ void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
 void hr_host_spine_water_pushes(void *surface);
 void hr_host_spine_fluid_pushes(float step, void *fluid);
-void hr_host_spine_fluid(void *fluid, const void *scene, const void *view);
+void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
 void hr_host_spine_water_surface(void *surface, const void *scene, const void *view);
-void hr_host_spine_debug_view(void *debug, void *view);
 void hr_host_spine_env_lights(void *scene, uint32_t view);
 void hr_host_spine_env_light(void *scene, void *light);
 void hr_host_spine_volume_fog(void *fog, const void *scene, const void *view);
@@ -475,7 +474,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_fluid_pushes) \
     X(spine_fluid) \
     X(spine_water_surface) \
-    X(spine_debug_view) \
     X(spine_env_lights) \
     X(spine_env_light) \
     X(spine_volume_fog) \

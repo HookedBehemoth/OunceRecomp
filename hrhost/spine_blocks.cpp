@@ -137,9 +137,6 @@ SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void
     static_cast<gsys::VfxGsysState*>(vfx)->UpdateViewBlock(view, static_cast<const gsys::RmViewShadowWords*>(lights),
                                                            *static_cast<const gsys::EnvView*>(env_view), globals);
 }
-SPINE_ENTRY void hr_host_spine_debug_view(void* debug, void* view) {
-    static_cast<gsys::ViewWorkEnd*>(debug)->BeginView(*static_cast<gsys::RmViewRecord*>(view));
-}
 SPINE_ENTRY void hr_host_spine_env_lights(void* scene, uint32_t view) { static_cast<gsys::EnvLightScene*>(scene)->Gather(view); }
 SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
     static_cast<gsys::EnvLightScene*>(scene)->GatherLight(*static_cast<gsys::SceneLight*>(light));
@@ -156,7 +153,7 @@ gsys::HeightMapGlobals GetHeightMap() {
 }
 }  // namespace
 
-SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view) {
+SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
     const engine::Addresses& addresses = engine::GetAddresses();
     const gsys::FrameTimerGlobals timer = GetTimer();
     gsys::FluidGlobals globals;
@@ -166,7 +163,7 @@ SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void*
     globals.pEvent = Load<const gsys::EnvEvent>(addresses.pStageHolder);
     globals.heightMap = GetHeightMap();
     globals.pPlayer = Load<const gsys::EnvPlayer>(addresses.pWorld);
-    globals.pRandom = Load<sead::Random>(addresses.pRandom);
+    globals.pRandom = static_cast<sead::Random*>(random);
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
                       *static_cast<const gsys::EnvView*>(view), globals);
 }
