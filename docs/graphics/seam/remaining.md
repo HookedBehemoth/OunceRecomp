@@ -60,6 +60,10 @@ done).
   `sun_shadow_view_end`. Left in the game: the variance shadow map (the whole pass is the game's then), the reduced
   depth, the debug display, `pass_static_shadow_depth`, `pass_shadow_copy`, `pass_shadow_mask_temp` with its draw, and
   `pass_sun_shadow_quality_init`. The shadows of other lights drawn by this pass are untested.
+- The water volumes' pass (`gsys_WaterVolumeDraw.cpp`): calls, textures and sampler settings compared in both scenes. Untested:
+  cylinders, volumes that are one of a model's instances, and a frame that draws the pass without a volume in its list.
+- The rest of package 8: neither scene reaches the reduced depth, the shadow mask, the static shadow, the debug draw that copies
+  the shadow or the variance shadow map.
 - The G-buffer's merge, in `pass_linear_depth_grid`: its drawing and its five texture places are untested. No scene was seen to have a channel to merge.
 - `pass_compute_12x1`: the copy of the colour drawn before (both of its draws), the debug colour and the block's ranges are untested.
 - `pass_soft_edge_depth`: the copy within the list (the game does it only with a setting no scene was seen to have) is untested.

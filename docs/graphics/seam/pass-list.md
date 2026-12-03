@@ -282,17 +282,17 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 32 | written, not built into the game and not tested (libs, `gsys_WaterVolumeDraw.cpp`, with `water_volume_draw_shape` 0x8029ffa0): `pass_closest_surface` 0x80299510 | 6175 | `pass_scene_pipeline` | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `water_volume_draw_shape`; 14 shared | 11 |
+| 32 | done (libs, `gsys_WaterVolumeDraw.cpp`, with `water_volume_draw_shape` 0x8029ffa0): `pass_closest_surface` 0x80299510 | 6175 | `pass_scene_pipeline` | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `water_volume_draw_shape`; 14 shared | 11 |
 | 32 | `draw_mesh_submesh_range` 0x8029fef0 | 43 | – | test | – | `gpu_buffer_address_get`, `draw_elements_instanced` | 0 |
 
 ### 8. Sun shadow: 10 functions, 2,266 instructions
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 33 | `pass_sun_shadow` 0x80668fc0 | 293 | `pass_opaque_xlu` | test | – | 1 shared | 1 |
-| – | `pass_sun_shadow_cascade_caller` 0x8028f770 | 63 | `pass_sun_shadow` | test | – | `sun_shadow_cascade_end`, `sun_shadow_vsm_pass` | 1 |
-| – | `pass_sun_shadow_cascade` 0x8028f980 | 260 | `pass_sun_shadow_cascade_caller` | test | – | `f_8098dc60`, `f_806546a0`, `f_83567ef0`; 2 shared | 0 |
-| – | `pass_sun_shadow_alloc` 0x80669460 | 334 | `pass_sun_shadow_cascade`, `pass_sun_shadow` | test | – | `f_8351dda0`; 3 shared | 1 |
+| 33 | done but for the variance shadow map (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow` 0x80668fc0 | 293 | `pass_opaque_xlu` | test | – | 1 shared | 1 |
+| – | done but for the variance shadow map (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow_cascade_caller` 0x8028f770 | 63 | `pass_sun_shadow` | test | – | `sun_shadow_cascade_end`, `sun_shadow_vsm_pass` | 1 |
+| – | done but for the variance shadow map (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow_cascade` 0x8028f980 | 260 | `pass_sun_shadow_cascade_caller` | test | – | `f_8098dc60`, `f_806546a0`, `f_83567ef0`; 2 shared | 0 |
+| – | done but for the variance shadow map (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow_alloc` 0x80669460 | 334 | `pass_sun_shadow_cascade`, `pass_sun_shadow` | test | – | `f_8351dda0`; 3 shared | 1 |
 | – | `pass_static_shadow_depth` 0x809ec950 | 98 | – | – | – | `f_809e81e0`; 5 shared | 0 |
 | – | `pass_sun_shadow_quality_init` 0x80ea2450 | 54 | – | – | – | `f_80ea2530`, `sun_shadow_quality_reset` | 0 |
 | – | `pass_shadow_reduce_depth` 0x83568010 | 552 | – | – | – | `gfx_texture_format_byte10`, `f_80ec8de0`, `f_806546a0`, `f_8093c780`, `f_8093d1f0`, `f_83559fa0`, `f_8355a0a0`, `f_83559f20`, `f_83558c20`, `f_8355a020`, `f_809f03f0`, `f_809f0790`; 13 shared | 1 |
