@@ -3,6 +3,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Snapshot.h"
@@ -41,7 +42,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
     }
     view.pBlocks538[1] = pBlock != nullptr ? pBlock : agl::GetRenderManager().pDefaultBlock;
 
-    calls.water_surface_vfx_draw(pWater, &holder, viewSlot, &view);
+    pWater->DrawEffects(holder, viewSlot, view);
     waterEvent.Signal(holder);
     calls.fluid_view_draw(pFluid, &holder, &view);
     fluidEvent.Signal(holder);

@@ -17,6 +17,8 @@ struct OcclusionQueryContext;
 
 namespace gsys {
 
+struct WaterSim;   // gsys_SurfaceVfx.h
+
 /// What the pipeline gives its listener as a view is drawn
 struct ColorCopyEvent {
     enum Phase : s32 { Phase_Draw = 0, Phase_Middle = 1, Phase_End = 2 };
@@ -439,7 +441,7 @@ struct ColorCopyPass {
     EndObject* pEnd = nullptr;                         // +0x0c40
     u8 reserved0c48[8] = {};
     VolumeFog* pVolumeFog = nullptr;                   // +0x0c50
-    void* pWater = nullptr;                            // +0x0c58
+    WaterSim* pWater = nullptr;                        // +0x0c58
     ClosestSurfaces* pMiddle = nullptr;                           // +0x0c60: the closest surfaces too
     void* pTextures = nullptr;                         // +0x0c68
     u8 reserved0c70[0x10] = {};

@@ -6,6 +6,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_PostStage.h"
@@ -273,6 +274,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_dispa
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_texture(void* from, void* holder, void* to) {
     const hr::TranslatedFrame frame;
     gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_fluid_effects(void* fluid, void* holder, uint32_t slot, void* view, int32_t is_fog) {
+    const hr::TranslatedFrame frame;
+    const auto draw = is_fog != 0 ? gsys::DrawFluidFogEffects : gsys::DrawFluidVelocityEffects;
+    draw(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<agl::DrawHolder*>(holder), slot, *static_cast<const gsys::RmViewRecord*>(view));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
     const hr::TranslatedFrame frame;

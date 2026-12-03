@@ -81,7 +81,6 @@
     ENGINE_CALL(void, texture_copy_levels, (void* pFrom, void* pHolder, void* pTo)) \
     ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
-    ENGINE_CALL(void, water_surface_vfx_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, water_surface_sim_gate, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \

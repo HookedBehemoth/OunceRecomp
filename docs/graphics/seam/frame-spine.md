@@ -188,6 +188,8 @@ Tree / Hyrule Field):
 - 2026-12-03, the main screen and the debug passes: 192 / 219 functions, 592 / 755 virtual ones. Merges of other parts are in
   it too
 - 2026-12-03, the depth probes: 190 / 221 functions, 592 / 755 virtual ones. The merged light clusters are in it too
+- 2026-12-03, the effects on the water surface and in the fluid: 193 / 226 functions, 593 / 755 virtual ones. Merges of other
+  parts are in it too
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
