@@ -80,7 +80,9 @@ Left out or still in the game:
 - The engine asks some virtual functions and drops the answer (step skipped, step name). The translation leaves these
   out in `layer_item_step`.
 - Layer jobs: kind 0 is `Layer::Record`, kind 1 `Layer::RecordProfiledSteps` (`layer_gpu_cull_graphics`), kind 2
-  `LayerDisplay::RecordBeginEnd` (f_80083580 with `pass_ui_layer_clear`). Kind 3 (f_8007b520) does not run and is the game's.
+  `LayerDisplay::RecordBeginEnd` (f_80083580 with `pass_ui_layer_clear`). Kind 3 is
+  `Layer::RecordSkippedSteps` (f_8007b520, whose label `layer_list_begin_unused` is wrong: it records the camera step).
+  The game's bit 0xd runs a third list of these jobs, about 5 a frame: `f_80083580` is patched for it.
 
 ## The drawing helpers
 
@@ -158,7 +160,9 @@ The codes of the virtual calls are host addresses: the game's program has the sy
 Tree / Hyrule Field):
 
 - 2026-12-03, `4eab36fe`: 346 / 399
-- 2026-12-03, layer jobs of kind 1 and 2, small virtual functions: 200 / 228
+- 2026-12-03, layer jobs of kind 1, 2 and 3, small virtual functions: 200 / 228
+
+The count sees only calls that start in translated code. What the game's scheduler runs on its own is not in it.
 
 | Call | a frame |
 |---|---|
@@ -172,9 +176,9 @@ Tree / Hyrule Field):
 | `render_buffer_begin`, f_8025dae0 | 3 / 3.75 |
 | the others, each 0.5 to 4 times | |
 | **all the game's functions and virtual functions** | **200 / 228** |
-| operating system (lock, yield, worker index) and the renderer's notes | 289 / 343 |
+| operating system (lock, yield, worker index) and the renderer's notes | 319 / 373 |
 
-`layer_list_begin_unused` (kind 3) does not run. Step 4 calls `pass_gbuffer_begin` and `pass_opaque` once a frame, but
+Step 4 calls `pass_gbuffer_begin` and `pass_opaque` once a frame, but
 not `gbuffer_textures_set` or the other G-buffer passes: its G-buffer path (`DrawGBuffer`) does not run in these scenes.
 
 ### Uniform writes after the hand-over: who does each

@@ -108,7 +108,6 @@ GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w
 GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
-GUEST_FN(0x8007b520, none, layer_list_begin_unused, as(x0, void *, display), as(x1, void *, layer), as(w2, int32_t, sort_key));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
 GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
 GUEST_FN(0x836ccdf0, none, pass_snapshot_models, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
@@ -385,10 +384,28 @@ PATCH_AT(0x800809d4, word(0x5280003c), after, none, spine_node_parts, guest(comp
     t_parts = 0;
     if (parts) m_spine->spine_record_frame(parts);
 }
-/* (the other two schedulers: do they run?) */
+/* (the other scheduler: does it run?) */
 static void note_other(const char *name) {
     static _Thread_local int n;
     if (n++ < 2) hos_log("frame spine: %s runs on this thread", name);
 }
 PATCH_AT(0x80083960, word(0xd503237f), before, none, spine_virtual_ran) { note_other("job_scheduler_virtual"); }
-PATCH_AT(0x80083580, word(0xf9400c01), before, none, spine_sibling_ran) { note_other("job_scheduler_sibling"); }
+/* (a layer job's own run: the game calls it for the third list of layers, part 0xd of the node) */
+PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, spine_layer_job, orig,
+           guest(0x8006e970, 0x8006ff50, 0x800700a0, 0x806dc370, 0x8007de00, 0x834bb6b0, 0x83562810, 0x835a2090, 0x835a00b0, 0x83558ab0,
+                 0x80664d00, 0x809ec950, 0x806688c0, 0x81002bd0, 0x8361ef90, 0x8006fc90, 0x80288be0, 0x835bc620, 0x806790d0, 0x836ccdf0, 0x80668fc0, 0x8067fe20, 0x80265350, 0x834bd0e0, 0x835b3870, 0x806685b0, 0x8067d7a0,
+                 0x83618e70, 0x83620810, 0x802731c0, 0x80947090, 0x80656e30, 0x836189c0, 0x83618cb0, 0x8360daf0, 0x8360dbe0,
+                 0x8028c510, 0x80667d20, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
+                 0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
+                 0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
+                 0x80070350, 0x8027e840, 0x802702e0, 0x8028f500, 0x802737a0),
+           sp, as(x0, job)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, job);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "a layer job the game runs");
+    api->spine_layer_job_run(GP(job));
+}

@@ -9,7 +9,7 @@ namespace gsys {
 
 /// A layer to record
 struct LayerJob {
-    enum class Kind : s32 { Layer = 0, Compute = 1, Display = 2, Empty = 3 };
+    enum class Kind : s32 { Layer = 0, ProfiledSteps = 1, Display = 2, SkippedSteps = 3 };
     static constexpr u32 Flag_Run = 1u << 3;
 
     void* pVtable = nullptr;
@@ -20,6 +20,9 @@ struct LayerJob {
     agl::lyr::LayerDisplay* pDisplay = nullptr;  // +0x20
     u8 reserved28[4] = {};
     u32 flags = 0;                               // +0x2c: Flag_*
+
+    /// The job class's own run: records the layer, its profiled steps, or the display's begin and end
+    void Run();
 };
 static_assert(NN_OFFSETOF(LayerJob, kind) == 0x10);
 static_assert(NN_OFFSETOF(LayerJob, pLayer) == 0x18);

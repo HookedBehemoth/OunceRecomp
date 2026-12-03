@@ -33,7 +33,6 @@
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
-    ENGINE_CALL(void, layer_list_begin_unused, (void* pDisplay, void* pLayer, int32_t sortKey)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
     ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
     ENGINE_CALL(void, pass_snapshot_models, (void* pObject, void* pHolder, void* pView)) \

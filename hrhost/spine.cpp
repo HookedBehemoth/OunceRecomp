@@ -46,3 +46,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_record_fram
     const hr::TranslatedFrame frame;
     gsys::RecordFrame(parts);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_job_run(void* job) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LayerJob*>(job)->Run();
+}

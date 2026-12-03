@@ -247,6 +247,9 @@ struct Layer {
     /// The steps the profiler shows, each in a list of its own or all in one (layer_gpu_cull_graphics)
     static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
+    /// The steps left out of the layer's own recording, in one list before it (layer_list_begin_unused)
+    static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+
     LayerStep MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step);
     s32 GetStepCount() const;
     /// Whether what is in the target stays (else the layer clears it)

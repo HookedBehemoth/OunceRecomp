@@ -374,6 +374,17 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     if (list != kNoList) display.AddList(display.pRecorder->End(holder, list), layer);
 }
 
+void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
+    const u32 kind = (display.flags & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
+    DrawHolder holder;
+    const s32 list = display.pRecorder->Begin(holder, {.pName = engine::GetAddresses().pEmptyString, .sortKey = sortKey, .kind = kind});
+    LayerStep step = layer.MakeStep(display, holder, 0);   // (one for all the steps)
+    for (s32 count = layer.GetStepCount(); step.step < count; ++step.step) {
+        if (layer.IsStepSkipped(step.step)) layer.DrawStep(step);
+    }
+    display.AddList(display.pRecorder->End(holder, list), layer);
+}
+
 void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
     const u32 flagsAtStart = display.flags;
     if ((flagsAtStart & LayerDisplay::Flag_ProfiledSteps) == 0) return;
