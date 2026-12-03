@@ -216,24 +216,19 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_ren
                                                                      *static_cast<nn::vfx::RenderInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_write(const void* block, void* ring, uint64_t alignment, void* out) {
-    const hr::TranslatedFrame frame;
     *static_cast<ui2d::ConstantsRef*>(out) =
         static_cast<const ui2d::PaneConstants*>(block)->Write(*static_cast<ui2d::ConstantRing*>(ring), alignment);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_view_constants(void* view, void* ring) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::View*>(view)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_picture_masks(void* picture, void* ring) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::Picture*>(picture)->WriteMasks(*static_cast<ui2d::ConstantRing*>(ring));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_text_glyphs(void* glyphs, void* ring) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::TextGlyphs*>(glyphs)->Write(*static_cast<ui2d::ConstantRing*>(ring));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_effect_constants(void* effects, void* ring, int32_t buffer) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::Effects*>(effects)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring), buffer);
 }
 /// (hr.spine_check: what stands at an address of the constants' memory)
@@ -242,18 +237,15 @@ extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_r
     return static_cast<const u8*>(nvn::GetProcs().BufferMap(memory.pBuffer->GetHandle())) + (address - memory.address.GetValue());
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_ring_empty(void* memory) { static_cast<ui2d::ConstantRing*>(memory)->Empty(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_scratch_empty(void* memory) { static_cast<ui2d::ConstantMemory::Scratch*>(memory)->Empty(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_make(void* texture, const void* info) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::GlyphTexture*>(texture)->Make(*static_cast<const ui2d::GlyphTexture::MakeInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_end(void* texture, const void* info) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::GlyphTexture*>(texture)->End(*static_cast<const ui2d::GlyphTexture::EndInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_begin_plots(void* texture) { static_cast<ui2d::GlyphTexture*>(texture)->BeginPlots(); }
@@ -263,16 +255,13 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_p
                                                     *static_cast<const ui2d::CharacterSizes*>(sizes), character);
 }
 extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_end_plots(void* texture) {
-    const hr::TranslatedFrame frame;
     return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
 }
 extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_glyphs_texels(const void* texture) { return static_cast<const ui2d::GlyphTexture*>(texture)->GetPlotted(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
-    const hr::TranslatedFrame frame;
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_layout_draw(const void* drawer, const void* info, void* commands) {
-    const hr::TranslatedFrame frame;
     static_cast<const ui2d::LayoutLayerDrawer*>(drawer)->Draw(*static_cast<const ui2d::ItemDrawInfo*>(info),
                                                              *static_cast<nn::gfx::CommandBuffer*>(commands));
 }
