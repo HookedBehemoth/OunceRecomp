@@ -19,6 +19,11 @@ s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
 bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
+/// The vertex states and buffers of a shape's program slot
+void BindVertexInput(const ShapeResource& shape, void* pNvnCommands, s32 slot);
+/// The shape's own block, of a view and a copy
+void BindShapeBlock(void* pNvnCommands, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy);
+
 /// The index stream as a storage block; false when the program or the view has none
 bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
 /// ... the draw alone, of one of the stream's LODs (the primitive restart is set)

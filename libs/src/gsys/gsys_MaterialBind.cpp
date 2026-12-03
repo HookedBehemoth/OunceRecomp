@@ -483,14 +483,7 @@ void BindShapeInputs(const ShapeResource& shape, void* pCmd, s32 slot) {
     const ShapeProgramSlot& programSlot = shape.slots[slot];
     if (programSlot.pProgramObject == nullptr) return;
     const auto& program = *static_cast<const DrawProgram*>(programSlot.pProgramObject);
-    const VertexInput& input = GetVertexInput(shape, slot);
-    if (input.isSet != 0) {
-        Nvn().CommandBufferBindVertexAttribState(pCmd, input.state.attributeCount, input.state.pAttributes);
-        Nvn().CommandBufferBindVertexStreamState(pCmd, input.state.streamCount, input.state.pStreams);
-        for (s32 i = 0; i < input.bufferCount; ++i) {
-            BindVertexBuffer(pCmd, i, *input.buffers[i].pBuffer, input.buffers[i].size);
-        }
-    }
+    BindVertexInput(shape, pCmd, slot);
 
     const u32 object = program.pUniforms->object;
     if (object != agl::LocationWord::kNone) {
@@ -537,11 +530,6 @@ void BindMaterialTextures(const SetupShapeItem& item, void* pCmd, const ProgramT
         if (pTexture == nullptr || pTexture->pView == nullptr) continue;
         agl::BindTextureIds(pCmd, entry.location, pTexture->pView->id, samplerId);
     }
-}
-
-void BindShapeBlock(void* pCmd, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy) {
-    const s32 index = copy + (shape.IsPerView() ? static_cast<s32>(view) * shape.GetViewStride() : 0);
-    agl::BindUniformRange(pCmd, location, GetBufferAddress(*shape.GetShapeBlockSlot(index)), kShapeBlockSize);
 }
 
 /// The item's textures and blocks, of the model's first view
@@ -601,6 +589,21 @@ void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgr
 }
 
 }  // namespace
+
+void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {
+    const VertexInput& input = GetVertexInput(shape, slot);
+    if (input.isSet == 0) return;
+    Nvn().CommandBufferBindVertexAttribState(pCmd, input.state.attributeCount, input.state.pAttributes);
+    Nvn().CommandBufferBindVertexStreamState(pCmd, input.state.streamCount, input.state.pStreams);
+    for (s32 i = 0; i < input.bufferCount; ++i) {
+        BindVertexBuffer(pCmd, i, *input.buffers[i].pBuffer, input.buffers[i].size);
+    }
+}
+
+void BindShapeBlock(void* pCmd, const nn::g3d::ShapeObj& shape, u32 location, u32 view, s32 copy) {
+    const s32 index = copy + (shape.IsPerView() ? static_cast<s32>(view) * shape.GetViewStride() : 0);
+    agl::BindUniformRange(pCmd, location, GetBufferAddress(*shape.GetShapeBlockSlot(index)), kShapeBlockSize);
+}
 
 s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item) {
     if (ctx.slotOverride != 0xff) return static_cast<s8>(ctx.slotOverride);

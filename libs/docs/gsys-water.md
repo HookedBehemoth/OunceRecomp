@@ -21,7 +21,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 1. Models with water parts and water actors are registered when they load.
 2. `BuildWaterVolumeViewList` makes each view's list, blocks and table entries.
 3. `UpdateWaterSurface` moves the ripple grid (called from `UpdateSceneEnv`).
-4. Engine code runs the simulation and draws the volumes.
+4. `WaterSim::Update` runs the simulation, and `WaterVolumeObject::Draw` draws the volumes.
 
 ## Facts the code does not show
 
@@ -45,7 +45,6 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 |---|---|
 | `water_surface_sim_init` 0x809e58d0, `water_surface_sim_ctor` 0x80ecc740 | textures, programs |
 | `water_surface_vfx_draw` 0x80278650 | the disturbance |
-| `pass_closest_surface` 0x80299510 | the volumes' pass |
 
 ## Open questions
 

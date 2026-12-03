@@ -282,7 +282,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 32 | `pass_closest_surface` 0x80299510 | 6175 | `pass_scene_pipeline` | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `water_volume_draw_shape`; 14 shared | 11 |
+| 32 | written, not built into the game and not tested (libs, `gsys_WaterVolumeDraw.cpp`, with `water_volume_draw_shape` 0x8029ffa0): `pass_closest_surface` 0x80299510 | 6175 | `pass_scene_pipeline` | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `water_volume_draw_shape`; 14 shared | 11 |
 | 32 | `draw_mesh_submesh_range` 0x8029fef0 | 43 | – | test | – | `gpu_buffer_address_get`, `draw_elements_instanced` | 0 |
 
 ### 8. Sun shadow: 10 functions, 2,266 instructions

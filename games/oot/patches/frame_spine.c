@@ -159,7 +159,6 @@ GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
 GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
-GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));

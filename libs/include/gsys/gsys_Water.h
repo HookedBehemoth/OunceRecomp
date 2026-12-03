@@ -14,6 +14,11 @@
 #include "sead/sead_Camera.h"
 #include "sead/sead_Frustum.h"
 
+namespace agl {
+struct DrawHolder;
+struct ShaderProgramVariations;
+}  // namespace agl
+
 namespace agl::env {
 struct CubeManager;
 }
@@ -21,6 +26,8 @@ struct CubeManager;
 namespace gsys {
 
 struct ActorInfoRecord;         // gsys_ModelUnit.h
+struct RenderPassConfig;        // gsys_RenderPipeline.h
+struct RmViewRecord;
 struct ModelControllerParams;   // gsys_ModelComponent.h
 
 // ---- The water volumes' view lists (water_volume_view_list_build) ----------------------------------------------------
@@ -214,6 +221,13 @@ static_assert(sizeof(WaterVolumeViewList) == 0xc8);
 /// The water volumes ([scene+0xc60])
 struct WaterVolumeObject {
     static constexpr u32 Flag_Enabled = 1u << 0;
+    static constexpr u32 Flag_Drawn = 1u << 4;   // this frame
+
+    struct Program {
+        u8 reserved00[8] = {};
+        const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
+    };
+    static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);
 
     u8 reserved000[8] = {};
     u32 viewCount = 0;                           // +0x008
@@ -234,11 +248,18 @@ struct WaterVolumeObject {
     s32 itemCount = 0;                           // +0x0b8: the frame's items, of both kinds
     s32 itemCapacity = 0;                        // +0x0bc
     WaterVolumeItem** ppItems = nullptr;         // +0x0c0
-    u8 reserved0c8[0x1c8] = {};
+    const Program* pProgram = nullptr;           // +0x0c8
+    void* pTexture = nullptr;                    // +0x0d0: the frame's picture, a dynamic texture
+    u8 noTexture[0xc0] = {};                     // +0x0d8: the texture data that is shown without one
+    u8 texture[0xf8] = {};                       // +0x198: a texture sampler: the picture
     u32 flags = 0;                               // +0x290: Flag_*
     u8 reserved294[4] = {};
     f32 rayStart = 0.0f;                         // +0x298: above a volume's actor
     f32 unk29c = 0.0f;                           // +0x29c (env 0x4f0): the main volume's surface
+
+    WaterVolumeViewList& GetViewList(u32 view) const { return pViewLists[view < viewCount ? view : 0u]; }
+    /// The volumes, drawn into a picture of a quarter of the size (pass_closest_surface)
+    void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config);
 
     /// The volume of an actor that is seen; mode as RegisterWaterVolumeModel's (water_volume_register_actor)
     void RegisterActor(const SceneActor& actor, u32 frame, s32 mode);
@@ -253,6 +274,10 @@ private:
     void UpdateFalls(f32 step, RmShadowBoxList& boxes);
     void FreeActorItem(WaterVolumeItem& item);
 };
+static_assert(NN_OFFSETOF(WaterVolumeObject, pProgram) == 0xc8);
+static_assert(NN_OFFSETOF(WaterVolumeObject, noTexture) == 0xd8);
+static_assert(NN_OFFSETOF(WaterVolumeObject, texture) == 0x198);
+static_assert(NN_OFFSETOF(WaterVolumeObject, flags) == 0x290);
 static_assert(NN_OFFSETOF(WaterVolumeItem, frame) == 0x60);
 static_assert(NN_OFFSETOF(WaterVolumeItem, shapeKind) == 0x70);
 static_assert(NN_OFFSETOF(WaterVolumeItem, handle) == 0x7c);

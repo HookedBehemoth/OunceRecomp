@@ -5,6 +5,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FluidSim.h"
 #include "gsys/gsys_SurfaceVfx.h"
+#include "gsys/gsys_Water.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Snapshot.h"
@@ -127,12 +128,7 @@ void ColorCopyPass::DrawShadows(const ColorCopyEvent& event) {
     if (event.pPipeline->pDeferredOptions->zPrePass == 1 && (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0) {
         DrawShadowCompute(event);
     }
-    constexpr usize kTextureB = 0x518;
-    RenderPassConfig& config = *event.pPipeline->pPassConfig;
-    agl::DepthBufferEx& depth = config.GetEntry(view.viewSlot).depthBuffer;
-    static_assert(NN_OFFSETOF(agl::DepthBufferEx, textureB) + 0xf8 == kTextureB);
-    const void* pInput[3] = {&view, reinterpret_cast<u8*>(&depth) + kTextureB, &config};
-    engine::GetCalls().pass_closest_surface(pMiddle, &holder, view.viewSlot, pInput);
+    reinterpret_cast<WaterVolumeObject*>(pMiddle)->Draw(holder, view.viewSlot, view, *event.pPipeline->pPassConfig);
     surfaceEvent.Wait(holder);
 }
 

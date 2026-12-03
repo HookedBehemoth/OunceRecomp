@@ -252,4 +252,10 @@
     X(ReducePrepass, 0x8027a45c, 0x83d943af) \
     X(BeforeWaterDepth, 0x80277ca4, 0x83cef113) \
     X(NavigationColor, 0x80278350, 0x83cd5740) \
-    X(NavigationDepth, 0x8027839c, 0x83cd5750)
+    X(NavigationDepth, 0x8027839c, 0x83cd5750) \
+    X(WaterVolumeMerge, 0x802997a4, 0x83dffef5) \
+    X(WaterVolumeDepth, 0x8029998c, 0x83dc6c04) \
+    X(WaterVolumeSurfaceDepth, 0x802999d4, 0x83dc6c0a) \
+    X(WaterVolumeFrontInfo, 0x80299a1c, 0x83e311ab) \
+    X(WaterVolumeFrontDepth, 0x80299a5c, 0x83e160c1) \
+    X(WaterVolumeAddition, 0x80299aa8, 0x83e311be)

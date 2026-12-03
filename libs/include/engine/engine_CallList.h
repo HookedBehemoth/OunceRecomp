@@ -77,7 +77,6 @@
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
-    ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
@@ -368,7 +367,13 @@
     ENGINE_PLACE(ReducePrepass) \
     ENGINE_PLACE(BeforeWaterDepth) \
     ENGINE_PLACE(NavigationColor) \
-    ENGINE_PLACE(NavigationDepth)
+    ENGINE_PLACE(NavigationDepth) \
+    ENGINE_PLACE(WaterVolumeMerge) \
+    ENGINE_PLACE(WaterVolumeDepth) \
+    ENGINE_PLACE(WaterVolumeSurfaceDepth) \
+    ENGINE_PLACE(WaterVolumeFrontInfo) \
+    ENGINE_PLACE(WaterVolumeFrontDepth) \
+    ENGINE_PLACE(WaterVolumeAddition)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
