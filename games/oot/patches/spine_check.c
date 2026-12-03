@@ -380,6 +380,9 @@ static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
 
 static _Thread_local int t_alternate_first;
+/* (what takes its turn every few frames: frames that far apart are compared. Each frame updates two faces of the
+   environment's cube, so the same faces come back every third frame) */
+static int frames_between(const char *what) { return strcmp(what, "pass_vegetation_compute 1") ? 1 : 3; }
 int spine_alternate_begin(const char *what) {
     const int isControl = on() == 2;   /* (the game in both frames: what differs then is not libs' doing) */
     if ((on() != 1 && !isControl) || t.mode || hos_present_count < ALTERNATE_FROM) return 0;
@@ -391,11 +394,13 @@ int spine_alternate_begin(const char *what) {
             a = &s_alternates[i];
     }
     if (!a) return 0;
+    const int between = frames_between(what), turn = a->turn++ % (2 * between);
+    if (turn % between) return 0;
     for (int i = 0; i < 2; i++)
         if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
     t.n[0] = t.n[1] = t.overflow = 0, t.what = what, t.shape = NULL, t.queue = t.holder = t.pass = t.out = 0;
     t_alternate = a;
-    const int isGame = (a->turn++ & 1) == 0;
+    const int isGame = turn == 0;
     t_alternate_first = isGame;
     t.mode = isGame || isControl ? SPINE_CHECK_GAME : ALTERNATE_LIBS;
     return isGame || isControl ? 1 : 2;
@@ -441,5 +446,5 @@ void spine_alternate_end(void) {
         if (i < n) print_call("* libs", &now[i]);
         if (i < a->n) print_call("* game", &a->calls[i]);
     }
-    if (a->runs % 100 == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
+    if (a->runs % (100 / frames_between(a->what)) == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
 }
