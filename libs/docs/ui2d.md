@@ -34,5 +34,5 @@ game then writes before the memory's begin.)
 
 ## Not seen running
 
-A picture's own mask draw, a capture pane drawn as a picture, captures with their own texture, groups with a draw order, the
-fourth effect.
+A picture's masks and own mask draw, a capture pane drawn as a picture, captures with their own texture, copies between
+captures, effects reduced in size, the effect made from the finished picture.
