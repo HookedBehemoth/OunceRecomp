@@ -5,6 +5,7 @@
 #include <chrono>
 #include <thread>
 
+#include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureRegistry.h"
@@ -186,6 +187,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_compute_list_begin(void* holder, void* parent, uint32_t kind, uint32_t options, int32_t sort_key) {
     agl::BeginComputeList(*static_cast<agl::DrawHolder*>(holder), static_cast<agl::DrawHolder*>(parent), kind, options, sort_key);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_end(void* buffer, void* holder, uint32_t has_xlu) {
+    static_cast<agl::DepthBufferDraw*>(buffer)->DispatchEnd(*static_cast<agl::DrawHolder*>(holder), (has_xlu & 1) != 0);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_bind(const void* grid, void* holder, const void* program, int32_t view) {
     static_cast<const agl::record::DepthGridBlocks*>(grid)->Bind(*static_cast<agl::DrawHolder*>(holder),

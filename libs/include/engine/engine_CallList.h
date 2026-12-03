@@ -46,7 +46,6 @@
     ENGINE_CALL(void, lens_flare_draw, (void* pCode, void* pFlare, void* pHolder, uint32_t view, void* pBuffer, const void* pViewport, const void* pFlareView, void* pOcclusion)) \
     ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's settings */ \
     ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
-    ENGINE_CALL(void, depth_buffer_effects_end, (void* pDepthBuffer, void* pHolder, uint32_t hasXlu)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(void, debug_object_draw_b, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \

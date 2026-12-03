@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "agl/agl_ComputeList.h"
+#include "agl/agl_GpuEvent.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
@@ -52,6 +54,8 @@ constexpr u32 kGridStep_FromFull = 4;
 constexpr u32 kGridStep_FromReduced = 5;
 constexpr u32 kGridStep_FromRange = 6;
 constexpr u32 kGridStep_End = 7;
+constexpr u32 kEndOption_Second = 0;
+constexpr u32 kEndOption_FromRaw = 1;
 
 using engine::TexturePlace;
 constexpr TexturePlace kRawPlaces[DepthLevel::Count] = {TexturePlace::RawDepthFull, TexturePlace::RawDepthHalf, TexturePlace::RawDepthQuarter};
@@ -71,6 +75,7 @@ struct AglPrograms {
         u8 reserved780[8] = {};
         const ShaderProgram* pGrid = nullptr;      // +0x788
         const ShaderProgram* pCells = nullptr;     // +0x790
+        const ShaderProgram* pEnd = nullptr;       // +0x798
     };
     static_assert(NN_OFFSETOF(List, pLinear) == 0x770);
     static_assert(NN_OFFSETOF(List, pCells) == 0x790);
@@ -478,6 +483,59 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     BindGrid(holder, program, currentSlot);
     Nvn().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
     gridFlags |= GridFlag_Done;
+}
+
+void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
+    constexpr u32 kComputeKind = 1;
+    constexpr s32 kOwnNumber = -1;
+    if ((flags & Flag_EndGrid) == 0) return;
+
+    // (the smallest size that has the depth)
+    const auto find = [this](DepthLevel::KindIndex kind) {
+        s32 found = -1;
+        for (s32 i = 0; i < DepthLevel::Count; ++i) {
+            if (levels[i].kinds[kind].pTexture != nullptr) found = i;
+        }
+        return found;
+    };
+    bool isRaw = true;
+    s32 level = 0;
+    if ((options & Options_EndFromRaw) == 0 && !hasXlu) {
+        const s32 linear = find(DepthLevel::Linear);
+        isRaw = linear < 0;
+        level = isRaw ? std::max(find(DepthLevel::Raw), 0) : linear;
+    }
+    TextureSamplerData& depth = levels[level].kinds[isRaw ? DepthLevel::Raw : DepthLevel::Linear].samplers[DepthLevel::Sampler_A];
+
+    DrawHolder* pList = &holder;
+    if ((flags & Flag_EndOnCompute) != 0) {
+        pList = reinterpret_cast<DrawHolder*>(endList);
+        BeginComputeList(*pList, &holder, kComputeKind, 0, kOwnNumber);
+        GpuEventManager& manager = GpuEventManager::Get();
+        const u32 value = static_cast<u32>(GpuEventManager::TakeValue());
+        const u16 event = static_cast<u16>(manager.TakeEvent());
+        manager.Signal(holder, event, value);
+        manager.Wait(*pList, event, value);
+        gridFlags |= GridFlag_EndOnCompute;
+    }
+    DrawHolder& list = *pList;
+
+    const ShaderProgramVariations& variations = *GetPrograms().pEnd->pVariations;
+    const u32 variation = isRaw ? variations.GetOptionStride(kEndOption_FromRaw) : 0u;
+    {
+        const ShaderProgram& program = *variations.GetVariation(variation);
+        record::BindProgram(list, program);
+        BindGrid(list, program, NoSlot);
+        BindTexture(list, program, 0, depth);
+        Nvn().CommandBufferDispatchCompute(list.pCommands, static_cast<s32>(endGroups[0]), static_cast<s32>(endGroups[1]), 1);
+    }
+    if (depth.memory.pPool != nullptr) Barrier(list, kFragmentsBeforeAllAfter);
+    const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kEndOption_Second) + variation);
+    record::BindProgram(list, program);
+    BindGrid(list, program, NoSlot);
+    BindTexture(list, program, 0, depth);
+    BindTexture(list, program, 1, levels[0].kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
+    Nvn().CommandBufferDispatchCompute(list.pCommands, 1, 1, 1);
 }
 
 }  // namespace agl

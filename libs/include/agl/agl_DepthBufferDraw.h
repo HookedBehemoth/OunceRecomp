@@ -97,12 +97,16 @@ struct DepthBufferDraw {
     static constexpr u32 Flag_PyramidAtHalf = 1u << 14;
     static constexpr u32 Flag_RangeFormat = 1u << 15;
     static constexpr u32 Options_FirstSampler = 1u << 0;   // the raw depth is read with its first sampler
+    static constexpr u32 Flag_EndGrid = 1u << 7;           // DispatchEnd
+    static constexpr u32 Flag_EndOnCompute = 1u << 16;     // in a compute list
+    static constexpr u32 Options_EndFromRaw = 1u << 12;    // from the raw depth, never from the linear one
     static constexpr u32 Options_NoGridAtHalf = 1u << 11;
     static constexpr u32 Options_MovesCells = 1u << 16;    // (the other program that draws a texture by the cells, meaning U)
     static constexpr u32 Options_NoHalf = 1u << 17;
     static constexpr u16 GridFlag_Nearest = 1u << 3;       // the nearest depths are still to be made
     static constexpr u16 GridFlag_NearestZ = 1u << 4;
     static constexpr u16 GridFlag_Done = 1u << 5;
+    static constexpr u16 GridFlag_EndOnCompute = 1u << 6;
     static constexpr u8 RangeLevel_Full = 2;
     static constexpr u8 RangeLevel_Half = 3;               // of rangeLevel
     static constexpr u8 RangeLevel_Quarter = 4;
@@ -135,7 +139,8 @@ struct DepthBufferDraw {
     u32 handleCount = 0;                  // +0x34b0
     u32 unk34b4 = 0;
     const u32* pHandleLocations = nullptr;   // +0x34b8
-    u8 unk34c0[0x37b0 - 0x34c0] = {};
+    u8 unk34c0[0x3568 - 0x34c0] = {};
+    u8 endList[0x37b0 - 0x3568] = {};     // +0x3568: a DrawHolder: the compute list of DispatchEnd
     u8 gridKind = 0;                      // +0x37b0: not 0: the grid's second programs
     u8 gridOnCompute = 0;                 // +0x37b1: 1: the grid is made by the compute queue
     u8 gridLevel = 0;                     // +0x37b2: the size of depth the grid is made with (0: none)
@@ -143,6 +148,7 @@ struct DepthBufferDraw {
     u8 unk37b4[8] = {};
     u32 gridX = 0;                        // +0x37bc
     u32 gridY = 0;                        // +0x37c0
+    u32 endGroups[2] = {};                // +0x37c4: of DispatchEnd
 
     static DepthBufferDraw& Get(DepthBufferEx& buffer) { return reinterpret_cast<DepthBufferDraw&>(buffer); }
     const DepthBufferEx& GetBuffer() const { return reinterpret_cast<const DepthBufferEx&>(*this); }
@@ -163,6 +169,8 @@ struct DepthBufferDraw {
     void GatherGrid(DrawHolder& holder);                                   // pass_occlusion_grid_gather
     void DrawByCells(DrawHolder& holder, TextureSampler& texture);         // f_8351d020: the last frame's grid places the cells
     void DispatchNearest(DrawHolder& holder, bool isZPrePass);             // job_occlusion_grid_dispatch
+    /// The last step of the view (what it makes is not known)
+    void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
 
 private:
     u32 GetGridOption(const ShaderProgramVariations& variations) const;
@@ -176,6 +184,8 @@ static_assert(NN_OFFSETOF(DepthBufferDraw, pBlurAdjust) == 0x2060);
 static_assert(NN_OFFSETOF(DepthBufferDraw, pyramid) == 0x2068);
 static_assert(NN_OFFSETOF(DepthBufferDraw, pHandleTables) == 0x34a0);
 static_assert(NN_OFFSETOF(DepthBufferDraw, pHandleLocations) == 0x34b8);
+static_assert(NN_OFFSETOF(DepthBufferDraw, endList) == 0x3568);
+static_assert(NN_OFFSETOF(DepthBufferDraw, endGroups) == 0x37c4);
 static_assert(NN_OFFSETOF(DepthBufferDraw, gridKind) == 0x37b0);
 static_assert(NN_OFFSETOF(DepthBufferDraw, gridX) == 0x37bc);
 

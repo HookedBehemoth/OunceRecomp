@@ -1,3 +1,4 @@
+#include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "agl/agl_RecordTexture.h"
@@ -407,7 +408,7 @@ void EffectStep::DrawEffects() {
     }
     TellListener(3);
     const bool hasXlu = pipeline.pOptions->xluZPrePass == 1 && HasXlu(GetQueueSet(GetView(static_cast<u32>(viewIndex))));
-    calls.depth_buffer_effects_end(&GetIndexedEntry().depthBuffer, &holder, hasXlu ? 1u : 0u);
+    agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).DispatchEnd(holder, hasXlu);
     calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterEffects);
 }
 

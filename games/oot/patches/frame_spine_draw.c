@@ -611,6 +611,19 @@ PATCH_FUNC(0x806650d0, word(0xd503237f), body(0x1ebafa0690c7dc53), aapcs, none, 
     count_call(&n, "frame_compute_list_begin");
     api->spine_compute_list_begin(GP(holder), GP(parent), kind, options, (int32_t)sort_key);
 }
+PATCH_FUNC(0x8067e030, word(0xb9400808), body(0xb91581b5c027ff7f), aapcs, none, spine_depth_grid_end, orig, sp, as(x0, buffer), as(x1, holder), as(w2, has_xlu)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder, has_xlu);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "depth_buffer_effects_end");
+    const int alternate = spine_alternate_begin("depth_buffer_effects_end");
+    if (alternate == 1) guest_orig(orig, buffer, holder, has_xlu);
+    else api->spine_depth_grid_end(GP(buffer), GP(holder), (uint32_t)has_xlu);
+    if (alternate) spine_alternate_end();
+}
 PATCH_FUNC(0x8067e350, word(0xd503237f), body(0x9c6c2578a5c731ce), aapcs, none, spine_depth_grid_pass_bind, orig, guest(0x8353e5d0, 0x834bc160), sp, as(x0, grid), as(x1, holder), as(x2, program), as(w3, view)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
