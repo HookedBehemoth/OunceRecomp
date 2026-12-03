@@ -871,6 +871,16 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
 #define IMAGE_FN(addr, name)                                                                                          \
     HOS_IMAGE_DECL void name(struct GuestContext *);                                                                  \
     HOS_SASSERT(((addr) & 3) == 0, "IMAGE_FN " #name ": " #addr " is no instruction's address")
+/* GAME_FN(addr, result, name, reg...): an IMAGE_FN that the module calls (hrhost/game_call.h), with the registers of its
+   result (none, x0, w0, s0, d0) and its arguments. The lift compares them with the function, the compiler with each call */
+#ifdef __cplusplus
+struct HosGameSignature { const char *result, *registers; };
+#define GAME_FN(addr, result, name, ...)                                                                              \
+    inline constexpr HosGameSignature HOS_CAT(name, _signature){#result, #__VA_ARGS__};                              \
+    IMAGE_FN(addr, name)
+#else
+#define GAME_FN(addr, result, name, ...) IMAGE_FN(addr, name)
+#endif
 
 /* (a typed call's operands, as(reg, type, name): its parameter (HOS_GP_), its name (HOS_GN_), its register's write
    (HOS_GS_); the registers: x0-x8, w0-w8, s0-s7, d0-d7, q0-q7) */

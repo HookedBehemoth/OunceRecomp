@@ -450,6 +450,13 @@ impl Base {
                 n.checks.push((g.at.clone(), format!("GUEST_FN {} (f_{a:08x})", g.name), a, g.clone()));
             }
         }
+        // (the name and the address are checked as an IMAGE_FN's)
+        for g in &ps.game_fns {
+            let a = g.addr.unwrap();
+            if lifted(a) {
+                n.checks.push((g.at.clone(), format!("GAME_FN {} (f_{a:08x})", g.name), a, g.clone()));
+            }
+        }
         let vt_of = |ty: &str| ps.vtables.iter().find(|v| ty.strip_prefix("const ").unwrap_or(ty) == format!("{}Vt", v.name));
         let tagged: Vec<_> = ps.data.iter().filter_map(|d| vt_of(&d.ty).map(|v| (d, v))).collect();
         if !tagged.is_empty() {
@@ -624,6 +631,17 @@ mod tests {
         assert!(errs[1].contains("the label file names it t_get: f_t_get"), "{errs:?}");
         assert!(errs[2].contains("no lifted function's entry"), "{errs:?}");
         assert!(errs[3].contains("GUEST_FN other at 0x80001000: the label file names it t_get"), "{errs:?}");
+    }
+
+    #[test]
+    fn game_fns_against_the_summaries() {
+        let b = base(&[("g/i.h", "GAME_FN(0x80001000, x0, f_t_get, x0);")]);
+        let (n, errs) = b.image_names(&b.ps);
+        assert!(errs.is_empty(), "{errs:?}");
+        assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
+        let (errs, _) = guest_check(&n, &|_| Some((0b11, 0, true, 0b11)));
+        assert!(errs[0].contains("GAME_FN f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
+        assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
     }
 
     #[test]

@@ -137,6 +137,7 @@ IMAGE_DATA(0x84c227d0, const JobItemVt, job_item_vtbl_scheduler);   /* item->vt 
   A pointer the image holds is already a host pointer after the boot. The address must lie in the image (the lift's
   check) and suit the type's alignment (the compiler's check).
 - `IMAGE_FN` names a lifted function's entry `f_<label>`, with the label the label file gives that address.
+- `GAME_FN(addr, result, f_label, reg...)` is an `IMAGE_FN` the module calls (`hrhost/game_call.h`). The lift checks the registers against the function as it does `GUEST_FN`'s; the compiler checks them against each call.
 - A `GUEST_VTABLE` slot is called with the object in `x0`, through the typed-call stub below. A concrete vtable is an
   `IMAGE_DATA` of type `T##Vt` at the address the objects' `vt` field holds; the lift checks that each slot lies in its
   code pointers and holds a lifted function whose summary fits the slot. There is no form for a second vtable

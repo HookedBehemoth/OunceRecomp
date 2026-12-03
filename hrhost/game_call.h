@@ -15,12 +15,17 @@ extern "C" __attribute__((weak)) void hos_guest_fn(const char* who, int own_sp, 
 
 namespace hrhost {
 
-/// A function of the game by its label. Its address is in games/oot/patches/image_symbols.h (IMAGE_FN)
+/// A function of the game by its label. Its address and its registers are in games/oot/patches/image_symbols.h (GAME_FN)
+template <typename Signature>
 struct GameFunction {
     const char* pName;
     void (*pCode)(GuestContext*);
 };
-#define GAME_FUNCTION(label) (hrhost::GameFunction{#label, f_##label})
+#define GAME_FUNCTION(label)                                                                                          \
+    ([] {                                                                                                             \
+        struct Signature { static constexpr HosGameSignature Get() { return f_##label##_signature; } };               \
+        return hrhost::GameFunction<Signature>{#label, f_##label};                                                    \
+    }())
 
 namespace detail {
 /// The registers of a call, filled in the order of the arguments: whole numbers and pointers, and numbers with a fraction
@@ -47,6 +52,35 @@ private:
     int m_Fractions = 0;
 };
 
+/// The letter of the register that holds a value of this type
+template <typename T>
+constexpr char GetRegisterLetter() {
+    if constexpr (std::is_floating_point_v<T>) return sizeof(T) == sizeof(float) ? 's' : 'd';
+    else return std::is_pointer_v<T> || sizeof(T) > sizeof(uint32_t) ? 'x' : 'w';
+}
+
+/// Whether the declared registers are those of these types, in order
+template <typename... Args>
+constexpr bool HasRegisters(const char* pDeclared) {
+    int wholes = 0;
+    int fractions = 0;
+    const auto take = [&](char letter) {
+        while (*pDeclared == ' ' || *pDeclared == ',') ++pDeclared;
+        const bool isFraction = letter == 's' || letter == 'd';
+        const char number = static_cast<char>('0' + (isFraction ? fractions++ : wholes++));
+        if (pDeclared[0] != letter || pDeclared[1] != number) return false;
+        pDeclared += 2;
+        return true;
+    };
+    return (take(GetRegisterLetter<Args>()) && ...) && *pDeclared == '\0';
+}
+
+template <typename Result>
+constexpr bool HasResult(const char* pDeclared) {
+    if constexpr (std::is_void_v<Result>) return pDeclared[0] == 'n';   // none
+    else return pDeclared[0] == GetRegisterLetter<Result>() && pDeclared[1] == '0';
+}
+
 template <typename Result>
 Result GetResult(const HosGuestRet& ret) {
     if constexpr (std::is_void_v<Result>) {
@@ -66,8 +100,10 @@ Result GetResult(const HosGuestRet& ret) {
 }  // namespace detail
 
 /// Calls the function. Each call is counted (hr_host_spine_frame)
-template <typename Result, typename... Args>
-Result CallGame(GameFunction function, Args... values) {
+template <typename Result, typename Signature, typename... Args>
+Result CallGame(GameFunction<Signature> function, Args... values) {
+    static_assert(detail::HasRegisters<Args...>(Signature::Get().registers), "the arguments are not those of GAME_FN");
+    static_assert(detail::HasResult<Result>(Signature::Get().result), "the result is not that of GAME_FN");
     static_assert((0 + ... + (std::is_floating_point_v<Args> ? 0 : 1)) <= 8 && (0 + ... + (std::is_floating_point_v<Args> ? 1 : 0)) <= 8,
                   "an argument that does not fit the registers");
     const auto code = reinterpret_cast<uint64_t>(function.pCode);

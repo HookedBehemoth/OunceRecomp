@@ -9,13 +9,13 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 17] = [
+pub const KINDS: [&str; 18] = [
     "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
+    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_FN", "GAME_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
-pub const HEADER_KINDS: [&str; 3] = ["IMAGE_DATA", "IMAGE_FN", "GUEST_VTABLE"];
+pub const HEADER_KINDS: [&str; 4] = ["IMAGE_DATA", "IMAGE_FN", "GAME_FN", "GUEST_VTABLE"];
 
 /// (file, line) of a declaration
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1022,6 +1022,20 @@ fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where, slot: bool) -> Res<(Opti
 }
 
 impl GuestFnDecl {
+    /// a GAME_FN's: the registers of its arguments, without types (the compiler compares them with the calls')
+    fn of_registers(d: &Decl, addr: u64, name: &str) -> Res<GuestFnDecl> {
+        let (result, _) = guest_sig(&d.args[1], &[], &d.at, false)?;
+        let mut ops: Vec<GuestOp> = Vec::new();
+        for a in d.args[3..].iter().filter(|a| !a.is_empty()) {
+            let reg = ident(a, &d.at, "the argument's register")?;
+            if !is_guest_reg(&reg) || ops.iter().any(|o| var(&o.reg) == var(&reg)) {
+                return fail(&d.at, format!("{reg}: no argument's register, or given twice"));
+            }
+            ops.push(GuestOp { reg, ty: String::new(), name: String::new() });
+        }
+        Ok(GuestFnDecl { kind: d.kind, at: d.at.clone(), addr: Some(addr), result, name: name.to_string(), ops })
+    }
+
     fn new(d: &Decl) -> Res<GuestFnDecl> {
         let (a, at) = (&d.args, &d.at);
         if d.kind == "GUEST_FN" {
@@ -1115,6 +1129,8 @@ pub struct PatchSet {
     pub image_fns: Vec<ImageFn>,
     pub vtables: Vec<Vtable>,
     pub guest_fns: Vec<GuestFnDecl>,
+    /// the GAME_FNs' registers (each is one of image_fns too)
+    pub game_fns: Vec<GuestFnDecl>,
 }
 
 /// patch_scan.scan_texts: [(file name, text)]
@@ -1122,7 +1138,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let (mut sites, mut replaced, mut funcs, mut answers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut svcs: BTreeMap<u32, Svc> = BTreeMap::new();
     let mut words: Vec<WordPatch> = Vec::new();
-    let (mut data, mut image_fns, mut vtables, mut guest_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut data, mut image_fns, mut vtables, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut header: Option<&str> = None;
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
@@ -1146,15 +1162,19 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                     data.push(ImageData { at: at.clone(), addr, ty: joined(&a[1]), name: ident(&a[2], at, "the name")? });
                     continue;
                 }
-                "IMAGE_FN" => {
+                "IMAGE_FN" | "GAME_FN" => {
                     let (a, at) = (&d.args, &d.at);
-                    if a.len() != 2 {
-                        return fail(at, "IMAGE_FN(addr, name)");
+                    let named = if d.kind == "GAME_FN" { 2 } else { 1 };   // (GAME_FN's result stands before the name)
+                    if a.len() <= named || (d.kind == "IMAGE_FN" && a.len() != 2) {
+                        return fail(at, if d.kind == "IMAGE_FN" { "IMAGE_FN(addr, name)" } else { "GAME_FN(addr, result, name, reg...)" });
                     }
                     let addr = num(&a[0], at, "the function's address")? as u64;
-                    let name = ident(&a[1], at, "the name")?;
+                    let name = ident(&a[named], at, "the name")?;
                     if !name.starts_with("f_") || (name.len() == 10 && name[2..].chars().all(|c| c.is_ascii_hexdigit())) {
-                        return fail(at, format!("IMAGE_FN {name}: a function's name is f_<label>, not f_<address>"));
+                        return fail(at, format!("{} {name}: a function's name is f_<label>, not f_<address>", d.kind));
+                    }
+                    if d.kind == "GAME_FN" {
+                        game_fns.push(GuestFnDecl::of_registers(&d, addr, &name)?);
                     }
                     image_fns.push(ImageFn { at: at.clone(), addr, name });
                     continue;
@@ -1299,7 +1319,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             fns.insert((&g.at.0, a), &g.at);
         }
     }
-    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, ..Default::default() };
+    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, game_fns, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
         let m = match r.kind {
@@ -2008,6 +2028,9 @@ mod tests {
         assert_eq!(w.reads(), 1 | 2 | 1 << 36);
         assert_eq!(ps.guest_fns[1].writes(), 0xF << 36);
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
+        let g = scan_texts(&[("g/image.h".into(), "GAME_FN(0x8002a580, s0, f_b, x0, w1, s0);".into())]).unwrap();
+        assert_eq!((g.image_fns.len(), g.game_fns[0].reads(), g.game_fns[0].writes()), (1, 1 | 2 | 1 << 36, 1 << 36));
+        assert!(e(&[("a.h", "GAME_FN(0x80001000, none, f_x, x0, w0);")]).contains("given twice"));
         assert!(e(&[("p.c", "IMAGE_FN(0x80001000, f_x);")]).contains("one image header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("b.h", "IMAGE_FN(0x80001004, f_y);")]).contains("image_symbols), a.h"));
         assert!(e(&[("a.h", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a));")]).contains("in a header"));
