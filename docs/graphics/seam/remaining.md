@@ -465,3 +465,5 @@ Data questions that decide a lot (answer by scanning the game's files, not by re
   now record through `agl::record`. Not built again after that change; fixing them is more than a few lines.
 - `camera_alpha`, `cull_dispatch`, `foliage_bind`, `mesh_placement`, `occlusion_depth` and `occlusion_queries`, for the same
   reason.
+- `hr/port/tests/vfx_pass_water` (the libs variant). Its `host_libs.cpp` uses the type `VfxWaterPreDrawFunction`, which is gone:
+  the function that runs before the water pass is now a function of the game (`VfxWaterDrawer::pPreDraw`).
