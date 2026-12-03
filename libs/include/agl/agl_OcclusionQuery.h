@@ -84,6 +84,8 @@ struct OcclusionQuerySet {
 
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
     bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
+    // f_8360a9b0: the same against the depth drawn so far, when the queries are on
+    bool DrawTests(DrawHolder& holder, u32 viewIndex);
 };
 static_assert(NN_OFFSETOF(OcclusionQuerySet, queries) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, objectsBlock) == 0x18);

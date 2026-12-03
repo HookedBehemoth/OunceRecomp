@@ -15,6 +15,8 @@
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_PipelineItems.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_SceneVfx.h"
 #include "nvn/nvn_Enum.h"
@@ -949,11 +951,16 @@ struct EffectModel {
     const u8* pScene;              // +0x128: its +0x1b70 the effects' views
     u8 reserved130[4];
     u8 enabled;                    // +0x134: bit 0
-    u8 reserved135[0x13];
-    void* pBeforeKind4;            // +0x148: a function of the game, or null
+    u8 reserved135[3];
+    void* pBeforeKind3;            // +0x138: functions of the game, or null
+    void* pAfterKind3;             // +0x140
+    void* pBeforeKind4;            // +0x148
+    u8 reserved150[8];
+    void* pBeforeShadow;           // +0x158
 };
 static_assert(NN_OFFSETOF(EffectModel, enabled) == 0x134);
 static_assert(NN_OFFSETOF(EffectModel, pBeforeKind4) == 0x148);
+static_assert(NN_OFFSETOF(EffectModel, pBeforeShadow) == 0x158);
 constexpr usize kSceneEffectViews = 0x1b70;
 
 /// OwnerItem::kind, and the draw pass of the effects (the engine's numbers) the plain ones take
@@ -961,11 +968,37 @@ namespace EffectItem {
 constexpr u16 Kind3 = 3;
 constexpr u16 Kind4 = 4;
 constexpr u16 Water = 5;
-constexpr u16 Kind6 = 6;
+constexpr u16 Shadow = 6;
 constexpr u16 Kind7 = 7;
+constexpr u32 Pass3 = 8;
 constexpr u32 Pass4 = 0x17;
 constexpr u32 Pass7 = 0x13;
 }  // namespace EffectItem
+
+/// The effects of a cascade of the sun's shadow
+void DrawShadowEffects(const EffectModel& model, void* pViews, JobContext& ctx) {
+    constexpr u32 kFirstCascadePass = 9;
+    constexpr u32 kCascades = 3;
+    const u32 cascade = ctx.passKind - kFirstCascadePass;
+    if (cascade >= kCascades) return;
+    const SunShadowModule& shadows = reinterpret_cast<const RenderPipeline*>(model.pScene)->shadowModule;
+    if ((shadows.flags & SunShadowModule::Flag_NoEffects) != 0) return;
+    if (model.pBeforeShadow != nullptr) {
+        Game().vfx_shadow_before(model.pBeforeShadow, reinterpret_cast<void*>(ctx.job), pViews, ctx.pPass, ctx.viewSlot, &ctx, cascade, &shadows);
+    }
+    const SunShadow& shadow = shadows.pShadows[ctx.viewSlot < shadows.shadowCount ? ctx.viewSlot : 0u];
+    auto* pManager = *static_cast<VfxManager* const*>(engine::GetAddresses().pVfxManager);
+    const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
+    const auto draw = [&](u32 method) {
+        const ShadowCascadeRecord& record = shadow.pRecords[cascade < shadow.recordCount ? cascade : 0u];
+        DrawVfxViewKindMethod(reinterpret_cast<const VfxDrawView&>(*ctx.pPass), reinterpret_cast<VfxGfxContext*>(ctx.job), method,
+                              VfxViewKind::Kind4, record.planesView.m, record.planesProj.m, nullptr, static_cast<s32>(cascade), pManager, textures);
+    };
+    draw(VfxDrawMethod_SceneOpaque);
+    if ((pManager->flags & VfxManager::Flag_NoViewMethods) != 0) return;
+    draw(VfxDrawMethod_20);
+    draw(VfxDrawMethod_17);
+}
 
 void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     if ((model.enabled & 1u) == 0) return;
@@ -976,12 +1009,17 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
         DrawVfxSceneMethod(reinterpret_cast<const RmViewRecord&>(*pPass), *static_cast<agl::DrawHolder*>(pHolder),
                            *static_cast<const RenderPassConfig*>(pViews), pass, &ctx);
     };
+    const auto callGame = [&](void* pCode) {
+        if (pCode != nullptr) Game().vfx_item_before(pCode, pHolder, pViews, pPass, ctx.viewSlot, &ctx);
+    };
     switch (kind) {
-    case EffectItem::Kind3: Game().vfx_item_draw_3(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Kind3:
+        callGame(model.pBeforeKind3);
+        drawPass(EffectItem::Pass3);
+        callGame(model.pAfterKind3);
+        break;
     case EffectItem::Kind4:
-        if (model.pBeforeKind4 != nullptr) {
-            Game().vfx_item_before(model.pBeforeKind4, pHolder, pViews, pPass, ctx.viewSlot, &ctx);
-        }
+        callGame(model.pBeforeKind4);
         drawPass(EffectItem::Pass4);
         break;
     case EffectItem::Water: {
@@ -992,7 +1030,7 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
                               ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);
         break;
     }
-    case EffectItem::Kind6: Game().vfx_item_draw_6(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Shadow: DrawShadowEffects(model, pViews, ctx); break;
     case EffectItem::Kind7: drawPass(EffectItem::Pass7); break;
     default:
         if (kind < EffectItem::Kind3) drawPass(kind);
@@ -1015,6 +1053,8 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
     void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
     if (pDraw == engine::GetAddresses().pDrawEffectItem) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
+    } else if (pDraw == engine::GetAddresses().pDrawPipelineItem) {
+        DrawPipelineItem(*static_cast<RenderPipeline*>(item.pModel), item.kind, ctx);
     } else {
         Game().model_item_draw(pDraw, item.pModel, item.kind, &ctx);
     }

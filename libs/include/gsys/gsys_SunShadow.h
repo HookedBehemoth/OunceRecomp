@@ -1435,6 +1435,7 @@ static_assert(sizeof(StaticShadowDraw) == 0x800);
 
 struct SunShadowModule {
     static constexpr u16 Flag_StaticDepthShadow = 1u << 0;
+    static constexpr u16 Flag_NoEffects = 1u << 8;   // no effects are drawn into the cascades
 
     u8 reserved000[0x8] = {};                              // +0x0
     const DepthShadowParam* pParam = nullptr;              // +0x8

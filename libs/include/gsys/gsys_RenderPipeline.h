@@ -741,6 +741,8 @@ struct ViewItemOptions {
     u8 enable = 0;                                // +0x900: 1: on
     u8 reserved901[0x1788 - 0x901] = {};
     u8 decalAo = 0;                               // +0x1788: 1: their ambient occlusion too
+    u8 reserved1789[0x18a8 - 0x1789] = {};
+    u8 xluDecals = 0;                             // +0x18a8: 1: the decals of the translucent pass too (a guess)
 };
 static_assert(NN_OFFSETOF(ViewItemOptions, lightReceiver) == 0x600);
 static_assert(NN_OFFSETOF(ViewItemOptions, decals) == 0x640);
@@ -748,6 +750,7 @@ static_assert(NN_OFFSETOF(ViewItemOptions, enable) == 0x900);
 static_assert(NN_OFFSETOF(ViewItemOptions, object90Free) == 0x7a0);
 static_assert(NN_OFFSETOF(ViewItemOptions, radialBlur) == 0x860);
 static_assert(NN_OFFSETOF(ViewItemOptions, decalAo) == 0x1788);
+static_assert(NN_OFFSETOF(ViewItemOptions, xluDecals) == 0x18a8);
 
 /// The view items of the item renderer (each updated per view in the view phases)
 struct ViewItemSet {
@@ -777,13 +780,54 @@ static_assert(NN_OFFSETOF(ViewItemObject90, isOn) == 0x2b0);
 
 struct DecalAo;   // gsys_DecalAo.h
 
+/// What the decals are drawn with
+struct DecalRenderer {
+    /// A view's
+    struct Record {
+        agl::TextureSamplerData depth;            // +0x000: the depth they lie on
+        u8 reserved0f8[0x478 - 0x0f8] = {};
+    };
+    static_assert(sizeof(Record) == 0x478);
+
+    u8 reserved000[0x1c0] = {};
+    u32 recordCount = 0;                          // +0x1c0: a view at or past it: record 0
+    u8 reserved1c4[4] = {};
+    Record* pRecords = nullptr;                   // +0x1c8
+    u8 reserved1d0[0x248 - 0x1d0] = {};
+    u8 isOn = 0;                                  // +0x248: 1
+    u8 reserved249[0x268 - 0x249] = {};
+    u32 level = 0;                                // +0x268: 1: into the half size depth
+};
+static_assert(NN_OFFSETOF(DecalRenderer, recordCount) == 0x1c0);
+static_assert(NN_OFFSETOF(DecalRenderer, pRecords) == 0x1c8);
+static_assert(NN_OFFSETOF(DecalRenderer, isOn) == 0x248);
+static_assert(NN_OFFSETOF(DecalRenderer, level) == 0x268);
+
+/// The decals drawn among the translucent models
+struct XluDecals {
+    static constexpr u32 Flag_Off = 1u << 1;
+    static constexpr u32 Flag_LinearDepth = 1u << 30;   // they read the linear depth, else the raw one
+
+    u8 reserved000[0x1d0] = {};
+    u32 flags = 0;                                // +0x1d0: Flag_*
+    u8 reserved1d4[0x208 - 0x1d4] = {};
+    s32 count = 0;                                // +0x208
+    u8 reserved20c[4] = {};
+    void* const* ppItems = nullptr;               // +0x210: objects of the game
+};
+static_assert(NN_OFFSETOF(XluDecals, flags) == 0x1d0);
+static_assert(NN_OFFSETOF(XluDecals, count) == 0x208);
+static_assert(NN_OFFSETOF(XluDecals, ppItems) == 0x210);
+
 struct ViewItemRenderer {
     u8 reserved00[8] = {};
     const ViewItemOptions* pOptions = nullptr;    // +0x08
     u8 reserved10[0x48] = {};
     const ViewItemSet* pItems = nullptr;          // +0x58 (null: none)
     RadialBlur* pRadialBlur = nullptr;            // +0x60 (null: none)
-    u8 reserved68[0x80 - 0x68] = {};
+    DecalRenderer* pDecalRenderer = nullptr;      // +0x68 (null: none)
+    u8 reserved70[8] = {};
+    const XluDecals* pXluDecals = nullptr;        // +0x78 (null: none)
     DecalAo* pDecals = nullptr;                   // +0x80 (null: none)
     u8 reserved88[8] = {};
     ViewItemObject90* pObject90 = nullptr;        // +0x90 (null: none)
@@ -792,7 +836,10 @@ struct ViewItemRenderer {
 
     /// The view's item update (the view phase 7; not ported)
     void UpdateView(RmViewRecord& view);
+    /// The decals among the translucent models (f_8067bf20); in a job with its state
+    void DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPassConfig& config, const JobContext* pJob) const;
 };
+static_assert(NN_OFFSETOF(ViewItemRenderer, pXluDecals) == 0x78);
 static_assert(NN_OFFSETOF(ViewItemRenderer, pOptions) == 0x08);
 static_assert(NN_OFFSETOF(ViewItemRenderer, pItems) == 0x58);
 static_assert(NN_OFFSETOF(ViewItemRenderer, pDecals) == 0x80);

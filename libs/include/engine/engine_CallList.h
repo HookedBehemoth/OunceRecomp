@@ -105,8 +105,6 @@
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_begin, (void* pObject, void* pHolder, const void* pTexture)) \
-    ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
-    ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, program_shaders_select, (void* pProgram)) \
     ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
     ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
@@ -188,6 +186,8 @@
     ENGINE_CALL(void, shape_item_prepare, (void* pCode, const void* pItem)) \
     ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
     ENGINE_CALL(void, vfx_item_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
+    ENGINE_CALL(void, vfx_shadow_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext, uint32_t cascade, const void* pShadows)) \
+    ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(float, projection_value, (void* pCode, const void* pProjection)) \
@@ -257,6 +257,7 @@
     /* a wait or barrier of a job's own list is kept for the list that calls the job (1: kept) */ \
     ENGINE_CALL(uint32_t, job_keep_wait, (void* pNvnCommands, const void* pEvent, uint32_t mode, uint32_t value)) \
     ENGINE_CALL(uint32_t, job_keep_barrier, (void* pNvnCommands, uint32_t bits)) \
+    ENGINE_CALL(uint32_t, job_keep_grid, (void* pNvnCommands, void* pDepthBuffer, uint32_t isZPrePass, uint32_t readsTable)) \
     ENGINE_CALL(void, inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
@@ -495,6 +496,7 @@
     ENGINE_ADDRESS(pDrawDelegateItem) \
     ENGINE_ADDRESS(pDrawOwnerItem) \
     ENGINE_ADDRESS(pDrawEffectItem) \
+    ENGINE_ADDRESS(pDrawPipelineItem) \
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pDrawFoliageShape)       /* what the delegates of the foliage's shapes call */ \

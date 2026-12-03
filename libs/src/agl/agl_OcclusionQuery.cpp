@@ -85,6 +85,12 @@ void OcclusionQuery::DrawBox(DrawHolder& holder) {
     record::DrawIndices(holder, record::GetShapeMeshes().boxTriangles, 0, 1);
 }
 
+bool OcclusionQuerySet::DrawTests(DrawHolder& holder, u32 viewIndex) {
+    if ((flags & Flag_Enabled) != Flag_Enabled) return false;
+    ApplyQueryState(holder, 0, (flags & Flag_ColorTarget) != 0 ? 0xfu : 0u);
+    return Draw(holder, viewIndex, true);
+}
+
 bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
     constexpr u32 kSamplesPassed = 1;
     const nvn::Procs& nvn = nvn::GetProcs();
@@ -127,15 +133,7 @@ void OcclusionQueryContext::DrawQueries(DrawHolder& holder, const OcclusionDepth
     if (pSet == nullptr) return;
     pSet->flags &= ~OcclusionQuerySet::Flag_ColorTarget;
     if (hasColorTarget) pSet->flags |= OcclusionQuerySet::Flag_ColorTarget;
-    if ((pSet->flags & OcclusionQuerySet::Flag_Enabled) != OcclusionQuerySet::Flag_Enabled) {
-        status |= Status_Ran;
-        return;
-    }
-
-    ApplyQueryState(holder, 0, (pSet->flags & OcclusionQuerySet::Flag_ColorTarget) != 0 ? 0xfu : 0u);
-
-    const bool drawn = pSet->Draw(holder, view.index, true);
-    if (drawn) status |= Status_Drawn;
+    if (pSet->DrawTests(holder, view.index)) status |= Status_Drawn;
     status |= Status_Ran;
 }
 

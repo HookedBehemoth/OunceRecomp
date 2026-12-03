@@ -6,6 +6,7 @@
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
+#include "agl/agl_StageSlots.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
@@ -456,7 +457,7 @@ u32 DepthBufferDraw::GetGridOption(const ShaderProgramVariations& variations) co
     return (levels[0].flags & DepthLevel::Flag_GridOption) != 0 ? variations.GetOptionStride(kGridOption_Raw) : 0u;
 }
 
-void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass) {
+void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable) {
     constexpr u32 kNeeded = Flag_Grid | Flag_GridTwoSteps;
     if ((flags & kNeeded) != kNeeded || (gridFlags & GridFlag_Done) != 0) return;
     const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
@@ -465,7 +466,15 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass) {
     const ShaderProgram& program = *variations.GetVariation(variation);
     record::BindProgram(holder, program);
     BindGrid(holder, program, NoSlot);
-    BindTexture(holder, program, 0, levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
+    if (readsTable) {
+        const u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
+        record::ResolveProgram(program.state.lock, program);
+        ForEachStage(program.pTextureLocations[0].location, [&](nvn::ShaderStage stage, s32 slot) {
+            Nvn().CommandBufferBindTexturesDeferred(holder.pCommands, static_cast<u32>(stage), slot, 1, pTable);
+        });
+    } else {
+        BindTexture(holder, program, 0, levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
+    }
     DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
     gridFlags |= isZPrePass ? GridFlag_NearestZ : GridFlag_Nearest;
 }

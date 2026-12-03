@@ -28,6 +28,7 @@
 #include <string.h>
 #include "os.h"
 #include "spine_check.h"
+#include "../../../hrhost/hr_host.h"
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, uint64_t, entry), as(x1, uint64_t, drawctx), as(x2, uint64_t, a2),
          as(x3, uint64_t, a3));
 GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
@@ -35,6 +36,7 @@ GUEST_FN_PTR(nvn_barrier, none, as(x0, uint64_t, cmd), as(w1, uint32_t, bits));
 GUEST_FN_PTR(nvn_call_commands, none, as(x0, uint64_t, cmd), as(w1, uint32_t, count), as(x2, uint64_t, handles));
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
+const hr_host_api *frame_spine(void);   /* frame_spine.c */
 uint64_t eng_jobs_current(uint64_t *view);   /* eng_jobs.c */
 extern volatile int64_t hos_present_count;
 
@@ -161,6 +163,21 @@ uint32_t job_sync_keep_barrier(uint64_t cmd, uint32_t bits) {
     return keep_barrier(cmd, bits) != 0;
 }
 
+static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {
+    os_mutex_lock(&kept_lock);
+    Kept *k = kept_of(view);
+    const int room = k && k->nd < 8;
+    if (room) k->d[k->nd].entry = entry, k->d[k->nd].x2 = x2, k->d[k->nd].x3 = x3, k->nd++;
+    os_mutex_unlock(&kept_lock);
+    if (room) os_atomic_inc(&n.dispatches);
+    return room;
+}
+uint32_t job_sync_keep_grid(uint64_t cmd, uint64_t entry, uint32_t z_prepass, uint32_t reads_table) {
+    const uint64_t view = job_view(cmd);
+    if (!view || spine_check_mode() == SPINE_CHECK_DRY) return view != 0;
+    return (uint32_t)keep_grid(view, entry, reads_table, z_prepass);
+}
+
 /* the view record's kept ops, on the list that calls its jobs, just before it calls them */
 void job_sync_place(uint64_t view, uint64_t drawctx) {
     const uint64_t cmd = G64(drawctx + 216);
@@ -207,17 +224,13 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
 PATCH_FUNC(0x8067c310, word(0xb9400808), body(0xf7211f1c433e65c6), aapcs, x0, job_sync_grid_dispatch,
            orig, as(x0, entry), as(x1, drawctx), x2, x3) {
     const uint64_t view = hos_guest_range(drawctx + 216, 8) ? job_view(G64(drawctx + 216)) : 0;
-    if (!view) return guest_orig(orig);
-    os_mutex_lock(&kept_lock);
-    Kept *k = kept_of(view);
-    if (k && k->nd < 8) {
-        k->d[k->nd].entry = entry, k->d[k->nd].x2 = x2, k->d[k->nd].x3 = x3, k->nd++;
-        os_mutex_unlock(&kept_lock);
-        os_atomic_inc(&n.dispatches);
+    const hr_host_api *api = frame_spine();
+    if (!view && api && spine_check_mode() != SPINE_CHECK_GAME) {
+        api->spine_depth_dispatch_nearest(GP(entry), GP(drawctx), x3 & 1, x2 & 1);
         return entry;
     }
-    os_mutex_unlock(&kept_lock);
-    return guest_orig(orig);
+    if (!view) return guest_orig(orig);
+    return keep_grid(view, entry, x2, x3) ? entry : guest_orig(orig);
 }
 
 void job_sync_log(double frames) {
