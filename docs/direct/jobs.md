@@ -41,6 +41,7 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
     `games/oot/patches/mesh_system.c` does, from the view the system binder saw last.
     The two differ in one view: the environment cube's 128x128 faces have the default block at slots 0 and 1, where the
     patch binds the main view's lights and clusters. So a check (`hr.spine_check`) makes the patch bind the job's own view too.
+    Which block the console has there in those jobs is not proven, and the check cannot see a wrong view at slots 0 and 1.
   - `games/oot/patches/mesh_binds.c` makes three culled-mesh drawers bind the two buffers that the culled-instance drawer
     binds for itself. A binder binds nothing when the program has no slot for the name, so other programs don't change.
 
