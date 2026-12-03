@@ -239,6 +239,9 @@ struct ShaderProgram {
         return pStorageLocations[storageCount > index ? index : 0u].location;
     }
 
+    // The offset of constant `index` in the system's constants, LocationWord::kNone for none
+    u32 GetConstantOffset(u32 index) const { return pSlots38[slots38Count > index ? index : 0u].location; }
+
     // The location of texture slot index (slot 0's past the program's count)
     s32 GetTextureLocation(u32 index) const {
         return static_cast<s32>(pTextureLocations[textureCount > index ? index : 0u].location);

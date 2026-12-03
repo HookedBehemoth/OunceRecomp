@@ -291,4 +291,5 @@
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
+    ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \
     ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */

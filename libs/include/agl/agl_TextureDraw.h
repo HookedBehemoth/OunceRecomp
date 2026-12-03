@@ -1,0 +1,29 @@
+#pragma once
+
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_TextureSampling.h"
+
+namespace agl::record {
+
+/// A texture drawn on a rectangle
+struct TextureDraw {
+    static constexpr s32 Level_First = -1;
+
+    TextureSamplerData* pSampler = nullptr;
+    const Viewport* pViewport = nullptr;   // +0x08: what the rectangle's place is measured in
+    const f32* pScale = nullptr;           // +0x10: x, y, of the texture's size
+    const f32* pPosition = nullptr;        // +0x18: x, y
+    const void* pUnk20 = nullptr;
+    u32 unk28 = 0;
+    s32 level = Level_First;               // +0x2c: whose size it is
+};
+static_assert(NN_OFFSETOF(TextureDraw, level) == 0x2c);
+
+void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw);   // agl_quad_texture_draw
+/// The texture at 1 / 2^reduction of its size, with the value for the program (f_8028fd90)
+void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value);
+
+/// A constant of the program, when it has it
+void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size);
+
+}  // namespace agl::record

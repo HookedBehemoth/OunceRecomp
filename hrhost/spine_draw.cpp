@@ -10,6 +10,7 @@
 #include "agl/agl_TextureRegistry.h"
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_TextureDraw.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
@@ -200,4 +201,12 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_up_targ
     agl::record::SetUpTargets(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::RenderBuffer*>(buffer),
                               *static_cast<const agl::Viewport*>(viewport), flags, clear_flags,
                               *static_cast<const agl::RenderBufferClearValues*>(values));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_texture(void* holder, const void* program, const void* draw) {
+    agl::record::DrawTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::ShaderProgram*>(program),
+                             *static_cast<const agl::record::TextureDraw*>(draw));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_reduced_texture(void* holder, const void* draw, uint32_t reduction, float value) {
+    agl::record::DrawReducedTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::record::TextureDraw*>(draw), reduction,
+                                    value);
 }

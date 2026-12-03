@@ -83,6 +83,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_DynamicTextureAllocator.cpp',
     'src/agl/agl_TextureRegistry.cpp',
     'src/agl/agl_TextureSampling.cpp',
+    'src/agl/agl_TextureDraw.cpp',
     'src/agl/agl_ComputeList.cpp',
     'src/agl/agl_UniformRing.cpp',
     'src/agl/agl_ShaderProgramCreate.cpp',

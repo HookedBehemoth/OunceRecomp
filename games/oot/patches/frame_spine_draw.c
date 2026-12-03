@@ -678,3 +678,35 @@ PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, 
     api->spine_set_up_targets(GP(buffer), GP(holder), GP(viewport), flags, clear_flags, GP(values));
     if (checked) spine_check_end();
 }
+PATCH_FUNC(0x8028ffc0, word(0xd503237f), body(0xa052b55ef3ef1e80), aapcs, none, spine_agl_quad_texture_draw, orig, guest(0x8353a610), sp, as(x0, holder), as(x1, program), as(x2, draw)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, holder, program, draw);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "agl_quad_texture_draw");
+    const int checked = spine_check_game("agl_quad_texture_draw", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, holder, program, draw);
+        spine_check_dry();
+    }
+    api->spine_draw_texture(GP(holder), GP(program), GP(draw));
+    if (checked) spine_check_end();
+}
+PATCH_FUNC(0x8028fd90, word(0xd503237f), body(0x88c3fd5f991e7bbe), aapcs, none, spine_reduced_texture_draw, orig, guest(0x8353a610), sp, as(x0, holder), as(x1, draw), as(w2, reduction), as(s0, value)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, holder, draw, reduction, value);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_8028fd90");
+    const int checked = spine_check_game("f_8028fd90", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, holder, draw, reduction, value);
+        spine_check_dry();
+    }
+    api->spine_draw_reduced_texture(GP(holder), GP(draw), reduction, value);
+    if (checked) spine_check_end();
+}
