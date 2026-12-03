@@ -245,14 +245,17 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
-void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer) {
+void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer,
+                 u32 barrierBits) {
     const Region fromRegion = GetRegion(from.shape, level, layer);
     const Region toRegion = GetRegion(to.shape, level, layer);
     const TextureView fromView = GetLevelView(level);
     const TextureView toView = GetLevelView(level);
     agl::RenderManager& manager = agl::GetRenderManager();
+    if (barrierBits != 0) nvn::GetProcs().CommandBufferBarrier(holder.pCommands, barrierBits);
     nvn::GetProcs().CommandBufferCopyTextureToTexture(holder.pCommands, manager.GetTexture(from.textureId).pNvnTexture, &fromView,
                                                       &fromRegion, manager.GetTexture(to.textureId).pNvnTexture, &toView, &toRegion, 0);
+    if (barrierBits != 0) nvn::GetProcs().CommandBufferBarrier(holder.pCommands, barrierBits);
 }
 
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to) {

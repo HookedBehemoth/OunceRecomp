@@ -7,7 +7,6 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Procs.h"
 
 // The depths the fog's passes read: the water's, and the reduced one with the water in it
 
@@ -105,9 +104,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     const bool hasMemory = texture.memory.pPool != nullptr;
     agl::record::BeginTargets(holder, buffer, 0);
     // (the game has no barriers here: its copies run in order)
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, kDrawnThenRead);
-    CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(reducedDepth), texture, 0, 0);
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, kDrawnThenRead);
+    CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(reducedDepth), texture, 0, 0, kDrawnThenRead);
     agl::record::PopTarget(holder);
     if (hasMemory) scene::Barrier(holder, kDepthThenTextures);
 
