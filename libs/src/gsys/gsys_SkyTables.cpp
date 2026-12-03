@@ -40,9 +40,7 @@ public:
         const auto height = static_cast<f32>(std::max<u32>(texture.shape.height, least));
         buffer.SetVirtualSize(width, height);
         buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
-        agl::Viewport viewport;
-        viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-        viewport.bounds = agl::CalcViewportBounds(width, height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+        const agl::Viewport viewport = agl::record::MakeViewport(width, height);
         agl::record::SetViewport(holder, viewport, buffer);
         agl::TargetData& target = view.GetTarget();
         target.Show(texture, 0, 0);

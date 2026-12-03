@@ -13,7 +13,6 @@ namespace {
 
 constexpr u32 kFormatRgba8Srgb = 0x38;   // NVN's
 constexpr u16 kTextureArray = 3;
-constexpr usize kVtableHeader = 0x10;
 
 /// agl's own programs, and the list of the scaled draws' ones
 struct Programs {
@@ -108,7 +107,7 @@ void SetState(DrawHolder& holder) {
 Viewport MakeViewport(f32 width, f32 height) {
     const engine::Addresses& addresses = engine::GetAddresses();
     Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVtableHeader;
+    viewport.vtable = record::GetViewportVirtuals();
     viewport.bounds.mode = *static_cast<const u32*>(addresses.pViewportMode);
     const bool isTurned = viewport.bounds.mode == 1 || viewport.bounds.mode == 2;
     if (isTurned) std::swap(width, height);

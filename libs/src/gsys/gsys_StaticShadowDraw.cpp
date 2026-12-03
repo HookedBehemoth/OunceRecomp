@@ -29,9 +29,7 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, u8 format, u32 size) {
     buffer.SetRenderTargetDepth(&reinterpret_cast<agl::RenderTargetDepth&>(depthTarget));
     buffer.SetVirtualSize(side, side);
     buffer.SetPhysicalArea(0.0f, 0.0f, side, side);
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(side, side, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const agl::Viewport viewport = agl::record::MakeViewport(side, side);
 
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) {

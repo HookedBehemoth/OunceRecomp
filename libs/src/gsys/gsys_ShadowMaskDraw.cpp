@@ -24,14 +24,6 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
 }
 
-agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    return viewport;
-}
-
 }  // namespace
 
 /// The view's own copy of the depth target, and a new color target of the same size (pass_shadow_mask_temp)
@@ -150,14 +142,14 @@ void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& 
         for (f32& channel : color) channel = 0.0f;
     }
     values.depth = 1.0f;
-    const agl::Viewport viewport = MakeViewport(view.buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::SetUpTargets(holder, view.buffer, viewport, kColor0, kColor0, values);
     agl::record::SetViewport(holder, viewport, view.buffer);
     DrawShapes(holder, view);
     agl::record::PopTarget(holder);
     agl::record::Barrier(holder, *static_cast<const agl::record::BarrierTarget*>(view.pTexture), {2});
 
-    const agl::Viewport targetViewport = MakeViewport(target);
+    const agl::Viewport targetViewport = agl::record::MakeViewport(target);
     agl::record::BeginTargets(holder, target, 0);
     agl::record::SetViewport(holder, targetViewport, target);
     DrawOntoView(holder, view);

@@ -211,9 +211,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     lyr::LayerDisplay& display = *renderer.ppDisplays[0];
     auto& buffer = reinterpret_cast<RenderBuffer&>(display.renderBuffer);
     record::BeginTargets(holder, buffer, 0);
-    Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVirtualTableHeader;
-    viewport.bounds = CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), *static_cast<const s32*>(addresses.pViewportMode));
+    const Viewport viewport = record::MakeViewport(buffer);
     record::SetViewport(holder, viewport, buffer);
     record::EndBuffer(holder, buffer);
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);

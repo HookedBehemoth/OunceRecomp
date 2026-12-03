@@ -175,9 +175,7 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
     const agl::record::Size targetSize = agl::record::GetSize(target);
     buffer.SetVirtualSize(targetSize.width, targetSize.height);
     buffer.SetPhysicalArea(0.0f, 0.0f, targetSize.width, targetSize.height);
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(targetSize.width, targetSize.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const agl::Viewport viewport = agl::record::MakeViewport(targetSize.width, targetSize.height);
     agl::record::SetViewport(holder, viewport, buffer);
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) color[3] = 1.0f;

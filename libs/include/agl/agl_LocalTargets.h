@@ -32,7 +32,7 @@ struct LocalBuffer {
     void SetSize(Size size) {
         buffer.SetVirtualSize(size.width, size.height);
         buffer.SetPhysicalArea(0.0f, 0.0f, size.width, size.height);
-        viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
+        viewport.vtable = GetViewportVirtuals();
         viewport.bounds = CalcViewportBounds(size.width, size.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
     }
     /// The targets bound and, as the flags ask, cleared

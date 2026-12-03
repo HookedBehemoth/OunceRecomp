@@ -2,6 +2,7 @@
 
 #include <cfloat>
 
+#include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderJob.h"
 
@@ -107,7 +108,7 @@ private:
             const f32 none = i < 2 ? FLT_MAX : -FLT_MAX;
             key.scissor[i] = pTarget != nullptr ? (&pTarget->minX)[i] : none;
         }
-        key.viewport.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVtableHeader;
+        key.viewport.vtable = agl::record::GetViewportVirtuals();
         key.viewport.bounds = {.x0 = FLT_MAX,
                                .y0 = FLT_MAX,
                                .x1 = -FLT_MAX,

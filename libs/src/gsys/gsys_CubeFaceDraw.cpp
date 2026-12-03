@@ -81,9 +81,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
 void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capture, const agl::ViewCamera& camera) {
     if (!HasEmitters()) return;
     auto& buffer = reinterpret_cast<agl::RenderBuffer&>(const_cast<agl::env::CubeRenderBuffer&>(*capture.pBuffer));
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(capture.pBuffer->width, capture.pBuffer->height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const agl::Viewport viewport = agl::record::MakeViewport(capture.pBuffer->width, capture.pBuffer->height);
     agl::record::SetViewport(holder, viewport, buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     DrawEmitters(holder, buffer, *capture.pViews, camera);

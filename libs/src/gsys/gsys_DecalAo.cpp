@@ -135,9 +135,7 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     for (u8& wrap : depth.desc.wrap) wrap = kWrap;
     depth.dirty |= kDirty_Wrap;
 
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(kExtent, kExtent, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const agl::Viewport viewport = agl::record::MakeViewport(kExtent, kExtent);
     agl::RenderBufferClearValues values;
     for (auto& color : values.colors) color[3] = 1.0f;
     values.depth = 1.0f;

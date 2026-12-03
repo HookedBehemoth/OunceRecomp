@@ -61,6 +61,11 @@ void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
 /// The holder's target ends, and the one under it begins again (draw_target_end)
 void PopTarget(DrawHolder& holder);
+/// The functions of the engine's viewport class: the game calls a viewport's through them
+u64 GetViewportVirtuals();
+/// The whole area of a target of this size
+Viewport MakeViewport(f32 width, f32 height);
+Viewport MakeViewport(const RenderBuffer& buffer);
 /// The buffer ends as its class says
 void EndBuffer(DrawHolder& holder, RenderBuffer& buffer);
 

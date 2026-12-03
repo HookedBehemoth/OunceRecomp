@@ -50,16 +50,8 @@ const agl::ShaderProgram& GetCopyProgram() {
     return *variations.GetVariation(variations.GetOptionStride(0));
 }
 
-agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    return viewport;
-}
-
 void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer, u32 flags) {
-    const agl::Viewport viewport = MakeViewport(buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     agl::record::BeginTargets(holder, buffer, flags);
     agl::record::SetViewport(holder, viewport, buffer);
 }
@@ -426,7 +418,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     agl::record::SetTargetTexture(set.target, *pTarget);
     view.buffer.SetVirtualSize(width, height);
     view.buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
-    agl::record::SetViewport(holder, MakeViewport(view.buffer), view.buffer);
+    agl::record::SetViewport(holder, agl::record::MakeViewport(view.buffer), view.buffer);
     const agl::ShaderProgram& copy = GetCopyProgram();
     agl::record::BindProgram(holder, copy);
     const f32 none[4] = {};

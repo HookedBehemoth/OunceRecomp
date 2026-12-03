@@ -105,11 +105,7 @@ private:
     }
 
     agl::Viewport MakeViewport() const {
-        agl::Viewport viewport;
-        viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-        viewport.bounds = agl::CalcViewportBounds(m_Buffer.buffer.GetVirtualWidth(), m_Buffer.buffer.GetVirtualHeight(),
-                                                  *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-        return viewport;
+        return agl::record::MakeViewport(m_Buffer.buffer);
     }
 
     void ApplyPlainState() {

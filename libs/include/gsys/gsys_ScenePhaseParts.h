@@ -148,7 +148,7 @@ inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, 
     key.pName = pName;
     key.scissor[0] = key.scissor[1] = FLT_MAX;
     key.scissor[2] = key.scissor[3] = -FLT_MAX;
-    key.viewport.vtable = reinterpret_cast<decltype(key.viewport.vtable)>(static_cast<u8*>(addresses.pViewportVtable) + kVtableHeader);
+    key.viewport.vtable = agl::record::GetViewportVirtuals();
     key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, *static_cast<const s32*>(addresses.pViewportMode), 0.0f, 1.0f};
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;   // from 0, the whole queue

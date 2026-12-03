@@ -31,16 +31,8 @@ const agl::ShaderProgramVariations& GetProgram(const void* pSlot, s32 index) {
     return *GetObject<Programs>(pSlot).ppPrograms[index]->pVariations;
 }
 
-agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    return viewport;
-}
-
 void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    const agl::Viewport viewport = MakeViewport(buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     agl::record::SetViewport(holder, viewport, buffer);
 }
@@ -132,7 +124,7 @@ void RadialBlur::View::Reduce(agl::DrawHolder& holder, const agl::RegisteredText
     SetLinear(sampler);
     SetPlainState(holder);
 
-    const agl::Viewport viewport = MakeViewport(buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     const f32 scale[2] = {1.0f, 1.0f};
     const f32 position[2] = {};
     agl::record::TextureDraw draw;

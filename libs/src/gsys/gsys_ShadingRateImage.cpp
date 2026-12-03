@@ -200,10 +200,7 @@ void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& vie
     Part::View& image = part.pViews[view.viewSlot < part.viewCount ? view.viewSlot : 0];
     if (image.pTexture == nullptr) return;
     ApplyState(holder);
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(image.buffer.GetVirtualWidth(), image.buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const agl::Viewport viewport = agl::record::MakeViewport(image.buffer);
     agl::record::SetViewport(holder, viewport, image.buffer);
     agl::record::BeginTargets(holder, image.buffer, 0);
     DrawPicture(part, holder, view, pTextureB, pTextureD, hasSurface);

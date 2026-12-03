@@ -31,9 +31,7 @@ void WaitForTexture(DrawHolder& holder, const RegisteredTextureData& texture) {
 }
 
 void SetWholeViewport(DrawHolder& holder, const RenderBuffer& buffer) {
-    Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
-    viewport.bounds = CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), GetViewportMode());
+    const Viewport viewport = record::MakeViewport(buffer);
     record::SetViewport(holder, viewport, buffer);
 }
 
@@ -111,9 +109,7 @@ void CubeTarget::BeginTarget(DrawHolder& holder, const RegisteredTextureData& te
     const f32 size = static_cast<f32>(GetSizeAt(texture.shape, textureLevel));
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
-    Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
-    viewport.bounds = CalcViewportBounds(size, size, GetViewportMode());
+    const Viewport viewport = record::MakeViewport(size, size);
     const auto& values = *static_cast<const RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues);
     record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
 }
@@ -184,9 +180,7 @@ void CubeTarget::ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]
             const f32 size = static_cast<f32>(GetSizeAt(cube.shape, i));
             buffer.SetVirtualSize(size, size);
             buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
-            Viewport viewport;
-            viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
-            viewport.bounds = CalcViewportBounds(size, size, GetViewportMode());
+            const Viewport viewport = record::MakeViewport(size, size);
             record::SetUpTargets(holder, buffer, viewport, 1, 1, values);
             record::PopTarget(holder);
         }
@@ -286,9 +280,7 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const RegisteredTextureDat
     const f32 size = static_cast<f32>(GetSizeAt(texture.shape, textureLevel));
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
-    Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
-    viewport.bounds = CalcViewportBounds(size, size, GetViewportMode());
+    const Viewport viewport = record::MakeViewport(size, size);
     const auto& values = *static_cast<const RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues);
     record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
 }

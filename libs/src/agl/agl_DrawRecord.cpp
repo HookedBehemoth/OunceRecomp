@@ -260,6 +260,17 @@ void PopTarget(DrawHolder& holder) {
     engine::GetCalls().render_buffer_begin(engine::GetVirtual(pBelow, kVirtual_RenderBufferBegin), pBelow, &holder);
 }
 
+u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader; }
+
+Viewport MakeViewport(f32 width, f32 height) {
+    Viewport viewport;
+    viewport.vtable = GetViewportVirtuals();
+    viewport.bounds = CalcViewportBounds(width, height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    return viewport;
+}
+
+Viewport MakeViewport(const RenderBuffer& buffer) { return MakeViewport(buffer.GetVirtualWidth(), buffer.GetVirtualHeight()); }
+
 void EndBuffer(DrawHolder& holder, RenderBuffer& buffer) {
     void* pCode = engine::GetVirtual(&buffer, kVirtual_RenderBufferEnd);
     if (pCode == engine::GetAddresses().pRenderBufferEnd) {

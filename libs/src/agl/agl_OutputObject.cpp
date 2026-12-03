@@ -37,10 +37,7 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     state.depthWrite = 0;
     state.flags &= ~1u;
     record::Apply(holder, state);
-    Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
-    viewport.bounds =
-        CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    const Viewport viewport = record::MakeViewport(buffer);
     record::BeginTargets(holder, buffer, 1);
     record::SetViewport(holder, viewport, buffer);
 

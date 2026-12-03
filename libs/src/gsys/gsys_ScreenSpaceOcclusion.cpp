@@ -141,14 +141,6 @@ void SetSize(agl::RenderBuffer& buffer, f32 width, f32 height) {
     buffer.SetPhysicalArea(0.0f, 0.0f, width, height);
 }
 
-agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    return viewport;
-}
-
 /// No depth test, no blending, two color channels
 void InitializeState(agl::DrawState& state) {
     constexpr u32 kChannelsOfTarget0 = 0xf;
@@ -351,7 +343,7 @@ void ScreenSpaceOcclusion::Recorder::ReduceDepth() {
         view.reducedTarget.Show(reduced, level, view.reducedTarget.layer);
         SetSize(view.reducedBuffer, static_cast<f32>(levelWidth), static_cast<f32>(levelHeight));
         view.reducedBuffer.SetRenderTargetColor(0, reinterpret_cast<agl::RenderTargetColor*>(&view.reducedTarget));
-        const agl::Viewport viewport = MakeViewport(view.reducedBuffer);
+        const agl::Viewport viewport = agl::record::MakeViewport(view.reducedBuffer);
         agl::record::BeginTargets(holder, view.reducedBuffer, kUsedTarget0);
         agl::record::SetViewport(holder, viewport, view.reducedBuffer);
         BindTexture(program, 0, level == 0 ? view.sampler : view.reducedSampler);
@@ -375,7 +367,7 @@ void ScreenSpaceOcclusion::Recorder::DrawMask() {
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(Program_Mask);
     agl::record::BindProgram(holder, program);
     BindTexture(program, 0, view.reducedSampler);
-    const agl::Viewport viewport = MakeViewport(view.reducedBuffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.reducedBuffer);
     agl::record::BeginTargets(holder, view.reducedBuffer, kUsedTarget0);
     agl::record::SetViewport(holder, viewport, view.reducedBuffer);
     DrawQuad();
@@ -385,7 +377,7 @@ void ScreenSpaceOcclusion::Recorder::DrawMask() {
 
 void ScreenSpaceOcclusion::Recorder::BeginSearch() {
     ShowInTarget(view.pSearched);
-    agl::record::SetViewport(holder, MakeViewport(view.buffer), view.buffer);
+    agl::record::SetViewport(holder, agl::record::MakeViewport(view.buffer), view.buffer);
     const auto* pDepth = reinterpret_cast<const agl::TargetData*>(view.pDepthTarget);
     hasDepthTarget = pDepth != nullptr && arg.width == GetShownWidth(pDepth->texture) && arg.height == GetShownHeight(pDepth->texture);
     if (hasDepthTarget) {
@@ -521,7 +513,7 @@ void ScreenSpaceOcclusion::Recorder::BlurBellOnce(const agl::ShaderProgram& prog
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
     BindTexture(program, 0, view.sampler);
-    const agl::Viewport viewport = MakeViewport(view.buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
     agl::record::SetViewport(holder, viewport, view.buffer);
     DrawQuad();
@@ -552,7 +544,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
         const u32 guide = view.pGuide != nullptr ? variations.GetOptionStride(1) : 0u;
 
         ShowInTarget(pTemporary);
-        const agl::Viewport viewport = MakeViewport(view.buffer);
+        const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
         agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
         agl::record::SetViewport(holder, viewport, view.buffer);
         BlurOnce(*variations.GetVariation(guide));
@@ -594,7 +586,7 @@ void ScreenSpaceOcclusion::Recorder::BeginHalfSize() {
     const f32 halfWidth = static_cast<f32>(std::max<u32>(result.shape.width >> kHalf, 1));
     const f32 halfHeight = static_cast<f32>(std::max<u32>(result.shape.height >> kHalf, leastHeight));
     SetSize(view.buffer, halfWidth, halfHeight);
-    const agl::Viewport viewport = MakeViewport(view.buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
     agl::record::SetViewport(holder, viewport, view.buffer);
     blurSize[0] = 1.0f / halfWidth;
@@ -620,7 +612,7 @@ void ScreenSpaceOcclusion::Recorder::EndHalfSize() {
 /// No blur: the result is what the search made
 void ScreenSpaceOcclusion::Recorder::CopySearched() {
     ShowInTarget(view.pTexture);
-    const agl::Viewport viewport = MakeViewport(view.buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
     agl::record::SetViewport(holder, viewport, view.buffer);
     agl::record::TextureDraw draw;

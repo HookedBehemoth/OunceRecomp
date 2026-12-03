@@ -40,14 +40,6 @@ void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
     buffer.SetPhysicalArea(0.0f, 0.0f, w, h);
 }
 
-agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
-    agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    return viewport;
-}
-
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
@@ -96,7 +88,7 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     SetSize(buffer, width, height);
     agl::DrawState state;
     SetPlainState(holder, state);
-    const agl::Viewport viewport = MakeViewport(buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     agl::record::SetViewport(holder, viewport, buffer);
 
@@ -154,7 +146,7 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     agl::RenderBufferClearValues values;
     for (auto& clear : values.colors) std::memcpy(clear, pRequest->clearColor, sizeof clear);
     values.depth = 1.0f;
-    const agl::Viewport viewport = MakeViewport(buffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     agl::record::SetUpTargets(holder, buffer, viewport, kColorAndDepth, kColorAndDepth, values);
     agl::record::SetViewport(holder, viewport, buffer);
     reinterpret_cast<agl::SystemTextureTable&>(view).Write(kTable);
@@ -177,7 +169,7 @@ void SnapshotModels::Reduce(agl::DrawHolder& holder, const agl::DynamicTexture& 
     reducedBuffer.SetRenderTargetColor(0, &reduced);
     reducedBuffer.SetRenderTargetDepth(nullptr);
     SetSize(reducedBuffer, pRequest->pTarget->GetWidth(), pRequest->pTarget->GetHeight());
-    const agl::Viewport viewport = MakeViewport(reducedBuffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(reducedBuffer);
     agl::record::BeginTargets(holder, reducedBuffer, 1);
     agl::record::SetViewport(holder, viewport, reducedBuffer);
     agl::DrawState state;

@@ -85,10 +85,9 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     agl::record::Sampler sampler(false);
     sampler.Set(&agl::record::GetShown(reinterpret_cast<agl::RenderTarget&>(entry.preToneColorTarget)));
 
-    constexpr usize kVirtualTableHeader = 0x10;
     const Point end{corner.x + size.x, corner.y + size.y};
     agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
+    viewport.vtable = agl::record::GetViewportVirtuals();
     viewport.bounds = {.x0 = corner.x < end.x ? corner.x : end.x,
                        .y0 = corner.y < end.y ? corner.y : end.y,
                        .x1 = corner.x < end.x ? end.x : corner.x,

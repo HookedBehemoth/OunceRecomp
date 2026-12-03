@@ -37,7 +37,7 @@ bool IsBlockCompressed(const agl::env::CubeTextureHeader& texture) {
 }
 
 void SetVirtuals(agl::Viewport& viewport) {
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
+    viewport.vtable = agl::record::GetViewportVirtuals();
 }
 
 void Notify(void* pListener, agl::DrawHolder& holder, void* pEvent) {
