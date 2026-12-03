@@ -7,7 +7,6 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, texture_levels_make, (void* pTexture, void* pHolder, const uint32_t* pOption)) \
     ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \

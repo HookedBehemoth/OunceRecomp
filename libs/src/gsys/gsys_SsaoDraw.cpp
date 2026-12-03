@@ -2,6 +2,7 @@
 
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureLevels.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
@@ -88,13 +89,12 @@ public:
     }
 
     void MakeDepthLevels(const agl::RegisteredTextureData& depth) {
-        constexpr u32 kReduce_Lowest = 2;   // (meaning a guess)
+        constexpr s32 kReduce_Lowest = 2;   // (meaning a guess)
         Read(depth, kNearest, kMip_Nearest);
         Write(m_View.pWorkDepth);
         Dispatch(*m_Ssao.pCopyProgram->pVariations->pDefault, nullptr, 16, 16);
         WaitForWrite();
-        const u32 option[2] = {kReduce_Lowest, 0};
-        engine::GetCalls().texture_levels_make(m_View.pWorkDepth, &m_Holder, option);
+        agl::record::MakeTextureLevels(m_Holder, AsTexture(m_View.pWorkDepth), kReduce_Lowest);
         m_View.input.Show(AsTexture(m_View.pWorkDepth));
         SetFilter(m_View.input, kLinear, kMip_Linear);
         SetLods(m_View.input, static_cast<f32>(static_cast<s32>(m_Ssao.unk370.ref()) - 1));

@@ -1,0 +1,12 @@
+#pragma once
+
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
+
+namespace agl::record {
+
+/// A texture's lower levels are made from its first (texture_levels_make). option: the program's variation, for 2D textures
+/// (0: the default; what the variations do is not known). Nothing for a texture with one level or a depth format
+void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture, s32 option);
+
+}  // namespace agl::record
