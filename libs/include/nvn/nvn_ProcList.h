@@ -45,6 +45,7 @@
     NVN_PROC(void, CommandBufferBindVertexAttribState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \
     NVN_PROC(void, CommandBufferBindVertexStreamState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \
     NVN_PROC(void, CommandBufferUpdateUniformBuffer, (void* pCmd, uint64_t address, uint64_t size, int64_t offset, uint64_t dataSize, const void* pData), pCmd, address, size, offset, dataSize, pData) \
+    NVN_PROC(void, CommandBufferDrawArrays, (void* pCmd, uint32_t primitive, int32_t first, int32_t count), pCmd, primitive, first, count) \
     NVN_PROC(void, CommandBufferDrawElements, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address), pCmd, primitive, type, count, address) \
     NVN_PROC(void, CommandBufferDrawElementsInstanced, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address, int32_t baseVertex, int32_t baseInstance, int32_t instances), pCmd, primitive, type, count, address, baseVertex, baseInstance, instances) \
     NVN_PROC(void, BlendStateSetDefaults, (void* pState), pState) \
