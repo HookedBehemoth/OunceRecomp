@@ -152,13 +152,10 @@
     ENGINE_CALL(void, ui_memory_free, (void* pCode, void* pAllocator, void* pPool, int64_t offset, int32_t kind, uint64_t argument0, uint64_t argument1)) \
     ENGINE_CALL(void, ui_texture_register, (void* pCode, void* pRegistrar, void* pSlot, const void* pView)) \
     ENGINE_CALL(int32_t, font_sheet_unit, (void* pCode, const void* pSheet)) \
-    ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
     ENGINE_CALL(void, vfx_object_find_float, (void* pCode, void* pObject, const float** ppOut, const char* pName, uint64_t length)) \
     ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
     ENGINE_CALL(uint64_t, vfx_object_query, (void* pCode, const void* pObject, uint64_t a, uint64_t b, uint64_t c)) \
     ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
-    ENGINE_CALL(void, vfx_primitive_bind, (void* pCode, void* pPrimitive, void* pCommand, int32_t index, void* pInfo)) \
-    ENGINE_CALL(void, vfx_primitive_draw, (void* pCode, void* pPrimitive, void* pCommand, int32_t instanceCount, int32_t baseInstance, void* pInfo)) \
     ENGINE_CALL(void, vfx_pass_draw, (void* pCode, void* pCommand, void* pArguments)) \
     ENGINE_CALL(void, vfx_particle_sort, (void* pCode, void* pEntries, int32_t* pCount, void* pArguments)) \
     ENGINE_CALL(float, vfx_draw_key, (void* pCode, void* pSet, const void* pArguments)) \
@@ -603,7 +600,7 @@
     ENGINE_ADDRESS(pVfxAllocatorVirtuals) /* a LinearAllocator's functions */ \
     ENGINE_ADDRESS(pVfxStripeBResource) \
     ENGINE_ADDRESS(pVfxStripeCResource) \
-    ENGINE_ADDRESS(pVfxSceneColorResource) \
+    ENGINE_ADDRESS(pVfxRadialBlurResource) \
     ENGINE_ADDRESS(pVfxVolumeResource) \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
     ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \

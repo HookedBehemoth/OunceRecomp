@@ -289,7 +289,7 @@ kind	tree	place	what	section	when it can go	note
 2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:105	effects' resource kind	G	after G	
 2 type test	vfx	libs/src/vfx/vfx_RendererEngine.cpp:71	effects' resource kind	G	after G	
 2 type test	vfx	libs/src/vfx/vfx_RendererEngine.cpp:72	effects' resource kind	G	after G	
-2 type test	vfx	libs/src/vfx/vfx_StripeEngine.cpp:236	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_StripeRenderer.cpp:236	effects' resource kind	G	after G	
 3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:10	frame_list_end_submit	A	after A	inside section A; 0x806668b0, 282 instructions; called from gsys_SceneDepth.cpp:151;gsys_SceneLights.cpp:161;gsys_ScenePhases.cpp:166;gsys_ScenePrepare.cpp:79;gsys_ViewClusters.cpp:45
 3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:11	pass_job_caller	U	now	leads back to our own code; 0x806688c0, 445 instructions; called from gsys_Layer3D.cpp:80;gsys_Layer3DEffects.cpp:129;gsys_Layer3DOpaqueXlu.cpp:171
 3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:12	pass_static_shadow_end	U	with the passes	inside section U; 0x81002bd0, 26 instructions; called from gsys_Layer3D.cpp:81
@@ -565,7 +565,7 @@ kind	tree	place	what	section	when it can go	note
 4 twin	vfx	libs/src/vfx/vfx_DrawEngine.cpp:60	System::DrawMethod / DrawEngineMethod	G	after G	
 4 twin	vfx	libs/src/vfx/vfx_EmitterGpuData.cpp:116	Emitter::WriteGpuData / WriteEngineGpuData	G	after G	
 4 twin	vfx	libs/src/vfx/vfx_EmitterGpuData.cpp:172	EmitterSet::WriteGpuData / WriteEngineGpuData	G	after G	
-4 twin	vfx	libs/src/vfx/vfx_StripeEngine.cpp:235	stripe renderers, for the game's objects only	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_StripeRenderer.cpp:235	stripe renderers, for the game's objects only	G	after G	
 4 twin	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxDraw.cpp:130	VfxManager::DrawMethod / DrawEngineMethod	G	after G	
 4 twin	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:129	gsys' callback class / free functions	G	after G	
 4 twin	agl	libs/include/agl/agl_DrawContext.h:300	GetAlignment / AskAlignment	L	later	

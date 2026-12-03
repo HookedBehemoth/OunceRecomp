@@ -8,8 +8,6 @@
 namespace nn::vfx {
 namespace {
 
-constexpr usize kRendererDraw = 87;   // the place of the function in the renderers' tables
-
 struct EngineDispatch {
     static DrawEntry& AddDrawEntry(DrawEntryVector& list) {
         const DrawEntry empty{};
@@ -47,7 +45,7 @@ struct EngineDispatch {
     static bool CheckModules(Renderer*, RenderInfo&) { return true; }
     static bool CheckModulesCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }
     static void DrawRenderer(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-        engine::GetCalls().vfx_object_call_command(engine::GetVirtual(pRenderer, kRendererDraw), pRenderer, pCmd, &info, nullptr);
+        DrawEngineRenderer(pCmd, *pRenderer, info);
     }
 };
 

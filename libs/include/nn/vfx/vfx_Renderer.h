@@ -17,6 +17,7 @@
 
 namespace nn::vfx {
 
+class ModulePrimitive;
 struct ParticleAttributeBuffer;
 struct ParticleLifeSlot;
 struct ParticleCpuSlot;
@@ -460,7 +461,7 @@ public:
     void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// SetupDraw for a renderer the engine made (vfx_renderer_draw_setup)
     bool SetupEngineDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    Primitive* FindEnginePrimitive(RenderInfo& info) const;
+    ModulePrimitive* FindEnginePrimitive(RenderInfo& info) const;
     s32 ModifyEngineInstanceCount(s32 count, RenderInfo& info) const;
     Primitive* GetPrimitive() const { return m_pPrimitive; }
     bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
@@ -605,14 +606,17 @@ bool BindViewBlock(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 slot
 void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 aSlots[2], const s8 bSlots[2],
                         const s8 cSlots[2]);
 
-void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* pEntries, s32 count,
-                          const s8* const* ppSlotTable);
+void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<TextureListEntry>& textures,
+                          const SlotPair* pSlots);
 
 /// All but the program, the mesh and what the modules and the callbacks bind. false: no room for the view's block
 bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
 
 void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
                           RenderInfo& info);
+
+/// A renderer's draw, by its kind
+void DrawEngineRenderer(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info);
 
 /// The same for a resource the engine made (vfx_particle_renderer_draw)
 void BindEngineParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);

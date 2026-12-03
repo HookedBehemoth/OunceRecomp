@@ -1,9 +1,13 @@
-// The stripes' vertices: the curves through their points, written to the GPU's buffers in each frame.
-#include "vfx_StripeEngine.h"
+// The stripes: the curves through their points, written to the GPU's buffers in each frame, and their draws.
+#include "vfx_StripeRenderer.h"
 
 #include <algorithm>
 
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/util/util_Vector.h"
+#include "nn/vfx/vfx_System.h"
+#include "nvn/nvn_Enum.h"
+#include "nvn/nvn_Procs.h"
 #include "vfx_EngineObjects.h"
 
 namespace nn::vfx {
@@ -46,6 +50,19 @@ Float3 CurveThrough(const Float3& before, const Float3& begin, const Float3& end
     const Float3 endControl = end - (after - begin) * (0.5f * Third);
     const f32 s = 1.0f - t;
     return begin * (s * s * s) + beginControl * (3.0f * s * s * t) + endControl * (3.0f * s * t * t) + end * (t * t * t);
+}
+
+u64 GetCopyAddress(const TemporaryBuffer& buffer, s32 copy) {
+    return buffer.GetBaseAddress().GetValue() + buffer.GetStride() * static_cast<u64>(static_cast<s64>(copy));
+}
+
+void BindStorage(void* pNvnCommands, nvn::ShaderStage stage, s8 slot, u64 address, u64 size) {
+    nvn::GetProcs().CommandBufferBindStorageBuffer(pNvnCommands, static_cast<u32>(stage), slot, address, size);
+}
+
+s8 GetStripeSlot(const RendererResource& resource, const RenderInfo& info) {
+    const auto& stripe = static_cast<const StripeBResource&>(resource);
+    return stripe.stripeSlots.pItems[stripe.variationIndex[info.variation]];
 }
 
 StripeVertex MakeVertex(const StripeBPoint& point) {
@@ -220,16 +237,87 @@ void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy)
     vertices.Flush();
 }
 
-void StripeBRenderer::Write(s32 copy) const {
-    const ParticleStripeList<StripeBPoint> list{pStripes,      stripeCount,    firstStripe,    endStripe,
-                                                maxPointCount, maxVertexCount, *pDivisionCount};
-    list.Write(vertices, copy);
+template <typename Point>
+void ParticleStripeList<Point>::Draw(void* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const {
+    for (u32 i = 0; i < stripeCount; ++i) {
+        const u32 index = (firstStripe + i) % stripeCount;
+        if (index == endStripe) break;
+        if (slot >= 0) {
+            const u64 address = GetCopyAddress(vertices, copy) + GetStripeSize() * index;
+            BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, slot, address, GetStripeSize());
+            BindStorage(pNvnCommands, nvn::ShaderStage::Fragment, slot, address, GetStripeSize());
+        }
+        const ParticleStripe<Point>& stripe = pStripes[index];
+        const s32 count = GetVertexCount(stripe.pointCount);
+        if (stripe.isDrawn != 1 || count <= 1) continue;
+        // (crossed: the second stripe, and the two vertices between them)
+        nvn::GetProcs().CommandBufferDrawArraysInstanced(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0,
+                                                         isCrossed ? count * 4 + 2 : count * 2, 0, 1);
+    }
 }
 
-void StripeCRenderer::Write(s32 copy) const {
-    const ParticleStripeList<StripeCPoint> list{pStripes,      stripeCount,    firstStripe,    endStripe,
-                                                maxPointCount, maxVertexCount, *pDivisionCount};
-    list.Write(vertices, copy);
+void StripeARenderer::Draw(void* pNvnCommands, const RenderInfo& info) const {
+    const auto& resource = static_cast<const StripeAResource&>(*pResource);
+    const s8 variation = resource.variationIndex[info.variation];
+    const s8 vertexSlot = resource.vertexSlots.pItems[variation];
+    const s8 drawBlockSlot = resource.drawBlockSlots.pItems[variation];
+    if (vertexSlot >= 0) {
+        BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, vertexSlot, GetCopyAddress(vertices, info.drawPass),
+                    maxVertexCount * sizeof(Vertex));
+    }
+    const s32 stripeCount = *pIsCrossed == 1 ? 2 : 1;
+    for (s32 i = 0; i < stripeCount; ++i) {
+        constexpr u64 kDrawBlockSize = 0x10;
+        if (drawBlockSlot >= 0) {
+            BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, drawBlockSlot, GetCopyAddress(drawBlocks, i), kDrawBlockSize);
+        }
+        nvn::GetProcs().CommandBufferDrawArrays(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0, vertexCount * 2);
+    }
+}
+
+ParticleStripeList<StripeBPoint> StripeBRenderer::GetList() const {
+    return {pStripes, stripeCount, firstStripe, endStripe, maxPointCount, maxVertexCount, *pDivisionCount};
+}
+
+ParticleStripeList<StripeCPoint> StripeCRenderer::GetList() const {
+    return {pStripes, stripeCount, firstStripe, endStripe, maxPointCount, maxVertexCount, *pDivisionCount};
+}
+
+void StripeBRenderer::Write(s32 copy) const { GetList().Write(vertices, copy); }
+void StripeCRenderer::Write(s32 copy) const { GetList().Write(vertices, copy); }
+
+void StripeBRenderer::Draw(void* pNvnCommands, const RenderInfo& info) const {
+    GetList().Draw(pNvnCommands, vertices, info.drawPass, GetStripeSlot(*pResource, info), *pIsCrossed == 1);
+}
+
+void StripeCRenderer::Draw(void* pNvnCommands, const RenderInfo& info) const {
+    GetList().Draw(pNvnCommands, vertices, info.drawPass, GetStripeSlot(*pResource, info), *pIsCrossed == 1);
+}
+
+namespace {
+
+template <typename Resource>
+void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    constexpr u32 kAllStages = 0x1ff;
+    const s8 variationIndex = resource.variationIndex[info.variation];
+    if (variationIndex < 0) return;
+    const VariationRecord& variation = resource.variations.pItems[variationIndex];
+    pCmd->SetShader(variation.pShader, kAllStages);
+    BindRenderState(pCmd, &resource.blendState, &resource.depthStencilState, &resource.rasterizerState);
+    if (!BindViewBlock(pCmd, info, variation.viewSlots, resource.viewBlockAlignment)) return;
+    BindSystemTextures(pCmd, info, variation.frameBufferSlots, variation.depthBufferSlots, variation.curlNoiseSlots);
+    BindEmitterC14Buffers(pCmd, info, variation, info.drawPass);
+    BindResourceTextures(pCmd, variation.textures, variation.textureSlots.pItems);
+}
+
+}  // namespace
+
+void BindStripeResource(const RendererResource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    if (GetEngineResourceKind(resource) == EngineResourceKind::StripeA) {
+        BindStripe(static_cast<const StripeAResource&>(resource), pCmd, info);
+    } else {
+        BindStripe(static_cast<const StripeBResource&>(resource), pCmd, info);
+    }
 }
 
 void WriteStripes(Renderer& renderer, s32 copy) {

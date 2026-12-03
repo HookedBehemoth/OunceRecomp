@@ -228,7 +228,7 @@ item tables, so they are one row below.
 | `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | libs, not connected | `TemporaryBuffer::UploadBlock`; reached through the effects draw that libs has. Which game callers are left is not traced | 49 |
 | `f_8124dd90` | GPU emitters' block | write | per compute | libs, under `hr.spine` | part of `EmitterOwner::BindComputeProgram` | 79 |
 | `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | libs, under `hr.spine` | `BindVfxRenderer` | 827 |
-| `f_81298aa0` | renderers' buffers (812a1020, 812a6bc0; the frame's writes 81299720, 812a3dc0, 812a87c0 are libs', vfx_StripeEngine.cpp) | write | per emitter, by pointer | game | port with the renderers | 415 |
+| `f_81298aa0` | renderers' buffers (812a1020, 812a6bc0; the frame's writes 81299720, 812a3dc0, 812a87c0 are libs', vfx_StripeRenderer.cpp) | write | per emitter, by pointer | game | port with the renderers | 415 |
 | `vfx_particle_set_f32` 0x812f0eb0 | GPU particles' fields set by the CPU (812f0eb0..812f1030, five setters) | write | per new particle | libs, not connected | particle setters in vfx_Particle.cpp; they go with the effect simulation | 17 |
 | `f_83577c80` | a debug or tool mesh (f_83577c80) | write | not traced | game | trace it | 117 |
 

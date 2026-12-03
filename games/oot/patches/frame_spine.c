@@ -257,14 +257,11 @@ GUEST_FN_PTR(p_ui_memory_allocate, x0, as(x0, void *, allocator), as(x1, void *,
 GUEST_FN_PTR(p_ui_memory_free, none, as(x0, void *, allocator), as(x1, void *, pool), as(x2, int64_t, offset), as(w3, int32_t, kind), as(x4, uint64_t, argument0), as(x5, uint64_t, argument1));
 GUEST_FN_PTR(p_ui_texture_register, none, as(x0, void *, registrar), as(x1, void *, slot), as(x2, const void *, view));
 GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
-GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_object_find_float, none, as(x0, void *, object), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
 GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
 GUEST_FN(0x800a8df0, x0, gfx_buffer_map, as(x0, uint64_t, buffer));
 GUEST_FN_PTR(p_vfx_object_query, x0, as(x0, const void *, object), as(x1, uint64_t, a), as(x2, uint64_t, b), as(x3, uint64_t, c));
 GUEST_FN_PTR(p_vfx_renderer_count, w0, as(x0, void *, renderer), as(w1, int32_t, count), as(x2, void *, info));
-GUEST_FN_PTR(p_vfx_primitive_bind, none, as(x0, void *, primitive), as(x1, void *, command), as(w2, int32_t, index), as(x3, void *, info));
-GUEST_FN_PTR(p_vfx_primitive_draw, none, as(x0, void *, primitive), as(x1, void *, command), as(w2, int32_t, instances), as(w3, int32_t, base), as(x4, void *, info));
 GUEST_FN_PTR(p_vfx_pass_draw, none, as(x0, void *, command), as(x1, void *, arguments));
 GUEST_FN_PTR(p_vfx_particle_sort, none, as(x0, void *, entries), as(x1, int32_t *, count), as(x2, void *, arguments));
 GUEST_FN_PTR(p_vfx_draw_key, s0, as(x0, void *, set), as(x1, const void *, arguments));
@@ -330,9 +327,6 @@ static void ui_memory_free(void *code, void *allocator, void *pool, int64_t offs
 }
 static void ui_texture_register(void *code, void *registrar, void *slot, const void *view) { p_ui_texture_register(CODE(code), registrar, slot, view); }
 static int32_t font_sheet_unit(void *code, const void *sheet) { return (int32_t)p_font_sheet_unit(CODE(code), sheet); }
-static uint32_t vfx_object_call_command(void *code, void *object, void *command, void *argument, void *info) {
-    return p_vfx_object_call_command(CODE(code), object, command, argument, info);
-}
 static void vfx_object_find_float(void *code, void *object, const float **out, const char *name, uint64_t length) {
     p_vfx_object_find_float(CODE(code), object, out, name, length);
 }
@@ -350,12 +344,6 @@ static uint64_t vfx_object_query(void *code, const void *object, uint64_t a, uin
     return p_vfx_object_query(CODE(code), object, a, b, c);
 }
 static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
-static void vfx_primitive_bind(void *code, void *primitive, void *command, int32_t index, void *info) {
-    p_vfx_primitive_bind(CODE(code), primitive, command, index, info);
-}
-static void vfx_primitive_draw(void *code, void *primitive, void *command, int32_t instances, int32_t base, void *info) {
-    p_vfx_primitive_draw(CODE(code), primitive, command, instances, base, info);
-}
 static void vfx_pass_draw(void *code, void *command, void *arguments) { p_vfx_pass_draw(CODE(code), command, arguments); }
 static void vfx_particle_sort(void *code, void *entries, int32_t *count, void *arguments) { p_vfx_particle_sort(CODE(code), entries, count, arguments); }
 static float vfx_draw_key(void *code, void *set, const void *arguments) { return p_vfx_draw_key(CODE(code), set, arguments); }

@@ -336,6 +336,6 @@
 #define SPINE_AT_pVfxStripeAResource 0x84896180
 #define SPINE_AT_pVfxStripeBResource 0x84896aa8
 #define SPINE_AT_pVfxStripeCResource 0x848973d0
-#define SPINE_AT_pVfxSceneColorResource 0x84b3da88
+#define SPINE_AT_pVfxRadialBlurResource 0x84b3da88
 #define SPINE_AT_pVfxAllocatorVirtuals 0x8489a260
 #define SPINE_AT_pVfxVolumeResource 0x84b3ecd8

@@ -6,7 +6,7 @@
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterBlockData.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
-#include "vfx_StripeEngine.h"
+#include "vfx_StripeRenderer.h"
 
 namespace nn::vfx {
 namespace {

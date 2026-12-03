@@ -36,7 +36,8 @@ struct StripeARenderer {
     u8 reserved2ec[0x2f8 - 0x2ec] = {};
     s32 pointCount = 0;
     s32 vertexCount = 0;
-    u8 reserved300[0x390 - 0x300] = {};
+    u32 maxVertexCount = 0;
+    u8 reserved304[0x390 - 0x304] = {};
     nn::util::Float3 emitterPosition;
     u8 reserved39c[4] = {};
     nn::util::Float3 normal;
@@ -48,6 +49,8 @@ struct StripeARenderer {
 
     /// f_81299720: the frame's vertices
     void Write(s32 copy);
+    /// f_8129a130. The command buffer's set-up is done
+    void Draw(void* pNvnCommands, const RenderInfo& info) const;
 
 private:
     struct Vertex;
@@ -61,6 +64,7 @@ private:
 static_assert(NN_OFFSETOF(StripeARenderer, pResource) == 0x2c0);
 static_assert(NN_OFFSETOF(StripeARenderer, pSourcePoints) == 0x2e0);
 static_assert(NN_OFFSETOF(StripeARenderer, emitterPosition) == 0x390);
+static_assert(NN_OFFSETOF(StripeARenderer, maxVertexCount) == 0x300);
 static_assert(NN_OFFSETOF(StripeARenderer, pIsCrossed) == 0x3b8);
 static_assert(NN_OFFSETOF(StripeARenderer, pDivisionCount) == 0x3c8);
 
@@ -142,6 +146,8 @@ struct ParticleStripeList {
     u64 GetStripeSize() const { return sizeof(StripeHeader) + sizeof(StripeVertex) * static_cast<u64>(maxVertexCount); }
     s32 GetVertexCount(s32 pointCount) const { return pointCount + divisionCount * (pointCount - 1); }
     void Write(const TemporaryBuffer& vertices, s32 copy) const;
+    /// A draw for each stripe. slot: of the vertices in the vertex shader; < 0: none
+    void Draw(void* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const;
 
 private:
     void WriteVertices(StripeVertex* pOut, const ParticleStripe<Point>& stripe) const;
@@ -166,6 +172,11 @@ struct StripeBRenderer {
 
     /// f_812a3dc0: the frame's vertices
     void Write(s32 copy) const;
+    /// f_812a4420
+    void Draw(void* pNvnCommands, const RenderInfo& info) const;
+
+private:
+    ParticleStripeList<StripeBPoint> GetList() const;
 };
 static_assert(NN_OFFSETOF(StripeBRenderer, pStripes) == 0x238);
 static_assert(NN_OFFSETOF(StripeBRenderer, pIsCrossed) == 0x260);
@@ -189,11 +200,18 @@ struct StripeCRenderer {
 
     /// f_812a87c0: the frame's vertices
     void Write(s32 copy) const;
+    /// f_812a8dc0
+    void Draw(void* pNvnCommands, const RenderInfo& info) const;
+
+private:
+    ParticleStripeList<StripeCPoint> GetList() const;
 };
 static_assert(NN_OFFSETOF(StripeCRenderer, pStripes) == 0x238);
 static_assert(NN_OFFSETOF(StripeCRenderer, endStripe) == 0x298);
 
 /// The frame's vertices of a renderer that has stripes
 void WriteStripes(Renderer& renderer, s32 copy);
+/// Binds what a stripe's draw needs but its vertices (f_81297ea0, f_812a0360, f_812a5f20)
+void BindStripeResource(const RendererResource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
 
 }  // namespace nn::vfx

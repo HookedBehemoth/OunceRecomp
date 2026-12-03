@@ -13,7 +13,7 @@ enum class EngineResourceKind {
     StripeA,   // three renderers of stripes (their names are not in the game's file)
     StripeB,
     StripeC,
-    SceneColor,   // gsys' renderer of one draw method
+    RadialBlur,   // gsys', as the next
     Volume,
     Other,   // nothing that draws
 };
@@ -25,7 +25,7 @@ inline EngineResourceKind GetEngineResourceKind(const RendererResource& resource
     if (pVirtuals == addresses.pVfxStripeAResource) return EngineResourceKind::StripeA;
     if (pVirtuals == addresses.pVfxStripeBResource) return EngineResourceKind::StripeB;
     if (pVirtuals == addresses.pVfxStripeCResource) return EngineResourceKind::StripeC;
-    if (pVirtuals == addresses.pVfxSceneColorResource) return EngineResourceKind::SceneColor;
+    if (pVirtuals == addresses.pVfxRadialBlurResource) return EngineResourceKind::RadialBlur;
     if (pVirtuals == addresses.pVfxVolumeResource) return EngineResourceKind::Volume;
     return EngineResourceKind::Other;
 }
@@ -35,7 +35,9 @@ struct StripeAResource : public RendererResource {
     s8 variationIndex[ParticleResource::MaxVariations] = {};
     u8 reserved10[0x40 - 0x10] = {};
     ResourceArray<VariationRecord> variations{};
-    u8 reserved58[0x90 - 0x58] = {};
+    ResourceArray<s8> vertexSlots{};      // in the vertex shader, by the variation; < 0: none
+    ResourceArray<s8> drawBlockSlots{};
+    u8 reserved88[0x90 - 0x88] = {};
     nn::gfx::BlendState blendState{};
     nn::gfx::DepthStencilState depthStencilState{};
     nn::gfx::RasterizerState rasterizerState{};
@@ -46,6 +48,7 @@ struct StripeAResource : public RendererResource {
 };
 static_assert(NN_OFFSETOF(StripeAResource, gpuMemorySize) == 0x128);
 static_assert(NN_OFFSETOF(StripeAResource, variations) == 0x40);
+static_assert(NN_OFFSETOF(StripeAResource, drawBlockSlots) == 0x70);
 static_assert(NN_OFFSETOF(StripeAResource, blendState) == 0x90);
 static_assert(NN_OFFSETOF(StripeAResource, viewBlockAlignment) == 0x108);
 
@@ -53,7 +56,8 @@ struct StripeBResource : public RendererResource {   // StripeC's too
     s8 variationIndex[ParticleResource::MaxVariations] = {};
     u8 reserved10[0x40 - 0x10] = {};
     ResourceArray<VariationRecord> variations{};
-    u8 reserved58[0x78 - 0x58] = {};
+    ResourceArray<s8> stripeSlots{};      // in both shaders, by the variation; < 0: none
+    u8 reserved70[0x78 - 0x70] = {};
     nn::gfx::BlendState blendState{};
     nn::gfx::DepthStencilState depthStencilState{};
     nn::gfx::RasterizerState rasterizerState{};
@@ -110,7 +114,7 @@ inline bool IsEngineResourceReady(const RendererResource& resource) {
 inline u32 GetEngineResourceType(const RendererResource& resource) {
     if (const ParticleResource* pCommon = GetCommonResource(resource)) return static_cast<u32>(pCommon->drawPass);
     switch (GetEngineResourceKind(resource)) {
-        case EngineResourceKind::SceneColor:
+        case EngineResourceKind::RadialBlur:
         case EngineResourceKind::Volume:
             return static_cast<u32>(*static_cast<const MeshResource&>(resource).pDrawPass);
         default:

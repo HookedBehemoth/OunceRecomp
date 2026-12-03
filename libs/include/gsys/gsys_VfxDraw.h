@@ -40,6 +40,7 @@ enum VfxDrawMethod : u32 {
     VfxDrawMethod_23 = 0x17,             // drawn into the view's third target set
     VfxDrawMethod_SceneTranslucentHalf = 0x1a,
     VfxDrawMethod_AfterDofHalf = 0x1c,
+    VfxDrawMethod_RadialBlur = 0x1d,
     VfxDrawMethod_None = 0x20,           // no method (a per-view draw's camera block before its method is set)
 };
 
