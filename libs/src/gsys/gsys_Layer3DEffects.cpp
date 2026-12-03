@@ -241,7 +241,7 @@ void EffectStep::DrawSceneLayers() {
     TellListener(1);
     DrawXluLate();
     TellListener(2);
-    if ((GetIndexedEntry().flags & RenderPassConfigEntry::Flag_LateHalfColor) != 0) {
+    if ((GetIndexedEntry().flags4 & RenderPassConfigEntry::Flag4_LateHalfColor) != 0) {
         MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_LateHalfColor) != 0);
     }
     DrawIndirect();

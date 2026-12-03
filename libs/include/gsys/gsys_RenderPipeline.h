@@ -113,7 +113,6 @@ struct RenderPassConfigEntry {
     static constexpr u32 Flag_DepthTargetChanged = 1u << 3;   // the depth target goes back to the format's
     static constexpr u32 Flag_HasSceneDepth = 1u << 4;        // the depth buffer was prepared in the frame
     static constexpr u32 Flag_ToneMappedTarget = 1u << 1;   // pass 0x20 takes the main blocks (with its gate)
-    static constexpr u32 Flag_LateHalfColor = 1u << 15;   // the half color is made after the water, before the indirect passes
     static constexpr u32 Flag8_DepthOfField = 1u << 0;
     static constexpr u32 Flag8_ReducedTextureB = 1u << 1;
     static constexpr u32 Flag8_ReducedDepth = 1u << 3;
@@ -128,6 +127,7 @@ struct RenderPassConfigEntry {
     static constexpr u16 Flag4_EdgeAdjust = 1u << 11;         // (the same bit: the sizes' scales are by the depth range)
     static constexpr u16 Flag4_BlurAdjust = 1u << 12;
     static constexpr u16 Flag4_HalfFirst = 1u << 11;          // the half size is made from the raw depth, before the full one
+    static constexpr u16 Flag4_LateHalfColor = 1u << 15;      // the half color is made after the water, before the indirect passes
     static constexpr u32 Flag8_Full = 1u << 0;                // what was made in the frame
     static constexpr u32 Flag8_Adjust = 3u << 11;
     static constexpr u8 Flag6_HalfColor = 1u << 0;        // the half color is made at the start of step 5
