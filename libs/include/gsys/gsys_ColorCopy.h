@@ -214,10 +214,37 @@ struct ColorCopyPass {
         u8 flags = 0;                        // +0x6c
         u8 flags6d = 0;                      // +0x6d
     };
+    /// Points of the picture that are marked with lines and text, by the view
+    struct Markers {
+        struct View {
+            u8 reserved000[0x138] = {};
+            s32 count = 0;                   // +0x138
+            u8 reserved13c[0x158 - 0x13c] = {};
+        };
+        static_assert(sizeof(View) == 0x158);
+
+        u8 reserved00[8] = {};
+        u32 viewCount = 0;                   // +0x08
+        u8 reserved0c[4] = {};
+        View* pViews = nullptr;              // +0x10
+        u8 reserved18[0x49 - 0x18] = {};
+        u8 isDrawn = 0;                      // +0x49: bit 0
+
+        bool IsDrawn(u32 viewSlot) const { return (isDrawn & 1) != 0 && pViews[viewSlot < viewCount ? viewSlot : 0].count > 0; }
+    };
+    static_assert(NN_OFFSETOF(Markers, isDrawn) == 0x49);
     struct EndObject {
         u8 reserved00[8] = {};
-        void* pDraw = nullptr;               // +0x08
+        Markers* pDraw = nullptr;            // +0x08
     };
+    /// A copy of the picture, made when it is asked for
+    struct Copy {
+        u8 reserved000[0x524] = {};
+        s8 askedKind = -1;                   // +0x524: -1: nothing is asked for
+
+        bool IsAsked(s32 kind) const { return askedKind == kind; }
+    };
+    static_assert(NN_OFFSETOF(Copy, askedKind) == 0x524);
     struct OptionalPart {
         /// A part of the picture in -1..1, and where it is moved to
         struct Rectangle {
@@ -528,12 +555,12 @@ struct ColorCopyPass {
     void* pTextures = nullptr;                         // +0x0c68
     u8 reserved0c70[0x10] = {};
     GpuCull* pCull = nullptr;                          // +0x0c80
-    void* pCopy = nullptr;                             // +0x0c88
+    Copy* pCopy = nullptr;                             // +0x0c88
     u8 reserved0c90[8] = {};
     Sky* pSky = nullptr;                               // +0x0c98
     Sky* pFrameSky = nullptr;                          // +0x0ca0: the per-frame copy
     MiddleTexturePart* pMiddleTextures = nullptr;      // +0x0ca8: null: none
-    void* pSecondCopy = nullptr;                       // +0x0cb0
+    Copy* pSecondCopy = nullptr;                       // +0x0cb0
     u8 reserved0cb8[8] = {};
     LocalShadowManager* pSecondLocalShadows = nullptr; // +0x0cc0
     void* pSecondLayerDraw = nullptr;                  // +0x0cc8
@@ -627,7 +654,7 @@ private:
     void DrawMiddle(const ColorCopyEvent& event);
     void EndView(const ColorCopyEvent& event);
     void DrawSecond(const ColorCopyEvent& event);
-    void CopyTarget(void* pCopyPart, const ColorCopyEvent& event, u32 viewSlot);
+    void CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot);
     void MakeResult(const ColorCopyEvent& event);
     bool GetSwitch(u32 switchBit, u32 debugBit) const;
     bool UsesCompute(u32 option) const { return (listOptions & (ListOption_Compute | option)) == (ListOption_Compute | option); }

@@ -1,5 +1,6 @@
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_Snapshot.h"
 
 #include <cstring>
 
@@ -13,6 +14,8 @@
 namespace gsys {
 
 namespace {
+
+constexpr s32 kCopyKind = 0;
 
 constexpr u32 kCaptureRunning = 0xfu << 6;
 constexpr u32 kDebugCapture = 3u << 15;
@@ -74,9 +77,10 @@ bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
     return (switches >> switchBit & 1) != 0;
 }
 
-void ColorCopyPass::CopyTarget(void* pCopyPart, const ColorCopyEvent& event, u32 viewSlot) {
+void ColorCopyPass::CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot) {
+    if (!copy.IsAsked(kCopyKind)) return;
     RenderPassConfigEntry& entry = event.pPipeline->pPassConfig->GetEntry(viewSlot);
-    engine::GetCalls().color_copy_draw(pCopyPart, event.pHolder, 0, entry.preToneTarget, &entry.preToneViewport);
+    engine::GetCalls().color_copy_draw(&copy, event.pHolder, kCopyKind, entry.preToneTarget, &entry.preToneViewport);
 }
 
 void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
@@ -93,7 +97,7 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
         cameraAlpha.DrawDepthItems(holder, viewSlot, true);
         cameraAlpha.DrawColorItems(holder, viewSlot, nullptr, true);
     }
-    calls.color_copy_last_draw(pLast, &holder, &view);
+    if (pLast->count != 0) calls.color_copy_last_draw(pLast, &holder, &view);
     if ((pBakeLights->flags & BakeLightDraw::Flag_InScene) != 0) {
         pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(view), viewSlot, 1.0f, true);
     }
@@ -146,10 +150,10 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
 
 void ColorCopyPass::EndView(const ColorCopyEvent& event) {
     const u32 viewSlot = event.pView->viewSlot;
-    CopyTarget(pCopy, event, viewSlot);
+    CopyTarget(*pCopy, event, viewSlot);
     const agl::ViewportBounds& bounds = event.pView->pCameraHolder->viewport;
     const f32 size[2] = {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
-    engine::GetCalls().color_copy_end_draw(pEnd->pDraw, event.pHolder, viewSlot, size);
+    if (pEnd->pDraw->IsDrawn(viewSlot)) engine::GetCalls().color_copy_end_draw(pEnd->pDraw, event.pHolder, viewSlot, size);
     endEvent.Wait(*event.pHolder);
 
     TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
@@ -163,11 +167,11 @@ void ColorCopyPass::DrawSecond(const ColorCopyEvent& event) {
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = *event.pView;
     if (event.phase == ColorCopyEvent::Phase_End) {
-        CopyTarget(pSecondCopy, event, view.viewSlot);
+        CopyTarget(*pSecondCopy, event, view.viewSlot);
         return;
     }
     if (event.phase != ColorCopyEvent::Phase_Draw) return;
-    calls.color_copy_second_draw(pSecondCopy, event.pHolder, 0, secondArgument, view.pViewport, view.pViewport528);
+    if (pSecondCopy->IsAsked(kCopyKind)) calls.color_copy_second_draw(pSecondCopy, event.pHolder, kCopyKind, secondArgument, view.pViewport, view.pViewport528);
     BeginView(event);
     if (AreLayersDrawn()) calls.color_copy_layers_draw(pSecondLayerDraw, event.pHolder, &view);
     gsys::EndView(event);
