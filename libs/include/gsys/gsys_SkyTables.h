@@ -8,6 +8,12 @@ namespace gsys {
 /// The view's textures of the sky, when they are used and not drawn elsewhere (pass_sky_lut)
 void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
+/// The sky's baked textures, when they are asked for (sky_bake_on_demand_gate)
+void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+
+/// The sky as a model (sky_model_draw). pDraw: the object that draws it
+void DrawSkyModel(void* pDraw, agl::DrawHolder& holder, const void* pMatrix, void* pModel);
+
 /// What a sky is drawn for
 struct SkyCamera {
     f32 nearDistance = 0.0f;

@@ -564,7 +564,7 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
         agl::record::SetViewport(holder, *arg.pViewport, buffer);
         constexpr u32 kFirstDebug = 4;
         for (u32 kind = 0; kind < 3; ++kind) {
-            if ((flags >> (kFirstDebug + kind) & 1) != 0) engine::GetCalls().bloom_debug_draw(this, &holder, viewIndex, kind, &buffer);
+            if ((flags >> (kFirstDebug + kind) & 1) != 0) DrawDebug(holder, viewIndex, kind, buffer);
         }
         agl::record::PopTarget(holder);
     }

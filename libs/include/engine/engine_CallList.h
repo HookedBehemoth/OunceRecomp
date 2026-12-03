@@ -34,7 +34,6 @@
     ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
     ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
-    ENGINE_CALL(uint64_t, lens_flare_parameters, (const void* pFlare)) \
     ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's settings */ \
     ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
@@ -45,10 +44,8 @@
     ENGINE_CALL(void, volume_mask_camera_set, (float nearDistance, float farDistance, void* pMask, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix)) \
     ENGINE_CALL(void, volume_mask_models_draw, (void* pMask, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, volume_mask_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pDepth)) \
-    ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(void, bloom_debug_draw, (const void* pBloom, void* pHolder, uint32_t view, uint32_t kind, const void* pBuffer)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
     ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
@@ -58,7 +55,6 @@
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
     ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
-    ENGINE_CALL(void, sky_bake_on_demand_gate, (void* pSky, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, noise_gradient_render, (void* pNoise, void* pHolder)) \
     ENGINE_CALL(void, noise_gen_holder_render, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
@@ -75,15 +71,11 @@
     ENGINE_CALL(void, color_copy_second_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pArgument, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
-    ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
     ENGINE_CALL(void, light_actor_restart, (void* pActor)) \
     ENGINE_CALL(uint32_t, resource_handle_update, (void* pHandle, uint64_t unk)) \
     ENGINE_CALL(uint32_t, resource_handle_is_failed, (const void* pHandle)) \
     ENGINE_CALL(void, resource_handle_release, (void* pHandle)) \
     ENGINE_CALL(void, ndsr_stage_settings, (void* pScene)) \
-    ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
-    ENGINE_CALL(void, ndsr_network_run_kind1, (void* pNetwork, void* pCommands, void* pArguments)) \
-    ENGINE_CALL(void, ndsr_network_run_kind2, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
     ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \

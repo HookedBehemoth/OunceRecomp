@@ -132,7 +132,6 @@ GUEST_FN(0x8360c0a0, none, reflection_view_end, as(x0, void *, reflection), as(w
 GUEST_FN(0x834c2000, none, view_item_object90_end, as(x0, void *, object), as(w1, int32_t, view));
 GUEST_FN(0x80273120, none, view_targets_free_at_effects, as(x0, void *, deferred), as(x1, void *, view));
 GUEST_FN(0x83579320, none, view_helper_object78_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, unk));
-GUEST_FN(0x8356dd10, x0, lens_flare_parameters, as(x0, const void *, flare));
 GUEST_FN(0x836143e0, none, debug_values_make, as(x0, void *, values), as(x1, void *, view), as(x2, void *, config));
 GUEST_FN(0x835725b0, none, debug_object_draw_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
 GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
@@ -141,10 +140,8 @@ GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint3
 GUEST_FN(0x834c2630, none, volume_mask_camera_set, as(s0, float, nearDistance), as(s1, float, farDistance), as(x0, void *, mask), as(w1, uint32_t, viewSlot), as(x2, const void *, projection), as(x3, const void *, viewMatrix));
 GUEST_FN(0x834c1e80, none, volume_mask_models_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x834c47d0, none, volume_mask_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, depth));
-GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
-GUEST_FN(0x8354c2e0, none, bloom_debug_draw, as(x0, const void *, bloom), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, kind), as(x4, const void *, buffer));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
 GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
 GUEST_FN(0x807e5bb0, none, model_list_point_calc, as(x0, void *, list), as(x1, void *, sphere));
@@ -155,7 +152,6 @@ GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
 GUEST_FN(0x80291950, none, pass_end_view_images, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, pipeline), as(x4, void *, inputs), as(x5, void *, unk));
-GUEST_FN(0x80291850, none, sky_bake_on_demand_gate, as(x0, void *, sky), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80653910, none, noise_gradient_render, as(x0, void *, noise), as(x1, void *, holder));
 GUEST_FN(0x80291c60, none, noise_gen_holder_render, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
@@ -172,15 +168,11 @@ GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1
 GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, argument), as(x4, const void *, target), as(x5, const void *, viewport));
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
-GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
-GUEST_FN(0x81502210, none, ndsr_network_run_kind1, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
-GUEST_FN(0x815022c0, none, ndsr_network_run_kind2, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x82e3e830, none, light_actor_restart, as(x0, void *, actor));
 GUEST_FN(0x80383bc0, w0, resource_handle_update, as(x0, void *, handle), as(x1, uint64_t, unk));
 GUEST_FN(0x80717dd0, w0, resource_handle_is_failed, as(x0, const void *, handle));
 GUEST_FN(0x801b4090, none, resource_handle_release, as(x0, void *, handle));
 GUEST_FN(0x80ea3470, none, ndsr_stage_settings, as(x0, void *, scene));
-GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
 GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));

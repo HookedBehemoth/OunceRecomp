@@ -8,10 +8,14 @@
 
 namespace agl {
 struct Viewport;
+struct TextureSamplerData;
 class RenderBuffer;
 }  // namespace agl
 
 namespace gsys {
+
+struct SmaaGraphicsArguments;
+struct UpscaleArguments;
 
 /// The programs of the compute passes and the memory they share
 struct SmaaPrograms {
@@ -57,6 +61,8 @@ struct SmaaNetwork {
     u8 reserved2b0c[0x2c18 - 0x2b0c] = {};
     const void* pDevice = nullptr;   // +0x2c18: the NVNdevice
 
+    /// The version with draws (smaa_graphics)
+    void DrawGraphics(void* pCommands, const SmaaGraphicsArguments& arguments);
     bool HasCompute() const { return kind - Kind_FirstCompute < ComputeKinds; }
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
@@ -70,6 +76,8 @@ struct UpscaleNetwork {
     static constexpr u32 KindCount = 3;
 
     Kind GetKind() const;
+    void RunFixed(void* pCommands, const UpscaleArguments& arguments);      // ndsr_network_run_kind1
+    void RunVariable(void* pCommands, const UpscaleArguments& arguments);   // ndsr_network_run_kind2
 
     u8 reserved000[0x997] = {};
     u8 kindBits = 0;   // +0x997: the kind's number, from bit 4 on
@@ -159,5 +167,36 @@ struct SmaaLayer {
     void Draw(agl::DrawHolder& holder, const Target& target);
 };
 static_assert(NN_OFFSETOF(SmaaLayer, pRenderer) == 0x2f8);
+
+/// The anti-aliasing's settings and its textures, by view
+struct SmaaSettings {
+    static constexpr u32 Flag_History = 1u << 0;
+    static constexpr u32 Flag_SecondHistory = 1u << 1;
+    static constexpr u32 Flag_Unk2 = 1u << 2;
+
+    struct View {
+        u8 reserved000[0x100] = {};
+        void* pSecondHistory = nullptr;   // +0x100
+        void* pHistory = nullptr;         // +0x108
+        u8 reserved110[0x10] = {};
+        void* pUnk120 = nullptr;          // +0x120
+        u8 reserved128[0x18] = {};
+    };
+    static_assert(sizeof(View) == 0x140);
+
+    u8 reserved000[0x1c0] = {};
+    u32 viewCount = 0;      // +0x1c0
+    u8 reserved1c4[4] = {};
+    View* pViews = nullptr; // +0x1c8
+    u8 reserved1d0[0x278 - 0x1d0] = {};
+    u32 flags = 0;          // +0x278
+
+    /// The anti-aliased colour into the buffer (smaa_draw)
+    void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
+              agl::TextureSamplerData& color);
+    View& GetView(u32 slot) const { return pViews[slot < viewCount ? slot : 0u]; }
+};
+static_assert(NN_OFFSETOF(SmaaSettings, pViews) == 0x1c8);
+static_assert(NN_OFFSETOF(SmaaSettings, flags) == 0x278);
 
 }  // namespace gsys

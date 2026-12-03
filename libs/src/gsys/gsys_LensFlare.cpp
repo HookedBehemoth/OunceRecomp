@@ -133,7 +133,7 @@ void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& 
     agl::record::SetViewport(holder, viewport, buffer);
     s32 blend = 2;   // (none yet)
     if (itemCount > 0) {
-        const auto& parameters = *reinterpret_cast<const Parameters*>(engine::GetCalls().lens_flare_parameters(this));
+        const Parameters& parameters = GetParameters();
         for (s32 i = 0; i < itemCount; ++i) DrawItem(holder, viewIndex, parameters, *ppItems[i], hidden, blend);
     }
     agl::record::PopTarget(holder);

@@ -16,6 +16,7 @@
 #include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_SunShadow.h"
@@ -474,34 +475,6 @@ bool EffectStep::IsToneMapped() {
     return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
 }
 
-/// The settings of the anti-aliasing (the game's object; its first part)
-struct SmaaSettings {
-    static constexpr u32 Flag_History = 1u << 0;
-    static constexpr u32 Flag_SecondHistory = 1u << 1;
-    static constexpr u32 Flag_Unk2 = 1u << 2;
-
-    struct View {
-        u8 reserved000[0x100] = {};
-        void* pSecondHistory = nullptr;   // +0x100
-        void* pHistory = nullptr;         // +0x108
-        u8 reserved110[0x10] = {};
-        void* pUnk120 = nullptr;          // +0x120
-        u8 reserved128[0x18] = {};
-    };
-    static_assert(sizeof(View) == 0x140);
-
-    u8 reserved000[0x1c0] = {};
-    u32 viewCount = 0;      // +0x1c0
-    u8 reserved1c4[4] = {};
-    View* pViews = nullptr; // +0x1c8
-    u8 reserved1d0[0x278 - 0x1d0] = {};
-    u32 flags = 0;          // +0x278
-
-    View& GetView(u32 slot) const { return pViews[slot < viewCount ? slot : 0u]; }
-};
-static_assert(NN_OFFSETOF(SmaaSettings, pViews) == 0x1c8);
-static_assert(NN_OFFSETOF(SmaaSettings, flags) == 0x278);
-
 /// What the game's anti-aliasing object is given
 struct SmaaInput {
     const RmViewRecord* pView = nullptr;
@@ -527,7 +500,8 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
         agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);
-        calls.smaa_draw(&settings, &holder, view.viewSlot, pBuffer, const_cast<agl::Viewport*>(pViewport), entry.blurTextureA);
+        settings.Draw(holder, view.viewSlot, *static_cast<agl::RenderBuffer*>(pBuffer), *pViewport,
+                      reinterpret_cast<agl::TextureSamplerData&>(entry.blurTextureA));
         return;
     }
     const SmaaSettings::View& record = settings.GetView(view.viewSlot);

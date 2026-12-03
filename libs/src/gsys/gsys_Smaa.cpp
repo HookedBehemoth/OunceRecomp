@@ -224,8 +224,10 @@ s32 RegisterWords(const void* pNvnTexture, SmaaTextureIds& ids) {
     return id;
 }
 
+}  // namespace
+
 /// The arguments of the version with draws, as the game's function takes them
-struct GraphicsArguments {
+struct SmaaGraphicsArguments {
     u64 unk00 = 0;
     SmaaRenderer::Size size{};
     SmaaRenderer::Size offset{};
@@ -242,9 +244,9 @@ struct GraphicsArguments {
     const void* pOutput = nullptr;    // +0x50
     u8 isFlagged = 0;                 // +0x58
 };
-static_assert(NN_OFFSETOF(GraphicsArguments, pColor) == 0x18);
-static_assert(NN_OFFSETOF(GraphicsArguments, pStencil) == 0x48);
-static_assert(NN_OFFSETOF(GraphicsArguments, isFlagged) == 0x58);
+static_assert(NN_OFFSETOF(SmaaGraphicsArguments, pColor) == 0x18);
+static_assert(NN_OFFSETOF(SmaaGraphicsArguments, pStencil) == 0x48);
+static_assert(NN_OFFSETOF(SmaaGraphicsArguments, isFlagged) == 0x58);
 
 /// What a network's call is given
 struct UpscaleArguments {
@@ -269,6 +271,8 @@ static_assert(NN_OFFSETOF(UpscaleArguments, pColor) == 0x28);
 static_assert(NN_OFFSETOF(UpscaleArguments, pOutput) == 0x38);
 static_assert(NN_OFFSETOF(UpscaleArguments, sharpening) == 0x48);
 static_assert(sizeof(UpscaleArguments) == 0x50);
+
+namespace {
 
 constexpr u8 kOutput1a = 0x1a;
 constexpr u8 kOutput1e = 0x1e;
@@ -354,7 +358,7 @@ void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& co
     agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, kFormatWeights, size);
     agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, kFormatWeights, size);
     agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, kFormatStencil, size, kDescStencil);
-    GraphicsArguments arguments;
+    SmaaGraphicsArguments arguments;
     arguments.size = size;
     arguments.offset = offset;
     arguments.pColor = GetTexture(color).pNvn;
@@ -366,7 +370,7 @@ void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& co
     arguments.pStencil = GetTexture(stencil).pNvn;
     arguments.pOutput = GetTexture(output).pNvn;
     arguments.isFlagged = (drawFlags & DrawFlag_Flagged) != 0 ? 1 : 0;
-    engine::GetCalls().smaa_graphics(&GetNetwork(), holder.pCommands, &arguments);
+    GetNetwork().DrawGraphics(holder.pCommands, arguments);
     Free(stencil);
     Free(weights);
     Free(edge);
@@ -407,7 +411,8 @@ void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& co
     arguments.pOutput = GetTexture(output).pNvn;
     arguments.outputId = output.textureId;
     const engine::Calls& calls = engine::GetCalls();
-    switch (reinterpret_cast<const UpscaleNetwork*>(pNetwork)->GetKind()) {
+    auto& network = reinterpret_cast<UpscaleNetwork&>(*pNetwork);
+    switch (network.GetKind()) {
         case UpscaleNetwork::Kind_VariableLight:
             arguments.words[0] = type;
             arguments.sharpening = entry.sharpening;
@@ -418,12 +423,12 @@ void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& co
             arguments.words[1] = type;
             arguments.isDithered = entry.isDithered;
             arguments.variableSharpening = entry.sharpening;
-            calls.ndsr_network_run_kind2(pNetwork, holder.pCommands, &arguments);
+            network.RunVariable(holder.pCommands, arguments);
             break;
         default:
             arguments.words[0] = type;
             arguments.words[1] = config - 1u;
-            calls.ndsr_network_run_kind1(pNetwork, holder.pCommands, &arguments);
+            network.RunFixed(holder.pCommands, arguments);
             break;
     }
     Free(picture);

@@ -71,3 +71,13 @@ IMAGE_FN(0x831f1f00, f_stub_nothing_a);
 IMAGE_FN(0x82c230e0, f_stub_nothing_b);
 IMAGE_FN(0x83acbd40, f_stub_nothing_c);
 IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
+
+/* ---- functions that the module calls (hrhost/game_*.cpp) */
+IMAGE_FN(0x815020a0, f_smaa_graphics);
+IMAGE_FN(0x81502210, f_ndsr_network_run_kind1);
+IMAGE_FN(0x815022c0, f_ndsr_network_run_kind2);
+IMAGE_FN(0x83621ef0, f_smaa_draw);
+IMAGE_FN(0x8354c2e0, f_bloom_debug_draw);
+IMAGE_FN(0x8356dd10, f_lens_flare_parameters);
+IMAGE_FN(0x802b9490, f_sky_model_draw);
+IMAGE_FN(0x80291850, f_sky_bake_on_demand_gate);

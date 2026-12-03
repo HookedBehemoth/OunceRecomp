@@ -599,6 +599,8 @@ private:
                         agl::DynamicTexture*& pStreak) const;
     void AddExtra(agl::DrawHolder& holder, View& view) const;
     void DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const;
+    /// A picture of its steps (bloom_debug_draw)
+    void DrawDebug(agl::DrawHolder& holder, u32 view, u32 kind, const agl::RenderBuffer& buffer) const;
 };
 static_assert(NN_OFFSETOF(BloomContext, color) == 0x78);
 static_assert(NN_OFFSETOF(BloomContext, streakColor) == 0x120);

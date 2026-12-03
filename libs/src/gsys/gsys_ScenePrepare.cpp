@@ -98,7 +98,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
     calls.pass_end_view_images(pEnd, &holder, viewSlot, event.pPipeline, pWetInputs, pUnk0be0);
 
     const auto drawSky = [&](Sky& sky) {
-        calls.sky_bake_on_demand_gate(&sky, &holder, viewSlot);
+        BakeSkyOnDemand(sky, holder, viewSlot);
         DrawSkyTables(sky, holder, viewSlot);
     };
     if (!keepsTarget && (pSky->flags & Sky::Flag_Copy) != 0) {

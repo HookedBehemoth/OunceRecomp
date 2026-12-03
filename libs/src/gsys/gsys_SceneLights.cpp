@@ -272,7 +272,7 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
         skyCamera.pView = reinterpret_cast<const nn::util::MatrixRowMajor4x3f*>(camera.viewMatrix);
         gsys::DrawSky(*pSky, holder, view.viewSlot, skyCamera, 1.0f, false);
     } else if (pSkyModel != nullptr) {
-        calls.sky_model_draw(pSkyModelDraw, &holder, camera.inverseView, pSkyModel, 0);
+        DrawSkyModel(pSkyModelDraw, holder, camera.inverseView, pSkyModel);
     }
     scene::EndView(holder, view);
 }

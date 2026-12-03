@@ -193,6 +193,7 @@ struct LensFlare {
               const LensFlareOcclusion& hidden);
 
 private:
+    const Parameters& GetParameters() const;   // lens_flare_parameters
     void DrawItem(agl::DrawHolder& holder, u32 view, const Parameters& parameters, const Item& item,
                   const LensFlareOcclusion& hidden, s32& blend);
     Texture* GetTexture(s32 index) const { return index < 0 ? nullptr : pSystem->ppTextures[index]; }
