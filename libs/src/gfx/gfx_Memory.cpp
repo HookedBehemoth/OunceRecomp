@@ -1,7 +1,7 @@
 // Buffers and memory pools: made, mapped and ended with NVN.
 #include <algorithm>
 
-#include "gfx_NvnBackend.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nvn/nvn_Enum.h"

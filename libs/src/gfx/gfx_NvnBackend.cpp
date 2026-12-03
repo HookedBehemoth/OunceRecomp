@@ -1,4 +1,4 @@
-#include "gfx_NvnBackend.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nvn/nvn_Procs.h"
@@ -61,12 +61,15 @@ public:
                                s32 baseInstance) override {
         Nvn().CommandBufferDrawElementsInstanced(pCmd, primitive, indexType, count, address, baseVertex, baseInstance, instances);
     }
+    void Barrier(void* pCmd, u32 bits) override { Nvn().CommandBufferBarrier(pCmd, bits); }
     void DispatchCompute(void* pCmd, s32 x, s32 y, s32 z) override { Nvn().CommandBufferDispatchCompute(pCmd, x, y, z); }
 };
 
 NvnBackend g_NvnBackend;
 
 }  // namespace
+
+CommandBufferBackend& GetNvnBackend() { return g_NvnBackend; }
 
 NvnCommandBuffer::NvnCommandBuffer(const CommandBuffer& engine) {
     SetDevice(engine.GetDevice());

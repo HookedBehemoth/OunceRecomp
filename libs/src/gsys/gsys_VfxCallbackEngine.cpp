@@ -4,7 +4,7 @@
 #include <cstring>
 #include <iterator>
 
-#include "../gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "../vfx/vfx_EngineObjects.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_JobRecord.h"

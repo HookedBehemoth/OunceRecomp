@@ -73,6 +73,15 @@ void hr_host_spine_layer_lists_caller(void *renderer, void *holder, uint32_t dis
 void hr_host_spine_vfx_system_bind(const void *camera);
 uint32_t hr_host_spine_vfx_particle_draw(void *renderer, void *command, void *info);
 uint32_t hr_host_spine_vfx_renderer_setup(void *renderer, void *command, void *info);
+void hr_host_spine_ui_constants_write(const void *block, void *ring, uint64_t alignment, void *out);
+void hr_host_spine_ui_view_constants(void *view, void *ring);
+void hr_host_spine_ui_picture_masks(void *picture, void *ring);
+void hr_host_spine_ui_text_glyphs(void *glyphs, void *ring);
+void hr_host_spine_ui_effect_constants(void *effects, void *ring, int32_t buffer);
+const void *hr_host_spine_ui_ring_data(const void *ring, uint64_t address);
+void hr_host_spine_ui_constants_memory(void *memory, void *heap, const void *sizes);
+void hr_host_spine_shader_params(void *params, int32_t buffer);
+void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
 void hr_host_spine_layer_target_begin(void *step);
@@ -353,6 +362,15 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_window_blit) \
     X(spine_layer_lists_caller) \
     X(spine_smaa) \
+    X(spine_ui_layout_draw) \
+    X(spine_ui_constants_write) \
+    X(spine_ui_view_constants) \
+    X(spine_ui_picture_masks) \
+    X(spine_ui_text_glyphs) \
+    X(spine_ui_effect_constants) \
+    X(spine_shader_params) \
+    X(spine_ui_constants_memory) \
+    X(spine_ui_ring_data) \
     X(spine_vfx_system_bind) \
     X(spine_vfx_particle_draw) \
     X(spine_vfx_renderer_setup) \

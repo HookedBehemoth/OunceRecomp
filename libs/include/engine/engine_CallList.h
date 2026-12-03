@@ -169,6 +169,11 @@
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
+    ENGINE_CALL(void, ui_pane_constants, (void* pCode, void* pContent, const void* pInfo)) \
+    ENGINE_CALL(void*, font_sheet, (void* pCode, const void* pFont, int32_t index)) \
+    ENGINE_CALL(int32_t, font_sheet_count, (void* pCode, const void* pFont)) \
+    ENGINE_CALL(void*, font_sheet_block, (void* pCode, const void* pSheet, const void* pResource)) \
+    ENGINE_CALL(int32_t, font_sheet_unit, (void* pCode, const void* pSheet)) \
     ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
     ENGINE_CALL(void, vfx_object_find_float, (void* pCode, void* pObject, const float** ppOut, const char* pName, uint64_t length)) \
     ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
@@ -565,6 +570,8 @@
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
     ENGINE_ADDRESS(pCubeFilterVirtuals)  /* the cube filter's functions, translated here */ \
+    ENGINE_ADDRESS(pCaptureAllocatorVirtuals)   /* the functions of the object that makes a UI capture's texture */ \
+    ENGINE_ADDRESS(pCaptureFormatsVirtuals)     /* the same of the one that gives its format */ \
     ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
     ENGINE_ADDRESS(pFormatInfos) \
     ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \

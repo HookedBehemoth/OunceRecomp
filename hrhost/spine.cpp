@@ -39,6 +39,10 @@
 #include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
+#include "ui2d/ui2d_Effects.h"
+#include "ui2d/ui2d_LayerDraw.h"
+#include "ui2d/ui2d_Picture.h"
+#include "ui2d/ui2d_TextBox.h"
 
 #include <memory>
 #include <vector>
@@ -209,6 +213,45 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_par
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_renderer_setup(void* renderer, void* command, void* info) {
     return static_cast<nn::vfx::Renderer*>(renderer)->SetupEngineDraw(static_cast<nn::gfx::CommandBuffer*>(command),
                                                                      *static_cast<nn::vfx::RenderInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_write(const void* block, void* ring, uint64_t alignment, void* out) {
+    const hr::TranslatedFrame frame;
+    *static_cast<ui2d::ConstantsRef*>(out) =
+        static_cast<const ui2d::PaneConstants*>(block)->Write(*static_cast<ui2d::ConstantRing*>(ring), alignment);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_view_constants(void* view, void* ring) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::View*>(view)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_picture_masks(void* picture, void* ring) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::Picture*>(picture)->WriteMasks(*static_cast<ui2d::ConstantRing*>(ring));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_text_glyphs(void* glyphs, void* ring) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::TextGlyphs*>(glyphs)->Write(*static_cast<ui2d::ConstantRing*>(ring));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_effect_constants(void* effects, void* ring, int32_t buffer) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::Effects*>(effects)->WriteConstants(*static_cast<ui2d::ConstantRing*>(ring), buffer);
+}
+/// (hr.spine_check: what stands at an address of the constants' memory)
+extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_ring_data(const void* ring, uint64_t address) {
+    const auto& memory = *static_cast<const ui2d::ConstantRing*>(ring);
+    return static_cast<const u8*>(nvn::GetProcs().BufferMap(memory.pBuffer->GetHandle())) + (address - memory.address.GetValue());
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_layout_draw(const void* drawer, const void* info, void* commands) {
+    const hr::TranslatedFrame frame;
+    static_cast<const ui2d::LayoutLayerDrawer*>(drawer)->Draw(*static_cast<const ui2d::ItemDrawInfo*>(info),
+                                                             *static_cast<nn::gfx::CommandBuffer*>(commands));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscaled(void* smaa, void* holder, void* color, uint64_t size,
                                                                                   void* output, uint64_t output_size, uint64_t view_size) {

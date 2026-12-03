@@ -274,6 +274,11 @@ GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, voi
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
+GUEST_FN_PTR(p_ui_pane_constants, none, as(x0, void *, content), as(x1, const void *, info));
+GUEST_FN_PTR(p_font_sheet, x0, as(x0, const void *, font), as(w1, int32_t, index));
+GUEST_FN_PTR(p_font_sheet_count, w0, as(x0, const void *, font));
+GUEST_FN_PTR(p_font_sheet_block, x0, as(x0, const void *, sheet), as(x1, const void *, resource));
+GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
 GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_object_find_float, none, as(x0, void *, object), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
 GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
@@ -333,6 +338,11 @@ GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, t
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
+static void ui_pane_constants(void *code, void *content, const void *info) { p_ui_pane_constants(CODE(code), content, info); }
+static void *font_sheet(void *code, const void *font, int32_t index) { return GP(p_font_sheet(CODE(code), font, index)); }
+static int32_t font_sheet_count(void *code, const void *font) { return (int32_t)p_font_sheet_count(CODE(code), font); }
+static void *font_sheet_block(void *code, const void *sheet, const void *resource) { return GP(p_font_sheet_block(CODE(code), sheet, resource)); }
+static int32_t font_sheet_unit(void *code, const void *sheet) { return (int32_t)p_font_sheet_unit(CODE(code), sheet); }
 static uint32_t vfx_object_call_command(void *code, void *object, void *command, void *argument, void *info) {
     return p_vfx_object_call_command(CODE(code), object, command, argument, info);
 }
@@ -629,6 +639,8 @@ struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(A
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
+    {0x802f3ae0, 351, "the 2D layouts' draw"}, {0x81557ca0, 104, "ui_layer_draw"}, {0x81557e40, 339, "a layout's walk"}, {0x81558540, 178, "a layout's targets"},
+    {0x81558810, 311, "a pane's draw"}, {0x81550720, 147, "ui_picture_draw"}, {0x8155cd80, 162, "ui_text_draw"}, {0x8154ee50, 86, "ui_capture_draw"},
     {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
     {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x806688c0, 445, "pass_job_caller"}, {0x8028a2a0, 338, "pass_key_draw"}, {0x8008fc00, 5733, "draw_material_bind"},

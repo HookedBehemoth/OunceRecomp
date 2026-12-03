@@ -103,6 +103,8 @@ public:
     void* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }
     void* GetDevice() const { return m_pDevice; }
     void SetDevice(void* pDevice) { m_pDevice = pDevice; }
+    /// Targets are set (the game's nn::gfx keeps the bit; its End of a target clears it)
+    void SetTargetsFlag(bool isSet) { m_StateFlags = static_cast<u8>(isSet ? m_StateFlags | 2u : m_StateFlags & ~2u); }
     u8 GetStateFlags() const { return m_StateFlags; }
     void SetStateFlags(u8 flags) { m_StateFlags = flags; }
 

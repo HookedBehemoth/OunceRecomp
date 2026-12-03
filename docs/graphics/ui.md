@@ -1,9 +1,16 @@
 # The UI
 
-The UI stays the game's: its layouts, pane drawers, constants and shader choice. Its draws take the same path from NVN to
-Vulkan as every other draw. How it meets hr's picture is in [presenting](seam/presenting.md).
+The HUD, menus and fades are layouts: trees of panes (pictures, texts, groups, captures). libs draws them and writes what
+the shaders read ([libs/docs/ui2d.md](../../libs/docs/ui2d.md)); the hooks are in `games/oot/patches/ui_spine.c`. The game
+still loads layouts, animates them, shapes texts, plots glyphs and chooses shaders. With the translated frame off, the game
+draws all of it.
 
-- `ui_layer_draw` 0x81557ca0 walks the draw list (`f_81558540`). `ui_pane_draw_dispatch` 0x8154abb0 calls a pane's vtable slot +0x28: kind 1
-  `ui_picture_draw` 0x81550720, kind 2 `ui_text_draw` 0x8155cd80, kind 5 `ui_capture_draw` 0x8154ee50. Glyphs: `font_glyph_cell_write_b`.
+- A layer's item `f_802f3ae0` 0x802f3ae0 draws one layout. All HUD elements seen are drawn this way: with it left out, none
+  is left.
+- The constants are written as the screen is updated (`ui_menu_screen_update` 0x802f1380), or as the layout is drawn, when
+  the layout asks for it. The memory has two halves of 2 MB. The game empties a half in its frame.
 - Pane shaders read packed handles (`texture_id | (sampler_id << 20)`), so the game's sampler ids must stay.
 - Every UI layer seen has a 3840 × 2160 space, origin in the center, Y up.
+- Scene fades have a target of their own ("rndr_FaderLayer", made by `f_809ec490`), not a layout.
+
+How it meets hr's picture is in [presenting](seam/presenting.md).

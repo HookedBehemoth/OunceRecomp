@@ -20,6 +20,7 @@ the headers. Test notes are in the head comment of each `hr/port/tests/<test>/ho
 | [tera.md](tera.md) | the terrain | written |
 | [sead.md](sead.md) | sead and nn::util, the base classes | written |
 | [vfx.md](vfx.md) | effects: nn::vfx and the gsys parts | written |
+| [ui2d.md](ui2d.md) | the 2D layouts: HUD and menus | written |
 | `game.md` | game code | planned |
 
 ## Marks and addresses

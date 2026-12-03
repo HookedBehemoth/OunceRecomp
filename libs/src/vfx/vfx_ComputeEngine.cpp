@@ -2,7 +2,7 @@
 // nothing to add to it.
 #include <cmath>
 
-#include "../gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/vfx/vfx_System.h"
 #include "nvn/nvn_Procs.h"
 

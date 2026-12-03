@@ -1,6 +1,6 @@
 // The draw of renderers that the engine made. Of the game's renderer modules two do something in a draw: one makes a mesh,
 // one changes the number of instances. The game has one callback object, gsys'.
-#include "../gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/vfx/vfx_Renderer.h"

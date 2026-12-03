@@ -65,6 +65,8 @@ void PopTarget(DrawHolder& holder);
 namespace TargetFlag {
 constexpr u32 ClearDepthToZero = 1u << 10;   // a depth target's first clear: to 0, not 1
 }  // namespace TargetFlag
+/// The NVN view of a color target, made when it is out of date
+void UpdateTargetView(RenderTargetColor& target);
 namespace KeepFlag {
 constexpr u32 Depth = 3u << 8;   // (bit t: color target t is not cleared at its first use, only marked used)
 }  // namespace KeepFlag

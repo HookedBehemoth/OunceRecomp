@@ -37,6 +37,8 @@
     NVN_PROC(void, CommandBufferWaitEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t value), pCmd, pEvent, mode, value) \
     NVN_PROC(void, CommandBufferBindShadingRateImage, (void* pCmd, const void* pTexture, uint32_t unk), pCmd, pTexture, unk) \
     NVN_PROC(void, CommandBufferShadingRateImagePalette, (void* pCmd, uint32_t viewport, uint32_t count, const void* pRates), pCmd, viewport, count, pRates) \
+    NVN_PROC(void*, BufferMap, (const void* pBuffer), pBuffer) \
+    NVN_PROC(void, BufferFlushMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
     NVN_PROC(void, BufferBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, BufferBuilderSetDefaults, (void* pBuilder), pBuilder) \
     NVN_PROC(void, BufferBuilderSetStorage, (void* pBuilder, void* pPool, int64_t offset, uint64_t size), pBuilder, pPool, offset, size) \
@@ -144,6 +146,18 @@
     NVN_PROC(void, CommandBufferDispatchCompute, (void* pCmd, int32_t x, int32_t y, int32_t z), pCmd, x, y, z) \
     NVN_PROC(void, CommandBufferDispatchComputeIndirect, (void* pCmd, uint64_t address), pCmd, address) \
     NVN_PROC(void, CommandBufferCopyTextureToTexture, (void* pCmd, const void* pFrom, const void* pFromView, const void* pFromRegion, const void* pTo, const void* pToView, const void* pToRegion, uint32_t flags), pCmd, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags) \
+    NVN_PROC(void, CommandBufferSetViewports, (void* pCmd, int32_t first, int32_t count, const float* pRects), pCmd, first, count, pRects) \
+    NVN_PROC(void, CommandBufferSetDepthRanges, (void* pCmd, int32_t first, int32_t count, const float* pRanges), pCmd, first, count, pRanges) \
+    NVN_PROC(void, CommandBufferSetScissors, (void* pCmd, int32_t first, int32_t count, const int32_t* pRects), pCmd, first, count, pRects) \
+    NVN_PROC(void, CommandBufferBindMultisampleState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferSetSampleMask, (void* pCmd, uint32_t mask), pCmd, mask) \
+    NVN_PROC(void, CommandBufferSetRasterizerDiscard, (void* pCmd, uint32_t enable), pCmd, enable) \
+    NVN_PROC(void, CommandBufferSetShadingRatePaletteMode, (void* pCmd, uint32_t mode), pCmd, mode) \
+    NVN_PROC(uint32_t, TextureGetTarget, (const void* pTexture), pTexture) \
+    NVN_PROC(int32_t, TextureGetDepth, (const void* pTexture), pTexture) \
+    NVN_PROC(uint8_t, TextureViewGetLevels, (const void* pView, int32_t* pBase, int32_t* pCount), pView, pBase, pCount) \
+    NVN_PROC(uint8_t, TextureViewGetLayers, (const void* pView, int32_t* pFirst, int32_t* pCount), pView, pFirst, pCount) \
+    NVN_PROC(uint8_t, TextureViewGetTarget, (const void* pView, uint32_t* pTarget), pView, pTarget) \
     NVN_PROC(int32_t, TextureGetWidth, (const void* pTexture), pTexture) \
     NVN_PROC(int32_t, TextureGetHeight, (const void* pTexture), pTexture) \
     NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \
@@ -157,12 +171,7 @@
     NVN_PROC(void, MemoryPoolFinalize, (void* pPool), pPool) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
-    NVN_PROC(void*, BufferMap, (const void* pBuffer), pBuffer) \
-    NVN_PROC(void, BufferFlushMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
     NVN_PROC(void, BufferInvalidateMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
-    NVN_PROC(void, CommandBufferBindMultisampleState, (void* pCmd, const void* pState), pCmd, pState) \
-    NVN_PROC(void, CommandBufferSetSampleMask, (void* pCmd, uint32_t mask), pCmd, mask) \
-    NVN_PROC(void, CommandBufferSetRasterizerDiscard, (void* pCmd, uint32_t enable), pCmd, enable)
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \

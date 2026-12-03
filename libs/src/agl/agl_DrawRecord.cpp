@@ -373,6 +373,8 @@ u64 ReadUseValue(const RenderTarget& target) {
     return GetUseValue(manager, texture.pHandle->pObject->useIndex);
 }
 
+void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, engine::GetAddresses().pColorTargetUpdate, 1); }
+
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
     constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
     const engine::Addresses& addresses = engine::GetAddresses();
