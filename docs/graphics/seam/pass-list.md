@@ -201,7 +201,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `agl_CubeFilter.cpp`): `pass_cubemap_filter_mips` 0x807d2fa0 | 24 | – | – | – | – | 0 |
 | – | done (libs, `agl_CubeFilter.cpp`): `pass_cubemap_filter` 0x807d3000 | 1281 | `pass_cubemap_filter_mips` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_807d4410`, `f_80298a70`; 14 shared | 2 |
 | – | done (libs, `agl_CubeFilter.cpp`): `pass_cubemap_filter_b` 0x807d45e0 | 1728 | – | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_807d4410`, `f_80298a70`; 14 shared | 4 |
-| – | part done (libs, `gsys_EnvCubeDraw.cpp`, the filter object in the cube itself; other cases are the game's): `pass_cubemap_filter_caller` 0x8086e790 | 231 | `pass_env_cube_capture`, `pass_env_cube_face_end` | test | – | `f_8353f450`, `f_8353fda0`, `f_8353fde0`, `f_8353c990`; 2 shared | 4 |
+| – | done (libs, `gsys_EnvCubeDraw.cpp`; only the filter object in the cube itself is tested): `pass_cubemap_filter_caller` 0x8086e790 | 231 | `pass_env_cube_capture`, `pass_env_cube_face_end` | test | – | `f_8353f450`, `f_8353fda0`, `f_8353fde0`, `f_8353c990`; 2 shared | 4 |
 | – | `pass_cubemap_filter_init` 0x80ddaa10 | 10 | – | – | – | – | 0 |
 | – | `pass_env_cube_face_table` 0x80ec4220 | 169 | – | – | – | `f_804e4760`, `f_80ec44d0` | 6 |
 

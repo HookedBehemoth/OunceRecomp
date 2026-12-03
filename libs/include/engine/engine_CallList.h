@@ -332,6 +332,10 @@
     ENGINE_PLACE(CubeBlur) \
     ENGINE_PLACE(CubeBlurAgain) \
     ENGINE_PLACE(CubeFilter) \
+    ENGINE_PLACE(CubeReduceLayers) \
+    ENGINE_PLACE(CubeReduceFaces) \
+    ENGINE_PLACE(CubeReduce) \
+    ENGINE_PLACE(CubeCopyLevel) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \

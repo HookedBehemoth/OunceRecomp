@@ -217,11 +217,9 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
     agl::record::SetViewport(holder, entry.viewport, target.GetBuffer());
 }
 
-/// Whether the filter's way is translated: all but the copy back into the cube, for pools that are not filtered in place
+/// Whether the filter object, if there is one, is of the class that is translated
 bool IsFilterTranslated(const CubeEntry& entry) {
-    const agl::env::CubeUnitPool& pool = *entry.pPool;
-    return (pool.mode & agl::env::CubeMode::kRenderToCube) != 0 &&
-           (entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals);
+    return entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals;
 }
 
 /// The levels of the cube in the entry's second target
@@ -250,8 +248,11 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
     const bool isCompressed = IsBlockCompressed(*unit.pTexture);
     const bool isArray = (pool.mode & agl::env::CubeMode::kArray) != 0;
 
+    const bool isInPlace = (pool.mode & agl::env::CubeMode::kRenderToCube) != 0;
+    const bool needsOwn = isCompressed || !isInPlace;
+
     void* pOwn = nullptr;
-    if (isCompressed) {
+    if (needsOwn) {
         agl::DynamicTextureDesc desc;
         desc.format = pool.filterFormat;
         desc.type = kCube;
@@ -259,12 +260,16 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
         desc.mipLevels = kLevels;
         pOwn = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFilter);
     }
-    const void* pTexture = isCompressed ? pOwn : static_cast<const void*>(unit.pTexture);
+    const void* pTexture = needsOwn ? pOwn : static_cast<const void*>(unit.pTexture);
     engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget2, kVirtual_SetTexture), entry.pTarget2, pTexture);
     CubeTarget& target = *entry.pTarget2->pTarget;
-    if (isCompressed || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
+    if (needsOwn || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
     MakeLevels(entry, holder, entry.pDepthTexture == nullptr && isArray ? unit.arrayIndex : 0u);
 
+    if (!isInPlace) {
+        CubeTarget& to = isCompressed ? target : reinterpret_cast<CubeTarget&>(const_cast<agl::env::CubeTextureHeader&>(*unit.pTexture));
+        entry.pTarget2->CopyTo(to, holder, isArray && !isCompressed ? unit.arrayIndex : 0u, unit);
+    }
     if ((pool.mode & agl::env::CubeMode::kClearsName) != 0) unit.pName[unit.nameSize - 1] = 0;
     if (isCompressed) {
         agl::TextureCopyRange range;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_CubeFilter.h"
+#include "agl/agl_OutputObject.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewCamera.h"
@@ -101,7 +102,8 @@ static_assert(sizeof(CubeBakeLight) == 0x50);
 struct CubeUnit {
     u8 unk000[0x10] = {};
     const CubeTextureHeader* pTexture = nullptr;   // +0x10 (the raw cube)
-    u8 unk018[0x12c - 0x18] = {};
+    RegisteredTextureData reduced;                 // +0x18 (one pixel, made of the captured cube when unk29d0 is set)
+    u8 unk0d8[0x12c - 0xd8] = {};
     u32 unk12c = 0;                                // +0x12c (2: the scene adds one model only)
     u32 arrayIndex = 0;                            // +0x130 (the unit's layer in an array cube)
     u8 unk134[0x180 - 0x134] = {};
@@ -115,7 +117,8 @@ struct CubeUnit {
     f32 nearZ = 0.0f;
     u8 unk2a4[0x2c0 - 0x2a4] = {};
     f32 farZ = 0.0f;
-    u8 unk2c4[0x2998 - 0x2c4] = {};
+    u8 unk2c4[4] = {};
+    OutputObject output;                           // +0x2c8
     u32 unk2998 = 0;
     u8 unk299c[0x29c0 - 0x299c] = {};
     u32 unk29c0 = 0;
@@ -135,7 +138,9 @@ struct CubeUnit {
     u32 unk2d7c = 0;
 };
 static_assert(NN_OFFSETOF(CubeUnit, pTexture) == 0x10);
+static_assert(NN_OFFSETOF(CubeUnit, reduced) == 0x18);
 static_assert(NN_OFFSETOF(CubeUnit, unk180) == 0x180);
+static_assert(NN_OFFSETOF(CubeUnit, output) == 0x2c8);
 static_assert(NN_OFFSETOF(CubeUnit, eye) == 0x278);
 static_assert(NN_OFFSETOF(CubeUnit, nearZ) == 0x2a0);
 static_assert(NN_OFFSETOF(CubeUnit, farZ) == 0x2c0);
@@ -386,11 +391,24 @@ static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 struct CubeTargetRef {
     u8 unk00[0x10] = {};
     CubeTarget* pTarget = nullptr;            // +0x10
+    u8 unk18[0x138 - 0x18] = {};
+    TextureSamplerData drawn;                 // +0x138: what was drawn last
+    TextureSamplerData reduced;               // +0x230: a unit's
+    TextureSamplerData faces;                 // +0x328: the six faces, a layer each
 
+    /// The cube's levels, drawn into a cube of another target (f_8353fde0)
+    void CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUnit& unit);
     // The engine's (the object's virtual +0x28): the texture the faces render into
     void SetTexture(const CubeTextureHeader* pTexture);
+
+private:
+    void DrawFaces(DrawHolder& holder, const DynamicTexture& to);
+    void Reduce(DrawHolder& holder, const RegisteredTextureData& to);
 };
 static_assert(NN_OFFSETOF(CubeTargetRef, pTarget) == 0x10);
+static_assert(NN_OFFSETOF(CubeTargetRef, drawn) == 0x138);
+static_assert(NN_OFFSETOF(CubeTargetRef, reduced) == 0x230);
+static_assert(NN_OFFSETOF(CubeTargetRef, faces) == 0x328);
 
 // The entry's face camera (a sead::DirectCamera in the engine, here by its layout: the engine object's virtual table
 // is the engine's)

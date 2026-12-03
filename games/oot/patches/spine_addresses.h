@@ -206,6 +206,10 @@
     X(CubeBlur, 0x80275e1c, 0x83e31f09) \
     X(CubeBlurAgain, 0x80276168, 0x83e31f09) \
     X(CubeFilter, 0x8086e9b0, 0x83caec94) \
+    X(CubeReduceLayers, 0x835403f0, 0x83d6151e) \
+    X(CubeReduceFaces, 0x83540c68, 0x83dfc68c) \
+    X(CubeReduce, 0x83540f24, 0x83dfc68c) \
+    X(CubeCopyLevel, 0x8353fefc, 0x83d08100) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
