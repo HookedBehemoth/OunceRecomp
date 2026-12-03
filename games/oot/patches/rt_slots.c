@@ -500,7 +500,7 @@ static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, u
     }
     Cur k = {lr, G64(d), dta, G32(d + 8), G32(d + 0xc), G32(d + 0x10), G32(d + 0x14), G32(d + 0x18),
              G32(d + 0x1c), G32(d + 0x30), (uint32_t)flags, {0}, 1, local_shadow};
-    memcpy(k.desc, GP(d), sizeof k.desc);
+    memcpy(k.desc, GP(d), 0x34);   /* (the last 4 bytes are padding the callers leave unset) */
     {
         uint64_t drain = 0;
         const uint64_t e = unpark(&k, &drain);
