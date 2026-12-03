@@ -68,16 +68,9 @@ Sampler::Sampler(bool showsDefault) {
 }
 
 Sampler::Sampler(const TextureSamplerData& other) {
-    constexpr u32 kAllDirty = 0x7fffffff;
     m_Sampler.viewId = kNone;
-    auto& sampler = reinterpret_cast<TextureSamplerData&>(m_Sampler);
-    sampler.RegisteredTextureData::Show(other);
-    sampler.desc = other.desc;
-    for (s32 i = 0; i < 4; ++i) sampler.viewSwizzle[i] = other.viewSwizzle[i];
-    sampler.dirty = kAllDirty;
-    sampler.flags = other.flags;
-    sampler.samplerId = other.samplerId;
-    if (sampler.samplerId != kNone) ReferenceSampler(GetRenderManager(), sampler.samplerId);
+    m_Sampler.samplerId = kNone;
+    CopySampler(reinterpret_cast<TextureSamplerData&>(m_Sampler), other);
 }
 
 Sampler::~Sampler() {
@@ -93,5 +86,17 @@ void Sampler::Set(void* pSource) {
 void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.mipFilter); }
 
 bool Sampler::Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot) { return BindTexture(holder, program, slot, Get()); }
+
+void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other) {
+    constexpr u32 kAllDirty = 0x7fffffff;
+    sampler.RegisteredTextureData::Show(other);
+    sampler.desc = other.desc;
+    for (s32 i = 0; i < 4; ++i) sampler.viewSwizzle[i] = other.viewSwizzle[i];
+    sampler.dirty = kAllDirty;
+    sampler.flags = other.flags;
+    ReleaseSampler(GetRenderManager(), sampler.samplerId);
+    sampler.samplerId = other.samplerId;
+    if (sampler.samplerId != kNone) ReferenceSampler(GetRenderManager(), sampler.samplerId);
+}
 
 }  // namespace agl::record

@@ -15,6 +15,14 @@ struct EventCounter {
 };
 static_assert(NN_OFFSETOF(EventCounter, values) == 0x10);
 
+struct FrameCounter {
+    u8 reserved00[0xc] = {};
+    u32 frame = 0;   // +0xc
+};
+static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
+
+u32 GetFrame() { return (*static_cast<FrameCounter**>(engine::GetAddresses().pFrameCounter))->frame; }
+
 }  // namespace
 
 s32 GpuEventManager::TakeValue() {
@@ -42,6 +50,13 @@ void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
     nvn::GetProcs().CommandBufferSignalEvent(holder.pCommands, &pEvents[event < eventCount ? event : 0u], kSignalAll, kAtBottom,
                                              kNoFlush, value);
 }
+
+void ListEvent::Begin() {
+    frame = GetFrame();
+    index = NoEvent;
+}
+
+bool ListEvent::IsOfThisFrame() const { return frame == GetFrame(); }
 
 void ListEvent::Take() {
     const engine::Calls& calls = engine::GetCalls();

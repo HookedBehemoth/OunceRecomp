@@ -9,6 +9,8 @@
    proc and the copy's eight arguments in its place, which records Barrier(ORDER_FRAGMENTS | INVALIDATE_TEXTURE), the
    copy, and the same barrier again, on the list's command buffer; it asserts the proc is the copy.
 
+   (With the frame spine the second copy is gsys_SceneDepth.cpp's, which has the same barriers: site 1 then counts 0.)
+
    Check that it applies: the 600-present line "direct patch depth copy" (copies a frame with their barriers, per site). */
 #include "patches.h"
 #include <string.h>

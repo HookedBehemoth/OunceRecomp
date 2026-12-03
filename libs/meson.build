@@ -231,6 +231,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_DepthGrid.cpp',
     'src/gsys/gsys_DepthPasses.cpp',
     'src/gsys/gsys_GBufferMerge.cpp',
+    'src/gsys/gsys_SceneDepth.cpp',
     'src/agl/agl_DepthGridConstants.cpp',
     'src/gsys/gsys_SceneClear.cpp',
     'src/gsys/gsys_ViewClusters.cpp',

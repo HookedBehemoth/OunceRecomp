@@ -94,20 +94,7 @@ void ApplyPlainState(agl::DrawHolder& holder) {
 
 /// The list waits for the copy of the view's depth (f_8028c690)
 void WaitForDepthCopy(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
-    struct FrameCounter {
-        u8 unk00[0xc] = {};
-        u32 frame = 0;   // +0xc
-    };
-    const engine::Calls& calls = engine::GetCalls();
-    if (GetObject<FrameCounter>(engine::GetAddresses().pFrameCounter).frame != entry.depthEventFrame) return;
-    agl::GpuEventManager& manager = agl::GpuEventManager::Get();
-    calls.lock_mutex(&entry.depthEventMutex);
-    if (entry.depthEvent == -1) {
-        entry.depthEventValue = static_cast<u32>(agl::GpuEventManager::TakeValue());
-        entry.depthEvent = static_cast<s16>(manager.TakeEvent());
-    }
-    calls.unlock_mutex(&entry.depthEventMutex);
-    manager.Wait(holder, static_cast<u16>(entry.depthEvent), entry.depthEventValue);
+    if (entry.depthEvent.IsOfThisFrame()) entry.depthEvent.Wait(holder);
 }
 
 /// One run of the pass for a view

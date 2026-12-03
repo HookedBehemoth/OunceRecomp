@@ -27,4 +27,7 @@ private:
     gsys::ShadowTextureSampler m_Sampler;
 };
 
+/// The sampler, which holds one already, becomes as the other
+void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other);
+
 }  // namespace agl::record

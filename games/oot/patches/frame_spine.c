@@ -252,13 +252,11 @@ GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
-GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
 GUEST_FN(0x80668fc0, none, pass_sun_shadow, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
 static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
 GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
 GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void *, holder), as(x2, void *, viewport));
-GUEST_FN(0x80666d20, none, pass_soft_edge_depth, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, unk3), as(w4, uint32_t, unk4));
 GUEST_FN(0x8067d890, none, pass_occlusion_grid_gather, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
 GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
@@ -807,10 +805,8 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x80656e30,
                0x80664210,
                0x806668b0,
-               0x80666d20,
                0x806688c0,
                0x80668fc0,
-               0x806790d0,
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
@@ -923,10 +919,8 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x80656e30,
                0x80664210,
                0x806668b0,
-               0x80666d20,
                0x806688c0,
                0x80668fc0,
-               0x806790d0,
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
@@ -1040,10 +1034,8 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
                0x80664210,
                0x80295f30,
                0x806668b0,
-               0x80666d20,
                0x806688c0,
                0x80668fc0,
-               0x806790d0,
                0x8067c9a0,
                0x8067d890,
                0x836144b0,
@@ -1112,7 +1104,6 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
                0x8028c510,
                0x80295f30,
                0x806668b0,
-               0x80666d20,
                0x8067d890,
                0x8067e030,
                0x809ef7f0,
@@ -1174,7 +1165,6 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
                0x8028c510,
                0x80295f30,
                0x806668b0,
-               0x80666d20,
                0x8067d890,
                0x8067e030,
                0x809ef7f0,
@@ -1236,7 +1226,6 @@ PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, 
                0x8028c510,
                0x80295f30,
                0x806668b0,
-               0x80666d20,
                0x8067d890,
                0x8067e030,
                0x809ef7f0,
@@ -1338,10 +1327,8 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x80656e30,
                0x80664210,
                0x806668b0,
-               0x80666d20,
                0x806688c0,
                0x80668fc0,
-               0x806790d0,
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
@@ -1690,4 +1677,33 @@ PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, 
     G32(buffer + 0x18) -= 1;   /* (its frame count) */
     api->spine_depth_write_constants(GP(buffer));
     spine_check_memory_end("depth grid constants");
+}
+/* ---- the view's depth prepared, and its copy for the soft edges */
+PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, scene_depth_prepare, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+           sp, as(x0, config), as(x1, holder), as(w2, view), as(w3, options), as(x4, frustum)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, config, holder, view, options, frustum);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_scene_depth_helper");
+    const int alternate = spine_alternate_begin("pass_scene_depth_helper");
+    if (alternate == 1) guest_orig(orig, config, holder, view, options, frustum);
+    else api->spine_scene_depth_prepare(GP(config), GP(holder), (uint32_t)view, (uint32_t)options, GP(frustum));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, soft_edge_depth, orig, guest(0x806668b0, 0x834bf510, 0x8353a610, 0x8351dda0),
+           sp, as(x0, config), as(x1, holder), as(w2, view), as(w3, in_list), as(w4, moves_format)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, config, holder, view, in_list, moves_format);
+        return;
+    }
+    static volatile int32_t n[2];
+    count_call(&n[in_list & 1], (in_list & 1) ? "pass_soft_edge_depth (in the list)" : "pass_soft_edge_depth (beside)");
+    const int alternate = spine_alternate_begin("pass_soft_edge_depth");
+    if (alternate == 1) guest_orig(orig, config, holder, view, in_list, moves_format);
+    else api->spine_soft_edge_depth(GP(config), GP(holder), (uint32_t)view, (uint32_t)in_list, (uint32_t)moves_format);
+    if (alternate) spine_alternate_end();
 }

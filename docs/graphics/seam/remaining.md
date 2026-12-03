@@ -62,6 +62,8 @@ done).
   `pass_sun_shadow_quality_init`. The shadows of other lights drawn by this pass are untested.
 - The G-buffer's merge, in `pass_linear_depth_grid`: its drawing and its five texture places are untested. No scene was seen to have a channel to merge.
 - `pass_compute_12x1`: the copy of the colour drawn before (both of its draws), the debug colour and the block's ranges are untested.
+- `pass_soft_edge_depth`: the copy within the list (the game does it only with a setting no scene was seen to have) is untested.
+- `pass_scene_depth_helper`: the motion buffer, with its texture place, and the second camera kind are untested.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)

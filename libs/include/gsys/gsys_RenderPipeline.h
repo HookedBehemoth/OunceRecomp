@@ -3,6 +3,8 @@
 #include <atomic>
 
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_DrawContext.h"
+#include "agl/agl_GpuEvent.h"
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_DynamicResolution.h"
@@ -109,7 +111,7 @@ static_assert(NN_OFFSETOF(RenderChannelObject, keyByte) == 0xc0);
 struct RenderPassConfigEntry {
     static constexpr u32 Flag_GammaCopy = 1u << 0;            // the colour drawn before is copied with a gamma
     static constexpr u32 Flag_DepthTargetChanged = 1u << 3;   // the depth target goes back to the format's
-    static constexpr u32 Flag_NoSceneDepth = 1u << 4;
+    static constexpr u32 Flag_HasSceneDepth = 1u << 4;        // the depth buffer was prepared in the frame
     static constexpr u32 Flag_ToneMappedTarget = 1u << 1;   // pass 0x20 takes the main blocks (with its gate)
     static constexpr u32 Flag_LateHalfColor = 1u << 15;   // the half color is made after the water, before the indirect passes
     static constexpr u32 Flag8_DepthOfField = 1u << 0;
@@ -117,11 +119,14 @@ struct RenderPassConfigEntry {
     static constexpr u32 Flag8_ReducedDepth = 1u << 3;
     static constexpr u32 Flag8_QuarterDepth = 1u << 4;
     static constexpr u32 Flag_LinearDepth = 1u << 5;          // the linear depths are made
+    static constexpr u32 Flag_Orthographic = 1u << 6;
     static constexpr u16 Flag4_LinearFull = 1u << 0;
     static constexpr u16 Flag4_LinearHalf = 1u << 1;
     static constexpr u16 Flag4_LinearQuarter = 1u << 2;
     static constexpr u16 Flag4_RawHalf = 1u << 3;
     static constexpr u16 Flag4_RawQuarter = 1u << 4;
+    static constexpr u16 Flag4_EdgeAdjust = 1u << 11;         // (the same bit: the sizes' scales are by the depth range)
+    static constexpr u16 Flag4_BlurAdjust = 1u << 12;
     static constexpr u16 Flag4_HalfFirst = 1u << 11;          // the half size is made from the raw depth, before the full one
     static constexpr u32 Flag8_Full = 1u << 0;                // what was made in the frame
     static constexpr u32 Flag8_Adjust = 3u << 11;
@@ -144,15 +149,18 @@ struct RenderPassConfigEntry {
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
     u8 preToneColorTarget[0x108] = {};            // +0x00a8: a color target
     f32 preToneScale[2] = {};                     // +0x01b0: the target's size over the scene's
-    u8 reserved01b8[8] = {};
+    u32 colorFormat = 0;                          // +0x01b8: agl's
+    u8 reserved01bc[4] = {};
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
     u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
     f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
     u8 colorTarget[0x108] = {};                   // +0x3a68: a color target
     void* pColorTexture = nullptr;                // +0x3b70: a dynamic texture
-    u8 blurTextureA[0x100] = {};                  // +0x3b78: what the motion and radial blur read (meaning U)
-    u8 blurTextureB[0x200] = {};                  // +0x3c78
+    u8 blurTextureA[0xf8] = {};                   // +0x3b78: what the motion and radial blur read (meaning U)
+    void* pMotionTexture = nullptr;               // +0x3c70: the motion buffer's dynamic texture
+    u8 blurTextureB[0xf8] = {};                   // +0x3c78: the motion buffer, a texture sampler
+    u8 motionTarget[0x108] = {};                  // +0x3d70: a color target
     agl::Viewport viewport;                       // +0x3e78
     u8 halfColorBuffer[0x10] = {};                // +0x3ea0: a render buffer, its rectangle the scissor B
     f32 scissorB[4] = {};                         // +0x3eb0
@@ -171,27 +179,29 @@ struct RenderPassConfigEntry {
     u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
     u8 reserved4c58[0x5120 - 0x4c58] = {};
     void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
-    u8 softEdgeDepth[0x100] = {};                 // +0x5128: a texture sampler
-    u32 depthEventFrame = 0;                      // +0x5228: the frame whose depth copy is waited for
-    u32 depthEventValue = 0;                      // +0x522c
-    s16 depthEvent = 0;                           // +0x5230: -1: nobody asked for it yet
-    u8 reserved5232[6] = {};
-    nn::os::MutexType depthEventMutex;            // +0x5238
+    u8 softEdgeDepth[0xf8] = {};                  // +0x5128: a texture sampler
+    agl::ListEvent depthEvent;                    // +0x5220: the depth's copy is made
     u8 reserved5258[8] = {};
     void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
     u8 reserved5268[0x5338 - 0x5268] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
-    u8 halfColorBlock[0x53d8 - 0x5340] = {};      // +0x5340: a uniform block
+    agl::UniformBlock halfColorBlock;             // +0x5340
+    f32 nearZ = 0.0f;                             // +0x53c8: the camera's
+    f32 farZ = 0.0f;                              // +0x53cc
+    u8 reserved53d0[8] = {};
 
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEventMutex) == 0x5238);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEvent) == 0x5220);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, unk0c) == 0xc);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags8) == 0x8);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneTarget) == 0x40);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureA) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureB) == 0x3c78);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, motionTarget) == 0x3d70);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, nearZ) == 0x53c8);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, colorFormat) == 0x1b8);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColor) == 0x4018);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pDepthCopy) == 0x5120);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, colorTarget) == 0x3a68);
@@ -229,6 +239,9 @@ struct RenderPassConfig {
     static constexpr u32 Flag_EarlyLinearDepth = 1u << 20;   // the linear depth is drawn before the colour passes
     static constexpr u32 Flag_ToneTarget = 1u << 12;     // the tone target gate
     static constexpr u32 Flag_ForceTone = 1u << 17;      // the tone settings are forced
+    static constexpr u32 Flag_MotionFormat = 1u << 14;   // the motion buffer has the second format
+    static constexpr u32 Flag_DepthCopyList = 1u << 21;  // the depth copy's list is a job of its own
+    static constexpr u32 Flag_MotionBuffer = 1u << 13;
     static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into ModelView::QueueFlag_PassConfig13; pass 0x15's flags
 
     u8 reserved00[8] = {};
@@ -246,7 +259,8 @@ struct RenderPassConfig {
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
     u8 reserved40[4] = {};
     u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
-    u8 reserved48[0x9c - 0x48] = {};
+    u8 reserved48[0x94 - 0x48] = {};
+    f32 linearScales[2] = {};                     // +0x94: (meaning U)
     u32 clearStencil = 0;                         // +0x9c
 
     RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }

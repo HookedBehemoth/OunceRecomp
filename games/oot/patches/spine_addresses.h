@@ -131,4 +131,7 @@
     X(ReflectionDepth, 0x8360b864, 0x83def86b) \
     X(ReflectionBuffer, 0x8360ba6c, 0x83dd5655) \
     X(ReflectionReduce, 0x8360bd30, 0x83e1742b) \
-    X(ReflectionBlur, 0x8360be78, 0x83d3aa7c)
+    X(ReflectionBlur, 0x8360be78, 0x83d3aa7c) \
+    X(SoftEdgeDepth, 0x80666ddc, 0x83d95617) \
+    X(SceneColor, 0x80679464, 0x83caf210) \
+    X(MotionBuffer, 0x80679994, 0x83def9f1)

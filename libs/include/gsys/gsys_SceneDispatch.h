@@ -81,4 +81,7 @@ static_assert(NN_OFFSETOF(SceneDispatch, pSource) == 0x20);
 /// Every level and layer the two textures share is copied (pass_copy_target)
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to);
 
+/// One level and layer of both
+void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer);
+
 }  // namespace gsys

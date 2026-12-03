@@ -378,6 +378,8 @@ void hr_host_spine_sun_occlusion_clear(void *occlusion, void *holder);
 uint32_t hr_host_spine_depth_gather_is_translated(void *buffer);
 void hr_host_spine_xlu_zprepass(void *groups, void *holder, void *view, uint32_t item_mask, uint32_t quiet, void *arg, uint32_t camera);
 void hr_host_spine_view_clusters(void *pipeline, void *holder, int32_t view, uint32_t waits);
+void hr_host_spine_scene_depth_prepare(void *config, void *holder, uint32_t view, uint32_t options, const void *frustum);
+void hr_host_spine_soft_edge_depth(void *config, void *holder, uint32_t view, uint32_t in_list, uint32_t moves_format);
 void hr_host_spine_scene_clear(void *config, void *holder, void *view, const void *debug);
 void hr_host_spine_depth_write_constants(void *buffer);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
@@ -488,6 +490,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_view_clusters) \
     X(spine_gbuffer_merge) \
     X(spine_scene_clear) \
+    X(spine_scene_depth_prepare) \
+    X(spine_soft_edge_depth) \
     X(spine_depth_write_constants) \
     X(spine_render_job) \
     X(spine_check_pool_make) \

@@ -11,6 +11,7 @@
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneClear.h"
+#include "gsys/gsys_SceneDepth.h"
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
@@ -240,10 +241,10 @@ void OpaqueXluStep::EndViewTarget() {
 
 void OpaqueXluStep::Prepare() {
     const RenderPassConfigEntry& entry = GetEntry();
-    if ((entry.flags & RenderPassConfigEntry::Flag_NoSceneDepth) == 0) {
+    if ((entry.flags & RenderPassConfigEntry::Flag_HasSceneDepth) == 0) {
         const u32 cameraKind = (view.pCameras->flags46a & kCameraKind) != 0 ? 2u : 0u;
         const u32 targetKind = view.pViewport != nullptr ? 1u : 0u;
-        calls.pass_scene_depth_helper(&config, &holder, view.viewSlot, cameraKind + targetKind, &view.pCameras->frustum);
+        PrepareSceneDepth(config, holder, view.viewSlot, cameraKind + targetKind, view.pCameras->frustum);
         TellListener(kPoint_Start);
     }
     DrawSnapshotModels();
@@ -328,7 +329,7 @@ bool OpaqueXluStep::DrawZPrePass() {
             state.pSaved = view.pTextures[kSlot_Depth];
             view.SetTexture(kSlot_Depth, GetEntry().softEdgeDepth);
         }
-        calls.pass_soft_edge_depth(&config, &holder, view.viewSlot, (options.softEdgeOptions & 1) == 0 ? 1u : 0u, options.softEdgeUnk);
+        CopySoftEdgeDepth(config, holder, view.viewSlot, (options.softEdgeOptions & 1) == 0, (options.softEdgeUnk & 1) != 0);
         SetViewport();
     }
     CallJobs(kPass_ZPrePassBlend);

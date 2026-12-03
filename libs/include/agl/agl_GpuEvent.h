@@ -60,18 +60,23 @@ static_assert(NN_OFFSETOF(GpuEventManager, pEvents) == 0x2e0);
 struct ListEvent {
     static constexpr s16 NoEvent = -1;
 
-    u8 reserved00[0xc] = {};
+    u8 reserved00[8] = {};
+    u32 frame = 0;                  // +0x08: the frame it was begun in
     u32 value = 0;                  // +0x0c
     s16 index = NoEvent;            // +0x10
     u8 reserved12[6] = {};
     nn::os::MutexType mutex;        // +0x18
 
+    /// Its number and value are to be taken again
+    void Begin();
+    bool IsOfThisFrame() const;
     void Signal(DrawHolder& holder);   // f_834bbd40
     void Wait(DrawHolder& holder);     // f_834bbe40
 
 private:
     void Take();
 };
+static_assert(NN_OFFSETOF(ListEvent, frame) == 0x08);
 static_assert(NN_OFFSETOF(ListEvent, value) == 0x0c);
 static_assert(NN_OFFSETOF(ListEvent, index) == 0x10);
 static_assert(NN_OFFSETOF(ListEvent, mutex) == 0x18);

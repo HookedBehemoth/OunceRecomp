@@ -153,12 +153,10 @@
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
-    ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
     ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
-    ENGINE_CALL(void, pass_soft_edge_depth, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk3, uint32_t unk4)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
     ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
@@ -288,7 +286,10 @@
     ENGINE_PLACE(ReflectionDepth) \
     ENGINE_PLACE(ReflectionBuffer) \
     ENGINE_PLACE(ReflectionReduce) \
-    ENGINE_PLACE(ReflectionBlur)
+    ENGINE_PLACE(ReflectionBlur) \
+    ENGINE_PLACE(SoftEdgeDepth) \
+    ENGINE_PLACE(SceneColor) \
+    ENGINE_PLACE(MotionBuffer)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

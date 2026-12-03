@@ -96,7 +96,7 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     const agl::ShaderProgram& program = GetReduceProgram();
     agl::record::BindProgram(holder, program);
     agl::record::ResolveProgram(program.state.lock, program);
-    agl::record::BindBlock(holder, reinterpret_cast<const agl::UniformBlock&>(entry.halfColorBlock), program.pUniformLocations[0].location, 0);
+    agl::record::BindBlock(holder, entry.halfColorBlock, program.pUniformLocations[0].location, 0);
     agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(entry.blurTextureA));
     const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);

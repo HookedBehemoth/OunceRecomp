@@ -3,6 +3,7 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_SceneClear.h"
+#include "gsys/gsys_SceneDepth.h"
 #include "gsys/gsys_ViewClusters.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_XluZPrePass.h"
@@ -68,6 +69,14 @@ SPINE_ENTRY void hr_host_spine_gbuffer_merge(void* format, void* holder) {
 SPINE_ENTRY void hr_host_spine_scene_clear(void* config, void* holder, void* view, const void* debug) {
     const hr::TranslatedFrame frame;
     gsys::ClearScene(Config(config), Holder(holder), *static_cast<gsys::RmViewRecord*>(view), static_cast<const gsys::ViewWorkEnd*>(debug));
+}
+SPINE_ENTRY void hr_host_spine_scene_depth_prepare(void* config, void* holder, uint32_t view, uint32_t options, const void* frustum) {
+    const hr::TranslatedFrame frame;
+    gsys::PrepareSceneDepth(Config(config), Holder(holder), view, options, *static_cast<const sead::Frustum*>(frustum));
+}
+SPINE_ENTRY void hr_host_spine_soft_edge_depth(void* config, void* holder, uint32_t view, uint32_t in_list, uint32_t moves_format) {
+    const hr::TranslatedFrame frame;
+    gsys::CopySoftEdgeDepth(Config(config), Holder(holder), view, (in_list & 1) != 0, (moves_format & 1) != 0);
 }
 SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
     const hr::TranslatedFrame frame;

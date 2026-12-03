@@ -202,18 +202,22 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     agl::record::FreeTexture(source.pTextureB);
 }
 
+void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer) {
+    const Region fromRegion = GetRegion(from.shape, level, layer);
+    const Region toRegion = GetRegion(to.shape, level, layer);
+    const TextureView fromView = GetLevelView(level);
+    const TextureView toView = GetLevelView(level);
+    agl::RenderManager& manager = agl::GetRenderManager();
+    nvn::GetProcs().CommandBufferCopyTextureToTexture(holder.pCommands, manager.GetTexture(from.textureId).pNvnTexture, &fromView,
+                                                      &fromRegion, manager.GetTexture(to.textureId).pNvnTexture, &toView, &toRegion, 0);
+}
+
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to) {
     const u32 levels = std::min(from.shape.levels, to.shape.levels);
     for (u32 level = 0; level < levels; ++level) {
         const u32 layers = std::min(GetLayerCount(from.shape, level), GetLayerCount(to.shape, level));
         for (u32 layer = 0; layer < layers; ++layer) {
-            const Region fromRegion = GetRegion(from.shape, level, layer);
-            const Region toRegion = GetRegion(to.shape, level, layer);
-            const TextureView fromView = GetLevelView(level);
-            const TextureView toView = GetLevelView(level);
-            agl::RenderManager& manager = agl::GetRenderManager();
-            nvn::GetProcs().CommandBufferCopyTextureToTexture(holder.pCommands, manager.GetTexture(from.textureId).pNvnTexture, &fromView,
-                                                              &fromRegion, manager.GetTexture(to.textureId).pNvnTexture, &toView, &toRegion, 0);
+            CopyTexture(holder, from, to, level, layer);
         }
     }
 }
