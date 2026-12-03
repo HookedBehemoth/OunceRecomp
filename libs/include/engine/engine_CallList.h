@@ -69,7 +69,6 @@
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
     ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
     ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
-    ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
     ENGINE_CALL(void, job_gpu_sync, (void* pJobs, void* pHolder, uint32_t kind, int32_t list, uint32_t isWaited)) \
     ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \

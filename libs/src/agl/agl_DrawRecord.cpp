@@ -434,11 +434,56 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
     Nvn().CommandBufferSetRenderEnable(holder.pCommands, 1);
 }
 
-void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
+namespace {
+
+const char* GetTargetsName(const RenderBuffer& buffer) {
     bool isEmpty = buffer.GetRenderTargetDepth() == nullptr;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) isEmpty &= buffer.GetRenderTargetColor(i) == nullptr;
-    PushTarget(holder, buffer, isEmpty ? "Empty" : static_cast<const char*>(engine::GetAddresses().pEmptyString));
+    return isEmpty ? "Empty" : static_cast<const char*>(engine::GetAddresses().pEmptyString);
+}
+
+}  // namespace
+
+void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
+    PushTarget(holder, buffer, GetTargetsName(buffer));
     SetTargets(holder, buffer, flags, 0);
+}
+
+void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,
+                 const Viewport& viewport) {
+    if (buffer.GetRenderTargetColor(index) == nullptr) flags &= ~ClearFlag::Color;
+    RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
+    if (pDepth == nullptr) flags &= ~(ClearFlag::Depth | ClearFlag::Stencil);
+    if (flags == 0) return;
+
+    const engine::Addresses& addresses = engine::GetAddresses();
+    for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
+        RenderTargetColor* pColor = buffer.GetRenderTargetColor(i);
+        if (pColor != nullptr) UpdateView(*pColor, addresses.pColorTargetUpdate, 1);
+    }
+    if (pDepth != nullptr) UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
+
+    const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
+    void* pCmd = holder.pCommands;
+    Nvn().CommandBufferSetScissor(pCmd, pixels.x, pixels.y, pixels.width, pixels.height);
+    Nvn().CommandBufferSetViewport(pCmd, pixels.x, pixels.y, pixels.width, pixels.height);
+    Nvn().CommandBufferSetDepthRange(pCmd, viewport.bounds.depthNear, viewport.bounds.depthFar);
+    if ((flags & ClearFlag::Color) != 0) Nvn().CommandBufferClearColor(pCmd, index, value.pColor, nvn::ClearColorMask_Rgba);
+    if ((flags & (ClearFlag::Depth | ClearFlag::Stencil)) == 0) return;
+    Nvn().CommandBufferClearDepthStencil(pCmd, value.depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, value.stencil,
+                                         (flags & ClearFlag::Stencil) != 0 ? 0xff : 0);
+}
+
+void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& viewport, u32 flags, u32 clearFlags,
+                  const RenderBufferClearValues& values) {
+    constexpr u32 kDepthShift = 7;   // (from the depth's and the stencil's bits to ClearFlag's)
+    PushTarget(holder, buffer, GetTargetsName(buffer));
+    SetTargets(holder, buffer, flags, clearFlags);
+    for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
+        u32 clear = clearFlags >> i & ClearFlag::Color;
+        if (i == 0) clear |= clearFlags >> kDepthShift & (ClearFlag::Depth | ClearFlag::Stencil);
+        ClearTarget(holder, buffer, i, clear, {values.colors[i], values.depth, static_cast<s32>(values.stencil)}, viewport);
+    }
 }
 
 void BeginView(DrawHolder& holder, const ViewTargets& view) {

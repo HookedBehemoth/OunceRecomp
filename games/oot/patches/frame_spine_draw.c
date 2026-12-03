@@ -627,3 +627,54 @@ PATCH_FUNC(0x8067e350, word(0xd503237f), body(0x9c6c2578a5c731ce), aapcs, none, 
     api->spine_depth_grid_bind(GP(grid), GP(holder), GP(program), (int32_t)view);
     if (checked) spine_check_end();
 }
+PATCH_FUNC(0x8025dae0, word(0xd503237f), body(0xefcfdb5bbaadd24f), aapcs, none, spine_pass_set_rt_b, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, buffer), as(x1, holder)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_set_rt_b");
+    const int checked = spine_check_game("pass_set_rt_b", 0, holder, 0, 0);
+    if (checked) {
+        check_keep_targets(buffer);
+        guest_orig(orig, buffer, holder);
+        spine_check_dry();
+    }
+    api->spine_begin_targets(GP(buffer), GP(holder), 0);
+    if (checked) spine_check_end();
+}
+PATCH_FUNC(0x80263b60, word(0xd503237f), body(0x7ee00549dedf4e86), aapcs, none, spine_pass_clear_helper, orig, sp, as(x0, buffer), as(x1, holder), as(w2, index), as(w3, flags), as(x4, color), as(w5, stencil), as(x6, viewport), as(w7, unused), as(s0, depth)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder, index, flags, color, stencil, viewport, unused, depth);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_clear_helper");
+    const int checked = spine_check_game("pass_clear_helper", 0, holder, 0, 0);
+    if (checked) {
+        check_keep_targets(buffer);
+        guest_orig(orig, buffer, holder, index, flags, color, stencil, viewport, unused, depth);
+        spine_check_dry();
+    }
+    api->spine_clear_target(GP(buffer), GP(holder), (int32_t)index, flags, GP(color), (int32_t)stencil, GP(viewport), depth);
+    if (checked) spine_check_end();
+}
+PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, spine_pass_rt_setup, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, buffer), as(x1, holder), as(x2, viewport), as(w3, flags), as(w4, clear_flags), as(x5, values)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder, viewport, flags, clear_flags, values);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_rt_setup");
+    const int checked = spine_check_game("pass_rt_setup", 0, holder, 0, 0);
+    if (checked) {
+        check_keep_targets(buffer);
+        guest_orig(orig, buffer, holder, viewport, flags, clear_flags, values);
+        spine_check_dry();
+    }
+    api->spine_set_up_targets(GP(buffer), GP(holder), GP(viewport), flags, clear_flags, GP(values));
+    if (checked) spine_check_end();
+}

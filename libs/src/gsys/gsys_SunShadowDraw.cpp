@@ -99,7 +99,7 @@ void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const S
         for (f32& channel : color) channel = *pValue++;
     }
     values.depth = *pValue;
-    Game().pass_rt_setup(pPassTarget, pHolder, &view, targetFlags, clearFlags, &values);
+    agl::record::SetUpTargets(Draw(pHolder), Buffer(pPassTarget), view, targetFlags, clearFlags, values);
 }
 
 void FreeShadowBlock(void* pBlock) { FreeTexture(pBlock); }

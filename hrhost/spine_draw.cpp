@@ -190,3 +190,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_
     static_cast<const agl::record::DepthGridBlocks*>(grid)->Bind(*static_cast<agl::DrawHolder*>(holder),
                                                                  *static_cast<const agl::ShaderProgram*>(program), view);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_clear_target(const void* buffer, void* holder, int32_t index, uint32_t flags, const void* color, int32_t stencil,
+                                const void* viewport, float depth) {
+    agl::record::ClearTarget(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::RenderBuffer*>(buffer), index, flags,
+                             {static_cast<const float*>(color), depth, stencil}, *static_cast<const agl::Viewport*>(viewport));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_up_targets(void* buffer, void* holder, const void* viewport, uint32_t flags, uint32_t clear_flags,
+                                  const void* values) {
+    agl::record::SetUpTargets(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::RenderBuffer*>(buffer),
+                              *static_cast<const agl::Viewport*>(viewport), flags, clear_flags,
+                              *static_cast<const agl::RenderBufferClearValues*>(values));
+}

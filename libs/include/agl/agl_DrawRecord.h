@@ -65,6 +65,23 @@ constexpr u32 Depth = 3u << 8;   // (bit t: color target t is not cleared at its
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep);
 /// The buffer pushed and its targets set (f_809ebaf0)
 void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags);
+namespace ClearFlag {
+constexpr u32 Color = 1u << 0;
+constexpr u32 Depth = 1u << 1;
+constexpr u32 Stencil = 1u << 2;
+}  // namespace ClearFlag
+struct ClearValue {
+    const f32* pColor = nullptr;
+    f32 depth = 0.0f;
+    s32 stencil = 0;
+};
+/// Clears the viewport's part of a color target, and of the depth target (pass_clear_helper). ClearFlag
+void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,
+                 const Viewport& viewport);
+/// The buffer pushed and its targets set and cleared (pass_rt_setup). clearFlags: a bit for each color target, then the
+/// depth's and the stencil's
+void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& viewport, u32 flags, u32 clearFlags,
+                  const RenderBufferClearValues& values);
 /// What drawing a view needs of it: its viewport and its targets
 struct ViewTargets {
     struct Options {

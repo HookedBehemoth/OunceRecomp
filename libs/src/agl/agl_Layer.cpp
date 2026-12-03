@@ -133,7 +133,8 @@ void LayerDisplay::DrawBegin(DrawHolder& holder) {
     const u32 targets = (clear & Clear_Color) | ((clear & Clear_Depth) != 0 ? 1u << kClearFlagDepthShift : 0u);
     const engine::Calls& calls = engine::GetCalls();
     void* pDrawTarget = step.GetTarget();
-    calls.pass_rt_setup(pDrawTarget, &holder, step.pViewport, 0, targets, &values);
+    record::SetUpTargets(holder, *static_cast<RenderBuffer*>(pDrawTarget), *static_cast<const Viewport*>(step.pViewport), 0, targets,
+                         values);
     calls.render_buffer_end(engine::GetVirtual(pDrawTarget, kRenderBufferEnd), pDrawTarget, &holder);
 }
 
@@ -275,7 +276,8 @@ void Layer::ClearTarget(LayerStep& step) {
     values.stencil = kClearStencil;
     DrawHolder* pHolder = step.pHolder;
     record::SetViewport(*pHolder, *static_cast<const Viewport*>(step.pViewport), *static_cast<const RenderBuffer*>(step.GetTarget()));
-    calls.pass_rt_setup(step.GetTarget(), pHolder, step.pViewport, 0, (clear | clear << 6) & kClearMask, &values);
+    record::SetUpTargets(*pHolder, *static_cast<RenderBuffer*>(step.GetTarget()), *static_cast<const Viewport*>(step.pViewport), 0,
+                         (clear | clear << 6) & kClearMask, values);
     void* pTarget = step.GetTarget();
     calls.render_buffer_end(engine::GetVirtual(pTarget, kRenderBufferEnd), pTarget, step.pHolder);
 }
