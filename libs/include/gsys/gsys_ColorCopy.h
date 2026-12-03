@@ -456,7 +456,8 @@ struct ColorCopyPass {
     void* pSecondCopy = nullptr;                       // +0x0cb0
     u8 reserved0cb8[0x10] = {};
     void* pSecondLayerDraw = nullptr;                  // +0x0cc8
-    u8 reserved0cd0[0x18] = {};
+    u8 reserved0cd0[0x10] = {};
+    SceneDispatchSource* pFogSource = nullptr;         // +0x0ce0: the same of the fog of type 3
     Result* pSecondResult = nullptr;                   // +0x0ce8
     u8 reserved0cf0[0x38] = {};
     Settings* pSettings = nullptr;                     // +0x0d28
@@ -592,6 +593,7 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pCopy) == 0xc88);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondCopy) == 0xcb0);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondLayerDraw) == 0xcc8);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSecondResult) == 0xce8);
+static_assert(NN_OFFSETOF(ColorCopyPass, pFogSource) == 0xce0);
 static_assert(NN_OFFSETOF(ColorCopyPass, switches) == 0xe20);
 static_assert(NN_OFFSETOF(ColorCopyPass, captureFlags) == 0xe30);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadowViews) == 0x990);

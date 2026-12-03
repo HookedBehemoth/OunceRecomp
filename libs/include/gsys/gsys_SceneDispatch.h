@@ -11,9 +11,9 @@ namespace gsys {
 struct SceneDispatchSource {
     struct View {
         void* pTextureA = nullptr;              // +0x000: a dynamic texture
-        u8 reserved008[8] = {};
+        void* pTextureD = nullptr;              // +0x008: a dynamic texture
         void* pTextureC = nullptr;              // +0x010: null: samplerD shows nothing
-        u8 reserved018[8] = {};
+        void* pTextureE = nullptr;              // +0x018: a dynamic texture
         void* pTextureB = nullptr;              // +0x020: a dynamic texture
         u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
         u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
@@ -27,6 +27,8 @@ struct SceneDispatchSource {
         const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
     };
     static_assert(NN_OFFSETOF(View, pTextureB) == 0x20);
+    static_assert(NN_OFFSETOF(View, pTextureD) == 0x08);
+    static_assert(NN_OFFSETOF(View, pTextureE) == 0x18);
     static_assert(NN_OFFSETOF(View, samplerB) == 0x120);
     static_assert(NN_OFFSETOF(View, samplerC) == 0x218);
     static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);

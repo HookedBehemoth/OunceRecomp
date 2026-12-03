@@ -155,17 +155,136 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
     scene::SetTexture(view, kTexture_HalfColor, entry.halfColor);
 }
 
+/// The view's items of one kind, into the bound targets
+void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u32 item) {
+    constexpr s32 kTable = 0xf;
+    constexpr u64 kPassFlags = 1u << 23;
+    PassCallKey key = scene::MakeKey(pName, *view.pQueues, item, 0, kTable, kPassFlags);
+    engine::GetCalls().pass_key_draw(&view, &holder, &key);
+}
+
+/// The models of the navigation arrow, into two textures of their own
+void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfigEntry& entry,
+               u32 item) {
+    constexpr u32 kDepthFormat = 0x5c;
+    constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
+    constexpr u32 kTargets = 1u << 0 | 1u << 8;   // the first color and the depth
+    const f32* pArea = entry.scissor;
+    const auto index = static_cast<s32>(view.viewSlot);
+    ColorCopyPass::TexturePairs::Pair& pair = pairs.pPairs[index < pairs.count ? index : 0];
+    agl::DynamicTextureDesc desc;
+    desc.pName = "NavigationColor";
+    desc.format = reinterpret_cast<const agl::TextureSamplerData&>(entry.blurTextureA).format;
+    desc.width = static_cast<u32>(pArea[2] - pArea[0]);
+    desc.height = static_cast<u32>(pArea[3] - pArea[1]);
+    desc.unk30 = kTextureOption;
+    agl::DynamicTexture& color = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::NavigationColor);
+    pair.pTextures[0] = &color;
+    desc.pName = "NavigationDepth";
+    desc.format = kDepthFormat;
+    agl::DynamicTexture& depth = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::NavigationDepth);
+    pair.pTextures[1] = &depth;
+
+    agl::record::LocalColorTarget colorTarget;
+    agl::record::LocalDepthTarget depthTarget;
+    colorTarget.SetTexture(&color);
+    depthTarget.SetTexture(&depth);
+    agl::record::LocalBuffer local;
+    local.buffer.SetRenderTargetColor(0, &colorTarget.Get());
+    local.buffer.SetRenderTargetDepth(&depthTarget.Get());
+    local.SetSize({static_cast<f32>(std::max<u32>(colorTarget.Get().GetWidth(), 1)), static_cast<f32>(std::max<u32>(colorTarget.Get().GetHeight(), 1))});
+    agl::RenderBufferClearValues values;
+    values.depth = 1.0f;
+    local.Begin(holder, kTargets, kTargets, values);
+    DrawItems(holder, view, "Model(Arrow)", item);
+    agl::record::PopTarget(holder);
+    agl::record::BarrierStages stages;
+    stages.flags = 2;
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(color), stages);
+    stages.flags = 10;
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(depth), stages);
+}
+
+/// The goal's models over the picture and the arrow's into its textures (f_802780d0)
+void DrawNavigation(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfig& config) {
+    constexpr u32 kItem_Arrow = 1u << 27;
+    constexpr u32 kItem_Goal = 1u << 28;
+    if (pairs.pPairs != nullptr && static_cast<s32>(view.viewSlot) < pairs.count) {
+        ColorCopyPass::TexturePairs::Pair& old = pairs.pPairs[view.viewSlot];
+        agl::record::FreeTexture(old.pTextures[0]);
+        agl::record::FreeTexture(old.pTextures[1]);
+    }
+    const RenderQueue* pQueue = view.pQueues;
+    if (pQueue == nullptr || pQueue->recordCount <= 0) return;
+    if ((pQueue->presentMask & kItem_Goal) != 0) {
+        scene::BeginView(holder, view);
+        DrawItems(holder, view, "Model(Goal)", kItem_Goal);
+        scene::EndView(holder, view);
+    }
+    if ((pQueue->presentMask & kItem_Arrow) != 0) DrawArrow(pairs, holder, view, config.GetEntry(view.viewSlot), kItem_Arrow);
+}
+
+/// The half color's effects after the water
+void DrawHalfColorEffectsAfterWater(const BeforeWaterEvent& event, RenderPassConfigEntry& entry) {
+    constexpr u32 kBarrier = 0x12;
+    constexpr u32 kVariation = 1;
+    constexpr u32 kMethods[] = {VfxDrawMethod_SceneTranslucent, VfxDrawMethod_FogPrePass, VfxDrawMethod_AfterDof};
+    agl::DrawHolder& holder = *event.pHolder;
+    agl::RenderBuffer& buffer = GetBuffer(entry);
+    buffer.SetRenderTargetDepth(reinterpret_cast<agl::RenderTargetDepth*>(reinterpret_cast<EntryDepths&>(entry).halfTarget));
+    SetViewport(holder, buffer);
+    agl::record::BeginTargets(holder, buffer, 0);
+    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    for (const u32 method : kMethods) {
+        VfxManager::DrawSceneMethod(reinterpret_cast<const VfxDrawView&>(*event.pView), reinterpret_cast<VfxGfxContext*>(&holder),
+                                    reinterpret_cast<const VfxViewSet&>(*event.pPipeline->pPassConfig), method, kVariation, nullptr,
+                                    VfxViewKind::Methods11And12, pManager, pManager);
+    }
+    agl::record::PopTarget(holder);
+    buffer.SetRenderTargetDepth(nullptr);
+    if (agl::record::GetShown(*buffer.GetRenderTargetColor(0)).memory.pPool != nullptr) scene::Barrier(holder, kBarrier);
+}
+
+/// The last effects, and the fog of type 3 with its textures given back
+void DrawLastEffects(ColorCopyPass& pass, const BeforeWaterEvent& event) {
+    constexpr u32 kMethod = 31;
+    agl::DrawHolder& holder = *event.pHolder;
+    RmViewRecord& view = *event.pView;
+    RenderPassConfig& config = *event.pPipeline->pPassConfig;
+    scene::BeginView(holder, view);
+    auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
+    VfxManager::DrawSceneMethod(reinterpret_cast<const VfxDrawView&>(view), reinterpret_cast<VfxGfxContext*>(&holder),
+                                reinterpret_cast<const VfxViewSet&>(config), kMethod, 0, nullptr, VfxViewKind::None, pManager, pManager);
+    engine::GetCalls().pass_fog_type3(pass.pFogSource, &holder, view.viewSlot, &view, &config);
+    scene::EndView(holder, view);
+    SceneDispatchSource::View& textures = pass.pFogSource->GetView(view.viewSlot);
+    agl::record::FreeTexture(textures.pTextureD);
+    agl::record::FreeTexture(textures.pTextureC);
+    agl::record::FreeTexture(textures.pTextureE);
+    pass.pFogSource->flags = 0;
+}
+
+void DrawAfterWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
+    if (event.step == BeforeWaterEvent::Step_Free) {
+        DrawLastEffects(pass, event);
+    } else if (event.step == BeforeWaterEvent::Step_Draw) {
+        RenderPassConfigEntry& entry = event.pPipeline->pPassConfig->GetEntry(event.pView->viewSlot);
+        if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) DrawHalfColorEffectsAfterWater(event, entry);
+    }
+}
+
 }  // namespace
 
 void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
+    if (event.phase == 1) DrawAfterWater(pass, event);
+    if (event.phase != 0) return;
     RmViewRecord& view = *event.pView;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     const u32 viewSlot = view.viewSlot;
     if (event.step == BeforeWaterEvent::Step_Free) {
         constexpr u32 kTargets = 1u << 17;
-        const engine::Calls& calls = engine::GetCalls();
-        calls.before_water_goal_models(pass.pPairs, event.pHolder, viewSlot, &view, &config);
-        calls.view_targets_free(&config, viewSlot, kTargets);
+        DrawNavigation(*pass.pPairs, *event.pHolder, view, config);
+        engine::GetCalls().view_targets_free(&config, viewSlot, kTargets);
         return;
     }
     if (event.step != BeforeWaterEvent::Step_Draw) return;

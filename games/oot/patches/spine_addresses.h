@@ -241,4 +241,6 @@
     X(LightPrepassHalfA, 0x8065e038, 0x83d147a6) \
     X(LightPrepassHalfB, 0x8065e0b4, 0x83d147a6) \
     X(ReducePrepass, 0x8027a45c, 0x83d943af) \
-    X(BeforeWaterDepth, 0x80277ca4, 0x83cef113)
+    X(BeforeWaterDepth, 0x80277ca4, 0x83cef113) \
+    X(NavigationColor, 0x80278350, 0x83cd5740) \
+    X(NavigationDepth, 0x8027839c, 0x83cd5750)

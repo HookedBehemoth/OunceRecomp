@@ -137,7 +137,7 @@
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
-    ENGINE_CALL(void, before_water_goal_models, (void* pPairs, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_fog_type3, (void* pFog, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
     ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_shadow_after_ao, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
@@ -362,7 +362,9 @@
     ENGINE_PLACE(LightPrepassHalfA) \
     ENGINE_PLACE(LightPrepassHalfB) \
     ENGINE_PLACE(ReducePrepass) \
-    ENGINE_PLACE(BeforeWaterDepth)
+    ENGINE_PLACE(BeforeWaterDepth) \
+    ENGINE_PLACE(NavigationColor) \
+    ENGINE_PLACE(NavigationDepth)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
