@@ -2,6 +2,7 @@
 
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_EngineObjects.h"
 #include "vfx_PrimitiveDrawInfo.h"
 
 namespace nn::vfx {
@@ -39,6 +40,8 @@ void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCm
     }
 }
 
+}  // namespace
+
 void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info, const VariationRecord& rec,
                            s32 copy) {
     if (const TemporaryBuffer* pEsetOwnerBuf = info.pEmitterSet->GetOwnerBuffer()) {
@@ -51,8 +54,6 @@ void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info,
     info.pEmitter->GetEmitterBuffer()->BindSlots(pCmd, rec.emitterBlock, rec.emitterBlock.kind, copy);
     info.pEmitter->GetEmitterBlock4f0()->BindSlots(pCmd, rec.emitterBlock4f0, copy);
 }
-
-}  // namespace
 
 void ViewParam::InitializeDefaults() {
     nn::util::FillMemory(this, 0, sizeof(*this));

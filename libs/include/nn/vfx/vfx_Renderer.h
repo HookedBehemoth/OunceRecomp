@@ -460,6 +460,8 @@ public:
     void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// SetupDraw for a renderer the engine made (vfx_renderer_draw_setup)
     bool SetupEngineDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    Primitive* FindEnginePrimitive(RenderInfo& info) const;
+    s32 ModifyEngineInstanceCount(s32 count, RenderInfo& info) const;
     Primitive* GetPrimitive() const { return m_pPrimitive; }
     bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
     bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }

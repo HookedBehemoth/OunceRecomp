@@ -686,6 +686,8 @@ public:
     bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
     // Binds the owner's compute program for info.program, the view's block and the system's texture C
     // (vfx_ComputeProgram.cpp). False: the emitter can't run, and nothing more is bound or dispatched.
+    /// The program, the view's block and the noise texture. null: no program, or no room for the block
+    const nn::gfx::Shader* BindComputeState(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) const;
     bool BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
 };
 static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);

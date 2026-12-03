@@ -80,10 +80,10 @@ static_assert(NN_OFFSETOF(VfxCullCamera, value94) == 0x1dc);
 static_assert(NN_OFFSETOF(VfxCullCamera, value9c) == 0x1ec);
 
 struct VfxCullView {
-    u8 reserved00[0x930] = {};    // +0x000
-    f32 viewRows[3][4] = {};      // +0x930
+    u8 reserved000[0x608] = {};
+    GridOccluder occluder;        // +0x608
 };
-static_assert(NN_OFFSETOF(VfxCullView, viewRows) == 0x930);
+static_assert(NN_OFFSETOF(VfxCullView, occluder) == 0x608);
 
 struct VfxGroupSet {
     const VfxCullScene* pCullScene = nullptr;  // +0x00
@@ -147,9 +147,14 @@ struct VfxGsysState {
     nn::util::Float3 unk478{};               // +0x478
     u8 reserved484[0x60] = {};
     f32 unk4e4 = 0.0f;                       // +0x4e4
-    u8 reserved4e8[0xeea4 - 0x4e8] = {};
+    u8 reserved4e8[0xeea0 - 0x4e8] = {};
+    u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
-    u8 reservedEee4[0xf2c0 - 0xeee4] = {};
+    u8 reservedEee4[0xeef8 - 0xeee4] = {};
+    nn::gfx::DepthStencilState opaqueDepthState{};       // +0xeef8
+    u8 reservedEf14[4] = {};
+    nn::gfx::BlendState fogBlendStates[3]{};             // +0xef18
+    u8 reservedEf90[0xf2c0 - 0xef90] = {};
     u32 viewBlockCount = 0;                  // +0xf2c0
     u8 reservedF2c4[4] = {};
     agl::UniformBlock* pViewBlocks = nullptr;            // +0xf2c8: VfxViewBlock, one for each view
@@ -171,6 +176,8 @@ static_assert(NN_OFFSETOF(VfxGsysState, translatedViewProjection) == 0x35c);
 static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
 static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
 static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
+static_assert(NN_OFFSETOF(VfxGsysState, opaqueDepthState) == 0xeef8);
+static_assert(NN_OFFSETOF(VfxGsysState, fogBlendStates) == 0xef18);
 static_assert(NN_OFFSETOF(VfxGsysState, pViewBlocks) == 0xf2c8);
 static_assert(NN_OFFSETOF(VfxGsysState, dofRecords) == 0xf2d0);
 static_assert(NN_OFFSETOF(VfxGsysState, points) == 0xf2e8);
@@ -199,10 +206,19 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
 
 bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
                           const nn::vfx::RenderInfo& info);
+bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::RenderInfo& info, u32 resourceType);
 
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
                            const VfxGsysGlobals& globals,
                            f32 afterDofAutoSwitchDist = 3.0f);
+
+/// What the game's one callback object does in a draw (gsys_VfxCallbackEngine.cpp): the objects are the engine's
+bool CheckVfxEmitterSet(const nn::vfx::EmitterSet& emitterSet, const nn::vfx::EmitterSetInfo& info);
+void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info);
+bool CheckVfxRenderer(const nn::vfx::Renderer& renderer, const nn::vfx::RenderInfo& info);
+/// After the renderer's own binds
+void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info, const nn::gfx::CommandBuffer& command);
+void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args);
 
 }  // namespace gsys

@@ -112,7 +112,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
 
     if (!pEmitterSet->IsOccluderCullEnabled()) return true;
     if (!pOccluder) return true;
-    const f32 (*vr)[4] = pView->viewRows;
+    const f32 (*vr)[4] = pView->occluder.current.view.m;
     const f32 z = vr[2][0] * p[0] + vr[2][1] * p[1] + vr[2][2] * p[2] + vr[2][3];
     const f32 nearest = -(z + r);
     if (pOccluder->minDepth > nearest) return true;
@@ -126,7 +126,10 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
 bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
                           const nn::vfx::RenderInfo& info) {
     const nn::vfx::RendererResource* pRes = pRenderer->GetResource();
-    const u32 resType = pRes ? pRes->GetResourceType() : 0u;
+    return CheckVfxRendererDraw(pRenderer, info, pRes ? pRes->GetResourceType() : 0u);
+}
+
+bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::RenderInfo& info, u32 resType) {
     if (resType <= 0x19u && ((1u << resType) & 0x02010010u) != 0) {
         if (info.pEmitterSet->GetValue360() != 0) return false;
     }
@@ -135,10 +138,9 @@ bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
 
     const nn::vfx::CameraBlock* pCam = info.pCamera;
     const s32 drawPass = pRenderer->GetDrawPass();
-    const u32 resType2 = pRes ? pRes->GetResourceType() : 0u;
     const u32 variation = pCam->variation;
 
-    if (resType2 <= 0x1cu && ((1u << resType2) & 0x14200000u) != 0) {
+    if (resType <= 0x1cu && ((1u << resType) & 0x14200000u) != 0) {
         if (variation != 1u && pRenderer->TestFlag(1)) return false;
     } else if (static_cast<u32>(drawPass) <= 0x16u &&
                ((0x400082u >> drawPass) & 1u) != 0 && variation == 1u) {

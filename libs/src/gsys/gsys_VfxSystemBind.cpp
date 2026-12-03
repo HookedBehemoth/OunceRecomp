@@ -43,6 +43,8 @@ struct ViewTexture {
 };
 constexpr ViewTexture kViewTextures[] = {{7, 28}, {8, 10}, {22, 11}, {24, 12}, {2, 14}, {11, 15}, {27, 23}, {28, 19}};
 constexpr ViewTexture kFirstViewTexture{26, 20};
+constexpr ViewTexture kTargetTextures[] = {{18, 16}, {19, 17}};   // (a renderer's own textures may be at these slots)
+constexpr ViewTexture kDepthTexture{9, 24};
 constexpr ViewTexture kOpaqueTextures[] = {{5, 27}, {23, 13}};
 
 /// The same slot at each stage
@@ -84,6 +86,14 @@ public:
         if (m_Camera.method == kMethod_Midfog) BindFogPrepass();
     }
 
+    void BindTargets() {
+        const auto* pPass = reinterpret_cast<const JobPass*>(m_pGroups->pCullView);
+        if (pPass == nullptr || !HasHandles()) return;
+        for (const ViewTexture& texture : kTargetTextures) BindViewTexture(*pPass, texture);
+    }
+
+    void BindDepth() { BindViewTexture(*reinterpret_cast<const JobPass*>(m_pGroups->pCullView), kDepthTexture); }
+
 private:
     static constexpr u32 kSceneSlot = 2;
     static constexpr u32 kExposureSlot = 3;
@@ -100,6 +110,7 @@ private:
     static constexpr s32 kSlot_FluidVelocity = 25;
 
     bool IsCompute() const { return m_Camera.method == kMethod_Compute; }
+    bool HasHandles() const { return m_pContext != nullptr && (m_pContext->flags & VfxPassContext::Flag_OwnTargets) != 0; }
     bool IsOpaque() const { return m_Camera.method == kMethod_SceneOpaque || m_Camera.method == kMethod_SceneMask; }
     void* Commands() const { return m_Holder.commandBuffer.GetNativeCommandBuffer(); }
 
@@ -134,7 +145,7 @@ private:
 
     /// From the view's table of handles if the pass fills one, else by its ids
     void BindViewTexture(const JobPass& pass, const ViewTexture& texture) {
-        if (m_pContext == nullptr || (m_pContext->flags & VfxPassContext::Flag_OwnTargets) == 0) {
+        if (!HasHandles()) {
             BindTexture(pass.pTextures[texture.texture], texture.slot);
             return;
         }
@@ -267,6 +278,14 @@ private:
 
 void BindVfxSystemResources(const nn::vfx::CameraBlock& camera) {
     Binder(camera).Bind();
+}
+
+void BindVfxTargetTextures(const nn::vfx::CameraBlock& camera) {
+    Binder(camera).BindTargets();
+}
+
+void BindVfxDepthTexture(const nn::vfx::CameraBlock& camera) {
+    Binder(camera).BindDepth();
 }
 
 }  // namespace gsys

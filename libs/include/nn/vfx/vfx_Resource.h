@@ -122,7 +122,11 @@ static_assert(sizeof(NameTable) == 0x20);
 
 // A renderer in an effect file
 struct RendererData {
-    u8 reserved00[0x30] = {};
+    static constexpr u8 Flag_Ready = 1u << 1;
+
+    u8 reserved00[0x1f] = {};
+    u8 flags = 0;
+    u8 reserved20[0x10] = {};
     NameTable variations{};   // "_0", "_1": the shaders' keys
     NameTable textures{};     // the samplers' names: the textures' numbers, as text
     NameTable meshes{};       // the meshes' numbers, as text

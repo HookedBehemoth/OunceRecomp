@@ -152,6 +152,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_ShapeOcclusionQuery.cpp',
     'src/gsys/gsys_DrawList.cpp',
     'src/gsys/gsys_VfxCallback.cpp',
+    'src/gsys/gsys_VfxCallbackEngine.cpp',
     'src/gsys/gsys_VfxColorMask.cpp',
     'src/gsys/gsys_VfxDraw.cpp',
     'src/gsys/gsys_VfxSystemBind.cpp',

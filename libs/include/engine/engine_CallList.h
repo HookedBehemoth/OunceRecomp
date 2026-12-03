@@ -140,11 +140,7 @@
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
-    ENGINE_CALL(uint32_t, vfx_compute_program_bind, (const void* pOwner, void* pCommand, void* pEmitter, void* pInfo)) \
-    ENGINE_CALL(void, vfx_callbacks_compute_bind, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
-    ENGINE_CALL(void, vfx_callbacks_compute_post, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
     ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
-    ENGINE_CALL(void, vfx_object_compute, (void* pCode, void* pObject, void* pCommand, void* pInfo)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
@@ -162,10 +158,8 @@
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
-    ENGINE_CALL(uint32_t, vfx_object_call, (void* pCode, void* pObject, void* pArgument, void* pInfo)) \
     ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
-    ENGINE_CALL(uint32_t, vfx_renderer_value, (void* pCode, void* pRenderer, int32_t variation)) \
-    ENGINE_CALL(void, vfx_object_call_pass, (void* pCode, void* pObject, void* pCommand, void* pRenderer, int32_t drawPass, uint64_t mask, void* pArguments)) \
+    ENGINE_CALL(void, vfx_object_find_float, (void* pCode, void* pObject, const float** ppOut, const char* pName, uint64_t length)) \
     ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
     ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
     ENGINE_CALL(void, vfx_primitive_bind, (void* pCode, void* pPrimitive, void* pCommand, int32_t index, void* pInfo)) \
@@ -564,6 +558,13 @@
     ENGINE_ADDRESS(pProbeAddresses)      /* -> a storage block: where the baked probes' buffers are */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
+    ENGINE_ADDRESS(pVfxDefaults)         /* gsys' numbers for effects */ \
+    ENGINE_ADDRESS(pVfxParticleResource) /* the functions of the effects' resources, by their kind */ \
+    ENGINE_ADDRESS(pVfxStripeAResource) \
+    ENGINE_ADDRESS(pVfxStripeBResource) \
+    ENGINE_ADDRESS(pVfxStripeCResource) \
+    ENGINE_ADDRESS(pVfxSceneColorResource) \
+    ENGINE_ADDRESS(pVfxVolumeResource) \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
     ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \
     ENGINE_ADDRESS(pCubeFaceBasis)       /* three rows of three, for each face */ \

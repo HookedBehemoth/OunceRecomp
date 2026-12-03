@@ -37,20 +37,26 @@ void System::InvokeComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitte
     }
 }
 
-bool EmitterOwner::BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const {
+const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) const {
     const s32 variation = computeVariationIndices[info.program];
-    if (variation < 0 || static_cast<u32>(variation) >= computeShaderCount) return false;
+    if (variation < 0 || static_cast<u32>(variation) >= computeShaderCount) return nullptr;
     const nn::gfx::Shader* pShader = ppComputeShaders[variation];
-    if (pShader == nullptr) return false;
+    if (pShader == nullptr) return nullptr;
     pCmd->SetShader(pShader, ComputeProgramStages);
 
     const ComputeVariation& record = pComputeVariations[variation];
-    if (info.pView != nullptr && !BindComputeViewBlock(pCmd, info, record.viewSlot, viewBlockAlignment)) return false;
+    if (info.pView != nullptr && !BindComputeViewBlock(pCmd, info, record.viewSlot, viewBlockAlignment)) return nullptr;
 
     if (record.textureCSlot != -1 && info.textures.textureC.IsValid() && info.textures.samplerC.IsValid()) {
         pCmd->SetTextureAndSampler(record.textureCSlot, nn::gfx::ShaderStage_Compute, info.textures.textureC,
                                    info.textures.samplerC);
     }
+    return pShader;
+}
+
+bool EmitterOwner::BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const {
+    const nn::gfx::Shader* pShader = BindComputeState(pCmd, info);
+    if (pShader == nullptr) return false;
     if (info.pSystem->HasComputeProgramCallbacks()) info.pSystem->InvokeComputeProgram(pCmd, pEmitter, pShader, info);
     return true;
 }
