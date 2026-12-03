@@ -71,7 +71,8 @@ done).
   dispatches. Not looked up whether the scenes run them.
 - `pass_occlusion_depth`: its color target, and queries with virtual functions of their own.
 - `pass_decal_ao` and its layer draw (`gsys_DecalAo.cpp`): neither scene draws one.
-- `pass_sky_lut`: which of its parts the two scenes reach (the second and third tables, the fill) was not looked at.
+- `pass_sky_lut`: both scenes make the first table, with both of its options. The second and third tables and the fill are untested.
+- The exposure sums: Hyrule Field makes all three, the Deku Tree one (which one was not looked up). Whether a parent's value is ever used (`GetParent`) was not looked up.
 - `pass_vegetation_compute`: the foliage in the frame's own list, and the view that skips it, were not looked for.
 - `pass_camera_alpha`: in Hyrule Field only its compute runs; in the Deku Tree it draws, but which shapes is not known.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and

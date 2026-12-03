@@ -186,17 +186,17 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 11 | `bake_light_cube_draw` 0x8098bff0 | 1511 | `scene_listener_draw`, `pass_copy_color_buffer` | doc | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_801b1a30`, `f_831b08a0`, `f_831b0900`, `f_831b0840`; 6 shared | 0 |
 | 12 | `view_frustum_cluster_dispatch` 0x80295f30 | 388 | `pass_env_cube_capture_face`, `pass_snapshot` | test | Barrier, DispatchCompute | 6 shared | 1 |
 | 13 | `pass_env_cubemap` 0x8025fee0 | 1804 | `pass_vegetation_compute` | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DeviceGetTextureHandle, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | `f_8026fc50`, `f_8084ef80`; 12 shared | 2 |
-| 19 | `env_cube_exposure_pass` 0x802952b0 | 231 | `pass_env_cube_compute` | – | DispatchCompute | 7 shared | 0 |
-| 35 | `exposure_pass_sum_a` 0x80293f10 | 491 | `pass_scene_pipeline` | doc | DispatchCompute | `f_802946c0`; 7 shared | 5 |
-| 35 | `exposure_pass_sum_b` 0x80294720 | 567 | `pass_scene_pipeline` | doc | DispatchCompute | `f_80295000`; 7 shared | 5 |
-| 35 | `exposure_pass_sum_c` 0x802b69c0 | 940 | `pass_scene_pipeline` | doc | DispatchCompute | `f_802b7870`, `f_802b78d0`, `f_802b6960`; 10 shared | 1 |
+| 19 | done (libs, `gsys_LightExposure.cpp`): `env_cube_exposure_pass` 0x802952b0 | 231 | `pass_env_cube_compute` | – | DispatchCompute | 7 shared | 0 |
+| 35 | done (libs, `gsys_LightExposure.cpp`): `exposure_pass_sum_a` 0x80293f10 | 491 | `pass_scene_pipeline` | doc | DispatchCompute | `f_802946c0`; 7 shared | 5 |
+| 35 | done (libs, `gsys_LightExposure.cpp`): `exposure_pass_sum_b` 0x80294720 | 567 | `pass_scene_pipeline` | doc | DispatchCompute | `f_80295000`; 7 shared | 5 |
+| 35 | done (libs, `gsys_LightExposure.cpp`): `exposure_pass_sum_c` 0x802b69c0 | 940 | `pass_scene_pipeline` | doc | DispatchCompute | `f_802b7870`, `f_802b78d0`, `f_802b6960`; 10 shared | 1 |
 | – | `pass_env_cube_camera` 0x8025e740 | 255 | `pass_env_cube_capture_face` | test | – | `f_8353e930`, `f_8353fd20`, `f_8353c990`, `f_8353ed30`; 1 shared | 2 |
 | – | `pass_cubemap_depth_alloc` 0x8025eb40 | 100 | `pass_env_cube_camera`, `pass_env_cubemap` | test | – | 2 shared | 0 |
 | – | `pass_env_cubemap_face` 0x802631a0 | 623 | `pass_env_cube_camera`, `pass_env_cubemap` | test | Barrier | `texdata_init_from_desc_b`, `dta_alloc_b`, `f_8026fc50`; 2 shared | 3 |
 | – | `pass_cubemap_gaussian_caller` 0x80275b40 | 94 | `pass_cubemap_filter_caller` | – | – | `f_80275cc0`; 2 shared | 0 |
 | – | `pass_env_cube_capture_gate` 0x80288be0 | 75 | `layer_decals_static_shadow` | test | – | – | 1 |
 | – | `pass_env_cube_capture` 0x80288d10 | 79 | `pass_env_cube_capture_gate` | test | – | `env_cube_entry_release` | 0 |
-| – | `pass_env_cube_compute` 0x80295060 | 147 | `pass_scene_pipeline` | – | SetRecordingMode, WaitEvent | `f_836207f0`; 1 shared | 0 |
+| – | done (libs, `gsys_SceneLights.cpp`): `pass_env_cube_compute` 0x80295060 | 147 | `pass_scene_pipeline` | – | SetRecordingMode, WaitEvent | `f_836207f0`; 1 shared | 0 |
 | – | `pass_env_cube_face_end` 0x802b7f70 | 87 | `pass_env_cube_capture_face` | test | Barrier | `f_802b80d0`; 1 shared | 1 |
 | – | `pass_cubemap_filter_mips` 0x807d2fa0 | 24 | – | – | – | – | 0 |
 | – | `pass_cubemap_filter` 0x807d3000 | 1281 | `pass_cubemap_filter_mips` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_807d4410`, `f_80298a70`; 14 shared | 2 |
