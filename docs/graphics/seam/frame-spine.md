@@ -147,7 +147,6 @@ Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0x
 |---|---|
 | `eng_jobs.c` 0x80084de0, 0x80085334 | unchanged: `render_job_record` is called through it |
 | `job_sync.c` (waits and barriers inside jobs) | unchanged |
-| `model_mirror.c` 0x80082d28 (the main view's block, bit 0xb) | unchanged |
 
 `layer_ahead.c` is removed: it ran the 3D layer while the jobs still read the main view (`pass_snapshot` swaps the view's
 +0x540); see [render jobs](../../direct/jobs.md#the-layers-wait-for-the-jobs).
@@ -264,12 +263,9 @@ Model draws: `gsys_RenderJob.h` (libs) is the render job and the pass drawn at o
 job) and `frame_spine.c` (the pass) run it.
 - The material bind is `gsys_MaterialBind.h`; the game's own callers of `draw_material_bind` get it too.
 - Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
-  `mesh_system.c`'s binds (libs' own) are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
-  `hr.spine` they get nothing from jobs.
+  `mesh_system.c`'s binds (libs' own) are done by hand.
 - The effects' draws (`gsys::VfxManager::DrawEngineMethod`, `vfx_DrawWalk.h`, `vfx_DrawEngine.cpp`) are libs' down to the
-  renderers. The model mirror's four rows there (`mirror_vfx_state`, `mirror_vfx_dispatch`, `mirror_vfx_method`,
-  `mirror_vfx_dispatch_exit`) are not called for them: only the mirror's capture for hr reads them, and with `hr.spine`
-  that capture already has no jobs. The draws do not need them.
+  renderers.
 
 ### Patches inside replaced functions
 
@@ -287,7 +283,7 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 | `graphics.c` 0x80669460, 0x8027e6dc, 0x8027f578 | sun shadow, bloom, depth of field | user settings | `sun_shadow_sizes_follow`, `is_bloom_wanted`, `is_depth_of_field_wanted` |
 | `oot_probes.c` 0x802a4824 | `draw_viewport_scissor` | the save picture's shape | `adjust_viewport` |
 
-The other lost patches (`model_mirror.c`, `diag_trace.c`) only record.
+The other lost patches (`diag_trace.c`) only record.
 
 ## Comparing the NVN calls: hr.spine_check
 

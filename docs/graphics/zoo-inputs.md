@@ -1,5 +1,7 @@
 # Zoo inputs: the STOPGAP register
 
+> `games/oot/patches/model_mirror.c` and `hrhost/mirror_draw.cpp`, named below, were deleted on 2026-12-03. Read them in the history before that date.
+
 The zoo reproduces the game's renderer from the game's code. Where the zoo does not yet compute a value the way the
 game does, the value is hard-coded, captured from a game frame, or a stand-in. Each such value carries a
 `STOPGAP(<id>)` tag at its point of use in `zoo/`. This page lists every id.

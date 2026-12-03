@@ -1,44 +1,23 @@
-# hr in the game's process
+# The module in the game's process
 
-The renderer library `hr/` can run inside the game's process, beside the game's own renderer. This page says how to run it and
-why it is built this way. The interface is commented in `hrhost/hr_host.h`.
-
-## Run it
+`hookshot_hrhost.so` (`hrhost/`) holds the translated frame ([frame spine](seam/frame-spine.md)). It links libs and the
+renderer library `hr/`. The interface is commented in `hrhost/hr_host.h`.
 
 ```
 meson compile -C build/zoo hookshot_hrhost      # needs -Dzoo=true
 ounce build oot
-ounce run oot --set hr.host=1
+ounce run oot --set hr.spine=1
 ```
 
-The settings are the `hr.*` rows of `renderer/api/settings.h`. With all of them off nothing is loaded. In order of reach:
+The first use of `hr.spine` loads it (`games/oot/patches/hr_host.c`); `hr.host_lib` gives another path. With `hr.spine=0` nothing is
+loaded. hr no longer draws in the game: the model mirror and its drawing (`hr.host`, `hr.mirror`, `hr.mirror_draw`) were deleted on 2026-12-03.
 
-| Setting | What |
-|---|---|
-| `hr.host`, `hr.host_lib`, `hr.host_validate` | load the module at the first present; its path; its device with validation |
-| `hr.mirror` | the model mirror: what game logic does to its models reaches hr (`games/oot/patches/model_mirror.c`, `hr/mirror.h`) |
-| `hr.mirror_draw` | hr draws what the mirror holds (`hrhost/mirror_draw.cpp`) |
-| `hr.compare`, `hr.compare_every`, `hr.compare_inputs` | hr's frame against the game's, pass by pass |
-
-The log shows `hr host: up: ...`, and every 600 presents the state and the validation counts.
-
-## Decisions
-
-- **A module of its own, `hookshot_hrhost.so`.** hr stays independent of `runtime/` and `renderer/`: only `hrhost/` and the patches
-  know both sides. `ounce_renderer.so` has its own Vulkan loader and is built for every game, so hr does not go in there. The
-  game build does not build the module; without it, the game logs that and goes on.
+- **A module of its own:** the game build does not build it. Without it the game logs that and goes on.
 - **Self-contained:** the C++ library is linked in, its own symbols bind first, and only names that the executable exports are
   left open (`HR_HOST_EXE_IMPORTS`, the names of `image_symbols.h`). `link.rs` `module_exports` adds them to the export list.
-- **hr's own Vulkan device.** The comparison works on copied images, a fault in hr does not take the game's device with it,
-  and validation sees only hr's calls. The cost is a second device's memory. Look at this again if hr's picture must reach
-  the game's window while both run: one image a frame can cross through an exported memory handle and a semaphore.
-- **Files:** hr reads the base RomFS (no `fs.overlay`, no mods) and the game folder's `prepared/tex`, read-only. Its cache is
-  `<game folder>/hr_cache`, apart from the zoo's.
-- **Threads:** init runs on its own thread; the game does not wait. The run ends in `_exit`, so nothing is torn down.
+- **Functions linked by name:** `hrhost/meson.build` pulls in three hr files that nothing else does. libs has weak, empty
+  versions of 13 of their functions; those would be used silently.
+- **`hr.compare`, `hr.compare_every`** read and hash the frame's targets in the renderer (`renderer/vk_fence.cpp`) and log
+  them. They need neither the module nor hr.
 
 Open: building the module from `ounce build`; Windows (a DLL).
-
-## Check it
-
-- `ounce test oot` passes with `hr.host=0`.
-- With `hr.host=1 hr.host_validate=1` there are 0 validation errors and warnings, and no new "page fault" line in the kernel log.

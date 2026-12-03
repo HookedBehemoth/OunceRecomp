@@ -1,5 +1,7 @@
 # Taking over the engine state hr reads
 
+> `games/oot/patches/model_mirror.c` and `hrhost/mirror_draw.cpp`, named below, were deleted on 2026-12-03. Read them in the history before that date.
+
 This page is the plan for the libs migration's next phase: hr computes, on its own objects, the engine state it still copies out of the running game each frame. It is a survey of hr's inputs as of 2026-12-02 (engine blocks in `hrhost/engine_blocks.h`, SNAP tags in `hr/guest_objects.h`, the `hr_host_*` API in `hrhost/hr_host.h`), not a description of implemented behaviour. Line numbers are as of that date.
 
 Two phases:

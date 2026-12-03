@@ -7,7 +7,7 @@ or built. "Our code" is libs; it runs with `hr.spine=1`, which is **off by defau
 **What stays.** The NVN side (`runtime/nvn_*.c`, `renderer/`). Both paths use it. Texture loading, memory pools and
 list names feed that side, so they stay too, even though they are game patches.
 
-**Done since:** verdict A was deleted on 2026-12-03 (66 patches). The tables below are the count before that, at `19d256074`.
+**Done since:** verdict A (66 patches) and verdict E, the mirror (339), were deleted on 2026-12-03. 442 patches are left. The tables below are the count before that, at `19d256074`.
 At `f835de465` libs also calls the passes' recorded jobs itself (`gsys_PassJobs.cpp`, reached from the hooks of 0x806688c0
 and 0x8028a2a0). Rows about `job_sync.c`, `passes.c` and `pass-list.md` are as of that commit.
 
@@ -102,27 +102,20 @@ that is not a drawing pass.
 
 `passes_recorder` and the list names serve the NVN side, not the game's recorder. Their reason stays with libs.
 
-## E: goes with the mirror draw
+## E: the mirror draw (deleted 2026-12-03)
 
-`hr.mirror` and `hr.mirror_draw` are off by default. With `hr.mirror` off every row returns at once (`level()`,
-`model_mirror.c:232`). No row returns a value or stands in for an instruction; they only read. When it is on it also swaps
-the models' function tables.
-With the spine on, 27 of its 339 rows are inside replaced functions, 2 more can run only from them, and 11 are shared.
-So **mirror draw plus spine is already broken by design**: libs' jobs give it nothing.
+The user decided to drop it before all passes run translated. Gone: `model_mirror.c`, `hrhost/mirror_draw.*`,
+`zoo_placed.cpp`, the mirror's part of `hr_host.*`, four settings, `hos_code_ptr_as_guest`, `gpu_pool_texture`, `gpu_pool_sampler`.
 
-| What | Lines | Note |
-|---|---|---|
-| `model_mirror.c` (339 patches) | 8,284 | whole |
-| `hrhost/mirror_draw.cpp`, `.h`, `engine_blocks.h`, `cmp_check.cpp`, `zoo_placed.cpp` | 4,122 | whole |
-| `hrhost/hr_host.cpp` | about 350 of 400 | the module's table stays: the spine uses it |
-| `hr_host.c` | about 60 of 129 | `hr.host`, `hr.compare` |
-| `renderer/vk_fence.cpp`, `.h` and its sink | about 550 | `hr.compare` feeds the game's targets to hr. **Only if nobody else compares with it** |
-| `hos_code_ptr_as_guest` (`code_ptrs.c`, `hos.h`) | 15 | its one user is `model_mirror.c` |
-| `zoo/captured.cpp`, `.h` in hrhost's build | 365 | the zoo uses it too: keep there |
-| hr's own drawing (`hr/renderer.cpp`, `mirror.*`, `compare.*`, ...) | not split | the zoo uses most of it; the spine links hr as well |
-
-The spine's count of calls back into the game (`hr_host_frame` → `spine_frame`) runs only with `hr.host=1`
-(`hr_host.c:122`). Move it before the E parts go.
+What stays, and why:
+- `hrhost/engine_blocks.h`: 16 hr files name it, and the zoo links four that include it.
+- `renderer/vk_fence.*`: `hr.compare` hashes targets for the frozen-scene comparison. Its sink (`gpu_compare_sink`,
+  `gpu_compare_inputs`) has no caller now.
+- `hr/compare.*` with `cmp_check`: they compare dumped files.
+- In hr, linked into no program now, but their headers are included by files that are: `mirror`, `skeleton`, `cull_port`,
+  `local_shadow_draw`, `local_shadow_port`. `nn_os_port` is linked into none either.
+- `env_port`, `foliage_ctx_port`, `rendering_mode_port` in hr: the module links them by name.
+- Some zoo-only inputs in `zoo-inputs.md` and `takeover.md` name the deleted files; those pages describe how the values were captured.
 
 ## F: development aids
 
@@ -145,8 +138,7 @@ The spine's count of calls back into the game (`hr_host_frame` → `spine_frame`
 3. **Turn our code on by default.** See below.
 4. **Remove `hr.spine_check` and the off mode.** Blocked by 3 and by a wait to see no need to go back.
 5. **B**: `rt_slots.c` first (largest; **churn** test), then `mesh_system.c`, `depth_copy.c`, then single rows. Blocked by 4.
-6. **E**: the mirror, then `diag_trace.c` and `state_snap.c`. Blocked by one rule: mirror draw goes when all passes run
-   translated. It does not wait for B. The module must first be split so the spine does not need hr's drawing.
+6. **E** is done. `diag_trace.c` and `state_snap.c` can go next.
 7. **C**: the callbacks of `job_sync.c`, the mesh drawers, the cull records, the settings package. `passes.c` needs only
    that libs tells the renderer the formats.
 
