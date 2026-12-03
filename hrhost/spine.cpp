@@ -53,6 +53,14 @@ private:
 };
 }  // namespace gsys
 
+namespace {
+thread_local std::unique_ptr<gsys::RenderJobCheck> t_pCheckPool;
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_check_pool_make(const void* pool) {
+    t_pCheckPool = std::make_unique<gsys::RenderJobCheck>(*static_cast<const agl::lyr::ListRecorder*>(pool));
+    return &t_pCheckPool->GetPool();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_check_pool_free(void*) { t_pCheckPool.reset(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_nvn* procs, const spine_calls* calls, const spine_addresses* addresses) {
     nvn::SetProcs(*procs);
     engine::SetUp(hrhost::counted_calls(*calls), *addresses);

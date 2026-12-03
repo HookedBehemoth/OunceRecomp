@@ -14,6 +14,8 @@
 #include "os.h"
 int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
                      uint64_t arg);   /* frame_spine.c */
+uint64_t spine_check_pool(uint64_t pool);   /* frame_spine.c */
+void spine_check_pool_done(uint64_t copy);
 void layer_ahead_job_done(uint64_t range, uint64_t lr);   /* layer_ahead.c */
 
 
@@ -35,10 +37,15 @@ PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, en
     jt.active = 1;
     jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
     const int spine = spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
-    const uint64_t r = spine == 1 ? ctx : guest_orig(orig);
+    const int control = spine ? spine_check_control() : 0;
+    const uint64_t r = spine == 1 ? ctx : control == 3 ? (spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg), ctx) : guest_orig(orig);
     if (spine == 2) {
         spine_check_dry();
-        spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
+        if (control == 2) {
+            const uint64_t copy = spine_check_pool(pool);
+            guest_orig(orig, ctx, drawctx, copy, key, pass, range, arg);
+            spine_check_pool_done(copy);
+        } else spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
         spine_check_end();
     }
     jt.active = 0;

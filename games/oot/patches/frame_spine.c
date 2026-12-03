@@ -21,6 +21,7 @@ void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
 void mesh_system_job(uint64_t stack);         /* mesh_system.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
+void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
 void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os11YieldThreadEv(Ctx *c);                 /* hos_thread.c */
 
@@ -404,7 +405,7 @@ static void spine_start(void *arg) {
     hos_log("frame spine: %s", api ? "on" : "off");
 }
 static const hr_host_api *spine(void) {
-    if (spine_check_mode() == SPINE_CHECK_GAME) return NULL;   /* (the game's version of a checked function runs whole) */
+    if (spine_check_control() == 2 ? spine_check_mode() != SPINE_CHECK_OFF : spine_check_control() != 3 && spine_check_mode() == SPINE_CHECK_GAME) return NULL;   /* (the game's version of a checked function runs whole) */
     static os_once once;
     os_once_run(&once, spine_start, NULL);
     return m_spine;
@@ -625,6 +626,14 @@ int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool
     job_sp = outer;
     return 1;
 }
+/* (hr.spine_check=2: the command list pool the game's second recording takes from) */
+static void *check_pool(uint64_t pool) {
+    void *copy = m_spine->spine_check_pool_make(GP(pool));
+    call_host(imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi, (uint64_t[]){ARG(copy) + 8, 0, 0}, 3);
+    return copy;
+}
+uint64_t spine_check_pool(uint64_t pool) { return (uint64_t)(uintptr_t)check_pool(pool); }
+void spine_check_pool_done(uint64_t copy) { m_spine->spine_check_pool_free(GP(copy)); }
 PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline, orig,
            guest(0x802a6e80, 0x802a6cc0, 0x800634b0, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
            sp, as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {

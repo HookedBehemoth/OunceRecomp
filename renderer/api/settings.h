@@ -245,7 +245,7 @@ extern "C" {
     B(HR_HOST_VALIDATE, "hr.host_validate", DEV, 0, "hr's Vulkan device with the validation layer") \
     I(HR_MIRROR, "hr.mirror", DEV, 0, 0, 2, "OoT: hr's model mirror (docs/graphics/injection.md B1 stage 1) fed from the game's model groups and ModelUnits, its models logged at debug.dump's present; 2: every lifetime event logged too") \
     B(HR_SPINE, "hr.spine", DEV, 0, "OoT: the frame functions libs has translated run instead of the game's (docs/graphics/seam/frame-spine.md); needs hr's module") \
-    B(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, "OoT: with hr.spine, each checked function runs as libs' code without effect and then as the game's, and the log has the first NVN call that differs (games/oot/patches/spine_check.h)") \
+    I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 3, "(2: the game's render jobs against the game's; 3: libs' against libs') OoT: with hr.spine, each checked function runs as libs' code without effect and then as the game's, and the log has the first NVN call that differs (games/oot/patches/spine_check.h)") \
     B(HR_MIRROR_DRAW, "hr.mirror_draw", DEV, 0, "OoT, with hr.host and hr.mirror: hr loads each model the mirror names and, at debug.dump's present, draws the shown models into its own targets (hr_<present>/ beside the dump)") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \

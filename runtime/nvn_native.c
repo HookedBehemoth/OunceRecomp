@@ -3143,7 +3143,7 @@ static const A64Fn unimpl_fn[UNIMPL_MAX] = {UNIMPL_ALL(UNIMPL_PTR)};
 /* (hostcall.stats, tracing or hostcall.slow: every proc through its counted entry, nc_<name>) */
 static int procs_counted(void) {
     static int on = -1;
-    if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW) || setting_bool(SET_HR_SPINE_CHECK);
+    if (on < 0) on = setting_bool(SET_HOSTCALL_STATS) || hos_trace || setting_bool(SET_HOSTCALL_SLOW) || setting_int(SET_HR_SPINE_CHECK);
     return on;
 }
 static int cmp_impl(const void *a, const void *b) { return strcmp(((const nvn_impl *)a)->name, ((const nvn_impl *)b)->name); }

@@ -100,11 +100,12 @@ static int hook(HosProc *p, Ctx *c) {
 static int on(void) {
     static int v = -1;
     if (v < 0) {
-        v = setting_bool(SET_HR_SPINE_CHECK);
+        v = (int)setting_int(SET_HR_SPINE_CHECK);
         if (v) hos_proc_hook = hook;
     }
     return v;
 }
+int spine_check_control(void) { return on(); }
 int spine_check_mode(void) { return t.mode; }
 void spine_check_shape(const char *name) { if (t.mode) t.shape = name; }
 int spine_check_skips_mutex(const void *m) {   /* (the key records' mutex is the queue's own) */
@@ -121,7 +122,7 @@ static void put_state(const state *v) {
     if (t.out) G32(t.out) = v->out;
 }
 int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t pass, uint64_t out) {
-    if (!on() || t.mode) return 0;
+    if (!on() || t.mode || (on() > 1 && strcmp(what, "render job"))) return 0;
     for (int i = 0; i < 2; i++)
         if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
     t.what = what, t.shape = NULL, t.queue = queue, t.holder = holder, t.pass = pass, t.out = out;
@@ -196,6 +197,30 @@ static int count_of(const char *what) {
 void spine_check_result(const char *what, uint32_t libs, uint32_t game) {
     if (libs != game && os_atomic_inc(&s_counts[count_of(what)].results) <= 5) hos_log("spine check: %s: libs returns %u, the game %u", what, libs, game);
 }
+/* (every differing call, counted by kind) */
+typedef struct { const char *what, *name; uint64_t pass; uint32_t a, b; volatile int32_t count, once; } kind;
+static kind s_kinds[128];
+static volatile int32_t s_kind_lock, s_kinds_lost;
+static void count_kind(const char *what, const call *a, const call *b) {
+    const int bind = strstr(a->name, "Bind") != NULL;
+    const uint32_t x = bind ? (uint32_t)a->x[1] : 0, y = bind ? (uint32_t)a->x[2] : 0;
+    while (__atomic_exchange_n(&s_kind_lock, 1, __ATOMIC_ACQUIRE)) {}
+    int i = 0;
+    for (; i < 128 && s_kinds[i].name; i++)
+        if (!strcmp(s_kinds[i].what, what) && !strcmp(s_kinds[i].name, a->name) && s_kinds[i].pass == t.pass && s_kinds[i].a == x && s_kinds[i].b == y) break;
+    if (i < 128) {
+        s_kinds[i].what = what, s_kinds[i].name = a->name, s_kinds[i].pass = t.pass, s_kinds[i].a = x, s_kinds[i].b = y;
+        s_kinds[i].count++;
+        if (s_kinds[i].count <= 3) print_call("kind: libs", a), print_call("kind: game", b);
+    } else s_kinds_lost++;
+    __atomic_store_n(&s_kind_lock, 0, __ATOMIC_RELEASE);
+}
+static void print_kinds(void) {
+    for (int i = 0; i < 128 && s_kinds[i].name; i++)
+        hos_log("spine check kind: %s, pass %#llx: %s %#x %#x: %d calls differ", s_kinds[i].what, (unsigned long long)s_kinds[i].pass, s_kinds[i].name,
+                s_kinds[i].a, s_kinds[i].b, s_kinds[i].count);
+    if (s_kinds_lost) hos_log("spine check kind: %d calls of kinds that had no place", s_kinds_lost);
+}
 void spine_check_end(void) {
     static volatile int32_t runs, differ, calls, printed, moved_calls, moved_shown, skipped, skipped_shown, states;
     if (!t.mode) return;
@@ -204,7 +229,7 @@ void spine_check_end(void) {
     put_state(&t.game);
     for (int i = 0; i < t.kept_count; i++) memcpy(t.kept[i].memory, t.kept[i].game, t.kept[i].size);
     t.mode = SPINE_CHECK_OFF;
-    int i = 0, k = 0, moved = 0, skips = 0;   /* (i: libs' call, k: the game's) */
+    int i = 0, k = 0, moved = 0, skips = 0, value_differs = 0, first_i = -1, first_k = -1;   /* (i: libs' call, k: the game's) */
     while (i < t.n[0] && k < t.n[1]) {
         const call *a = &t.calls[0][i], *b = &t.calls[1][k];
         if (!same(a, b) && only_address(a, b)) {
@@ -212,7 +237,13 @@ void spine_check_end(void) {
             if (os_atomic_inc(&moved_shown) <= 5) print_call("moved: libs", a), print_call("moved: game", b);
         } else if (!same(a, b)) {
             const int extra = extra_calls(i, k);
-            if (!extra) break;
+            if (!extra) {
+                if (strcmp(a->name, b->name)) break;
+                if (!value_differs++) first_i = i, first_k = k;
+                count_kind(t.what, a, b);
+                i++, k++;
+                continue;
+            }
             if (os_atomic_inc(&skipped_shown) <= 40)
                 hos_log("spine check: %s: the game alone makes %d calls from %s (call %d), shape %s", t.what, extra, b->name, k, a->shape ? a->shape : "-");
             k += extra, skips += extra;
@@ -220,20 +251,24 @@ void spine_check_end(void) {
         }
         i++, k++;
     }
-    const int wrong = i != t.n[0] || k != t.n[1];
+    const int lost = i != t.n[0] || k != t.n[1];   /* (the sequences part) */
+    if (lost && i < t.n[0]) count_kind(t.what, &t.calls[0][i], &t.calls[0][i]);
+    const int wrong = lost || value_differs;
+    const int equal = i - moved - value_differs;
+    if (value_differs) i = first_i, k = first_k;
     if (wrong) os_atomic_inc(&differ);
     if ((t.out && libs.out != t.game.out) || (t.pass && libs.first_view != t.game.first_view)) {
         if (os_atomic_inc(&states) <= 10)
             hos_log("spine check: %s: results differ: out %u, game %u; first view %d, game %d", t.what, libs.out, t.game.out, libs.first_view, t.game.first_view);
     }
-    __atomic_fetch_add(&calls, i - moved, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&calls, equal, __ATOMIC_RELAXED);
     __atomic_fetch_add(&moved_calls, moved, __ATOMIC_RELAXED);
     __atomic_fetch_add(&skipped, skips, __ATOMIC_RELAXED);
     const int32_t r = os_atomic_inc(&runs);
     const int ci = count_of(t.what);
     const int32_t own = os_atomic_inc(&s_counts[ci].runs);
     if (wrong) os_atomic_inc(&s_counts[ci].differ);
-    __atomic_fetch_add(&s_counts[ci].calls, i - moved, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_counts[ci].calls, equal, __ATOMIC_RELAXED);
     __atomic_fetch_add(&s_counts[ci].extra, skips, __ATOMIC_RELAXED);
     __atomic_fetch_add(&s_counts[ci].moved, moved, __ATOMIC_RELAXED);
     if (own == 100 || own == 1000 || own % 10000 == 0)
@@ -247,6 +282,7 @@ void spine_check_end(void) {
             if (k + e >= 0 && k + e < t.n[1]) print_call(e ? "  game" : "* game", &t.calls[1][k + e]);
         }
     }
+    if (r % 10000 == 0) print_kinds();
     if (r % 1000 == 0)
         hos_log("spine check: %d runs, %d differ, %d calls equal, %d uniform buffers at another address, %d calls of the game alone, %d results differ", r,
                 differ, calls, moved_calls, skipped, states);
@@ -260,7 +296,7 @@ static _Thread_local struct {
     uint8_t bytes[MEMORY_MAX];
 } m;
 int spine_check_memory_game(uint64_t data, uint32_t size) {
-    if (!on()) return 0;
+    if (on() != 1) return 0;
     if (!data || size > MEMORY_MAX) {
         static volatile int32_t shown;
         if (os_atomic_inc(&shown) < 3) hos_log("spine check: memory %#llx, %u bytes: not compared", (unsigned long long)data, size);
