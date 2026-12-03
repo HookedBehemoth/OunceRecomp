@@ -161,6 +161,8 @@ Tree / Hyrule Field):
 
 - 2026-12-03, `4eab36fe`: 346 / 399
 - 2026-12-03, layer jobs of kind 1, 2 and 3, small virtual functions: 200 / 228
+- 2026-12-03, the call of the layers' lists, steps 5, 7 and 9: 237 / 267. The number goes up because three large calls were
+  opened: the passes inside them now count one by one
 
 The count sees only calls that start in translated code. What the game's scheduler runs on its own is not in it.
 

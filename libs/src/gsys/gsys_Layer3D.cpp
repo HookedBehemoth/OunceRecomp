@@ -86,7 +86,6 @@ void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
 }  // namespace
 
 void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
-    const engine::Calls& calls = engine::GetCalls();
     const bool isOff = layer.pUnk228 != nullptr && (layer.flags884 & agl::lyr::Layer::Flag884_Unk4) != 0;
     if (isOff || step.part != 0 || layer.pPipeline == nullptr) return;
     RenderPipeline& pipeline = *layer.pPipeline;
@@ -97,9 +96,9 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
     case Layer3DStep::Camera: WriteLayer3DCamera(pipeline, view); break;
     case Layer3DStep::DecalsStaticShadow: DrawLayer3DDecalsStaticShadow(pipeline, step, view); break;
     case Layer3DStep::OpaqueXlu: DrawLayer3DOpaqueXlu(pipeline, step, view); break;
-    case Layer3DStep::SceneLayers: calls.layer_scene_layers(&pipeline, &step, view); break;
-    case Layer3DStep::PostEffects: calls.layer_post_effects(&pipeline, &step, view); break;
-    case Layer3DStep::Last: calls.layer_step_kind9(&pipeline, &step, view); break;
+    case Layer3DStep::SceneLayers: DrawLayer3DSceneLayers(pipeline, step, view); break;
+    case Layer3DStep::PostEffects: DrawLayer3DEffects(pipeline, step, view); break;
+    case Layer3DStep::Last: DrawLayer3DLast(pipeline, step, view); break;
     default: break;
     }
 }

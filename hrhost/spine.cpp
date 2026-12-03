@@ -119,4 +119,19 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_material_bind(void* context, const void* item) {
     const hr::TranslatedFrame frame;
     return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_scene_layers(void* pipeline, void* step, int32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawLayer3DSceneLayers(*static_cast<gsys::RenderPipeline*>(pipeline), *static_cast<agl::lyr::LayerStep*>(step), view);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_post_effects(void* pipeline, void* step, int32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawLayer3DEffects(*static_cast<gsys::RenderPipeline*>(pipeline), *static_cast<agl::lyr::LayerStep*>(step), view);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_step_kind9(void* pipeline, void* step, int32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawLayer3DLast(*static_cast<gsys::RenderPipeline*>(pipeline), *static_cast<agl::lyr::LayerStep*>(step), view);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_lists_sort_and_call(void* display, void* holder, uint32_t sorts) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::lyr::LayerDisplay*>(display)->CallLists(*static_cast<agl::DrawHolder*>(holder), (sorts & 1) != 0);
 }

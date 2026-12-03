@@ -112,7 +112,14 @@ struct LayerDisplay {
     static constexpr u32 Flag_ProfiledSteps = 1u << 5;        // the steps the profiler shows are not left out
     static constexpr u32 Flag_ListPerStep = 1u << 11;
     static constexpr u32 Flag_ListPerStepOr5 = Flag_ListPerStep | Flag_ProfiledSteps;
+    static constexpr u32 Flag_FinishEachList = 1u << 12;
+    static constexpr u32 Flag_FinishLists = 1u << 13;
     static constexpr u32 Flag_ListKind = 1u << 15;
+    static constexpr u32 Flag_CallTogether = 1u << 16;
+    static constexpr u32 Flag_SplitLists = 1u << 17;
+    static constexpr u32 Flag_SubmitBefore = 1u << 18;        // with Flag_ListKind
+    static constexpr u32 Flag_SubmitAlways = 1u << 19;
+    static constexpr u32 Flag_SplitAtLateList = 1u << 21;
     static constexpr u32 Clear_Color = 1u << 0;
     static constexpr u32 Clear_Depth = 1u << 1;
     static constexpr s32 SortKey_Begin = 0;         // before every layer's lists
@@ -132,17 +139,28 @@ struct LayerDisplay {
     f32 clearColor[4] = {};              // +0x7fc
     f32 clearDepth = 0.0f;               // +0x80c
     u32 clearStencil = 0;                // +0x810
-    u8 reserved814[0x828 - 0x814] = {};
+    u8 reserved814[4] = {};
+    u64 commandBytes = 0;                // +0x818: of the lists called
+    u64 maxCommandBytes = 0;             // +0x820
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
     LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with Flag88_Sorted
 
-    u8 reserved838[0x858 - 0x838] = {};
+    u32 calledLimit = 0;                 // +0x838: an index at or past it takes list 0
+    u8 reserved83c[4] = {};
+    LayerList* pCalled = nullptr;        // +0x840: the lists called, copies of the sorted ones
+    s32 calledCount = 0;                 // +0x848
+    s32 calledCapacity = 0;              // +0x84c
+    LayerList** ppCalled = nullptr;      // +0x850
     LayerItem* pBeginItem = nullptr;     // +0x858: drawn before the layers
     LayerItem* pEndItem = nullptr;       // +0x860: drawn after them
 
     /// The lists before and after the layers: the display's own items, and its target cleared (a layer job of the kind Display)
     void RecordBeginEnd();
+
+    /// The frame's lists in their order into the main thread's list (layer_lists_call_caller). sorts: they were recorded
+    /// since, else last time's are called again
+    void CallLists(DrawHolder& holder, bool sorts);
 
     /// A list that holds commands belongs to the layer; a sorted layer's is added to the display's
     void AddList(LayerList& list, Layer& layer);
@@ -154,10 +172,16 @@ private:
     void DrawBegin(DrawHolder& holder);
     void EndList(DrawHolder& holder, s32 index);
     void AddSorted(LayerList& list);
+    void CopySorted();
+    void CallEachList(DrawHolder& holder, s32 split);
+    void CallTogether(DrawHolder& holder, s32 split);
 };
 static_assert(NN_OFFSETOF(LayerDisplay, viewport) == 0x7a8);
 static_assert(NN_OFFSETOF(LayerDisplay, clearFlags) == 0x7f8);
 static_assert(NN_OFFSETOF(LayerDisplay, clearStencil) == 0x810);
+static_assert(NN_OFFSETOF(LayerDisplay, commandBytes) == 0x818);
+static_assert(NN_OFFSETOF(LayerDisplay, pCalled) == 0x840);
+static_assert(NN_OFFSETOF(LayerDisplay, ppCalled) == 0x850);
 static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);

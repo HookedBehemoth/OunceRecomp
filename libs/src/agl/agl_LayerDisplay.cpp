@@ -1,0 +1,119 @@
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_Layer.h"
+#include "engine/engine_Calls.h"
+
+// The end of the frame's recording: the lists of all layers in their order
+
+namespace agl::lyr {
+
+namespace {
+
+constexpr s32 kLateSortKey = 0x10000;   // the first key of the lists after a split
+constexpr s32 kMaxListsTogether = 0x40;
+
+/// A heap sort by key (as the engine's: lists of the same key end up as there). Indices from 1
+class ListHeap {
+public:
+    ListHeap(LayerList** ppLists_, s32 count_) : ppLists(ppLists_), count(count_) {}
+
+    void Sort() {
+        if (count <= 1) return;
+        for (s32 i = count / 2; i >= 1; --i) Sift(At(i), i, count);
+        for (s32 last = count; last >= 2; --last) {
+            LayerList* pList = At(last);
+            At(last) = At(1);
+            Sift(pList, 1, last - 1);
+        }
+    }
+
+private:
+    LayerList*& At(s32 index) { return ppLists[index - 1]; }
+    void Sift(LayerList* pList, s32 hole, s32 last) {
+        for (s32 child = hole * 2; child <= last; child = hole * 2) {
+            if (child < last && At(child)->sortKey < At(child + 1)->sortKey) ++child;
+            if (pList->sortKey >= At(child)->sortKey) break;
+            At(hole) = At(child);
+            hole = child;
+        }
+        At(hole) = pList;
+    }
+
+    LayerList** ppLists;
+    s32 count;
+};
+
+}  // namespace
+
+void LayerDisplay::CopySorted() {
+    calledCount = 0;
+    ListHeap(ppSorted, sortedCount).Sort();
+    for (s32 i = 0; i < sortedCount; ++i) {
+        const LayerList& list = *ppSorted[i];
+        if ((list.flags & LayerList::Flag_HasCommands) == 0) continue;
+        const u32 slot = static_cast<u32>(calledCount);
+        LayerList& called = pCalled[slot < calledLimit ? slot : 0u];
+        called.CopyRecorded(list);
+        const s32 index = __atomic_fetch_add(&calledCount, 1, __ATOMIC_ACQ_REL);
+        if (index < calledCapacity) ppCalled[index] = &called;
+    }
+}
+
+void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
+    const engine::Calls& calls = engine::GetCalls();
+    const bool isSplit = (flags & Flag_SplitLists) != 0;
+    for (s32 i = 0, count = calledCount; i < count; ++i) {
+        LayerList* pList = ppCalled[i];
+        if ((pList->flags & LayerList::Flag_Kind) != 0) {
+            const bool isLast = isSplit && (split == calledCount || split == i);
+            calls.layer_list_submit(pList, holder.jobKind, isLast ? 1u : 0u, 0);
+        } else {
+            CallLayerLists(holder.GetJobHolder(), &pList, 1);
+        }
+        if ((flags & Flag_FinishEachList) != 0) calls.draw_holder_wait(&holder);
+    }
+}
+
+void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
+    const engine::Calls& calls = engine::GetCalls();
+    const s32 count = calledCount;
+    if (count == 0) return;
+    LayerList* pLists[kMaxListsTogether];
+    if (count > kMaxListsTogether) calls.fatal("agl::lyr::LayerDisplay::CallTogether: more lists than the engine's array holds");
+    for (s32 i = 0; i < count; ++i) pLists[i] = ppCalled[i];
+    if ((ppCalled[0]->flags & LayerList::Flag_Kind) == 0) {
+        CallLayerLists(holder.GetJobHolder(), pLists, count);
+        return;
+    }
+    const u32 isSplit = (flags & Flag_SplitLists) != 0 ? 1u : 0u;
+    calls.layer_lists_submit(holder.jobKind, pLists, split == count ? count : split + 1, isSplit, 0);
+    if (split >= count) return;
+    calls.layer_lists_submit(holder.jobKind, pLists + split + 1, count - (split + 1), isSplit, 0);
+}
+
+void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
+    const engine::Calls& calls = engine::GetCalls();
+    if (sorts) CopySorted();
+    constexpr u32 kSubmit = Flag_ListKind | Flag_SubmitBefore;
+    if ((flags & kSubmit) == kSubmit || (flags & Flag_SubmitAlways) != 0) {
+        calls.holder_submit(GetRenderManager().jobs, &holder, 0, 0);
+    }
+    s32 split = calledCount;
+    if ((flags & Flag_SplitLists) != 0 && (flags & Flag_SplitAtLateList) != 0) {
+        for (s32 i = 0; i < calledCount; ++i) {
+            if (ppCalled[i]->sortKey < kLateSortKey) continue;
+            split = i;
+            break;
+        }
+    }
+    if ((flags & Flag_CallTogether) != 0) {
+        CallTogether(holder, split);
+    } else {
+        CallEachList(holder, split);
+    }
+    if ((flags & Flag_FinishLists) != 0) calls.draw_holder_wait(&holder);
+    commandBytes = 0;
+    for (s32 i = 0; i < calledCount; ++i) commandBytes += ppCalled[i]->commandUsed;
+    if (commandBytes > maxCommandBytes) maxCommandBytes = commandBytes;
+}
+
+}  // namespace agl::lyr

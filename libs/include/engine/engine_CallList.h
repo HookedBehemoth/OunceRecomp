@@ -15,9 +15,43 @@
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_env_cube_capture_gate, (void* pProbes, void* pHolder, void* pView)) \
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
-    ENGINE_CALL(void, layer_scene_layers, (void* pPipeline, void* pStep, int32_t view)) \
-    ENGINE_CALL(void, layer_post_effects, (void* pPipeline, void* pStep, int32_t view)) \
-    ENGINE_CALL(void, layer_step_kind9, (void* pPipeline, void* pStep, int32_t view)) \
+    ENGINE_CALL(void, holder_submit, (void* pJobs, void* pHolder, uint32_t flushes, uint32_t finishes)) \
+    ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
+    ENGINE_CALL(void, layer_lists_submit, (uint32_t kind, void* pLists, int32_t count, uint32_t isSplit, uint32_t unk)) \
+    ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
+    ENGINE_CALL(void, pass_half_color, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk)) \
+    ENGINE_CALL(void, pass_scene_layers_b, (void* pDeferred, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
+    ENGINE_CALL(void, pass_shadow_mask_temp_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTextureC, void* pTextureB)) \
+    ENGINE_CALL(void, pass_view_helper_begin, (void* pHelper, void* pHolder, void* pView, void* pTexture)) \
+    ENGINE_CALL(void, radial_blur_begin, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pColor)) \
+    ENGINE_CALL(void, radial_blur_draw, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pColor)) \
+    ENGINE_CALL(void, radial_blur_end, (void* pBlur, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_radial_blur, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTexture, void* pColor)) \
+    ENGINE_CALL(void, pass_motion_blur, (void* pBlur, void* pHolder, void* pTextures)) \
+    ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
+    ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
+    ENGINE_CALL(void, vfx_draw_scene_method, (void* pView, void* pHolder, void* pConfig, uint32_t method, uint32_t unk4, uint32_t unk5, void* pUnk6, uint32_t unk7)) \
+    ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, pass_xlu_zprepass, (void* pGroups, void* pHolder, void* pView, uint32_t key, uint32_t unk4, void* pArg, uint32_t unk6)) \
+    ENGINE_CALL(void, pass_visualize_debug, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, sun_shadow_view_end, (void* pShadow, void* pHolder, void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, object3100_view_end, (void* pObject, uint32_t viewSlot)) \
+    ENGINE_CALL(void, reflection_view_end, (void* pReflection, uint32_t viewSlot)) \
+    ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
+    ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
+    ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
+    ENGINE_CALL(void, pass_bloom_stage, (void* pHelper, void* pHolder, void* pView, void* pDepth)) \
+    ENGINE_CALL(void, view_items_after_bloom, (void* pItems, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, depth_buffer_effects_end, (void* pDepthBuffer, void* pHolder, uint32_t hasXlu)) \
+    ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
+    ENGINE_CALL(void, debug_object_draw_b, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
+    ENGINE_CALL(uint32_t, pass_tone_target_gate, (void* pDeferred, void* pView)) \
+    ENGINE_CALL(void, pass_aa, (void* pHelper, void* pHolder, void* pView, void* pConfig, uint32_t isToneMapped, void* pResult)) \
+    ENGINE_CALL(void, render_target_begin, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk)) \
+    ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
+    ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
     ENGINE_CALL(void, job_gpu_sync, (void* pJobs, void* pHolder, uint32_t kind, int32_t list, uint32_t isWaited)) \
     ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \

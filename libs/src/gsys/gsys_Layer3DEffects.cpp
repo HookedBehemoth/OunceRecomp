@@ -1,0 +1,429 @@
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_Layer.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SunShadow.h"
+
+// The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end
+
+namespace gsys {
+
+namespace {
+
+// The passes whose jobs the steps call, and the passes the system textures are written for
+constexpr s32 kPass_XluLate = 0x1a;
+constexpr s32 kPass_IndirectA = 0x1b;
+constexpr s32 kPass_IndirectB = 0x1c;
+constexpr s32 kPass_IndirectC = 0x1d;
+constexpr s32 kPass_AfterToneMapping = 0x20;
+constexpr s32 kTextures_XluLateA = 0x14;
+constexpr s32 kTextures_XluLateB = 0x18;
+constexpr s32 kTextures_Indirect = 0x15;
+constexpr s32 kTextures_AfterToneMapping = 0x1a;
+constexpr s32 kTextures_XluZPrePass = 0x1b;
+constexpr s32 kSlot_HalfColor = 18;
+
+constexpr u32 kTargets_All = 0xffffffff;          // what view_targets_free gives back
+constexpr u32 kTargets_AfterEffects = 0xfff7fff4;
+constexpr s32 kPostPoint_BeforeEffects = 0;       // of post_pass_at
+constexpr s32 kPostPoint_SceneLayers = 1;
+constexpr u8 kVfxDrawsView = 3;
+constexpr u32 kXluMask = 1u << 31 | 1u << 17;              // of a queue's presentMask
+constexpr u32 kXluNoExtraDepth = 0x40000;
+constexpr u32 kXluKey = 0x80000000;
+constexpr s32 kXluQueue = 3;
+constexpr u32 kXluExtraDepth = 2;
+
+constexpr u32 kListenerSceneLayers = 0x60 / 8;
+constexpr u32 kListenerEffects = 0x68 / 8;
+constexpr u32 kListenerLast = 0x70 / 8;
+constexpr u32 kRenderBufferEnd = 0x28 / 8;
+
+/// The effects' manager (its first part)
+struct VfxDrawManager {
+    u8 reserved0000[0x1030] = {};
+    void* pSystem = nullptr;   // +0x1030
+    u8 reserved1038[0x13ec - 0x1038] = {};
+    u32 methods = 0;           // +0x13ec: a bit per draw method that is on
+};
+static_assert(NN_OFFSETOF(VfxDrawManager, pSystem) == 0x1030);
+static_assert(NN_OFFSETOF(VfxDrawManager, methods) == 0x13ec);
+
+/// What motion blur reads
+struct MotionBlurTextures {
+    void* pTextureB = nullptr;
+    void* pTextureA = nullptr;
+};
+
+/// The values the debug object's draw is given (filled by the game)
+struct DebugDrawValues {
+    u64 words[5] = {};
+};
+
+/// One run of a step
+class EffectStep {
+public:
+    EffectStep(RenderPipeline& pipeline_, agl::DrawHolder& holder_, RmViewRecord& view_, s32 viewIndex_, u32 listenerCall_)
+        : pipeline(pipeline_), config(*pipeline_.pPassConfig), holder(holder_), view(view_), viewIndex(viewIndex_),
+          listenerCall(listenerCall_) {}
+
+    void DrawSceneLayers();
+    void DrawEffects();
+    void DrawLast();
+
+private:
+    void MakeHalfColor(bool isFlagSet);
+    void DrawXluLate();
+    void DrawIndirect();
+    void DrawShadowMaskTemp();
+    void FreeLightTexture();
+    void DrawDepthOfField();
+    void DrawRadialBlurs();
+    void DrawMotionBlur();
+    void DrawVfxMethod(u32 method);
+    bool HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const;
+    void* GetBloomDepth();
+    bool DrawXluZPrePass();
+    void DrawDebug();
+    void DrawDebugObject();
+    void EndShadows(RmViewRecord& shown);
+    bool IsToneMapped();
+    void DrawAfterToneMapping(bool isToneMapped);
+
+    void TellListener(u32 phase, u32 index) {
+        if (pipeline.pListener == nullptr) return;
+        calls.listener_draw(engine::GetVirtual(pipeline.pListener, listenerCall), pipeline.pListener, &holder, phase, &pipeline,
+                            &GetView(index));
+    }
+    void TellListener(u32 phase) { TellListener(phase, static_cast<u32>(viewIndex)); }
+    void EndTarget(void* pTarget) {
+        if (pTarget == nullptr) return;
+        void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
+        if (pCode == engine::GetAddresses().pRenderBufferEnd) {
+            agl::record::PopTarget(holder);
+        } else {
+            calls.render_buffer_end(pCode, pTarget, &holder);
+        }
+    }
+    void EndViewTarget() { EndTarget(GetViewTarget()); }
+    void SetViewport() { calls.draw_viewport(&view, &holder); }
+    void WriteTextures(s32 pass) { calls.system_texture_table_write(&view, static_cast<u32>(pass)); }
+    void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
+    bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
+    RmViewRecord& GetView(u32 index) {
+        return pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
+    }
+    RenderPassConfigEntry& GetEntry() { return config.GetEntry(view.viewSlot); }
+    RenderPassConfigEntry& GetIndexedEntry() { return config.GetEntry(static_cast<u32>(viewIndex)); }
+    ModelView& GetQueueSet(const RmViewRecord& of) {
+        const auto set = static_cast<u32>(static_cast<s32>(of.queueSet));
+        return pipeline.pQueueSets[set < pipeline.queueSetCount ? set : 0u];
+    }
+    static bool HasXlu(const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kXluMask) != 0; }
+    static bool HasXlu(const ModelView& set) { return HasXlu(*set.materialGroups.pFirst) || HasXlu(*set.materialGroups.pSecond); }
+    /// The object pDeferredOptions and pPassConfig are in (its +0x8 and +0x18)
+    void* GetDeferred() {
+        constexpr usize kOptions = 0x8;
+        return reinterpret_cast<u8*>(&pipeline.pDeferredOptions) - kOptions;
+    }
+    void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
+
+    const engine::Calls& calls = engine::GetCalls();
+    RenderPipeline& pipeline;
+    RenderPassConfig& config;
+    agl::DrawHolder& holder;
+    RmViewRecord& view;
+    s32 viewIndex;
+    u32 listenerCall;
+};
+
+void EffectStep::MakeHalfColor(bool isFlagSet) {
+    calls.pass_half_color(pipeline.pPassConfig, &holder, view.viewSlot, isFlagSet ? 0u : 1u);
+    view.SetTexture(kSlot_HalfColor, pipeline.pPassConfig->GetEntry(view.viewSlot).halfColor);
+}
+
+void EffectStep::DrawXluLate() {
+    if (!IsPassOn(kPass_XluLate)) return;
+    SetViewport();
+    WriteTextures(kTextures_XluLateA);
+    WriteTextures(kTextures_XluLateB);
+    CallJobs(kPass_XluLate);
+    EndViewTarget();
+}
+
+void EffectStep::DrawIndirect() {
+    if (!IsPassOn(kPass_IndirectA) && !IsPassOn(kPass_IndirectB) && !IsPassOn(kPass_IndirectC)) return;
+    SetViewport();
+    WriteTextures(kTextures_Indirect);
+    CallJobs(kPass_IndirectA);
+    CallJobs(kPass_IndirectB);
+    CallJobs(kPass_IndirectC);
+    EndViewTarget();
+}
+
+void EffectStep::DrawShadowMaskTemp() {
+    constexpr u8 kOn = 1u << 0;
+    constexpr u8 kReduced = 1u << 1;
+    constexpr u8 kWholeTextureB = 1u << 2;
+    SunShadowModule& shadow = pipeline.shadowModule;
+    if (shadow.pShadowMask == nullptr || shadow.pParam->enableShadowMaskPresets != 1) return;
+    const u8 flags = shadow.pShadowMask->enabled;
+    if ((flags & kOn) == 0) return;
+    agl::DepthBufferEx& depth = GetEntry().depthBuffer;
+    const bool isReduced = (flags & kReduced) != 0;
+    const bool hasReducedTextureB = isReduced && (flags & kWholeTextureB) == 0;
+    calls.pass_shadow_mask_temp_draw(shadow.pShadowMask, &holder, view.viewSlot, GetViewTarget(),
+                                     isReduced ? depth.reducedTextureC : depth.textureC,
+                                     hasReducedTextureB ? depth.reducedTextureB : depth.textureB);
+}
+
+void EffectStep::FreeLightTexture() {
+    SunShadowModule& shadow = pipeline.shadowModule;
+    if (pipeline.pOptions->keepLightTexture != 1 || shadow.pParam->writeLightDirection != 1) return;
+    if (shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;
+    LightDirectionReceiver& receiver = *shadow.pLightReceiver;
+    LightDirectionRecord& record = receiver.pRecords[view.viewSlot < receiver.recordCount ? view.viewSlot : 0u];
+    if (record.pTexture != nullptr) {
+        calls.dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), record.pTexture);
+        record.pTexture = nullptr;
+        record.isFreed = 1;
+    }
+    record.isDrawn = 0;
+}
+
+void EffectStep::DrawSceneLayers() {
+    if ((GetIndexedEntry().flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) {
+        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_HalfColor) != 0);
+    }
+    TellListener(0);
+    if ((GetIndexedEntry().flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) {
+        calls.pass_scene_layers_b(GetDeferred(), &holder, &view);
+    }
+    TellListener(1);
+    DrawXluLate();
+    TellListener(2);
+    if ((GetIndexedEntry().flags & RenderPassConfigEntry::Flag_LateHalfColor) != 0) {
+        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_LateHalfColor) != 0);
+    }
+    DrawIndirect();
+    calls.post_pass_at(GetDeferred(), &holder, &view, kPostPoint_SceneLayers);
+    DrawShadowMaskTemp();
+    FreeLightTexture();
+}
+
+void EffectStep::DrawDepthOfField() {
+    const RenderOptions& options = *pipeline.pOptions;
+    RenderPassConfigEntry& entry = GetIndexedEntry();
+    const bool isOff = options.option1188 == 1 && (options.option11a8 & 1) != 0;
+    const bool hasTexture = (entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0 && !isOff && options.noDepthOfFieldTexture == 0;
+    calls.pass_view_helper_begin(&pipeline.viewHelper, &holder, &view, hasTexture ? entry.depthBuffer.textureB : nullptr);
+}
+
+void EffectStep::DrawRadialBlurs() {
+    const ViewItemRenderer& items = pipeline.itemRenderer;
+    RadialBlur* pBlur = items.pRadialBlur;
+    if (pBlur != nullptr && items.pOptions->radialBlur == 1 && pBlur->count >= 1) {
+        void* pColor = GetIndexedEntry().halfColor;
+        calls.radial_blur_begin(pBlur, &holder, view.viewSlot, pColor);
+        calls.radial_blur_draw(items.pRadialBlur, &holder, view.viewSlot, GetViewTarget(), pColor);
+        calls.radial_blur_end(items.pRadialBlur, view.viewSlot);
+    }
+    RenderPassConfigEntry& entry = GetIndexedEntry();
+    pBlur = items.pRadialBlur;
+    if (pBlur == nullptr || items.pOptions->radialBlur != 1 || (pBlur->viewMask >> (view.viewSlot & 31u) & 1) == 0) return;
+    calls.radial_blur_begin(pBlur, &holder, view.viewSlot, entry.halfColor);
+    calls.pass_radial_blur(items.pRadialBlur, &holder, view.viewSlot, GetViewTarget(), entry.blurTextureA, entry.halfColor);
+    calls.radial_blur_end(items.pRadialBlur, view.viewSlot);
+}
+
+void EffectStep::DrawMotionBlur() {
+    const RenderViewHelper& helper = pipeline.viewHelper;
+    if (helper.pOptions->motionBlur != 1 || helper.pMotionBlur == nullptr) return;
+    RenderPassConfigEntry& entry = GetEntry();
+    MotionBlurTextures textures = {entry.blurTextureB, entry.blurTextureA};
+    calls.pass_motion_blur(helper.pMotionBlur, &holder, &textures);
+}
+
+bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const {
+    const RmViewShadowHolder& groups = *view.pShadowHolder;
+    for (s32 i = 0, count = groups.vfxGroupCount; i < count; ++i) {
+        if ((calls.vfx_group_has_emitters(vfx.pSystem, static_cast<u32>(groups.vfxGroups[i]), methodMask) & 1) != 0) return true;
+    }
+    const u32 lastGroup = calls.vfx_system_last_group(vfx.pSystem);
+    return (calls.vfx_group_has_emitters(vfx.pSystem, lastGroup, methodMask) & 1) != 0;
+}
+
+void EffectStep::DrawVfxMethod(u32 method) {
+    if ((view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return;
+    const auto* pVfx = *static_cast<const VfxDrawManager* const*>(engine::GetAddresses().pVfxManager);
+    const u32 mask = 1u << method;
+    if (pVfx == nullptr || (pVfx->methods & mask) == 0 || !HasVfxEmitters(*pVfx, mask)) return;
+    SetViewport();
+    calls.vfx_draw_scene_method(&view, &holder, &config, method, 0, 0, nullptr, 0);
+    EndViewTarget();
+}
+
+void* EffectStep::GetBloomDepth() {
+    RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(static_cast<u32>(viewIndex));
+    agl::DepthBufferEx& depth = entry.depthBuffer;
+    if ((pipeline.flags2ee0 & RenderPipeline::Flag2ee0_BloomDepth) == 0) return depth.linearDepth;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0) return depth.reducedTextureB;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0) return depth.textureB;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return depth.reducedLinearDepth;
+    return depth.linearDepth;
+}
+
+/// Whether the translucent models' depth was drawn
+bool EffectStep::DrawXluZPrePass() {
+    if (pipeline.pOptions->xluZPrePass != 1 || !HasXlu(GetQueueSet(GetView(view.viewSlot)))) return false;
+    ModelView& set = GetQueueSet(view);
+    const RenderQueue& queue = set.queues[kXluQueue];
+    if (queue.recordCount >= 1 && (queue.presentMask & kXluNoExtraDepth) != 0) {
+        calls.pass_extra_depth(GetDeferred(), &holder, &view, kXluExtraDepth);
+    }
+    SetViewport();
+    WriteTextures(kTextures_XluZPrePass);
+    calls.pass_xlu_zprepass(&set.materialGroups, &holder, &view, kXluKey, 0, view.pInlineArg, 0);
+    EndViewTarget();
+    return true;
+}
+
+void EffectStep::DrawDebug() {
+    if (pipeline.pObject32f0 == nullptr) return;
+    SetViewport();
+    calls.pass_visualize_debug(pipeline.pObject32f0, &holder, &view);
+    EndViewTarget();
+}
+
+/// The view's shadows, probes and reflection are not read after this
+void EffectStep::EndShadows(RmViewRecord& shown) {
+    if ((shown.flags54dc & RmViewRecord::Flag54dc_Unk3) == 0) return;
+    calls.sun_shadow_view_end(&pipeline.shadowModule, &holder, &shown, 1);
+    if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
+        calls.object3100_view_end(pipeline.pObject3100, shown.viewSlot);
+    }
+    if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflectionPasses == 1 &&
+        (shown.flags54d8 & RmViewRecord::Flag54d8_Reflection) != 0) {
+        calls.reflection_view_end(const_cast<ReflectionTarget*>(pipeline.pReflection), shown.viewSlot);
+    }
+    ViewItemRenderer& items = pipeline.itemRenderer;
+    if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {
+        calls.view_item_object90_end(items.pObject90, viewIndex);
+    }
+    shown.flags54dc &= static_cast<u16>(~RmViewRecord::Flag54dc_Unk3);
+}
+
+void EffectStep::DrawEffects() {
+    const bool hasEffects = (pipeline.flags3b14 & RenderPipeline::Flag3b14_PostEffects) != 0;
+    TellListener(0);
+    if (hasEffects) {
+        DrawDepthOfField();
+        TellListener(2);
+        DrawRadialBlurs();
+        DrawMotionBlur();
+    }
+    calls.post_pass_at(GetDeferred(), &holder, &view, kPostPoint_BeforeEffects);
+    constexpr u32 kVfxMethodA = 7;
+    constexpr u32 kVfxMethodB = 9;
+    DrawVfxMethod(kVfxMethodA);
+    void* pBloomDepth = GetBloomDepth();
+    TellListener(1, view.viewSlot);
+    if (DrawXluZPrePass() && pipeline.pOptions->noBloomDepth == 1) pBloomDepth = nullptr;
+    DrawVfxMethod(kVfxMethodB);
+    DrawDebug();
+    EndShadows(GetView(static_cast<u32>(viewIndex)));
+    calls.view_targets_free_at_effects(GetDeferred(), &view);
+    const RenderViewHelper& helper = pipeline.viewHelper;
+    if (helper.pObject78 != nullptr && helper.pOptions->object78 == 1) {
+        calls.view_helper_object78_draw(helper.pObject78, &holder, view.viewSlot, GetViewTarget(), nullptr);
+    }
+    if (hasEffects) {
+        calls.pass_bloom_stage(&pipeline.viewHelper, &holder, &view, pBloomDepth);
+        calls.view_items_after_bloom(&pipeline.itemRenderer, &holder, &view);
+    }
+    TellListener(3);
+    const bool hasXlu = pipeline.pOptions->xluZPrePass == 1 && HasXlu(GetQueueSet(GetView(static_cast<u32>(viewIndex))));
+    calls.depth_buffer_effects_end(&GetIndexedEntry().depthBuffer, &holder, hasXlu ? 1u : 0u);
+    calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterEffects);
+}
+
+/// The debug object's two draws
+void EffectStep::DrawDebugObject() {
+    ViewWorkEnd* pWork = pipeline.pObject32f0;
+    if (pWork == nullptr || pWork->pUnkD8 == nullptr) return;
+    DebugDrawValues values;
+    calls.debug_values_make(&values, &view, nullptr);
+    calls.debug_object_draw_a(pWork->pUnkD8, &holder, view.viewSlot, &values);
+    if (pWork->pUnkD8 == nullptr) return;
+    calls.debug_values_make(&values, &view, nullptr);
+    calls.debug_object_draw_b(pWork->pUnkD8, &holder, view.viewSlot, &values);
+}
+
+bool EffectStep::IsToneMapped() {
+    const DeferredOptions& options = *pipeline.pDeferredOptions;
+    const ToneMappingGate& gate = *pipeline.pToneGate;
+    bool isOn = options.toneGateA == 1 && pipeline.toneGateC == 1 && pipeline.toneGateValue > 0.0f;
+    if (!isOn) isOn = options.toneGateB == 1 && gate.enable == 1 && (gate.viewMask & 1u << (view.viewSlot & 31u)) != 0;
+    if (!isOn) isOn = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneMapped) != 0;
+    if (!isOn) isOn = (calls.pass_tone_target_gate(GetDeferred(), &view) & 1) != 0;
+    return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
+}
+
+void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
+    if (!IsPassOn(kPass_AfterToneMapping)) return;
+    RenderPassConfigEntry& entry = GetEntry();
+    void* pTarget = isToneMapped ? GetViewTarget() : static_cast<void*>(entry.preToneTarget);
+    const agl::Viewport* pViewport = isToneMapped ? view.pViewport528 : &entry.preToneViewport;
+    calls.render_target_begin(pTarget, &holder, const_cast<agl::Viewport*>(pViewport), 0);
+    agl::record::SetViewport(holder, *pViewport, *static_cast<const agl::RenderBuffer*>(pTarget));
+    WriteTextures(kTextures_AfterToneMapping);
+    CallJobs(kPass_AfterToneMapping);
+    EndTarget(pTarget);
+}
+
+void EffectStep::DrawLast() {
+    TellListener(0);
+    EndShadows(GetView(static_cast<u32>(viewIndex)));
+    DrawDebugObject();
+    u8 result = 0;
+    const bool isToneMapped = IsToneMapped();
+    calls.pass_aa(&pipeline.viewHelper, &holder, &view, &config, isToneMapped ? 1u : 0u, &result);
+    DrawAfterToneMapping(isToneMapped);
+    TellListener(1);
+    calls.layer3d_frame_output(GetDeferred(), &holder, &view, &pipeline.viewHelper, result);
+    calls.depth_buffer_last_end(&GetIndexedEntry().depthBuffer, &holder);
+    calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_All);
+    TellListener(2);
+    if (pipeline.pObject32f8 != nullptr && view.pInlineArg != nullptr) calls.render_job_report(pipeline.pObject32f8, view.pInlineArg);
+}
+
+/// The view, null: the step has nothing to do
+RmViewRecord* GetActiveView(RenderPipeline& pipeline, s32 viewIndex, s32 step) {
+    const u32 index = static_cast<u32>(viewIndex);
+    RmViewRecord& view = pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
+    if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) return nullptr;
+    engine::GetCalls().count_step(step);
+    return &view;
+}
+
+}  // namespace
+
+void DrawLayer3DSceneLayers(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::SceneLayers);
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerSceneLayers).DrawSceneLayers();
+}
+
+void DrawLayer3DEffects(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::PostEffects);
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerEffects).DrawEffects();
+}
+
+void DrawLayer3DLast(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::Last);
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerLast).DrawLast();
+}
+
+}  // namespace gsys

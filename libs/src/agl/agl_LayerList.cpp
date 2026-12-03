@@ -208,6 +208,24 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     return list;
 }
 
+void LayerList::CopyRecorded(const LayerList& list) {
+    constexpr u8 kCopied = Flag_HasCommands | Flag_Ended | Flag_Kind;
+    commandOffset = list.commandOffset;
+    unk10 = list.unk10;
+    pCommandPool = list.pCommandPool;
+    unk20 = list.unk20;
+    commandSize = list.commandSize;
+    commandUsed = list.commandUsed;
+    flags = static_cast<u8>((flags & ~kCopied) | (list.flags & kCopied));
+    commandHandle = list.commandHandle;
+    unk70[0] = list.unk70[0];
+    unk70[1] = list.unk70[1];
+    sortKey = list.sortKey;
+    memoryIndex = list.memoryIndex;
+    pLayer = list.pLayer;
+    for (s32 i = 0; i < 3; ++i) pReports[i] = list.pReports[i];
+}
+
 void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 count) {
     u64 handles[kMaxLists];
     s32 handleCount = 0;

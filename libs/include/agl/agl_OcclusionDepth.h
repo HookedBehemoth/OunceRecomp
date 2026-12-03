@@ -217,10 +217,17 @@ struct DepthBufferEx {
     u8 previousSlot = 0;                         // +0x0014: the one the occluders read
     u8 unk0015[3] = {};
     u32 frame = 0;                               // +0x0018
-    u8 unk001c[0x408 - 0x1c] = {};
+    u8 unk001c[0x120 - 0x1c] = {};
+    u8 linearDepth[0x408 - 0x120] = {};          // +0x0120: a texture sampler; linearDepth, textureB, textureC: whole size
     void* pDepth = nullptr;                      // +0x0408: the depth it is made from
     void* pSavedDepth = nullptr;                 // +0x0410: the one to go back to
-    u8 unk0418[0x2a98 - 0x418] = {};
+    u8 unk0418[0x420 - 0x418] = {};
+    u8 textureB[0x920 - 0x420] = {};             // +0x0420: a texture sampler (meaning U)
+    u8 textureC[0xb38 - 0x920] = {};             // +0x0920
+    u8 reducedLinearDepth[0xe38 - 0xb38] = {};   // +0x0b38: the same three of the reduced depth
+    u8 reducedTextureB[0x1338 - 0xe38] = {};     // +0x0e38
+    u8 reducedTextureC[0x1550 - 0x1338] = {};    // +0x1338
+    u8 unk1550[0x2a98 - 0x1550] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
@@ -264,6 +271,12 @@ private:
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);
 static_assert(NN_OFFSETOF(DepthBufferEx, pDepth) == 0x408);
+static_assert(NN_OFFSETOF(DepthBufferEx, linearDepth) == 0x120);
+static_assert(NN_OFFSETOF(DepthBufferEx, textureB) == 0x420);
+static_assert(NN_OFFSETOF(DepthBufferEx, textureC) == 0x920);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedLinearDepth) == 0xb38);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureB) == 0xe38);
+static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureC) == 0x1338);
 static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
 static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);

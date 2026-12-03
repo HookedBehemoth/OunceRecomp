@@ -21,6 +21,9 @@ struct LayerList {
     static constexpr u8 Flag_Kind = 1u << 4;
     static constexpr u8 Flag_NoCommandCallback = 1u << 5;
 
+    /// What another list recorded (the display's copy of it)
+    void CopyRecorded(const LayerList& list);
+
     u64 unk00 = 0;
     u64 commandOffset = 0;         // +0x08: in the pool
     u32 unk10 = 0;                 // +0x10
@@ -42,7 +45,8 @@ struct LayerList {
     u8 memoryIndex = 0;            // +0x6c: the recorder's memory the list is in
     u8 commandBank = 0;            // +0x6d
     u8 controlBank = 0;            // +0x6e
-    u8 reserved6f[0x11] = {};
+    u8 reserved6f = 0;
+    u64 unk70[2] = {};             // +0x70
     const u64* pReports[3] = {};   // +0x80: the GPU addresses of the counters' reports (begin, begin, end)
 };
 static_assert(NN_OFFSETOF(LayerList, commandOffset) == 0x08);
@@ -55,6 +59,7 @@ static_assert(NN_OFFSETOF(LayerList, flags) == 0x58);
 static_assert(NN_OFFSETOF(LayerList, pLayer) == 0x60);
 static_assert(NN_OFFSETOF(LayerList, sortKey) == 0x68);
 static_assert(NN_OFFSETOF(LayerList, memoryIndex) == 0x6c);
+static_assert(NN_OFFSETOF(LayerList, unk70) == 0x70);
 static_assert(NN_OFFSETOF(LayerList, pReports) == 0x80);
 static_assert(sizeof(LayerList) == 0x98);
 
