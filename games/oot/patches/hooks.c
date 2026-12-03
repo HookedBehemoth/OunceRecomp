@@ -5,13 +5,11 @@
 #include "os.h"
 #include "image_symbols.h"
 
-const target_patch_hooks *target_patch;   /* (set before main: rt_slots.c) */
 void dta_frame(void);   /* frame_spine_draw.c */
 volatile int64_t nvn_texture_inits_dta;   /* (the textures agl's DynamicTextureAllocator made) */
 
 void game_frame(void) {
     dta_frame();
-    if (target_patch) target_patch->frame();
     patches_frame();   /* (the patches' lines) */
     hr_host_frame();   /* (hr_host.c: the spine's calls back into the game counted) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
@@ -23,8 +21,6 @@ static int dta_caller(uint64_t lr) { return dta_allocating() || (lr >= 0x8005ed0
 
 void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uint64_t lr) {
     if (dta_caller(lr)) os_atomic_inc(&nvn_texture_inits_dta);
-    /* (a texture in the transient slots, from any caller: its slot's bytes go to the back end first) */
-    if (target_patch) target_patch->before_init(obj, gpu, desc, dta_caller(lr));
 }
 
 void game_texture_initialized(const void *nvn_texture) {

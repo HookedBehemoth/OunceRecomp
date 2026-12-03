@@ -1,5 +1,5 @@
 /* Game patch: the module with the translated frame (hrhost/, docs/graphics/hr-in-process.md), loaded at its first use
-   (frame_spine.c). With hr.spine=0 nothing is loaded. */
+   (frame_spine.c) */
 #include <stdio.h>
 #include <string.h>
 #include "hos.h"
@@ -10,7 +10,7 @@
 #include "../../../hrhost/hr_host.h"
 
 extern volatile int64_t hos_present_count;   /* (display.c) */
-const hr_host_api *frame_spine_started(void);   /* (frame_spine.c) NULL: the game's own frame runs */
+const hr_host_api *frame_spine_started(void);   /* (frame_spine.c) NULL: not started yet */
 
 static const hr_host_api *volatile m_api;   /* (the module's table, from its constructor at os_lib_open) */
 
@@ -31,7 +31,7 @@ static int game_dir(char *out, size_t cap) {
 static void module_open(void *arg) {
     (void)arg;
 #ifdef _WIN32
-    hos_fatal(NULL, "the translated frame (hr.spine) has no Windows build yet: hookshot_hrhost.dll is missing. hr.spine=0 runs the game's own frame");
+    hos_fatal(NULL, "the translated frame has no Windows build yet: hookshot_hrhost.dll is missing");
 #else
     char dir[OS_PATH_MAX], lib[OS_PATH_MAX];
     const char *set = setting_str(SET_HR_HOST_LIB);

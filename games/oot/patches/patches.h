@@ -24,18 +24,8 @@ void assets_pool_finalized(uint64_t gpu, uint64_t size);
 int passes_recorder(uint64_t key);
 /* patch_log.c : the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */
 void patches_frame(void);
-/* the patch that places and parks the game's transient textures with hr.spine off (rt_slots.c; NULL: there is none): with libs'
-   allocator none of these is called, but before_init and frame, which do nothing then (frame_spine.c says who owns what) */
-typedef struct {
-    int (*before_alloc)(uint64_t caller, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry);   /* 1: entry is the texture */
-    void (*gave)(uint64_t entry);
-    int (*before_free)(uint64_t caller, uint64_t dta, uint64_t entry);   /* 1: not to be freed */
-    void (*before_init)(uint64_t texture, uint64_t address, const void *desc, int is_dta);
-    void (*frame)(void);
-} target_patch_hooks;
-extern const target_patch_hooks *target_patch;   /* (hooks.c) */
 
-/* graphics.c : the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4), for rt_slots.c's sizes */
+/* graphics.c : the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4) */
 float oot_local_shadow_scale(void);
 /* determinism.c : debug.seed: at debug.blockdump's present, the fluids' update counts logged */
 void determinism_present(long long present);

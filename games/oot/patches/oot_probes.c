@@ -712,15 +712,6 @@ void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint
         *y = (306 - h) / 2, *height = (uint32_t)h;
     }
 }
-/* (the game's own helper; with hr.spine libs' calls the function above, frame_spine.c.
-   io: w1-w4, SetViewport's x, y, width, height) */
-PATCH_AT(0x802a4824, word(0xf9400108), after, none, hos_oot_wide_save_picture, io(w1, w2, w3, w4)) {
-    int32_t x = (int32_t)io->w1, y = (int32_t)io->w2;
-    uint32_t width = (uint32_t)io->w3, height = (uint32_t)io->w4;
-    hos_oot_save_picture_viewport(&x, &y, &width, &height);
-    if (x == (int32_t)io->w1 && y == (int32_t)io->w2 && width == (uint32_t)io->w3 && height == (uint32_t)io->w4) return;
-    io->w1 = (uint32_t)x, io->w2 = (uint32_t)y, io->w3 = width, io->w4 = height;
-}
 
 /* ---- the actor singleton's per-core rings (singleton at 0x84c9e890; ring k at +0x20 + k * 0x30: buffer +0x10,
    capacity +0x18, head +0x1c, count +0x20). The game pushes and pops them without a lock or atomics, indexed by

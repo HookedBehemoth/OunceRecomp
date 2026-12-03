@@ -58,8 +58,6 @@ PATCH_FUNC(0x80c49380, word(0xd503237f), body(0x3b0566baade1f62c), aapcs, x0, po
     ROLE("dta_pool_record_create", NVN_POOL_ROLE_IMAGES);
 }
 /* dta_alloc's virtual pool (0x8005f71c, no storage) and dta_virtual_pool_create's (0x811c9d04) */
-PATCH_AT(0x8005f724, word(0xd63f0100), before, none, pools_dta_alloc) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "dta_alloc virtual pool"); }
-PATCH_AT(0x8005f724, word(0xd63f0100), after, none, pools_dta_alloc_end) { nvn_pool_role_end(); }
 PATCH_AT(0x811c9d0c, word(0xd63f0100), before, none, pools_dta_virtual) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "dta_virtual_pool_create"); }
 PATCH_AT(0x811c9d0c, word(0xd63f0100), after, none, pools_dta_virtual_end) { nvn_pool_role_end(); }
 /* the display's buffers at boot (0x21, 95.6 MB): window textures (0x8114e7ac) */

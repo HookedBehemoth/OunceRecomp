@@ -1,5 +1,4 @@
-//! The native NVN layer (runtime/nvn_native.c, nvn_layout.c), the render-target pool and slots (nn_applet.c,
-//! games/oot/patches/rt_slots.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
+//! The native NVN layer (runtime/nvn_native.c, nvn_layout.c), the render-target pool (nn_applet.c) and the host copies the game asks for (nn_libc.c, nn_fs.c, nn_video.c), compiled from
 //! the source as it is around authored memory. No game or GPU.
 
 use ounce_tests::*;
@@ -213,56 +212,6 @@ fn rt_pool_minimum() {
     let body = block(&read("runtime/nn_applet.c"), "uint64_t hos_rt_pool_size(uint64_t game)").to_string();
     let t = Tmp::new("rt-pool-minimum");
     let exe = build(&t, &cc(), "fixture.c", &fixture("rt_pool_minimum_test.c").replace("@BODY@", &body), &["-std=c11", "-O2"], &[]);
-    run(&mut clean(&exe));
-}
-
-/// from start to the end of the first end after it
-fn until<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
-    let i = find(text, start);
-    &text[i..i + find(&text[i..], end) + end.len()]
-}
-
-/// games/oot/patches/rt_slots.c's slot allocator (HOS_NATIVE_TEXALLOC and the default), its typedefs, place / take /
-/// steal and list_bad cut from the source, guest memory as host memory: slots 64 KB aligned inside [lo, hi), never
-/// overlapping, a freed slot back to its family; a full range gives no slot, and with a parked entry not asked for in
-/// REUSE_AFTER presents the smallest such entry's slot that fits, the entry going to the release queue; (the transient
-/// pool) a slot's memory goes to another image only REUSE_AFTER presents after its last use; large slots from the
-/// top, small from the bottom; (the pool's blocks) no slot crosses a block's edge, a backed block's gap is taken before a
-/// new block, and a slot larger than a block gets none; list_bad finds a wrong count, a broken previous link and a cycle.
-#[test]
-fn rt_slots_native() {
-    let src = read("games/oot/patches/rt_slots.c");
-    let parts = [
-        until(&src, "static _Thread_local int tl_local_shadow;", "\n"),
-        until(&src, "#define REUSE_AFTER", "\n"),
-        until(&src, "#define BIG_SLOT", "\n"),
-        until(&src, "typedef struct {\n    uint64_t lr, name, dta;", "} Cur;"),
-        "static Cur cur;",
-        until(&src, "typedef struct {\n    uint64_t fam, off, cap, block;", "} Slot;"),
-        until(&src, "#define MAX_SLOTS", "static volatile uint64_t frame;"),
-        until(&src, "static struct {   /* counters", "} n;"),
-        block(&src, "static uint64_t fam_of(const Cur *k) {"),
-        until(&src, "typedef struct { Cur key; uint64_t entry, block, frame; } Parked;", "static int nsteal_q;"),
-        until(&src, "#define MAX_PARKED", "static int nparked;"),
-        block(&src, "static int list_bad(uint64_t sentinel) {"),
-        block(&src, "static int by_off(const void *a, const void *b) {"),
-        until(&src, "#define IDLE_BEFORE_BLOCK", "\n"),
-        until(&src, "static uint64_t backed;", "\n"),
-        until(&src, "static int blk(uint64_t off)", "\n"),
-        until(&src, "static uint64_t blk_lo(int b)", "\n"),
-        until(&src, "static int blk_ok(int b, int backed_only)", "\n"),
-        block(&src, "static uint64_t fit(uint64_t at, uint64_t end, uint64_t cap, uint64_t align, int backed_only) {"),
-        block(&src, "static uint64_t place(uint64_t cap, uint64_t align) {"),
-        block(&src, "static Slot *steal(uint64_t need, uint64_t align, uint64_t block) {"),
-        block(&src, "static Slot *take(uint64_t fam, uint64_t need, uint64_t align, uint64_t block) {"),
-    ]
-    .join("\n");
-    let cut = Regex::new(r"static int check_on\(void\);[^\n]*\n|static void check_arenas\([^\n]*\n").unwrap().replace_all(&parts, "");
-    let t = Tmp::new("rt-slots");
-    t.write("cut.inc", &cut);
-    let dir = format!("-I{}", t.path().display());
-    let exe = build(&t, &cc(), "t.c", &fixture("rt_slots_native_test.c"),
-                    &["-std=c11", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable", &dir], &[]);
     run(&mut clean(&exe));
 }
 

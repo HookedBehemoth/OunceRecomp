@@ -23,10 +23,10 @@ patches = [
     "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/terrain_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_submit.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
     "patches/diag_nodata.c", "patches/job_sync.c",
     "patches/cull_lists.c", "patches/mesh_binds.c",
-    "patches/mesh_system.c", "patches/movie.c", "patches/ndsr.c", "patches/passes.c", "patches/patch_log.c",
+ "patches/movie.c", "patches/ndsr.c", "patches/passes.c", "patches/patch_log.c",
     "patches/sky_lut.c", "patches/tex_dedup.c", "patches/texdata.c",
     "patches/eng_jobs.c", "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
-    "patches/rt_slots.c", "patches/pools.c", "patches/tex_cpu.c", "patches/hooks.c",
+    "patches/pools.c", "patches/tex_cpu.c", "patches/hooks.c",
     "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/option_rows.c", "patches/graphics.c",
     "patches/determinism.c", "patches/hr_host.c", "patches/state_snap.c",
 ]
