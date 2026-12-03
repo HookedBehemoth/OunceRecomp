@@ -125,7 +125,10 @@ struct CubeUnit {
     u32 unk29d0 = 0;
     f32 unk29d4 = 0.0f;
     f32 unk29d8 = 0.0f;
-    u8 unk29dc[0x2af0 - 0x29dc] = {};
+    u8 unk29dc[4] = {};
+    char* pName = nullptr;                         // +0x29e0
+    s32 nameSize = 0;
+    u8 unk29ec[0x2af0 - 0x29ec] = {};
     CubeBakeLight bakeLights[8] = {};              // +0x2af0
     u64 entry = 0;
     u32 flags = 0;
@@ -140,6 +143,7 @@ static_assert(NN_OFFSETOF(CubeUnit, unk29c0) == 0x29c0);
 static_assert(NN_OFFSETOF(CubeUnit, arrayIndex) == 0x130);
 static_assert(NN_OFFSETOF(CubeUnit, unk2998) == 0x2998);
 static_assert(NN_OFFSETOF(CubeUnit, unk29d0) == 0x29d0);
+static_assert(NN_OFFSETOF(CubeUnit, pName) == 0x29e0);
 static_assert(NN_OFFSETOF(CubeUnit, bakeLights) == 0x2af0);
 static_assert(NN_OFFSETOF(CubeUnit, entry) == 0x2d70);
 static_assert(NN_OFFSETOF(CubeUnit, flags) == 0x2d78);
@@ -192,7 +196,8 @@ struct CubeUnitPool {
     u8* pTargets2 = nullptr;
     u8 unk278[0x2dc - 0x278] = {};
     u32 unk2dc = 0;                 // +0x2dc (a depth texture's +0x08)
-    u8 unk2e0[8] = {};
+    u32 filterFormat = 0;           // +0x2e0 (of the texture a cube that can not be drawn to is filtered in)
+    u8 unk2e4[4] = {};
     u32 filterLevelCount = 0;       // +0x2e8 (a filter's)
     u32 sumsLevel = 0;              // +0x2ec (the level the light sums are gathered from)
     u8 unk2f0[0x440 - 0x2f0] = {};
@@ -323,6 +328,10 @@ struct CubeTarget {
     void ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]);
     /// Begins to gather the light sums of a level of a cube (f_8353f450)
     void GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 sourceLevel);
+    /// The levels from firstLevel to before levelEnd, each the one before it blurred (pass_cubemap_gaussian_caller)
+    void BlurLevels(DrawHolder& holder, f32 amount, u32 index, u32 firstLevel, u32 levelEnd, u32 times);
+    /// The first cube of the source becomes this one's, blurred so many times (f_8353fda0)
+    void CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times);
     /// Gives the textures back
     void EndDrawing(DrawHolder& holder);
 
@@ -355,6 +364,10 @@ private:
     void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, u8 format, u8 samples, u32 size);
     /// Draws to a texture's layer and level (f_8026fc50)
     void BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);
+    void BeginColorTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer);
+    struct BlurStep;
+    void Blur(DrawHolder& holder, const BlurStep& step);
+    void BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary);
 };
 static_assert(NN_OFFSETOF(CubeTarget, cube) == 0x0f8);
 static_assert(NN_OFFSETOF(CubeTarget, faceColor) == 0x200);

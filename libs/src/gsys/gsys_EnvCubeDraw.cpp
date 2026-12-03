@@ -217,47 +217,84 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
     agl::record::SetViewport(holder, entry.viewport, target.GetBuffer());
 }
 
-/// Whether the cube's levels are made in the cube itself, by the filter that is translated
-bool IsFilteredInPlace(const CubeEntry& entry) {
+/// Whether the filter's way is translated: all but the copy back into the cube, for pools that are not filtered in place
+bool IsFilterTranslated(const CubeEntry& entry) {
     const agl::env::CubeUnitPool& pool = *entry.pPool;
-    const agl::env::CubeTextureHeader& texture = *entry.pUnit->pTexture;
-    return (entry.pUnit->unk180 | entry.pUnit->unk188) != 0 && !IsBlockCompressed(texture) &&
-           (pool.mode & agl::env::CubeMode::kRenderToCube) != 0 && (pool.mode & agl::env::CubeMode::kClearsName) == 0 &&
-           entry.pDepthTexture == nullptr && entry.pFilter != nullptr &&
-           entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals;
+    return (pool.mode & agl::env::CubeMode::kRenderToCube) != 0 &&
+           (entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals);
+}
+
+/// The levels of the cube in the entry's second target
+void MakeLevels(CubeEntry& entry, agl::DrawHolder& holder, u32 cubeIndex) {
+    CubeTarget& target = *entry.pTarget2->pTarget;
+    if (entry.pFilter == nullptr) {
+        target.BlurLevels(holder, 1.0f, cubeIndex, 1, 0xffffffffu, 0);
+        return;
+    }
+    agl::env::CubeFilterJob job;
+    job.pHolder = &holder;
+    job.pTexture = &target.sampler;
+    job.cubeIndex = cubeIndex;
+    entry.pFilter->levelCount = entry.pPool->filterLevelCount;
+    entry.pFilter->MakeLevels(job);
+    entry.pFilter->Blur(job);
+}
+
+/// The finished cube's levels. A cube that can not be drawn to is filtered in a texture of its own
+void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
+    constexpr usize kVirtual_SetTexture = 0x28 / 8;
+    constexpr u32 kCube = 8;
+    constexpr u32 kLevels = 15;
+    const agl::env::CubeUnitPool& pool = *entry.pPool;
+    CubeUnit& unit = *entry.pUnit;
+    const bool isCompressed = IsBlockCompressed(*unit.pTexture);
+    const bool isArray = (pool.mode & agl::env::CubeMode::kArray) != 0;
+
+    void* pOwn = nullptr;
+    if (isCompressed) {
+        agl::DynamicTextureDesc desc;
+        desc.format = pool.filterFormat;
+        desc.type = kCube;
+        desc.width = desc.height = std::max<u32>(reinterpret_cast<const agl::env::CubeTextureHeader&>(*entry.pTarget->pTarget).width, 1);
+        desc.mipLevels = kLevels;
+        pOwn = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFilter);
+    }
+    const void* pTexture = isCompressed ? pOwn : static_cast<const void*>(unit.pTexture);
+    engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget2, kVirtual_SetTexture), entry.pTarget2, pTexture);
+    CubeTarget& target = *entry.pTarget2->pTarget;
+    if (isCompressed || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
+    MakeLevels(entry, holder, entry.pDepthTexture == nullptr && isArray ? unit.arrayIndex : 0u);
+
+    if ((pool.mode & agl::env::CubeMode::kClearsName) != 0) unit.pName[unit.nameSize - 1] = 0;
+    if (isCompressed) {
+        agl::TextureCopyRange range;
+        range.layerCount = kFaceCount;
+        range.levelCount = std::min<s32>(target.sampler.shape.levels, unit.pTexture->mipLevels);
+        range.toLayer = isArray ? static_cast<s32>(unit.arrayIndex) * kFaceCount : 0;
+        agl::record::CompressTexture(holder, target.sampler, reinterpret_cast<const agl::RegisteredTextureData&>(*unit.pTexture), range);
+    }
+    agl::record::FreeTexture(pOwn);
 }
 
 /// pass_cubemap_filter_caller
 void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
-    constexpr usize kVirtual_SetTexture = 0x28 / 8;
-    if (!IsFilteredInPlace(entry)) {
+    if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) return;
+    if (!IsFilterTranslated(entry)) {
         engine::GetCalls().pass_cubemap_filter_caller(&entry, &holder);
         return;
     }
     agl::env::CubeFilterEvent event;
     event.pTarget = entry.pTarget->pTarget;
     Notify(entry.pPool->pFilterListener, holder, &event);
-    CubeUnit& unit = *entry.pUnit;
-    auto& cube = reinterpret_cast<CubeTarget&>(const_cast<agl::env::CubeTextureHeader&>(*unit.pTexture));
+    auto& cube = reinterpret_cast<CubeTarget&>(const_cast<agl::env::CubeTextureHeader&>(*entry.pUnit->pTexture));
     if (cube.computeId != CubeTarget::NoFace) {
         constexpr s32 kFramesUntilSums = 2;
-        cube.GatherSums(holder, event.pTarget->sampler, entry.pPool->sumsLevel);
+        cube.GatherSums(holder, entry.pTarget->pTarget->sampler, entry.pPool->sumsLevel);
         entry.shPending = kFramesUntilSums;
     }
-    if (event.isFiltered != 1) {
-        unit.unk29c8--;
-        entry.cancelled = 1;
-        return;
-    }
-    engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget2, kVirtual_SetTexture), entry.pTarget2, unit.pTexture);
-    agl::env::CubeFilterJob job;
-    job.pHolder = &holder;
-    job.pTexture = &entry.pTarget2->pTarget->sampler;
-    job.cubeIndex = (entry.pPool->mode & agl::env::CubeMode::kArray) != 0 ? unit.arrayIndex : 0u;
-    entry.pFilter->levelCount = entry.pPool->filterLevelCount;
-    entry.pFilter->MakeLevels(job);
-    entry.pFilter->Blur(job);
-    unit.unk29c8--;
+    if (event.isFiltered == 1) FilterCube(entry, holder);
+    agl::record::FreeTexture(reinterpret_cast<void*&>(entry.pDepthTexture));
+    entry.pUnit->unk29c8--;
     entry.cancelled = 1;
 }
 

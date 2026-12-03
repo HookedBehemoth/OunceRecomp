@@ -329,6 +329,9 @@
     ENGINE_PLACE(CubeFaces1) \
     ENGINE_PLACE(CubeFaces2) \
     ENGINE_PLACE(CubeFaces3) \
+    ENGINE_PLACE(CubeBlur) \
+    ENGINE_PLACE(CubeBlurAgain) \
+    ENGINE_PLACE(CubeFilter) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \

@@ -187,6 +187,184 @@ void CubeTarget::ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]
     }
 }
 
+/// A cube's level blurred into a level of this one
+struct CubeTarget::BlurStep {
+    f32 amount = 0.0f;
+    TextureSamplerData* pSource = nullptr;
+    u32 sourceCube = 0;
+    u32 sourceLevel = 0;
+    u32 toCube = 0;
+    u32 toLevel = 0;
+    u32 times = 1;
+};
+
+namespace {
+
+constexpr u32 kSamplerDirty_Filter = 1u << 2;
+constexpr u32 kSamplerDirty_Lod = 1u << 3;
+
+/// Samples all levels until it is put back
+class AllLevels {
+public:
+    AllLevels(TextureSamplerData& sampler, u8 mipFilter) : m_Sampler(sampler), m_Desc(sampler.desc) {
+        sampler.desc.minLod = 0.0f;
+        sampler.desc.maxLod = static_cast<f32>(sampler.shape.levels);
+        sampler.desc.lodBias = 0.0f;
+        sampler.desc.magFilter = sampler.desc.minFilter = 1;
+        sampler.desc.mipFilter = mipFilter;
+        sampler.dirty |= kSamplerDirty_Lod | kSamplerDirty_Filter;
+    }
+    ~AllLevels() {
+        m_Sampler.desc.minLod = m_Desc.minLod;
+        m_Sampler.desc.maxLod = m_Desc.maxLod;
+        m_Sampler.desc.lodBias = m_Desc.lodBias;
+        m_Sampler.desc.magFilter = m_Desc.magFilter;
+        m_Sampler.desc.minFilter = m_Desc.minFilter;
+        m_Sampler.desc.mipFilter = m_Desc.mipFilter;
+        m_Sampler.dirty |= kSamplerDirty_Lod | kSamplerDirty_Filter;
+    }
+    AllLevels(const AllLevels&) = delete;
+    AllLevels& operator=(const AllLevels&) = delete;
+
+private:
+    TextureSamplerData& m_Sampler;
+    SamplerDesc m_Desc;
+};
+
+void ApplyBlurState(DrawHolder& holder) {
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.cullMode = static_cast<u8>(nvn::Face::None);
+    state.flags &= ~1u;
+    record::Apply(holder, state);
+}
+
+/// A face of a cube's level, blurred in one direction (f_8025ece0; of an array f_83559480)
+void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face, bool isDown) {
+    enum Constant : u32 {
+        Constant_IsSwizzled, Constant_Face, Constant_Cube, Constant_Level, Constant_Size, Constant_Amount, Constant_Direction
+    };
+    constexpr s32 kProgram_Blur = 113;
+    constexpr u8 kSwizzledBit = 1u << 0;
+    const bool isArray = source.shape.type != DynamicTextureShape::Type_Cube;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(kProgram_Blur).pVariations;
+    const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
+
+    record::BindProgram(holder, program);
+    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
+    const auto set = [&](Constant constant, const auto& value) { record::SetConstant(holder, program, constant, &value, sizeof value); };
+    const s32 isSwizzled = (source.flags & kSwizzledBit) != 0 ? 1 : 0;
+    set(Constant_IsSwizzled, isSwizzled);
+    set(Constant_Level, static_cast<f32>(level));
+    set(Constant_Face, face);
+    if (isArray) set(Constant_Cube, cube);
+    set(Constant_Amount, amount);
+    set(Constant_Size, static_cast<f32>(GetSizeAt(source.shape, level)));
+    const f32 direction[2] = {isDown ? 0.0f : 1.0f, isDown ? 1.0f : 0.0f};
+    set(Constant_Direction, direction);
+    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
+    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
+    record::DrawIndices(holder, indices, indices.primitive, 1);
+}
+
+}  // namespace
+
+void CubeTarget::BeginColorTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer) {
+    RenderBuffer& buffer = GetBuffer();
+    for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) buffer.SetRenderTargetColor(i, nullptr);
+    buffer.SetRenderTargetDepth(nullptr);
+    colorTarget.Show(texture, textureLevel, layer);
+    buffer.SetRenderTargetColor(0, reinterpret_cast<RenderTargetColor*>(&colorTarget));
+    const f32 size = static_cast<f32>(GetSizeAt(texture.shape, textureLevel));
+    buffer.SetVirtualSize(size, size);
+    buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
+    Viewport viewport;
+    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader;
+    viewport.bounds = CalcViewportBounds(size, size, GetViewportMode());
+    const auto& values = *static_cast<const RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues);
+    record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
+}
+
+/// To the side into the temporary cube, then down into this one (f_80261b40)
+void CubeTarget::BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary) {
+    for (u32 side = 0; side < kFaceCount; side++) {
+        BeginColorTarget(holder, temporary, 0, side);
+        if (side == 0) SetWholeViewport(holder, GetBuffer());
+        DrawBlurredFace(holder, step.amount, *step.pSource, step.sourceCube, step.sourceLevel, side, false);
+        record::PopTarget(holder);
+    }
+    WaitForTexture(holder, temporary);
+    for (u32 side = 0; side < kFaceCount; side++) {
+        BeginColorTarget(holder, cube, step.toLevel, step.toCube * kFaceCount + side);
+        if (side == 0) SetWholeViewport(holder, GetBuffer());
+        DrawBlurredFace(holder, step.amount, temporary, 0, 0, side, true);
+        record::PopTarget(holder);
+    }
+    WaitForTexture(holder, cube);
+}
+
+/// (f_80275cc0)
+void CubeTarget::Blur(DrawHolder& holder, const BlurStep& step) {
+    record::Sampler shown(true);
+    auto& temporary = reinterpret_cast<TextureSamplerData&>(shown.Get());
+    temporary.desc.magFilter = temporary.desc.minFilter = 1;
+    temporary.desc.mipFilter = 0;
+    temporary.dirty |= kSamplerDirty_Filter;
+
+    DynamicTextureDesc desc;
+    desc.format = cube.format;
+    desc.type = DynamicTextureShape::Type_Cube;
+    desc.width = desc.height = GetSizeAt(step.pSource->shape, step.sourceLevel);
+    void* pTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeBlur);
+    temporary.Show(*static_cast<const DynamicTexture*>(pTexture));
+    BlurWith(holder, step, temporary);
+    record::FreeTexture(pTexture);
+    if (step.times <= 1) return;
+
+    // Once more and more, from the level itself
+    BlurStep again = step;
+    again.pSource = &sampler;
+    again.sourceCube = step.toCube;
+    again.sourceLevel = step.toLevel;
+    desc.width = desc.height = GetSizeAt(cube.shape, step.toLevel);
+    pTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeBlurAgain);
+    temporary.Show(*static_cast<const DynamicTexture*>(pTexture));
+    for (u32 i = 1; i < step.times; i++) BlurWith(holder, again, temporary);
+    record::FreeTexture(pTexture);
+}
+
+void CubeTarget::BlurLevels(DrawHolder& holder, f32 amount, u32 index, u32 firstLevel, u32 levelEnd, u32 times) {
+    const u32 levels = cube.shape.levels;
+    if (firstLevel >= levels) return;
+    const AllLevels allLevels(sampler, 1);
+    ApplyBlurState(holder);
+    for (u32 i = firstLevel; i < std::min(levelEnd, levels); i++) {
+        BlurStep step;
+        step.amount = times != 0 ? amount : 0.0f;
+        step.pSource = &sampler;
+        step.sourceCube = step.toCube = index;
+        step.sourceLevel = i - 1;
+        step.toLevel = i;
+        step.times = std::max<u32>(times, 1);
+        Blur(holder, step);
+    }
+}
+
+void CubeTarget::CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times) {
+    constexpr f32 kAmount = 0.7f;
+    constexpr f32 kAmountOfEach = 0.3f;
+    ApplyBlurState(holder);
+    const AllLevels allLevels(sampler, 2);
+    BlurStep step;
+    step.amount = times != 0 ? std::fma(static_cast<f32>(times), kAmountOfEach, kAmount) : 0.0f;
+    step.pSource = &source;
+    step.times = std::max<u32>(times, 1);
+    Blur(holder, step);
+}
+
 namespace {
 
 /// The directions a sums' dispatch looks at

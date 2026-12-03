@@ -203,6 +203,9 @@
     X(CubeFaces1, 0x8353fd68, 0x83dae047) \
     X(CubeFaces2, 0x8353fd68, 0x83e3e978) \
     X(CubeFaces3, 0x8353fd68, 0x83cf02d9) \
+    X(CubeBlur, 0x80275e1c, 0x83e31f09) \
+    X(CubeBlurAgain, 0x80276168, 0x83e31f09) \
+    X(CubeFilter, 0x8086e9b0, 0x83caec94) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
