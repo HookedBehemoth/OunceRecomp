@@ -13,13 +13,16 @@ typedef struct {
     uint64_t x[8], content;   /* (content: a hash of the array an argument points to) */
     uint32_t f[3];
 } call;
-enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300 };
+enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300, KEPT_MAX = 32, KEPT_SIZE = 48 };
+typedef struct { void *memory; uint32_t size; uint8_t before[KEPT_SIZE], game[KEPT_SIZE]; } kept;
 typedef struct { uint8_t holder[HOLDER_SIZE], first_view; uint32_t out; } state;
 typedef struct {
     int mode, n[2], overflow;
     const char *what, *shape;
     uint64_t queue, holder, pass, out;
     state before, game;
+    int kept_count;
+    kept kept[KEPT_MAX];
     call *calls[2];
 } check;
 static _Thread_local check t;
@@ -32,6 +35,8 @@ static const struct { const char *name; int count, floats; } s_procs[] = {
     NVN_PROC_LIST(ROW)
 #define FLOAT_ROW(name, parameters, cmd, ...) {"nvn" #name, 1, COUNT(__VA_ARGS__)},
     NVN_FLOAT_PROC_LIST(FLOAT_ROW)
+#define MIXED_ROW(name, parameters, cmd, value, ...) {"nvn" #name, 1 + COUNT(__VA_ARGS__), 1},
+    NVN_MIXED_PROC_LIST(MIXED_ROW)
 };
 static int ends(const char *s, const char *end) {
     const size_t n = strlen(s), m = strlen(end);
@@ -46,6 +51,8 @@ static uint32_t free_arguments(const call *c) {
                                        !strcmp(n, "BindDepthStencilState") || !strcmp(n, "BindPolygonState")))
             return 2;
         if (!strcmp(n, "SetBlendColor")) return 2;
+        if (!strcmp(n, "ClearColor")) return 4;          /* (the color: its content) */
+        if (!strcmp(n, "SetRenderTargets")) return 0x2c; /* (arrays on the stack: the textures' content; the views' building) */
         if (!strcmp(n, "CallCommands")) return 4;
         if (!strcmp(n, "AddControlMemory") || !strcmp(n, "AddCommandMemory") || !strcmp(n, "SetMemoryCallbackData")) return 0xfe;
         if (!strcmp(n, "ReportCounter") && (uint32_t)c->x[1] != 1) return 4;   /* (a time stamp: the next place in a ring) */
@@ -61,7 +68,7 @@ static uint64_t hash(const void *p, size_t n) {
 static int hook(HosProc *p, Ctx *c) {
     if (!t.mode) return 0;
     const int commands = !strncmp(p->name, "nvnCommandBuffer", 16);
-    const int state = strstr(p->name, "StateSet") != NULL;
+    const int state = strstr(p->name, "StateSet") != NULL || !strncmp(p->name, "nvnTextureViewSet", 17);
     if (commands && strstr(p->name, "MemoryUsed")) {   /* (a size: not a command) */
         if (t.mode == SPINE_CHECK_DRY) c->x[0] = 0;
         return t.mode == SPINE_CHECK_DRY;
@@ -75,6 +82,13 @@ static int hook(HosProc *p, Ctx *c) {
         memcpy(k->x, c->x, sizeof k->x);
         for (int i = 0; i < 3; i++) memcpy(&k->f[i], c->vreg[i], 4);
         if (!strcmp(p->name, "nvnCommandBufferSetBlendColor")) k->content = hash((void *)(uintptr_t)c->x[1], 16);
+        if (!strcmp(p->name, "nvnCommandBufferClearColor")) k->content = hash((void *)(uintptr_t)c->x[2], 16);
+        if (!strcmp(p->name, "nvnCommandBufferSetRenderTargets") && (uint32_t)c->x[1] <= 8) {
+            k->content = hash((void *)(uintptr_t)c->x[2], 8 * (size_t)(uint32_t)c->x[1]);
+            const uint64_t *views = (const uint64_t *)(uintptr_t)c->x[3];
+            for (uint32_t i = 0; views && i < (uint32_t)c->x[1]; i++) k->content = k->content * 2 + (views[i] != 0);
+            k->content = k->content * 2 + (c->x[5] != 0);
+        }
         if (!strcmp(p->name, "nvnCommandBufferCallCommands")) k->content = hash((void *)(uintptr_t)c->x[2], 8 * (uint32_t)c->x[1]);
     } else t.overflow = 1;
     if (!commands || t.mode != SPINE_CHECK_DRY) return 0;
@@ -111,12 +125,23 @@ int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t
     for (int i = 0; i < 2; i++)
         if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
     t.what = what, t.shape = NULL, t.queue = queue, t.holder = holder, t.pass = pass, t.out = out;
-    t.n[0] = t.n[1] = t.overflow = 0;
+    t.n[0] = t.n[1] = t.overflow = t.kept_count = 0;
     get_state(&t.before);
     t.mode = SPINE_CHECK_GAME;
     return 1;
 }
+void spine_check_keep(void *memory, uint32_t size) {
+    if (t.mode != SPINE_CHECK_GAME || t.kept_count == KEPT_MAX || size > KEPT_SIZE) return;
+    kept *k = &t.kept[t.kept_count++];
+    k->memory = memory, k->size = size;
+    memcpy(k->before, memory, size);
+}
 void spine_check_dry(void) {
+    for (int i = 0; i < t.kept_count; i++) {
+        kept *k = &t.kept[i];
+        memcpy(k->game, k->memory, k->size);
+        memcpy(k->memory, k->before, k->size);
+    }
     get_state(&t.game);
     put_state(&t.before);
     t.shape = NULL;
@@ -158,12 +183,26 @@ static int extra_calls(int i, int k) {
     }
     return 0;
 }
+/* (each function's own counts: a line at its 100th, 1000th, 10000th ... run) */
+static struct { const char *name; volatile int32_t runs, differ, calls, extra, moved, results; } s_counts[32];
+static int count_of(const char *what) {
+    for (int i = 0; i < 32; i++) {
+        const char *have = __atomic_load_n(&s_counts[i].name, __ATOMIC_ACQUIRE);
+        if (!have && __atomic_compare_exchange_n(&s_counts[i].name, &have, what, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return i;
+        if (have && !strcmp(have, what)) return i;
+    }
+    return 31;
+}
+void spine_check_result(const char *what, uint32_t libs, uint32_t game) {
+    if (libs != game && os_atomic_inc(&s_counts[count_of(what)].results) <= 5) hos_log("spine check: %s: libs returns %u, the game %u", what, libs, game);
+}
 void spine_check_end(void) {
     static volatile int32_t runs, differ, calls, printed, moved_calls, moved_shown, skipped, skipped_shown, states;
     if (!t.mode) return;
     state libs;
     get_state(&libs);
     put_state(&t.game);
+    for (int i = 0; i < t.kept_count; i++) memcpy(t.kept[i].memory, t.kept[i].game, t.kept[i].size);
     t.mode = SPINE_CHECK_OFF;
     int i = 0, k = 0, moved = 0, skips = 0;   /* (i: libs' call, k: the game's) */
     while (i < t.n[0] && k < t.n[1]) {
@@ -191,6 +230,15 @@ void spine_check_end(void) {
     __atomic_fetch_add(&moved_calls, moved, __ATOMIC_RELAXED);
     __atomic_fetch_add(&skipped, skips, __ATOMIC_RELAXED);
     const int32_t r = os_atomic_inc(&runs);
+    const int ci = count_of(t.what);
+    const int32_t own = os_atomic_inc(&s_counts[ci].runs);
+    if (wrong) os_atomic_inc(&s_counts[ci].differ);
+    __atomic_fetch_add(&s_counts[ci].calls, i - moved, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_counts[ci].extra, skips, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_counts[ci].moved, moved, __ATOMIC_RELAXED);
+    if (own == 100 || own == 1000 || own % 10000 == 0)
+        hos_log("spine check count: %s: %d runs, %d differ, %d calls equal, %d of the game alone, %d moved, %d results differ", t.what, own,
+                s_counts[ci].differ, s_counts[ci].calls, s_counts[ci].extra, s_counts[ci].moved, s_counts[ci].results);
     if (wrong && os_atomic_inc(&printed) <= 40) {
         hos_log("spine check: %s (pass %#llx): DIFFERS at libs' call %d of %d, the game's %d of %d%s", t.what, (unsigned long long)t.pass, i, t.n[0], k,
                 t.n[1], t.overflow ? " (too many to keep)" : "");
