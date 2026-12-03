@@ -196,6 +196,7 @@ Tree / Hyrule Field):
   in it too
 - 2026-12-03, the effects before the water and the effects' compute step: 2437 / 654 functions, 594 / 758 virtual ones. Merges
   of other parts are in it too: 2208 of the Deku Tree's are the bake lights' callbacks
+- 2026-12-03, the water simulation: 216 / 367 functions, 594 / 756 virtual ones. Merges of other parts are in it
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
