@@ -90,7 +90,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Layer3D.cpp',
     'src/gsys/gsys_Layer3DOpaqueXlu.cpp',
     'src/gsys/gsys_Layer3DEffects.cpp', 'src/gsys/gsys_Smaa.cpp', 'src/gsys/gsys_ToneMapping.cpp',
-    'src/agl/agl_RecordSampler.cpp', 'src/agl/agl_RecordTexture.cpp', 'src/gsys/gsys_SceneColor.cpp', 'src/gsys/gsys_DeferredLighting.cpp', 'src/gsys/gsys_SkinShading.cpp', 'src/gsys/gsys_SceneDispatch.cpp', 'src/gsys/gsys_VolumeMask.cpp', 'src/gsys/gsys_ColorCopy.cpp', 'src/gsys/gsys_ScenePhases.cpp', 'src/gsys/gsys_Stars.cpp', 'src/gsys/gsys_GpuCull.cpp', 'src/agl/agl_WindowBlit.cpp',
+    'src/agl/agl_RecordSampler.cpp', 'src/agl/agl_RecordTexture.cpp', 'src/gsys/gsys_SceneColor.cpp', 'src/gsys/gsys_DeferredLighting.cpp', 'src/gsys/gsys_SkinShading.cpp', 'src/gsys/gsys_SceneDispatch.cpp', 'src/gsys/gsys_VolumeMask.cpp', 'src/gsys/gsys_ColorCopy.cpp', 'src/gsys/gsys_ScenePhases.cpp', 'src/gsys/gsys_Stars.cpp', 'src/gsys/gsys_GpuCull.cpp', 'src/agl/agl_WindowBlit.cpp', 'src/gsys/gsys_SceneLights.cpp',
     'src/agl/agl_GpuEvent.cpp',
     'src/agl/agl_CubeMap.cpp',
     'src/agl/agl_PrimitiveShape.cpp',

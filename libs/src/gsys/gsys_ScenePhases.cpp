@@ -8,83 +8,17 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
 
-// The scene's passes at the points of the 3D layer's step 1, but those of Phase_Lights (pass_scene_pipeline)
+// The scene's passes at the points of the 3D layer's step 1 (pass_scene_pipeline; Phase_Lights: gsys_SceneLights.cpp)
 
 namespace gsys {
 
+using namespace scene;
+
 namespace {
-
-constexpr u32 kRenderBufferEnd = 0x28 / 8;
-constexpr u32 kL2Cache = 0x100;
-constexpr u32 kTargetBarrier = 0x12;
-constexpr u32 kShaderBarrier = 0x11;
-constexpr s32 kAnySortKey = -1;
-
-constexpr s32 kTexture_FogB = 2;
-constexpr s32 kTexture_FogA = 11;
-constexpr s32 kTexture_Fluid = 17;
-constexpr s32 kTexture_Sampled = 18;
-
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
-/// The system's own textures (the first part)
-struct SystemTextures {
-    u8 reserved00[0x18] = {};
-    const void* pFluid = nullptr;   // +0x18: texture samplers
-    u8 reserved20[8] = {};
-    const void* pFog = nullptr;     // +0x28
-};
-static_assert(NN_OFFSETOF(SystemTextures, pFluid) == 0x18);
-static_assert(NN_OFFSETOF(SystemTextures, pFog) == 0x28);
-
-const SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures); }
-void* GetVfxManager() { return &GetObject<u8>(engine::GetAddresses().pVfxManager); }
-
-/// The receiver of the sun shadow's light direction, with the fields after it
-struct ReceiverWithMode : LightDirectionReceiver {
-    u8 reserved250[0x18] = {};
-    s32 depthKind = 0;   // +0x268: 1: the reduced depth is read
-};
-static_assert(sizeof(LightDirectionReceiver) == 0x250);
-
-s32 GetDepthKind(const RenderPipeline& pipeline) {
-    return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
-}
-
-const agl::record::ShownTexture& AsShown(const u8* pSampler) {
-    return *reinterpret_cast<const agl::record::ShownTexture*>(pSampler);
-}
-
-void Barrier(agl::DrawHolder& holder, u32 bits) {
-    const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? bits | kL2Cache : bits);
-}
-
-void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) {
-    if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    table.pSamplers[slot] = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTexture));
-    table.slots[slot].flags &= static_cast<u8>(~agl::SystemTextureTable::Slot::Flag_Fallback);
-}
-
-void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
-    agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view));
-}
-
-void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
-    auto* pTarget = const_cast<RmViewViewport*>(view.pViewport);
-    if (pTarget == nullptr) return;
-    void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, pTarget, &holder);
-    }
-}
 
 /// The key of a pass over one of the view's queues, as the game makes it
 PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags) {
@@ -110,7 +44,7 @@ PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 pas
     key.scissor[0] = key.scissor[1] = FLT_MAX;
     key.scissor[2] = key.scissor[3] = -FLT_MAX;
     key.viewport.vtable = reinterpret_cast<decltype(key.viewport.vtable)>(static_cast<u8*>(addresses.pViewportVtable) + kVtableHeader);
-    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, GetObject<s32>(addresses.pViewportMode), 0.0f, 1.0f};
+    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, *static_cast<const s32*>(addresses.pViewportMode), 0.0f, 1.0f};
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;   // from 0, the whole queue
     return call;
@@ -123,6 +57,7 @@ void ColorCopyPass::DrawPhase(const ColorCopyEvent& event) {
         case Phase_Start: return DrawStart(event);
         case Phase_SunOcclusion: return pSunOcclusion->Clear(*event.pHolder);
         case Phase_Shadows: return DrawShadows(event);
+        case Phase_Lights: return DrawLights(event);
         case Phase_AfterOpaque: return DrawAfterOpaque(event);
         default: return;
     }
@@ -277,15 +212,20 @@ void ColorCopyPass::FreeViewTextures(u32 viewSlot) {
 
 /// Whole rates for every viewport, then the ones of the part
 void ColorCopyPass::SetShadingRates(agl::DrawHolder& holder) {
-    constexpr u32 kRateCount = 0x10;
     if (pOptional == nullptr || pOptional->hasShadingRates != 1) return;
     const auto& procs = nvn::GetProcs();
     procs.CommandBufferBindShadingRateImage(holder.pCommands, nullptr, 0);
     for (s32 i = 0; i < pOptional->rateCount; ++i) {
         procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), 0, nullptr);
     }
+    SetShadingRatePalettes(holder);
+}
+
+void ColorCopyPass::SetShadingRatePalettes(agl::DrawHolder& holder) {
+    constexpr u32 kRateCount = 0x10;
+    if (pOptional == nullptr || pOptional->hasShadingRates != 1) return;
     for (s32 i = 0; i < pOptional->rateCount; ++i) {
-        procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), kRateCount, &pOptional->pRates[i]);
+        nvn::GetProcs().CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), kRateCount, &pOptional->pRates[i]);
     }
 }
 
@@ -306,7 +246,7 @@ void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {
     SetShadingRates(holder);
     BeginView(holder, view);
     pStars->Draw(holder, view);
-    gsys::EndView(holder, view);
+    scene::EndView(holder, view);
 
     SetFogTextures(view);
     if (pDispatch != nullptr) {
@@ -318,7 +258,7 @@ void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {
     if (target.memory.pPool != nullptr) Barrier(holder, kTargetBarrier);
     BeginView(holder, view);
     pDispatchSource->Draw(holder, viewSlot, view);
-    gsys::EndView(holder, view);
+    scene::EndView(holder, view);
 
     engine::GetCalls().sampled_view_draw(pSampledViews, &holder, viewSlot, config.GetEntry(viewSlot).blurTextureA);
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
@@ -366,7 +306,7 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
             }
         }
     }
-    gsys::EndView(holder, view);
+    scene::EndView(holder, view);
 }
 
 }  // namespace gsys

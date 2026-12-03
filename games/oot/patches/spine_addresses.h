@@ -62,6 +62,8 @@
 #define SPINE_AT_pBlockBindStorage 0x84cb4fb8
 #define SPINE_AT_pNoBindingEntry 0x84cb5d10
 #define SPINE_AT_pNoShapeDraw 0x84cb5db0
+#define SPINE_AT_pSettingsType 0x84ca99e0
+#define SPINE_AT_pSettingsTypeVtable 0x84c9dbd8
 #define SPINE_AT_pSceneStorage 0x84ca0fa8
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
 #define SPINE_AT_pEmptyDelegateVirtuals 0x84cb5db0

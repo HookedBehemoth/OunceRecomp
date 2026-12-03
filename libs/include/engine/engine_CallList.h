@@ -60,6 +60,29 @@
     ENGINE_CALL(void, star_context_make, (void* pContext, const void* pView, const void* pProjection)) \
     ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
+    ENGINE_CALL(void, volume_fog_chain_record, (void* pObject, void* pHolder, const void* pInput)) \
+    ENGINE_CALL(void, exposure_pass_sum_c, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, exposure_pass_sum_b, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, exposure_pass_sum_a, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, light_visibility_pass, (void* pObject, void* pHolder, const void* pInput)) \
+    ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
+    ENGINE_CALL(void, local_shadow_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_local_shadow_updatable, (void* pObject, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_local_shadow, (void* pObject, void* pHolder, void* pView, void* pPipeline, void* pTextureA, void* pTextureB, uint32_t flag)) \
+    ENGINE_CALL(void, pass_depth_buffer, (void* pObject, void* pHolder, uint32_t viewSlot, void* pSource)) \
+    ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
+    ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
+    ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
+    ENGINE_CALL(void, pass_wet_mask, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, pass_fog_prepass_depth, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_skin_shading, (void* pObject, void* pHolder, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_fog_half_depth, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_reduce_prepass, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_fog_water, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, pass_shading_rate_image, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
+    ENGINE_CALL(void, shading_rate_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig, const void* pTextureB, const void* pTextureD, uint32_t flag)) \
+    ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_snapshot, (void* pObject, void* pHolder, void* pPipeline, void* pView)) \
@@ -196,6 +219,7 @@
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
     ENGINE_CALL(void, storage_block_barrier, (void* pCode, void* pBlock, void* pHolder, const void* pOption)) \
+    ENGINE_CALL(void*, settings_cast, (void* pCode, void* pTarget, const void* pType)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
 // The operating system's calls, and what the renderer wants to be told
@@ -306,6 +330,8 @@
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
     ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
+    ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
+    ENGINE_ADDRESS(pSettingsTypeVtable) \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pEmptyDelegateVirtuals)  /* of a delegate that does nothing */ \
     ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \

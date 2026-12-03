@@ -11,11 +11,14 @@ namespace gsys {
 struct SceneDispatchSource {
     struct View {
         void* pTextureA = nullptr;              // +0x000: a dynamic texture
-        u8 reserved008[0x18] = {};
+        u8 reserved008[8] = {};
+        void* pTextureC = nullptr;              // +0x010: null: samplerD shows nothing
+        u8 reserved018[8] = {};
         void* pTextureB = nullptr;              // +0x020: a dynamic texture
         u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
         u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
-        u8 samplerC[0xb90 - 0x218] = {};        // +0x218: a texture sampler
+        u8 samplerC[0xf8] = {};                 // +0x218: a texture sampler
+        u8 samplerD[0xb90 - 0x310] = {};        // +0x310: a texture sampler
     };
     struct Program {
         u8 reserved00[8] = {};
