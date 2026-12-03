@@ -756,6 +756,18 @@ PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, 
     else api->spine_gpu_cull(GP(cull), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
+           guest(0x8027be40, 0x8007f690, 0x8027c9e0, 0x802b9490, 0x801b1a30, 0x831b0840, 0x831b08a0, 0x831b0900), sp, as(x0, scene), as(x1, event)) {
+    const hr_host_api *api = spine();
+    if (!api) return guest_orig(orig, scene, event);
+    static volatile int32_t n;
+    count_call(&n, "scene_listener_draw");
+    const int alternate = spine_alternate_begin("scene_listener_draw");
+    if (alternate == 1) guest_orig(orig, scene, event);
+    else api->spine_cube_face(GP(scene), GP(event));
+    if (alternate) spine_alternate_end();
+    return 1;
+}
 PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, pass_stars, orig, guest(0x806699a0, 0x834c0e00, 0x806559e0),
            sp, as(x0, stars), as(x1, holder), as(x2, view)) {
     const hr_host_api *api = spine();

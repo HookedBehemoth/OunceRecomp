@@ -24,6 +24,7 @@
 #include "agl/agl_MainScreen.h"
 #include "agl/agl_WindowBlit.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_CubeFaceDraw.h"
 #include "gsys/gsys_GpuCull.h"
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_Stars.h"
@@ -262,6 +263,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_color_copy(
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_phase(void* scene, const void* event) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::ColorCopyPass*>(scene)->DrawPhase(*static_cast<const gsys::ColorCopyEvent*>(event));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(void* scene, const void* event) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_stars(void* stars, void* holder, void* view) {
     const hr::TranslatedFrame frame;

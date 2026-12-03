@@ -180,7 +180,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 11 | `scene_listener_draw` 0x80279e10 | 318 | – | – | – | `f_802b9490`; 6 shared | 1 |
+| 11 | done (libs, `gsys_CubeFaceDraw.cpp`): `scene_listener_draw` 0x80279e10 | 318 | – | – | – | `f_802b9490`; 6 shared | 1 |
 | 11 | done (libs, `gsys_EnvCubeDraw.cpp`): `pass_env_cube_capture_face` 0x80288e50 | 248 | `pass_env_cube_capture` | test | – | `f_8025d0c0`, `sead_persp_proj_inline_a`, `f_80289240` | 3 |
 | 11 | done (libs, `gsys_SkyDraw.cpp`): `sky_draw` 0x802a5e20 | 613 | `scene_listener_draw`, `pass_scene_pipeline` | test | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 8 shared | 0 |
 | 11 | done (libs, `gsys_BakeLightDraw.cpp`): `bake_light_cube_draw` 0x8098bff0 | 1511 | `scene_listener_draw`, `pass_copy_color_buffer` | doc | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_801b1a30`, `f_831b08a0`, `f_831b0900`, `f_831b0840`; 6 shared | 0 |

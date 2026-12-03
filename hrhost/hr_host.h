@@ -301,6 +301,7 @@ void hr_host_spine_gpu_cull(void *cull, void *holder, void *input);
 uint32_t hr_host_spine_color_copy_capturing(const void *pass);
 void hr_host_spine_color_copy(void *pass, const void *event);
 void hr_host_spine_scene_phase(void *scene, const void *event);
+void hr_host_spine_cube_face(void *scene, const void *event);
 void hr_host_spine_stars(void *stars, void *holder, void *view);
 void hr_host_spine_scene_dispatch(void *pass, void *holder, void *config);
 void hr_host_spine_copy_texture(void *from, void *holder, void *to);
@@ -486,6 +487,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_color_copy) \
     X(spine_color_copy_capturing) \
     X(spine_gpu_cull) \
+    X(spine_cube_face) \
     X(spine_stars) \
     X(spine_scene_phase) \
     X(spine_scene_source_draw) \

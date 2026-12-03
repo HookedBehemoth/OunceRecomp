@@ -33,6 +33,7 @@ struct ColorCopyEvent {
 static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
+struct CubeFaceDrawEvent;     // gsys_CubeFaceDraw.h
 struct BakeLightDraw;         // gsys_BakeLightDraw.h
 struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
 struct LightExposure;         // gsys_LightExposure.h
@@ -389,7 +390,11 @@ struct ColorCopyPass {
     LocalShadowView* pLocalShadowViews = nullptr;      // +0x0990
     u8 reserved0998[0x68] = {};
     void* pSkyModel = nullptr;                         // +0x0a00: null: none
-    u8 reserved0a08[0xaf8 - 0xa08] = {};
+    u8 reserved0a08[8] = {};
+    void* pCubeSkyModel = nullptr;                     // +0x0a10: drawn alone into some of the cubes
+    u8 reserved0a18[0x90] = {};
+    void* pSecondCubeModel = nullptr;                  // +0x0aa8: drawn for the second kind of event
+    u8 reserved0ab0[0x48] = {};
     union {
         CameraAlpha* pCameraAlpha = nullptr;           // +0x0af8
         CameraAlphaRenderer* pCameraAlphaRenderer;     // (the same object)
@@ -455,7 +460,9 @@ struct ColorCopyPass {
     Result* pSecondResult = nullptr;                   // +0x0ce8
     u8 reserved0cf0[0x38] = {};
     Settings* pSettings = nullptr;                     // +0x0d28
-    u8 reserved0d30[0xdcc - 0xd30] = {};
+    u8 reserved0d30[0x80] = {};
+    f32 cubeBakeLightScale = 0.0f;                     // +0x0db0
+    u8 reserved0db4[0x18] = {};
     f32 wetness = 0.0f;                                // +0x0dcc: above 0: the wet mask is drawn
     u8 reserved0dd0[0x50] = {};
     u64 switches = 0;                                  // +0x0e20
@@ -467,7 +474,9 @@ struct ColorCopyPass {
     void* pSkyModelDraw = nullptr;                     // +0x0e48
     u8 reserved0e50[0x15] = {};
     u8 startFrames = 0;                                // +0x0e65: counts to 5, then a switch is set
-    u8 reserved0e66[0x11d8 - 0xe66] = {};
+    u8 reserved0e66[0xe] = {};
+    f32 cubeSkyScale = 0.0f;                           // +0x0e74
+    u8 reserved0e78[0x11d8 - 0xe78] = {};
     agl::ListEvent foliageCullingEvent;                // +0x11d8
     agl::ListEvent foliagePlacementEvent;              // +0x1210
     agl::ListEvent surfaceEvent;                       // +0x1248: what the lists of a view wait on
@@ -515,6 +524,8 @@ struct ColorCopyPass {
     void DrawPhase(const ColorCopyEvent& event);
     /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
     void Prepare(const ColorCopyEvent& event);
+    /// What the scene adds to a face of an environment cube (scene_listener_draw)
+    void DrawCubeFace(const CubeFaceDrawEvent& event);
     /// (pass_copy_color_buffer)
     void Handle(const ColorCopyEvent& event);
 
@@ -563,6 +574,10 @@ static_assert(NN_OFFSETOF(ColorCopyPass, foliageCullingEvent) == 0x11d8);
 static_assert(NN_OFFSETOF(ColorCopyPass, surfaceEvent) == 0x1248);
 static_assert(NN_OFFSETOF(ColorCopyPass, secondArgument) == 0x858);
 static_assert(NN_OFFSETOF(ColorCopyPass, pCameraAlpha) == 0xaf8);
+static_assert(NN_OFFSETOF(ColorCopyPass, pCubeSkyModel) == 0xa10);
+static_assert(NN_OFFSETOF(ColorCopyPass, pSecondCubeModel) == 0xaa8);
+static_assert(NN_OFFSETOF(ColorCopyPass, cubeBakeLightScale) == 0xdb0);
+static_assert(NN_OFFSETOF(ColorCopyPass, cubeSkyScale) == 0xe74);
 static_assert(NN_OFFSETOF(ColorCopyPass, pBakeLights) == 0xb10);
 static_assert(NN_OFFSETOF(ColorCopyPass, pTexturePart) == 0xb60);
 static_assert(NN_OFFSETOF(ColorCopyPass, pState) == 0xb78);

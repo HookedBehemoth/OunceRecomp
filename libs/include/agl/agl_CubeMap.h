@@ -101,7 +101,8 @@ static_assert(sizeof(CubeBakeLight) == 0x50);
 struct CubeUnit {
     u8 unk000[0x10] = {};
     const CubeTextureHeader* pTexture = nullptr;   // +0x10 (the raw cube)
-    u8 unk018[0x130 - 0x18] = {};
+    u8 unk018[0x12c - 0x18] = {};
+    u32 unk12c = 0;                                // +0x12c (2: the scene adds one model only)
     u32 arrayIndex = 0;                            // +0x130 (the unit's layer in an array cube)
     u8 unk134[0x180 - 0x134] = {};
     u64 unk180 = 0;
