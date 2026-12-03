@@ -13,6 +13,7 @@
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
 #include "agl/agl_WindowBlit.h"
+#include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_GpuCull.h"
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_Stars.h"
@@ -186,6 +187,13 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_sourc
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gpu_cull(void* cull, void* holder, void* input) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::GpuCull*>(cull)->Dispatch(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::GpuCull::Input*>(input));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_color_copy_capturing(const void* pass) {
+    return static_cast<const gsys::ColorCopyPass*>(pass)->IsCapturing() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_color_copy(void* pass, const void* event) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass*>(pass)->Handle(*static_cast<const gsys::ColorCopyEvent*>(event));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_stars(void* stars, void* holder, void* view) {
     const hr::TranslatedFrame frame;

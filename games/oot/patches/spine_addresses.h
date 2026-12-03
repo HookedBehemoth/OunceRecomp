@@ -81,3 +81,4 @@
 #define SPINE_AT_pLayerJobRun 0x84cb55b8
 #define SPINE_AT_pPipelineManager 0x84ea2780
 #define SPINE_AT_pLayerRenderer 0x84ea2de0
+#define SPINE_AT_pCameraLayers 0x84ea1cf0

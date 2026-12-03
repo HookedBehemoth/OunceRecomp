@@ -60,6 +60,20 @@
     ENGINE_CALL(void, star_context_make, (void* pContext, const void* pView, const void* pProjection)) \
     ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
+    ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
+    ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
+    ENGINE_CALL(void, color_copy_middle_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
+    ENGINE_CALL(void, color_copy_texture_part_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
+    ENGINE_CALL(void, color_copy_optional_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
+    ENGINE_CALL(void, color_copy_first_draw, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, color_copy_layers_draw, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, color_copy_last_draw, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, camera_alpha_depth_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t mode)) \
+    ENGINE_CALL(void, camera_alpha_colour_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pTexture, uint32_t mode)) \
+    ENGINE_CALL(void, bake_light_cube_draw, (float scale, void* pObject, void* pHolder, void* pView, uint32_t viewSlot, uint32_t mode)) \
+    ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
+    ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, color_copy_second_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pArgument, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
@@ -273,6 +287,7 @@
     ENGINE_ADDRESS(pShadowEntryKind)     /* -> the kind of shadow whose maps the views take */ \
     ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
+    ENGINE_ADDRESS(pCameraLayers)        /* -> the table of the cameras' layers */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \

@@ -150,6 +150,20 @@ GUEST_FN(0x834c47d0, none, volume_mask_draw, as(x0, void *, mask), as(x1, void *
 GUEST_FN(0x806699a0, none, star_context_make, as(x0, void *, context), as(x1, const void *, view), as(x2, const void *, projection));
 GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
+GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
+GUEST_FN(0x80696dd0, none, color_copy_end_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, size));
+GUEST_FN(0x80697fd0, none, color_copy_middle_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
+GUEST_FN(0x80697170, none, color_copy_texture_part_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
+GUEST_FN(0x831f7f00, none, color_copy_optional_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
+GUEST_FN(0x80697e10, none, color_copy_first_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80698290, none, color_copy_layers_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80697ce0, none, color_copy_last_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80292ef0, none, camera_alpha_depth_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, mode));
+GUEST_FN(0x8043f6a0, none, camera_alpha_colour_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, texture), as(w4, uint32_t, mode));
+GUEST_FN(0x8098bff0, none, bake_light_cube_draw, as(s0, float, scale), as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, viewSlot), as(w4, uint32_t, mode));
+GUEST_FN(0x831fb660, none, color_copy_textures_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, config));
+GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
+GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, argument), as(x4, const void *, target), as(x5, const void *, viewport));
 GUEST_FN(0x8027f6e0, w0, reduced_target_begin, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, isQuat));
 GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
@@ -598,6 +612,23 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate == 1) guest_orig(orig, stars, holder, view);
     else api->spine_stars(GP(stars), GP(holder), GP(view));
     if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pass_copy_color_buffer, orig,
+           guest(0x806986e0, 0x80696dd0, 0x80697fd0, 0x80697170, 0x831f7f00, 0x80697e10, 0x80698290, 0x80697ce0, 0x80292ef0, 0x8043f6a0, 0x8098bff0, 0x831fb660, 0x831e4fe0, 0x80696910),
+           sp, as(x0, pass), as(x1, event)) {
+    const hr_host_api *api = spine();
+    if (!api || api->spine_color_copy_capturing(GP(pass))) return guest_orig(orig, pass, event);
+    static volatile int32_t n;
+    count_call(&n, "pass_copy_color_buffer");
+    /* (entered at each phase of a frame: each has a check of its own) */
+    static const char *const names[2][3] = {{"pass_copy_color_buffer 0", "pass_copy_color_buffer 1", "pass_copy_color_buffer 2"},
+                                            {"pass_copy_color_buffer second 0", "pass_copy_color_buffer second 1", "pass_copy_color_buffer second 2"}};
+    const uint32_t *point = (const uint32_t *)((const char *)GP(event) + 0x18);   /* the phase and the kind */
+    const int alternate = point[0] < 3 && point[1] < 2 ? spine_alternate_begin(names[point[1]][point[0]]) : 0;
+    if (alternate == 1) guest_orig(orig, pass, event);
+    else api->spine_color_copy(GP(pass), GP(event));
+    if (alternate) spine_alternate_end();
+    return 1;
 }
 PATCH_FUNC(0x802a3700, word(0xd503237f), body(0x045e8f34229b674e), aapcs, none, pass_half_color, orig, guest(0x8353a610, 0x802a6d70, 0x8025dae0),
            sp, as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, kind)) {
