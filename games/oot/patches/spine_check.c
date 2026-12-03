@@ -402,6 +402,7 @@ int spine_alternate_begin(const char *what) {
 }
 static int same_constants(const call *a, const call *b) {
     if (strcmp(a->name, b->name)) return 0;
+    if ((!strcmp(a->name, "nvnCommandBufferUpdateUniformBuffer") || !strcmp(a->name, "nvnCommandBufferClearColor")) && a->content != b->content) return 0;
     for (size_t k = 0; k < sizeof s_procs / sizeof *s_procs; k++) {
         if (strcmp(s_procs[k].name, a->name)) continue;
         /* (what changes with each frame: an event's value, an image's handle, the place in the command memory) */

@@ -669,14 +669,19 @@ PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_rt_setup");
+    uint64_t use[2] = {0};
     const int checked = spine_check_game("pass_rt_setup", 0, holder, 0, 0);
     if (checked) {
         check_keep_targets(buffer);
+        use[0] = check_use_values(api, buffer);
         guest_orig(orig, buffer, holder, viewport, flags, clear_flags, values);
         spine_check_dry();
+        use[1] = check_use_values(api, buffer);
     }
     api->spine_set_up_targets(GP(buffer), GP(holder), GP(viewport), flags, clear_flags, GP(values));
-    if (checked) spine_check_end();
+    if (checked && spine_check_end())
+        hos_log("spine check: pass_rt_setup: use values %llx before the game's, %llx before libs', %llx after", (unsigned long long)use[0],
+                (unsigned long long)use[1], (unsigned long long)check_use_values(api, buffer));
 }
 PATCH_FUNC(0x8028ffc0, word(0xd503237f), body(0xa052b55ef3ef1e80), aapcs, none, spine_agl_quad_texture_draw, orig, guest(0x8353a610), sp, as(x0, holder), as(x1, program), as(x2, draw)) {
     const hr_host_api *api = frame_spine();

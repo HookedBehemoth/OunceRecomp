@@ -40,7 +40,8 @@ void spine_check_memory_libs(void);
 void spine_check_memory_end(const char *what);
 /* The other check, for a pass that cannot run twice in a frame: the game's version runs in one frame and libs' in the next.
    Both write down their NVN calls, all of which are made. Compared: the calls' names in order, and the arguments that are
-   no addresses (small numbers).
+   no addresses (small numbers), and the data of UpdateUniformBuffer and ClearColor.
+   Not what is written into the uniform ring.
        const int alternate = spine_alternate_begin("name");   (0: off; 1: run the game's; 2: run libs')
        if (alternate == 1) guest_orig(...); else api->...;
        if (alternate) spine_alternate_end();   */
