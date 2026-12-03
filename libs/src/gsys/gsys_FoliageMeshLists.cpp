@@ -15,9 +15,11 @@ struct DispatchArguments {
 };
 static_assert(sizeof(DispatchArguments) == kArgumentSize);
 
-struct CountPair {
-    u32 count = 0;
-    u32 unk04 = 0;
+// An indirect mesh draw's, as Vulkan reads them (NVN: the count and the first)
+struct DrawArguments {
+    u32 x = 0;
+    u32 y = 1;
+    u32 z = 1;
 };
 
 u32 ReadWord(const agl::ShaderStorageBlock& block, s32 member, u32 index = 0) {
@@ -30,9 +32,9 @@ void WriteWord(const agl::ShaderStorageBlock& block, s32 member, u32 value) {
     nn::util::CopyMemory(block.GetMemberAddress(member), &value, sizeof(value));
 }
 
-void ClearPair(const agl::ShaderStorageBlock& block, s32 member) {
-    const CountPair pair;
-    nn::util::CopyMemory(block.GetMemberAddress(member), &pair, sizeof(pair));
+void ClearDraw(const agl::ShaderStorageBlock& block, s32 member) {
+    const DrawArguments arguments;
+    nn::util::CopyMemory(block.GetMemberAddress(member), &arguments, sizeof(arguments));
 }
 
 void WriteDispatchArguments(const agl::ShaderStorageBlock& block) {
@@ -53,7 +55,7 @@ void ResetPlacementList(StorageBlockList& list, u32* pCount, u32* pDrawn) {
     list.SwapBuffer();
     ReadCounts(list, 1, pCount, pDrawn);
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-    ClearPair(block, 0);
+    ClearDraw(block, 0);
     WriteWord(block, 1, 0);
     block.FlushCurrentCopy();
 }
@@ -63,7 +65,7 @@ void ResetBladeList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
     ReadCounts(list, 1, pCount, pDrawn);
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
     for (s32 member = 0; member < 6; member += 2) {
-        ClearPair(block, member);
+        ClearDraw(block, member);
         WriteWord(block, member + 1, 0);
     }
     WriteWord(block, 6, max);
@@ -74,12 +76,12 @@ void ResetLeafList(StorageBlockList& list, u32* pCount, u32* pDrawn, u32 max) {
     list.SwapBuffer();
     ReadCounts(list, 11, pCount, pDrawn);
     const agl::ShaderStorageBlock& block = list.GetCurrentBlock();
-    ClearPair(block, 0);
+    ClearDraw(block, 0);
     WriteWord(block, 1, 0);
-    ClearPair(block, 8);
+    ClearDraw(block, 8);
     WriteWord(block, 9, 0);
     for (s32 member = 2; member < 8; member += 2) {
-        ClearPair(block, member);
+        ClearDraw(block, member);
         WriteWord(block, member + 1, 0);
     }
     WriteWord(block, 10, max);
@@ -110,10 +112,10 @@ void FoliageMeshPlacement::ReadBack() {
         }
     }
 
-    const u8 zeros[kArgumentSize] = {};
-    nn::util::CopyMemory(block.GetMemberAddress(0), zeros, sizeof(zeros));
+    const DispatchArguments arguments;
+    nn::util::CopyMemory(block.GetMemberAddress(0), &arguments, sizeof(arguments));
     for (u32 i = 0; i < ArgumentCount; i++) {
-        nn::util::CopyMemory(block.GetMemberAddress(1) + i * kArgumentSize, zeros, sizeof(zeros));
+        nn::util::CopyMemory(block.GetMemberAddress(1) + i * kArgumentSize, &arguments, sizeof(arguments));
     }
     block.FlushCurrentCopy();
 }
@@ -122,7 +124,7 @@ void FoliageMeshObjects::ResetLists() {
     flower.SwapBuffer();
     const agl::ShaderStorageBlock& flowers = flower.GetCurrentBlock();
     flowerCount = ReadWord(flowers, 1);
-    ClearPair(flowers, 0);
+    ClearDraw(flowers, 0);
     WriteWord(flowers, 1, 0);
     flowers.FlushCurrentCopy();
 

@@ -378,6 +378,7 @@ typedef struct { const char *name; uint64_t data; uint32_t size, at; } place;
 static _Thread_local struct {
     int n;
     uint32_t used, dropped;
+    int second;   /* libs' version runs */
     place places[PLACES_MAX];
     uint8_t *before, *game;
 } s;
@@ -398,13 +399,16 @@ void spine_check_state_add(const char *name, uint64_t data, uint32_t size) {
     s.used += size;
 }
 void spine_check_state_libs(void) {
+    s.second = 1;
     for (int i = 0; i < s.n; i++) {
         const place *p = &s.places[i];
         memcpy(s.game + p->at, GP(p->data), p->size);
         if (memcmp(s.game + p->at, s.before + p->at, p->size)) memcpy(GP(p->data), s.before + p->at, p->size);
     }
 }
+int spine_check_state_is_second(void) { return s.second; }
 void spine_check_state_end(const char *what) {
+    s.second = 0;
     enum { WHATS = 16 };
     static struct { const char *what; volatile int32_t runs, differ, wrote, written, dropped; } counts[WHATS];
     static os_mutex lock = OS_MUTEX_INIT;

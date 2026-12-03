@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "gsys/gsys_Foliage.h"
+#include "nn/util/util_Acos.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -88,13 +89,13 @@ u32 MakeActorKey(const GpuActor& actor) {
 }
 
 f32 Length(const nn::util::Float3& v) {
-    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
 }
 
 /// Makes a vector one long and returns its length; a short one becomes zero.
 f32 Normalize(nn::util::Float3* v) {
     const f32 length = Length(*v);
-    if (!(length > kMinSpeed)) {
+    if (length <= kMinSpeed) {
         *v = {};
         return 0.0f;
     }
@@ -118,9 +119,9 @@ void Compare(FoliageActorRecord* pActor, const FoliageActorRecord& last) {
     pActor->movement = {pActor->position.x - last.position.x, pActor->position.y - last.position.y,
                         pActor->position.z - last.position.z};
     if (std::isnan(pActor->movement.x)) pActor->movement = {};
-    const f32 dot = last.direction.x * pActor->direction.x + last.direction.y * pActor->direction.y +
-                    last.direction.z * pActor->direction.z;
-    pActor->turn = std::acos(dot < -1.0f ? -1.0f : std::min(dot, 1.0f));
+    const f32 dot = std::fma(last.direction.z, pActor->direction.z,
+                             std::fma(last.direction.y, pActor->direction.y, last.direction.x * pActor->direction.x));
+    pActor->turn = nn::util::Acos(dot < -1.0f ? -1.0f : std::min(dot, 1.0f));
     if (std::isnan(pActor->turn)) pActor->turn = 0.0f;
     pActor->speedChange = pActor->speed - last.speed;
     if (std::isnan(pActor->speedChange)) pActor->speedChange = 0.0f;

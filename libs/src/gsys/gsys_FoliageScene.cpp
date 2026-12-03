@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Memory.h"
@@ -50,9 +51,13 @@ GrassCutSweep CalcSweep(const FoliageGrassCutQuery& query) {
     return sweep;
 }
 
+f32 Length(const nn::util::Float3& v) {
+    return std::sqrt(std::fma(v.z, v.z, std::fma(v.x, v.x, v.y * v.y)));
+}
+
 // Makes the vector a unit one; its length (both zero for almost no length)
 f32 Normalize(nn::util::Float3* pVector) {
-    f32 length = std::sqrt(pVector->x * pVector->x + pVector->y * pVector->y + pVector->z * pVector->z);
+    f32 length = Length(*pVector);
     if (length <= 9.094947e-14f) {
         *pVector = {0.0f, 0.0f, 0.0f};
         return 0.0f;
@@ -63,7 +68,7 @@ f32 Normalize(nn::util::Float3* pVector) {
         constexpr f32 kRescale = 3.1298223e-20f;
         constexpr f32 kRestore = 3.1950695e+19f;
         *pVector = {pVector->x * kRescale, pVector->y * kRescale, pVector->z * kRescale};
-        length = std::sqrt(pVector->x * pVector->x + pVector->y * pVector->y + pVector->z * pVector->z);
+        length = Length(*pVector);
         result = length * kRestore;
     }
     const f32 inverse = 1.0f / length;
@@ -141,6 +146,8 @@ void ReadCounters(FoliageCounterList& list) {
 }
 
 }  // namespace
+
+void FoliageTask::NotifyOwner(void* pOwner) { engine::GetCalls().grass_cut_owner_tell(pOwner); }
 
 void FoliageTask::NotifyCut() {
     flags |= Flag_Cut;

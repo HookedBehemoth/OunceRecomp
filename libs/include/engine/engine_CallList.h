@@ -15,6 +15,7 @@
     ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
     ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
     ENGINE_CALL(void, env_cube_entry_release, (void* pEntry, uint32_t keeps)) \
+    ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
     ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \

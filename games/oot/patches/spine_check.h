@@ -45,6 +45,7 @@ void spine_check_memory_end(const char *what);
 int spine_check_state_begin(void);
 void spine_check_state_add(const char *name, uint64_t data, uint32_t size);
 void spine_check_state_libs(void);
+int spine_check_state_is_second(void);   /* libs' version runs, after the game's */
 void spine_check_state_end(const char *what);
 /* The other check, for a pass that cannot run twice in a frame: the game's version runs in one frame and libs' in the next.
    Both write down their NVN calls, all of which are made. Compared: the calls' names in order, and the arguments that are

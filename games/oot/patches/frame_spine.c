@@ -102,6 +102,11 @@ GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *,
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
+GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
+/* (an event of game logic: while libs' version is compared, the game's has sent it already) */
+static void grass_cut_owner_tell(void *owner) {
+    if (!spine_check_state_is_second()) grass_cut_owner_event(owner);
+}
 GUEST_FN(0x808a9970, none, env_cube_entry_release, as(x0, void *, entry), as(w1, uint32_t, keeps));
 GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, probe));
 GUEST_FN(0x834c0540, none, holder_submit, as(x0, void *, jobs), as(x1, void *, holder), as(w2, uint32_t, flushes), as(w3, uint32_t, finishes));
