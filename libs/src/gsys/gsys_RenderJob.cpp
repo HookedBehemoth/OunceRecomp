@@ -14,6 +14,7 @@
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
@@ -643,6 +644,24 @@ s32 ToU32(f32 value) {
     return static_cast<s32>(static_cast<u32>(value));
 }
 
+/// (ours, not the game's: a job inherits these binds of sysbind_system from its caller's list on the console, and nothing
+/// here) The blocks every stage has at storage slots 0 to 3
+void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
+    constexpr u32 kSlot0 = 0xfb000000;   // agl::LocationWord: one slot, in all stages
+    constexpr u32 kNextSlot = 0x00010101;
+    const auto* pWorld = GetObject<const EnvPlayer>(engine::GetAddresses().pWorld);
+    const RmScene* pScene = pWorld != nullptr ? pWorld->pScene : nullptr;
+    const agl::UniformBlock* const pBlocks[4] = {
+        pass.pBlock538,
+        pass.pBlock540,
+        GetObject<const agl::UniformBlock>(engine::GetAddresses().pProbeAddresses),
+        pScene != nullptr && pScene->pShadingAnalyzer != nullptr ? &pScene->pShadingAnalyzer->tint : nullptr,
+    };
+    for (u32 i = 0; i < 4; ++i) {
+        if (pBlocks[i] != nullptr) agl::BindBlock(holder.pCommands, *pBlocks[i], kSlot0 + kNextSlot * i, 0);
+    }
+}
+
 /// The key's viewport, its scissor the same: turned by the target's rotation (agl's viewport bounds)
 void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     void* pCmd = holder.pCommands;
@@ -690,7 +709,6 @@ void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     Nvn().CommandBufferSetScissor(pCmd, left32, top32, width32, height32);
     Nvn().CommandBufferSetViewport(pCmd, left32, top32, width32, height32);
     Nvn().CommandBufferSetDepthRange(pCmd, bounds.depthNear, bounds.depthFar);
-    Game().job_viewport_set(&holder);
 }
 
 }  // namespace
@@ -1183,6 +1201,7 @@ void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::List
     info.pJobKey = &keyRecord;
     const s32 taken = recorder.Begin(holder, info);
     SetKeyViewport(recordKey, holder);
+    BindInheritedStorages(pass, holder);
 
     JobContext ctx;
     DrawRecords(ctx, queue, holder, recordKey, pass, range, true, pInlineArg);

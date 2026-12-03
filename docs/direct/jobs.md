@@ -35,9 +35,10 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
 
 - Ordinary draws bind their own vertex state. Fixed-function state that a job does not set is at its defaults whenever
   the game relies on it.
-- **GPU-culled mesh draws read task and mesh storage buffers they did not bind.** Two patches make each job bind them:
-  - `games/oot/patches/mesh_system.c` runs the game's system binder at the start of every job, so storage slots 0-3 of the
-    task and mesh stages start at the system values.
+- **GPU-culled mesh draws read task and mesh storage buffers they did not bind.** Two things make each job bind them:
+  - libs' recorder (`BindInheritedStorages` in `gsys_RenderJob.cpp`) binds storage slots 0-3 of every stage first: the
+    job's own view's two blocks, the probes' addresses and the scene's tint. With `hr.spine` off
+    `games/oot/patches/mesh_system.c` does, from the view the system binder saw last.
   - `games/oot/patches/mesh_binds.c` makes three culled-mesh drawers bind the two buffers that the culled-instance drawer
     binds for itself. A binder binds nothing when the program has no slot for the name, so other programs don't change.
 
@@ -72,7 +73,7 @@ faults).
 
 ## Check that the job patches apply
 
-Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh system", "mesh
+Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh system" (`hr.spine` off), "mesh
 binds", "job sync"). In steady play, the "passes" line shows no inline passes of keys a recorder asked
 for, except on a key's first frame.
 

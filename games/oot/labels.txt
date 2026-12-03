@@ -389,8 +389,8 @@
 8037fbc0 g3d_res_bind_textures_delegate_a # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x370) -> g3d_res_bind_textures; req+0x48 (the dummy switch) = this when arg+0x1d
 8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
 809e8e00 util_bswap32                     # docs/graphics/texture-fallback.md "The primitive (default) textures": rev w0 (agl_primitive_texture's 0xRRGGBBAA -> bytes R,G,B,A)
-801060f0 sysbind_slot                     # games/oot/patches/mesh_system.c, binds a system slot (slots 0-2)
-80100210 sysbind_slot3                    # games/oot/patches/mesh_system.c: system uniform slot 3 binder
+801060f0 sysbind_slot                     # games/oot/patches/mesh_system.c, libs gsys_RenderJob.cpp (BindInheritedStorages): binds a block at a system slot (storage slots 0-2)
+80100210 sysbind_slot3                    # the scene's tint block at storage slot 3 (games/oot/patches/mesh_system.c, libs gsys_RenderJob.cpp, BindInheritedStorages)
 80101ec0 sysbind_system                   # docs/direct/jobs.md: the system binder (from the layer list, 0x8027caa0)
 
 # --- uniform and other GPU data writers, GPU pools

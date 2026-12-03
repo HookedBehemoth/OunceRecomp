@@ -18,7 +18,6 @@
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 const hr_host_api *hr_host_table(void);       /* hr_host.c */
 void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
-void mesh_system_job(uint64_t stack);         /* mesh_system.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
 void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
@@ -469,15 +468,10 @@ static void count_step(int32_t step) {
     static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
     if (step >= 0 && step < 10) count_call(&n[step], names[step]);
 }
-static _Thread_local uint64_t job_sp;   /* (the stack of the job this thread records) */
 static void name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
     if (spine_check_mode() == SPINE_CHECK_DRY) return;
     gpu_name_next_list(GPU_LIST_JOB, 0);
     eng_jobs_set_view(CODE(record));
-}
-static void job_viewport_set(const void *holder) {   /* (mesh_system.c's row) */
-    (void)holder;
-    mesh_system_job(job_sp);
 }
 static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
@@ -522,7 +516,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
-    {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
+    {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
     {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
     {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
     {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
@@ -1523,17 +1517,14 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
 }
 
 /* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job; 2: a check began: the game's recorder runs, then spine_check_dry, this again and spine_check_end) */
-int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
+int spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
                      uint64_t arg) {
     const hr_host_api *api = spine();
     if (!api) return 0;
     static volatile int32_t n;
     if (spine_check_game("render job", queue, holder, pass, 0)) return 2;
     count_call(&n, "render_job_record");
-    const uint64_t outer = job_sp;
-    job_sp = sp;
     api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg), spine_check_mode() == SPINE_CHECK_DRY);
-    job_sp = outer;
     return 1;
 }
 /* (hr.spine_check=2: the command list pool the game's second recording takes from) */

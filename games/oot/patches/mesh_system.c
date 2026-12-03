@@ -1,4 +1,5 @@
-/* Game patch, direct mode only: every render job starts with the system binder's storage buffers bound,
+/* Game patch, direct mode only, for jobs the game's recorder records (hr.spine off, or a check's; libs' binds its own: gsys_RenderJob.cpp,
+   BindInheritedStorages): every render job starts with the system binder's storage buffers bound,
    so its draws do not read what the layer list bound passes earlier (docs/direct/jobs.md). A job is a rendering secondary that starts from nothing in the direct back end; on the console
    a job inherits the layer list's binds, and its task and mesh draws read slots 0-3 of stages 6 and 7 from there.
 
@@ -28,7 +29,6 @@ GUEST_FN(0x80100210, none, sysbind_slot3, as(x0, uint64_t, obj), as(x1, uint64_t
 uint64_t eng_jobs_drawctx(void);   /* eng_jobs.c */
 extern volatile int64_t hos_present_count;   /* (display_sdl.c) */
 
-void mesh_system_job(uint64_t job_sp);
 static volatile uint64_t view_obj;   /* (V, the last the binder was called with) */
 static volatile int64_t view_present;   /* (the present at which V last changed) */
 static struct { volatile int64_t binder, views, jobs, no_view, no_ctx, two_views; } n;
@@ -51,10 +51,6 @@ PATCH_AT(0x80101ec0, word(0xd503237f), before, none, mesh_system_binder, as(x0, 
 
 /* (f_80084de0 after its blr x8 to SetDepthRange: sp the job's) */
 PATCH_AT(0x800855a8, word(0xd63f0100), after, none, mesh_system_bind, guest(0x801060f0, 0x80100210), as(sp, job_sp)) {
-    mesh_system_job(job_sp);
-}
-/* (a translated job calls it too, frame_spine.c; on a stack below job_sp) */
-void mesh_system_job(uint64_t job_sp) {
     const uint64_t v = view_obj, dc = eng_jobs_drawctx();
     if (!v || !hos_guest_range(v + 0x538, 16)) { os_atomic_inc(&n.no_view); return; }
     if (!dc) { os_atomic_inc(&n.no_ctx); return; }

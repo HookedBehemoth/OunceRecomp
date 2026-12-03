@@ -228,7 +228,6 @@
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
-    ENGINE_CALL(void, job_viewport_set, (const void* pHolder)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
 // The places where the game's code and the translated code allocate the same dynamic textures
@@ -498,6 +497,7 @@
     ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
     ENGINE_ADDRESS(pCameraLayers)        /* -> the table of the cameras' layers */ \
+    ENGINE_ADDRESS(pProbeAddresses)      /* -> a storage block: where the baked probes' buffers are */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \

@@ -123,6 +123,7 @@
 #define SPINE_AT_pRenderBufferType 0x84cb4f78
 #define SPINE_AT_pRenderBufferTypeVtable 0x84cb4900
 #define SPINE_AT_pMemberShapeDraw 0x84baa450
+#define SPINE_AT_pProbeAddresses 0x84eb0f80
 #define SPINE_AT_pLayerRenderer 0x84ea2de0
 #define SPINE_AT_pCameraLayers 0x84ea1cf0
 /* The places of ENGINE_TEXTURE_PLACE_LIST: the game's return address from dta_alloc, and its name's address */

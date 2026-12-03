@@ -12,7 +12,7 @@
 #include "spine_check.h"
 #include <string.h>
 #include "os.h"
-int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
+int spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
                      uint64_t arg);   /* frame_spine.c */
 uint64_t spine_check_pool(uint64_t pool);   /* frame_spine.c */
 void spine_check_pool_done(uint64_t copy);
@@ -28,23 +28,23 @@ static _Thread_local uint64_t jt_cmd;   /* the guest command buffer the job on t
 /* the job recorder (ctx, drawctx, cmdpool, key, job, &range, stats): the game's (orig) with this thread's job noted; a
    pass whose formats are not known returns at once (its x0 as it came) */
 PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, eng_jobs_record,
-           orig, guest(0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
+           orig, guest(0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
            as(x6, arg)) {
     if (jt.active) return guest_orig(orig);   /* (a recorder run inside one: the game's) */
     if (passes_recorder(key)) return ctx;
     memset(&jt, 0, sizeof jt);
     jt.active = 1;
     jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
-    const int spine = spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
+    const int spine = spine_render_job(ctx, drawctx, pool, key, pass, range, arg);
     const int control = spine ? spine_check_control() : 0;
-    const uint64_t r = spine == 1 ? ctx : control == 3 ? (spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg), ctx) : guest_orig(orig);
+    const uint64_t r = spine == 1 ? ctx : control == 3 ? (spine_render_job(ctx, drawctx, pool, key, pass, range, arg), ctx) : guest_orig(orig);
     if (spine == 2) {
         spine_check_dry();
         if (control == 2) {
             const uint64_t copy = spine_check_pool(pool);
             guest_orig(orig, ctx, drawctx, copy, key, pass, range, arg);
             spine_check_pool_done(copy);
-        } else spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
+        } else spine_render_job(ctx, drawctx, pool, key, pass, range, arg);
         spine_check_end();
     }
     jt.active = 0;

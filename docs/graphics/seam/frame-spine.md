@@ -264,7 +264,7 @@ Model draws: `gsys_RenderJob.h` (libs) is the render job and the pass drawn at o
 job) and `frame_spine.c` (the pass) run it.
 - The material bind is `gsys_MaterialBind.h`; the game's own callers of `draw_material_bind` get it too.
 - Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
-  `mesh_system.c`'s binds are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
+  `mesh_system.c`'s binds (libs' own) are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
   `hr.spine` they get nothing from jobs.
 
 ### Patches inside replaced functions
@@ -276,7 +276,7 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 |---|---|---|---|
 | `list_kinds.c` 0x80085334, 0x8006d250, 0x80665578 | job, layer and compute lists | tells the renderer the list's kind | `name_job_list`, `name_layer_list`, `name_compute_list` |
 | `eng_jobs.c` 0x80085334 | `render_job_record` | the job's view | `name_job_list` |
-| `mesh_system.c` 0x800855a8 | `render_job_record` | binds for mesh shapes | `job_viewport_set` |
+| `mesh_system.c` 0x800855a8 | `render_job_record` | binds for mesh shapes | libs' `BindInheritedStorages` |
 | `cull_lists.c` 0x80291310, 0x802917c0 | `pass_vegetation_compute` | clears the culling lists (only with `debug.cullgpureset`) | `foliage_lists_reset` |
 | `gpu_readers.c`, 5 places | exposure passes, light visibility | clears sums on the GPU (only with `debug.gpureaders`) | `gpu_sum_reset`, `exposure_record_reset` |
 | `depth_grid.c` 0x8067d944 | `pass_occlusion_grid_gather` | copies the camera (only with `debug.depthgridgpu`) | `depth_grid_camera_copy` |
