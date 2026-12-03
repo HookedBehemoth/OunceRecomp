@@ -8,6 +8,11 @@
 #include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_Water.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_FrameTimer.h"
+#include "gsys/gsys_View.h"
+#include "gsys/gsys_ViewCreate.h"
+#include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_WhiteBalance.h"
 #include "hr_host.h"
 #include "hr/stand_in.h"
@@ -17,6 +22,19 @@
 namespace {
 const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const sead::Frustum*>(frustum); }
 const nn::util::Float3& Direction(const void* direction) { return *static_cast<const nn::util::Float3*>(direction); }
+/// What an engine's pointer points to
+template <typename T>
+T* Load(const void* pAddress) { return *static_cast<T* const*>(pAddress); }
+
+gsys::FrameTimerGlobals GetTimer() {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    gsys::FrameTimerGlobals timer;
+    timer.pTimer = Load<const gsys::FrameTimer>(addresses.pFrameTimer);
+    timer.pThreadSystem = Load<const gsys::ThreadSystem>(addresses.pThreadSystem);
+    timer.pThreadRegistry = Load<const gsys::ThreadRegistry>(addresses.pThreadRegistry);
+    timer.coreSlot = {*static_cast<const u32*>(addresses.pCoreSlot)};
+    return timer;
+}
 }  // namespace
 
 SPINE_ENTRY void hr_host_spine_sun_occlusion_view(void* occlusion, uint32_t view, const void* frustum, const void* direction) {
@@ -79,4 +97,21 @@ SPINE_ENTRY void hr_host_spine_sky_block(float height, float near, float far, vo
 SPINE_ENTRY void hr_host_spine_sky_sizes(void* sky) {
     const hr::TranslatedFrame frame;
     gsys::WriteSkyDimsBlock(*static_cast<gsys::RmSkyGround*>(sky));
+}
+SPINE_ENTRY void hr_host_spine_volume_fog(void* fog, const void* scene, const void* view) {
+    const hr::TranslatedFrame frame;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const gsys::FrameTimerGlobals timer = GetTimer();
+    gsys::VolumeFogGlobals globals;
+    globals.pPlayer = Load<const gsys::EnvPlayer>(addresses.pWorld);
+    globals.pFrameTimer = &timer;
+    globals.pVfxGsys = Load<const gsys::VfxGsysState>(addresses.pVfxGsys);
+    globals.pModeSource = Load<const gsys::VolumeFogModeSource>(addresses.pFogModeSource);
+    globals.pHistorySource = Load<const gsys::VolumeFogHistorySource>(addresses.pFogHistorySource);
+    gsys::UpdateVolumeFog(*static_cast<gsys::EnvVolumeFog*>(fog), *static_cast<const gsys::RmModelScene*>(scene),
+                          *static_cast<const gsys::EnvView*>(view), globals);
+}
+SPINE_ENTRY void hr_host_spine_scene_view(void* view, int32_t copy) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::RmViewRecord*>(view)->WriteSceneView(copy);
 }

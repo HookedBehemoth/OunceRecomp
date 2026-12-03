@@ -132,6 +132,9 @@
 #define SPINE_AT_pDrawOwnerItem 0x84cb5d50
 #define SPINE_AT_pDrawEffectItem 0x84cb5e08
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
+#define SPINE_AT_pCoreSlot 0x84e9f7ac
+#define SPINE_AT_pFogHistorySource 0x84eb7648
+#define SPINE_AT_pFogModeSource 0x84eb7dd8
 #define SPINE_AT_pEventCounter 0x84ca6db8
 #define SPINE_AT_pVfxGsys 0x84c9e870
 #define SPINE_AT_pVfxManager 0x84ea2ea8

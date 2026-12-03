@@ -7,6 +7,7 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewSteps.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_Water.h"
 
 namespace gsys {
@@ -20,7 +21,11 @@ namespace {
 }  // namespace
 
 const SystemTextureSet& GetSystemTextures() { not_ported("GetSystemTextures"); }
-const void* GetPrimitiveTexture(s32 index) { not_ported("GetPrimitiveTexture"); }
+const void* GetPrimitiveTexture(s32 index) {
+    const void* pSlot = engine::GetAddresses().pSystemTextures;   // -> the set; its textures begin at +8
+    if (pSlot == nullptr) not_ported("GetPrimitiveTexture");      // (hr's own drawing: there is no game)
+    return (*static_cast<const void* const* const*>(pSlot))[1 + index];
+}
 const u32* GetViewSetupColors() { not_ported("GetViewSetupColors"); }
 void LocalShadowManager::CollectCasterBox(RmViewRecord&) { not_ported("LocalShadowManager::CollectCasterBox"); }
 void LocalShadowMap::UpdateCamera() { not_ported("LocalShadowMap::UpdateCamera"); }

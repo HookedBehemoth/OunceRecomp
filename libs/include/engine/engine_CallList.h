@@ -555,6 +555,9 @@
     ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \
     ENGINE_ADDRESS(pFormatSwizzles)      /* the components of agl's texture formats */ \
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
+    ENGINE_ADDRESS(pCoreSlot)            /* a word: the slot of a thread's core */ \
+    ENGINE_ADDRESS(pFogHistorySource)    /* -> the object that can switch the fog's history off */ \
+    ENGINE_ADDRESS(pFogModeSource)       /* -> the object with the fog's mode */ \
     ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
     ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
     ENGINE_ADDRESS(pEnvTypeDirectionalLight)    /* the classes of environment objects, and their indices in an object set */ \

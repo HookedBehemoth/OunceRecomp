@@ -360,3 +360,64 @@ PATCH_FUNC(0x808462f0, word(0xd503237f), body(0x8f427d894aaf0a8c), aapcs, none, 
     api->spine_sky_sizes(GP(sky));
     if (checked) spine_check_state_end("sky_dims_block_write");
 }
+
+/* (its queues of added and removed areas: other threads fill them, so a check only runs in a frame with none) */
+PATCH_FUNC(0x80491580, word(0xd503237f), body(0x523e8bb0a3099c1a), aapcs, none, blocks_volume_fog, orig, as(x0, fog), as(x1, scene), as(x2, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, fog, scene, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "volume_fog_update");
+    const int checked = G64(fog + 0x1088) == G64(fog + 0x1090) && G64(fog + 0x10b0) == G64(fog + 0x10b8) && spine_check_state_begin();
+    if (checked) {
+        add("the fog's state", fog + 0x18, 0x18);
+        add("the fog's clock", fog + 0xc88, 8);
+        add("the fog's areas", fog + 0x10c8, 4);
+        add("the fog's values", fog + 0x10e8, 0x11c8 - 0x10e8);
+        add("the fog's distances", fog + 0x1258, 0x24);
+        add("the fog's context", G64(fog + 0x1250), 0x39e0);
+        add_block("the fog's block", fog + 0x11c8);
+        guest_orig(orig, fog, scene, view);
+        spine_check_state_libs();
+    }
+    api->spine_volume_fog(GP(fog), GP(scene), GP(view));
+    if (checked) spine_check_state_end("volume_fog_update");
+}
+
+PATCH_FUNC(0x80364ee0, word(0xd503237f), body(0x4a628d681315ae58), aapcs, none, blocks_scene_view, orig, as(x0, view), as(w1, copy)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, view, copy);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ubo_model_scene_view_write");
+    /* (one call of 32: it is called for each view, and the blocks' memory is slow to read) */
+    static _Thread_local uint32_t calls;
+    const int checked = calls++ % 32 == 0 && spine_check_state_begin();
+    if (checked) {
+        add("the view's flags", view + 0xa, 5);
+        add("the view's textures", view + 0x20, 0x420);
+        add("the view's viewports", view + 0x520, 0x10);
+        add("the view's inline argument", G64(view + 0x5e8), 0xa8);
+        for (uint32_t i = 0; i < G32(view + 0x10); i++) {
+            const uint64_t camera = G64(view + 0x18) + 0x480 * (uint64_t)i;
+            add("a camera's flags", camera + 0x46a, 1);
+            add_block("a camera's block", camera + 0x3e0);
+        }
+        for (uint32_t i = 0; i < G32(view + 0x590); i++) {
+            const uint64_t env = G64(view + 0x598) + 0xc8 * (uint64_t)i;
+            add("an environment block's fog", env + 0x88, 8);
+            add("an environment block's claim", env + 0xc0, 4);
+            add("an environment block's copy", env + 0x18, 8);
+            add("an environment block's copy number", env + 0x4a, 1);
+        }
+        for (uint32_t i = 0; i < G32(view + 0x448); i++) add("a texture table's copy", G64(view + 0x450) + 0x18 * (uint64_t)i + 0x10, 2);
+        guest_orig(orig, view, copy);
+        spine_check_state_libs();
+    }
+    api->spine_scene_view(GP(view), (int32_t)copy);
+    if (checked) spine_check_state_end("ubo_model_scene_view_write");
+}

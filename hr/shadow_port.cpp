@@ -649,6 +649,7 @@ namespace nn::os {
 void YieldThread() { HR_STAND_IN(); }
 /// (the worker's slot has no value here: GetCurrentCoreNumber answers with the worker)
 u64 GetTlsValue(TlsSlot slot) {
+    if (hr::t_translated_frame) return reinterpret_cast<u64>(engine::GetCalls().thread_value(slot.innerValue));
     if (slot.innerValue == gsys::GetCoreIndexSlot().innerValue) return 0;
     HR_STAND_IN();
     return 0;

@@ -222,6 +222,8 @@ void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *pla
 void hr_host_spine_visibility_read(void *query);
 void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
+void hr_host_spine_volume_fog(void *fog, const void *scene, const void *view);
+void hr_host_spine_scene_view(void *view, int32_t copy);
 void hr_host_spine_shape_block(void *shapes);
 void hr_host_spine_cluster_block(void *cluster);
 void hr_host_spine_water_volumes(void *volumes, uint32_t view, const void *frustum);
@@ -406,6 +408,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_visibility_read) \
     X(spine_depth_work_read) \
     X(spine_foliage_frame_begin) \
+    X(spine_volume_fog) \
+    X(spine_scene_view) \
     X(spine_shape_block) \
     X(spine_cluster_block) \
     X(spine_water_volumes) \
