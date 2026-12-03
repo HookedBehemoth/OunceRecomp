@@ -251,3 +251,36 @@ void spine_check_end(void) {
         hos_log("spine check: %d runs, %d differ, %d calls equal, %d uniform buffers at another address, %d calls of the game alone, %d results differ", r,
                 differ, calls, moved_calls, skipped, states);
 }
+
+/* ---- memory */
+enum { MEMORY_MAX = 0x8000 };
+static _Thread_local struct {
+    uint64_t data;
+    uint32_t size;
+    uint8_t bytes[MEMORY_MAX];
+} m;
+int spine_check_memory_game(uint64_t data, uint32_t size) {
+    if (!on()) return 0;
+    if (!data || size > MEMORY_MAX) {
+        static volatile int32_t shown;
+        if (os_atomic_inc(&shown) < 3) hos_log("spine check: memory %#llx, %u bytes: not compared", (unsigned long long)data, size);
+        return 0;
+    }
+    m.data = data, m.size = size;
+    return 1;
+}
+void spine_check_memory_libs(void) { memcpy(m.bytes, GP(m.data), m.size); }
+void spine_check_memory_end(const char *what) {
+    static volatile int32_t runs, differ;
+    const uint8_t *libs = (const uint8_t *)GP(m.data);
+    const int32_t r = os_atomic_inc(&runs);
+    if (memcmp(m.bytes, libs, m.size) && os_atomic_inc(&differ) <= 20) {
+        for (uint32_t i = 0, shown = 0; i + 4 <= m.size && shown < 6; i += 4) {
+            float a, b;
+            memcpy(&a, libs + i, 4), memcpy(&b, m.bytes + i, 4);
+            if (memcmp(&a, &b, 4)) hos_log("spine check: %s: +%#x: libs %.9g, game %.9g", what, i, (double)a, (double)b), shown++;
+        }
+        memcpy(GP(m.data), m.bytes, m.size);
+    }
+    if (r % 500 == 1) hos_log("spine check: %s: %d writes compared, %d differ (%u bytes)", what, r, differ, m.size);
+}

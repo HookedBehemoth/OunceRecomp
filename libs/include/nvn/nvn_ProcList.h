@@ -91,6 +91,7 @@
     NVN_PROC(uint32_t, TextureInitialize, (void* pTexture, const void* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, MemoryPoolInvalidateMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(void, TextureViewSetDefaults, (void* pView), pView) \
+    NVN_PROC(void, TextureViewSetSwizzle, (void* pView, uint32_t red, uint32_t green, uint32_t blue, uint32_t alpha), pView, red, green, blue, alpha) \
     NVN_PROC(void, TextureViewSetLevels, (void* pView, int32_t base, int32_t count), pView, base, count) \
     NVN_PROC(void, TextureViewSetLayers, (void* pView, int32_t first, int32_t count), pView, first, count) \
     NVN_PROC(void, CommandBufferSetRenderTargets, (void* pCmd, int32_t count, const void* const* ppTextures, const void* const* ppViews, const void* pDepthTexture, const void* pDepthView), pCmd, count, ppTextures, ppViews, pDepthTexture, pDepthView) \

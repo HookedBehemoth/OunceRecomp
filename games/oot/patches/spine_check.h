@@ -13,7 +13,10 @@
    For 2 the holder, the pass's first view (+0xe) and *out are as before 1; after it they are as 1 left them.
    Not put back: what game callbacks write (frame ring memory: counted as moved buffers), the arena cursors, the key
    record's triangle sum, query slot flags. Once-only work of 1 missing in 2 is
-   counted as calls of the game alone, named in the log */
+   counted as calls of the game alone, named in the log.
+   What is compared: each call's name, values and the arrays it points to. NOT the contents of the uniform and storage
+   buffers it binds (only their addresses). What libs itself writes while it records, the environment block, is compared
+   byte by byte (spine_check_memory_*, below) */
 #pragma once
 #include <stdint.h>
 enum { SPINE_CHECK_OFF, SPINE_CHECK_DRY, SPINE_CHECK_GAME };
@@ -25,3 +28,9 @@ void spine_check_end(void);
 void spine_check_result(const char *what, uint32_t libs, uint32_t game);   /* (what the two returned) */
 void spine_check_shape(const char *name);   /* (the calls that follow draw it) */
 int spine_check_skips_mutex(const void *mutex);   /* (a copied object's) */
+
+/* Memory that a function writes, compared: the game's version writes it, then libs' (the game's bytes are put back).
+   if (!spine_check_memory_game(data, size)) -> only libs' runs; else guest_orig, spine_check_memory_libs, libs', spine_check_memory_end */
+int spine_check_memory_game(uint64_t data, uint32_t size);
+void spine_check_memory_libs(void);
+void spine_check_memory_end(const char *what);

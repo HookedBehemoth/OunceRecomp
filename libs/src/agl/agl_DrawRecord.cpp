@@ -189,7 +189,7 @@ bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, Tex
     if (location == LocationWord::kNone) return false;
     // (the same sampler, its registrations typed)
     auto& registered = reinterpret_cast<gsys::ShadowTextureSampler&>(sampler);
-    UpdateDirty(registered.dirty, [&](u32 bits) { engine::GetCalls().texture_sampler_update(&sampler, bits); });
+    registered.Update();
     if (registered.viewId == -1 || registered.samplerId == -1) return false;
     const u64 handle = Nvn().DeviceGetTextureHandle(GetGraphicsDevice().pNvnDevice, registered.viewId, registered.samplerId);
     ForEachStage(location, [&](nvn::ShaderStage stage, s32 stageSlot) {

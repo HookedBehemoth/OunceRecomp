@@ -136,3 +136,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_lists
     const hr::TranslatedFrame frame;
     static_cast<agl::lyr::LayerDisplay*>(display)->CallLists(*static_cast<agl::DrawHolder*>(holder), (sorts & 1) != 0);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_env_block_write(void* pass, int32_t index) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::RmViewRecord*>(pass)->WriteEnvBlock(index);
+}

@@ -8,6 +8,8 @@
 #include <utility>
 
 #include "engine/engine_Calls.h"
+#include "agl/agl_BlockBind.h"
+#include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
@@ -105,13 +107,14 @@ private:
     }
 };
 
-nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) {
+nn::gfx::CommandBuffer MakeDrawCommandBuffer(void* pNvnCommands) {
     static ProcsBackend backend;
     nn::gfx::CommandBuffer cmd;
     cmd.SetBackend(&backend);
-    cmd.SetNativeCommandBuffer(CommandBufferOf(ctx));
+    cmd.SetNativeCommandBuffer(pNvnCommands);
     return cmd;
 }
+nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return MakeDrawCommandBuffer(CommandBufferOf(ctx)); }
 
 /// A vertex or index buffer: its NVN buffer
 struct GfxBuffer {
@@ -332,6 +335,23 @@ void ResetSamples(const JobContext& ctx) {
     Nvn().CommandBufferResetCounter(Marked(CommandBufferOf(ctx)), kCounterSamplesPassed);
 }
 
+/// The item's own draw
+void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    void* pDraw = engine::GetVirtual(&item, kDrawSlot);
+    if (pDraw == addresses.pDrawShapeItem) {
+        DrawShapeItem(item, ctx, lod, drawFlags);
+    } else if (pDraw == addresses.pDrawInstancedItem) {
+        DrawInstancedItem(item, ctx, lod, drawFlags);
+    } else if (pDraw == addresses.pDrawDelegateItem) {
+        DrawDelegateItem(item, ctx, lod, drawFlags);
+    } else if (pDraw == addresses.pDrawOwnerItem) {
+        DrawOwnerItem(item, ctx);
+    } else {
+        Game().shape_item_draw(pDraw, &item, &ctx, lod, drawFlags);
+    }
+}
+
 using RecordLoop = void (*)(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 itemMask, u32 subIndex,
                             u32 drawFlags, const void* pShapeDraw);
 
@@ -407,12 +427,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
             event.index = i;
             Invoke(pShapeDraw, &event);
         }
-        void* pDraw = engine::GetVirtual(&item, kDrawSlot);
-        if (pDraw == engine::GetAddresses().pDrawShapeItem) {
-            DrawShapeItem(item, ctx, lod, itemDrawFlags);
-        } else {
-            Game().shape_item_draw(pDraw, &item, &ctx, lod, itemDrawFlags);
-        }
+        DrawItem(item, ctx, lod, itemDrawFlags);
         if constexpr ((Mask & JobMask::kSel40) != 0) {
             if (counts && unit.pInstanceSet == nullptr) ReportSamples(ctx, *pBlock, slot);
         }
@@ -553,14 +568,8 @@ s32 DrawWholeShape(const SetupShapeItem& item, const agl::ShapeResource& shape, 
     if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_Valid) != 0 &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
         Nvn().CommandBufferCallCommands(Marked(pCmd), 1, &commands.handle);
-    } else if (shape.meshKind == kMeshKindIndexed) {
-        const LodMesh& mesh = static_cast<const nn::g3d::ResShape*>(shape.pFshp)->pMeshArray[lod];
-        nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(ctx);
-        DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
-    } else if (shape.meshKind == kMeshKindTaskGroups) {
-        Nvn().CommandBufferDrawMeshTasks(pCmd, 0, (shape.meshTaskCount + 0x1fu) >> 5);
-    } else if (shape.meshKind == kMeshKindTasks) {
-        Nvn().CommandBufferDrawMeshTasks(pCmd, 0, shape.meshTaskCount);
+    } else {
+        DrawShapeLod(shape, pCmd, static_cast<s32>(lod), instances);
     }
     return commands.triangleCount;
 }
@@ -834,6 +843,321 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
         }
     }
     ctx.triangleCount += triangles;
+}
+
+void DrawShapeLod(const agl::ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances) {
+    if (shape.meshKind == kMeshKindIndexed) {
+        const LodMesh& mesh = static_cast<const nn::g3d::ResShape*>(shape.pFshp)->pMeshArray[lod];
+        nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(pNvnCommands);
+        DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
+    } else if (shape.meshKind == kMeshKindTaskGroups) {
+        Nvn().CommandBufferDrawMeshTasks(pNvnCommands, 0, (shape.meshTaskCount + 0x1fu) >> 5);
+    } else if (shape.meshKind == kMeshKindTasks) {
+        Nvn().CommandBufferDrawMeshTasks(pNvnCommands, 0, shape.meshTaskCount);
+    }
+}
+
+// ---- An item with a draw function ------------------------------------------------------------
+
+namespace {
+
+struct DelegateItem : SetupShapeItem {
+    u8* pDraw = nullptr;   // +0x88: its delegate is at +0x08
+};
+static_assert(NN_OFFSETOF(DelegateItem, pDraw) == 0x88);
+
+/// What the function is called with
+struct ItemDraw {
+    JobContext* pContext;
+    const SetupShapeItem* pItem;
+    const JobShapeSlot* pSlot;   // the shape's draw state in the pass
+    u32 lod;
+    u32 drawFlags;
+};
+static_assert(sizeof(ItemDraw) == 0x20);
+
+constexpr usize kDelegateOffset = 8;
+
+}  // namespace
+
+void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
+    SetGeometryMode(ctx, *reinterpret_cast<const agl::ShapeResource*>(item.pShape));
+    if (!BindMaterial(ctx, item)) return;
+    const auto& shape = *reinterpret_cast<const JobShapeResource*>(item.pShape);
+    const ItemDraw draw{&ctx, &item, &shape.slots[GetProgramSlot(ctx, item)], lod, drawFlags};
+    Invoke(static_cast<const DelegateItem&>(item).pDraw + kDelegateOffset, &draw);
+}
+
+// ---- An item its model draws (effects, water, the occlusion grid) ------------------------------
+
+namespace {
+
+constexpr usize kItemPrepareSlot = 0x18 / 8;
+constexpr usize kModelDrawSlot = 0x308 / 8;
+
+/// The item, which has no shape
+struct OwnerItem {
+    static constexpr u8 Flag_Prepare = 1u << 1;
+
+    const void* pVtable;
+    void* pModel;            // +0x08
+    u8 reserved10[0xa];
+    u16 kind;                // +0x1a: for effects see EffectItem
+    u8 reserved1c[0x1c];
+    u8 flags;                // +0x38
+};
+static_assert(NN_OFFSETOF(OwnerItem, kind) == 0x1a);
+static_assert(NN_OFFSETOF(OwnerItem, flags) == 0x38);
+
+/// The effects of a scene, as a model
+struct EffectModel {
+    u8 reserved000[0x128];
+    const u8* pScene;              // +0x128: its +0x1b70 the effects' views
+    u8 reserved130[4];
+    u8 enabled;                    // +0x134: bit 0
+    u8 reserved135[0x13];
+    void* pBeforeKind4;            // +0x148: a function of the game, or null
+};
+static_assert(NN_OFFSETOF(EffectModel, enabled) == 0x134);
+static_assert(NN_OFFSETOF(EffectModel, pBeforeKind4) == 0x148);
+constexpr usize kSceneEffectViews = 0x1b70;
+
+/// OwnerItem::kind, and the draw pass of the effects (the engine's numbers) the plain ones take
+namespace EffectItem {
+constexpr u16 Kind3 = 3;
+constexpr u16 Kind4 = 4;
+constexpr u16 Water = 5;
+constexpr u16 Kind6 = 6;
+constexpr u16 Kind7 = 7;
+constexpr u32 Pass4 = 0x17;
+constexpr u32 Pass7 = 0x13;
+}  // namespace EffectItem
+
+void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
+    if ((model.enabled & 1u) == 0) return;
+    auto* pViews = *reinterpret_cast<void* const*>(model.pScene + kSceneEffectViews);
+    void* pHolder = reinterpret_cast<void*>(ctx.job);
+    const JobPass* pPass = ctx.pPass;
+    const auto drawPass = [&](u32 pass) { Game().vfx_draw_scene_method(const_cast<JobPass*>(pPass), pHolder, pViews, pass, 0, 0, &ctx, 0); };
+    switch (kind) {
+    case EffectItem::Kind3: Game().vfx_item_draw_3(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Kind4:
+        if (model.pBeforeKind4 != nullptr) {
+            Game().vfx_item_before(model.pBeforeKind4, pHolder, pViews, pPass, ctx.viewSlot, &ctx);
+        }
+        drawPass(EffectItem::Pass4);
+        break;
+    case EffectItem::Water: Game().pass_water_caller(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Kind6: Game().vfx_item_draw_6(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Kind7: drawPass(EffectItem::Pass7); break;
+    default:
+        if (kind < EffectItem::Kind3) drawPass(kind);
+        break;
+    }
+}
+
+}  // namespace
+
+void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
+    const auto& item = reinterpret_cast<const OwnerItem&>(shapeItem);
+    if (ctx.geometryMode != 0) {
+        ctx.geometryMode = 0;
+        Nvn().CommandBufferSetGeometryProcessingMode(CommandBufferOf(ctx), 0);
+        ctx.flags &= ~ContextBits::MeshShaders;
+    }
+    if ((item.flags & OwnerItem::Flag_Prepare) != 0) {
+        Game().shape_item_prepare(engine::GetVirtual(&item, kItemPrepareSlot), &item);
+    }
+    void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
+    if (pDraw == engine::GetAddresses().pDrawEffectItem) {
+        DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
+    } else {
+        Game().model_item_draw(pDraw, item.pModel, item.kind, &ctx);
+    }
+}
+
+// ---- An instanced model's item -----------------------------------------------------------------
+
+namespace {
+
+/// How the instances are drawn (the engine has 512 copies of the loop, one for each value)
+struct InstanceDrawing {
+    bool storedList, gate, visibleList, lodList, secondBind, modelCondition, queryCondition, counted, countedSecond;
+
+    InstanceDrawing(const SetupShapeItem& item, const JobContext& ctx, u32 drawFlags) {
+        const auto& shape = *reinterpret_cast<const agl::ShapeResource*>(item.pShape);
+        const u32 path = drawFlags & item.pathFlags;
+        storedList = ((path >> SubmeshPathFlag::kStoredListBit) & 1u) != 0;
+        gate = (path & SubmeshPathFlag::kGateA) != 0;
+        secondBind = (path & kPathBit9) != 0;
+        visibleList = (ctx.flags & Flag_VisibleList) != 0;
+        lodList = (ctx.flags & ContextBits::PrecompiledLists) != 0 &&
+                  (static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)->flags & ShapeLodCommands::Flag_Valid) != 0;
+        queryCondition = (ctx.flags & Flag_QueryCondition) != 0;
+        modelCondition = !queryCondition && (ctx.pPass->queueFlags & 1u) != 0;
+        counted = (ctx.flags & Flag_Counted) != 0;
+        countedSecond = (ctx.flags & Flag_CountedSecond) != 0;
+    }
+
+    static constexpr u32 Flag_VisibleList = 1u << 8;        // of the context
+    static constexpr u32 Flag_Counted = 1u << 16;
+    static constexpr u32 Flag_QueryCondition = 1u << 17;
+    static constexpr u32 Flag_CountedSecond = 1u << 18;
+};
+
+/// An instance to draw
+struct InstanceEntry {
+    const agl::UniformBlock* pBlock;
+    u32 element;
+    const QueryBlock* pModelBlock;   // whose reports its condition is
+    QueryBlock* pQueryBlock;
+    u32 querySlotCount;
+    s32 lod;
+};
+
+/// Where the bound program wants the instance's block
+struct InstanceLocations {
+    u32 reserved00[8];
+    u32 instance;   // +0x20
+    u32 second;     // +0x24
+};
+const InstanceLocations& GetInstanceLocations(const JobContext& ctx) {
+    return **static_cast<const InstanceLocations* const*>(ctx.pBoundProgram);
+}
+
+class InstanceLoop {
+public:
+    InstanceLoop(const SetupShapeItem& item, JobContext& ctx, u32 drawFlags)
+        : m_Item(item), m_Ctx(ctx), m_Drawing(item, ctx, drawFlags), m_pCmd(CommandBufferOf(ctx)) {}
+
+    void Run(const ModelInstanceSet& set, s32 lod, u32 mask) {
+        if (m_Drawing.visibleList) {
+            RunVisible(set, mask);
+        } else {
+            RunAll(set, lod, mask);
+        }
+        if (m_IsBegun && m_Drawing.storedList) SetRestart(false);
+    }
+
+private:
+    const agl::ShapeResource& GetShape() const { return *reinterpret_cast<const agl::ShapeResource*>(m_Item.pShape); }
+    void SetRestart(bool on) const {
+        const u32 index = on ? m_Item.pOcclusionQuery->restartIndex : 0;
+        Nvn().CommandBufferSetPrimitiveRestart(m_pCmd, index != 0, index);
+    }
+
+    /// What the instances share; false: the shape has no program in the pass
+    bool Begin() {
+        if (m_IsBegun) return true;
+        SetGeometryMode(m_Ctx, GetShape());
+        if (!BindMaterial(m_Ctx, m_Item)) return false;
+        const InstanceLocations& locations = GetInstanceLocations(m_Ctx);
+        m_Location = locations.instance;
+        m_SecondLocation = locations.second;
+        if (m_Drawing.storedList) SetRestart(true);
+        m_IsBegun = true;
+        return true;
+    }
+
+    /// Every instance of the set
+    void RunAll(const ModelInstanceSet& set, s32 lod, u32 mask) {
+        const JobPassView& view = m_Ctx.pPass->pViews[m_Ctx.viewIndex];
+        const auto& camera = *reinterpret_cast<const ViewCamera*>(reinterpret_cast<const u8*>(&view) + kViewCameraOffset);
+        for (u32 i = 0; i < set.count; ++i) {
+            const ModelInstance& instance = *set.ppInstances[i];
+            if ((instance.flags & ModelInstanceFlag::kDraw) == 0) continue;
+            if (((instance.viewMask >> m_Ctx.viewSlot) & 1u) == 0) continue;
+            if ((instance.unk80 & mask & 0xffffu) != 0) continue;
+            const u16 unitFlags = *reinterpret_cast<const u16*>(reinterpret_cast<const u8*>(set.pModel) + kUnitFlagsOffset);
+            if ((unitFlags & kUnitFlagSphereTest) != 0 && !TestCubeFaceSphere(camera, instance.pWorldSphere)) continue;
+            if (!Begin()) return;
+            InstanceEntry entry{instance.pUniformBlock, instance.GetElement(instance.GetCopy()), nullptr, nullptr, 0, lod};
+            if (!m_Drawing.storedList) {
+                if ((instance.flags & ModelInstanceFlag::kEntryFrom90) != 0) entry.pModelBlock = instance.pConditionalBlock;
+                if (m_Drawing.queryCondition || m_Drawing.counted || m_Drawing.countedSecond) {
+                    const InstanceViewRecord& record = instance.pViewRecords[m_Ctx.viewSlot];
+                    entry.pQueryBlock = record.pQueryBlock;
+                    entry.querySlotCount = record.querySlotCount;
+                }
+            }
+            Draw(entry, static_cast<s32>(i));
+        }
+    }
+
+    /// The instances that the cull put into the view's list
+    void RunVisible(const ModelInstanceSet& set, u32 mask) {
+        const ModelVisibleList& list = set.pVisibleLists[m_Ctx.viewSlot < set.viewCount ? m_Ctx.viewSlot : 0];
+        if (list.pEntries == nullptr) return;
+        const u32 viewBit = 1u << (m_Ctx.viewIndex & 31);
+        for (s32 i = 0; i < list.count; ++i) {
+            const ModelVisibleEntry& entry = list.pEntries[i];
+            if ((entry.visibilityMask & viewBit) == 0 || (entry.unk20 & mask & 0xffffu) != 0) continue;
+            if (!Begin()) return;
+            Draw({entry.pUniformBlock, entry.slot, entry.pConditionalBlock, entry.pQueryBlock, entry.querySlotCount, entry.lod}, i);
+        }
+    }
+
+    void Draw(const InstanceEntry& entry, s32 index) {
+        agl::BindBlock(m_pCmd, *entry.pBlock, m_Location, static_cast<s32>(entry.element));
+        if (m_Drawing.secondBind) agl::BindBlock(m_pCmd, *entry.pBlock, m_SecondLocation, static_cast<s32>(entry.element));
+        if (m_Drawing.gate) BindIndexStream(*m_Item.pOcclusionQuery, m_pCmd, m_Ctx.viewSlot, index);
+        if (m_Drawing.storedList) {
+            DrawIndexStreamLod(*m_Item.pOcclusionQuery, m_pCmd, m_Ctx.viewSlot, index);
+        } else {
+            DrawLod(entry);
+        }
+    }
+
+    void DrawLod(const InstanceEntry& entry) {
+        const agl::ShapeResource& shape = GetShape();
+        const u32 slot = GetUnitShapeCount(*reinterpret_cast<const ModelUnit*>(m_Item.pModel)) * m_Ctx.viewSlot + m_Item.shapeIndex;
+        if (entry.lod >= shape.lodCount) return;
+
+        QueryBlock* pCounted = m_Drawing.counted || m_Drawing.countedSecond ? entry.pQueryBlock : nullptr;
+        if (pCounted != nullptr) {
+            if (m_Drawing.counted) ResetSamples(m_Ctx);
+            if (m_Drawing.countedSecond) {
+                ResetSamples(m_Ctx);
+                pCounted->slotTotal = m_Ctx.rectArea;
+            }
+        }
+        if (m_Drawing.queryCondition) {
+            BeginConditionalRender(m_Ctx, entry.pQueryBlock, static_cast<s32>(slot));
+        } else if (m_Drawing.modelCondition) {
+            BeginUnitConditionalRender(m_Ctx, entry.pModelBlock);
+        }
+
+        const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[entry.lod];
+        if (m_Drawing.lodList) {
+            Nvn().CommandBufferCallCommands(Marked(m_pCmd), 1, &commands.handle);
+        } else {
+            DrawShapeLod(shape, m_pCmd, entry.lod, 1);
+        }
+        if (pCounted != nullptr) {
+            if (m_Drawing.counted) ReportSamples(m_Ctx, *pCounted, slot);
+            if (m_Drawing.countedSecond) ReportSamples(m_Ctx, *pCounted, slot + entry.querySlotCount);
+        }
+        m_Ctx.triangleCount += commands.triangleCount;
+    }
+
+    static constexpr usize kViewCameraOffset = 0x60;    // in a pass's view
+    static constexpr usize kUnitFlagsOffset = 0x10;     // in a model
+    static constexpr u16 kUnitFlagSphereTest = 1u << 3;
+
+    const SetupShapeItem& m_Item;
+    JobContext& m_Ctx;
+    InstanceDrawing m_Drawing;
+    void* m_pCmd;
+    u32 m_Location = agl::LocationWord::kNone;
+    u32 m_SecondLocation = agl::LocationWord::kNone;
+    bool m_IsBegun = false;
+};
+
+}  // namespace
+
+void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
+    const auto& unit = *reinterpret_cast<const ModelUnit*>(item.pModel);
+    InstanceLoop(item, ctx, drawFlags).Run(*unit.pInstanceSet, static_cast<s32>(lod), ctx.unk0c != 0 ? ctx.unk0c : 1u);
 }
 
 void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,

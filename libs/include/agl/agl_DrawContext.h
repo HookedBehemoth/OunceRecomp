@@ -68,7 +68,9 @@ struct ShapeResource {
     ShapePass passes[9] = {};                        // +0x010: by the pass byte
     u8 reserved250[0x638 - 0x250] = {};
     const void* pLodDrawLists = nullptr;
-    u8 reserved640[0x69e - 0x640] = {};
+    u8 reserved640[0x69c - 0x640] = {};
+    u8 lodCount = 0;             // +0x69c
+    u8 reserved69d = 0;
     u8 geometryMode = 0;
     u8 meshKind = 0;
     u32 reserved6a0 = 0;

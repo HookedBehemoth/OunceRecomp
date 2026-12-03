@@ -4,8 +4,10 @@
 
 #include "agl/agl_BlockBind.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderJob.h"
+#include "gsys/gsys_SunShadow.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nvn/nvn_Enum.h"
@@ -141,11 +143,6 @@ s32 GetCopyBefore(const ModelUnit& unit, u32 copy) {
 const ModelUnit& GetModel(const SetupShapeItem& item) {
     return *reinterpret_cast<const ModelUnit*>(item.pModel);
 }
-s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item) {
-    if (ctx.slotOverride != 0xff) return static_cast<s8>(ctx.slotOverride);
-    return static_cast<s8>(item.passSlots[ctx.passByte]);
-}
-
 // ---- The material's state ---------------------------------------------------------
 
 u8 ReverseDepthFunc(u8 func) {
@@ -315,7 +312,7 @@ static_assert(NN_OFFSETOF(PassSampler, samplerId) == 0xf2);
 
 void BindSampler(void* pCmd, u32 location, const void* pSampler) {
     auto& sampler = *static_cast<PassSampler*>(const_cast<void*>(pSampler));
-    if (__atomic_load_n(&sampler.state, __ATOMIC_RELAXED) != 0) Game().texture_sampler_refresh(&sampler.state, &sampler);
+    if (__atomic_load_n(&sampler.state, __ATOMIC_RELAXED) != 0) reinterpret_cast<ShadowTextureSampler&>(sampler).Update();
     agl::BindTextureIds(pCmd, location, sampler.textureId, sampler.samplerId);
 }
 
@@ -391,7 +388,7 @@ void BindEnv(JobContext& ctx, const SetupShapeItem& item) {
     const u32 index = item.textureListIndex < pass.envCount ? item.textureListIndex : 0;
     JobEnvBlock& env = pass.pEnvs[item.textureListIndex == 0xff ? 0 : index];
     if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_RELAXED) == 0) {
-        Game().ubo_env_block_write(&pass, static_cast<s8>(item.textureListIndex));
+        const_cast<RmViewRecord&>(reinterpret_cast<const RmViewRecord&>(pass)).WriteEnvBlock(static_cast<s8>(item.textureListIndex));
     }
     agl::BindBlock(HolderOf(ctx).pCommands, env.block, ctx.envLocation, 0);
     ctx.boundEnv = item.textureListIndex;
@@ -597,7 +594,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
         const u16 index = reinterpret_cast<const MeshletSource*>(pLink->pTarget)->shapeIndex;
         const nn::g3d::ShapeObj& linked = unit.pShapeEntries[index];
-        Game().draw_shape_lod(item.pShape, &holder, 0, 1);
+        DrawShapeLod(*reinterpret_cast<const agl::ShapeResource*>(item.pShape), holder.pCommands, 0, 1);
         BindShapeBlock(pCmd, linked, locations.shape, view, static_cast<s32>(copy));
         BindShapeBlock(pCmd, linked, locations.shapeBefore, view, before);
     }
@@ -614,6 +611,11 @@ void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgr
 }
 
 }  // namespace
+
+s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item) {
+    if (ctx.slotOverride != 0xff) return static_cast<s8>(ctx.slotOverride);
+    return static_cast<s8>(item.passSlots[ctx.passByte]);
+}
 
 bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const s32 slot = GetProgramSlot(ctx, item);
@@ -690,13 +692,17 @@ bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 v
     return true;
 }
 
-void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view) {
+void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod) {
     const IndexStreamView& stream = GetStreamView(query, view);
-    if (stream.pBlock == nullptr) return;
-    Nvn().CommandBufferSetPrimitiveRestart(pNvnCommands, query.restartIndex != 0, query.restartIndex);
-    const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset;
+    const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
     Nvn().CommandBufferDrawElementsIndirect(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::Triangles),
                                             static_cast<u32>(query.indexFormat), arguments + kIndirectArgumentBytes, arguments);
+}
+
+void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view) {
+    if (GetStreamView(query, view).pBlock == nullptr) return;
+    Nvn().CommandBufferSetPrimitiveRestart(pNvnCommands, query.restartIndex != 0, query.restartIndex);
+    DrawIndexStreamLod(query, pNvnCommands, view, 0);
     Nvn().CommandBufferSetPrimitiveRestart(pNvnCommands, false, 0);
 }
 

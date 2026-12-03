@@ -1,5 +1,6 @@
 // The sun shadow's cascade records on libs (shadow_port.h).
 #include "shadow_port.h"
+#include "engine/engine_Calls.h"
 #include "stand_in.h"
 
 #include <cmath>
@@ -183,6 +184,7 @@ void AllocateSunShadowTarget(SunShadowTarget*, const void*, s32, u32) { HR_STAND
 // its outputs are the bind block's, and the graphics system it syncs with is inert here: an empty view source, no
 // default view, a manager without slots)
 TextureViewManager& GetTextureViewManager() {
+    if (hr::t_translated_frame) return **static_cast<TextureViewManager* const*>(engine::GetAddresses().pRenderManager);
     static TextureViewManager manager;
     return manager;
 }

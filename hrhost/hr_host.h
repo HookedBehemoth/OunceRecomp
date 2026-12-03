@@ -324,6 +324,7 @@ void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *sta
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg, uint32_t dry);
 uint32_t hr_host_spine_material_bind(void *context, const void *item);
+void hr_host_spine_env_block_write(void *pass, int32_t index);
 void hr_host_spine_pass_inline(void *queue, void *holder, const void *key, void *pass, const void *range, uint32_t flags,
                                void *out, void *inline_arg);
 void hr_host_player_wind(const float *words);
@@ -337,7 +338,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
     X(spine_init_state) X(spine_apply_state) X(spine_bind_program) X(spine_resolve_program) X(spine_bind_texture) X(spine_bind_block) X(spine_set_viewport) X(spine_push_target) X(spine_pop_target) X(spine_draw_indices) X(spine_bind_vertex_buffers) X(spine_bind_vertex_states) X(spine_barrier) X(spine_set_targets) X(spine_begin_targets) X(spine_begin_view) X(spine_dta_alloc) X(spine_dta_free) \
-    X(spine_setup) X(spine_texture_handle_take) X(spine_texture_builder_set) X(spine_texture_register) X(spine_textures_drain) X(spine_texture_measure) X(spine_texture_reset_swizzle) X(spine_texture_set_memory) X(spine_layer_lists_sort_and_call) X(spine_layer_scene_layers) X(spine_layer_post_effects) X(spine_layer_step_kind9) X(spine_material_bind) X(spine_render_job) X(spine_pass_inline) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_record_frame) X(spine_frame) X(spine_layer_job_run) X(spine_pass_opaque_xlu) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
+    X(spine_setup) X(spine_texture_handle_take) X(spine_texture_builder_set) X(spine_texture_register) X(spine_textures_drain) X(spine_texture_measure) X(spine_texture_reset_swizzle) X(spine_texture_set_memory) X(spine_layer_lists_sort_and_call) X(spine_layer_scene_layers) X(spine_layer_post_effects) X(spine_layer_step_kind9) X(spine_material_bind) X(spine_env_block_write) X(spine_render_job) X(spine_pass_inline) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_record_frame) X(spine_frame) X(spine_layer_job_run) X(spine_pass_opaque_xlu) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \
     X(world_param) X(probe_folder) X(shape_param) X(probe_point) X(instance_bake) X(bake_key) X(bake_option) X(instance_probe) X(hidden_boxes_input) X(hidden_boxes_check) X(stream_position) \

@@ -184,7 +184,7 @@ The count sees only calls that start in translated code. What the game's schedul
 | Call | a frame |
 |---|---|
 | `render_job_record` (through the job patch) | 77 / 101 |
-| `texture_sampler_update` | 44 / 47 |
+| `sampler_desc_register` and `sampler_desc_release`, each (the sampler update itself is libs') | 28 / 34 |
 | the listener's draw, f_80076cd0 | 10 / 10 |
 | `layer_step_event`: f_8006ec60 | 5 / 5 |
 | layer draws, the display's begin and end items among them | 8 / 8 |
@@ -207,12 +207,12 @@ Each must run exactly once: by us or by the game, never both and never neither. 
 | Camera block m3 (clock phases) and m15 | `job_scheduler` 0x80082c60, bit 0xb | the game | yes: one thread claims it per view; libs does not touch bit 0xb. libs' `WriteViewClocks` must not be called as well |
 | The last step of bit 0xb, `f_8007b2d0` | 0x80082c58 | the game | yes, same claim |
 | The rest of the camera blocks, `ubo_view_camera_write` 0x806dc520 | step 1; its only caller is `layer_step_kind1` | libs (`WriteCameras`) | yes: the game's caller is replaced |
-| Environment block, `ubo_env_block_write` 0x808a3050 | the first bind of a frame, in 14 functions | the game | yes as long as every bind is the game's, see below |
+| Environment block, `ubo_env_block_write` 0x808a3050 | the first bind of a frame, in 14 functions | libs (`RmViewRecord::WriteEnvBlock`): called by libs' own bind, and by a patch for the game's callers | once a frame for each block: the first bind claims it, for libs and the game alike |
 | `ubo_ring_16mb` 0x802a8fc0 | each use gets its own piece of the ring (48 functions) | the game | not once a frame: once per use. A pass goes over to us together with its ring writes |
 | `ubo_view_pool_write` 0x80354ac0, `ubo_view_small_block_write` 0x80075d40 | calc part | the game | yes: not replaced |
 
 **Stand-ins end the process.** hr answers about 190 of libs' engine functions with nothing or with a note
-(`RmViewRecord::WriteEnvBlock` is one), because its own drawing does not need them. Each now starts with `HR_STAND_IN()`
+because its own drawing does not need them. Each now starts with `HR_STAND_IN()`
 (`hr/stand_in.h`). When the calling thread is inside the translated frame, it logs `frame spine: ERROR: translated code
 called hr's stand-in ...` and aborts. hr's own threads are not affected. The translated frame reaches none of them today.
 A translated bind of the environment block needs the real function, or a call into the game.

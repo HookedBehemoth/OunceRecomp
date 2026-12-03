@@ -51,8 +51,11 @@ done).
   loops (one template), `pass_draw_inline` 0x80681320, the state binds 0x80078b10 and 0x80077d60, the item draw 0x80078fc0,
   and in `gsys_MaterialBind.h` `draw_material_bind` 0x8008fc00 with what it calls (0x83604500, 0x802a03f0, 0x835c2690,
   0x83606290) and `occl_gating_a/b/c`; untested: no scene was seen to draw an index stream or blended vertex buffers.
-  `hr.spine` runs them. They still call the game for the env block's write, the sampler update, a linked shape's draw
-  (`draw_shape_lod`), items with a draw of their own, and callbacks.
+  `hr.spine` runs them. The items' own draws (instanced, delegate, owner and effect
+  items), the sampler update, a linked shape's draw and the env block's write run as libs' code too. They still call the
+  game for the registration of samplers, the effects' and water's draws, other models' own draws, the environment
+  objects' casts, and callbacks. The drawers have no test; `hr.spine_check` compares the NVN calls they make in two
+  scenes, and the env block byte by byte. The paths those scenes do not take are untested.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)

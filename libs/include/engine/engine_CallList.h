@@ -60,13 +60,15 @@
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
+    ENGINE_CALL(uint32_t, sampler_desc_register, (void* pManager, const void* pState, const char* pName)) \
+    ENGINE_CALL(void, sampler_desc_release, (int16_t* pId)) \
+    ENGINE_CALL(void, desc_reregister, (void* pSampler, const void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
+    ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
+    ENGINE_CALL(void, pass_water_caller, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
-    ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
     ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
     ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
-    ENGINE_CALL(void, ubo_env_block_write, (const void* pPass, int32_t index)) \
-    ENGINE_CALL(uint64_t, texture_sampler_refresh, (void* pState, void* pSampler)) \
-    ENGINE_CALL(void, draw_shape_lod, (const void* pShape, void* pHolder, int32_t lod, uint32_t instances)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
@@ -135,6 +137,10 @@
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
     ENGINE_CALL(void, shape_item_draw, (void* pCode, const void* pItem, void* pContext, uint32_t lod, uint32_t flags)) \
+    ENGINE_CALL(void, shape_item_prepare, (void* pCode, const void* pItem)) \
+    ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
+    ENGINE_CALL(void, vfx_item_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
+    ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
@@ -192,6 +198,10 @@
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
+    ENGINE_ADDRESS(pDrawInstancedItem)      /* the other shape items' draws, translated here, and the effects' */ \
+    ENGINE_ADDRESS(pDrawDelegateItem) \
+    ENGINE_ADDRESS(pDrawOwnerItem) \
+    ENGINE_ADDRESS(pDrawEffectItem) \
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
@@ -210,6 +220,14 @@
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
     ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
     ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
+    ENGINE_ADDRESS(pEnvTypeDirectionalLight)    /* the classes of environment objects, and their indices in an object set */ \
+    ENGINE_ADDRESS(pEnvTypeAmbientLight) \
+    ENGINE_ADDRESS(pEnvTypeHemisphereLight) \
+    ENGINE_ADDRESS(pEnvTypeFog) \
+    ENGINE_ADDRESS(pEnvIndexDirectionalLight) \
+    ENGINE_ADDRESS(pEnvIndexAmbientLight) \
+    ENGINE_ADDRESS(pEnvIndexHemisphereLight) \
+    ENGINE_ADDRESS(pEnvIndexFog) \
     ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \

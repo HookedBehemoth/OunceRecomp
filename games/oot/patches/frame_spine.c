@@ -158,8 +158,13 @@ GUEST_FN(0x8093dc50, none, gpu_memory_release, as(x0, void *, address));
 GUEST_FN(0x80c49380, none, dta_pool_record_create, as(x0, void *, record), as(w1, uint32_t, unk), as(w2, uint32_t, index), as(w3, uint32_t, arenas),
          as(w4, uint32_t, textures), as(x5, uint64_t, size), as(w6, uint32_t, flags), as(x7, void *, heap));
 GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
+GUEST_FN(0x802a6e80, w0, sampler_desc_register, as(x0, void *, manager), as(x1, const void *, state), as(x2, const char *, name));
+GUEST_FN(0x802a6cc0, none, sampler_desc_release, as(x0, int16_t *, id));
+GUEST_FN(0x800634b0, none, desc_reregister, as(x0, void *, sampler), as(x1, const void *, view), as(w2, uint32_t, unk));
+GUEST_FN(0x836d3430, none, vfx_item_draw_3, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
+GUEST_FN(0x80279c60, none, vfx_item_draw_6, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
+GUEST_FN(0x80279b30, none, pass_water_caller, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
 GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
-GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w1, uint32_t, dirty));
 GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
@@ -205,9 +210,6 @@ GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as
 GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, unk), as(w3, uint32_t, isZPrePass));
 
-GUEST_FN(0x808a3050, none, ubo_env_block_write, as(x0, const void *, pass), as(w1, int32_t, index));
-GUEST_FN(0x834c1070, x0, texture_sampler_refresh, as(x0, void *, state), as(x1, void *, sampler));
-GUEST_FN(0x8359f530, none, draw_shape_lod, as(x0, const void *, shape), as(x1, void *, holder), as(w2, int32_t, lod), as(w3, uint32_t, instances));
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
@@ -235,6 +237,10 @@ GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *,
 GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
 GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
 GUEST_FN_PTR(p_shape_item_draw, none, as(x0, const void *, item), as(x1, void *, context), as(w2, uint32_t, lod), as(w3, uint32_t, flags));
+GUEST_FN_PTR(p_shape_item_prepare, none, as(x0, const void *, item));
+GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, kind), as(x2, void *, context));
+GUEST_FN_PTR(p_vfx_item_before, none, as(x0, void *, holder), as(x1, void *, views), as(x2, const void *, pass), as(w3, uint32_t, view), as(x4, void *, context));
+GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
@@ -273,6 +279,12 @@ static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t ali
 static void shape_item_draw(void *code, const void *item, void *context, uint32_t lod, uint32_t flags) {
     p_shape_item_draw(CODE(code), item, context, lod, flags);
 }
+static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
+static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
+static void vfx_item_before(void *code, void *holder, void *views, const void *pass, uint32_t view, void *context) {
+    p_vfx_item_before(CODE(code), holder, views, pass, view, context);
+}
+static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
 static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_shape_count(CODE(code), unit); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
@@ -348,6 +360,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
     {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
+    {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
@@ -396,7 +409,12 @@ static const hr_host_api *spine(void) {
     os_once_run(&once, spine_start, NULL);
     return m_spine;
 }
-const hr_host_api *frame_spine(void) { return spine(); }   /* (frame_spine_draw.c) */
+const hr_host_api *frame_spine(void) { return spine(); }
+static const hr_host_api *frame_spine_any(void) {   /* (also inside the game's version of a checked function) */
+    spine();
+    return m_spine;
+}
+   /* (frame_spine_draw.c) */
 
 /* (the functions the patches below may run through the calls; each game body has an indirect call, so any other is covered) */
 PATCH_FUNC(0x807ccda0, word(0xd503237f), body(0x9e10d0677784fcca), aapcs, none, layer_lists_call_caller, orig, guest(0x834c0540, 0x835397a0, 0x83539880, 0x834bb8a0),
@@ -608,7 +626,7 @@ int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool
     return 1;
 }
 PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline, orig,
-           guest(0x808a3050, 0x834c1070, 0x8359f530, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
+           guest(0x802a6e80, 0x802a6cc0, 0x800634b0, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0),
            sp, as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -626,11 +644,40 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
     if (checked) spine_check_end();
 }
 
-PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind, orig, guest(0x808a3050, 0x834c1070, 0x8359f530),
-           sp, as(x0, context), as(x1, item)) {
+PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind, orig, guest(0x802a6e80, 0x802a6cc0, 0x800634b0),
+           sp, as(x0, context), as(x1, item), as(x30, lr)) {
     const hr_host_api *api = spine();
     if (!api) return (uint32_t)guest_orig(orig, context, item);
-    static volatile int32_t n;
-    if (os_atomic_inc(&n) == 1) hos_log("frame spine: draw_material_bind: called by the game too");
+    static volatile uint64_t callers[16];   /* (the return addresses seen, once each) */
+    for (uint32_t i = 0; i < sizeof callers / sizeof *callers; i++) {
+        if (callers[i] == lr) break;
+        if (callers[i]) continue;
+        callers[i] = lr;
+        hos_log("frame spine: draw_material_bind: called by the game too, return to %#llx", (unsigned long long)lr);
+        break;
+    }
     return api->spine_material_bind(GP(context), GP(item));
+}
+
+/* The environment block's write (the first draw of a frame that binds it; 14 functions of the game call it) */
+PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, ubo_env_block_write, orig,
+           guest(0x8354af60, 0x8354add0),   /* (two of the casts; the body has an indirect call, so the others are covered) */
+           sp, as(x0, pass), as(w1, index)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, pass, index);
+        return;
+    }
+    const uint32_t set = index < G32(pass + 0x590) ? index : 0;
+    const uint64_t block = G64(pass + 0x598) + 200 * set;   /* (a uniform block: its current copy's data +0x18, its size +0x40) */
+    if (!spine_check_memory_game(G64(block + 0x18), G32(block + 0x40))) {
+        static volatile int32_t n;
+        count_call(&n, "ubo_env_block_write");
+        api->spine_env_block_write(GP(pass), (int32_t)index);
+        return;
+    }
+    guest_orig(orig, pass, index);
+    spine_check_memory_libs();
+    api->spine_env_block_write(GP(pass), (int32_t)index);
+    spine_check_memory_end("environment block");
 }

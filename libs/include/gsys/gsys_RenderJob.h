@@ -64,6 +64,14 @@ void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderP
 /// A shape item's draw of a record (its default): the material, then the draw its path flags choose
 void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
+/// The draws of the other kinds of item: one whose delegate draws it, one whose model draws it, and an instanced model's
+void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
+void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+
+/// A whole LOD of a shape
+void DrawShapeLod(const agl::ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances);
+
 /// The context's blend, colour, depth, stencil and polygon state
 void WriteDrawState(const JobContext& ctx);
 /// The polygon state of a group's bits (true: it changed)

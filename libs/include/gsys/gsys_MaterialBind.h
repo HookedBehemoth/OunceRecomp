@@ -14,11 +14,15 @@ constexpr u8 Translucent = 2;
 constexpr u8 Custom = 5;
 }  // namespace MaterialStateMode
 
+/// The shape's program slot in the context's pass
+s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
 bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
 /// The index stream as a storage block; false when the program or the view has none
 bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
+/// ... the draw alone, of one of the stream's LODs (the primitive restart is set)
+void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod);
 void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view);
 /// The vertex buffers that the shape's key shapes blend
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx);
