@@ -165,7 +165,8 @@ Tree / Hyrule Field):
   opened: the passes inside them now count one by one
 - 2026-12-03, render_job_record in libs, views and targets begun in libs: 180 functions / 210 (virtual ones 634 / 904 more:
   render_job_record was one call a job and its own calls were not counted; now its delegates and shape draws are)
-- 2026-12-03, package 14 (anti-aliasing, tone mapping, window copy): 191 / 221 functions, 636 / 906 virtual ones
+- 2026-12-03, package 14 (anti-aliasing, tone mapping, window copy): 206 / 248 functions, 564 / 724 virtual ones (together with
+  the items' own draws; 191 / 221 and 636 / 906 without them: those draws make more direct calls and fewer virtual ones)
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
