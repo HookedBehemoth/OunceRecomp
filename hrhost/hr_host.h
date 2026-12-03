@@ -101,7 +101,6 @@ void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *co
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
 void hr_host_spine_layer_target_begin(void *step);
-void hr_host_spine_half_color(void *config, void *holder, uint32_t view_slot, uint32_t kind);
 void hr_host_spine_scene_source_draw(void *source, void *holder, uint32_t view_slot, void *view);
 void hr_host_spine_fog_reduced(void *source, void *holder, uint32_t view_slot, void *view);
 void hr_host_spine_cube_face(void *scene, const void *event);
@@ -351,7 +350,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_grid_bind) \
     X(spine_depth_grid_end) \
     X(spine_setup) \
-    X(spine_half_color) \
     X(spine_scene_dispatch) \
     X(spine_cube_face) \
     X(spine_stars) \

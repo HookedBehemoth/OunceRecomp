@@ -123,7 +123,6 @@ GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, vo
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
-GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
 GUEST_FN(0x8351dda0, none, shadow_reduced_allocate, as(x0, void *, reduced), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, unk));
 GUEST_FN(0x835666b0, none, shadow_cascade_debug_draw, as(x0, void *, record), as(x1, void *, holder), as(x2, void *, fit), as(x3, const void *, camera), as(x4, const void *, projection));
@@ -1068,15 +1067,6 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate == 1) guest_orig(orig, stars, holder, view);
     else api->spine_stars(GP(stars), GP(holder), GP(view));
     if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x802a3700, word(0xd503237f), body(0x045e8f34229b674e), aapcs, none, pass_half_color, orig,
-           as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, kind)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, config, holder, view_slot, kind);
-        return;
-    }
-    api->spine_half_color(GP(config), GP(holder), (uint32_t)view_slot, (uint32_t)kind);
 }
 PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pass_draw_main_screen, orig,
            as(x0, screen), as(x1, holder)) {

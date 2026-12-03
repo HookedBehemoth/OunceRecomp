@@ -25,7 +25,6 @@
     ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
     ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
-    ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
     ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
     ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
     ENGINE_CALL(void, shadow_cascade_debug_draw, (void* pRecord, void* pHolder, void* pFit, const void* pCamera, const void* pProjection)) \

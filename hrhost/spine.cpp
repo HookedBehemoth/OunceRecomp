@@ -308,9 +308,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscal
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
     static_cast<agl::lyr::TargetBegin*>(step)->Begin();
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_half_color(void* config, void* holder, uint32_t view_slot, uint32_t kind) {
-    gsys::DrawHalfColor(*static_cast<gsys::RenderPassConfig*>(config), *static_cast<agl::DrawHolder*>(holder), view_slot, kind);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_source_draw(void* source, void* holder, uint32_t view_slot, void* view) {
     static_cast<const gsys::SceneDispatchSource*>(source)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<gsys::RmViewRecord*>(view));
 }

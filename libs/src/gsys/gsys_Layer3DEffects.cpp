@@ -54,7 +54,6 @@ constexpr u32 kXluMask = 1u << 31 | 1u << 17;              // of a queue's prese
 constexpr u32 kXluNoExtraDepth = 0x40000;
 constexpr u32 kXluKey = 0x80000000;
 constexpr s32 kXluQueue = 3;
-constexpr u32 kXluExtraDepth = 2;
 
 
 /// The effects' manager (its first part)
@@ -372,7 +371,7 @@ bool EffectStep::DrawXluZPrePass() {
     ModelView& set = GetQueueSet(view);
     const RenderQueue& queue = set.queues[kXluQueue];
     if (queue.recordCount >= 1 && (queue.presentMask & kXluNoExtraDepth) != 0) {
-        calls.pass_extra_depth(GetDeferred(), &holder, &view, kXluExtraDepth);
+        MakeHalfColor((pipeline.flags2ee2 & RenderPipeline::Flag2ee2_XluHalfColor) != 0);
     }
     SetViewport();
     WriteTextures(kTextures_XluZPrePass);

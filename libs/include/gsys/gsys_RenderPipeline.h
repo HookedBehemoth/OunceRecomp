@@ -1260,6 +1260,7 @@ public:
     static constexpr u8 Flag2ee0_BloomDepth = 1u << 1;        // the bloom takes another depth than the linear one
     static constexpr u8 Flag2ee2_HalfColor = 1u << 0;         // passed on to the half color, inverted (the early one)
     static constexpr u8 Flag2ee2_LateHalfColor = 1u << 1;     // (the late one)
+    static constexpr u8 Flag2ee2_XluHalfColor = 1u << 2;      // (the one before the blended models' depth)
     static constexpr u8 Flag3b14_PostEffects = 1u << 5;
     static constexpr u8 Flag2ee1_QuarterLast = 1u << 1;       // the quarter target's pass is drawn after the reduced one's
     static constexpr u8 Flag2ee1_ToneTarget = 1u << 2;        // the tone target gate on
