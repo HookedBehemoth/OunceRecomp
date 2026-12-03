@@ -146,8 +146,6 @@ GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
 GUEST_FN(0x80669b80, none, pass_wet_mask, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8028ca00, none, pass_skin_shading, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
-GUEST_FN(0x802754d0, none, pass_bilateral_grid, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, viewSlot));
-GUEST_FN(0x808bf670, none, pass_bilateral_grid_compute, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, texture), as(x3, void *, post), as(x4, void *, textureB), as(w5, uint32_t, viewSlot));
 GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
@@ -872,7 +870,7 @@ PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x802740c0, word(0xd503237f), body(0xe8461870fd9b4123), aapcs, w0, pass_vrs_bilateral, orig,
-           guest(0x8027c330, 0x802754d0, 0x808bf670), sp, as(x0, scene), as(x1, event)) {
+           guest(0x8027c330), sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api) return guest_orig(orig, scene, event);
     static const char *const names[2][4] = {{"pass_vrs_bilateral 0", "pass_vrs_bilateral 1", "pass_vrs_bilateral 2", "pass_vrs_bilateral 3"},

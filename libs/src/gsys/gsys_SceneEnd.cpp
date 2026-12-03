@@ -280,7 +280,6 @@ void ColorCopyPass::FreeEndTextures(RmViewRecord& view) {
 }
 
 void ColorCopyPass::DrawEndFree(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
@@ -291,8 +290,8 @@ void ColorCopyPass::DrawEndFree(const ColorCopyEvent& event) {
         EnvPost1a48* pPost = event.pPipeline->viewHelper.pPost60;
         const bool hasPost = pPost != nullptr && pPost->isOn == 1 && (pPost->viewMask >> (viewSlot & 0x1f) & 1) != 0;
         void* pInput = hasPost ? &pPost->pViews[viewSlot < pPost->viewCount ? viewSlot : 0u] : nullptr;
-        calls.pass_bilateral_grid(pMiddleTextures, &holder, &target, viewSlot);
-        calls.pass_bilateral_grid_compute(pMiddleTextures, &holder, &target, pInput, nullptr, viewSlot);
+        pMiddleTextures->MakeTexture(holder, target, viewSlot);
+        pMiddleTextures->Dispatch(holder, target, static_cast<agl::TextureSampler*>(pInput), nullptr, viewSlot);
     }
     if (pOptional != nullptr && pOptional->hasShadingRates == 1) {
         const auto& procs = nvn::GetProcs();

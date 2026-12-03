@@ -96,10 +96,13 @@ struct ColorCopyPass {
     };
     struct MiddleTexturePart {
         struct View {
-            u8 reserved000[0x110] = {};
+            agl::UniformBlock blockA;        // +0x000: for the first program, as the next
+            agl::UniformBlock blockB;        // +0x088
             void* pTexture = nullptr;        // +0x110: a dynamic texture
-            u8 reserved118[0x388 - 0x118] = {};
+            u8 sampler[0xf8] = {};           // +0x118: shows it
+            u8 reserved210[0x388 - 0x210] = {};
         };
+        static_assert(NN_OFFSETOF(View, blockB) == 0x88);
         static_assert(NN_OFFSETOF(View, pTexture) == 0x110);
         static_assert(sizeof(View) == 0x388);
 
@@ -109,7 +112,27 @@ struct ColorCopyPass {
         View* pViews = nullptr;              // +0x1c8
         u8 reserved1d0[0x18] = {};
         u8 isOn = 0;                         // +0x1e8: 1
+        u8 reserved1e9[0xff] = {};
+        u32 pictureShift = 0;                // +0x2e8: the picture is read this many times halved
+        u8 reserved2ec[0x1c] = {};
+        u32 cellSize = 0;                    // +0x308: the pixels of a cell's side
+        u8 reserved30c[0x3c] = {};
+        u32 gridDepth = 0;                   // +0x348
+        u8 reserved34c[0x1c] = {};
+        u32 isBlurred = 0;                   // +0x368: not 0: in three steps, else in one
+
+        View& GetView(u32 viewSlot) { return pViews[viewSlot < viewCount ? viewSlot : 0u]; }
+        /// The texture (pass_bilateral_grid)
+        void MakeTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& picture, u32 viewSlot);
+        /// Its contents (pass_bilateral_grid_compute). pMask null: one of the system's textures
+        void Dispatch(agl::DrawHolder& holder, agl::RegisteredTextureData& picture, agl::TextureSampler* pPost,
+                      const agl::TextureSamplerData* pMask, u32 viewSlot);
     };
+    static_assert(NN_OFFSETOF(MiddleTexturePart, isOn) == 0x1e8);
+    static_assert(NN_OFFSETOF(MiddleTexturePart, pictureShift) == 0x2e8);
+    static_assert(NN_OFFSETOF(MiddleTexturePart, cellSize) == 0x308);
+    static_assert(NN_OFFSETOF(MiddleTexturePart, gridDepth) == 0x348);
+    static_assert(NN_OFFSETOF(MiddleTexturePart, isBlurred) == 0x368);
     /// A draw with a vertex for each cell of the depth grid (what it draws is not known)
     struct CellDraw {
         struct Program {
