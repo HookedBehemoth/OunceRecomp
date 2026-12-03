@@ -470,11 +470,16 @@ PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, rt
     alloc_gave(e);
     return e;
 }
+static _Thread_local int tl_allocating;   /* (libs' allocator runs on this thread) */
+int rt_slots_allocating(void) { return tl_allocating; }
 /* the same by libs' code (agl_DynamicTextureAllocator.cpp), for a caller at an address of the game's */
 uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
     uint64_t e = 0;
-    if (!alloc_pre(caller, dta, desc, flags, &e))
+    if (!alloc_pre(caller, dta, desc, flags, &e)) {
+        tl_allocating = 1;
         e = (uint64_t)(uintptr_t)frame_spine()->spine_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags);
+        tl_allocating = 0;
+    }
     alloc_gave(e);
     return e;
 }

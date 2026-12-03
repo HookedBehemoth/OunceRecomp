@@ -16,8 +16,9 @@ void game_frame(void) {
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 
-/* (agl's DynamicTextureAllocator::alloc, f_8005ed00 .. its end: the transient render targets' textures) */
-static int dta_caller(uint64_t lr) { return lr >= 0x8005ed00ull && lr < 0x80062b6cull; }
+/* (agl's DynamicTextureAllocator::alloc, the game's (f_8005ed00 .. its end) or libs': the transient render targets' textures) */
+int rt_slots_allocating(void);   /* (rt_slots.c) */
+static int dta_caller(uint64_t lr) { return rt_slots_allocating() || (lr >= 0x8005ed00ull && lr < 0x80062b6cull); }
 
 void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uint64_t lr) {
     if (dta_caller(lr)) os_atomic_inc(&nvn_texture_inits_dta);

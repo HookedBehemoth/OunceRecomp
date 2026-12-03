@@ -18,6 +18,16 @@ void vfx_particles_log(double frames);
 void diag_trace_frame(void);
 void diag_walk_frame(void);
 
+/* the textures and descriptors the game makes, whatever makes them */
+extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta, nvn_texture_registrations;
+static void textures_log(double frames) {
+    static int64_t last[3];
+    const int64_t now[3] = {nvn_texture_inits, nvn_texture_inits_dta, nvn_texture_registrations};
+    hos_log("direct textures: a frame: %.2f initialized (%.2f by the dynamic texture allocator), %.2f ids registered",
+            (now[0] - last[0]) / frames, (now[1] - last[1]) / frames, (now[2] - last[2]) / frames);
+    for (int i = 0; i < 3; i++) last[i] = now[i];
+}
+
 void patches_frame(void) {
     diag_trace_frame();   /* (diag_trace.c: debug.trace's sites checked; debug.modelwalk at the dump's present) */
     diag_walk_frame();
@@ -32,6 +42,7 @@ void patches_frame(void) {
     static int on = -1;
     if (on < 0) on = hos_log_switch(SET_DBG_LOGPATCH);
     if (!on) return;
+    textures_log(600);
     passes_log(600);
     job_sync_log(600);
     rt_ids_log(600);

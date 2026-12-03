@@ -810,7 +810,8 @@ NV(nvnTexturePoolInitialize) {
 }
 NV(nvnTexturePoolFinalize) {}
 NV(nvnTexturePoolSetDebugLabel) {}
-NV(nvnTexturePoolRegisterTexture) { rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
+volatile int64_t nvn_texture_registrations;   /* (texture and image ids registered, for the patches' logs) */
+NV(nvnTexturePoolRegisterTexture) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
 NV(nvnSamplerPoolInitialize) {
     nvn_dpool *o = (nvn_dpool *)P(0);
     o->pool = (const nvn_pool *)P(1);
@@ -2675,7 +2676,7 @@ NV(nvnCommandBufferSetStencilCullCriteria) {}
 
 
 /* images share the texture pool's ids: the replay finds an image's texture as it finds a texture's */
-NV(nvnTexturePoolRegisterImage) { rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
+NV(nvnTexturePoolRegisterImage) { os_atomic_inc(&nvn_texture_registrations); rx_nvn_register_texture(I(1), (const nvn_tex *)P(2), (const nvn_view *)P(3)); }
 
 /* ---- the procs ---- */
 typedef struct { const char *name; A64Fn fn, counted; HosProc *proc; } nvn_impl;
