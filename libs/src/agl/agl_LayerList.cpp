@@ -67,7 +67,7 @@ void TakeReports(LayerList& list, ListReports* pReports) {
     }
 }
 
-void BeginCommands(LayerList& list) {
+void BeginCommands(LayerList& list, const void* pJobKey) {
     const nvn::Procs& nvn = nvn::GetProcs();
     void* pCmd = list.pHolder->GetCommands();
     list.pHolder->pCommands = pCmd;
@@ -76,7 +76,11 @@ void BeginCommands(LayerList& list) {
     nvn.CommandBufferAddControlMemory(pCmd, list.pControlMemory, list.controlSize);
     nvn.CommandBufferAddCommandMemory(pCmd, list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
-    engine::GetCalls().name_layer_list();
+    if (pJobKey != nullptr) {
+        engine::GetCalls().name_job_list(pJobKey);
+    } else {
+        engine::GetCalls().name_layer_list();
+    }
     nvn.CommandBufferBeginRecording(pCmd);
     const engine::Addresses& addresses = engine::GetAddresses();
     const auto& options = **static_cast<const RecordOptions* const*>(addresses.pRecordOptions);
@@ -166,7 +170,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     SetFlag(list.flags, LayerList::Flag_Ended, false);
     SetFlag(list.flags, LayerList::Flag_HasCommands, list.controlUsed != 0);
     list.controlUsed = 0;
-    BeginCommands(list);
+    BeginCommands(list, info.pJobKey);
     if (info.setsLabel) SetLabel(list);
     list.flags |= LayerList::Flag_Recording;
 

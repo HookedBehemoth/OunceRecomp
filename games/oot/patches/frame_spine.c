@@ -413,7 +413,15 @@ PATCH_FUNC(0x807ccda0, word(0xd503237f), body(0x9e10d0677784fcca), aapcs, none, 
         guest_orig(orig, display, holder, sorts);
         return;
     }
+    static volatile int32_t n;
+    const int checked = spine_check_game("lists' call", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, display, holder, sorts);
+        spine_check_dry();
+    }
+    count_call(&n, "layer_lists_call_caller");
     api->spine_layer_lists_sort_and_call(GP(display), GP(holder), (uint32_t)sorts);
+    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, layer_lists_call, orig, as(x0, holder), as(x1, lists), as(w2, count)) {
     const hr_host_api *api = spine();
@@ -422,8 +430,14 @@ PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, 
         return;
     }
     static volatile int32_t n;
+    const int checked = spine_check_game("lists", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, holder, lists, count);
+        spine_check_dry();
+    }
     count_call(&n, "layer_lists_call");
     api->spine_layer_lists_call(GP(holder), GP(lists), (int32_t)count);
+    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, layer_list_record_post, orig,
            guest(0x8006e970, 0x8006ff50, 0x800700a0, 0x806dc370, 0x8007de00, 0x834bb6b0, 0x83562810, 0x835a2090, 0x835a00b0, 0x83558ab0,
@@ -624,6 +638,6 @@ PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, dr
     const hr_host_api *api = spine();
     if (!api) return (uint32_t)guest_orig(orig, context, item);
     static volatile int32_t n;
-    if (os_atomic_inc(&n) == 0) hos_log("frame spine: draw_material_bind: called by the game too");
+    if (os_atomic_inc(&n) == 1) hos_log("frame spine: draw_material_bind: called by the game too");
     return api->spine_material_bind(GP(context), GP(item));
 }

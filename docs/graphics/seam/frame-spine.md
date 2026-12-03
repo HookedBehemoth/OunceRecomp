@@ -163,6 +163,21 @@ Tree / Hyrule Field):
 - 2026-12-03, layer jobs of kind 1, 2 and 3, small virtual functions: 200 / 228
 - 2026-12-03, the call of the layers' lists, steps 5, 7 and 9: 237 / 267. The number goes up because three large calls were
   opened: the passes inside them now count one by one
+- 2026-12-03, render_job_record in libs, views and targets begun in libs: 180 functions / 210 (virtual ones 634 / 904 more:
+  render_job_record was one call a job and its own calls were not counted; now its delegates and shape draws are)
+
+Run of 2026-12-03: functions of pass-list.md entered with none of our code on the stack, a frame, Deku Tree / Hyrule Field
+(presents 600 to 800; 214 of the 258 functions were watched; the others have a patch at their entry already, or are
+branch targets). 148 of them ran in at least one scene; only these 17 also ran alone:
+
+- Record and present the picture: `pass_draw_main_screen`, `layer_lists_caller` and `pass_final_blit` (1 / 1 each).
+- Prepare the layers' jobs: `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`, `layer_display_update`,
+  `pass_key_target_channels`, `pass_key_zprepass` (1 / 1 each), `pass_key_depth_shadow_cascade` (0 / 3).
+- Shared helpers also called from elsewhere: `vfx_system_last_group` (65 / 60), `vfx_group_has_emitters` (26 / 26),
+  `0x80021a10` (9 / 204), `0x80037f60` (0 / 21), `0x8007dcb0` (1 / 13), `0x802a6d70` (1 / 1),
+  `system_texture_table_write` (0.7 / 0.7).
+
+Not seen: who the caller was. A function that our code called through the game counts as inside.
 
 The count sees only calls that start in translated code. What the game's scheduler runs on its own is not in it.
 

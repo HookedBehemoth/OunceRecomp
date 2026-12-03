@@ -27,8 +27,6 @@ constexpr s32 kInvokeSlot = 0;
 constexpr s32 kIsNoDummySlot = 2;
 
 constexpr u32 kCounterSamplesPassed = 1;
-constexpr u32 kCounterTimestamp = 0;
-constexpr u32 kCounterTimestampTop = 0x10;
 constexpr u32 kRenderEnableNotEqual = 1;
 constexpr u32 kReportBytes = 0x20;
 
@@ -59,7 +57,7 @@ void* Marked(void* pCmd) {
 }
 
 void* CommandBufferOf(const JobContext& ctx) {
-    return reinterpret_cast<const RecordingHolder*>(ctx.job)->pCommandBuffer;
+    return reinterpret_cast<const agl::DrawHolder*>(ctx.job)->pCommands;
 }
 
 void SetRenderEnable(const JobContext& ctx) {
@@ -502,7 +500,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
 }
 
 /// Draws a key's records of the range into the holder's command buffer; the context holds what they counted
-void DrawRecords(JobContext& ctx, RenderQueue& queue, RecordingHolder& holder, const RenderPassKey& key, JobPass& pass,
+void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
                  const RenderJobRange& range, bool flag80, PassInlineArg* pInlineArg) {
     JobContextInputs inputs;
     inputs.job = reinterpret_cast<u64>(&holder);
@@ -628,130 +626,6 @@ PassKeyRecord& GetKeyRecord(RenderQueue& queue, const RenderPassKey& key) {
     return *pRecord;
 }
 
-/// Takes the rest of an arena's command and control memory for the list
-void TakeMemory(RenderCommandPool& pool, RenderCommandList& list, const RecordingHolder& holder) {
-    Game().lock_mutex(pool.mutex);
-    const u8 arenaIndex =
-        (pool.flags & RenderCommandPool::Flag_FreestArena) != 0 ? pool.FindFreestArena() : holder.arenaIndex;
-    list.arena = arenaIndex;
-    list.commandFrame = pool.commandFrame;
-    list.controlFrame = pool.controlFrame;
-    const RenderCommandArena& arena = pool.GetArena(arenaIndex);
-    RenderCommandMemory& command = arena.GetCommand(list.commandFrame);
-    RenderControlMemory& control = arena.GetControl(list.controlFrame);
-    const u32 commandUsed = command.used;
-    const u32 controlUsed = control.used;
-    command.free = 0;
-    control.free = 0;
-    Game().unlock_mutex(pool.mutex);
-
-    constexpr u32 kMaxCommandSize = 0x2000000;
-    list.commandOffset = 0;
-    list.unk10 = 0;
-    list.pCommandPool = nullptr;
-    list.unk20 = 0;
-    if (arena.commandSize != 0) {
-        list.commandOffset = command.offset + commandUsed;
-        list.unk10 = command.unk08;
-        list.pCommandPool = command.pPool;
-        list.unk20 = command.unk18;
-    }
-    u32 commandSize = std::min(arena.commandSize - commandUsed, kMaxCommandSize);
-    if (list.pCommandPool == nullptr) commandSize = 0;
-    list.commandSize = commandSize;
-    list.commandUsed = 0;
-    list.flags &= static_cast<u8>(~(RenderCommandList::Flag_Recorded | RenderCommandList::Flag_Ended));
-    if (list.controlUsed != 0) list.flags |= RenderCommandList::Flag_Recorded;
-    if (control.pBase != nullptr && arena.controlSize != controlUsed) {
-        list.flags |= RenderCommandList::Flag_HasControl;
-        list.pControl = control.pBase + controlUsed;
-        list.controlSize = arena.controlSize - controlUsed;
-        list.controlUsed = 0;
-    }
-}
-
-/// Gives the arena back what the list did not use
-void ReturnMemory(RenderCommandPool& pool, const RenderCommandList& list) {
-    const RenderCommandArena& arena = pool.GetArena(list.arena);
-    RenderCommandMemory& command = arena.GetCommand(list.commandFrame);
-    RenderControlMemory& control = arena.GetControl(list.controlFrame);
-    const u32 commandUsed = list.commandUsed;
-    Game().lock_mutex(pool.mutex);
-    command.used = (commandUsed + command.used + 3u) & ~3u;
-    command.free = arena.commandSize - command.used;
-    control.used = (control.used + list.controlUsed + 7u) & ~7u;
-    control.free = arena.controlSize - control.used;
-    Game().unlock_mutex(pool.mutex);
-}
-
-void BeginList(RenderCommandList& list, RecordingHolder& holder, const PassKeyRecord& keyRecord) {
-    const nvn::Procs& nvn = Nvn();
-    constexpr u32 kMinCommandSize = 0x200;
-
-    if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
-    list.pHolder = &holder;
-    holder.pList = &list;
-    holder.pFirstList = &list;
-    holder.unk180 = 0xffff;
-
-    list.commandUsed = 0;
-    const u32 controlUsed = list.controlUsed;
-    list.controlUsed = 0;
-    list.flags &= static_cast<u8>(~(RenderCommandList::Flag_Recorded | RenderCommandList::Flag_Ended));
-    if (controlUsed != 0) list.flags |= RenderCommandList::Flag_Recorded;
-
-    holder.pCommandBuffer = holder.ownCommandBuffer;
-    void* pCmd = holder.pCommandBuffer;
-    nvn.CommandBufferInitialize(pCmd, GetObject<GraphicsDevice>(engine::GetAddresses().pGraphicsDevice)->pNvnDevice);
-    __atomic_fetch_add(&GetObject<RenderManager>(engine::GetAddresses().pRenderManager)->recordingCount, 1, __ATOMIC_RELAXED);
-    nvn.CommandBufferAddControlMemory(pCmd, list.pControl, list.controlSize);
-    nvn.CommandBufferAddCommandMemory(pCmd, list.pCommandPool, list.commandOffset,
-                                      std::max(list.commandSize, kMinCommandSize));
-    Game().name_job_list(&keyRecord);
-    nvn.CommandBufferBeginRecording(Marked(pCmd));
-    if ((GetObject<RecordOptions>(engine::GetAddresses().pRecordOptions)->flags & RecordOptions::Flag_MemoryCallback) != 0) {
-        nvn.CommandBufferSetMemoryCallback(pCmd, engine::GetAddresses().pMemoryCallback);
-        nvn.CommandBufferSetMemoryCallbackData(pCmd, &list);
-        if ((list.flags & RenderCommandList::Flag_NoMemoryCallback) != 0) {
-            nvn.CommandBufferSetCommandMemoryCallbackEnabled(pCmd, false);
-        }
-    }
-    holder.pName = list.pName;
-    holder.savedFlags |= RecordingHolder::Flag_Recording;
-    holder.stateFlags |= RecordingHolder::Flag_Recording;
-    list.flags |= RenderCommandList::Flag_Recording;
-}
-
-void EndList(RenderCommandList& list) {
-    const nvn::Procs& nvn = Nvn();
-    RecordingHolder& holder = *list.pHolder;
-    if ((holder.savedFlags & 3u) != 0) {
-        const u8 saved = holder.savedFlags;
-        holder.savedFlags = saved & static_cast<u8>(~RecordingHolder::Flag_Recording);
-        holder.stateFlags &= static_cast<u8>(~RecordingHolder::Flag_Recording);
-        if ((saved & 1u) != 0) holder.stateFlags |= RecordingHolder::Flag_Recording;
-    }
-    void* pCmd = holder.pCommandBuffer;
-    list.handle = nvn.CommandBufferEndRecording(pCmd);
-    list.controlUsed = static_cast<u32>(nvn.CommandBufferGetControlMemoryUsed(pCmd));
-    const u64 commandUsed = nvn.CommandBufferGetCommandMemoryUsed(pCmd);
-    list.commandUsed = static_cast<u32>(commandUsed);
-    list.flags &= static_cast<u8>(~RenderCommandList::Flag_Recorded);
-    if (commandUsed != 0 || list.controlUsed != 0) list.flags |= RenderCommandList::Flag_Recorded;
-    nvn.CommandBufferFinalize(pCmd);
-    __atomic_fetch_sub(&GetObject<RenderManager>(engine::GetAddresses().pRenderManager)->recordingCount, 1, __ATOMIC_RELAXED);
-
-    if (list.pCommandPool != nullptr &&
-        (nvn.MemoryPoolGetFlags(list.pCommandPool) & nvn::MemoryPoolFlags_CpuCached) != 0) {
-        constexpr u64 kLineMask = 0x3f;
-        const u64 first = list.commandOffset & ~kLineMask;
-        const u64 end = (list.commandOffset + list.commandUsed + kLineMask) & ~kLineMask;
-        nvn.MemoryPoolFlushMappedRange(list.pCommandPool, first, end - first);
-    }
-    list.flags &= static_cast<u8>(~RenderCommandList::Flag_Recording);
-    list.flags |= RenderCommandList::Flag_Ended;
-}
-
 /// A float as the engine converts it: towards zero, held to the range
 s32 ToU32(f32 value) {
     if (!(value > 0.0f)) return 0;
@@ -760,8 +634,8 @@ s32 ToU32(f32 value) {
 }
 
 /// The key's viewport, its scissor the same: turned by the target's rotation (agl's viewport bounds)
-void SetKeyViewport(const RenderPassKey& key, const RecordingHolder& holder) {
-    void* pCmd = holder.pCommandBuffer;
+void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
+    void* pCmd = holder.pCommands;
     const agl::ViewportBounds& bounds = key.viewport.bounds;
     if (!(bounds.x0 < bounds.x1) || !(bounds.y0 < bounds.y1)) return;
     const f32 width = bounds.x1 - bounds.x0;
@@ -810,24 +684,6 @@ void SetKeyViewport(const RenderPassKey& key, const RecordingHolder& holder) {
 }
 
 }  // namespace
-
-const u64* RenderReportRing::Take() {
-    const u32 taken = __atomic_fetch_add(&next, 1, __ATOMIC_RELAXED);
-    const u32 turns = count != 0 ? taken / count : 0;
-    return &pEntries[static_cast<s32>(taken - turns * count)].address;
-}
-
-u8 RenderCommandPool::FindFreestArena() const {
-    s32 freest = -1;
-    u32 room = 0;
-    for (s32 i = 0; i < arenaCount; ++i) {
-        const u32 free = pArenas[i].GetCommand(commandFrame).free;
-        if (free <= room) continue;
-        freest = i;
-        room = free;
-    }
-    return static_cast<u8>(freest);
-}
 
 bool SetGroupBits(JobContext& ctx, u32 bits) {
     bool changed = false;
@@ -980,7 +836,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     ctx.triangleCount += triangles;
 }
 
-void RecordRenderJob(RenderQueue& queue, RecordingHolder& holder, RenderCommandPool& pool, const RenderPassKey& key,
+void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
                      JobPass& pass, const RenderJobRange& range, PassInlineArg* pInlineArg) {
     if (queue.recordCount < 1 || (queue.presentMask & key.itemMask) == 0) return;
     if ((pass.flags & RmViewRecord::Flag_NoJobs) != 0) return;
@@ -988,34 +844,12 @@ void RecordRenderJob(RenderQueue& queue, RecordingHolder& holder, RenderCommandP
     PassKeyRecord& keyRecord = GetKeyRecord(queue, key);
     const auto& recordKey = *reinterpret_cast<const RenderPassKey*>(keyRecord.key);
 
-    const s32 taken = __atomic_fetch_add(&pool.listsTaken, 1, __ATOMIC_RELAXED);
-    RenderCommandList& list = pool.GetList(taken);
-    TakeMemory(pool, list, holder);
-    list.order = range.start;
-    list.unk60 = 0;
-    list.pName = recordKey.pName;
-    list.flags &= static_cast<u8>(~RenderCommandList::Flag_Unk4);
-    list.pBeginTime = nullptr;
-    list.pBeginCounter = nullptr;
-    list.pEndCounter = nullptr;
-    if (pool.pReports != nullptr) {
-        list.pBeginTime = pool.pReports->beginTime.Take();
-        list.pBeginCounter = pool.pReports->beginCounter.Take();
-        list.pEndCounter = pool.pReports->endCounter.Take();
-    }
-
-    BeginList(list, holder, keyRecord);
-    if ((pool.recordFlags & RenderCommandPool::Flag_KeepRecordingMode) == 0) {
-        Nvn().CommandBufferSetRecordingMode(holder.ownCommandBuffer, 0);
-        holder.recordingMode = 0;
-    }
-    const bool reports = (pool.recordFlags & RenderCommandPool::Flag_NoReports) == 0;
-    if (reports && list.pBeginTime != nullptr) {
-        Nvn().CommandBufferReportCounter(holder.pCommandBuffer, kCounterTimestampTop, *list.pBeginTime);
-    }
-    if (reports && list.pBeginCounter != nullptr) {
-        Nvn().CommandBufferReportCounter(holder.pCommandBuffer, kCounterTimestamp, *list.pBeginCounter);
-    }
+    agl::lyr::ListRecorder::BeginInfo info;
+    info.pName = recordKey.pName;
+    info.sortKey = range.start;
+    info.setsLabel = true;
+    info.pJobKey = &keyRecord;
+    const s32 taken = recorder.Begin(holder, info);
     SetKeyViewport(recordKey, holder);
 
     JobContext ctx;
@@ -1023,27 +857,13 @@ void RecordRenderJob(RenderQueue& queue, RecordingHolder& holder, RenderCommandP
     EndRecords(ctx);
     __atomic_fetch_add(&keyRecord.outValue, static_cast<u32>(ctx.triangleCount), __ATOMIC_RELAXED);
 
-    RenderCommandList& ended = pool.GetList(taken);
-    if ((pool.recordFlags & RenderCommandPool::Flag_NoReports) == 0 && ended.pEndCounter != nullptr) {
-        Nvn().CommandBufferReportCounter(holder.pCommandBuffer, kCounterTimestamp, *ended.pEndCounter);
-    }
-    EndList(ended);
-    ReturnMemory(pool, ended);
-
-    if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
-    holder.pList = nullptr;
-    holder.pFirstList = nullptr;
-    holder.pCommandBuffer = GetObject<GraphicsDevice>(engine::GetAddresses().pGraphicsDevice)->pDefaultCommandBuffer;
-    holder.unk180 = 0xffff;
-    if ((ended.flags & RenderCommandList::Flag_Recorded) != 0) {
-        const s32 index = __atomic_fetch_add(&keyRecord.jobCount, 1, __ATOMIC_RELAXED);
-        if (index < static_cast<s32>(keyRecord.jobCapacity)) {
-            keyRecord.ppJobs[index] = reinterpret_cast<PassKeyJob*>(&ended);
-        }
-    }
+    agl::lyr::LayerList& list = recorder.End(holder, taken);
+    if ((list.flags & agl::lyr::LayerList::Flag_HasCommands) == 0) return;
+    const s32 index = __atomic_fetch_add(&keyRecord.jobCount, 1, __ATOMIC_RELAXED);
+    if (index < static_cast<s32>(keyRecord.jobCapacity)) keyRecord.ppJobs[index] = reinterpret_cast<PassKeyJob*>(&list);
 }
 
-void RecordPassInline(RenderQueue& queue, RecordingHolder& holder, const RenderPassKey& key, JobPass& pass,
+void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
                       const RenderJobRange& range, u32 flags, u32* pOutTriangles, PassInlineArg* pInlineArg) {
     JobContext ctx;
     DrawRecords(ctx, queue, holder, key, pass, range, (flags & 1u) != 0, pInlineArg);
