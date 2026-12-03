@@ -19,6 +19,7 @@
 
    Check that it applies: the 600-present line "direct patch mesh system" (jobs bound a frame, the view objects seen). */
 #include "patches.h"
+#include "../../../hrhost/hr_host.h"
 #include <string.h>
 #include "os.h"
 #include "image_symbols.h"
@@ -27,6 +28,8 @@ GUEST_FN(0x801060f0, none, sysbind_slot, as(x0, uint64_t, info), as(x1, uint64_t
 GUEST_FN(0x80100210, none, sysbind_slot3, as(x0, uint64_t, obj), as(x1, uint64_t, drawctx), as(x2, uint64_t, slot));
 
 uint64_t eng_jobs_drawctx(void);   /* eng_jobs.c */
+uint64_t eng_jobs_pass(void);
+const hr_host_api *frame_spine_any(void);   /* frame_spine.c */
 extern volatile int64_t hos_present_count;   /* (display_sdl.c) */
 
 static volatile uint64_t view_obj;   /* (V, the last the binder was called with) */
@@ -51,7 +54,8 @@ PATCH_AT(0x80101ec0, word(0xd503237f), before, none, mesh_system_binder, as(x0, 
 
 /* (f_80084de0 after its blr x8 to SetDepthRange: sp the job's) */
 PATCH_AT(0x800855a8, word(0xd63f0100), after, none, mesh_system_bind, guest(0x801060f0, 0x80100210), as(sp, job_sp)) {
-    const uint64_t v = view_obj, dc = eng_jobs_drawctx();
+    /* (with hr.spine, in a check: the job's own view, as libs binds it; the env cube's view has no lights) */
+    const uint64_t v = frame_spine_any() ? eng_jobs_pass() : view_obj, dc = eng_jobs_drawctx();
     if (!v || !hos_guest_range(v + 0x538, 16)) { os_atomic_inc(&n.no_view); return; }
     if (!dc) { os_atomic_inc(&n.no_ctx); return; }
     const uint64_t sp = (job_sp - 0x200) & ~15ull, info = sp + 0x100;

@@ -39,6 +39,8 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
   - libs' recorder (`BindInheritedStorages` in `gsys_RenderJob.cpp`) binds storage slots 0-3 of every stage first: the
     job's own view's two blocks, the probes' addresses and the scene's tint. With `hr.spine` off
     `games/oot/patches/mesh_system.c` does, from the view the system binder saw last.
+    The two differ in one view: the environment cube's 128x128 faces have the default block at slots 0 and 1, where the
+    patch binds the main view's lights and clusters. So a check (`hr.spine_check`) makes the patch bind the job's own view too.
   - `games/oot/patches/mesh_binds.c` makes three culled-mesh drawers bind the two buffers that the culled-instance drawer
     binds for itself. A binder binds nothing when the program has no slot for the name, so other programs don't change.
 

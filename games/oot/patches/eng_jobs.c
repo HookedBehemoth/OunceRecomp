@@ -20,7 +20,7 @@ void spine_check_pool_done(uint64_t copy);
 
 typedef struct {
     int active, tagged;
-    uint64_t ctx, drawctx, key, view;
+    uint64_t ctx, drawctx, key, view, pass;
 } job_tls;
 static _Thread_local job_tls jt;
 static _Thread_local uint64_t jt_cmd;   /* the guest command buffer the job on this thread records into */
@@ -34,7 +34,7 @@ PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, en
     if (passes_recorder(key)) return ctx;
     memset(&jt, 0, sizeof jt);
     jt.active = 1;
-    jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
+    jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key, jt.pass = pass;
     const int spine = spine_render_job(ctx, drawctx, pool, key, pass, range, arg);
     const int control = spine ? spine_check_control() : 0;
     const uint64_t r = spine == 1 ? ctx : control == 3 ? (spine_render_job(ctx, drawctx, pool, key, pass, range, arg), ctx) : guest_orig(orig);
@@ -81,6 +81,8 @@ uint64_t eng_jobs_current(uint64_t *view) {
 
 /* (games/oot/patches/mesh_system.c) the draw context of the job this thread records now (0: none) */
 uint64_t eng_jobs_drawctx(void) { return jt.active ? jt.drawctx : 0; }
+/* (the same) the view that job draws: its record's pass */
+uint64_t eng_jobs_pass(void) { return jt.active ? jt.pass : 0; }
 
 int game_job_list(uint64_t cmd, uint64_t *key, uint64_t *view) {
     if (!eng_jobs_begin(cmd)) return 0;
