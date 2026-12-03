@@ -47,6 +47,7 @@ constexpr usize kRendererResource_CreateRenderer = 90;
 constexpr usize kGpuHeap_Allocate = 2;
 constexpr usize kGpuHeap_GetMemoryPool = 7;
 constexpr usize kGpuHeap_GetMemoryPoolType = 11;
+constexpr usize kAllocator_Allocate = 3;
 constexpr usize kCurveFunctions_Find = 3;
 constexpr usize kValues_FindFloat = 3;
 constexpr usize kValues_FindFloat3 = 5;
@@ -148,6 +149,10 @@ u64 CollectEvents(Renderer& renderer);
 inline s64 Allocate(GpuHeap& heap, u64 size, u64 alignment) {
     if (!engine::IsEngineObject(&heap)) return heap.Allocate(size, alignment);
     return static_cast<s64>(Call(heap, kGpuHeap_Allocate, size, alignment));
+}
+inline void* Allocate(Allocator& allocator, u64 size, u64 alignment) {
+    if (!engine::IsEngineObject(&allocator)) return allocator.Allocate(size, alignment);
+    return reinterpret_cast<void*>(Call(allocator, kAllocator_Allocate, size, alignment));
 }
 inline void* GetMemoryPool(GpuHeap& heap) {
     if (!engine::IsEngineObject(&heap)) return heap.GetMemoryPool();

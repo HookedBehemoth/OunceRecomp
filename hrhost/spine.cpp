@@ -379,6 +379,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_finalize(void* buffer) {
     static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Finalize();
 }
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_set_create(void* set, const void* owner, int32_t number, const void* info) {
+    return static_cast<nn::vfx::EmitterSet*>(set)->Create(*static_cast<const nn::vfx::EmitterSetOwner*>(owner), number,
+                                                          *static_cast<const nn::vfx::EmitterSetCreateInfo*>(info));
+}
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_set_init(void* set, void* info) {
     return static_cast<nn::vfx::EmitterSet*>(set)->Init(*static_cast<nn::vfx::EmitterSetCalcInfo*>(info));
 }

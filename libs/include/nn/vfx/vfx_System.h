@@ -352,14 +352,19 @@ struct EmitterSetOwner {
     u8 reserved30[0x40 - 0x30] = {};
     u64 unk40 = 0;                     // f_812723a0
     const EmitterSetOwnerState* pState = nullptr;
-    u8 reserved50[0xe8 - 0x50] = {};
+    u8 reserved50 = 0;
+    u8 isOccluderCulled = 0;           // +0x51
+    u8 reserved52[0xe8 - 0x52] = {};
     TemporaryBuffer buffer{};
-    u8 reserved178[0x1e0 - 0x178] = {};
+    u8 reserved178[0x1c0 - 0x178] = {};
+    AlignedSize memorySize{};          // +0x1c0: a set's, without its emitters'
+    u8 reserved1d0[0x1e0 - 0x1d0] = {};
     const s32* pDrawOrder = nullptr;   // +0x1e0: the emitters, by index
     s32 drawOrderCount = 0;
 
     bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
 };
+static_assert(NN_OFFSETOF(EmitterSetOwner, memorySize) == 0x1c0);
 static_assert(NN_OFFSETOF(EmitterSetOwner, pDrawOrder) == 0x1e0);
 static_assert(NN_OFFSETOF(EmitterSetOwner, pState) == 0x48);
 static_assert(NN_OFFSETOF(EmitterSetOwner, buffer) == 0xe8);
@@ -1202,6 +1207,9 @@ public:
     void WriteGpuData(s32 copy, const SetGpuWriteInfo& info);
     /// The same for a set the engine made (f_81270c20)
     void WriteEngineGpuData(s32 copy, const SetGpuWriteInfo& info);
+    /// vfx_eset_create (vfx_EmitterSetCreate.cpp): its memory, its emitters' objects and its first values. Init comes
+    /// later, on a calculation thread. False: no room.
+    bool Create(const EmitterSetOwner& owner, s32 number, const struct EmitterSetCreateInfo& info);
     /// vfx_eset_init (vfx_EmitterSetInit.cpp): its values' buffers, its emitters. False: the set ends.
     bool Init(EmitterSetCalcInfo& info);
     /// f_8126ff40: its emitters that start later
@@ -1229,6 +1237,11 @@ public:
     const nn::util::Float4& GetAxisLengths() const { return m_AxisLengths; }
 
 private:
+    bool CreateMemory(const EmitterSetOwner& owner, const EmitterSetCreateInfo& info, LinearAllocator& allocator);
+    bool CreateLists(const EmitterSetOwner& owner, LinearAllocator& setAllocator, LinearAllocator& allocator);
+    bool CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetCreateInfo& info);
+    bool CreateEmitters(const EmitterSetOwner& owner);
+    void ResetValues();
     bool InitValues(LinearAllocator& allocator, const struct EmitterSetInitInfo& init, std::string_view name);
     bool InitEmitterSlots(EmitterInitInfo& emitterInit, std::string_view name);
     void SetEmitterMemory(EmitterInitInfo& emitterInit, s32 index, u8* pGpuMemory) const;
@@ -1239,7 +1252,8 @@ private:
     bool IsFinishDeferred() const;
     bool AreAllEmittersFinished() const;
 
-    u8 m_Reserved008[0x10] = {};
+    u8 m_Reserved008[8] = {};
+    const EmitterSetOwner* m_pValueOwner = nullptr;   // +0x10: the same owner
     u8 m_Alive = 0;
     u8 m_IsInitPending = 0;
     u8 m_IsFinished = 0;
@@ -1254,7 +1268,7 @@ private:
     s64 m_Handle = -1;
     u64* m_pCalcedSetBits = nullptr;    // +0x48: one bit per set: calculated, not drawn since (?)
     const f32* m_pSortOffset = nullptr;
-    u8 m_Reserved058[4] = {};
+    s32 m_Number = 0;                   // +0x58: how many sets were made before
     s32 m_Index = -1;                   // +0x5c: in the bits
     s32 m_GroupIndex = 0;
     u8 m_Reserved064[0x70 - 0x64] = {};
@@ -1268,16 +1282,28 @@ private:
     u8 m_Reserved0b3 = 0;
     u8 m_ViewCull = 0;
     u8 m_OwnerGated = 0;
-    u8 m_Reserved0b6[0xc0 - 0xb6] = {};
+    u8 m_Value0b6 = 1;
+    u8 m_Value0b7 = 0;
+    u8 m_Value0b8 = 0;                  // 1: made again
+    u8 m_Reserved0b9[0xc0 - 0xb9] = {};
     Emitter** m_ppAllEmitters = nullptr;
     s32 m_AllEmitterCount = 0;
-    u8 m_Reserved0cc[4] = {};
+    s32 m_AllEmitterCapacity = 0;
     u8 m_IsEmitterListReady = 0;        // +0xd0
-    u8 m_Reserved0d1[7] = {};
+    u8 m_IsEmitterListFreeNeeded = 0;
+    u8 m_Reserved0d2[6] = {};
     Emitter** m_ppDrawOrder = nullptr;  // +0xd8: the emitters in the order they are drawn
-    u8 m_Reserved0e0[0xf0 - 0xe0] = {};
+    s32 m_DrawOrderSize = 0;
+    s32 m_DrawOrderCapacity = 0;
+    u8 m_IsDrawOrderReady = 0;
+    u8 m_IsDrawOrderFreeNeeded = 0;
+    u8 m_Reserved0ea[6] = {};
     Emitter** m_ppEmitters = nullptr;   // +0xf0: the emitters to draw
-    u8 m_Reserved0f8[0x108 - 0xf8] = {};
+    s32 m_EmittersSize = 0;
+    s32 m_EmittersCapacity = 0;
+    u8 m_IsEmittersReady = 0;
+    u8 m_IsEmittersFreeNeeded = 0;
+    u8 m_Reserved102[6] = {};
     const f32* m_pCullRadius = nullptr;
     const f32* m_pCullCentre = nullptr;
     u8 m_Reserved118[0x148 - 0x118] = {};
@@ -1286,15 +1312,18 @@ private:
     u8 m_Reserved268[0x270 - 0x268] = {};
     f32 m_World[4][4] = {};
     nn::util::Float4 m_AxisLengths{};   // +0x2b0: the matrix's axes' lengths; w 0
-    u8 m_Reserved2c0[0x2f0 - 0x2c0] = {};
+    nn::util::Float4 m_Vector2c0{};
+    nn::util::Float4 m_Vector2d0{};
+    nn::util::Float4 m_Vector2e0{};
     nn::util::Float4 m_ParticleScale{};   // +0x2f0
     f32 m_Scale[3] = {};
-    u8 m_Reserved30c[0x320 - 0x30c] = {};
+    f32 m_ScaleW = 0.0f;
+    nn::util::Float4 m_Vector310{};
     nn::util::Float4 m_Color{};         // +0x320
     nn::util::Float4 m_Vector330{};
     u64 m_RendererMaskA0 = 0;           // +0x340: its emitters'
     u64 m_RendererMaskA8 = 0;
-    u8 m_Reserved350[8] = {};
+    u64 m_Value350 = 0;
     u64 m_CalcGroupMask = 0;            // +0x358 (?)
     u64 m_Value360 = 0;
     u64 m_Value368 = 0;
@@ -1308,7 +1337,7 @@ private:
     f32 m_LifeScale = 1.0f;
     f32 m_OutwardSpeedScale = 1.0f;     // +0x3a0: of a new particle's velocity away from the emitter
     f32 m_DirectionalSpeedScale = 1.0f;
-    u8 m_Reserved3a8[4] = {};
+    f32 m_Value3a8 = 1.0f;
     f32 m_CatchUpTime = 0.0f;           // +0x3ac: to calculate before the next step
     f32 m_Duration = 0.0f;
     u32 m_RandomSeed = 0;               // +0x3b4
@@ -1321,15 +1350,22 @@ private:
     u8 m_Reserved3d4[4] = {};
     u8* m_pValueMemory = nullptr;       // +0x3d8
     u64 m_ValueMemorySize = 0;
-    u8 m_Reserved3e8[0x3f8 - 0x3e8] = {};
+    u8* m_pMemory = nullptr;            // +0x3e8: all its memory
+    u64 m_MemorySize = 0;
     EmitterSlot* m_pEmitterSlots = nullptr;
-    u8 m_Reserved400[0x410 - 0x400] = {};
+    s32 m_EmitterSlotCount = 0;
+    s32 m_EmitterSlotCapacity = 0;
+    u8 m_IsEmitterSlotsReady = 0;
+    u8 m_IsEmitterSlotsFreeNeeded = 0;
+    u8 m_Reserved40a[6] = {};
     TemporaryBuffer m_EmitterGpuBuffer{};   // +0x410: the emitters' GPU memory
     s64 m_EmitterGpuPoolOffset = 0;     // +0x4a0: its place in the memory pool
     u8* m_pSetupMemory = nullptr;       // +0x4a8: for Init
     u64 m_SetupMemorySize = 0;
     u64 m_Value4b8 = 0;                 // for the setup only
     u64 m_Value4c0 = 0;
+    s32 m_Value4c8 = 0;
+    u32 m_Reserved4cc = 0;
 
     friend struct SystemLayoutAssert;
 };
@@ -1697,6 +1733,9 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(EmitterSet, m_EmitterCalcCount) == 0x3d0);
     static_assert(NN_OFFSETOF(EmitterSet, m_pEmitterSlots) == 0x3f8);
     static_assert(NN_OFFSETOF(EmitterSet, m_EmitterGpuBuffer) == 0x410);
+    static_assert(NN_OFFSETOF(EmitterSet, m_pMemory) == 0x3e8);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Value350) == 0x350);
+    static_assert(NN_OFFSETOF(EmitterSet, m_Value4c8) == 0x4c8);
     static_assert(NN_OFFSETOF(EmitterSet, m_Value4c0) == 0x4c0);
     static_assert(NN_OFFSETOF(Emitter, m_CopyDirtyBegin) == 0x110);
     static_assert(NN_OFFSETOF(Emitter, m_CopyRenderers) == 0x578);

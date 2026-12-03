@@ -82,6 +82,20 @@ struct InitContext {
 static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
 static_assert(NN_OFFSETOF(InitContext, pTextureFallback) == 0x70);
 
+/// What a set is made with
+struct EmitterSetCreateInfo {
+    InitContext* pContext = nullptr;
+    CurveFunctionSource* pCurveFunctions = nullptr;
+    u64 unk10 = 0;                     // the effect file
+    System* pSystem = nullptr;
+    u64* pCalcedSetBits = nullptr;
+    u64 unk28 = 0;
+    s32 groupIndex = 0;
+    u32 reserved34 = 0;
+    u64 unk38 = 0;
+};
+static_assert(sizeof(EmitterSetCreateInfo) == 0x40);
+
 /// A set's setup: the first callback's arguments
 struct EmitterSetInitInfo {
     InitContext* pContext = nullptr;

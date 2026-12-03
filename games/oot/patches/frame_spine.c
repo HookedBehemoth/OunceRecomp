@@ -126,6 +126,7 @@ GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint3
 GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
+GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
 GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
@@ -353,7 +354,11 @@ static void vfx_object_find_float(void *code, void *object, const float **out, c
     p_vfx_object_find_float(CODE(code), object, out, name, length);
 }
 static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
+/* (answers kept for libs' version, by the function that is asked: the check of vfx_set_create) */
+static _Thread_local struct { int n, next; struct { uint64_t code, answer; } kept[4]; } t_answers;
+static void add_answer(uint64_t code, uint64_t answer) { t_answers.kept[t_answers.n].code = code, t_answers.kept[t_answers.n++].answer = answer; }
 static uint64_t vfx_object_query(void *code, const void *object, uint64_t a, uint64_t b, uint64_t c) {
+    if (t_answers.next < t_answers.n && t_answers.kept[t_answers.next].code == CODE(code)) return t_answers.kept[t_answers.next++].answer;
     return p_vfx_object_query(CODE(code), object, a, b, c);
 }
 static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
@@ -947,6 +952,55 @@ static void add_vfx_set_copies(uint64_t set, int32_t copy) {
         add_vfx_buffer("an emitter's live list", emitter + 0x2e0, copy);
         if (VFX_FLAG(emitter + 0x4f0)) spine_check_state_add("an emitter's block", G64(emitter + 0x508) + G64(emitter + 0x520) * copy, 0x1d0);
     }
+}
+/* (what is made: the set, the lists and slots in its memory, the random numbers. libs gets the memory that the game's version
+   got: the two heaps' answers are kept) */
+extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
+static void add_vfx_made(uint64_t set) {
+    const uint32_t count = G32(set + 0xc8);
+    spine_check_state_add("a set's emitters", G64(set + 0xc0), 8 * count);
+    spine_check_state_add("a set's draw order", G64(set + 0xd8), 8 * count);
+    spine_check_state_add("a set's drawn emitters", G64(set + 0xf0), 8 * count);
+    for (uint32_t i = 0; i < count; i++) {   /* (the slot's last word is not written) */
+        spine_check_state_add("a set's slot", G64(set + 0x3f8) + 0x30 * i, 0x2c);
+        spine_check_state_add("a new emitter", G64(G64(set + 0xc0) + 8 * i), 0xb50);
+    }
+}
+static void clear_vfx_made(const uint64_t lists[4], uint32_t count) {
+    for (int i = 0; i < 3; i++) memset(GP(lists[i]), 0xcd, 8 * count);
+    for (uint32_t i = 0; i < count; i++) memset(GP(lists[3] + 0x30 * i), 0xcd, 0x2c);
+}
+PATCH_FUNC(0x8126f440, word(0xd503237f), body(0x3aa31e13389830ea), aapcs, w0, vfx_set_create, orig, guest(0x8125af80), sp, as(x0, set), as(x1, owner), as(w2, number), as(x3, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, owner, number, info);
+    const int checked = spine_check_state_begin();
+    uint32_t result = 0;
+    if (checked) {
+        const uint64_t context = G64(info), heap = G64(context + 0x38) + 8, gpu_heap = G64(context + 0x40);
+        spine_check_state_add("a set", set, 0x4d0);
+        spine_check_state_add("the random numbers", context + 0x8, 0x20);
+        result = (uint32_t)guest_orig(orig, set, owner, number, info);
+        if (result & 1) {
+            const uint64_t lists[4] = {G64(set + 0xc0), G64(set + 0xd8), G64(set + 0xf0), G64(set + 0x3f8)};
+            t_answers.n = 0;
+            t_answers.next = 0;
+            add_answer(G64(G64(heap) + 0x18), G64(set + 0x3e8));
+            if (VFX_FLAG(set + 0x410)) add_answer(G64(G64(gpu_heap) + 0x10), G64(set + 0x4a0));
+            if ((int32_t)G32(G64(owner + 0x48) + 0x5c) > 0) add_answer(G64(G64(gpu_heap) + 0x10), G64(set + 0x388));
+            add_vfx_made(set);
+            spine_check_state_libs();
+            /* (the state as it was does not have the lists: their places are the game's) */
+            clear_vfx_made(lists, G32(G64(owner + 0x48) + 0x10));
+        } else spine_check_state_libs();
+    }
+    const uint32_t libs = (uint32_t)api->spine_vfx_set_create(GP(set), GP(owner), number, GP(info)) & 1;
+    if (libs) G32(set + 0x3b4) = determinism_eset_seed(set, owner, G32(set + 0x3b4));
+    if (checked) {
+        if (t_answers.next != t_answers.n) hos_log("spine check: effect set's making: %d of %d answers of the heaps used", t_answers.next, t_answers.n);
+        t_answers.n = t_answers.next = 0;
+        spine_check_state_end(libs == (result & 1) ? "effect set's making" : "effect set's making, another result");
+    }
+    return libs;
 }
 /* (a set's set-up: the set, its memory, its emitters with theirs, their part of the GPU's memory, the random numbers. The
    check runs the game's version first, so what is made elsewhere is made twice: buffers, and the objects of one module) */

@@ -143,8 +143,8 @@ void determinism_present(long long present) {
     os_mutex_unlock(&fluid_lock);
 }
 
-/* vfx_eset_create's seed draw (x20 the eset, x23 its resource) */
-PATCH_AT(0x8126f500, word(0xd63f0100), after, x0, determinism_eset, as(x0, drawn), as(x20, eset), as(x23, res)) {
+/* vfx_eset_create's seed (res: the eset's resource), also where libs makes the eset (frame_spine.c) */
+uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn) {
     if (!on()) return drawn;
     char name[128];
     guest_name(G64(G64(res + 0x48)), name, sizeof name);
@@ -152,6 +152,9 @@ PATCH_AT(0x8126f500, word(0xd63f0100), after, x0, determinism_eset, as(x0, drawn
     const uint32_t s = murmur3_32(name, strlen(name), seed_value);
     hos_log("determinism: eset %s created at present %lld (eset %#llx, seed %#x)", name, hos_vi_present_number(), (unsigned long long)eset, s);
     return s;
+}
+PATCH_AT(0x8126f500, word(0xd63f0100), after, x0, determinism_eset, as(x0, drawn), as(x20, eset), as(x23, res)) {
+    return determinism_eset_seed(eset, res, (uint32_t)drawn);
 }
 
 /* vfx_random_property_init's RandomType 0 seed draw (x19 the Randomness module, x20 the creation context) */

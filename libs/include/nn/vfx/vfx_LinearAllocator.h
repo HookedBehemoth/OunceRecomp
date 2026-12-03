@@ -31,6 +31,7 @@ public:
     void* Allocate(u64 size, u64 alignment);   // f_814e65e0; null: no room
 
     u8* GetMemory() const { return m_pMemory; }
+    u64 GetSize() const { return m_Size; }
     u64 GetUsedSize() const { return m_UsedSize; }
 
 private:
