@@ -109,7 +109,7 @@ private:
         }
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
-    void SetViewport() { calls.draw_viewport(&view, &holder); }
+    void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { calls.system_texture_table_write(&view, static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
     bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
@@ -377,7 +377,7 @@ void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
     RenderPassConfigEntry& entry = GetEntry();
     void* pTarget = isToneMapped ? GetViewTarget() : static_cast<void*>(entry.preToneTarget);
     const agl::Viewport* pViewport = isToneMapped ? view.pViewport528 : &entry.preToneViewport;
-    calls.render_target_begin(pTarget, &holder, const_cast<agl::Viewport*>(pViewport), 0);
+    agl::record::BeginTargets(holder, *static_cast<agl::RenderBuffer*>(pTarget), 0);
     agl::record::SetViewport(holder, *pViewport, *static_cast<const agl::RenderBuffer*>(pTarget));
     WriteTextures(kTextures_AfterToneMapping);
     CallJobs(kPass_AfterToneMapping);

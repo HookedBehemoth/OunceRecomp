@@ -2532,5 +2532,5 @@
 836143e0 debug_values_make  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 835725b0 debug_object_draw_a  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
 83572bb0 debug_object_draw_b  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
-809ebaf0 render_target_begin  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+809ebaf0 draw_targets_begin  # libs agl::record::BeginTargets: the buffer pushed and its targets set
 80270700 depth_buffer_last_end  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there

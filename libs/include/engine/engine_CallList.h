@@ -49,7 +49,6 @@
     ENGINE_CALL(void, debug_object_draw_b, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(uint32_t, pass_tone_target_gate, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, pass_aa, (void* pHelper, void* pHolder, void* pView, void* pConfig, uint32_t isToneMapped, void* pResult)) \
-    ENGINE_CALL(void, render_target_begin, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk)) \
     ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
     ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
@@ -82,7 +81,6 @@
     ENGINE_CALL(void, pass_snapshot_models, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_compute_12x1_gate, (void* pDeferred, void* pHolder, void* pView, void* pDebug)) \
-    ENGINE_CALL(void, draw_viewport, (void* pView, void* pHolder)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_opaque, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \

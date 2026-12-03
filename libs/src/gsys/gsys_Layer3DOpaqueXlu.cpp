@@ -151,7 +151,7 @@ private:
     void WaitForEvent();
     void EndViewTarget();
     void Barrier(u32 bits) { nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits); }
-    void SetViewport() { calls.draw_viewport(&view, &holder); }
+    void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { calls.system_texture_table_write(&view, static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
     bool IsHighlighted() const { return (view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0; }
