@@ -69,8 +69,9 @@ static uint64_t hash(const void *p, size_t n) {
     for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
     return h;
 }
+static _Thread_local int t_alternate_paused;
 static int hook(HosProc *p, Ctx *c) {
-    if (!t.mode) return 0;
+    if (!t.mode || t_alternate_paused) return 0;
     const int commands = !strncmp(p->name, "nvnCommandBuffer", 16);
     const int state = strstr(p->name, "StateSet") != NULL || !strncmp(p->name, "nvnTextureViewSet", 17);
     if (commands && strstr(p->name, "MemoryUsed")) {   /* (a size: not a command) */
@@ -405,6 +406,11 @@ int spine_alternate_begin(const char *what) {
     t.mode = isGame || isControl ? SPINE_CHECK_GAME : ALTERNATE_LIBS;
     return isGame || isControl ? 1 : 2;
 }
+int spine_alternate_pause(const char *what) {
+    if (!t_alternate || t_alternate_paused || strcmp(t_alternate->what, what)) return 0;
+    return t_alternate_paused = 1;
+}
+void spine_alternate_resume(void) { t_alternate_paused = 0; }
 static int same_constants(const call *a, const call *b) {
     if (strcmp(a->name, b->name)) return 0;
     if ((!strcmp(a->name, "nvnCommandBufferUpdateUniformBuffer") || !strcmp(a->name, "nvnCommandBufferClearColor")) && a->content != b->content) return 0;
@@ -426,6 +432,7 @@ static int same_constants(const call *a, const call *b) {
 }
 void spine_alternate_end(void) {
     alternate *a = t_alternate;
+    t_alternate = NULL;
     const int isGame = t.mode == SPINE_CHECK_GAME;
     t.mode = SPINE_CHECK_OFF;
     const int n = t.n[isGame];

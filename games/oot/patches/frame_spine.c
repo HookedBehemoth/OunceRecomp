@@ -722,6 +722,13 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
     count_call(&n, "vfx_scene_method");
     api->spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
 }
+/* (the effects' particles on the GPU: the emitters of the same scene differ from frame to frame, with the game's code too) */
+PATCH_FUNC(0x80664210, word(0xd503237f), body(0x27917edbc2e52edd), aapcs, none, vfx_compute_unrecorded, orig, sp, as(x0, vfx), as(x1, holder), as(x2, view), as(x3, config),
+           as(w4, point)) {
+    const int paused = spine_alternate_pause("pass_scene_pipeline 0");
+    guest_orig(orig, vfx, holder, view, config, point);
+    if (paused) spine_alternate_resume();
+}
 PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, vfx_compute_2x1, orig, guest(0x81269c40, 0x812adce0, 0x812add60), sp, as(x0, emitter),
            as(x1, command), as(x2, info)) {
     const hr_host_api *api = spine();

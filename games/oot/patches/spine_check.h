@@ -47,3 +47,5 @@ void spine_check_memory_end(const char *what);
        if (alternate) spine_alternate_end();   */
 int spine_alternate_begin(const char *what);
 void spine_alternate_end(void);
+int spine_alternate_pause(const char *what);   /* 1: the calls that follow are not compared, when what is the one running */
+void spine_alternate_resume(void);
