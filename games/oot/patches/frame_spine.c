@@ -434,8 +434,9 @@ static void *dta_alloc_at(uint32_t place, void *dta, void *holder, const void *d
     named[0] = hos_img_addr(s_texture_places[place].name);   /* (the image is relocated; the return address is not) */
     return GP(rt_slots_alloc_for(s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
 }
-void rt_slots_local_shadow_next(uint64_t map);   /* rt_slots.c: the next texture is this map's */
-static void local_shadow_texture_next(void *map) { rt_slots_local_shadow_next(ARG(map)); }
+uint32_t rt_slots_shadow_rounding(void);   /* rt_slots.c */
+static uint32_t local_shadow_rounding(void) { return rt_slots_shadow_rounding(); }
+static float local_shadow_scale(void) { return oot_local_shadow_scale(); }
 static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), ARG(texture)); }
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
@@ -521,7 +522,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
     {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "place_dynamic_texture"}, {0x80061814, "place_dynamic_texture"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
-    {0x80264128, "local_shadow_texture_next"}, {0x802640a0, "local_shadow_texture_next"},
+    {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */

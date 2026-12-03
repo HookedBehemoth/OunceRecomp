@@ -110,7 +110,7 @@ static uint64_t park_frames(void) {
     if (v < 0) v = (int)setting_int(SET_RT_PARK_FRAMES);
     return (uint64_t)(v > 0 ? v : 1);
 }
-/* Local-light shadow maps (f_802640a0, the alloc at lr 0x80264130, "local_shadow_depth") are sized by the light's
+/* (with hr.spine off; on: gsys_LocalShadowMap.cpp) Local-light shadow maps (f_802640a0, the alloc at lr 0x80264130, "local_shadow_depth") are sized by the light's
    distance: square 384..2432, a new size most frames while a light moves. They get one of a few size classes (the
    next class up, never a smaller map than the game asked for), with hysteresis per light (the shadow object, noted at
    f_802640a0's entry): a light keeps its class until the size wanted passes it, or falls to 90% of the class below. So
@@ -518,7 +518,7 @@ static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, u
         shadow_obj = 0;
     }
     Cur k = {lr, G64(d), dta, G32(d + 8), G32(d + 0xc), G32(d + 0x10), G32(d + 0x14), G32(d + 0x18),
-             G32(d + 0x1c), G32(d + 0x30), (uint32_t)flags, {0}, 1, local_shadow};
+             G32(d + 0x1c), G32(d + 0x30), (uint32_t)flags, {0}, 1, local_shadow || lr == 0x80264130ull};   /* (libs' alloc comes sized) */
     memcpy(k.desc, GP(d), 0x34);   /* (the last 4 bytes are padding the callers leave unset) */
     {
         uint64_t drain = 0;
@@ -882,8 +882,8 @@ static struct { uint64_t obj; uint32_t cls; } ls_tab[LS_TAB];
 static os_mutex ls_lock = OS_MUTEX_INIT;
 /* (shadow object = light + 0x100, ctx, flags): noted */
 PATCH_AT(0x802640a0, word(0xd503237f), before, none, rt_slots_shadow, as(x0, obj)) { shadow_obj = obj; }
-/* (the same for the translated function, frame_spine.c) */
-void rt_slots_local_shadow_next(uint64_t obj) { shadow_obj = obj, tl_local_shadow = 1; }
+/* (libs' maps have the classes in gsys_LocalShadowMap.cpp: while the slots are on, as here) */
+uint32_t rt_slots_shadow_rounding(void) { return state == 1 ? (uint32_t)shadow_classes_on() : 0; }
 /* the size a light's map gets for the size w it wants */
 static uint32_t shadow_size(uint64_t obj, uint32_t w) {
     uint32_t want = class_of(w);

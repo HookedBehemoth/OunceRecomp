@@ -1,6 +1,9 @@
 // The local shadows' depth maps, and the draws of those that stay
 
+#include <algorithm>
 #include <cstring>
+#include <mutex>
+#include <unordered_map>
 
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
@@ -109,6 +112,47 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
 
 const ModelShadowParams& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }
 
+// ---- (ours, not the game's) The sizes of the maps' textures. The game sizes a map by its light's distance, anew most
+// frames while the light moves. Here a map has one of a few sizes and keeps it for long, so the same texture is used again.
+
+constexpr u32 kMinSize = 16;
+constexpr u32 kMaxSize = 4096;
+constexpr u32 kSizeClasses[] = {256, 384, 512, 640, 768, 1024, 1280, 1536, 2048, 2432, 3072, kMaxSize};
+
+/// The maps' size classes. A map goes to a smaller class only when it wants at most 90% of the class under its own
+class MapSizes {
+public:
+    u32 Choose(const LocalShadowMap& map, u32 wanted) {
+        const u32* pClass = std::lower_bound(std::begin(kSizeClasses), std::end(kSizeClasses), wanted);
+        const std::lock_guard lock(m_Mutex);
+        u32& current = m_Sizes[&map];
+        if (*pClass < current) {
+            const u32 below = *(std::lower_bound(std::begin(kSizeClasses), std::end(kSizeClasses), current) - 1);
+            if (wanted * 10 > below * 9) return current;
+        }
+        current = *pClass;
+        return current;
+    }
+
+private:
+    std::mutex m_Mutex;
+    std::unordered_map<const LocalShadowMap*, u32> m_Sizes;   // (a map's memory used again: the old map's class at first)
+};
+MapSizes s_MapSizes;
+
+/// The size of a map's texture for the size the game gives it
+u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
+    const u32 rounding = engine::GetCalls().local_shadow_rounding();
+    if (rounding == 0 || size > kMaxSize) return size;
+    if (rounding > 1) {
+        constexpr u32 kMinRounded = 512;
+        return size < kMinRounded ? size : (size + rounding - 1) / rounding * rounding;
+    }
+    if (size < kMinSize) return size;
+    const f32 scaled = static_cast<f32>(size) * engine::GetCalls().local_shadow_scale();
+    return s_MapSizes.Choose(map, static_cast<u32>(std::clamp(scaled, f32(kMinSize), f32(kMaxSize))));
+}
+
 }  // namespace
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
@@ -117,9 +161,8 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
         agl::DynamicTextureDesc desc;
         desc.pName = "local_shadow_depth";
         desc.format = format;
-        desc.width = desc.height = static_cast<u32>(size);
+        desc.width = desc.height = GetTextureSize(*this, static_cast<u32>(size));
         desc.unk30 = kTextureOption;
-        engine::GetCalls().local_shadow_texture_next(this);   // (it picks the texture's size by the map)
         agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LocalShadowDepth);
         pDynamicTexture = &texture;
         pShown = &agl::record::GetShown(texture);

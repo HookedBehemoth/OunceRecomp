@@ -282,7 +282,7 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 | `depth_grid.c` 0x8067d944 | `pass_occlusion_grid_gather` | copies the camera (only with `debug.depthgridgpu`) | `depth_grid_camera_copy` |
 | `depth_grid.c` 0x80364738 | `cull_gpu_dispatch` | skips an invalidate (only with `debug.depthgridgpu`) | no: libs still makes the call, as the game does without the switch |
 | `depth_copy.c` 0x806675d8 | `pass_soft_edge_depth` | barriers around a depth copy | in `gsys_SceneDepth.cpp` |
-| `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | `place_dynamic_texture`, `dta_alloc_at`, `dta_free`, `local_shadow_texture_next` |
+| `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | `place_dynamic_texture`, `dta_alloc_at`, `dta_free`; the sizes: `gsys_LocalShadowMap.cpp` |
 | `pools.c` 0x8005f724 | `dta_alloc` | the pool's role | `dta_pool_record_create` is the game's, with its own role patch |
 | `graphics.c` 0x80669460, 0x8027e6dc, 0x8027f578 | sun shadow, bloom, depth of field | user settings | `sun_shadow_sizes_follow`, `is_bloom_wanted`, `is_depth_of_field_wanted` |
 | `oot_probes.c` 0x802a4824 | `draw_viewport_scissor` | the save picture's shape | `adjust_viewport` |

@@ -223,7 +223,8 @@
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
-    ENGINE_CALL(void, local_shadow_texture_next, (void* pMap)) \
+    ENGINE_CALL(uint32_t, local_shadow_rounding, (void))    /* 0: the maps' own sizes, 1: the size classes, more: multiples of it */ \
+    ENGINE_CALL(float, local_shadow_scale, (void))          /* the player's setting */ \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
