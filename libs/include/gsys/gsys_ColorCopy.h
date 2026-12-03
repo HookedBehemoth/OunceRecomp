@@ -250,8 +250,8 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(SampledViews, flags18) == 0x18);
     struct LocalShadowView {
         u8 reserved000[8] = {};
-        void* pTextureA = nullptr;           // +0x008
-        void* pTextureB = nullptr;           // +0x010
+        void* pCamera = nullptr;             // +0x008
+        void* pProjection = nullptr;         // +0x010
         u8 reserved018[0x8d0 - 0x18] = {};
     };
     static_assert(sizeof(LocalShadowView) == 0x8d0);

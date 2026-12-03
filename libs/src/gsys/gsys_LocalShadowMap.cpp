@@ -151,17 +151,45 @@ void LocalShadowMap::End(agl::DrawHolder& holder) {
     *pTextureHandle = shown.GetHandle();
 }
 
-void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared) {
-    map.Begin(holder, isCleared);
+namespace {
+
+/// The key of the casters' pass
+PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 unk10, const void* pBias) {
+    constexpr u32 kPassByte = 8;
     const engine::Addresses& addresses = engine::GetAddresses();
-    PassCallKey call = scene::MakeKey(pName, *pCasterQueue, 0xffffffffu, 8, 0, RenderPassKeyFlag::Bit22);
-    call.key.unk0c = 0;
-    call.key.unk10 = 0x8000;
+    PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, RenderPassKeyFlag::Bit22, viewSlot);
+    call.key.unk0c = viewSlot;
+    call.key.unk10 = unk10;
     call.key.unk28 = 0;
-    const GameMemberCall delegate = {addresses.pMemberShapeDraw, this, addresses.pStaticShadowBias, 0};
+    const GameMemberCall delegate = {addresses.pMemberShapeDraw, &shadows, pBias, 0};
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));
+    return call;
+}
+
+}  // namespace
+
+void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared) {
+    constexpr u32 kStatic = 0x8000;
+    map.Begin(holder, isCleared);
+    PassCallKey call = MakeCastersKey(pName, *this, *pCasterQueue, 0, kStatic, engine::GetAddresses().pStaticShadowBias);
     engine::GetCalls().pass_key_draw(pCasterView, &holder, &call);
     map.End(holder);
+}
+
+void LocalShadowManager::DrawLightMap(agl::DrawHolder& holder, const LocalShadowLightSlot& slot) {
+    LocalShadowLight& light = *slot.pLight;
+    if (KeepsMap(light)) return;
+    const nn::util::Float2& bias = GetCasterBias(light);
+    const s32 perList = kLocalShadowLightsPerList[lightsPerListIndex];
+    const s32 list = slot.lightIndex / perList;
+    const LightPassListEntry& entry = pPassList[static_cast<u32>(list) < passListCount ? list : 0];
+    const u32 viewSlot = static_cast<u32>(slot.lightIndex - list * perList);
+    entry.pView->depthBias[0] = bias.y;
+    entry.pView->depthBias[1] = bias.x;
+    light.GetMap().Begin(holder, true);
+    PassCallKey call = MakeCastersKey("LocalDepthShadow::drawDepth", *this, *entry.pQueue, viewSlot, 0, engine::GetAddresses().pShadowBias);
+    engine::GetCalls().pass_key_draw(entry.pView, &holder, &call);
+    light.GetMap().End(holder);
 }
 
 void LocalShadowManager::MarkCastersDrawn(u32 viewSlot, bool onlyUpdatable) {

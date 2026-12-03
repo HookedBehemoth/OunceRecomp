@@ -869,15 +869,16 @@ PATCH_FUNC(0x802640a0, word(0xd503237f), body(0x85bf43162063b4ea), aapcs, none, 
     count_call(&n, "pass_local_shadow_depth");
     api->spine_shadow_map(GP(map), GP(holder), (uint32_t)mode);
 }
-PATCH_FUNC(0x831e5d50, word(0xb9401428), body(0x653419c741d69bf2), aapcs, none, spine_shadow_bias, orig, as(x0, shadows), as(x1, draw)) {
-    const hr_host_api *api = frame_spine();
+/* (what calls a pass key's member function: it holds a copy of draw_bias_per_shape 0x831e5d50, which it runs in its place) */
+PATCH_FUNC(0x806ae220, word(0xf9400408), body(0xac9b563d9857b935), aapcs, none, spine_shadow_bias, orig, as(x0, call), as(x1, draw)) {
+    const hr_host_api *api = G64(call + 0x10) == CODE_PTR(f_draw_bias_per_shape) && G64(call + 0x18) == 0 && G64(call + 8) ? frame_spine() : NULL;
     if (!api) {
-        guest_orig(orig, shadows, draw);
+        guest_orig(orig, call, draw);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "draw_bias_per_shape");
-    api->spine_shadow_bias(GP(shadows), GP(draw));
+    api->spine_shadow_bias((void *)G64(call + 8), GP(draw));
 }
 PATCH_FUNC(0x806ae3a0, word(0xb9401428), body(0x67bcc6fc32b0f374), aapcs, none, spine_static_shadow_bias, orig, as(x0, shadows), as(x1, draw)) {
     const hr_host_api *api = frame_spine();

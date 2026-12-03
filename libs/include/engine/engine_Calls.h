@@ -22,6 +22,7 @@ struct Addresses {
 #undef ENGINE_ADDRESS
     void* pImageBegin = nullptr;   // the game's image
     void* pImageEnd = nullptr;
+    void* pShadowBias = nullptr;         // the same (LocalShadowManager::DrawBiasPerShape)
     void* pStaticShadowBias = nullptr;   // the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
 };
 

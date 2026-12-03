@@ -150,7 +150,6 @@ GUEST_FN(0x802b69c0, none, exposure_pass_sum_c, as(x0, void *, object), as(x1, v
 GUEST_FN(0x80294720, none, exposure_pass_sum_b, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80293f10, none, exposure_pass_sum_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8065dca0, none, pass_shadow_prepass_light, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, width), as(w4, uint32_t, height));
-GUEST_FN(0x80255be0, none, pass_local_shadow, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, pipeline), as(x4, void *, textureA), as(x5, void *, textureB), as(w6, uint32_t, flag));
 GUEST_FN(0x802a5e20, none, sky_draw, as(s0, float, nearDistance), as(s1, float, farDistance), as(s2, float, scale), as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, projection), as(x4, const void *, viewMatrix), as(w5, uint32_t, kind));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
@@ -194,6 +193,8 @@ GUEST_FN(0x80660010, none, pass_ssao_work, as(x0, void *, object), as(x1, void *
 GUEST_FN(0x802a0590, none, pass_ssao_chain, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth), as(w3, uint32_t, viewSlot));
 GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x83614120, none, pass_pick_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, queue), as(w4, uint32_t, itemMask), as(w5, uint32_t, kind));
+GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
+static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));
 GUEST_FN(0x8025fee0, none, pass_env_cubemap, as(x0, void *, cubes), as(x1, void *, holder));
 GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
@@ -323,6 +324,7 @@ GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, ki
 GUEST_FN_PTR(p_vfx_item_before, none, as(x0, void *, holder), as(x1, void *, views), as(x2, const void *, pass), as(w3, uint32_t, view), as(x4, void *, context));
 GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
+GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, type));
@@ -399,6 +401,7 @@ static void vfx_item_before(void *code, void *holder, void *views, const void *p
 }
 static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
 static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_shape_count(CODE(code), unit); }
+static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static void *settings_cast(void *code, void *target, const void *type) { return (void *)p_settings_cast(CODE(code), target, type); }
@@ -500,7 +503,7 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
-struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *static_shadow_bias; };
+struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *static_shadow_bias; };
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -546,7 +549,7 @@ static void spine_start(void *arg) {
 #define ADDRESS_OF_OBJECT(name) a.name = IMG_PTR(SPINE_AT_##name);
         ENGINE_ADDRESS_LIST(ADDRESS_OF_SLOT)
         ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
-        a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
+        a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
         if (inlined) {
             hos_log("frame spine: ERROR: the game's NVN code writes command memory itself (g_84ca2dd8 is %u): the game's functions are used", inlined);
@@ -717,7 +720,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80255be0, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);

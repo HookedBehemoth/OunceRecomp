@@ -48,30 +48,33 @@ PassCallKey MakeCastersKey(LocalShadowManager& manager, RenderQueue* pQueue, u32
 
 }  // namespace
 
+bool LocalShadowManager::KeepsMap(const LocalShadowLight& light) const {
+    return mode == LocalManagerMode::kSkipDepth && light.type == LocalLightType::kSkipDepth &&
+           (light.flags & LocalLightFlag::kDepthSkip21) != 0 && (light.state & LocalLightState::kDepthPending) == 0;
+}
+
+/// The casters' bias pair: the wind's, the light's own, or the manager's
+const nn::util::Float2& LocalShadowManager::GetCasterBias(const LocalShadowLight& light) const {
+    if (windMode == LocalWindMode::kOn && (windOn & 1) != 0 && (light.flags & LocalLightFlag::kWindBias) != 0) return windBias;
+    return (light.flags & LocalLightFlag::kOwnBias) != 0 ? light.ownBias : defaultBias;
+}
+
 void LocalShadowManager::DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder,
                                    const LocalShadowEntryInputs& in, LocalShadowTargets* pTargets) {
     LocalShadowLight& light = *slot.pLight;
     if ((light.flags & LocalLightFlag::kDrawDepth) == 0) return;
     light.pDrawMarks[light.drawMarkCount - 1] = 0;
 
-    const bool skipDepth = mode == LocalManagerMode::kSkipDepth && light.type == LocalLightType::kSkipDepth &&
-                           (light.flags & LocalLightFlag::kDepthSkip21) != 0 &&
-                           (light.state & LocalLightState::kDepthPending) == 0;
-    if (!skipDepth) {
-        // The casters' bias pair: the manager's, the light's own, or the wind's
-        const nn::util::Float2* pBias = &defaultBias;
-        if ((light.flags & LocalLightFlag::kOwnBias) != 0) pBias = &light.ownBias;
-        if (windMode == LocalWindMode::kOn && (windOn & 1) != 0 && (light.flags & LocalLightFlag::kWindBias) != 0)
-            pBias = &windBias;
-
+    if (!KeepsMap(light)) {
+        const nn::util::Float2& bias = GetCasterBias(light);
         // The light's pass list (clamped to the first) and its slot in it
         const s32 perList = kLocalShadowLightsPerList[lightsPerListIndex];
         const s32 list = slot.lightIndex / perList;
         const u32 listIndex = static_cast<u32>(list) < passListCount ? static_cast<u32>(list) : 0u;
         const LightPassListEntry& entry = pPassList[listIndex];
         const u32 viewSlot = static_cast<u32>(slot.lightIndex - list * perList);
-        entry.pView->depthBias[0] = pBias->y;
-        entry.pView->depthBias[1] = pBias->x;
+        entry.pView->depthBias[0] = bias.y;
+        entry.pView->depthBias[1] = bias.x;
 
         BeginLocalShadowMap(&light, pHolder, kMapTargetMode);
         const PassCallKey key = MakeCastersKey(*this, entry.pQueue, viewSlot, in.passKey);
@@ -137,6 +140,31 @@ const LocalShadowResolveProgram* SelectLocalShadowResolveProgram(const LocalShad
     if (variation <= 0) return set.pProgram0;
     const u32 index = static_cast<u32>(variation - 1);
     return &set.pVariations[index < set.variationCount ? index : 0u];
+}
+
+void FillLocalShadowLightValues(LocalShadowBlock* pBlock, const LocalShadowLight& light) {
+    LocalShadowBlock& block = *pBlock;
+    block.shadowMatrix = light.shadowMatrix;
+    block.spherePosition = light.spherePosition;
+    block.sphereRadius = kSphereRadius;
+    block.shadowPcfOffset[0] = block.shadowPcfOffset[1] = light.shadowPcfOffset;
+    block.aoPcfOffset[0] = block.aoPcfOffset[1] = light.aoPcfOffset;
+    if ((light.flags & LocalLightFlag::kRangeExtend) != 0) {
+        block.heightDampStart = 0.0f;
+        block.heightDampEnd = kRangeExtendDampEnd;
+    } else {
+        block.heightDampStart = light.heightDampStart;
+        block.heightDampEnd = light.heightDampEnd;
+    }
+    block.shadowAlpha = light.shadowAlpha;
+    block.glass = light.glass;
+    block.boxMinY = light.box.min.y;
+    block.boxMaxY = light.box.max.y;
+    block.aoUpperDamp[0] = light.aoUpperDamp[0];
+    block.aoUpperDamp[1] = light.aoUpperDamp[1];
+    block.fadeOutStart = light.fadeOutStart;
+    block.fadeOutEnd = light.fadeOutEnd;
+    block.aoScale = light.aoScale;
 }
 
 void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& light, const LocalShadowMainCamera& camera,
@@ -206,27 +234,7 @@ void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& ligh
     block.negTan = -tanHalfFovy;
     block.tanAspectZero = tanAspect * 0.0f;
     block.tanNegZero = tanHalfFovy * -0.0f;
-    block.shadowMatrix = light.shadowMatrix;
-    block.spherePosition = light.spherePosition;
-    block.sphereRadius = kSphereRadius;
-    block.shadowPcfOffset[0] = block.shadowPcfOffset[1] = light.shadowPcfOffset;
-    block.aoPcfOffset[0] = block.aoPcfOffset[1] = light.aoPcfOffset;
-    if ((light.flags & LocalLightFlag::kRangeExtend) != 0) {
-        block.heightDampStart = 0.0f;
-        block.heightDampEnd = kRangeExtendDampEnd;
-    } else {
-        block.heightDampStart = light.heightDampStart;
-        block.heightDampEnd = light.heightDampEnd;
-    }
-    block.shadowAlpha = light.shadowAlpha;
-    block.glass = light.glass;
-    block.boxMinY = light.box.min.y;
-    block.boxMaxY = light.box.max.y;
-    block.aoUpperDamp[0] = light.aoUpperDamp[0];
-    block.aoUpperDamp[1] = light.aoUpperDamp[1];
-    block.fadeOutStart = light.fadeOutStart;
-    block.fadeOutEnd = light.fadeOutEnd;
-    block.aoScale = light.aoScale;
+    FillLocalShadowLightValues(&block, light);
     block.directionView = dView;
     block.invTargetSize = {1.0f / static_cast<f32>(width), 1.0f / static_cast<f32>(height)};
 }

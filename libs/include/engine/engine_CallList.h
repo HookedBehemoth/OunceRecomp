@@ -61,7 +61,6 @@
     ENGINE_CALL(void, exposure_pass_sum_b, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, exposure_pass_sum_a, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
-    ENGINE_CALL(void, pass_local_shadow, (void* pObject, void* pHolder, void* pView, void* pPipeline, void* pTextureA, void* pTextureB, uint32_t flag)) \
     ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
@@ -105,6 +104,7 @@
     ENGINE_CALL(void, pass_ssao_chain, (void* pObject, void* pHolder, void* pDepth, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
+    ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
     ENGINE_CALL(void, pass_env_cubemap, (void* pCubeMaps, void* pHolder)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
@@ -221,6 +221,7 @@
     ENGINE_CALL(void, vfx_item_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
+    ENGINE_CALL(float, projection_value, (void* pCode, const void* pProjection)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
     ENGINE_CALL(uint32_t, query_test, (void* pCode, const void* pQuery, const void* pViewArg)) \

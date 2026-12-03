@@ -53,6 +53,7 @@ struct LightShadowConfig;
 class RenderPipeline;
 
 struct LocalShadowLight;
+struct LocalShadowMap;
 struct LocalShadowManager;
 struct LocalShadowEntryInputs;
 struct LocalShadowTargets;
@@ -117,6 +118,7 @@ constexpr u32 kNoVisibility = 1u << 1;   // the lights' visibility is not read b
 constexpr u32 kKeepCasterQueue = 1u << 18;   // the frame's start leaves the casters' queue
 constexpr u32 kUnkB7c = 1u << 5;      // unkB7c in place of the scene's bias
 constexpr u32 kJitter = 1u << 14;     // ENABLE_ROTATE_JITTERING (with a light type other than kNoJitter)
+constexpr u32 kStoredMapOption = 1u << 10;   // an option of the stored map's program
 constexpr u32 kPostPass = 1u << 15;   // with the call's bit 0: the post pass after the lights
 constexpr u32 kOwnCasterBox = 1u << 13;   // the casters' camera is set on their own box
 constexpr u32 kCasterCameraSet = 1u << 16;   // the casters' camera was set
@@ -260,6 +262,7 @@ struct LocalShadowLight {
     s32 aoType = 0;                              // +0x860: OUTPUT_AO_TYPE; != 0: the B write
     u8 reserved864[0x870 - 0x864] = {};
 
+    LocalShadowMap& GetMap();
     agl::ShaderStorageBlock& GetVisibilityBlock() {
         return *reinterpret_cast<agl::ShaderStorageBlock*>(visibilityBlock);
     }
@@ -461,6 +464,7 @@ struct LocalShadowMap {
     void UpdateCamera();
 };
 static_assert(NN_OFFSETOF(LocalShadowMap, cameraBox) == 0x188);
+inline LocalShadowMap& LocalShadowLight::GetMap() { return *reinterpret_cast<LocalShadowMap*>(reserved100); }
 static_assert(NN_OFFSETOF(LocalShadowMap, targetData) == 0x218);
 static_assert(NN_OFFSETOF(LocalShadowMap, sampler) == 0x3e8);
 static_assert(NN_OFFSETOF(LocalShadowMap, state) == 0x4f0);
@@ -475,6 +479,12 @@ struct LocalShadowVisibilityInput {
     const agl::UniformBlock* pEnvBlock = nullptr;
 };
 
+/// A view's camera and projection
+struct LocalShadowViewCamera {
+    const LightCamera* pCamera = nullptr;
+    void* pProjection = nullptr;   // a sead::Projection of the game's
+};
+
 /// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
 /// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
 struct LocalShadowManager {
@@ -486,7 +496,7 @@ struct LocalShadowManager {
     LocalShadowMap smallDepthMap;                     // +0x500
     LocalShadowMemory depthMemory;                    // +0x9f8
     LocalShadowMemory smallDepthMemory;               // +0xa20
-    u8 reserved0a48[8] = {};
+    const agl::ShaderProgram* pStoredMapProgram = nullptr;    // +0xa48
     const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
     const agl::ShaderProgram* pVisibilityProgram = nullptr;   // +0xa58
     const EnvObjectSet* pEnvObjects = nullptr;        // +0xa60
@@ -536,9 +546,10 @@ struct LocalShadowManager {
     f32 sceneBiasY = 0.0f;                            // +0xb60
     u8 reserved0b64[0xb7c - 0xb64] = {};
     f32 unkB7c = 0.0f;                                // +0xb7c: the world's palette value
-    u8 reserved0b80[0xb88 - 0xb80] = {};
+    u8 reserved0b80[4] = {};
+    s32 storedMapKind = 0;                            // +0xb84: an option of the stored map's program
     f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
-    u8 reserved0b8c[0xb94 - 0xb8c] = {};
+    f32 filterSizes[2] = {};                          // +0xb8c: the stored map's, blended by unkC2c
     nn::util::Float4 staticBias = {};                 // +0xb94: the stored maps' bias pair, and kOtherStaticBias' pair
     f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
     f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
@@ -599,7 +610,13 @@ struct LocalShadowManager {
     /// Every light's visibility read back
     void ReadLightVisibility();
 
-    /// The local depth shadows' pass (LocalDepthShadow::drawDepth): with a renderer in state 1 and not kOff, the
+    /// The lights' depth maps, and their shadows in the view's mask (pass_local_shadow)
+    void Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPipeline& pipeline, const LocalShadowViewCamera& camera,
+              bool hasPostPass);
+    /// The light's depth map from its casters, unless it is still good
+    void DrawLightMap(agl::DrawHolder& holder, const LocalShadowLightSlot& slot);
+
+    /// The local depth shadows' pass (LocalDepthShadow::drawDepth), on hr's own steps: with a renderer in state 1 and not kOff, the
     /// casters' views take the pass view's word and their system texture tables, then under the mutex the targets
     /// and the frame buffer are set up, each light of the list draws (DrawLight), and the pass ends: the scissor,
     /// viewport and depth range, the render targets, the vfx draw when pending, the frame buffer pop, the post pass
@@ -643,6 +660,8 @@ private:
     void ChooseBias();
     /// The casters' queue into the map (pass_local_shadow_static's body)
     void DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared);
+    bool KeepsMap(const LocalShadowLight& light) const;
+    const nn::util::Float2& GetCasterBias(const LocalShadowLight& light) const;
     void MarkCastersDrawn(u32 viewSlot, bool onlyUpdatable);
     LocalShadowLightSlot* TakeSlot(const LocalShadowLightArg& arg);
 };
@@ -894,6 +913,8 @@ bool MakeLocalShadowBlendState(ResolveBlendState* pState, const LocalShadowLight
 /// (an option past the count takes option 0's); variation 0 for a sum <= 0, else variation sum (past the count: 1)
 const LocalShadowResolveProgram* SelectLocalShadowResolveProgram(const LocalShadowManager& manager,
                                                                  const LocalShadowLight& light);
+/// The block's values that are the light's own
+void FillLocalShadowLightValues(LocalShadowBlock* pBlock, const LocalShadowLight& light);
 /// The resolve block from the light, the main camera and the mask target's size
 void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& light, const LocalShadowMainCamera& camera,
                           const ResolveTargetSize& size);

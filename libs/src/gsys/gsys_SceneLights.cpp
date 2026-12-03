@@ -250,7 +250,6 @@ void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
 }
 
 void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
@@ -259,9 +258,9 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     shadows.DrawUpdatableMaps(holder, viewSlot);
     const bool hasOwn = (pLocalShadows->flags & LocalShadows::Flag_OwnTexture) != 0;
     SetTexture(view, kTexture_LocalShadow, hasOwn ? pLocalShadows->texture : GetSystemTextures().pLight);
-    LocalShadowView& textures = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
-    calls.pass_local_shadow(pLocalShadows, &holder, &view, event.pPipeline, textures.pTextureA, textures.pTextureB,
-                            (debugFlags & kDebugFog) == 0 ? 1 : 0);
+    const LocalShadowView& camera = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
+    shadows.Draw(holder, view, *event.pPipeline, {static_cast<const LightCamera*>(camera.pCamera), camera.pProjection},
+                 (debugFlags & kDebugFog) == 0);
     FlushBlock(reinterpret_cast<const agl::UniformBlock&>(static_cast<LightBlocks*>(pLayerDraw)->block));
 }
 
