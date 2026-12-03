@@ -224,7 +224,6 @@ void hr_host_spine_xlu_zprepass(void *groups, void *holder, void *view, uint32_t
 void hr_host_spine_reprojection(void *views, void *holder, uint32_t view, void *depth);
 void hr_host_spine_shading_rate_image(void *part, void *holder, void *view, const void *config, const void *texture_b, const void *texture_d, uint32_t has_surface);
 void hr_host_spine_scene_depth_prepare(void *config, void *holder, uint32_t view, uint32_t options, const void *frustum);
-void hr_host_spine_soft_edge_depth(void *config, void *holder, uint32_t view, uint32_t in_list, uint32_t moves_format);
 void hr_host_spine_foliage_culling(void *context, void *holder, void *view);
 void hr_host_spine_foliage_mesh_placement(void *system, void *holder, void *view);
 void hr_host_spine_foliage_shadow_impostors(void *system, void *holder, void *view);
@@ -442,7 +441,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_occlusion_queries) \
     X(spine_camera_alpha) \
     X(spine_shading_rate_image) \
-    X(spine_soft_edge_depth) \
     X(spine_depth_write_constants) \
     X(spine_depth_read_grid) \
     X(spine_light_visibility_read) \

@@ -20,9 +20,11 @@
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_SceneDepth.h"
+#include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
+#include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_ViewClusters.h"
 
 // The 3D layer's step 4. Two ways lead to the same end: with a G-buffer (DrawGBuffer) or without (DrawForward)
@@ -36,6 +38,7 @@ constexpr s32 kPass_ZPrePass = 0x5;
 constexpr s32 kPass_ZPrePassBlend = 0x6;
 constexpr s32 kPass_GBuffer = 0x7;
 constexpr s32 kPass_GBufferBlend = 0x8;
+constexpr s32 kPass_GBufferXlu = 0x9;
 constexpr s32 kPass_PreDeferredB = 0xb;
 constexpr s32 kPass_PreDeferredC = 0xc;
 constexpr s32 kPass_DeferredShading = 0xe;
@@ -50,6 +53,7 @@ constexpr s32 kTextures_Reflection = 0x3;
 constexpr s32 kTextures_ZPrePass = 0x4;
 constexpr s32 kTextures_GBufferStart = 0x5;
 constexpr s32 kTextures_GBuffer = 0x7;
+constexpr s32 kTextures_GBufferXlu = 0x9;
 constexpr s32 kTextures_PreDeferredB = 0xb;
 constexpr s32 kTextures_PreDeferredC = 0xc;
 constexpr s32 kTextures_DeferredShading = 0xe;
@@ -67,6 +71,7 @@ constexpr s32 kDefaultTexture_SsOcclusion = 7;
 
 constexpr u32 kTargets_AfterProbes = 0x2000;   // what view_targets_free gives back
 constexpr u32 kTargets_AfterProbesB = 0x40;
+constexpr u32 kTargets_SoftEdge = 0x1;
 constexpr u32 kFlag54d8_KeepTargetsB = 1u << 10;
 constexpr u32 kBarrierHighlight = 0x28;
 constexpr u32 kBarrierOption6a0 = 0x8;
@@ -76,6 +81,7 @@ constexpr u8 kVfxDrawsView = 3;
 constexpr u8 kCameraKind = 1u << 2;             // of ViewCamera::flags46a (meaning U)
 constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManagerHead::flags: when the effects' compute runs
 constexpr u32 kVfxComputeEarly = 1u << 10;
+constexpr u32 kVfxComputeInGBuffer = 1u << 11;
 constexpr u32 kVfxComputeAtGBuffer = 2;
 
 
@@ -165,6 +171,9 @@ private:
     void DrawSunShadowAfterOpaque();
     void DrawPreDeferredDepth();
     bool UseDepthCopy();
+    bool MakeSoftEdgeDepth();
+    bool HasGBufferVfxCompute() const;
+    void DrawGBufferVfx();
     void WaitForEvent();
     void EndViewTarget();
     void WaitForTargets() {
@@ -318,6 +327,19 @@ bool OpaqueXluStep::BeginGBuffer() {
     return gsys::BeginGBuffer(GetFormat(), holder, reinterpret_cast<agl::RenderBuffer&>(GetEntry().targetViewport));
 }
 
+/// The passes read a softened copy of the depth. False: the options have it off
+bool OpaqueXluStep::MakeSoftEdgeDepth() {
+    const DeferredOptions& options = *pipeline.pDeferredOptions;
+    if (options.depthCopy != 1) return false;
+    RmViewTextureState& state = view.textureStates[kSlot_Depth];
+    if (state.pSaved == nullptr) {
+        state.pSaved = view.pTextures[kSlot_Depth];
+        view.SetTexture(kSlot_Depth, GetEntry().softEdgeDepth);
+    }
+    CopySoftEdgeDepth(config, holder, view.viewSlot, (options.softEdgeOptions & 1) == 0, (options.softEdgeUnk & 1) != 0);
+    return true;
+}
+
 /// The models' depth, then that of the blended ones, which read a softened copy of the first (pass_opaque). False: the depth
 /// grid's first step has begun, or there is no such pass
 bool OpaqueXluStep::DrawZPrePass() {
@@ -327,12 +349,7 @@ bool OpaqueXluStep::DrawZPrePass() {
     CallJobs(kPass_ZPrePass);
     if (options.depthCopy == 1) {
         EndViewTarget();
-        RmViewTextureState& state = view.textureStates[kSlot_Depth];
-        if (state.pSaved == nullptr) {
-            state.pSaved = view.pTextures[kSlot_Depth];
-            view.SetTexture(kSlot_Depth, GetEntry().softEdgeDepth);
-        }
-        CopySoftEdgeDepth(config, holder, view.viewSlot, (options.softEdgeOptions & 1) == 0, (options.softEdgeUnk & 1) != 0);
+        MakeSoftEdgeDepth();
         SetViewport();
     }
     CallJobs(kPass_ZPrePassBlend);
@@ -396,7 +413,7 @@ bool OpaqueXluStep::DrawGBuffer() {
     }
     TellListener(kPoint_GBuffer);
     DrawGBufferBlend();
-    calls.pass_gbuffer_vfx(GetDeferred(), &holder, &view);
+    DrawGBufferVfx();
     agl::record::PopTarget(holder);
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
@@ -411,6 +428,56 @@ bool OpaqueXluStep::DrawGBuffer() {
         DrawLinearDepthGrid();
     }
     return true;
+}
+
+/// Whether the effects' compute runs among the G-buffer's effects
+bool OpaqueXluStep::HasGBufferVfxCompute() const {
+    const VfxManagerHead* pVfx = GetVfxManager();
+    if (pVfx == nullptr || (view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return false;
+    if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) == 0 || (pVfx->flags & kVfxComputeInGBuffer) == 0) return false;
+    const auto* pLayer = reinterpret_cast<const agl::lyr::Layer*>(view.pCameraHolder);
+    const RenderPipeline* pLayerPipeline = pLayer != nullptr ? pLayer->pPipeline : nullptr;
+    return pLayerPipeline == nullptr || (pLayerPipeline->flags3b16 & RenderPipeline::Flag3b16_VfxCompute) != 0;
+}
+
+/// The effects drawn into the G-buffer, and the models blended over it (pass_gbuffer_vfx). The G-buffer is bound
+void OpaqueXluStep::DrawGBufferVfx() {
+    constexpr s32 kPointGBuffer = 1;
+    constexpr u32 kPointVfxFirst = 1;
+    constexpr u32 kPointVfxLast = 4;
+    constexpr u32 kMethod_GBuffer = 0x16;
+    constexpr agl::record::BarrierStages kFragments = {2};
+    const bool hasCompute = HasGBufferVfxCompute();
+    if (hasCompute) {
+        agl::record::PopTarget(holder);
+        calls.gsys_vfx_compute(GetVfxManager(), &holder, &view, &config, kPointVfxFirst);
+        calls.vfx_compute_after(GetVfxManager(), &holder, &view, &config, kPointVfxFirst);
+        BindGBuffer(GetFormat(), holder);
+    }
+    auto* pManager = reinterpret_cast<VfxManager*>(GetVfxManager());
+    const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
+    auto& vfxView = reinterpret_cast<VfxDrawView&>(view);
+    auto* pGfx = reinterpret_cast<VfxGfxContext*>(&holder);
+    const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
+    DrawVfxMethods14And15(views, pGfx, vfxView, false, pManager, textures);
+    DrawVfxMethods11And12(views, pGfx, vfxView, false, pManager, textures);
+    const bool hasBlend = (view.passes[kPass_GBufferXlu].flags & RenderPassEntry::Flag_On) != 0;
+    if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
+        agl::record::PopTarget(holder);
+        calls.linear_depth_steps(GetDeferred(), &holder, kPointGBuffer, &view);
+        const bool hasSoftEdge = MakeSoftEdgeDepth();
+        agl::record::Barrier(holder, kFragments);
+        BindGBuffer(GetFormat(), holder);
+        WriteTextures(kTextures_GBufferXlu);
+        CallJobs(kPass_GBufferXlu);
+        if (hasSoftEdge) calls.view_targets_free(&config, view.viewSlot, kTargets_SoftEdge);
+    }
+    if (hasCompute) {
+        agl::record::PopTarget(holder);
+        calls.gsys_vfx_compute(GetVfxManager(), &holder, &view, &config, kPointVfxLast);
+        BindGBuffer(GetFormat(), holder);
+    }
+    DrawVfxSceneMethod(view, holder, config, kMethod_GBuffer, nullptr);
 }
 
 void OpaqueXluStep::DrawPreDeferred() {

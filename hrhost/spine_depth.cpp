@@ -66,9 +66,6 @@ SPINE_ENTRY void hr_host_spine_shading_rate_image(void* part, void* holder, void
 SPINE_ENTRY void hr_host_spine_scene_depth_prepare(void* config, void* holder, uint32_t view, uint32_t options, const void* frustum) {
     gsys::PrepareSceneDepth(Config(config), Holder(holder), view, options, *static_cast<const sead::Frustum*>(frustum));
 }
-SPINE_ENTRY void hr_host_spine_soft_edge_depth(void* config, void* holder, uint32_t view, uint32_t in_list, uint32_t moves_format) {
-    gsys::CopySoftEdgeDepth(Config(config), Holder(holder), view, (in_list & 1) != 0, (moves_format & 1) != 0);
-}
 SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
     Depth(buffer).WriteConstants();
 }

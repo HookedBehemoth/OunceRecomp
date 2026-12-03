@@ -222,10 +222,10 @@ GUEST_FN(0x836189c0, none, pass_view_items, as(x0, void *, itemRenderer), as(x1,
 GUEST_FN(0x83618cb0, none, pass_view_items_light, as(x0, void *, itemRenderer), as(x1, void *, holder), as(w2, int32_t, view), as(x3, void *, config), as(x4, void *, receiver), as(x5, void *, light));
 GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x836d39c0, none, vfx_compute_after, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
 GUEST_FN(0x835b4280, none, gbuffer_depth_resolve, as(x0, void *, format), as(x1, void *, holder), as(w2, int32_t, set), as(w3, uint32_t, kind));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
-GUEST_FN(0x8360d430, none, pass_gbuffer_vfx, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360d6e0, w0, pass_pre_deferred_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x8360d7b0, none, pass_pre_deferred_bind, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x836c3670, none, shading_set_bind, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
@@ -1759,20 +1759,6 @@ PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_scene_depth_helper");
     if (alternate == 1) guest_orig(orig, config, holder, view, options, frustum);
     else api->spine_scene_depth_prepare(GP(config), GP(holder), (uint32_t)view, (uint32_t)options, GP(frustum));
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, soft_edge_depth, orig,
-           as(x0, config), as(x1, holder), as(w2, view), as(w3, in_list), as(w4, moves_format)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, config, holder, view, in_list, moves_format);
-        return;
-    }
-    static volatile int32_t n[2];
-    count_call(&n[in_list & 1], (in_list & 1) ? "pass_soft_edge_depth (in the list)" : "pass_soft_edge_depth (beside)");
-    const int alternate = spine_alternate_begin("pass_soft_edge_depth");
-    if (alternate == 1) guest_orig(orig, config, holder, view, in_list, moves_format);
-    else api->spine_soft_edge_depth(GP(config), GP(holder), (uint32_t)view, (uint32_t)in_list, (uint32_t)moves_format);
     if (alternate) spine_alternate_end();
 }
 /* ---- the foliage's dispatches, the occlusion depth and the camera alpha (called by pass_vegetation_compute) */

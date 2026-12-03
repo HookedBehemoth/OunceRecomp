@@ -1267,6 +1267,7 @@ public:
     static constexpr u8 Flag2ee1_ToneMapped = 1u << 3;        // pass 0x20's gate on
     static constexpr u8 Flag2ef9_ToneTarget = 1u << 0;        // the tone target gate on
     static constexpr u8 Flag2ef9_ZPrePassBit8 = 1u << 1;      // pass 5's flag bit 8
+    static constexpr u8 Flag2ef9_GBufferXlu = 1u << 2;        // pass 9 is drawn though nothing asks for it
     static constexpr u8 Flag2ee1_ToneForced = 1u << 0;        // savedTone holds the settings
     static constexpr u32 Flag3200_SortGroups = 1u << 3;
     static constexpr u32 Flag3200_SortVisibleHeads = 1u << 4;

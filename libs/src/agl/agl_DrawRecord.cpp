@@ -556,6 +556,8 @@ void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStage
     if (target.pPool != nullptr) RecordBarrier(holder, stages);
 }
 
+void Barrier(DrawHolder& holder, const BarrierStages& stages) { RecordBarrier(holder, stages); }
+
 void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages) {
     if (HasTarget(buffer)) RecordBarrier(holder, stages);
 }
