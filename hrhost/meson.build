@@ -19,13 +19,19 @@ hrhost_strong_args = []
 foreach name : hrhost_strong
   hrhost_strong_args += '-Wl,-u,' + name
 endforeach
-shared_module('hookshot_hrhost', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_calls.cpp'),
+hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_calls.cpp'),
   cpp_args: hrhost_cpp_args + ['-DHOS_IMAGE_IMPORT'],
   include_directories: include_directories('.', '../runtime', '../games/oot/patches'),
   implicit_include_directories: false,
   dependencies: [hr_dep],
   name_prefix: '',
   link_args: target_args + ['-fuse-ld=lld', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-static-libstdc++', '-static-libgcc'] + hrhost_strong_args,
+  build_by_default: false)
+# The module, once no unlisted weak function of libs' is in it (weak_check.py; weak_allowed.txt lists the known ones)
+custom_target('hookshot_hrhost',
+  input: [hrhost_linked, nn_lib, 'weak_allowed.txt'],
+  output: 'hookshot_hrhost.so',
+  command: [find_program('python3'), '-I', files('weak_check.py'), '@INPUT0@', '@INPUT1@', '@INPUT2@', '@OUTPUT@'],
   build_by_default: false)
 # cmp_check (hrhost/cmp_check.cpp): the comparator's core on files (the game's HRCMP1 targets against an hr frame's output).
 #   meson compile -C build/zoo cmp_check
