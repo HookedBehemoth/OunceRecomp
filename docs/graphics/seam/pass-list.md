@@ -276,7 +276,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `gsys_SsaoDraw.cpp`): `pass_ssao` 0x80663c20 | 183 | `pass_scene_pipeline` | – | – | 2 shared | 0 |
 | – | done (libs, `gsys_ScreenSpaceShadow.cpp`): `pass_screen_space_shadow` 0x80664830 | 306 | `pass_scene_pipeline` | doc | – | 2 shared | 1 |
 | – | done (libs, `gsys_BilateralGrid.cpp`; no scene reaches it, only forced: its one-step and three-step forms have equal calls and equal block values; a given mask texture is untested): `pass_bilateral_grid_compute` 0x808bf670 | 2220 | `pass_vrs_bilateral` | – | Barrier, DispatchCompute | `f_80ec8de0`; 18 shared | 0 |
-| – | `pass_ao_bilateral` 0x80947090 | 187 | `pass_opaque_xlu` | – | – | `f_80947380` | 0 |
+| – | done (libs, `gsys_ScreenSpaceOcclusion.cpp`; no scene makes its object, only forced: its three methods and both blurs have equal calls and equal block values; a depth target of another size, the depth modes other than the game's and showing the result in the view are untested; the branch for a given buffer, always null, is left out): `pass_ao_bilateral` 0x80947090 | 187 | `pass_opaque_xlu` | – | – | `f_80947380` | 0 |
 
 ### 7. Closest surface: 2 functions, 6,218 instructions
 

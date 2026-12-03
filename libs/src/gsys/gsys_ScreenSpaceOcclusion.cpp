@@ -90,13 +90,13 @@ void BellBlurValues::SetWeights(u32 weightCount) {
 
 const agl::ShaderProgramVariations& GetVariations(Program program) { return *agl::record::GetSystemProgram(program).pVariations; }
 
-/// The turns of the samples' spiral, for 1 to 16 samples
+/// The turn of the samples' spiral
 f32 GetSpiralAngle(s32 sampleCount) {
-    constexpr f32 kAngles[] = {18.84f, 18.84f, 31.4f,  31.4f,  56.52f, 43.96f, 56.52f, 43.96f,
-                               43.96f, 43.96f, 43.96f, 43.96f, 56.52f, 31.4f,  31.4f,  31.4f};
-    constexpr f32 kOther = 43.96f;
+    constexpr f32 kTurn = 6.28f;
+    constexpr f32 kTurns[] = {3.0f, 3.0f, 5.0f, 5.0f, 9.0f, 7.0f, 9.0f, 7.0f, 7.0f, 7.0f, 7.0f, 7.0f, 9.0f, 5.0f, 5.0f, 5.0f};   // for 1 to 16 samples
+    constexpr f32 kOtherTurns = 7.0f;
     const u32 spiral = static_cast<u32>(sampleCount) - 1u;
-    return spiral < std::size(kAngles) ? kAngles[spiral] : kOther;
+    return (spiral < std::size(kTurns) ? kTurns[spiral] : kOtherTurns) * kTurn;
 }
 
 u32 GetShownWidth(const ShownTexture& texture) { return std::max<u32>(texture.shape.width, 1); }
@@ -132,7 +132,6 @@ void SetLods(agl::TextureSamplerData& sampler, const Lods& lods) {
     sampler.dirty |= kDirty_Lod;
 }
 
-/// The same, told to the sampler later by another change
 Lods GetLods(const agl::TextureSamplerData& sampler) { return {sampler.desc.minLod, sampler.desc.maxLod, sampler.desc.lodBias}; }
 
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
@@ -448,7 +447,7 @@ void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
     SetSearchConstants(program);
     const s32 count = occlusion.sampleCount.ref();
     Set(program, 6, {static_cast<f32>(count), 1.0f / static_cast<f32>(count), GetSpiralAngle(count),
-                     static_cast<f32>(occlusion.depthLevels.ref() - 1)});
+                     static_cast<f32>(static_cast<u32>(occlusion.depthLevels.ref() - 1))});
     Set(program, 7, {occlusion.unk790.ref(), 0.0f, 0.0f, 0.0f});
     DrawQuad();
 }
