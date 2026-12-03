@@ -176,6 +176,8 @@ Tree / Hyrule Field):
   up (139 / 168 before) because one large call was opened: the passes inside it now count one by one
 - 2026-12-03, the last phase (0xc) of `pass_scene_pipeline`: 182 / 212 functions, 565 / 737 virtual ones. Up from 159 / 188,
   for the same reason
+- 2026-12-03, `pass_snapshot` and `pass_snapshot_models`: 183 / 213 functions, 565 / 736 virtual ones. `pass_snapshot` is gone
+  (-1); the merged skin shading calls `pass_key_draw` (+2)
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.

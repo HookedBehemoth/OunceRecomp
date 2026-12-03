@@ -177,7 +177,13 @@ GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, v
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x802867f0, none, pass_depth_probes, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x8065afe0, none, pass_snapshot, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, pipeline), as(x3, void *, view));
+GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
+GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, vfx), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask), as(x5, void *, camera), as(w6, uint32_t, includesLast));
+GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
+GUEST_FN(0x807e5bb0, none, model_list_point_calc, as(x0, void *, list), as(x1, void *, sphere));
+GUEST_FN(0x80939bd0, none, texture_copy_levels, as(x0, void *, from), as(x1, void *, holder), as(x2, void *, to));
+GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
+GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
 GUEST_FN(0x80278650, none, water_surface_vfx_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80067160, none, water_surface_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
@@ -249,7 +255,6 @@ GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
 GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
-GUEST_FN(0x836ccdf0, none, pass_snapshot_models, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80668fc0, none, pass_sun_shadow, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8067fe20, none, pass_compute_12x1_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, debug));
 GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
@@ -683,7 +688,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80663ac0, 0x80663f00, 0x80255be0, 0x8065c660, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x802a81e0, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x8065afe0, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x80663ac0, 0x80663f00, 0x80255be0, 0x8065c660, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x802a81e0, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
@@ -874,7 +879,10 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x836c3670,
                0x836c36f0,
                0x836c4ab0,
-               0x836ccdf0),
+               0x80939bd0,
+               0x8113f120,
+               0x836cd3e0,
+               0x836ccd80),
            sp, as(x0, display), as(x1, layer), as(w2, sort_key)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -982,7 +990,10 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x836c3670,
                0x836c36f0,
                0x836c4ab0,
-               0x836ccdf0),
+               0x80939bd0,
+               0x8113f120,
+               0x836cd3e0,
+               0x836ccd80),
            sp, as(x0, layer), as(x1, step)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1066,7 +1077,10 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
                0x83620810,
                0x836c3670,
                0x836c36f0,
-               0x836ccdf0),
+               0x80939bd0,
+               0x8113f120,
+               0x836cd3e0,
+               0x836ccd80),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1396,7 +1410,10 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x836c3670,
                0x836c36f0,
                0x836c4ab0,
-               0x836ccdf0),
+               0x80939bd0,
+               0x8113f120,
+               0x836cd3e0,
+               0x836ccd80),
            sp, as(x0, job)) {
     const hr_host_api *api = spine();
     if (!api) {

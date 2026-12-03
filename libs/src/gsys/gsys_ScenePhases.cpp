@@ -1,14 +1,11 @@
-#include <cfloat>
-#include <cstring>
-
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ColorCopy.h"
-#include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_Snapshot.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
 
@@ -17,40 +14,6 @@
 namespace gsys {
 
 using namespace scene;
-
-namespace {
-
-/// The key of a pass over one of the view's queues, as the game makes it
-PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags) {
-    constexpr usize kVtableHeader = 0x10;
-    const engine::Addresses& addresses = engine::GetAddresses();
-    PassCallKey call;
-    RenderPassKey& key = call.key;
-    key.itemMask = itemMask;
-    key.passByte = passByte;
-    key.unk0c = RenderPassKey::NoUnk0c;
-    key.tableIndex = tableIndex;
-    key.passFlags = passFlags;
-    key.channelMask = 0xffffffffu;
-    key.unk28 = 1;
-    key.slotOverride = -1;
-    key.passKind = -1;
-    for (f32& value : key.blendColor) value = 1.0f;
-    // (jobs are found by the key's bytes, and the empty delegate is part of them: the game's class)
-    void* pNoDraw[4] = {static_cast<u8*>(addresses.pNoShapeDraw) + kVtableHeader};
-    static_assert(sizeof(pNoDraw) == sizeof(key.perShapeDraw));
-    std::memcpy(static_cast<void*>(&key.perShapeDraw), pNoDraw, sizeof(pNoDraw));
-    key.pName = pName;
-    key.scissor[0] = key.scissor[1] = FLT_MAX;
-    key.scissor[2] = key.scissor[3] = -FLT_MAX;
-    key.viewport.vtable = reinterpret_cast<decltype(key.viewport.vtable)>(static_cast<u8*>(addresses.pViewportVtable) + kVtableHeader);
-    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, *static_cast<const s32*>(addresses.pViewportMode), 0.0f, 1.0f};
-    call.pQueue = &queue;
-    call.range = 0xffffffff00000000ull;   // from 0, the whole queue
-    return call;
-}
-
-}  // namespace
 
 void ColorCopyPass::DrawPhase(const ColorCopyEvent& event) {
     switch (event.phase) {
@@ -75,7 +38,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
 
     const void* pBlock = view.pBlocks538[1];
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
-        calls.pass_snapshot(pLast, &holder, event.pPipeline, &view);
+        pLast->Draw(holder, *event.pPipeline, view);
     }
     view.pBlocks538[1] = pBlock != nullptr ? pBlock : agl::GetRenderManager().pDefaultBlock;
 

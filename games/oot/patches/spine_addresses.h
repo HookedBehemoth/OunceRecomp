@@ -117,4 +117,13 @@
     X(GBufferMaterialId, 0x8067d180, 0x83d14b76) \
     X(GBufferEmission, 0x8067d180, 0x83d2e331) \
     X(GBufferShadow, 0x8067d180, 0x83d7b9ba) \
-    X(WetMask, 0x80669d24, 0x83d7a504)
+    X(WetMask, 0x80669d24, 0x83d7a504) \
+    X(SnapshotColor, 0x8065b284, 0x83d7a59e) \
+    X(SnapshotDepth, 0x8065b2dc, 0x83d6d5e9) \
+    X(SnapshotAlpha, 0x8065b914, 0x83d200af) \
+    X(SnapshotStrokes, 0x8065bc8c, 0x83d200c0) \
+    X(SnapshotBackground, 0x8065bcf0, 0x83e083cd) \
+    X(PictureColor, 0x836ccecc, 0x83d7a59e) \
+    X(PictureDepth, 0x836ccf08, 0x83d6d5e9) \
+    X(PictureSpread, 0x836ccf40, 0x83d7bbf6) \
+    X(PictureCopy, 0x836ccf94, 0x83cfc84b)

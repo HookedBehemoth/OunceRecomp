@@ -122,15 +122,6 @@ void FlushBlock(const agl::UniformBlock& block) {
     nvn::GetProcs().MemoryPoolFlushMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 
-/// The slot shows the texture until what it showed is put back; nothing while another is shown like this
-void ShowMeanwhile(RmViewRecord& view, s32 slot, void* pTexture) {
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    auto*& pSaved = reinterpret_cast<agl::TextureSamplerData*&>(table.slots[slot].unk00);
-    if (pSaved != nullptr) return;
-    pSaved = table.pSamplers[slot];
-    SetTexture(view, slot, pTexture);
-}
-
 }  // namespace
 
 void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {

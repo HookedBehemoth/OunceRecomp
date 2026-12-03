@@ -25,6 +25,8 @@ struct ColorCopyEvent {
 static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
+struct SnapshotPass;   // gsys_Snapshot.h
+
 /// The listener: the passes of the scene drawn at the pipeline's points (its first part). What most of the parts draw is
 /// not known; they are named by the place in which they are called
 struct ColorCopyPass {
@@ -370,7 +372,7 @@ struct ColorCopyPass {
     void* pExposure = nullptr;                         // +0x0c00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;                // +0x0c08
     OptionalPart* pOptional = nullptr;                 // +0x0c10: null: none
-    void* pLast = nullptr;                             // +0x0c18: drawn last; the snapshots
+    SnapshotPass* pLast = nullptr;                           // +0x0c18: drawn last; the snapshots
     ViewTextures* pViewTextures = nullptr;             // +0x0c20: null: none
     Ssao* pSsao = nullptr;                             // +0x0c28: null: none
     DeferredLighting* pLighting = nullptr;             // +0x0c30

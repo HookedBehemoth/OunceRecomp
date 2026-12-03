@@ -9,6 +9,7 @@
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
 #include "gsys/gsys_ViewClusters.h"
@@ -261,7 +262,7 @@ void OpaqueXluStep::DrawSnapshotModels() {
         state.pSaved = view.pTextures[kSlot_Snapshot];
         view.SetTexture(kSlot_Snapshot, pipeline.pSnapshotTexture);
     }
-    calls.pass_snapshot_models(pipeline.pObject3b68, &holder, &view);
+    reinterpret_cast<SnapshotModels*>(pipeline.pObject3b68)->Draw(holder, view);
     view.RestoreTexture(kSlot_Snapshot);
 }
 

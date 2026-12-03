@@ -2579,3 +2579,7 @@
 802a81e0 shading_rate_draw  # named by its place in libs (gsys_SceneLights.cpp)
 806638b0 shading_rate_finish  # named by its place in libs (gsys_SceneLights.cpp)
 8065f690 shading_rate_set  # named by its place in libs (gsys_SceneLights.cpp)
+83613830 vfx_view_has_method  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
+83af0640 actor_model_list  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
+836cd3e0 snapshot_request_repeat  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)
+836ccd80 snapshot_request_move  # named by its place in libs (gsys_Snapshot.cpp, gsys_SnapshotModels.cpp)

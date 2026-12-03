@@ -86,7 +86,13 @@
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, pass_snapshot, (void* pObject, void* pHolder, void* pPipeline, void* pView)) \
+    ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
+    ENGINE_CALL(void, draw_method_dispatch, (void* pVfx, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, void* pCamera, uint32_t includesLast)) \
+    ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
+    ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
+    ENGINE_CALL(void, texture_copy_levels, (void* pFrom, void* pHolder, void* pTo)) \
+    ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
+    ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(void, water_surface_vfx_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, water_surface_sim_gate, (void* pObject, void* pHolder, void* pView)) \
@@ -150,7 +156,6 @@
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
     ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
-    ENGINE_CALL(void, pass_snapshot_models, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_compute_12x1_gate, (void* pDeferred, void* pHolder, void* pView, void* pDebug)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
@@ -272,7 +277,16 @@
     ENGINE_PLACE(GBufferMaterialId) \
     ENGINE_PLACE(GBufferEmission) \
     ENGINE_PLACE(GBufferShadow) \
-    ENGINE_PLACE(WetMask)
+    ENGINE_PLACE(WetMask) \
+    ENGINE_PLACE(SnapshotColor) \
+    ENGINE_PLACE(SnapshotDepth) \
+    ENGINE_PLACE(SnapshotAlpha) \
+    ENGINE_PLACE(SnapshotStrokes) \
+    ENGINE_PLACE(SnapshotBackground) \
+    ENGINE_PLACE(PictureColor) \
+    ENGINE_PLACE(PictureDepth) \
+    ENGINE_PLACE(PictureSpread) \
+    ENGINE_PLACE(PictureCopy)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
