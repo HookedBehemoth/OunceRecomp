@@ -33,7 +33,7 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s
 /// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)
 void MarkCallsLists(void* pCmd) { static_cast<u8*>(pCmd)[0x10] = 1; }
 
-void CallJobs(const PassKeyRecord& record, RmViewRecord& view, agl::DrawHolder& holder, bool isViewPass) {
+void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewPass) {
     PassKeyJob** ppJobs = record.ppJobs;
     const s32 jobCount = record.jobCount;
     std::stable_sort(ppJobs, ppJobs + jobCount, [](const PassKeyJob* pA, const PassKeyJob* pB) { return pA->order < pB->order; });
@@ -47,7 +47,7 @@ void CallJobs(const PassKeyRecord& record, RmViewRecord& view, agl::DrawHolder& 
     if (count == 0) return;
     void* pCmd = holder.GetCommands();
     MarkCallsLists(pCmd);
-    if (isViewPass) engine::GetCalls().job_work_place(&view, &holder);
+    if (isViewPass) engine::GetCalls().job_work_place(&record, &holder);
     nvn::GetProcs().CommandBufferCallCommands(pCmd, count, commandLists);
 }
 
@@ -57,7 +57,7 @@ void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& 
 
     if (const PassKeyRecord* pRecord = FindPassKeyRecord(queue, key)) {
         if (pRecord->jobCount < 1) return;
-        CallJobs(*pRecord, view, holder, isViewPass);
+        CallJobs(*pRecord, holder, isViewPass);
         if (pOut != nullptr) *pOut = pRecord->outValue;
         return;
     }

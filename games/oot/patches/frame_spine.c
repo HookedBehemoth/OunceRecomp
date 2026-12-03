@@ -504,7 +504,7 @@ static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
 void job_sync_place(uint64_t view, uint64_t drawctx);   /* job_sync.c */
-static void job_work_place(void *view, void *holder) { job_sync_place(ARG(view), ARG(holder)); }
+static void job_work_place(const void *record, void *holder) { job_sync_place(ARG(record), ARG(holder)); }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
@@ -1617,7 +1617,17 @@ PATCH_FUNC(0x8006ec60, word(0xd503237f), body(0x44e5aaf9cc00a861), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "layer_pre_draw");
-    api->spine_layer_pre_draw(GP(layer), GP(step));
+    static volatile int32_t n_make, n_shown, n_dither, n_start, n_capture;
+    const uint32_t flags = G32(layer + 0x884);
+    if ((flags & 0x204) == 0x204) count_call(&n_make, "layer_pre_draw, pause texture made");
+    if (G64(layer + 0x878)) count_call(&n_shown, "layer_pre_draw, pause texture shown or freed");
+    if (G64(layer + 0x360)) count_call(&n_dither, "layer_pre_draw, dither");
+    if ((flags & 0x10) && G64(layer + 0x228)) count_call(&n_start, "layer_pre_draw, start texture");
+    if (G64(layer + 0x208) && (G32(G64(layer + 0x208) + 0x878) & 0xff) == 1) count_call(&n_capture, "layer_pre_draw, capture");
+    const int alternate = spine_alternate_begin_for("layer_pre_draw", layer);
+    if (alternate == 1) guest_orig(orig, layer, step);
+    else api->spine_layer_pre_draw(GP(layer), GP(step));
+    if (alternate) spine_alternate_end();
 }
 
 PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs, orig, guest(0x8067c310, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp,

@@ -375,28 +375,36 @@ void spine_check_memory_end(const char *what) {
 /* ---- the game's version in one frame, libs' in the next */
 extern volatile int64_t hos_present_count;
 enum { ALTERNATE_FROM = 750 };   /* (the scene of a run has been up for about 300 frames) */
-enum { ALTERNATE_LIBS = 16, ALTERNATES = 96 };   /* (a mode of its own: every call is made) */
-typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; call *calls; } alternate;
+enum { ALTERNATE_LIBS = 16, ALTERNATES = 256 };   /* (a mode of its own: every call is made) */
+typedef struct { const char *what; uint64_t key; int32_t busy, turn, runs, differ, equal, shown, n; call *calls; } alternate;
 static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
+static os_mutex s_alternates_lock = OS_MUTEX_INIT;
 
 static _Thread_local int t_alternate_first;
 /* (what takes its turn every few frames: frames that far apart are compared. Each frame updates two faces of the
    environment's cube, so the same faces come back every third frame) */
 static int frames_between(const char *what) { return strcmp(what, "pass_vegetation_compute 1") ? 1 : 3; }
-int spine_alternate_begin(const char *what) {
+int spine_alternate_begin(const char *what) { return spine_alternate_begin_for(what, 0); }
+int spine_alternate_begin_for(const char *what, uint64_t key) {
     const int isControl = on() == 2;   /* (the game in both frames: what differs then is not libs' doing) */
     if ((on() != 1 && !isControl) || t.mode || hos_present_count < ALTERNATE_FROM) return 0;
     alternate *a = NULL;
+    os_mutex_lock(&s_alternates_lock);
     for (int i = 0; i < ALTERNATES && !a; i++) {
-        const char *none = NULL;
-        if (__atomic_load_n(&s_alternates[i].what, __ATOMIC_ACQUIRE) == what ||
-            __atomic_compare_exchange_n(&s_alternates[i].what, &none, what, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) || none == what)
-            a = &s_alternates[i];
+        if (!s_alternates[i].what) s_alternates[i].what = what, s_alternates[i].key = key;
+        if (s_alternates[i].what == what && s_alternates[i].key == key) a = &s_alternates[i];
     }
+    /* (an entry is one thread's from begin to end: another thread's call is not compared) */
+    if (a && a->busy) a = NULL;
+    if (a) a->busy = 1;
+    os_mutex_unlock(&s_alternates_lock);
     if (!a) return 0;
     const int between = frames_between(what), turn = a->turn++ % (2 * between);
-    if (turn % between) return 0;
+    if (turn % between) {
+        __atomic_store_n(&a->busy, 0, __ATOMIC_RELEASE);
+        return 0;
+    }
     for (int i = 0; i < 2; i++)
         if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
     t.n[0] = t.n[1] = t.overflow = 0, t.what = what, t.shape = NULL, t.queue = t.holder = t.pass = t.out = 0;
@@ -442,6 +450,7 @@ void spine_alternate_end(void) {
         a->calls = (call *)malloc((size_t)n * sizeof(call) + 1);
         memcpy(a->calls, now, (size_t)n * sizeof(call));
         a->n = n;
+        __atomic_store_n(&a->busy, 0, __ATOMIC_RELEASE);
         return;
     }
     int i = 0;
@@ -454,4 +463,5 @@ void spine_alternate_end(void) {
         if (i < a->n) print_call("* game", &a->calls[i]);
     }
     if (a->runs % (strstr(a->what, "cube listener") ? 5 : 100 / frames_between(a->what)) == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
+    __atomic_store_n(&a->busy, 0, __ATOMIC_RELEASE);
 }
