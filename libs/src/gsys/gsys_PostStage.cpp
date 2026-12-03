@@ -32,7 +32,7 @@ void DofStage::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& b
         InitDraw(&draw, view, pViewParams[ClampIndex(view, viewParamCount)],
                  ppContexts[ClampIndex(contextMask & view, contextCount)], buffer, *pTexture, (unkFlagA & 1) != 0,
                  (unkFlagB & 1) != 0, (unkFlagC & 1) != 0, nearZ, farZ);
-        DrawFinal(holder, draw);
+        DrawFinal(reinterpret_cast<agl::DrawHolder&>(holder), draw);
     } else if (type == Type_Other) {
         other.Draw(holder, view, buffer, (unkFlagC & 1) != 0, nearZ, farZ);
     }

@@ -292,7 +292,7 @@ bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
            samples == other.samples && depth == other.depth && mipLevels == other.mipLevels && flags == other.flags;
 }
 
-void DynamicTexture::SetFormatSwizzle() {
+void RegisteredTextureData::SetFormatSwizzle() {
     struct FormatSwizzle {
         u32 components[4];
     };
@@ -300,7 +300,7 @@ void DynamicTexture::SetFormatSwizzle() {
     for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[format].components[i]);
 }
 
-void DynamicTexture::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples) {
+void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples) {
     using Shape = DynamicTextureShape;
     const auto clearMemory = [](GPUMemAddress& address) {
         address.offset = 0;

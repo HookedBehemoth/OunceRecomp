@@ -2,6 +2,8 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_MotionBlur.h"
+#include "gsys/gsys_RadialBlur.h"
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
@@ -58,12 +60,6 @@ struct VfxDrawManager {
 };
 static_assert(NN_OFFSETOF(VfxDrawManager, pSystem) == 0x1030);
 static_assert(NN_OFFSETOF(VfxDrawManager, methods) == 0x13ec);
-
-/// What motion blur reads
-struct MotionBlurTextures {
-    void* pTextureB = nullptr;
-    void* pTextureA = nullptr;
-};
 
 /// The values the debug object's draw is given (filled by the game)
 struct DebugDrawValues {
@@ -261,26 +257,31 @@ void EffectStep::DrawDepthOfField() {
 void EffectStep::DrawRadialBlurs() {
     const ViewItemRenderer& items = pipeline.itemRenderer;
     RadialBlur* pBlur = items.pRadialBlur;
-    if (pBlur != nullptr && items.pOptions->radialBlur == 1 && pBlur->count >= 1) {
-        void* pColor = GetIndexedEntry().halfColor;
-        calls.radial_blur_begin(pBlur, &holder, view.viewSlot, pColor);
-        calls.radial_blur_draw(items.pRadialBlur, &holder, view.viewSlot, GetViewTarget(), pColor);
-        calls.radial_blur_end(items.pRadialBlur, view.viewSlot);
-    }
+    if (pBlur == nullptr || items.pOptions->radialBlur != 1) return;
+    const auto texture = [](void* pTexture) -> const agl::RegisteredTextureData& {
+        return *static_cast<const agl::RegisteredTextureData*>(pTexture);
+    };
+    const u32 slot = view.viewSlot;
     RenderPassConfigEntry& entry = GetIndexedEntry();
-    pBlur = items.pRadialBlur;
-    if (pBlur == nullptr || items.pOptions->radialBlur != 1 || (pBlur->viewMask >> (view.viewSlot & 31u) & 1) == 0) return;
-    calls.radial_blur_begin(pBlur, &holder, view.viewSlot, entry.halfColor);
-    calls.pass_radial_blur(items.pRadialBlur, &holder, view.viewSlot, GetViewTarget(), entry.blurTextureA, entry.halfColor);
-    calls.radial_blur_end(items.pRadialBlur, view.viewSlot);
+    agl::RenderBuffer& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
+    if (pBlur->count >= 1) {
+        pBlur->Begin(holder, slot, texture(entry.halfColor));
+        pBlur->DrawObjects(holder, slot, target, texture(entry.halfColor));
+        pBlur->End(slot);
+    }
+    if ((pBlur->viewMask >> (slot & 31u) & 1) == 0) return;
+    pBlur->Begin(holder, slot, texture(entry.halfColor));
+    pBlur->DrawMiddle(holder, slot, target, texture(entry.blurTextureA));
+    pBlur->End(slot);
 }
 
 void EffectStep::DrawMotionBlur() {
     const RenderViewHelper& helper = pipeline.viewHelper;
     if (helper.pOptions->motionBlur != 1 || helper.pMotionBlur == nullptr) return;
     RenderPassConfigEntry& entry = GetEntry();
-    MotionBlurTextures textures = {entry.blurTextureB, entry.blurTextureA};
-    calls.pass_motion_blur(helper.pMotionBlur, &holder, &textures);
+    const MotionBlur::Textures textures = {reinterpret_cast<const agl::RegisteredTextureData*>(entry.blurTextureB),
+                                           reinterpret_cast<agl::DynamicTexture*>(entry.blurTextureA)};
+    helper.pMotionBlur->Draw(holder, textures);
 }
 
 bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const {

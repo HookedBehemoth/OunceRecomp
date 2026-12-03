@@ -726,15 +726,8 @@ static_assert(NN_OFFSETOF(ViewItemSet, enable) == 0x2468);
 static_assert(NN_OFFSETOF(ViewItemSet, mode) == 0x246c);
 
 /// The pipeline's item renderer (embedded at +0x1a98)
-/// The radial blur's object (its first part)
-struct RadialBlur {
-    u8 reserved00[0x28] = {};
-    u32 viewMask = 0;                             // +0x28: a bit per view that is blurred
-    u8 reserved2c[0xa0 - 0x2c] = {};
-    s32 count = 0;                                // +0xa0: >= 1: the first pass
-};
-static_assert(NN_OFFSETOF(RadialBlur, viewMask) == 0x28);
-static_assert(NN_OFFSETOF(RadialBlur, count) == 0xa0);
+struct RadialBlur;   // gsys_RadialBlur.h
+struct MotionBlur;   // gsys_MotionBlur.h
 
 /// The item renderer's object +0x90 (meaning U)
 struct ViewItemObject90 {
@@ -796,7 +789,7 @@ struct RenderViewHelper {
     u8 flags58 = 0;                   // +0x58: Flag58_*
     u8 reserved59[7] = {};
     EnvPost1a48* pPost60 = nullptr;   // +0x60: null: none
-    void* pMotionBlur = nullptr;      // +0x68: null: none
+    MotionBlur* pMotionBlur = nullptr;      // +0x68: null: none
     EnvA58* pPost70 = nullptr;        // +0x70: null: none
     void* pObject78 = nullptr;        // +0x78: null: none
     struct OutputObject {

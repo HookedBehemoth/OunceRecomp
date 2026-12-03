@@ -134,4 +134,10 @@
     X(ReflectionBlur, 0x8360be78, 0x83d3aa7c) \
     X(SoftEdgeDepth, 0x80666ddc, 0x83d95617) \
     X(SceneColor, 0x80679464, 0x83caf210) \
-    X(MotionBuffer, 0x80679994, 0x83def9f1)
+    X(MotionBuffer, 0x80679994, 0x83def9f1) \
+    X(DofBlur, 0x80280420, 0x83e3e9fd) \
+    X(DofWeight, 0x80281738, 0x83e24629) \
+    X(DofDepth, 0x80282074, 0x83d14766) \
+    X(RadialBlur, 0x8361b838, 0x83d88a4d) \
+    X(RadialBlurHalf, 0x8361b338, 0x83cfc9a5) \
+    X(MotionBlur, 0x8357ab24, 0x83def61f)

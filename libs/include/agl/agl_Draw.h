@@ -378,7 +378,9 @@ struct PrimitiveShapeMeshes {
     u8 unk4b8[0x760 - 0x4b8] = {};
     IndexStream boxTriangles{};               // +0x760
     IndexStream boxLines{};                   // +0x7c8
-    u8 unk830[0x1850 - 0x830] = {};
+    u8 unk830[0xe90 - 0x830] = {};
+    IndexStream unke90{};                     // +0xe90
+    u8 unkef8[0x1850 - 0xef8] = {};
     IndexStream unk1850{};                    // +0x1850: a shape's triangles
     IndexStream unk18b8{};                    // +0x18b8: its lines
     u8 unk1920[0x23c0 - 0x1920] = {};
@@ -390,6 +392,7 @@ struct PrimitiveShapeMeshes {
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unke90) == 0xe90);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1850) == 0x1850);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);
@@ -408,6 +411,7 @@ struct PrimitiveShapeVertexArrays {
     VertexArray sphere;                       // +0xd28
     u8 unkf08[0x12c8 - 0xf08] = {};
     VertexArray screenQuad;                   // +0x12c8
+    VertexArray unk14a8;                      // +0x14a8
 };
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, box) == 0x008);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk1e8) == 0x1e8);
@@ -416,6 +420,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, cylinder) == 0x5a8);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk968) == 0x968);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, sphere) == 0xd28);
 static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, screenQuad) == 0x12c8);
+static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, unk14a8) == 0x14a8);
 
 // The engine's (not ported): the primitive shapes' singletons
 const PrimitiveShapeMeshes& GetPrimitiveShapeMeshes();

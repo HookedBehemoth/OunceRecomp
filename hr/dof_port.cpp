@@ -1,4 +1,5 @@
 #include "dof_port.h"
+#include "engine/engine_Calls.h"
 #include "stand_in.h"
 
 #include <algorithm>
@@ -16,7 +17,10 @@ thread_local uint32_t t_depth_mode = 0;   // (the game's global, as the block ho
 }
 
 namespace agl {
-u32 GetGraphicsDepthMode() { return t_depth_mode; }
+u32 GetGraphicsDepthMode() {
+    if (hr::t_translated_frame) return *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);
+    return t_depth_mode;
+}
 }  // namespace agl
 
 namespace gsys {

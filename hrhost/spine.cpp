@@ -7,6 +7,7 @@
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DeferredLighting.h"
+#include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SkinShading.h"
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_WetMask.h"
@@ -208,6 +209,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_deferred_li
     const hr::TranslatedFrame frame;
     static_cast<const gsys::DeferredLighting*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder),
                                                            *static_cast<const gsys::DeferredLighting::Input*>(input));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_dof(void* stage, void* holder, void* draw) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::DofStage*>(stage)->DrawFinal(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::DofDraw*>(draw));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gpu_cull(void* cull, void* holder, void* input) {
     const hr::TranslatedFrame frame;

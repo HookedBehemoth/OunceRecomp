@@ -23,11 +23,6 @@
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
     ENGINE_CALL(void, pass_shadow_mask_temp_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTextureC, void* pTextureB)) \
     ENGINE_CALL(void, pass_view_helper_begin, (void* pHelper, void* pHolder, void* pView, void* pTexture)) \
-    ENGINE_CALL(void, radial_blur_begin, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pColor)) \
-    ENGINE_CALL(void, radial_blur_draw, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pColor)) \
-    ENGINE_CALL(void, radial_blur_end, (void* pBlur, uint32_t viewSlot)) \
-    ENGINE_CALL(void, pass_radial_blur, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTexture, void* pColor)) \
-    ENGINE_CALL(void, pass_motion_blur, (void* pBlur, void* pHolder, void* pTextures)) \
     ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
     ENGINE_CALL(void, draw_method_dispatch, (void* pManager, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, const void* pCamera, uint32_t includesLastGroup)) \
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
@@ -86,6 +81,14 @@
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, dof_mesh_draw, (void* pStage, void* pHolder, const void* pDraw)) \
+    ENGINE_CALL(void, dof_vignetting_set, (void* pHolder, const void* pDraw, const void* pProgram)) \
+    ENGINE_CALL(void, dof_level_draw, (void* pHolder, const void* pDraw)) \
+    ENGINE_CALL(void, dof_upsample_set, (void* pHolder, const void* pDraw, const void* pProgram)) \
+    ENGINE_CALL(void, full_texture_draw, (void* pHolder, void* pSampler, const void* pArgument)) \
+    ENGINE_CALL(void, draw_state_depth, (const void* pState, void* pHolder)) \
+    ENGINE_CALL(void, draw_state_blend_only, (const void* pState, void* pHolder)) \
+    ENGINE_CALL(void, draw_state_color_mask, (const void* pState, void* pHolder)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
     ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
@@ -289,7 +292,13 @@
     ENGINE_PLACE(ReflectionBlur) \
     ENGINE_PLACE(SoftEdgeDepth) \
     ENGINE_PLACE(SceneColor) \
-    ENGINE_PLACE(MotionBuffer)
+    ENGINE_PLACE(MotionBuffer) \
+    ENGINE_PLACE(DofBlur) \
+    ENGINE_PLACE(DofWeight) \
+    ENGINE_PLACE(DofDepth) \
+    ENGINE_PLACE(RadialBlur) \
+    ENGINE_PLACE(RadialBlurHalf) \
+    ENGINE_PLACE(MotionBlur)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

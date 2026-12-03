@@ -2,10 +2,14 @@
 #include <algorithm>
 #include <cmath>
 
-#include "agl/agl_OcclusionDepth.h"
-#include "agl/agl_RenderTarget.h"
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_PostPass.h"
 #include "gsys/gsys_PostStage.h"
+#include "nvn/nvn_Procs.h"
 
 namespace gsys {
 
@@ -48,16 +52,53 @@ u32 GetTargetHeight(const agl::RenderTarget& target) {
     return target.GetImageDimension() == 3 ? target.GetHeight() : Max1(target.GetHeight());
 }
 
-void AllocTexture(agl::JobHolder& holder, DofTexture* pTexture, const agl::DynamicTextureDesc& desc) {
-    if (pTexture->pTexture != nullptr) agl::FreeDynamicTexture(agl::GetDynamicTextureAllocator(), pTexture->pTexture);
+agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
+const agl::RegisteredTextureData& AsData(const ShadowTextureSampler& sampler) { return reinterpret_cast<const agl::RegisteredTextureData&>(sampler); }
+
+void AllocTexture(agl::DrawHolder& holder, DofTexture* pTexture, const agl::DynamicTextureDesc& desc, engine::TexturePlace place) {
+    void* pOld = pTexture->pTexture;
+    agl::record::FreeTexture(pOld);
     pTexture->pTexture = nullptr;
-    pTexture->pTexture = agl::AllocDynamicTexture(agl::GetDynamicTextureAllocator(), holder, desc, 1);
-    pTexture->sampler.ApplyTextureData(*pTexture->pTexture);
+    const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, place);
+    pTexture->pTexture = reinterpret_cast<agl::TextureData*>(const_cast<agl::DynamicTexture*>(&texture));
+    AsData(pTexture->sampler).Show(texture);
 }
 
 void FreeTexture(DofTexture* pTexture) {
-    if (pTexture->pTexture != nullptr) agl::FreeDynamicTexture(agl::GetDynamicTextureAllocator(), pTexture->pTexture);
+    void* pOld = pTexture->pTexture;
+    agl::record::FreeTexture(pOld);
     pTexture->pTexture = nullptr;
+}
+
+void ShowInTarget(agl::RenderTarget& target, const agl::RegisteredTextureData& texture) {
+    reinterpret_cast<agl::TargetData&>(target).Show(texture, 0, 0);
+}
+
+void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const f32 (&values)[4]) {
+    agl::record::SetConstant(holder, program, slot, values, sizeof values);
+}
+void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const nn::util::Float4& values) {
+    agl::record::SetConstant(holder, program, slot, &values, sizeof values);
+}
+
+void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, ShadowTextureSampler& sampler) {
+    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+}
+
+void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
+    constexpr u32 kTargetWrites = 2;
+    agl::record::PopTarget(holder);
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(agl::record::GetShown(target).memory), {kTargetWrites});
+}
+
+/// agl's own program of the depth mip levels
+const agl::ShaderProgramVariations& GetDepthProgram() {
+    struct Programs {
+        u8 reserved00[0x10] = {};
+        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
+    };
+    const auto& programs = **static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms);
+    return *programs.ppPrograms[kProgramDepth]->pVariations;
 }
 
 /// The buffer draws to one texture, whose level the target shows
@@ -66,34 +107,39 @@ void SetTarget(DofViewParam* pParam, const ShadowTextureSampler& texture) {
     pParam->buffer.SetRenderTargetDepth(nullptr);
     pParam->buffer.SetRenderTargetColor(0, &pParam->target);
     // (a sampler starts with its texture's view, as a texture does)
-    pParam->target.ApplyTextureData(reinterpret_cast<const agl::TextureData*>(&texture), 0, 0);
+    ShowInTarget(pParam->target, AsData(texture));
 }
 
-void BeginBuffer(agl::JobHolder& holder, const agl::RenderBuffer& buffer) {
+void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer, u32 flags) {
+    const s32 mode = *static_cast<const s32*>(engine::GetAddresses().pViewportMode);
     agl::Viewport viewport;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::GetViewportMode());
-    buffer.Begin(holder, 0);
-    agl::ApplyViewportScissor(viewport, holder, buffer);
+    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), mode);
+    agl::record::BeginTargets(holder, const_cast<agl::RenderBuffer&>(buffer), flags);
+    agl::record::SetViewport(holder, viewport, buffer);
 }
 
-void EndBuffer(agl::JobHolder& holder, const agl::RenderBuffer& buffer) {
-    buffer.End(holder);
+void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
+    BeginBuffer(holder, buffer, 0);
+}
+
+void EndBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
+    agl::record::PopTarget(holder);
     if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).depthView.word10 == 0) return;
     const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
-    holder.commandBuffer.Barrier(l2 ? kTextureBarrier | nvn::BarrierBits_InvalidateL2Cache : kTextureBarrier);
+    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, l2 ? kTextureBarrier | nvn::BarrierBits_InvalidateL2Cache : kTextureBarrier);
 }
 
-void SetDepthModeUniform(agl::JobHolder& holder, const agl::ShaderProgram& program) {
+void SetDepthModeUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program) {
     f32 values[4] = {};
     DofFinalUniform::MakeDepthMode(values);
-    program.SetUniformVec4(holder, kSlotDepthMode, values);
+    SetUniform(holder, program, kSlotDepthMode, values);
 }
 
 /// The near blur's range of depths: none of it at the far end, all of it at the near end
-void SetNearRangeUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
+void SetNearRangeUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     f32 values[4] = {};
     DofFinalUniform::MakeNearRange(values, draw);
-    program.SetUniformVec4(holder, kSlotDepthRange, values);
+    SetUniform(holder, program, kSlotDepthRange, values);
 }
 
 void SetColorMask(agl::DrawState* pState, u32 mask) {
@@ -117,6 +163,7 @@ agl::DrawState MakeFinalState(const DofDraw& draw) {
     const bool isFar = context.farEnable.ref() == 1;
     const bool isNear = context.nearEnable.ref() == 1;
     agl::DrawState state;
+    agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     const bool isOneSided = isFar ? !isNear : isNear && context.depthBlur.ref() != 1;
@@ -130,7 +177,7 @@ agl::DrawState MakeFinalState(const DofDraw& draw) {
 
 }  // namespace
 
-void DofStage::AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context) {
+void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, const DofContext& context) {
     const agl::RenderTarget& color = *draw.pBuffer->GetRenderTargetColor(0);
     const u32 width = Max1(color.GetWidth());
     const u32 height = GetTargetHeight(color);
@@ -149,12 +196,12 @@ void DofStage::AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, c
         desc.height = static_cast<u32>(context.scale * (context.scaleY * static_cast<f32>(height)));
         desc.mipLevels = static_cast<u32>(std::max(static_cast<s32>(std::ceil(level)), 1));
     }
-    AllocTexture(holder, &param.blurMipmap, desc);
+    AllocTexture(holder, &param.blurMipmap, desc, engine::TexturePlace::DofBlur);
 
     if (context.IsBlurWeightUsed()) {
         desc.pName = "dof_blur_mipmap_weight";
         desc.format = kFormatDefault;
-        AllocTexture(holder, &param.blurWeight, desc);
+        AllocTexture(holder, &param.blurWeight, desc, engine::TexturePlace::DofWeight);
     }
 
     if (context.IsDepthBlurUsed()) {
@@ -164,47 +211,48 @@ void DofStage::AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, c
         desc.width = width / 2;
         desc.height = height / 2;
         desc.mipLevels = context.IsBlurWeightUsed() && levels + 1 < 3 ? levels + 2 : levels + 1;
-        AllocTexture(holder, &param.depthMipmap, desc);
+        AllocTexture(holder, &param.depthMipmap, desc, engine::TexturePlace::DofDepth);
     }
 }
 
-void DofStage::SetTexelUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler,
+void DofStage::SetTexelUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler,
                                u32 level) const {
     const f32 values[4] = {0.5f / GetLevelWidth(sampler, level) * texelScale, 0.5f / GetLevelHeight(sampler, level) * texelScale,
                            0.0f, 0.0f};
-    program.SetUniformVec4(holder, kSlotTexel, values);
+    SetUniform(holder, program, kSlotTexel, values);
 }
 
-void DofStage::DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw) {
+void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     const DofContext& context = *draw.pContext;
     if (!context.IsDepthBlurUsed()) return;
     DofViewParam& param = *draw.pParam;
     ShadowTextureSampler& depth = param.depthMipmap.sampler;
     draw.pass = DofDraw::Pass_DepthMipmap;
     agl::DrawState state;
+    agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~0xfu) | 1;
-    state.Apply(holder);
+    agl::record::Apply(holder, state);
 
     // The first level: how near each depth is
     SetTarget(&param, depth);
     depth.SetFilter(kLinear, kLinear, kLinear);
-    const agl::ShaderProgram* pProgram = agl::GetSystemShaderProgram(kProgramDepth)->pVariations->GetVariation(draw.flagA);
-    pProgram->Activate(holder);
+    const agl::ShaderProgram* pProgram = GetDepthProgram().GetVariation(draw.flagA);
+    agl::record::BindProgram(holder, *pProgram);
     SetNearRangeUniform(holder, *pProgram, draw);
     SetDepthModeUniform(holder, *pProgram);
     BindSampler(holder, *pProgram, kTextureDepth, param.texture);
     SetTexelUniform(holder, *pProgram, depth, 0);
     param.buffer.SetMipLevel(0);
     BeginBuffer(holder, param.buffer);
-    DrawMesh(holder, draw);
+    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
     EndBuffer(holder, param.buffer);
 
     // Each other level from the one before
     pProgram = context.pDepthMipmapProgram;
-    pProgram->Activate(holder);
+    agl::record::BindProgram(holder, *pProgram);
     for (u32 level = 1; level < depth.view.info.mipCount; ++level) {
         const f32 source = static_cast<f32>(level - 1);
         depth.SetLod(source, source, 0.0f);
@@ -212,7 +260,7 @@ void DofStage::DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw) {
         SetTexelUniform(holder, *pProgram, depth, level);
         param.buffer.SetMipLevel(level);
         BeginBuffer(holder, param.buffer);
-        DrawMesh(holder, draw);
+        engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
         EndBuffer(holder, param.buffer);
     }
 
@@ -221,19 +269,16 @@ void DofStage::DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw) {
     depth.SetFilter(kLinear, kLinear, kLinear);
 }
 
-void DofStage::DrawFullMipmap(agl::JobHolder& holder, DofViewParam& param) {
-    agl::Viewport viewport;
+void DofStage::DrawFullMipmap(agl::DrawHolder& holder, DofViewParam& param) {
     param.buffer.SetMipLevel(0);
-    viewport.bounds = agl::CalcViewportBounds(param.buffer.GetVirtualWidth(), param.buffer.GetVirtualHeight(), agl::GetViewportMode());
-    param.buffer.Begin(holder, 1);
-    agl::ApplyViewportScissor(viewport, holder, param.buffer);
+    BeginBuffer(holder, param.buffer, 1);
     param.color.SetFilter(kLinear, kLinear, kPoint);
-    DrawTexture(holder, param.color, TextureDrawArg{});
-    param.buffer.End(holder);
-    ShadowTextureBarrier(param.target.GetTexture(), &holder, nvn::BarrierBits_OrderFragments);
+    const TextureDrawArg argument;
+    engine::GetCalls().full_texture_draw(&holder, &param.color, &argument);
+    EndWithBarrier(holder, param.target);
 }
 
-void DofStage::BindFirstMipmap(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
+void DofStage::BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     const DofContext& context = *draw.pContext;
     DofViewParam& param = *draw.pParam;
     param.color.SetFilter(kPoint, kPoint, kPoint);
@@ -248,15 +293,15 @@ void DofStage::BindFirstMipmap(agl::JobHolder& holder, const agl::ShaderProgram&
     const f32 range[4] = {isLinear ? draw.farZ - draw.nearZ : 1.0f / draw.nearZ,
                           isLinear ? draw.nearZ : (1.0f - draw.nearZ / draw.farZ) / draw.nearZ,
                           std::min(context.start.ref(), context.end.ref()), std::max(context.farStart.ref(), context.farEnd.ref())};
-    program.SetUniformVec4(holder, kSlotDepthRange, range);
+    SetUniform(holder, program, kSlotDepthRange, range);
     const f32 width = GetLevelWidth(param.color, 0);
     const f32 height = GetLevelHeight(param.color, 0);
     const f32 size[4] = {1.0f / width, 1.0f / height, width, height};
-    program.SetUniformVec4(holder, kSlotTexel, size);
-    if (context.enableVignettingBlur.ref() == 1) SetVignettingUniform(holder, draw, program);
+    SetUniform(holder, program, kSlotTexel, size);
+    if (context.enableVignettingBlur.ref() == 1) engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
 }
 
-void DofStage::DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw) {
+void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     const DofContext& context = *draw.pContext;
     DofViewParam& param = *draw.pParam;
     ShadowTextureSampler& blur = param.blurMipmap.sampler;
@@ -265,32 +310,33 @@ void DofStage::DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw) {
     const bool useWeight = context.IsBlurWeightUsed();
     draw.pass = DofDraw::Pass_Mipmap;
     agl::DrawState state;
+    agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
     state.colorMask = (state.colorMask & ~0xfu) | 7 | static_cast<u32>(this->context.enableReduceDraw.ref()) << 3;
-    state.Apply(holder);
+    agl::record::Apply(holder, state);
 
     SetTarget(&param, blur);
-    agl::RenderTargetColor weightTarget;
+    agl::record::LocalColorTarget weightTarget;
     const agl::ShaderProgram* pProgram = context.pMipmapProgram;
-    pProgram->Activate(holder);
+    agl::record::BindProgram(holder, *pProgram);
     blur.SetFilter(kLinear, kLinear, kLinear);
     weight.SetFilter(kLinear, kLinear, kLinear);
     const u32 levelCount = blur.view.info.mipCount;
     for (u32 level = 0; level < levelCount; ++level) {
         if (level == 0 && isFull) {
             DrawFullMipmap(holder, param);
-            pProgram->Activate(holder);
+            agl::record::BindProgram(holder, *pProgram);
             continue;
         }
         if (level == 0) {
             if (useWeight) {
-                weightTarget.ApplyTextureData(param.blurWeight.pTexture, 0, 0);
-                param.buffer.SetRenderTargetColor(1, &weightTarget);
+                ShowInTarget(weightTarget.Get(), AsData(weight));
+                param.buffer.SetRenderTargetColor(1, &weightTarget.Get());
                 draw.pass = DofDraw::Pass_FirstMipmap;
                 pProgram = context.pFirstMipmapPrograms[draw.flagA];
-                pProgram->Activate(holder);
+                agl::record::BindProgram(holder, *pProgram);
                 BindFirstMipmap(holder, *pProgram, draw);
             } else {
                 SetTexelUniform(holder, *pProgram, param.color, 0);
@@ -301,7 +347,7 @@ void DofStage::DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw) {
             if (useWeight && level == 1) {
                 draw.pass = DofDraw::Pass_Mipmap;
                 pProgram = context.pMipmapProgram;
-                pProgram->Activate(holder);
+                agl::record::BindProgram(holder, *pProgram);
                 param.depthMipmap.sampler.SetLod(context.depthBlurAdd.ref(), context.depthBlurAdd.ref(), 0.0f);
             }
             const f32 source = static_cast<f32>(level - 1);
@@ -313,34 +359,32 @@ void DofStage::DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw) {
                 // (a whole texel of the level it reads)
                 const f32 values[4] = {1.0f / GetLevelWidth(blur, level - 1) * texelScale,
                                        1.0f / GetLevelHeight(blur, level - 1) * texelScale, 0.0f, 0.0f};
-                pProgram->SetUniformVec4(holder, kSlotTexel, values);
+                SetUniform(holder, *pProgram, kSlotTexel, values);
             } else {
                 SetTexelUniform(holder, *pProgram, blur, level);
             }
         }
         SetDepthModeUniform(holder, *pProgram);
-        if (useWeight) weightTarget.SetMipLevel(level);
+        if (useWeight) weightTarget.Get().SetMipLevel(level);
         param.buffer.SetMipLevel(level);
         BeginBuffer(holder, param.buffer);
-        DrawMesh(holder, draw);
+        engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
         EndBuffer(holder, param.buffer);
     }
 
     blur.SetFilter(kLinear, kLinear, ShadowSamplerFilter::MipLinear);
     blur.SetLod(0.0f, static_cast<f32>(levelCount) - 1.0f, 0.0f);
-    // (what the engine's target releases when it goes)
-    if (weightTarget.HasTexture()) GetTextureViewManager().ReleaseView(weightTarget.GetTextureId());
 }
 
-void DofStage::BeginReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
+void DofStage::BeginReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
     DofViewParam& param = *draw.pParam;
     ShadowTextureSampler& blur = param.blurMipmap.sampler;
     param.buffer.SetRenderTargetColor(0, &param.target);
-    param.target.ApplyTextureData(reinterpret_cast<const agl::TextureData*>(&blur), 0, 0);
+    ShowInTarget(param.target, AsData(blur));
     // A blur as large as the target: its second level
     const bool isTargetSize = static_cast<f32>(draw.width) == GetLevelWidth(blur, 0) && static_cast<f32>(draw.height) == GetLevelHeight(blur, 0);
     const u32 level = isTargetSize ? 1 : 0;
-    param.final.ApplyTextureData(reinterpret_cast<const ShadowViewSource&>(blur));
+    AsData(param.final).Show(AsData(static_cast<const ShadowTextureSampler&>(blur)));
     param.final.SetFilter(kLinear, kLinear, kLinear);
     param.final.SetLod(static_cast<f32>(level), static_cast<f32>(level), 0.0f);
     param.buffer.SetMipLevel(level);
@@ -350,22 +394,22 @@ void DofStage::BeginReducedDraw(agl::JobHolder& holder, const DofDraw& draw, con
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask |= 0xf;
-    state.Apply(holder);
+    agl::record::Apply(holder, state);
 }
 
-void DofStage::EndReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
+void DofStage::EndReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
+    const engine::Calls& calls = engine::GetCalls();
     DofDraw upsample = draw;
     upsample.pass = DofDraw::Pass_Upsample;
-    finalState.ApplyDepth(holder);
-    finalState.ApplyBlend(holder);
-    finalState.ApplyColorMask(holder);
-    draw.pParam->buffer.End(holder);
-    ShadowTextureBarrier(draw.pParam->target.GetTexture(), &holder, nvn::BarrierBits_OrderFragments);
+    calls.draw_state_depth(&finalState, &holder);
+    calls.draw_state_blend_only(&finalState, &holder);
+    calls.draw_state_color_mask(&finalState, &holder);
+    EndWithBarrier(holder, draw.pParam->target);
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *draw.pContext->pUpsampleProgram;
-    program.Activate(holder);
-    SetUpsampleUniform(holder, upsample, program);
-    DrawMesh(holder, upsample);
+    agl::record::BindProgram(holder, program);
+    engine::GetCalls().dof_upsample_set(&holder, &upsample, &program);
+    engine::GetCalls().dof_mesh_draw(this, &holder, &upsample);
 }
 
 const agl::ShaderProgram& DofStage::GetFinalProgram(const DofDraw& draw) const {
@@ -374,7 +418,7 @@ const agl::ShaderProgram& DofStage::GetFinalProgram(const DofDraw& draw) const {
     return *(context.IsIndirectUsed() ? drawContext.pFinalIndirectPrograms : drawContext.pFinalPrograms)[draw.flagA];
 }
 
-void DofStage::BindIndirect(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
+void DofStage::BindIndirect(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     DofContext& drawContext = *draw.pContext;
     const f32 pixelWidth = 1.0f / static_cast<f32>(draw.width);
     BindSampler(holder, program, kTextureIndirect, indirectTexture);
@@ -382,27 +426,27 @@ void DofStage::BindIndirect(agl::JobHolder& holder, const agl::ShaderProgram& pr
     drawContext.indirectUniform.y = 1.0f / static_cast<f32>(draw.height);
     drawContext.indirectUniform.z = 1.0f / (pixelWidth * static_cast<f32>(draw.height));
     drawContext.indirectUniform.w = drawContext.indirectScale.ref();
-    program.SetUniformVec4(holder, kSlotIndirect, &drawContext.indirectUniform.x);
-    program.SetUniformVec4(holder, kSlotUnk570, drawContext.unk570);
+    SetUniform(holder, program, kSlotIndirect, drawContext.indirectUniform);
+    SetUniform(holder, program, kSlotUnk570, drawContext.unk570);
 }
 
-void DofStage::BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
+void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw) {
     const DofContext& drawContext = *draw.pContext;
     DofViewParam& param = *draw.pParam;
     const DofFinalUniform uniform = DofFinalUniform::Make(draw);
-    program.SetUniformVec4(holder, kSlotLevel, uniform.level);
+    SetUniform(holder, program, kSlotLevel, uniform.level);
 
     const f32 pixelWidth = 1.0f / static_cast<f32>(draw.width);
     const f32 pixelHeight = 1.0f / static_cast<f32>(draw.height);
     const f32 x = std::cos(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 y = std::sin(sampleAngle * kDegreeToRadian) * sampleRadius;
     const f32 offsets[4] = {pixelWidth * x, pixelHeight * y, -(y * pixelWidth), pixelHeight * x};
-    program.SetUniformVec4(holder, kSlotTexel, offsets);
-    program.SetUniformVec4(holder, kSlotDepthRange, uniform.range);
-    program.SetUniformVec4(holder, kSlotDepthMode, uniform.depthMode);
-    program.SetUniformVec4(holder, kSlotScale, uniform.scale);
-    program.SetUniformVec4(holder, kSlotOffset, uniform.offset);
-    program.SetUniformVec4(holder, kSlotFarMulColor, &drawContext.farMulColor.ref().x);
+    SetUniform(holder, program, kSlotTexel, offsets);
+    SetUniform(holder, program, kSlotDepthRange, uniform.range);
+    SetUniform(holder, program, kSlotDepthMode, uniform.depthMode);
+    SetUniform(holder, program, kSlotScale, uniform.scale);
+    SetUniform(holder, program, kSlotOffset, uniform.offset);
+    SetUniform(holder, program, kSlotFarMulColor, drawContext.farMulColor.ref());
 
     BindSampler(holder, program, kTextureBlur, param.blurMipmap.sampler);
     if (drawContext.IsDepthBlurUsed()) BindSampler(holder, program, kTextureDepthMipmap, param.depthMipmap.sampler);
@@ -410,14 +454,14 @@ void DofStage::BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& progr
     if (drawContext.IsIndirectUsed()) BindIndirect(holder, program, draw);
     if (drawContext.IsIndirectUsed() || context.unk584 != 0) {
         const f32 values[4] = {drawContext.unk560[0], drawContext.unk560[1], drawContext.unk560[2], unk8d8};
-        program.SetUniformVec4(holder, kSlotUnk560, values);
+        SetUniform(holder, program, kSlotUnk560, values);
     }
-    if (drawContext.enableVignettingBlur.ref() == 1) SetVignettingUniform(holder, draw, program);
+    if (drawContext.enableVignettingBlur.ref() == 1) engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
 }
 
-void DofStage::DrawBlur(agl::JobHolder& holder, DofDraw& draw) {
+void DofStage::DrawBlur(agl::DrawHolder& holder, DofDraw& draw) {
     if (finalType == FinalType_Level) {
-        DrawLevel(holder, draw);
+        engine::GetCalls().dof_level_draw(&holder, &draw);
         return;
     }
     draw.pass = DofDraw::Pass_Final;
@@ -427,17 +471,17 @@ void DofStage::DrawBlur(agl::JobHolder& holder, DofDraw& draw) {
         BeginReducedDraw(holder, draw, state);
     } else {
         BeginBuffer(holder, *draw.pBuffer);
-        state.Apply(holder);
+        agl::record::Apply(holder, state);
     }
     const agl::ShaderProgram& program = GetFinalProgram(draw);
-    program.Activate(holder);
+    agl::record::BindProgram(holder, program);
     BindFinal(holder, program, draw);
-    DrawMesh(holder, draw);
+    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
     if (isReduced) EndReducedDraw(holder, draw, state);
-    draw.pBuffer->End(holder);
+    agl::record::PopTarget(holder);
 }
 
-void DofStage::DrawVignetting(agl::JobHolder& holder, DofDraw& draw) {
+void DofStage::DrawVignetting(agl::DrawHolder& holder, DofDraw& draw) {
     const DofContext& drawContext = *draw.pContext;
     const s32 blend = drawContext.vignettingBlend.ref();
     // (the final picture has drawn it)
@@ -447,17 +491,18 @@ void DofStage::DrawVignetting(agl::JobHolder& holder, DofDraw& draw) {
     }
     draw.pass = DofDraw::Pass_Vignetting;
     agl::DrawState state;
+    agl::record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
     SetColorMask(&state, kColorMaskRgb);
     SetVignettingBlend(&state, blend);
-    state.Apply(holder);
+    agl::record::Apply(holder, state);
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *drawContext.pVignettingProgram;
-    program.Activate(holder);
-    SetVignettingUniform(holder, draw, program);
-    DrawMesh(holder, draw);
-    draw.pBuffer->End(holder);
+    agl::record::BindProgram(holder, program);
+    engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
+    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+    agl::record::PopTarget(holder);
 }
 
 void DofStage::FreeFinalTextures(u32 view) {
@@ -467,7 +512,7 @@ void DofStage::FreeFinalTextures(u32 view) {
     FreeTexture(&param.depthMipmap);
 }
 
-void DofStage::DrawFinal(agl::JobHolder& holder, DofDraw& draw) {
+void DofStage::DrawFinal(agl::DrawHolder& holder, DofDraw& draw) {
     const DofContext& context = *ppContexts[(contextMask & draw.view) < contextCount ? contextMask & draw.view : 0];
     if (IsFinalUsed(context)) {
         AllocFinalTextures(holder, draw, context);

@@ -243,8 +243,11 @@ struct RegisteredTextureData {
     u32 GetHeight() const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const RegisteredTextureData& texture);
+    /// A texture of the format it has, without memory (gfx_texture_info_init)
+    void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
 
 protected:
+    void SetFormatSwizzle();
     void Unregister();
     bool IsRegistered(const GPUMemAddress& withMemory) const;
     bool IsCompressible() const;
@@ -285,9 +288,7 @@ struct DynamicTexture : RegisteredTextureData {
     void SetMemory(const GPUMemAddress& newMemory, bool isForced);
 
 private:
-    void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
     void SetUpStorage();
-    void SetFormatSwizzle();
 };
 static_assert(NN_OFFSETOF(DynamicTexture, pBlock) == 0xc0);
 static_assert(NN_OFFSETOF(DynamicTexture, pLane) == 0x108);

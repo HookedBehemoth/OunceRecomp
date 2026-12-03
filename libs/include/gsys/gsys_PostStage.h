@@ -2,6 +2,7 @@
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_ParameterIO.h"
 #include "gsys/gsys_SunShadow.h"
@@ -317,6 +318,9 @@ struct DofStage {
     void Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
               u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ);
 
+    /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
+    void DrawFinal(agl::DrawHolder& holder, DofDraw& draw);
+
     u8 reserved0000[8] = {};
     u32 viewMask = 0;                    // +0x0008: bit v: on for view v
     u8 reserved000c[0xc] = {};
@@ -347,32 +351,23 @@ private:
     /// What the first version's draw takes, the view's samplers on the depth target and the texture
     static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, const agl::RenderBuffer& buffer,
                          const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
-    /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
-    void DrawFinal(agl::JobHolder& holder, DofDraw& draw);
-    void AllocFinalTextures(agl::JobHolder& holder, const DofDraw& draw, const DofContext& context);
+    void AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, const DofContext& context);
     void FreeFinalTextures(u32 view);
     /// The depth's mip levels, when the near blur reads a blurred depth (dof_depth_mipmap)
-    void DrawDepthMipmap(agl::JobHolder& holder, DofDraw& draw);
-    void SetTexelUniform(agl::JobHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler, u32 level) const;
-    // Engine function, not ported (f_802851c0): the pass's mesh
-    void DrawMesh(agl::JobHolder& holder, const DofDraw& draw);
+    void DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw);
+    void SetTexelUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler, u32 level) const;
     /// The picture's mip levels (dof_blur_mipmap), with a weight of each pixel when that is kept (dof_blur_mipmap_weight)
-    void DrawBlurMipmap(agl::JobHolder& holder, DofDraw& draw);
-    void DrawFullMipmap(agl::JobHolder& holder, DofViewParam& param);
-    void BindFirstMipmap(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
-    // Engine function, not ported (f_80c73380): the uniforms of the vignetting's shapes
-    static void SetVignettingUniform(agl::JobHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
-    // Engine functions, not ported: f_83550fc0 (a mip level onto the target), f_83551120 (the upsampling's uniforms)
-    static void DrawLevel(agl::JobHolder& holder, const DofDraw& draw);
-    static void SetUpsampleUniform(agl::JobHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
+    void DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw);
+    void DrawFullMipmap(agl::DrawHolder& holder, DofViewParam& param);
+    void BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
     /// The blurred picture onto the target, with the reduced draw first onto a level of the blur's texture
-    void DrawBlur(agl::JobHolder& holder, DofDraw& draw);
-    void BeginReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
-    void EndReducedDraw(agl::JobHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
+    void DrawBlur(agl::DrawHolder& holder, DofDraw& draw);
+    void BeginReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
+    void EndReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState);
     const agl::ShaderProgram& GetFinalProgram(const DofDraw& draw) const;
-    void BindFinal(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
-    void BindIndirect(agl::JobHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
-    void DrawVignetting(agl::JobHolder& holder, DofDraw& draw);
+    void BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
+    void BindIndirect(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
+    void DrawVignetting(agl::DrawHolder& holder, DofDraw& draw);
 };
 static_assert(NN_OFFSETOF(DofStage, viewMask) == 0x8);
 static_assert(NN_OFFSETOF(DofStage, contextMask) == 0x18);
