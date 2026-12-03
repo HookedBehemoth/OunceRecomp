@@ -166,7 +166,7 @@ Tree / Hyrule Field):
 | `texture_sampler_update` | 44 / 47 |
 | the listener's draw, f_80076cd0 | 10 / 10 |
 | `layer_step_event`: f_8006ec60 | 5 / 5 |
-| layer draws: f_8028f3b0 (5), the display's begin and end items and others (2) | 7 / 7 |
+| layer draws, the display's begin and end items among them | 8 / 8 |
 | `pass_job_caller` | 5 / 5 |
 | `draw_viewport` | 4 / 4 |
 | `render_buffer_begin`, f_8025dae0 | 3 / 3.75 |
