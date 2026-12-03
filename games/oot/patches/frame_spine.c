@@ -61,6 +61,15 @@ static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const f
     for (size_t i = 0; i < count; i++) memcpy(c.vreg[i], &values[i], sizeof values[i]);
     ((A64Fn)(uintptr_t)p)(&c);
 }
+static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *args, size_t count, float value) {
+    uint64_t p = __atomic_load_n(proc, __ATOMIC_RELAXED);
+    if (!p) __atomic_store_n(proc, p = nvn_native_proc(name), __ATOMIC_RELAXED);
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    for (size_t i = 0; i < count; i++) c.x[i] = args[i];
+    memcpy(c.vreg[0], &value, sizeof value);
+    ((A64Fn)(uintptr_t)p)(&c);
+}
 #define NVN_FLOAT_STUB(name, parameters, cmd, ...)                                                           \
     static void nvn_##name parameters {                                                                      \
         static uint64_t proc;                                                                                \
@@ -68,12 +77,19 @@ static void call_nvn_floats(uint64_t *proc, const char *name, void *cmd, const f
         call_nvn_floats(&proc, "nvn" #name, cmd, values, sizeof values / sizeof *values);                    \
     }
 NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
+#define NVN_MIXED_STUB(name, parameters, cmd, value, ...)                                                    \
+    static void nvn_##name parameters {                                                                      \
+        static uint64_t proc;                                                                                \
+        const uint64_t args[] = {ARG(cmd), ARGS(__VA_ARGS__)};                                         \
+        call_nvn_mixed(&proc, "nvn" #name, args, sizeof args / sizeof *args, value);                         \
+    }
+NVN_MIXED_PROC_LIST(NVN_MIXED_STUB)
 #define NVN_FIELD(result, name, parameters, ...) result(*name) parameters;
 #define NVN_FLOAT_FIELD(name, parameters, ...) void(*name) parameters;
-struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD) };
+struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD) NVN_MIXED_PROC_LIST(NVN_FLOAT_FIELD) };
 #define NVN_FLOAT_ENTRY(name, parameters, ...) .name = nvn_##name,
 #define NVN_ENTRY(result, name, parameters, ...) .name = nvn_##name,
-static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY)};
+static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY) NVN_MIXED_PROC_LIST(NVN_FLOAT_ENTRY)};
 
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x80664d00, none, pass_compute_242, as(x0, void *, pipeline), as(x1, void *, holder), as(w2, int32_t, view), as(w3, uint32_t, arg));

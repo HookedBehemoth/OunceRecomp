@@ -13,6 +13,7 @@ struct Procs {
 #undef NVN_PROC_FIELD
 #define NVN_PROC_FIELD(name, parameters, ...) void(*name) parameters = nullptr;
     NVN_FLOAT_PROC_LIST(NVN_PROC_FIELD)
+    NVN_MIXED_PROC_LIST(NVN_PROC_FIELD)
 #undef NVN_PROC_FIELD
 };
 
