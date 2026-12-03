@@ -259,15 +259,11 @@ GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, ty
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
 GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
-GUEST_FN_PTR(p_shape_item_draw, none, as(x0, const void *, item), as(x1, void *, context), as(w2, uint32_t, lod), as(w3, uint32_t, flags));
 GUEST_FN_PTR(p_depth_target_changed, none, as(x0, void *, target));
 GUEST_FN_PTR(p_shadow_entry_kind, w0, as(x0, const void *, object));
-GUEST_FN_PTR(p_shape_item_prepare, none, as(x0, const void *, item));
-GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, kind), as(x2, void *, context));
 GUEST_FN_PTR(p_xlu_decal_draw, none, as(x0, void *, decal), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, target), as(x4, void *, depth), as(w5, uint32_t, level), as(w6, uint32_t, handle), as(x7, uint64_t, handles));
 GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
-GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_flag_object_count, w0, as(x0, const void *, object));
 GUEST_FN_PTR(p_foliage_object_update, none, as(x0, void *, object), as(w1, uint32_t, view));
 GUEST_FN_PTR(p_wind_source_wind, x0, as(x0, const void *, source), as(w1, int32_t, index));
@@ -338,10 +334,6 @@ static uint32_t release_filter_accepts(void *code, const void *filter, const voi
 static uint64_t stage_name_seed(void *code, const void *param) { return p_stage_name_seed(CODE(code), param); }
 static void block_shape_write(void *code, const void *shape, const void *block, uint32_t element) { p_block_shape_write(CODE(code), shape, block, element); }
 static void water_model_world_matrix(void *code, const void *model, void *matrix, const void *post) { p_water_model_world_matrix(CODE(code), model, matrix, post); }
-GUEST_FN_PTR(p_foliage_object_is_ready, w0, as(x0, const void *, object));
-GUEST_FN_PTR(p_foliage_object_dispatch, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-static uint32_t foliage_object_is_ready(void *code, const void *object) { return p_foliage_object_is_ready(CODE(code), object); }
-static void foliage_object_dispatch(void *code, void *object, void *holder, void *view) { p_foliage_object_dispatch(CODE(code), object, holder, view); }
 GUEST_FN_PTR(p_query_test, w0, as(x0, const void *, query), as(x1, const void *, view));
 GUEST_FN_PTR(p_query_program, x0, as(x0, const void *, query));
 GUEST_FN_PTR(p_query_bind, none, as(x0, const void *, query), as(x1, void *, holder), as(x2, const void *, view));
@@ -358,9 +350,6 @@ static uint64_t runtime_cast(void *code, void *object, const void *type) { retur
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
 static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
-static void shape_item_draw(void *code, const void *item, void *context, uint32_t lod, uint32_t flags) {
-    p_shape_item_draw(CODE(code), item, context, lod, flags);
-}
 static void depth_target_changed(void *code, void *target) { p_depth_target_changed(CODE(code), target); }
 static uint32_t shadow_entry_kind(void *code, const void *object) { return p_shadow_entry_kind(CODE(code), object); }
 float oot_sun_shadow_scale(void);   /* graphics.c */
@@ -381,14 +370,11 @@ int oot_frame_refresh(int set);
 static uint32_t display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 static uint64_t window_frame_size(void) { return oot_window_frame_size(); }
 static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
-static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
-static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
 static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view, void *target, void *depth, uint32_t level, int32_t handle, uint64_t handles) {
     p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
 }
 static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
-static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static int32_t flag_object_count(void *code, const void *object) { return (int32_t)p_flag_object_count(CODE(code), object); }
 /* (while libs' version is compared, the game's has updated the object already) */
 static void foliage_object_update(void *code, void *object, uint32_t view) {
@@ -560,7 +546,7 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
-struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias; };
+struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -640,6 +626,19 @@ static void spine_start(void *arg) {
         ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
         a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
         a.scene_prepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.scene_before_water = (void *)CODE_PTR(f_pass_water_depth_copy), a.scene_phase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.scene_end = (void *)CODE_PTR(f_pass_vrs_bilateral), a.scene_color_copy = (void *)CODE_PTR(f_pass_copy_color_buffer);
+        a.pCascadeJobCall = (void *)CODE_PTR(f_sun_shadow_cascade_job_call);
+        a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
+        a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
+        a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
+        a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
+        a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
+        a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);
+        a.pStubShapeCount = (void *)CODE_PTR(f_stub_shape_count);
+        a.pStubBlendDraw = (void *)CODE_PTR(f_stub_blend_draw);
+        a.pStubNothingA = (void *)CODE_PTR(f_stub_nothing_a);
+        a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
+        a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
+        a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
         if (inlined)
             hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do. hr.spine=0 runs the game's own frame", inlined);

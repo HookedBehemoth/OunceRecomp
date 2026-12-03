@@ -6,6 +6,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
@@ -46,7 +47,7 @@ void Tell(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, Reduc
           agl::Viewport& viewport) {
     if ((config.listenerMask >> kind & 1u) == 0) return;
     const ReducedTargetEvent event = {&holder, &config, viewSlot, kind, &buffer, &viewport};
-    engine::GetCalls().delegate_invoke(engine::GetVirtual(config.listener, 0), config.listener, &event);
+    engine::Invoke(config.listener, &event);
 }
 
 agl::DynamicTextureDesc MakeDesc(const RenderPassConfig& config, const agl::RenderBuffer& buffer, const char* pName) {

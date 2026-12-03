@@ -31,6 +31,20 @@ struct Addresses {
     void* pSceneEnd = nullptr;
     void* pSceneColorCopy = nullptr;
     void* pStaticShadowBias = nullptr;   // the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
+    // Code of the game, to compare with
+    void* pCascadeJobCall = nullptr;   // the sun shadow's: a cascade's jobs called
+    void* pObserverNothing = nullptr;   // function objects' functions that do nothing
+    void* pVfxNothingA = nullptr;
+    void* pVfxNothingB = nullptr;
+    void* pNotBoundA = nullptr;   // the empty function object classes' test
+    void* pNotBoundB = nullptr;
+    void* pNotBoundC = nullptr;
+    void* pStubShapeCount = nullptr;   // stub models' count of items
+    void* pStubBlendDraw = nullptr;   // ... their draws: a blend state, and those that draw nothing
+    void* pStubNothingA = nullptr;
+    void* pStubNothingB = nullptr;
+    void* pStubNothingC = nullptr;
+    void* pStubNothingD = nullptr;
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture

@@ -1191,8 +1191,9 @@ static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 // An object of the culling context's update list (its update is the engine's)
 class FoliageCtxObject {
 public:
-    // The object's virtuals (+0x20, +0x50; the engine's)
+    /// Whether there is anything of its kind to draw (all the objects are FoliageDrawers)
     bool IsReady() const;
+    // The object's virtual (+0x50; the engine's)
     void Update(u32 viewIndex);
 
     const void* pVtable = nullptr;               // +0x00
@@ -1639,7 +1640,8 @@ struct FoliageCullContext {
     // cull_pass_calls_a: the objects' own work, the draw lists, the impostors
     void DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view);
     // What the context's objects that are ready dispatch
-    void DispatchObjects(agl::DrawHolder& holder, RmViewRecord& view) const;
+    /// Stops the game at an object with a dispatch of its own (none has one)
+    void CheckObjects() const;
     // cull_grass_cut_dispatch: the unified draw list's dispatch (foliage_draw_list_unified): every unit set and kind,
     // and with includeGrids the grid records, in one dispatch of a group per 128 units
     void DispatchUnifiedDrawList(agl::DrawHolder& holder, bool includeGrids);

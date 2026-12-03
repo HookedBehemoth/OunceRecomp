@@ -10,16 +10,12 @@
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
 namespace {
-constexpr usize kVirtual_IsReady = 4;
 constexpr usize kVirtual_Update = 10;
 constexpr usize kVirtual_Wind = 41;
 }  // namespace
 
 namespace gsys {
 
-bool FoliageCtxObject::IsReady() const {
-    return (engine::GetCalls().foliage_object_is_ready(engine::GetVirtual(this, kVirtual_IsReady), this) & 1) != 0;
-}
 void FoliageCtxObject::Update(u32 viewIndex) {
     engine::GetCalls().foliage_object_update(engine::GetVirtual(this, kVirtual_Update), this, viewIndex);
 }

@@ -5,7 +5,9 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
@@ -16,7 +18,6 @@ namespace {
 
 constexpr usize kTargetInitializeSlot = 0x10 / 8;   // of a render target
 constexpr usize kEntryKindSlot = 0xd8 / 8;
-constexpr usize kInvokeSlot = 0;
 
 constexpr u32 kFormatStencil = 0x5a;
 constexpr u32 kFormatPlain = 0x5c;
@@ -175,7 +176,15 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
 }
 
 void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
-    Game().delegate_invoke(engine::GetVirtual(this, kInvokeSlot), this, pArg);
+    if (!engine::FunctionObject::Get(this).Calls(engine::GetAddresses().pCascadeJobCall)) {
+        engine::Invoke(this, pArg);
+        return;
+    }
+    const auto& module = *static_cast<const SunShadowModule*>(pModule);
+    if ((module.cascadeEnable >> (pArg->cascade & 31) & 1) == 0) return;
+    const u32 worker = Game().worker_index();
+    const ShadowPassSlot& slot = module.pPassSlots[worker < module.passSlotCount ? worker : 0u];
+    CallPassJobs(*slot.pView, *reinterpret_cast<agl::DrawHolder*>(pArg->pHolder), static_cast<u32>(pArg->cascade + 1));
 }
 
 s32 ShadowEntryObject::GetKind() const {

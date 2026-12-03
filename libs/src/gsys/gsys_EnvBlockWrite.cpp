@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -21,7 +22,6 @@ constexpr s32 kMemberDirectionalPosition = 5;   // two members
 constexpr s32 kMemberVfx = 8;
 constexpr s32 kMemberUserData = 9;
 
-constexpr usize kInvokeSlot = 0;   // of a delegate
 
 constexpr u32 kDirectionalCount = 2;
 constexpr u32 kFogCount = 4;
@@ -161,7 +161,7 @@ void RmViewRecord::WriteEnvBlock(s32 index) {
     if (env.pUserData != nullptr) {
         EnvUserDataArg arg{viewSlot, static_cast<u32>(index), env.pUserData, &sets, this};
         if (engine::IsEngineObject(&env.onWrite)) {
-            engine::GetCalls().delegate_invoke(engine::GetVirtual(&env.onWrite, kInvokeSlot), &env.onWrite, &arg);
+            engine::Invoke(&env.onWrite, &arg);
         } else {
             env.onWrite.invoke(arg);
         }

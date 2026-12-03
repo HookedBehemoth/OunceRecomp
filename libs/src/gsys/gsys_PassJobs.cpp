@@ -5,6 +5,7 @@
 
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nvn/nvn_Procs.h"
@@ -13,7 +14,6 @@ namespace gsys {
 
 namespace {
 
-constexpr usize kVirtual_Invoke = 0;
 constexpr s32 kMaxJobs = 0xff;
 constexpr s32 kEvent_Begin = 0;
 constexpr s32 kEvent_End = 4;
@@ -26,7 +26,7 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s
     event.passKind = passKind;
     event.pOwner = &view;
     event.pOwner2 = &view;
-    engine::GetCalls().delegate_invoke(engine::GetVirtual(&view.observer, kVirtual_Invoke), &view.observer, &event);
+    engine::Invoke(&view.observer, &event);
 }
 
 /// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)

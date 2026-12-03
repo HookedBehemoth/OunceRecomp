@@ -38,24 +38,19 @@ void FoliageSystem::ForEachContext(F dispatch) {
     engine::GetCalls().unlock_mutex(&contextMutex);
 }
 
-void FoliageCullContext::DispatchObjects(agl::DrawHolder& holder, RmViewRecord& view) const {
-    constexpr usize kVirtual_IsReady = 0x20 / 8;
+void FoliageCullContext::CheckObjects() const {
     constexpr usize kVirtual_Dispatch = 0x60 / 8;
     constexpr u32 kUsed = 3;
-    const engine::Addresses& addresses = engine::GetAddresses();
-    const engine::Calls& calls = engine::GetCalls();
+    const void* pNothing = engine::GetAddresses().pFoliageObjectDispatch;
     for (u32 i = 0; i < objectCount; ++i) {
-        FoliageCtxObject* pObject = ppObjects[i];
-        if ((pObject->flags & kUsed) != kUsed) continue;
-        void* pIsReady = engine::GetVirtual(pObject, kVirtual_IsReady);
-        if (pIsReady != addresses.pFoliageObjectIsReady && (calls.foliage_object_is_ready(pIsReady, pObject) & 1) == 0) continue;
-        void* pDispatch = engine::GetVirtual(pObject, kVirtual_Dispatch);
-        if (pDispatch != addresses.pFoliageObjectDispatch) calls.foliage_object_dispatch(pDispatch, pObject, &holder, &view);
+        const FoliageCtxObject& object = *ppObjects[i];
+        if ((object.flags & kUsed) != kUsed || engine::GetVirtual(&object, kVirtual_Dispatch) == pNothing) continue;
+        engine::GetCalls().fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");
     }
 }
 
 void FoliageCullContext::DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view) {
-    DispatchObjects(holder, view);
+    CheckObjects();
     const bool hasGridsLater = (flags & FoliageCullFlag::GridInVegetationPass) != 0;
     const RecordingMode mode(holder, *this);
     if ((flags & FoliageCullFlag::UnifiedDrawList) != 0) {

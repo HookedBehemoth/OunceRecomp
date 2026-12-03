@@ -9,10 +9,13 @@
 #include <utility>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "agl/agl_BlockBind.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_JobWork.h"
 #include "gsys/gsys_FoliageDraws.h"
 #include "gsys/gsys_InstanceDraw.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
@@ -32,7 +35,6 @@ using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 
 constexpr s32 kDrawSlot = 11;               // a shape item's draw
 constexpr s32 kUnitShapeCountSlot = 61;     // a model's count of shapes
-constexpr s32 kInvokeSlot = 0;
 
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
@@ -47,7 +49,21 @@ T* GetObject(void* pAddress) {
 }
 
 void Invoke(const void* pCallback, const void* pArgument) {
-    Game().delegate_invoke(engine::GetVirtual(pCallback, kInvokeSlot), pCallback, pArgument);
+    engine::Invoke(pCallback, pArgument);
+}
+
+/// A pass key's function, called around its items
+void CallShapeDraw(const void* pShapeDraw, const PassShapeDraw& event) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const auto& function = engine::FunctionObject::Get(pShapeDraw);
+    auto* pShadows = static_cast<LocalShadowManager*>(const_cast<void*>(function.pObject));
+    if (function.Calls(addresses.pShadowBias)) {
+        pShadows->DrawBiasPerShape(event);
+    } else if (function.Calls(addresses.pStaticShadowBias)) {
+        pShadows->DrawStaticBiasPerShape(event);
+    } else {
+        Invoke(pShapeDraw, &event);
+    }
 }
 
 // ---- NVN ----------------------------------------------------------------------
@@ -278,15 +294,18 @@ namespace {
 
 // ---- The record loop --------------------------------------------------------------
 
+/// A model without shapes, whose items are its own
+struct StubModel {
+    u8 reserved00[0xc8];
+    u32 itemCount;   // +0xc8
+};
+
 u32 GetUnitShapeCount(const ModelUnit& unit) {
     void* pCode = engine::GetVirtual(&unit, kUnitShapeCountSlot);
     if (pCode == engine::GetAddresses().pUnitShapeCount) return unit.shapeCount;
-    /// A model without shapes of its own
-    struct StubModel {
-        u8 unk00[0xc8] = {};
-        u32 shapeCount = 0;
-    };
-    return reinterpret_cast<const StubModel&>(unit).shapeCount;
+    if (pCode == engine::GetAddresses().pStubShapeCount) return reinterpret_cast<const StubModel&>(unit).itemCount;
+    Game().fatal("gsys: a model with a shape count of its own");
+    return 0;
 }
 
 /// The state class of a record: its low bits, and for the pass's state class mask the context's
@@ -356,7 +375,7 @@ void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlag
     } else if (pDraw == addresses.pDrawOwnerItem) {
         DrawOwnerItem(item, ctx);
     } else {
-        Game().shape_item_draw(pDraw, &item, &ctx, lod, drawFlags);
+        Game().fatal("gsys: a shape item of an unknown class");
     }
 }
 
@@ -375,7 +394,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
         event.pContext = &ctx;
         event.count = count;
         event.index = -1;
-        Invoke(pShapeDraw, &event);
+        CallShapeDraw(pShapeDraw, event);
     }
     for (s32 i = 0; i < count; ++i) {
         const QueueRecord& record = *ppRecords[i];
@@ -433,7 +452,7 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
             event.lod = lod;
             event.phase = PassShapeDraw::Phase::BeforeItem;
             event.index = i;
-            Invoke(pShapeDraw, &event);
+            CallShapeDraw(pShapeDraw, event);
         }
         DrawItem(item, ctx, lod, itemDrawFlags);
         if constexpr ((Mask & JobMask::kSel40) != 0) {
@@ -444,14 +463,14 @@ void RunRecords(QueueRecord* const* ppRecords, s32 count, JobContext& ctx, u32 i
         }
         if constexpr ((Mask & JobMask::kFunction) != 0) {
             event.phase = PassShapeDraw::Phase::AfterItem;
-            Invoke(pShapeDraw, &event);
+            CallShapeDraw(pShapeDraw, event);
         }
     }
     if constexpr ((Mask & JobMask::kFunction) != 0) {
         event.pItem = nullptr;
         event.phase = PassShapeDraw::Phase::End;
         event.index = count;
-        Invoke(pShapeDraw, &event);
+        CallShapeDraw(pShapeDraw, event);
     }
 }
 
@@ -930,13 +949,10 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
 
 namespace {
 
-constexpr usize kItemPrepareSlot = 0x18 / 8;
 constexpr usize kModelDrawSlot = 0x308 / 8;
 
 /// The item, which has no shape
 struct OwnerItem {
-    static constexpr u8 Flag_Prepare = 1u << 1;
-
     const void* pVtable;
     void* pModel;            // +0x08
     u8 reserved10[0xa];
@@ -1022,6 +1038,31 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
 
 }  // namespace
 
+namespace {
+
+/// A stub model's item: a blend state for the items after it, or nothing
+void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
+    constexpr u8 kOne = 2;
+    constexpr u8 kSrcAlpha = 5;
+    constexpr u8 kOneMinusSrcAlpha = 6;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    if (pDraw == addresses.pStubBlendDraw) {
+        const bool isBlend = kind != 0;
+        ctx.blend[0][0] = isBlend ? kSrcAlpha : kOne;
+        ctx.blend[0][1] = kOne;
+        ctx.blend[0][2] = isBlend ? kOneMinusSrcAlpha : kOne;
+        ctx.blend[0][3] = 1;
+        agl::record::Apply(*reinterpret_cast<agl::DrawHolder*>(ctx.job), reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
+        return;
+    }
+    for (const void* pNothing : {addresses.pStubNothingA, addresses.pStubNothingB, addresses.pStubNothingC, addresses.pStubNothingD}) {
+        if (pDraw == pNothing) return;
+    }
+    Game().fatal("gsys: an item of a model of an unknown class");
+}
+
+}  // namespace
+
 void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
     const auto& item = reinterpret_cast<const OwnerItem&>(shapeItem);
     if (ctx.geometryMode != 0) {
@@ -1029,16 +1070,13 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
         Nvn().CommandBufferSetGeometryProcessingMode(CommandBufferOf(ctx), 0);
         ctx.flags &= ~ContextBits::MeshShaders;
     }
-    if ((item.flags & OwnerItem::Flag_Prepare) != 0) {
-        Game().shape_item_prepare(engine::GetVirtual(&item, kItemPrepareSlot), &item);
-    }
     void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
     if (pDraw == engine::GetAddresses().pDrawEffectItem) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
     } else if (pDraw == engine::GetAddresses().pDrawPipelineItem) {
         DrawPipelineItem(*static_cast<RenderPipeline*>(item.pModel), item.kind, ctx);
     } else {
-        Game().model_item_draw(pDraw, item.pModel, item.kind, &ctx);
+        DrawStubItem(pDraw, item.kind, ctx);
     }
 }
 

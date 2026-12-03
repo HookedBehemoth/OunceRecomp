@@ -4,6 +4,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_RenderJob.h"
 
 namespace gsys {
@@ -34,7 +35,6 @@ constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bou
 
 constexpr u32 kEvent_Begin = 0;
 constexpr u32 kEvent_End = 4;
-constexpr u32 kDelegateInvoke = 0;
 
 struct Step {
     u32 itemMask = 0;
@@ -125,7 +125,7 @@ private:
         event.passKind = key.passKind;
         event.pOwner = &view;
         event.pOwner2 = &view;
-        engine::GetCalls().delegate_invoke(engine::GetVirtual(pObserver, kDelegateInvoke), pObserver, &event);
+        engine::Invoke(pObserver, &event);
     }
 
     /// (f_806811d0)

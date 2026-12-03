@@ -154,15 +154,11 @@
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
     ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
-    ENGINE_CALL(void, shape_item_draw, (void* pCode, const void* pItem, void* pContext, uint32_t lod, uint32_t flags)) \
     ENGINE_CALL(void, depth_target_changed, (void* pCode, void* pTarget)) \
     ENGINE_CALL(uint32_t, shadow_entry_kind, (void* pCode, const void* pObject)) \
-    ENGINE_CALL(void, shape_item_prepare, (void* pCode, const void* pItem)) \
-    ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
     ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
-    ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
     ENGINE_CALL(uint32_t, query_test, (void* pCode, const void* pQuery, const void* pViewArg)) \
     ENGINE_CALL(const void*, query_program, (void* pCode, const void* pQuery)) \
     ENGINE_CALL(void, query_bind, (void* pCode, const void* pQuery, void* pHolder, const void* pViewBlock)) \
@@ -176,8 +172,6 @@
     ENGINE_CALL(uint64_t, stage_name_seed, (void* pCode, const void* pParam)) \
     ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \
     ENGINE_CALL(void, water_model_world_matrix, (void* pCode, const void* pModel, void* pMatrix, const void* pPost)) \
-    ENGINE_CALL(uint32_t, foliage_object_is_ready, (void* pCode, const void* pObject)) \
-    ENGINE_CALL(void, foliage_object_dispatch, (void* pCode, void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, storage_block_flush, (void* pCode, const void* pBlock, void* pHolder, uint32_t unk)) \
     ENGINE_CALL(void, storage_block_barrier, (void* pCode, void* pBlock, void* pHolder, const void* pOption)) \
     ENGINE_CALL(void*, settings_cast, (void* pCode, void* pTarget, const void* pType)) \
@@ -473,8 +467,7 @@
     ENGINE_ADDRESS(pQueryProgram) \
     ENGINE_ADDRESS(pQueryDraw) \
     ENGINE_ADDRESS(pQueryBind) \
-    ENGINE_ADDRESS(pFoliageObjectIsReady)   /* an object of the foliage's own functions: always, and nothing */ \
-    ENGINE_ADDRESS(pFoliageObjectDispatch) \
+    ENGINE_ADDRESS(pFoliageObjectDispatch)  /* a foliage object's own function that does nothing */ \
     ENGINE_ADDRESS(pFoliageSystem) \
     ENGINE_ADDRESS(pFoliageStageType)       /* the type object of a stage's parameters (its class is the settings') */ \
     ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */ \

@@ -7,6 +7,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 
 namespace gsys {
 
@@ -81,11 +82,7 @@ static_assert(NN_OFFSETOF(DisplayTarget, option) == 0x233);
 static_assert(NN_OFFSETOF(DisplayTarget, unk244) == 0x244);
 
 void Notify(DisplayListener& listener, DisplaySettings* pSettings) {
-    constexpr usize kVirtual_Invoke = 0;
-    constexpr usize kVirtual_IsBound = 2;
-    const engine::Calls& calls = engine::GetCalls();
-    if ((calls.delegate_is_bound(engine::GetVirtual(&listener, kVirtual_IsBound), &listener) & 1) == 0) return;
-    calls.delegate_invoke(engine::GetVirtual(&listener, kVirtual_Invoke), &listener, &pSettings);
+    engine::Invoke(&listener, &pSettings);
 }
 
 u8 GetSizeKind(const DisplaySize& size) {

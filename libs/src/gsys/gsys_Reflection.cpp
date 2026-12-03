@@ -5,6 +5,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_FunctionObject.h"
 
 namespace gsys {
 
@@ -123,7 +124,6 @@ private:
     }
 
     void DrawModels() {
-        constexpr s32 kInvokeSlot = 0;
         m_Buffer.SetSize(agl::record::GetSize(m_Color.Get()));
         m_Buffer.buffer.SetVirtualSize(m_ViewBuffer.GetVirtualWidth(), m_ViewBuffer.GetVirtualHeight());
         m_Buffer.viewport = MakeViewport();
@@ -139,7 +139,7 @@ private:
             ModelsArgument argument;
             argument.viewSlot = m_ViewSlot;
             argument.pHolder = &m_Holder;
-            engine::GetCalls().delegate_invoke(engine::GetVirtual(pCallback, kInvokeSlot), pCallback, &argument);
+            engine::Invoke(pCallback, &argument);
         }
         End();
     }
