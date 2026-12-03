@@ -163,6 +163,7 @@ private:
     void DrawSunShadowPass();
     void DrawSunShadow(s32 point);
     void DrawSunShadowAfterOpaque();
+    void DrawPreDeferredDepth();
     void WaitForEvent();
     void EndViewTarget();
     void WaitForTargets() {
@@ -423,13 +424,25 @@ void OpaqueXluStep::DrawPreDeferred() {
     CallJobs(kPass_PreDeferredB);
     agl::record::PopTarget(holder);
     calls.pass_pre_deferred_xlu(&pipeline, &holder, &view);
-    calls.pass_pre_deferred_depth(GetDeferred(), &holder, &view);
+    DrawPreDeferredDepth();
     calls.shading_set_bind_cleared(pShading, &holder, viewIndex);
     WriteTextures(kTextures_PreDeferredC);
     CallJobs(kPass_PreDeferredC);
     agl::record::PopTarget(holder);
     FreeSsOcclusion();
     TellListener(kPoint_PreDeferredEnd);
+}
+
+/// (pass_pre_deferred_depth)
+void OpaqueXluStep::DrawPreDeferredDepth() {
+    constexpr s32 kPointPreDeferred = 3;
+    constexpr s32 kMergedSet = 1;
+    constexpr u32 kSelectedChannel = 2;
+    auto& format = const_cast<RenderTargetFormat&>(*GetEntry().pFormat);
+    MergeGBuffer(format, holder);
+    // (the game's function also makes text for a debug view here, which nothing reads)
+    calls.linear_depth_steps(GetDeferred(), &holder, kPointPreDeferred, &view);
+    calls.gbuffer_depth_resolve(&format, &holder, kMergedSet, kSelectedChannel);
 }
 
 void OpaqueXluStep::DrawShadowsAndAo() {

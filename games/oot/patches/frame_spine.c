@@ -224,13 +224,13 @@ GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), 
 GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8028c510, w0, pass_depth_copy_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
+GUEST_FN(0x835b4280, none, gbuffer_depth_resolve, as(x0, void *, format), as(x1, void *, holder), as(w2, int32_t, set), as(w3, uint32_t, kind));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
 GUEST_FN(0x8360d430, none, pass_gbuffer_vfx, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360d6e0, w0, pass_pre_deferred_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x8360d7b0, none, pass_pre_deferred_bind, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x836c3670, none, shading_set_bind, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
 GUEST_FN(0x8360a1b0, none, pass_pre_deferred_xlu, as(x0, void *, pipeline), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x8360da30, none, pass_pre_deferred_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
 GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 
@@ -1750,22 +1750,6 @@ PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_xlu_zprepass");
     if (alternate == 1) guest_orig(orig, groups, holder, view, item_mask, quiet, arg, camera);
     else api->spine_xlu_zprepass(GP(groups), GP(holder), GP(view), (uint32_t)item_mask, (uint32_t)quiet, GP(arg), (uint32_t)camera);
-    if (alternate) spine_alternate_end();
-}
-/* ---- the G-buffer's merge (pass_linear_depth_grid's, pass_pre_deferred_depth's) */
-PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, gbuffer_merge, orig,
-           as(x0, format), as(x1, holder)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, format, holder);
-        return;
-    }
-    static volatile int32_t n, none;
-    if (G32(format + 0xaa8)) count_call(&n, "gbuffer_merge");
-    else count_call(&none, "gbuffer_merge (no channels)");
-    const int alternate = spine_alternate_begin("gbuffer_merge");
-    if (alternate == 1) guest_orig(orig, format, holder);
-    else api->spine_gbuffer_merge(GP(format), GP(holder));
     if (alternate) spine_alternate_end();
 }
 /* ---- the view's targets cleared */

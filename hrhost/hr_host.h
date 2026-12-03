@@ -272,7 +272,6 @@ void hr_host_spine_grid_view(void *grid, uint32_t view, const void *frustum);
 void hr_host_spine_ssao_view(void *ssao, const void *frustum, uint32_t view);
 void hr_host_spine_white_balance(void *balance);
 void hr_host_spine_screen_space_shadow_view(void *shadow, const void *direction, const void *frustum);
-void hr_host_spine_gbuffer_merge(void *format, void *holder);
 uint64_t hr_host_spine_use_value(const void *target);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
                               void *inline_arg, uint32_t dry);
@@ -434,7 +433,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_set_texture) \
     X(spine_sun_occlusion_clear) \
     X(spine_xlu_zprepass) \
-    X(spine_gbuffer_merge) \
     X(spine_scene_clear) \
     X(spine_scene_depth_prepare) \
     X(spine_reprojection) \
