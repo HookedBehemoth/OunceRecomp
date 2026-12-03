@@ -55,6 +55,7 @@ static uint32_t free_arguments(const call *c) {
             return 2;
         if (!strcmp(n, "SetBlendColor")) return 2;
         if (!strcmp(n, "ClearColor")) return 4;          /* (the color: its content) */
+        if (!strcmp(n, "UpdateUniformBuffer")) return 0x20;   /* (the data: its content) */
         if (!strcmp(n, "SetRenderTargets")) return 0x2c; /* (arrays on the stack: the textures' content; the views' building) */
         if (!strcmp(n, "CallCommands")) return 4;
         if (!strcmp(n, "AddControlMemory") || !strcmp(n, "AddCommandMemory") || !strcmp(n, "SetMemoryCallbackData")) return 0xfe;
@@ -86,6 +87,7 @@ static int hook(HosProc *p, Ctx *c) {
         for (int i = 0; i < 3; i++) memcpy(&k->f[i], c->vreg[i], 4);
         if (!strcmp(p->name, "nvnCommandBufferSetBlendColor")) k->content = hash((void *)(uintptr_t)c->x[1], 16);
         if (!strcmp(p->name, "nvnCommandBufferClearColor")) k->content = hash((void *)(uintptr_t)c->x[2], 16);
+        if (!strcmp(p->name, "nvnCommandBufferUpdateUniformBuffer")) k->content = hash((void *)(uintptr_t)c->x[5], (size_t)c->x[4]);
         if (!strcmp(p->name, "nvnCommandBufferSetRenderTargets") && (uint32_t)c->x[1] <= 8) {
             k->content = hash((void *)(uintptr_t)c->x[2], 8 * (size_t)(uint32_t)c->x[1]);
             const uint64_t *views = (const uint64_t *)(uintptr_t)c->x[3];
