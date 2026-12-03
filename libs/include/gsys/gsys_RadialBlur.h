@@ -14,8 +14,7 @@ struct RadialBlur {
     struct Item {
         u8 reserved00[0x10] = {};
         f32 strength = 0.0f;        // +0x10 (a guess)
-        f32 color[4] = {};          // +0x14 (a guess)
-        u8 reserved24[0x54 - 0x24] = {};
+        f32 colors[4][4] = {};      // +0x14 (a guess)
         u8 depthTest = 0;           // +0x54
         u8 reserved55[7] = {};
         u8 blends = 0;              // +0x5c: 1
@@ -31,6 +30,7 @@ struct RadialBlur {
 
         agl::DrawState MakeState() const;
     };
+    static_assert(NN_OFFSETOF(Item, colors) == 0x14);
     static_assert(NN_OFFSETOF(Item, depthTest) == 0x54);
     static_assert(NN_OFFSETOF(Item, scale) == 0x6c);
     static_assert(sizeof(Item) == 0x74);

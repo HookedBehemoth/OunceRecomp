@@ -450,7 +450,7 @@ Data questions that decide a lot (answer by scanning the game's files, not by re
 
 ## Tests that no longer build
 
-- `hr/port/tests/dof_final`, `dof_stage` and `post_stage`. Their `host_libs.cpp` still passes `agl::JobHolder`; libs' functions
+- `hr/port/tests/dof_final`, `dof_passes`, `dof_stage` and `post_stage`. Their `host_libs.cpp` still passes `agl::JobHolder`; libs' functions
   now record through `agl::record`. Not built again after that change; fixing them is more than a few lines.
 - `camera_alpha`, `cull_dispatch`, `foliage_bind`, `mesh_placement`, `occlusion_depth` and `occlusion_queries`, for the same
   reason.

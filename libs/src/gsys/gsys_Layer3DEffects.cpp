@@ -1,5 +1,6 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_MotionBlur.h"
@@ -253,7 +254,26 @@ void EffectStep::DrawDepthOfField() {
     RenderPassConfigEntry& entry = GetIndexedEntry();
     const bool isOff = options.option1188 == 1 && (options.option11a8 & 1) != 0;
     const bool hasTexture = (entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0 && !isOff && options.noDepthOfFieldTexture == 0;
-    calls.pass_view_helper_begin(&pipeline.viewHelper, &holder, &view, hasTexture ? entry.depthBuffer.textureB : nullptr);
+    const RenderViewHelper& helper = pipeline.viewHelper;
+    if (helper.pOptions->depthOfField != 1 || helper.pPost70 == nullptr) return;
+    /// What the depth of field takes of the view
+    struct Camera {
+        u8 reserved000[0x228] = {};
+        f32 nearZ = 0.0f;   // +0x228
+        f32 farZ = 0.0f;    // +0x22c
+        u8 reserved230[0x98] = {};
+        u8 flags = 0;       // +0x2c8
+    };
+    static_assert(NN_OFFSETOF(Camera, flags) == 0x2c8);
+    auto& targets = reinterpret_cast<agl::record::ViewTargets&>(view);
+    const auto& camera = *reinterpret_cast<const Camera*>(targets.pOptions);
+    agl::RenderTarget* pDepth = targets.pBuffer->GetRenderTargetDepth();
+    if (!hasTexture && pDepth == nullptr) return;
+    const agl::RegisteredTextureData& depth =
+        hasTexture ? *reinterpret_cast<const agl::RegisteredTextureData*>(entry.depthBuffer.textureB) : agl::record::GetShown(*pDepth);
+    reinterpret_cast<DofStage&>(*helper.pPost70)
+        .Draw(holder, view.viewSlot, *targets.pBuffer, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
+              camera.farZ);
 }
 
 void EffectStep::DrawRadialBlurs() {

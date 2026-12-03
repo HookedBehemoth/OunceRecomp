@@ -128,6 +128,8 @@
     NVN_PROC(void, CommandBufferReportValue, (void* pCmd, uint32_t value, uint64_t address), pCmd, value, address) \
     NVN_PROC(void, CommandBufferSetRenderEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetRenderEnableConditional, (void* pCmd, uint32_t mode, uint64_t address), pCmd, mode, address) \
+    NVN_PROC(void, CommandBufferSetTiledCacheAction, (void* pCmd, uint32_t action), pCmd, action) \
+    NVN_PROC(void, CommandBufferSetTiledCacheTileSize, (void* pCmd, uint32_t width, uint32_t height), pCmd, width, height) \
     NVN_PROC(void, CommandBufferSetDepthClamp, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferResetCounter, (void* pCmd, uint32_t type), pCmd, type) \
     NVN_PROC(void, CommandBufferSetGeometryProcessingMode, (void* pCmd, uint32_t mode), pCmd, mode) \

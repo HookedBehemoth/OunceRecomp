@@ -14,6 +14,10 @@ namespace agl::record {
 /// The state a draw state starts with (f_802a2bf0)
 void Initialize(DrawState& state);
 void Apply(DrawHolder& holder, const DrawState& state);   // draw_state_blend
+/// Parts of it: the blending without its color, the color mask, the depth and stencil tests
+void ApplyBlend(DrawHolder& holder, const DrawState& state);       // draw_state_blend_only
+void ApplyColorMask(DrawHolder& holder, const DrawState& state);   // draw_state_color_mask
+void ApplyDepth(DrawHolder& holder, const DrawState& state);       // draw_state_depth
 
 /// The program, made or resolved first when it is out of date, and the constants it asks for (shader_program_bind)
 void BindProgram(DrawHolder& holder, const ShaderProgram& program);

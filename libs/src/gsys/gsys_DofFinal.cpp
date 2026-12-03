@@ -25,6 +25,10 @@ constexpr s32 kSlotOffset = 5;
 constexpr s32 kSlotDepthRange = 6;
 constexpr s32 kSlotDepthMode = 7;
 constexpr s32 kSlotTexel = 8;   // (the final picture: its sample offsets)
+constexpr s32 kSlotVignetting = 9;
+constexpr s32 kSlotVignettingScale = 10;
+constexpr s32 kSlotVignettingOffset = 11;
+constexpr s32 kSlotVignettingColor = 12;
 constexpr s32 kSlotFarMulColor = 13;
 constexpr u32 kTextureColor = 0;
 constexpr u32 kTextureDepth = 1;
@@ -91,14 +95,14 @@ void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
     agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(agl::record::GetShown(target).memory), {kTargetWrites});
 }
 
-/// agl's own program of the depth mip levels
-const agl::ShaderProgramVariations& GetDepthProgram() {
+/// The variations of one of agl's own programs
+const agl::ShaderProgramVariations& GetPrograms(s32 index) {
     struct Programs {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
     const auto& programs = **static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms);
-    return *programs.ppPrograms[kProgramDepth]->pVariations;
+    return *programs.ppPrograms[index]->pVariations;
 }
 
 /// The buffer draws to one texture, whose level the target shows
@@ -239,7 +243,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     // The first level: how near each depth is
     SetTarget(&param, depth);
     depth.SetFilter(kLinear, kLinear, kLinear);
-    const agl::ShaderProgram* pProgram = GetDepthProgram().GetVariation(draw.flagA);
+    const agl::ShaderProgram* pProgram = GetPrograms(kProgramDepth).GetVariation(draw.flagA);
     agl::record::BindProgram(holder, *pProgram);
     SetNearRangeUniform(holder, *pProgram, draw);
     SetDepthModeUniform(holder, *pProgram);
@@ -247,7 +251,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     SetTexelUniform(holder, *pProgram, depth, 0);
     param.buffer.SetMipLevel(0);
     BeginBuffer(holder, param.buffer);
-    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+    DrawMesh(holder, draw);
     EndBuffer(holder, param.buffer);
 
     // Each other level from the one before
@@ -260,7 +264,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
         SetTexelUniform(holder, *pProgram, depth, level);
         param.buffer.SetMipLevel(level);
         BeginBuffer(holder, param.buffer);
-        engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+        DrawMesh(holder, draw);
         EndBuffer(holder, param.buffer);
     }
 
@@ -269,12 +273,125 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     depth.SetFilter(kLinear, kLinear, kLinear);
 }
 
+void DrawScreenQuad(agl::DrawHolder& holder) {
+    const auto& arrays = **static_cast<const agl::PrimitiveShapeVertexArrays* const*>(engine::GetAddresses().pPrimitiveVertexArrays);
+    const auto& meshes = **static_cast<const agl::PrimitiveShapeMeshes* const*>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    agl::record::BindVertexStates(holder, arrays.screenQuad);
+    agl::record::BindVertexBuffers(holder, arrays.screenQuad);
+    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+}
+
+void DrawFullTexture(agl::DrawHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg) {
+    constexpr s32 kProgramTexture = 9;
+    constexpr u32 kOption_Type = 0;
+    constexpr u32 kOption_Full = 2;
+    const agl::ShaderProgramVariations& variations = GetPrograms(kProgramTexture);
+    const u32 index = (arg.type == 1 ? variations.GetOptionStride(kOption_Type) : 0u) + variations.GetOptionStride(kOption_Full);
+    const agl::ShaderProgram& program = *variations.GetVariation(index);
+    agl::record::BindProgram(holder, program);
+    BindSampler(holder, program, 0, texture);
+    DrawScreenQuad(holder);
+}
+
+void DofStage::DrawMesh(agl::DrawHolder& holder, const DofDraw& draw) const {
+    const DofContext& drawContext = *draw.pContext;
+    const bool isShaped = drawContext.enableVignettingBlur.ref() == 1;
+    u32 shape = 0;
+    switch (draw.pass) {
+    case DofDraw::Pass_Vignetting:
+        if (drawContext.enableVignettingColor.ref() == 1 && isShaped && drawContext.enableVignetting2Shape.ref() == 1) shape = 1;
+        break;
+    case DofDraw::Pass_FirstMipmap:
+    case DofDraw::Pass_Final:
+        if (isShaped) break;
+        [[fallthrough]];
+    default:
+        DrawScreenQuad(holder);
+        return;
+    }
+    const u32 type = static_cast<u32>(drawContext.vignettingShapes[shape].type);
+    const Mesh& mesh = meshes[type < MeshCount ? type : 0u];
+    agl::record::BindVertexStates(holder, mesh.vertices);
+    agl::record::BindVertexBuffers(holder, mesh.vertices);
+    agl::record::DrawIndices(holder, mesh.indices, mesh.indices.primitive, 1);
+}
+
+void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program) {
+    constexpr f32 kLeastSize = 0.001f;
+    constexpr f32 kSmooth = 1.1f;
+    const DofContext& context = *draw.pContext;
+    const DofVignettingShape* pShape = &context.vignettingShapes[0];
+    bool isBlurred = draw.pass == DofDraw::Pass_FirstMipmap;
+    if (draw.pass == DofDraw::Pass_Vignetting) {
+        if (context.enableVignettingColor.ref() == 1 && context.enableVignettingBlur.ref() == 1 && context.enableVignetting2Shape.ref() == 1) {
+            pShape = &context.vignettingShapes[1];
+        }
+    } else if (draw.pass == DofDraw::Pass_Final) {
+        isBlurred = context.IsBlurUsed();
+    }
+
+    const f32 width = std::max(pShape->unk58.x, kLeastSize);
+    const f32 height = std::max(pShape->unk58.y, kLeastSize);
+    const f32 inner = std::clamp(1.0f - pShape->unk38.x, 0.0f, 1.0f);
+    const f32 offset = std::max(std::fabs(pShape->unk78.x), std::fabs(pShape->unk78.y));
+    const f32 edges[4] = {isBlurred ? 0.0f : inner, inner, std::fma(1.0f - inner, pShape->unk38.y, inner),
+                          std::fma(1.0f / std::min(width, height), kSmooth, offset)};
+    SetUniform(holder, program, kSlotVignetting, edges);
+
+    f32 aspectX = 1.0f;
+    f32 aspectY = 1.0f;
+    if (pShape->type == 0) {
+        const f32 diagonal = std::sqrt(static_cast<f32>(draw.width * draw.width + draw.height * draw.height));
+        aspectX = diagonal / static_cast<f32>(draw.width);
+        aspectY = diagonal / static_cast<f32>(draw.height);
+    }
+    SetDepthModeUniform(holder, program);
+    const f32 scale[4] = {width * aspectX, height * aspectY, std::clamp(context.vignettingBlur.ref(), 0.0f, 1.0f), 0.0f};
+    SetUniform(holder, program, kSlotVignettingScale, scale);
+    SetUniform(holder, program, kSlotVignettingColor, context.vignettingColor.ref());
+    const f32 place[4] = {pShape->unk78.x, pShape->unk78.y, 0.0f, 0.0f};
+    SetUniform(holder, program, kSlotVignettingOffset, place);
+}
+
+/// One level of the blur's texture instead of the picture
+void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
+    constexpr s32 kProgramTexture = 9;
+    constexpr u32 kSlotMipLevel = 3;
+    BeginBuffer(holder, *draw.pBuffer);
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    state.colorMask |= 0xf;
+    agl::record::Apply(holder, state);
+
+    const agl::ShaderProgramVariations& variations = GetPrograms(kProgramTexture);
+    const agl::ShaderProgram& program = variations.pPrograms[variations.count >= 2 ? 1 : 0];
+    agl::record::BindProgram(holder, program);
+    const f32 level = draw.pContext->level.ref() - 1.0f;
+    agl::record::SetConstant(holder, program, kSlotMipLevel, &level, sizeof level);
+    const f32 scale[2] = {2.0f, 2.0f};
+    const f32 position[2] = {};
+    const s32 mode = *static_cast<const s32*>(engine::GetAddresses().pViewportMode);
+    agl::Viewport viewport;
+    viewport.bounds = agl::CalcViewportBounds(draw.pBuffer->GetVirtualWidth(), draw.pBuffer->GetVirtualHeight(), mode);
+    agl::record::TextureDraw texture;
+    texture.pSampler = &AsData(draw.pParam->blurMipmap.sampler);
+    texture.pViewport = &viewport;
+    texture.pScale = scale;
+    texture.pPosition = position;
+    agl::record::DrawTexture(holder, program, texture);
+    agl::record::PopTarget(holder);
+}
+
 void DofStage::DrawFullMipmap(agl::DrawHolder& holder, DofViewParam& param) {
     param.buffer.SetMipLevel(0);
     BeginBuffer(holder, param.buffer, 1);
     param.color.SetFilter(kLinear, kLinear, kPoint);
     const TextureDrawArg argument;
-    engine::GetCalls().full_texture_draw(&holder, &param.color, &argument);
+    DrawFullTexture(holder, param.color, argument);
     EndWithBarrier(holder, param.target);
 }
 
@@ -298,7 +415,7 @@ void DofStage::BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram
     const f32 height = GetLevelHeight(param.color, 0);
     const f32 size[4] = {1.0f / width, 1.0f / height, width, height};
     SetUniform(holder, program, kSlotTexel, size);
-    if (context.enableVignettingBlur.ref() == 1) engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
+    if (context.enableVignettingBlur.ref() == 1) BindVignetting(holder, draw, program);
 }
 
 void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
@@ -368,7 +485,7 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
         if (useWeight) weightTarget.Get().SetMipLevel(level);
         param.buffer.SetMipLevel(level);
         BeginBuffer(holder, param.buffer);
-        engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+        DrawMesh(holder, draw);
         EndBuffer(holder, param.buffer);
     }
 
@@ -398,18 +515,22 @@ void DofStage::BeginReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, co
 }
 
 void DofStage::EndReducedDraw(agl::DrawHolder& holder, const DofDraw& draw, const agl::DrawState& finalState) {
-    const engine::Calls& calls = engine::GetCalls();
     DofDraw upsample = draw;
     upsample.pass = DofDraw::Pass_Upsample;
-    calls.draw_state_depth(&finalState, &holder);
-    calls.draw_state_blend_only(&finalState, &holder);
-    calls.draw_state_color_mask(&finalState, &holder);
+    agl::record::ApplyDepth(holder, finalState);
+    agl::record::ApplyBlend(holder, finalState);
+    agl::record::ApplyColorMask(holder, finalState);
     EndWithBarrier(holder, draw.pParam->target);
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *draw.pContext->pUpsampleProgram;
     agl::record::BindProgram(holder, program);
-    engine::GetCalls().dof_upsample_set(&holder, &upsample, &program);
-    engine::GetCalls().dof_mesh_draw(this, &holder, &upsample);
+    f32 range[4];
+    DofFinalUniform::MakeRange(range, draw);
+    const f32 edges[4] = {0.0f, 0.0f, range[2], range[3]};
+    SetUniform(holder, program, kSlotDepthRange, edges);
+    SetDepthModeUniform(holder, program);
+    BindSampler(holder, program, kTextureColor, draw.pParam->final);
+    DrawMesh(holder, upsample);
 }
 
 const agl::ShaderProgram& DofStage::GetFinalProgram(const DofDraw& draw) const {
@@ -456,12 +577,12 @@ void DofStage::BindFinal(agl::DrawHolder& holder, const agl::ShaderProgram& prog
         const f32 values[4] = {drawContext.unk560[0], drawContext.unk560[1], drawContext.unk560[2], unk8d8};
         SetUniform(holder, program, kSlotUnk560, values);
     }
-    if (drawContext.enableVignettingBlur.ref() == 1) engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
+    if (drawContext.enableVignettingBlur.ref() == 1) BindVignetting(holder, draw, program);
 }
 
 void DofStage::DrawBlur(agl::DrawHolder& holder, DofDraw& draw) {
     if (finalType == FinalType_Level) {
-        engine::GetCalls().dof_level_draw(&holder, &draw);
+        DrawLevel(holder, draw);
         return;
     }
     draw.pass = DofDraw::Pass_Final;
@@ -476,7 +597,7 @@ void DofStage::DrawBlur(agl::DrawHolder& holder, DofDraw& draw) {
     const agl::ShaderProgram& program = GetFinalProgram(draw);
     agl::record::BindProgram(holder, program);
     BindFinal(holder, program, draw);
-    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+    DrawMesh(holder, draw);
     if (isReduced) EndReducedDraw(holder, draw, state);
     agl::record::PopTarget(holder);
 }
@@ -500,8 +621,8 @@ void DofStage::DrawVignetting(agl::DrawHolder& holder, DofDraw& draw) {
     BeginBuffer(holder, *draw.pBuffer);
     const agl::ShaderProgram& program = *drawContext.pVignettingProgram;
     agl::record::BindProgram(holder, program);
-    engine::GetCalls().dof_vignetting_set(&holder, &draw, &program);
-    engine::GetCalls().dof_mesh_draw(this, &holder, &draw);
+    BindVignetting(holder, draw, program);
+    DrawMesh(holder, draw);
     agl::record::PopTarget(holder);
 }
 

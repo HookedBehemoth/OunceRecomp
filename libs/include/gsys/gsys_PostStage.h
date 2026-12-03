@@ -6,6 +6,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_ParameterIO.h"
+#include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/types.h"
 
@@ -32,8 +33,10 @@ struct TextureDrawArg {
     u32 unk04 = 0;
     u32 unk08 = 0;
 };
-// Engine function, not ported (f_809f0790): the texture over the whole target
-void DrawTexture(agl::JobHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg);
+/// The texture over the whole target (full_texture_draw)
+void DrawFullTexture(agl::DrawHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg);
+/// The corners of the screen (dof and bloom: no vertices but these)
+void DrawScreenQuad(agl::DrawHolder& holder);
 
 // ---- Depth of field ---------------------------------------------------------------------------------------------
 
@@ -147,6 +150,8 @@ struct DofContext {
 
     /// Whether the indirect texture moves the picture as it is, not a smaller one
     bool IsIndirectFromFull() const;
+    /// Whether the blur does something: a half of it is on, and it blurs or moves the picture
+    bool IsBlurUsed() const;
     bool IsBlurWeightUsed() const { return useBlurWeight == 1 && !IsIndirectFromFull(); }
     bool IsDepthBlurUsed() const { return nearEnable.ref() == 1 && depthBlur.ref() == 1 && level.ref() > 0.0f; }
 };
@@ -197,26 +202,24 @@ struct DofFinalUniform {
     f32 depthMode[4] = {};  // where a program samples depths
 
     static DofFinalUniform Make(const DofDraw& draw);
+    /// The depth buffer's way back to distances, and the edges' depths
+    static void MakeRange(f32 (&out)[4], const DofDraw& draw);
     static void MakeDepthMode(f32 (&out)[4]);
     /// The near blur's range of depths: none of it at the far end, all of it at the near end
     static void MakeNearRange(f32 (&out)[4], const DofDraw& draw);
 };
 
-/// Two textures the passes of the other version ping-pong between (sead's ring buffer of two)
+/// Two textures the passes of the other version ping-pong between
 struct DofTexturePair {
-    virtual ~DofTexturePair() = default;
-
     /// The texture the pass before wrote
-    agl::TextureData* GetOther() const { return textures[1 - current]; }
+    agl::DynamicTexture* GetOther() const { return textures[1 - current]; }
     /// The texture the next pass writes
-    agl::TextureData* GetCurrent() const { return textures[current]; }
+    agl::DynamicTexture* GetCurrent() const { return textures[current]; }
     void Swap() { current = 1 - current; }
 
-    agl::TextureData* textures[2] = {};  // +0x08
-    s32 current = 0;                     // +0x18
+    agl::DynamicTexture* textures[2] = {};
+    s32 current = 0;
 };
-static_assert(NN_OFFSETOF(DofTexturePair, textures) == 0x8);
-static_assert(NN_OFFSETOF(DofTexturePair, current) == 0x18);
 
 /// What the other version's passes take of a view
 struct DofOtherViewParam {
@@ -253,7 +256,7 @@ static_assert(sizeof(DofLensUniform) == 0x30);
 struct DofOther {
     static constexpr u32 Quality_Custom = 3;
 
-    void Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ);
+    void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ);
 
     u8 reserved00[8] = {};
     u32 viewParamCount = 0;              // +0x08: a view at or past it takes the first
@@ -287,15 +290,15 @@ private:
 
     // The passes (gsys_DofPasses.cpp): the maps, a tile reduction, the tiles' blur by a direction, a blur or the fill
     // after it, the composite
-    void DrawCocMap(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, DofTexturePair& nearCoc,
+    void DrawCocMap(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, DofTexturePair& nearCoc,
                     DofTexturePair& farCoc, DofTexturePair& cocMap, f32 first, f32 second);
-    void DrawTileReduce(agl::JobHolder& holder, u32 view, agl::TextureData* pTarget, agl::TextureData* pSource);
-    void DrawTileBlur(agl::JobHolder& holder, u32 view, agl::TextureData* pTarget, agl::TextureData* pSource, f32 dx, f32 dy);
-    void DrawTilePass(agl::JobHolder& holder, u32 view, const agl::ShaderProgram& program, const agl::TextureData& source,
+    void DrawTileReduce(agl::DrawHolder& holder, u32 view, agl::DynamicTexture* pTarget, agl::DynamicTexture* pSource);
+    void DrawTileBlur(agl::DrawHolder& holder, u32 view, agl::DynamicTexture* pTarget, agl::DynamicTexture* pSource, f32 dx, f32 dy);
+    void DrawTilePass(agl::DrawHolder& holder, u32 view, const agl::ShaderProgram& program, const agl::DynamicTexture& source,
                       f32 dx, f32 dy);
-    void DrawBlur(agl::JobHolder& holder, u32 view, DofTexturePair& nearCoc, DofTexturePair& farCoc, DofTexturePair& cocMap,
-                  agl::TextureData* pTiles, s32 size, bool fill);
-    void DrawComposite(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const DofTexturePair& nearCoc,
+    void DrawBlur(agl::DrawHolder& holder, u32 view, DofTexturePair& nearCoc, DofTexturePair& farCoc, DofTexturePair& cocMap,
+                  agl::DynamicTexture* pTiles, s32 size, bool fill);
+    void DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const DofTexturePair& nearCoc,
                        const DofTexturePair& farCoc, f32 first, f32 second);
 };
 static_assert(NN_OFFSETOF(DofOther, perView) == 0x30);
@@ -315,9 +318,9 @@ struct DofStage {
     static constexpr s32 FinalType_1 = 1;       // other programs of the final picture
     static constexpr s32 FinalType_Level = 2;   // the target shows one mip level
 
-    /// Draws the view's depth of field, when it is on for it. The flags' bit 0 counts.
-    void Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
-              u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ);
+    /// Draws the view's depth of field, when it is on for it
+    void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::RegisteredTextureData& depth, bool flagA,
+              bool flagB, bool flagC, f32 nearZ, f32 farZ);
 
     /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
     void DrawFinal(agl::DrawHolder& holder, DofDraw& draw);
@@ -343,15 +346,27 @@ struct DofStage {
     f32 sampleRadius = 0.0f;             // +0x08d0: of the final picture's sample offsets, in pixels
     f32 sampleAngle = 0.0f;              // +0x08d4: in degrees
     f32 unk8d8 = 0.0f;
-    u8 reserved08dc[0x804] = {};
+    u8 reserved08dc[4] = {};
+    /// A vignetting's shape: the part of the screen its color or blur covers
+    struct Mesh {
+        u8 reserved000[0x1a8] = {};
+        agl::VertexArray vertices;       // +0x1a8
+        agl::IndexStream indices;        // +0x388
+    };
+    static_assert(NN_OFFSETOF(Mesh, vertices) == 0x1a8);
+    static_assert(NN_OFFSETOF(Mesh, indices) == 0x388);
+    static_assert(sizeof(Mesh) == 0x3f0);
+    static constexpr u32 MeshCount = 2;
+    Mesh meshes[MeshCount];              // +0x08e0: by the vignetting's type
+    u8 reserved10c0[0x20] = {};
     u8 enabled = 0;                      // +0x10e0: 1
     u8 reserved10e1[0x197] = {};
     DofOther other;                      // +0x1278
 
 private:
     /// What the first version's draw takes, the view's samplers on the depth target and the texture
-    static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, const agl::RenderBuffer& buffer,
-                         const ShadowViewSource& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
+    static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, agl::RenderBuffer& buffer,
+                         const agl::RegisteredTextureData& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
     void AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, const DofContext& context);
     void FreeFinalTextures(u32 view);
     /// The depth's mip levels, when the near blur reads a blurred depth (dof_depth_mipmap)
@@ -359,6 +374,10 @@ private:
     void SetTexelUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, const ShadowTextureSampler& sampler, u32 level) const;
     /// The picture's mip levels (dof_blur_mipmap), with a weight of each pixel when that is kept (dof_blur_mipmap_weight)
     void DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw);
+    /// What the pass covers: the screen, or a vignetting's shape (dof_mesh_draw)
+    void DrawMesh(agl::DrawHolder& holder, const DofDraw& draw) const;
+    static void BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, const agl::ShaderProgram& program);
+    static void DrawLevel(agl::DrawHolder& holder, const DofDraw& draw);
     void DrawFullMipmap(agl::DrawHolder& holder, DofViewParam& param);
     void BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram& program, const DofDraw& draw);
     /// The blurred picture onto the target, with the reduced draw first onto a level of the blur's texture

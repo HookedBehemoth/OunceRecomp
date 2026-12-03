@@ -56,16 +56,6 @@ f32 CalcClipDepth(const DofDraw& draw, f32 z) {
     return mode == 1 ? (z - f) / (n - f) : 0.0f;
 }
 
-/// The range of depths the final picture blurs, and the depths of its edges
-void MakeFinalRange(f32 (&out)[4], const DofDraw& draw) {
-    const DofContext& context = *draw.pContext;
-    out[0] = 1.0f / draw.nearZ;
-    out[1] = (1.0f - draw.nearZ / draw.farZ) / draw.nearZ;
-    out[2] = CalcClipDepth(draw, std::min(context.start.ref(), context.end.ref()));
-    out[3] = 0.0f;
-    if (context.nearEnable.ref() != 0) out[3] = CalcClipDepth(draw, std::max(context.farStart.ref(), context.farEnd.ref()));
-}
-
 /// The weights of the far blur, the near blur and the color control's two ranges
 void MakeWeights(f32 (&outScales)[4], f32 (&outOffsets)[4], const DofDraw& draw) {
     const DofContext& context = *draw.pContext;
@@ -93,6 +83,15 @@ void MakeWeights(f32 (&outScales)[4], f32 (&outOffsets)[4], const DofDraw& draw)
 
 }  // namespace
 
+void DofFinalUniform::MakeRange(f32 (&out)[4], const DofDraw& draw) {
+    const DofContext& context = *draw.pContext;
+    out[0] = 1.0f / draw.nearZ;
+    out[1] = (1.0f - draw.nearZ / draw.farZ) / draw.nearZ;
+    out[2] = CalcClipDepth(draw, std::min(context.start.ref(), context.end.ref()));
+    out[3] = 0.0f;
+    if (context.nearEnable.ref() != 0) out[3] = CalcClipDepth(draw, std::max(context.farStart.ref(), context.farEnd.ref()));
+}
+
 /// Where a program samples depths: from the clip space, and which half of it
 void DofFinalUniform::MakeDepthMode(f32 (&out)[4]) {
     const u32 mode = agl::GetGraphicsDepthMode();
@@ -117,7 +116,7 @@ DofFinalUniform DofFinalUniform::Make(const DofDraw& draw) {
     uniform.level[1] = std::exp2(context.level.ref());
     uniform.level[2] = farMax;
     uniform.level[3] = 1.0f - context.saturateMin.ref();
-    MakeFinalRange(uniform.range, draw);
+    MakeRange(uniform.range, draw);
     MakeDepthMode(uniform.depthMode);
     MakeWeights(uniform.scale, uniform.offset, draw);
     return uniform;
@@ -125,6 +124,10 @@ DofFinalUniform DofFinalUniform::Make(const DofDraw& draw) {
 
 bool DofContext::IsIndirectFromFull() const {
     return IsIndirectUsed() && (std::floor(level.ref()) == 0.0f || enableIndirectFromFull.ref() == 1);
+}
+
+bool DofContext::IsBlurUsed() const {
+    return (nearEnable.ref() == 1 || farEnable.ref() == 1) && (level.ref() > 0.0f || IsIndirectFromFull());
 }
 
 bool DofStage::IsFinalUsed(const DofContext& context) {

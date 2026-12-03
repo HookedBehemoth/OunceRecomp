@@ -771,7 +771,7 @@ PATCH_FUNC(0x8026a9e0, word(0xd503237f), body(0xab432c14da866584), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80280270, word(0xd503237f), body(0x107f8a362fbba03a), aapcs, none, spine_pass_dof, orig,
-           guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x802851c0, 0x80c73380, 0x83550fc0, 0x83551120, 0x809f0790, 0x805c0d50, 0x834a5670, 0x834a5500), sp, as(x0, stage), as(x1, holder), as(x2, draw)) {
+           guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, stage), as(x1, holder), as(x2, draw)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, stage, holder, draw);

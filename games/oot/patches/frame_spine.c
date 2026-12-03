@@ -111,7 +111,6 @@ GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, vo
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
 GUEST_FN(0x83626e70, none, pass_shadow_mask_temp_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, textureC), as(x5, void *, textureB));
-GUEST_FN(0x8027f4c0, none, pass_view_helper_begin, as(x0, void *, helper), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, texture));
 GUEST_FN(0x8027be40, w0, vfx_group_has_emitters, as(x0, void *, system), as(w1, uint32_t, group), as(w2, uint32_t, methodMask));
 GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, manager), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask),
          as(x5, const void *, camera), as(w6, uint32_t, includesLastGroup));
@@ -161,14 +160,6 @@ GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, v
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x802867f0, none, pass_depth_probes, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x802851c0, none, dof_mesh_draw, as(x0, void *, stage), as(x1, void *, holder), as(x2, const void *, draw));
-GUEST_FN(0x80c73380, none, dof_vignetting_set, as(x0, void *, holder), as(x1, const void *, draw), as(x2, const void *, program));
-GUEST_FN(0x83550fc0, none, dof_level_draw, as(x0, void *, holder), as(x1, const void *, draw));
-GUEST_FN(0x83551120, none, dof_upsample_set, as(x0, void *, holder), as(x1, const void *, draw), as(x2, const void *, program));
-GUEST_FN(0x809f0790, none, full_texture_draw, as(x0, void *, holder), as(x1, void *, sampler), as(x2, const void *, argument));
-GUEST_FN(0x805c0d50, none, draw_state_depth, as(x0, const void *, state), as(x1, void *, holder));
-GUEST_FN(0x834a5670, none, draw_state_blend_only, as(x0, const void *, state), as(x1, void *, holder));
-GUEST_FN(0x834a5500, none, draw_state_color_mask, as(x0, const void *, state), as(x1, void *, holder));
 GUEST_FN(0x8354c2e0, none, bloom_debug_draw, as(x0, const void *, bloom), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, kind), as(x4, const void *, buffer));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
 GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
@@ -363,6 +354,7 @@ static void storage_block_barrier(void *code, void *block, void *holder, const v
 static void lens_flare_draw(void *code, void *flare, void *holder, uint32_t view, void *buffer, const void *viewport, const void *flare_view, void *occlusion) {
     p_lens_flare_draw(CODE(code), flare, holder, view, buffer, viewport, flare_view, occlusion);
 }
+static uint32_t is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
@@ -837,7 +829,6 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x80288be0,
                0x8028c510,
@@ -944,7 +935,6 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x80288be0,
                0x8028c510,
@@ -1125,7 +1115,6 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
                0x80295f30,
@@ -1180,7 +1169,6 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
                0x80295f30,
@@ -1235,7 +1223,6 @@ PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
                0x80295f30,
@@ -1327,7 +1314,6 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x8027e440,
                0x8356dd10,
                0x8027f2b0,
-               0x8027f4c0,
                0x8027f6e0,
                0x80288be0,
                0x8028c510,

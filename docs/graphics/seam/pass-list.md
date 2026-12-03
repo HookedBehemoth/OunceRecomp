@@ -357,10 +357,10 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 59 | done (libs, `gsys_DofFinal.cpp`; four small helpers are still the game's): `pass_dof` 0x80280270 | 5074 | `pass_dof_stage` | test | Barrier, UpdateUniformBuffer | `f_802851c0`, `f_80c73380`, `f_83550ec0`, `f_809f0790`, `f_83550fc0`, `shader_uniform_block_bind`, `f_805c0d50`, `f_834a5670`, `f_834a5500`, `f_83551120`; 17 shared | 9 |
-| – | `pass_dof_stage` 0x8027f550 | 99 | – | test | Barrier | `f_8027fc80`, `f_83515de0` | 0 |
-| – | done, not run in both scenes (libs, `gsys_MotionBlur.cpp`): `pass_motion_blur` 0x8357aa80 | 213 | `layer_post_effects` | – | – | `f_80dd9840`, `f_8353c530`; 19 shared | 2 |
-| – | done, not run in both scenes (libs, `gsys_RadialBlur.cpp`, with 0x8361b770, 0x8361aee0 and 0x8361b890): `pass_radial_blur` 0x8361b1a0 | 57 | `layer_post_effects` | – | – | `f_8361b290`, `f_8361b390`, `f_8361b600`; 1 shared | 0 |
+| 59 | done (libs, `gsys_DofFinal.cpp`): `pass_dof` 0x80280270 | 5074 | `pass_dof_stage` | test | Barrier, UpdateUniformBuffer | `f_802851c0`, `f_80c73380`, `f_83550ec0`, `f_809f0790`, `f_83550fc0`, `shader_uniform_block_bind`, `f_805c0d50`, `f_834a5670`, `f_834a5500`, `f_83551120`; 17 shared | 9 |
+| – | done (libs, `gsys_PostStage.cpp`; with the second version `f_83515de0`, `gsys_DofStage.cpp`, which neither scene uses): `pass_dof_stage` 0x8027f550 | 99 | – | test | Barrier | `f_8027fc80`, `f_83515de0` | 0 |
+| – | done, run only with test input (libs, `gsys_MotionBlur.cpp`): `pass_motion_blur` 0x8357aa80 | 213 | `layer_post_effects` | – | – | `f_80dd9840`, `f_8353c530`; 19 shared | 2 |
+| – | done, run only with test input (libs, `gsys_RadialBlur.cpp`, with 0x8361b770, 0x8361aee0 and 0x8361b890): `pass_radial_blur` 0x8361b1a0 | 57 | `layer_post_effects` | – | – | `f_8361b290`, `f_8361b390`, `f_8361b600`; 1 shared | 0 |
 
 ### 13. Bloom, f_809d0690 and f_809ed4d0: 9 functions, 10,769 instructions
 

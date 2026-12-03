@@ -183,6 +183,8 @@ Tree / Hyrule Field):
 - 2026-12-03, the bloom: 186 / 216 functions, 565 / 737 virtual ones
 - 2026-12-03, the lens flares and the bloom's on/off check: 182 / 214 functions, 565 / 736 virtual ones. Merges of other parts are
   in it too
+- 2026-12-03, the rest of the depth of field: 186 / 218 functions, 574 / 744 virtual ones. Merges of other parts are in it
+  too
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.

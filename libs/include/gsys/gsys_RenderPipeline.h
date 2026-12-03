@@ -770,7 +770,9 @@ struct PipelineObject3308 {
 struct ViewHelperOptions {
     u8 reserved000[0x880] = {};
     u8 motionBlur = 0;                            // +0x880: 1
-    u8 reserved881[0x920 - 0x881] = {};
+    u8 reserved881[0x8a0 - 0x881] = {};
+    u8 depthOfField = 0;                          // +0x8a0: 1
+    u8 reserved8a1[0x920 - 0x8a1] = {};
     u8 object78 = 0;                              // +0x920: 1: the object +0x78 draws
     u8 reserved921[0x940 - 0x921] = {};
     u8 smaa = 0;                                  // +0x940: 1

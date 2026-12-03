@@ -15,7 +15,7 @@ constexpr s32 kProgramBlur = 142;
 constexpr s32 kProgramBlurred = 143;
 constexpr u32 kConstant_Size = 0;
 constexpr u32 kConstant_Place = 1;
-constexpr u32 kConstant_Color = 2;
+constexpr u32 kConstant_Colors = 2;
 constexpr f32 kBorder = 2.83f;   // in pixels
 
 template <typename T>
@@ -201,7 +201,7 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
     const f32 sizeConstant[2] = {place.size,
                                  place.size * static_cast<f32>(blurred.GetWidth()) / static_cast<f32>(blurred.GetHeight())};
     agl::record::SetConstant(holder, program, kConstant_Size, sizeConstant, sizeof sizeConstant);
-    agl::record::SetConstant(holder, program, kConstant_Color, item.color, sizeof item.color);
+    agl::record::SetConstant(holder, program, kConstant_Colors, item.colors, sizeof item.colors);
 
     agl::record::BindVertexStates(holder, blur.vertices);
     agl::record::BindVertexBuffers(holder, blur.vertices);

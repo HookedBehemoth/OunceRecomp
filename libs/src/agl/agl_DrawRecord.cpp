@@ -80,7 +80,7 @@ void Initialize(DrawState& state) {
     state.unk70 = 0xffffffffu;
 }
 
-void Apply(DrawHolder& holder, const DrawState& state) {
+void ApplyBlend(DrawHolder& holder, const DrawState& state) {
     const nvn::Procs& nvn = Nvn();
     void* pCmd = holder.pCommands;
 
@@ -99,15 +99,21 @@ void Apply(DrawHolder& holder, const DrawState& state) {
     }
     nvn.ColorStateSetLogicOp(&color, static_cast<u32>(nvn::LogicOp::Copy));
     nvn.CommandBufferBindColorState(pCmd, &color);
-    nvn.CommandBufferSetBlendColor(pCmd, state.blendColor);
+}
 
+void ApplyColorMask(DrawHolder& holder, const DrawState& state) {
+    const nvn::Procs& nvn = Nvn();
     u32 channels = 0;
     for (s32 t = 0; t < DrawState::TargetCount; t++) {
         const u32 mask = state.colorMask >> (4 * t);
         nvn.ChannelMaskStateSetChannelMask(&channels, t, mask & 1u, mask >> 1 & 1u, mask >> 2 & 1u, mask >> 3 & 1u);
     }
-    nvn.CommandBufferBindChannelMaskState(pCmd, &channels);
+    nvn.CommandBufferBindChannelMaskState(holder.pCommands, &channels);
+}
 
+void ApplyDepth(DrawHolder& holder, const DrawState& state) {
+    const nvn::Procs& nvn = Nvn();
+    void* pCmd = holder.pCommands;
     u64 depthStencil = 0;
     nvn.DepthStencilStateSetDepthTestEnable(&depthStencil, state.depthTest);
     nvn.DepthStencilStateSetDepthWriteEnable(&depthStencil, state.depthWrite);
@@ -121,6 +127,15 @@ void Apply(DrawHolder& holder, const DrawState& state) {
         nvn.CommandBufferSetStencilMask(pCmd, kBothFaces, 0xff);
         nvn.CommandBufferSetStencilRef(pCmd, kBothFaces, state.stencilRef);
     }
+}
+
+void Apply(DrawHolder& holder, const DrawState& state) {
+    const nvn::Procs& nvn = Nvn();
+    void* pCmd = holder.pCommands;
+    ApplyBlend(holder, state);
+    nvn.CommandBufferSetBlendColor(pCmd, state.blendColor);
+    ApplyColorMask(holder, state);
+    ApplyDepth(holder, state);
 
     u32 polygon = 0;
     nvn.PolygonStateSetCullFace(&polygon, state.cullMode);

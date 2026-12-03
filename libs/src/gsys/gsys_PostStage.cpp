@@ -1,40 +1,26 @@
-// The gates of a view's depth of field and bloom.
+// The gate of a view's depth of field.
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_RecordTexture.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_PostStage.h"
-
 
 namespace gsys {
 
-namespace {
-
-constexpr u32 kGraphicsFlag_L2Barrier = 1u << 1;
-constexpr u32 kDepthBarrier = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
-
-/// Entry `index`, or the first when it is past the count
-u32 ClampIndex(u32 index, u32 count) {
-    return index < count ? index : 0;
-}
-
-bool IsViewOn(u32 viewMask, u32 view) {
-    return (viewMask >> (view & 31) & 1) != 0;
-}
-
-}  // namespace
-
-void DofStage::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& buffer, const ShadowViewSource* pTexture, u32 unkFlagA,
-                    u32 unkFlagB, u32 unkFlagC, f32 nearZ, f32 farZ) {
-    if (enabled != 1 || !IsViewOn(viewMask, view)) return;
-    if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).depthView.word10 != 0) {
-        const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
-        holder.commandBuffer.Barrier(l2 ? kDepthBarrier | nvn::BarrierBits_InvalidateL2Cache : kDepthBarrier);
-    }
+void DofStage::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::RegisteredTextureData& depth, bool flagA,
+                    bool flagB, bool flagC, f32 nearZ, f32 farZ) {
+    if (engine::GetCalls().is_depth_of_field_wanted() == 0) return;
+    if (enabled != 1 || (viewMask >> (view & 31) & 1) == 0) return;
+    constexpr u32 kTargetWrites = 2;
+    const agl::RegisteredTextureData& color = agl::record::GetShown(*buffer.GetRenderTargetColor(0));
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(color.memory), {kTargetWrites});
     if (type == Type_Final) {
+        const u32 contextIndex = contextMask & view;
         DofDraw draw;
-        InitDraw(&draw, view, pViewParams[ClampIndex(view, viewParamCount)],
-                 ppContexts[ClampIndex(contextMask & view, contextCount)], buffer, *pTexture, (unkFlagA & 1) != 0,
-                 (unkFlagB & 1) != 0, (unkFlagC & 1) != 0, nearZ, farZ);
-        DrawFinal(reinterpret_cast<agl::DrawHolder&>(holder), draw);
+        InitDraw(&draw, view, pViewParams[view < viewParamCount ? view : 0u],
+                 ppContexts[contextIndex < contextCount ? contextIndex : 0u], buffer, depth, flagA, flagB, flagC, nearZ, farZ);
+        DrawFinal(holder, draw);
     } else if (type == Type_Other) {
-        other.Draw(holder, view, buffer, (unkFlagC & 1) != 0, nearZ, farZ);
+        other.Draw(holder, view, buffer, flagC, nearZ, farZ);
     }
 }
 

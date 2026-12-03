@@ -51,6 +51,7 @@
 #define SPINE_AT_pFormatInfos 0x83f47b44
 #define SPINE_AT_pSampleClassOffsets 0x83f49570
 #define SPINE_AT_pFormatSwizzles 0x83f47554
+#define SPINE_AT_pTiledCache 0x84ca3178
 #define SPINE_AT_pDefaultClearValues 0x84cb56a8
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pDrawShapeItem 0x84cb5dc0
@@ -167,6 +168,15 @@
     X(BloomStreakLevel2, 0x8026af58, 0x83d14744) \
     X(BloomStreakLevel3, 0x8026afa8, 0x83d14744) \
     X(BloomStreakLevel4, 0x8026b000, 0x83d14744) \
+    X(DofNearCoc0, 0x83515f04, 0x83dba377) \
+    X(DofFarCoc0, 0x83515f38, 0x83d7b3e3) \
+    X(DofCocMap0, 0x83515f78, 0x83ce3564) \
+    X(DofNearCoc1, 0x83515fac, 0x83dba377) \
+    X(DofFarCoc1, 0x83515fd8, 0x83d7b3e3) \
+    X(DofCocMap1, 0x83516010, 0x83ce3564) \
+    X(DofTiles, 0x835161f4, 0x83caebf1) \
+    X(DofTilesVertical, 0x835160d0, 0x83caebf1) \
+    X(DofTilesHorizontal, 0x83516150, 0x83caebf1) \
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \

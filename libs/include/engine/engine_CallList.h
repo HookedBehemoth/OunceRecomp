@@ -21,7 +21,6 @@
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
     ENGINE_CALL(void, pass_shadow_mask_temp_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTextureC, void* pTextureB)) \
-    ENGINE_CALL(void, pass_view_helper_begin, (void* pHelper, void* pHolder, void* pView, void* pTexture)) \
     ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
     ENGINE_CALL(void, draw_method_dispatch, (void* pManager, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, const void* pCamera, uint32_t includesLastGroup)) \
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
@@ -40,7 +39,8 @@
     ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
     ENGINE_CALL(uint64_t, lens_flare_parameters, (const void* pFlare)) \
     ENGINE_CALL(void, lens_flare_draw, (void* pCode, void* pFlare, void* pHolder, uint32_t view, void* pBuffer, const void* pViewport, const void* pFlareView, void* pOcclusion)) \
-    ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's setting */ \
+    ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's settings */ \
+    ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, depth_buffer_effects_end, (void* pDepthBuffer, void* pHolder, uint32_t hasXlu)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
@@ -72,14 +72,6 @@
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, dof_mesh_draw, (void* pStage, void* pHolder, const void* pDraw)) \
-    ENGINE_CALL(void, dof_vignetting_set, (void* pHolder, const void* pDraw, const void* pProgram)) \
-    ENGINE_CALL(void, dof_level_draw, (void* pHolder, const void* pDraw)) \
-    ENGINE_CALL(void, dof_upsample_set, (void* pHolder, const void* pDraw, const void* pProgram)) \
-    ENGINE_CALL(void, full_texture_draw, (void* pHolder, void* pSampler, const void* pArgument)) \
-    ENGINE_CALL(void, draw_state_depth, (const void* pState, void* pHolder)) \
-    ENGINE_CALL(void, draw_state_blend_only, (const void* pState, void* pHolder)) \
-    ENGINE_CALL(void, draw_state_color_mask, (const void* pState, void* pHolder)) \
     ENGINE_CALL(void, bloom_debug_draw, (const void* pBloom, void* pHolder, uint32_t view, uint32_t kind, const void* pBuffer)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
@@ -319,6 +311,15 @@
     ENGINE_PLACE(BloomStreakLevel2) \
     ENGINE_PLACE(BloomStreakLevel3) \
     ENGINE_PLACE(BloomStreakLevel4) \
+    ENGINE_PLACE(DofNearCoc0) \
+    ENGINE_PLACE(DofFarCoc0) \
+    ENGINE_PLACE(DofCocMap0) \
+    ENGINE_PLACE(DofNearCoc1) \
+    ENGINE_PLACE(DofFarCoc1) \
+    ENGINE_PLACE(DofCocMap1) \
+    ENGINE_PLACE(DofTiles) \
+    ENGINE_PLACE(DofTilesVertical) \
+    ENGINE_PLACE(DofTilesHorizontal) \
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
     ENGINE_PLACE(LocalShadowDepth) \
@@ -392,6 +393,7 @@
     ENGINE_ADDRESS(pDepthTargetUpdate) \
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pDefaultClearValues) \
+    ENGINE_ADDRESS(pTiledCache)             /* -> the tiled cache's settings */ \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
     ENGINE_ADDRESS(pDrawInstancedItem)      /* the other shape items' draws, translated here, and the effects' */ \

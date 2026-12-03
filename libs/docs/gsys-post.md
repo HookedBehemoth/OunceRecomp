@@ -21,20 +21,18 @@ names, captured values and the passes not drawn yet are in [docs/graphics/post-c
 a half-size copy, depth of field, bloom, tone map, SMAA, then the UI and the present. The depth analysis runs last on
 the async queue, and the next frame reads its result.
 
-Both depth of field versions exist in the game. Every capture read so far uses the first (`Type_Final`), whose draw is
-engine code. The second is ported, but no capture reaches it (I).
+Both depth of field versions exist in the game. Every capture read so far uses the first (`Type_Final`), drawn by
+`DofStage::DrawFinal`. No capture reaches the second (I). It was compared with the game by forcing it on.
 
 ## Still engine code
 
-- `pass_dof` 0x80280270: the first version's draw (`DofStage::DrawFinal`).
-- `pass_bloom_detect` 0x8026a9e0, `pass_bloom_blur` 0x80267200: the bloom (`Bloom::DrawPass`).
 - `pass_copy_aa` 0x802abe30: tone map. SMAA.
 - The writers of the shader registers inside these functions. The values used now are from captures.
 - The stars and the shading-rate picture.
 
 ## Addresses
 
-- `pass_dof_stage` 0x8027f550, `pass_bloom_stage` 0x8027e6c0: the choices. 0x8027fc80: `InitDraw`.
+- `pass_dof` 0x80280270: the first version's draw. `pass_dof_stage` 0x8027f550, `pass_bloom_stage` 0x8027e6c0: the choices. 0x8027fc80: `InitDraw`.
 - 0x83515de0..0x83517890: the second version. `exposure_light_readback` 0x80357060: the light sums.
 
 ## Open questions
