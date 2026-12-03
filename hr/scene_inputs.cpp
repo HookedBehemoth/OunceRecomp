@@ -1140,7 +1140,6 @@ u64 GameBancParam::GetNameHashSeed() const {
 }
 s32 NamedFlagObject::GetReadyCount() const {
     if (hr::t_translated_frame) return engine::GetCalls().flag_object_count(engine::GetVirtual(this, 4), this);
-    if (hr::t_translated_frame) return engine::GetCalls().named_flag_ready_count(engine::GetVirtual(this, 4), this);
     const auto it = env_h().table2_ready.find(this);
     return it != env_h().table2_ready.end() ? it->second : 0;
 }

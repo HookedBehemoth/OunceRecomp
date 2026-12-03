@@ -1,11 +1,13 @@
 #include "gsys/gsys_ScreenSpaceShadow.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "nn/util/util_Matrix.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
@@ -21,13 +23,13 @@ constexpr f32 kMaxScreenScale = 250000.0f;
 
 /// A direction through a view matrix: its row `row`
 f32 TransformDirection(const nn::util::MatrixRowMajor4x3f& matrix, s32 row, const nn::util::Float3& v) {
-    return matrix.m[row][0] * v.x + matrix.m[row][1] * v.y + matrix.m[row][2] * v.z;
+    return std::fma(matrix.m[row][1], v.y, std::fma(matrix.m[row][2], v.z, matrix.m[row][0] * v.x));
 }
 
 /// The depth buffer's value at a distance from the camera
 f32 DistanceToDepth(const sead::Frustum& camera, f32 distance) {
     const auto& projection = camera.projection.m;
-    return (projection[2][3] - projection[2][2] * distance) * 0.5f / distance + 0.5f;
+    return std::fma(-distance, projection[2][2], projection[2][3]) * 0.5f / distance + 0.5f;
 }
 
 /// What a clip position is multiplied by to come into 0 .. 1 (before the 0.5)
@@ -69,18 +71,18 @@ void ScreenSpaceShadow::WriteContext(const nn::util::Float3& lightDirection, con
 
 void ScreenSpaceShadow::UpdateLightScreen(const nn::util::Float3& lightDirection, const sead::Frustum& camera) {
     // The light's clip position: where the light comes from, endlessly far away
-    const nn::util::Float3 inView = {TransformDirection(camera.view, 0, lightDirection),
-                                     TransformDirection(camera.view, 1, lightDirection),
-                                     TransformDirection(camera.view, 2, lightDirection)};
+    nn::util::MatrixRowMajor4x4f viewProjection;
+    nn::util::MatrixMultiply(&viewProjection, camera.projection, camera.view);
     f32 clip[4];
     for (s32 row = 0; row < 4; ++row) {
-        const auto& p = camera.projection.m[row];
-        clip[row] = -(p[0] * inView.x + p[1] * inView.y + p[2] * inView.z);
+        const auto& m = viewProjection.m[row];
+        const f32 product = std::fma(lightDirection.z, m[2], std::fma(lightDirection.y, m[1], lightDirection.x * m[0]));
+        clip[row] = 0.0f - product;
     }
     const f32 w = clip[3];
     const f32 scale = GetScreenScale(w);
-    lightScreen.x = clip[0] * scale + 0.5f;
-    lightScreen.y = -clip[1] * scale + 0.5f;
+    lightScreen.x = std::fma(scale, clip[0], 0.5f);
+    lightScreen.y = std::fma(scale, -clip[1], 0.5f);
     lightSign = w > 0.0f ? 1.0f : -1.0f;
     lightDepth = w == 0.0f ? 0.5f : clip[2] * 0.5f / w + 0.5f;
 }

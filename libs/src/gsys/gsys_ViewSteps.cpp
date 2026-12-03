@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "gsys/gsys_View.h"
 #include "nn/util/util_Matrix.h"
 
 namespace gsys {
@@ -102,10 +103,8 @@ void EnvItemCamera::Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& vi
                            const nn::util::MatrixRowMajor4x4f& projection) {
     constexpr s32 Member_ViewProjection = 0;
     constexpr s32 kRows = 4;
-    nn::util::MatrixRowMajor4x4f viewProjection;
-    nn::util::MatrixMultiply(&viewProjection, projection, view);
-    nn::util::MatrixRowMajor4x3f inverse{};
-    nn::util::MatrixInverse(&inverse, view);
+    const nn::util::MatrixRowMajor4x4f viewProjection = CalcViewProjection(view, projection);
+    const nn::util::MatrixRowMajor4x3f inverse = InverseAffine(view);
     position = {inverse.m[0][3], inverse.m[1][3], inverse.m[2][3]};
 
     block.SetCurrentCopy(blockCopy);

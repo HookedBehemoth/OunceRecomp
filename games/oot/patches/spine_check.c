@@ -441,7 +441,8 @@ void spine_check_state_end(const char *what) {
             memcpy(&b, s.before + p->at + k, 4), memcpy(&g, s.game + p->at + k, 4), memcpy(&l, GP(p->data + k), 4);
             if (g == l) continue;
             if (is_rounding(s.game + p->at, (const uint8_t *)GP(p->data), k, p->size)) {
-                rounded = 1;
+                if (rounded < 4 && !counts[c].rounded) hos_log("spine check: %s: %s +%#x: by rounding: game %#x, libs %#x", what, p->name, k, g, l);
+                rounded++;
                 continue;
             }
             wrong = 1;

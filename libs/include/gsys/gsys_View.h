@@ -234,6 +234,12 @@ void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clo
 /// UpdateViewPoolClocks takes view 0's record past the count; the main view itself is left alone.
 void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock);
 void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view);
+/// The inverse of an affine 3x4 by its cofactors; the identity when the determinant is 0
+nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v);
+/// projection * view
+nn::util::MatrixRowMajor4x4f CalcViewProjection(const nn::util::MatrixRowMajor4x3f& view,
+                                                const nn::util::MatrixRowMajor4x4f& projection);
+
 void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
                               const GridOccluder* pOccluder,
                               const DepthGridStaging* pDepthGrid);

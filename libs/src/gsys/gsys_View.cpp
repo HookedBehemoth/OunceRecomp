@@ -132,21 +132,14 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwne
     r.directPoint = {std::fma(-axis.x, r.direct, eye.x), std::fma(-axis.y, r.direct, eye.y), std::fma(-axis.z, r.direct, eye.z)};
 }
 
-// ---- The camera members (ubo_view_camera_write: its own view's members) ----
-
-namespace {
-
-template <typename T>
-T* MemberOf(const agl::UniformBlock& block, s32 member) {
-    return reinterpret_cast<T*>(block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset);
-}
-
-/// The inverse of an affine 3x4 by its cofactors; the identity when the determinant is 0
 nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v) {
     const auto& m = v.m;
-    const f32 c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
-    const f32 c20 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
-    const f32 det = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * m[0][1] + c00 * m[0][0] + c20 * m[0][2];
+    // a * b - c * d, the second product rounded by itself
+    const auto cross = [](f32 a, f32 b, f32 c, f32 d) { return std::fma(a, b, -(c * d)); };
+    const f32 c00 = cross(m[2][2], m[1][1], m[1][2], m[2][1]);
+    const f32 c10 = cross(m[2][0], m[1][2], m[2][2], m[1][0]);
+    const f32 c20 = cross(m[1][0], m[2][1], m[1][1], m[2][0]);
+    const f32 det = std::fma(c20, m[0][2], std::fma(m[0][0], c00, c10 * m[0][1]));
     nn::util::MatrixRowMajor4x3f out = {};
     if (det == 0.0f) {
         out.m[0][0] = out.m[1][1] = out.m[2][2] = 1.0f;
@@ -155,17 +148,41 @@ nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v
     const f32 inv = 1.0f / det;
     auto& r = out.m;
     r[0][0] = c00 * inv;
-    r[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * inv;
-    r[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * inv;
-    r[1][0] = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * inv;
-    r[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * inv;
-    r[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * inv;
+    r[0][1] = -(cross(m[0][1], m[2][2], m[0][2], m[2][1]) * inv);
+    r[0][2] = cross(m[0][1], m[1][2], m[0][2], m[1][1]) * inv;
+    r[1][0] = -(cross(m[1][0], m[2][2], m[2][0], m[1][2]) * inv);
+    r[1][1] = cross(m[0][0], m[2][2], m[0][2], m[2][0]) * inv;
+    r[1][2] = -(cross(m[0][0], m[1][2], m[0][2], m[1][0]) * inv);
     r[2][0] = c20 * inv;
-    r[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * inv;
-    r[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * inv;
-    for (s32 i = 0; i < 3; ++i)
-        r[i][3] = -m[1][3] * r[i][1] - r[i][0] * m[0][3] - r[i][2] * m[2][3];
+    r[2][1] = -(cross(m[0][0], m[2][1], m[0][1], m[2][0]) * inv);
+    r[2][2] = cross(m[0][0], m[1][1], m[0][1], m[1][0]) * inv;
+    for (s32 i = 0; i < 3; ++i) {
+        r[i][3] = std::fma(-r[i][2], m[2][3], std::fma(-r[i][0], m[0][3], -(m[1][3] * r[i][1])));
+    }
     return out;
+}
+
+nn::util::MatrixRowMajor4x4f CalcViewProjection(const nn::util::MatrixRowMajor4x3f& view,
+                                                const nn::util::MatrixRowMajor4x4f& projection) {
+    const auto& p = projection.m;
+    const auto& v = view.m;
+    nn::util::MatrixRowMajor4x4f out;
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            const f32 product = std::fma(v[2][c], p[r][2], std::fma(v[1][c], p[r][1], v[0][c] * p[r][0]));
+            out.m[r][c] = (c == 3 ? p[r][3] : 0.0f) + product;   // (-0 becomes 0)
+        }
+    }
+    return out;
+}
+
+// ---- The camera members (ubo_view_camera_write: its own view's members) ----
+
+namespace {
+
+template <typename T>
+T* MemberOf(const agl::UniformBlock& block, s32 member) {
+    return reinterpret_cast<T*>(block.GetCpuAddress() + block.GetLayout()->pMembers[member].offset);
 }
 
 /// 1 / x, or `fallback` when x is not above 0
@@ -177,15 +194,9 @@ namespace {
 
 void WriteMatrices(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& view,
                    const nn::util::MatrixRowMajor4x4f& projection) {
-    const auto& proj = projection.m;
     ViewBlockMatrices& mat = *MemberOf<ViewBlockMatrices>(block, ViewBlockMatricesMember);
     mat.view = view;
-    const auto& v = view.m;
-    for (s32 r = 0; r < 4; ++r) {
-        for (s32 c = 0; c < 3; ++c)
-            mat.viewProjection.m[r][c] = v[0][c] * proj[r][0] + v[1][c] * proj[r][1] + v[2][c] * proj[r][2];
-        mat.viewProjection.m[r][3] = proj[r][3] + v[0][3] * proj[r][0] + v[1][3] * proj[r][1] + v[2][3] * proj[r][2];
-    }
+    mat.viewProjection = CalcViewProjection(view, projection);
     mat.projection = projection;
     mat.inverseView = InverseAffine(view);
 }

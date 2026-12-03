@@ -158,7 +158,7 @@ void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 Float3 Normalize(Float3 v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.x, a.x, a.y * a.y))); };
+    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.y, a.y, a.x * a.x))); };
     f32 size = length(v);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
     if (size == std::numeric_limits<f32>::infinity()) {

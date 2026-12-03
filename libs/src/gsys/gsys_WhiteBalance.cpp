@@ -17,9 +17,9 @@ constexpr nn::util::Float3 kConeOfD65 = {0.941379249f, 1.04043639f, 1.0897665f};
 
 constexpr Matrix3 kRgbToXyz = {
     {0.4124564f, 0.3575761f, 0.1804375f}, {0.2126729f, 0.7151522f, 0.0721750f}, {0.0193339f, 0.1191920f, 0.9503041f}};
-constexpr Matrix3 kXyzToRgb = {{3.2409699f, -1.5373832f, -0.4986108f},
-                               {-0.9692436f, 1.8759675f, 0.0415551f},
-                               {0.0556301f, -0.2039770f, 1.0569715f}};
+constexpr Matrix3 kXyzToRgb = {{3.2409699f, -1.5373832f, -0.498610765f},
+                               {-0.969243646f, 1.8759675f, 0.0415550582f},
+                               {0.0556300804f, -0.203976959f, 1.0569715f}};
 
 void Multiply(Matrix3& out, const Matrix3& a, const Matrix3& b) {
     for (s32 i = 0; i < 3; i++) {

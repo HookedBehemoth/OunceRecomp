@@ -218,7 +218,6 @@
     ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
     ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
     ENGINE_CALL(int32_t, env_object_block_data, (void* pCode, void* pObject, void* pData)) \
-    ENGINE_CALL(int32_t, named_flag_ready_count, (void* pCode, const void* pFlag)) \
     ENGINE_CALL(uint32_t, release_filter_accepts, (void* pCode, const void* pFilter, const void* pResource)) \
     ENGINE_CALL(uint64_t, stage_name_seed, (void* pCode, const void* pParam)) \
     ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \

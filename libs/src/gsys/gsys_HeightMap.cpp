@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "engine/engine_Calls.h"
+
 namespace gsys {
 
 const agl::utl::ParameterTypeId HeightMapParamTypeId{&HeightMapParamTypeId};
@@ -47,17 +49,23 @@ void SetHeightMapWords(nn::util::Float4& param0, nn::util::Float4& param1, const
     param1 = {1.0f / (max.x - min.x), 1.0f / (max.z - min.z), top - bottom, static_cast<f32>(layer * 4)};
 }
 
+/// The array's own item (a game's object: its items are the height map's layers)
+const void* GetOwnItem(const ParamArray& array, s32 index) {
+    if (!engine::IsEngineObject(&array)) return array.GetItem(index);
+    return GetOwnLayers(array) + (index >= 0 && index < array.count ? index : 0);
+}
+
 }  // namespace
 
 s32 ParamArray::GetTotalCount() const {
-    const s32 own = GetCount();
+    const s32 own = engine::IsEngineObject(this) ? count : GetCount();
     return pParent != nullptr ? pParent->GetTotalCount() + own : own;
 }
 
 const void* ParamArray::FindItem(s32 index) const {
-    if (pParent == nullptr) return GetItem(index);
+    if (pParent == nullptr) return GetOwnItem(*this, index);
     const s32 parentCount = pParent->GetTotalCount();
-    return index < parentCount ? pParent->FindItem(index) : GetItem(index - parentCount);
+    return index < parentCount ? pParent->FindItem(index) : GetOwnItem(*this, index - parentCount);
 }
 
 const char* HeightMapParam::GetName() const {

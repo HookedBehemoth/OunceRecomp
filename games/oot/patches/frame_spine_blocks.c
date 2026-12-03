@@ -432,7 +432,12 @@ PATCH_FUNC(0x80354ac0, word(0xd503237f), body(0x32d2c46f6f1225ef), aapcs, none, 
     count_call(&n, "ubo_view_pool_write");
     const int checked = spine_check_state_begin();
     if (checked) {
-        add_block("a camera's block", G64(view + 0x18) + 0x480 * element(view + 0x10, index) + 0x3e0);
+        /* (not the frustum member's bytes at 0x218 and from 0x224 on: the game copies what was on its stack) */
+        const uint64_t block = G64(view + 0x18) + 0x480 * element(view + 0x10, index) + 0x3e0, data = G64(block + 0x18);
+        const uint32_t frustum_member = G32(G64(G64(block + 0x10)) + 0x10c), kept = frustum_member + 0x218, rest = frustum_member + 0x240;
+        add("a camera's block", data, kept);
+        add("a camera's block, in its frustum", data + frustum_member + 0x220, 4);
+        add("a camera's block, after its frustum", data + rest, G32(block + 0x44) - rest);
         guest_orig(orig, view, index, world_to_view, projection, frustum, always, cut);
         spine_check_state_libs();
     }
@@ -497,7 +502,16 @@ PATCH_FUNC(0x8048fee0, word(0xd503237f), body(0xd9307b466dd7d371), aapcs, none, 
     const int checked = G64(vfx + 0xf2f8) == G64(vfx + 0xf300) && spine_check_state_begin();
     if (checked) {
         add("the effects' matrices", vfx + 0x310, 0x8c);
-        add_block("the effects' view block", G64(vfx + 0xf2c8) + 0x88 * element(vfx + 0xf2c0, view));
+        /* (one at a time of the block's copies, the one after the current; without the words the game leaves as they were on its stack) */
+        const uint64_t block = G64(vfx + 0xf2c8) + 0x88 * element(vfx + 0xf2c0, view);
+        add("the effects' view block's copy", block + 0x18, 8);
+        add("the effects' view block's copy number", block + 0x4a, 1);
+        const uint64_t all = G64(G64(G64(block + 0x38) + 0x10) + 0x100) + G64(block + 0x20);
+        for (uint64_t data = all; data < all + G32(block + 0x44); data += G32(block + 0x44) / 2) {
+            add("the effects' view block", data, 0x68);
+            add("the effects' view block (0x70)", data + 0x70, 0x1a8 - 0x70);
+            add("the effects' view block (0x1b0)", data + 0x1b0, 0x1d0 - 0x1b0);
+        }
         guest_orig(orig, vfx, view, light_set, env_view);
         spine_check_state_libs();
     }

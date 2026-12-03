@@ -5,6 +5,11 @@
 
 namespace nn::util {
 
+/// x * y + z, rounded once
+static f32 Fma(f32 x, f32 y, f32 z) { return std::fma(x, y, z); }
+/// x * y - z * w, the second product rounded by itself
+static f32 Cross(f32 x, f32 y, f32 z, f32 w) { return Fma(x, y, -(z * w)); }
+
 bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& value) {
     const f32 m00 = value.m[0][0], m01 = value.m[0][1], m02 = value.m[0][2], m03 = value.m[0][3];
     const f32 m10 = value.m[1][0], m11 = value.m[1][1], m12 = value.m[1][2], m13 = value.m[1][3];
@@ -52,9 +57,6 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
 
     return true;
 }
-
-/// x * y + z, rounded once
-static f32 Fma(f32 x, f32 y, f32 z) { return std::fma(x, y, z); }
 
 // (the order of the steps is the engine's math_mtx44_inverse: the result is the same to the last bit)
 bool MatrixInverse(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value) {
@@ -262,9 +264,16 @@ void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, 
 }
 
 void MatrixMultiply(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& a, const MatrixRowMajor4x3f& b) {
-    MatrixRowMajor4x4f b44;
-    MatrixConvert(&b44, b);
-    MatrixMultiply(pOutValue, a, b44);
+    // (a's last column first, then each product added in one rounding: as the engine's code)
+    MatrixRowMajor4x4f out;
+    for (s32 r = 0; r < 4; ++r) {
+        for (s32 c = 0; c < 4; ++c) {
+            f32 sum = c == 3 ? a.m[r][3] : 0.0f;
+            for (s32 k = 0; k < 3; ++k) sum = Fma(b.m[k][c], a.m[r][k], sum);
+            out.m[r][c] = sum;
+        }
+    }
+    *pOutValue = out;
 }
 
 void MatrixIdentity(MatrixRowMajor4x3f* pOutValue) {
