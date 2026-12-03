@@ -7,6 +7,7 @@
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 
@@ -201,26 +202,6 @@ const SceneDepthResources& GetDepthResources() {
     };
     static_assert(NN_OFFSETOF(PipelineList, ppPipelines) == 0x58);
     return *GetObject<PipelineList>(engine::GetAddresses().pPipelineList).ppPipelines[0];
-}
-
-/// The first of a stage's parameters and their parents that has its own value, else the last
-const FoliageStageParam& FindParameterOwner(const FoliageStageParam& param) {
-    constexpr usize kVirtualTableHeader = 0x10;
-    constexpr usize kVirtual_Cast = 0;
-    const engine::Addresses& addresses = engine::GetAddresses();
-    const FoliageStageParam* pParam = &param;
-    while ((pParam->ownDisableVfocImpostor & agl::utl::kOwnParameterValue) == 0) {
-        const agl::utl::ParameterNodeLink* pLink = pParam->hasParent != 0 ? pParam->pParentLink : nullptr;
-        if (pLink == nullptr || pLink->generation != pParam->linkGeneration || pLink->pObject == nullptr) break;
-        // (the class's type object is made at its first use; it is only its table of virtual functions)
-        *static_cast<void**>(addresses.pFoliageStageType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + kVirtualTableHeader;
-        void* pObject = const_cast<void*>(static_cast<const void*>(pLink->pObject));
-        const void* pParent =
-            engine::GetCalls().settings_cast(engine::GetVirtual(pObject, kVirtual_Cast), pObject, addresses.pFoliageStageType);
-        if (pParent == nullptr) break;
-        pParam = static_cast<const FoliageStageParam*>(pParent);
-    }
-    return *pParam;
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::TextureSampler& texture) {
@@ -499,7 +480,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             // shadow and the occlusion is not off
             u32 vfoc = 1;
             if (pStage != nullptr && pStage->pParam != nullptr) {
-                vfoc = FindParameterOwner(*pStage->pParam).disableVfocImpostor ^ 1u;
+                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, engine::GetAddresses().pFoliageStageType).disableVfocImpostor ^ 1u;
             }
             if ((FoliageCullFlag::ImpostorVfc & ~flags) != 0) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;
