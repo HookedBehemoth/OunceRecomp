@@ -96,6 +96,8 @@ const T* GetParentObject(const T* pObj, const ParameterTypeId& type) {
     if (!pLink) return nullptr;
     if (pLink->generation != pObj->linkGeneration) return nullptr;
     if (!pLink->pObject) return nullptr;
+    const auto* pParent = static_cast<const T*>(pLink->pObject);
+    if (pParent->pVtable != nullptr && pParent->pVtable == pObj->pVtable) return pParent;   // (of the same type: its cast gives it)
     return static_cast<const T*>(CastParameterObject(pLink->pObject, type));
 }
 

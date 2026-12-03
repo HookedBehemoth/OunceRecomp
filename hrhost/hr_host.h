@@ -206,6 +206,7 @@ void hr_host_spine_scene_clear(void *config, void *holder, void *view, const voi
 void hr_host_spine_depth_write_constants(void *buffer);
 void hr_host_spine_depth_read_grid(void *buffer);
 void hr_host_spine_light_visibility_read(void *manager);
+void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
 uint64_t hr_host_spine_use_value(const void *target);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
@@ -361,6 +362,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_write_constants) \
     X(spine_depth_read_grid) \
     X(spine_light_visibility_read) \
+    X(spine_exposure_read) \
     X(spine_render_job) \
     X(spine_check_pool_make) \
     X(spine_check_pool_free) \

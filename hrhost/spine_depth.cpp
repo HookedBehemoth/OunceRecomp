@@ -9,6 +9,7 @@
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_SceneClear.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Reprojection.h"
 #include "gsys/gsys_SkyTables.h"
@@ -105,6 +106,10 @@ SPINE_ENTRY void hr_host_spine_depth_read_grid(void* buffer) {
 SPINE_ENTRY void hr_host_spine_light_visibility_read(void* manager) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::LocalShadowManager*>(manager)->ReadLightVisibility();
+}
+SPINE_ENTRY void hr_host_spine_exposure_read(void* analyzer, uint32_t flags, const void* player) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::SceneShadingAnalyzer*>(analyzer)->Update(flags, *static_cast<const gsys::EnvPlayer*>(player));
 }
 SPINE_ENTRY void hr_host_spine_foliage_culling(void* context, void* holder, void* view) {
     const hr::TranslatedFrame frame;

@@ -73,3 +73,34 @@ PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, 
     api->spine_light_visibility_read(GP(manager));
     if (checked) spine_check_state_end("light visibility's read");
 }
+
+/* ---- the exposure's light sums (gsys::SceneShadingAnalyzer): the averages, the sums set to 0, the tint's and the light's blocks */
+PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, spine_exposure_read, orig, as(x0, analyzer), as(x1, flags)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, analyzer, flags);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "exposure_light_readback");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        spine_check_state_add("the analyzer", analyzer + 0x2f8, 0x3c0 - 0x2f8);
+        spine_check_state_add("the light's block", analyzer + 0x150, 0x88);
+        for (uint64_t average = 0x318; average <= 0x358; average += 0x20)
+            spine_check_state_add("an average's values", G64(analyzer + average + 8), 4 * G32(analyzer + average));
+        spine_check_state_add("sums A", member_0(analyzer + 0x30), 0x10);
+        spine_check_state_add("sums B", member_0(analyzer + 0x1d8), 0x10);
+        spine_check_state_add("sums C", member_0(analyzer + 0x268), 0x10);
+        spine_check_state_add("the tint", member_0(analyzer + 0xc0), 0x90);
+        /* (the light's two copies: a uniform block's, each a multiple of 0x100) */
+        const uint64_t copy = *(const uint8_t *)GP(analyzer + 0x19a) >> 4, size = (G32(analyzer + 0x190) + 0xffu & ~0xffu) * (uint64_t)*(const uint16_t *)GP(analyzer + 0x198);
+        const uint64_t light = member_0(analyzer + 0x150) - copy * size;
+        spine_check_state_add("the light, copy 0", light, 0x40);
+        spine_check_state_add("the light, copy 1", light + size, 0x40);
+        guest_orig(orig, analyzer, flags);
+        spine_check_state_libs();
+    }
+    api->spine_exposure_read(GP(analyzer), (uint32_t)flags, GP(g_scene_owner));
+    if (checked) spine_check_state_end("exposure's read");
+}
