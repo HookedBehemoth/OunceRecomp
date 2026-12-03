@@ -126,7 +126,6 @@
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
-    ENGINE_CALL(void, pass_water_caller, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, program_shaders_select, (void* pProgram)) \
     ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
     ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \

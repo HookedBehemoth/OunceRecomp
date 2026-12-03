@@ -1,7 +1,9 @@
 #include "gsys/gsys_VfxDraw.h"
 
 #include <algorithm>
+#include <cmath>
 
+#include "engine/engine_Calls.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -196,8 +198,10 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
         pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.flags)].target;
     }
 
-    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[1].coreSlot)));
-    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(pTarget->textureSlot)));
+    const engine::Calls& calls = engine::GetCalls();
+    const s32 core = static_cast<s32>(calls.worker_index());
+    pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[1].coreSlot)));
+    pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(pTarget->textureSlot)));
 
     nn::vfx::CameraBlock cb{};
     cb.pGroups = pGroups;
@@ -210,6 +214,10 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
 
     const u32 camIdx = pPassCtx ? pPassCtx->cameraIndex : 0u;
     view.pCameras[camIdx].CopyToCameraBlock(cb);
+    const auto& m = cb.view;
+    for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
+        cb.eye[i] = std::fma(-m[2][i], m[2][3], std::fma(-m[0][i], m[0][3], -m[1][3] * m[1][i]));
+    }
 
     const u32 targetSetIdx = (pMgr->flags & Flag_AltTargets) != 0 ? SelectTargetSetIndex(kind, method, view.flags) : 0u;
     const nn::util::Float2 vpSize = viewRec.viewportSlots[targetSetIdx].viewport.GetSize();
@@ -229,7 +237,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     }
 
     const bool includeLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLast);
+    calls.draw_method_dispatch(pMgr, pGfx, pGroups->groups, pGroups->count, mask, &cb, includeLast ? 1u : 0u);
 }
 
 }  // namespace gsys

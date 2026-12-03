@@ -3,7 +3,9 @@
 // entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
 #include <algorithm>
+#include <cmath>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxDraw.h"
 
 namespace gsys {
@@ -43,8 +45,10 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     if ((pMgr->methodEnable & mask) == 0) return;
     if (!ViewHasEmitters(*pMgr, *view.pGroups, mask)) return;
 
-    pMgr->pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
-    pMgr->pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
+    const engine::Calls& calls = engine::GetCalls();
+    const s32 core = static_cast<s32>(calls.worker_index());
+    pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
+    pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
 
     if ((pMgr->methodEnable & mask) == 0) return;
     const VfxGroupSet* pGroups = view.pGroups;
@@ -89,7 +93,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     cb.pCameraExtra = pCamera;
     cb.cullPlaneSetIndex = cullPlaneSetIndex;
     for (s32 i = 0; i < 3; ++i) {
-        cb.eye[i] = -(cb.view[0][i] * cb.view[0][3] + cb.view[1][i] * cb.view[1][3] + cb.view[2][i] * cb.view[2][3]);
+        cb.eye[i] = std::fma(-cb.view[2][i], cb.view[2][3], std::fma(-cb.view[0][i], cb.view[0][3], -cb.view[1][3] * cb.view[1][i]));
     }
 
     const VfxPrimitiveTexture* pDepth = prims.pDepth32;
@@ -106,7 +110,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     }
     cb.pGfxContext = pGfx;
     const bool includeLastGroup = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLastGroup);
+    calls.draw_method_dispatch(pMgr, pGfx, pGroups->groups, pGroups->count, mask, &cb, includeLastGroup ? 1u : 0u);
 }
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
@@ -122,7 +126,7 @@ void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
     if (drawer.pPreDraw) {
-        drawer.pPreDraw(pGfx, &views, &view, index, pPassCtx);
+        engine::GetCalls().vfx_item_before(drawer.pPreDraw, pGfx, const_cast<VfxViewSet*>(&views), &view, index, pPassCtx);
     }
 
     const VfxWaterObject* pWater = views.GetRecord(index).pWater;

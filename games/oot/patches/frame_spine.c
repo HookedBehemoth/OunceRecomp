@@ -221,7 +221,6 @@ GUEST_FN(0x80c49380, none, dta_pool_record_create, as(x0, void *, record), as(w1
 GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x836d3430, none, vfx_item_draw_3, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
 GUEST_FN(0x80279c60, none, vfx_item_draw_6, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
-GUEST_FN(0x80279b30, none, pass_water_caller, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
 GUEST_FN(0x8353a610, none, program_shaders_select, as(x0, void *, program));
 GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
@@ -709,6 +708,17 @@ PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, 
     if (alternate == 1) guest_orig(orig, pass, holder, config);
     else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
     if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x8027c9e0),
+           sp, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, view, holder, views, method, variation, unk5, context, kind);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "vfx_scene_method");
+    api->spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
 }
 PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x8027c9e0, 0x8027be40, 0x8007f690),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {

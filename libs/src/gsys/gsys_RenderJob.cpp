@@ -1,3 +1,4 @@
+#include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_RenderJob.h"
 
 #include <algorithm>
@@ -947,7 +948,14 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
         }
         drawPass(EffectItem::Pass4);
         break;
-    case EffectItem::Water: Game().pass_water_caller(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
+    case EffectItem::Water: {
+        auto* pManager = *static_cast<VfxManager* const*>(engine::GetAddresses().pVfxManager);
+        const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
+        DrawVfxWaterPassEntry(reinterpret_cast<const VfxWaterDrawer&>(model), static_cast<VfxGfxContext*>(pHolder),
+                              *static_cast<const VfxViewSet*>(pViews), *reinterpret_cast<VfxDrawView*>(const_cast<JobPass*>(pPass)),
+                              ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);
+        break;
+    }
     case EffectItem::Kind6: Game().vfx_item_draw_6(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
     case EffectItem::Kind7: drawPass(EffectItem::Pass7); break;
     default:

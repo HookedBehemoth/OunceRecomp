@@ -216,9 +216,9 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 18 | `pass_mip_chain_compute` 0x800672e0 | 4629 | – | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, DeviceGetTextureHandle, DispatchCompute | `uniform_block_bind`; 12 shared | 41 |
 | 45 | `pass_reduce_prepass` 0x8027a310 | 465 | `pass_scene_pipeline` | – | Barrier | `vfx_draw_by_method`; 5 shared | 2 |
 | 53 | `pass_water_depth_copy` 0x802771e0 | 787 | – | – | Barrier | `f_80277e30`, `f_802780d0`, `f_802731c0`, `f_8353c530`; 10 shared | 4 |
-| 61 | `vfx_draw_scene_method` 0x8027c330 | 334 | `pass_vrs_bilateral`, `pass_water_depth_copy` | test | – | `vfx_core_slot_set`, `vfx_core_texture_set`; 3 shared | 0 |
-| – | `pass_water` 0x80279400 | 110 | `pass_water_caller` | test | – | `vfx_draw_methods_14_15`, `vfx_draw_methods_11_12`, `gfx_bind_colour_write_mask`, `vfx_draw_view_kind_method` | 1 |
-| – | `pass_water_caller` 0x80279b30 | 76 | – | – | – | – | 0 |
+| 61 | done (libs, `gsys_VfxDraw.cpp`; `draw_method_dispatch` is still the game's): `vfx_draw_scene_method` 0x8027c330 | 334 | `pass_vrs_bilateral`, `pass_water_depth_copy` | test | – | `vfx_core_slot_set`, `vfx_core_texture_set`; 3 shared | 0 |
+| – | done from the render job (libs, `gsys_VfxWaterPass.cpp`; the pairs 0x11 / 0x12 and 0x14 / 0x15 draw in neither scene): `pass_water` 0x80279400 | 110 | `pass_water_caller` | test | – | `vfx_draw_methods_14_15`, `vfx_draw_methods_11_12`, `gfx_bind_colour_write_mask`, `vfx_draw_view_kind_method` | 1 |
+| – | done from the render job (libs, `gsys_VfxWaterPass.cpp`; two other callers are still the game's): `pass_water_caller` 0x80279b30 | 76 | – | – | – | – | 0 |
 | – | done (libs, `gsys_SurfaceVfx.cpp`; in both scenes only its target and barrier, no effects): `pass_sky_b` 0x802b8790 | 373 | – | – | Barrier | `f_8027b1b0`; 4 shared | 2 |
 | – | nothing to translate (it only checks an object's type, no NVN call): `pass_weather_copy` 0x81199f00 | 76 | – | – | – | – | 0 |
 

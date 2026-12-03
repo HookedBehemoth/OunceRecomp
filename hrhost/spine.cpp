@@ -6,6 +6,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_LensFlare.h"
@@ -288,6 +289,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_fluid_effec
     const hr::TranslatedFrame frame;
     const auto draw = is_fog != 0 ? gsys::DrawFluidFogEffects : gsys::DrawFluidVelocityEffects;
     draw(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<agl::DrawHolder*>(holder), slot, *static_cast<const gsys::RmViewRecord*>(view));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
+                                                                                       uint32_t variation, void* context, int32_t kind) {
+    const hr::TranslatedFrame frame;
+    auto* pManager = *static_cast<gsys::VfxManager* const*>(engine::GetAddresses().pVfxManager);
+    gsys::VfxManager::DrawSceneMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(holder),
+                                      *static_cast<const gsys::VfxViewSet*>(views), method, variation,
+                                      static_cast<gsys::VfxPassContext*>(context), static_cast<gsys::VfxViewKind>(kind), pManager, pManager);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
     const hr::TranslatedFrame frame;

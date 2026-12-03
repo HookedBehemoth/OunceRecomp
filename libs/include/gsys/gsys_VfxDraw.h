@@ -548,15 +548,12 @@ struct VfxWaterScene {
 };
 static_assert(NN_OFFSETOF(VfxWaterScene, viewSetHolder) == 0x1b58);
 
-using VfxWaterPreDrawFunction = void (*)(VfxGfxContext* pGfx, const VfxViewSet* pViews, VfxDrawView* pView, u32 index,
-                                         VfxPassContext* pPassCtx);
-
 // The water pass's drawer (the render job's vfx item owner)
 struct VfxWaterDrawer {
     u8 reserved000[0x128] = {};
     const VfxWaterScene* pScene = nullptr;        // +0x128
     u8 reserved130[0x150 - 0x130] = {};
-    VfxWaterPreDrawFunction pPreDraw = nullptr;   // +0x150
+    void* pPreDraw = nullptr;                     // +0x150: a function of the game, or null
 };
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);
