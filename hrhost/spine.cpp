@@ -40,6 +40,7 @@
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
 #include "ui2d/ui2d_Effects.h"
+#include "ui2d/ui2d_GlyphTexture.h"
 #include "ui2d/ui2d_LayerDraw.h"
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
@@ -247,6 +248,25 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constant
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_ring_empty(void* memory) { static_cast<ui2d::ConstantRing*>(memory)->Empty(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_scratch_empty(void* memory) { static_cast<ui2d::ConstantMemory::Scratch*>(memory)->Empty(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_make(void* texture, const void* info) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::GlyphTexture*>(texture)->Make(*static_cast<const ui2d::GlyphTexture::MakeInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_end(void* texture, const void* info) {
+    const hr::TranslatedFrame frame;
+    static_cast<ui2d::GlyphTexture*>(texture)->End(*static_cast<const ui2d::GlyphTexture::EndInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_begin_plots(void* texture) { static_cast<ui2d::GlyphTexture*>(texture)->BeginPlots(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_glyphs_plot(void* texture, const void* picture, void* place, int missing, const void* style, const void* sizes, int character) {
+    static_cast<ui2d::GlyphTexture*>(texture)->Plot(*static_cast<const ui2d::GlyphPicture*>(picture), *static_cast<ui2d::GlyphPlace*>(place),
+                                                    missing != 0, *static_cast<const ui2d::GlyphStyle*>(style),
+                                                    *static_cast<const ui2d::CharacterSizes*>(sizes), character);
+}
+extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_end_plots(void* texture) {
+    const hr::TranslatedFrame frame;
+    return static_cast<ui2d::GlyphTexture*>(texture)->EndPlots() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_glyphs_texels(const void* texture) { return static_cast<const ui2d::GlyphTexture*>(texture)->GetPlotted(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     const hr::TranslatedFrame frame;
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);

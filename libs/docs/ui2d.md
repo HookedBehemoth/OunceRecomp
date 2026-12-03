@@ -32,6 +32,12 @@ constants; loading, animation and text layout are the game's. Where it meets the
 are used. `ConstantRing` is the frame's half of `ConstantMemory`, which libs makes. Full memory: nothing is written. (The
 game then writes before the memory's begin.)
 
+## Characters' textures
+
+`GlyphTexture` ([ui2d_GlyphTexture.h](../include/ui2d/ui2d_GlyphTexture.h)): each text box has one. When the box changes, all
+its characters are plotted again into libs' own memory. The texels go to the texture as an NVN copy, and only when they are
+not the same as before. The texture's memory is not written. The game still says which characters and where the text goes.
+
 ## Not seen running
 
 A picture's masks and own mask draw, a capture pane drawn as a picture, captures with their own texture, copies between

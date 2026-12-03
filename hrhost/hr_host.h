@@ -83,6 +83,13 @@ void hr_host_spine_ui_constants_memory(void *memory, void *heap, const void *siz
 void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_ring_empty(void *memory);
 void hr_host_spine_ui_scratch_empty(void *memory);
+void hr_host_spine_ui_glyphs_make(void *texture, const void *info);
+void hr_host_spine_ui_glyphs_end(void *texture, const void *info);
+void hr_host_spine_ui_glyphs_begin_plots(void *texture);
+void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
+int hr_host_spine_ui_glyphs_end_plots(void *texture);
+/* (the check) the texels that are plotted, at a row */
+const void *hr_host_spine_ui_glyphs_texels(const void *texture);
 void hr_host_spine_shader_params(void *params, int32_t buffer);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
@@ -373,6 +380,12 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_ui_effect_constants) \
     X(spine_shader_params) \
     X(spine_ui_constants_memory) \
+    X(spine_ui_glyphs_make) \
+    X(spine_ui_glyphs_end) \
+    X(spine_ui_glyphs_begin_plots) \
+    X(spine_ui_glyphs_plot) \
+    X(spine_ui_glyphs_end_plots) \
+    X(spine_ui_glyphs_texels) \
     X(spine_ui_constants_swap) \
     X(spine_ui_ring_empty) \
     X(spine_ui_scratch_empty) \

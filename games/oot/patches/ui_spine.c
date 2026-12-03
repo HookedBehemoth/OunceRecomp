@@ -6,6 +6,7 @@
 #include "os.h"
 #include "patches.h"
 #include "nvn_pool_role.h"
+#include "rx_nvn.h"
 #include "image_symbols.h"
 #include "spine_check.h"
 #include "../../../hrhost/hr_host.h"
@@ -296,4 +297,100 @@ PATCH_FUNC(0x8156ab70, word(0x91004008), body(0x68c45ec1869a0ba7), aapcs, none, 
     const hr_host_api *api = frame_spine();
     if (!api) guest_orig(orig, scratch);
     else api->spine_ui_scratch_empty(GP(scratch));
+}
+
+/* ---- The text boxes' glyph textures ----
+   Off: the game plots into the texture's memory, and its used rows go to the texture as it unmaps the memory */
+volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* (assets.c's line) */
+#define GLYPHS_SIZE 0x158
+#define GLYPHS_MADE 8
+#define GLYPHS_TEXELS 0xf0
+#define GLYPHS_VIEW_OBJECT 0x110
+#define GLYPHS_WIDTH 0x140   /* (then height, x, y, the row's height) */
+#define PLACE_SIZE 0x10
+PATCH_FUNC(0x8152f260, word(0xd503237f), body(0x46a868717ff42f20), aapcs, none, ui_glyphs_make, orig, sp, as(x0, texture), as(x1, info)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, texture, info);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ui_glyphs_make");
+    api->spine_ui_glyphs_make(GP(texture), GP(info));
+    static volatile int32_t k;
+    const int32_t slot = spine_check_control() == 1 ? os_atomic_inc(&k) : 9;
+    if (slot <= 8) {   /* (the game's own, beside it; it stays) */
+        static _Alignas(16) uint8_t second[8][GLYPHS_SIZE + 8];
+        static compared view = {"ui glyphs: view"}, sizes = {"ui glyphs: sizes"};
+        uint8_t *game = second[slot & 7];
+        memset(game, 0, GLYPHS_SIZE);
+        guest_orig(orig, (uint64_t)(uintptr_t)game, info);
+        compare(&view, game + GLYPHS_VIEW_OBJECT, GP(texture + GLYPHS_VIEW_OBJECT), GLYPHS_WIDTH - GLYPHS_VIEW_OBJECT);
+        compare(&sizes, game + GLYPHS_WIDTH, GP(texture + GLYPHS_WIDTH), 0x14);
+        hos_log("spine check: ui glyphs: a texture made beside libs' (%d x %d)", G32(texture + GLYPHS_WIDTH),
+                G32(texture + GLYPHS_WIDTH + 4));
+    }
+}
+PATCH_FUNC(0x8152f430, word(0xd503237f), body(0x6632b4e212eae6d9), aapcs, none, ui_glyphs_end, orig, sp, as(x0, texture), as(x1, info)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, texture, info);
+    else api->spine_ui_glyphs_end(GP(texture), GP(info));
+}
+PATCH_FUNC(0x8152f4d0, word(0x39402008), body(0x047e789ec32390d5), aapcs, none, ui_glyphs_begin, orig, sp, as(x0, texture)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, texture);
+    else api->spine_ui_glyphs_begin_plots(GP(texture));
+}
+PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, ui_glyphs_unmap, orig, sp, as(x0, texture)) {
+    const hr_host_api *api = frame_spine();
+    if (api) {
+        if (api->spine_ui_glyphs_end_plots(GP(texture))) os_atomic_inc(&ui_glyph_uploads);
+        return;
+    }
+    const uint64_t memory = G64(texture + GLYPHS_TEXELS);
+    const uint32_t width = G32(texture + GLYPHS_WIDTH), height = G32(texture + GLYPHS_WIDTH + 4),
+                   rows = G32(texture + GLYPHS_WIDTH + 0xc) + G32(texture + GLYPHS_WIDTH + 0x10);
+    nvn_tex t;
+    if (memory && rows && nvn_tex_live_at(memory, &t)) {
+        const NVNcopyRegion r = {0, 0, 0, (int)width, (int)(rows < height ? rows : height), 1};
+        rx_direct()->texels(GPU_TEXELS_GLYPH, &t, 0, 0, &r, GP(memory), width, 0);
+        os_atomic_inc(&ui_glyph_uploads);
+    }
+    guest_orig(orig, texture);
+}
+PATCH_FUNC(0x81539300, word(0xd503237f), body(0xee537395c207a3f6), aapcs, none, ui_glyphs_plot, orig, sp, as(x0, texture), as(x1, picture), as(x2, record),
+           as(w3, missing), as(x4, style), as(x5, sizes), as(w6, character)) {
+    const hr_host_api *api = frame_spine();
+    os_atomic_inc(&ui_glyph_cells);
+    const uint64_t place = record + 0x10;
+    if (!api) {
+        guest_orig(orig, texture, picture, record, missing, style, sizes, character);
+        return;
+    }
+    /* hr.spine_check: the game plots into memory of the check's, and the cell, the place and the packing are compared */
+    static volatile int32_t k;
+    static _Thread_local _Alignas(16) uint8_t copy[GLYPHS_SIZE + 8], memory[1 << 20], game_place[PLACE_SIZE];
+    const uint32_t width = G32(texture + GLYPHS_WIDTH), height = G32(texture + GLYPHS_WIDTH + 4);
+    const int checked = spine_check_control() == 1 && os_atomic_inc(&k) % 2 == 0 && (uint64_t)width * height <= sizeof memory && *(const uint8_t *)GP(texture + GLYPHS_MADE);
+    if (checked) {
+        memcpy(copy, GP(texture), GLYPHS_SIZE);
+        const uint8_t *now = api->spine_ui_glyphs_texels(GP(texture));
+        if (now) memcpy(memory, now, (size_t)width * height);
+        else memset(memory, 0, (size_t)width * height);
+        *(uint64_t *)(copy + GLYPHS_TEXELS) = (uint64_t)(uintptr_t)memory;
+        uint8_t before[PLACE_SIZE];
+        memcpy(before, GP(place), PLACE_SIZE);
+        guest_orig(orig, (uint64_t)(uintptr_t)copy, picture, record, missing, style, sizes, character);
+        memcpy(game_place, GP(place), PLACE_SIZE);
+        memcpy(GP(place), before, PLACE_SIZE);
+    }
+    api->spine_ui_glyphs_plot(GP(texture), GP(picture), GP(place), (int)(missing & 1), GP(style), GP(sizes), (int)character);
+    if (checked) {
+        static compared texels = {"ui glyphs: texels"}, places = {"ui glyphs: places"}, packing = {"ui glyphs: packing"},
+                        boxes = {"ui glyphs: texels of missing characters"};
+        const uint8_t *libs = api->spine_ui_glyphs_texels(GP(texture));
+        if (libs) compare(missing & 1 ? &boxes : &texels, memory, libs, (size_t)width * height);
+        compare(&places, game_place, GP(place), PLACE_SIZE);
+        compare(&packing, copy + GLYPHS_WIDTH, GP(texture + GLYPHS_WIDTH), 0x14);
+    }
 }

@@ -14,7 +14,7 @@ public:
     bool IsInitialized() const { return m_State != 0; }
     void* GetNvnTexture() const { return m_pNvnTexture; }
 
-private:
+protected:
     u8 m_State = 0;                 // +0x00: 1 once initialized
     u8 m_Flags = 0;                 // +0x01: bit 0 cleared by Initialize
     u8 m_Reserved02[6] = {};        // +0x02
@@ -31,7 +31,7 @@ public:
     const void* GetNvnTexture() const { return m_pNvnTexture; }
     void* GetNvnTextureView() const { return m_pNvnTextureView; }
 
-private:
+protected:
     u8 m_State = 0;                       // +0x00
     u8 m_Flags = 0;                       // +0x01
     u8 m_Reserved02[6] = {};              // +0x02
@@ -40,6 +40,46 @@ private:
 
     friend struct TextureLayoutAssert;
 };
+
+/// A Texture with NVN's object in it
+class TextureObject : public Texture {
+public:
+    void* GetStorage() { return m_Storage; }
+    void SetInitialized() {
+        m_pNvnTexture = m_Storage;
+        m_Flags = static_cast<u8>(m_Flags & ~1u);
+        m_State = 1;
+    }
+    void SetFinalized() {
+        m_pNvnTexture = nullptr;
+        m_State = 0;
+    }
+
+private:
+    u8 m_Storage[0xc8] = {};   // +0x10
+};
+static_assert(sizeof(TextureObject) == 0xd8);
+
+/// A TextureView with NVN's object in it
+class TextureViewObject : public TextureView {
+public:
+    void* GetStorage() { return m_Storage; }
+    void SetInitialized(const void* pNvnTexture) {
+        m_pNvnTexture = pNvnTexture;
+        m_pNvnTextureView = m_Storage;
+        m_Flags = static_cast<u8>(m_Flags & ~1u);
+        m_State = 1;
+    }
+    void Finalize() {
+        m_State = 0;
+        m_pNvnTexture = nullptr;
+        m_pNvnTextureView = nullptr;
+    }
+
+private:
+    u8 m_Storage[0x30] = {};   // +0x18
+};
+static_assert(sizeof(TextureViewObject) == 0x48);
 
 /// nn::gfx::Sampler: known only by address here (samplers are registered by description, not read).
 class Sampler;

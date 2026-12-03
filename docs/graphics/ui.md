@@ -2,7 +2,7 @@
 
 The HUD, menus and fades are layouts: trees of panes (pictures, texts, groups, captures). libs draws them and writes what
 the shaders read ([libs/docs/ui2d.md](../../libs/docs/ui2d.md)); the hooks are in `games/oot/patches/ui_spine.c`. The game
-still loads layouts, animates them, shapes texts, plots glyphs and chooses shaders. With the translated frame off, the game
+still loads layouts, animates them, shapes texts and chooses shaders. With the translated frame off, the game
 draws all of it.
 
 - A layer's item `f_802f3ae0` 0x802f3ae0 draws one layout. In Hyrule Field the hearts go when it is left out, and nothing

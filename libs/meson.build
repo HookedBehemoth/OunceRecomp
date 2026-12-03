@@ -86,7 +86,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_LayerList.cpp', 'src/agl/agl_LayerDisplay.cpp',
     'src/agl/agl_DrawRecord.cpp',
     'src/gsys/gsys_FrameRecording.cpp',
-    'src/ui2d/ui2d_Capture.cpp', 'src/ui2d/ui2d_Constants.cpp', 'src/ui2d/ui2d_DrawState.cpp', 'src/ui2d/ui2d_Effects.cpp', 'src/ui2d/ui2d_LayerDraw.cpp',
+    'src/ui2d/ui2d_Capture.cpp', 'src/ui2d/ui2d_Constants.cpp', 'src/ui2d/ui2d_DrawState.cpp', 'src/ui2d/ui2d_Effects.cpp', 'src/ui2d/ui2d_GlyphTexture.cpp', 'src/ui2d/ui2d_LayerDraw.cpp',
     'src/ui2d/ui2d_LayoutDrawer.cpp', 'src/ui2d/ui2d_Material.cpp', 'src/ui2d/ui2d_Pane.cpp', 'src/ui2d/ui2d_PaneDraw.cpp',
     'src/ui2d/ui2d_PaneIterator.cpp',
     'src/agl/agl_DynamicTextureAllocator.cpp',

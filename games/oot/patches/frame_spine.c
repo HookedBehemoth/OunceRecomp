@@ -278,6 +278,9 @@ GUEST_FN_PTR(p_ui_pane_constants, none, as(x0, void *, content), as(x1, const vo
 GUEST_FN_PTR(p_font_sheet, x0, as(x0, const void *, font), as(w1, int32_t, index));
 GUEST_FN_PTR(p_font_sheet_count, w0, as(x0, const void *, font));
 GUEST_FN_PTR(p_font_sheet_block, x0, as(x0, const void *, sheet), as(x1, const void *, resource));
+GUEST_FN_PTR(p_ui_memory_allocate, x0, as(x0, void *, allocator), as(x1, void *, pool), as(w2, int32_t, kind), as(x3, uint64_t, size), as(x4, uint64_t, alignment), as(x5, uint64_t, argument0), as(x6, uint64_t, argument1));
+GUEST_FN_PTR(p_ui_memory_free, none, as(x0, void *, allocator), as(x1, void *, pool), as(x2, int64_t, offset), as(w3, int32_t, kind), as(x4, uint64_t, argument0), as(x5, uint64_t, argument1));
+GUEST_FN_PTR(p_ui_texture_register, none, as(x0, void *, registrar), as(x1, void *, slot), as(x2, const void *, view));
 GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
 GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_object_find_float, none, as(x0, void *, object), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
@@ -342,6 +345,13 @@ static void ui_pane_constants(void *code, void *content, const void *info) { p_u
 static void *font_sheet(void *code, const void *font, int32_t index) { return GP(p_font_sheet(CODE(code), font, index)); }
 static int32_t font_sheet_count(void *code, const void *font) { return (int32_t)p_font_sheet_count(CODE(code), font); }
 static void *font_sheet_block(void *code, const void *sheet, const void *resource) { return GP(p_font_sheet_block(CODE(code), sheet, resource)); }
+static int64_t ui_memory_allocate(void *code, void *allocator, void *pool, int32_t kind, uint64_t size, uint64_t alignment, uint64_t argument0, uint64_t argument1) {
+    return (int64_t)p_ui_memory_allocate(CODE(code), allocator, pool, kind, size, alignment, argument0, argument1);
+}
+static void ui_memory_free(void *code, void *allocator, void *pool, int64_t offset, int32_t kind, uint64_t argument0, uint64_t argument1) {
+    p_ui_memory_free(CODE(code), allocator, pool, offset, kind, argument0, argument1);
+}
+static void ui_texture_register(void *code, void *registrar, void *slot, const void *view) { p_ui_texture_register(CODE(code), registrar, slot, view); }
 static int32_t font_sheet_unit(void *code, const void *sheet) { return (int32_t)p_font_sheet_unit(CODE(code), sheet); }
 static uint32_t vfx_object_call_command(void *code, void *object, void *command, void *argument, void *info) {
     return p_vfx_object_call_command(CODE(code), object, command, argument, info);

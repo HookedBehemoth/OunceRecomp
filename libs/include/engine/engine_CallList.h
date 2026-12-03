@@ -173,6 +173,9 @@
     ENGINE_CALL(void*, font_sheet, (void* pCode, const void* pFont, int32_t index)) \
     ENGINE_CALL(int32_t, font_sheet_count, (void* pCode, const void* pFont)) \
     ENGINE_CALL(void*, font_sheet_block, (void* pCode, const void* pSheet, const void* pResource)) \
+    ENGINE_CALL(int64_t, ui_memory_allocate, (void* pCode, void* pAllocator, void* pOutPool, int32_t kind, uint64_t size, uint64_t alignment, uint64_t argument0, uint64_t argument1)) \
+    ENGINE_CALL(void, ui_memory_free, (void* pCode, void* pAllocator, void* pPool, int64_t offset, int32_t kind, uint64_t argument0, uint64_t argument1)) \
+    ENGINE_CALL(void, ui_texture_register, (void* pCode, void* pRegistrar, void* pSlot, const void* pView)) \
     ENGINE_CALL(int32_t, font_sheet_unit, (void* pCode, const void* pSheet)) \
     ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
     ENGINE_CALL(void, vfx_object_find_float, (void* pCode, void* pObject, const float** ppOut, const char* pName, uint64_t length)) \

@@ -162,6 +162,8 @@
     NVN_PROC(int32_t, TextureGetHeight, (const void* pTexture), pTexture) \
     NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \
     NVN_PROC(uint64_t, TextureGetTextureAddress, (const void* pTexture), pTexture) \
+    NVN_PROC(void, TextureViewSetDepthStencilMode, (void* pView, uint32_t mode), pView, mode) \
+    NVN_PROC(void, TextureWriteTexels, (const void* pTexture, const void* pView, const void* pRegion, const void* pTexels), pTexture, pView, pRegion, pTexels) \
     NVN_PROC(void, TextureViewSetFormat, (void* pView, uint32_t format), pView, format) \
     NVN_PROC(void, MemoryPoolBuilderSetDefaults, (void* pBuilder), pBuilder) \
     NVN_PROC(void, MemoryPoolBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
