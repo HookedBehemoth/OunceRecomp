@@ -1,0 +1,791 @@
+kind	tree	place	what	section	when it can go	note
+1 slot lookup	hrhost	hrhost/spine_foliage.cpp:21	foliage_object_is_ready	-	after E	16 kinds; 8 of them have their own
+1 slot lookup	hrhost	hrhost/spine_foliage.cpp:24	foliage_object_update	-	after E	16 kinds; 8 of them have their own
+1 slot lookup	hrhost	hrhost/spine_foliage.cpp:27	wind_source_wind	-	stays	a game object outside our trees
+1 slot lookup	hrhost	hrhost/spine_system.cpp:50	settings_cast	-	stays	a game object outside our trees
+1 slot lookup	hrhost	hrhost/spine_system.cpp:95	release_filter_accepts	-	stays	a game object outside our trees
+1 slot lookup	hrhost	hrhost/spine_system.cpp:97	stage_name_seed	-	stays	a game object outside our trees
+1 slot lookup	hrhost	hrhost/spine_system.cpp:99	flag_object_count	-	stays	a game object outside our trees
+1 slot lookup	agl	libs/include/agl/agl_DrawContext.h:302	block_alignment	L	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists
+1 slot lookup	agl	libs/include/agl/agl_LocalTargets.h:28	render_buffer_end	N	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	engine	libs/include/engine/engine_SettingsParam.h:21	settings_cast	D	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/include/gsys/gsys_ScenePhaseParts.h:115	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	agl	libs/src/agl/agl_BlockBind.cpp:43	block_bind_stage	L	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists
+1 slot lookup	agl	libs/src/agl/agl_CubeFilter.cpp:267	cube_filter_curve_is_on	passes	after U	a curve object
+1 slot lookup	agl	libs/src/agl/agl_CubeFilter.cpp:268	cube_filter_curve	passes	after U	a curve object
+1 slot lookup	agl	libs/src/agl/agl_DepthWork.cpp:36	depth_listener_is_set	passes	stays	a callback that other code registers
+1 slot lookup	agl	libs/src/agl/agl_DepthWork.cpp:38	depth_listener_tell	passes	stays	a callback that other code registers
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:37	block_bind_stage	passes	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:260	render_buffer_begin	passes	after A	the same two, and the window's buffer
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:269	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:291	render_target_update	passes	now?	one color and one depth target class (0x84c1fff0, 0x84c20020), both known
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:559	storage_block_barrier	passes	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists
+1 slot lookup	agl	libs/src/agl/agl_DrawRecord.cpp:569	storage_block_flush	passes	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists
+1 slot lookup	agl	libs/src/agl/agl_DynamicTextureAllocator.cpp:496	heap_allocate	M	stays	a game object outside our trees
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:73	profiler_end	A	drop	the profiler: is it ever set?
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:212	render_buffer_end	A	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:238	Layer base table read	A	after A; table	
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:242	Layer base table read	A	after A; table	
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:248	Layer::GetCode layer_step_count	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:254	Layer::GetCode layer_keeps_target	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:260	Layer::GetCode layer_step_test	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:269	Layer::GetCode layer_step_test	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:298	Layer::GetCode layer_step_name	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:317	Layer::GetCode Virtual_BeginStep	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:320	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:326	Layer::GetCode Virtual_BeginItem	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:327	Layer::GetCode layer_item_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:330	Layer::GetCode Virtual_EndItem	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:331	Layer::GetCode layer_item_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:334	Layer::GetCode Virtual_EndStep	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:337	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:356	render_buffer_end	A	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:483	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:489	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:523	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:536	Layer::GetCode Virtual_PostDraw	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_Layer.cpp:539	Layer::GetCode layer_step_event	A	after A; table	a layer's own code pointer
+1 slot lookup	agl	libs/src/agl/agl_MainScreen.cpp:129	render_buffer_end	B	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	agl	libs/src/agl/agl_MainScreen.cpp:148	profiler_end	B	drop	the profiler: is it ever set?
+1 slot lookup	agl	libs/src/agl/agl_MainScreen.cpp:172	runtime_cast	B	stays	a game object outside our trees
+1 slot lookup	agl	libs/src/agl/agl_OcclusionQuery.cpp:38	query_test	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code
+1 slot lookup	agl	libs/src/agl/agl_OcclusionQuery.cpp:45	query_program	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code
+1 slot lookup	agl	libs/src/agl/agl_OcclusionQuery.cpp:51	query_bind	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code
+1 slot lookup	agl	libs/src/agl/agl_OcclusionQuery.cpp:67	query_draw	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code
+1 slot lookup	agl	libs/src/agl/agl_TextureSampling.cpp:310	render_target_update	N	now?	one color and one depth target class (0x84c1fff0, 0x84c20020), both known
+1 slot lookup	gsys env	libs/src/gsys/gsys_BakeLightDraw.cpp:222	settings_cast	R	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Bloom.cpp:69	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_ColorCopy.cpp:51	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_CubeFaceDraw.cpp:90	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:38	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:54	runtime_cast	passes	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DecalAo.cpp:146	decal_item_begin	passes	after U	decal items
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DecalAo.cpp:147	decal_item_draw	passes	after U	decal items
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:87	delegate_is_bound	B	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:88	delegate_invoke	B	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:146	settings_cast	B	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_DofPasses.cpp:301	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvBlockWrite.cpp:164	delegate_invoke	D	stays	a callback that other code registers
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:46	cube_listener_call	passes	stays	a callback that other code registers
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:150	cube_target_set	passes	after U	the cube targets
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:191	camera_matrix_update	passes	after D; table	cameras: game subclasses not searched
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:264	cube_target_set	passes	after U	the cube targets
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:403	settings_cast	passes	stays	a game object outside our trees
+1 slot lookup	gsys env	libs/src/gsys/gsys_EnvObjectCast.cpp:13	env_object_cast	D	after D; table	the environment objects
+1 slot lookup	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:219	settings_cast	E	stays	a game object outside our trees
+1 slot lookup	gsys foliage	libs/src/gsys/gsys_FoliageDispatch.cpp:50	foliage_object_is_ready	E	after E	16 kinds; 8 of them have their own
+1 slot lookup	gsys foliage	libs/src/gsys/gsys_FoliageDispatch.cpp:52	foliage_object_dispatch	E	now?	all 17 foliage tables have the same empty function here
+1 slot lookup	gsys rest	libs/src/gsys/gsys_FrameRecording.cpp:57	layer_job_run	A	after A	one known class (0x84c227d0)
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3D.cpp:64	listener_step	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3D.cpp:124	listener_view_event	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3D.cpp:161	work_item_camera	passes	after D	work items of the pipeline
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3D.cpp:167	listener_camera_written	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:113	listener_draw	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:119	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:503	smaa_output_is_ready	passes	after V	the output object of SMAA
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:524	smaa_output_draw	passes	after V	the output object of SMAA
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:197	listener_draw	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:237	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:536	listener_draw_end	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_LensFlare.cpp:33	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_LensFlare.cpp:162	lens_flare_draw	passes	after U	flares; the known draw is hooked and leads back
+1 slot lookup	gsys env	libs/src/gsys/gsys_LightElements.cpp:59	env_object_block_data	D	after D; table	20 environment classes, 6 of them in the game's gfx module
+1 slot lookup	gsys env	libs/src/gsys/gsys_LightExposure.cpp:33	settings_cast	D	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_LocalShadowResolve.cpp:78	projection_value	S	after D	four projection classes (0x84c18c70, cf0, d70, df0), none outside sead found
+1 slot lookup	gsys models	libs/src/gsys/gsys_PassJobs.cpp:23	delegate_is_bound	I	stays	a callback that other code registers
+1 slot lookup	gsys models	libs/src/gsys/gsys_PassJobs.cpp:30	delegate_invoke	I	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_PipelineListener.cpp:37	delegate_invoke	I	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_RadialBlur.cpp:50	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Reflection.cpp:144	delegate_is_bound	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_Reflection.cpp:148	delegate_invoke	passes	stays	a callback that other code registers
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:46	delegate_is_bound	I	stays	a callback that other code registers
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:49	delegate_invoke	I	stays	a callback that other code registers
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:281	unit_shape_count	I	after I	four shape item classes (known), ten model classes
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:343	shape_item_draw	I	after I	four shape item classes (known), ten model classes
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:995	shape_item_prepare	I	after I	four shape item classes (known), ten model classes
+1 slot lookup	gsys models	libs/src/gsys/gsys_RenderJob.cpp:997	model_item_draw	I	after I	four shape item classes (known), ten model classes
+1 slot lookup	gsys env	libs/src/gsys/gsys_SceneLights.cpp:297	settings_cast	D	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:153	settings_cast	C	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:197	camera_matrix_update	C	after D; table	cameras: game subclasses not searched
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:279	demo_is_ending	C	stays	a game object outside our trees
+1 slot lookup	gsys models	libs/src/gsys/gsys_ShapeBlock.cpp:29	block_shape_write	I	after D	block shapes
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:81	depth_target_changed	passes	now?	one depth target class: call the code of agl_TextureSampling.cpp
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:111	render_buffer_begin	passes	after A	the same two, and the window's buffer
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:179	delegate_invoke	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:183	shadow_entry_kind	passes	after D	the shadow entry object
+1 slot lookup	gsys rest	libs/src/gsys/gsys_SunShadowQuality.cpp:67	heap_allocate	passes	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:326	render_buffer_end	passes	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs
+1 slot lookup	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:140	vfx_object_find_float	G	after G	effects
+1 slot lookup	gsys env	libs/src/gsys/gsys_Water.cpp:95	water_model_world_matrix	Q	after Q	the water model
+1 slot lookup	gsys env	libs/src/gsys/gsys_WaterSim.cpp:58	settings_cast	Q	stays	a game object outside our trees
+1 slot lookup	gsys rest	libs/src/gsys/gsys_XluZPrePass.cpp:123	delegate_is_bound	passes	stays	a callback that other code registers
+1 slot lookup	gsys rest	libs/src/gsys/gsys_XluZPrePass.cpp:130	delegate_invoke	passes	stays	a callback that other code registers
+1 slot lookup	vfx	libs/src/vfx/vfx_DrawEngine.cpp:50	vfx_object_call_command	G	after G	effects
+1 slot lookup	vfx	libs/src/vfx/vfx_RendererEngine.cpp:45	vfx_primitive_draw	G	after G	effects
+1 slot lookup	vfx	libs/src/vfx/vfx_RendererEngine.cpp:54	vfx_object_find	G	after G	effects
+1 slot lookup	vfx	libs/src/vfx/vfx_RendererEngine.cpp:63	vfx_renderer_count	G	after G	effects
+1 slot lookup	vfx	libs/src/vfx/vfx_RendererEngine.cpp:75	vfx_object_call_command	G	after G	effects
+1 slot lookup	vfx	libs/src/vfx/vfx_RendererEngine.cpp:118	vfx_primitive_bind	G	after G	effects
+2 table written into an object	hrhost	hrhost/spine_draw.cpp:179	pDepthTargetVirtuals	-	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	hrhost	hrhost/spine_draw.cpp:179	pColorTargetVirtuals	-	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type object	hrhost	hrhost/spine_system.cpp:45	pStageParamType	-	stays (cast of a game object)	
+2 type object	hrhost	hrhost/spine_system.cpp:48	pStageParamTypeVtable	-	stays (cast of a game object)	
+2 type test	agl	libs/include/agl/agl_DrawContext.h:301	IsEngineObject	L	stays until the class is ours	
+2 code address test	agl	libs/include/agl/agl_DrawContext.h:303	pBlockAlignment	L	with its slot lookup	
+2 code address test	agl	libs/include/agl/agl_DrawContext.h:304	pStorageBlockAlignment	L	with its slot lookup	
+2 type test	agl	libs/include/agl/agl_DrawContext.h:311	IsEngineObject	L	stays until the class is ours	
+2 code address test	agl	libs/include/agl/agl_LocalTargets.h:29	pRenderBufferEnd	N	with its slot lookup	
+2 table written into an object	agl	libs/include/agl/agl_LocalTargets.h:39	pRenderBufferVtable	N	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/include/agl/agl_LocalTargets.h:46	pViewportVtable	N	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/include/agl/agl_LocalTargets.h:96	pColorTargetVtable	N	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/include/agl/agl_LocalTargets.h:101	pDepthTargetVirtuals	N	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type object	engine	libs/include/engine/engine_SettingsParam.h:18	pSettingsTypeVtable	D	stays (cast of a game object)	
+2 code address test	gsys rest	libs/include/gsys/gsys_ScenePhaseParts.h:116	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	gsys rest	libs/include/gsys/gsys_ScenePhaseParts.h:151	pNoShapeDraw	passes	with its slot lookup	
+2 table written into an object	gsys rest	libs/include/gsys/gsys_ScenePhaseParts.h:157	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_BlockBind.cpp:46	pBlockBindUniform	L	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_BlockBind.cpp:48	pBlockBindStorage	L	with its slot lookup	
+2 table written into an object	agl	libs/src/agl/agl_CubeTarget.cpp:35	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_CubeTarget.cpp:115	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_CubeTarget.cpp:188	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_CubeTarget.cpp:290	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_DrawHolder.cpp:21	pHolderVtable	A	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_DrawHolder.cpp:37	pHolderVtable	A	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	agl	libs/src/agl/agl_DrawHolder.cpp:63	pHolderBaseVtable	A	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:39	pUniformBlockBindStage	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:41	pStorageBlockBindStage	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:270	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:388	pColorTargetUpdate	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:397	pDepthTargetUpdate	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:451	pColorTargetUpdate	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:453	pDepthTargetUpdate	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:560	pStorageBlockBarrier	passes	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_DrawRecord.cpp:570	pStorageBlockFlush	passes	with its slot lookup	
+2 table written into an object	agl	libs/src/agl/agl_Layer.cpp:111	pViewportVtable	A	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:150	pItemInvoke	A	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:159	pItemDrawLayer3d	A	with its slot lookup	
+2 type test	agl	libs/src/agl/agl_Layer.cpp:238	pLayerVirtuals	A	now?	
+2 type test	agl	libs/src/agl/agl_Layer.cpp:242	pLayer3DVirtuals	A	now?	
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:317	pLayerBeginStep	A	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:326	pLayerBeginItem	A	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:330	pLayerEndItem	A	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:334	pLayerEndStep	A	with its slot lookup	
+2 table written into an object	agl	libs/src/agl/agl_Layer.cpp:503	pViewportVtable	A	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_Layer.cpp:536	pLayerPostDraw	A	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_MainScreen.cpp:130	pRenderBufferEnd	B	with its slot lookup	
+2 type object	agl	libs/src/agl/agl_MainScreen.cpp:169	pWindowOwnerType	B	stays (cast of a game object)	
+2 type object	agl	libs/src/agl/agl_MainScreen.cpp:170	pWindowOwnerTypeVtable	B	stays (cast of a game object)	
+2 table written into an object	agl	libs/src/agl/agl_MainScreen.cpp:225	pViewportVtable	B	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_OcclusionQuery.cpp:39	pQueryTest	H	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_OcclusionQuery.cpp:46	pQueryProgram	H	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_OcclusionQuery.cpp:52	pQueryBind	H	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_OcclusionQuery.cpp:68	pQueryDraw	H	with its slot lookup	
+2 table written into an object	agl	libs/src/agl/agl_OutputObject.cpp:41	pViewportVtable	B	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	agl	libs/src/agl/agl_TextureSampling.cpp:311	pColorTextureChanged	N	with its slot lookup	
+2 code address test	agl	libs/src/agl/agl_TextureSampling.cpp:314	pDepthTextureChanged	N	with its slot lookup	
+2 table written into an object	agl	libs/src/agl/agl_WindowBlit.cpp:111	pViewportVtable	B	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type object	gsys env	libs/src/gsys/gsys_BakeLightDraw.cpp:220	pBakeLightParamType	R	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_BakeLightDraw.cpp:220	pSettingsTypeVtable	R	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_BakeLightDraw.cpp:222	pBakeLightParamType	R	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:152	pResolutionModesType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:154	pResolutionSetType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:183	pResolutionLevelType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:184	pResolutionLevelType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:205	pLodParamType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:206	pLodParamType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:219	pRenderSizeType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:220	pBaseResolutionType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:221	pBaseResolutionType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:236	pRenderSizeType	C	stays (cast of a game object)	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_Bloom.cpp:55	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys rest	libs/src/gsys/gsys_Bloom.cpp:70	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_ColorCopy.cpp:52	pRenderBufferEnd	passes	with its slot lookup	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_CubeFaceDraw.cpp:85	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys rest	libs/src/gsys/gsys_CubeFaceDraw.cpp:91	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:39	pRenderBufferEnd	passes	with its slot lookup	
+2 type object	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:52	pRenderBufferType	passes	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:53	pRenderBufferTypeVtable	passes	stays (cast of a game object)	
+2 code address test	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:67	pDebugMemberShapeDraw	passes	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:67	pDebugShapeDraw	passes	with its slot lookup	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_DecalAo.cpp:139	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type object	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:144	pWindowOwnerType	B	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:144	pWindowOwnerTypeVtable	B	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:146	pWindowOwnerType	B	stays (cast of a game object)	
+2 code address test	gsys rest	libs/src/gsys/gsys_DofPasses.cpp:302	pRenderBufferEnd	passes	with its slot lookup	
+2 type test	gsys env	libs/src/gsys/gsys_EnvBlockWrite.cpp:163	IsEngineObject	D	stays until the class is ours	
+2 table written into an object	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:40	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type test	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:222	pCubeFilterVirtuals	passes	now?	
+2 type object	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:402	pCubeQueryType	passes	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:402	pCubeQueryTypeVtable	passes	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_EnvCubeDraw.cpp:403	pCubeQueryType	passes	stays (cast of a game object)	
+2 type object	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:216	pFoliageStageType	E	stays (cast of a game object)	
+2 type object	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:216	pSettingsTypeVtable	E	stays (cast of a game object)	
+2 type object	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:219	pFoliageStageType	E	stays (cast of a game object)	
+2 code address test	gsys foliage	libs/src/gsys/gsys_FoliageDispatch.cpp:51	pFoliageObjectIsReady	E	with its slot lookup	
+2 code address test	gsys foliage	libs/src/gsys/gsys_FoliageDispatch.cpp:53	pFoliageObjectDispatch	E	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_FrameRecording.cpp:58	pLayerJobRun	A	with its slot lookup	
+2 type test	gsys rest	libs/src/gsys/gsys_HeightMap.cpp:54	IsEngineObject	D	stays until the class is ours	
+2 type test	gsys rest	libs/src/gsys/gsys_HeightMap.cpp:61	IsEngineObject	D	stays until the class is ours	
+2 code address test	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:120	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:238	pRenderBufferEnd	passes	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_LensFlare.cpp:34	pRenderBufferEnd	passes	with its slot lookup	
+2 type object	gsys env	libs/src/gsys/gsys_LightExposure.cpp:30	pLightExposureType	D	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_LightExposure.cpp:30	pSettingsTypeVtable	D	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_LightExposure.cpp:33	pLightExposureType	D	stays (cast of a game object)	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_LocalShadowMap.cpp:179	pViewportVtable	S	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys rest	libs/src/gsys/gsys_LocalShadowMap.cpp:207	pMemberShapeDraw	S	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_LocalShadowMap.cpp:217	pStaticShadowBias	S	with its slot lookup	
+2 code address test	gsys rest	libs/src/gsys/gsys_LocalShadowMap.cpp:233	pShadowBias	S	with its slot lookup	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_RadialBlur.cpp:36	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys rest	libs/src/gsys/gsys_RadialBlur.cpp:51	pRenderBufferEnd	passes	with its slot lookup	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_Reflection.cpp:109	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:282	pUnitShapeCount	I	with its slot lookup	
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:344	pDrawShapeItem	I	with its slot lookup	
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:346	pDrawInstancedItem	I	with its slot lookup	
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:348	pDrawDelegateItem	I	with its slot lookup	
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:350	pDrawOwnerItem	I	with its slot lookup	
+2 code address test	gsys models	libs/src/gsys/gsys_RenderJob.cpp:998	pDrawEffectItem	I	with its slot lookup	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_SceneClear.cpp:91	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type object	gsys env	libs/src/gsys/gsys_SceneLights.cpp:295	pSettingsType	D	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_SceneLights.cpp:295	pSettingsTypeVtable	D	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_SceneLights.cpp:297	pSettingsType	D	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:164	pLayer3DType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:164	pLayer3DTypeVtable	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:187	pCubeQueryType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:187	pCubeQueryTypeVtable	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:188	pPerspectiveType	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:188	pPerspectiveTypeVtable	C	stays (cast of a game object)	
+2 type object	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:284	pLodParamType	C	stays (cast of a game object)	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp:146	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_ShadingRateImage.cpp:204	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_ShadowMaskDraw.cpp:29	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type test	gsys models	libs/src/gsys/gsys_ShapeBlock.cpp:28	IsEngineObject	I	stays until the class is ours	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_SkinShading.cpp:209	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_SkinShading.cpp:210	pEmptyDelegateVirtuals	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys env	libs/src/gsys/gsys_SkyTables.cpp:44	pViewportVtable	Q	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys models	libs/src/gsys/gsys_SnapshotModels.cpp:45	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_StaticShadowDraw.cpp:33	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:35	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 code address test	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:327	pRenderBufferEnd	passes	with its slot lookup	
+2 type test	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:69	effects' resource kind	G	after G	
+2 type test	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:150	effects' resource kind	G	after G	
+2 type test	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:171	effects' resource kind	G	after G	
+2 type test	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:177	effects' resource kind	G	after G	
+2 code address test	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxDraw.cpp:144	pVfxBindFunction	G	with its slot lookup	
+2 type test	gsys env	libs/src/gsys/gsys_Water.cpp:94	IsEngineObject	Q	stays until the class is ours	
+2 type object	gsys env	libs/src/gsys/gsys_WaterSim.cpp:56	pWaterSurfaceType	Q	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_WaterSim.cpp:56	pSettingsTypeVtable	Q	stays (cast of a game object)	
+2 type object	gsys env	libs/src/gsys/gsys_WaterSim.cpp:58	pWaterSurfaceType	Q	stays (cast of a game object)	
+2 table written into an object	gsys rest	libs/src/gsys/gsys_XluZPrePass.cpp:103	pEmptyShapeDelegateVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 table written into an object	gsys rest	libs/src/gsys/gsys_XluZPrePass.cpp:110	pViewportVtable	passes	now (one helper); gone when no game code sees the object	libs builds the object and gives it the game's table
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:23	pVfxParticleResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:24	pVfxStripeAResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:25	pVfxStripeBResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:26	pVfxStripeCResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:27	pVfxSceneColorResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:28	pVfxVolumeResource	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:85	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:104	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_EngineObjects.h:105	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_RendererEngine.cpp:71	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_RendererEngine.cpp:72	effects' resource kind	G	after G	
+2 type test	vfx	libs/src/vfx/vfx_StripeEngine.cpp:236	effects' resource kind	G	after G	
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:10	frame_list_end_submit	A	after A	inside section A; 0x806668b0, 282 instructions; called from gsys_SceneDepth.cpp:151;gsys_SceneLights.cpp:161;gsys_ScenePhases.cpp:166;gsys_ScenePrepare.cpp:79;gsys_ViewClusters.cpp:45
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:11	pass_job_caller	U	now	leads back to our own code; 0x806688c0, 445 instructions; called from gsys_Layer3D.cpp:80;gsys_Layer3DEffects.cpp:129;gsys_Layer3DOpaqueXlu.cpp:171
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:12	pass_static_shadow_end	U	with the passes	inside section U; 0x81002bd0, 26 instructions; called from gsys_Layer3D.cpp:81
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:13	cull_geometry_draw_view	E	after E	inside section E; 0x8006fc90, 94 instructions; called from gsys_Layer3D.cpp:145
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:14	pass_cubemap_filter_caller	U	with the passes	inside section U; 0x8086e790, 231 instructions; called from gsys_EnvCubeDraw.cpp:288
+3 call list: function	agl	libs/include/engine/engine_CallList.h:15	cube_filter_curve_is_on	U	after U	virtual (in the wrong list); -, - instructions; called from agl_CubeFilter.cpp:267
+3 call list: function	agl	libs/include/engine/engine_CallList.h:16	cube_filter_curve	U	after U	virtual (in the wrong list); -, - instructions; called from agl_CubeFilter.cpp:268
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:17	env_cube_entry_release	R	after R	inside section R; 0x808a9970, 90 instructions; called from gsys_EnvCubeDraw.cpp:381
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:18	game_data_bool	-	stays	game logic outside; -, - instructions; called from spine_foliage.cpp:31
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:19	wm_global_param	-	stays	game logic outside; -, - instructions; called from spine_foliage.cpp:40
+3 call list: function	gsys foliage	libs/include/engine/engine_CallList.h:20	grass_cut_owner_tell	-	stays	game logic outside; -, - instructions; called from gsys_FoliageScene.cpp:150
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:21	flag_object_count	-	stays	virtual (in the wrong list); -, - instructions; called from spine_system.cpp:99
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:22	foliage_object_update	E	after E	virtual (in the wrong list); -, - instructions; called from spine_foliage.cpp:24
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:23	wind_source_wind	-	stays	virtual (in the wrong list); -, - instructions; called from spine_foliage.cpp:27
+3 call list: function	agl	libs/include/engine/engine_CallList.h:24	depth_listener_is_set	U	stays	a callback; -, - instructions; called from agl_DepthWork.cpp:36
+3 call list: function	agl	libs/include/engine/engine_CallList.h:25	depth_listener_tell	U	stays	a callback; -, - instructions; called from agl_DepthWork.cpp:38
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:26	cube_listener_call	U	stays	a callback; -, - instructions; called from gsys_EnvCubeDraw.cpp:46
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:27	cube_target_set	U	after U	virtual (in the wrong list); -, - instructions; called from gsys_EnvCubeDraw.cpp:150;gsys_EnvCubeDraw.cpp:264
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:28	camera_matrix_update	D	after D; table	virtual (in the wrong list); -, - instructions; called from gsys_EnvCubeDraw.cpp:191;gsys_SceneResolution.cpp:197
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:29	probe_objects_draw	R	after R	inside section R; 0x835bc620, 47 instructions; called from gsys_Layer3D.cpp:141;gsys_SnapshotModels.cpp:192
+3 call list: function	agl	libs/include/engine/engine_CallList.h:30	holder_submit	A	after A	inside section A; 0x834c0540, 70 instructions; called from agl_LayerDisplay.cpp:99
+3 call list: function	agl	libs/include/engine/engine_CallList.h:31	layer_list_submit	A	after A	inside section A; 0x835397a0, 55 instructions; called from agl_LayerDisplay.cpp:69
+3 call list: function	agl	libs/include/engine/engine_CallList.h:32	layer_lists_submit	A	after A	inside section A; 0x83539880, 68 instructions; called from agl_LayerDisplay.cpp:89;agl_LayerDisplay.cpp:91
+3 call list: function	agl	libs/include/engine/engine_CallList.h:33	draw_holder_wait	A	after A	inside section A; 0x834bb8a0, 27 instructions; called from agl_LayerDisplay.cpp:73;agl_LayerDisplay.cpp:114
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:34	post_pass_at	U	with the passes	inside section U; 0x8027f2b0, 57 instructions; called from gsys_Layer3DEffects.cpp:252;gsys_Layer3DEffects.cpp:394
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:35	vfx_draw_scene_method	G	now	leads back to our own code; 0x8027c330, 334 instructions; called from gsys_Layer3DEffects.cpp:330;gsys_RenderJob.cpp:960;gsys_SceneEnd.cpp:228;gsys_SceneEnd.cpp:241
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:36	pass_extra_depth	U	with the passes	inside section U; 0x8360de60, 33 instructions; called from gsys_Layer3DEffects.cpp:350
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:37	shadow_reduced_release	U	with the passes	inside section U; 0x8351dd30, 25 instructions; called from gsys_SunShadowDraw.cpp:139
+3 call list: function	agl	libs/include/engine/engine_CallList.h:38	shadow_reduced_allocate	U	with the passes	inside section U; 0x8351dda0, 145 instructions; called from agl_DepthBufferDraw.cpp:185;gsys_SunShadowDraw.cpp:174
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:39	shadow_cascade_debug_draw	U	with the passes	inside section U; 0x835666b0, 376 instructions; called from gsys_SunShadowDraw.cpp:208
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:40	shadow_target_debug_draw	U	with the passes	inside section U; 0x835698a0, 4 instructions; called from gsys_SunShadowDraw.cpp:211
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:41	object3100_view_end	U	with the passes	inside section U; 0x835a5a20, 31 instructions; called from gsys_Layer3DEffects.cpp:372
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:42	reflection_view_end	D	after D	inside section D; 0x8360c0a0, 21 instructions; called from gsys_Layer3DEffects.cpp:376
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:43	view_item_object90_end	U	with the passes	inside section U; 0x834c2000, 37 instructions; called from gsys_Layer3DEffects.cpp:380
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:44	view_targets_free_at_effects	U	with the passes	inside section U; 0x80273120, 39 instructions; called from gsys_Layer3DEffects.cpp:404
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:45	view_helper_object78_draw	U	with the passes	inside section U; 0x83579320, 63 instructions; called from gsys_Layer3DEffects.cpp:407
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:46	lens_flare_parameters	U	with the passes	inside section U; 0x8356dd10, 39 instructions; called from gsys_LensFlare.cpp:146
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:47	lens_flare_draw	U	after U	virtual (in the wrong list); -, - instructions; called from gsys_LensFlare.cpp:163
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:48	is_bloom_wanted	U	move to the system list	a setting, no game function; -, - instructions; called from gsys_Bloom.cpp:610
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:49	is_depth_of_field_wanted	U	move to the system list	a setting, no game function; -, - instructions; called from gsys_PostStage.cpp:11
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:50	debug_values_make	U	with the passes	inside section U; 0x836143e0, 52 instructions; called from gsys_Layer3DEffects.cpp:425;gsys_Layer3DEffects.cpp:428
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:51	debug_object_draw_a	U	with the passes	inside section U; 0x835725b0, 8 instructions; called from gsys_Layer3DEffects.cpp:426
+3 call list: function	agl	libs/include/engine/engine_CallList.h:52	output_object_begin	B	after B	inside section B; 0x809ef7f0, 768 instructions; called from agl_CubeTarget.cpp:674;gsys_Layer3DEffects.cpp:535
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:53	output_object_draw	B	after B	inside section B; 0x8354c700, 3 instructions; called from gsys_Layer3DEffects.cpp:556
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:54	post60_view_end	U	with the passes	inside section U; 0x80273630, 70 instructions; called from gsys_Layer3DEffects.cpp:553
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:55	volume_mask_camera_set	D	after D	inside section D; 0x834c2630, 63 instructions; called from gsys_VolumeMask.cpp:98
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:56	volume_mask_models_draw	U	with the passes	inside section U; 0x834c1e80, 93 instructions; called from gsys_VolumeMask.cpp:100
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:57	volume_mask_draw	U	with the passes	inside section U; 0x834c47d0, 136 instructions; called from gsys_VolumeMask.cpp:101
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:58	star_context_make	U	with the passes	inside section U; 0x806699a0, 117 instructions; called from gsys_Stars.cpp:50
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:59	star_field_draw	U	with the passes	inside section U; 0x834c0e00, 145 instructions; called from gsys_Stars.cpp:65
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:60	vfx_star_ctx	U	with the passes	inside section U; 0x806559e0, 301 instructions; called from gsys_Stars.cpp:66
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:61	sky_model_draw	Q	after Q	inside section Q; 0x802b9490, 277 instructions; called from gsys_CubeFaceDraw.cpp:105;gsys_SceneLights.cpp:279
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:62	volume_fog_draw	Q	after Q	inside section Q; 0x831fa8f0, 289 instructions; called from gsys_SceneLights.cpp:122
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:63	pass_wet_mask	U	now	leads back to our own code; 0x80669b80, 2256 instructions; called from gsys_SceneLights.cpp:125
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:64	pass_skin_shading	U	now	leads back to our own code; 0x8028ca00, 2668 instructions; called from gsys_SceneLights.cpp:371
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:65	shading_rate_finish	U	with the passes	inside section U; 0x806638b0, 50 instructions; called from gsys_SceneLights.cpp:403
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:66	shading_rate_set	U	with the passes	inside section U; 0x8065f690, 114 instructions; called from gsys_SceneLights.cpp:404
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:67	map_frame_hook	-	stays	game logic outside; 0x8048d2f0, 402 instructions; called from gsys_ScenePhases.cpp:37
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:68	bloom_debug_draw	U	with the passes	inside section U; 0x8354c2e0, 44 instructions; called from gsys_Bloom.cpp:585
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:69	vfx_view_has_method	G	after G	inside section G; 0x83613830, 49 instructions; called from gsys_Layer3DEffects.cpp:438;gsys_Snapshot.cpp:299
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:70	actor_model_list	-	stays	game logic outside; 0x83af0640, 15 instructions; called from gsys_Snapshot.cpp:149
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:71	model_list_point_calc	I	after I	inside section I; 0x807e5bb0, 90 instructions; called from gsys_Snapshot.cpp:153
+3 call list: function	gsys models	libs/include/engine/engine_CallList.h:72	texture_copy_levels	U	with the passes	inside section U; 0x80939bd0, 109 instructions; called from gsys_SnapshotModels.cpp:209
+3 call list: function	gsys models	libs/include/engine/engine_CallList.h:73	snapshot_request_repeat	U	with the passes	inside section U; 0x836cd3e0, 38 instructions; called from gsys_SnapshotModels.cpp:216
+3 call list: function	gsys models	libs/include/engine/engine_CallList.h:74	snapshot_request_move	U	with the passes	inside section U; 0x836ccd80, 26 instructions; called from gsys_SnapshotModels.cpp:218
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:75	fluid_view_draw	Q	after Q	inside section Q; 0x802b8d70, 79 instructions; called from gsys_ScenePhases.cpp:49
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:76	scene_cull_gate	E	after E	inside section E; 0x831f4490, 24 instructions; called from gsys_ScenePhases.cpp:74
+3 call list: function	agl	libs/include/engine/engine_CallList.h:77	projection_matrix	D	after D	inside section D; -, - instructions; called from agl_Layer.cpp:481;gsys_LocalShadowResolve.cpp:75
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:78	pass_key_draw	U	now	leads back to our own code; 0x8028a2a0, 338 instructions; called from gsys_BeforeWater.cpp:163;gsys_DebugPasses.cpp:84;gsys_DebugPasses.cpp:110;gsys_DebugPasses.cpp:133;gsys_DepthProbes.cpp:89;gsys_EnvCubeDraw.cpp:55;gsys_FogPrepass.cpp:30;gsys_LocalShadowMap.cpp:218;gsys_LocalShadowMap.cpp:234;gsys_ScenePhases.cpp:254;gsys_ScenePhases.cpp:256;gsys_ScenePhases.cpp:262;gsys_ScenePhases.cpp:264;gsys_SkinShading.cpp:217;gsys_Snapshot.cpp:291;gsys_SnapshotModels.cpp:163;gsys_SnapshotModels.cpp:165;gsys_SnapshotModels.cpp:167
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:79	prepare_requests	U	with the passes	inside section U; 0x80290cc0, 149 instructions; called from gsys_ScenePrepare.cpp:55
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:80	pass_end_view_images	U	with the passes	inside section U; 0x80291950, 87 instructions; called from gsys_ScenePrepare.cpp:98
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:81	sky_bake_on_demand_gate	Q	after Q	inside section Q; 0x80291850, 62 instructions; called from gsys_ScenePrepare.cpp:101
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:82	noise_gen_holder_render	U	with the passes	inside section U; 0x80291c60, 214 instructions; called from gsys_ScenePrepare.cpp:119
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:83	color_copy_draw	U	with the passes	inside section U; 0x806986e0, 462 instructions; called from gsys_ColorCopy.cpp:85
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:84	color_copy_end_draw	U	with the passes	inside section U; 0x80696dd0, 231 instructions; called from gsys_ColorCopy.cpp:158
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:85	color_copy_middle_draw	U	with the passes	inside section U; 0x80697fd0, 173 instructions; called from gsys_ColorCopy.cpp:146
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:86	color_copy_texture_part_draw	U	with the passes	inside section U; 0x80697170, 125 instructions; called from gsys_ColorCopy.cpp:147
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:87	color_copy_optional_draw	U	with the passes	inside section U; 0x831f7f00, 141 instructions; called from gsys_ColorCopy.cpp:149
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:88	color_copy_first_draw	U	with the passes	inside section U; 0x80697e10, 112 instructions; called from gsys_ColorCopy.cpp:93
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:89	color_copy_layers_draw	U	with the passes	inside section U; 0x80698290, 276 instructions; called from gsys_ColorCopy.cpp:96;gsys_ColorCopy.cpp:178
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:90	color_copy_last_draw	U	with the passes	inside section U; 0x80697ce0, 76 instructions; called from gsys_ColorCopy.cpp:102
+3 call list: function	gsys foliage	libs/include/engine/engine_CallList.h:91	cull_gather_queue_pop	E	after E	inside section E; 0x80587b30, 79 instructions; called from gsys_Foliage.cpp:296;gsys_Foliage.cpp:362
+3 call list: function	gsys foliage	libs/include/engine/engine_CallList.h:92	cull_gather_done_push	E	after E	inside section E; 0x82c235c0, 74 instructions; called from gsys_Foliage.cpp:297;gsys_Foliage.cpp:363
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:93	bake_light_lists	R	after R	inside section R; 0x801b1a30, 51 instructions; called from gsys_BakeLightDraw.cpp:238
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:94	color_copy_textures_draw	U	with the passes	inside section U; 0x831fb660, 81 instructions; called from gsys_ColorCopy.cpp:115
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:95	color_copy_result_draw	U	with the passes	inside section U; 0x831e4fe0, 107 instructions; called from gsys_ColorCopy.cpp:124
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:96	color_copy_second_draw	U	with the passes	inside section U; 0x80696910, 301 instructions; called from gsys_ColorCopy.cpp:176
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:97	reduced_target_begin	U	with the passes	inside section U; 0x8027f6e0, 154 instructions; called from gsys_Layer3DEffects.cpp:177
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:98	reduced_target_end	U	with the passes	inside section U; 0x836c4ab0, 88 instructions; called from gsys_Layer3DEffects.cpp:181
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:99	reduced_depth_draw	U	with the passes	inside section U; 0x8351d360, 225 instructions; called from gsys_Layer3DEffects.cpp:186
+3 call list: function	agl	libs/include/engine/engine_CallList.h:100	blit_overlay	B	after B	inside section B; 0x83539e90, 221 instructions; called from agl_WindowBlit.cpp:206
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:101	smaa_draw	V	after V	inside section V; 0x83621ef0, 210 instructions; called from gsys_Layer3DEffects.cpp:507
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:102	light_actor_restart	-	stays	game logic outside; 0x82e3e830, 51 instructions; called from gsys_SceneResolution.cpp:248
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:103	resource_handle_update	-	stays	game logic outside; 0x80383bc0, 173 instructions; called from gsys_SceneResolution.cpp:458
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:104	resource_handle_is_failed	-	stays	game logic outside; 0x80717dd0, 81 instructions; called from gsys_SceneResolution.cpp:459
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:105	resource_handle_release	-	stays	game logic outside; 0x801b4090, 114 instructions; called from gsys_SceneResolution.cpp:461
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:106	ndsr_stage_settings	V	after V	inside section V; 0x80ea3470, 54 instructions; called from gsys_BaseResolution.cpp:238
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:107	smaa_graphics	V	after V	inside section V; 0x815020a0, 89 instructions; called from gsys_Smaa.cpp:361
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:108	ndsr_network_run_kind1	V	after V	inside section V; 0x81502210, 44 instructions; called from gsys_Smaa.cpp:418
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:109	ndsr_network_run_kind2	V	after V	inside section V; 0x815022c0, 50 instructions; called from gsys_Smaa.cpp:413
+3 call list: function	agl	libs/include/engine/engine_CallList.h:110	layer_display_restart	A	after A	inside section A; 0x83563500, 65 instructions; called from agl_LayerDisplay.cpp:133
+3 call list: function	agl	libs/include/engine/engine_CallList.h:111	layer_display_draw	A	after A	inside section A; 0x835632e0, 91 instructions; called from agl_LayerDisplay.cpp:137
+3 call list: function	agl	libs/include/engine/engine_CallList.h:112	layer_display_lists_end	A	after A	inside section A; 0x802abb40, 169 instructions; called from agl_LayerDisplay.cpp:139
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:113	layer3d_frame_output	B	after B	inside section B; 0x8027aa60, 291 instructions; called from gsys_Layer3DEffects.cpp:580
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:114	depth_buffer_last_end	A	after A	inside section A; 0x80270700, 44 instructions; called from gsys_Layer3DEffects.cpp:581
+3 call list: function	agl	libs/include/engine/engine_CallList.h:115	job_gpu_sync	A	after A	inside section A; 0x8007de00, 251 instructions; called from agl_DrawHolder.cpp:50
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:116	view_turn_copy	D	after D	inside section D; 0x8006ff50, 83 instructions; called from gsys_Layer3D.cpp:51
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:117	debug_view_write	D	after D	inside section D; 0x800700a0, 170 instructions; called from gsys_Layer3D.cpp:122
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:118	debug_view_flip	D	after D	inside section D; 0x806dc370, 104 instructions; called from gsys_Layer3D.cpp:163
+3 call list: function	agl	libs/include/engine/engine_CallList.h:119	draw_holder_finish	A	after A	inside section A; 0x834bb6b0, 35 instructions; called from agl_DrawHolder.cpp:45
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:120	local_shadow_memory_remake	U	with the passes	inside section U; 0x80c4f3f0, 230 instructions; called from gsys_LocalShadowFrame.cpp:61
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:121	local_shadow_handle_write	U	with the passes	inside section U; 0x831e6360, 71 instructions; called from gsys_LightElements.cpp:54
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:122	desc_texture_slot_b	N	now	leads back to our own code; 0x800656b0, 116 instructions; called from spine_system.cpp:72
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:123	desc_texture_slot_c	N	now	leads back to our own code; 0x80065880, 164 instructions; called from spine_system.cpp:78
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:124	desc_register_texture	N	now	leads back to our own code; 0x80064920, 179 instructions; called from spine_system.cpp:75
+3 call list: function	hrhost	libs/include/engine/engine_CallList.h:125	util_hash_murmur64a_cstr	I	now	a plain function (libs has CalculateMurmurHash64A); 0x80689bf0, 192 instructions; called from spine_system.cpp:93
+3 call list: function	agl	libs/include/engine/engine_CallList.h:126	layer_debug_draw	U	with the passes	inside section U; 0x83562810, 220 instructions; called from agl_Layer.cpp:535
+3 call list: function	agl	libs/include/engine/engine_CallList.h:127	layer_dither_draw	U	with the passes	inside section U; 0x835a2090, 175 instructions; called from agl_Layer.cpp:466;agl_Layer.cpp:504
+3 call list: function	agl	libs/include/engine/engine_CallList.h:128	layer_capture_draw	U	with the passes	inside section U; 0x835a00b0, 82 instructions; called from agl_Layer.cpp:508
+3 call list: function	agl	libs/include/engine/engine_CallList.h:129	layer_capture_begin	U	with the passes	inside section U; 0x8093aea0, 98 instructions; called from agl_Layer.cpp:477
+3 call list: function	gsys models	libs/include/engine/engine_CallList.h:130	vfx_item_draw_3	G	after G	inside section G; 0x836d3430, 47 instructions; called from gsys_RenderJob.cpp:962
+3 call list: function	gsys models	libs/include/engine/engine_CallList.h:131	vfx_item_draw_6	G	after G	inside section G; 0x80279c60, 105 instructions; called from gsys_RenderJob.cpp:977
+3 call list: function	agl	libs/include/engine/engine_CallList.h:132	program_shaders_select	O	after O	inside section O; 0x8353a610, 115 instructions; called from agl_ShaderProgramCreate.cpp:82
+3 call list: function	agl	libs/include/engine/engine_CallList.h:133	gpu_memory_release	M	after M	inside section M; 0x8093dc50, 27 instructions; called from agl_DynamicTextureAllocator.cpp:256
+3 call list: function	agl	libs/include/engine/engine_CallList.h:134	dta_pool_record_create	M	after M	inside section M; 0x80c49380, 166 instructions; called from agl_DynamicTextureAllocator.cpp:497
+3 call list: function	agl	libs/include/engine/engine_CallList.h:135	dta_check_leaks	M	after M	inside section M; 0x83558ab0, 19 instructions; called from agl_Layer.cpp:396
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:136	render_job_record	U	now	leads back to our own code; 0x80084de0, 6516 instructions; called from gsys_FrameRecording.cpp:49
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:137	render_job_report	A	after A	inside section A; 0x836273f0, 171 instructions; called from gsys_FrameRecording.cpp:50;gsys_Layer3DEffects.cpp:584
+3 call list: function	agl	libs/include/engine/engine_CallList.h:138	profiler_begin	A	after A	inside section A; 0x8006e970, 91 instructions; called from agl_Layer.cpp:299;agl_Layer.cpp:440;agl_MainScreen.cpp:143
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:139	pass_sun_shadow	U	now	leads back to our own code; 0x80668fc0, 293 instructions; called from gsys_Layer3DOpaqueXlu.cpp:206
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:140	debug_clear_color	U	with the passes	inside section U; 0x836144b0, 6 instructions; called from gsys_SceneClear.cpp:164
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:141	grid_occluder_draw	U	with the passes	inside section U; 0x834bd0e0, 240 instructions; called from gsys_Layer3DOpaqueXlu.cpp:304
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:142	pass_gbuffer_begin	U	with the passes	inside section U; 0x835b3870, 561 instructions; called from gsys_Layer3DOpaqueXlu.cpp:318
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:143	probe_capture_step4	R	after R	inside section R; 0x83620810, 111 instructions; called from gsys_Layer3DOpaqueXlu.cpp:433
+3 call list: function	gsys env	libs/include/engine/engine_CallList.h:144	view_targets_free	U	with the passes	inside section U; 0x802731c0, 215 instructions; called from gsys_BeforeWater.cpp:287;gsys_Layer3DEffects.cpp:417;gsys_Layer3DEffects.cpp:582;gsys_Layer3DOpaqueXlu.cpp:434;gsys_Layer3DOpaqueXlu.cpp:437;gsys_Layer3DOpaqueXlu.cpp:541
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:145	pass_shadow_after_ao	U	with the passes	inside section U; 0x80656e30, 322 instructions; called from gsys_Layer3DOpaqueXlu.cpp:440
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:146	pass_view_items	U	with the passes	inside section U; 0x836189c0, 185 instructions; called from gsys_Layer3DOpaqueXlu.cpp:469
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:147	pass_view_items_light	U	with the passes	inside section U; 0x83618cb0, 109 instructions; called from gsys_Layer3DOpaqueXlu.cpp:473
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:148	pass_deferred_shading_begin	U	with the passes	inside section U; 0x8360daf0, 57 instructions; called from gsys_Layer3DOpaqueXlu.cpp:443
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:149	pass_deferred_shading_end	U	with the passes	inside section U; 0x8360dbe0, 60 instructions; called from gsys_Layer3DOpaqueXlu.cpp:482
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:150	pass_depth_copy_gate	U	with the passes	inside section U; 0x8028c510, 96 instructions; called from gsys_Layer3DOpaqueXlu.cpp:486
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:151	pass_silhouette	U	with the passes	inside section U; 0x8360dcd0, 99 instructions; called from gsys_Layer3DOpaqueXlu.cpp:496
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:152	pass_depth_grid_late	U	with the passes	inside section U; 0x8360d9b0, 32 instructions; called from gsys_Layer3DOpaqueXlu.cpp:503
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:153	depth_buffer_frame_end	A	after A	inside section A; 0x80272ae0, 63 instructions; called from gsys_Layer3DOpaqueXlu.cpp:540
+3 call list: function	vfx	libs/include/engine/engine_CallList.h:154	vfx_draw_list_add	G	after G	inside section G; 0x812b9c10, 100 instructions; called from vfx_DrawEngine.cpp:17
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:155	gsys_vfx_compute	G	after G	inside section G; 0x80664210, 218 instructions; called from gsys_Layer3DOpaqueXlu.cpp:289;gsys_Layer3DOpaqueXlu.cpp:394;gsys_Layer3DOpaqueXlu.cpp:547;gsys_ScenePhases.cpp:81;gsys_ScenePhases.cpp:97
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:156	pass_occlusion_grid_gather	U	now	leads back to our own code; 0x8067d890, 485 instructions; called from gsys_GBufferMerge.cpp:156
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:157	linear_depth_steps	U	with the passes	inside section U; 0x8067c9a0, 389 instructions; called from gsys_GBufferMerge.cpp:154;gsys_Layer3DEffects.cpp:174;gsys_Layer3DOpaqueXlu.cpp:315
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:158	gbuffer_textures_set	U	with the passes	inside section U; 0x8360d180, 82 instructions; called from gsys_Layer3DOpaqueXlu.cpp:364
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:159	gbuffer_bind	U	with the passes	inside section U; 0x835b4890, 18 instructions; called from gsys_Layer3DOpaqueXlu.cpp:378;gsys_Layer3DOpaqueXlu.cpp:386
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:160	pass_gbuffer_blend	U	with the passes	inside section U; 0x8360d380, 42 instructions; called from gsys_Layer3DOpaqueXlu.cpp:389
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:161	pass_gbuffer_vfx	G	after G	inside section G; 0x8360d430, 153 instructions; called from gsys_Layer3DOpaqueXlu.cpp:390
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:162	pass_pre_deferred_begin	U	with the passes	inside section U; 0x8360d6e0, 50 instructions; called from gsys_Layer3DOpaqueXlu.cpp:395
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:163	pass_pre_deferred_bind	U	with the passes	inside section U; 0x8360d7b0, 28 instructions; called from gsys_Layer3DOpaqueXlu.cpp:413
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:164	shading_set_bind	U	with the passes	inside section U; 0x836c3670, 31 instructions; called from gsys_Layer3DOpaqueXlu.cpp:414
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:165	pass_pre_deferred_xlu	U	with the passes	inside section U; 0x8360a1b0, 256 instructions; called from gsys_Layer3DOpaqueXlu.cpp:418
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:166	pass_pre_deferred_depth	U	with the passes	inside section U; 0x8360da30, 47 instructions; called from gsys_Layer3DOpaqueXlu.cpp:419
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:167	shading_set_bind_cleared	U	with the passes	inside section U; 0x836c36f0, 65 instructions; called from gsys_Layer3DOpaqueXlu.cpp:420
+3 call list: function	gsys rest	libs/include/engine/engine_CallList.h:168	pass_before_xlu	U	with the passes	inside section U; 0x8360d820, 97 instructions; called from gsys_Layer3DOpaqueXlu.cpp:400
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:172	vfx_object_call_command	G	after G	effects; called from vfx_DrawEngine.cpp:50;vfx_RendererEngine.cpp:75
+3 call list: virtual	vfx (gsys Vfx)	libs/include/engine/engine_CallList.h:173	vfx_object_find_float	G	after G	effects; called from gsys_VfxCallbackEngine.cpp:140
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:174	vfx_object_find	G	after G	effects; called from vfx_RendererEngine.cpp:54
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:175	vfx_renderer_count	G	after G	effects; called from vfx_RendererEngine.cpp:63
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:176	vfx_primitive_bind	G	after G	effects; called from vfx_RendererEngine.cpp:118
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:177	vfx_primitive_draw	G	after G	effects; called from vfx_RendererEngine.cpp:45
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:178	vfx_pass_draw	G	after G	effects; called from vfx_RendererEngine.cpp:86
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:179	vfx_particle_sort	G	after G	effects; called from vfx_RendererEngine.cpp:24
+3 call list: virtual	vfx	libs/include/engine/engine_CallList.h:180	vfx_draw_key	G	after G	effects; called from vfx_DrawEngine.cpp:21
+3 call list: virtual	vfx (gsys Vfx)	libs/include/engine/engine_CallList.h:181	vfx_bind	G	after G	effects; called from gsys_VfxDraw.cpp:150
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:182	layer_job_run	A	after A	one known class (0x84c227d0); called from gsys_FrameRecording.cpp:61
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:183	demo_is_ending	C	stays	a game object outside our trees; called from gsys_SceneResolution.cpp:279
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:184	smaa_output_is_ready	passes	after V	the output object of SMAA; called from gsys_Layer3DEffects.cpp:503
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:185	smaa_output_draw	passes	after V	the output object of SMAA; called from gsys_Layer3DEffects.cpp:524
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:186	layer_step_count	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:248
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:187	layer_step_name	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:298
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:188	layer_step_test	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:260;agl_Layer.cpp:269
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:189	layer_keeps_target	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:254
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:190	layer_step_event	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:320;agl_Layer.cpp:337;agl_Layer.cpp:483;agl_Layer.cpp:489;agl_Layer.cpp:523;agl_Layer.cpp:539
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:191	layer_item_event	A	after A; table	four layer classes found, one built by the game's gfx module (0x84ba9c48, layer_base_create); called from agl_Layer.cpp:327;agl_Layer.cpp:331
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:192	layer_item_draw	A	stays	delegates of game code (2D layers); called from agl_Layer.cpp:151;agl_Layer.cpp:162
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:193	block_bind_stage	L	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists; called from agl_BlockBind.cpp:51;agl_DrawRecord.cpp:44
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:194	render_target_update	passes	now?	one color and one depth target class (0x84c1fff0, 0x84c20020), both known; called from agl_DrawRecord.cpp:293;agl_TextureSampling.cpp:323
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:195	render_buffer_begin	passes	after A	the same two, and the window's buffer; called from agl_DrawRecord.cpp:260;gsys_SunShadowDraw.cpp:111
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:196	render_buffer_end	N	now	one helper exists: record::EndBuffer; two buffer classes with the same code (0x84c1ff98, 0x84c1ff40), a third (0x84c17078, the window's) differs; called from agl_LocalTargets.h:32;gsys_ScenePhaseParts.h:119;agl_DrawRecord.cpp:273;agl_Layer.cpp:212;agl_Layer.cpp:356;agl_MainScreen.cpp:133;gsys_Bloom.cpp:73;gsys_ColorCopy.cpp:55;gsys_CubeFaceDraw.cpp:94;gsys_DebugPasses.cpp:42;gsys_DofPasses.cpp:305;gsys_Layer3DEffects.cpp:123;gsys_Layer3DOpaqueXlu.cpp:241;gsys_LensFlare.cpp:37;gsys_RadialBlur.cpp:54;gsys_ToneMapping.cpp:330
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:197	runtime_cast	B	stays	a game object outside our trees; called from agl_MainScreen.cpp:172;gsys_DebugPasses.cpp:54
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:198	profiler_end	A	drop	the profiler: is it ever set?; called from agl_Layer.cpp:73;agl_MainScreen.cpp:148
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:199	work_item_camera	passes	after D	work items of the pipeline; called from gsys_Layer3D.cpp:161
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:200	listener_view_event	passes	stays	a callback that other code registers; called from gsys_Layer3D.cpp:124
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:201	listener_step	passes	stays	a callback that other code registers; called from gsys_Layer3D.cpp:64
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:202	listener_draw	passes	stays	a callback that other code registers; called from gsys_Layer3DEffects.cpp:113;gsys_Layer3DOpaqueXlu.cpp:197
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:203	listener_draw_end	passes	stays	a callback that other code registers; called from gsys_Layer3DOpaqueXlu.cpp:536
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:204	listener_camera_written	passes	stays	a callback that other code registers; called from gsys_Layer3D.cpp:167
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:205	heap_allocate	M	stays	a game object outside our trees; called from agl_DynamicTextureAllocator.cpp:495;gsys_SunShadowQuality.cpp:67
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:206	shape_item_draw	I	after I	four shape item classes (known), ten model classes; called from gsys_RenderJob.cpp:353
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:207	depth_target_changed	passes	now?	one depth target class: call the code of agl_TextureSampling.cpp; called from gsys_SunShadowDraw.cpp:81
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:208	shadow_entry_kind	passes	after D	the shadow entry object; called from gsys_SunShadowDraw.cpp:183
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:209	shape_item_prepare	I	after I	four shape item classes (known), ten model classes; called from gsys_RenderJob.cpp:995
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:210	model_item_draw	I	after I	four shape item classes (known), ten model classes; called from gsys_RenderJob.cpp:1001
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:211	vfx_item_before	I	after G	callbacks around an effect item; called from gsys_RenderJob.cpp:965;gsys_VfxWaterPass.cpp:129
+3 call list: virtual	gsys env	libs/include/engine/engine_CallList.h:212	env_object_cast	D	after D; table	the environment objects; called from gsys_EnvObjectCast.cpp:13
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:213	unit_shape_count	I	after I	four shape item classes (known), ten model classes; called from gsys_RenderJob.cpp:283
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:214	projection_value	S	after D	four projection classes (0x84c18c70, cf0, d70, df0), none outside sead found; called from gsys_LocalShadowResolve.cpp:78
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:215	delegate_invoke	B	stays	a callback that other code registers; called from gsys_DisplaySettings.cpp:88;gsys_EnvBlockWrite.cpp:164;gsys_PassJobs.cpp:30;gsys_PipelineListener.cpp:37;gsys_Reflection.cpp:148;gsys_RenderJob.cpp:49;gsys_SunShadowDraw.cpp:179;gsys_XluZPrePass.cpp:130
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:216	delegate_is_bound	B	stays	a callback that other code registers; called from gsys_DisplaySettings.cpp:87;gsys_PassJobs.cpp:23;gsys_Reflection.cpp:144;gsys_RenderJob.cpp:46;gsys_XluZPrePass.cpp:123
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:217	query_test	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code; called from agl_OcclusionQuery.cpp:40
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:218	query_program	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code; called from agl_OcclusionQuery.cpp:47
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:219	query_bind	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code; called from agl_OcclusionQuery.cpp:53
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:220	query_draw	H	after H	four query classes (0x84c22b88, be8, c68, cc8), all made in agl/gsys code; called from agl_OcclusionQuery.cpp:69
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:221	decal_item_begin	passes	after U	decal items; called from gsys_DecalAo.cpp:146
+3 call list: virtual	gsys rest	libs/include/engine/engine_CallList.h:222	decal_item_draw	passes	after U	decal items; called from gsys_DecalAo.cpp:147
+3 call list: virtual	gsys env	libs/include/engine/engine_CallList.h:223	env_object_block_data	D	after D; table	20 environment classes, 6 of them in the game's gfx module; called from gsys_LightElements.cpp:59
+3 call list: virtual	hrhost	libs/include/engine/engine_CallList.h:224	release_filter_accepts	-	stays	a game object outside our trees; called from spine_system.cpp:95
+3 call list: virtual	hrhost	libs/include/engine/engine_CallList.h:225	stage_name_seed	-	stays	a game object outside our trees; called from spine_system.cpp:97
+3 call list: virtual	gsys models	libs/include/engine/engine_CallList.h:226	block_shape_write	I	after D	block shapes; called from gsys_ShapeBlock.cpp:29
+3 call list: virtual	gsys env	libs/include/engine/engine_CallList.h:227	water_model_world_matrix	Q	after Q	the water model; called from gsys_Water.cpp:95
+3 call list: virtual	hrhost	libs/include/engine/engine_CallList.h:228	foliage_object_is_ready	-	after E	16 kinds; 8 of them have their own; called from spine_foliage.cpp:21;gsys_FoliageDispatch.cpp:51
+3 call list: virtual	gsys foliage	libs/include/engine/engine_CallList.h:229	foliage_object_dispatch	E	now?	all 17 foliage tables have the same empty function here; called from gsys_FoliageDispatch.cpp:53
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:230	storage_block_flush	passes	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists; called from agl_DrawRecord.cpp:571
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:231	storage_block_barrier	passes	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists; called from agl_DrawRecord.cpp:561
+3 call list: virtual	hrhost	libs/include/engine/engine_CallList.h:232	settings_cast	-	stays	a game object outside our trees; called from spine_system.cpp:50;engine_SettingsParam.h:21;gsys_BakeLightDraw.cpp:222;gsys_DisplaySettings.cpp:146;gsys_EnvCubeDraw.cpp:403;gsys_Foliage.cpp:219;gsys_LightExposure.cpp:33;gsys_SceneLights.cpp:297;gsys_SceneResolution.cpp:153;gsys_WaterSim.cpp:58
+3 call list: virtual	agl	libs/include/engine/engine_CallList.h:233	block_alignment	L	now?	two block classes in the image (0x84c201c0; 0x84c1aab0 and 0x84c52418), both known; the fallback is not reached unless a hidden class exists; called from agl_DrawContext.h:305
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:237	fixed_render_scale	-	stays	setting; called from gsys_ResolutionControl.cpp:332;gsys_SceneResolution.cpp:392
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:238	dynamic_resolution_ran	-	stays	setting; called from gsys_ResolutionControl.cpp:338
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:239	picture_size	-	stays	setting; called from gsys_BaseResolution.cpp:215;gsys_DisplaySettings.cpp:106
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:240	display_refresh_wanted	-	stays	setting; called from gsys_DisplaySettings.cpp:180
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:241	window_frame_size	-	stays	setting; called from gsys_BaseResolution.cpp:128;gsys_DisplaySettings.cpp:127
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:242	sun_shadow_scale	-	stays	setting; called from gsys_SunShadowQuality.cpp:35;gsys_SunShadowQuality.cpp:87
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:243	is_checking	-	goes with the check	check (other task); called from gsys_Layer3DOpaqueXlu.cpp:203
+3 call list: system	hrhost	libs/include/engine/engine_CallList.h:244	lock_mutex	-	stays	system; called from spine_system.cpp:31;agl_DynamicTextureAllocator.cpp:37;agl_GpuEvent.cpp:63;agl_LayerList.cpp:147;agl_LayerList.cpp:206;agl_RecordSampler.cpp:17;agl_RecordSampler.cpp:29;agl_RecordSampler.cpp:42;agl_ShaderProgramCreate.cpp:81;agl_TextureRegistry.cpp:37;agl_TextureSampling.cpp:24;gsys_FoliageDispatch.cpp:36;gsys_GpuCull.cpp:99;gsys_Layer3DOpaqueXlu.cpp:225;gsys_LocalShadowDraw.cpp:68;gsys_LocalShadowResolve.cpp:422;gsys_PipelineListener.cpp:34;gsys_RenderJob.cpp:618;gsys_SceneEnd.cpp:75;gsys_SceneResolution.cpp:457;gsys_Snapshot.cpp:217;gsys_ViewClusters.cpp:17
+3 call list: system	hrhost	libs/include/engine/engine_CallList.h:245	unlock_mutex	-	stays	system; called from spine_system.cpp:32;agl_DynamicTextureAllocator.cpp:38;agl_GpuEvent.cpp:68;agl_LayerList.cpp:158;agl_LayerList.cpp:211;agl_RecordSampler.cpp:23;agl_RecordSampler.cpp:33;agl_RecordSampler.cpp:44;agl_ShaderProgramCreate.cpp:83;agl_TextureRegistry.cpp:38;agl_TextureSampling.cpp:25;gsys_FoliageDispatch.cpp:38;gsys_GpuCull.cpp:107;gsys_Layer3DOpaqueXlu.cpp:230;gsys_LocalShadowDraw.cpp:73;gsys_LocalShadowResolve.cpp:424;gsys_PipelineListener.cpp:39;gsys_RenderJob.cpp:636;gsys_SceneEnd.cpp:82;gsys_SceneResolution.cpp:466;gsys_Snapshot.cpp:228;gsys_ViewClusters.cpp:22
+3 call list: system	agl	libs/include/engine/engine_CallList.h:246	yield_thread	-	stays	system; called from agl_Layer.cpp:307;gsys_FrameRecording.cpp:52
+3 call list: system	engine	libs/include/engine/engine_CallList.h:247	atomic_monitor	-	stays	system; called from engine_Waits.h:20
+3 call list: system	engine	libs/include/engine/engine_CallList.h:248	atomic_wait	-	stays	system; called from engine_Waits.h:21
+3 call list: system	engine	libs/include/engine/engine_CallList.h:249	atomic_notify_all	-	stays	system; called from engine_Waits.h:30
+3 call list: system	hrhost	libs/include/engine/engine_CallList.h:250	worker_index	-	stays	system; called from spine_system.cpp:34;agl_DrawHolder.cpp:30;agl_DynamicTextureAllocator.cpp:587;agl_Layer.cpp:73;agl_Layer.cpp:385;gsys_BeforeWater.cpp:58;gsys_FrameRecording.cpp:93;gsys_LocalShadowResolve.cpp:302;gsys_RenderJob.cpp:526;gsys_RenderJob.cpp:527;gsys_VfxDraw.cpp:135;gsys_VfxDraw.cpp:141;gsys_VfxDraw.cpp:171;gsys_VfxDraw.cpp:192;gsys_VfxDraw.cpp:266;gsys_VfxWaterPass.cpp:49;gsys_WaterSim.cpp:44;gsys_WetMask.cpp:283
+3 call list: system	vfx (gsys Vfx)	libs/include/engine/engine_CallList.h:251	system_tick	-	stays	system; called from gsys_VfxDraw.cpp:138;gsys_VfxDraw.cpp:173
+3 call list: system	hrhost	libs/include/engine/engine_CallList.h:252	thread_value	-	stays	system; called from spine_system.cpp:33;gsys_WaterSim.cpp:39
+3 call list: system	gsys env	libs/include/engine/engine_CallList.h:253	whole_frames	-	can be a direct call	patch glue; called from gsys_WaterSim.cpp:115
+3 call list: system	agl	libs/include/engine/engine_CallList.h:254	name_layer_list	-	stays	our renderer; called from agl_LayerList.cpp:84
+3 call list: system	agl	libs/include/engine/engine_CallList.h:255	name_compute_list	-	stays	our renderer; called from agl_LayerList.cpp:82
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:256	upscale	-	stays	our renderer; called from gsys_Smaa.cpp:406
+3 call list: system	agl	libs/include/engine/engine_CallList.h:257	adjust_viewport	-	can be a direct call	patch glue; called from agl_DrawRecord.cpp:244
+3 call list: system	agl	libs/include/engine/engine_CallList.h:258	is_mutex_held	-	stays	system; called from agl_DynamicTextureAllocator.cpp:650;agl_DynamicTextureAllocator.cpp:650
+3 call list: system	agl	libs/include/engine/engine_CallList.h:259	park_frames	-	stays	setting; called from agl_DynamicTexturePlaces.cpp:116
+3 call list: system	agl	libs/include/engine/engine_CallList.h:260	park_fill	-	stays	setting; called from agl_DynamicTexturePlaces.cpp:39
+3 call list: system	agl	libs/include/engine/engine_CallList.h:261	transient_range_size	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:133
+3 call list: system	agl	libs/include/engine/engine_CallList.h:262	virtual_pool_range	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:128
+3 call list: system	agl	libs/include/engine/engine_CallList.h:263	transient_pool	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:135
+3 call list: system	agl	libs/include/engine/engine_CallList.h:264	transient_image_need	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:143
+3 call list: system	agl	libs/include/engine/engine_CallList.h:265	transient_slot	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:180;agl_DynamicTexturePlaces.cpp:258
+3 call list: system	agl	libs/include/engine/engine_CallList.h:266	transient_outside	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:156
+3 call list: system	agl	libs/include/engine/engine_CallList.h:267	target_given	-	stays	our renderer; called from agl_DynamicTexturePlaces.cpp:327
+3 call list: system	agl	libs/include/engine/engine_CallList.h:268	dta_alloc_at	-	can be a direct call	patch glue; called from agl_RecordTexture.cpp:27
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:269	local_shadow_rounding	-	stays	setting; called from gsys_LocalShadowMap.cpp:145
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:270	local_shadow_scale	-	stays	setting; called from gsys_LocalShadowMap.cpp:152
+3 call list: system	agl	libs/include/engine/engine_CallList.h:271	dta_free	-	can be a direct call	patch glue; called from agl_RecordTexture.cpp:31;gsys_Layer3D.cpp:56;gsys_Layer3DEffects.cpp:230;gsys_Layer3DOpaqueXlu.cpp:117;gsys_Smaa.cpp:207;gsys_SunShadowDraw.cpp:42
+3 call list: system	gsys rest	libs/include/engine/engine_CallList.h:272	count_step	-	can be a direct call	patch glue; called from gsys_Layer3D.cpp:114;gsys_Layer3D.cpp:133;gsys_Layer3D.cpp:158;gsys_Layer3DEffects.cpp:592;gsys_Layer3DOpaqueXlu.cpp:587
+3 call list: system	gsys models	libs/include/engine/engine_CallList.h:273	check_shape	-	goes with the check	check (other task); called from gsys_MaterialBind.cpp:621
+3 call list: system	agl	libs/include/engine/engine_CallList.h:274	name_job_list	-	stays	our renderer; called from agl_LayerList.cpp:80
+3 call list: system	gsys models	libs/include/engine/engine_CallList.h:275	job_work_place	-	can be a direct call	patch glue; called from gsys_PassJobs.cpp:50
+3 call list: system	gsys models	libs/include/engine/engine_CallList.h:276	inline_pass_note	-	can be a direct call	patch glue; called from gsys_PassJobs.cpp:66
+3 call list: system	hrhost	libs/include/engine/engine_CallList.h:277	fatal	-	stays	system; called from spine_system.cpp:46;agl_DynamicTextureAllocator.cpp:132;agl_DynamicTextureAllocator.cpp:470;agl_DynamicTextureAllocator.cpp:611;agl_LayerDisplay.cpp:82;agl_LayerList.cpp:242;gsys_PassJobs.cpp:44;gsys_Smaa.cpp:380;gsys_SunShadowQuality.cpp:66
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:68	Renderer::SetupDraw / SetupEngineDraw	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:127	ParticleRenderer::Draw / DrawEngine	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:98	BindParticleResource / BindEngineParticleResource	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:51	FindEnginePrimitive (module loop)	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:60	ModifyEngineInstanceCount (module loop)	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:42	qualified call around the table	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_RendererEngine.cpp:122	qualified call around the table	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_ComputeEngine.cpp:25	Emitter::DispatchCompute / DispatchEngineCompute	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_DrawEngine.cpp:13	walk through own virtuals / EngineDispatch	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_DrawEngine.cpp:56	System::BuildDrawList / BuildEngineDrawList	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_DrawEngine.cpp:60	System::DrawMethod / DrawEngineMethod	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_EmitterGpuData.cpp:116	Emitter::WriteGpuData / WriteEngineGpuData	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_EmitterGpuData.cpp:172	EmitterSet::WriteGpuData / WriteEngineGpuData	G	after G	
+4 twin	vfx	libs/src/vfx/vfx_StripeEngine.cpp:235	stripe renderers, for the game's objects only	G	after G	
+4 twin	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxDraw.cpp:130	VfxManager::DrawMethod / DrawEngineMethod	G	after G	
+4 twin	vfx (gsys Vfx)	libs/src/gsys/gsys_VfxCallbackEngine.cpp:129	gsys' callback class / free functions	G	after G	
+4 twin	agl	libs/include/agl/agl_DrawContext.h:300	GetAlignment / AskAlignment	L	later	
+4 twin	agl	libs/include/agl/agl_DrawContext.h:310	BeginCpuRead / AskCpuRead	L	later	
+4 twin	gsys models	libs/src/gsys/gsys_ShapeBlock.cpp:26	WriteElement / AskWriteElement	I	later	
+4 twin	gsys env	libs/src/gsys/gsys_Water.cpp:92	GetWorldMatrix / AskWorldMatrix	Q	later	
+4 twin	agl	libs/src/agl/agl_DrawRecord.cpp:36	BindBlockAt (agl_BlockBind.cpp) / BindBlockStage: the same test twice, both linked	passes	now	
+4 twin	gsys rest	libs/src/gsys/gsys_TextureView.cpp:53	agl::RegisterTextureView / gsys::TextureViewManager::RegisterView: both linked; the second goes through the game's hooks	N	now	
+4 twin	agl	libs/include/agl/agl_DrawHolder.h:141	agl::RenderManager / gsys::TextureViewManager: one game object	A	now	
+4 twin	agl	libs/include/agl/agl_DrawHolder.h:296	agl::DrawHolder / agl::JobHolder: one game object	A	later	
+4 twin	gsys models	libs/src/gsys/gsys_RenderJob.cpp:1189	gsys_JobRecord.cpp (classes) / gsys_RenderJob.cpp (game's objects)	I	later	
+5 declared twice	agl	libs/include/agl/agl_DrawHolder.h:17	GraphicsDevice	A	now	same name in 3 files: views of one game object
+5 declared twice	agl	libs/src/agl/agl_BlockBind.cpp:14	GraphicsDevice	L	now	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_DisplaySettings.cpp:31	GraphicsDevice	B	now	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/include/gsys/gsys_FrameTimer.h:9	FrameTimer	C	now	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ResolutionControl.cpp:43	FrameTimer	C	now	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:142	FrameTimer	C	now	same name in 3 files: views of one game object
+5 declared twice	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:198	PipelineList	E	now	same name in 4 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ScenePrepare.cpp:35	PipelineList	passes	now	same name in 4 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:49	PipelineList	C	now	same name in 4 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:77	PipelineList	passes	now	same name in 4 files: views of one game object
+5 declared twice	gsys rest	libs/include/gsys/gsys_ScenePhaseParts.h:44	SystemTextures	passes	now	same name in 6 files: views of one game object
+5 declared twice	agl	libs/src/agl/agl_DepthBufferDraw.cpp:154	SystemTextures	-	now	same name in 6 files: views of one game object
+5 declared twice	gsys models	libs/src/gsys/gsys_MaterialBind.cpp:508	SystemTextures	I	now	same name in 6 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneDispatch.cpp:19	SystemTextures	-	now	same name in 6 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:128	SystemTextures	C	now	same name in 6 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SkinShading.cpp:348	SystemTextures	passes	now	same name in 6 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_GBufferMerge.cpp:29	SystemPrograms	passes	now	same name in 2 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneColor.cpp:31	SystemPrograms	passes	now	same name in 2 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_BaseResolution.cpp:114	World	C	now	same name in 5 files: views of one game object
+5 declared twice	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:183	World	E	now	same name in 5 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_GpuCull.cpp:41	World	E	now	same name in 5 files: views of one game object
+5 declared twice	gsys env	libs/src/gsys/gsys_SceneLights.cpp:35	World	D	now	same name in 5 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:67	World	passes	now	same name in 5 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_GpuCull.cpp:30	Environment	E	check	same name in 3 files: views of one game object
+5 declared twice	gsys env	libs/src/gsys/gsys_SceneLights.cpp:30	Environment	D	check	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:58	Environment	passes	check	same name in 3 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneDispatch.cpp:32	ViewCameras	-	check	same name in 2 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_ToneMapping.cpp:137	ViewCameras	passes	check	same name in 2 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_Layer3DEffects.cpp:265	Camera	passes	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_LocalShadowResolve.cpp:59	Camera	S	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys env	libs/src/gsys/gsys_SceneLights.cpp:258	Camera	D	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_Stars.cpp:34	Camera	passes	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_VolumeMask.cpp:17	Camera	passes	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_WetMask.cpp:40	Camera	passes	check	same name in 6 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/include/agl/agl_Layer.h:207	LayerRenderer	A	now	same name in 2 files: views of one game object
+5 declared twice	gsys rest	libs/src/gsys/gsys_FrameRecording.cpp:20	LayerRenderer	A	now	same name in 2 files: views of one game object
+5 declared twice	gsys env	libs/include/gsys/gsys_WorldMgr.h:9	WorldEnvState	-	check	same name in 2 files: views of one game object
+5 declared twice	gsys env	libs/include/gsys/gsys_WorldEnv.h:520	WorldEnvState	D	check	same name in 2 files: views of one game object
+5 declared twice	game	libs/include/game/game_ActorJudge.h:61	ActorParam	-	check	same name in 2 files: views of one game object
+5 declared twice	gsys models	libs/include/gsys/gsys_ModelActorInfo.h:153	ActorParam	I	check	same name in 2 files: views of one game object
+5 declared twice	agl	libs/include/agl/agl_DynamicTextureAllocator.h:15	FrameCounter	M	check	same name in 2 files: views of one game object
+5 declared twice	agl	libs/src/agl/agl_GpuEvent.cpp:18	FrameCounter	A	check	same name in 2 files: views of one game object
+5 declared twice	agl	libs/include/agl/agl_RenderTarget.h:19	TextureData	-	check	same name in 2 files: views of one game object
+5 declared twice	agl	libs/include/agl/agl_TextureData.h:64	TextureData	P	check	same name in 2 files: views of one game object
+5 declared twice	tera	libs/include/tera/tera_Node.h:454	MaterialTextureRef	F	check	same name in 2 files: views of one game object
+5 declared twice	gsys models	libs/include/gsys/gsys_ModelInit.h:40	MaterialTextureRef	I	check	same name in 2 files: views of one game object
+5 declared twice	agl	libs/src/agl/agl_CompressedCopy.cpp:27	TextureView	-	check	same name in 5 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/src/agl/agl_TextureSampling.cpp:30	TextureView	N	check	same name in 5 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/src/agl/agl_WindowBlit.cpp:79	TextureView	B	check	same name in 5 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_SceneDispatch.cpp:99	TextureView	-	check	same name in 5 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys rest	libs/src/gsys/gsys_Smaa.cpp:62	TextureView	V	check	same name in 5 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/src/agl/agl_DynamicTextureAllocator.cpp:36	Lock	M	check	same name in 3 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/src/agl/agl_TextureRegistry.cpp:36	Lock	N	check	same name in 3 files: a helper or a different thing is possible, not compared
+5 declared twice	agl	libs/src/agl/agl_TextureSampling.cpp:23	Lock	N	check	same name in 3 files: a helper or a different thing is possible, not compared
+5 declared twice	gfx	libs/include/nn/gfx/gfx_State.h:13	BlendState	-	check	same name in 2 files: a helper or a different thing is possible, not compared
+5 declared twice	nvn	libs/include/nvn/nvn_State.h:11	BlendState	-	check	same name in 2 files: a helper or a different thing is possible, not compared
+5 declared twice	gfx	libs/include/nn/gfx/gfx_State.h:55	DepthStencilState	-	check	same name in 2 files: a helper or a different thing is possible, not compared
+5 declared twice	nvn	libs/include/nvn/nvn_State.h:40	DepthStencilState	-	check	same name in 2 files: a helper or a different thing is possible, not compared
+5 declared twice	gsys env	libs/include/gsys/gsys_Water.h:386	SystemTextureSet	Q	check	same name in 2 files: views of one game object
+5 declared twice	vfx	libs/include/nn/vfx/vfx_Renderer.h:126	SystemTextureSet	G	check	same name in 2 files: views of one game object
+5 table field in a mirror	agl	libs/include/agl/agl_CubeFilter.h:24	pVirtuals	passes	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_CubeFilter.h:27	pVirtuals	passes	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_CubeMap.h:416	engineVtable	passes	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_DepthBufferDraw.h:123	pVirtuals	-	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_DrawHolder.h:268	pVtable	A	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_DynamicTextureAllocator.h:79	pVtable	M	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_LocalTargets.h:79	pVirtuals	N	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_OcclusionDepth.h:52	vtable	-	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_Parameter.h:61	pVtable	D	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_Parameter.h:74	pVtable	D	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_TextureSampling.h:69	pVirtuals	N	with the class	
+5 table field in a mirror	agl	libs/include/agl/agl_UniformRing.h:20	pVirtuals	L	with the class	
+5 table field in a mirror	game	libs/include/game/game_PreActorRenderer.h:143	engineVtable	-	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_BakeRecords.h:83	engineVtables	R	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_DecalAo.h:15	pVirtuals	passes	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_Env.h:1155	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_Env.h:1263	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_Env.h:1649	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_EnvBaseSource.h:98	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_EnvBlendType.h:18	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_EnvCubeCapture.h:123	viewportVtable	passes	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_EnvPaletteName.h:17	pVtable	D	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_EnvPaletteName.h:32	pVtable	D	with the class	
+5 table field in a mirror	gsys foliage	libs/include/gsys/gsys_Foliage.h:1180	pVtable	E	with the class	
+5 table field in a mirror	gsys foliage	libs/include/gsys/gsys_Foliage.h:1411	pVtable	E	with the class	
+5 table field in a mirror	gsys foliage	libs/include/gsys/gsys_FoliageParam.h:12	pVtable	E	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_FrameRecording.h:15	pVtable	A	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_LocalShadow.h:148	pVtable	S	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_LocalShadow.h:178	pVtable	S	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_LocalShadow.h:703	viewportVtable	S	with the class	
+5 table field in a mirror	gsys models	libs/include/gsys/gsys_ModelUnit.h:719	vtable	I	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_Reflection.h:24	pVirtuals	passes	with the class	
+5 table field in a mirror	gsys rest	libs/include/gsys/gsys_SunShadow.h:687	pVtable	passes	with the class	
+5 table field in a mirror	vfx (gsys Vfx)	libs/include/gsys/gsys_VfxDraw.h:358	pVtable	G	with the class	
+5 table field in a mirror	gsys env	libs/include/gsys/gsys_Water.h:163	pVtable	Q	with the class	
+5 table field in a mirror	sead	libs/include/sead/sead_Frustum.h:53	engineVtable	-	with the class	
+5 table field in a mirror	tera	libs/include/tera/tera_Height.h:313	vtable	F	with the class	
+5 table field in a mirror	tera	libs/include/tera/tera_Height.h:468	vtable	F	with the class	
+5 table field in a mirror	tera	libs/include/tera/tera_Node.h:850	vtable	F	with the class	
+5 table field in a mirror	tera	libs/include/tera/tera_SceneSetup.h:73	vtable	F	with the class	
+5 weak function	agl	libs/src/agl/agl_DrawContext.cpp:10	FlushMappedRange	L	now: make it a normal function	
+5 weak function	agl	libs/src/agl/agl_DrawContext.cpp:15	InvalidateMappedRange	L	now: make it a normal function	
+5 weak function	agl	libs/src/agl/agl_Parameter.cpp:285	CastParameterObject	D	when its file is linked	
+5 table field in a mirror	gsys rest	libs/src/gsys/gsys_DebugPasses.cpp:62	pVirtuals	passes	with the class	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:212	RmParamSet::FindParam	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:216	RmParamSet::SetParam	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:218	RmModelScene::GetViewCount	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:222	RmMutex::Lock	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:224	RmMutex::Unlock	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:226	EnvView::RefreshSetup	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:227	EnvFluid::Update	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:228	EnvVolumeFog::Update	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:229	EnvWaterSurface::Update	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:230	EnvCa8::Update	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:231	EnvShadowCaster::GetUnk30	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:234	EnvShadowCaster::GetUnk20	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:237	NamedFlagObject::GetReadyCount	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:240	ResourceReleaseFilter::Accepts	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:243	GameBancParam::GetNameHashSeed	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:246	RmShadowQuality::UpdateSplit	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:248	LocalShadowManager::Update	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:250	RmSkyGround::UpdateAtmosphere	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:251	GatherEnvLights	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:252	CalcHeightMapParams	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:253	CalcHeightMapParamsB	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:254	CalcMurmurHash64A	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:258	GetCubeFarFadeRange	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:262	RmShadowBoxList::Reset	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:264	RmShadowBoxList::AllocBox	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:268	AcquireGameBancParam	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys env	libs/src/gsys/gsys_Env.cpp:272	ReleaseGameBancParam	D	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1618	GetFoliageSystem	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1622	GetFoliageFluidTexture	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1626	GetFoliageDefaultTextures	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1630	GetSceneDepthResources	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1634	GetNamedFlagTable	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1638	GetFoliageLodSwitch	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1642	GetFoliageLodBands	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1646	GetFoliageGameScene	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1651	GetFoliageWindManager	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1654	GetFoliageEnvValues	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1657	GetEnvValue	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1660	GetCurrentEnvValueKey	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1663	FindEnvValue	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1666	GetGameDataBool	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1670	FoliageCtxObject::IsReady	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1673	FoliageCtxObject::Update	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1674	FoliageWindSource::GetWind	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1677	GetTiledCacheSettings	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1681	BindMeshDrawRecord	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1682	BindMeshDrawSettings	E	now: delete the body (the linker then says what is missing)	
+5 weak function	gsys foliage	libs/src/gsys/gsys_Foliage.cpp:1818	RequestResourceLoad	E	now: delete the body (the linker then says what is missing)	
+5 table field in a mirror	gsys rest	libs/src/gsys/gsys_LocalShadowMap.cpp:28	pVirtuals	S	with the class	
+5 weak function	gsys models	libs/src/gsys/gsys_ModelViews.cpp:1249	GetMemoryPoolFlags	H	now: make it a normal function	
+5 weak function	gsys models	libs/src/gsys/gsys_ModelViews.cpp:1252	FlushMappedRange	H	now: make it a normal function	
+5 weak function	gsys models	libs/src/gsys/gsys_ModelViews.cpp:1255	InvalidateMappedRange	H	now: delete the body (the linker then says what is missing)	
+5 table field in a mirror	gsys rest	libs/src/gsys/gsys_PipelineListener.cpp:16	pFunctions	I	with the class	
+5 table field in a mirror	gsys models	libs/src/gsys/gsys_RenderJob.cpp:921	pVtable	I	with the class	
+5 table field in a mirror	gsys rest	libs/src/gsys/gsys_SceneResolution.cpp:107	pVtable	C	with the class	
+5 table field in a mirror	gsys rest	libs/src/gsys/gsys_SunShadowDraw.cpp:61	pVtable	passes	with the class	
+5 weak function	gsys env	libs/src/gsys/gsys_Water.cpp:207	GetCameraNameTable	Q	now: delete the body (the linker then says what is missing)	
+5 weak function	tera	libs/src/tera/tera_GridMesh.cpp:322	IndexBuffer::GetBufferAddress	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Height.cpp:740	GroundStage::GetStageRanges	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Height.cpp:743	GroundStage::CastFrom	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Height.cpp:744	Drawable::Precull	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:514	InvalidateMappedRange	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:516	Thread::GetTlsValue	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:520	Heap::Alloc	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:524	Heap::GetOverride	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:528	Heap::AlignedAlloc	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:534	Heap::FreeObject	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:538	Heap::Free	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:542	HeapManager::GetInstance	F	when its file is linked	
+5 weak function	tera	libs/src/tera/tera_Node.cpp:546	HeapManager::GetTlsSlot	F	when its file is linked	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:31	LockMutex	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:32	UnlockMutex	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:33	GetTlsValue	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:34	GetCurrentCoreNumber	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:40	GetGraphicsDepthMode	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:41	GetViewportMode	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:44	CastParameterObject	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:58	GetGraphicsDepthMode	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:59	GetDeviceRotation	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:60	GetCoreIndexSlot	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:61	GetPrimitiveTexture	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:67	GetTextureViewManager	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:68	GetTextureCount	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:71	TextureViewManager::TakeHandle	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:74	TextureViewManager::RegisterTexture	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:77	SetUpTextureBuilder	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:80	SetTextureBuilderStorage	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:83	GetTextureBuilderStorageSize	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:86	InitializeTexture	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:89	FinalizeTexture	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:93	CalcMurmurHash64A	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:94	ResourceReleaseFilter::Accepts	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:97	GameBancParam::GetNameHashSeed	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:98	NamedFlagObject::GetReadyCount	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:104	GetFoliageSystem	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:105	GetNamedFlagTable	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:106	GetFoliageLodSwitch	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:107	GetFoliageLodBands	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:108	GetFoliageGameScene	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:109	GetFoliageWindManager	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_system.cpp:112	GetFoliageEnvValues	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:20	FoliageCtxObject::IsReady	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:23	FoliageCtxObject::Update	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:26	FoliageWindSource::GetWind	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:29	GetGameDataBool	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:35	GetEnvValue	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:39	GetCurrentEnvValueKey	-	move beside its class	
+5 hrhost stand-in	hrhost	hrhost/spine_foliage.cpp:40	FindEnvValue	-	move beside its class	
