@@ -358,6 +358,7 @@ void hr_host_spine_wet_mask(void *pass, void *holder, uint32_t view_slot, const 
 void hr_host_spine_blit_copy(void *holder, const void *draw);
 void hr_host_spine_reflection(void *reflection, void *holder, uint32_t view_slot, const void *buffer);
 void hr_host_spine_reflection_channels(const void *reflection, void *channels);
+void hr_host_spine_light_visibility(void *shadows, void *holder, const void *input);
 void hr_host_spine_skin_shading(void *pass, void *holder, void *view, void *config);
 void hr_host_spine_dof(void *stage, void *holder, void *draw);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
@@ -406,6 +407,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \
     X(spine_wet_mask) \
+    X(spine_light_visibility) \
     X(spine_blit_copy) \
     X(spine_reflection) \
     X(spine_reflection_channels) \

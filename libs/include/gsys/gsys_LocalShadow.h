@@ -30,6 +30,11 @@
 //   model/scene_b08_shapes.h           model::LocalLight, LocalLightFlag, LdsCamera, kDepthShadowEnabled
 //   env/types.h, env/rendering_mode.h  env::LocalDepthShadow (the scene's [+0xba8] / [+0xcc0] words)
 
+namespace agl {
+struct DrawHolder;
+struct TextureSamplerData;
+}  // namespace agl
+
 namespace gsys {
 
 // The pass queues are the shadow module's; the view elements are RmViewRecord (gsys_PassKeyDraw.h).
@@ -230,7 +235,7 @@ struct LocalShadowLight {
     s32 type = 0;                                // +0x7e8: LocalLightType
     f32 visibility = 0.0f;                       // +0x7ec: the part of the light that is seen (with kBox14)
     u32 visibilityCells = 0;                     // +0x7f0: the sum in the block is out of 12 for each
-    u8 reserved7f4[4] = {};
+    f32 unk7f4 = 0.0f;                           // +0x7f4: for the visibility program
     f32 blendIntensity = 0.0f;                   // +0x7f8: written by the sources (sun / wind / blend intensity, U)
     f32 unk7fc = 0.0f;                           // +0x7fc: (config; 1 without it)
     u8 reserved800[4] = {};
@@ -443,6 +448,15 @@ struct LocalShadowMap {
 static_assert(NN_OFFSETOF(LocalShadowMap, cameraBox) == 0x188);
 static_assert(sizeof(LocalShadowMap) == 0x4f8);
 
+/// What the lights' visibility is found from
+struct LocalShadowVisibilityInput {
+    agl::TextureSamplerData* pShadow = nullptr;
+    agl::TextureSamplerData* pLight = nullptr;
+    agl::TextureSamplerData* pProjection = nullptr;   // null: the program's other variation
+    const agl::UniformBlock* pViewBlock = nullptr;
+    const agl::UniformBlock* pEnvBlock = nullptr;
+};
+
 /// The manager M (pass_local_shadow's object; the model unit's LocalDepthShadow at scene +0xba8 and, for the second
 /// shadow, +0xcc0). The size is a lower bound: the last member ends at +0xc64.
 struct LocalShadowManager {
@@ -456,7 +470,7 @@ struct LocalShadowManager {
     LocalShadowMemory smallDepthMemory;               // +0xa20
     u8 reserved0a48[8] = {};
     const LocalShadowResolveProgramHolder* pResolvePrograms = nullptr;  // +0xa50
-    u8 reserved0a58[8] = {};
+    const agl::ShaderProgram* pVisibilityProgram = nullptr;   // +0xa58
     const EnvObjectSet* pEnvObjects = nullptr;        // +0xa60
     nn::os::MutexType mutex;                          // +0xa68: the pass's mutex
     u32 slotCount = 0;                                // +0xa88 (compared unsigned)
@@ -557,6 +571,8 @@ struct LocalShadowManager {
     /// light_local_shadow_update (the engine's here)
     void Update(EnvView* pView, u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
                 const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
+    /// A compute job per light sums up its visibility (light_visibility_pass)
+    void CountLightVisibility(agl::DrawHolder& holder, const LocalShadowVisibilityInput& input);
     /// Every light's visibility read back
     void ReadLightVisibility();
 

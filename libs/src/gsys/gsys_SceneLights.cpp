@@ -5,6 +5,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
@@ -44,13 +45,6 @@ struct SumBInput {
 };
 struct SumAInput {
     const void* pDepth = nullptr;
-    const void* pShadow = nullptr;
-    const void* pLight = nullptr;
-    const void* pProjection = nullptr;
-    const void* pViewBlock = nullptr;
-    const void* pEnvBlock = nullptr;
-};
-struct LightInput {
     const void* pShadow = nullptr;
     const void* pLight = nullptr;
     const void* pProjection = nullptr;
@@ -218,8 +212,10 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
         calls.exposure_pass_sum_a(pExposure, &lightHolder, viewSlot, &input);
     }
     const agl::UniformBlock& viewBlock = GetViewBlock(view);
-    const LightInput input = {GetShadowTexture(pipeline, viewSlot), pLight, GetProjectionTexture(pipeline), &viewBlock, &GetEnvBlock(view)};
-    calls.light_visibility_pass(pLocalShadows, &lightHolder, &input);
+    const auto sampler = [](const void* pTexture) { return static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTexture)); };
+    const LocalShadowVisibilityInput input = {sampler(GetShadowTexture(pipeline, viewSlot)), sampler(pLight),
+                                              sampler(GetProjectionTexture(pipeline)), &viewBlock, &GetEnvBlock(view)};
+    reinterpret_cast<LocalShadowManager*>(pLocalShadows)->CountLightVisibility(lightHolder, input);
 }
 
 /// The light direction's texture is cleared to white, for a debug view

@@ -151,7 +151,6 @@ GUEST_FN(0x802b22a0, none, volume_fog_chain_record, as(x0, void *, object), as(x
 GUEST_FN(0x802b69c0, none, exposure_pass_sum_c, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80294720, none, exposure_pass_sum_b, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80293f10, none, exposure_pass_sum_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x80658660, none, light_visibility_pass, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, input));
 GUEST_FN(0x8065dca0, none, pass_shadow_prepass_light, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, width), as(w4, uint32_t, height));
 GUEST_FN(0x80663ac0, none, local_shadow_view_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80663f00, none, pass_local_shadow_updatable, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));

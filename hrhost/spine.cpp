@@ -10,6 +10,7 @@
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_SkinShading.h"
 #include "gsys/gsys_Reflection.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_WetMask.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_FrameRecording.h"
@@ -199,6 +200,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection(
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection_channels(const void* reflection, void* channels) {
     *static_cast<gsys::ReflectionChannels*>(channels) = static_cast<const gsys::Reflection*>(reflection)->GetChannels();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_light_visibility(void* shadows, void* holder, const void* input) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowManager*>(shadows)->CountLightVisibility(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::LocalShadowVisibilityInput*>(input));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_skin_shading(void* pass, void* holder, void* view, void* config) {
     const hr::TranslatedFrame frame;

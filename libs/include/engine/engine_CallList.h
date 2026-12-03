@@ -60,7 +60,6 @@
     ENGINE_CALL(void, exposure_pass_sum_c, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, exposure_pass_sum_b, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, exposure_pass_sum_a, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, light_visibility_pass, (void* pObject, void* pHolder, const void* pInput)) \
     ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
     ENGINE_CALL(void, local_shadow_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_local_shadow_updatable, (void* pObject, void* pHolder, uint32_t viewSlot)) \

@@ -804,3 +804,16 @@ PATCH_FUNC(0x8360c100, word(0xb982e809), body(0xcc285e2c73a7dbd5), aapcs, none, 
     count_call(&n, "pass_reflection_channels");
     api->spine_reflection_channels(GP(reflection), GP(channels));
 }
+PATCH_FUNC(0x80658660, word(0x39703008), body(0x3a7bfc473f909ed9), aapcs, none, spine_light_visibility, orig, guest(0x8353a610), sp, as(x0, shadows), as(x1, holder), as(x2, input)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shadows, holder, input);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "light_visibility_pass");
+    const int alternate = spine_alternate_begin("light_visibility_pass");
+    if (alternate == 1) guest_orig(orig, shadows, holder, input);
+    else api->spine_light_visibility(GP(shadows), GP(holder), GP(input));
+    if (alternate) spine_alternate_end();
+}
