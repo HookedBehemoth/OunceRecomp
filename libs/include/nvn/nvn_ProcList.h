@@ -19,6 +19,7 @@
     NVN_PROC(void, CommandBufferSetMemoryCallbackData, (void* pCmd, void* pData), pCmd, pData) \
     NVN_PROC(void, CommandBufferSetCommandMemoryCallbackEnabled, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetRecordingMode, (void* pCmd, uint32_t mode), pCmd, mode) \
+    NVN_PROC(void, CommandBufferSetComputeOverlapMode, (void* pCmd, uint32_t mode), pCmd, mode) \
     NVN_PROC(void, CommandBufferReportCounter, (void* pCmd, uint32_t type, uint64_t address), pCmd, type, address) \
     NVN_PROC(void, CommandBufferCallCommands, (void* pCmd, int32_t count, const uint64_t* pHandles), pCmd, count, pHandles) \
     NVN_PROC(void, CommandBufferBindProgram, (void* pCmd, const void* pProgram, uint32_t stages), pCmd, pProgram, stages) \
