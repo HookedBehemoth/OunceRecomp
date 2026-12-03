@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 
 namespace agl::record {
@@ -21,16 +22,6 @@ struct SamplerHead {
     u32 dirty = 0;   // +0xec
 };
 static_assert(NN_OFFSETOF(SamplerHead, dirty) == 0xec);
-
-/// What a new registration is made from
-struct ViewDescriptor {
-    u64 offset = 0;
-    u32 poolSerial = 0;
-    u32 unk0c = 0;
-    const detail::MemoryPool* pPool = nullptr;
-    const GPUMemBlockBase* pBlock = nullptr;
-};
-static_assert(sizeof(ViewDescriptor) == 0x20);
 
 /// The target's table of virtual functions comes before its texture
 struct TargetHead {
@@ -57,13 +48,7 @@ void Reference(RenderManager& manager, ShownTexture& shown) {
     if (__atomic_fetch_add(&texture.references, 1, __ATOMIC_ACQ_REL) != 0) return;
     // (no one had a reference any more: it is registered again)
     __atomic_store_n(&texture.references, 0, __ATOMIC_RELEASE);
-    ViewDescriptor descriptor;
-    descriptor.offset = shown.registeredMemory.offset;
-    descriptor.poolSerial = shown.registeredMemory.poolSerial;
-    descriptor.pPool = shown.registeredMemory.pPool;
-    descriptor.pBlock = shown.registeredMemory.pBlock;
-    shown.textureId = static_cast<s32>(
-        engine::GetCalls().desc_register_view(&manager, &descriptor, &shown.registeredShape, nullptr, "countup", 0));
+    shown.textureId = RegisterTextureView(manager, shown.registeredMemory, shown.registeredShape, nullptr, "countup");
 }
 
 }  // namespace

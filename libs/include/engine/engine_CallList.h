@@ -55,7 +55,6 @@
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
     ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
     ENGINE_CALL(void, texture_sampler_show_default, (void* pSampler)) \
-    ENGINE_CALL(uint32_t, desc_register_view, (void* pManager, void* pDescriptor, void* pShape, void* pArg, const char* pName, uint32_t flags)) \
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
