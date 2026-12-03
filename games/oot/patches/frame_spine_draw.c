@@ -1,4 +1,4 @@
-/* Game patch: the drawing helpers of the translated frame (docs/graphics/seam/frame-spine.md): with hr.spine, libs'
+/* Game patch: the drawing helpers of the translated frame (docs/graphics/seam/frame-spine.md): libs'
    functions (libs/src/agl/agl_DrawRecord.cpp) instead of the game's. Off: the game's own functions */
 #include "hos.h"
 #include "os.h"

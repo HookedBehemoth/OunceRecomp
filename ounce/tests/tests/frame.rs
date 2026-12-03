@@ -258,19 +258,14 @@ fn movie_frame_count() {
     assert!(!r.status.success() && text(&r.stderr).contains("FAIL:"), "the unpatched count passes the checks: they prove nothing");
 }
 
-/// The save picture's viewport row (oot_probes.c hos_oot_wide_save_picture, its At row passing w1-w4 at the viewport
-/// helper's site): past 16:9 the 543 x 306 SetViewport widens, centred, so the middle 16:9 fills the texture; narrower
-/// it grows taller, centred, so the middle band fills it at its own shape; every other viewport, and 16:9, as the game
-/// set them.
+/// The save picture's viewport (oot_probes.c hos_oot_save_picture_viewport, which libs' viewport call asks): past 16:9 the
+/// 543 x 306 SetViewport widens, centred, so the middle 16:9 fills the texture; narrower it grows taller, centred, so the
+/// middle band fills it at its own shape; every other viewport, and 16:9, as the game set them.
 #[test]
 fn oot_wide_save_picture() {
-    let rows = rows_of("hos_oot_wide_save_picture");
-    assert!(rows.len() == 1 && rows[0].pc == 0x802a4824 && rows[0].word == 0xf9400108, "{rows:?}");
-    assert_eq!(rows[0].io, ["w1", "w2", "w3", "w4"]);
     let src = read("games/oot/patches/oot_probes.c");
-    let s = find(&src, "void hos_oot_save_picture_viewport(");   // (up to the end of the patch, which follows it)
-    let at = find(&src, "PATCH_AT(0x802a4824,");
-    let site = &src[s..at + find(&src[at..], "\n}\n") + 3];
+    let s = find(&src, "void hos_oot_save_picture_viewport(");
+    let site = &src[s..s + find(&src[s..], "\n}\n") + 3];
     let t = Tmp::new("oot-wide-save-picture");
     let exe = build(&t, "fixture.c", &fixture("oot_wide_save_picture.c").replace("@SITE@", site), &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime")]);
     run(&mut clean(&exe));

@@ -230,7 +230,6 @@ void hr_host_spine_jobs_begin_head(void *jobs, void *holder);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
-void hr_host_spine_sun_shadow_pass(void *shadow, void *holder, void *view);
 void hr_host_spine_linear_depths(void *config, void *holder, uint32_t view_slot);
 void hr_host_spine_reduced_depth(void *config, void *holder, uint32_t view_slot, uint32_t mask, uint32_t second, uint32_t quarter, uint32_t from_linear);
 void hr_host_spine_depth_allocate_raw(void *buffer, void *holder, uint32_t level, uint32_t option);
@@ -440,8 +439,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_frame_submit_present) X(spine_frame_end_wait_gate) X(spine_frame_wait_acquire) X(spine_cmdbuf_begin) \
     X(spine_immediate_end) X(spine_frame_proc_draw) X(spine_window_init_buffers) X(spine_jobs_begin_list) X(spine_jobs_begin_head) \
     X(spine_sun_shadow_quality_init) \
-    X(spine_sun_shadow_pass) \
-    X(spine_use_value) \
     X(spine_linear_depths) \
     X(spine_reduced_depth) \
     X(spine_depth_allocate_raw) \

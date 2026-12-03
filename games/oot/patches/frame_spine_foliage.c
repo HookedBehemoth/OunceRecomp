@@ -1,5 +1,5 @@
-/* Game patch: the foliage (docs/graphics/seam/nvn-ownership.md, section E): with hr.spine, libs' functions instead of the
-   game's. Off: the game's own functions. */
+/* Game patch: the foliage (docs/graphics/seam/nvn-ownership.md, section E): libs' functions instead of the
+   game's */
 #include "hos.h"
 #include "os.h"
 #include "patches.h"

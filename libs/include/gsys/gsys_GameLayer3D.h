@@ -25,7 +25,6 @@ void WriteDebugView(void* pObject, void* pView, void* pConfig);   // debug_view_
 void FlipDebugView(void* pObject, void* pView);   // debug_view_flip
 void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, const void* pKey, const void* pPass, const void* pRange, void* pArg);   // render_job_record
 void ReportRenderJob(void* pObject, void* pArg);   // render_job_report
-void DrawSunShadowInGame(void* pShadow, agl::DrawHolder& holder, void* pView);   // pass_sun_shadow
 void DrawGridOccluder(void* pOccluder, agl::DrawHolder& holder, void* pBuffer, void* pViewport);   // grid_occluder_draw
 void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);   // pass_view_items
 void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);   // pass_view_items_light

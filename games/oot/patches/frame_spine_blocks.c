@@ -1,5 +1,4 @@
-/* Game patch: the uniform and storage blocks of the views and the environment (docs/graphics/seam/gpu-memory.md): with hr.spine,
-   libs' functions write them instead of the game's. Off: the game's own functions. */
+/* Game patch: the uniform and storage blocks of the views and the environment (docs/graphics/seam/gpu-memory.md): libs' functions write them instead of the game's */
 #include "hos.h"
 #include "os.h"
 #include "patches.h"

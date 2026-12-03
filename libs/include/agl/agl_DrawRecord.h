@@ -128,8 +128,6 @@ static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
 void BeginView(DrawHolder& holder, const ViewTargets& view);   // draw_viewport
 
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances);   // agl_index_mesh_draw
-/// What the GPU has recorded of the first use of the target's texture: 0 when it was used, else not yet
-u64 ReadUseValue(const RenderTarget& target);
 void BindVertexBuffers(DrawHolder& holder, const VertexArray& array);   // agl_vertex_array_buffers_bind
 void BindVertexStates(DrawHolder& holder, const VertexArray& array);    // f_809f1180
 

@@ -87,7 +87,6 @@ extern "C" {
     I(RT_PARK_FRAMES, "rt.park_frames", DEV, 6, 0, 1000, "OoT: frames a freed render-target slot stays parked")               \
     I(RT_PARK_FILL, "rt.park_fill", DEV, 40, 0, 100, "OoT: the arena's fill in percent above which parked slots go")          \
     I(RT_QUANT, "rt.quant", DEV, 1, 0, 4096, "OoT: local shadow maps' size classes (0: the game's sizes, more: multiples of it)") \
-    B(RT_SLOTS_LOG, "rt.log", DEV, 0, "OoT: the render-target slots, every 600 presents")                                     \
     B(RT_CHECK, "rt.check", DEV, 0, "OoT: render-target slots checked for overlaps")                                          \
     B(SCENE_NATIVE, "scene_native", DEV, 0, "OoT: mode 1's scene base scale 1.0 instead of 0.8")                              \
     /* ---- threads and timing */                                                                                             \
@@ -238,7 +237,6 @@ extern "C" {
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
     S(HR_HOST_LIB, "hr.host_lib", DEV, "", "the module with the translated frame (empty: hookshot_hrhost.so beside the game's executable, else the checkout's build/zoo/hrhost)") \
-    B(HR_SPINE, "hr.spine", DEV, 1, "OoT: the frame functions libs has translated run instead of the game's (docs/graphics/seam/frame-spine.md); without the module (hr.host_lib) the game stops. 0: the game's own") \
     I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 3, "(2: the game's render jobs against the game's; 3: libs' against libs') OoT: with hr.spine, each checked function runs as libs' code without effect and then as the game's, and the log has the first NVN call that differs (games/oot/patches/spine_check.h)") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \

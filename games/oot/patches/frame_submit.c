@@ -1,5 +1,4 @@
-/* Game patch: what the CPU submits to the NVN queues (docs/graphics/seam/nvn-ownership.md, section A): with hr.spine,
-   libs' functions (libs/src/agl/agl_GpuJobs.cpp) instead of the game's. Off: the game's own functions */
+/* Game patch: what the CPU submits to the NVN queues (docs/graphics/seam/nvn-ownership.md, section A): libs' functions (libs/src/agl/agl_GpuJobs.cpp) instead of the game's. Off: the game's own functions */
 #include "hos.h"
 #include "os.h"
 #include "patches.h"
@@ -55,16 +54,6 @@ PATCH_FUNC(0x83539880, word(0x34000862), body(0xd50d0adde48d1525), aapcs, none, 
     count_call(&n, "layer_lists_submit");
     api->spine_submit_lists(kind, GP(lists), (int32_t)count, flushes, finishes);
 }
-/* With hr.spine_check=1: the order of the lists. The game's function first sorts copies of the lists, which have no
-   commands, so it submits nothing. Then ours sorts and submits the real ones */
-enum { KINDS = 6, LIST_SIZE = 0x98, MOST_LISTS = 256 };
-static struct {
-    uint8_t jobs[0x490];
-    uint8_t lists[KINDS][MOST_LISTS][LIST_SIZE];
-    uint64_t order[KINDS][MOST_LISTS];
-    uint64_t real[KINDS][MOST_LISTS];
-    uint32_t count[KINDS];
-} s_copy __attribute__((aligned(16)));
 PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, submit_waiting, as(x0, jobs)) {
     const hr_host_api *api = frame_spine_any();
     static volatile int32_t n;

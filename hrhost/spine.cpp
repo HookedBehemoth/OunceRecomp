@@ -96,9 +96,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_updat
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_quality_init(void* quality, void* context, void* heap) {
     static_cast<gsys::SunShadowQuality*>(quality)->Init(*static_cast<gsys::ShadowCalcContext*>(context), heap);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_pass(void* shadow, void* holder, void* view) {
-    static_cast<gsys::SunShadowModule*>(shadow)->DrawPass(static_cast<agl::JobHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));
-}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_pass_jobs(void* view, void* holder, uint32_t pass) {
     return gsys::CallPassJobs(*static_cast<gsys::RmViewRecord*>(view), *static_cast<agl::DrawHolder*>(holder), pass);
 }

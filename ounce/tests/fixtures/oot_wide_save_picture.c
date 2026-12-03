@@ -10,9 +10,9 @@ volatile float hos_wide_ratio;
 static Ctx viewport(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
     Ctx c;
     memset(&c, 0, sizeof c);
-    uint64_t v[4] = {x, y, w, h};   /* (the io struct's slots: w1-w4, 8 bytes each) */
-    hos_oot_wide_save_picture((void *)v);   /* (the row: w1-w4 in and out through the struct) */
-    c.x[1] = (uint32_t)v[0], c.x[2] = (uint32_t)v[1], c.x[3] = (uint32_t)v[2], c.x[4] = (uint32_t)v[3];
+    int32_t left = (int32_t)x, top = (int32_t)y;
+    hos_oot_save_picture_viewport(&left, &top, &w, &h);
+    c.x[1] = (uint32_t)left, c.x[2] = (uint32_t)top, c.x[3] = w, c.x[4] = h;
     return c;
 }
 static void same(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {

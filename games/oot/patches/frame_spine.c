@@ -1,6 +1,6 @@
-/* Game patch: the translated frame (docs/graphics/seam/frame-spine.md). With hr.spine each function below runs libs' code
+/* Game patch: the translated frame (docs/graphics/seam/frame-spine.md). Each function below runs libs' code
    (hrhost) instead of the game's, on the game's objects and threads; the NVN calls it makes go to the renderer's functions,
-   as the game's do, and what is not translated yet runs in the game (engine_CallList.h). Off: the game's own function */
+   as the game's do, and what is not translated yet runs in the game (engine_CallList.h) */
 #include <stdio.h>
 #include <string.h>
 #include "hos.h"
@@ -201,7 +201,7 @@ static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRT
 #define ADDRESS_FIELD(name) void *name;
 struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
 
-/* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
+/* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
     {0x802f3ae0, 351, "the 2D layouts' draw"}, {0x81557ca0, 104, "ui_layer_draw"}, {0x81557e40, 339, "a layout's walk"}, {0x81558540, 178, "a layout's targets"},
     {0x81558810, 311, "a pane's draw"}, {0x81550720, 147, "ui_picture_draw"}, {0x8155cd80, 162, "ui_text_draw"}, {0x8154ee50, 86, "ui_capture_draw"},
@@ -270,45 +270,43 @@ static void log_lost_patches(void) {
 static const hr_host_api *m_spine;
 static void spine_start(void *arg) {
     (void)arg;
-    const hr_host_api *api = setting_int(SET_HR_SPINE) ? hr_host_table() : NULL;
-    if (api) {
-        static spine_addresses a;
+    const hr_host_api *api = hr_host_table();
+    static spine_addresses a;
 #define ADDRESS_OF_SLOT(name) a.name = *(void **)IMG_PTR(SPINE_AT_##name);
 #define ADDRESS_OF_OBJECT(name) a.name = IMG_PTR(SPINE_AT_##name);
-        ENGINE_ADDRESS_LIST(ADDRESS_OF_SLOT)
-        ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
-        a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
-        a.scene_prepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.scene_before_water = (void *)CODE_PTR(f_pass_water_depth_copy), a.scene_phase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.scene_end = (void *)CODE_PTR(f_pass_vrs_bilateral), a.scene_color_copy = (void *)CODE_PTR(f_pass_copy_color_buffer);
-        a.pCascadeJobCall = (void *)CODE_PTR(f_sun_shadow_cascade_job_call);
-        a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
-        a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
-        a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
-        a.pDirectCameraUpdate = (void *)CODE_PTR(f_cascade_camera_update);
-        a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
-        a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
-        a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);
-        a.pStubShapeCount = (void *)CODE_PTR(f_stub_shape_count);
-        a.pStubBlendDraw = (void *)CODE_PTR(f_stub_blend_draw);
-        a.pStubNothingA = (void *)CODE_PTR(f_stub_nothing_a);
-        a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
-        a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
-        a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
-        const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
-        if (inlined)
-            hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do. hr.spine=0 runs the game's own frame", inlined);
-        {
-            static OunceTexturePlace resolved[sizeof s_texture_places / sizeof *s_texture_places];
-            for (size_t i = 0; i < sizeof s_texture_places / sizeof *s_texture_places; i++) {
-                resolved[i].lr = s_texture_places[i].lr;
-                resolved[i].name = (const char *)(uintptr_t)hos_img_addr(s_texture_places[i].name);
-            }
-            ounce_set_texture_places(resolved, (uint32_t)(sizeof resolved / sizeof *resolved));
+    ENGINE_ADDRESS_LIST(ADDRESS_OF_SLOT)
+    ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
+    a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
+    a.scene_prepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.scene_before_water = (void *)CODE_PTR(f_pass_water_depth_copy), a.scene_phase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.scene_end = (void *)CODE_PTR(f_pass_vrs_bilateral), a.scene_color_copy = (void *)CODE_PTR(f_pass_copy_color_buffer);
+    a.pCascadeJobCall = (void *)CODE_PTR(f_sun_shadow_cascade_job_call);
+    a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
+    a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
+    a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
+    a.pDirectCameraUpdate = (void *)CODE_PTR(f_cascade_camera_update);
+    a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
+    a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
+    a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);
+    a.pStubShapeCount = (void *)CODE_PTR(f_stub_shape_count);
+    a.pStubBlendDraw = (void *)CODE_PTR(f_stub_blend_draw);
+    a.pStubNothingA = (void *)CODE_PTR(f_stub_nothing_a);
+    a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
+    a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
+    a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
+    const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
+    if (inlined)
+        hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do", inlined);
+    {
+        static OunceTexturePlace resolved[sizeof s_texture_places / sizeof *s_texture_places];
+        for (size_t i = 0; i < sizeof s_texture_places / sizeof *s_texture_places; i++) {
+            resolved[i].lr = s_texture_places[i].lr;
+            resolved[i].name = (const char *)(uintptr_t)hos_img_addr(s_texture_places[i].name);
         }
-        api->spine_setup(&s_nvn, &s_calls, &a);
-        log_lost_patches();
+        ounce_set_texture_places(resolved, (uint32_t)(sizeof resolved / sizeof *resolved));
     }
+    api->spine_setup(&s_nvn, &s_calls, &a);
+    log_lost_patches();
     m_spine = api;
-    hos_log("frame spine: %s", api ? "on" : "off");
+    hos_log("frame spine: on");
 }
 static const hr_host_api *spine(void) {
     static os_once once;
@@ -492,15 +490,11 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
     api->spine_layer_job_run(GP(job));
 }
 
-/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job) */
-int spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
-                     uint64_t arg) {
-    const hr_host_api *api = spine();
-    if (!api) return 0;
+/* render_job_record 0x80084de0, from eng_jobs.c's patch of it */
+void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range, uint64_t arg) {
     static volatile int32_t n;
     count_call(&n, "render_job_record");
-    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
-    return 1;
+    spine()->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
 }
 PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline,
            as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
@@ -548,11 +542,13 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
     api->spine_env_block_write(GP(pass), (int32_t)index);
 }
 
+/* The choice of the 3D's scale. */
 PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, resolution_update, as(x0, resolution), as(x1, frame)) {
     const hr_host_api *api = frame_spine_any();
     return api->spine_resolution_update(GP(resolution), GP(frame));
 }
 
+/* The sizes the 3D's scale is taken from, and the start of its choice. */
 PATCH_FUNC(0x80ea2f30, word(0xd503237f), body(0xe701b545072fcbe9), aapcs, none, base_resolution, as(x0, scene), as(w1, mode)) {
     const hr_host_api *api = frame_spine_any();
     api->spine_base_resolution(GP(scene), (int32_t)mode);
@@ -563,6 +559,7 @@ PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, 
 }
 
 extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
+/* The scene's update before its pictures */
 PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, as(x0, scene), as(w1, paused)) {
     const hr_host_api *api = frame_spine_any();
     hos_res_module = scene;
@@ -574,6 +571,7 @@ PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, 
     api->spine_display_update(GP(settings), GP(target));
 }
 
+/* The sun shadow's quality object (its sizes: our setting). */
 PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, sun_shadow_quality_init, as(x0, quality), as(x1, context),
            as(x2, heap)) {
     const hr_host_api *api = frame_spine_any();

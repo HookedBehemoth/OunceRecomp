@@ -24,7 +24,6 @@ void WriteDebugView(void* pObject, void* pView, void* pConfig) { CallGame<void>(
 void FlipDebugView(void* pObject, void* pView) { CallGame<void>(GAME_FUNCTION(debug_view_flip), pObject, pView); }
 void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, const void* pKey, const void* pPass, const void* pRange, void* pArg) { CallGame<void>(GAME_FUNCTION(render_job_record), pQueue, &holder, pool, pKey, pPass, pRange, pArg); }
 void ReportRenderJob(void* pObject, void* pArg) { CallGame<void>(GAME_FUNCTION(render_job_report), pObject, pArg); }
-void DrawSunShadowInGame(void* pShadow, agl::DrawHolder& holder, void* pView) { CallGame<void>(GAME_FUNCTION(pass_sun_shadow), pShadow, &holder, pView); }
 void DrawGridOccluder(void* pOccluder, agl::DrawHolder& holder, void* pBuffer, void* pViewport) { CallGame<void>(GAME_FUNCTION(grid_occluder_draw), pOccluder, &holder, pBuffer, pViewport); }
 void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow) { CallGame<void>(GAME_FUNCTION(pass_view_items), pItemRenderer, &holder, pView, pConfig, pShadow); }
 void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight) { CallGame<void>(GAME_FUNCTION(pass_view_items_light), pItemRenderer, &holder, view, pConfig, pReceiver, pLight); }

@@ -1,5 +1,5 @@
-/* Game patch: what the CPU reads back from the GPU (docs/graphics/seam/frame-spine.md): with hr.spine, libs' functions
-   instead of the game's. Off: the game's own functions. */
+/* Game patch: what the CPU reads back from the GPU (docs/graphics/seam/frame-spine.md): libs' functions
+   instead of the game's */
 #include "hos.h"
 #include "os.h"
 #include "patches.h"

@@ -372,13 +372,6 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
 }  // namespace
 
-u64 ReadUseValue(const RenderTarget& target) {
-    RenderManager& manager = GetRenderManager();
-    const RegisteredTexture& texture = manager.GetTexture(target.GetTextureId());
-    if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) == 0 || texture.pHandle == nullptr) return 0;
-    return GetUseValue(manager, texture.pHandle->pObject->useIndex);
-}
-
 void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, engine::GetAddresses().pColorTargetUpdate, 1); }
 
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {

@@ -143,7 +143,6 @@ GAME_FN(0x800700a0, none, f_debug_view_write, x0, x1, x2);
 GAME_FN(0x806dc370, none, f_debug_view_flip, x0, x1);
 GAME_FN(0x80084de0, none, f_render_job_record, x0, x1, x2, x3, x4, x5, x6);
 GAME_FN(0x836273f0, none, f_render_job_report, x0, x1);
-GAME_FN(0x80668fc0, none, f_pass_sun_shadow, x0, x1, x2);
 GAME_FN(0x834bd0e0, none, f_grid_occluder_draw, x0, x1, x2, x3);
 GAME_FN(0x836189c0, none, f_pass_view_items, x0, x1, x2, x3, x4);
 GAME_FN(0x83618cb0, none, f_pass_view_items_light, x0, x1, w2, x3, x4, x5);

@@ -149,7 +149,7 @@ static void give_vulkan_records(uint64_t obj) {
 }
 
 /* cull_gpu_lists_reset (cull_frame_begin, once a frame), x0 culling object a: the game flips each list, reads the counts of
-   the copy now current and zeroes it; then that copy's records are given Vulkan's y and z. With hr.spine libs' cull_frame_begin runs, which
+   the copy now current and zeroes it; then that copy's records are given Vulkan's y and z. libs' cull_frame_begin runs, which
    writes them so itself (frame_spine_foliage.c) */
 PATCH_FUNC(0x80361c80, word(0xd503237f), body(0x22d8228b3a3f672d), aapcs, none, cull_lists_reset, orig, as(x0, obj)) {
     guest_orig(orig, obj);
