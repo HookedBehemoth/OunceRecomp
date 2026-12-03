@@ -71,7 +71,7 @@ Sampler::Sampler(const TextureSamplerData& other) {
     constexpr u32 kAllDirty = 0x7fffffff;
     m_Sampler.viewId = kNone;
     auto& sampler = reinterpret_cast<TextureSamplerData&>(m_Sampler);
-    SetShown(GetShown(&sampler), GetShown(const_cast<TextureSamplerData*>(&other)));
+    sampler.RegisteredTextureData::Show(other);
     sampler.desc = other.desc;
     for (s32 i = 0; i < 4; ++i) sampler.viewSwizzle[i] = other.viewSwizzle[i];
     sampler.dirty = kAllDirty;

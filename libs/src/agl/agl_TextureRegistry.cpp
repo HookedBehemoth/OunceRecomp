@@ -207,6 +207,14 @@ void RegisteredTextureData::Reregister(const void* pView, bool isForced) {
     registeredShape = shape;
 }
 
+u32 RegisteredTextureData::GetWidth() const { return std::max<u32>(shape.width, 1); }
+
+u32 RegisteredTextureData::GetHeight() const {
+    constexpr u16 kType_1dArray = 3;
+    const u32 least = shape.type == kType_1dArray ? shape.height : 1;
+    return std::max<u32>(shape.height, least);
+}
+
 void RegisteredTextureData::Show(const RegisteredTextureData& texture) {
     RenderManager& manager = GetRenderManager();
     memory = texture.memory;

@@ -239,6 +239,8 @@ struct RegisteredTextureData {
     /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
     /// view in any case, under a new id (desc_reregister)
     void Reregister(const void* pView, bool isForced);
+    u32 GetWidth() const;
+    u32 GetHeight() const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const RegisteredTextureData& texture);
 

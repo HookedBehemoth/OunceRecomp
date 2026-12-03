@@ -7,31 +7,11 @@
 namespace agl::record {
 
 /// A texture as a sampler or a target holds it, with a reference to its id. A dynamic texture begins with the same fields
-struct ShownTexture {
-    GPUMemAddress memory{};              // +0x00
-    GPUMemAddress secondMemory{};        // +0x20
-    DynamicTextureShape shape{};         // +0x40
-    s32 textureId = -1;                  // +0x68
-    u32 unk6c = 0;
-    GPUMemAddress registeredMemory{};    // +0x70
-    DynamicTextureShape registeredShape{};   // +0x90
-    u8 format = 0;                       // +0xb8
-    u8 maxLevels = 0;
-    u8 state = 0;
-    u8 unkbb[5] = {};
-
-    u32 GetWidth() const;
-    u32 GetHeight() const;
-};
-static_assert(NN_OFFSETOF(ShownTexture, shape) == 0x40);
-static_assert(NN_OFFSETOF(ShownTexture, textureId) == 0x68);
-static_assert(NN_OFFSETOF(ShownTexture, registeredShape) == 0x90);
-static_assert(NN_OFFSETOF(ShownTexture, format) == 0xb8);
-static_assert(sizeof(ShownTexture) == 0xc0);
+using ShownTexture = RegisteredTextureData;
 
 /// The texture a texture sampler or texture data shows
 inline ShownTexture& GetShown(void* pSampler) { return *static_cast<ShownTexture*>(pSampler); }
-inline const ShownTexture& GetShown(const DynamicTexture& texture) { return reinterpret_cast<const ShownTexture&>(texture); }
+inline const ShownTexture& GetShown(const DynamicTexture& texture) { return texture; }
 /// The texture a target shows (it comes after the target's table of virtual functions)
 ShownTexture& GetShown(RenderTarget& target);
 
