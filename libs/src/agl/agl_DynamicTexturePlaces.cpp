@@ -52,11 +52,12 @@ bool DynamicTextureRequest::IsSameSize(const DynamicTextureRequest& other) const
 
 bool DynamicTextureRequest::IsSame(const DynamicTextureRequest& other) const {
     return IsSameFamily(other) && IsSameSize(other) && pAllocator == other.pAllocator && allocFlags == other.allocFlags &&
-           desc.unk28 == other.desc.unk28 && desc.samples == other.desc.samples && desc.unk30 == other.desc.unk30;
+           desc.pExtra == other.desc.pExtra && desc.unk28 == other.desc.unk28 && desc.samples == other.desc.samples && desc.unk30 == other.desc.unk30;
 }
 
+/// (one with pExtra too: no texture has an extra part, see DynamicTexture::SetUpStorage, so pExtra is never written)
 bool DynamicTextureRequest::IsPlaceable() const {
-    return (allocFlags & DynamicTextureAllocator::AllocFlag_Transient) != 0 && desc.pExtra == nullptr;
+    return (allocFlags & DynamicTextureAllocator::AllocFlag_Transient) != 0;
 }
 
 bool DynamicTextureRequest::HasSizeClasses() const {
