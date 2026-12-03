@@ -173,8 +173,8 @@ The codes of the virtual calls are host addresses: the game's program has the sy
 | **all the game's functions and virtual functions** | **346 / 399** |
 | operating system (lock, yield, worker index) and the renderer's notes | 267 / 321 |
 
-`layer_list_begin_unused` (kind 3) does not run. The step 4 passes `pass_opaque`, `pass_gbuffer_begin` and
-`pass_deferred_shading_begin` run once a frame: step 4 takes the G-buffer path in both scenes.
+`layer_list_begin_unused` (kind 3) does not run. Step 4 calls `pass_gbuffer_begin` and `pass_opaque` once a frame, but
+not `gbuffer_textures_set` or the other G-buffer passes: its G-buffer path (`DrawGBuffer`) does not run in these scenes.
 
 ### Uniform writes after the hand-over: who does each
 
