@@ -31,6 +31,10 @@
     ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
     ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
+    ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
+    ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
+    ENGINE_CALL(void, layer_gpu_cull_graphics, (void* pDisplay, void* pLayer, int32_t sortKey)) \
+    ENGINE_CALL(void, layer_list_begin_unused, (void* pDisplay, void* pLayer, int32_t sortKey)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
     ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
     ENGINE_CALL(void, pass_snapshot_models, (void* pObject, void* pHolder, void* pView)) \
@@ -76,6 +80,7 @@
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
+    ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
     ENGINE_CALL(uint32_t, layer_step_count, (void* pCode, void* pLayer)) \
     ENGINE_CALL(uint64_t, layer_step_name, (void* pCode, void* pLayer, int32_t step)) \
     ENGINE_CALL(uint32_t, layer_step_test, (void* pCode, void* pLayer, int32_t step)) \
@@ -101,6 +106,8 @@
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
+    ENGINE_CALL(void*, take_early_layer_job, (void)) \
+    ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
@@ -123,6 +130,7 @@
     ENGINE_ADDRESS(pEmptyString) \
     ENGINE_ADDRESS(pDefaultCamera) \
     ENGINE_ADDRESS(pDefaultProjection) \
+    ENGINE_ADDRESS(pLayerJobRun)            /* a layer job's own run, translated here */ \
     ENGINE_ADDRESS(pLayerBeginStep)         /* agl::lyr::Layer's own virtual functions, translated here */ \
     ENGINE_ADDRESS(pLayerBeginItem) \
     ENGINE_ADDRESS(pLayerEndItem) \
@@ -139,5 +147,7 @@
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
+    ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
+    ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
     ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */

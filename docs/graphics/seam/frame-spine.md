@@ -101,3 +101,68 @@ Left out or still in the game:
 - The wide-screen save picture (`oot_probes.c`): `SetViewport` asks the game's executable (`adjust_viewport`), as its own At row does not run.
 - NVN calls with floats have their own list, `NVN_FLOAT_PROC_LIST`.
 - The game's flag at command buffer +0x10 is not written: the renderer does not read it (`renderer/api/rx_nvn.h`).
+
+## The threads' common entry: bits 9, 0xa and 0xf of a node
+
+`job_scheduler` 0x8007fe60 gets a node and reads its word w[node+0x10] into w23 (0x80080868). It tests the bits one
+after another. Bits 9, 0xa and 0xf follow each other directly (0x800809c4, 0x800809cc, 0x800809d8; read).
+
+| Bit | What | In libs |
+|---|---|---|
+| 9 | Sorts each pipeline's job pointers, the highest cost first | `SortRenderJobs` |
+| 0xa | Takes render jobs (L+0x3c84) until none is left | `RecordRenderJobs` |
+| 0xf | Takes layers from two lists until both are empty | `LayerJobs::Run` |
+
+- **The cut:** the patch at 0x80080868 takes the three bits out of w23. The patch at 0x800809d4 calls
+  `gsys::RecordFrame` with them. The game does the rest of the node, before and after.
+- **What crosses:** the three bits, kept in a thread-local between the two patches. Everything else is reached from two
+  globals: 0x84ea2780 (the pipelines) and 0x84ea2de0 (its +0xd0: the layer lists).
+- **Bit 31 stands in** for the bits taken out: the game skips a node whose word is empty. Nothing tests bit 31 (read).
+- Joins between the phases are the node graph's: the game does them.
+- Bits 0xb to 0xe come after 0xf in the game's order and stay the game's.
+
+`job_scheduler_sibling` 0x80083580 is a layer job's own run. `job_scheduler` has a copy of it inlined (0x800817e8).
+`job_scheduler_virtual` 0x80083960 is a node's own run. `job_scheduler` has a copy of that inlined too (0x80080850).
+
+The game sorts the pointers but takes jobs from the entries' own array (0x80081428, 0x80081524), so the sort does not set the order (read).
+
+### Which schedulers run
+
+Seen in both scenes (the Deku Tree and Hyrule Field, hr.spine on, from the log's first use on each thread):
+
+| Function | Runs? | On which threads |
+|---|---|---|
+| `job_scheduler` 0x8007fe60 | yes | all six: the main thread and ModuleSystemWorker1 to 5 |
+| `job_scheduler_sibling` 0x80083580 | yes, as a layer job's own run. With hr.spine on, libs calls it only for kind 2 (read) | all six, in both scenes |
+| `job_scheduler_virtual` 0x80083960 | never called; its inlined copy in `job_scheduler` does run | – |
+
+Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0xa and 0xf came up on all six threads.
+
+### The patches on this code
+
+| Patch | What happens to it |
+|---|---|
+| `layer_ahead.c` 0x800809d0 (longest layer first, jobs ordered) | not reached; `RecordFrame` calls the same code |
+| `layer_ahead.c` 0x806688c0, 0x8028a2a0 (waits) | unchanged |
+| `eng_jobs.c` 0x80084de0, 0x80085334 | unchanged: `render_job_record` is called through it |
+| `layer_ahead.c`: counts a job whose return address is not 0x8008154c | counts every job now; only a log number |
+| `job_sync.c` (waits and barriers inside jobs) | unchanged |
+| `model_mirror.c` 0x80082d28 (the main view's block, bit 0xb) | unchanged |
+
+### Uniform writes after the hand-over: who does each
+
+Each must run exactly once: by us or by the game, never both and never neither. Column "Who" is with hr.spine on.
+
+| Write | Where | Who | Once? |
+|---|---|---|---|
+| Camera block m3 (clock phases) and m15 | `job_scheduler` 0x80082c60, bit 0xb | the game | yes: one thread claims it per view; libs does not touch bit 0xb. libs' `WriteViewClocks` must not be called as well |
+| The last step of bit 0xb, `f_8007b2d0` | 0x80082c58 | the game | yes, same claim |
+| The rest of the camera blocks, `ubo_view_camera_write` 0x806dc520 | step 1; its only caller is `layer_step_kind1` | libs (`WriteCameras`) | yes: the game's caller is replaced |
+| Environment block, `ubo_env_block_write` 0x808a3050 | the first bind of a frame, in 14 functions | the game | yes as long as every bind is the game's, see below |
+| `ubo_ring_16mb` 0x802a8fc0 | each use gets its own piece of the ring (48 functions) | the game | not once a frame: once per use. A pass goes over to us together with its ring writes |
+| `ubo_view_pool_write` 0x80354ac0, `ubo_view_small_block_write` 0x80075d40 | calc part | the game | yes: not replaced |
+
+**Danger:** in the hrhost module `RmViewRecord::WriteEnvBlock` is an empty function (`hr/foliage_port.cpp`). Translated
+code that claims a block's first bind and then calls it leaves the block unwritten, and the game does not write it
+either. Every translated bind (`LightProbePoints`, `Foliage`, `draw_material_bind`, `sysbind_system`) needs the real
+function, or a call into the game, before it runs in place of the game's.

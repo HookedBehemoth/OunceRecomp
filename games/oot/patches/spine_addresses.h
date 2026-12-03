@@ -31,3 +31,6 @@
 #define SPINE_AT_pEventCounter 0x84ca6db8
 #define SPINE_AT_pVfxManager 0x84ea2ea8
 #define SPINE_AT_pPrimitiveTextures 0x84ea1ba8
+#define SPINE_AT_pLayerJobRun 0x84cb55b8
+#define SPINE_AT_pPipelineManager 0x84ea2780
+#define SPINE_AT_pLayerRenderer 0x84ea2de0

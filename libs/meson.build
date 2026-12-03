@@ -78,6 +78,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_Layer.cpp',
     'src/agl/agl_LayerList.cpp',
     'src/agl/agl_DrawRecord.cpp',
+    'src/gsys/gsys_FrameRecording.cpp',
     'src/gsys/gsys_Layer3D.cpp',
     'src/gsys/gsys_Layer3DOpaqueXlu.cpp',
     'src/agl/agl_GpuEvent.cpp',

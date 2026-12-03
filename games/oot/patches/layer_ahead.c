@@ -230,30 +230,40 @@ static uint32_t worker_index(void) {
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
 
+/* queue 1's first item, claimed for this thread (0: none to run): s the scheduler record W hangs from. Also called by the
+   translated job loop (frame_spine.c) */
+uint64_t layer_ahead_take(uint64_t s) {
+    order_jobs();
+    if (!s || !hos_guest_range(s + 0xd0, 8)) return 0;
+    const uint64_t w = G64(s + 0xd0);
+    if (!w || !hos_guest_range(w + 0x4d8, 0x30)) return 0;
+    volatile uint32_t *ctr = (volatile uint32_t *)GP(w + 0x4dc);
+    if (*ctr != 0 || (int32_t)G32(w + 0x4e8) < 1) return 0;   /* (taken, or an empty queue) */
+    const uint64_t item = G64(G64(w + 0x4f0));
+    if (!item || !hos_guest_range(item, 0x20) || !hos_guest_range(G64(item) + 0x10, 8)) return 0;
+    if (G32(item + 0x10) != 0) { os_atomic_inc(&n.not_layer); return 0; }
+    if (worker_index() == G32(w + 0x4d8)) { os_atomic_inc(&n.skip_thread); return 0; }
+    uint32_t zero = 0;
+    if (!__atomic_compare_exchange_n(ctr, &zero, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return 0;
+    /* (a typed guest call puts every register back: the lifted scheduler keeps values in caller-saved registers here) */
+    ahead_thread = 1;
+    static volatile int32_t vt_logged;
+    if (os_atomic_inc(&vt_logged) == 1)
+        hos_log("layer ahead: queue 1's first item's vtable %s job_item_vtbl_scheduler", ((JobItem *)GP(item))->vt == &job_item_vtbl_scheduler ? "is" : "is not");
+    return item;
+}
+void layer_ahead_done(void) {
+    ahead_thread = 0;
+    os_atomic_inc(&n.runs);
+}
+
 /* (an At row in f_8007fe60, the job loop, on the TBZ's fall-through: sp the loop's, s its scheduler record from
    [sp + 0x48]) */
 PATCH_AT(0x800809d0, word(0xb5004ee8), before, none, layer_ahead_run, guest(computed), sp, as(ld(sp, 0x48), s)) {
-    order_jobs();
-    if (!s || !hos_guest_range(s + 0xd0, 8)) return;
-    const uint64_t w = G64(s + 0xd0);
-    if (!w || !hos_guest_range(w + 0x4d8, 0x30)) return;
-    volatile uint32_t *ctr = (volatile uint32_t *)GP(w + 0x4dc);
-    if (*ctr != 0 || (int32_t)G32(w + 0x4e8) < 1) return;   /* (taken, or an empty queue) */
-    const uint64_t item = G64(G64(w + 0x4f0));
-    if (!item || !hos_guest_range(item, 0x20) || !hos_guest_range(G64(item) + 0x10, 8)) return;
-    if (G32(item + 0x10) != 0) { os_atomic_inc(&n.not_layer); return; }
-    if (worker_index() == G32(w + 0x4d8)) { os_atomic_inc(&n.skip_thread); return; }
-    uint32_t zero = 0;
-    if (!__atomic_compare_exchange_n(ctr, &zero, 1u, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;
-    /* (a typed guest call puts every register back: the lifted scheduler keeps values in caller-saved registers here) */
-    ahead_thread = 1;
-    JobItem *it = (JobItem *)GP(item);
-    static volatile int32_t vt_logged;
-    if (os_atomic_inc(&vt_logged) == 1)
-        hos_log("layer ahead: queue 1's first item's vtable %s job_item_vtbl_scheduler", it->vt == &job_item_vtbl_scheduler ? "is" : "is not");
-    JobItem_run(it);
-    ahead_thread = 0;
-    os_atomic_inc(&n.runs);
+    const uint64_t item = layer_ahead_take(s);
+    if (!item) return;
+    JobItem_run((JobItem *)GP(item));
+    layer_ahead_done();
 }
 
 void layer_ahead_log(double frames) {

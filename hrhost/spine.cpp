@@ -4,6 +4,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_FrameRecording.h"
 #include "gsys/gsys_Layer3D.h"
 #include "nvn/nvn_Procs.h"
 
@@ -32,3 +33,4 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_decal
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_opaque_xlu(void* pipeline, void* step, int32_t view) {
     gsys::DrawLayer3DOpaqueXlu(*static_cast<gsys::RenderPipeline*>(pipeline), *static_cast<agl::lyr::LayerStep*>(step), view);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_record_frame(uint32_t parts) { gsys::RecordFrame(parts); }

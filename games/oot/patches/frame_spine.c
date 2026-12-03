@@ -105,6 +105,11 @@ GUEST_FN(0x835a00b0, none, layer_capture_draw, as(x0, void *, object), as(x1, vo
 GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
 GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w1, uint32_t, dirty));
+GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
+         as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
+GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
+GUEST_FN(0x8007d2e0, none, layer_gpu_cull_graphics, as(x0, void *, display), as(x1, void *, layer), as(w2, int32_t, sort_key));
+GUEST_FN(0x8007b520, none, layer_list_begin_unused, as(x0, void *, display), as(x1, void *, layer), as(w2, int32_t, sort_key));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
 GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
 GUEST_FN(0x836ccdf0, none, pass_snapshot_models, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
@@ -149,6 +154,7 @@ GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, voi
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, unk), as(w3, uint32_t, isZPrePass));
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
+GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
 GUEST_FN_PTR(p_layer_step_name, x0, as(x0, void *, layer), as(w1, int32_t, step));
 GUEST_FN_PTR(p_layer_step_test, w0, as(x0, void *, layer), as(w1, int32_t, step));
@@ -172,6 +178,7 @@ GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *,
 GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
+static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
 static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
 static uint32_t layer_step_test(void *code, void *layer, int32_t step) { return p_layer_step_test(CODE(code), layer, step); }
@@ -211,6 +218,13 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
 }
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 static void adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
+uint64_t layer_ahead_take(uint64_t s);   /* layer_ahead.c */
+void layer_ahead_done(void);
+static void *take_early_layer_job(void) {
+    const uint64_t item = layer_ahead_take(*(const uint64_t *)IMG_PTR(SPINE_AT_pLayerRenderer));
+    return item ? GP(item) : NULL;
+}
+static void early_layer_job_done(void) { layer_ahead_done(); }
 static void name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
@@ -347,3 +361,35 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
     }
     api->spine_pass_opaque_xlu(GP(pipeline), GP(step), (int32_t)view);
 }
+
+/* ---- the node's parts 9, 0xa and 0xf of job_scheduler, in its order, with nothing between them: their bits are taken out of the node's
+   word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */
+enum { NODE_PARTS = 1 << 9 | 1 << 10 | 1 << 15 };
+static _Thread_local uint32_t t_parts;
+static void note_node(uint32_t word) {   /* (which bits run on which threads: each thread's new bits once) */
+    static _Thread_local uint32_t seen;
+    if (word & ~seen) {
+        seen |= word;
+        hos_log("frame spine: job_scheduler: bits %#x run on this thread so far", seen);
+    }
+}
+PATCH_AT(0x80080868, word(0xb94012d7), after, w23, spine_node_begin, w23) {
+    note_node(w23);
+    t_parts = 0;
+    if (!spine()) return w23;
+    t_parts = w23 & NODE_PARTS;
+    /* (a word with no bits left would skip the node: bit 31, which nothing tests, stands in for the ones taken out) */
+    return t_parts ? (w23 & ~(uint32_t)NODE_PARTS) | 1u << 31 : w23;
+}
+PATCH_AT(0x800809d4, word(0x5280003c), after, none, spine_node_parts, guest(computed), sp) {
+    const uint32_t parts = t_parts;
+    t_parts = 0;
+    if (parts) m_spine->spine_record_frame(parts);
+}
+/* (the other two schedulers: do they run?) */
+static void note_other(const char *name) {
+    static _Thread_local int n;
+    if (n++ < 2) hos_log("frame spine: %s runs on this thread", name);
+}
+PATCH_AT(0x80083960, word(0xd503237f), before, none, spine_virtual_ran) { note_other("job_scheduler_virtual"); }
+PATCH_AT(0x80083580, word(0xf9400c01), before, none, spine_sibling_ran) { note_other("job_scheduler_sibling"); }
