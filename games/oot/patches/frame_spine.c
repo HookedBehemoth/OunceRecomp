@@ -895,6 +895,25 @@ PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, 
     count_call(&n, "vfx_compute_2x1");
     api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
 }
+/* (an emitter's copy in an EmitterBuffer: the stride, the mapped address and the size of a copy) */
+#define VFX_FLAG(a) (*(const uint8_t *)GP(a))
+static void add_vfx_buffer(const char *name, uint64_t buffer, int32_t copy) {
+    if (VFX_FLAG(buffer)) spine_check_state_add(name, G64(buffer + 0x20) + G64(buffer + 0x8) * copy, (uint32_t)G64(buffer + 0x30));
+}
+static void add_vfx_set_copies(uint64_t set, int32_t copy) {
+    spine_check_state_add("the drawn emitters' count", set + 0x20, 4);
+    spine_check_state_add("the drawn emitters", G64(set + 0xf0), 8 * G32(set + 0x24));
+    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
+        const uint64_t emitter = G64(G64(set + 0xc0) + 8 * i);
+        if (VFX_FLAG(emitter + 0x24) != 1) continue;
+        spine_check_state_add("an emitter's dirty ranges", emitter + 0x110, 0x18);
+        spine_check_state_add("an emitter's time", G64(emitter + 0x108), 4);
+        add_vfx_buffer("an emitter's values", emitter + 0x1b8, copy);
+        if (G32(emitter + 0x20) == 1) add_vfx_buffer("an emitter's particles", emitter + 0x288, copy);
+        add_vfx_buffer("an emitter's live list", emitter + 0x2e0, copy);
+        if (VFX_FLAG(emitter + 0x4f0)) spine_check_state_add("an emitter's block", G64(emitter + 0x508) + G64(emitter + 0x520) * copy, 0x1d0);
+    }
+}
 /* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
 PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, orig, sp, as(x0, set), as(w1, copy), as(x2, info)) {
     const hr_host_api *api = spine();
@@ -902,7 +921,14 @@ PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, 
         guest_orig(orig, set, copy, info);
         return;
     }
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add_vfx_set_copies(set, (int32_t)copy);
+        guest_orig(orig, set, copy, info);
+        spine_check_state_libs();
+    }
     api->spine_vfx_set_write(GP(set), copy, GP(info));
+    if (checked) spine_check_state_end("effect set's copies");
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
            guest(0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),

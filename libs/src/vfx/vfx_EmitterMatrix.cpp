@@ -8,7 +8,7 @@ constexpr f32 DegreeToRadian = 0.017453292f;
 
 }  // namespace
 
-// The rotation about x, y and z (degrees), then the translation
+// The rotation about x, y and z (degrees), then the translation. The engine adds a zero to the two products: a -0 becomes 0.
 nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalUnitMatrix() const {
     const nn::util::Float3 rotate = CalcRotate();
     const nn::util::Float3 translate = CalcTranslate();
@@ -20,8 +20,8 @@ nn::util::MatrixColumnMajor4x3f Emitter::CalcLocalUnitMatrix() const {
 
     nn::util::MatrixColumnMajor4x3f unit;
     unit.c[0] = {cosY * cosZ, cosY * sinZ, -sinY, 0.0f};
-    unit.c[1] = {sinY * cosZ * sinX - sinZ * cosX, sinY * sinZ * sinX + cosZ * cosX, cosY * sinX, 0.0f};
-    unit.c[2] = {sinY * cosZ * cosX + sinZ * sinX, sinY * sinZ * cosX - cosZ * sinX, cosY * cosX, 0.0f};
+    unit.c[1] = {sinY * cosZ * sinX - sinZ * cosX, sinY * sinZ * sinX + cosZ * cosX, cosY * sinX + 0.0f, 0.0f};
+    unit.c[2] = {sinY * cosZ * cosX + sinZ * sinX, sinY * sinZ * cosX - cosZ * sinX, cosY * cosX + 0.0f, 0.0f};
     unit.c[3] = {translate.x, translate.y, translate.z, 0.0f};
     return unit;
 }
