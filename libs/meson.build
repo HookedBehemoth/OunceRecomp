@@ -294,6 +294,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_SunShadowCameras.cpp',
     'src/gsys/gsys_SunShadowView.cpp',
     'src/gsys/gsys_SunShadowTarget.cpp',
+    'src/gsys/gsys_SunShadowReduce.cpp',
     'src/gsys/gsys_ShadowTextureSampler.cpp',
     'src/gsys/gsys_SunShadowCascades.cpp',
     'src/gsys/gsys_SunShadowPass.cpp',

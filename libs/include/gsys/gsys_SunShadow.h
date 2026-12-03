@@ -640,7 +640,9 @@ struct SunShadowTarget {
     s32 mapWidth = 0;                          // +0x70: the shadow map width (set per frame by the split update)
     u8 reserved74[0x1c] = {};                  // +0x74
     s32 mapHeight = 0;                         // +0x90
-    u8 reserved94[0x3c] = {};                  // +0x94
+    u8 reserved94[0x1c] = {};                  // +0x94
+    u32 reduceFilter = 0;                      // +0xb0: what makes the half size textures (ReduceDraw::Filter_*)
+    u8 reservedB4[0x1c] = {};                  // +0xb4
     u8 viewDescriptorSync = 0;                 // +0xd0: bit 0 clear with one cascade: only the default view is refreshed;
                                                // also set from the config's byte per frame
     u8 reservedD1[0x1f] = {};                  // +0xd1
@@ -718,6 +720,8 @@ struct SunShadowTarget {
     /// (moments, a horizontal blur into a temporary, a vertical blur back), and the sampled view pointed at the
     /// VSM target's view.
     void DrawVarianceShadowMap(agl::JobHolder* pHolder);
+    /// Draws the depth array's textures at half and quarter size, those that are bound (pass_shadow_reduce_depth)
+    void DrawReduced(agl::DrawHolder& holder);
     /// The end of the VSM pass (engine function, not ported).
     void FinishVarianceShadowMap();
     /// Ends cascade k: the holder's target stack popped (once, then the target on top), its state reset; a barrier
@@ -728,6 +732,7 @@ static_assert(sizeof(SunShadowTarget) == 0x758);
 static_assert(NN_OFFSETOF(SunShadowTarget, finishMode) == 0x50);
 static_assert(NN_OFFSETOF(SunShadowTarget, mapWidth) == 0x70);
 static_assert(NN_OFFSETOF(SunShadowTarget, mapHeight) == 0x90);
+static_assert(NN_OFFSETOF(SunShadowTarget, reduceFilter) == 0xb0);
 static_assert(NN_OFFSETOF(SunShadowTarget, viewDescriptorSync) == 0xd0);
 static_assert(NN_OFFSETOF(SunShadowTarget, keyVariant) == 0xf0);
 static_assert(NN_OFFSETOF(SunShadowTarget, viewOverride) == 0x110);

@@ -240,7 +240,7 @@ void SunShadowModule::EndView(agl::JobHolder* pHolder, const RmViewRecord& view,
         if (releasesAll) {
             EndFrame(shadow.target);
         } else {
-            Game().pass_shadow_reduce_depth(&shadow.target, pHolder);
+            shadow.target.DrawReduced(Draw(pHolder));
             shadow.target.Release();
         }
     }

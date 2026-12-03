@@ -36,7 +36,6 @@
     ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
     ENGINE_CALL(void, shadow_cascade_debug_draw, (void* pRecord, void* pHolder, void* pFit, const void* pCamera, const void* pProjection)) \
     ENGINE_CALL(void, shadow_target_debug_draw, (void* pTarget, void* pHolder, uint32_t cascade, const void* pMatrix, const void* pCamera, const void* pProjection)) \
-    ENGINE_CALL(void, pass_shadow_reduce_depth, (void* pTarget, void* pHolder)) \
     ENGINE_CALL(void, object3100_view_end, (void* pObject, uint32_t viewSlot)) \
     ENGINE_CALL(void, reflection_view_end, (void* pReflection, uint32_t viewSlot)) \
     ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
@@ -373,7 +372,8 @@
     ENGINE_PLACE(WaterVolumeAddition) \
     ENGINE_PLACE(RadialBlurPicture) \
     ENGINE_PLACE(BilateralGrid) \
-    ENGINE_PLACE(BilateralGridTemporary)
+    ENGINE_PLACE(BilateralGridTemporary) \
+    ENGINE_PLACE(SunShadowReduce)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

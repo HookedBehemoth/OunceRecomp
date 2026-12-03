@@ -121,7 +121,6 @@ GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
 GUEST_FN(0x8351dda0, none, shadow_reduced_allocate, as(x0, void *, reduced), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, unk));
 GUEST_FN(0x835666b0, none, shadow_cascade_debug_draw, as(x0, void *, record), as(x1, void *, holder), as(x2, void *, fit), as(x3, const void *, camera), as(x4, const void *, projection));
 GUEST_FN(0x835698a0, none, shadow_target_debug_draw, as(x0, void *, target), as(x1, void *, holder), as(w2, uint32_t, cascade), as(x3, const void *, matrix), as(x4, const void *, camera), as(x5, const void *, projection));
-GUEST_FN(0x83568010, none, pass_shadow_reduce_depth, as(x0, void *, target), as(x1, void *, holder));
 GUEST_FN(0x835a5a20, none, object3100_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot));
 GUEST_FN(0x8360c0a0, none, reflection_view_end, as(x0, void *, reflection), as(w1, uint32_t, viewSlot));
 GUEST_FN(0x834c2000, none, view_item_object90_end, as(x0, void *, object), as(w1, int32_t, view));
