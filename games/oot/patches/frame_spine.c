@@ -1683,11 +1683,23 @@ PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, 
     } else {
         uint8_t before[0x108], game[0x108], libs[0x108];
         memcpy(before, GP(quality), sizeof before);
+        /* (outside the object: the module's flags, and a byte and a word of the first view's shadow. Set to other values
+           before each of the two, so that one that is not written shows) */
+        uint16_t *flags = (uint16_t *)GP(context + 0xd14);
+        uint8_t *shadow = (uint8_t *)GP(G64(context + 0xd60));
+        const uint16_t old_flags = *flags;
+        uint32_t outside[2][3];
+        *flags = old_flags & (uint16_t)~0x2002, shadow[0x4c8] = 1, *(uint32_t *)(shadow + 0x2b0) = 0;
         guest_orig(orig, quality, context, heap);
+        outside[0][0] = *flags, outside[0][1] = shadow[0x4c8], outside[0][2] = *(uint32_t *)(shadow + 0x2b0);
         memcpy(game, GP(quality), sizeof game);
         memcpy(GP(quality), before, sizeof before);
+        *flags = old_flags & (uint16_t)~0x2002, shadow[0x4c8] = 1, *(uint32_t *)(shadow + 0x2b0) = 0;
         api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
         memcpy(libs, GP(quality), sizeof libs);
+        outside[1][0] = *flags, outside[1][1] = shadow[0x4c8], outside[1][2] = *(uint32_t *)(shadow + 0x2b0);
+        hos_log("spine check: sun shadow quality, outside its object: game %#x %u %u, libs %#x %u %u: %s", outside[0][0], outside[0][1], outside[0][2],
+                outside[1][0], outside[1][1], outside[1][2], memcmp(outside[0], outside[1], sizeof outside[0]) ? "DIFFER" : "equal");
         uint64_t a, b;
         memcpy(&a, game + 0x18, 8), memcpy(&b, libs + 0x18, 8);
         const uint32_t views = *(const uint32_t *)(game + 0x10);
