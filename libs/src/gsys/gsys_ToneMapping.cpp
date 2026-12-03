@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "agl/agl_RecordSampler.h"
+#include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nvn/nvn_Procs.h"
@@ -281,12 +282,7 @@ private:
 
     void BindValues(const agl::ShaderProgram& program) {
         const Values values = MakeValues();
-        struct Result {
-            agl::UniformBlock* pBlock = nullptr;
-            u64 unused[7] = {};
-        } result;
-        engine::GetCalls().ubo_ring_16mb(&result, &values, sizeof(values));
-        BindBlock(holder, program, *result.pBlock, kBlock_Values);
+        BindBlock(holder, program, agl::GetUniformRing().Allocate(&values, sizeof(values)), kBlock_Values);
         if ((settings.flags & PostSettings::Flag_Grading) != 0) {
             Grading::Textures& textures = *environment.pGrading->pTextures;
             agl::record::BindTexture(holder, program, kSlot_Grading, reinterpret_cast<agl::TextureSampler&>(textures.sampler));

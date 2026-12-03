@@ -481,7 +481,8 @@ void OpaqueXluStep::ReturnDepth() {
     depthBuffer.pSavedDepth = nullptr;
     if ((entry.flags & RenderPassConfigEntry::Flag_DepthTargetChanged) == 0) return;
     auto& format = const_cast<RenderTargetFormat&>(*entry.pFormat);
-    calls.depth_target_set(format.depthTarget, depthBuffer.pDepth, format.depthTargetLevel, format.depthTargetLayer);
+    reinterpret_cast<agl::TargetData&>(format.depthTarget)
+        .Show(*reinterpret_cast<const agl::RegisteredTextureData*>(depthBuffer.pDepth), format.depthTargetLevel, format.depthTargetLayer);
     entry.flags &= ~RenderPassConfigEntry::Flag_DepthTargetChanged;
 }
 

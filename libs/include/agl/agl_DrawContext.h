@@ -251,6 +251,8 @@ public:
     static constexpr u8 LayoutFlag_HasBuffer = 1u << 2;
     static constexpr u8 LayoutFlag_Std430 = 1u << 3;   // the arrays' elements packed (else each padded to a vec4)
 
+    /// One copy of one element in memory of the game's ring, its NVN buffer made again (agl_UniformRing.cpp)
+    void PlaceInRing(const GPUMemAddress& address, u32 size);
     /// Starts the block's layout (its members follow)
     void Declare(u32 memberCapacity, sead::Heap* pHeap);
     /// The layout's next member, at the next multiple of the alignment; the last one rounds the size up

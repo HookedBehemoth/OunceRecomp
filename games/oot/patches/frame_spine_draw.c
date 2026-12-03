@@ -511,3 +511,93 @@ PATCH_FUNC(0x80654d70, word(0xd503237f), body(0x0556f8c21a70ba2d), aapcs, none, 
     count_call(&n, "program_resolve");
     api->spine_program_resolve(GP(program), dirty);
 }
+PATCH_FUNC(0x802a8fc0, word(0xd503237f), body(0x591d5e6086a0e086), aapcs, none, spine_ubo_ring_16mb, orig, sp, as(x0, result), as(x1, data), as(x2, size)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, result, data, size);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ubo_ring_16mb");
+    G64(result) = (uint64_t)(uintptr_t)api->spine_uniform_ring_allocate(GP(data), size);
+}
+PATCH_FUNC(0x809e8270, word(0xd503237f), body(0xc628da9aeebfc4cd), aapcs, none, spine_texture_sampler_set, orig, sp, as(x0, sampler), as(x1, texture)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sampler, texture);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_sampler_set");
+    api->spine_sampler_show(GP(sampler), GP(texture), 0);
+}
+PATCH_FUNC(0x8093b8b0, word(0xd503237f), body(0x314c1c4538b51bbd), aapcs, none, spine_texture_sampler_init, orig, sp, as(x0, sampler), as(x1, texture)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sampler, texture);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_sampler_init");
+    api->spine_sampler_show(GP(sampler), GP(texture), 1);
+}
+PATCH_FUNC(0x802b6720, word(0xf0025f48), body(0x759866851357db24), aapcs, none, spine_texture_sampler_show_default, orig, sp, as(x0, sampler)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sampler);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_sampler_show_default");
+    api->spine_sampler_show_default(GP(sampler));
+}
+PATCH_FUNC(0x802b2020, word(0xd503237f), body(0x65ebb1f7c9a4e182), aapcs, none, spine_texture_image_set, orig, sp, as(x0, image), as(x1, texture), as(w2, level), as(w3, layer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, image, texture, level, layer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_image_set");
+    api->spine_image_show(GP(image), GP(texture), level, layer);
+}
+PATCH_FUNC(0x809ec680, word(0xd503237f), body(0xf6600d21934c4e67), aapcs, none, spine_color_target_set, orig, sp, as(x0, target), as(x1, texture), as(w2, level), as(w3, layer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, target, texture, level, layer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "color_target_set");
+    api->spine_target_show(GP(target), GP(texture), level, layer);
+}
+PATCH_FUNC(0x809ecae0, word(0xd503237f), body(0x1657d5b0a34e2835), aapcs, none, spine_depth_target_set, orig, sp, as(x0, target), as(x1, texture), as(w2, level), as(w3, layer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, target, texture, level, layer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "depth_target_set");
+    api->spine_target_show(GP(target), GP(texture), level, layer);
+}
+PATCH_FUNC(0x8028c7b0, word(0xd503237f), body(0xc42c93a56e1c420e), aapcs, none, spine_color_target_init, orig, sp, as(x0, target), as(x1, texture), as(w2, level), as(w3, layer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, target, texture, level, layer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "color_target_init");
+    api->spine_target_init(GP(target), GP(texture), level, layer, 0);
+}
+PATCH_FUNC(0x80264e70, word(0xd503237f), body(0x7c3b58f1bdbba9aa), aapcs, none, spine_depth_target_init, orig, sp, as(x0, target), as(x1, texture), as(w2, level), as(w3, layer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, target, texture, level, layer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "depth_target_init");
+    api->spine_target_init(GP(target), GP(texture), level, layer, 1);
+}

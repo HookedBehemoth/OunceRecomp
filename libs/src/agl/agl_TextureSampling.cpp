@@ -6,6 +6,7 @@
 
 #include "agl/agl_DirtyWord.h"
 #include "agl/agl_StageSlots.h"
+#include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Hash.h"
 #include "nvn/nvn_Procs.h"
@@ -202,6 +203,122 @@ bool TextureSamplerData::Refresh(bool isInTable) {
 
 u64 TextureSamplerData::GetHandle() const {
     return Nvn().DeviceGetTextureHandle(GetGraphicsDevice().pNvnDevice, textureId, samplerId);
+}
+
+void TextureSamplerData::InitializeState() {
+    constexpr u8 kLinear = 1;
+    constexpr u8 kMipLinear = 2;
+    constexpr u8 kClamp = 7;
+    memory.offset = secondMemory.offset = registeredMemory.offset = 0;
+    memory.poolSerial = secondMemory.poolSerial = registeredMemory.poolSerial = 0;
+    memory.pPool = secondMemory.pPool = registeredMemory.pPool = nullptr;
+    memory.pBlock = secondMemory.pBlock = registeredMemory.pBlock = nullptr;
+    shape = {};
+    registeredShape = {};
+    textureId = NoTexture;
+    format = 0;
+    maxLevels = 1;
+    state = 0;
+    for (f32& channel : desc.borderColor) channel = 0.0f;
+    desc.borderColor[3] = 1.0f;
+    desc.minLod = 0.0f;
+    desc.maxLod = 15.0f;
+    desc.lodBias = 0.0f;
+    desc.magFilter = desc.minFilter = kLinear;
+    desc.mipFilter = kMipLinear;
+    for (u8& wrap : desc.wrap) wrap = kClamp;
+    desc.maxAnisotropy = 1;
+    desc.compareFunc = 1;
+    desc.reductionFilter = 0;
+    desc.flags = 0;
+    for (u8 i = 0; i < 4; i++) viewSwizzle[i] = static_cast<u8>(i + 2);
+    dirty = 0xff;
+    flags = 0;
+    samplerId = NoSampler;
+}
+
+void TextureSamplerData::Show(const RegisteredTextureData& texture) {
+    RegisteredTextureData::Show(texture);
+    dirty |= Dirty_Texture;
+}
+
+void TextureSamplerData::ShowDefault() {
+    struct Textures {
+        u8 unk00[0x18] = {};
+        const RegisteredTextureData* pBlack = nullptr;
+    };
+    const auto* pTextures = *static_cast<const Textures* const*>(engine::GetAddresses().pPrimitiveTextures);
+    if (pTextures != nullptr) Show(*pTextures->pBlack);
+}
+
+void TextureImage::Show(const RegisteredTextureData& texture, u32 newLevel, u32 newLayer) {
+    RegisteredTextureData::Show(texture);
+    dirty |= Dirty_Texture;
+    if (newLayer != layer) {
+        dirty |= Dirty_Layer;
+        layer = static_cast<u16>(newLayer);
+    }
+    if (newLevel != level) {
+        dirty |= Dirty_Level;
+        level = static_cast<u8>(newLevel);
+    }
+}
+
+void TargetData::Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer) {
+    constexpr u32 kZcullAlignment = 0x800;
+    pVirtuals = pNewVirtuals;
+    for (GPUMemAddress* pAddress : {&texture.memory, &texture.secondMemory, &texture.registeredMemory}) {
+        pAddress->offset = 0;
+        pAddress->poolSerial = 0;
+        pAddress->pPool = nullptr;
+        pAddress->pBlock = nullptr;
+    }
+    texture.shape = {};
+    texture.registeredShape = {};
+    texture.textureId = RegisteredTextureData::NoTexture;
+    texture.format = 0;
+    texture.maxLevels = 1;
+    texture.state = 0;
+    dirty = 0xff;
+    layer = static_cast<u16>(newLayer);
+    level = static_cast<u8>(newLevel);
+    flags = 0;
+    zcullSize = 0;
+    zcullAlignment = kZcullAlignment;
+    unke8 = 0;
+    unkf0 = 0;
+    unkf8 = 0;
+    unk100 = 0;
+}
+
+void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer) {
+    texture.Show(newTexture);
+    dirty |= Dirty_Texture;
+    if (newLayer != layer) {
+        dirty |= Dirty_Layer;
+        layer = static_cast<u16>(newLayer);
+    }
+    if (newLevel != level) {
+        dirty |= Dirty_Level;
+        level = static_cast<u8>(newLevel);
+    }
+
+    constexpr usize kVirtual_TextureChanged = 0x10 / 8;
+    void* pCode = engine::GetVirtual(this, kVirtual_TextureChanged);
+    if (pCode == engine::GetAddresses().pColorTextureChanged) {
+        const bool isMultisample = texture.shape.type == DynamicTextureShape::Type_2dMultisample;
+        flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
+    } else if (pCode == engine::GetAddresses().pDepthTextureChanged) {
+        constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
+        s32 alignment = 0;
+        Nvn().DeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_ZcullAlignment, &alignment);
+        zcullAlignment = static_cast<u32>(alignment);
+        TextureBuilder builder;
+        SetUpBuilder(builder, texture.shape);
+        zcullSize = static_cast<u32>(Nvn().TextureBuilderGetZCullStorageSize(&builder));
+    } else {
+        engine::GetCalls().render_target_update(pCode, this);
+    }
 }
 
 bool BindImage(DrawHolder& holder, TextureImage& image, u32 location, s32 firstSlot) {

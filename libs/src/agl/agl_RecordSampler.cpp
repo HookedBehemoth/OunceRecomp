@@ -1,6 +1,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 
 namespace agl::record {
@@ -63,7 +64,7 @@ Sampler::Sampler(bool showsDefault) {
     for (s32 i = 0; i < 4; ++i) m_Sampler.swizzle[i] = kChannels[i];
     m_Sampler.dirty = 0xff;
     m_Sampler.samplerId = kNone;
-    if (showsDefault) engine::GetCalls().texture_sampler_show_default(&m_Sampler);
+    if (showsDefault) reinterpret_cast<TextureSamplerData&>(m_Sampler).ShowDefault();
 }
 
 Sampler::Sampler(const TextureSamplerData& other) {
@@ -85,7 +86,9 @@ Sampler::~Sampler() {
     ReleaseView(manager, m_Sampler.viewId);
 }
 
-void Sampler::Set(void* pSource) { engine::GetCalls().texture_sampler_set(&m_Sampler, pSource); }
+void Sampler::Set(void* pSource) {
+    reinterpret_cast<TextureSamplerData&>(m_Sampler).Show(*static_cast<const RegisteredTextureData*>(pSource));
+}
 
 void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.mipFilter); }
 

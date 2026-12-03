@@ -198,6 +198,8 @@ struct RenderManager {
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
     s32 samplerObjectCount = 0;   // +0xd24
+    u32 reservedd28 = 0;
+    s32 bufferObjectCount = 0;    // +0xd2c
 
     /// The texture of an id (the first one's past the count)
     RegisteredTexture& GetTexture(s32 id) {
@@ -217,6 +219,7 @@ static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
 static_assert(NN_OFFSETOF(RenderManager, sortedSamplers) == 0xc08);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
 static_assert(NN_OFFSETOF(RenderManager, samplerObjectCount) == 0xd24);
+static_assert(NN_OFFSETOF(RenderManager, bufferObjectCount) == 0xd2c);
 static_assert(NN_OFFSETOF(RenderManager, unusedHandles) == 0xa30);
 static_assert(NN_OFFSETOF(RenderManager, unusedObjects) == 0xa50);
 static_assert(NN_OFFSETOF(RenderManager, registeredCount) == 0xa68);

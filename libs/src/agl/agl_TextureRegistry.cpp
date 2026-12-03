@@ -207,6 +207,27 @@ void RegisteredTextureData::Reregister(const void* pView, bool isForced) {
     registeredShape = shape;
 }
 
+void RegisteredTextureData::Show(const RegisteredTextureData& texture) {
+    RenderManager& manager = GetRenderManager();
+    memory = texture.memory;
+    secondMemory = texture.secondMemory;
+    shape = texture.shape;
+    if (textureId != NoTexture) Unregister();
+    textureId = texture.textureId;
+    registeredMemory = texture.registeredMemory;
+    registeredShape = texture.registeredShape;
+    if (textureId != NoTexture) {
+        std::atomic_ref<s32> references(manager.GetTexture(textureId).references);
+        if (references.fetch_add(1) == 0) {   // (it was given up: registered again)
+            references.store(0);
+            textureId = RegisterTextureView(manager, registeredMemory, registeredShape, nullptr, "countup");
+        }
+    }
+    format = texture.format;
+    maxLevels = texture.maxLevels;
+    state = texture.state;
+}
+
 s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
                         const char* pName) {
     return RegisterNewTexture(manager, memory, shape, pView, pName);

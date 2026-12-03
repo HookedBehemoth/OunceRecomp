@@ -9,6 +9,8 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureRegistry.h"
 #include "agl/agl_TextureSampling.h"
+#include "agl/agl_UniformRing.h"
+#include "engine/engine_Calls.h"
 #include "nn/os/os_Tick.h"
 
 // The system's clock and sleep, for a thread that waits for another's update of a program or a sampler
@@ -154,4 +156,28 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_program_cre
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_program_resolve(void* program, uint32_t dirty) {
     static_cast<agl::ShaderProgram*>(program)->Resolve(dirty);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_uniform_ring_allocate(const void* data, uint64_t size) {
+    return &agl::GetUniformRing().Allocate(data, size);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_show(void* sampler, const void* texture, uint32_t is_new) {
+    auto& target = *static_cast<agl::TextureSamplerData*>(sampler);
+    if (is_new != 0) target.InitializeState();
+    target.Show(*static_cast<const agl::RegisteredTextureData*>(texture));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_show_default(void* sampler) {
+    static_cast<agl::TextureSamplerData*>(sampler)->ShowDefault();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_image_show(void* image, const void* texture, uint32_t level, uint32_t layer) {
+    static_cast<agl::TextureImage*>(image)->Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_show(void* target, const void* texture, uint32_t level, uint32_t layer) {
+    static_cast<agl::TargetData*>(target)->Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init(void* target, const void* texture, uint32_t level, uint32_t layer, uint32_t is_depth) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const void* pTable = is_depth != 0 ? addresses.pDepthTargetVirtuals : addresses.pColorTargetVirtuals;
+    auto& made = *static_cast<agl::TargetData*>(target);
+    made.Initialize(static_cast<const uint8_t*>(pTable) + agl::kVirtualTableHeader, level, layer);
+    made.Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
 }

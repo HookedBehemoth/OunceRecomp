@@ -1,0 +1,108 @@
+#include "agl/agl_UniformRing.h"
+
+#include <atomic>
+#include <cstring>
+
+#include "agl/agl_DrawHolder.h"
+#include "engine/engine_Calls.h"
+#include "nvn/nvn_Enum.h"
+#include "nvn/nvn_Procs.h"
+
+namespace agl {
+
+namespace {
+
+constexpr u64 kPieceAlignment = 0x100;
+
+const nvn::Procs& Nvn() { return nvn::GetProcs(); }
+
+u64 AlignPiece(u64 value) { return (value + kPieceAlignment - 1) & ~(kPieceAlignment - 1); }
+
+}  // namespace
+
+UniformRing& GetUniformRing() { return **static_cast<UniformRing**>(engine::GetAddresses().pUniformRing); }
+
+UniformRing::Piece UniformRing::TakePiece(u64 size) {
+    const u64 ringSize = memory.GetSize();
+    std::atomic_ref<u32> cursor(offset);
+    u32 begin = cursor.load(std::memory_order_acquire);
+    Piece piece{};
+    do {
+        piece = {begin, static_cast<u32>(AlignPiece(begin + size)), 0};
+        if (AlignPiece(begin + size) > ringSize) piece = {0, static_cast<u32>(AlignPiece(size)), static_cast<u32>(ringSize) - begin};
+    } while (!cursor.compare_exchange_weak(begin, piece.end));
+    return piece;
+}
+
+UniformRing::Block& UniformRing::TakeBlock() {
+    std::atomic_ref<u32> cursor(blockCursor);
+    u32 index = cursor.load(std::memory_order_acquire);
+    u32 next = 0;
+    do {
+        next = blockCount != 0 ? (index + 1) % blockCount : index + 1;
+    } while (!cursor.compare_exchange_weak(index, next));
+    return pBlocks[index < blockCount ? index : 0u];
+}
+
+UniformBlock& UniformRing::Allocate(const void* pData, u64 size) {
+    const Piece piece = TakePiece(size);
+    Block& taken = TakeBlock();
+
+    GPUMemAddress address;
+    address.pPool = memory.GetMemoryPool();
+    address.pBlock = &memory;
+    address.offset = piece.begin;
+    if (address.pPool != nullptr) {
+        address.offset += memory.GetMemoryPoolOffset();
+        address.poolSerial = address.pPool->GetSerial();
+        if (pData != nullptr) {
+            constexpr u64 kWordMask = sizeof(u32) - 1;   // (whole words)
+            std::memcpy(static_cast<u8*>(address.pPool->GetCpuAddress()) + address.offset, pData, size & ~kWordMask);
+        }
+    }
+    taken.block.PlaceInRing(address, piece.end - piece.begin);
+    taken.begin = piece.begin;
+    taken.end = piece.end;
+    std::atomic_ref<s32>(allocationCount).fetch_add(1);
+    std::atomic_ref<s32>(allocatedSize).fetch_add(static_cast<s32>(piece.end - piece.begin + piece.skipped));
+    return taken.block;
+}
+
+void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
+    const nvn::Procs& nvn = Nvn();
+    m_pMemoryPool = address.pPool;
+    m_pMemBlock = address.pBlock;
+    m_Size = size;
+    m_BufferSize = size;
+    m_Copies = 1;
+    m_MemoryPoolOffset = address.offset;
+    m_PoolSerial = address.poolSerial;
+    m_ElementCount = 1;
+    if (m_pLayout != nullptr) m_BufferSize = GetAlignedSize();
+
+    auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+    if (pPool != nullptr) {
+        std::atomic_ref<s32> buffers(GetRenderManager().bufferObjectCount);
+        if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {
+            nvn.BufferFinalize(m_Buffer);
+            buffers.fetch_sub(1);
+        }
+        u8 builder[0x40] = {};
+        nvn.BufferBuilderSetDevice(builder, GetGraphicsDevice().pNvnDevice);
+        nvn.BufferBuilderSetDefaults(builder);
+        nvn.BufferBuilderSetStorage(builder, pPool, static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
+        nvn.BufferInitialize(m_Buffer, builder);
+        buffers.fetch_add(1);
+        m_BaseAddress = nvn.BufferGetAddress(m_Buffer);
+        m_LayoutFlags |= LayoutFlag_HasBuffer;
+    }
+    m_Copies &= 0xf;
+    m_pCpuAddress = GetElementAddress(0, 0);
+
+    if (pPool == nullptr || (nvn.MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    const u64 first = m_MemoryPoolOffset & ~CacheLineMask;
+    const u64 end = (m_MemoryPoolOffset + m_Size + CacheLineMask) & ~CacheLineMask;
+    nvn.MemoryPoolFlushMappedRange(pPool, static_cast<s64>(first), end - first);
+}
+
+}  // namespace agl

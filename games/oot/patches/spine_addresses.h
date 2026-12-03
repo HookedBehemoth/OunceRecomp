@@ -34,6 +34,11 @@
 #define SPINE_AT_pUniformBlockBindStage 0x84cb56e8
 #define SPINE_AT_pStorageBlockBindStage 0x84cb4fb8
 #define SPINE_AT_pColorTargetUpdate 0x84cb56c0
+#define SPINE_AT_pColorTextureChanged 0x84cb56b8
+#define SPINE_AT_pDepthTextureChanged 0x84cb56c8
+#define SPINE_AT_pColorTargetVirtuals 0x84ca9c78
+#define SPINE_AT_pDepthTargetVirtuals 0x84ca9c80
+#define SPINE_AT_pUniformRing 0x84cb4fc8
 #define SPINE_AT_pDepthTargetUpdate 0x84cb56d0
 #define SPINE_AT_pFrameCounter 0x84ca6db8
 #define SPINE_AT_pNvnFormats 0x83f4848c

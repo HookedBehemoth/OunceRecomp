@@ -54,17 +54,14 @@
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
     ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
-    ENGINE_CALL(void, texture_sampler_show_default, (void* pSampler)) \
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
     ENGINE_CALL(void, pass_nld_level, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t mode, uint32_t a, uint32_t b, uint32_t c)) \
-    ENGINE_CALL(void, texture_sampler_set, (void* pSampler, void* pSource)) \
     ENGINE_CALL(void, blit_copy, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
     ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
-    ENGINE_CALL(void, ubo_ring_16mb, (void* pResult, const void* pData, uint64_t size)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
@@ -110,7 +107,6 @@
     ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, depth_buffer_set_depth, (void* pDepthBuffer, int32_t slot, int32_t level, void* pDepth, uint32_t unk)) \
-    ENGINE_CALL(void, depth_target_set, (void* pTarget, void* pDepth, uint32_t level, uint32_t layer)) \
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_visualize_opa_debug, (void* pObject, void* pHolder, void* pView)) \
@@ -228,6 +224,11 @@
     ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBindStage) \
     ENGINE_ADDRESS(pColorTargetUpdate)      /* agl::RenderTargetColor's view update, and the depth target's */ \
+    ENGINE_ADDRESS(pColorTextureChanged)    /* their functions for another texture */ \
+    ENGINE_ADDRESS(pDepthTextureChanged) \
+    ENGINE_ADDRESS(pColorTargetVirtuals) \
+    ENGINE_ADDRESS(pDepthTargetVirtuals) \
+    ENGINE_ADDRESS(pUniformRing)            /* -> the ring of uniform memory */ \
     ENGINE_ADDRESS(pDepthTargetUpdate) \
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
