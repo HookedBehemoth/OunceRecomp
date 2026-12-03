@@ -1,3 +1,5 @@
+#include "stand_in.h"
+#include "engine/engine_Calls.h"
 // The blank scene (scene_inputs.h). Every offset comes from layouts.h (generated from tools/dump/block_layouts.json);
 // each value the game's writer gives (named at its store), or a neutral or captured value tagged STOPGAP(<id>)
 // (docs/graphics/zoo-inputs.md lists the ids).
@@ -1122,6 +1124,7 @@ u64 GameBancParam::GetNameHashSeed() const {
     return it != env_h().hash_seeds.end() ? it->second : 0;
 }
 s32 NamedFlagObject::GetReadyCount() const {
+    if (hr::t_translated_frame) return engine::GetCalls().flag_object_count(engine::GetVirtual(this, 4), this);
     const auto it = env_h().table2_ready.find(this);
     return it != env_h().table2_ready.end() ? it->second : 0;
 }

@@ -15,7 +15,12 @@
     ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
     ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
     ENGINE_CALL(void, env_cube_entry_release, (void* pEntry, uint32_t keeps)) \
+    ENGINE_CALL(uint32_t, game_data_bool, (const void* pTable, uint8_t* pOut, uint32_t hash)) \
+    ENGINE_CALL(const void*, wm_global_param, (void)) \
     ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
+    ENGINE_CALL(int32_t, flag_object_count, (void* pCode, const void* pObject)) \
+    ENGINE_CALL(void, foliage_object_update, (void* pCode, void* pObject, uint32_t view)) \
+    ENGINE_CALL(const void*, wind_source_wind, (void* pCode, const void* pSource, int32_t index)) \
     ENGINE_CALL(uint32_t, depth_listener_is_set, (void* pCode, void* pListener)) \
     ENGINE_CALL(void, depth_listener_tell, (void* pCode, void* pListener, void* pEvent)) \
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
@@ -414,6 +419,11 @@
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pNamedFlagTable)      /* -> the game data's flags */ \
+    ENGINE_ADDRESS(pFoliageLodSwitch)    /* -> the switch between the LOD settings */ \
+    ENGINE_ADDRESS(pWindManager)         /* -> the wind's manager */ \
+    ENGINE_ADDRESS(pEnvValues)           /* -> the environment's values, or null */ \
+    ENGINE_ADDRESS(pRandom)              /* -> the random numbers */ \
     ENGINE_ADDRESS(pVfxGsys)             /* -> the effects' state of the scene */ \
     ENGINE_ADDRESS(pGraphicsDevice)         /* -> the graphics device */ \
     ENGINE_ADDRESS(pRenderManager)          /* -> the manager of the recorders and fences */ \
@@ -532,6 +542,7 @@
     ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
     ENGINE_ADDRESS(pEmptyViewProjection) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
+    ENGINE_ADDRESS(pFoliageLodBands)     /* the three LOD bands */ \
     ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \

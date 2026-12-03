@@ -144,7 +144,7 @@ inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
 
 /// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)
 inline u32 AlignedElementSize(const agl::UniformBlock& block) {
-    return (block.GetSize() + block.GetAlignment() - 1u) & (0u - block.GetAlignment());
+    return (block.GetSize() + block.AskAlignment() - 1u) & (0u - block.AskAlignment());
 }
 
 /// Flushes an element of the block's current copy when its memory pool is CPU-cached

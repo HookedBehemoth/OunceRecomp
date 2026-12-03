@@ -276,7 +276,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_FoliageDispatch.cpp',
     'src/gsys/gsys_FoliageMeshBind.cpp',
     'src/gsys/gsys_FoliageGatherList.cpp',
-    'src/gsys/gsys_FoliageGatherQuery.cpp', 'src/gsys/gsys_FoliageCounters.cpp',
+    'src/gsys/gsys_FoliageGatherQuery.cpp', 'src/gsys/gsys_FoliageGatherQueue.cpp', 'src/gsys/gsys_FoliageCounters.cpp',
     'src/gsys/gsys_FoliageParam.cpp',
     'src/gsys/gsys_FoliageTaskBlock.cpp',
     'src/agl/agl_RenderTarget.cpp',

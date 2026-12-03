@@ -7,14 +7,6 @@ namespace gsys {
 
 FoliageSystem* FoliageSystem::s_pInstance = nullptr;
 
-FoliageGatherQuery* FoliageGatherQueryQueue::Pop() {
-    return TakeOldest();
-}
-
-bool FoliageGatherQueryQueue::PushBack(FoliageGatherQuery* pQuery) {
-    return Push(pQuery);
-}
-
 FoliageGatherSubmit FoliageSystem::PostGatherQuery(FoliageGatherQuery* pQuery) {
     for (FoliageCullContext* pContext : contexts) {
         return pContext->gatherQueries.PushBack(pQuery) ? FoliageGatherSubmit::Queued : FoliageGatherSubmit::Full;

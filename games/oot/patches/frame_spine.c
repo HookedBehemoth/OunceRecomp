@@ -105,6 +105,16 @@ GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *,
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
+GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
+GUEST_FN(0x803e2a60, x0, f_803e2a60);
+GUEST_FN(0x802d4280, x0, f_802d4280, as(x0, const uint64_t *, name));
+static uint32_t game_data_bool(const void *table, uint8_t *out, uint32_t hash) { return gamedata_get_bool(table, out, hash); }
+/* (the resource with the fallback of a foliage value) */
+static const void *wm_global_param(void) {
+    const uint64_t name = f_803e2a60();
+    const uint64_t found = f_802d4280(&name);
+    return found ? GP(found) : NULL;
+}
 GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
 /* (an event of game logic: while libs' version is compared, the game's has sent it already) */
 static void grass_cut_owner_tell(void *owner) {
@@ -305,6 +315,9 @@ GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
+GUEST_FN_PTR(p_flag_object_count, w0, as(x0, const void *, object));
+GUEST_FN_PTR(p_foliage_object_update, none, as(x0, void *, object), as(w1, uint32_t, view));
+GUEST_FN_PTR(p_wind_source_wind, x0, as(x0, const void *, source), as(w1, int32_t, index));
 GUEST_FN_PTR(p_depth_listener_is_set, w0, as(x0, void *, listener));
 GUEST_FN_PTR(p_depth_listener_tell, none, as(x0, void *, listener), as(x1, void *, event));
 GUEST_FN_PTR(p_cube_listener_call, none, as(x0, void *, listener), as(x1, void *, holder), as(x2, void *, event));
@@ -422,6 +435,12 @@ static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_s
 static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
+static int32_t flag_object_count(void *code, const void *object) { return (int32_t)p_flag_object_count(CODE(code), object); }
+/* (while libs' version is compared, the game's has updated the object already) */
+static void foliage_object_update(void *code, void *object, uint32_t view) {
+    if (!spine_check_state_is_second()) p_foliage_object_update(CODE(code), object, view);
+}
+static const void *wind_source_wind(void *code, const void *source, int32_t index) { return GP(p_wind_source_wind(CODE(code), source, index)); }
 static uint32_t depth_listener_is_set(void *code, void *listener) { return p_depth_listener_is_set(CODE(code), listener); }
 /* (while libs' version is compared, the game's has told the listener already) */
 static void depth_listener_tell(void *code, void *listener, void *event) {

@@ -834,7 +834,7 @@ void WriteMemberVectors(const agl::UniformBlock& block, s32 member, const nn::ut
 
 // The element size of a block's copies: its size aligned up to its alignment
 u32 GetAlignedSize(const agl::UniformBlock& block) {
-    const u32 alignment = block.GetAlignment();
+    const u32 alignment = block.AskAlignment();
     return (block.GetSize() + alignment - 1u) & (0u - alignment);
 }
 
@@ -958,19 +958,32 @@ f32 CalcBandEndScale(f32 end, f32 fovyScale) {
     return 1.0f / (scale * tangent);
 }
 
+// What the game's fused instructions do: each product is added unrounded
+f32 MultiplyAdd3(f32 sum, f32 a0, f32 b0, f32 a1, f32 b1, f32 a2, f32 b2) {
+    return std::fma(a2, b2, std::fma(a1, b1, std::fma(a0, b0, sum)));
+}
+
+f32 DotFused(f32 x, f32 y, f32 z, const nn::util::Float3& v) {
+    return std::fma(z, v.z, std::fma(y, v.y, x * v.x));
+}
+
+f32 LengthSqFused(f32 x, f32 y, f32 z) {
+    return std::fma(z, z, std::fma(y, y, x * x));
+}
+
 // The light test: the centre in the view's space within the depth range and inside the four planes by the radius
 bool IsLightVisible(const FoliageCullView& view, const nn::util::Float3& centre, f32 radius) {
     const nn::util::MatrixColumnMajor4x3f& m = view.viewMatrix;
     nn::util::Float3 v;
-    v.x = m.c[3].x + m.c[0].x * centre.x + m.c[1].x * centre.y + m.c[2].x * centre.z;
-    v.y = m.c[3].y + m.c[0].y * centre.x + m.c[1].y * centre.y + m.c[2].y * centre.z;
-    v.z = m.c[3].z + m.c[0].z * centre.x + m.c[1].z * centre.y + m.c[2].z * centre.z;
+    v.x = MultiplyAdd3(m.c[3].x, m.c[0].x, centre.x, m.c[1].x, centre.y, m.c[2].x, centre.z);
+    v.y = MultiplyAdd3(m.c[3].y, m.c[0].y, centre.x, m.c[1].y, centre.y, m.c[2].y, centre.z);
+    v.z = MultiplyAdd3(m.c[3].z, m.c[0].z, centre.x, m.c[1].z, centre.y, m.c[2].z, centre.z);
     const f32 depth = -v.z;
     if (view.nearDistance - radius > depth) return false;
     if (view.farDistance < depth - radius) return false;
     for (s32 i = 0; i < 4; ++i) {
         const nn::util::Float4& plane = view.lightPlanes[i];
-        const f32 distance = -plane.w + plane.y * v.y + plane.x * v.x + plane.z * v.z;
+        const f32 distance = MultiplyAdd3(-plane.w, plane.y, v.y, plane.x, v.x, plane.z, v.z);
         if (!(distance < radius)) return false;
     }
     return true;
@@ -1055,7 +1068,7 @@ nn::util::Float2 FoliageLodBand::CalcFade(const FoliageCullView& view) const {
     if (!(start > clampedStart)) clampedStart = start;
     const f32 startSq = clampedStart * clampedStart;
     const f32 scaled = end * 0.46630767f / view.fovyScale;
-    const f32 ratio = startSq / (end * end - startSq);
+    const f32 ratio = startSq / std::fma(end, end, -startSq);
     return {scaled * scaled * ratio, ratio};
 }
 
@@ -1230,10 +1243,10 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         nn::util::Float4 viewProjection[4];
         for (s32 row = 0; row < 4; ++row) {
             const f32* p = projection.m[row];
-            viewProjection[row].x = 0.0f + viewMatrix.m[0][0] * p[0] + viewMatrix.m[1][0] * p[1] + viewMatrix.m[2][0] * p[2];
-            viewProjection[row].y = 0.0f + viewMatrix.m[0][1] * p[0] + viewMatrix.m[1][1] * p[1] + viewMatrix.m[2][1] * p[2];
-            viewProjection[row].z = 0.0f + viewMatrix.m[0][2] * p[0] + viewMatrix.m[1][2] * p[1] + viewMatrix.m[2][2] * p[2];
-            viewProjection[row].w = p[3] + viewMatrix.m[0][3] * p[0] + viewMatrix.m[1][3] * p[1] + viewMatrix.m[2][3] * p[2];
+            viewProjection[row].x = MultiplyAdd3(0.0f, viewMatrix.m[0][0], p[0], viewMatrix.m[1][0], p[1], viewMatrix.m[2][0], p[2]);
+            viewProjection[row].y = MultiplyAdd3(0.0f, viewMatrix.m[0][1], p[0], viewMatrix.m[1][1], p[1], viewMatrix.m[2][1], p[2]);
+            viewProjection[row].z = MultiplyAdd3(0.0f, viewMatrix.m[0][2], p[0], viewMatrix.m[1][2], p[1], viewMatrix.m[2][2], p[2]);
+            viewProjection[row].w = MultiplyAdd3(p[3], viewMatrix.m[0][3], p[0], viewMatrix.m[1][3], p[1], viewMatrix.m[2][3], p[2]);
         }
         WriteMemberVectors(block, FoliageCtxMember::ViewProjection, viewProjection, 4);
         WriteMemberVectors(block, FoliageCtxMember::Planes, view.planes, 6);
@@ -1242,10 +1255,10 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
         // the sun's dots with the near, left, bottom and top planes (not negative)
         const nn::util::Float3& sun = view.sunDirection;
-        const f32 dot0 = view.planes[0].x * sun.x + sun.y * view.planes[0].y + sun.z * view.planes[0].z;
-        const f32 dot1 = view.planes[1].x * sun.x + sun.y * view.planes[1].y + sun.z * view.planes[1].z;
-        const f32 dot4 = view.planes[4].x * sun.x + sun.y * view.planes[4].y + sun.z * view.planes[4].z;
-        const f32 dot5 = view.planes[5].x * sun.x + sun.y * view.planes[5].y + sun.z * view.planes[5].z;
+        const f32 dot0 = DotFused(view.planes[0].x, view.planes[0].y, view.planes[0].z, sun);
+        const f32 dot1 = DotFused(view.planes[1].x, view.planes[1].y, view.planes[1].z, sun);
+        const f32 dot4 = DotFused(view.planes[4].x, view.planes[4].y, view.planes[4].z, sun);
+        const f32 dot5 = DotFused(view.planes[5].x, view.planes[5].y, view.planes[5].z, sun);
         nn::util::Float4 sunDots;
         sunDots.x = dot0 < 0.0f ? 0.0f : dot0;
         sunDots.y = dot1 < 0.0f ? 0.0f : dot1;
@@ -1493,7 +1506,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             const f32 dx = light.position.x - view.eye.x;
             const f32 dy = light.position.y - view.eye.y;
             const f32 dz = light.position.z - view.eye.z;
-            light.distanceSq = dx * dx + dy * dy + dz * dz;
+            light.distanceSq = LengthSqFused(dx, dy, dz);
         }
         SortPointLights(pointList);
         u32 pointLightCount = 0;
@@ -1520,7 +1533,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             const f32 dx = light.start.x - view.eye.x;
             const f32 dy = light.start.y - view.eye.y;
             const f32 dz = light.start.z - view.eye.z;
-            light.distanceSq = dx * dx + dy * dy + dz * dz;
+            light.distanceSq = LengthSqFused(dx, dy, dz);
         }
         SortLineLights(lineList);
         u32 lineLightCount = 0;
@@ -1535,8 +1548,8 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
             const f32 lx = light.start.x - light.end.x;
             const f32 ly = light.start.y - light.end.y;
             const f32 lz = light.start.z - light.end.z;
-            const f32 length = std::sqrt(lx * lx + ly * ly + lz * lz);
-            if (!IsLightVisible(view, centre, length * 0.5f + light.radius)) continue;
+            const f32 length = std::sqrt(LengthSqFused(lx, ly, lz));
+            if (!IsLightVisible(view, centre, std::fma(length, 0.5f, light.radius))) continue;
             FoliageLineLightEntry& entry = param.lineLights[lineLightCount];
             entry.start = light.start;
             entry.radius = light.radius;

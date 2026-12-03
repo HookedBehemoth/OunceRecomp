@@ -119,14 +119,6 @@ SPINE_ENTRY void hr_host_spine_depth_work_read(void* buffer, uint32_t view) {
     const hr::TranslatedFrame frame;
     static_cast<agl::DepthBufferEx*>(buffer)->ReadDepthWork(view);
 }
-SPINE_ENTRY void hr_host_spine_foliage_lists_reset(void* objects) {
-    const hr::TranslatedFrame frame;
-    static_cast<gsys::FoliageMeshObjects*>(objects)->ResetLists();
-}
-SPINE_ENTRY void hr_host_spine_foliage_scene_begin(void* scene, const void* system, void* random) {
-    const hr::TranslatedFrame frame;
-    static_cast<gsys::FoliageScene*>(scene)->BeginFrame(*static_cast<const gsys::FoliageSystem*>(system), *static_cast<sead::Random*>(random));
-}
 SPINE_ENTRY void hr_host_spine_foliage_culling(void* context, void* holder, void* view) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::FoliageCullContext*>(context)->DispatchCulling(Holder(holder), *static_cast<gsys::RmViewRecord*>(view));

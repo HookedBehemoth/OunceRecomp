@@ -14,9 +14,6 @@
 #include "rx_nvn.h"
 #include "image_symbols.h"
 #include "spine_check.h"
-#include "../../../hrhost/hr_host.h"
-
-const hr_host_api *frame_spine(void);   /* frame_spine.c */
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;   /* a declared member */
@@ -153,7 +150,7 @@ static void give_vulkan_records(uint64_t obj) {
 }
 
 /* what cull_gpu_lists_reset writes: the object and the start of the copies it makes current */
-static void check_places(uint64_t obj) {
+void cull_lists_check_places(uint64_t obj) {
     enum { OBJECT = 0x638, START = 0x100 };
     spine_check_state_add("the lists", obj, OBJECT);
     for (size_t i = 0; i < NOPS; i++) {
@@ -172,21 +169,9 @@ static void check_places(uint64_t obj) {
 }
 
 /* cull_gpu_lists_reset (cull_frame_begin, once a frame), x0 culling object a: the game flips each list, reads the counts of
-   the copy now current and zeroes it; then that copy's records are given Vulkan's y and z. With hr.spine libs' function, which writes them so itself */
+   the copy now current and zeroes it; then that copy's records are given Vulkan's y and z. With hr.spine libs' cull_frame_begin runs, which
+   writes them so itself (frame_spine_foliage.c) */
 PATCH_FUNC(0x80361c80, word(0xd503237f), body(0x22d8228b3a3f672d), aapcs, none, cull_lists_reset, orig, as(x0, obj)) {
-    const hr_host_api *api = frame_spine();
-    if (api) {
-        const int checked = spine_check_state_begin();
-        if (checked) {
-            check_places(obj);
-            guest_orig(orig, obj);
-            give_vulkan_records(obj);
-            spine_check_state_libs();
-        }
-        api->spine_foliage_lists_reset(GP(obj));
-        if (checked) spine_check_state_end("foliage lists' reset");
-        return;
-    }
     guest_orig(orig, obj);
     give_vulkan_records(obj);
     os_atomic_inc(&n.resets);

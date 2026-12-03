@@ -1,6 +1,12 @@
 /* Where the names of libs/include/engine/engine_CallList.h are in the game's image: the slot of the global offset table
    (ENGINE_ADDRESS_LIST), or the data itself (ENGINE_OBJECT_LIST) */
 #pragma once
+#define SPINE_AT_pNamedFlagTable 0x84c9e180
+#define SPINE_AT_pFoliageLodSwitch 0x84ca2e00
+#define SPINE_AT_pWindManager 0x84c9e898
+#define SPINE_AT_pEnvValues 0x84c9e108
+#define SPINE_AT_pRandom 0x84c9df08
+#define SPINE_AT_pFoliageLodBands 0x84d611dc
 #define SPINE_AT_pGraphicsDevice 0x84cacc98
 #define SPINE_AT_pRenderManager 0x84ca2d60
 #define SPINE_AT_pRecordOptions 0x84ca3178

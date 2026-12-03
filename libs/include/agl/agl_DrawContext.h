@@ -389,8 +389,8 @@ public:
     // The GPU address of the current copy's first element (inlined where it is used: the alignment asked twice, as
     // Bind asks it)
     u64 GetCurrentGpuAddress() const {
-        const u32 padded = m_Size + GetAlignment() - 1u;
-        const u32 member = padded & (0u - GetAlignment());
+        const u32 padded = m_Size + AskAlignment() - 1u;
+        const u32 member = padded & (0u - AskAlignment());
         const u32 index = static_cast<u32>(m_ElementCount) * static_cast<u32>(m_Copies >> kCurrentCopyShift);
         return static_cast<u64>(index) * static_cast<u64>(member) + m_BaseAddress;
     }

@@ -44,7 +44,8 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     EnvBlendTypeArray blendTypes;       // +0x3f0
     agl::utl::ParameterCurve lightningCurve;         // +0x818
     agl::utl::ParameterCurve lightningShadowCurve;   // +0x838
-    u8 reserved858[0x28] = {};
+    u8 reserved858[0x24] = {};
+    f32 foliageValue = 0.0f;             // +0x87c: the foliage's global parameters have it (meaning U)
     s32 skyObjectFadeEndMinutes = 0;     // +0x880: after its start
     s32 skyObjectFadeMinutes = 0;        // +0x884: how long the fade is
     s32 skyObjectStartMinutes = 0;       // +0x888: after sunset begins
@@ -72,13 +73,15 @@ struct WmGlobalParam : agl::utl::ParameterObjHeader {
     u8 ownLightningShadowCurve = 0;      // +0x8e4
     u8 ownLightningCurve = 0;            // +0x8e5
     u8 ownUnk88c = 0;                    // +0x8e6
-    u8 reserved8e7 = 0;
+    u8 ownFoliageValue = 0;              // +0x8e7
     u8 ownStarFadeInBegin = 0;           // +0x8e8
     u8 ownStarFadeInHours = 0;           // +0x8e9
     u8 ownStarFadeOutBegin = 0;          // +0x8ea
     u8 ownStarFadeOutHours = 0;          // +0x8eb
 };
 static_assert(NN_OFFSETOF(WmGlobalParam, blendTypes) == 0x3f0);
+static_assert(NN_OFFSETOF(WmGlobalParam, foliageValue) == 0x87c);
+static_assert(NN_OFFSETOF(WmGlobalParam, ownFoliageValue) == 0x8e7);
 static_assert(NN_OFFSETOF(WmGlobalParam, skyObjectFadeEndMinutes) == 0x880);
 static_assert(NN_OFFSETOF(WmGlobalParam, moonSetMinutes) == 0x8a0);
 static_assert(NN_OFFSETOF(WmGlobalParam, twilightMinutes) == 0x8c8);
