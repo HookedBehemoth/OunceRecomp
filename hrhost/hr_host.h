@@ -222,6 +222,13 @@ void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *pla
 void hr_host_spine_visibility_read(void *query);
 void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
+void hr_host_spine_shape_block(void *shapes);
+void hr_host_spine_cluster_block(void *cluster);
+void hr_host_spine_water_volumes(void *volumes, uint32_t view, const void *frustum);
+void hr_host_spine_tone_curve(void *exposure, uint32_t view);
+void hr_host_spine_entry_block(void *object, uint32_t view);
+void hr_host_spine_sky_block(float height, float near, float far, void *sky, uint32_t view);
+void hr_host_spine_sky_sizes(void *sky);
 void hr_host_spine_sun_occlusion_view(void *occlusion, uint32_t view, const void *frustum, const void *direction);
 void hr_host_spine_item_camera(void *camera, uint32_t copy, const void *view, const void *projection);
 void hr_host_spine_cull_camera(void *camera, const void *frustum);
@@ -399,6 +406,13 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_visibility_read) \
     X(spine_depth_work_read) \
     X(spine_foliage_frame_begin) \
+    X(spine_shape_block) \
+    X(spine_cluster_block) \
+    X(spine_water_volumes) \
+    X(spine_tone_curve) \
+    X(spine_entry_block) \
+    X(spine_sky_block) \
+    X(spine_sky_sizes) \
     X(spine_sun_occlusion_view) \
     X(spine_item_camera) \
     X(spine_cull_camera) \

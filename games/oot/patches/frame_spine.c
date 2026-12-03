@@ -368,6 +368,10 @@ GUEST_FN_PTR(p_decal_item_begin, none, as(x0, void *, item));
 GUEST_FN_PTR(p_decal_item_draw, none, as(x0, void *, item), as(x1, void *, holder), as(x2, void *, buffer), as(x3, const void *, viewport));
 static void decal_item_begin(void *code, void *item) { p_decal_item_begin(CODE(code), item); }
 static void decal_item_draw(void *code, void *item, void *holder, void *buffer, const void *viewport) { p_decal_item_draw(CODE(code), item, holder, buffer, viewport); }
+GUEST_FN_PTR(p_block_shape_write, none, as(x0, const void *, shape), as(x1, const void *, block), as(w2, uint32_t, element));
+GUEST_FN_PTR(p_water_model_world_matrix, none, as(x0, const void *, model), as(x1, void *, matrix), as(x2, const void *, post));
+static void block_shape_write(void *code, const void *shape, const void *block, uint32_t element) { p_block_shape_write(CODE(code), shape, block, element); }
+static void water_model_world_matrix(void *code, const void *model, void *matrix, const void *post) { p_water_model_world_matrix(CODE(code), model, matrix, post); }
 GUEST_FN_PTR(p_foliage_object_is_ready, w0, as(x0, const void *, object));
 GUEST_FN_PTR(p_foliage_object_dispatch, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 static uint32_t foliage_object_is_ready(void *code, const void *object) { return p_foliage_object_is_ready(CODE(code), object); }

@@ -1,5 +1,6 @@
 #include "gsys/gsys_ShapeBlock.h"
 
+#include "engine/engine_Calls.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -22,13 +23,22 @@ void BlockShape::WriteElement(const agl::UniformBlock& block, u32 element) const
     WriteMember(block, element, 1, uniform.unk10);
 }
 
+void BlockShape::AskWriteElement(const agl::UniformBlock& block, u32 element) const {
+    constexpr usize Virtual_WriteElement = 4;
+    if (engine::IsEngineObject(this)) {
+        engine::GetCalls().block_shape_write(engine::GetVirtual(this, Virtual_WriteElement), this, &block, element);
+    } else {
+        WriteElement(block, element);
+    }
+}
+
 void ShapeBlock::Update() {
     if ((flags & Flag_On) == 0) return;
     blockCopy = static_cast<u8>(1 - blockCopy);
     block.SetCurrentCopy(blockCopy);
     for (u32 i = 0; i < shapeCount; i++) {
         BlockShape& shape = *ppShapes[i];
-        shape.WriteElement(block, i);
+        shape.AskWriteElement(block, i);
         shape.AdvanceFrame();
         block.FlushElement(i);
     }

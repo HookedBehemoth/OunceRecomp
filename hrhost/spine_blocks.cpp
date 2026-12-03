@@ -1,8 +1,13 @@
 // The entries of the views' and the environment's blocks (hr_host.h)
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_EnvObjects.h"
 #include "gsys/gsys_ScreenSpaceShadow.h"
+#include "gsys/gsys_ShapeBlock.h"
+#include "gsys/gsys_SkyAtmosphere.h"
 #include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_ViewSteps.h"
+#include "gsys/gsys_Water.h"
 #include "gsys/gsys_WhiteBalance.h"
 #include "hr_host.h"
 #include "hr/stand_in.h"
@@ -46,4 +51,32 @@ SPINE_ENTRY void hr_host_spine_white_balance(void* balance) {
 SPINE_ENTRY void hr_host_spine_screen_space_shadow_view(void* shadow, const void* direction, const void* frustum) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::ScreenSpaceShadow*>(shadow)->UpdateView(Direction(direction), Frustum(frustum));
+}
+SPINE_ENTRY void hr_host_spine_shape_block(void* shapes) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ShapeBlock*>(shapes)->Update();
+}
+SPINE_ENTRY void hr_host_spine_cluster_block(void* cluster) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::ViewFrustumCluster*>(cluster)->WriteBlock();
+}
+SPINE_ENTRY void hr_host_spine_water_volumes(void* volumes, uint32_t view, const void* frustum) {
+    const hr::TranslatedFrame frame;
+    gsys::BuildWaterVolumeViewList(*static_cast<gsys::WaterVolumeObject*>(volumes), view, Frustum(frustum));
+}
+SPINE_ENTRY void hr_host_spine_tone_curve(void* exposure, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::UpdateToneCurve(*static_cast<gsys::EnvCa8View*>(exposure), view);
+}
+SPINE_ENTRY void hr_host_spine_entry_block(void* object, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::EnvC10View*>(object)->Update(view);
+}
+SPINE_ENTRY void hr_host_spine_sky_block(float height, float near, float far, void* sky, uint32_t view) {
+    const hr::TranslatedFrame frame;
+    gsys::WriteSkyAtmosphereBlock(*static_cast<gsys::RmSkyGround*>(sky), view, height, near, far);
+}
+SPINE_ENTRY void hr_host_spine_sky_sizes(void* sky) {
+    const hr::TranslatedFrame frame;
+    gsys::WriteSkyDimsBlock(*static_cast<gsys::RmSkyGround*>(sky));
 }

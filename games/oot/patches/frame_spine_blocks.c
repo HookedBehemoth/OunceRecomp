@@ -20,6 +20,7 @@ static void count_call(volatile int32_t *n, const char *what) {
 /* (agl::UniformBlock: +0x18 the current copy, +0x20 its place in the pool, +0x38 the memory, +0x44 the size of all copies, +0x4a
    the copy's number) */
 static void add_block(const char *name, uint64_t block) {
+    if (!block) return;
     add("a block's current copy", block + 0x18, 8);
     add("a block's copy number", block + 0x4a, 1);
     const uint64_t memory = G64(block + 0x38), pool = memory ? G64(memory + 0x10) : 0, base = pool ? G64(pool + 0x100) : 0;
@@ -27,6 +28,7 @@ static void add_block(const char *name, uint64_t block) {
 }
 /* an index that the game takes as 0 when it is not below the count */
 static uint64_t element(uint64_t count, uint64_t index) { return (uint32_t)index < G32(count) ? (uint32_t)index : 0; }
+#define MODEL_VOLUMES 0x40   /* (the first index of the water volumes that are models) */
 #define SSAO_DETECT 0x100   /* (in a view of the ambient occlusion: the search's block) */
 
 PATCH_FUNC(0x8034f8c0, word(0xd503237f), body(0x824c86bf355ec9ff), aapcs, none, blocks_sun_occlusion_view, orig, as(x0, occlusion), as(w1, view), as(x2, frustum), as(x3, direction)) {
@@ -203,4 +205,158 @@ PATCH_FUNC(0x8034eff0, word(0x394c6008), body(0xd9fd71049efdddc5), aapcs, none, 
     }
     api->spine_screen_space_shadow_view(GP(shadow), GP(direction), GP(frustum));
     if (checked) spine_check_state_end("screen_space_shadow_view_update");
+}
+
+PATCH_FUNC(0x8034fc80, word(0x39400008), body(0xf79592185d4fda65), aapcs, none, blocks_shape_block, orig, guest(0x8356c200), sp, as(x0, shapes)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shapes);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_8034fc80");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add("the shapes' copy", shapes + 0xb4, 1);
+        add_block("the shapes", shapes + 0x18);
+        const uint32_t count = *(const uint8_t *)GP(shapes) & 1 ? G32(shapes + 8) : 0;
+        for (uint32_t i = 0; i < count; i++) add("a shape's frame", G64(G64(shapes + 0x10) + 8 * (uint64_t)i) + 0xf, 1);
+        guest_orig(orig, shapes);
+        spine_check_state_libs();
+    }
+    api->spine_shape_block(GP(shapes));
+    if (checked) spine_check_state_end("f_8034fc80");
+}
+
+PATCH_FUNC(0x80075d40, word(0xb9400008), body(0xf07fddd7184e89b8), aapcs, none, blocks_cluster_block, orig, as(x0, cluster)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, cluster);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "ubo_view_small_block_write");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add("the cluster's flags", cluster, 4);
+        add("the cluster's sizes", cluster + 0x18, 4);
+        add("the cluster's header", cluster + 0x390, 0x60);
+        /* (its copies, without the rest of the last vector of counters: the game writes leftovers of its stack there) */
+        const uint64_t block = cluster + 0x430, copies = G64(G64(G64(block + 0x38) + 0x10) + 0x100) + G64(block + 0x20);
+        const uint32_t size = G32(block + 0x44) / 2;
+        add("a block's current copy", block + 0x18, 8);
+        add("a block's copy number", block + 0x4a, 1);
+        for (uint64_t copy = copies; copy < copies + 2 * size; copy += size)
+            add("the cluster's block", copy, 0xc0 + 4u * *(const uint8_t *)GP(cluster + 0x24));
+        guest_orig(orig, cluster);
+        spine_check_state_libs();
+    }
+    api->spine_cluster_block(GP(cluster));
+    if (checked) spine_check_state_end("ubo_view_small_block_write");
+}
+
+PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, blocks_water_volumes, orig, guest(0x8356c200), sp, as(x0, volumes), as(w1, view), as(x2, frustum)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, volumes, view, frustum);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "water_volume_view_list_build");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        const uint64_t list = G64(volumes + 0x10) + 200 * element(volumes + 8, view);
+        add("the volumes' count", list, 4);
+        add("the volumes' kinds", list + 0xc0, 2);
+        add("the volumes' list", G64(list + 8), 8 * G32(list + 4));
+        add_block("the volumes' table", list + 0x30);
+        const uint32_t count = G32(volumes + 0xb8);
+        for (uint32_t i = 0; i < count; i++) {
+            const uint64_t item = G64(G64(volumes + 0xc0) + 8 * (uint64_t)i), index = G32(item + 8) + (G64(item + 0x18) ? MODEL_VOLUMES : 0);
+            add_block("a volume's block", G64(G64(list + 0x18) + 8 * index));
+        }
+        guest_orig(orig, volumes, view, frustum);
+        spine_check_state_libs();
+    }
+    api->spine_water_volumes(GP(volumes), (uint32_t)view, GP(frustum));
+    if (checked) spine_check_state_end("water_volume_view_list_build");
+}
+
+PATCH_FUNC(0x80493950, word(0xd503237f), body(0xd93527a290e2b7cf), aapcs, none, blocks_tone_curve, orig, as(x0, exposure), as(w1, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, exposure, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_80493950");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        if (*(const uint8_t *)GP(exposure + 0x1e8) == 1) {
+            const uint64_t own = G64(exposure + 0x1c8) + 0x388 * element(exposure + 0x1c0, view);
+            add_block("the exposure", own);
+            add_block("the tone curve", own + 0x88);
+        }
+        guest_orig(orig, exposure, view);
+        spine_check_state_libs();
+    }
+    api->spine_tone_curve(GP(exposure), (uint32_t)view);
+    if (checked) spine_check_state_end("f_80493950");
+}
+
+PATCH_FUNC(0x80499dd0, word(0x35000ce1), body(0x43571ffe94801baf), aapcs, none, blocks_entry_block, orig, as(x0, object), as(w1, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, object, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_80499dd0");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add_block("the entry", object + 0x58);
+        guest_orig(orig, object, view);
+        spine_check_state_libs();
+    }
+    api->spine_entry_block(GP(object), (uint32_t)view);
+    if (checked) spine_check_state_end("f_80499dd0");
+}
+
+PATCH_FUNC(0x8049a0c0, word(0xd503237f), body(0x1c080bed1e818192), aapcs, none, blocks_sky_block, orig, as(s0, height), as(s1, near), as(s2, far), as(x0, sky), as(w1, view)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sky, view);   /* (the floats stay in their registers) */
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sky_atmosphere_block_write");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        const uint64_t own = G64(sky + 0x528) + 0xb78 * element(sky + 0x520, view);
+        add("the sky's copy", own + 0x508, 4);
+        add("the sky's radius", own + 0xb70, 8);
+        add_block("the sky", own + 0x480);
+        guest_orig(orig, sky, view);   /* (the floats stay in their registers) */
+        spine_check_state_libs();
+    }
+    api->spine_sky_block(height, near, far, GP(sky), (uint32_t)view);
+    if (checked) spine_check_state_end("sky_atmosphere_block_write");
+}
+
+PATCH_FUNC(0x808462f0, word(0xd503237f), body(0x8f427d894aaf0a8c), aapcs, none, blocks_sky_sizes, orig, as(x0, sky)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sky);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sky_dims_block_write");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        add_block("the sky tables' sizes", sky + 0xb18);
+        guest_orig(orig, sky);
+        spine_check_state_libs();
+    }
+    api->spine_sky_sizes(GP(sky));
+    if (checked) spine_check_state_end("sky_dims_block_write");
 }

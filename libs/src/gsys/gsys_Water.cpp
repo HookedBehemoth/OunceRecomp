@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 
+#include "engine/engine_Calls.h"
 #include "nvn/nvn_Enum.h"
 
 #include "nn/util/util_Arithmetic.h"
@@ -88,6 +89,15 @@ void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelIns
     if (pPost != nullptr) *pOut = Multiply(*pOut, *pPost);
 }
 
+void WaterVolumeModel::AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const {
+    constexpr usize Virtual_GetWorldMatrix = 0x78 / 8;
+    if (engine::IsEngineObject(this)) {
+        engine::GetCalls().water_model_world_matrix(engine::GetVirtual(this, Virtual_GetWorldMatrix), this, pOut, nullptr);
+    } else {
+        GetWorldMatrix(pOut, nullptr);
+    }
+}
+
 void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum) {
     if ((object.flags & WaterVolumeObject::Flag_Enabled) == 0) return;
 
@@ -120,7 +130,7 @@ void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::F
             block.surface = Multiply(item.world, surface);
         } else {
             if (item.pModel->pInstanceSet == nullptr) {
-                item.pModel->GetWorldMatrix(&block.world, nullptr);
+                item.pModel->AskWorldMatrix(&block.world);
             } else {
                 CalcScaledInstanceMatrix(&block.world, *item.pInstance, nullptr);
             }

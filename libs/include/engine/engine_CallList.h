@@ -214,6 +214,8 @@
     ENGINE_CALL(void, query_draw, (void* pCode, const void* pQuery, void* pHolder, const void* pObjects, int32_t index)) \
     ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
     ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
+    ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \
+    ENGINE_CALL(void, water_model_world_matrix, (void* pCode, const void* pModel, void* pMatrix, const void* pPost)) \
     ENGINE_CALL(uint32_t, foliage_object_is_ready, (void* pCode, const void* pObject)) \
     ENGINE_CALL(void, foliage_object_dispatch, (void* pCode, void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, storage_block_flush, (void* pCode, const void* pBlock, void* pHolder, uint32_t unk)) \

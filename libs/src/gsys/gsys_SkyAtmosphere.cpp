@@ -27,7 +27,7 @@ SkySampleCount MakeSampleCount(u32 count) {
 
 /// The direction against v (0 when v is too short; past the float range it is scaled down first)
 nn::util::Float3 CalcOpposite(nn::util::Float3 v) {
-    f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    f32 length = std::sqrt(std::fma(v.z, v.z, std::fma(v.x, v.x, v.y * v.y)));
     if (!(length > kMinLength)) return {0.0f, 0.0f, 0.0f};
     if (length == INFINITY) {
         constexpr f32 Scale = 3.1298223e-20f;
@@ -72,14 +72,16 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     const f32 height = altitude / ((top - ground) * kMetersPerKm);
     view.cameraRadius = ground + altitude / kMetersPerKm;
     const f32 sine = ground / view.cameraRadius;
-    view.unkB74 = -std::sqrt(Saturate(1.0f - sine * sine));
+    view.unkB74 = -std::sqrt(Saturate(std::fma(-sine, sine, 1.0f)));
 
     // the camera's radius, from its height along the longest path through the atmosphere, kept inside it
-    const f32 longest2 = top * top - ground * ground;
+    // (each difference of two squares rounded once: near the ground nearly all of it cancels)
+    const f32 ground2 = ground * ground;
+    const f32 longest2 = std::fma(top, top, -ground2);
     f32 margin = kRadiusMargin;
     if (height > 0.0f) margin = height >= 1.0f ? -kRadiusMargin : 0.0f;
-    const f32 radius = margin + std::sqrt(ground * ground + longest2 * (height * height));
-    const f32 toHorizon = std::sqrt(radius * radius - ground * ground);
+    const f32 radius = margin + std::sqrt(std::fma(ground, ground, longest2 * (height * height)));
+    const f32 toHorizon = std::sqrt(std::fma(radius, radius, -ground2));
 
     view.atmosphereBlockCopy = 1 - view.atmosphereBlockCopy;
     agl::UniformBlock& uniformBlock = view.GetAtmosphereBlock();

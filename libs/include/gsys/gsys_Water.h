@@ -55,6 +55,8 @@ static_assert(sizeof(WaterVolumeTableEntry) == 0x10);
 struct WaterVolumeModel {
     /// The model's world matrix (the vtable's +0x78)
     virtual void GetWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, const nn::util::MatrixRowMajor4x3f* pPost) const = 0;
+    /// GetWorldMatrix, for a model the game made too
+    void AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const;
 
     u32 viewMask = 0;                                // +0x08
     u32 viewResult = 0;                              // +0x0c: the views the model was not culled from

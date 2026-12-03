@@ -28,6 +28,8 @@ public:
     virtual void Virtual8() {}
     virtual ShapeUniform GetUniform() const;
 
+    /// WriteElement, for a shape the game made too
+    void AskWriteElement(const agl::UniformBlock& block, u32 element) const;
     /// On to its next frame
     void AdvanceFrame() {
         const u32 next = frame + 1u;
