@@ -17,7 +17,7 @@ hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'sp
   dependencies: [nn_dep],
   name_prefix: '',
   link_args: target_args + ['-fuse-ld=lld', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-Wl,--gc-sections', '-Wl,--exclude-libs,ALL',
-                            '-Wl,-Map=' + meson.current_build_dir() / 'hookshot_hrhost.map'] + (get_option('zoo') ? [] : ['-Wl,--strip-debug']) + cxx_link_args,
+                            '-Wl,-Map=' + meson.current_build_dir() / 'hookshot_hrhost.map'] + (get_option('module_symbols') ? [] : ['-Wl,--strip-debug']) + cxx_link_args,
   build_by_default: false)
 # The module, once no unlisted weak function of libs' is in it (weak_check.py; weak_allowed.txt lists the known ones)
 custom_target('hookshot_hrhost',
