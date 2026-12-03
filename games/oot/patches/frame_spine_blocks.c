@@ -456,9 +456,11 @@ PATCH_FUNC(0x805283d0, word(0xd503237f), body(0xb027fc48af3e1243), aapcs, none, 
     count_call(&n, "proj_shadow_items_update");
     int has_texture = 0;
     for (uint32_t i = 0; i < G32(shadow + 0xed8); i++) has_texture |= G64(G64(shadow + 0xee0) + 0x5d8 * (uint64_t)i + 0x498) != 0;
-    const int checked = !has_texture && spine_check_state_begin();
+    const int checked = spine_check_state_begin();
     if (checked) {
-        for (uint32_t i = 0; i < G32(shadow + 0xed8); i++) add("a projection shadow's state", G64(shadow + 0xee0) + 0x5d8 * (uint64_t)i + 0x1c0, 0x5d8 - 0x1c0);
+        /* (the sampler counts its texture view: with a projector it is not put back, so both runs release and take one) */
+        const uint64_t from = has_texture ? 0x2b8 : 0x1c0;
+        for (uint32_t i = 0; i < G32(shadow + 0xed8); i++) add("a projection shadow's state", G64(shadow + 0xee0) + 0x5d8 * (uint64_t)i + from, 0x5d8 - from);
         guest_orig(orig, shadow);
         spine_check_state_libs();
     }
