@@ -116,4 +116,5 @@
     X(GBufferNormal, 0x8067d180, 0x83e324aa) \
     X(GBufferMaterialId, 0x8067d180, 0x83d14b76) \
     X(GBufferEmission, 0x8067d180, 0x83d2e331) \
-    X(GBufferShadow, 0x8067d180, 0x83d7b9ba)
+    X(GBufferShadow, 0x8067d180, 0x83d7b9ba) \
+    X(WetMask, 0x80669d24, 0x83d7a504)

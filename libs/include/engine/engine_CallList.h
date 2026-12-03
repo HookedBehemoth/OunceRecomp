@@ -29,6 +29,7 @@
     ENGINE_CALL(void, pass_radial_blur, (void* pBlur, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTexture, void* pColor)) \
     ENGINE_CALL(void, pass_motion_blur, (void* pBlur, void* pHolder, void* pTextures)) \
     ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
+    ENGINE_CALL(void, draw_method_dispatch, (void* pManager, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, const void* pCamera, uint32_t includesLastGroup)) \
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
     ENGINE_CALL(void, vfx_draw_scene_method, (void* pView, void* pHolder, void* pConfig, uint32_t method, uint32_t unk4, uint32_t unk5, void* pUnk6, uint32_t unk7)) \
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
@@ -270,7 +271,8 @@
     ENGINE_PLACE(GBufferNormal) \
     ENGINE_PLACE(GBufferMaterialId) \
     ENGINE_PLACE(GBufferEmission) \
-    ENGINE_PLACE(GBufferShadow)
+    ENGINE_PLACE(GBufferShadow) \
+    ENGINE_PLACE(WetMask)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

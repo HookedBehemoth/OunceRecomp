@@ -354,6 +354,7 @@ void hr_host_spine_clear_target(const void *buffer, void *holder, int32_t index,
 void hr_host_spine_set_up_targets(void *buffer, void *holder, const void *viewport, uint32_t flags, uint32_t clear_flags, const void *values);
 void hr_host_spine_draw_texture(void *holder, const void *program, const void *draw);
 void hr_host_spine_draw_reduced_texture(void *holder, const void *draw, uint32_t reduction, float value);
+void hr_host_spine_wet_mask(void *pass, void *holder, uint32_t view_slot, const void *input);
 void hr_host_spine_skin_shading(void *pass, void *holder, void *view, void *config);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
 void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags);
@@ -395,6 +396,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_draw_texture) \
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \
+    X(spine_wet_mask) \
     X(spine_draw_reduced_texture) \
     X(spine_program_create) \
     X(spine_program_resolve) \

@@ -119,6 +119,8 @@ GUEST_FN(0x8361b890, none, radial_blur_end, as(x0, void *, blur), as(w1, uint32_
 GUEST_FN(0x8361b1a0, none, pass_radial_blur, as(x0, void *, blur), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, texture), as(x5, void *, color));
 GUEST_FN(0x8357aa80, none, pass_motion_blur, as(x0, void *, blur), as(x1, void *, holder), as(x2, void *, textures));
 GUEST_FN(0x8027be40, w0, vfx_group_has_emitters, as(x0, void *, system), as(w1, uint32_t, group), as(w2, uint32_t, methodMask));
+GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, manager), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask),
+         as(x5, const void *, camera), as(w6, uint32_t, includesLastGroup));
 GUEST_FN(0x8007f690, w0, vfx_system_last_group, as(x0, void *, system));
 GUEST_FN(0x8027c330, none, vfx_draw_scene_method, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, config), as(w3, uint32_t, method), as(w4, uint32_t, unk4), as(w5, uint32_t, unk5), as(x6, void *, unk6), as(w7, uint32_t, unk7));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
