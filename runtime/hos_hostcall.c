@@ -80,15 +80,16 @@ __attribute__((noinline)) HosGuestScope hos_guest_current(void) { return scope; 
    where the running guest frames end: each call gets a stack of its own, and a call nested below it another. A call may
    come back on another host thread (a fiber switch): the stack goes to that thread's free ones */
 #define CALL_STACK_SIZE 0x100000
+#define CALL_STACK_ROOM 0x400   /* (above the first frame: hr.spine_check copies 0x300 bytes from an object in it) */
 #define CALL_STACKS_KEPT 64
 static _Thread_local struct { uint64_t top[CALL_STACKS_KEPT]; int n; } call_stacks;
 __attribute__((noinline)) static uint64_t call_stack_take(void) {
     if (call_stacks.n) return call_stacks.top[--call_stacks.n];
-    return hos_region_alloc(CALL_STACK_SIZE, 0x1000) + CALL_STACK_SIZE;
+    return hos_region_alloc(CALL_STACK_SIZE, 0x1000) + CALL_STACK_SIZE - CALL_STACK_ROOM;
 }
 __attribute__((noinline)) static void call_stack_give(uint64_t top) {
     if (call_stacks.n < CALL_STACKS_KEPT) call_stacks.top[call_stacks.n++] = top;
-    else hos_region_free(top - CALL_STACK_SIZE);
+    else hos_region_free(top + CALL_STACK_ROOM - CALL_STACK_SIZE);
 }
 
 /* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h), from anywhere on a guest thread: on the
