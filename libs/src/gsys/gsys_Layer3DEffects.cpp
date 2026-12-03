@@ -119,7 +119,7 @@ private:
     void TellListener(u32 phase) { TellListener(phase, static_cast<u32>(viewIndex)); }
     void EndTarget(void* pTarget) {
         if (pTarget == nullptr) return;
-        agl::record::EndBuffer(holder, *static_cast<agl::RenderBuffer*>(pTarget));
+        agl::record::PopTarget(holder);
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
@@ -177,7 +177,7 @@ void EffectStep::DrawQuarterPass() {
     if (!IsPassOn(kPass_Quarter)) return;
     RenderPassConfigEntry& entry = GetEntry();
     auto& buffer = reinterpret_cast<agl::RenderBuffer&>(entry.reducedBuffer);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
     if (BeginQuarterTarget(config, holder, view.viewSlot)) {
         WriteTextures(kTextures_QuarterPass);
         CallJobs(kPass_Quarter);

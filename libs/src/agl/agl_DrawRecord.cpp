@@ -29,8 +29,6 @@ void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
     UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
-constexpr usize kVirtual_RenderBufferBegin = 0x20 / 8;
-constexpr usize kVirtual_RenderBufferEnd = 0x28 / 8;
 constexpr usize kVirtual_BlockBindStage = 0x50 / 8;
 
 void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, u64 size) {
@@ -259,8 +257,7 @@ void PopTarget(DrawHolder& holder) {
     // (the one under it is pushed again as it begins)
     holder.targetDepth--;
     void* pBelow = holder.ppTargets[holder.targetDepth];
-    if (pBelow == nullptr) return;
-    engine::GetCalls().render_buffer_begin(engine::GetVirtual(pBelow, kVirtual_RenderBufferBegin), pBelow, &holder);
+    if (pBelow != nullptr) BeginBuffer(holder, pBelow);
 }
 
 u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader; }
@@ -274,22 +271,13 @@ Viewport MakeViewport(f32 width, f32 height) {
 
 Viewport MakeViewport(const RenderBuffer& buffer) { return MakeViewport(buffer.GetVirtualWidth(), buffer.GetVirtualHeight()); }
 
-void EndBuffer(DrawHolder& holder, RenderBuffer& buffer) {
-    void* pCode = engine::GetVirtual(&buffer, kVirtual_RenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
     const auto push = [&](void* pTarget) {
         if (holder.targetDepth < holder.targetCapacity) holder.ppTargets[holder.targetDepth++] = pTarget;
     };
     auto* pCurrent = reinterpret_cast<void*>(holder.boundState);
     if ((holder.savedFlags & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) != 0 && pCurrent != nullptr) {
-        EndBuffer(holder, *static_cast<RenderBuffer*>(pCurrent));
+        PopTarget(holder);
         push(pCurrent);
     }
     if (holder.targetDepth < DrawHolder::MaxTargets) holder.labels[holder.targetDepth] = pName;
@@ -456,6 +444,21 @@ const char* GetTargetsName(const RenderBuffer& buffer) {
 void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
     PushTarget(holder, buffer, GetTargetsName(buffer));
     SetTargets(holder, buffer, flags, 0);
+}
+
+void BeginBuffer(DrawHolder& holder, void* pBuffer) {
+    if (!engine::HasVirtuals(pBuffer, engine::GetAddresses().pWindowBufferVirtuals)) {
+        BeginTargets(holder, *static_cast<RenderBuffer*>(pBuffer), 0);
+        return;
+    }
+    struct WindowBuffer {
+        u8 reserved00[0x20] = {};
+        const void* pColorTexture = nullptr;   // +0x20: NVN's
+        const void* pDepthTexture = nullptr;   // +0x28
+    };
+    const auto& window = *static_cast<const WindowBuffer*>(pBuffer);
+    PushTarget(holder, *static_cast<RenderBuffer*>(pBuffer), "sead");
+    Nvn().CommandBufferSetRenderTargets(holder.pCommands, 1, &window.pColorTexture, nullptr, window.pDepthTexture, nullptr);
 }
 
 void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,

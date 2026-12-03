@@ -168,7 +168,7 @@ void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture)
         draw.pScale = scale;
         draw.pPosition = position;
         DrawTextureLevel(holder, source, draw);
-        EndBuffer(holder, buffer.buffer);
+        PopTarget(holder);
     }
     Barrier(holder, reinterpret_cast<const BarrierTarget&>(texture), kAfterFragments);
 }

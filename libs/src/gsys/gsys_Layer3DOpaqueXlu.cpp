@@ -238,7 +238,7 @@ void OpaqueXluStep::WaitForEvent() {
 void OpaqueXluStep::EndViewTarget() {
     void* pTarget = GetViewTarget();
     if (pTarget == nullptr) return;
-    agl::record::EndBuffer(holder, *static_cast<agl::RenderBuffer*>(pTarget));
+    agl::record::PopTarget(holder);
 }
 
 void OpaqueXluStep::Prepare() {

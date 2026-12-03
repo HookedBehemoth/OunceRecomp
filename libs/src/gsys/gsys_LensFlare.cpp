@@ -136,7 +136,7 @@ void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& 
         const auto& parameters = *reinterpret_cast<const Parameters*>(engine::GetCalls().lens_flare_parameters(this));
         for (s32 i = 0; i < itemCount; ++i) DrawItem(holder, viewIndex, parameters, *ppItems[i], hidden, blend);
     }
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
 }
 
 void DrawLensFlares(agl::DrawHolder& holder, const ViewItemRenderer& renderer, u32 view, agl::RenderBuffer& buffer,

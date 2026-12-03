@@ -15,7 +15,6 @@ namespace gsys {
 namespace {
 
 constexpr usize kTargetInitializeSlot = 0x10 / 8;   // of a render target
-constexpr usize kRenderBufferBeginSlot = 0x20 / 8;
 constexpr usize kEntryKindSlot = 0xd8 / 8;
 constexpr usize kInvokeSlot = 0;
 
@@ -108,7 +107,7 @@ void FreeShadowBlock(void* pBlock) { FreeTexture(pBlock); }
 u32 GetGraphicsSystemFlags() { return agl::GetRenderManager().barrierFlags; }
 
 void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder) {
-    Game().render_buffer_begin(engine::GetVirtual(pTarget, kRenderBufferBeginSlot), pTarget, pHolder);
+    agl::record::BeginBuffer(Draw(pHolder), pTarget);
 }
 
 void ShadowBarrier(agl::JobHolder* pHolder, u32 bits) {

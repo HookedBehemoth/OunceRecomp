@@ -61,6 +61,8 @@ void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer
 
 /// The target becomes the holder's; the one before ends (draw_target_push)
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
+/// A buffer of targets, or the window's, becomes the holder's target again
+void BeginBuffer(DrawHolder& holder, void* pBuffer);
 /// The holder's target ends, and the one under it begins again (draw_target_end)
 void PopTarget(DrawHolder& holder);
 /// The functions of the engine's viewport class: the game calls a viewport's through them
@@ -68,8 +70,6 @@ u64 GetViewportVirtuals();
 /// The whole area of a target of this size
 Viewport MakeViewport(f32 width, f32 height);
 Viewport MakeViewport(const RenderBuffer& buffer);
-/// The buffer ends as its class says
-void EndBuffer(DrawHolder& holder, RenderBuffer& buffer);
 
 namespace TargetFlag {
 constexpr u32 ClearDepthToZero = 1u << 10;   // a depth target's first clear: to 0, not 1

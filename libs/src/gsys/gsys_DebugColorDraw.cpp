@@ -111,7 +111,7 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
     if (mode == Mode_Range) state.flags |= kBlend;
     agl::record::Apply(holder, state);
     DrawScreenQuad(holder);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCopy);
 }
 

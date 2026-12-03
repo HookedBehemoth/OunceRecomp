@@ -52,11 +52,6 @@
 #define SPINE_AT_pEmptyString 0x84c9dad0
 #define SPINE_AT_pDefaultCamera 0x84cb5840
 #define SPINE_AT_pDefaultProjection 0x84cb5848
-#define SPINE_AT_pLayerBeginStep 0x84ca9bc0
-#define SPINE_AT_pLayerBeginItem 0x84ca9bc8
-#define SPINE_AT_pLayerEndItem 0x84ca9bd0
-#define SPINE_AT_pLayerEndStep 0x84ca9bd8
-#define SPINE_AT_pLayerPostDraw 0x84ca9be0
 #define SPINE_AT_pItemInvoke 0x84cb5c60
 #define SPINE_AT_pItemDrawLayer3d 0x84cb5c28
 #define SPINE_AT_pConstantsBlockName 0x84d63100
@@ -81,7 +76,6 @@
 #define SPINE_AT_pFormatSwizzles 0x83f47554
 #define SPINE_AT_pTiledCache 0x84ca3178
 #define SPINE_AT_pDefaultClearValues 0x84cb56a8
-#define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pDrawShapeItem 0x84cb5dc0
 #define SPINE_AT_pUnitShapeCount 0x84ca30f8
 #define SPINE_AT_pArenaSlots 0x84cb5a10
@@ -98,8 +92,11 @@
 #define SPINE_AT_pFoliageSystem 0x84c9f2c8
 #define SPINE_AT_pFoliageStageType 0x84ca3288
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8
-#define SPINE_AT_pLayerVirtuals 0x84ba9c48
 #define SPINE_AT_pLayer3DVirtuals 0x84c2b9f0
+#define SPINE_AT_pWindowBufferVirtuals 0x84c17078
+#define SPINE_AT_pPerspectiveVirtuals 0x84c18c70
+#define SPINE_AT_pFrustumProjectionVirtuals 0x84c18d70
+#define SPINE_AT_pDirectProjectionVirtuals 0x84c18df0
 #define SPINE_AT_pBlockBindUniform 0x84cb56e8
 #define SPINE_AT_pBlockBindStorage 0x84cb4fb8
 #define SPINE_AT_pNoBindingEntry 0x84cb5d10

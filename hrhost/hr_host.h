@@ -59,7 +59,6 @@ typedef struct spine_addresses spine_addresses;
 void hr_host_spine_setup(const spine_nvn *procs, const spine_calls *calls, const spine_addresses *addresses);
 void hr_host_spine_layer_lists_call(void *holder, const void *lists, int32_t count);
 void hr_host_spine_layer_list_record_post(void *display, void *layer, int32_t sort_key);
-void hr_host_spine_layer_pre_draw(void *layer, void *step);
 void hr_host_spine_layer_item_step(void *layer, void *step);
 void hr_host_spine_layer_step_kind0(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_decals_static_shadow(void *pipeline, void *step, int32_t view);
@@ -498,7 +497,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_check_pool_free) \
     X(spine_pass_inline) \
     X(spine_pass_jobs) \
-    X(spine_layer_pre_draw) \
     X(spine_pass_key) \
     X(spine_layer_lists_call) \
     X(spine_layer_list_record_post) \

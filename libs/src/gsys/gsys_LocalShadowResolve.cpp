@@ -15,6 +15,7 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/vfx/vfx_System.h"
+#include "sead/sead_Projection.h"
 
 namespace gsys {
 
@@ -63,22 +64,41 @@ const Matrix34& GetInverseView(const RmViewRecord& view) {
     return reinterpret_cast<const Camera*>(view.pCameras)->inverseView;
 }
 
-/// The values of the view's projection
-class Projection {
-public:
-    explicit Projection(void* pProjection) : m_pProjection(pProjection) {}
+/// The values of the view's projection, by its class
+struct ProjectionValues {
+    f32 nearZ = 0.0f, farZ = 0.0f, fovy = 0.0f, aspect = 0.0f;
 
-    f32 GetNear() const { return Get(4); }
-    f32 GetFar() const { return Get(5); }
-    f32 GetFovy() const { return Get(6); }
-    f32 GetAspect() const { return Get(7); }
-    const Matrix44& GetMatrix() const { return *static_cast<const Matrix44*>(engine::GetCalls().projection_matrix(m_pProjection)); }
+    explicit ProjectionValues(const void* pProjection) {
+        const engine::Addresses& addresses = engine::GetAddresses();
+        if (engine::HasVirtuals(pProjection, addresses.pPerspectiveVirtuals)) {
+            Read<sead::PerspectiveProjection>(pProjection);
+        } else if (engine::HasVirtuals(pProjection, addresses.pDirectProjectionVirtuals)) {
+            Read<sead::DirectProjection>(pProjection);
+        } else {
+            // (a frustum given by its sides has the orthographic one's fields)
+            Read<sead::OrthoProjection>(pProjection);
+            const auto& ortho = *static_cast<const sead::OrthoProjection*>(pProjection);
+            const bool isFrustum = engine::HasVirtuals(pProjection, addresses.pFrustumProjectionVirtuals);
+            if (isFrustum) fovy = 2.0f * std::atan2((ortho.GetTop() - ortho.GetBottom()) * 0.5f, nearZ);
+        }
+    }
 
 private:
-    f32 Get(usize slot) const { return engine::GetCalls().projection_value(engine::GetVirtual(m_pProjection, slot), m_pProjection); }
-
-    void* m_pProjection;
+    /// (the functions by name: the object's own table is the game's)
+    template <typename T>
+    void Read(const void* pProjection) {
+        const auto& projection = *static_cast<const T*>(pProjection);
+        nearZ = projection.T::GetNear();
+        farZ = projection.T::GetFar();
+        fovy = projection.T::GetFovy();
+        aspect = projection.T::GetAspect();
+    }
 };
+
+/// The projection's matrix, up to date
+const Matrix44& GetProjectionMatrix(void* pProjection) {
+    return *static_cast<const Matrix44*>(engine::GetCalls().projection_matrix(pProjection));
+}
 
 /// The inverse of a matrix whose last row is 0, 0, 0, 1, with each step rounded as in the game. Without a determinant
 /// the result stays as it was
@@ -234,16 +254,15 @@ private:
     }
 
     agl::UniformBlock& MakeBlock(const LocalShadowLight& light) {
-        const Projection projection(m_Camera.pProjection);
-        const f32 nearZ = projection.GetNear();
-        const f32 farZ = projection.GetFar();
-        const f32 aspect = projection.GetAspect();
-        const f32 tangent = nn::util::Tan(projection.GetFovy() * 0.5f);
+        const ProjectionValues projection(m_Camera.pProjection);
+        const f32 nearZ = projection.nearZ;
+        const f32 aspect = projection.aspect;
+        const f32 tangent = nn::util::Tan(projection.fovy * 0.5f);
         LocalShadowBlock block;
-        MakeBox(block, light, projection);
+        MakeBox(block, light);
         block.cameraWorld = GetInverseView(m_View);
         block.cameraNear = nearZ;
-        block.cameraRange = farZ - nearZ;
+        block.cameraRange = projection.farZ - nearZ;
         block.tanAspect = tangent * aspect;
         block.negTan = -tangent;
         block.tanAspectZero = tangent * aspect * 0.0f;
@@ -262,7 +281,7 @@ private:
     }
 
     /// The light's box to the screen, and the view to the box
-    void MakeBox(LocalShadowBlock& block, const LocalShadowLight& light, const Projection& projection) {
+    void MakeBox(LocalShadowBlock& block, const LocalShadowLight& light) {
         const auto& view = m_Camera.pCamera->view.m;
         const auto& box = light.boxMatrix.m;
         constexpr f32 kLastRow[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -273,7 +292,7 @@ private:
                 rows[i][j] = std::fma(kLastRow[j], view[i][3], sum);
             }
         }
-        const auto& matrix = projection.GetMatrix().m;
+        const auto& matrix = GetProjectionMatrix(m_Camera.pProjection).m;
         for (s32 i = 0; i < 4; i++) {
             for (s32 j = 0; j < 4; j++) {
                 const f32 sum = std::fma(rows[2][j], matrix[i][2], std::fma(rows[1][j], matrix[i][1], rows[0][j] * matrix[i][0]));

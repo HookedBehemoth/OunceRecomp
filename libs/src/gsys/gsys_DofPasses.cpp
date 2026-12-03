@@ -297,7 +297,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
     uniform.size[1] = agl::record::GetSize(color).height;
     BindUniforms(holder, program, &uniform, sizeof uniform);
     DrawScreenQuad(holder);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
 }
 
 }  // namespace gsys

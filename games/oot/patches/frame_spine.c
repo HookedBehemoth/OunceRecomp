@@ -256,18 +256,10 @@ GUEST_FN_PTR(p_vfx_pass_draw, none, as(x0, void *, command), as(x1, void *, argu
 GUEST_FN_PTR(p_vfx_particle_sort, none, as(x0, void *, entries), as(x1, int32_t *, count), as(x2, void *, arguments));
 GUEST_FN_PTR(p_vfx_draw_key, s0, as(x0, void *, set), as(x1, const void *, arguments));
 GUEST_FN_PTR(p_vfx_bind, none, as(x0, void *, system), as(x1, void *, camera));
-GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
-GUEST_FN_PTR(p_layer_step_name, x0, as(x0, void *, layer), as(w1, int32_t, step));
-GUEST_FN_PTR(p_layer_step_test, w0, as(x0, void *, layer), as(w1, int32_t, step));
-GUEST_FN_PTR(p_layer_keeps_target, w0, as(x0, void *, layer));
-GUEST_FN_PTR(p_layer_step_event, none, as(x0, void *, layer), as(x1, void *, step));
-GUEST_FN_PTR(p_layer_item_event, none, as(x0, void *, layer), as(x1, void *, step), as(x2, void *, item));
 GUEST_FN_PTR(p_layer_item_draw, none, as(x0, void *, object), as(x1, void *, step));
 GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void *, cmd), as(w2, uint32_t, stage), as(w3, int32_t, slot),
              as(x4, uint64_t, address), as(x5, uint64_t, size));
 GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
-GUEST_FN_PTR(p_render_buffer_begin, none, as(x0, void *, buffer), as(x1, void *, holder));
-GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
@@ -279,7 +271,6 @@ GUEST_FN_PTR(p_shape_item_prepare, none, as(x0, const void *, item));
 GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, kind), as(x2, void *, context));
 GUEST_FN_PTR(p_xlu_decal_draw, none, as(x0, void *, decal), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, target), as(x4, void *, depth), as(w5, uint32_t, level), as(w6, uint32_t, handle), as(x7, uint64_t, handles));
 GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
-GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_flag_object_count, w0, as(x0, const void *, object));
@@ -323,18 +314,11 @@ static void vfx_pass_draw(void *code, void *command, void *arguments) { p_vfx_pa
 static void vfx_particle_sort(void *code, void *entries, int32_t *count, void *arguments) { p_vfx_particle_sort(CODE(code), entries, count, arguments); }
 static float vfx_draw_key(void *code, void *set, const void *arguments) { return p_vfx_draw_key(CODE(code), set, arguments); }
 static void vfx_bind(void *code, void *system, void *camera) { p_vfx_bind(CODE(code), system, camera); }
-static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
-static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
-static uint32_t layer_step_test(void *code, void *layer, int32_t step) { return p_layer_step_test(CODE(code), layer, step); }
-static uint32_t layer_keeps_target(void *code, void *layer) { return p_layer_keeps_target(CODE(code), layer); }
-static void layer_step_event(void *code, void *layer, void *step) { p_layer_step_event(CODE(code), layer, step); }
-static void layer_item_event(void *code, void *layer, void *step, void *item) { p_layer_item_event(CODE(code), layer, step, item); }
 static void layer_item_draw(void *code, void *object, void *step) { p_layer_item_draw(CODE(code), object, step); }
 static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) {
     p_block_bind_stage(CODE(code), block, cmd, stage, slot, address, size);
 }
 static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
-static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
 static uint32_t demo_is_ending(void *code, void *sequence) { return p_demo_is_ending(CODE(code), sequence); }
 static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
 static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
@@ -376,7 +360,6 @@ static void storage_block_barrier(void *code, void *block, void *holder, const v
 static uint32_t is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 static uint64_t runtime_cast(void *code, void *object, const void *type) { return p_runtime_cast(CODE(code), object, type); }
-static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
 static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
@@ -409,7 +392,6 @@ static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view,
     p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
 }
 static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
-static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static int32_t flag_object_count(void *code, const void *object) { return (int32_t)p_flag_object_count(CODE(code), object); }
@@ -1317,28 +1299,6 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
     count_call(&n, "pass_draw_inline");
     api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
     if (checked) spine_check_end();
-}
-
-PATCH_FUNC(0x8006ec60, word(0xd503237f), body(0x44e5aaf9cc00a861), aapcs, none, layer_pre_draw, orig,
-           as(x0, layer), as(x1, step)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, layer, step);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "layer_pre_draw");
-    static volatile int32_t n_make, n_shown, n_dither, n_start, n_capture;
-    const uint32_t flags = G32(layer + 0x884);
-    if ((flags & 0x204) == 0x204) count_call(&n_make, "layer_pre_draw, pause texture made");
-    if (G64(layer + 0x878)) count_call(&n_shown, "layer_pre_draw, pause texture shown or freed");
-    if (G64(layer + 0x360)) count_call(&n_dither, "layer_pre_draw, dither");
-    if ((flags & 0x10) && G64(layer + 0x228)) count_call(&n_start, "layer_pre_draw, start texture");
-    if (G64(layer + 0x208) && (G32(G64(layer + 0x208) + 0x878) & 0xff) == 1) count_call(&n_capture, "layer_pre_draw, capture");
-    const int alternate = spine_alternate_begin_for("layer_pre_draw", layer);
-    if (alternate == 1) guest_orig(orig, layer, step);
-    else api->spine_layer_pre_draw(GP(layer), GP(step));
-    if (alternate) spine_alternate_end();
 }
 
 PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs, orig,

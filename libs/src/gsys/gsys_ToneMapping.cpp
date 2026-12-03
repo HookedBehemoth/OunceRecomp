@@ -322,7 +322,7 @@ private:
 
     void EndTargets() {
         agl::RenderBuffer& buffer = *input.pBuffer;
-        agl::record::EndBuffer(holder, buffer);
+        agl::record::PopTarget(holder);
         bool hasTarget = buffer.GetRenderTargetDepth() != nullptr;
         for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) hasTarget |= buffer.GetRenderTargetColor(i) != nullptr;
         if (!hasTarget) return;

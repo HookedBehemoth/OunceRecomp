@@ -102,7 +102,7 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
     }
 
     constexpr u32 kFormat = 0x1e;
-    agl::record::EndBuffer(holder, *pBuffer);
+    agl::record::PopTarget(holder);
     const agl::RegisteredTextureData& shown = agl::record::GetShown(*pBuffer->GetRenderTargetColor(0));
     agl::DynamicTextureDesc desc;
     desc.pName = "pick_color";

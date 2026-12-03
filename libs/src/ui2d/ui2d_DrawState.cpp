@@ -243,7 +243,7 @@ LayerTargetBinder::LayerTargetBinder(agl::DrawHolder& holder, agl::RenderBuffer&
 
 void LayerTargetBinder::End() {
     if (m_Begin.isBegun != 1) return;
-    agl::record::EndBuffer(*m_Begin.pHolder, *m_Begin.pBuffer);
+    agl::record::PopTarget(*m_Begin.pHolder);
     m_Begin.isBegun = 0;
 }
 

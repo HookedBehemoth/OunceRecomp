@@ -50,7 +50,7 @@ void BeginView(const ColorCopyEvent& event) {
 void EndView(const ColorCopyEvent& event) {
     auto* pTarget = const_cast<RmViewViewport*>(event.pView->pViewport);
     if (pTarget == nullptr) return;
-    agl::record::EndBuffer(*event.pHolder, reinterpret_cast<agl::RenderBuffer&>(*pTarget));
+    agl::record::PopTarget(*event.pHolder);
 }
 
 void SetTestState(agl::DrawHolder& holder) {

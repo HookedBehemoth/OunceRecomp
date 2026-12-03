@@ -105,9 +105,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_list_record_post(void* display, void* layer, int32_t sort_key) {
     agl::lyr::Layer::Record(*static_cast<agl::lyr::LayerDisplay*>(display), *static_cast<agl::lyr::Layer*>(layer), sort_key);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_pre_draw(void* layer, void* step) {
-    static_cast<agl::lyr::Layer*>(layer)->PreDraw(*static_cast<agl::lyr::LayerStep*>(step));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_step(void* layer, void* step) {
     static_cast<agl::lyr::Layer*>(layer)->DrawStep(*static_cast<agl::lyr::LayerStep*>(step));
 }

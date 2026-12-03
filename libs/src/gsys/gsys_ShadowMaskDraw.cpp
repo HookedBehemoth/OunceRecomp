@@ -153,7 +153,7 @@ void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& 
     agl::record::BeginTargets(holder, target, 0);
     agl::record::SetViewport(holder, targetViewport, target);
     DrawOntoView(holder, view);
-    agl::record::EndBuffer(holder, target);
+    agl::record::PopTarget(holder);
     agl::record::Barrier(holder, target, {2});
     agl::record::FreeTexture(view.pTexture);
 }

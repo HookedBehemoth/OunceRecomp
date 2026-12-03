@@ -169,7 +169,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCapture->pResult);
     if ((holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0) {
-        agl::record::EndBuffer(holder, buffer);
+        agl::record::PopTarget(holder);
     }
 }
 

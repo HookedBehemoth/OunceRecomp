@@ -207,7 +207,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
     if (isObject) state.depthFunc = view.isDepthReversed & 1 ? static_cast<u8>(nvn::DepthFunc::Gequal) : static_cast<u8>(nvn::DepthFunc::Lequal);
     agl::record::Apply(holder, state);
     view.DrawBlurred(holder, item, *this, place);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
     WaitForTexture(holder, agl::record::GetShown(*const_cast<agl::RenderTargetColor*>(buffer.GetRenderTargetColor(0))));
 }
 

@@ -152,17 +152,9 @@
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
     ENGINE_CALL(uint32_t, demo_is_ending, (void* pCode, void* pSequence)) \
     ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
-    ENGINE_CALL(uint32_t, layer_step_count, (void* pCode, void* pLayer)) \
-    ENGINE_CALL(uint64_t, layer_step_name, (void* pCode, void* pLayer, int32_t step)) \
-    ENGINE_CALL(uint32_t, layer_step_test, (void* pCode, void* pLayer, int32_t step)) \
-    ENGINE_CALL(uint32_t, layer_keeps_target, (void* pCode, void* pLayer)) \
-    ENGINE_CALL(void, layer_step_event, (void* pCode, void* pLayer, void* pStep)) \
-    ENGINE_CALL(void, layer_item_event, (void* pCode, void* pLayer, void* pStep, void* pItem)) \
     ENGINE_CALL(void, layer_item_draw, (void* pCode, void* pObject, void* pStep)) \
     ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size)) \
     ENGINE_CALL(void, render_target_update, (void* pCode, void* pTarget)) \
-    ENGINE_CALL(void, render_buffer_begin, (void* pCode, void* pBuffer, void* pHolder)) \
-    ENGINE_CALL(void, render_buffer_end, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(uint64_t, runtime_cast, (void* pCode, void* pObject, const void* pType)) \
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
@@ -174,7 +166,6 @@
     ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
     ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
-    ENGINE_CALL(float, projection_value, (void* pCode, const void* pProjection)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
     ENGINE_CALL(uint32_t, query_test, (void* pCode, const void* pQuery, const void* pViewArg)) \
@@ -452,11 +443,6 @@
     ENGINE_ADDRESS(pDefaultCamera) \
     ENGINE_ADDRESS(pDefaultProjection) \
     ENGINE_ADDRESS(pLayerJobRun)            /* a layer job's own run, translated here */ \
-    ENGINE_ADDRESS(pLayerBeginStep)         /* agl::lyr::Layer's own virtual functions, translated here */ \
-    ENGINE_ADDRESS(pLayerBeginItem) \
-    ENGINE_ADDRESS(pLayerEndItem) \
-    ENGINE_ADDRESS(pLayerEndStep) \
-    ENGINE_ADDRESS(pLayerPostDraw) \
     ENGINE_ADDRESS(pItemInvoke)             /* the 3D layer's draw item: its call, and the method it calls */ \
     ENGINE_ADDRESS(pItemDrawLayer3d) \
     ENGINE_ADDRESS(pConstantsBlockName)     /* the name of the block of those in the shaders */    \
@@ -473,7 +459,6 @@
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pDefaultClearValues) \
     ENGINE_ADDRESS(pTiledCache)             /* -> the tiled cache's settings */ \
-    ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
     ENGINE_ADDRESS(pDrawInstancedItem)      /* the other shape items' draws, translated here, and the effects' */ \
     ENGINE_ADDRESS(pDrawDelegateItem) \
@@ -572,8 +557,11 @@
     ENGINE_ADDRESS(pCoreSlot)            /* a word: the slot of a thread's core */ \
     ENGINE_ADDRESS(pFogHistorySource)    /* -> the object that can switch the fog's history off */ \
     ENGINE_ADDRESS(pFogModeSource)       /* -> the object with the fog's mode */ \
-    ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
-    ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
+    ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's virtual functions */ \
+    ENGINE_ADDRESS(pWindowBufferVirtuals)   /* the window's buffer of targets' */ \
+    ENGINE_ADDRESS(pPerspectiveVirtuals)    /* and the projections' (the fourth class: the orthographic) */ \
+    ENGINE_ADDRESS(pFrustumProjectionVirtuals) \
+    ENGINE_ADDRESS(pDirectProjectionVirtuals) \
     ENGINE_ADDRESS(pEnvTypeDirectionalLight)    /* the classes of environment objects, and their indices in an object set */ \
     ENGINE_ADDRESS(pEnvTypeAmbientLight) \
     ENGINE_ADDRESS(pEnvTypeHemisphereLight) \

@@ -254,23 +254,6 @@ struct Layer {
     static constexpr u16 Flag884_PauseOnce = 1u << 2 | 1u << 3;          // asked for anew each time
     static constexpr u16 Flag884_StartTexture = 1u << 4;
 
-    /// The layer's virtual functions used here, by their index
-    enum Virtual : u32 {
-        Virtual_StepCount = 0x20 / 8,
-        Virtual_StepName = 0x28 / 8,
-        Virtual_PreDraw = 0x48 / 8,
-        Virtual_BeginStep = 0x50 / 8,
-        Virtual_BeginItem = 0x58 / 8,
-        Virtual_EndItem = 0x60 / 8,
-        Virtual_EndStep = 0x68 / 8,
-        Virtual_PostDraw = 0x70 / 8,
-        Virtual_IsStepSkipped = 0x78 / 8,
-        Virtual_IsStepProfiled = 0x80 / 8,
-        Virtual_KeepsTarget = 0x90 / 8,
-        Virtual_StartTarget = 0xb0 / 8,
-        Virtual_FinishTarget = 0xb8 / 8,
-    };
-
     void* const* pVirtuals = nullptr;                // +0x000
     u8 reserved008[0x50 - 8] = {};
     u8 viewport[0x28] = {};                          // +0x050: an agl::Viewport
@@ -343,10 +326,8 @@ struct Layer {
     bool IsStepProfiled(s32 step) const;
 
 private:
-    void* GetCode(Virtual index) const { return pVirtuals[index]; }
-    /// Whether the layer's function is agl::lyr::Layer's own, or the 3D layer's
-    bool IsBaseCode(Virtual index) const;
-    bool IsLayer3DCode(Virtual index) const;
+    bool Is3D() const;
+    const char* GetStepName(s32 step) const;
     void BeginStep(LayerStep& step);
     void EndStep(LayerStep& step);
     void ClearTarget(LayerStep& step);

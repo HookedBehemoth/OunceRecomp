@@ -196,7 +196,7 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     record::BindVertexStates(holder, arrays.screenQuad);
     record::BindVertexBuffers(holder, arrays.screenQuad);
     record::DrawIndices(holder, quad, quad.primitive, 1);
-    record::EndBuffer(holder, buffer);
+    record::PopTarget(holder);
     record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(color.memory), {kTargetWrites});
 }
 
@@ -213,7 +213,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     record::BeginTargets(holder, buffer, 0);
     const Viewport viewport = record::MakeViewport(buffer);
     record::SetViewport(holder, viewport, buffer);
-    record::EndBuffer(holder, buffer);
+    record::PopTarget(holder);
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);
 
     const lyr::LayerDisplay& shown = *(*ppRenderer)->ppDisplays[0];

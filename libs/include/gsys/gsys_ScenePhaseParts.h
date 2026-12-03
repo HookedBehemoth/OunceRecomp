@@ -111,7 +111,7 @@ inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
 inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
     auto* pTarget = const_cast<RmViewViewport*>(view.pViewport);
     if (pTarget == nullptr) return;
-    agl::record::EndBuffer(holder, reinterpret_cast<agl::RenderBuffer&>(*pTarget));
+    agl::record::PopTarget(holder);
 }
 
 /// The slot shows the texture until what it showed is put back; nothing while another is shown like this

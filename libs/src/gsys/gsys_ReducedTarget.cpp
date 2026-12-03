@@ -98,7 +98,7 @@ void EndReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
     Entry& entry = config.GetEntry(viewSlot);
     if (!HasReduced(config, entry) && !HasQuarter(config, entry)) return;
     agl::RenderBuffer& buffer = GetReducedBuffer(entry);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
     WaitForColor(holder, agl::record::GetShown(*buffer.GetRenderTargetColor(0)));
     Tell(config, holder, viewSlot, ReducedTargetEvent::Kind_ReducedEnd, buffer, entry.reducedViewport);
     agl::DepthBufferDraw::Get(entry.depthBuffer)

@@ -85,7 +85,7 @@ void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capt
     agl::record::SetViewport(holder, viewport, buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     DrawEmitters(holder, buffer, *capture.pViews, camera);
-    agl::record::EndBuffer(holder, buffer);
+    agl::record::PopTarget(holder);
 }
 
 }  // namespace
