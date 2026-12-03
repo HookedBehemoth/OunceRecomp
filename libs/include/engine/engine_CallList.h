@@ -79,7 +79,6 @@
     ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, water_surface_sim_gate, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, fluid_sim_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, pass_fluid_sim, (void* pObject, void* pHolder, void* pView)) \
@@ -225,6 +224,8 @@
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
+    ENGINE_CALL(void*, thread_value, (uint32_t slot))   /* what the calling thread keeps in the slot */ \
+    ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
     ENGINE_CALL(void*, take_early_layer_job, (void)) \
     ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
@@ -458,6 +459,10 @@
     ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
     ENGINE_ADDRESS(pSettingsTypeVtable) \
     ENGINE_ADDRESS(pBakeLightParamType)     /* the type object of the bake lights' settings */ \
+    ENGINE_ADDRESS(pWaterSurfaceType)       /* the type object of the water surface's parameters */ \
+    ENGINE_ADDRESS(pFrameTimer)             /* -> the frame's time steps */ \
+    ENGINE_ADDRESS(pThreadSystem)           /* -> the job threads */ \
+    ENGINE_ADDRESS(pThreadRegistry)         /* -> an object with the slot of a thread's object */ \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pEmptyDelegateVirtuals)  /* of a delegate that does nothing */ \
     ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \

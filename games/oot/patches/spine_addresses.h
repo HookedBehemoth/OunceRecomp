@@ -83,6 +83,10 @@
 #define SPINE_AT_pSettingsType 0x84ca99e0
 #define SPINE_AT_pSettingsTypeVtable 0x84c9dbd8
 #define SPINE_AT_pBakeLightParamType 0x84ca9710
+#define SPINE_AT_pWaterSurfaceType 0x84ca9af0
+#define SPINE_AT_pFrameTimer 0x84c9e890
+#define SPINE_AT_pThreadSystem 0x84c9dc40
+#define SPINE_AT_pThreadRegistry 0x84cb4890
 #define SPINE_AT_pSceneStorage 0x84ca0fa8
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
 #define SPINE_AT_pEmptyDelegateVirtuals 0x84cb5db0

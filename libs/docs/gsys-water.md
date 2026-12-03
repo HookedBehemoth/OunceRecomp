@@ -44,7 +44,6 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 | Function | Job |
 |---|---|
 | `water_surface_sim_init` 0x809e58d0, `water_surface_sim_ctor` 0x80ecc740 | textures, programs |
-| `water_surface_sim_gate` 0x80067160, `pass_mip_chain_compute` 0x800672e0 | the simulation |
 | `water_surface_vfx_draw` 0x80278650 | the disturbance |
 | `pass_closest_surface` 0x80299510 | the volumes' pass |
 

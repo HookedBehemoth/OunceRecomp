@@ -67,7 +67,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     if (!hasVfx) {
         vfxEvent.Signal(compute);
         waterEvent.Wait(compute);
-        calls.water_surface_sim_gate(pWater, &compute, &view);
+        pWater->Update(compute, view);
         DrawCubeExposure(event, compute);
         calls.scene_cull_gate(this, &holder, &compute, &view);
         calls.fluid_sim_gate(this, &holder, &compute, &view);
@@ -78,7 +78,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     calls.gsys_vfx_compute(GetVfxManager(), &vfxHolder, &view, &config, kVfxFirst);
     vfxEvent.Signal(compute);
     waterEvent.Wait(compute);
-    calls.water_surface_sim_gate(pWater, &compute, &view);
+    pWater->Update(compute, view);
     DrawCubeExposure(event, compute);
 
     TexturePart::View& textures = pTexturePart->pViews[view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u];
@@ -91,7 +91,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     DrawFluid(holder, compute, view);
     if (pFluid->isOn == 1) {
         SetTexture(view, kTexture_Fluid, pFluid->pViews[view.viewSlot < pFluid->viewCount ? view.viewSlot : 0u].texture);
-    } else if (const void* pDefault = GetSystemTextures().pFluid) {
+    } else if (const void* pDefault = scene::GetSystemTextures().pFluid) {
         SetTexture(view, kTexture_Fluid, pDefault);
     }
     agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
@@ -194,7 +194,7 @@ void ColorCopyPass::SetShadingRatePalettes(agl::DrawHolder& holder) {
 
 void ColorCopyPass::SetFogTextures(RmViewRecord& view) {
     if (!pDispatchSource->IsOn()) return;
-    const void* pDefault = GetSystemTextures().pFog;
+    const void* pDefault = scene::GetSystemTextures().pFog;
     const bool isOn = pVolumeFog->isOn == 1;
     if (const void* pTexture = isOn ? pVolumeFog->textureA : pDefault) SetTexture(view, kTexture_FogA, pTexture);
     if (const void* pTexture = (pVolumeFog->isOn & 1) != 0 ? pVolumeFog->textureB : pDefault) SetTexture(view, kTexture_FogB, pTexture);

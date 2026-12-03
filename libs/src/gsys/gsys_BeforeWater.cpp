@@ -292,7 +292,7 @@ void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) DrawHalfColorEffects(pass, event, entry);
 
     const WaterSim& water = *pass.pWater;
-    if (!(water.strength <= 0.0f)) {
+    if (!(water.secondsLeft <= 0.0f)) {
         scene::SetTexture(view, kTexture_WaterSim, pass.pWater->GetView(viewSlot).sampler);
     } else if (const void* pDefault = scene::GetSystemTextures().pFluid) {
         scene::SetTexture(view, kTexture_WaterSim, pDefault);

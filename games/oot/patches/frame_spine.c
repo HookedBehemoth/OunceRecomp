@@ -161,7 +161,6 @@ GUEST_FN(0x80939bd0, none, texture_copy_levels, as(x0, void *, from), as(x1, voi
 GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
 GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80067160, none, water_surface_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x831f44f0, none, fluid_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x802adf20, none, pass_fluid_sim, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
@@ -404,6 +403,12 @@ static void unlock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return;
     call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
 static void yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
+static void *thread_value(uint32_t slot) {
+    const uint64_t v = hos_tls_value(slot);
+    return v ? GP(v) : NULL;
+}
+uint32_t hos_frame_whole_of(uint64_t at, float amount);   /* frame_counters.c */
+static uint32_t whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
