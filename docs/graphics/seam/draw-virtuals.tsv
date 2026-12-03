@@ -1,52 +1,11 @@
 rank	call	place	class	the game's functions behind it	calls a frame, Deku Tree / Hyrule Field	in libs	what it takes	instructions missing	when libs makes the class
-1	listener_camera_written	libs/src/gsys/gsys_Layer3D.cpp:167	pipeline listener	1: 0x80076150	1 / 1	no	port, then direct	39	goes
-1	listener_draw	libs/src/gsys/gsys_Layer3DEffects.cpp:113	pipeline listener 0x84c847f0 (one table)	3 slots: 0x80076cd0 0x80076c10 0x80076580 0x80077ae0 (4 points)	20 / 20	yes: PipelineListener::Send	direct call	0	goes
-1	listener_draw	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:197	pipeline listener 0x84c847f0 (one table)	3 slots: 0x80076cd0 0x80076c10 0x80076580 0x80077ae0 (4 points)	20 / 20	yes: PipelineListener::Send	direct call	0	goes
-1	listener_draw_end	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:536	pipeline listener	1: 0x80076b50	1 / 1	no	port, then direct	48	goes
-1	listener_step	libs/src/gsys/gsys_Layer3D.cpp:64	pipeline listener	1: 0x80076640	2 / 2	yes: PipelineListener::Send	direct call	0	goes
-1	listener_view_event	libs/src/gsys/gsys_Layer3D.cpp:124	pipeline listener	1: 0x800763b0	1 / 1	no	port, then direct	76	goes
 2	cube_filter_curve_is_on	libs/src/agl/agl_CubeFilter.cpp:267	a curve (function object)	as delegate_is_bound	0.88	no	as delegate_is_bound	0	stays a test
 2	delegate_is_bound	libs/src/gsys/gsys_PassJobs.cpp:23	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
 2	delegate_is_bound	libs/src/gsys/gsys_Reflection.cpp:144	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
 2	delegate_is_bound	libs/src/gsys/gsys_RenderJob.cpp:46	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
 2	delegate_is_bound	libs/src/gsys/gsys_XluZPrePass.cpp:123	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
-2	depth_listener_is_set	libs/src/agl/agl_DepthWork.cpp:36	a delegate	as delegate_is_bound	0 / 0	no	as delegate_is_bound	0	stays a test
-3	unit_shape_count	libs/src/gsys/gsys_RenderJob.cpp:283	model unit (3 tables) and stub models (7)	2: 0x80517330 (u16 at +0xf4), 0x8008b3d0 (u32 at +0xc8)	11 / 15	one of two	switch of two reads	0	goes
-4	lens_flare_draw	libs/src/gsys/gsys_LensFlare.cpp:163	lens flare (4 tables)	1: 0x809d0690	0 / 0	yes: LensFlare::Draw (hooked, leads back)	direct call; its hook goes	0	goes
-5	render_buffer_begin	libs/src/agl/agl_DrawRecord.cpp:260	render buffer (3 tables)	2: 0x8025dae0, the window 0x8348fb00	3 / 3.75	0x8025dae0 yes (leads back)	switch of two	22	goes
-5	render_buffer_begin	libs/src/gsys/gsys_SunShadowDraw.cpp:111	render buffer (3 tables)	2: 0x8025dae0, the window 0x8348fb00	3 / 3.75	0x8025dae0 yes (leads back)	switch of two	22	goes
-5	render_buffer_end	libs/include/agl/agl_LocalTargets.h:32	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/include/gsys/gsys_ScenePhaseParts.h:119	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/agl/agl_DrawRecord.cpp:273	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/agl/agl_Layer.cpp:212	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/agl/agl_Layer.cpp:356	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/agl/agl_MainScreen.cpp:133	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_Bloom.cpp:73	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_ColorCopy.cpp:55	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_CubeFaceDraw.cpp:94	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_DebugPasses.cpp:42	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_DofPasses.cpp:305	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_Layer3DEffects.cpp:123	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:241	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_LensFlare.cpp:37	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_RadialBlur.cpp:54	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-5	render_buffer_end	libs/src/gsys/gsys_ToneMapping.cpp:330	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
-6	layer_item_event	libs/src/agl/agl_Layer.cpp:327	layer	1 and 1: 0x8359fc90, 0x8359fcc0	0 / 0	both	drop the last branch	0	table stays
-6	layer_item_event	libs/src/agl/agl_Layer.cpp:331	layer	1 and 1: 0x8359fc90, 0x8359fcc0	0 / 0	both	drop the last branch	0	table stays
 6	layer_job_run	libs/src/gsys/gsys_FrameRecording.cpp:61	layer job 0x84c227d0	1: 0x80083580	0 / 0	yes	drop the last branch	0	goes
-6	layer_keeps_target	libs/src/agl/agl_Layer.cpp:254	layer	2: 0x831e0f70 0x83613ce0	0 / 0	both	drop the last branch	0	table stays
-6	layer_step_count	libs/src/agl/agl_Layer.cpp:248	layer	2: 0x831e0f30, 0x83613cc0	0 / 0	both	drop the last branch	0	table stays
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:320	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:337	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:483	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:489	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:523	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_event	libs/src/agl/agl_Layer.cpp:539	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
-6	layer_step_name	libs/src/agl/agl_Layer.cpp:298	layer	2: 0x80f8fec0, 0x8006ec50	1 / 1	no	switch of two	7	table stays
-6	layer_step_test	libs/src/agl/agl_Layer.cpp:260	layer	2 and 2: 0x831e0f40 0x83613cd0, 0x831e0f50 0x83613ab0	0 / 0	all	drop the last branch	0	table stays
-6	layer_step_test	libs/src/agl/agl_Layer.cpp:269	layer	2 and 2: 0x831e0f40 0x83613cd0, 0x831e0f50 0x83613ab0	0 / 0	all	drop the last branch	0	table stays
 7	camera_matrix_update	libs/src/gsys/gsys_EnvCubeDraw.cpp:191	look-at camera (2 tables), cascade camera (1)	2: 0x807339c0, 0x8025d0a0	0.75 / 0.75	hr/port has it	direct call for the cube faces	137	goes
-7	projection_value	libs/src/gsys/gsys_LocalShadowResolve.cpp:78	projection (4 tables, sead)	16 small getters, 2 to 18 instructions, 4 of 4 tables	16 / 8	sead classes in libs	switch on the 4 tables	56	goes
 8	block_alignment	libs/include/agl/agl_DrawContext.h:305	blocks	2: 0x8002a580, 0x80365940	0 / 0	both	drop the last branch	0	goes
 8	block_bind_stage	libs/src/agl/agl_BlockBind.cpp:51	blocks (3 tables)	2: 0x8353e5d0, 0x834bc160	0 / 0	both	drop the last branch	0	goes
 8	block_bind_stage	libs/src/agl/agl_DrawRecord.cpp:44	blocks (3 tables)	2: 0x8353e5d0, 0x834bc160	0 / 0	both	drop the last branch	0	goes
@@ -97,7 +56,6 @@ rank	call	place	class	the game's functions behind it	calls a frame, Deku Tree / 
 13	profiler_end	libs/src/agl/agl_Layer.cpp:73	a profiler, set by the game	1 seen (GPU time stamps, 182 instructions with dynres_gpu_timestamps)	1 / 1	no	section C	182	after C
 13	profiler_end	libs/src/agl/agl_MainScreen.cpp:148	a profiler, set by the game	1 seen (GPU time stamps, 182 instructions with dynres_gpu_timestamps)	1 / 1	no	section C	182	after C
 13	smaa_output_draw	libs/src/gsys/gsys_Layer3DEffects.cpp:524	a delegate	the same	1 / 1	pass_smaa_output and pass_smaa_edge	the same	315	stays a delegate
-13	smaa_output_is_ready	libs/src/gsys/gsys_Layer3DEffects.cpp:503	a delegate	the game's; assumed to lead to ndsr_layer_draw 0x802711b0	1 / 1	no	hook ndsr_layer_draw (hooks.md 5)	315	stays a delegate
 14	cube_filter_curve	libs/src/agl/agl_CubeFilter.cpp:268	a curve (function object)	not searched	0 / 0	no	not known		after U
 14	cube_target_set	libs/src/gsys/gsys_EnvCubeDraw.cpp:150	cube target	not searched	0.25 in one scene	no	not known		after U
 14	cube_target_set	libs/src/gsys/gsys_EnvCubeDraw.cpp:264	cube target	not searched	0.25 in one scene	no	not known		after U

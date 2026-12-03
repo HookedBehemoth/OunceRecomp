@@ -28,7 +28,6 @@ group	hook	address	game function	hook name	instructions	live callers	who (first 
 0 only under our hooks	frame_spine_draw.c:614	0x8067e030	depth_buffer_effects_end	spine_depth_grid_end	200	0		2	0				0	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:715	0x8028fd90	f_8028fd90	spine_reduced_texture_draw	139	0		2	2				1	0	14	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:731	0x8066bec0	pass_deferred_lighting	spine_pass_deferred_lighting	3792	0		1	0				3	0	11	delete with the check and the off switch
-0 only under our hooks	frame_spine_draw.c:744	0x809ed4d0	lens_flare_occlusion_draw	spine_lens_flare_occlusion	416	0		0	1				2	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:772	0x8026a9e0	pass_bloom_detect	spine_pass_bloom_detect	5265	0		0	2				4	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:786	0x80280270	pass_dof	spine_pass_dof	5074	0		0	1				3	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:800	0x8028ca00	pass_skin_shading	spine_pass_skin_shading	2668	0		1	0			pass_skin_shading	4	0	11	delete with the check and the off switch
@@ -36,31 +35,15 @@ group	hook	address	game function	hook name	instructions	live callers	who (first 
 0 only under our hooks	frame_spine_draw.c:826	0x8360b600	pass_reflection	spine_pass_reflection	680	0		1	0				3	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:862	0x80658660	light_visibility_pass	spine_light_visibility	2655	0		1	0				1	0	11	delete with the check and the off switch
 0 only under our hooks	frame_spine_draw.c:981	0x812bcdf0	f_812bcdf0	vfx_emitter_buffer_init	35	0		0	1				0	0	3	delete with the check and the off switch
-1 pipeline listener	frame_spine.c:1034	0x802771e0	pass_water_depth_copy	pass_water_depth_copy	787	0		0	0		gfx_module_init_register		10	0	11	registered callback: go when Send knows the callback's code
 1 pipeline listener	frame_spine.c:1105	0x80279e10	scene_listener_draw	scene_listener_draw	318	0		0	0		gfx_module_init_register		3	2	21	registered callback: go when Send knows the callback's code
-1 pipeline listener	frame_spine.c:1162	0x802740c0	pass_vrs_bilateral	pass_vrs_bilateral	715	0		0	0		gfx_module_init_register		1	0	13	registered callback: go when Send knows the callback's code
-1 pipeline listener	frame_spine.c:1178	0x80697370	pass_copy_color_buffer	pass_copy_color_buffer	601	0		0	0		gfx_module_init_register		12	0	13	registered callback: go when Send knows the callback's code
-1 pipeline listener	frame_spine.c:2529	0x80076640	lyr_hook_50_vegetation	hook_prepare	40	0		0	0	yes			2	0	1	go: call Send directly (draw-virtuals.md 1)
-1 pipeline listener	frame_spine.c:2532	0x80076cd0	lyr_hook_58_scene_pipeline	hook_draw	98	0		0	0	yes			2	0	1	go: call Send directly (draw-virtuals.md 1)
-1 pipeline listener	frame_spine.c:2535	0x80076c10	lyr_hook_60_depth_copy	hook_scene_layers	48	0		0	0	yes			2	0	1	go: call Send directly (draw-virtuals.md 1)
-1 pipeline listener	frame_spine.c:2538	0x80076580	lyr_hook_68_vrs_bilateral	hook_effects	48	0		0	0	yes			2	0	1	go: call Send directly (draw-virtuals.md 1)
-1 pipeline listener	frame_spine.c:2541	0x80077ae0	lyr_hook_70_color_copy	hook_last	84	0		0	0	yes			2	0	1	go: call Send directly (draw-virtuals.md 1)
-1 pipeline listener	frame_spine.c:2545	0x802910a0	pass_vegetation_compute	vegetation_compute	489	0		0	0		gfx_module_init_register		9	2	13	registered callback: go when Send knows the callback's code
 10 pass with one or two game callers	frame_spine.c:1077	0x809edb50	pass_copy_target	pass_copy_target	144	2	f_809edd90 f_83578050	2	2				0	0	11	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:1091	0x80364080	cull_gpu_dispatch	cull_gpu_dispatch	649	1	scene_cull_gate	1	0				2	0	11	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:1143	0x80660320	pass_scene_pipeline	pass_scene_pipeline	3428	1	pass_scene_pipeline_entry	0	0				22	0	15	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:1207	0x802a3700	pass_half_color	pass_half_color	698	1	pass_extra_depth	1	0				3	0	6	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:1216	0x802ab6c0	pass_draw_main_screen	pass_draw_main_screen	226	1	frame_draw_tv	0	0				8	0	8	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2195	0x80ea2450	pass_sun_shadow_quality_init	sun_shadow_quality_init	54	1	texdata_model_procedural	0	0				1	1	40	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2242	0x8067a5f0	pass_nld_levels	pass_nld_levels	150	1	linear_depth_steps	0	0				2	0	11	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2256	0x8067a850	pass_nld_level	pass_nld_level	116	1	linear_depth_steps	1	1				2	0	8	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2278	0x80679b70	pass_nld_chain	pass_nld_chain	671	2	f_836c42b0 f_836c4360	2	0				2	0	8	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2289	0x80038030	f_80038030	depth_level_draw	53	1	f_836c42b0	1	0				2	0	8	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:2300	0x8067acb0	depth_buffer_set_depth	depth_buffer_set_depth	831	1	pass_depth_copy_gate	4	0				2	0	8	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:2311	0x8067d890	pass_occlusion_grid_gather	depth_grid_gather	485	1	pass_depth_grid_late	0	1			pass_occlusion_grid_gather	2	0	11	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2351	0x80680b80	pass_xlu_zprepass	pass_xlu_zprepass	404	2	occl_grid_item_callback pass_pre_deferred_xlu	2	0				4	0	11	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:2366	0x8067cfc0	f_8067cfc0	gbuffer_merge	296	1	pass_pre_deferred_depth	0	1				2	1	12	higher: the caller (port it)
-10 pass with one or two game callers	frame_spine.c:2428	0x80666d20	pass_soft_edge_depth	soft_edge_depth	952	1	f_8360d2d0	0	1				3	0	11	higher: the caller (port it)
 10 pass with one or two game callers	frame_spine.c:2508	0x80684b20	f_80684b20	occlusion_queries	960	2	f_80684a40 f_8360a9b0	2	0				0	0	9	higher: the caller (port it)
 2 view block update	frame_spine_blocks.c:121	0x80351bb0	f_80351bb0	blocks_grid_view	121	7	f_80074b60 dynres_ratio_listener dynres_update dynres_a lyr_hook_30_gpu_timing dynres_state_forward env_blocks_view_bind	0	0				0	1	17	higher: the 7 copies of one function
 2 view block update	frame_spine_blocks.c:141	0x80355990	f_80355990	blocks_ssao_view	227	7	f_80074b60 dynres_ratio_listener dynres_update dynres_a lyr_hook_30_gpu_timing dynres_state_forward env_blocks_view_bind	0	0				0	7	28	higher: the 7 copies of one function
@@ -103,19 +86,8 @@ group	hook	address	game function	hook name	instructions	live callers	who (first 
 3 environment update	frame_spine_blocks.c:496	0x8048fee0	f_8048fee0	blocks_effects_view	818	1	scene_env_procedural_update	0	0				0	9	25	higher: scene_env_procedural_update
 4 layers	frame_spine.c:1257	0x8006cd60	layer_list_record_post	layer_list_record_post	1275	2	job_scheduler job_scheduler_virtual	1	0				89	0	8	needs job_scheduler_virtual proven dead
 4 layers	frame_spine.c:1358	0x8006e160	layer_item_step	layer_item_step	515	3	layer_list_begin_unused layer_gpu_cull_graphics f_835631b0	1	0				83	0	8	needs job_scheduler_virtual proven dead
-4 layers	frame_spine.c:1453	0x8006fe10	layer_step_kind0	layer_step_kind0	77	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				3	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1462	0x806dc280	layer_step_kind1	layer_step_kind1	57	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				1	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1471	0x8006f9c0	layer_decals_static_shadow	layer_decals_static_shadow	127	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				8	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1481	0x80a47660	pass_opaque_xlu	pass_opaque_xlu	1649	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				42	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1534	0x80070350	layer_scene_layers	layer_scene_layers	336	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				39	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1583	0x8027e840	layer_post_effects	layer_post_effects	668	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				39	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
-4 layers	frame_spine.c:1632	0x802702e0	layer_step_kind9	layer_step_kind9	263	2	layer_3d_delegate_invoke layer_3d_draw_method	1	0				39	0	6	higher: layer_3d_draw_method and layer_3d_delegate_invoke
 4 layers	frame_spine.c:1712	0x80083580	job_scheduler_sibling	spine_layer_job	247	2	job_scheduler job_scheduler_virtual	0	0	yes			89	0	8	needs job_scheduler_virtual proven dead
 4 layers	frame_spine.c:1833	0x80681320	pass_draw_inline	pass_draw_inline	2206	1	pass_local_shadow	2	1				4	0	14	needs job_scheduler_virtual proven dead and pass_local_shadow
-5 anti-aliasing	frame_spine.c:783	0x80271be0	pass_smaa_edge	pass_smaa_edge	425	2	ndsr_stage_pass ndsr_stage_pass_scaled	1	0				4	0	11	higher: ndsr_layer_draw
-5 anti-aliasing	frame_spine.c:825	0x802715b0	pass_smaa_output	pass_smaa_output	294	2	ndsr_stage_pass ndsr_stage_pass_scaled	0	0				7	0	11	higher: ndsr_layer_draw
-6 fluid	frame_spine.c:1049	0x802b8eb0	pass_sky_a	pass_sky_a	373	1	fluid_view_draw	0	0				1	0	11	higher: libs calls FluidEffects itself in place of fluid_view_draw
-6 fluid	frame_spine.c:1063	0x802b8790	pass_sky_b	pass_sky_b	373	1	fluid_view_draw	0	0				1	0	11	higher: libs calls FluidEffects itself in place of fluid_view_draw
 7 resolution	frame_spine.c:1933	0x80825aa0	dynres_config_update	resolution_update	713	0		1	0				2	4	28	inside scene_update: go
 7 resolution	frame_spine.c:1997	0x80ea2f30	display_base_resolution	base_resolution	104	1	display_resolution_update	1	0				2	1	17	stays here: the caller is the game's update
 7 resolution	frame_spine.c:2016	0x831f41d0	dynres_fixed_flag	resolution_restart	81	0		1	0				2	6	19	inside scene_update: go
@@ -208,5 +180,7 @@ table entry	frame_spine.c:1852	0x8006ec60	pass_pause_texture	layer_pre_draw	786	
 table entry	frame_spine.c:797	0x81291e00	vfx_particle_renderer_inst_draw	vfx_particle_draw	177	0		0	0	yes			0	0	5	stays here: called through a game object's table
 table entry	frame_spine.c:839	0x802650f0	pass_ui_layer_b	pass_ui_layer_b	150	0		0	0	yes			2	2	16	stays here: called through a game object's table
 table entry	frame_spine.c:857	0x802abe30	pass_copy_aa	pass_copy_aa	1145	0		0	0	yes			4	0	11	stays here: called through a game object's table
-table entry	frame_spine_draw.c:758	0x809d0690	lens_flare_draw	spine_lens_flare	360	0		0	0	yes			4	0	11	stays here: called through a game object's table
 table entry	frame_spine_draw.c:888	0x806ae220	f_806ae220	spine_shadow_bias	95	0		0	0	yes			0	4	8	stays here: called through a game object's table
+4 layers	frame_spine.c	0x83613900	layer_3d_draw_method	layer_3d_draw_method												replaces seven step hooks
+4 layers	frame_spine.c	0x8006f8b0	layer_3d_delegate_invoke	layer_3d_delegate_invoke												replaces seven step hooks
+5 anti-aliasing	frame_spine.c	0x802711b0	ndsr_layer_draw	ndsr_layer_draw												replaces pass_smaa_edge and pass_smaa_output

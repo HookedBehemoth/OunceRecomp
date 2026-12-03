@@ -4,7 +4,7 @@ A **virtual call** goes through a table of functions that the game stored in an 
 function to run. This page lists these calls below the frame's draw entries: which can become a plain call of our code, and
 how hard that is.
 
-- **Read only**, at `526ab61ce`. Nothing was built or run. Every place is in [draw-virtuals.tsv](draw-virtuals.tsv): 123 places, 74 kinds.
+- Written at `526ab61ce`, brought up to date on `wt/small-gates`. The counts are from before that. Nothing was built or run. Every place is in [draw-virtuals.tsv](draw-virtuals.tsv): 81 places are left.
 - **Counts per frame** are "Deku Tree / Hyrule Field", from the `call back` lines of two logs of 2026-12-03 (runs `l88_dk`, `l88_hf`). "0" means the
   log does not list the call. The log cannot say which code was called: its addresses belong to a build that was replaced.
 - **Classes** come from the game's image, by the method of [shims.md](shims.md). Its blind spot holds here too: a class that overrides every function was not seen.
@@ -20,10 +20,9 @@ how hard that is.
 | Of them effects (section G) | 133 | 320 |
 | The rest | about 120 | about 170 |
 
-**Three things are the main work:**
-1. The "is it empty?" question needs no call at all (rank 2).
-2. Effects go with section G.
-3. The rest is mostly one or two small functions each.
+**Two things are the main work:**
+1. Effects go with section G.
+2. The rest is mostly one or two small functions each.
 
 ## Best first
 
@@ -31,13 +30,9 @@ how hard that is.
 
 | Rank | What | Per frame | Missing | What to do |
 |---|---|---|---|---|
-| 1 | **The pipeline's listener.** One class, one table (0x84c847f0). 5 of its functions are libs' `PipelineListener::Send`: libs calls the table, our hook catches it, libs runs again | 25 / 25 | 163 (3 small functions) | Call `Send` directly. 5 virtual entries and **5 hooks** go |
-| 2 | **Is a function object empty?** The empty class is one table (0x84c2a0c8); its function returns 0. Three names in the address list (`pNoShapeDraw`, `pEmptyShapeDelegateVtable`, `pEmptyDelegateVirtuals`) are this same table | 273 / 495 | 0 | Compare the table's address. Assumed: every other class answers 1. One name in place of three |
-| 3 | **A model's shape count.** 2 functions, each reads one field | 11 / 15 | 0 | Read the field, by the known code |
-| 4 | **Lens flare draw.** 4 tables, one function, ours and hooked | 0 / 0 | 0 | Direct call. The hook goes |
-| 5 | **Render buffer begin and end.** 2 functions each; the second is the window's | 4 / 4.75 | 26 | Switch of two. On `wt/shims-now`, "end" is one helper already |
-| 6 | **Layers.** 3 tables. 8 of 13 slots have one function for all. The pre-draw leads back through our hook | 6 / 6 | 7 | Direct calls; drop 8 last branches; the pre-draw's hook goes |
-| 7 | **Projection values, look-at cameras** | 17 / 9 | 56 + 137 | Switch on 4 tables; libs has the sead classes |
+| 2 | **Is a function object empty?** Done for the five kinds whose empty table is known (each kind has its own; not one table for all, as this page first said). `delegate_is_bound` is left in the display settings, `cube_filter_curve_is_on` in the cube filter | few | 0 | Find their empty tables |
+| 6 | **Layers.** Done but for `layer_job_run`, the branch for another class | 0 | 0 | Delete it |
+| 7 | **Look-at cameras** (`camera_matrix_update`). The projection values are done | 9 / 9 | 137 | libs has the sead classes |
 | 8 | **Branches for classes that do not exist:** block bind, alignment, barrier, flush, target update, shape item draw, foliage dispatch. None is in either log | 0 / 1 | 2 | Delete them, or make them fatal. The one real call is `depth_target_changed`: libs has its code |
 | 9 | **Model draws** (items without a shape), **water matrix**, **block shapes** | 18 / 57 | 189 | 10 tables, 7 functions known: three do nothing, one is ours, one (0x8067c110) draws the occlusion grid |
 | 10 | **Environment objects:** the cast and the block data | 12 / 10 | 38 | Cast: compare with a list of 20 tables. Six are outside classes |
