@@ -294,7 +294,12 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done, the variance shadow map compared with its setting forced (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow_cascade` 0x8028f980 | 260 | `pass_sun_shadow_cascade_caller` | test | – | `f_8098dc60`, `f_806546a0`, `f_83567ef0`; 2 shared | 0 |
 | – | done, the variance shadow map compared with its setting forced (libs, `gsys_SunShadowDraw.cpp` and the other `gsys_SunShadow*` files): `pass_sun_shadow_alloc` 0x80669460 | 334 | `pass_sun_shadow_cascade`, `pass_sun_shadow` | test | – | `f_8351dda0`; 3 shared | 1 |
 | – | done, compared with its setting forced (libs, `gsys_StaticShadowDraw.cpp`): `pass_static_shadow_depth` 0x809ec950 | 98 | – | – | – | `f_809e81e0`; 5 shared | 0 |
-| – | stays (setup only, draws nothing): `pass_sun_shadow_quality_init` 0x80ea2450 | 54 | – | – | – | `f_80ea2530`, `sun_shadow_quality_reset` | 0 |
+| – | open (held by the views agent; our shadow size setting; draws nothing): `pass_sun_shadow_quality_init` 0x80ea2450 | 54 | – | – | – | `f_80ea2530`, `sun_shadow_quality_reset` | 0 |
+| – | open (held by the views agent; our render scale setting; draws nothing): `scene_resolution_update` 0x831f3200 | 1010 | `gfx_system_update` | – | – | – | – |
+| – | open (held by the views agent; our render scale setting; draws nothing): `dynres_config_update` 0x80825aa0 | 713 | `scene_resolution_update` | – | – | – | – |
+| – | open (held by the views agent; our render scale setting; draws nothing): `display_base_resolution` 0x80ea2f30 | 104 | `scene_resolution_update` | – | – | – | – |
+| – | open (held by the views agent; our render scale setting; draws nothing): `display_scale_mode_select` 0x806702e0 | 341 | `gsys_system_task_precalc` | – | – | – | – |
+| – | open (held by the views agent; our field of view and picture shape setting; draws nothing): `camera_view_loop` 0x804e48c0 | 1469 | `f_8022f9c0` | – | – | – | – |
 | – | done, compared with its setting forced (libs, `gsys_SunShadowReduce.cpp`): `pass_shadow_reduce_depth` 0x83568010 | 552 | – | – | – | `gfx_texture_format_byte10`, `f_80ec8de0`, `f_806546a0`, `f_8093c780`, `f_8093d1f0`, `f_83559fa0`, `f_8355a0a0`, `f_83559f20`, `f_83558c20`, `f_8355a020`, `f_809f03f0`, `f_809f0790`; 13 shared | 1 |
 | – | written, not tested (libs, `gsys_DebugColorDraw.cpp`): `pass_shadow_copy` 0x83572be0 | 365 | – | – | – | `f_83572aa0`, `f_80ec8de0`, `shader_uniform_block_bind`, `f_831f4600`, `f_834c3b40`, `f_809f1170`; 15 shared | 1 |
 | – | done, compared with its setting forced (libs, `gsys_ShadowMaskDraw.cpp`): `pass_shadow_mask_temp` 0x83626d20 | 81 | `pass_shadow_mask_temp_draw` | – | – | `f_835a6b90`; 4 shared | 0 |
