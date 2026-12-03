@@ -150,6 +150,26 @@ GUEST_FN(0x834c47d0, none, volume_mask_draw, as(x0, void *, mask), as(x1, void *
 GUEST_FN(0x806699a0, none, star_context_make, as(x0, void *, context), as(x1, const void *, view), as(x2, const void *, projection));
 GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
+GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
+GUEST_FN(0x802867f0, none, pass_depth_probes, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
+GUEST_FN(0x8065afe0, none, pass_snapshot, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, pipeline), as(x3, void *, view));
+GUEST_FN(0x80278650, none, water_surface_vfx_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
+GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80067160, none, water_surface_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80295060, none, pass_env_cube_compute, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, pipeline), as(x4, void *, view));
+GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
+GUEST_FN(0x831f44f0, none, fluid_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
+GUEST_FN(0x802adf20, none, pass_fluid_sim, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x80664830, none, pass_screen_space_shadow, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height));
+GUEST_FN(0x8065e9a0, none, screen_space_shadow_dispatch, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth));
+GUEST_FN(0x80663c20, none, pass_ssao, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
+GUEST_FN(0x80660010, none, pass_ssao_work, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
+GUEST_FN(0x802a0590, none, pass_ssao_chain, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth), as(w3, uint32_t, viewSlot));
+GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
+GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
+GUEST_FN(0x83614120, none, pass_pick_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, queue), as(w4, uint32_t, itemMask), as(w5, uint32_t, kind));
+GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));
+GUEST_FN(0x802ab030, none, sampled_view_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, texture));
 GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
 GUEST_FN(0x80696dd0, none, color_copy_end_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, size));
 GUEST_FN(0x80697fd0, none, color_copy_middle_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
@@ -634,6 +654,24 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_stars");
     if (alternate == 1) guest_orig(orig, stars, holder, view);
     else api->spine_stars(GP(stars), GP(holder), GP(view));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
+           guest(0x8048d2f0, 0x802867f0, 0x8065afe0, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x802ab030, 0x80664210, 0x80667d20, 0x80265350),
+           sp, as(x0, scene), as(x1, event)) {
+    const hr_host_api *api = spine();
+    const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
+    if (!api || phase == 0xc) {   /* (the lights' phase is the game's) */
+        guest_orig(orig, scene, event);
+        return;
+    }
+    static const char *const names[] = {"pass_scene_pipeline 0", "pass_scene_pipeline 8", "pass_scene_pipeline 9", "pass_scene_pipeline 0x10"};
+    const int which = phase == 0 ? 0 : phase == 8 ? 1 : phase == 9 ? 2 : phase == 0x10 ? 3 : -1;
+    static volatile int32_t n[4];
+    if (which >= 0) count_call(&n[which], names[which]);
+    const int alternate = which >= 0 ? spine_alternate_begin(names[which]) : 0;
+    if (alternate == 1) guest_orig(orig, scene, event);
+    else api->spine_scene_phase(GP(scene), GP(event));
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pass_copy_color_buffer, orig,

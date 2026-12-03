@@ -152,7 +152,8 @@ struct RenderManager {
     u8 reserved000[0x28] = {};
     u8 jobs[0x4c0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
-    u8 reserved4e0[0x9a8 - 0x4e0] = {};
+    u8 reserved4e0[0x9a0 - 0x4e0] = {};
+    const void* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
     const TextureStorageClasses* pStorageClasses = nullptr;   // +0x9b0
@@ -209,6 +210,7 @@ struct RenderManager {
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
+static_assert(NN_OFFSETOF(RenderManager, pDefaultBlock) == 0x9a0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassCount) == 0x9a8);
 static_assert(NN_OFFSETOF(RenderManager, pStorageClasses) == 0x9b0);
 static_assert(NN_OFFSETOF(RenderManager, textureCursor) == 0xa64);

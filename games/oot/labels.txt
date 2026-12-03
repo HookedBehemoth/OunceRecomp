@@ -2570,3 +2570,6 @@
 831fb660 color_copy_textures_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 831e4fe0 color_copy_result_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696910 color_copy_second_draw  # named by its place in libs (gsys_ColorCopy.cpp)
+802b8d70 fluid_view_draw  # named by its place in libs (gsys_ScenePhases.cpp)
+831f4490 scene_cull_gate  # named by its place in libs (gsys_ScenePhases.cpp)
+802ab030 sampled_view_draw  # named by its place in libs (gsys_ScenePhases.cpp)

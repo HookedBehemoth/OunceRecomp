@@ -60,6 +60,26 @@
     ENGINE_CALL(void, star_context_make, (void* pContext, const void* pView, const void* pProjection)) \
     ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
+    ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
+    ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, pass_snapshot, (void* pObject, void* pHolder, void* pPipeline, void* pView)) \
+    ENGINE_CALL(void, water_surface_vfx_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
+    ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, water_surface_sim_gate, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_env_cube_compute, (void* pObject, void* pHolder, void* pCompute, void* pPipeline, void* pView)) \
+    ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
+    ENGINE_CALL(void, fluid_sim_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
+    ENGINE_CALL(void, pass_fluid_sim, (void* pObject, void* pHolder, void* pView)) \
+    ENGINE_CALL(void, pass_screen_space_shadow, (void* pObject, void* pHolder, uint32_t width, uint32_t height)) \
+    ENGINE_CALL(void, screen_space_shadow_dispatch, (void* pObject, void* pHolder, void* pDepth)) \
+    ENGINE_CALL(void, pass_ssao, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_ssao_work, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
+    ENGINE_CALL(void, pass_ssao_chain, (void* pObject, void* pHolder, void* pDepth, uint32_t viewSlot)) \
+    ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
+    ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
+    ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
+    ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
+    ENGINE_CALL(void, sampled_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pTexture)) \
     ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
     ENGINE_CALL(void, color_copy_middle_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
@@ -281,6 +301,7 @@
     ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
+    ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
     ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */

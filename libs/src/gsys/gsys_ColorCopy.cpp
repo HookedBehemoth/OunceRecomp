@@ -145,25 +145,13 @@ void ColorCopyPass::DrawMiddle(const ColorCopyEvent& event) {
     }
 }
 
-void ColorCopyPass::WaitForEvent(agl::DrawHolder& holder) {
-    const engine::Calls& calls = engine::GetCalls();
-    agl::GpuEventManager& manager = agl::GpuEventManager::Get();
-    calls.lock_mutex(&eventMutex);
-    if (eventIndex == NoEvent) {
-        eventValue = static_cast<u32>(agl::GpuEventManager::TakeValue());
-        eventIndex = static_cast<s16>(manager.TakeEvent());
-    }
-    calls.unlock_mutex(&eventMutex);
-    manager.Wait(holder, static_cast<u16>(eventIndex), eventValue);
-}
-
 void ColorCopyPass::EndView(const ColorCopyEvent& event) {
     const u32 viewSlot = event.pView->viewSlot;
     CopyTarget(pCopy, event, viewSlot);
     const agl::ViewportBounds& bounds = event.pView->pCameraHolder->viewport;
     const f32 size[2] = {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
     engine::GetCalls().color_copy_end_draw(pEnd->pDraw, event.pHolder, viewSlot, size);
-    WaitForEvent(*event.pHolder);
+    endEvent.Wait(*event.pHolder);
 
     TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
     agl::record::FreeTexture(textures.pTextureA);

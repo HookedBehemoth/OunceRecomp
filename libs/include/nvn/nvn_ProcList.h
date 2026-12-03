@@ -35,6 +35,9 @@
     NVN_PROC(void, CommandBufferBarrier, (void* pCmd, uint32_t bits), pCmd, bits) \
     NVN_PROC(void, CommandBufferSignalEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t stages, uint32_t flags, uint32_t value), pCmd, pEvent, mode, stages, flags, value) \
     NVN_PROC(void, CommandBufferWaitEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t value), pCmd, pEvent, mode, value) \
+    NVN_PROC(void, CommandBufferSignalEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t location, uint32_t flags, uint32_t value), pCmd, pEvent, mode, location, flags, value) \
+    NVN_PROC(void, CommandBufferBindShadingRateImage, (void* pCmd, const void* pTexture, uint32_t unk), pCmd, pTexture, unk) \
+    NVN_PROC(void, CommandBufferShadingRateImagePalette, (void* pCmd, uint32_t viewport, uint32_t count, const void* pRates), pCmd, viewport, count, pRates) \
     NVN_PROC(void, BufferBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, BufferBuilderSetDefaults, (void* pBuilder), pBuilder) \
     NVN_PROC(void, BufferBuilderSetStorage, (void* pBuilder, void* pPool, int64_t offset, uint64_t size), pBuilder, pPool, offset, size) \

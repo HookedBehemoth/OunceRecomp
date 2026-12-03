@@ -21,7 +21,7 @@ struct GpuEventManager {
 
     /// A kind of work the GPU runs beside the graphics lists
     struct Job {
-        static constexpr u16 Flag_Signals = 1u << 7;
+        static constexpr u16 Flag_SignalsEvents = 1u << 7;
         static constexpr u16 Flag_UsesEvents = 1u << 8;
 
         void* pQueue = nullptr;   // null: the kind has none
@@ -55,5 +55,26 @@ static_assert(NN_OFFSETOF(GpuEventManager, jobs) == 0x30);
 static_assert(NN_OFFSETOF(GpuEventManager, flags) == 0x272);
 static_assert(NN_OFFSETOF(GpuEventManager, eventsTaken) == 0x2d0);
 static_assert(NN_OFFSETOF(GpuEventManager, pEvents) == 0x2e0);
+
+/// An event of the frame between two lists: its number and value are taken by whoever comes first
+struct ListEvent {
+    static constexpr s16 NoEvent = -1;
+
+    u8 reserved00[0xc] = {};
+    u32 value = 0;                  // +0x0c
+    s16 index = NoEvent;            // +0x10
+    u8 reserved12[6] = {};
+    nn::os::MutexType mutex;        // +0x18
+
+    void Signal(DrawHolder& holder);   // f_834bbd40
+    void Wait(DrawHolder& holder);     // f_834bbe40
+
+private:
+    void Take();
+};
+static_assert(NN_OFFSETOF(ListEvent, value) == 0x0c);
+static_assert(NN_OFFSETOF(ListEvent, index) == 0x10);
+static_assert(NN_OFFSETOF(ListEvent, mutex) == 0x18);
+static_assert(sizeof(ListEvent) == 0x38);
 
 }  // namespace agl

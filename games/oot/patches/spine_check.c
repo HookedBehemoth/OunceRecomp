@@ -401,8 +401,15 @@ static int same_constants(const call *a, const call *b) {
     if (strcmp(a->name, b->name)) return 0;
     for (size_t k = 0; k < sizeof s_procs / sizeof *s_procs; k++) {
         if (strcmp(s_procs[k].name, a->name)) continue;
+        /* (what changes with each frame: an event's value, an image's handle, the place in the command memory) */
+        static const struct { const char *name; int argument; } changing[] = {{"nvnCommandBufferWaitEvent", 3}, {"nvnCommandBufferSignalEvent", 5},
+                                                                              {"nvnCommandBufferBindImage", 3}, {"nvnCommandBufferAddCommandMemory", 2}};
+        int counted = -1;
+        for (size_t c = 0; c < sizeof changing / sizeof *changing; c++)
+            if (!strcmp(a->name, changing[c].name)) counted = changing[c].argument;
         for (int i = 0; i < s_procs[k].count; i++)
-            if (a->x[i] != b->x[i] && (uint32_t)a->x[i] != (uint32_t)b->x[i] && (a->x[i] < 0x10000 || b->x[i] < 0x10000)) return 0;
+            if (i == counted) continue;
+            else if (a->x[i] != b->x[i] && (uint32_t)a->x[i] != (uint32_t)b->x[i] && (a->x[i] < 0x10000 || b->x[i] < 0x10000)) return 0;
             else if (a->x[i] != b->x[i] && a->x[i] < 0x10000 && b->x[i] < 0x10000) return 0;
         return !memcmp(a->f, b->f, 4 * (size_t)s_procs[k].floats);
     }

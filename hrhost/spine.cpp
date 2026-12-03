@@ -201,6 +201,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_color_copy(
     const hr::TranslatedFrame frame;
     static_cast<gsys::ColorCopyPass*>(pass)->Handle(*static_cast<const gsys::ColorCopyEvent*>(event));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_phase(void* scene, const void* event) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::ColorCopyPass*>(scene)->DrawPhase(*static_cast<const gsys::ColorCopyEvent*>(event));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_stars(void* stars, void* holder, void* view) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::Stars*>(stars)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));

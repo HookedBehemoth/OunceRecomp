@@ -33,12 +33,34 @@ void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
 }
 
 void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
-    constexpr u32 kSignalWrite = 0;
-    constexpr u32 kAfterAll = 2;
+    constexpr u32 kSignalAll = 0;
+    constexpr u32 kAtBottom = 2;
+    constexpr u32 kNoFlush = 0;
     if ((flags & Flag_NoSignals) != 0) return;
     const Job& job = jobs[holder.jobKind];
-    if (job.pQueue == nullptr || (job.flags & Job::Flag_Signals) == 0) return;
-    nvn::GetProcs().CommandBufferSignalEvent(holder.pCommands, &pEvents[event < eventCount ? event : 0u], kSignalWrite, kAfterAll, 0, value);
+    if (job.pQueue == nullptr || (job.flags & Job::Flag_SignalsEvents) == 0) return;
+    nvn::GetProcs().CommandBufferSignalEvent(holder.pCommands, &pEvents[event < eventCount ? event : 0u], kSignalAll, kAtBottom,
+                                             kNoFlush, value);
+}
+
+void ListEvent::Take() {
+    const engine::Calls& calls = engine::GetCalls();
+    calls.lock_mutex(&mutex);
+    if (index == NoEvent) {
+        value = static_cast<u32>(GpuEventManager::TakeValue());
+        index = static_cast<s16>(GpuEventManager::Get().TakeEvent());
+    }
+    calls.unlock_mutex(&mutex);
+}
+
+void ListEvent::Signal(DrawHolder& holder) {
+    Take();
+    GpuEventManager::Get().Signal(holder, static_cast<u16>(index), value);
+}
+
+void ListEvent::Wait(DrawHolder& holder) {
+    Take();
+    GpuEventManager::Get().Wait(holder, static_cast<u16>(index), value);
 }
 
 }  // namespace agl
