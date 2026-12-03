@@ -33,6 +33,12 @@
     NVN_PROC(void, CommandBufferSetViewport, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferBarrier, (void* pCmd, uint32_t bits), pCmd, bits) \
     NVN_PROC(void, CommandBufferWaitEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t value), pCmd, pEvent, mode, value) \
+    NVN_PROC(void, BufferBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, BufferBuilderSetDefaults, (void* pBuilder), pBuilder) \
+    NVN_PROC(void, BufferBuilderSetStorage, (void* pBuilder, void* pPool, int64_t offset, uint64_t size), pBuilder, pPool, offset, size) \
+    NVN_PROC(uint32_t, BufferInitialize, (void* pBuffer, const void* pBuilder), pBuffer, pBuilder) \
+    NVN_PROC(void, BufferFinalize, (void* pBuffer), pBuffer) \
+    NVN_PROC(uint64_t, TextureBuilderGetZCullStorageSize, (const void* pBuilder), pBuilder) \
     NVN_PROC(uint64_t, BufferGetAddress, (const void* pBuffer), pBuffer) \
     NVN_PROC(void, CommandBufferBindVertexBuffer, (void* pCmd, int32_t binding, uint64_t address, uint64_t size), pCmd, binding, address, size) \
     NVN_PROC(void, CommandBufferBindVertexAttribState, (void* pCmd, int32_t count, const void* pStates), pCmd, count, pStates) \
