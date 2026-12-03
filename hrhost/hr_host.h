@@ -93,10 +93,9 @@ int hr_host_spine_terrain_view_block(void *scene, uint32_t view, uint32_t all_co
 uint32_t hr_host_spine_terrain_normal_map(const void *maker, void *holder, const void *target, const void *resources);
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
-void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
+void hr_host_spine_smaa_layer(void *layer, void *holder, const void *target);
 void hr_host_spine_layer_3d_draw(void *layer, void *step);
 void hr_host_spine_layer_item_invoke(void *delegate, void *step);
-void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
 void hr_host_spine_layer_target_begin(void *step);
 void hr_host_spine_scene_source_draw(void *source, void *holder, uint32_t view_slot, void *view);
 void hr_host_spine_fog_reduced(void *source, void *holder, uint32_t view_slot, void *view);
@@ -285,6 +284,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
 #define HR_HOST_API(X) \
     X(spine_draw_texture) \
     X(spine_bloom) \
+    X(spine_smaa_layer) \
     X(spine_layer_3d_draw) \
     X(spine_layer_item_invoke) \
     X(spine_dof) \
@@ -366,7 +366,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_main_screen) \
     X(spine_window_blit) \
     X(spine_layer_lists_caller) \
-    X(spine_smaa) \
     X(spine_ui_layout_draw) \
     X(spine_terrain_draw) \
     X(spine_terrain_select) \
@@ -395,7 +394,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_vfx_system_bind) \
     X(spine_vfx_particle_draw) \
     X(spine_vfx_renderer_setup) \
-    X(spine_smaa_upscaled) \
     X(spine_layer_target_begin) \
     X(spine_texture_handle_take) \
     X(spine_texture_builder_set) \

@@ -83,6 +83,14 @@ constexpr u32 Depth = 3u << 8;   // (bit t: color target t is not cleared at its
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep);
 /// The buffer pushed and its targets set (f_809ebaf0)
 void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags);
+/// A viewport's corner in the buffer, as the device is turned
+struct ViewportCorner {
+    f32 left;
+    f32 top;
+};
+ViewportCorner CalcTurnedCorner(const Viewport& viewport, const RenderBuffer& buffer);
+/// Whether the viewport lies on its side: its width goes down the buffer
+bool IsTurned(const Viewport& viewport);
 namespace ClearFlag {
 constexpr u32 Color = 1u << 0;
 constexpr u32 Depth = 1u << 1;

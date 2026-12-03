@@ -1,7 +1,13 @@
 #include "gsys/gsys_Smaa.h"
 
+#include <algorithm>
+#include <cmath>
+
+#include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_PostStage.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
@@ -298,6 +304,7 @@ u32 GetOutputType(u8 output) {
     }
 }
 
+constexpr char kTwoStepName[] = "ndsr::two_step_upscale_input";
 constexpr char kOutputName[] = "ndsr::smaa_output";
 constexpr char kEdgeName[] = "ndsr::smaa_edge";
 constexpr char kWeightsName[] = "ndsr::smaa_blendweights";
@@ -387,7 +394,7 @@ void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& co
     agl::DynamicTexture& picture = Allocate(holder, kOutputName, TexturePlace::SmaaOutput, GetInputFormat(output.format), size);
     Draw(holder, color, size, picture, {0, 0}, DrawFlag_Flagged);
 
-    const Entry& entry = entries[quality < NetworkCount ? quality : 0u];
+    const Entry& entry = GetEntry();
     SmaaNetwork* pNetwork = &GetNetwork();
     const u32 type = GetOutputType(output.format);
     const auto config = static_cast<u32>(entry.config);
@@ -420,6 +427,92 @@ void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& co
             break;
     }
     Free(picture);
+}
+
+namespace {
+
+SmaaRenderer::Size GetSize(const agl::DynamicTexture& texture) {
+    const agl::DynamicTextureShape& shape = texture.shape;
+    constexpr u16 k2dArray = 3;
+    const u32 least = shape.type == k2dArray ? shape.height : 1u;
+    return {static_cast<s32>(std::max<u32>(shape.width, 1)), static_cast<s32>(std::max<u32>(shape.height, least))};
+}
+
+/// The texture on the output's rectangle, smoothed (f_83518b00)
+void Stretch(agl::DrawHolder& holder, agl::DynamicTexture& texture, agl::DynamicTexture& output, SmaaRenderer::Size size,
+             SmaaRenderer::Size offset) {
+    constexpr u8 kNearestLevel = 1;
+    const SmaaRenderer::Size whole = GetSize(output);
+    agl::record::LocalColorTarget target;
+    target.SetTexture(&output);
+    agl::record::LocalBuffer local;
+    local.SetSize({static_cast<f32>(whole.width), static_cast<f32>(whole.height)});
+    local.buffer.SetRenderTargetColor(0, &target.Get());
+    agl::ViewportBounds& bounds = local.viewport.bounds;
+    const f32 x = static_cast<f32>(offset.width);
+    const f32 y = static_cast<f32>(whole.height) - static_cast<f32>(size.height) - static_cast<f32>(offset.height);
+    const f32 right = x + static_cast<f32>(size.width);
+    const f32 bottom = y + static_cast<f32>(size.height);
+    bounds.x0 = std::min(x, right);
+    bounds.y0 = std::min(y, bottom);
+    bounds.x1 = std::max(x, right);
+    bounds.y1 = std::max(y, bottom);
+    agl::record::BeginTargets(holder, local.buffer, 1);
+    agl::record::SetViewport(holder, local.viewport, local.buffer);
+    agl::record::Sampler sampler(true);
+    reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()).desc.mipFilter = kNearestLevel;
+    sampler.Set(&texture);
+    DrawFullTexture(holder, reinterpret_cast<ShadowTextureSampler&>(sampler.Get()), {});
+    agl::record::PopTarget(holder);
+}
+
+}  // namespace
+
+void SmaaRenderer::DrawTo(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
+                          Size outputSize, Size offset) {
+    // (the game's entry says whether the network runs; here the sizes do: games/oot/patches/ndsr.c)
+    const bool isUpscaled = size.width != outputSize.width || size.height != outputSize.height;
+    if (isUpscaled) {
+        DrawUpscaled(holder, color, size, output, outputSize, offset);
+    } else {
+        Draw(holder, color, size, output, offset, 0);
+    }
+}
+
+void SmaaRenderer::DrawScaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
+                              Size outputSize, Size offset) {
+    const f32 scale = GetEntry().scale;
+    if (scale == 1.0f) {
+        DrawTo(holder, color, size, output, outputSize, offset);
+        return;
+    }
+    const Size scaled = {static_cast<s32>(std::floor(scale * static_cast<f32>(outputSize.width))),
+                         static_cast<s32>(std::floor(scale * static_cast<f32>(outputSize.height)))};
+    agl::DynamicTexture& picture = Allocate(holder, kTwoStepName, TexturePlace::SmaaTwoStep, output.format, scaled);
+    DrawTo(holder, color, size, picture, scaled, {0, 0});
+    Stretch(holder, picture, output, outputSize, offset);
+    Free(picture);
+}
+
+void SmaaLayer::Draw(agl::DrawHolder& holder, const Target& target) {
+    const agl::RenderBuffer& buffer = *target.pBuffer;
+    const agl::ViewportBounds& bounds = target.pViewport->bounds;
+    const f32* pArea = buffer.GetPhysicalArea();
+    const f32 areaWidth = pArea[2] - pArea[0];
+    const f32 areaHeight = pArea[3] - pArea[1];
+    const f32 virtualWidth = buffer.GetVirtualWidth();
+    const f32 virtualHeight = buffer.GetVirtualHeight();
+    const auto [left, top] = agl::record::CalcTurnedCorner(*target.pViewport, buffer);
+    const f32 x = pArea[0] + areaWidth * (left / virtualWidth);
+    const f32 y = pArea[1] + areaHeight * (top / virtualHeight);
+    const bool isTurned = agl::record::IsTurned(*target.pViewport);
+    const f32 sizeX = bounds.x1 - bounds.x0;
+    const f32 sizeY = bounds.y1 - bounds.y0;
+    const f32 width = areaWidth * (isTurned ? sizeY : sizeX) / virtualWidth;
+    const f32 height = areaHeight * (isTurned ? sizeX : sizeY) / virtualHeight;
+    auto& output = *static_cast<agl::DynamicTexture*>(const_cast<void*>(static_cast<const void*>(buffer.GetRenderTargetColor(0)->GetTexture())));
+    pRenderer->DrawScaled(holder, *target.pColor, GetSize(*target.pColor), output, {static_cast<s32>(width), static_cast<s32>(height)},
+                          {static_cast<s32>(x), static_cast<s32>(areaHeight - height - y)});
 }
 
 }  // namespace gsys

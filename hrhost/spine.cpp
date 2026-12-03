@@ -171,6 +171,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_material_bind(void* context, const void* item) {
     return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_layer(void* layer, void* holder, const void* target) {
+    static_cast<gsys::SmaaLayer*>(layer)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::SmaaLayer::Target*>(target));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_3d_draw(void* layer, void* step) {
     gsys::DrawLayer3D(*static_cast<agl::lyr::Layer*>(layer), *static_cast<agl::lyr::LayerStep*>(step));
 }
@@ -186,12 +189,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_env_block_w
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_lists_caller(void* renderer, void* holder, uint32_t display) {
     static_cast<agl::lyr::LayerRenderer*>(renderer)->CallLists(*static_cast<agl::DrawHolder*>(holder), display);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* smaa, void* holder, void* color, uint64_t size, void* output,
-                                                                         uint64_t offset, uint32_t flags) {
-    const auto pair = [](uint64_t v) { return gsys::SmaaRenderer::Size{static_cast<s32>(v), static_cast<s32>(v >> 32)}; };
-    static_cast<gsys::SmaaRenderer*>(smaa)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color), pair(size),
-                                                 *static_cast<agl::DynamicTexture*>(output), pair(offset), flags);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_bind(const void* camera) {
     gsys::BindVfxSystemResources(*static_cast<const nn::vfx::CameraBlock*>(camera));
@@ -283,13 +280,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_dra
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_layout_draw(const void* drawer, const void* info, void* commands) {
     static_cast<const ui2d::LayoutLayerDrawer*>(drawer)->Draw(*static_cast<const ui2d::ItemDrawInfo*>(info),
                                                              *static_cast<nn::gfx::CommandBuffer*>(commands));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscaled(void* smaa, void* holder, void* color, uint64_t size,
-                                                                                  void* output, uint64_t output_size, uint64_t view_size) {
-    const auto pair = [](uint64_t v) { return gsys::SmaaRenderer::Size{static_cast<s32>(v), static_cast<s32>(v >> 32)}; };
-    static_cast<gsys::SmaaRenderer*>(smaa)->DrawUpscaled(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color),
-                                                         pair(size), *static_cast<agl::DynamicTexture*>(output), pair(output_size),
-                                                         pair(view_size));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
     static_cast<agl::lyr::TargetBegin*>(step)->Begin();

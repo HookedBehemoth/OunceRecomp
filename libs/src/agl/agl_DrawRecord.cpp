@@ -155,21 +155,10 @@ bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 
     return true;
 }
 
-namespace {
-
-/// A viewport's rectangle in pixels
-struct PixelRectangle {
-    s32 x, y;
-    u32 width, height;
-};
-
-PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& buffer) {
+ViewportCorner CalcTurnedCorner(const Viewport& viewport, const RenderBuffer& buffer) {
     const ViewportBounds& bounds = viewport.bounds;
-    const f32* pArea = buffer.GetPhysicalArea();
     const f32 virtualWidth = buffer.GetVirtualWidth();
     const f32 virtualHeight = buffer.GetVirtualHeight();
-
-    // The rectangle's corner as the device is turned
     f32 left = bounds.x0;
     f32 top = bounds.y0;
     switch (bounds.mode) {
@@ -192,9 +181,29 @@ PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& 
         top = virtualHeight - bounds.y1;
         break;
     }
+    return {left, top};
+}
+
+bool IsTurned(const Viewport& viewport) { return viewport.bounds.mode == 1 || viewport.bounds.mode == 2; }
+
+namespace {
+
+/// A viewport's rectangle in pixels
+struct PixelRectangle {
+    s32 x, y;
+    u32 width, height;
+};
+
+PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& buffer) {
+    const ViewportBounds& bounds = viewport.bounds;
+    const f32* pArea = buffer.GetPhysicalArea();
+    const f32 virtualWidth = buffer.GetVirtualWidth();
+    const f32 virtualHeight = buffer.GetVirtualHeight();
+
+    const auto [left, top] = CalcTurnedCorner(viewport, buffer);
     const f32 sizeX = bounds.x1 - bounds.x0;
     const f32 sizeY = bounds.y1 - bounds.y0;
-    const bool isTurned = bounds.mode == 1 || bounds.mode == 2;
+    const bool isTurned = IsTurned(viewport);
     const f32 width = isTurned ? sizeY : sizeX;
     const f32 height = isTurned ? sizeX : sizeY;
 

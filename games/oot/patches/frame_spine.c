@@ -599,6 +599,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x81261320, 165, "vfx_emitter_draw"}, {0x81291e00, 177, "vfx_particle_renderer_inst_draw"}, {0x805e5a30, 102, "vfx_renderer_draw_setup"}, {0x812902e0, 146, "vfx_particle_renderer_draw"}, {0x81269c40, 71, "vfx_compute_program_bind"}, {0x80105170, 827, "f_80105170"},
     {0x81270c20, 73, "vfx_set_write"}, {0x81260600, 620, "vfx_particle_stream_write"}, {0x81299720, 172, "f_81299720"}, {0x812a3dc0, 90, "f_812a3dc0"}, {0x812a87c0, 90, "f_812a87c0"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
+    {0x80271420, 99, "ndsr_stage_pass"}, {0x83518ac0, 13, "ndsr_stage_pass_scaled"}, {0x802715b0, 300, "pass_smaa_output"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
@@ -609,7 +610,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80271448, "libs' SmaaRenderer::DrawTo"}, {0x83518ad8, "libs' SmaaRenderer::DrawTo"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -690,18 +691,18 @@ PATCH_FUNC(0x802aba50, word(0x39540408), body(0x871bd514276c3178), aapcs, none, 
     count_call(&n, "layer_lists_caller");
     api->spine_layer_lists_caller(GP(renderer), GP(holder), (uint32_t)display);
 }
-PATCH_FUNC(0x80271be0, word(0xd503237f), body(0x5124aa39cbfb3e45), aapcs, none, pass_smaa_edge, orig,
-           as(x0, smaa), as(x1, holder), as(x2, color), as(x3, size), as(x4, output), as(x5, offset), as(w6, flags)) {
+PATCH_FUNC(0x802711b0, word(0xd503237f), body(0xe208644bfd807afe), aapcs, none, ndsr_layer_draw, orig,
+           as(x0, layer), as(x1, holder), as(x2, target)) {
     const hr_host_api *api = spine();
     if (!api) {
-        guest_orig(orig, smaa, holder, color, size, output, offset, flags);
+        guest_orig(orig, layer, holder, target);
         return;
     }
     static volatile int32_t n;
-    count_call(&n, "pass_smaa_edge");
-    const int alternate = spine_alternate_begin("pass_smaa_edge");
-    if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, offset, flags);
-    else api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
+    count_call(&n, "ndsr_layer_draw");
+    const int alternate = spine_alternate_begin("ndsr_layer_draw");
+    if (alternate == 1) guest_orig(orig, layer, holder, target);
+    else api->spine_smaa_layer(GP(layer), GP(holder), GP(target));
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x81291e00, word(0xd503237f), body(0xa41a370c7a199691), aapcs, w0, vfx_particle_draw, orig, as(x0, renderer), as(x1, command), as(x2, info)) {
@@ -730,20 +731,6 @@ PATCH_FUNC(0x80101ec0, word(0xd503237f), body(0xdc8f8fc8c6320e7d), aapcs, none, 
     const int alternate = spine_alternate_begin("sysbind_system");
     if (alternate == 1) guest_orig(orig, camera);
     else api->spine_vfx_system_bind(GP(camera));
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x802715b0, word(0xd503237f), body(0x3e361ef98bdb6590), aapcs, none, pass_smaa_output, orig,
-           as(x0, smaa), as(x1, holder), as(x2, color), as(x3, size), as(x4, output), as(x5, outputSize), as(x6, viewSize)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, smaa, holder, color, size, output, outputSize, viewSize);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "pass_smaa_output");
-    const int alternate = spine_alternate_begin("pass_smaa_output");
-    if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, outputSize, viewSize);
-    else api->spine_smaa_upscaled(GP(smaa), GP(holder), GP(color), size, GP(output), outputSize, viewSize);
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, pass_ui_layer_b, orig, as(x0, step)) {

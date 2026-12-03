@@ -6,6 +6,11 @@
 
 // The compute version of the anti-aliasing (SMAA): edges, blend weights, blending
 
+namespace agl {
+struct Viewport;
+class RenderBuffer;
+}  // namespace agl
+
 namespace gsys {
 
 /// The programs of the compute passes and the memory they share
@@ -119,10 +124,17 @@ struct SmaaRenderer {
     void DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size outputSize,
                       Size viewSize);
 
+    /// At the entry's scale: by the upscaler when the sizes differ (ndsr_stage_pass)
+    void DrawScaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size outputSize,
+                    Size offset);
+
     static constexpr u32 DrawFlag_Flagged = 1u << 0;   // the blending takes its flagged program ...
     static constexpr u32 DrawFlag_Barrier = 1u << 0;   // ... and a barrier follows
 
 private:
+    void DrawTo(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size outputSize,
+                Size offset);
+    const Entry& GetEntry() const { return entries[quality < NetworkCount ? quality : 0u]; }
     SmaaNetwork& GetNetwork() const { return *pTable->pNetworks[quality < NetworkCount ? quality : 0u]; }
     void DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
                      u32 drawFlags);
@@ -132,5 +144,20 @@ private:
 static_assert(NN_OFFSETOF(SmaaRenderer, pTable) == 0x8);
 static_assert(NN_OFFSETOF(SmaaRenderer, quality) == 0x10);
 static_assert(NN_OFFSETOF(SmaaRenderer, entries) == 0x14);
+
+/// The layer's anti-aliasing: the colour texture into the buffer's, over the viewport (ndsr_layer_draw)
+struct SmaaLayer {
+    struct Target {
+        agl::DynamicTexture* pColor = nullptr;
+        agl::RenderBuffer* pBuffer = nullptr;
+        const agl::Viewport* pViewport = nullptr;
+    };
+
+    u8 reserved000[0x2f8] = {};
+    SmaaRenderer* pRenderer = nullptr;   // +0x2f8
+
+    void Draw(agl::DrawHolder& holder, const Target& target);
+};
+static_assert(NN_OFFSETOF(SmaaLayer, pRenderer) == 0x2f8);
 
 }  // namespace gsys
