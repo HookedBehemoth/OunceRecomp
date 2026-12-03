@@ -425,6 +425,10 @@ inline bool TestBit64(u64 bits, s32 bit) {
     return ((bits >> (static_cast<u32>(bit) & 63u)) & 1u) != 0;
 }
 
+struct SortRunEntry;
+struct ParticleSortArgs;
+using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
+
 class Renderer {
 public:
     RendererResource* GetResource() const { return m_pResource; }
@@ -454,6 +458,11 @@ public:
 
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// SetupDraw for a renderer the engine made (vfx_renderer_draw_setup)
+    bool SetupEngineDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    Primitive* GetPrimitive() const { return m_pPrimitive; }
+    bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
+    bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }
 
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
@@ -558,7 +567,10 @@ class ParticleRenderer : public Renderer {
 public:
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
-    void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
+    /// Draw for a renderer the engine made (vfx_particle_renderer_inst_draw)
+    bool DrawEngine(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    using SortCaller = void (*)(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
+    void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller = nullptr);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records
     nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);

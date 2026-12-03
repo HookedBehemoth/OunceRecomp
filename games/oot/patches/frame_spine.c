@@ -252,6 +252,12 @@ GUEST_FN_PTR(p_vfx_object_compute, none, as(x0, void *, object), as(x1, void *, 
 GUEST_FN_PTR(p_vfx_object_call, w0, as(x0, void *, object), as(x1, void *, argument), as(x2, void *, info));
 GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_renderer_value, w0, as(x0, void *, renderer), as(w1, int32_t, variation));
+GUEST_FN_PTR(p_vfx_object_call_pass, none, as(x0, void *, object), as(x1, void *, command), as(x2, void *, renderer), as(w3, int32_t, pass), as(x4, uint64_t, mask), as(x5, void *, arguments));
+GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
+GUEST_FN_PTR(p_vfx_renderer_count, w0, as(x0, void *, renderer), as(w1, int32_t, count), as(x2, void *, info));
+GUEST_FN_PTR(p_vfx_primitive_draw, none, as(x0, void *, primitive), as(x1, void *, command), as(w2, int32_t, instances), as(w3, int32_t, base), as(x4, void *, info));
+GUEST_FN_PTR(p_vfx_pass_draw, none, as(x0, void *, command), as(x1, void *, arguments));
+GUEST_FN_PTR(p_vfx_particle_sort, none, as(x0, void *, entries), as(x1, int32_t *, count), as(x2, void *, arguments));
 GUEST_FN_PTR(p_vfx_draw_key, s0, as(x0, void *, set), as(x1, const void *, arguments));
 GUEST_FN_PTR(p_vfx_bind, none, as(x0, void *, system), as(x1, void *, camera));
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
@@ -303,6 +309,16 @@ static uint32_t vfx_object_call_command(void *code, void *object, void *command,
     return p_vfx_object_call_command(CODE(code), object, command, argument, info);
 }
 static uint32_t vfx_renderer_value(void *code, void *renderer, int32_t variation) { return p_vfx_renderer_value(CODE(code), renderer, variation); }
+static void vfx_object_call_pass(void *code, void *object, void *command, void *renderer, int32_t pass, uint64_t mask, void *arguments) {
+    p_vfx_object_call_pass(CODE(code), object, command, renderer, pass, mask, arguments);
+}
+static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
+static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
+static void vfx_primitive_draw(void *code, void *primitive, void *command, int32_t instances, int32_t base, void *info) {
+    p_vfx_primitive_draw(CODE(code), primitive, command, instances, base, info);
+}
+static void vfx_pass_draw(void *code, void *command, void *arguments) { p_vfx_pass_draw(CODE(code), command, arguments); }
+static void vfx_particle_sort(void *code, void *entries, int32_t *count, void *arguments) { p_vfx_particle_sort(CODE(code), entries, count, arguments); }
 static float vfx_draw_key(void *code, void *set, const void *arguments) { return p_vfx_draw_key(CODE(code), set, arguments); }
 static void vfx_bind(void *code, void *system, void *camera) { p_vfx_bind(CODE(code), system, camera); }
 static void vfx_object_compute(void *code, void *object, void *command, void *info) { p_vfx_object_compute(CODE(code), object, command, info); }
@@ -582,7 +598,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8065e180, 519, "pass_shadow_prepass"},
     {0x8067e030, 200, "depth_buffer_effects_end"},
     {0x80101ec0, 3015, "sysbind_system"}, {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
-    {0x81261320, 165, "vfx_emitter_draw"},
+    {0x81261320, 165, "vfx_emitter_draw"}, {0x81291e00, 177, "vfx_particle_renderer_inst_draw"}, {0x805e5a30, 102, "vfx_renderer_draw_setup"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
@@ -688,6 +704,20 @@ PATCH_FUNC(0x80271be0, word(0xd503237f), body(0x5124aa39cbfb3e45), aapcs, none, 
     if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, offset, flags);
     else api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
     if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x81291e00, word(0xd503237f), body(0xa41a370c7a199691), aapcs, w0, vfx_particle_draw, orig, sp, as(x0, renderer), as(x1, command), as(x2, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, renderer, command, info);
+    static volatile int32_t n;
+    count_call(&n, "vfx_particle_draw");
+    return api->spine_vfx_particle_draw(GP(renderer), GP(command), GP(info));
+}
+PATCH_FUNC(0x805e5a30, word(0xb940a848), body(0x15669928f27c9d15), aapcs, w0, vfx_renderer_setup, orig, sp, as(x0, command), as(x1, renderer), as(x2, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, command, renderer, info);
+    static volatile int32_t n;
+    count_call(&n, "vfx_renderer_setup");
+    return api->spine_vfx_renderer_setup(GP(renderer), GP(command), GP(info));
 }
 /* (libs' own draws bind without it: for the game's callers) */
 PATCH_FUNC(0x80101ec0, word(0xd503237f), body(0xdc8f8fc8c6320e7d), aapcs, none, sysbind_system, orig, sp, as(x0, camera)) {

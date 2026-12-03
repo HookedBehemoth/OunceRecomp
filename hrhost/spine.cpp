@@ -219,6 +219,16 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_
     const hr::TranslatedFrame frame;
     gsys::BindVfxSystemResources(*static_cast<const nn::vfx::CameraBlock*>(camera));
 }
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_particle_draw(void* renderer, void* command, void* info) {
+    const hr::TranslatedFrame frame;
+    return static_cast<nn::vfx::ParticleRenderer*>(renderer)->DrawEngine(static_cast<nn::gfx::CommandBuffer*>(command),
+                                                                        *static_cast<nn::vfx::RenderInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_renderer_setup(void* renderer, void* command, void* info) {
+    const hr::TranslatedFrame frame;
+    return static_cast<nn::vfx::Renderer*>(renderer)->SetupEngineDraw(static_cast<nn::gfx::CommandBuffer*>(command),
+                                                                     *static_cast<nn::vfx::RenderInfo*>(info));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscaled(void* smaa, void* holder, void* color, uint64_t size,
                                                                                   void* output, uint64_t output_size, uint64_t view_size) {
     const hr::TranslatedFrame frame;

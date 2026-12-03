@@ -87,7 +87,7 @@ f32 CalcParticleDepth(const nn::util::MatrixColumnMajor4x3f& matrix, const nn::u
 
 }  // namespace
 
-void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
+void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller) {
     Emitter* pEmitter = info.pEmitter;
     const s32 count = runs.liveCount;
     SortRunEntry* pEntries = reinterpret_cast<SortRunEntry*>(runs.pBuffer);
@@ -144,7 +144,8 @@ void ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo&
         args.pAccessor = &accessor;
         args.pView = info.pView;
         args.pCamera = info.pCamera;
-        pCallback(pEntries, pOutCount, &args);
+        if (pCaller) pCaller(pCallback, pEntries, pOutCount, &args);
+        else pCallback(pEntries, pOutCount, &args);
         return;
     }
     default:

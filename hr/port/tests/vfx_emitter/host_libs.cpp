@@ -379,7 +379,7 @@ bool VariationKnifeEdge(uint64_t r, int32_t v) {
 }  // namespace
 
 // The engine's particle sort f_81291800 (r, runs, &count, ri) as emu.py's stub: the count and the entries' indices
-void nn::vfx::ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info) {
+void nn::vfx::ParticleRenderer::SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller) {
     std::vector<uint8_t> b = blob(&runs, 0x12), c = ri_blob(&info);
     b.insert(b.end(), c.begin(), c.end());
     ev(E_SORT, {A(this)}, b);

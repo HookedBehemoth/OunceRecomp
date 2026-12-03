@@ -158,6 +158,12 @@
     ENGINE_CALL(uint32_t, vfx_object_call, (void* pCode, void* pObject, void* pArgument, void* pInfo)) \
     ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
     ENGINE_CALL(uint32_t, vfx_renderer_value, (void* pCode, void* pRenderer, int32_t variation)) \
+    ENGINE_CALL(void, vfx_object_call_pass, (void* pCode, void* pObject, void* pCommand, void* pRenderer, int32_t drawPass, uint64_t mask, void* pArguments)) \
+    ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
+    ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
+    ENGINE_CALL(void, vfx_primitive_draw, (void* pCode, void* pPrimitive, void* pCommand, int32_t instanceCount, int32_t baseInstance, void* pInfo)) \
+    ENGINE_CALL(void, vfx_pass_draw, (void* pCode, void* pCommand, void* pArguments)) \
+    ENGINE_CALL(void, vfx_particle_sort, (void* pCode, void* pEntries, int32_t* pCount, void* pArguments)) \
     ENGINE_CALL(float, vfx_draw_key, (void* pCode, void* pSet, const void* pArguments)) \
     ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \

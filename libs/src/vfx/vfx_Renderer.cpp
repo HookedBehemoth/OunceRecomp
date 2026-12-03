@@ -2,6 +2,7 @@
 
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_PrimitiveDrawInfo.h"
 
 namespace nn::vfx {
 namespace {
@@ -49,16 +50,6 @@ void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info,
     }
     info.pEmitter->GetEmitterBuffer()->BindSlots(pCmd, rec.emitterBlock, rec.emitterBlock.kind, copy);
     info.pEmitter->GetEmitterBlock4f0()->BindSlots(pCmd, rec.emitterBlock4f0, copy);
-}
-
-void SetupPrimitiveDrawInfo(PrimitiveDrawInfo* pOut, const RenderInfo& info) {
-    pOut->pCamera = info.pCamera;
-    pOut->core = info.core;
-    pOut->drawPass = info.drawPass;
-    pOut->variation = info.variation;
-    pOut->pCoreRingBuffer = info.pCoreRingBuffer;
-    pOut->pCoreCursor = info.pCoreCursor;
-    pOut->bufferSlot = info.bufferSlot;
 }
 
 }  // namespace
