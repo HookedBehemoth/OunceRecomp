@@ -24,6 +24,13 @@ struct Addresses {
     void* pImageEnd = nullptr;
 };
 
+/// A place where the game's code and the translated code allocate the same dynamic texture
+enum class TexturePlace : u32 {
+#define ENGINE_PLACE(name) name,
+    ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE)
+#undef ENGINE_PLACE
+};
+
 namespace detail {
 inline Calls g_Calls;
 inline Addresses g_Addresses;

@@ -77,7 +77,6 @@
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
-    ENGINE_CALL(void, pass_nld_level, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t mode, uint32_t a, uint32_t b, uint32_t c)) \
     ENGINE_CALL(void, blit_copy, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
     ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
@@ -113,7 +112,7 @@
     ENGINE_CALL(void, pass_compute_12x1_gate, (void* pDeferred, void* pHolder, void* pView, void* pDebug)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
-    ENGINE_CALL(uint32_t, pass_opaque, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, pass_soft_edge_depth, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk3, uint32_t unk4)) \
     ENGINE_CALL(void, pass_linear_depth_grid, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
@@ -124,7 +123,6 @@
     ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, depth_buffer_set_depth, (void* pDepthBuffer, int32_t slot, int32_t level, void* pDepth, uint32_t unk)) \
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_visualize_opa_debug, (void* pObject, void* pHolder, void* pView)) \
@@ -142,8 +140,7 @@
     ENGINE_CALL(void, pass_pre_deferred_xlu, (void* pPipeline, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_pre_deferred_depth, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, shading_set_bind_cleared, (void* pShading, void* pHolder, int32_t view)) \
-    ENGINE_CALL(void, pass_before_xlu, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, job_occlusion_grid_dispatch, (void* pDepthBuffer, void* pHolder, uint32_t unk, uint32_t isZPrePass))
+    ENGINE_CALL(void, pass_before_xlu, (void* pDeferred, void* pHolder, void* pView))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
@@ -196,6 +193,7 @@
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
+    ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void*, sun_shadow_texture_alloc, (void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
@@ -205,6 +203,18 @@
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
     ENGINE_CALL(void, job_viewport_set, (const void* pHolder)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
+
+// The places where the game's code and the translated code allocate the same dynamic textures
+#define ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE) \
+    ENGINE_PLACE(RawDepthFull) \
+    ENGINE_PLACE(RawDepthHalf) \
+    ENGINE_PLACE(RawDepthQuarter) \
+    ENGINE_PLACE(LinearDepthFull) \
+    ENGINE_PLACE(LinearDepthHalf) \
+    ENGINE_PLACE(LinearDepthQuarter) \
+    ENGINE_PLACE(EdgeAdjust) \
+    ENGINE_PLACE(BlurAdjust) \
+    ENGINE_PLACE(DepthRange)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
@@ -216,6 +226,10 @@
     ENGINE_ADDRESS(pHolderVtable)           /* the draw holder's */ \
     ENGINE_ADDRESS(pHolderBaseVtable) \
     ENGINE_ADDRESS(pViewportVtable) \
+    ENGINE_ADDRESS(pRenderBufferVtable) \
+    ENGINE_ADDRESS(pColorTargetVtable) \
+    ENGINE_ADDRESS(pAglPrograms)            /* -> agl's own programs */ \
+    ENGINE_ADDRESS(pClearColor)             /* four floats */ \
     ENGINE_ADDRESS(pDynamicTextures)        /* -> the dynamic texture allocator */ \
     ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \

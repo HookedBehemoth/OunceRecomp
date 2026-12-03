@@ -3,6 +3,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RenderTarget.h"
+#include "engine/engine_Calls.h"
 
 namespace agl::record {
 
@@ -24,6 +25,8 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture);
 
 /// A dynamic texture (the address of its name tells the memory of one place from that of others), and one given back
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc);
+/// The same at a place where the game's code allocates too: both take the same memory
+DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place);
 void FreeTexture(void*& pTexture);
 
 }  // namespace agl::record

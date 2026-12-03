@@ -9,6 +9,10 @@
 #define SPINE_AT_pHolderVtable 0x84cb4f58
 #define SPINE_AT_pHolderBaseVtable 0x84cb4918
 #define SPINE_AT_pViewportVtable 0x84ca9cf0
+#define SPINE_AT_pRenderBufferVtable 0x84ca9c70
+#define SPINE_AT_pColorTargetVtable 0x84ca9c78
+#define SPINE_AT_pAglPrograms 0x84caa4a8
+#define SPINE_AT_pClearColor 0x84ca9ce8
 #define SPINE_AT_pDynamicTextures 0x84ca9c68
 #define SPINE_AT_pViewportMode 0x84cb4c38
 #define SPINE_AT_pProfiler 0x84cb5c20
@@ -83,3 +87,14 @@
 #define SPINE_AT_pPipelineManager 0x84ea2780
 #define SPINE_AT_pLayerRenderer 0x84ea2de0
 #define SPINE_AT_pCameraLayers 0x84ea1cf0
+/* The places of ENGINE_TEXTURE_PLACE_LIST: the game's return address from dta_alloc, and its name's address */
+#define SPINE_TEXTURE_PLACES(X) \
+    X(RawDepthFull, 0x8067aabc, 0x83e24577) \
+    X(RawDepthHalf, 0x8067aabc, 0x83caec70) \
+    X(RawDepthQuarter, 0x8067aabc, 0x83cbd3c0) \
+    X(LinearDepthFull, 0x80679bf4, 0x83d47493) \
+    X(LinearDepthHalf, 0x80679bf4, 0x83e09464) \
+    X(LinearDepthQuarter, 0x80679bf4, 0x83dc7cba) \
+    X(EdgeAdjust, 0x8351d2dc, 0x83d146ed) \
+    X(BlurAdjust, 0x8351d320, 0x83ce35f2) \
+    X(DepthRange, 0x802a50c8, 0x83d20fef)

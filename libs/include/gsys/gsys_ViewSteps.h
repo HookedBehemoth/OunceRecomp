@@ -7,12 +7,21 @@
 
 // Small parts of the scene that write a block for each view
 
+namespace agl {
+struct DrawHolder;
+struct ShaderProgramVariations;
+}  // namespace agl
+
 namespace gsys {
 
 /// Where the sun is on a view's picture, for its occlusion (the scene's +0xb50)
 struct SunOcclusion {
+    struct Programs {
+        u8 reserved00[8] = {};
+        const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
+    };
     struct View {
-        u8 reserved000[0x90] = {};
+        agl::ShaderStorageBlock occlusion;    // +0x000
         agl::UniformBlock positionBlock;      // +0x090
     };
     static_assert(sizeof(View) == 0x118);
@@ -21,12 +30,15 @@ struct SunOcclusion {
     u32 viewCount = 0;                        // +0x08
     u8 pad0c[4] = {};
     View* pViews = nullptr;                   // +0x10
-    u8 reserved18[0x10] = {};
+    const Programs* pPrograms = nullptr;      // +0x18
+    u8 reserved20[8] = {};
     nn::util::Float3 sunPosition{};           // +0x28: in the world, the last view's
     f32 altitude = 0.0f;                      // +0x34: the world's; raises the direction
 
     /// A view's sun position and the next copy of its block
     void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
+    /// The views' occlusion begins anew (pass_sun_occlusion_clear)
+    void Clear(agl::DrawHolder& holder) const;
 
 private:
     nn::util::Float3 CalcSunPosition(const sead::Frustum& frustum, const nn::util::Float3& sunDirection) const;

@@ -28,6 +28,10 @@ DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& de
         engine::GetCalls().dta_alloc(caller, GetAllocator(), &holder, const_cast<DynamicTextureDesc*>(&desc), 1));
 }
 
+DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place) {
+    return *static_cast<DynamicTexture*>(engine::GetCalls().dta_alloc_at(static_cast<u32>(place), GetAllocator(), &holder, &desc, 1));
+}
+
 void FreeTexture(void*& pTexture) {
     if (pTexture != nullptr) engine::GetCalls().dta_free(GetAllocator(), pTexture);
     pTexture = nullptr;

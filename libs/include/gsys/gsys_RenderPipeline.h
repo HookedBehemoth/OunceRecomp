@@ -46,9 +46,13 @@ struct RenderTargetFormat {
 
     u8 reserved000[0x510] = {};
     u32 channelMask = 0;                          // +0x510: bit c: channel c written
-    u8 reserved514[0xaa8 - 0x514] = {};
+    u8 reserved514[0x570 - 0x514] = {};
+    void* pLinearDepthTarget = nullptr;           // +0x570: the view's color target of the linear depth
+    u8 reserved578[0xaa8 - 0x578] = {};
     u32 channelMaskB = 0;                         // +0xaa8: the second set's (either set: the G-buffer passes)
-    u8 reservedAac[0xb40 - 0xaac] = {};
+    u8 reservedAac[0xb08 - 0xaac] = {};
+    void* pHalfLinearDepthTarget = nullptr;       // +0xb08
+    u8 reservedb10[0xb40 - 0xb10] = {};
     RenderTargetChannel channels[ChannelCount];   // +0xb40
     u8 reserved1108[0x1330 - 0x1108] = {};
     u8 depthTarget[0x140c - 0x1330] = {};         // +0x1330: the object of the depth target's texture
@@ -61,7 +65,9 @@ struct RenderTargetFormat {
     u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
 };
 static_assert(NN_OFFSETOF(RenderTargetFormat, channelMask) == 0x510);
+static_assert(NN_OFFSETOF(RenderTargetFormat, pLinearDepthTarget) == 0x570);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channelMaskB) == 0xaa8);
+static_assert(NN_OFFSETOF(RenderTargetFormat, pHalfLinearDepthTarget) == 0xb08);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTargetLayer) == 0x140c);
@@ -86,6 +92,15 @@ struct RenderPassConfigEntry {
     static constexpr u32 Flag8_ReducedTextureB = 1u << 1;
     static constexpr u32 Flag8_ReducedDepth = 1u << 3;
     static constexpr u32 Flag8_QuarterDepth = 1u << 4;
+    static constexpr u32 Flag_LinearDepth = 1u << 5;          // the linear depths are made
+    static constexpr u16 Flag4_LinearFull = 1u << 0;
+    static constexpr u16 Flag4_LinearHalf = 1u << 1;
+    static constexpr u16 Flag4_LinearQuarter = 1u << 2;
+    static constexpr u16 Flag4_RawHalf = 1u << 3;
+    static constexpr u16 Flag4_RawQuarter = 1u << 4;
+    static constexpr u16 Flag4_HalfFirst = 1u << 11;          // the half size is made from the raw depth, before the full one
+    static constexpr u32 Flag8_Full = 1u << 0;                // what was made in the frame
+    static constexpr u32 Flag8_Adjust = 3u << 11;
     static constexpr u8 Flag6_HalfColor = 1u << 0;        // the half color is made at the start of step 5
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;
@@ -93,7 +108,7 @@ struct RenderPassConfigEntry {
     static constexpr u32 DepthFlag_Queue0Bit1 = 1u << 4;   // the view's queue set's queue 0 flag bit 1 (the view phases)
 
     u32 flags = 0;                                // +0x0000
-    u8 reserved0004[2] = {};
+    u16 flags4 = 0;                               // +0x0004: Flag4_*
     u8 flags6 = 0;                                // +0x0006
     u8 reserved0007 = 0;
     u32 flags8 = 0;                               // +0x0008: Flag8_*
@@ -130,7 +145,7 @@ struct RenderPassConfigEntry {
     u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
     u8 reserved4c58[0x5120 - 0x4c58] = {};
     void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
-    u8 reserved5128[0x5260 - 0x5128] = {};
+    u8 softEdgeDepth[0x5260 - 0x5128] = {};       // +0x5128: a texture sampler
     void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
     u8 reserved5268[0x5338 - 0x5268] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
@@ -173,6 +188,8 @@ static_assert(sizeof(RenderPassConfigEntry) == 0x53d8);
 
 /// The pass config
 struct RenderPassConfig {
+    static constexpr u32 Flag_HalfSecondSampler = 1u << 11;   // the half depth is drawn with the second sampler
+    static constexpr u32 Flag_NoDepthBarrier = 1u << 12;
     static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
     static constexpr u32 Flag_EarlyLinearDepth = 1u << 20;   // the linear depth is drawn before the colour passes
@@ -188,7 +205,7 @@ struct RenderPassConfig {
     u8 reserved1c[4] = {};
     u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
     u32 channelByte8 = 0;                         // +0x24: the keys' channel 8 byte
-    u8 reserved28[4] = {};
+    u32 linearDepthFormat = 0;                    // +0x28: agl's
     u32 halfColorFormat = 0;                      // +0x2c: agl's
     u32 reducedChannelByte8 = 0;                  // +0x30: the water and reduced keys' channel 8 byte
     u8 reserved34[8] = {};
@@ -322,7 +339,9 @@ static_assert(NN_OFFSETOF(RenderOptions, frameOverride) == 0x15e8);
 struct DeferredOptions {
     u8 reserved000[0x580] = {};
     u8 zPrePass = 0;                              // +0x580: passes 5, 6
-    u8 reserved581[0x5c0 - 0x581] = {};
+    u8 reserved581[0x5a0 - 0x581] = {};
+    u8 softEdgeUnk = 0;                           // +0x5a0: given to the soft edge depth (meaning U)
+    u8 reserved5a1[0x5c0 - 0x5a1] = {};
     u8 zPrePassHighlight = 0;                     // +0x5c0: pass 5's flag bit 30 (with the view's)
     u8 reserved5c1[0x620 - 0x5c1] = {};
     u8 depthCopy = 0;                             // +0x620: 1: passes 0x13, 0x14 read a copy of the depth
@@ -345,7 +364,9 @@ struct DeferredOptions {
                                                   // into the occlusion grid too (unless unk11a8)
     u8 reserved1189[0x11a8 - 0x1189] = {};
     u8 noZPrePassGrid = 0;                        // +0x11a8: bit 0
-    u8 reserved11a9[0x1568 - 0x11a9] = {};
+    u8 reserved11a9[0x1528 - 0x11a9] = {};
+    u8 softEdgeOptions = 0;                       // +0x1528: bit 0
+    u8 reserved1529[0x1568 - 0x1529] = {};
     u8 depthAfterLayers = 0;                      // +0x1568: bit 0
     u8 reserved1569[0x1588 - 0x1569] = {};
     u8 reducedTarget = 0;                         // +0x1588

@@ -1,0 +1,49 @@
+// The entries of the view's depths (hr_host.h)
+#include "agl/agl_DepthBufferDraw.h"
+#include "gsys/gsys_DepthPasses.h"
+#include "gsys/gsys_ViewSteps.h"
+#include "hr_host.h"
+#include "hr/stand_in.h"
+
+#define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
+
+namespace {
+agl::DepthBufferDraw& Depth(void* buffer) { return *static_cast<agl::DepthBufferDraw*>(buffer); }
+agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(holder); }
+gsys::RenderPassConfig& Config(void* config) { return *static_cast<gsys::RenderPassConfig*>(config); }
+}  // namespace
+
+SPINE_ENTRY void hr_host_spine_linear_depths(void* config, void* holder, uint32_t view_slot) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawLinearDepths(Config(config), Holder(holder), view_slot);
+}
+SPINE_ENTRY void hr_host_spine_reduced_depth(void* config, void* holder, uint32_t view_slot, uint32_t mask, uint32_t second, uint32_t quarter,
+                                             uint32_t from_linear) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawReducedDepth(Config(config), Holder(holder), view_slot, mask, (second & 1) != 0, (quarter & 1) != 0, (from_linear & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_depth_allocate_raw(void* buffer, void* holder, uint32_t level, uint32_t option) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).AllocateRaw(Holder(holder), level, (option & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_depth_allocate_linear(void* buffer, void* holder, uint32_t level) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).AllocateLinear(Holder(holder), level);
+}
+SPINE_ENTRY void hr_host_spine_depth_draw(void* buffer, void* holder, uint32_t level, uint32_t flags) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).Draw(Holder(holder), level, flags);
+}
+SPINE_ENTRY void hr_host_spine_depth_set_texture(void* buffer, uint32_t level, uint32_t kind, void* texture) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).SetTexture(level, kind, *static_cast<const agl::DynamicTexture*>(texture));
+}
+SPINE_ENTRY void hr_host_spine_depth_gather_grid(void* buffer, void* holder) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).GatherGrid(Holder(holder));
+}
+SPINE_ENTRY uint32_t hr_host_spine_depth_gather_is_translated(void* buffer) { return Depth(buffer).IsGatherTranslated() ? 1 : 0; }
+SPINE_ENTRY void hr_host_spine_sun_occlusion_clear(void* occlusion, void* holder) {
+    const hr::TranslatedFrame frame;
+    static_cast<const gsys::SunOcclusion*>(occlusion)->Clear(Holder(holder));
+}

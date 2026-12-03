@@ -1,3 +1,4 @@
+#include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_Layer.h"
@@ -18,6 +19,7 @@ namespace {
 
 // The passes whose jobs the step calls, and the passes the system textures are written for
 constexpr s32 kPass_ZPrePass = 0x5;
+constexpr s32 kPass_ZPrePassBlend = 0x6;
 constexpr s32 kPass_GBuffer = 0x7;
 constexpr s32 kPass_PreDeferredB = 0xb;
 constexpr s32 kPass_PreDeferredC = 0xc;
@@ -131,6 +133,7 @@ private:
     void DrawReflection();
     void DrawDepth();
     bool BeginGBuffer();
+    bool DrawZPrePass();
     bool DrawForward();      // true: the depth grid was made (what follows may read it)
     bool DrawGBuffer();
     void DrawPreDeferred();
@@ -307,9 +310,32 @@ bool OpaqueXluStep::BeginGBuffer() {
     return (calls.pass_gbuffer_begin(pFormat, &holder, GetEntry().targetViewport) & 1) != 0;
 }
 
+/// The models' depth, then that of the blended ones, which read a softened copy of the first (pass_opaque). False: the depth
+/// grid's first step has begun, or there is no such pass
+bool OpaqueXluStep::DrawZPrePass() {
+    const DeferredOptions& options = *pipeline.pDeferredOptions;
+    if (options.zPrePass != 1 || (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) == 0) return false;
+    WriteTextures(kTextures_ZPrePass);
+    CallJobs(kPass_ZPrePass);
+    if (options.depthCopy == 1) {
+        EndViewTarget();
+        RmViewTextureState& state = view.textureStates[kSlot_Depth];
+        if (state.pSaved == nullptr) {
+            state.pSaved = view.pTextures[kSlot_Depth];
+            view.SetTexture(kSlot_Depth, GetEntry().softEdgeDepth);
+        }
+        calls.pass_soft_edge_depth(&config, &holder, view.viewSlot, (options.softEdgeOptions & 1) == 0 ? 1u : 0u, options.softEdgeUnk);
+        SetViewport();
+    }
+    CallJobs(kPass_ZPrePassBlend);
+    if (options.selectableZPrePass != 1 || (options.noZPrePassGrid & 1) != 0) return true;
+    agl::DepthBufferDraw::Get(GetEntry().depthBuffer).DispatchNearest(holder, true);
+    return false;
+}
+
 bool OpaqueXluStep::DrawForward() {
     SetViewport();
-    const bool hasDepthGrid = (calls.pass_opaque(GetDeferred(), &holder, &view, 0) & 1) != 0;
+    const bool hasDepthGrid = DrawZPrePass();
     EndViewTarget();
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
@@ -334,7 +360,7 @@ bool OpaqueXluStep::DrawGBuffer() {
         WriteTextures(kTextures_ZPrePass);
         CallJobs(kPass_ZPrePass);
         if (options.selectableZPrePass == 1 && (options.noZPrePassGrid & 1) == 0) {
-            calls.job_occlusion_grid_dispatch(&GetEntry().depthBuffer, &holder, 0, 1);
+            agl::DepthBufferDraw::Get(GetEntry().depthBuffer).DispatchNearest(holder, true);
         }
     }
     if (options.zPrePassHighlight == 1 && IsHighlighted()) {
@@ -478,7 +504,7 @@ void OpaqueXluStep::ReturnDepth() {
     RenderPassConfigEntry& entry = GetEntry();
     if (entry.pDepthCopy == nullptr) return;
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
-    calls.depth_buffer_set_depth(&depthBuffer, 0, 0, depthBuffer.pSavedDepth, 0);
+    agl::DepthBufferDraw::Get(depthBuffer).SetTexture(0, agl::DepthLevel::Raw, *static_cast<const agl::DynamicTexture*>(depthBuffer.pSavedDepth));
     depthBuffer.pSavedDepth = nullptr;
     if ((entry.flags & RenderPassConfigEntry::Flag_DepthTargetChanged) == 0) return;
     auto& format = const_cast<RenderTargetFormat&>(*entry.pFormat);

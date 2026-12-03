@@ -2,6 +2,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_ModelViews.h"
@@ -173,7 +174,7 @@ void EffectStep::DrawReducedLayers() {
     CallJobs(kPass_ReducedB);
     calls.reduced_target_end(&config, &holder, view.viewSlot);
     constexpr u32 kModeReduced = 2;
-    if (entry.depthBuffer.pReducedLevelPool != nullptr) calls.pass_nld_level(&config, &holder, view.viewSlot, kModeReduced, 0, 0, 0);
+    if (entry.depthBuffer.pReducedLevelPool != nullptr) DrawReducedDepth(config, holder, view.viewSlot, kModeReduced, false, false, false);
     const u32 depthA = options.depthReducedA;
     const u32 depthB = options.depthReducedB;
     if ((depthA & 1) != 0 || depthB != 0) calls.reduced_depth_draw(&entry.depthBuffer, &holder, depthA, (depthB | ~depthA) & 1);

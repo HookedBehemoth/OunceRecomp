@@ -1,0 +1,519 @@
+#include "agl/agl_DepthBufferDraw.h"
+
+#include <algorithm>
+
+#include "agl/agl_RecordSampler.h"
+#include "engine/engine_Calls.h"
+#include "nvn/nvn_Procs.h"
+
+namespace agl {
+
+namespace {
+
+constexpr u32 kFormatRange = 0x9;
+constexpr u32 kFormatRangeB = 0x14;
+constexpr u32 kFormatEdgeAdjust = 0xa;
+constexpr u32 kFormatBlurAdjust = 0x1e;
+constexpr u32 kTextureOption = 4;     // of the depth's textures (DynamicTextureDesc::unk30, meaning U)
+constexpr u8 kDepthFuncAlways = 8;
+constexpr u8 kDepthFuncNotEqual = 5;
+constexpr u32 kColor0 = 0xf;
+constexpr u32 kColor0And1 = 0xff;
+constexpr u32 kColor2 = 0xf00;
+constexpr u32 kFragmentsBefore = 0x10;
+constexpr u32 kTexturesAfter = 2;
+constexpr u32 kTexturesAndLaterAfter = 3;
+constexpr u32 kFragmentsBeforeAllAfter = 0x11;
+constexpr u32 kL2Cache = 0x100;
+constexpr u32 kStorageBarrier = 0x21;
+constexpr s32 kCellsPerGroup = 32;
+constexpr usize kVtableHeader = 0x10;
+
+// What the passes' programs are told, as the options of their variations
+constexpr u32 kLinearOption_Base = 0;
+constexpr u32 kLinearOption_Orthographic = 2;
+constexpr u32 kLinearOption_Adjust = 3;
+constexpr u32 kLinearOption_Pyramid = 4;
+constexpr u32 kReducedOption_Linear = 0;
+constexpr u32 kReducedOption_Raw = 1;
+constexpr u32 kReducedOption_Orthographic = 2;
+constexpr u32 kReducedOption_FromRaw = 3;
+constexpr u32 kReducedOption_Grid = 4;
+constexpr u32 kReducedOption_Range = 5;
+constexpr u32 kReducedOption_Pyramid = 6;
+constexpr u32 kReducedOption_MakesRange = 7;
+constexpr u32 kGridOption_Step = 0;
+constexpr u32 kGridOption_Kind = 1;
+constexpr u32 kGridOption_Level = 2;
+constexpr u32 kGridOption_Raw = 3;
+constexpr u32 kGridStep_NearestZ = 2;
+constexpr u32 kGridStep_Nearest = 3;
+constexpr u32 kGridStep_FromFull = 4;
+constexpr u32 kGridStep_FromReduced = 5;
+constexpr u32 kGridStep_FromRange = 6;
+constexpr u32 kGridStep_End = 7;
+
+using engine::TexturePlace;
+constexpr TexturePlace kRawPlaces[DepthLevel::Count] = {TexturePlace::RawDepthFull, TexturePlace::RawDepthHalf, TexturePlace::RawDepthQuarter};
+constexpr TexturePlace kLinearPlaces[DepthLevel::Count] = {TexturePlace::LinearDepthFull, TexturePlace::LinearDepthHalf, TexturePlace::LinearDepthQuarter};
+const char* const kRawNames[DepthLevel::Count] = {"RawDepth(Full)", "RawDepth(Half)", "RawDepth(Quat)"};
+const char* const kLinearNames[DepthLevel::Count] = {"Nld(Full)", "Nld(Half)", "Nld(Quat)"};
+
+template <typename T>
+T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
+
+/// The programs of agl's own passes (their first part)
+struct AglPrograms {
+    struct List {
+        u8 reserved000[0x770] = {};
+        const ShaderProgram* pLinear = nullptr;    // +0x770: the default one of each
+        const ShaderProgram* pReduced = nullptr;   // +0x778
+        u8 reserved780[8] = {};
+        const ShaderProgram* pGrid = nullptr;      // +0x788
+    };
+    static_assert(NN_OFFSETOF(List, pLinear) == 0x770);
+    static_assert(NN_OFFSETOF(List, pGrid) == 0x788);
+
+    u8 reserved00[0x10] = {};
+    const List* pList = nullptr;   // +0x10
+};
+static_assert(NN_OFFSETOF(AglPrograms, pList) == 0x10);
+
+const AglPrograms::List& GetPrograms() { return *GetObject<AglPrograms>(engine::GetAddresses().pAglPrograms).pList; }
+
+const nvn::Procs& Nvn() { return nvn::GetProcs(); }
+
+void Barrier(DrawHolder& holder, u32 bits) {
+    const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
+    Nvn().CommandBufferBarrier(holder.pCommands, takesL2 ? bits | kL2Cache : bits);
+}
+
+void DispatchCells(DrawHolder& holder, s32 cells) {
+    Nvn().CommandBufferDispatchCompute(holder.pCommands, (cells - 1) / kCellsPerGroup + 1, 1, 1);
+}
+
+struct Size {
+    f32 width = 1.0f;
+    f32 height = 1.0f;
+};
+
+Size GetSize(const RenderTarget& target) {
+    constexpr u16 k2dArray = 3;
+    const u32 level = target.GetMipLevel() & 31u;
+    const u32 least = target.GetImageDimension() == k2dArray ? target.GetHeight() : 1u;
+    return {static_cast<f32>(std::max<u32>(target.GetWidth() >> level, 1)), static_cast<f32>(std::max<u32>(target.GetHeight() >> level, least))};
+}
+
+/// A buffer of targets on the stack, and its whole area as a viewport
+struct LocalBuffer {
+    LocalBuffer() {
+        *reinterpret_cast<u64*>(&buffer) = reinterpret_cast<u64>(engine::GetAddresses().pRenderBufferVtable) + kVtableHeader;
+        buffer.SetVirtualSize(1.0f, 1.0f);
+        buffer.SetPhysicalArea(0.0f, 0.0f, 1.0f, 1.0f);
+    }
+    void SetSize(Size size) {
+        buffer.SetVirtualSize(size.width, size.height);
+        buffer.SetPhysicalArea(0.0f, 0.0f, size.width, size.height);
+        viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVtableHeader;
+        viewport.bounds = CalcViewportBounds(size.width, size.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    }
+    /// The targets bound and, as the flags ask, cleared
+    void Begin(DrawHolder& holder, u32 used, u32 cleared, const RenderBufferClearValues& values) {
+        record::SetViewport(holder, viewport, buffer);
+        record::SetUpTargets(holder, buffer, viewport, used, cleared, values);
+    }
+
+    RenderBuffer buffer;
+    Viewport viewport;
+};
+
+/// A color target on the stack; the reference to its texture is given back at its end
+class LocalColorTarget {
+public:
+    LocalColorTarget() { m_Storage.pVirtuals = static_cast<u8*>(const_cast<void*>(engine::GetAddresses().pColorTargetVtable)) + kVtableHeader; }
+    ~LocalColorTarget() { record::SetShown(m_Storage.texture, record::ShownTexture{}); }
+    LocalColorTarget(const LocalColorTarget&) = delete;
+    LocalColorTarget& operator=(const LocalColorTarget&) = delete;
+
+    void SetTexture(const void* pTexture) {
+        record::SetTargetTexture(Get(), record::GetShown(*static_cast<const DynamicTexture*>(pTexture)));
+    }
+    RenderTargetColor& Get() { return reinterpret_cast<RenderTargetColor&>(m_Storage); }
+
+private:
+    struct Storage {
+        Storage() { texture.maxLevels = 1; }
+
+        void* pVirtuals = nullptr;
+        record::ShownTexture texture;   // +0x08
+        u8 view[0x10] = {};             // +0xc8
+        u32 viewUpdate = 0xff;          // +0xd8
+        u16 layer = 0;
+        u8 level = 0;
+        u8 unkdf = 0;
+        u8 unke0[0x28] = {0, 0, 0, 0, 0, 8};
+    };
+    static_assert(NN_OFFSETOF(Storage, viewUpdate) == 0xd8);
+    static_assert(sizeof(Storage) == 0x108);
+
+    Storage m_Storage;
+};
+
+void DrawQuad(DrawHolder& holder, bool isDrawn) {
+    if (!isDrawn) return;
+    const auto& meshes = GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& quad = reinterpret_cast<const IndexStream&>(meshes.screenQuad);
+    record::DrawIndices(holder, quad, quad.primitive, 1);
+}
+
+void BindQuad(DrawHolder& holder) {
+    const auto& quad = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    record::BindVertexStates(holder, quad);
+    record::BindVertexBuffers(holder, quad);
+}
+
+/// The images from a slot of the program on
+void BindImages(DrawHolder& holder, const ShaderProgram& program, TextureImage* pImages, s32 count) {
+    record::ResolveProgram(program.state.lock, program);
+    const u32 location = program.pSlots50[0].location;
+    for (s32 i = 0; i < count; ++i) {
+        if (!BindImage(holder, pImages[i], location, i)) return;
+    }
+}
+
+void BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSamplerData& sampler) {
+    record::BindTexture(holder, program, slot, reinterpret_cast<TextureSampler&>(sampler));
+}
+
+const record::ShownTexture& GetShown(const void* pTexture) { return record::GetShown(*static_cast<const DynamicTexture*>(pTexture)); }
+
+DynamicTextureDesc MakeDesc(const char* pName, u32 format, u32 width, u32 height) {
+    DynamicTextureDesc desc;
+    desc.pName = pName;
+    desc.format = format;
+    desc.width = width;
+    desc.height = height;
+    desc.unk30 = kTextureOption;
+    return desc;
+}
+
+RenderBufferClearValues MakeClearValues(f32 color, f32 depth) {
+    RenderBufferClearValues values;
+    for (auto& target : values.colors) {
+        for (f32& channel : target) channel = color;
+    }
+    values.depth = depth;
+    return values;
+}
+
+}  // namespace
+
+void DepthPyramid::Release() {
+    record::FreeTexture(pTexture);
+    width = 0;
+    height = 0;
+    struct SystemTextures {
+        u8 reserved00[0x40] = {};
+        const record::ShownTexture* pDefault = nullptr;   // +0x40
+    };
+    static_assert(NN_OFFSETOF(SystemTextures, pDefault) == 0x40);
+    record::SetSamplerTexture(&sampler, *GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures).pDefault);
+}
+
+void DepthBufferDraw::SetTexture(u32 level, u32 kind, const DynamicTexture& texture) {
+    DepthLevel& size = levels[level];
+    DepthLevel::Kind& target = size.kinds[kind];
+    target.pTexture = const_cast<DynamicTexture*>(&texture);
+    const record::ShownTexture& shown = record::GetShown(texture);
+    for (TextureSamplerData& sampler : target.samplers) record::SetSamplerTexture(&sampler, shown);
+    if (kind == DepthLevel::Raw) {
+        record::SetTargetTexture(size.GetDepthTarget(), shown);
+    } else {
+        record::SetTargetTexture(size.GetColorTarget(), shown);
+    }
+}
+
+void DepthBufferDraw::AllocateRaw(DrawHolder& holder, u32 level, bool gridOption) {
+    DepthLevel& size = levels[level];
+    size.flags = gridOption ? size.flags | DepthLevel::Flag_GridOption : size.flags & static_cast<u8>(~DepthLevel::Flag_GridOption);
+    const DynamicTexture& texture =
+        record::AllocateTexture(holder, MakeDesc(kRawNames[level], size.kinds[DepthLevel::Raw].format, size.width, size.height), kRawPlaces[level]);
+    SetTexture(level, DepthLevel::Raw, texture);
+    if (level == 0) WriteTextureHandle(holder, gridOption);
+    const u32 pyramidLevel = (flags & Flag_Half) != 0 ? (flags & Flag_PyramidHalf) / Flag_PyramidHalf : 0u;
+    if ((flags & Flag_Pyramid) == 0 || pyramidLevel != level) return;
+    pyramid.Release();
+    engine::GetCalls().shadow_reduced_allocate(&pyramid, &holder, const_cast<DynamicTexture*>(&texture), level == 0 ? 1u : 0u);
+}
+
+/// The whole depth's texture for the grid's first step, which takes it from a table
+void DepthBufferDraw::WriteTextureHandle(DrawHolder& holder, bool gridOption) {
+    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const u32 variation = variations.GetOptionStride(kGridOption_Step) + variations.GetOptionStride(kGridOption_Kind) * 2 +
+                          (gridOption ? variations.GetOptionStride(kGridOption_Raw) : 0u);
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
+    record::ResolveProgram(program.state.lock, program);
+    for (u32 i = 0; i < handleCount; ++i) {
+        if (pHandleLocations[i] != program.pTextureLocations[0].location) continue;
+        TextureSamplerData& sampler = levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
+        sampler.Refresh();
+        if (sampler.HasIds()) pTable[i] = sampler.GetHandle();
+        return;
+    }
+}
+
+void DepthBufferDraw::AllocateLinear(DrawHolder& holder, u32 level) {
+    DepthLevel& size = levels[level];
+    SetTexture(level, DepthLevel::Linear,
+               record::AllocateTexture(holder, MakeDesc(kLinearNames[level], size.kinds[DepthLevel::Linear].format, size.width, size.height),
+                                       kLinearPlaces[level]));
+}
+
+void DepthBufferDraw::AllocateAdjust(DrawHolder& holder) {
+    pEdgeAdjust = &record::AllocateTexture(
+        holder, MakeDesc("agl::DepthBufferEx::EdgeAdjust", kFormatEdgeAdjust, levels[0].width, levels[0].height), TexturePlace::EdgeAdjust);
+    pBlurAdjust = &record::AllocateTexture(
+        holder, MakeDesc("agl::DepthBufferEx::BlurAdjust", kFormatBlurAdjust, levels[1].width, levels[1].height), TexturePlace::BlurAdjust);
+    record::SetSamplerTexture(&edgeAdjust, GetShown(pEdgeAdjust));
+    record::SetSamplerTexture(&blurAdjust, GetShown(pBlurAdjust));
+}
+
+void DepthBufferDraw::ReleaseRaw(u32 level) {
+    record::FreeTexture(levels[level].kinds[DepthLevel::Raw].pTexture);
+    u32 pyramidLevel = 0;
+    if ((flags & Flag_Half) != 0) {
+        const bool hasReduced = levels[1].kinds[DepthLevel::Raw].pTexture != nullptr || levels[2].kinds[DepthLevel::Raw].pTexture != nullptr;
+        pyramidLevel = hasReduced ? 1u : 0u;
+    }
+    if ((flags & Flag_Pyramid) != 0 && pyramidLevel == level) pyramid.Release();
+}
+
+void DepthBufferDraw::BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const {
+    reinterpret_cast<const record::DepthGridBlocks*>(this)->Bind(holder, program, static_cast<s32>(slot));
+}
+
+void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
+    const bool makesPyramid = (flags & (Flag_Pyramid | Flag_PyramidAtDraw | Flag_PyramidAtHalf)) == (Flag_Pyramid | Flag_PyramidAtDraw);
+    const bool adjusts = pEdgeAdjust != nullptr && (flags & Flag_EdgeAdjust) != 0;
+    const bool clearsBlurAdjust = pBlurAdjust != nullptr && (flags & Flag_BlurAdjust) != 0;
+    DepthLevel& size = levels[0];
+
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = drawFlags & Draw_Clear;
+    state.depthWrite = 0;
+    state.flags = 0;
+    state.depthFunc = kDepthFuncNotEqual;
+    state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
+    record::Apply(holder, state);
+
+    const ShaderProgramVariations& variations = *GetPrograms().pLinear->pVariations;
+    u32 variation = variations.GetOptionStride(kLinearOption_Base);
+    if ((flags & Flag_Orthographic) != 0) variation += variations.GetOptionStride(kLinearOption_Orthographic);
+    if (makesPyramid) variation += variations.GetOptionStride(kLinearOption_Pyramid);
+
+    LocalColorTarget edgeTarget;
+    LocalColorTarget blurTarget;
+    LocalBuffer targets;
+    targets.buffer.SetRenderTargetColor(0, &size.GetColorTarget());
+    if (adjusts) {
+        variation += variations.GetOptionStride(kLinearOption_Adjust);
+        edgeTarget.SetTexture(pEdgeAdjust);
+        blurTarget.SetTexture(pBlurAdjust);
+        targets.buffer.SetRenderTargetColor(1, &edgeTarget.Get());
+    }
+    targets.SetSize(GetSize(size.GetColorTarget()));
+    RenderBufferClearValues values = MakeClearValues(1.0f, 0.0f);
+    targets.Begin(holder, 1, drawFlags & Draw_Clear, values);
+
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    record::BindProgram(holder, program);
+    BindTexture(holder, program, 0, size.kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
+    BindTexture(holder, program, 2, levels[1].kinds[DepthLevel::Linear].samplers[0]);
+    BindTexture(holder, program, 1, size.kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
+    BindGrid(holder, program, NoSlot);
+    BindQuad(holder);
+    if (makesPyramid) BindImages(holder, program, pyramid.images, 2);
+    DrawQuad(holder, (size.flags & DepthLevel::Flag_Linear) != 0);
+    record::PopTarget(holder);
+    if (record::GetShown(size.GetColorTarget()).memory.pPool != nullptr) Barrier(holder, kFragmentsBefore | kTexturesAfter);
+
+    if (clearsBlurAdjust) {
+        targets.buffer.SetRenderTargetColor(0, &edgeTarget.Get());
+        targets.buffer.SetRenderTargetColor(1, nullptr);
+        targets.SetSize(GetSize(edgeTarget.Get()));
+        RenderBufferClearValues blurValues = MakeClearValues(1.0f, 0.0f);
+        targets.Begin(holder, 1, 0, blurValues);
+        DrawState noDepth;
+        record::Initialize(noDepth);
+        noDepth.depthTest = 0;
+        noDepth.depthWrite = 0;
+        noDepth.flags = 0;
+        record::Apply(holder, noDepth);
+        record::PopTarget(holder);
+    }
+    const bool waitsForRaw = (flags & Flag_BarrierLate) != 0;
+    if (waitsForRaw && record::GetShown(&size.kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]).memory.pPool != nullptr) {
+        Barrier(holder, kFragmentsBeforeAllAfter);
+    }
+    if (makesPyramid) pyramid.state = DepthPyramid::State_AfterFull;
+}
+
+u32 DepthBufferDraw::GetReducedVariation(const ShaderProgramVariations& variations, bool isHalf, bool fromLinear, bool writesImages) const {
+    const bool usesGrid = (flags & Flag_Grid) != 0 && (options & Options_NoGridAtHalf) == 0;
+    u32 variation = 0;
+    if ((flags & Flag_Orthographic) != 0) variation += variations.GetOptionStride(kReducedOption_Orthographic);
+    if (usesGrid && gridLevel == (isHalf ? 1 : 2)) variation += variations.GetOptionStride(kReducedOption_Grid);
+    if (usesGrid && rangeLevel == (isHalf ? 0 : 1)) variation += variations.GetOptionStride(kReducedOption_Range);
+    if (!fromLinear) variation += variations.GetOptionStride(kReducedOption_FromRaw);
+    if (writesImages) variation += variations.GetOptionStride(kReducedOption_Pyramid);
+    return variation;
+}
+
+void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf) {
+    DepthLevel& size = levels[isHalf ? 1 : 2];
+    DepthLevel& above = levels[isHalf ? 0 : 1];
+    const bool isOff = (options & Options_NoHalf) != 0;
+    const bool drawsLinear = (drawFlags & Draw_Linear) != 0 && (size.flags & DepthLevel::Flag_Linear) != 0 && !isOff;
+    const bool drawsRaw = (drawFlags & Draw_Raw) != 0 && (size.flags & DepthLevel::Flag_Raw) != 0 && !isOff;
+    const bool fromLinear = (drawFlags & Draw_FromLinear) != 0 || (size.flags & DepthLevel::Flag_FromLinear) != 0 ||
+                            above.kinds[DepthLevel::Raw].pTexture == nullptr;
+    constexpr u32 kPyramidFlags = Flag_Pyramid | Flag_PyramidAtDraw | Flag_PyramidAtHalf;
+    const bool makesPyramid = isHalf && (flags & kPyramidFlags) == kPyramidFlags;
+
+    const ShaderProgramVariations& variations = *GetPrograms().pReduced->pVariations;
+    u32 variation = GetReducedVariation(variations, isHalf, fromLinear, makesPyramid);
+    DrawState state;
+    LocalColorTarget rangeTarget;
+    LocalBuffer targets;
+    Size area;
+    record::Initialize(state);
+    state.flags = 0;
+    state.colorMask = 0;
+    u32 rangeMask = kColor2;
+    if (drawsLinear) {
+        targets.buffer.SetRenderTargetColor(0, &size.GetColorTarget());
+        area = GetSize(size.GetColorTarget());
+        state.colorMask = kColor0;
+        rangeMask |= kColor0;
+        variation += variations.GetOptionStride(kReducedOption_Linear);
+    }
+    state.depthTest = drawsRaw ? 1 : 0;
+    state.depthWrite = drawsRaw ? 1 : 0;
+    if (drawsRaw) {
+        targets.buffer.SetRenderTargetDepth(&size.GetDepthTarget());
+        area = GetSize(size.GetDepthTarget());
+        state.depthFunc = kDepthFuncAlways;
+        variation += variations.GetOptionStride(kReducedOption_Raw);
+    }
+    const u8 ownRange = isHalf ? RangeLevel_Half : RangeLevel_Quarter;
+    if ((drawsLinear || drawsRaw) && rangeLevel == ownRange && (flags & Flag_Grid) != 0) {
+        const u32 format = (flags & Flag_RangeFormat) != 0 ? kFormatRangeB : kFormatRange;
+        size.pRange = &record::AllocateTexture(holder, MakeDesc("agl::utl::DepthBufferEx::HalfNld(Max)", format,
+                                                                static_cast<u32>(area.width), static_cast<u32>(area.height)),
+                                               TexturePlace::DepthRange);
+        state.colorMask = rangeMask;
+        rangeTarget.SetTexture(size.pRange);
+        variation += variations.GetOptionStride(kReducedOption_MakesRange);
+        targets.buffer.SetRenderTargetColor(2, &rangeTarget.Get());
+    }
+    targets.SetSize(area);
+
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, NoSlot);
+    u32 sampler = (drawFlags & Draw_SamplerB) != 0 ? DepthLevel::Sampler_B : DepthLevel::Sampler_A;
+    if (!fromLinear && (options & Options_FirstSampler) != 0) sampler = 0;
+    BindTexture(holder, program, 0, above.kinds[fromLinear ? DepthLevel::Linear : DepthLevel::Raw].samplers[sampler]);
+    BindTexture(holder, program, 1, size.kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
+    if (makesPyramid) BindImages(holder, program, pyramid.images, 2);
+    record::Apply(holder, state);
+    RenderBufferClearValues values = MakeClearValues(1.0f, 1.0f);
+    for (auto& color : values.colors) std::copy_n(static_cast<const f32*>(engine::GetAddresses().pClearColor), 4, color);
+    targets.Begin(holder, (drawsLinear ? 1u : 0u) | (drawsRaw ? 0x300u : 0u), 0, values);
+    BindQuad(holder);
+    DrawQuad(holder, true);
+    record::PopTarget(holder);
+
+    const bool isLate = (flags & Flag_BarrierLate) != 0 && (drawFlags & Draw_FromLinear) == 0;
+    Barrier(holder, kFragmentsBefore | (isLate ? kTexturesAndLaterAfter : kTexturesAfter));
+    if (makesPyramid) pyramid.state = DepthPyramid::State_AfterHalf;
+}
+
+void DepthBufferDraw::Draw(DrawHolder& holder, u32 level, u32 drawFlags) {
+    if ((drawFlags & (Draw_Linear | Draw_Raw)) == 0) return;
+    if (level == 0) DrawLinear(holder, drawFlags);
+    if (level == 1) DrawReduced(holder, drawFlags, true);
+    if (level == 2) DrawReduced(holder, drawFlags, false);
+}
+
+u32 DepthBufferDraw::GetGridOption(const ShaderProgramVariations& variations) const {
+    return (levels[0].flags & DepthLevel::Flag_GridOption) != 0 ? variations.GetOptionStride(kGridOption_Raw) : 0u;
+}
+
+void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass) {
+    constexpr u32 kNeeded = Flag_Grid | Flag_GridTwoSteps;
+    if ((flags & kNeeded) != kNeeded || (gridFlags & GridFlag_Done) != 0) return;
+    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const u32 variation = (variations.GetOptionStride(kGridOption_Kind) << (gridKind != 0 ? 1 : 0)) +
+                          (variations.GetOptionStride(kGridOption_Step) << (isZPrePass ? 1 : 0)) + GetGridOption(variations);
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, NoSlot);
+    BindTexture(holder, program, 0, levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
+    DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
+    gridFlags |= isZPrePass ? GridFlag_NearestZ : GridFlag_Nearest;
+}
+
+void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
+    if ((flags & Flag_Grid) == 0) return;
+    const bool hasNearest = (gridFlags & GridFlag_Nearest) != 0;
+    const bool hasRangeLevel = rangeLevel == RangeLevel_Half || rangeLevel == RangeLevel_Quarter;
+    const void* pRange = levels[rangeLevel == RangeLevel_Quarter ? 2 : 1].pRange;
+    const bool takesRange = hasRangeLevel && pRange != nullptr;
+    Barrier(holder, kFragmentsBefore | kTexturesAfter);
+
+    const DepthBufferEx& buffer = GetBuffer();
+    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const u32 step = variations.GetOptionStride(kGridOption_Step);
+    const u32 kind = variations.GetOptionStride(kGridOption_Kind) << (gridKind != 0 ? 1 : 0);
+    TextureSamplerData& raw = levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
+    if ((flags & Flag_GridTwoSteps) != 0 && hasNearest) {
+        const ShaderProgram& program = *variations.GetVariation(step * kGridStep_Nearest + kind + GetGridOption(variations));
+        record::BindProgram(holder, program);
+        BindGrid(holder, program, currentSlot);
+        BindTexture(holder, program, 0, raw);
+        DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
+        if (buffer.workBlock.IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, kStorageBarrier);
+    }
+
+    u32 cellStep = takesRange ? kGridStep_FromRange : kGridStep_FromReduced;
+    if (rangeLevel < 2 || rangeLevel > 4) cellStep = kGridStep_FromFull;
+    u32 variation = step * cellStep + GetGridOption(variations);
+    if ((flags & Flag_GridTwoSteps) != 0) variation += kind;
+    if (gridLevel != 0) variation += variations.GetOptionStride(kGridOption_Level);
+    {
+        const ShaderProgram& program = *variations.GetVariation(variation);
+        record::BindProgram(holder, program);
+        BindGrid(holder, program, currentSlot);
+        if (takesRange) {
+            record::Sampler sampler(false);
+            sampler.Set(const_cast<void*>(pRange));
+            sampler.SetNearest();
+            sampler.Bind(holder, program, 0);
+        } else {
+            BindTexture(holder, program, 0, raw);
+        }
+        DispatchCells(holder, static_cast<s32>(gridX * gridY));
+    }
+    if (buffer.occlusionData[currentSlot].IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, kStorageBarrier);
+
+    const ShaderProgram& program = *variations.GetVariation(step * kGridStep_End + GetGridOption(variations));
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, currentSlot);
+    Nvn().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+    gridFlags |= GridFlag_Done;
+}
+
+}  // namespace agl

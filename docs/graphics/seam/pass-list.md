@@ -240,21 +240,21 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
 | 23 | `pass_compute_12x1` 0x8067ffb0 | 479 | – | – | DispatchCompute | `depth_grid_constants_write`, `f_802712b0`, `agl_quad_texture_draw`, `f_83559770`; 7 shared | 1 |
-| 24 | `job_occlusion_grid_dispatch` 0x8067c310 | 147 | `pass_opaque`, `pass_opaque_xlu` | doc | DispatchCompute | `f_8067c560`; 5 shared | 0 |
-| 25 | `pass_opaque` 0x806685b0 | 137 | `pass_opaque_xlu` | – | – | 2 shared | 1 |
-| 26 | `pass_sun_occlusion_clear` 0x80660190 | 82 | `pass_scene_pipeline` | – | DispatchCompute | 4 shared | 0 |
-| 27 | `pass_linear_depth` 0x802a9520 | 617 | `pass_nld_levels` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_8353a8c0`; 7 shared | 3 |
-| 28 | `pass_half_nld_max` 0x802a48b0 | 778 | – | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_8353a8c0`; 8 shared | 2 |
-| 29 | `pass_occlusion_grid_gather` 0x8067d890 | 485 | `pass_linear_depth_grid` | – | Barrier, DispatchCompute | `f_80d33650`, `f_834bbd20`, `f_834bbd40`, `f_834bbe40`, `f_80b5ba80`; 6 shared | 1 |
+| 24 | done (libs, `agl_DepthBufferDraw.cpp`): `job_occlusion_grid_dispatch` 0x8067c310 | 147 | `pass_opaque`, `pass_opaque_xlu` | doc | DispatchCompute | `f_8067c560`; 5 shared | 0 |
+| 25 | done (libs, `gsys_Layer3DOpaqueXlu.cpp`): `pass_opaque` 0x806685b0 | 137 | `pass_opaque_xlu` | – | – | 2 shared | 1 |
+| 26 | done (libs, `gsys_DepthPasses.cpp`): `pass_sun_occlusion_clear` 0x80660190 | 82 | `pass_scene_pipeline` | – | DispatchCompute | 4 shared | 0 |
+| 27 | done (libs, `agl_DepthBufferDraw.cpp`): `pass_linear_depth` 0x802a9520 | 617 | `pass_nld_levels` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_8353a8c0`; 7 shared | 3 |
+| 28 | done (libs, `agl_DepthBufferDraw.cpp`): `pass_half_nld_max` 0x802a48b0 | 778 | – | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_8353a8c0`; 8 shared | 2 |
+| 29 | done (libs, `agl_DepthBufferDraw.cpp`): `pass_occlusion_grid_gather` 0x8067d890 | 485 | `pass_linear_depth_grid` | – | Barrier, DispatchCompute | `f_80d33650`, `f_834bbd20`, `f_834bbd40`, `f_834bbe40`, `f_80b5ba80`; 6 shared | 1 |
 | 47 | `f_802a81e0` 0x802a81e0 | 888 | `pass_scene_pipeline` | – | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, DrawMeshTasks, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, SetGeometryProcessingMode | `draw_texture_handle`; 13 shared | 9 |
 | – | `pass_depth_buffer` 0x8065c660 | 1422 | `pass_scene_pipeline` | – | Barrier | `f_8351d020`; 5 shared | 3 |
 | – | `pass_compute_242` 0x80664d00 | 244 | `layer_decals_static_shadow`, `pass_opaque_xlu` | – | SignalEvent, WaitEvent | `frame_list_end_submit`; 3 shared | 0 |
 | – | `pass_soft_edge_depth` 0x80666d20 | 952 | `pass_opaque` | – | Barrier, CopyTextureToTexture, SignalEvent, TextureViewSetDefaults, TextureViewSetLevels, WaitEvent | `f_80667c00`, `frame_list_end_submit`, `f_8067acb0`; 9 shared | 2 |
 | – | `pass_scene_depth_helper` 0x806790d0 | 677 | `pass_opaque_xlu` | – | MemoryPoolFlushMappedRange, MemoryPoolGetFlags | `f_8093c780`, `f_8093d1f0`, `f_80667c00`; 7 shared | 9 |
-| – | `pass_nld_chain` 0x80679b70 | 671 | `pass_nld_levels`, `pass_nld_level` | – | – | `f_8067acb0`; 2 shared | 1 |
-| – | `pass_nld_levels` 0x8067a5f0 | 150 | – | – | Barrier | `f_8351d260`; 1 shared | 0 |
-| – | `pass_nld_level` 0x8067a850 | 116 | `pass_scene_layers_b`, `pass_nld_levels` | – | – | `f_80038030`, `f_8351d190` | 0 |
-| – | `pass_raw_depth_chain` 0x8067aa20 | 163 | `pass_scene_depth_helper`, `pass_nld_level` | – | – | `f_8067acb0`, `f_8067b9b0`, `f_8351dd30`, `f_8351dda0`; 3 shared | 0 |
+| – | done (libs, `agl_DepthBufferDraw.cpp`): `pass_nld_chain` 0x80679b70 | 671 | `pass_nld_levels`, `pass_nld_level` | – | – | `f_8067acb0`; 2 shared | 1 |
+| – | done (libs, `gsys_DepthPasses.cpp`): `pass_nld_levels` 0x8067a5f0 | 150 | – | – | Barrier | `f_8351d260`; 1 shared | 0 |
+| – | done (libs, `gsys_DepthPasses.cpp`): `pass_nld_level` 0x8067a850 | 116 | `pass_scene_layers_b`, `pass_nld_levels` | – | – | `f_80038030`, `f_8351d190` | 0 |
+| – | done (libs, `agl_DepthBufferDraw.cpp`): `pass_raw_depth_chain` 0x8067aa20 | 163 | `pass_scene_depth_helper`, `pass_nld_level` | – | – | `f_8067acb0`, `f_8067b9b0`, `f_8351dd30`, `f_8351dda0`; 3 shared | 0 |
 | – | `pass_linear_depth_grid` 0x8067d7a0 | 58 | `pass_opaque_xlu` | – | – | `f_8067cfc0`, `f_8067d460`, `f_8067c9a0` | 0 |
 | – | `pass_xlu_zprepass` 0x80680b80 | 404 | `pass_water_depth_copy`, `layer_post_effects` | – | – | `f_806811d0` | 0 |
 

@@ -9,7 +9,7 @@
 hrhost_cpp_args = target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden']
-shared_module('hookshot_hrhost', files('hr_host.cpp', 'mirror_draw.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_calls.cpp', '../zoo/captured.cpp'),
+shared_module('hookshot_hrhost', files('hr_host.cpp', 'mirror_draw.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_calls.cpp', '../zoo/captured.cpp'),
   cpp_args: hrhost_cpp_args + ['-DHOS_IMAGE_IMPORT'],
   include_directories: include_directories('.', '../zoo', '../runtime', '../games/oot/patches'),
   implicit_include_directories: false,
