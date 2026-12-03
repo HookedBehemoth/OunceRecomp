@@ -53,49 +53,61 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
     return true;
 }
 
+/// x * y + z, rounded once
+static f32 Fma(f32 x, f32 y, f32 z) { return std::fma(x, y, z); }
+
+// (the order of the steps is the engine's math_mtx44_inverse: the result is the same to the last bit)
 bool MatrixInverse(MatrixRowMajor4x4f* pOutValue, const MatrixRowMajor4x4f& value) {
-    const auto& m = value.m;
+    const auto& [a, b, c, d] = value.m;
 
-    const f32 s0 = m[0][0] * m[1][1] - m[1][0] * m[0][1];
-    const f32 s1 = m[0][0] * m[1][2] - m[1][0] * m[0][2];
-    const f32 s2 = m[0][0] * m[1][3] - m[1][0] * m[0][3];
-    const f32 s3 = m[0][1] * m[1][2] - m[1][1] * m[0][2];
-    const f32 s4 = m[0][1] * m[1][3] - m[1][1] * m[0][3];
-    const f32 s5 = m[0][2] * m[1][3] - m[1][2] * m[0][3];
+    // the products of rows b and c, by their columns
+    const f32 b0c1 = c[1] * b[0], b0c2 = c[2] * b[0], b0c3 = c[3] * b[0];
+    const f32 b1c0 = c[0] * b[1], b1c2 = c[2] * b[1], b1c3 = c[3] * b[1];
+    const f32 b2c0 = c[0] * b[2], b2c1 = c[1] * b[2], b2c3 = c[3] * b[2];
+    const f32 b3c0 = c[0] * b[3], b3c1 = c[1] * b[3], b3c2 = c[2] * b[3];
 
-    const f32 c5 = m[2][2] * m[3][3] - m[3][2] * m[2][3];
-    const f32 c4 = m[2][1] * m[3][3] - m[3][1] * m[2][3];
-    const f32 c3 = m[2][1] * m[3][2] - m[3][1] * m[2][2];
-    const f32 c2 = m[2][0] * m[3][3] - m[3][0] * m[2][3];
-    const f32 c1 = m[2][0] * m[3][2] - m[3][0] * m[2][2];
-    const f32 c0 = m[2][0] * m[3][1] - m[3][0] * m[2][1];
-
-    const f32 det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
+    // the determinant: its positive and its negative terms
+    const f32 plus0 = Fma(d[3], b1c2, Fma(d[2], b3c1, d[1] * b2c3));
+    const f32 plus1 = Fma(d[3], b2c0, Fma(d[2], b0c3, d[0] * b3c2));
+    const f32 plus2 = Fma(d[3], b0c1, Fma(d[1], b3c0, d[0] * b1c3));
+    const f32 plus3 = Fma(d[2], b1c0, Fma(d[1], b0c2, d[0] * b2c1));
+    const f32 minus0 = Fma(d[3], b2c1, Fma(d[2], b1c3, d[1] * b3c2));
+    const f32 minus1 = Fma(d[3], b0c2, Fma(d[2], b3c0, d[0] * b2c3));
+    const f32 minus2 = Fma(d[3], b1c0, Fma(d[1], b0c3, d[0] * b3c1));
+    const f32 minus3 = Fma(d[2], b0c1, Fma(d[1], b2c0, d[0] * b1c2));
+    const f32 plus = Fma(plus2, a[2], Fma(plus0, a[0], Fma(plus1, a[1], plus3 * a[3])));
+    const f32 minus = Fma(minus0, a[0], Fma(minus1, a[1], Fma(minus2, a[2], minus3 * a[3])));
+    const f32 det = plus - minus;
     if (det == 0.0f) return false;
-
     const f32 invDet = 1.0f / det;
+
+    // the 2x2 determinants of two rows, by their columns
+    const f32 cd01 = Fma(d[0], c[1], -(d[1] * c[0])), cd02 = Fma(d[0], c[2], -(d[2] * c[0]));
+    const f32 cd03 = Fma(d[3], c[0], -(d[0] * c[3])), cd12 = Fma(d[1], c[2], -(d[2] * c[1]));
+    const f32 cd13 = Fma(d[3], c[1], -(d[1] * c[3])), cd23 = Fma(d[3], c[2], -(d[2] * c[3]));
+    const f32 bd01 = Fma(d[1], b[0], -(d[0] * b[1])), bd02 = Fma(d[0], b[2], -(d[2] * b[0]));
+    const f32 bd03 = Fma(d[3], b[0], -(d[0] * b[3])), bd12 = Fma(d[2], b[1], -(d[1] * b[2]));
+    const f32 bd13 = Fma(d[1], b[3], -(d[3] * b[1])), bd23 = Fma(d[3], b[2], -(d[2] * b[3]));
+    const f32 bc01 = b1c0 - b0c1, bc02 = b0c2 - b2c0, bc03 = b3c0 - b0c3;
+    const f32 bc12 = b2c1 - b1c2, bc13 = b1c3 - b3c1, bc23 = b3c2 - b2c3;
+
     MatrixRowMajor4x4f r;
-
-    r.m[0][0] = ( m[1][1] * c5 - m[1][2] * c4 + m[1][3] * c3) * invDet;
-    r.m[0][1] = (-m[0][1] * c5 + m[0][2] * c4 - m[0][3] * c3) * invDet;
-    r.m[0][2] = ( m[3][1] * s5 - m[3][2] * s4 + m[3][3] * s3) * invDet;
-    r.m[0][3] = (-m[2][1] * s5 + m[2][2] * s4 - m[2][3] * s3) * invDet;
-
-    r.m[1][0] = (-m[1][0] * c5 + m[1][2] * c2 - m[1][3] * c1) * invDet;
-    r.m[1][1] = ( m[0][0] * c5 - m[0][2] * c2 + m[0][3] * c1) * invDet;
-    r.m[1][2] = (-m[3][0] * s5 + m[3][2] * s2 - m[3][3] * s1) * invDet;
-    r.m[1][3] = ( m[2][0] * s5 - m[2][2] * s2 + m[2][3] * s1) * invDet;
-
-    r.m[2][0] = ( m[1][0] * c4 - m[1][1] * c2 + m[1][3] * c0) * invDet;
-    r.m[2][1] = (-m[0][0] * c4 + m[0][1] * c2 - m[0][3] * c0) * invDet;
-    r.m[2][2] = ( m[3][0] * s4 - m[3][1] * s2 + m[3][3] * s0) * invDet;
-    r.m[2][3] = (-m[2][0] * s4 + m[2][1] * s2 - m[2][3] * s0) * invDet;
-
-    r.m[3][0] = (-m[1][0] * c3 + m[1][1] * c1 - m[1][2] * c0) * invDet;
-    r.m[3][1] = ( m[0][0] * c3 - m[0][1] * c1 + m[0][2] * c0) * invDet;
-    r.m[3][2] = (-m[3][0] * s3 + m[3][1] * s1 - m[3][2] * s0) * invDet;
-    r.m[3][3] = ( m[2][0] * s3 - m[2][1] * s1 + m[2][2] * s0) * invDet;
-
+    r.m[0][0] = invDet * Fma(cd23, b[1], -Fma(cd13, b[2], cd12 * b[3]));
+    r.m[0][1] = invDet * Fma(-a[1], cd23, Fma(cd13, a[2], cd12 * a[3]));
+    r.m[0][2] = invDet * Fma(bd23, a[1], Fma(bd13, a[2], bd12 * a[3]));
+    r.m[0][3] = invDet * Fma(bc23, a[1], Fma(bc13, a[2], bc12 * a[3]));
+    r.m[1][0] = invDet * Fma(-b[0], cd23, Fma(cd03, b[2], cd02 * b[3]));
+    r.m[1][1] = invDet * Fma(cd23, a[0], -Fma(cd03, a[2], cd02 * a[3]));
+    r.m[1][2] = invDet * Fma(-a[0], bd23, Fma(bd03, a[2], bd02 * a[3]));
+    r.m[1][3] = invDet * Fma(-a[0], bc23, Fma(bc03, a[2], bc02 * a[3]));
+    r.m[2][0] = invDet * Fma(cd13, b[0], -Fma(cd03, b[1], cd01 * b[3]));
+    r.m[2][1] = invDet * Fma(-a[0], cd13, Fma(cd03, a[1], cd01 * a[3]));
+    r.m[2][2] = invDet * Fma(bd01, a[3], -Fma(bd13, a[0], bd03 * a[1]));
+    r.m[2][3] = invDet * Fma(bc01, a[3], -Fma(bc13, a[0], bc03 * a[1]));
+    r.m[3][0] = invDet * Fma(-b[1], cd02, Fma(cd12, b[0], cd01 * b[2]));
+    r.m[3][1] = invDet * Fma(cd02, a[1], -Fma(cd12, a[0], cd01 * a[2]));
+    r.m[3][2] = -(Fma(bd01, a[2], Fma(bd12, a[0], bd02 * a[1])) * invDet);
+    r.m[3][3] = -(Fma(bc01, a[2], Fma(bc12, a[0], bc02 * a[1])) * invDet);
     *pOutValue = r;
     return true;
 }

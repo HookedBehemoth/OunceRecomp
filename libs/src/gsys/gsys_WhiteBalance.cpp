@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "nn/util/util_Memory.h"
-#include "sead/sead_Vector.h"
 
 namespace gsys {
 namespace {
@@ -24,7 +23,9 @@ constexpr Matrix3 kXyzToRgb = {{3.2409699f, -1.5373832f, -0.4986108f},
 
 void Multiply(Matrix3& out, const Matrix3& a, const Matrix3& b) {
     for (s32 i = 0; i < 3; i++) {
-        for (s32 j = 0; j < 3; j++) out[i][j] = a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j];
+        for (s32 j = 0; j < 3; j++) {
+            out[i][j] = std::fma(a[i][2], b[2][j], std::fma(a[i][1], b[1][j], a[i][0] * b[0][j]));
+        }
     }
 }
 
@@ -35,22 +36,31 @@ nn::util::Float2 CalcDaylight(f32 temperature) {
     const f32 inverse = 0.999443948f / temperature;
     f32 x;
     if (temperature * kPlanckCorrection > kWarmEnd) {
-        x = 0.23704f + inverse * (247.48f + inverse * (1901800.0f - inverse * 2.0064e9f));
+        x = std::fma(std::fma(std::fma(-2.0064e9f, inverse, 1901800.0f), inverse, 247.48f), inverse, 0.23704f);
     } else {
-        x = 0.244063f + inverse * (99.11f + inverse * (2967800.0f - inverse * 4.607e9f));
+        x = std::fma(std::fma(std::fma(-4.607e9f, inverse, 2967800.0f), inverse, 99.11f), inverse, 0.244063f);
     }
-    return {x, -(x * (x * 3.0f + -2.87f) + 0.275f)};
+    return {x, -std::fma(std::fma(x, 3.0f, -2.87f), x, 0.275f)};
 }
 
 /// The color of a black body at a temperature (u, v)
 nn::util::Float2 CalcBlackBody(f32 t) {
     const f32 t2 = t * t;
-    return {(0.860117757f + 1.54118254e-4f * t + 1.28641212e-7f * t2) / (1.0f + 8.42420235e-4f * t + 7.08145163e-7f * t2),
-            (0.317398726f + 4.22806245e-5f * t + 4.20481691e-8f * t2) / (1.0f - 2.89741816e-5f * t + 1.61456053e-7f * t2)};
+    const auto polynomial = [&](f32 c0, f32 c1, f32 c2) { return std::fma(t2, c2, std::fma(t, c1, c0)); };
+    return {polynomial(0.860117757f, 1.54118254e-4f, 1.28641212e-7f) / polynomial(1.0f, 8.42420235e-4f, 7.08145163e-7f),
+            polynomial(0.317398726f, 4.22806245e-5f, 4.20481691e-8f) / polynomial(1.0f, -2.89741816e-5f, 1.61456053e-7f)};
+}
+
+nn::util::Float2 Normalize(const nn::util::Float2& v) {
+    constexpr f32 kMinLength = 9.094947e-14f;
+    const f32 length = std::sqrt(std::fma(v.x, v.x, v.y * v.y));
+    if (length <= kMinLength) return {0.0f, 0.0f};   // (a length past the float range does not come up)
+    const f32 scale = 1.0f / length;
+    return {scale * v.x, scale * v.y};
 }
 
 nn::util::Float2 ConvertUvToXy(const nn::util::Float2& uv) {
-    const f32 w = uv.x * 2.0f - uv.y * 8.0f + 4.0f;
+    const f32 w = std::fma(uv.x, 2.0f, -(uv.y * 8.0f)) + 4.0f;
     return {uv.x * 3.0f / w, (uv.y + uv.y) / w};
 }
 
@@ -59,10 +69,10 @@ nn::util::Float2 CalcWhite(f32 temperature, f32 tint) {
     constexpr f32 kDaylightBegin = 4000.0f;
     constexpr f32 kTintScale = 0.05f;
     const nn::util::Float2 uv = CalcBlackBody(temperature);
-    const nn::util::Float3 direction = sead::NormalizeVector({uv.x, uv.y, 0.0f});
+    const nn::util::Float2 direction = Normalize(uv);
     const f32 distance = tint * kTintScale;
     const nn::util::Float2 xy = ConvertUvToXy(uv);
-    const nn::util::Float2 tinted = ConvertUvToXy({uv.x - direction.y * distance, uv.y + direction.x * distance});
+    const nn::util::Float2 tinted = ConvertUvToXy({std::fma(-direction.y, distance, uv.x), std::fma(direction.x, distance, uv.y)});
     const nn::util::Float2 base = temperature < kDaylightBegin ? xy : CalcDaylight(temperature);
     return {base.x + (tinted.x - xy.x), base.y + (tinted.y - xy.y)};
 }
@@ -71,16 +81,31 @@ nn::util::Float2 CalcWhite(f32 temperature, f32 tint) {
 void CalcAdaptation(Matrix3& out, const nn::util::Float2& white) {
     constexpr f32 kMinY = 1.0e-6f;
     const f32 y = std::fmax(white.y, kMinY);
-    const f32 xyz[3] = {white.x / y, 1.0f, (1.0f - (white.x + white.y)) / y};
+    const f32 x = white.x / y;
+    const f32 z = (1.0f - (white.x + white.y)) / y;
     const f32 d65[3] = {kConeOfD65.x, kConeOfD65.y, kConeOfD65.z};
     f32 scale[3];
     for (s32 k = 0; k < 3; k++) {
-        scale[k] = d65[k] / (kXyzToCone[k][0] * xyz[0] + kXyzToCone[k][1] * xyz[1] + kXyzToCone[k][2] * xyz[2]);
+        scale[k] = d65[k] / std::fma(z, kXyzToCone[k][2], std::fma(x, kXyzToCone[k][0], kXyzToCone[k][1]));
     }
     for (s32 i = 0; i < 3; i++) {
         for (s32 j = 0; j < 3; j++) {
-            out[i][j] = 0.0f;
-            for (s32 k = 0; k < 3; k++) out[i][j] += kConeToXyz[i][k] * kXyzToCone[k][j] * scale[k];
+            // (which of the first two products is rounded by itself: as the engine's code)
+            const s32 first = i != j && i < 2 && j < 2 ? 1 : 0;
+            const auto factor = [&](s32 k) { return kConeToXyz[i][k] * kXyzToCone[k][j]; };
+            const f32 sum = std::fma(scale[1 - first], factor(1 - first), scale[first] * factor(first));
+            out[i][j] = std::fma(scale[2], factor(2), sum);
+        }
+    }
+}
+
+/// kXyzToRgb * m (in each row the negative one of the first two products is rounded by itself: as the engine's code)
+void ConvertToRgb(Matrix3& out, const Matrix3& m) {
+    for (s32 i = 0; i < 3; i++) {
+        const s32 negative = i == 1 ? 0 : 1;
+        for (s32 j = 0; j < 3; j++) {
+            const f32 first = kXyzToRgb[i][negative] * m[negative][j];
+            out[i][j] = std::fma(m[2][j], kXyzToRgb[i][2], std::fma(m[1 - negative][j], kXyzToRgb[i][1 - negative], first));
         }
     }
 }
@@ -90,7 +115,7 @@ void CalcAdaptation(Matrix3& out, const nn::util::Float2& white) {
 void EnvWhiteBalance::CalcRows() {
     Matrix3 adaptation, toRgb, result;
     CalcAdaptation(adaptation, CalcWhite(temperature, tint));
-    Multiply(toRgb, kXyzToRgb, adaptation);
+    ConvertToRgb(toRgb, adaptation);
     Multiply(result, toRgb, kRgbToXyz);
     for (s32 i = 0; i < 3; i++) rows[i] = {result[i][0], result[i][1], result[i][2]};
 }

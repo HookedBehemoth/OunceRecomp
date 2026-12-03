@@ -92,9 +92,9 @@ void UpdateClockAndWind(EnvVolumeFog& fog, const VolumeFogGlobals& globals) {
     fog.clock += step;
     const VfxGsysState& vfx = *globals.pVfxGsys;
     const f32 distance = vfx.unk46c * step;
-    fog.wind.x += distance * vfx.unk478.x;
-    fog.wind.y += distance * vfx.unk478.y;
-    fog.wind.z += distance * vfx.unk478.z;
+    fog.wind.x = std::fma(distance, vfx.unk478.x, fog.wind.x);
+    fog.wind.y = std::fma(distance, vfx.unk478.y, fog.wind.y);
+    fog.wind.z = std::fma(distance, vfx.unk478.z, fog.wind.z);
 }
 
 // The camera
@@ -158,7 +158,7 @@ void SetDistances(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 Float3 Normalize(Float3 v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.x, a.x, a.y * a.y))); };
     f32 size = length(v);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
     if (size == std::numeric_limits<f32>::infinity()) {
