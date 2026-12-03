@@ -51,7 +51,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     std::memset(pass.unset, 0xff, sizeof pass.unset);
 
     nn::vfx::CameraBlock block{};
-    std::memcpy(block.view, &frustum.view44, sizeof block.view);
+    std::memcpy(block.view, &frustum.view, sizeof block.view);
     std::memcpy(block.projection, &frustum.projection, sizeof block.projection);
     const auto& m = block.view;
     for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)
@@ -123,7 +123,7 @@ void ColorCopyPass::DrawCubeFace(const CubeFaceDrawEvent& event) {
             skyCamera.nearDistance = camera.frustum.nearZ;
             skyCamera.farDistance = camera.frustum.farZ;
             skyCamera.pProjection = &camera.frustum.projection;
-            skyCamera.pView = reinterpret_cast<const nn::util::MatrixRowMajor4x3f*>(&camera.frustum.view44);
+            skyCamera.pView = &camera.frustum.view;
             gsys::DrawSky(*pFrameSky, holder, 0, skyCamera, cubeSkyScale, true);
         } else {
             drawModel(pSkyModel);

@@ -17,7 +17,7 @@ namespace {
 
 constexpr f32 kShortest = __builtin_bit_cast(f32, 0x29cccccdu);     // a vector is none below it
 constexpr f32 kLeastAngle = 0.001f;
-constexpr f32 kDegree = 0.017453292f;
+constexpr f32 kDegree = __builtin_bit_cast(f32, 0x3c8efa36u);   // (a step above pi / 180)
 constexpr f32 kHalfPi = 1.5707964f;
 constexpr f32 kRed = __builtin_bit_cast(f32, 0x3e990afeu);
 constexpr f32 kGreen = __builtin_bit_cast(f32, 0x3f162c23u);
