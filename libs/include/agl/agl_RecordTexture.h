@@ -23,10 +23,10 @@ void SetSamplerTexture(void* pSampler, const ShownTexture& texture);
 /// The target shows the texture, its layer and level stay
 void SetTargetTexture(RenderTarget& target, const ShownTexture& texture);
 
-/// A dynamic texture (the address of its name tells the memory of one place from that of others), and one given back
-DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc);
-/// The same at a place where the game's code allocates too: both take the same memory
-DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place);
+/// A dynamic texture at a place where the game's code allocates too: both take the same memory. isTransient: it is given back
+/// in the frame
+DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient = true);
+/// It is given back, and the pointer is null
 void FreeTexture(void*& pTexture);
 
 }  // namespace agl::record

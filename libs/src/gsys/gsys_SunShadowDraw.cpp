@@ -2,6 +2,7 @@
 // the scissor, the end of a view.
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
@@ -154,15 +155,15 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
     desc.depth = layers;
     desc.mipLevels = levels;
 
-    const u32 transient = target.viewOverride ^ 1u;
+    const bool isTransient = (target.viewOverride & 1) == 0;
     FreeTexture(const_cast<ShadowDepthArray*>(target.pDepthArray));
     target.pDepthArray = nullptr;
-    void* pTextures = *static_cast<void**>(engine::GetAddresses().pDynamicTextures);
-    void* pTexture = Game().sun_shadow_texture_alloc(pTextures, const_cast<void*>(pHolder), &desc, transient);
-    target.pDepthArray = static_cast<const ShadowDepthArray*>(pTexture);
+    auto& holder = *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder));
+    agl::DynamicTexture* pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadow, isTransient);
+    target.pDepthArray = reinterpret_cast<const ShadowDepthArray*>(pTexture);
     target.flags750 = static_cast<u8>((target.flags750 & ~ShadowTargetFlag::Dirty) | target.viewOverride);
 
-    const auto& source = *static_cast<const ShadowViewSource*>(pTexture);
+    const auto& source = reinterpret_cast<const ShadowViewSource&>(*pTexture);
     SetTexture(reinterpret_cast<DepthTarget&>(target.reserved5E0), source);
     target.depthView.ApplyTextureData(source);
     if ((target.flags750 & Flag_Reduced) != 0) {

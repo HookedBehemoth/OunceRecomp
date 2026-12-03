@@ -71,7 +71,7 @@ void PrepareHalfColor(const RenderPassConfig& config, agl::DrawHolder& holder, R
     desc.width = size.width;
     desc.height = size.height;
     agl::record::FreeTexture(entry.pHalfColorTexture);
-    const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc);
+    const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::HalfColor);
     entry.pHalfColorTexture = const_cast<agl::DynamicTexture*>(&texture);
     agl::record::SetTargetTexture(GetTarget(entry.halfColorTarget), agl::record::GetShown(texture));
     agl::record::SetSamplerTexture(entry.halfColor, agl::record::GetShown(texture));
@@ -121,7 +121,7 @@ void BeginAntiAliasingColor(RenderPassConfig& config, agl::DrawHolder& holder, u
     desc.width = shown.GetWidth();
     desc.height = shown.GetHeight();
     agl::record::FreeTexture(entry.pAntiAliasingTexture);
-    const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc);
+    const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::AntiAliasingColor);
     entry.pAntiAliasingTexture = const_cast<agl::DynamicTexture*>(&texture);
     agl::record::SetTargetTexture(target, agl::record::GetShown(texture));
 }

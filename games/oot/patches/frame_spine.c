@@ -408,9 +408,6 @@ void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t entry);
 static uint64_t place_dynamic_texture(const void *pool, void *block, uint64_t offset, int32_t alignment) {
     return rt_slots_place(ARG(pool), offset, ARG(block), alignment);
 }
-static void *dta_alloc(uint64_t caller, void *dta, void *holder, const void *desc, uint32_t flags) {
-    return GP(rt_slots_alloc_for(caller, ARG(dta), ARG(holder), ARG(desc), flags));
-}
 /* A texture of a place both the game's code and libs' allocate at: rt_slots.c knows it by the game's return address and the
    address of its name, so libs' takes the same memory as the game's */
 static const struct { uint64_t lr, name; } s_texture_places[] = {
@@ -435,11 +432,7 @@ static void *dta_alloc_at(uint32_t place, void *dta, void *holder, const void *d
     uint64_t named[7];   /* (the descriptor: its first word is the name) */
     memcpy(named, desc, sizeof named);
     named[0] = hos_img_addr(s_texture_places[place].name);   /* (the image is relocated; the return address is not) */
-    return dta_alloc(s_texture_places[place].lr, dta, holder, named, flags);
-}
-/* (as the game's call in pass_sun_shadow_alloc, by which rt_slots.c knows the texture) */
-static void *sun_shadow_texture_alloc(void *dta, void *holder, const void *desc, uint32_t flags) {
-    return dta_alloc(0x80669534, dta, holder, desc, flags);
+    return GP(rt_slots_alloc_for(s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
 }
 static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), ARG(texture)); }
 static void name_layer_list(void) {

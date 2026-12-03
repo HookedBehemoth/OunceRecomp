@@ -1,11 +1,14 @@
 #include "gsys/gsys_Smaa.h"
 
+#include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
 
 namespace {
+
+using engine::TexturePlace;
 
 constexpr u32 kStageCompute = 5;
 constexpr u32 kStageBitCompute = 0x20;
@@ -189,17 +192,15 @@ void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork
     nvn.CommandBufferClearBuffer(pCmd, programs.argumentAddress, kClearedSize, 0);
 }
 
-agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, SmaaRenderer::Size size, u32 unk30 = 0) {
+agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, TexturePlace place, u32 format, SmaaRenderer::Size size,
+                              u32 unk30 = 0) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = static_cast<u32>(size.width);
     desc.height = static_cast<u32>(size.height);
     desc.unk30 = unk30;
-    // (the caller tells its textures' memory from others': the name's address is one a place)
-    const u64 caller = reinterpret_cast<u64>(pName);
-    void* pTexture = engine::GetCalls().dta_alloc(caller, *static_cast<void**>(engine::GetAddresses().pDynamicTextures), &holder, &desc, 1);
-    return *static_cast<agl::DynamicTexture*>(pTexture);
+    return agl::record::AllocateTexture(holder, desc, place);
 }
 
 void Free(agl::DynamicTexture& texture) {
@@ -254,8 +255,8 @@ s32 SmaaTextureIds::Take() {
 void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
                                Size offset, u32 drawFlags) {
     const Size edgeSize = {(size.width + kEdgeBlock - 1) / kEdgeBlock, (size.height + kEdgeBlock - 1) / kEdgeBlock};
-    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, kFormatEdge, edgeSize);
-    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, kFormatWeights, size);
+    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaComputeEdge, kFormatEdge, edgeSize);
+    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaComputeWeights, kFormatWeights, size);
 
     ComputeArguments arguments;
     arguments.size = size;
@@ -271,7 +272,7 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
 
     arguments.list.size = static_cast<u64>(static_cast<s64>(size.width * size.height / kListPixelsPerWord) * 4);
     const Size listSize = {static_cast<s32>(kListWidth), static_cast<s32>((arguments.list.size + kListRowSize - 1) / kListRowSize)};
-    agl::DynamicTexture& list = Allocate(holder, kListName, kFormatWeights, listSize, kDescBuffer);
+    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, kFormatWeights, listSize, kDescBuffer);
     arguments.list.address = Nvn().TextureGetTextureAddress(GetTexture(list).pNvn);
 
     RunCompute(holder.pCommands, arguments, GetNetwork());
@@ -283,9 +284,9 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
 
 void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
                                 Size offset, u32 drawFlags) {
-    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, kFormatWeights, size);
-    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, kFormatWeights, size);
-    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, kFormatStencil, size, kDescStencil);
+    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, kFormatWeights, size);
+    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, kFormatWeights, size);
+    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, kFormatStencil, size, kDescStencil);
     GraphicsArguments arguments;
     arguments.size = size;
     arguments.offset = offset;

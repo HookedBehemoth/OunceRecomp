@@ -22,14 +22,9 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
     data.Show(texture, data.level, data.layer);
 }
 
-DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc) {
-    const u64 caller = reinterpret_cast<u64>(desc.pName);
+DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {
     return *static_cast<DynamicTexture*>(
-        engine::GetCalls().dta_alloc(caller, GetAllocator(), &holder, const_cast<DynamicTextureDesc*>(&desc), 1));
-}
-
-DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place) {
-    return *static_cast<DynamicTexture*>(engine::GetCalls().dta_alloc_at(static_cast<u32>(place), GetAllocator(), &holder, &desc, 1));
+        engine::GetCalls().dta_alloc_at(static_cast<u32>(place), GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
 }
 
 void FreeTexture(void*& pTexture) {

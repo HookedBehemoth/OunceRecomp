@@ -237,9 +237,7 @@
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
-    ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
-    ENGINE_CALL(void*, sun_shadow_texture_alloc, (void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
     ENGINE_CALL(void, table_texture_registered, (const void* pSampler, const void* pView)) \
@@ -312,7 +310,16 @@
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
     ENGINE_PLACE(BloomStreakTarget) \
-    ENGINE_PLACE(BloomStreak)
+    ENGINE_PLACE(BloomStreak) \
+    ENGINE_PLACE(HalfColor) \
+    ENGINE_PLACE(AntiAliasingColor) \
+    ENGINE_PLACE(SunShadow) \
+    ENGINE_PLACE(SmaaComputeEdge) \
+    ENGINE_PLACE(SmaaComputeWeights) \
+    ENGINE_PLACE(SmaaComputeList) \
+    ENGINE_PLACE(SmaaEdge) \
+    ENGINE_PLACE(SmaaWeights) \
+    ENGINE_PLACE(SmaaStencil)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

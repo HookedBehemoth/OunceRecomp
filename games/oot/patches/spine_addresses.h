@@ -156,4 +156,13 @@
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
-    X(BloomStreak, 0x8026e700, 0x83d8898d)
+    X(BloomStreak, 0x8026e700, 0x83d8898d) \
+    X(HalfColor, 0x802a37dc, 0x83dd5810) \
+    X(AntiAliasingColor, 0x8027086c, 0x83cf08cc) \
+    X(SunShadow, 0x80669534, 0x83caecf7) \
+    X(SmaaComputeEdge, 0x80271cb4, 0x83cd6529) \
+    X(SmaaComputeWeights, 0x80271cf4, 0x83def38d) \
+    X(SmaaComputeList, 0x80271f2c, 0x83cca876) \
+    X(SmaaEdge, 0x802720e4, 0x83cd6529) \
+    X(SmaaWeights, 0x80272124, 0x83def38d) \
+    X(SmaaStencil, 0x80272164, 0x83d0804c)
