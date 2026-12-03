@@ -53,7 +53,6 @@ constexpr u32 kXluExtraDepth = 2;
 constexpr u32 kListenerSceneLayers = 0x60 / 8;
 constexpr u32 kListenerEffects = 0x68 / 8;
 constexpr u32 kListenerLast = 0x70 / 8;
-constexpr u32 kRenderBufferEnd = 0x28 / 8;
 
 /// The effects' manager (its first part)
 struct VfxDrawManager {
@@ -116,12 +115,7 @@ private:
     void TellListener(u32 phase) { TellListener(phase, static_cast<u32>(viewIndex)); }
     void EndTarget(void* pTarget) {
         if (pTarget == nullptr) return;
-        void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
-        if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-            agl::record::PopTarget(holder);
-        } else {
-            calls.render_buffer_end(pCode, pTarget, &holder);
-        }
+        agl::record::EndBuffer(holder, *static_cast<agl::RenderBuffer*>(pTarget));
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }

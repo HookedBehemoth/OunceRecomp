@@ -33,16 +33,6 @@ constexpr XluQueue kXluQueues[] = {
     {"Model(Visualize/XluZPrePass/Xlu)", kItem_Bit31 | 0x8000},
 };
 
-void EndBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 /// The holder's current target when it is a render buffer, else null
 agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
     const engine::Addresses& addresses = engine::GetAddresses();
@@ -112,7 +102,7 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
     }
 
     constexpr u32 kFormat = 0x1e;
-    EndBuffer(holder, *pBuffer);
+    agl::record::EndBuffer(holder, *pBuffer);
     const agl::RegisteredTextureData& shown = agl::record::GetShown(*pBuffer->GetRenderTargetColor(0));
     agl::DynamicTextureDesc desc;
     desc.pName = "pick_color";

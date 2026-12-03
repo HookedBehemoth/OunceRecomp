@@ -17,7 +17,6 @@
 
 namespace gsys::scene {
 
-constexpr u32 kRenderBufferEnd = 0x28 / 8;
 constexpr u32 kL2Cache = 0x100;
 constexpr u32 kTargetBarrier = 0x12;
 constexpr u32 kShaderBarrier = 0x11;
@@ -112,12 +111,7 @@ inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
 inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
     auto* pTarget = const_cast<RmViewViewport*>(view.pViewport);
     if (pTarget == nullptr) return;
-    void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, pTarget, &holder);
-    }
+    agl::record::EndBuffer(holder, reinterpret_cast<agl::RenderBuffer&>(*pTarget));
 }
 
 /// The slot shows the texture until what it showed is put back; nothing while another is shown like this

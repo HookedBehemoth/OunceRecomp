@@ -61,6 +61,8 @@ void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
 /// The holder's target ends, and the one under it begins again (draw_target_end)
 void PopTarget(DrawHolder& holder);
+/// The buffer ends as its class says
+void EndBuffer(DrawHolder& holder, RenderBuffer& buffer);
 
 namespace TargetFlag {
 constexpr u32 ClearDepthToZero = 1u << 10;   // a depth target's first clear: to 0, not 1

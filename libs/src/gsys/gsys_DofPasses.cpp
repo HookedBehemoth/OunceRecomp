@@ -297,13 +297,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
     uniform.size[1] = agl::record::GetSize(color).height;
     BindUniforms(holder, program, &uniform, sizeof uniform);
     DrawScreenQuad(holder);
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
+    agl::record::EndBuffer(holder, buffer);
 }
 
 }  // namespace gsys

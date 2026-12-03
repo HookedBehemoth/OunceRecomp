@@ -87,12 +87,7 @@ void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capt
     agl::record::SetViewport(holder, viewport, buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     DrawEmitters(holder, buffer, *capture.pViews, camera);
-    void* pEnd = engine::GetVirtual(&buffer, scene::kRenderBufferEnd);
-    if (pEnd == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pEnd, &buffer, &holder);
-    }
+    agl::record::EndBuffer(holder, buffer);
 }
 
 }  // namespace

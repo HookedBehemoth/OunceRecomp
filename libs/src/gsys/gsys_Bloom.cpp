@@ -64,16 +64,6 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer, u32 flags) 
     agl::record::SetViewport(holder, viewport, buffer);
 }
 
-void EndBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
@@ -272,7 +262,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         agl::record::BindProgram(holder, program);
         picture.Bind(holder, program, 0);
         DrawQuad(holder);
-        EndBuffer(holder, view.buffer);
+        agl::record::EndBuffer(holder, view.buffer);
         AsData(picture).Show(*pReduced);
     }
 
@@ -326,7 +316,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         BeginBuffer(holder, view.buffer, kKeep_Both);
         picture.Bind(holder, program, 0);
         DrawQuad(holder);
-        EndBuffer(holder, view.buffer);
+        agl::record::EndBuffer(holder, view.buffer);
     }
     view.buffer.SetRenderTargetColor(1, nullptr);
     Free(pReduced);
@@ -347,7 +337,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     agl::record::BindProgram(holder, copy);
     agl::record::BindTexture(holder, copy, 0, AsSampler(set.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
 
     // along the rows, then along the columns
     const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Blur);
@@ -362,7 +352,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     agl::record::SetConstant(holder, *variations.pDefault, kConstant_Texel, rows, sizeof rows);
     agl::record::BindTexture(holder, *variations.pDefault, 0, AsSampler(set.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
 
     agl::record::SetTargetTexture(set.target, AsData(set.sampler));
     AsData(set.sampler).Show(*pTemporary);
@@ -374,7 +364,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     agl::record::SetConstant(holder, second, kConstant_Texel, columns, sizeof columns);
     agl::record::BindTexture(holder, second, 0, AsSampler(set.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
     AsData(set.sampler).Show(target);
     Free(pTemporary);
 }
@@ -421,7 +411,7 @@ void Bloom::Combine(agl::DrawHolder& holder, View& view, const BloomContext& con
         } else {
             DrawColored(holder, 1.0f, set.sampler, kWhite, before, nullptr);
         }
-        EndBuffer(holder, view.buffer);
+        agl::record::EndBuffer(holder, view.buffer);
     }
 }
 
@@ -446,7 +436,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     agl::record::BeginTargets(holder, view.buffer, kKeep_First);
     agl::record::BindTexture(holder, copy, 0, AsSampler(streaks.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
 
     Free(pStreak);
     pStreak = &Allocate(holder, "bloom_ex", format, static_cast<u32>(width), static_cast<u32>(height), TexturePlace::BloomStreak);
@@ -463,7 +453,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     agl::record::BeginTargets(holder, view.buffer, kKeep_First);
     agl::record::BindTexture(holder, program, 0, AsSampler(set.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
     Free(pTarget);
 }
 
@@ -491,7 +481,7 @@ void Bloom::DrawStreaks(agl::DrawHolder& holder, View& view, const BloomContext&
     WaitForTexture(holder, AsData(view.sets[1].sampler));
     BeginBuffer(holder, view.buffer, 0);
     DrawColored(holder, 1.0f, view.sets[1].sampler, context.streakColor, kWhite, nullptr);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
     Free(pStreak);
 }
 
@@ -512,7 +502,7 @@ void Bloom::AddExtra(agl::DrawHolder& holder, View& view) const {
     DrawQuad(holder);
     AsData(view.sampler).Show(*view.pExtra);
     view.sampler.SetLod(0.0f, 0.0f, 0.0f);
-    EndBuffer(holder, view.buffer);
+    agl::record::EndBuffer(holder, view.buffer);
 }
 
 void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const {
@@ -533,7 +523,7 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     agl::record::BindProgram(holder, program);
     agl::record::BindTexture(holder, program, 0, AsSampler(view.sampler));
     DrawQuad(holder);
-    EndBuffer(holder, buffer);
+    agl::record::EndBuffer(holder, buffer);
 }
 
 void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& arg, u32 isKept) {
@@ -584,7 +574,7 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
         for (u32 kind = 0; kind < 3; ++kind) {
             if ((flags >> (kFirstDebug + kind) & 1) != 0) engine::GetCalls().bloom_debug_draw(this, &holder, viewIndex, kind, &buffer);
         }
-        EndBuffer(holder, buffer);
+        agl::record::EndBuffer(holder, buffer);
     }
     if (!isDropped) return;
     for (Set& set : view.sets) {

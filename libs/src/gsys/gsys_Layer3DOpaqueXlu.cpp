@@ -71,7 +71,6 @@ constexpr u32 kVfxComputeAtGBuffer = 2;
 
 constexpr u32 kListenerDraw = 0x58 / 8;
 constexpr u32 kListenerDrawEnd = 0x78 / 8;
-constexpr u32 kRenderBufferEnd = 0x28 / 8;
 
 // Where the listener is asked to draw
 constexpr u32 kPoint_Start = 0;
@@ -234,12 +233,7 @@ void OpaqueXluStep::WaitForEvent() {
 void OpaqueXluStep::EndViewTarget() {
     void* pTarget = GetViewTarget();
     if (pTarget == nullptr) return;
-    void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        calls.render_buffer_end(pCode, pTarget, &holder);
-    }
+    agl::record::EndBuffer(holder, *static_cast<agl::RenderBuffer*>(pTarget));
 }
 
 void OpaqueXluStep::Prepare() {

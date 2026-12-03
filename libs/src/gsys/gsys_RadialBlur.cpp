@@ -45,16 +45,6 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
     agl::record::SetViewport(holder, viewport, buffer);
 }
 
-void EndBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
@@ -225,7 +215,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
     if (isObject) state.depthFunc = view.isDepthReversed & 1 ? static_cast<u8>(nvn::DepthFunc::Gequal) : static_cast<u8>(nvn::DepthFunc::Lequal);
     agl::record::Apply(holder, state);
     view.DrawBlurred(holder, item, *this, place);
-    EndBuffer(holder, buffer);
+    agl::record::EndBuffer(holder, buffer);
     WaitForTexture(holder, agl::record::GetShown(*const_cast<agl::RenderTargetColor*>(buffer.GetRenderTargetColor(0))));
 }
 

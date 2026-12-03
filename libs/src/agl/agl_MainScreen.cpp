@@ -124,16 +124,6 @@ const ShaderProgram& GetColorVisionProgram(const ColorVisionFilter& filter) {
     return *base.pVariations->GetVariation(index > 0 ? static_cast<u32>(index) : 0);
 }
 
-void EndBuffer(DrawHolder& holder, RenderBuffer& buffer) {
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 /// The time the frame's lists take, for the profiler
 class ProfilerSection {
 public:
@@ -206,7 +196,7 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     record::BindVertexStates(holder, arrays.screenQuad);
     record::BindVertexBuffers(holder, arrays.screenQuad);
     record::DrawIndices(holder, quad, quad.primitive, 1);
-    EndBuffer(holder, buffer);
+    record::EndBuffer(holder, buffer);
     record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(color.memory), {kTargetWrites});
 }
 
@@ -225,7 +215,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     viewport.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVirtualTableHeader;
     viewport.bounds = CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), *static_cast<const s32*>(addresses.pViewportMode));
     record::SetViewport(holder, viewport, buffer);
-    EndBuffer(holder, buffer);
+    record::EndBuffer(holder, buffer);
     if (pColorVision != nullptr) pColorVision->Draw(holder, buffer);
 
     const lyr::LayerDisplay& shown = *(*ppRenderer)->ppDisplays[0];

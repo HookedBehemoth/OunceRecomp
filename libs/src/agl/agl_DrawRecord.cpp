@@ -260,18 +260,22 @@ void PopTarget(DrawHolder& holder) {
     engine::GetCalls().render_buffer_begin(engine::GetVirtual(pBelow, kVirtual_RenderBufferBegin), pBelow, &holder);
 }
 
+void EndBuffer(DrawHolder& holder, RenderBuffer& buffer) {
+    void* pCode = engine::GetVirtual(&buffer, kVirtual_RenderBufferEnd);
+    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
+        PopTarget(holder);
+    } else {
+        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
+    }
+}
+
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
     const auto push = [&](void* pTarget) {
         if (holder.targetDepth < holder.targetCapacity) holder.ppTargets[holder.targetDepth++] = pTarget;
     };
     auto* pCurrent = reinterpret_cast<void*>(holder.boundState);
     if ((holder.savedFlags & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) != 0 && pCurrent != nullptr) {
-        void* pEnd = engine::GetVirtual(pCurrent, kVirtual_RenderBufferEnd);
-        if (pEnd == engine::GetAddresses().pRenderBufferEnd) {
-            PopTarget(holder);
-        } else {
-            engine::GetCalls().render_buffer_end(pEnd, pCurrent, &holder);
-        }
+        EndBuffer(holder, *static_cast<RenderBuffer*>(pCurrent));
         push(pCurrent);
     }
     if (holder.targetDepth < DrawHolder::MaxTargets) holder.labels[holder.targetDepth] = pName;

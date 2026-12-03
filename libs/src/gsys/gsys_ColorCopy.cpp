@@ -14,7 +14,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kRenderBufferEnd = 0x28 / 8;
 constexpr u32 kCaptureRunning = 0xfu << 6;
 constexpr u32 kDebugCapture = 3u << 15;
 constexpr u32 kDebugOverride = 1u << 5;   // the switches are the debug word's bits
@@ -48,12 +47,7 @@ void BeginView(const ColorCopyEvent& event) {
 void EndView(const ColorCopyEvent& event) {
     auto* pTarget = const_cast<RmViewViewport*>(event.pView->pViewport);
     if (pTarget == nullptr) return;
-    void* pCode = engine::GetVirtual(pTarget, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(*event.pHolder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, pTarget, event.pHolder);
-    }
+    agl::record::EndBuffer(*event.pHolder, reinterpret_cast<agl::RenderBuffer&>(*pTarget));
 }
 
 void SetTestState(agl::DrawHolder& holder) {

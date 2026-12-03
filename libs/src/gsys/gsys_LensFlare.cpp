@@ -28,16 +28,6 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
 }
 
-void EndBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    constexpr u32 kRenderBufferEnd = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kRenderBufferEnd);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 }  // namespace
 
 void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderTarget& depthTarget) {
@@ -146,7 +136,7 @@ void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& 
         const auto& parameters = *reinterpret_cast<const Parameters*>(engine::GetCalls().lens_flare_parameters(this));
         for (s32 i = 0; i < itemCount; ++i) DrawItem(holder, viewIndex, parameters, *ppItems[i], hidden, blend);
     }
-    EndBuffer(holder, buffer);
+    agl::record::EndBuffer(holder, buffer);
 }
 
 void DrawLensFlares(agl::DrawHolder& holder, const ViewItemRenderer& renderer, u32 view, agl::RenderBuffer& buffer,
