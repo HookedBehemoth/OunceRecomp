@@ -6,6 +6,7 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_GBufferMerge.h"
+#include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_DecalAo.h"
@@ -100,6 +101,10 @@ SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
 SPINE_ENTRY void hr_host_spine_depth_read_grid(void* buffer) {
     const hr::TranslatedFrame frame;
     static_cast<agl::DepthBufferEx*>(buffer)->ReadDepthGrid();
+}
+SPINE_ENTRY void hr_host_spine_light_visibility_read(void* manager) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowManager*>(manager)->ReadLightVisibility();
 }
 SPINE_ENTRY void hr_host_spine_foliage_culling(void* context, void* holder, void* view) {
     const hr::TranslatedFrame frame;

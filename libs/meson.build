@@ -314,6 +314,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_LocalShadow.cpp',
     'src/gsys/gsys_LocalShadowComponent.cpp',
     'src/gsys/gsys_LocalShadowFrame.cpp',
+    'src/gsys/gsys_LocalShadowVisibility.cpp',
     'src/gsys/gsys_LocalShadowViews.cpp',
     'src/gsys/gsys_LocalShadowLightCreate.cpp',
     'src/gsys/gsys_LocalShadowPass.cpp', 'src/gsys/gsys_LocalShadowDraw.cpp', 'src/gsys/gsys_LocalShadowMap.cpp', 'src/gsys/gsys_LocalShadowResolve.cpp',

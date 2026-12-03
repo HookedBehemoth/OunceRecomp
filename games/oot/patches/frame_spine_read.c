@@ -47,3 +47,29 @@ PATCH_FUNC(0x80365f00, word(0xd503237f), body(0x7f2d99cdf2bfd4bf), aapcs, none, 
     /* (a frame the GPU finished between the two: libs may read a later one than the game did) */
     if (checked) spine_check_state_end(grid_stamps(buffer) == stamps ? "depth grid's read" : "depth grid's read, the GPU wrote meanwhile");
 }
+
+/* ---- the local lights' visibility (gsys::LocalShadowManager): each light's mean, and the sum the GPU counted, set to 0 */
+PATCH_FUNC(0x80354060, word(0x39703008), body(0x716da3baefb584c3), aapcs, none, spine_light_visibility_read, orig, as(x0, manager)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, manager);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "render_light_visibility_readback");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        /* (without visibility both do nothing, and the list may be an old one's) */
+        const uint32_t count = G32(manager + 0xc0c) >> 1 & 1 ? 0 : G32(manager + 0xaa8);
+        for (uint32_t i = 0; i < count; i++) {
+            const uint64_t light = G64(G64(G64(manager + 0xab0) + 8 * (uint64_t)i) + 0x10);
+            if (!light) continue;
+            spine_check_state_add("a light's visibility", light + 0x7ec, 4);
+            if (G32(light + 0x5f8) >> 14 & 1) spine_check_state_add("a light's sum", member_0(light + 0x720), 0x10);
+        }
+        guest_orig(orig, manager);
+        spine_check_state_libs();
+    }
+    api->spine_light_visibility_read(GP(manager));
+    if (checked) spine_check_state_end("light visibility's read");
+}
