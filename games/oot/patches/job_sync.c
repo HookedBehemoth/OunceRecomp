@@ -39,7 +39,7 @@ extern volatile int64_t hos_present_count;
 
 static struct {
     volatile int64_t waits, barriers, dispatches, placed_waits, placed_barriers, placed_dispatches, dropped, through, calls,
-        calls_kept;
+        calls_kept, full;
 } n;
 
 /* the host's proc of name (nvn_native_proc, the same each time: a race only looks it up twice) */
@@ -108,6 +108,9 @@ static int keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value
         return 1;
     }
     os_mutex_unlock(&kept_lock);
+    /* (a list is taken at each job call: a full one was never taken, and its waits would go into the job) */
+    if (os_atomic_inc(&n.full) % 100 == 1)
+        hos_log("direct job sync: ERROR: a job's wait finds no room: %lld waits so far stayed in their jobs", (long long)n.full);
     return 0;
 }
 
