@@ -78,7 +78,9 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     MarkCallsLists(pCmd);
     if (info.pJobKey != nullptr) {
         engine::GetCalls().name_job_list(info.pJobKey);
-    } else if (!info.isCompute) {
+    } else if (info.isCompute) {
+        engine::GetCalls().name_compute_list();
+    } else {
         engine::GetCalls().name_layer_list();
     }
     nvn.CommandBufferBeginRecording(pCmd);

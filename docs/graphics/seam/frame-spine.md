@@ -255,6 +255,30 @@ job) and `frame_spine.c` (the pass) run it.
   `mesh_system.c`'s binds are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
   `hr.spine` they get nothing from jobs.
 
+### Patches inside replaced functions
+
+Found by a script over the patch addresses, the function ranges and the call graph, and by counting each patch's runs with
+`hr.spine` on and off (Hyrule Field, Deku Tree). Only these matter to the game; each is done by hand unless noted.
+
+| Patch | Inside | What it does | By hand |
+|---|---|---|---|
+| `list_kinds.c` 0x80085334, 0x8006d250, 0x80665578 | job, layer and compute lists | tells the renderer the list's kind | `name_job_list`, `name_layer_list`, `name_compute_list` |
+| `eng_jobs.c` 0x80085334 | `render_job_record` | the job's view | `name_job_list` |
+| `mesh_system.c` 0x800855a8 | `render_job_record` | binds for mesh shapes | `job_viewport_set` |
+| `cull_lists.c` 0x80291310, 0x802917c0 | `pass_vegetation_compute` | clears the culling lists (only with `debug.cullgpureset`) | `foliage_lists_reset` |
+| `gpu_readers.c`, 5 places | exposure passes, light visibility | clears sums on the GPU (only with `debug.gpureaders`) | `gpu_sum_reset`, `exposure_record_reset` |
+| `depth_grid.c` 0x8067d944 | `pass_occlusion_grid_gather` | copies the camera (only with `debug.depthgridgpu`) | `depth_grid_camera_copy` |
+| `depth_grid.c` 0x80364738 | `cull_gpu_dispatch` | skips an invalidate (only with `debug.depthgridgpu`) | no: libs still makes the call, as the game does without the switch |
+| `depth_copy.c` 0x806675d8 | `pass_soft_edge_depth` | barriers around a depth copy | in `gsys_SceneDepth.cpp` |
+| `layer_ahead.c` 0x800809d0 | `job_scheduler` | runs a layer early | `take_early_layer_job` |
+| `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | `place_dynamic_texture`, `dta_alloc_at`, `dta_free`, `local_shadow_texture_next` |
+| `pools.c` 0x8005f724 | `dta_alloc` | the pool's role | `dta_pool_record_create` is the game's, with its own role patch |
+| `rt_ids.c` 0x806680d8 | `system_texture_table_write` | keeps a texture's id | `table_texture_is_current` |
+| `graphics.c` 0x80669460, 0x8027e6dc, 0x8027f578 | sun shadow, bloom, depth of field | user settings | `sun_shadow_sizes_follow`, `is_bloom_wanted`, `is_depth_of_field_wanted` |
+| `oot_probes.c` 0x802a4824 | `draw_viewport_scissor` | the save picture's shape | `adjust_viewport` |
+
+The other lost patches (`model_mirror.c`, `diag_trace.c`) only record.
+
 ## Comparing the NVN calls: hr.spine_check
 
 `--set hr.spine=1 --set hr.spine_check=1`: every render job and inline pass runs twice, first as the game's function, then

@@ -234,6 +234,8 @@
     ENGINE_CALL(void*, take_early_layer_job, (void)) \
     ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
+    ENGINE_CALL(void, name_compute_list, (void)) \
+    ENGINE_CALL(void, depth_grid_camera_copy, (const void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, gpu_sum_reset, (const void* pBlock, void* pHolder, uint32_t size)) \
     ENGINE_CALL(void, exposure_record_reset, (const void* pBlock, void* pHolder)) \
     ENGINE_CALL(void, foliage_lists_reset, (void* pHolder, uint32_t inFrameList)) \

@@ -454,6 +454,13 @@ static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), 
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
+static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
+    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
+}
+void depth_grid_copy_by_hand(uint64_t buffer, uint64_t holder);   /* depth_grid.c's row in the game's function */
+static void depth_grid_camera_copy(const void *buffer, void *holder) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) depth_grid_copy_by_hand(ARG(buffer), ARG(holder));
+}
 void gpu_sum_reset_by_hand(uint64_t block, uint64_t holder, uint32_t size);   /* gpu_readers.c's rows in the game's functions */
 void exposure_record_reset_by_hand(uint64_t block, uint64_t holder);
 static void gpu_sum_reset(const void *block, void *holder, uint32_t size) {
@@ -515,11 +522,19 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80684b20, 960, "the occlusion queries' draw"}, {0x80291fc0, 969, "pass_camera_alpha"}, {0x80292ef0, 165, "camera_alpha_depth_draw"},
     {0x8043f6a0, 172, "camera_alpha_colour_draw"}, {0x8043f950, 1370, "camera_alpha_item_draw"}, {0x802910a0, 489, "pass_vegetation_compute"}, {0x802a1ab0, 748, "pass_sky_lut"},
     {0x802a41f0, 260, "the sky tables' target"}, {0x802ab030, 420, "sampled_view_draw"}, {0x8361ef90, 145, "pass_decal_ao"}, {0x8361f5e0, 442, "the decals' layer draw"},
+    {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
+    {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
+    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"},
+    {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
     {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
     {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
+    {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
+    {0x8005fb74, "place_dynamic_texture"}, {0x80061814, "place_dynamic_texture"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
+    {0x806680d8, "table_texture_is_current"}, {0x80264128, "local_shadow_texture_next"}, {0x802640a0, "local_shadow_texture_next"},
+    {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {

@@ -170,7 +170,8 @@ uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 GUEST_FN_PTR(nvn_copy_buffer, none, as(x0, uint64_t, cmd), as(x1, uint64_t, src), as(x2, uint64_t, dst), as(x3, uint64_t, size),
              as(x4, uint64_t, flags));
 static uint64_t p_copy;
-PATCH_AT(0x8067d944, word(0xb0023168), after, none, depth_grid_pass, guest(computed), sp, as(x19, obj), as(x20, ctx)) {
+/* (by hand for the pass drawn by libs, frame_spine.c) */
+void depth_grid_copy_by_hand(uint64_t obj, uint64_t ctx) {
     if (!gpu_on()) return;
     if (!p_copy) p_copy = nvn_native_proc("nvnCommandBufferCopyBufferToBuffer");
     const Grid *o = at(obj, sizeof(Grid));
@@ -182,6 +183,7 @@ PATCH_AT(0x8067d944, word(0xb0023168), after, none, depth_grid_pass, guest(compu
         }
     os_atomic_inc(&n.passes);
 }
+PATCH_AT(0x8067d944, word(0xb0023168), after, none, depth_grid_pass, guest(computed), sp, as(x19, obj), as(x20, ctx)) { depth_grid_copy_by_hand(obj, ctx); }
 
 /* report_reader_a (x0 the grid; calc job, once a frame): the slot stamped the frame before, else the other one stamped
    two frames before, into the grid's own arrays; neither: the frame culls without it */
