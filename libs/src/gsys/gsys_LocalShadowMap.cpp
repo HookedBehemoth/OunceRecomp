@@ -21,13 +21,13 @@ constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unk
 agl::TextureSamplerData& AsSampler(u8* pData) { return *reinterpret_cast<agl::TextureSamplerData*>(pData); }
 
 /// A member function of the game's as a pass key's delegate
-struct GameDelegate {
+struct GameMemberCall {
     const void* pVirtuals = nullptr;
     const void* pObject = nullptr;
     const void* pFunction = nullptr;
     u64 adjustment = 0;
 };
-static_assert(sizeof(GameDelegate) == sizeof(RenderPassKey::perShapeDraw));
+static_assert(sizeof(GameMemberCall) == sizeof(RenderPassKey::perShapeDraw));
 
 // ---- The models whose shapes went into the maps. The names are guesses
 struct CasterQuery {
@@ -158,7 +158,7 @@ void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& ma
     call.key.unk0c = 0;
     call.key.unk10 = 0x8000;
     call.key.unk28 = 0;
-    const GameDelegate delegate = {addresses.pMemberShapeDraw, this, addresses.pStaticShadowBias, 0};
+    const GameMemberCall delegate = {addresses.pMemberShapeDraw, this, addresses.pStaticShadowBias, 0};
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));
     engine::GetCalls().pass_key_draw(pCasterView, &holder, &call);
     map.End(holder);
