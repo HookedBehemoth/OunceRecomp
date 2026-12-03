@@ -1,7 +1,7 @@
 # The engine libraries (libs/): the game's renderer code as typed C++ shaped like the engine's own libraries (nn::util,
 # nn::gfx, nn::g3d, nn::vfx, sead, agl, gsys, tera). Headers as "nn/...", "sead/...", "agl/..." from libs/include.
-# Built in the zoo configuration only (meson setup -Dzoo=true); its tests and lint run under `meson test --suite libs`.
-nn_cpp_args = target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-fno-exceptions', '-fno-rtti',
+# Built for hookshot_hrhost.so (hrhost/) and, with -Dzoo=true, for the zoo; its tests and lint run under `meson test --suite libs`.
+nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
                              '-Wall', '-Wextra', '-Wpedantic', '-Werror',
                              # (offsetof on the engine's non-standard-layout classes: fixed by the ABI; as Atmosphère)
                              '-Wno-invalid-offsetof'] + meson.get_compiler('cpp').get_supported_arguments([
@@ -397,15 +397,17 @@ nn_dep = declare_dependency(
   link_with: nn_lib,
   include_directories: nn_inc)
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation']
-  test('test_' + t,
-    executable('libs_test_' + t, 'tests/test_' + t + '.cpp',
-      cpp_args: nn_cpp_args,
-      link_args: cxx_link_args,
-      dependencies: nn_dep,
-      implicit_include_directories: false,
-      build_by_default: false),
-    suite: 'libs')
-endforeach
+if get_option('zoo')
+  foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation']
+    test('test_' + t,
+      executable('libs_test_' + t, 'tests/test_' + t + '.cpp',
+        cpp_args: nn_cpp_args,
+        link_args: cxx_link_args,
+        dependencies: nn_dep,
+        implicit_include_directories: false,
+        build_by_default: false),
+      suite: 'libs')
+  endforeach
 
-test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir()], suite: 'libs')
+  test('lint', python, args: ['-I', files('tools/lint.py'), '--root', meson.current_source_dir()], suite: 'libs')
+endif

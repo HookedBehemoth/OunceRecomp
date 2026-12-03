@@ -44,6 +44,8 @@ struct Raw {
     exe: String,
     #[serde(default)]
     title: Option<String>,
+    #[serde(default)]
+    spine: bool,
 }
 
 /// A smoke test (games/<game>/tests.toml): one headless run, compared with the golden runs in the data folder's
@@ -127,6 +129,8 @@ pub struct Game {
     /// the executable's file name in the game folder
     pub exe: String,
     pub title: String,
+    /// the game runs with the translated frame: its folder needs hookshot_hrhost.so (hrhost/)
+    pub spine: bool,
     /// games/<name>/tests.toml's smoke tests
     pub tests: BTreeMap<String, Test>,
     /// the tests `ounce test` runs by default
@@ -169,6 +173,7 @@ impl Game {
             dir,
             // (the executable's file name on this system: Windows runs only a name ending in .exe)
             exe: if cfg!(windows) { format!("{}.exe", raw.exe) } else { raw.exe },
+            spine: raw.spine,
             tests: tests.tests,
             default_tests: tests.default,
             scenes,

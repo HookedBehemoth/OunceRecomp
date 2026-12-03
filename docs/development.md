@@ -82,7 +82,7 @@ To test a change, see [Test OunceRecomp](testing.md). To work on the lifter, see
 
 | Path | What it holds |
 |---|---|
-| `work/<game>/game/` | The game folder: the executable, `ounce_renderer.so`, `image.bin`, the shader caches, and `prepared/`, the texture store |
+| `work/<game>/game/` | The game folder: the executable, `ounce_renderer.so`, OoT's `hookshot_hrhost.so`, `image.bin`, the shader caches, and `prepared/`, the texture store |
 | `work/<game>/lift/` | The lift's files for the reverse-engineering tools, and the link map |
 | `work/<game>/runs/<name>/` | One run: the log, the timeline and the screenshots |
 | `work/renderer/` | The renderer's Meson build, shared by the games |

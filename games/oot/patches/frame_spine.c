@@ -638,10 +638,8 @@ static void spine_start(void *arg) {
         ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
         a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
-        if (inlined) {
-            hos_log("frame spine: ERROR: the game's NVN code writes command memory itself (g_84ca2dd8 is %u): the game's functions are used", inlined);
-            return;
-        }
+        if (inlined)
+            hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do. hr.spine=0 runs the game's own frame", inlined);
         api->spine_setup(&s_nvn, &s_calls, &a);
         log_lost_patches();
     }

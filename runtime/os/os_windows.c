@@ -636,6 +636,11 @@ os_lib *os_lib_open(const char *path) {
     HMODULE m = LoadLibraryExW(w, NULL, has_dir ? LOAD_WITH_ALTERED_SEARCH_PATH : 0);
     return (os_lib *)m;
 }
+const char *os_lib_error(void) {
+    static _Thread_local char why[32];
+    snprintf(why, sizeof why, "Windows error %lu", (unsigned long)GetLastError());
+    return why;
+}
 void *os_lib_sym(os_lib *l, const char *name) { return l ? (void *)GetProcAddress((HMODULE)l, name) : NULL; }
 void *os_sym(const char *name) {
     void *p = (void *)GetProcAddress(GetModuleHandleW(NULL), name);

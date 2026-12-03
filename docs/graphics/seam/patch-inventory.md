@@ -1,7 +1,7 @@
 # Which game patches go, and when
 
 All 41 files in `games/oot/patches` (839 patches, 20,948 lines of C). Read at `19d256074`, 2026-12-03. Nothing was run
-or built. "Our code" is libs; it runs with `hr.spine=1`, which is **off by default**.
+or built. "Our code" is libs; it runs with `hr.spine=1`, the default since `wt/spine-default`.
 
 **What goes.** The game's own recording of its picture, the patches that only serve it, and the mirror draw.
 **What stays.** The NVN side (`runtime/nvn_*.c`, `renderer/`). Both paths use it. Texture loading, memory pools and
@@ -144,9 +144,8 @@ What stays, and why:
 
 ## What must be true before our code is on by default
 
-1. **It must ship.** `hookshot_hrhost.so` is built only with `-Dzoo=true` (`hrhost/meson.build`) and looked up in the
-   checkout's `build/zoo`. `ounce` does not build it. No Windows build was found. If it is missing, the log says
-   `frame spine: off` and the game's code runs, so the default would change **without an error**.
+1. **It must ship.** Done on Linux (`wt/spine-default`): `ounce build oot` builds it and puts it beside the game, and a
+   missing module stops the game. No Windows build.
 2. **Stand-ins must not be reachable.** About 190 engine functions end the process when the frame reaches them.
    Two scenes reach none. Other scenes are not shown.
 3. **The game functions called by address are counted.** 134 `GUEST_FN` declarations (7 of them are hooked as well) and

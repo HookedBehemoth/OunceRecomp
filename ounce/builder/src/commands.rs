@@ -60,6 +60,12 @@ fn logged(mut cmd: Command, what: &str, log: &Path) {
 pub const PREBUILT_RENDERER: &str = if cfg!(windows) { "prebuilt/ounce_renderer.dll" } else { "prebuilt/ounce_renderer.so" };
 /// the renderer's file name in its build folder and in the game folder
 pub const RENDERER: &str = if cfg!(windows) { "ounce_renderer.dll" } else { "ounce_renderer.so" };
+/// The module with the translated frame (hrhost/), which a game with `spine` in its game.toml needs beside its
+/// executable; not built on Windows yet. A release's is beside its renderer
+pub const MODULE: &str = "hookshot_hrhost.so";
+pub const PREBUILT_MODULE: &str = "prebuilt/hookshot_hrhost.so";
+/// The module's path in a Meson build folder, and its Ninja target
+pub const MODULE_TARGET: &str = "hrhost/hookshot_hrhost.so";
 
 /// The Vulkan headers the renderer is built with against the sysroot (where the system's /usr/include cannot be on
 /// the path): the cache folder's `appimage/Vulkan-Headers-<version>`, fetched once (outside the sources: Meson takes no
@@ -89,13 +95,19 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 /// the system's compiler libraries and headers, and links only if they need nothing newer than the sysroot's glibc.
 /// `meson setup` runs when the folder has no build.ninja yet, or again (--reconfigure) when these options changed
 /// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
-/// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll).
-fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize) -> PathBuf {
+/// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll), and hookshot_hrhost.so when `spine` asks for it
+/// (the same build: its options and its C++ library; not on Windows).
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Option<PathBuf>) {
+    let spine = spine && !cfg!(windows);
     // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
         println!("the renderer: {} (prebuilt)", prebuilt.display());
-        return prebuilt;
+        let module = layout.root.join(PREBUILT_MODULE);
+        if spine && !module.is_file() {
+            fail(format!("{} is missing: the game needs it (the translated frame)", module.display()));
+        }
+        return (prebuilt, spine.then_some(module));
     }
     let dir = layout.renderer_build();
     for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
@@ -145,7 +157,12 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize) ->
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir);
     logged(c, "the renderer's build", log);
-    dir.join("renderer").join(RENDERER)
+    if spine {
+        let mut c = Command::new("ninja");
+        c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).arg(MODULE_TARGET);
+        logged(c, "the build of the translated frame (hookshot_hrhost.so)", log);
+    }
+    (dir.join("renderer").join(RENDERER), spine.then(|| dir.join(MODULE_TARGET)))
 }
 
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
@@ -180,7 +197,8 @@ pub fn build(args: &[String]) {
     let sysroot = None::<PathBuf>;
     #[cfg(not(windows))]
     let sysroot = Some(crate::sysroot::find(&layout.root, &config.cache_dir()));
-    let so = renderer(&layout, &log, sysroot.as_deref(), jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get())));
+    let threads = jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let (so, module) = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
     #[cfg(windows)]
     let ffmpeg = crate::windows::ffmpeg(&config.cache_dir());
     #[cfg(not(windows))]
@@ -197,6 +215,9 @@ pub fn build(args: &[String]) {
     }
     a.extend(["--direct".into(), s(&so), "--ffmpeg".into(), s(&ffmpeg), "--game".into(), s(&game.dir), "--root".into(), s(&layout.root)]);
     a.extend(["--obj".into(), s(&layout.obj_dir())]);
+    if let Some(m) = &module {
+        a.extend(["--module".into(), s(m)]);
+    }
     if let Some(r) = &sysroot {
         a.extend(["--sysroot".into(), s(r)]);
     }

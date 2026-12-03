@@ -41,8 +41,10 @@ renderer_cpp_args = target_args + ['-D_GNU_SOURCE'] + std_includes + [
 # (the C++ library, linked statically: the compiler's libstdc++, or a release's libc++, whose sysroot's libstdc++ is
 # too old for <format>; its symbols are kept local to the renderer)
 libcxx = get_option('libcxx')
+cxx_include_args = []
 if libcxx != ''
-  renderer_cpp_args = ['-nostdinc++', '-isystem', libcxx / 'include/c++/v1'] + renderer_cpp_args
+  cxx_include_args = ['-nostdinc++', '-isystem', libcxx / 'include/c++/v1']
+  renderer_cpp_args = cxx_include_args + renderer_cpp_args
   cxx_link_args = ['-nostdlib++', libcxx / 'lib/libc++.a', libcxx / 'lib/libc++abi.a', '-Wl,--exclude-libs,ALL', '-static-libgcc']
 elif windows
   cxx_link_args = []   # (the static C++ library comes with -fms-runtime-lib=static)
@@ -69,12 +71,14 @@ subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
 subdir('renderer')
-# (the renderer rewrite: the engine libraries (libs/), the renderer library (hr/) and the zoo (zoo/), the standalone
-# executable that tests it over the game's files, no game code; opt-in, so a game's build never configures them:
+# (the translated frame: the engine libraries (libs/), the renderer library (hr/), and hookshot_hrhost.so (hrhost/), the
+# module a game's build ships; with -Dzoo=true also the zoo (zoo/), the standalone executable over the game's files:
 # meson setup --native-file renderer/meson/clang.ini -Dzoo=true build/zoo)
-if get_option('zoo')
+if not windows or get_option('zoo')
   subdir('libs')
   subdir('hr')
-  subdir('zoo')
+  if get_option('zoo')
+    subdir('zoo')
+  endif
   subdir('hrhost')
 endif

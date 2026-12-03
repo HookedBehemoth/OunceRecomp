@@ -100,7 +100,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        two measurements: a time or the memory grown by more than --fail (25) percent
                                        fails, by more than --warn (10) warns; sizes warn; times are judged only on the
                                        same CPU and jobs
-  build <out dir> --direct <ounce_renderer.so> --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
+  build <out dir> --direct <ounce_renderer.so> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --game <dir> --obj <dir> [-j N] [--cache <dir>] [--version <text>]
         [--check <obj dir>] [--gen <lift dir> [--gen-parts]] [--map <file>] [--progress] [--root <dir>] [--exefs <dir>]
         [--dump <file.nup|folder> [--title <t>] [--dump-dir <dir>]] [--no-textures] [--quality fast|high] [--shaders]
         [--sysroot <dir>] [--sdl <libSDL3.so.0>]
@@ -526,6 +526,7 @@ fn build(args: &[String]) {
     let (mut cjobs, mut out, mut check, mut direct) = (jobs, None::<PathBuf>, None::<PathBuf>, None::<PathBuf>);
     let (mut cache_dir, mut version) = (None::<PathBuf>, None::<String>);
     let mut sysroot_dir = None::<PathBuf>;
+    let mut module = None::<PathBuf>;
     let (mut gen, mut gen_parts, mut progress) = (None::<PathBuf>, false, false);
     let (mut dump_src, mut dump_dir, mut title) = (None::<PathBuf>, None::<PathBuf>, None::<String>);
     let mut settings = ounce_tex::convert::Settings::FAST;
@@ -538,6 +539,7 @@ fn build(args: &[String]) {
             "-j" => cjobs = val().parse().unwrap_or_else(|_| fail("-j N")),
             "--check" => check = Some(val().into()),
             "--direct" => direct = Some(val().into()),
+            "--module" => module = Some(val().into()),
             "--ffmpeg" => ffmpeg = Some(val().into()),
             "--cache" => cache_dir = Some(val().into()),
             "--version" => version = Some(val()),
@@ -711,6 +713,8 @@ fn build(args: &[String]) {
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
     let mut installs = vec![(direct.clone(), out.join(commands::RENDERER)), (obj.join("image.bin"), out.join("image.bin"))];
+    // (the translated frame, for a game that runs with it)
+    installs.extend(module.iter().map(|m| (m.clone(), out.join(commands::MODULE))));
     // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)
     installs.extend(sdl_lib.iter().map(|l| (l.clone(), out.join(if cfg!(windows) { windows::SDL_DLL } else { sdl::LIB }))));
     if cfg!(windows) {

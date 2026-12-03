@@ -234,8 +234,8 @@ extern "C" {
     B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    S(HR_HOST_LIB, "hr.host_lib", DEV, "", "hr's module (empty: build/zoo/hrhost/hookshot_hrhost.so of the checkout the game folder is in)") \
-    B(HR_SPINE, "hr.spine", DEV, 0, "OoT: the frame functions libs has translated run instead of the game's (docs/graphics/seam/frame-spine.md); needs hr's module") \
+    S(HR_HOST_LIB, "hr.host_lib", DEV, "", "the module with the translated frame (empty: hookshot_hrhost.so beside the game's executable, else the checkout's build/zoo/hrhost)") \
+    B(HR_SPINE, "hr.spine", DEV, 1, "OoT: the frame functions libs has translated run instead of the game's (docs/graphics/seam/frame-spine.md); without the module (hr.host_lib) the game stops. 0: the game's own") \
     I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 3, "(2: the game's render jobs against the game's; 3: libs' against libs') OoT: with hr.spine, each checked function runs as libs' code without effect and then as the game's, and the log has the first NVN call that differs (games/oot/patches/spine_check.h)") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \

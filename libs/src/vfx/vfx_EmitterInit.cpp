@@ -2,6 +2,8 @@
 #include "nn/vfx/vfx_EmitterInit.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 
 #include "nn/util/util_Memory.h"
 

@@ -7,6 +7,7 @@
 #include "stand_in.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "nvn/nvn_Buffer.h"
+#include "compute_bind_sink.h"
 #include "pass_draw_sink.h"
 
 using hr::g_draw_sink;
@@ -99,4 +100,7 @@ u64 nvn::Buffer::GetAddress() const {
     u64 address = 0;
     std::memcpy(&address, storage, sizeof address);
     return address;
+}
+const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) { HR_STAND_IN();
+    return index >= 0 && index < 256 ? hr::g_system_programs[index] : nullptr;
 }

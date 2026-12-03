@@ -54,7 +54,7 @@ A rebuild with nothing changed takes 8 to 10 s, most of it the lift.
 
 ## The game folder
 
-`ounce tool build <out> --direct <ounce_renderer.so> --ffmpeg <dir> --dump <file.nup|folder>` makes it:
+`ounce tool build <out> --direct <ounce_renderer.so> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --dump <file.nup|folder>` makes it:
 
 | Path | What |
 |---|---|

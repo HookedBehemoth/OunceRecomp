@@ -9390,7 +9390,3 @@ void Renderer::trace_end() {
 }
 
 }  // namespace hr
-
-const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) { HR_STAND_IN();
-    return index >= 0 && index < 256 ? hr::g_system_programs[index] : nullptr;
-}

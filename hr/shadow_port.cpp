@@ -4,6 +4,7 @@
 #include "stand_in.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 

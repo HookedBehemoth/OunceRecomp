@@ -14,6 +14,9 @@ exe = "Ocarina of Time"
 title = "The Legend of Zelda: Ocarina of Time"
 icon = "icon.bmp"
 
+# the game runs with the translated frame: hookshot_hrhost.so (hrhost/) is built and put beside the executable
+spine = true
+
 # the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order (list_kinds.c's before eng_jobs.c's)
 patches = [
