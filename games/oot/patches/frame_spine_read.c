@@ -196,3 +196,23 @@ PATCH_FUNC(0x80586fd0, word(0xd503237f), body(0xd2058f409532ef90), aapcs, none, 
     if (checked) spine_check_state_end("foliage's frame start");
     if (cut_count && os_atomic_inc(&cuts) <= 20) hos_log("frame spine: the grass cut record: %u cuts read back", cut_count);
 }
+
+/* ---- a visibility query of game logic (agl::VisibilityQuery): the three slots, the result */
+PATCH_FUNC(0x80825460, word(0xd503237f), body(0x64eaf40405afb767), aapcs, none, spine_visibility_read, orig, as(x0, query)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, query);
+        return;
+    }
+    static volatile int32_t n, results;
+    count_call(&n, "occl_query_result_read");
+    const int checked = spine_check_state_begin();
+    if (checked) {
+        spine_check_state_add("the query", query, 0x28);
+        guest_orig(orig, query);
+        spine_check_state_libs();
+    }
+    api->spine_visibility_read(GP(query));
+    if (checked) spine_check_state_end("visibility query's read");
+    if ((*(const uint8_t *)GP(query + 0x20) & 1) && os_atomic_inc(&results) <= 5) hos_log("frame spine: a visibility query's result: %llu samples", (unsigned long long)G64(query + 0x18));
+}

@@ -111,6 +111,10 @@ SPINE_ENTRY void hr_host_spine_exposure_read(void* analyzer, uint32_t flags, con
     const hr::TranslatedFrame frame;
     static_cast<gsys::SceneShadingAnalyzer*>(analyzer)->Update(flags, *static_cast<const gsys::EnvPlayer*>(player));
 }
+SPINE_ENTRY void hr_host_spine_visibility_read(void* query) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::VisibilityQuery*>(query)->ReadResult();
+}
 SPINE_ENTRY void hr_host_spine_foliage_lists_reset(void* objects) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::FoliageMeshObjects*>(objects)->ResetLists();

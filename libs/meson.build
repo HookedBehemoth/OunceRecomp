@@ -108,6 +108,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_ViewCamera.cpp',
     'src/agl/agl_DepthBufferExCamera.cpp',
     'src/agl/agl_OcclusionQuery.cpp',
+    'src/agl/agl_VisibilityQuery.cpp',
     'src/gsys/gsys_ModelTextures.cpp',
     'src/gsys/gsys_ModelUnit.cpp',
     'src/util/util_ResDic.cpp',

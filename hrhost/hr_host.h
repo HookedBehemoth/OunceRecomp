@@ -207,6 +207,7 @@ void hr_host_spine_depth_write_constants(void *buffer);
 void hr_host_spine_depth_read_grid(void *buffer);
 void hr_host_spine_light_visibility_read(void *manager);
 void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *player);
+void hr_host_spine_visibility_read(void *query);
 void hr_host_spine_foliage_lists_reset(void *objects);
 void hr_host_spine_foliage_scene_begin(void *scene, const void *system, void *random);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
@@ -365,6 +366,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_read_grid) \
     X(spine_light_visibility_read) \
     X(spine_exposure_read) \
+    X(spine_visibility_read) \
     X(spine_foliage_lists_reset) \
     X(spine_foliage_scene_begin) \
     X(spine_render_job) \

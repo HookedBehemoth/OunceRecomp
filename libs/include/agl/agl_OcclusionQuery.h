@@ -43,6 +43,31 @@ public:
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);
 
+/// A visibility query of game logic: a query and its last three reports, each on its way for some frames
+struct VisibilityQuery {
+    static constexpr u8 Flag_Arrived = 1u << 0;   // the result is a report's
+    static constexpr u8 Flag_Visible = 1u << 1;   // samples passed (without a result: set)
+    static constexpr u8 Flag_Short = 1u << 2;     // a report is there a frame earlier
+    static constexpr u64 NoResult = ~0ull;
+    enum class SlotState : u8 { Free, Posted, Waiting, Ready };
+
+    u64 unk00 = 0;
+    const OcclusionQuery* pQuery = nullptr;       // +0x08
+    u64 unk10 = 0;
+    u64 sampleCount = NoResult;                   // +0x18
+    u8 flags = 0;                                 // +0x20
+    u8 viewIndex = 0;                             // +0x21
+    SlotState slots[3] = {};                      // +0x22
+
+    /// occl_query_result_read: a frame on; the result of the first slot whose report is ready
+    void ReadResult();
+
+private:
+    u64 ReadReport(u32 slot) const;
+};
+static_assert(NN_OFFSETOF(VisibilityQuery, sampleCount) == 0x18);
+static_assert(NN_OFFSETOF(VisibilityQuery, slots) == 0x22);
+
 // A query set (0xb8 bytes)
 struct OcclusionQuerySet {
     static constexpr u32 Flag_Enabled = 3u;          // both bits: the queries are drawn
