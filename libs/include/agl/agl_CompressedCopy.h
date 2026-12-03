@@ -1,0 +1,24 @@
+#pragma once
+
+#include "agl/agl_TextureSampling.h"
+
+namespace agl {
+struct DrawHolder;
+
+/// Layers and levels of a texture from others of another. Drawn as blocks: a level's pixels are the blocks of the
+/// compressed texture
+struct TextureCopyRange {
+    s32 layerCount = 1;
+    s32 levelCount = 1;
+    s32 toLayer = 0;
+    s32 toLevel = 0;
+    s32 fromLayer = 0;
+    s32 fromLevel = 0;
+};
+
+namespace record {
+/// Compresses a texture into a block compressed one (f_8353c990)
+void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range);
+}  // namespace record
+
+}  // namespace agl

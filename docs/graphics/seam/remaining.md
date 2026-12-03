@@ -75,7 +75,7 @@ done).
 - `pass_env_cubemap`: the compared frames blend two faces. The copy of all six faces was not compared, and the array of cubes was not looked up.
 - `CubeTarget` (`agl_CubeTarget.cpp`): faces drawn at double size or with a depth texture are untested; only the capture draws those.
 - The light clusters: the snapshot's were not compared. Whether the scenes use the occlusion data was not looked up.
-- The cubes' capture (`gsys_EnvCubeDraw.cpp`): clearing a block compressed cube (f_8353c990) is not translated; libs stops there.
+- The cubes' capture (`gsys_EnvCubeDraw.cpp`): clearing a block compressed cube (f_8353c990: `agl_CompressedCopy.cpp`) is untested: never run, compiled only.
 - The cubes' capture, untested: bake lights in the faces, cube arrays, faces drawn at double size, `ClearFaces`.
 - The sky (`gsys_SkyDraw.cpp`): compared in Deku Tree and Hyrule Field child with one set of values each, the camera at rest. The cube's sky (depth tested) is compared too. Untested: any options of the program the two scenes do not use.
 - The bake lights (`gsys_BakeLightDraw.cpp`): calls and values compared in the cubes of Deku Tree and Hyrule Field child; the equal brightness of the main view compared there too. Untested: the main view (its flag is off in both scenes) and infinitely long vectors.

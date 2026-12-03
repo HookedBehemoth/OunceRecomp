@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "agl/agl_CompressedCopy.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
@@ -154,8 +155,12 @@ void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
     const bool isArray = (entry.pPool->mode & agl::env::CubeMode::kArray) != 0;
     const u32 cubeIndex = isArray ? unit.arrayIndex : 0u;
     if (IsBlockCompressed(*unit.pTexture)) {
-        // (the game draws black into every layer and level: f_8353c990, not translated yet)
-        engine::GetCalls().fatal("gsys::EnvCubeDraw: a block compressed cube is to be cleared");
+        const auto& black = *static_cast<const agl::TextureSamplerData*>(GetSystemTextures().pFluid);
+        agl::TextureCopyRange range;
+        range.layerCount = kFaceCount;
+        range.levelCount = unit.pTexture->mipLevels;
+        range.toLayer = static_cast<s32>(cubeIndex) * kFaceCount;
+        agl::record::CompressTexture(holder, black, reinterpret_cast<const agl::RegisteredTextureData&>(*unit.pTexture), range);
         return;
     }
     static constexpr f32 kBlack[4] = {0.0f, 0.0f, 0.0f, 1.0f};
