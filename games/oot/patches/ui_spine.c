@@ -226,6 +226,35 @@ PATCH_FUNC(0x80451ba0, word(0xd503237f), body(0x84fa3c5381205521), aapcs, none, 
 }
 
 /* ---- The constants' memory ---- */
+#define POOL_FLAGS 0x110
+#define POOL_FLAGS_SIZE 0x10
+#define BUFFERS_AT 0x120
+#define BUFFER_SIZE 0x48
+#define RINGS_AT 0x1b0
+#define RING_STRIDE 0x30
+#define RING_ADDRESS 8
+#define RING_SIZES 0x18   /* (size, alignment, used) */
+#define SCRATCH_SIZES 0x218   /* (size, used) */
+#define HALVES 2
+#define HALF_AT 0x228
+#define CONSTANTS_AT 0xe20   /* (in the drawing's resources) */
+/* hr.spine_check: the game makes a second memory, and all that is not an address is compared, and the halves' distance */
+static void compare_memory(const uint8_t *game, const uint8_t *libs) {
+    static compared flags = {"ui memory: pool flags"}, buffers = {"ui memory: buffer flags"}, rings = {"ui memory: ring sizes"},
+                    scratch = {"ui memory: scratch sizes"}, distance = {"ui memory: distance of the halves"};
+    compare(&flags, game + POOL_FLAGS, libs + POOL_FLAGS, POOL_FLAGS_SIZE);
+    uint64_t at[HALVES][2];
+    for (int i = 0; i < HALVES; i++) {
+        compare(&buffers, game + BUFFERS_AT + i * BUFFER_SIZE, libs + BUFFERS_AT + i * BUFFER_SIZE, 8);
+        compare(&rings, game + RINGS_AT + i * RING_STRIDE + RING_SIZES, libs + RINGS_AT + i * RING_STRIDE + RING_SIZES, 0x18);
+        memcpy(&at[i][0], game + RINGS_AT + i * RING_STRIDE + RING_ADDRESS, 8);
+        memcpy(&at[i][1], libs + RINGS_AT + i * RING_STRIDE + RING_ADDRESS, 8);
+    }
+    const uint64_t between[2] = {at[1][0] - at[0][0], at[1][1] - at[0][1]};
+    compare(&distance, &between[0], &between[1], 8);
+    compare(&scratch, game + SCRATCH_SIZES, libs + SCRATCH_SIZES, 0x10);
+    hos_log("spine check: ui memory: compared with a second one the game made");
+}
 PATCH_FUNC(0x80f6a950, word(0xd503237f), body(0x25ec9ef18c98e21d), aapcs, none, ui_constants_memory, orig, sp, as(x0, memory), as(x1, heap), as(x2, sizes)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
@@ -236,4 +265,35 @@ PATCH_FUNC(0x80f6a950, word(0xd503237f), body(0x25ec9ef18c98e21d), aapcs, none, 
     nvn_pool_role_begin(NVN_POOL_ROLE_DYNAMIC, "the 2D constants' memory");   /* (as pools.c's two rows inside the game's) */
     api->spine_ui_constants_memory(GP(memory), GP(heap), GP(sizes));
     nvn_pool_role_end();
+    if (spine_check_control() == 1) {
+        static _Alignas(16) uint8_t second[0x240];
+        guest_orig(orig, (uint64_t)(uintptr_t)second, heap, sizes);
+        compare_memory(second, GP(memory));
+    }
+}
+/* As the screens begin: the other half is written from now on (0x837a1a60), and its memory is empty */
+PATCH_AT(0x837a1aec, word(0x4b0902a9), instead, w9, ui_constants_swap, as(x20, resources), as(x21, one), as(x9, frame)) {
+    const uint32_t game = (uint32_t)(one - frame);   /* sub w9, w21, w9; the game's store after it writes the returned value */
+    const hr_host_api *api = frame_spine();
+    if (!api) return game;
+    static compared c = {"ui memory: half"};
+    static volatile int32_t n;
+    count_call(&n, "ui_constants_swap");
+    const uint8_t *half = (const uint8_t *)GP(resources + CONSTANTS_AT + HALF_AT);
+    api->spine_ui_constants_swap(GP(resources + CONSTANTS_AT));
+    if (spine_check_control() == 1) {
+        const uint8_t expected = (uint8_t)game;
+        compare(&c, &expected, half, 1);
+    }
+    return *half;
+}
+PATCH_FUNC(0x8156abc0, word(0x9100a008), body(0x9d206a72cb4ec2f0), aapcs, none, ui_ring_empty, orig, as(x0, ring)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, ring);
+    else api->spine_ui_ring_empty(GP(ring));
+}
+PATCH_FUNC(0x8156ab70, word(0x91004008), body(0x68c45ec1869a0ba7), aapcs, none, ui_scratch_empty, orig, as(x0, scratch)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, scratch);
+    else api->spine_ui_scratch_empty(GP(scratch));
 }

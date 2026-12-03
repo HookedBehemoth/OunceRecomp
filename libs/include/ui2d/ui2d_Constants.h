@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
@@ -23,11 +25,12 @@ struct ConstantRing {
     Block Allocate(usize blockSize, usize alignment);
     /// A copy of the data in it; the address stays as it was when the memory is full
     void Write(nn::gfx::GpuAddress& outAddress, const void* pData, usize dataSize, usize alignment);
+    void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
 };
 static_assert(NN_OFFSETOF(ConstantRing, used) == 0x28);
 static_assert(sizeof(ConstantRing) == 0x30);
 
-/// The memory of all constants: a pool of two halves, one for each frame. (The game sets the half and empties it)
+/// The memory of all constants: a pool of two halves, one for each frame. (`Swap`, then `Empty` of the half and of the scratch, as the screens begin)
 struct ConstantMemory {
     static constexpr u32 FrameCount = 2;
 
@@ -50,6 +53,8 @@ struct ConstantMemory {
         void* pMemory = nullptr;
         u64 size = 0;
         u64 used = 0;
+
+        void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
     };
 
     Pool pool;                            // +0x000
@@ -62,6 +67,8 @@ struct ConstantMemory {
         const u8 index = static_cast<u8>(frame);
         return rings[index < FrameCount ? index : 0];
     }
+    /// The next frame writes the other half
+    void Swap() { frame = static_cast<s8>(FrameCount - 1 - static_cast<u32>(frame)); }
     /// The memory taken from the heap (f_80f6a950)
     void Init(void* pHeap, const Sizes& sizes);
 };

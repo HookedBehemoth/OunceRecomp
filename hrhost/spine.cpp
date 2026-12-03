@@ -244,6 +244,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constant
     const hr::TranslatedFrame frame;
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_swap(void* memory) { static_cast<ui2d::ConstantMemory*>(memory)->Swap(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_ring_empty(void* memory) { static_cast<ui2d::ConstantRing*>(memory)->Empty(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_scratch_empty(void* memory) { static_cast<ui2d::ConstantMemory::Scratch*>(memory)->Empty(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     const hr::TranslatedFrame frame;
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);

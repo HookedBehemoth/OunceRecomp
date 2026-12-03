@@ -80,6 +80,9 @@ void hr_host_spine_ui_text_glyphs(void *glyphs, void *ring);
 void hr_host_spine_ui_effect_constants(void *effects, void *ring, int32_t buffer);
 const void *hr_host_spine_ui_ring_data(const void *ring, uint64_t address);
 void hr_host_spine_ui_constants_memory(void *memory, void *heap, const void *sizes);
+void hr_host_spine_ui_constants_swap(void *memory);
+void hr_host_spine_ui_ring_empty(void *memory);
+void hr_host_spine_ui_scratch_empty(void *memory);
 void hr_host_spine_shader_params(void *params, int32_t buffer);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
@@ -370,6 +373,9 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_ui_effect_constants) \
     X(spine_shader_params) \
     X(spine_ui_constants_memory) \
+    X(spine_ui_constants_swap) \
+    X(spine_ui_ring_empty) \
+    X(spine_ui_scratch_empty) \
     X(spine_ui_ring_data) \
     X(spine_vfx_system_bind) \
     X(spine_vfx_particle_draw) \
