@@ -19,7 +19,12 @@ struct SceneDispatchSource {
         u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
         u8 samplerC[0xf8] = {};                 // +0x218: a texture sampler
         u8 samplerD[0xf8] = {};                 // +0x310: a texture sampler
-        u8 samplerE[0x890 - 0x408] = {};        // +0x408: a texture sampler
+        u8 samplerE[0xf8] = {};                 // +0x408: a texture sampler
+        u8 reserved500[0x510 - 0x500] = {};
+        u8 waterBuffer[0x68] = {};              // +0x510: the render buffer before and after the water
+        u8 waterTargetA[0x108] = {};            // +0x578: its color targets
+        u8 waterTargetD[0x108] = {};            // +0x680
+        u8 waterDepthTarget[0x108] = {};        // +0x788: its depth target
         u8 buffer[0x68] = {};                   // +0x890: the reduced passes' render buffer
         u8 target[0x108] = {};                  // +0x8f8: its color target
         u8 depthTarget[0xb90 - 0xa00] = {};     // +0xa00: its depth target
@@ -33,6 +38,9 @@ struct SceneDispatchSource {
     static_assert(NN_OFFSETOF(View, pTextureE) == 0x18);
     static_assert(NN_OFFSETOF(View, samplerB) == 0x120);
     static_assert(NN_OFFSETOF(View, samplerE) == 0x408);
+    static_assert(NN_OFFSETOF(View, waterBuffer) == 0x510);
+    static_assert(NN_OFFSETOF(View, waterTargetA) == 0x578);
+    static_assert(NN_OFFSETOF(View, waterDepthTarget) == 0x788);
     static_assert(NN_OFFSETOF(View, buffer) == 0x890);
     static_assert(NN_OFFSETOF(View, target) == 0x8f8);
     static_assert(NN_OFFSETOF(View, depthTarget) == 0xa00);
@@ -48,7 +56,8 @@ struct SceneDispatchSource {
     u8 reserved0c[4] = {};
     View* pViews = nullptr;  // +0x10
     u8 isOn = 0;             // +0x18: 1
-    u8 reserved19[7] = {};
+    u8 hasFluid = 0;         // +0x19: 1: the fluid's fog is drawn
+    u8 reserved1a[6] = {};
     const Program* pProgram = nullptr;   // +0x20
     f32 clearColor[4] = {};              // +0x28: of the reduced prepass
     u8 flags = 0;            // +0x38: bit 0: off
@@ -63,12 +72,16 @@ struct SceneDispatchSource {
     void DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const;
     /// The reduced depth's copy, with the water and the models that bend light drawn into it (pass_fog_half_depth)
     void DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const;
+    /// The effects and the fluid's fog before the water and after it, into samplers A and B's textures (pass_fog_water)
+    void DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const;
     /// The fog effects of the small size, drawn over the picture (pass_fog_type3)
     void DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
 };
 static_assert(NN_OFFSETOF(SceneDispatchSource, pProgram) == 0x20);
 static_assert(NN_OFFSETOF(SceneDispatchSource, pViews) == 0x10);
 static_assert(NN_OFFSETOF(SceneDispatchSource, isOn) == 0x18);
+static_assert(NN_OFFSETOF(SceneDispatchSource, hasFluid) == 0x19);
+static_assert(NN_OFFSETOF(SceneDispatchSource, clearColor) == 0x28);
 static_assert(NN_OFFSETOF(SceneDispatchSource, flags) == 0x38);
 
 struct SceneDispatch {

@@ -375,7 +375,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
     fogEvent.Wait(holder);
     SetShadingRatePalettes(holder);
     pDispatchSource->DrawReducePrepass(holder, viewSlot, view, config);
-    calls.pass_fog_water(pDispatchSource, &holder, viewSlot, &view, &config);
+    pDispatchSource->DrawWaterFog(holder, viewSlot, view, config);
     if (!pDispatchSource->IsOn()) return;
     if (const void* pDefault = GetSystemTextures().pFog) {
         SetTexture(view, kTexture_FogA, pDefault);

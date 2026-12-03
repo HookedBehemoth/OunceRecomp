@@ -65,7 +65,7 @@
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
     ENGINE_CALL(void, pass_wet_mask, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_skin_shading, (void* pObject, void* pHolder, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, pass_fog_water, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
+    ENGINE_CALL(void, vfx_draw_by_method, (const void* pFog, void* pHolder, uint32_t viewSlot, uint32_t method, const void* pView, const void* pConfig, uint32_t width, uint32_t height)) \
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
@@ -337,6 +337,8 @@
     ENGINE_PLACE(FogWaterDepth) \
     ENGINE_PLACE(FogHalfDepth) \
     ENGINE_PLACE(FluidDepth) \
+    ENGINE_PLACE(FogAfterWater) \
+    ENGINE_PLACE(FogBeforeWater) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \
