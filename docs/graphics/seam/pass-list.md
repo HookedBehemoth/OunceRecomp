@@ -267,7 +267,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 58 | done (libs, `gsys_SceneEnd.cpp`; the second event kind was only forced, its freeing step with no NVN calls to compare; `f_80276210`, the radial blur texture, is libs too (`EndTargets::Draw`), only forced: 83 calls and the 12 block values equal, never drawn in our scenes): `pass_vrs_bilateral` 0x802740c0 | 715 | – | – | Barrier, BindShadingRateImage, ShadingRateImagePalette, SignalEvent, WaitEvent | `f_80276210`, `f_80274bf0`, `f_80274e40`, `f_802750a0`, `f_831f4600`, `f_831e2b50`, `f_809f1170`, `f_8025d950`; 11 shared | 3 |
 | 58 | done (libs, `gsys_SceneEnd.cpp`): `pass_vrs_bilateral`'s draw 0x802757d0 | 219 | `pass_vrs_bilateral` | – | DrawArrays | 9 shared | 0 |
 | 58 | done (libs, `agl_DepthBufferDraw.cpp`, `DispatchEnd`; from the linear depth and in a compute list are untested): `depth_buffer_effects_end` 0x8067e030 | 200 | `pass_vrs_bilateral`, `layer_post_effects` | – | Barrier, DispatchCompute | `f_80d33650`, `f_834bbd20`, `f_834bbd40`, `f_834bbe40`, `f_80b5ba80`; 4 shared | 0 |
-| – | `pass_bilateral_grid` 0x802754d0 | 190 | `pass_vrs_bilateral` | – | – | 3 shared | 0 |
+| – | done (libs, `gsys_BilateralGrid.cpp`; no scene reaches it, only forced: its one-step and three-step forms have equal calls and equal block values; a given mask texture is untested): `pass_bilateral_grid` 0x802754d0 | 190 | `pass_vrs_bilateral` | – | – | 3 shared | 0 |
 | – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass_light` 0x8065dca0 | 82 | `pass_scene_pipeline` | – | – | – | 0 |
 | – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass_temp` 0x8065ddf0 | 226 | `pass_shadow_prepass_light` | – | – | 4 shared | 0 |
 | – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass` 0x8065e180 | 519 | `pass_shadow_prepass_light` | doc | – | `f_83569b20`; 3 shared | 1 |
@@ -275,7 +275,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `gsys_SsaoDraw.cpp`): `pass_ssao_work` 0x80660010 | 96 | `pass_scene_pipeline` | – | – | 1 shared | 0 |
 | – | done (libs, `gsys_SsaoDraw.cpp`): `pass_ssao` 0x80663c20 | 183 | `pass_scene_pipeline` | – | – | 2 shared | 0 |
 | – | done (libs, `gsys_ScreenSpaceShadow.cpp`): `pass_screen_space_shadow` 0x80664830 | 306 | `pass_scene_pipeline` | doc | – | 2 shared | 1 |
-| – | `pass_bilateral_grid_compute` 0x808bf670 | 2220 | `pass_vrs_bilateral` | – | Barrier, DispatchCompute | `f_80ec8de0`; 18 shared | 0 |
+| – | done (libs, `gsys_BilateralGrid.cpp`; no scene reaches it, only forced: its one-step and three-step forms have equal calls and equal block values; a given mask texture is untested): `pass_bilateral_grid_compute` 0x808bf670 | 2220 | `pass_vrs_bilateral` | – | Barrier, DispatchCompute | `f_80ec8de0`; 18 shared | 0 |
 | – | `pass_ao_bilateral` 0x80947090 | 187 | `pass_opaque_xlu` | – | – | `f_80947380` | 0 |
 
 ### 7. Closest surface: 2 functions, 6,218 instructions
