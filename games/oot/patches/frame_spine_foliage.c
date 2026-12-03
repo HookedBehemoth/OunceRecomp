@@ -140,18 +140,3 @@ PATCH_FUNC(0x805879e0, word(0xd503237f), body(0x5ed4ff0e5a85294b), aapcs, none, 
     if (checked) spine_check_state_end("foliage's frame start");
     if (cut_count && os_atomic_inc(&cuts) <= 20) hos_log("frame spine: the grass cut record: %u cuts read back", cut_count);
 }
-
-/* ---- the foliage's draws (gsys::FoliageDrawer): the delegate of their shapes, which calls its object's member function.
-   The member function of all the drawers is one; the delegates of other classes run the game's */
-/* (a delegate: +8 the object, +0x10 the function, +0x18 the function's kind) */
-PATCH_FUNC(0x82c015e0, word(0xd503237f), body(0x7127bc6a47a7f827), aapcs, none, spine_foliage_shape_draw, orig, as(x0, delegate), as(x1, draw)) {
-    const hr_host_api *api = frame_spine();
-    if (!api || !G64(delegate + 8) || G64(delegate + 0x18) || G64(delegate + 0x10) != *(const uint64_t *)IMG_PTR(0x84ca3008)) {
-        guest_orig(orig, delegate, draw);
-        return;
-    }
-    static volatile int32_t n;
-    const int32_t k = os_atomic_inc(&n);
-    if (k % 1000000 == 1) hos_log("frame spine: the foliage's draws: %d by libs", k);
-    api->spine_foliage_draw_shape(GP(G64(delegate + 8)), GP(draw));
-}

@@ -10,6 +10,7 @@
 
 #include "engine/engine_Calls.h"
 #include "agl/agl_BlockBind.h"
+#include "gsys/gsys_FoliageDraws.h"
 #include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelViews.h"
@@ -898,6 +899,14 @@ static_assert(sizeof(ItemDraw) == 0x20);
 
 constexpr usize kDelegateOffset = 8;
 
+/// The function that draws an item: an object's
+struct ItemCall {
+    const void* pVirtuals;
+    const void* pObject;     // +0x08
+    const void* pFunction;   // +0x10
+};
+static_assert(NN_OFFSETOF(ItemCall, pFunction) == 0x10);
+
 }  // namespace
 
 void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
@@ -905,7 +914,12 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
     if (!BindMaterial(ctx, item)) return;
     const auto& shape = *reinterpret_cast<const JobShapeResource*>(item.pShape);
     const ItemDraw draw{&ctx, &item, &shape.slots[GetProgramSlot(ctx, item)], lod, drawFlags};
-    Invoke(static_cast<const DelegateItem&>(item).pDraw + kDelegateOffset, &draw);
+    const auto& call = *reinterpret_cast<const ItemCall*>(static_cast<const DelegateItem&>(item).pDraw + kDelegateOffset);
+    if (call.pObject != nullptr && call.pFunction == engine::GetAddresses().pDrawFoliageShape) {
+        static_cast<const FoliageDrawer*>(call.pObject)->DrawShape(reinterpret_cast<const FoliageShapeDraw&>(draw));
+        return;
+    }
+    Invoke(&call, &draw);
 }
 
 // ---- An item its model draws (effects, water, the occlusion grid) ------------------------------

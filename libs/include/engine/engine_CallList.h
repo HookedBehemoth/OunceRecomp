@@ -76,8 +76,6 @@
     ENGINE_CALL(void, color_copy_first_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, color_copy_layers_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, color_copy_last_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(uint64_t, cull_gather_queue_pop, (void* pQueue)) \
-    ENGINE_CALL(void, cull_gather_done_push, (void* pQueue, void* pQuery)) \
     ENGINE_CALL(uint64_t, bake_light_lists, (void* pManager)) \
     ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
     ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
@@ -499,6 +497,7 @@
     ENGINE_ADDRESS(pDrawEffectItem) \
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
+    ENGINE_ADDRESS(pDrawFoliageShape)       /* what the delegates of the foliage's shapes call */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBarrier)    /* ... its barrier, and its barrier before it is read as arguments */ \
     ENGINE_ADDRESS(pStorageBlockFlush) \

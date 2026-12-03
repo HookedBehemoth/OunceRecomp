@@ -71,6 +71,7 @@
 #define SPINE_AT_pDrawShapeItem 0x84cb5dc0
 #define SPINE_AT_pUnitShapeCount 0x84ca30f8
 #define SPINE_AT_pArenaSlots 0x84cb5a10
+#define SPINE_AT_pDrawFoliageShape 0x84ca3008
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pStorageBlockBarrier 0x84cb4f98
 #define SPINE_AT_pStorageBlockFlush 0x84cb4fa0

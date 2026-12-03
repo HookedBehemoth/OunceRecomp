@@ -293,8 +293,8 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool i
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    FoliageGatherQuery* pQuery = reinterpret_cast<FoliageGatherQuery*>(engine::GetCalls().cull_gather_queue_pop(&gatherQueries));
-    if (pQuery != nullptr) engine::GetCalls().cull_gather_done_push(&gatherQueriesTaken, pQuery);
+    FoliageGatherQuery* pQuery = gatherQueries.Pop();
+    if (pQuery != nullptr) gatherQueriesTaken.PushBack(pQuery);
 
     const FoliageShaderTable& table = *system.pShaderTable;
     const agl::ShaderProgramVariations& variations = *table.GetProgram(FoliageProgram::DrawListUnified).pVariations;
@@ -359,8 +359,8 @@ void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
     const FoliageScene& scene = *pScene;
     if (!(__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready)) return;
 
-    FoliageGatherQuery* pQuery = reinterpret_cast<FoliageGatherQuery*>(engine::GetCalls().cull_gather_queue_pop(&gatherQueries));
-    if (pQuery != nullptr) engine::GetCalls().cull_gather_done_push(&gatherQueriesTaken, pQuery);
+    FoliageGatherQuery* pQuery = gatherQueries.Pop();
+    if (pQuery != nullptr) gatherQueriesTaken.PushBack(pQuery);
 
     const SceneDepthResources& depth = GetDepthResources();
     const agl::ShaderProgram* pProgram =
