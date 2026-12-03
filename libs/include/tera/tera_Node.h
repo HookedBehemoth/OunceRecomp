@@ -761,7 +761,8 @@ struct LodRow {
 static_assert(sizeof(LodRow) == 0x10);
 
 struct ClassRangeParams {
-    u64 reserved;
+    f32 unk_00;
+    f32 unk_04;
     f32 scale;
     f32 bias;
 };

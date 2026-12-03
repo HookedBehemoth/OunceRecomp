@@ -53,6 +53,7 @@
     NVN_PROC(void, CommandBufferDrawArrays, (void* pCmd, uint32_t primitive, int32_t first, int32_t count), pCmd, primitive, first, count) \
     NVN_PROC(void, CommandBufferDrawArraysInstanced, (void* pCmd, uint32_t primitive, int32_t first, int32_t count, int32_t baseInstance, int32_t instances), pCmd, primitive, first, count, baseInstance, instances) \
     NVN_PROC(void, CommandBufferDrawElements, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address), pCmd, primitive, type, count, address) \
+    NVN_PROC(void, CommandBufferDrawElementsBaseVertex, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address, int32_t baseVertex), pCmd, primitive, type, count, address, baseVertex) \
     NVN_PROC(void, CommandBufferDrawElementsInstanced, (void* pCmd, uint32_t primitive, uint32_t type, int32_t count, uint64_t address, int32_t baseVertex, int32_t baseInstance, int32_t instances), pCmd, primitive, type, count, address, baseVertex, baseInstance, instances) \
     NVN_PROC(void, BlendStateSetDefaults, (void* pState), pState) \
     NVN_PROC(void, BlendStateSetBlendTarget, (void* pState, int32_t target), pState, target) \

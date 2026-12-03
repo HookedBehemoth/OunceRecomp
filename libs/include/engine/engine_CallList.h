@@ -444,6 +444,9 @@
     ENGINE_ADDRESS(pWindowOwnerTypeVtable)  /* its table of functions */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
+    ENGINE_ADDRESS(pDrawGlobals)            /* -> what says whether the terrain draws */ \
+    ENGINE_ADDRESS(pTerrainDescriptor)      /* what a kind of texture without a descriptor has */ \
+    ENGINE_ADDRESS(pTerrainManager)         /* -> the terrain's manager */ \
     ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
     ENGINE_ADDRESS(pLayerSystem)  /* null: no layers yet */ \
     ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \

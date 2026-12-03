@@ -1,5 +1,7 @@
 #include "tera/tera_GridMesh.h"
 
+#include "gsys/gsys_RenderPipeline.h"
+
 namespace tera {
 
 namespace {
@@ -9,12 +11,6 @@ constexpr f32 kNoFarOverride = -1.0f;
 
 bool EntryMatches(const MaskCacheEntry& e, u32 key, u32 stamp) {
     return e.key == key && e.stamp == stamp;
-}
-
-u32 CoreIndex(u32 tlsSlot) {
-    const u64 v = Thread::GetTlsValue(tlsSlot);
-    if (v == 0) return static_cast<u32>(Thread::GetCurrentCoreNumber());
-    return static_cast<u32>(v) - 1u;
 }
 
 }  // namespace
@@ -49,7 +45,7 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     }
 
     if (entry == nullptr) {
-        const u32 slot = CoreIndex(a.tls_slot) + (workers << 3);
+        const u32 slot = gsys::GetCoreIndex(gsys::GetCoreIndexSlot()) + (workers << 3);
         entry = entries;
         if (slot < count) entry = entries + static_cast<s64>(static_cast<s32>(slot));
     }

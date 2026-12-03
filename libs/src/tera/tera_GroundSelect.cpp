@@ -1021,7 +1021,7 @@ void CollectSeamsAndWriteConstants(GroundStage* stage, const Scene& scene, const
     const ViewParams& view = *ctx.view;
     for (int c = 0; c < 3; ++c) {
         const f32 invSpan = 1.0f / (view.class_ranges[c].end - view.class_ranges[c].start);
-        stage->class_params[c].reserved = 0;
+        stage->class_params[c].unk_00 = stage->class_params[c].unk_04 = 0.0f;
         stage->class_params[c].scale = invSpan;
         stage->class_params[c].bias = -(view.class_ranges[c].start * invSpan);
     }

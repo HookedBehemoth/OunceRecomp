@@ -389,7 +389,6 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_HeightJob.cpp',
     'src/tera/tera_GridMesh.cpp',
     'src/tera/tera_MaskCache.cpp',
-    'src/tera/tera_ShapeDrawer.cpp',
     'src/tera/tera_NormalMap.cpp',
     'src/tera/tera_GroundSelect.cpp',
     'src/tera/tera_GroundDraw.cpp',

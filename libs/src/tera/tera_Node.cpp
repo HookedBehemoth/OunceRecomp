@@ -1,3 +1,4 @@
+#include "engine/engine_Calls.h"
 #include "tera/tera_Node.h"
 
 #include <algorithm>
@@ -504,7 +505,9 @@ HeapManager g_defaultHeapManager{};
 }  // namespace
 
 Descriptor* Descriptor::Default() {
-    return t_defaultDescriptor;
+    // (the game's, unless one is set)
+    if (t_defaultDescriptor != nullptr) return t_defaultDescriptor;
+    return static_cast<Descriptor*>(engine::GetAddresses().pTerrainDescriptor);
 }
 
 void Descriptor::SetDefault(Descriptor* desc) {

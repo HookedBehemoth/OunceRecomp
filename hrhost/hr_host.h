@@ -91,6 +91,7 @@ int hr_host_spine_ui_glyphs_end_plots(void *texture);
 /* (the check) the texels that are plotted, at a row */
 const void *hr_host_spine_ui_glyphs_texels(const void *texture);
 void hr_host_spine_shader_params(void *params, int32_t buffer);
+void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
@@ -392,6 +393,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_layer_lists_caller) \
     X(spine_smaa) \
     X(spine_ui_layout_draw) \
+    X(spine_terrain_draw) \
     X(spine_ui_constants_write) \
     X(spine_ui_view_constants) \
     X(spine_ui_picture_masks) \

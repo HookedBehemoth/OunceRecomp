@@ -740,7 +740,7 @@ void ScenePrecull(Scene* scene, const PrecullArgs& a) {
 __attribute__((weak)) LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }
-__attribute__((weak)) GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
+GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
 __attribute__((weak)) void Drawable::Precull(const PrecullArgs& a) { DrawablePrecull(this, a); }
 
 }  // namespace tera

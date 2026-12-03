@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawHolder.h"
 #include "nn/types.h"
 #include "tera/tera_Height.h"
 
@@ -31,20 +32,13 @@ struct GridMesh {
     // The engine's run-time cast: null when the mesh is no grid mesh
     static GridMesh* CastFrom(LodMesh* mesh);
 
-    virtual ~GridMesh() = default;
-    virtual void unk10() {}
-    virtual void unk18() {}
-    virtual void unk20() {}
     // Draws the whole grid; returns the indices drawn (both draws)
-    virtual s32 Draw(agl::JobHolder* job, s32 baseInstance);
-    virtual s32 DrawElements(agl::JobHolder* job, s32 firstIndex, s32 count, u32 instances, s32 baseVertex, s32 baseInstance);
-    virtual void BeginPrimitiveRestart(agl::JobHolder* job);
-    virtual void EndPrimitiveRestart(agl::JobHolder* job);
-    virtual void unk48() {}
-    virtual void unk50() {}
-    virtual void unk58() {}
-    virtual u32 GetCellsX() const { return cells_x; }
+    s32 Draw(agl::DrawHolder& holder, s32 baseInstance) const;
+    void BeginPrimitiveRestart(agl::DrawHolder& holder) const;
+    void EndPrimitiveRestart(agl::DrawHolder& holder) const;
+    u32 GetCellsX() const { return cells_x; }
 
+    const void* vtable;    // (the game's)
     u64 vertex_stream;     // +0x08
     IndexBuffer* indices;  // +0x10
     u32 unk_18;
@@ -107,7 +101,6 @@ struct MaskCacheArgs {
     const agl::DrawContext* ctx;
     const CameraTable* cameras;
     u8 workers;
-    u32 tls_slot;
     const DeformableList* deformables;
     const gsys::GridOccluder* occluder;
     const GroundStage* stage;

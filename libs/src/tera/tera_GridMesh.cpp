@@ -2,8 +2,8 @@
 
 #include <limits>
 
-#include "agl/agl_DrawContext.h"
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Procs.h"
 
 namespace tera {
 
@@ -319,23 +319,31 @@ void GridMeshFill(GridMesh* m, u8* vertices, u16* indices) {
     GridIndices(m, indices + firstIndex, 0, m->cells_x, 0, m->cells_y, 0);
 }
 
-__attribute__((weak)) u64 IndexBuffer::GetBufferAddress() const { return 0; }
+u64 IndexBuffer::GetBufferAddress() const { return nvn::GetProcs().BufferGetAddress(buffer); }
 
-s32 GridMesh::Draw(agl::JobHolder* job, s32 baseInstance) {
-    return DrawElements(job, 0, static_cast<s32>(index_count), 1, 0, baseInstance);
-}
-
-s32 GridMesh::DrawElements(agl::JobHolder* job, s32 firstIndex, s32 count, u32 instances, s32 baseVertex,
-                           s32 baseInstance) {
+s32 GridMesh::Draw(agl::DrawHolder& holder, s32 baseInstance) const {
+    const s32 count = static_cast<s32>(index_count);
     if (count == 0) return 0;
-    const u64 address = indices->GetBufferAddress() + indices->index_size * (first_index + static_cast<u32>(firstIndex));
-    job->commandBuffer.DrawElements(indices->mode, indices->index_type, address, count, static_cast<s32>(instances),
-                                    static_cast<s32>(base_vertex) + baseVertex, baseInstance);
+    const nvn::Procs& nvn = nvn::GetProcs();
+    const u64 address = indices->GetBufferAddress() + indices->index_size * first_index;
+    const s32 baseVertex = static_cast<s32>(base_vertex);
+    void* pCmd = holder.pCommands;
+    if (baseInstance != 0) {
+        nvn.CommandBufferDrawElementsInstanced(pCmd, indices->mode, indices->index_type, count, address, baseVertex, baseInstance, 1);
+    } else if (baseVertex != 0) {
+        nvn.CommandBufferDrawElementsBaseVertex(pCmd, indices->mode, indices->index_type, count, address, baseVertex);
+    } else {
+        nvn.CommandBufferDrawElements(pCmd, indices->mode, indices->index_type, count, address);
+    }
     return count;
 }
 
-void GridMesh::BeginPrimitiveRestart(agl::JobHolder* job) { job->commandBuffer.SetPrimitiveRestart(true, kRestart); }
-void GridMesh::EndPrimitiveRestart(agl::JobHolder* job) { job->commandBuffer.SetPrimitiveRestart(false, 0); }
+void GridMesh::BeginPrimitiveRestart(agl::DrawHolder& holder) const {
+    nvn::GetProcs().CommandBufferSetPrimitiveRestart(holder.pCommands, 1, kRestart);
+}
+void GridMesh::EndPrimitiveRestart(agl::DrawHolder& holder) const {
+    nvn::GetProcs().CommandBufferSetPrimitiveRestart(holder.pCommands, 0, 0);
+}
 
 RenderType RenderTypeOption(const char* modelName, const char* shapeName, u32* bit) {
     *bit = 0;

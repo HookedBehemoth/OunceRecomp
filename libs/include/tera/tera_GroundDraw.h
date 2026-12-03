@@ -68,7 +68,7 @@ struct RecordUniformBlock {
     ResolutionParams resolution;     // +0x20
     f32 corner_heights[4];           // +0x30
     f32 inv_tile_size;               // +0x40
-    f32 pad_44;                      // +0x44
+    f32 unk_44;                      // +0x44
     f32 class_scale;                 // +0x48
     f32 class_bias;                  // +0x4c
     PatchInverseBlock inverse;       // +0x50
@@ -93,7 +93,7 @@ struct SeamUniformBlock {
     ResolutionParams resolution;            // +0x20
     f32 edge_heights[4];                    // +0x30
     f32 inv_tile_size;                      // +0x40
-    f32 pad_44;                             // +0x44
+    f32 unk_44;                             // +0x44
     f32 class_scale;                        // +0x48
     f32 class_bias;                         // +0x4c
     PatchInverseBlock first_inverse;        // +0x50
@@ -315,9 +315,6 @@ static_assert(NN_OFFSETOF(TerrainManager, cascades_disabled) == 0x1e8);
 
 /// The ids of the descriptors whose textures go to the extra slots 2, 3 and 4
 extern u8 g_ExtraDescriptorIds[3];
-
-/// Ends what DrawState::Apply changed: applies the context's own state again (f_80078b10, not ported)
-void RestoreDrawState(agl::DrawContext* ctx);
 
 /// Emits all visible patch or seam draws for a single terrain shape, writing
 /// per-record and per-seam GPU uniform blocks on first use in the frame.

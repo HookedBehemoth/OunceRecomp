@@ -1,6 +1,8 @@
 #include "tera/tera_GroundDraw.h"
 
+#include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstring>
 
 namespace tera {
@@ -20,8 +22,8 @@ void WriteTextureUvBlock(TextureUvBlock& out, const TileFractions& fractions, co
 
     out.uv_scale = fractions.inner[0] * placement.uv_scale;
     out.tile_world_size = worldSize / static_cast<f32>(tileDivisions);
-    out.u_offset = fractions.inner[0] * u + fractions.border[0];
-    out.v_offset = fractions.inner[1] * v + fractions.border[1];
+    out.u_offset = std::fma(u, fractions.inner[0], fractions.border[0]);
+    out.v_offset = std::fma(v, fractions.inner[1], fractions.border[1]);
 }
 
 void WriteEntryTextureBlocks(const GroundStage& stage, const TextureEntry& entry, TextureUvBlock& outMain,
@@ -41,8 +43,8 @@ PatchInverseBlock MakeInverseBlock(const Record& record) {
     return {
         invSize,
         invSize,
-        0.5f - record.centre.x * invSize,
-        0.5f - record.centre.y * invSize,
+        std::fma(-record.centre.x, invSize, 0.5f),
+        std::fma(-record.centre.y, invSize, 0.5f),
     };
 }
 
@@ -55,7 +57,7 @@ void WriteSharedPatchHeader(const GroundStage& stage, BlockT& block, const Recor
     block.lod_start_over_span = stage.lod_rows[record.level].start_over_span;
     block.resolution = record.IsHalfRes() ? stage.half_resolution : stage.full_resolution;
     block.inv_tile_size = stage.inv_tile_size;
-    block.pad_44 = 0.0f;
+    block.unk_44 = classRange.unk_04;
     block.class_scale = classRange.scale;
     block.class_bias = classRange.bias;
 }
@@ -152,12 +154,13 @@ void RecordTextureEntry(GroundStage* stage, TextureEntry* entry, const Record* r
 void RecordBlockWrite(GroundStage* stage, Record* record) {
     if (record->entry != nullptr) return;
 
-    const u32 entryIndex = stage->entry_count++;
-    TextureEntry* entry = &stage->entries[static_cast<s32>(entryIndex)];
-    TextureEntry* boundedEntry = stage->entries.at(static_cast<s32>(entryIndex));
+    // (draw jobs of several threads meet here: an entry each, and the first one's counts)
+    const s32 entryIndex = static_cast<s32>(std::atomic_ref<u32>(stage->entry_count).fetch_add(1));
+    TextureEntry* entry = &stage->entries[entryIndex];
+    TextureEntry* boundedEntry = stage->entries.at(entryIndex);
     RecordTextureEntry(stage, boundedEntry, record);
-    if (record->entry != nullptr) return;
-    record->entry = boundedEntry;
+    TextureEntry* none = nullptr;
+    if (!std::atomic_ref<TextureEntry*>(record->entry).compare_exchange_strong(none, boundedEntry)) return;
 
     auto* block = reinterpret_cast<RecordUniformBlock*>(stage->buffers[0].MapElement(record->index));
     const f32 halfSize = record->size * 0.5f;
@@ -174,7 +177,7 @@ void RecordBlockWrite(GroundStage* stage, Record* record) {
 }
 
 void SeamBlockWrite(GroundStage* stage, Seam* seam) {
-    const u32 pairIndex = stage->pair_count++;
+    const s32 pairIndex = static_cast<s32>(std::atomic_ref<u32>(stage->pair_count).fetch_add(1));
     const bool recordFirst = (seam->side == NeighbourSide::kPlusX || seam->side == NeighbourSide::kPlusZ);
     Record* first = recordFirst ? seam->record : seam->neighbour;
     Record* second = recordFirst ? seam->neighbour : seam->record;
@@ -182,12 +185,12 @@ void SeamBlockWrite(GroundStage* stage, Seam* seam) {
     if (first->entry == nullptr) RecordBlockWrite(stage, first);
     if (second->entry == nullptr) RecordBlockWrite(stage, second);
 
-    SeamPair* pair = &stage->pairs[static_cast<s32>(pairIndex)];
+    SeamPair* pair = &stage->pairs[pairIndex];
     pair->first = first->entry;
     pair->second = second->entry;
-    SeamPair* boundedPair = stage->pairs.at(static_cast<s32>(pairIndex));
-    if (seam->pair != nullptr) return;
-    seam->pair = boundedPair;
+    SeamPair* boundedPair = stage->pairs.at(pairIndex);
+    SeamPair* none = nullptr;
+    if (!std::atomic_ref<SeamPair*>(seam->pair).compare_exchange_strong(none, boundedPair)) return;
 
     auto* block = reinterpret_cast<SeamUniformBlock*>(stage->buffers[1].MapElement(seam->index));
     const Record& rec = *seam->record;

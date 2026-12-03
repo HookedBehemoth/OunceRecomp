@@ -41,6 +41,7 @@
 #include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
+#include "tera/tera_GroundDraw.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_GlyphTexture.h"
 #include "ui2d/ui2d_LayerDraw.h"
@@ -263,6 +264,9 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_en
 extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_glyphs_texels(const void* texture) { return static_cast<const ui2d::GlyphTexture*>(texture)->GetPlotted(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
+    static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_layout_draw(const void* drawer, const void* info, void* commands) {
     static_cast<const ui2d::LayoutLayerDrawer*>(drawer)->Draw(*static_cast<const ui2d::ItemDrawInfo*>(info),

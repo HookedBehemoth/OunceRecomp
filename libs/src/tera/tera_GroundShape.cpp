@@ -1,6 +1,10 @@
 #include <algorithm>
 #include <bit>
 
+#include "agl/agl_BlockBind.h"
+#include "agl/agl_DrawRecord.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_RenderJob.h"
 #include "tera/tera_GroundDraw.h"
 
 namespace tera {
@@ -29,8 +33,8 @@ const Descriptor* FindDescriptor(const Scene& scene, u8 id) {
 /// The textures bound for one shape: what each of the program's texture slots holds.
 class ShapeTextures {
 public:
-    ShapeTextures(const ShapeProgram& program, const ShapeMaterial& material, agl::JobHolder& job)
-        : m_Program(program), m_Material(material), m_Job(job) {
+    ShapeTextures(const ShapeProgram& program, const ShapeMaterial& material, agl::DrawHolder& holder)
+        : m_Program(program), m_Material(material), m_Holder(holder) {
         std::fill(m_Samplers, m_Samplers + kTextureSlots, kNoSlot);
         for (s32 i = 0; i < program.sampler_count; i++) m_Samplers[program.samplers[i].texture_slot] = i;
     }
@@ -62,18 +66,23 @@ private:
         if (texture == nullptr) return;
         const nn::gfx::DescriptorSlot samplerId = m_Program.resource->sampler_ids[s.texture_slot];
         if (!texture->slot.IsValid() || !samplerId.IsValid()) return;
-        agl::BindTextureLocation(&m_Job.commandBuffer, s.location, texture->slot, samplerId);
+        agl::BindTextureIds(m_Holder.pCommands, s.location, static_cast<s32>(texture->slot.GetIndex()), static_cast<u16>(samplerId.GetIndex()));
     }
 
     const ShapeProgram& m_Program;
     const ShapeMaterial& m_Material;
-    agl::JobHolder& m_Job;
+    agl::DrawHolder& m_Holder;
     s32 m_Samplers[kTextureSlots];
     const Node* m_Nodes[kTextureSlots] = {};
     const agl::TexData* m_Textures[kTextureSlots] = {};
 };
 
 }  // namespace
+
+const DrawGlobals* DrawGlobals::GetInstance() { return *static_cast<const DrawGlobals* const*>(engine::GetAddresses().pDrawGlobals); }
+const TerrainManager* TerrainManager::GetInstance() {
+    return *static_cast<const TerrainManager* const*>(engine::GetAddresses().pTerrainManager);
+}
 
 bool DrawGlobals::IsTerrainDrawn() const {
     if ((flags & kTerrainFlags) != kTerrainFlags || busy != 0) return false;
@@ -84,10 +93,10 @@ bool DrawGlobals::IsTerrainDrawn() const {
 
 void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     agl::DrawContext* ctx = args.ctx;
-    agl::JobHolder* job = ctx->pJob;
+    auto& holder = *reinterpret_cast<agl::DrawHolder*>(ctx->pJob);
     const u8 pass = ctx->passByte;
     const Scene* scene = drawer;
-    const DrawerUnit* unit = DrawerUnit::CastFrom(scene->view_slots[0]);
+    const DrawerUnit* unit = static_cast<const DrawerUnit*>(scene->view_slots[0]);
     const DrawViewEntry& entry = scene->views[viewIndex < static_cast<u32>(scene->views.size()) ? static_cast<s32>(viewIndex) : 0];
     const DrawView& view = *entry.view;
     const DrawGlobals& globals = *DrawGlobals::GetInstance();
@@ -100,7 +109,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     GroundStage* stage = nullptr;
     for (s32 i = 0; i < view.stages.size(); i++) {
         if (static_cast<const StageHeader*>(view.stages[i])->type == kGroundStageType) {
-            stage = GroundStage::CastFrom(view.stages[i]);
+            stage = static_cast<GroundStage*>(view.stages[i]);
             break;
         }
     }
@@ -122,7 +131,6 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     lookup.ctx = ctx;
     lookup.cameras = static_cast<const CameraTable*>(ctx->pRenderPass);
     lookup.workers = globals.config->workers;
-    lookup.tls_slot = Thread::GetCoreTlsSlot();
     lookup.deformables = &scene->deformables;
     lookup.occluder = entry.occluder;
     lookup.stage = stage;
@@ -131,8 +139,8 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     const RecordMask mask{MaskCacheLookup(lookup)->mask};
 
     const auto& program = *static_cast<const ShapeProgram*>(args.shape->resource->passes[pass].pProgram);
-    ShapeTextures bound(program, args.shape->GetMaterial(), *job);
-    entry.view_block.Bind(*job, locations.GetBlockLocation(unit->view_block), 0);
+    ShapeTextures bound(program, args.shape->GetMaterial(), holder);
+    agl::record::BindBlock(holder, entry.view_block, locations.GetBlockLocation(unit->view_block), 0);
 
     const s32 ground = bound.FindSlot(unitSlots.ground);
     const s32 groundSecond = bound.FindSlot(unitSlots.ground_second);
@@ -153,7 +161,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         }
     };
 
-    meshes[0]->BeginPrimitiveRestart(job);
+    meshes[0]->BeginPrimitiveRestart(holder);
     for (u32 k = 0; k < 3; k++) bound.Bind(extraSlots[2 + k], textures[k].data);
     const u32 patchLocation = locations.GetBlockLocation(unit->patch_block);
     const s32 log2Resolution = 31 - std::countl_zero(meshes[0]->GetCellsX());
@@ -165,7 +173,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         state.depthTest = 1;
         state.depthWrite = 0;
         state.depthFunc = kDepthLess;
-        state.Apply(*job);
+        agl::record::Apply(holder, state);
     }
 
     s32 triangles = 0;
@@ -174,28 +182,28 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
         for (Seam* seam : alongX ? stage->seams_x : stage->seams_z) {
             if (!IsSeamDrawn(*seam, mask)) continue;
             if (seam->pair == nullptr) SeamBlockWrite(stage, seam);
-            stage->buffers[1].Bind(*job, patchLocation, seam->index);
+            agl::record::BindBlock(holder, stage->buffers[1], patchLocation, seam->index);
             bound.BindNode(ground, seam->pair->first->main.node, groundDescriptor);
             bound.BindNode(groundSecond, seam->pair->second->main.node, groundDescriptor);
             bindExtras(*seam->pair->first);
             const u32 half = seam->record->IsHalfRes() || seam->neighbour->IsHalfRes() ? 1u : 0u;
             GridMesh* mesh = meshes[(alongX ? 4u : 2u) + half];
-            triangles += mesh->Draw(job, log2Resolution - static_cast<s32>(half)) - 2;
+            triangles += mesh->Draw(holder, log2Resolution - static_cast<s32>(half)) - 2;
         }
     } else {
         for (Record* record : stage->records) {
             if (!IsRecordDrawn(*record, shape, mask)) continue;
             if (record->entry == nullptr) RecordBlockWrite(stage, record);
-            stage->buffers[0].Bind(*job, patchLocation, record->index);
+            agl::record::BindBlock(holder, stage->buffers[0], patchLocation, record->index);
             bound.BindNode(ground, record->texture.node, groundDescriptor);
             bindExtras(*record->entry);
             const u32 half = record->IsHalfRes() ? 1u : 0u;
-            triangles += meshes[half]->Draw(job, log2Resolution - static_cast<s32>(half)) - 2;
+            triangles += meshes[half]->Draw(holder, log2Resolution - static_cast<s32>(half)) - 2;
         }
     }
 
-    meshes[0]->EndPrimitiveRestart(job);
-    if (blend) RestoreDrawState(ctx);
+    meshes[0]->EndPrimitiveRestart(holder);
+    if (blend) gsys::BindStateGroup(*reinterpret_cast<gsys::JobContext*>(ctx));
     ctx->triangleCount += triangles;
 }
 

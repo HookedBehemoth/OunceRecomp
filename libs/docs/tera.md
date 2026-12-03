@@ -18,8 +18,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   from files and putting their texels into memory.
 - [tera_GroundSelect.h](../include/tera/tera_GroundSelect.h): `GroundSelect` picks the tiles and the seams of a view.
 - [tera_Height.h](../include/tera/tera_Height.h): heights, the visible-tile mask, view set-up.
-- [tera_GroundDraw.h](../include/tera/tera_GroundDraw.h), [tera_ShapeDrawer.h](../include/tera/tera_ShapeDrawer.h):
-  drawing.
+- [tera_GroundDraw.h](../include/tera/tera_GroundDraw.h): drawing.
 - [tera_GridMesh.h](../include/tera/tera_GridMesh.h): the grid meshes;
   [tera_NormalMap.h](../include/tera/tera_NormalMap.h): normal maps.
 
@@ -31,8 +30,9 @@ Each frame and view:
 1. `Scene::UpdateView` takes the new center. `Residency::Update` asks for the tiles that are now needed and drops the
    others.
 2. `DrawView::Select` picks a level limit from the eye's height, then `GroundSelect` walks the tree.
-3. At draw time a job calls `ShapeDrawer::DrawShape`. `MaskCacheLookup` / `ViewMaskBuild` find the tiles this camera
-   sees. `BuildGroundDraws` draws the tiles and seams of one shape.
+3. At draw time a job calls `Drawable::DrawShape` (the hook: `draw_deformable_model`). `MaskCacheLookup` and
+   `ViewMaskBuild` find the tiles this camera sees; then it draws the tiles and seams of one shape. Several jobs do
+   this at once: the first one to draw a tile writes its block.
 
 ## Facts the code does not show
 

@@ -26,6 +26,9 @@
 #define SPINE_AT_pWindowOwnerTypeVtable 0x84cb4820
 #define SPINE_AT_pViewportMode 0x84cb4c38
 #define SPINE_AT_pProfiler 0x84cb5c20
+#define SPINE_AT_pDrawGlobals 0x84c9f1e8
+#define SPINE_AT_pTerrainDescriptor 0x84cac5c8
+#define SPINE_AT_pTerrainManager 0x84ca7c50
 #define SPINE_AT_pWorld 0x84c9e740
 #define SPINE_AT_pLayerSystem 0x84ca2780
 #define SPINE_AT_pPipelineList 0x84c9e880
