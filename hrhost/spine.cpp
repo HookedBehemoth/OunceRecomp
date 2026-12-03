@@ -151,6 +151,12 @@ extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_resolut
         static_cast<gsys::ResolutionControl*>(resolution)->Update(*static_cast<const gsys::ResolutionFrame*>(frame));
     return static_cast<uint64_t>(choice.state) << 32 | std::bit_cast<uint32_t>(choice.scale);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_base_resolution(void* scene, int32_t mode) {
+    gsys::SetBaseResolution(*static_cast<gsys::RmScene*>(scene), mode);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_resolution_restart(void* scene) {
+    gsys::RestartResolution(*static_cast<gsys::RmScene*>(scene));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_quality_init(void* quality, void* context, void* heap) {
     static_cast<gsys::SunShadowQuality*>(quality)->Init(*static_cast<gsys::ShadowCalcContext*>(context), heap);
 }

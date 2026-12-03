@@ -87,6 +87,12 @@
 #define SPINE_AT_pBakeLightParamType 0x84ca9710
 #define SPINE_AT_pWaterSurfaceType 0x84ca9af0
 #define SPINE_AT_pGpuTimeSource 0x84ea1dd0
+#define SPINE_AT_pRenderSizeType 0x84ca6da8
+#define SPINE_AT_pBaseResolutionType 0x84ca9a08
+#define SPINE_AT_pResolutionModesType 0x84ca9798
+#define SPINE_AT_pResolutionSetType 0x84ca9780
+#define SPINE_AT_pResolutionLevelType 0x84ca9750
+#define SPINE_AT_pLodParamType 0x84ca99b8
 #define SPINE_AT_pFrameTimer 0x84c9e890
 #define SPINE_AT_pThreadSystem 0x84c9dc40
 #define SPINE_AT_pThreadRegistry 0x84cb4890

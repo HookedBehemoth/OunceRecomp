@@ -177,6 +177,7 @@ GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *,
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
 GUEST_FN(0x81502210, none, ndsr_network_run_kind1, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x815022c0, none, ndsr_network_run_kind2, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
+GUEST_FN(0x80ea3470, none, ndsr_stage_settings, as(x0, void *, scene));
 GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
@@ -380,6 +381,9 @@ static float fixed_render_scale(void) {
     return hos_fixed_resolution ? f : 0.0f;
 }
 static void dynamic_resolution_ran(void) { hos_dynres_runs++; }
+uint64_t oot_picture_size(void), oot_window_frame_size(void);   /* oot_probes.c */
+static uint64_t picture_size(void) { return oot_picture_size(); }
+static uint64_t window_frame_size(void) { return oot_window_frame_size(); }
 static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
 static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
@@ -565,6 +569,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
+    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
@@ -582,6 +587,8 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
+    {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
+    {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
@@ -1740,6 +1747,80 @@ PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, re
     if (++checks % 100 == 1)
         hos_log("spine check: resolution: %d updates (%d of them the game's own choice), %d differ; last %#llx", checks, dynamic, differ, (unsigned long long)libs);
     return libs;
+}
+
+/* The sizes the 3D's scale is taken from, and the start of its choice. With hr.spine_check the game's version runs first,
+   then libs' from the same state: what they write is compared, the levels in their order */
+typedef struct { uint32_t scene[8], control[8], levels[2 * 32]; uint32_t count; } ResolutionBase;
+static void resolution_base_read(ResolutionBase *b, uint64_t scene) {
+    memset(b, 0, sizeof *b);
+    const uint64_t control = G64(scene + 0xb48);
+    const uint32_t s[] = {G32(scene + 0xe2c), G32(scene + 0xe50), G32(scene + 0xe54), G32(scene + 0xe58), G32(scene + 0xd84)};
+    const uint32_t c[] = {G32(control + 0xc), G32(control + 0x10), G32(control + 0x174), G32(control + 0x178), G32(control + 0x180) & 0xffff,
+                          G32(control + 0x1c0), G32(control + 0x1c4), G32(control + 0x1c8)};
+    memcpy(b->scene, s, sizeof s), memcpy(b->control, c, sizeof c);
+    for (uint64_t n = G64(control + 0x198); n != control + 0x190 && b->count < 32; n = G64(n + 8)) {
+        b->levels[2 * b->count] = G32(n - 8), b->levels[2 * b->count + 1] = G32(n - 4);
+        b->count++;
+    }
+    if (b->count != G32(control + 0x1a0)) b->count = 0xff;
+}
+static void resolution_base_compare(const char *what, const ResolutionBase *game, uint64_t scene) {
+    ResolutionBase libs;
+    resolution_base_read(&libs, scene);
+    float f[3];
+    memcpy(f, &libs.scene[1], sizeof f);
+    hos_log("spine check: %s: %s; %u levels, against %.0f, base %.0f x %.0f, flags %#x", what, memcmp(game, &libs, sizeof libs) ? "DIFFERS" : "equal",
+            libs.count, (double)f[0], (double)f[1], (double)f[2], libs.scene[0]);
+    for (size_t i = 0, shown = 0; i < sizeof libs / 4 && shown < 6; i++)
+        if (((const uint32_t *)game)[i] != ((const uint32_t *)&libs)[i])
+            hos_log("spine check: %s: word %zu: game %#x, libs %#x", what, i, ((const uint32_t *)game)[i], ((const uint32_t *)&libs)[i]), shown++;
+}
+static void resolution_base_spoil(uint64_t scene, uint32_t flags) {
+    const uint64_t control = G64(scene + 0xb48);
+    G32(scene + 0xe2c) = flags;
+    G32(scene + 0xe50) = G32(scene + 0xe54) = G32(scene + 0xe58) = 0;
+    G32(control + 0x10) = 0;
+}
+PATCH_FUNC(0x80ea2f30, word(0xd503237f), body(0xe701b545072fcbe9), aapcs, none, base_resolution, orig, guest(0x83c61d20, 0x83c61d30), sp, as(x0, scene), as(w1, mode)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, scene, mode);
+        return;
+    }
+    if (spine_check_control() != 1) {
+        api->spine_base_resolution(GP(scene), (int32_t)mode);
+        return;
+    }
+    const uint32_t flags = G32(scene + 0xe2c);
+    ResolutionBase game;
+    resolution_base_spoil(scene, flags);
+    guest_orig(orig, scene, mode);
+    resolution_base_read(&game, scene);
+    resolution_base_spoil(scene, flags);
+    api->spine_base_resolution(GP(scene), (int32_t)mode);
+    resolution_base_compare("base resolution", &game, scene);
+}
+PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, resolution_restart, orig, guest(0x83c61d20, 0x83c61d30), sp, as(x0, scene)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, scene);
+        return;
+    }
+    if (spine_check_control() != 1) {
+        api->spine_resolution_restart(GP(scene));
+        return;
+    }
+    const uint64_t control = G64(scene + 0xb48);
+    const uint32_t flags = G32(scene + 0xe2c);
+    ResolutionBase game;
+    guest_orig(orig, scene);
+    resolution_base_read(&game, scene);
+    /* (other values first, so that one that is not written shows) */
+    G32(scene + 0xe2c) = flags, G32(scene + 0xd84) = 0x7f800000, G32(control + 0x174) = 1, G32(control + 0x178) = 1;
+    *(uint16_t *)GP(control + 0x180) = 0x101;
+    api->spine_resolution_restart(GP(scene));
+    resolution_base_compare("resolution restart", &game, scene);
 }
 
 /* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the

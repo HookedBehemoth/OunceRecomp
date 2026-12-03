@@ -11,6 +11,10 @@ namespace gsys {
 class RenderPipeline;
 }
 
+namespace gsys {
+struct DisplaySettings;
+}
+
 namespace agl {
 
 class RenderBuffer;
@@ -209,7 +213,9 @@ struct LayerRenderer {
     u32 displayCount = 0;                // +0x010
     u8 reserved014[4] = {};
     LayerDisplay** ppDisplays = nullptr; // +0x018
-    u8 reserved020[0x1d4 - 0x20] = {};
+    u8 reserved020[0xd8 - 0x20] = {};
+    const gsys::DisplaySettings* pDisplaySettings = nullptr;   // +0x0d8
+    u8 reserved0E0[0x1d4 - 0xe0] = {};
     u32 flags = 0;                       // +0x1d4: Flag_*
     u8 recordsLists = 0;                 // +0x1d8: 1
     u8 reserved1d9[0x501 - 0x1d9] = {};
@@ -222,6 +228,7 @@ struct LayerRenderer {
     LayerDisplay& GetDisplay(u32 index) const { return *ppDisplays[index < displayCount ? index : 0u]; }
 };
 static_assert(NN_OFFSETOF(LayerRenderer, displayCount) == 0x10);
+static_assert(NN_OFFSETOF(LayerRenderer, pDisplaySettings) == 0xd8);
 static_assert(NN_OFFSETOF(LayerRenderer, flags) == 0x1d4);
 static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);

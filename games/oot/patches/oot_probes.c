@@ -201,6 +201,10 @@ static uint32_t picture_size(int height) {
     return w ? (uint32_t)(height ? w >> 32 : w) : hos_output_size(height);
 }
 
+/* libs' code asks for both (frame_spine.c) */
+uint64_t oot_picture_size(void) { return (uint64_t)picture_size(1) << 32 | picture_size(0); }
+uint64_t oot_window_frame_size(void) { return frame_size; }
+
 /* nnMain's display size for the framework's create arg (width | height << 32, the pair the game stores at +20) */
 PATCH_AT(0x81222ee4, word(0xf2c0b408), after, x8, hos_oot_output_size) { return hos_output_size(0) | (uint64_t)hos_output_size(1) << 32; }
 

@@ -266,6 +266,8 @@ struct RmMutex {
 };
 static_assert(sizeof(RmMutex) == 0x20);
 
+struct ResolutionControl;
+struct RenderSizeParam;
 struct RmModelScene;
 struct RmCascadeRecord;
 struct EnvEf8;
@@ -2299,7 +2301,8 @@ struct RmScene {
     RmCascadeOwner* pCascades = nullptr;     // +0xb28
     RmShadowQuality* pQuality = nullptr;     // +0xb30: the sun shadow
     DofSettings* pDofSettings = nullptr; // +0xb38
-    u8 reservedB40[0x10] = {};
+    u8 reservedB40[8] = {};
+    ResolutionControl* pResolution = nullptr;   // +0xb48
     SunOcclusion* pSunOcclusion = nullptr;   // +0xb50
     u8 reservedB58[8] = {};
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
@@ -2345,7 +2348,8 @@ struct RmScene {
     EnvBa0* pSecondBa0 = nullptr;            // +0xcc8
     u8 reservedCd0[0x28] = {};
     RmMutex paramMutex;                      // +0xcf8
-    u8 reservedD18[0x10] = {};
+    const ParamResource<RenderSizeParam>* pSizeParamResource = nullptr;   // +0xd18
+    u8 reservedD20[8] = {};
     const ParamResource<ModelSceneEnvParam>* pEnvParamResource = nullptr;        // +0xd28
     u8 reservedD30[0x20] = {};
     const ParamResource<agl::utl::ParameterNode>* pLodParamResource = nullptr;   // +0xd50: the ModelLodParam's
@@ -2387,8 +2391,10 @@ struct RmScene {
     u32 flagsE2c = 0;                        // +0xe2c
     u32 lodFlags = 0;                        // +0xe30 (EnvLodFlag)
     u32 envFlags = 0;                        // +0xe34 (EnvFlag)
-    u8 reservedE38[0x20] = {};
-    f32 baseFrameSize = 0.0f;                // +0xe58: the BaseResolution-clamped frame size
+    u8 reservedE38[0x18] = {};
+    f32 outputSize = 0.0f;                   // +0xe50: the height the 3D's scale is taken against
+    f32 baseFrameWidth = 0.0f;               // +0xe54
+    f32 baseFrameSize = 0.0f;                // +0xe58: the BaseResolution-clamped frame size (the height)
     f32 resolutionScale = 0.0f;              // +0xe5c
     u8 reservedE60[4] = {};
     s8 paramContext = 0;                     // +0xe64
@@ -2444,7 +2450,9 @@ struct RmScene {
     u8 reserved11a6[1] = {};
     u8 defaultDofFovy = 0;                   // +0x11a7: bit 0: the depth of field keeps the default angle
     u8 blendsDofFovy = 0;                    // +0x11a8: 1: back to the camera's angle
-    u8 reserved11a9[0x13] = {};
+    u8 upscales = 0;                         // +0x11a9: bit 0: the network enlarges the 3D
+    u8 followsDisplaySize = 0;               // +0x11aa: bit 0: the base size is at most the display's, too
+    u8 reserved11ab[0x11] = {};
     RmUint3 unk11bc;                         // +0x11bc
     RmUint3 unk11c8;                         // +0x11c8
     u8 unk11d4 = 0;                          // +0x11d4
@@ -2525,6 +2533,10 @@ static_assert(NN_OFFSETOF(RmScene, flagsE2c) == 0xe2c);
 static_assert(NN_OFFSETOF(RmScene, lodFlags) == 0xe30);
 static_assert(NN_OFFSETOF(RmScene, envFlags) == 0xe34);
 static_assert(NN_OFFSETOF(RmScene, baseFrameSize) == 0xe58);
+static_assert(NN_OFFSETOF(RmScene, pResolution) == 0xb48);
+static_assert(NN_OFFSETOF(RmScene, pSizeParamResource) == 0xd18);
+static_assert(NN_OFFSETOF(RmScene, outputSize) == 0xe50);
+static_assert(NN_OFFSETOF(RmScene, upscales) == 0x11a9);
 static_assert(NN_OFFSETOF(RmScene, paramContext) == 0xe64);
 static_assert(NN_OFFSETOF(RmScene, unkE68) == 0xe68);
 static_assert(NN_OFFSETOF(RmScene, causticsOverride) == 0xe80);

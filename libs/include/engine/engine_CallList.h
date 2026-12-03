@@ -91,6 +91,7 @@
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
+    ENGINE_CALL(void, ndsr_stage_settings, (void* pScene)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, ndsr_network_run_kind1, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, ndsr_network_run_kind2, (void* pNetwork, void* pCommands, void* pArguments)) \
@@ -210,6 +211,8 @@
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
     ENGINE_CALL(float, fixed_render_scale, (void))          /* the player's setting, 0: the game still chooses */ \
     ENGINE_CALL(void, dynamic_resolution_ran, (void)) \
+    ENGINE_CALL(uint64_t, picture_size, (void))             /* the settings' picture: the width, and the height above it */ \
+    ENGINE_CALL(uint64_t, window_frame_size, (void))        /* the same of the frame that follows the window, 0: it does not */ \
     ENGINE_CALL(float, sun_shadow_scale, (void))            /* the player's setting */ \
     ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
@@ -489,6 +492,12 @@
     ENGINE_ADDRESS(pSettingsTypeVtable) \
     ENGINE_ADDRESS(pBakeLightParamType)     /* the type object of the bake lights' settings */ \
     ENGINE_ADDRESS(pWaterSurfaceType)       /* the type object of the water surface's parameters */ \
+    ENGINE_ADDRESS(pRenderSizeType)         /* the type objects of the resolution's parameters */ \
+    ENGINE_ADDRESS(pBaseResolutionType) \
+    ENGINE_ADDRESS(pResolutionModesType) \
+    ENGINE_ADDRESS(pResolutionSetType) \
+    ENGINE_ADDRESS(pResolutionLevelType) \
+    ENGINE_ADDRESS(pLodParamType)           /* and of the level of detail's */ \
     ENGINE_ADDRESS(pFrameTimer)             /* -> the frame's time steps */ \
     ENGINE_ADDRESS(pThreadSystem)           /* -> the job threads */ \
     ENGINE_ADDRESS(pThreadRegistry)         /* -> an object with the slot of a thread's object */ \

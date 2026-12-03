@@ -4,6 +4,36 @@
 
 namespace gsys {
 
+struct RmScene;
+struct ResolutionModesParam;
+
+/// The display's size by its profile (docked or not), and the 3D's scale by its mode
+struct DisplaySettings {
+    struct Scale {
+        f32 x = 0.0f;
+        f32 y = 0.0f;
+    };
+    struct Profile {
+        u8 reserved000[4] = {};
+        s32 width = 0;                          // +0x004
+        s32 height = 0;                         // +0x008
+        u8 reserved00C[0x1e4 - 0xc] = {};
+        Scale scales[3];                        // +0x1e4: by the mode
+        u8 reserved1FC[0x208 - 0x1fc] = {};
+    };
+    static_assert(sizeof(Profile) == 0x208);
+
+    u8 reserved000[0xf0] = {};
+    Profile profiles[2];                        // +0x0f0
+    u8 reserved500[0x547 - 0x500] = {};
+    s8 profile = 0;                             // +0x547
+    u8 reserved548[2] = {};
+    s8 mode = 0;                                // +0x54a
+};
+static_assert(NN_OFFSETOF(DisplaySettings, profiles) == 0xf0);
+static_assert(NN_OFFSETOF(DisplaySettings, profile) == 0x547);
+static_assert(NN_OFFSETOF(DisplaySettings, mode) == 0x54a);
+
 /// What a frame tells the resolution's choice
 struct ResolutionFrame {
     f32 camera[12] = {};        // +0x00: the view's matrix, three rows of four
@@ -100,12 +130,21 @@ struct ResolutionControl {
     u8 reserved18C[4] = {};
     ResolutionNode levels;             // +0x190
     s32 levelCount = 0;                // +0x1a0
-    u8 reserved1A4[0x1c4 - 0x1a4] = {};
+    u8 reserved1A4[4] = {};
+    ResolutionLevel* pFreeLevels = nullptr;   // +0x1a8: a list: a free level's first 8 bytes are the next one's address
+    u8 reserved1B0[8] = {};
+    s32 levelCapacity = 0;             // +0x1b8
+    u8 reserved1BC[4] = {};
+    s32 modeIndex = 0;                 // +0x1c0: of the levels' set
     s32 raiseDelay = 0;                // +0x1c4
     s32 lowerDelay = 0;                // +0x1c8
 
     /// Each frame (dynres_config_update)
     ResolutionChoice Update(const ResolutionFrame& now);
+    /// The next choice starts over (the half of dynres_fixed_flag that is the control's)
+    void ForgetLevel();
+    /// The levels and the waits of a set (nothing for a set with too many levels)
+    void SetLevels(const ResolutionModesParam& modes, s32 index);
 
 private:
     ResolutionChoice UpdateDynamic(f32 gpuTime);
@@ -132,6 +171,14 @@ static_assert(NN_OFFSETOF(ResolutionControl, raiseWait) == 0x180);
 static_assert(NN_OFFSETOF(ResolutionControl, flags) == 0x188);
 static_assert(NN_OFFSETOF(ResolutionControl, levels) == 0x190);
 static_assert(NN_OFFSETOF(ResolutionControl, levelCount) == 0x1a0);
+static_assert(NN_OFFSETOF(ResolutionControl, pFreeLevels) == 0x1a8);
+static_assert(NN_OFFSETOF(ResolutionControl, levelCapacity) == 0x1b8);
+static_assert(NN_OFFSETOF(ResolutionControl, modeIndex) == 0x1c0);
 static_assert(NN_OFFSETOF(ResolutionControl, raiseDelay) == 0x1c4);
+
+/// The scene's sizes that the 3D's scale is taken from, and the levels of the choice (display_base_resolution)
+void SetBaseResolution(RmScene& scene, s32 modeIndex);
+/// The next choice starts over, and the level of detail's offset is the parameter's again (dynres_fixed_flag)
+void RestartResolution(RmScene& scene);
 
 }  // namespace gsys
