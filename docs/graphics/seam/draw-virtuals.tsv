@@ -1,0 +1,124 @@
+rank	call	place	class	the game's functions behind it	calls a frame, Deku Tree / Hyrule Field	in libs	what it takes	instructions missing	when libs makes the class
+1	listener_camera_written	libs/src/gsys/gsys_Layer3D.cpp:167	pipeline listener	1: 0x80076150	1 / 1	no	port, then direct	39	goes
+1	listener_draw	libs/src/gsys/gsys_Layer3DEffects.cpp:113	pipeline listener 0x84c847f0 (one table)	3 slots: 0x80076cd0 0x80076c10 0x80076580 0x80077ae0 (4 points)	20 / 20	yes: PipelineListener::Send	direct call	0	goes
+1	listener_draw	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:197	pipeline listener 0x84c847f0 (one table)	3 slots: 0x80076cd0 0x80076c10 0x80076580 0x80077ae0 (4 points)	20 / 20	yes: PipelineListener::Send	direct call	0	goes
+1	listener_draw_end	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:536	pipeline listener	1: 0x80076b50	1 / 1	no	port, then direct	48	goes
+1	listener_step	libs/src/gsys/gsys_Layer3D.cpp:64	pipeline listener	1: 0x80076640	2 / 2	yes: PipelineListener::Send	direct call	0	goes
+1	listener_view_event	libs/src/gsys/gsys_Layer3D.cpp:124	pipeline listener	1: 0x800763b0	1 / 1	no	port, then direct	76	goes
+2	cube_filter_curve_is_on	libs/src/agl/agl_CubeFilter.cpp:267	a curve (function object)	as delegate_is_bound	0.88	no	as delegate_is_bound	0	stays a test
+2	delegate_is_bound	libs/src/gsys/gsys_PassJobs.cpp:23	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
+2	delegate_is_bound	libs/src/gsys/gsys_Reflection.cpp:144	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
+2	delegate_is_bound	libs/src/gsys/gsys_RenderJob.cpp:46	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
+2	delegate_is_bound	libs/src/gsys/gsys_XluZPrePass.cpp:123	delegate (function object)	the empty class 0x84c2a0c8 returns 0; all others assumed 1	273 / 495	yes: compare the table	test the table address, no call	0	stays a test
+2	depth_listener_is_set	libs/src/agl/agl_DepthWork.cpp:36	a delegate	as delegate_is_bound	0 / 0	no	as delegate_is_bound	0	stays a test
+3	unit_shape_count	libs/src/gsys/gsys_RenderJob.cpp:283	model unit (3 tables) and stub models (7)	2: 0x80517330 (u16 at +0xf4), 0x8008b3d0 (u32 at +0xc8)	11 / 15	one of two	switch of two reads	0	goes
+4	lens_flare_draw	libs/src/gsys/gsys_LensFlare.cpp:163	lens flare (4 tables)	1: 0x809d0690	0 / 0	yes: LensFlare::Draw (hooked, leads back)	direct call; its hook goes	0	goes
+5	render_buffer_begin	libs/src/agl/agl_DrawRecord.cpp:260	render buffer (3 tables)	2: 0x8025dae0, the window 0x8348fb00	3 / 3.75	0x8025dae0 yes (leads back)	switch of two	22	goes
+5	render_buffer_begin	libs/src/gsys/gsys_SunShadowDraw.cpp:111	render buffer (3 tables)	2: 0x8025dae0, the window 0x8348fb00	3 / 3.75	0x8025dae0 yes (leads back)	switch of two	22	goes
+5	render_buffer_end	libs/include/agl/agl_LocalTargets.h:32	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/include/gsys/gsys_ScenePhaseParts.h:119	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/agl/agl_DrawRecord.cpp:273	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/agl/agl_Layer.cpp:212	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/agl/agl_Layer.cpp:356	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/agl/agl_MainScreen.cpp:133	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_Bloom.cpp:73	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_ColorCopy.cpp:55	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_CubeFaceDraw.cpp:94	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_DebugPasses.cpp:42	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_DofPasses.cpp:305	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_Layer3DEffects.cpp:123	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp:241	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_LensFlare.cpp:37	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_RadialBlur.cpp:54	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+5	render_buffer_end	libs/src/gsys/gsys_ToneMapping.cpp:330	render buffer (3 tables)	2: 0x802801f0, the window 0x8348fb60	1 / 1	0x802801f0 yes	switch of two	4	goes
+6	layer_item_event	libs/src/agl/agl_Layer.cpp:327	layer	1 and 1: 0x8359fc90, 0x8359fcc0	0 / 0	both	drop the last branch	0	table stays
+6	layer_item_event	libs/src/agl/agl_Layer.cpp:331	layer	1 and 1: 0x8359fc90, 0x8359fcc0	0 / 0	both	drop the last branch	0	table stays
+6	layer_job_run	libs/src/gsys/gsys_FrameRecording.cpp:61	layer job 0x84c227d0	1: 0x80083580	0 / 0	yes	drop the last branch	0	goes
+6	layer_keeps_target	libs/src/agl/agl_Layer.cpp:254	layer	2: 0x831e0f70 0x83613ce0	0 / 0	both	drop the last branch	0	table stays
+6	layer_step_count	libs/src/agl/agl_Layer.cpp:248	layer	2: 0x831e0f30, 0x83613cc0	0 / 0	both	drop the last branch	0	table stays
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:320	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:337	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:483	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:489	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:523	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_event	libs/src/agl/agl_Layer.cpp:539	layer (3 tables, all with the same function in 8 of 13 slots)	pre-draw 0x8006ec60, the rest known	5 / 5	yes: the pre-draw leads back through its hook	direct call; its hook goes	0	table stays for the game
+6	layer_step_name	libs/src/agl/agl_Layer.cpp:298	layer	2: 0x80f8fec0, 0x8006ec50	1 / 1	no	switch of two	7	table stays
+6	layer_step_test	libs/src/agl/agl_Layer.cpp:260	layer	2 and 2: 0x831e0f40 0x83613cd0, 0x831e0f50 0x83613ab0	0 / 0	all	drop the last branch	0	table stays
+6	layer_step_test	libs/src/agl/agl_Layer.cpp:269	layer	2 and 2: 0x831e0f40 0x83613cd0, 0x831e0f50 0x83613ab0	0 / 0	all	drop the last branch	0	table stays
+7	camera_matrix_update	libs/src/gsys/gsys_EnvCubeDraw.cpp:191	look-at camera (2 tables), cascade camera (1)	2: 0x807339c0, 0x8025d0a0	0.75 / 0.75	hr/port has it	direct call for the cube faces	137	goes
+7	projection_value	libs/src/gsys/gsys_LocalShadowResolve.cpp:78	projection (4 tables, sead)	16 small getters, 2 to 18 instructions, 4 of 4 tables	16 / 8	sead classes in libs	switch on the 4 tables	56	goes
+8	block_alignment	libs/include/agl/agl_DrawContext.h:305	blocks	2: 0x8002a580, 0x80365940	0 / 0	both	drop the last branch	0	goes
+8	block_bind_stage	libs/src/agl/agl_BlockBind.cpp:51	blocks (3 tables)	2: 0x8353e5d0, 0x834bc160	0 / 0	both	drop the last branch	0	goes
+8	block_bind_stage	libs/src/agl/agl_DrawRecord.cpp:44	blocks (3 tables)	2: 0x8353e5d0, 0x834bc160	0 / 0	both	drop the last branch	0	goes
+8	depth_target_changed	libs/src/gsys/gsys_SunShadowDraw.cpp:81	depth target 0x84c20020	1: 0x80264bb0	0 / 1	yes: agl_TextureSampling.cpp	direct call	0	goes
+8	foliage_object_dispatch	libs/src/gsys/gsys_FoliageDispatch.cpp:53	foliage objects	1, empty: 0x82c01530	0 / 0	yes	drop the last branch	0	goes
+8	render_target_update	libs/src/agl/agl_DrawRecord.cpp:293	color and depth target	2 and 2: 0x8026fc30 0x80264bb0, 0x8353a290 0x8025d9f0	0 / 0	all	drop the last branch	0	goes
+8	render_target_update	libs/src/agl/agl_TextureSampling.cpp:323	color and depth target	2 and 2: 0x8026fc30 0x80264bb0, 0x8353a290 0x8025d9f0	0 / 0	all	drop the last branch	0	goes
+8	shape_item_draw	libs/src/gsys/gsys_RenderJob.cpp:353	shape item (4 tables)	4, all known	0 / 0	all	drop the last branch	0	table stays for the game
+8	shape_item_prepare	libs/src/gsys/gsys_RenderJob.cpp:995	owner item 0x84c29678	1: 0x835c10b0 (adds 0x30)	0 / 0	trivial	direct	2	table stays
+8	storage_block_barrier	libs/src/agl/agl_DrawRecord.cpp:563	storage block (2 tables)	1: 0x834bc040	0 / 0	yes	drop the last branch	0	goes
+8	storage_block_flush	libs/src/agl/agl_DrawRecord.cpp:573	storage block	1: 0x834bc090	0 / 0	yes	drop the last branch	0	goes
+9	block_shape_write	libs/src/gsys/gsys_ShapeBlock.cpp:29	block shapes (tables not searched)	1 seen	11 / 41	yes: WriteElement	direct, with a fatal for others	0	goes
+9	model_item_draw	libs/src/gsys/gsys_RenderJob.cpp:1001	models (3 units, 7 stubs)	7: 0x835b55b0 (4), 0x836d32d0 (ours), 0x8067c110 (128, draws), 0x802a3660 (29), 0x83acbd40 (28), three that do nothing	7 / 14	one	switch of the known ones	189	table stays for the game
+9	water_model_world_matrix	libs/src/gsys/gsys_Water.cpp:95	water model	1 seen	0 / 2	yes: GetWorldMatrix	direct call	0	after Q
+10	env_object_block_data	libs/src/gsys/gsys_LightElements.cpp:59	environment objects (20 tables)	2 that can be called: 0x83546500 (6) and a pure one	4 / 2	the local light: LocalShadowLight	direct for the light	6	table stays
+10	env_object_cast	libs/src/gsys/gsys_EnvObjectCast.cpp:13	environment objects (20 tables)	16, 2 instructions each	8.25 / 8.25	no	compare the table (a list of 20), or a kind word	32	table stays: 6 outside classes
+11	foliage_object_is_ready	hrhost/spine_foliage.cpp:21	foliage objects (16 and a base)	10: 0x82c014c0 (8 tables) and 9 others	24 / 24	the shared one	port the 9	242	goes
+11	foliage_object_is_ready	libs/src/gsys/gsys_FoliageDispatch.cpp:51	foliage objects (16 and a base)	10: 0x82c014c0 (8 tables) and 9 others	24 / 24	the shared one	port the 9	242	goes
+11	foliage_object_update	hrhost/spine_foliage.cpp:24	foliage objects	16, 15 of them empty; 0x82c057d0 (19)	not listed	empty ones	port one	19	goes
+11	query_bind	libs/src/agl/agl_OcclusionQuery.cpp:53	occlusion queries	4: 1, 128, 46, 46	0 / 0	partly	port the rest	92	goes
+11	query_draw	libs/src/agl/agl_OcclusionQuery.cpp:69	occlusion queries	4: 1, 750, 37, 47	0 / 0	partly	port the rest	84	goes
+11	query_program	libs/src/agl/agl_OcclusionQuery.cpp:47	occlusion queries	4: 2, 13, 8, 8	0 / 0	partly	port the rest	16	goes
+11	query_test	libs/src/agl/agl_OcclusionQuery.cpp:40	occlusion queries (4 tables)	4: 2, 2, 22, 14 instructions	0 / 0	partly	port the rest	36	goes
+12	cube_listener_call	libs/src/gsys/gsys_EnvCubeDraw.cpp:46	a listener	the game's	0 / 0	no	stays		stays
+12	delegate_invoke	libs/src/gsys/gsys_EnvBlockWrite.cpp:164	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_PassJobs.cpp:30	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_PipelineListener.cpp:37	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_Reflection.cpp:148	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_RenderJob.cpp:49	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_SunShadowDraw.cpp:179	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	delegate_invoke	libs/src/gsys/gsys_XluZPrePass.cpp:130	delegate	many: game and engine callbacks	252 / 187	partly	recognise known callbacks, else call	not known	stays
+12	depth_listener_tell	libs/src/agl/agl_DepthWork.cpp:38	a delegate	the game's	0 / 0	no	stays		stays
+12	flag_object_count	hrhost/spine_system.cpp:99	game object	not searched	not listed	no	stays		stays
+12	layer_item_draw	libs/src/agl/agl_Layer.cpp:151	layer item: a member function of any object	the 3D layer is known; others the game's	8 / 8	one	recognise more, else call	not known	stays
+12	layer_item_draw	libs/src/agl/agl_Layer.cpp:162	layer item: a member function of any object	the 3D layer is known; others the game's	8 / 8	one	recognise more, else call	not known	stays
+12	runtime_cast	libs/src/agl/agl_MainScreen.cpp:172	any game object	a cast	1 / 1	no	stays		stays
+12	runtime_cast	libs/src/gsys/gsys_DebugPasses.cpp:54	any game object	a cast	1 / 1	no	stays		stays
+12	settings_cast	hrhost/spine_system.cpp:50	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/include/engine/engine_SettingsParam.h:21	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_BakeLightDraw.cpp:222	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_EnvCubeDraw.cpp:403	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_Foliage.cpp:219	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_LightExposure.cpp:33	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_SceneLights.cpp:297	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	settings_cast	libs/src/gsys/gsys_WaterSim.cpp:58	game parameter classes	a cast, one per class	9 / 9	no	stays, or one lookup kept per object		stays
+12	wind_source_wind	hrhost/spine_foliage.cpp:27	game object	not searched	not listed	no	stays		stays
+12	work_item_camera	libs/src/gsys/gsys_Layer3D.cpp:161	work items of the pipeline (5 classes seen)	5 functions seen in the log	6 / 6	no	section D	not known	after D
+13	profiler_end	libs/src/agl/agl_Layer.cpp:73	a profiler, set by the game	1 seen (GPU time stamps, 182 instructions with dynres_gpu_timestamps)	1 / 1	no	section C	182	after C
+13	profiler_end	libs/src/agl/agl_MainScreen.cpp:148	a profiler, set by the game	1 seen (GPU time stamps, 182 instructions with dynres_gpu_timestamps)	1 / 1	no	section C	182	after C
+13	smaa_output_draw	libs/src/gsys/gsys_Layer3DEffects.cpp:524	a delegate	the same	1 / 1	pass_smaa_output and pass_smaa_edge	the same	315	stays a delegate
+13	smaa_output_is_ready	libs/src/gsys/gsys_Layer3DEffects.cpp:503	a delegate	the game's; assumed to lead to ndsr_layer_draw 0x802711b0	1 / 1	no	hook ndsr_layer_draw (hooks.md 5)	315	stays a delegate
+14	cube_filter_curve	libs/src/agl/agl_CubeFilter.cpp:268	a curve (function object)	not searched	0 / 0	no	not known		after U
+14	cube_target_set	libs/src/gsys/gsys_EnvCubeDraw.cpp:150	cube target	not searched	0.25 in one scene	no	not known		after U
+14	cube_target_set	libs/src/gsys/gsys_EnvCubeDraw.cpp:264	cube target	not searched	0.25 in one scene	no	not known		after U
+14	decal_item_begin	libs/src/gsys/gsys_DecalAo.cpp:146	decal item	not searched	0 / 0	no	not known		after U
+14	decal_item_draw	libs/src/gsys/gsys_DecalAo.cpp:147	decal item	not searched	0 / 0	no	not known		after U
+14	shadow_entry_kind	libs/src/gsys/gsys_SunShadowDraw.cpp:183	shadow entry	not searched	0 / 0	no	not known		after D
+G	vfx_bind	libs/src/gsys/gsys_VfxDraw.cpp:150	a function pointer	not listed		no			stays a pointer
+G	vfx_draw_key	libs/src/vfx/vfx_DrawEngine.cpp:21	a function pointer the game gives	1 seen	81 / 104	not checked	recognise it		stays a pointer
+G	vfx_item_before	libs/src/gsys/gsys_RenderJob.cpp:965	a function pointer of an effect model	1 seen	1 / 1	no			stays a pointer
+G	vfx_item_before	libs/src/gsys/gsys_VfxWaterPass.cpp:129	a function pointer of an effect model	1 seen	1 / 1	no			stays a pointer
+G	vfx_object_call_command	libs/src/vfx/vfx_DrawEngine.cpp:50	effect renderers (10 tables), resources (10 tables)	renderers 10, 5 of them empty: 0x81291e00 0x8129a130 0x812a4420 0x812a8dc0 0x805e5bd0; resources 7: 0x812902e0 0x81297ea0 0x812a0360 0x812a5f20 0x802fd740 0x802fd370 and an empty one	31 / 182	renderer 0x81291e00 and resource 0x812902e0	ours takes over the classes	619 + 538	goes
+G	vfx_object_call_command	libs/src/vfx/vfx_RendererEngine.cpp:75	effect renderers (10 tables), resources (10 tables)	renderers 10, 5 of them empty: 0x81291e00 0x8129a130 0x812a4420 0x812a8dc0 0x805e5bd0; resources 7: 0x812902e0 0x81297ea0 0x812a0360 0x812a5f20 0x802fd740 0x802fd370 and an empty one	31 / 182	renderer 0x81291e00 and resource 0x812902e0	ours takes over the classes	619 + 538	goes
+G	vfx_object_find	libs/src/vfx/vfx_RendererEngine.cpp:54	effect renderer modules (3 tables found)	2: none, 0x8122ce20 (832)	not listed	none	ours takes over	832	goes
+G	vfx_object_find_float	libs/src/gsys/gsys_VfxCallbackEngine.cpp:140	parameter values of the owner	1 seen	17 / 27	no	not known		stays: the owner is the game's
+G	vfx_particle_sort	libs/src/vfx/vfx_RendererEngine.cpp:24	a function pointer	none seen	0 / 0	no			stays a pointer
+G	vfx_pass_draw	libs/src/vfx/vfx_RendererEngine.cpp:86	a function pointer per pass	none seen	0 / 0	no			stays a pointer
+G	vfx_primitive_bind	libs/src/vfx/vfx_RendererEngine.cpp:118	a mesh made by a module	not searched	not listed	yes: MeshPrimitive	with the module		goes
+G	vfx_primitive_draw	libs/src/vfx/vfx_RendererEngine.cpp:45	a mesh made by a module	not searched	not listed	yes: MeshPrimitive	with the module		goes
+G	vfx_renderer_count	libs/src/vfx/vfx_RendererEngine.cpp:63	effect renderer modules (3 tables found)	2: the count itself, 0x812a9300 (9)	2.4 / 5.9	one	ours takes over	9	goes
+T	font_sheet	libs/src/ui2d/ui2d_PaneDraw.cpp:33	font	not searched	not listed	no	with the fonts		not known
+T	font_sheet_block	libs/src/ui2d/ui2d_PaneDraw.cpp:23	font sheet	not searched	not listed	no			not known
+T	font_sheet_count	libs/src/ui2d/ui2d_PaneDraw.cpp:38	font	not searched	not listed	no			not known
+T	font_sheet_unit	libs/src/ui2d/ui2d_PaneDraw.cpp:27	font sheet	not searched	not listed	no			not known
+T	ui_pane_constants	libs/src/ui2d/ui2d_LayoutDrawer.cpp:199	pane content	not searched	not listed	no	with the panes		table for 3 outside classes
