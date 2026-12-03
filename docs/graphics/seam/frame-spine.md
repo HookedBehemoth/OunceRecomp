@@ -136,7 +136,7 @@ Seen in both scenes (the Deku Tree and Hyrule Field, hr.spine on, from the log's
 | Function | Runs? | On which threads |
 |---|---|---|
 | `job_scheduler` 0x8007fe60 | yes | all six: the main thread and ModuleSystemWorker1 to 5 |
-| `job_scheduler_sibling` 0x80083580 | yes, as a layer job's own run. With hr.spine on, libs calls it only for kind 2 (read) | all six, in both scenes |
+| `job_scheduler_sibling` 0x80083580 | yes, as a layer job's own run. With hr.spine on, libs does all of it, and a patch does the same for the game's third list | all six, in both scenes |
 | `job_scheduler_virtual` 0x80083960 | never called; its inlined copy in `job_scheduler` does run | – |
 
 Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0xa and 0xf came up on all six threads.
