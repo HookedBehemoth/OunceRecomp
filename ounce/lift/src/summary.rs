@@ -2219,6 +2219,56 @@ pub fn live_in_out(f: &Flow, s: &Sums, ret_live: u128) -> (Vec<u128>, Vec<u128>)
     (live, out)
 }
 
+/// the registers whose values on entry the function's code surely may use: its own reads, and those of the functions it
+/// calls directly, `depth` calls deep; a call of unknown code, or one of variable arguments, reads nothing. What it saves counts: callee-saved
+/// registers are left out
+pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>) -> u128 {
+    if let Some(&m) = memo.get(&(f, depth)) {
+        return m;
+    }
+    memo.insert((f, depth), 0);
+    let flow = flow_of(prog, f);
+    let mut of = |t: &Tgt| match t.cls {
+        Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo),
+        Cls::Patch => prog.patches[t.aux as usize].reads,
+        _ => 0,
+    };
+    let mut use_ = flow.use_.clone();
+    let mut dfn = flow.dfn.clone();
+    for k in 0..flow.n {
+        match flow.callee[k] {
+            Callee::None => {}
+            Callee::One(t) => use_[k] |= of(&t),
+            Callee::Tails(a, b) => flow.tails_of(a, b).iter().for_each(|t| use_[k] |= of(t)),
+        }
+        if matches!(flow.kind[k], K::Call | K::Svc) {
+            dfn[k] |= CALLER_SAVED;
+        }
+        if let Some(t) = &flow.ctail[k] {
+            use_[k] |= of(t) & !CALLER_SAVED;
+        }
+    }
+    let mut live = vec![0u128; flow.n];
+    loop {
+        let mut changed = false;
+        for k in (0..flow.n).rev() {
+            let out = flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]);
+            let v = use_[k] | (out & !dfn[k]);
+            changed |= v != live[k];
+            live[k] = v;
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut m = live[flow.at_entry] & !(CALLEE_SAVED | X30);
+    if m & vm(0, 8) == vm(0, 8) {
+        m &= !ARGS;   // (variable arguments: it stores all of them, the given ones and the others)
+    }
+    memo.insert((f, depth), m);
+    m
+}
+
 /// the function's summary analysed alone, its callees' summaries s's (summary.analyse)
 pub fn analyse_alone(f: &Flow, s: &Sums) -> Summary {
     analyse(f, s, &mut Scratch::default())

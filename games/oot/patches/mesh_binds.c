@@ -15,8 +15,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "os.h"
-GUEST_FN(0x801a2d70, none, mesh_bind_name4, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf));
-GUEST_FN(0x801a6a40, none, mesh_bind_name5, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf));
+GUEST_FN(0x801a2d70, none, mesh_bind_name4, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf), as(w4, uint32_t, element));
+GUEST_FN(0x801a6a40, none, mesh_bind_name5, as(x0, uint64_t, ctx), as(x1, uint64_t, item), as(x2, uint64_t, name), as(x3, uint64_t, buf), as(w4, uint32_t, element));
 
 
 enum { D_43E0, D_46A0, D_6720, D_N };
@@ -33,8 +33,8 @@ static void drawer(uint64_t p1, uint64_t item, int which) {
     }
     const uint64_t ctx = hos_guest_range(G64(item) + 0x28, 8) ? G64(G64(item) + 0x28) : 0;
     if (!ctx) return;
-    mesh_bind_name4(ctx, item, 4, o + 0x1b0);   /* (the drawer's registers as they were after each) */
-    mesh_bind_name5(ctx, item, 5, o + 0xd70);
+    mesh_bind_name4(ctx, item, 4, o + 0x1b0, 0);   /* (the drawer's registers as they were after each) */
+    mesh_bind_name5(ctx, item, 5, o + 0xd70, 0);
     os_atomic_inc(&n[which].bound);
 }
 /* (at each drawer's entry, on the call's stack: the binds, then its body) */

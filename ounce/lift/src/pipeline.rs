@@ -265,8 +265,12 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let (sums, st) = summarise(&mut prog);
     let rec = Records::new(&prog, &sums, &plan.sj_rets);
     // (the typed calls and the vtables' slots against the summaries of their functions)
+    let memo = std::cell::RefCell::new(Default::default());
     let (errs, notes) = crate::session::guest_check(&pa.names, &|f| {
-        prog.fns.binary_search(&f).ok().map(|k| (sums[k].inputs, sums[k].mustdef, sums[k].returns))
+        prog.fns.binary_search(&f).ok().map(|k| {
+            let own = crate::summary::entry_reads(&prog, k as u32, 4, &mut memo.borrow_mut());
+            (sums[k].inputs, sums[k].mustdef, sums[k].returns, own)
+        })
     });
     for n in &notes {
         println!("typed call note: {n}");
