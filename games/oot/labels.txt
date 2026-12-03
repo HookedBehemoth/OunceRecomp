@@ -2560,8 +2560,8 @@
 834c2630 volume_mask_camera_set  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
 834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
 834c47d0 volume_mask_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
-806699a0 star_context_make  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
-834c0e00 star_field_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+806699a0 star_context_make  # libs/src/gsys/gsys_Stars.cpp
+834c0e00 star_field_draw  # libs/src/gsys/gsys_Stars.cpp
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697fd0 color_copy_middle_draw  # named by its place in libs (gsys_ColorCopy.cpp)

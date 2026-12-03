@@ -132,7 +132,10 @@ bool ResolveProgram(u32& dirty, const ShaderProgram& program) {
 
 bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& textureSampler) {
     ResolveWhenDirty(program.state.lock, program);
-    const u32 location = static_cast<u32>(program.GetTextureLocation(slot));
+    return BindTextureAt(holder, static_cast<u32>(program.GetTextureLocation(slot)), textureSampler);
+}
+
+bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& textureSampler) {
     if (location == LocationWord::kNone) return false;
     auto& sampler = reinterpret_cast<TextureSamplerData&>(textureSampler);   // (the same, typed)
     sampler.Refresh();
