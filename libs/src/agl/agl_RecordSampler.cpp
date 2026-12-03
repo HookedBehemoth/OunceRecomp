@@ -85,6 +85,8 @@ void Sampler::Set(void* pSource) {
 
 void Sampler::SetNearestMin() { m_Sampler.SetFilter(0, m_Sampler.magFilter, m_Sampler.mipFilter); }
 
+void Sampler::SetNearestAll() { m_Sampler.SetFilter(0, 0, 0); }
+
 void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.mipFilter); }
 
 bool Sampler::Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot) { return BindTexture(holder, program, slot, Get()); }

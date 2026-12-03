@@ -78,8 +78,6 @@
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
-    ENGINE_CALL(void, fluid_sim_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
-    ENGINE_CALL(void, pass_fluid_sim, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \

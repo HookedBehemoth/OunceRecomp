@@ -459,9 +459,24 @@ struct EnvLights {
 };
 static_assert(sizeof(EnvLights) == 0x48);
 
+/// A texture of an area, ready to be read
+struct FluidAreaSampler {
+    u8 sampler[0xf8] = {};   // a texture sampler
+    s32 isThere = 0;         // +0xf8: more than 0
+    u8 reservedfc[4] = {};
+};
+static_assert(sizeof(FluidAreaSampler) == 0x100);
+
+/// Forces on the fluid
+struct FluidForceBlock {
+    u8 block[0x100] = {};    // begins with a uniform block
+};
+
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
 struct EnvFluid {
     static constexpr u32 AreaCount = 4;
+    static constexpr u32 ForceCount = 5;
+    static constexpr u32 DrawnTextureCount = 3;          // of an area
     static constexpr u32 Flag_Highest = 1u << 0;         // the area's quality is taken
     static constexpr u32 Flag_Stopped = 1u << 1;         // no step
     static constexpr u32 Flag_Run = 1u << 3;             // the simulation runs this frame
@@ -475,6 +490,7 @@ struct EnvFluid {
     static constexpr u32 Flag_NoStep = 1u << 15;
     static constexpr u32 Flag_StopOnce = 1u << 18;       // Flag_Stopped for one update
     static constexpr u32 Flag_Unk20 = 1u << 20;
+    static constexpr u32 Flag_Unk21 = 1u << 21;          // (meaning U: a last step of the simulation)
     static constexpr u32 Flag_SineTime = 1u << 22;
     static constexpr u32 Flag_LargeGrid = 1u << 23;
     static constexpr u32 Flag_Reset = 1u << 25;          // another area
@@ -485,7 +501,8 @@ struct EnvFluid {
     u32 flags = 0;                   // +0x8
     u8 reserved0c[0x24] = {};
     u8 enabled = 0;                  // +0x30
-    u8 reserved31[0xf] = {};
+    u8 reserved31[7] = {};
+    const agl::ShaderProgram* pSimulationProgram = nullptr;   // +0x38
     const agl::ShaderProgram* pVolumeProgram = nullptr;   // +0x40: what draws the volume
     u8 reserved48[4] = {};
     f32 unk4c = 0.0f;                // +0x4c
@@ -509,9 +526,13 @@ struct EnvFluid {
     f32 layerDistance = 0.0f;        // +0x98: from the focus
     u8 reserved9c[4] = {};
     FluidArea areas[AreaCount];      // +0xa0
-    u8 reserved920[0x1f40] = {};
+    u8 reserved920[0x220] = {};
+    FluidAreaSampler areaTextures[AreaCount][FluidArea::TextureCount];   // +0xb40
+    u8 reserved2340[8] = {};
+    FluidForceBlock forceBlocks[ForceCount];   // +0x2348
+    u8 reserved2848[0x18] = {};
     f32 gridWords[8] = {};           // +0x2860: written by Update
-    u8 reserved2880[8] = {};
+    const u8* pNoise = nullptr;      // +0x2880: its second texture sampler is the one read
     u32 resolution = 0;              // +0x2888: of the grid
     u32 projectionLoopCount = 0;     // +0x288c
     s32 layer = 0;                   // +0x2890: of the height map, -1: none
@@ -535,6 +556,10 @@ struct EnvFluid {
 static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
 static_assert(NN_OFFSETOF(EnvFluid, areas) == 0xa0);
 static_assert(NN_OFFSETOF(EnvFluid, pVolumeProgram) == 0x40);
+static_assert(NN_OFFSETOF(EnvFluid, pSimulationProgram) == 0x38);
+static_assert(NN_OFFSETOF(EnvFluid, areaTextures) == 0xb40);
+static_assert(NN_OFFSETOF(EnvFluid, forceBlocks) == 0x2348);
+static_assert(NN_OFFSETOF(EnvFluid, pNoise) == 0x2880);
 static_assert(NN_OFFSETOF(EnvFluid, gridWords) == 0x2860);
 static_assert(NN_OFFSETOF(EnvFluid, layerBottom) == 0x28a4);
 static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);

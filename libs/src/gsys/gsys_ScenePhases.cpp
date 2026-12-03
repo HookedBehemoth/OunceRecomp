@@ -3,6 +3,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_FluidSim.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -70,7 +71,8 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
         pWater->Update(compute, view);
         DrawCubeExposure(event, compute);
         calls.scene_cull_gate(this, &holder, &compute, &view);
-        calls.fluid_sim_gate(this, &holder, &compute, &view);
+        DrawFluid(holder, compute, view);
+        SetFluidTexture(view);
         return;
     }
     agl::DrawHolder& vfxHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
@@ -89,13 +91,17 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     pCull->Dispatch((listOptions & ListOption_Cull) != 0 ? compute : holder, input);
 
     DrawFluid(holder, compute, view);
+    SetFluidTexture(view);
+    agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
+    calls.gsys_vfx_compute(GetVfxManager(), &lastHolder, &view, &config, kVfxSecond);
+}
+
+void ColorCopyPass::SetFluidTexture(RmViewRecord& view) const {
     if (pFluid->isOn == 1) {
         SetTexture(view, kTexture_Fluid, pFluid->pViews[view.viewSlot < pFluid->viewCount ? view.viewSlot : 0u].texture);
     } else if (const void* pDefault = scene::GetSystemTextures().pFluid) {
         SetTexture(view, kTexture_Fluid, pDefault);
     }
-    agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
-    calls.gsys_vfx_compute(GetVfxManager(), &lastHolder, &view, &config, kVfxSecond);
 }
 
 void ColorCopyPass::DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {
@@ -104,14 +110,14 @@ void ColorCopyPass::DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute,
     if ((fluid.flags & Fluid::Flag_Own) == 0) {
         if (!isPending || (fluid.isOn & 1) == 0) return;
         fluid.flags &= ~(Fluid::Flag_Own | Fluid::Flag_Pending);
-        engine::GetCalls().pass_fluid_sim(&fluid, &holder, &view);
+        SimulateFluid(reinterpret_cast<EnvFluid&>(fluid), holder, view);
         return;
     }
     agl::DrawHolder& target = (listOptions & ListOption_Fluid) != 0 ? compute : holder;
     fluidEvent.Wait(target);
     if (fluid.isOn != 1 || !isPending) return;
     fluid.flags &= ~Fluid::Flag_Pending;
-    engine::GetCalls().pass_fluid_sim(&fluid, &target, &view);
+    SimulateFluid(reinterpret_cast<EnvFluid&>(fluid), target, view);
 }
 
 void ColorCopyPass::DrawShadows(const ColorCopyEvent& event) {

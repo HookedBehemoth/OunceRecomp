@@ -161,8 +161,6 @@ GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
 GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
-GUEST_FN(0x831f44f0, none, fluid_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
-GUEST_FN(0x802adf20, none, pass_fluid_sim, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
@@ -849,7 +847,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x8027bfe0, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x8353cbc0, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x8027bfe0, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x8353cbc0, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);

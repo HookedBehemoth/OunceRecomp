@@ -545,6 +545,7 @@ private:
     void DrawStart(const ColorCopyEvent& event);
     void DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolder& compute);
     void DrawFluid(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view);
+    void SetFluidTexture(RmViewRecord& view) const;
     void DrawShadows(const ColorCopyEvent& event);
     void DrawShadowCompute(const ColorCopyEvent& event);
     void DrawAfterOpaque(const ColorCopyEvent& event);

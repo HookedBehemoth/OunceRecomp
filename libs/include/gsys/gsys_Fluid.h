@@ -37,9 +37,19 @@ struct FluidCell {
 struct FluidView {
     u8 reserved0000[8] = {};
     FluidTexturePair<0x80> velocity;        // +0x0008
-    u8 reserved0210[0x320] = {};
+    u8 reserved0210[8] = {};
+    ShadowViewSource movedVelocity;         // +0x0218: before it is projected
+    u8 reserved02d8[0x48] = {};
+    FluidTexturePair<0x80> pressure;        // +0x0320
+    u8 reserved0528[8] = {};
     FluidTexturePair<0x80> fogState;        // +0x0530
-    u8 reserved0738[0x530] = {};
+    u8 reserved0738[8] = {};
+    ShadowViewSource startFogState;         // +0x0740: after a reset
+    u8 reserved0800[0x48] = {};
+    FluidTexturePair<0x80> predictor;       // +0x0848
+    u8 reserved0a50[8] = {};
+    ShadowViewSource divergence;            // +0x0a58
+    u8 reserved0b18[0x150] = {};
     FluidTexturePair<0x80> density;         // +0x0c68
     ShadowTextureSampler velocitySampler;   // +0x0e70
     ShadowTextureSampler unkF68;            // +0x0f68
@@ -59,6 +69,11 @@ struct FluidView {
     FluidCell previousCell;                 // +0x15f0
     u8 reserved15fc[4] = {};
 };
+static_assert(NN_OFFSETOF(FluidView, movedVelocity) == 0x218);
+static_assert(NN_OFFSETOF(FluidView, pressure) == 0x320);
+static_assert(NN_OFFSETOF(FluidView, startFogState) == 0x740);
+static_assert(NN_OFFSETOF(FluidView, predictor) == 0x848);
+static_assert(NN_OFFSETOF(FluidView, divergence) == 0xa58);
 static_assert(NN_OFFSETOF(FluidView, fogState) == 0x530);
 static_assert(NN_OFFSETOF(FluidView, density) == 0xc68);
 static_assert(NN_OFFSETOF(FluidView, velocitySampler) == 0xe70);
