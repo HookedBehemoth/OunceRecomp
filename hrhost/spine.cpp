@@ -299,39 +299,31 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_textur
     gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_buffer_init(void* buffer, void* device, uint64_t size, void* pool, int64_t offset) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::gfx::Buffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), size, pool, offset);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_buffer_finalize(void* buffer) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::gfx::Buffer*>(buffer)->Finalize();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_init(void* pool, void* device, const void* info) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::gfx::MemoryPool*>(pool)->Init(static_cast<const nn::gfx::Device*>(device),
                                                   *static_cast<const nn::gfx::MemoryPoolInfoData*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gfx_pool_finalize(void* pool) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::gfx::MemoryPool*>(pool)->Finalize();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_emitter_buffer_init(void* buffer, void* device, void* mapped, uint64_t address, uint64_t extra,
                                                                                              int64_t size, int32_t copies, uint32_t usage) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::vfx::EmitterBuffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), static_cast<u8*>(mapped),
                                                        nn::gfx::GpuAddress(address, extra), size, copies, usage);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_init(void* buffer, void* device, void* pool, uint32_t type, int64_t offset,
                                                                                     uint64_t size, int32_t copies, uint32_t usage) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Init(static_cast<const nn::gfx::Device*>(device), pool, type, offset, size, copies, usage, {});
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_finalize(void* buffer) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Finalize();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_write(void* set, int32_t copy, void* info) {
-    const hr::TranslatedFrame frame;
     static_cast<nn::vfx::EmitterSet*>(set)->WriteEngineGpuData(copy, *static_cast<const nn::vfx::SetGpuWriteInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
