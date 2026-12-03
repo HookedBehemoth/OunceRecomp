@@ -8,6 +8,7 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nvn/nvn_Procs.h"
 #include "ui2d/ui2d_Effects.h"
@@ -120,7 +121,7 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
             engine::GetCalls().heap_allocate(engine::GetVirtual(pHeap, kVirtual_HeapAllocate), pHeap, size, alignment));
     };
     const nvn::Procs& nvn = nvn::GetProcs();
-    void* pDevice = *static_cast<void**>(agl::GetGraphicsDevice().pGfxDevice);
+    void* pDevice = nn::gfx::GetNvnDevice(agl::GetGraphicsDevice().pGfxDevice);
     scratch = {allocate(sizes.scratch, kScratchAlignment), sizes.scratch, 0};
 
     const u64 poolSize = sizes.frame * FrameCount;

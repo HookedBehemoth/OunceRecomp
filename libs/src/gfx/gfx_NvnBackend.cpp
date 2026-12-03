@@ -50,7 +50,7 @@ public:
 
     /// The engine's device object begins with NVN's
     u64 GetTextureHandle(void* pDevice, u32 texture, u32 sampler) override {
-        return Nvn().DeviceGetTextureHandle(*static_cast<void* const*>(pDevice), static_cast<s32>(texture), static_cast<s32>(sampler));
+        return Nvn().DeviceGetTextureHandle(GetNvnDevice(pDevice), static_cast<s32>(texture), static_cast<s32>(sampler));
     }
     void BindTexture(void* pCmd, u32 stage, s32 slot, u64 handle) override { Nvn().CommandBufferBindTexture(pCmd, stage, slot, handle); }
 
