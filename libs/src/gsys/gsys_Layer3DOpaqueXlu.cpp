@@ -164,6 +164,7 @@ private:
     void DrawSunShadow(s32 point);
     void DrawSunShadowAfterOpaque();
     void DrawPreDeferredDepth();
+    bool UseDepthCopy();
     void WaitForEvent();
     void EndViewTarget();
     void WaitForTargets() {
@@ -526,7 +527,7 @@ void OpaqueXluStep::DrawOutlines() {
 }
 
 void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
-    const bool usesDepthCopy = (calls.pass_depth_copy_gate(GetDeferred(), &holder, &view) & 1) != 0;
+    const bool usesDepthCopy = UseDepthCopy();
     TellListener(kPoint_BeforeColor);
     SetViewport();
     WriteTextures(kTextures_Opaque);
@@ -548,6 +549,24 @@ void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
     }
     WriteTextures(kTextures_Xlu);
     CallJobs(kPass_Xlu);
+}
+
+/// Whether the opaque models draw into the depth's copy; if not, it is given back here (pass_depth_copy_gate)
+bool OpaqueXluStep::UseDepthCopy() {
+    const DeferredOptions& options = *pipeline.pDeferredOptions;
+    if (options.depthCopy != 1) return false;
+    if ((options.softEdgeOptions & 1) == 0) {
+        ReturnDepth();
+        FreeDepthCopy();
+        return false;
+    }
+    RenderPassConfigEntry& entry = GetEntry();
+    if (entry.depthEvent.IsOfThisFrame()) entry.depthEvent.Wait(holder);
+    if (entry.pDepthCopy == nullptr) return true;
+    agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
+    depthBuffer.pSavedDepth = depthBuffer.pDepth;
+    agl::DepthBufferDraw::Get(depthBuffer).SetTexture(0, agl::DepthLevel::Raw, *static_cast<const agl::DynamicTexture*>(entry.pDepthCopy));
+    return true;
 }
 
 /// The passes after this one draw into the view's own depth again, not the copy

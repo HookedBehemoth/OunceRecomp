@@ -115,7 +115,6 @@
     ENGINE_CALL(void, pass_view_items_light, (void* pItemRenderer, void* pHolder, int32_t view, void* pConfig, void* pReceiver, void* pLight)) \
     ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \

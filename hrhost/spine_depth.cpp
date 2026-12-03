@@ -44,9 +44,6 @@ SPINE_ENTRY void hr_host_spine_depth_allocate_linear(void* buffer, void* holder,
 SPINE_ENTRY void hr_host_spine_depth_draw(void* buffer, void* holder, uint32_t level, uint32_t flags) {
     Depth(buffer).Draw(Holder(holder), level, flags);
 }
-SPINE_ENTRY void hr_host_spine_depth_set_texture(void* buffer, uint32_t level, uint32_t kind, void* texture) {
-    Depth(buffer).SetTexture(level, kind, *static_cast<const agl::DynamicTexture*>(texture));
-}
 SPINE_ENTRY void hr_host_spine_sun_occlusion_clear(void* occlusion, void* holder) {
     static_cast<const gsys::SunOcclusion*>(occlusion)->Clear(Holder(holder));
 }

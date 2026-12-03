@@ -219,7 +219,6 @@ void hr_host_spine_reduced_depth(void *config, void *holder, uint32_t view_slot,
 void hr_host_spine_depth_allocate_raw(void *buffer, void *holder, uint32_t level, uint32_t option);
 void hr_host_spine_depth_allocate_linear(void *buffer, void *holder, uint32_t level);
 void hr_host_spine_depth_draw(void *buffer, void *holder, uint32_t level, uint32_t flags);
-void hr_host_spine_depth_set_texture(void *buffer, uint32_t level, uint32_t kind, void *texture);
 void hr_host_spine_sun_occlusion_clear(void *occlusion, void *holder);
 void hr_host_spine_xlu_zprepass(void *groups, void *holder, void *view, uint32_t item_mask, uint32_t quiet, void *arg, uint32_t camera);
 void hr_host_spine_reprojection(void *views, void *holder, uint32_t view, void *depth);
@@ -428,7 +427,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_allocate_raw) \
     X(spine_depth_allocate_linear) \
     X(spine_depth_draw) \
-    X(spine_depth_set_texture) \
     X(spine_sun_occlusion_clear) \
     X(spine_xlu_zprepass) \
     X(spine_scene_clear) \
