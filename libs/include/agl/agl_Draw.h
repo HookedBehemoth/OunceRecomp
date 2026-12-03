@@ -380,7 +380,9 @@ struct PrimitiveShapeMeshes {
     IndexStream boxLines{};                   // +0x7c8
     u8 unk830[0xe90 - 0x830] = {};
     IndexStream unke90{};                     // +0xe90
-    u8 unkef8[0x1850 - 0xef8] = {};
+    u8 unkef8[0x1718 - 0xef8] = {};
+    IndexStream unk1718{};                    // +0x1718: a ball's triangles (the shadow mask's spheres)
+    u8 unk1780[0x1850 - 0x1780] = {};
     IndexStream unk1850{};                    // +0x1850: a shape's triangles
     IndexStream unk18b8{};                    // +0x18b8: its lines
     u8 unk1920[0x23c0 - 0x1920] = {};
@@ -393,6 +395,7 @@ struct PrimitiveShapeMeshes {
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unke90) == 0xe90);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1718) == 0x1718);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1850) == 0x1850);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);

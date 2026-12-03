@@ -11,6 +11,7 @@
 
 #include "nn/os/os_Mutex.h"
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureSampling.h"
 #include "agl/agl_ParameterIO.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
@@ -1462,7 +1463,13 @@ static_assert(sizeof(ScreenSpaceOcclusion) == 0x7f0);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, params) == 0x470);
 
+struct ShadowMaskView;
+
 struct ShadowMask {
+    static constexpr u8 Flag_On = 1u << 0;
+    static constexpr u8 Flag_Reduced = 1u << 1;          // the depth is the half size one
+    static constexpr u8 Flag_WholeTextureB = 1u << 2;
+
     static constexpr u32 InitSize = 0x80;
 
     ShadowMask();   // (engine function, not ported)
@@ -1470,6 +1477,9 @@ struct ShadowMask {
 
     /// Takes the preset shapes as the frame's shapes.
     void ApplyPresets();
+    /// Darkens the target by the frame's shapes (pass_shadow_mask_temp_draw)
+    void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& target, const agl::RenderTargetDepth& depth,
+              const agl::RegisteredTextureData& depthTexture);
 
     /// A sphere, or a capsule of two ends (0x2c bytes)
     struct Shape {
@@ -1489,12 +1499,17 @@ struct ShadowMask {
 
     u8 reserved000[8] = {};
     s32 maxShapeCount = 0;                                 // +0x08
-    u8 reserved00C[0x14] = {};
+    u8 reserved00C[4] = {};
+    s32 viewCount = 0;                                     // +0x10: a view at or past it is the first
+    u8 reserved014[4] = {};
+    ShadowMaskView* pViews = nullptr;                      // +0x18
     u32 shapeCapacity = 0;                                 // +0x20: a shape at or past it is the first
     u8 reserved024[4] = {};
     Shape* pShapes = nullptr;                              // +0x28
-    u8 reserved030[0x5a0] = {};
-    u8 enabled = 0;                                        // +0x5d0: bit 0
+    agl::VertexArray quadVertices;                         // +0x30
+    agl::VertexArray sphereVertices;                       // +0x210
+    agl::VertexArray capsuleVertices;                      // +0x3f0
+    u8 enabled = 0;                                        // +0x5d0: Flag_*
     u8 reserved5D1[3] = {};
     f32 unk5D4 = 0.0f;                                     // +0x5d4
     s32 shapeCount = 0;                                    // +0x5d8
@@ -1510,14 +1525,47 @@ struct ShadowMask {
 
 private:
     Shape* NewShape(s32 type, const nn::util::Float3& position, f32 radius);
+    void DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view);
+    void DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view);
 };
 static_assert(sizeof(ShadowMask::Shape) == 0x2c);
 static_assert(sizeof(ShadowMask) == 0x600);
+static_assert(NN_OFFSETOF(ShadowMask, viewCount) == 0x10);
+static_assert(NN_OFFSETOF(ShadowMask, pViews) == 0x18);
+static_assert(NN_OFFSETOF(ShadowMask, quadVertices) == 0x30);
+static_assert(NN_OFFSETOF(ShadowMask, capsuleVertices) == 0x3f0);
 static_assert(NN_OFFSETOF(ShadowMask, shapeCapacity) == 0x20);
 static_assert(NN_OFFSETOF(ShadowMask, pShapes) == 0x28);
 static_assert(NN_OFFSETOF(ShadowMask, enabled) == 0x5d0);
 static_assert(NN_OFFSETOF(ShadowMask, usePresets) == 0x5e0);
 static_assert(NN_OFFSETOF(ShadowMask, pPresets) == 0x5f8);
+
+/// What drawing the mask keeps of a view
+struct ShadowMaskView {
+    agl::UniformBlock block;                               // +0x000
+    u32 sphereCapacity = 0;                                // +0x088: a shape at or past it is the first
+    u8 unk08c[4] = {};
+    const agl::UniformBlock* pSpheres = nullptr;           // +0x090
+    u32 capsuleCapacity = 0;                               // +0x098
+    u8 unk09c[4] = {};
+    const agl::UniformBlock* pCapsules = nullptr;          // +0x0a0
+    u8 depthSampler[0xf8] = {};                            // +0x0a8
+    u8 maskSampler[0xf8] = {};                             // +0x1a0
+    agl::TargetData colorTarget;                           // +0x298
+    agl::RenderBuffer buffer;                              // +0x3a0
+    void* pTexture = nullptr;                              // +0x408: the picture, null between the draws
+    agl::TargetData depthTarget;                           // +0x410: a copy of the view's
+
+    void SetUpTargets(agl::DrawHolder& holder, const agl::RenderTargetDepth& depthSource);
+};
+static_assert(NN_OFFSETOF(ShadowMaskView, sphereCapacity) == 0x88);
+static_assert(NN_OFFSETOF(ShadowMaskView, pCapsules) == 0xa0);
+static_assert(NN_OFFSETOF(ShadowMaskView, depthSampler) == 0xa8);
+static_assert(NN_OFFSETOF(ShadowMaskView, colorTarget) == 0x298);
+static_assert(NN_OFFSETOF(ShadowMaskView, buffer) == 0x3a0);
+static_assert(NN_OFFSETOF(ShadowMaskView, pTexture) == 0x408);
+static_assert(NN_OFFSETOF(ShadowMaskView, depthTarget) == 0x410);
+static_assert(sizeof(ShadowMaskView) == 0x518);
 
 /// The shadow pre-pass parameters (the light direction's receiver)
 struct ShadowPrePassParams : LightDirectionReceiver {

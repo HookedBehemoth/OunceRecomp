@@ -110,7 +110,6 @@ GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint3
 GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
-GUEST_FN(0x83626e70, none, pass_shadow_mask_temp_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, textureC), as(x5, void *, textureB));
 GUEST_FN(0x8027be40, w0, vfx_group_has_emitters, as(x0, void *, system), as(w1, uint32_t, group), as(w2, uint32_t, methodMask));
 GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, manager), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask),
          as(x5, const void *, camera), as(w6, uint32_t, includesLastGroup));

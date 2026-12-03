@@ -26,7 +26,6 @@
     ENGINE_CALL(void, layer_lists_submit, (uint32_t kind, void* pLists, int32_t count, uint32_t isSplit, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
-    ENGINE_CALL(void, pass_shadow_mask_temp_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTextureC, void* pTextureB)) \
     ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
     ENGINE_CALL(void, draw_method_dispatch, (void* pManager, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, const void* pCamera, uint32_t includesLastGroup)) \
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
@@ -373,7 +372,8 @@
     ENGINE_PLACE(RadialBlurPicture) \
     ENGINE_PLACE(BilateralGrid) \
     ENGINE_PLACE(BilateralGridTemporary) \
-    ENGINE_PLACE(SunShadowReduce)
+    ENGINE_PLACE(SunShadowReduce) \
+    ENGINE_PLACE(ShadowMask)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

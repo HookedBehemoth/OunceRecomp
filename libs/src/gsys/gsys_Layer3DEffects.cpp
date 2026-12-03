@@ -201,19 +201,18 @@ void EffectStep::DrawIndirect() {
 }
 
 void EffectStep::DrawShadowMaskTemp() {
-    constexpr u8 kOn = 1u << 0;
-    constexpr u8 kReduced = 1u << 1;
-    constexpr u8 kWholeTextureB = 1u << 2;
     SunShadowModule& shadow = pipeline.shadowModule;
     if (shadow.pShadowMask == nullptr || shadow.pParam->enableShadowMaskPresets != 1) return;
     const u8 flags = shadow.pShadowMask->enabled;
-    if ((flags & kOn) == 0) return;
+    if ((flags & ShadowMask::Flag_On) == 0) return;
     agl::DepthBufferEx& depth = GetEntry().depthBuffer;
-    const bool isReduced = (flags & kReduced) != 0;
-    const bool hasReducedTextureB = isReduced && (flags & kWholeTextureB) == 0;
-    calls.pass_shadow_mask_temp_draw(shadow.pShadowMask, &holder, view.viewSlot, GetViewTarget(),
-                                     isReduced ? depth.reducedTextureC : depth.textureC,
-                                     hasReducedTextureB ? depth.reducedTextureB : depth.textureB);
+    const bool isReduced = (flags & ShadowMask::Flag_Reduced) != 0;
+    const bool hasReducedTextureB = isReduced && (flags & ShadowMask::Flag_WholeTextureB) == 0;
+    auto& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
+    const void* pDepthTarget = isReduced ? static_cast<const void*>(depth.reducedTextureC) : depth.textureC;
+    void* pDepthTexture = hasReducedTextureB ? static_cast<void*>(depth.reducedTextureB) : depth.textureB;
+    shadow.pShadowMask->Draw(holder, view.viewSlot, target, *static_cast<const agl::RenderTargetDepth*>(pDepthTarget),
+                             *static_cast<const agl::RegisteredTextureData*>(pDepthTexture));
 }
 
 void EffectStep::FreeLightTexture() {

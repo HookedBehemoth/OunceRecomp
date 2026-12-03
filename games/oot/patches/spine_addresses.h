@@ -262,4 +262,5 @@
     X(RadialBlurPicture, 0x80276368, 0x83d87806) \
     X(BilateralGrid, 0x802755b4, 0x83d0803e) \
     X(BilateralGridTemporary, 0x808bf76c, 0x83dba3ab) \
-    X(SunShadowReduce, 0x83568428, 0x83cfc55e)
+    X(SunShadowReduce, 0x83568428, 0x83cfc55e) \
+    X(ShadowMask, 0x83626db8, 0x83d14db1)
