@@ -45,18 +45,21 @@ struct LocalBuffer {
     Viewport viewport;
 };
 
-/// A color target on the stack; the reference to its texture is given back at its end
-class LocalColorTarget {
+/// A target on the stack; the reference to its texture is given back at its end
+template <typename Target>
+class LocalTarget {
 public:
-    LocalColorTarget() { m_Storage.pVirtuals = static_cast<u8*>(const_cast<void*>(engine::GetAddresses().pColorTargetVtable)) + kVirtualTableHeader; }
-    ~LocalColorTarget() { SetShown(m_Storage.texture, ShownTexture{}); }
-    LocalColorTarget(const LocalColorTarget&) = delete;
-    LocalColorTarget& operator=(const LocalColorTarget&) = delete;
+    explicit LocalTarget(const void* pVirtuals) {
+        m_Storage.pVirtuals = static_cast<u8*>(const_cast<void*>(pVirtuals)) + kVirtualTableHeader;
+    }
+    ~LocalTarget() { SetShown(m_Storage.texture, ShownTexture{}); }
+    LocalTarget(const LocalTarget&) = delete;
+    LocalTarget& operator=(const LocalTarget&) = delete;
 
     void SetTexture(const void* pTexture) {
         SetTargetTexture(Get(), GetShown(*static_cast<const DynamicTexture*>(pTexture)));
     }
-    RenderTargetColor& Get() { return reinterpret_cast<RenderTargetColor&>(m_Storage); }
+    Target& Get() { return reinterpret_cast<Target&>(m_Storage); }
 
 private:
     struct Storage {
@@ -75,6 +78,16 @@ private:
     static_assert(sizeof(Storage) == 0x108);
 
     Storage m_Storage;
+};
+
+class LocalColorTarget : public LocalTarget<RenderTargetColor> {
+public:
+    LocalColorTarget() : LocalTarget(engine::GetAddresses().pColorTargetVtable) {}
+};
+
+class LocalDepthTarget : public LocalTarget<RenderTargetDepth> {
+public:
+    LocalDepthTarget() : LocalTarget(engine::GetAddresses().pDepthTargetVirtuals) {}
 };
 
 }  // namespace agl::record

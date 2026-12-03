@@ -145,7 +145,13 @@ struct RenderPassConfigEntry {
     u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
     u8 reserved4c58[0x5120 - 0x4c58] = {};
     void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
-    u8 softEdgeDepth[0x5260 - 0x5128] = {};       // +0x5128: a texture sampler
+    u8 softEdgeDepth[0x100] = {};                 // +0x5128: a texture sampler
+    u32 depthEventFrame = 0;                      // +0x5228: the frame whose depth copy is waited for
+    u32 depthEventValue = 0;                      // +0x522c
+    s16 depthEvent = 0;                           // +0x5230: -1: nobody asked for it yet
+    u8 reserved5232[6] = {};
+    nn::os::MutexType depthEventMutex;            // +0x5238
+    u8 reserved5258[8] = {};
     void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
     u8 reserved5268[0x5338 - 0x5268] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
@@ -153,6 +159,7 @@ struct RenderPassConfigEntry {
 
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEventMutex) == 0x5238);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, unk0c) == 0xc);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags8) == 0x8);

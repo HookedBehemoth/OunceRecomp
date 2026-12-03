@@ -81,4 +81,22 @@ static_assert(NN_OFFSETOF(RenderPassEntry, key) == 0x08);
 static_assert(NN_OFFSETOF(RenderPassEntry, out) == 0xc8);
 static_assert(sizeof(RenderPassEntry) == 0xd0);
 
+/// The words each pass's key sets beside the defaults
+struct PassKeyWords {
+    u32 itemMask = 0;
+    u32 passByte = 0;
+    u32 viewIndex = 0;
+    s32 tableIndex = 0;
+    u64 passFlags = 0;
+    const char* pName = nullptr;
+    u32 jobHintMode = 0;
+};
+
+/// The key's defaults with its words: unbounded scissor and viewport, no channels, the empty delegate
+void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtable);
+/// The key's scissor and viewport (its rectangle, mode and depth range) from a pass config entry's
+void SetPassKeyRects(RenderPassKey& key, const f32 scissor[4], const agl::Viewport& viewport);
+/// Channel 0 and channel 8's bytes, the others none
+void SetPassKeyChannels(RenderPassKey& key, u32 byte0, u32 byte8);
+
 }  // namespace gsys

@@ -98,6 +98,7 @@ struct BlurValues {
 };
 static_assert(sizeof(BlurValues) == 0x40);
 
+/// (the game uses an expf of its own: a wider blur than the one seen, 3, may differ in the last digits)
 void BlurValues::SetWeights(u8 width) {
     constexpr f32 kLeastSum = 0x1p-23f;
     constexpr f32 kOuterBase = 0.3f;   // (as the game adds it)

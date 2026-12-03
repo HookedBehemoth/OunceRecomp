@@ -236,7 +236,12 @@
     ENGINE_PLACE(DepthRange) \
     ENGINE_PLACE(LightingBlur0) \
     ENGINE_PLACE(LightingBlur1) \
-    ENGINE_PLACE(LightingReduce)
+    ENGINE_PLACE(LightingReduce) \
+    ENGINE_PLACE(SkinShadingLevels) \
+    ENGINE_PLACE(SkinBlur0) \
+    ENGINE_PLACE(SkinBlur1) \
+    ENGINE_PLACE(SkinReduce) \
+    ENGINE_PLACE(SkinShading)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
@@ -302,6 +307,8 @@
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
     ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
+    ENGINE_ADDRESS(pEmptyDelegateVirtuals)  /* of a delegate that does nothing */ \
+    ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \
     ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
     ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
 

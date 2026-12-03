@@ -64,6 +64,8 @@
 #define SPINE_AT_pNoShapeDraw 0x84cb5db0
 #define SPINE_AT_pSceneStorage 0x84ca0fa8
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
+#define SPINE_AT_pEmptyDelegateVirtuals 0x84cb5db0
+#define SPINE_AT_pFirstLevelBorder 0x84ca82e0
 #define SPINE_AT_pSystemTextures 0x84ca2d50
 #define SPINE_AT_pSharedLocations 0x84ea2848
 #define SPINE_AT_pEnvTypeDirectionalLight 0x84e5ec40
@@ -102,4 +104,9 @@
     X(DepthRange, 0x802a50c8, 0x83d20fef) \
     X(LightingBlur0, 0x8066ca8c, 0x83dfb61b) \
     X(LightingBlur1, 0x8066cae0, 0x83d7a598) \
-    X(LightingReduce, 0x8066cb34, 0x83d39701)
+    X(LightingReduce, 0x8066cb34, 0x83d39701) \
+    X(SkinShadingLevels, 0x8028ee24, 0x83d46499) \
+    X(SkinBlur0, 0x8028cbb0, 0x83dfb61b) \
+    X(SkinBlur1, 0x8028cbf8, 0x83d7a598) \
+    X(SkinReduce, 0x8028cc44, 0x83d39701) \
+    X(SkinShading, 0x8028ccb8, 0x83d46499)

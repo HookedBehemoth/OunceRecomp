@@ -324,6 +324,11 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | `pass_reflection` 0x8360b600 | 680 | `pass_opaque_xlu` | – | – | `f_80355650`, `f_80c559e0`, `f_809f03f0`, `f_8113f120`; 24 shared | 2 |
 | – | `pass_reflection_channels` 0x8360c100 | 7 | – | – | – | `f_8353a260` | 0 |
 
+Translated here: `pass_deferred_lighting` (with `f_809ebf80`) and `pass_skin_shading`. Paths of the first that no scene has
+reached: the kernel blur (`f_809ebf80`), the blur at the full and at a quarter of the size, and texture 7.
+Of the second: no scene has reached the mip levels of one texture, two levels, more than one blur of a level, the border, the
+other format, the view's own depth as the first depth target, and the pass switched off.
+
 ### 11. Scene colour steps and the pipeline switch: 15 functions, 11,103 instructions
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |

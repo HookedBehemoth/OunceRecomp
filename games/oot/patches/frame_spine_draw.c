@@ -723,3 +723,16 @@ PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, 
     else api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x8028ca00, word(0xd503237f), body(0x6d0bb761a2c371fe), aapcs, none, spine_pass_skin_shading, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x8028a2a0), sp, as(x0, pass), as(x1, holder), as(x2, view), as(x3, config)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, pass, holder, view, config);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_skin_shading");
+    const int alternate = spine_alternate_begin("pass_skin_shading");
+    if (alternate == 1) guest_orig(orig, pass, holder, view, config);
+    else api->spine_skin_shading(GP(pass), GP(holder), GP(view), GP(config));
+    if (alternate) spine_alternate_end();
+}

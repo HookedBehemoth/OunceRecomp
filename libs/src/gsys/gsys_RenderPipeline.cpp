@@ -81,18 +81,36 @@ constexpr u8 CascadeChannel8 = 0x5c;
 constexpr u8 ReflectionChannel8 = 0x5c;
 constexpr u32 ToneTargetVfxGroup = 0x13;
 
-/// The words each pass's key sets beside the defaults
-struct PassKeyWords {
-    u32 itemMask = 0;
-    u32 passByte = 0;
-    u32 viewIndex = 0;
-    s32 tableIndex = 0;
-    u64 passFlags = 0;
-    const char* pName = nullptr;
-    u32 jobHintMode = 0;
-};
+/// Both a scissor and a viewport of the size-wide square at the origin side of 0 (negative sizes: below it)
+void SetPassKeySquare(RenderPassKey& key, s32 width, s32 height) {
+    const f32 x0 = static_cast<f32>(std::min(width, 0)), y0 = static_cast<f32>(std::min(height, 0));
+    const f32 x1 = static_cast<f32>(static_cast<u32>(std::max(width, 0)));
+    const f32 y1 = static_cast<f32>(static_cast<u32>(std::max(height, 0)));
+    key.scissor[0] = x0, key.scissor[1] = y0, key.scissor[2] = x1, key.scissor[3] = y1;
+    key.viewport.bounds.x0 = x0, key.viewport.bounds.y0 = y0;
+    key.viewport.bounds.x1 = x1, key.viewport.bounds.y1 = y1;
+}
 
-/// The key's defaults with its words: unbounded scissor and viewport, no channels, the empty delegate
+/// The target format's channels (each written channel's byte into its slot), channel 8 the config's
+void SetPassKeyTargetChannels(RenderPassKey& key, const RenderTargetFormat& format, const RenderPassConfig& config) {
+    std::fill(std::begin(key.channels), std::end(key.channels), 0);
+    for (s32 c = 0; c < RenderTargetFormat::ChannelCount; c++) {
+        if ((format.channelMask & (1u << c)) == 0) continue;
+        const RenderTargetChannel& channel = format.channels[c];
+        const u32 value = c == RenderTargetFormat::Channel3 ? config.channelByte : channel.value;
+        if (channel.slot >= 0 && channel.slot < 10) key.channels[channel.slot] = static_cast<u8>(value);
+    }
+    key.channels[8] = static_cast<u8>(config.channelByte8);
+}
+
+bool HasTargetChannels(const RenderTargetFormat& format) {
+    return ((format.channelMask | format.channelMaskB) & 0x1f) != 0;
+}
+
+u64 MakeU64(const u32 words[2]) { return words[0] | static_cast<u64>(words[1]) << 32; }
+
+}  // namespace
+
 void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtable) {
     key.itemMask = words.itemMask;
     key.passByte = words.passByte;
@@ -122,48 +140,16 @@ void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtab
     key.jobHintMode = words.jobHintMode;
 }
 
-/// The key's scissor and viewport (its rectangle, mode and depth range) from a pass config entry's
 void SetPassKeyRects(RenderPassKey& key, const f32 scissor[4], const agl::Viewport& viewport) {
     std::copy(scissor, scissor + 4, key.scissor);
     key.viewport.bounds = viewport.bounds;
 }
 
-/// Both a scissor and a viewport of the size-wide square at the origin side of 0 (negative sizes: below it)
-void SetPassKeySquare(RenderPassKey& key, s32 width, s32 height) {
-    const f32 x0 = static_cast<f32>(std::min(width, 0)), y0 = static_cast<f32>(std::min(height, 0));
-    const f32 x1 = static_cast<f32>(static_cast<u32>(std::max(width, 0)));
-    const f32 y1 = static_cast<f32>(static_cast<u32>(std::max(height, 0)));
-    key.scissor[0] = x0, key.scissor[1] = y0, key.scissor[2] = x1, key.scissor[3] = y1;
-    key.viewport.bounds.x0 = x0, key.viewport.bounds.y0 = y0;
-    key.viewport.bounds.x1 = x1, key.viewport.bounds.y1 = y1;
-}
-
-/// Channel 0 and channel 8's bytes, the others none
 void SetPassKeyChannels(RenderPassKey& key, u32 byte0, u32 byte8) {
     std::fill(std::begin(key.channels), std::end(key.channels), 0);
     key.channels[0] = static_cast<u8>(byte0);
     key.channels[8] = static_cast<u8>(byte8);
 }
-
-/// The target format's channels (each written channel's byte into its slot), channel 8 the config's
-void SetPassKeyTargetChannels(RenderPassKey& key, const RenderTargetFormat& format, const RenderPassConfig& config) {
-    std::fill(std::begin(key.channels), std::end(key.channels), 0);
-    for (s32 c = 0; c < RenderTargetFormat::ChannelCount; c++) {
-        if ((format.channelMask & (1u << c)) == 0) continue;
-        const RenderTargetChannel& channel = format.channels[c];
-        const u32 value = c == RenderTargetFormat::Channel3 ? config.channelByte : channel.value;
-        if (channel.slot >= 0 && channel.slot < 10) key.channels[channel.slot] = static_cast<u8>(value);
-    }
-    key.channels[8] = static_cast<u8>(config.channelByte8);
-}
-
-bool HasTargetChannels(const RenderTargetFormat& format) {
-    return ((format.channelMask | format.channelMaskB) & 0x1f) != 0;
-}
-
-u64 MakeU64(const u32 words[2]) { return words[0] | static_cast<u64>(words[1]) << 32; }
-
-}  // namespace
 
 u32 GetCoreIndex(nn::os::TlsSlot slot) {
     const u64 value = nn::os::GetTlsValue(slot);
