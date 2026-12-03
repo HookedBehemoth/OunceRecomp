@@ -33,7 +33,6 @@
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
-    ENGINE_CALL(void, layer_gpu_cull_graphics, (void* pDisplay, void* pLayer, int32_t sortKey)) \
     ENGINE_CALL(void, layer_list_begin_unused, (void* pDisplay, void* pLayer, int32_t sortKey)) \
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
     ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
@@ -142,11 +141,14 @@
     ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBindStage) \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
-    ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */
+    ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
+    ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
+    ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
+    ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
     ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \

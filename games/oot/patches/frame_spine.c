@@ -108,7 +108,6 @@ GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w
 GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
-GUEST_FN(0x8007d2e0, none, layer_gpu_cull_graphics, as(x0, void *, display), as(x1, void *, layer), as(w2, int32_t, sort_key));
 GUEST_FN(0x8007b520, none, layer_list_begin_unused, as(x0, void *, display), as(x1, void *, layer), as(w2, int32_t, sort_key));
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
 GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));

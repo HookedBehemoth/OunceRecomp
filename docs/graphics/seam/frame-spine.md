@@ -79,7 +79,8 @@ Left out or still in the game:
 - A skipped view's copy of its last picture (f_8006ff50) and the debug views (f_800700a0, f_806dc370) run in the game.
 - The engine asks some virtual functions and drops the answer (step skipped, step name). The translation leaves these
   out in `layer_item_step`.
-- The other copies of the list code (`layer_list_record_b`, `layer_list_end_b`, f_8007b520) run in the game.
+- Layer jobs: kind 0 is `Layer::Record`, kind 1 `Layer::RecordProfiledSteps` (`layer_gpu_cull_graphics`), kind 2
+  `LayerDisplay::RecordBeginEnd` (f_80083580 with `pass_ui_layer_clear`). Kind 3 (f_8007b520) does not run and is the game's.
 
 ## The drawing helpers
 
@@ -153,25 +154,25 @@ Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0x
 
 `hrhost/spine_calls.cpp` counts them over presents 600 to 800 and logs them once a run (`frame spine: call back: ...`).
 The codes of the virtual calls are host addresses: the game's program has the symbols, less `hos_image_mem` of the log's
-`boot: image` line. Measured a frame in the Deku Tree / in Hyrule Field:
+`boot: image` line. The work left (functions and virtual functions a frame, Deku
+Tree / Hyrule Field):
+
+- 2026-12-03, `4eab36fe`: 346 / 399
+- 2026-12-03, layer jobs of kind 1 and 2, small virtual functions: 200 / 228
 
 | Call | a frame |
 |---|---|
 | `render_job_record` (through the job patch) | 77 / 101 |
-| the storage block's alignment, f_80365940 | 68 / 94 |
-| `layer_step_test`: f_83613ab0, f_83613cd0, f_831e0f50, f_831e0f40 | 60 / 60 |
 | `texture_sampler_update` | 44 / 47 |
 | the listener's draw, f_80076cd0 | 10 / 10 |
-| `layer_step_event`: f_8006ec60, f_831e0fb0 | 10 / 10 |
-| layer draws: f_8028f3b0 (5), f_8047c620 (1) | 6 / 6 |
-| `layer_gpu_cull_graphics` (a job of kind 1) | 5 / 5 |
+| `layer_step_event`: f_8006ec60 | 5 / 5 |
+| layer draws: f_8028f3b0 (5), the display's begin and end items and others (2) | 7 / 7 |
 | `pass_job_caller` | 5 / 5 |
 | `draw_viewport` | 4 / 4 |
 | `render_buffer_begin`, f_8025dae0 | 3 / 3.75 |
-| f_80083580 (a job of kind 2) | 1 / 1 |
 | the others, each 0.5 to 4 times | |
-| **all the game's functions and virtual functions** | **346 / 399** |
-| operating system (lock, yield, worker index) and the renderer's notes | 267 / 321 |
+| **all the game's functions and virtual functions** | **200 / 228** |
+| operating system (lock, yield, worker index) and the renderer's notes | 289 / 343 |
 
 `layer_list_begin_unused` (kind 3) does not run. Step 4 calls `pass_gbuffer_begin` and `pass_opaque` once a frame, but
 not `gbuffer_textures_set` or the other G-buffer passes: its G-buffer path (`DrawGBuffer`) does not run in these scenes.

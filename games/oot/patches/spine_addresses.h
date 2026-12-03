@@ -27,6 +27,9 @@
 #define SPINE_AT_pStorageBlockBindStage 0x84cb4fb8
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
+#define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8
+#define SPINE_AT_pLayerVirtuals 0x84ba9c48
+#define SPINE_AT_pLayer3DVirtuals 0x84c2b9f0
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pEventCounter 0x84ca6db8
 #define SPINE_AT_pVfxManager 0x84ea2ea8

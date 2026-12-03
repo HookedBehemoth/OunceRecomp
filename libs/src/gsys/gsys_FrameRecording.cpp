@@ -56,17 +56,21 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 void RunLayerJob(LayerJob& job) {
     const engine::Calls& calls = engine::GetCalls();
     void* pCode = engine::GetVirtual(&job, kJobRun);
-    if (pCode != engine::GetAddresses().pLayerJobRun || job.kind == LayerJob::Kind::Display) {
+    if (pCode != engine::GetAddresses().pLayerJobRun) {
         calls.layer_job_run(pCode, &job);
         return;
     }
     if (job.pLayer == nullptr && (job.kind == LayerJob::Kind::Layer || job.kind == LayerJob::Kind::Empty)) return;
     job.flags |= LayerJob::Flag_Run;
+    if (job.kind == LayerJob::Kind::Display) {
+        job.pDisplay->RecordBeginEnd();
+        return;
+    }
     const s32 priority = job.pLayer->priority;
     const s32 sortKey = priority * kSortKeyPerPriority + kSortKeyBase;
     switch (job.kind) {
     case LayerJob::Kind::Layer: agl::lyr::Layer::Record(*job.pDisplay, *job.pLayer, sortKey); break;
-    case LayerJob::Kind::Compute: calls.layer_gpu_cull_graphics(job.pDisplay, job.pLayer, sortKey); break;
+    case LayerJob::Kind::Compute: agl::lyr::Layer::RecordProfiledSteps(*job.pDisplay, *job.pLayer, sortKey); break;
     case LayerJob::Kind::Empty: calls.layer_list_begin_unused(job.pDisplay, job.pLayer, priority + 1); break;
     default: break;
     }

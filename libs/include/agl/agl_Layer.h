@@ -113,6 +113,10 @@ struct LayerDisplay {
     static constexpr u32 Flag_ListPerStep = 1u << 11;
     static constexpr u32 Flag_ListPerStepOr5 = Flag_ListPerStep | Flag_ProfiledSteps;
     static constexpr u32 Flag_ListKind = 1u << 15;
+    static constexpr u32 Clear_Color = 1u << 0;
+    static constexpr u32 Clear_Depth = 1u << 1;
+    static constexpr s32 SortKey_Begin = 0;         // before every layer's lists
+    static constexpr s32 SortKey_End = 0x201ff;     // after them
 
     u8 reserved000[8] = {};
     u8 index = 0;                        // +0x008
@@ -120,16 +124,42 @@ struct LayerDisplay {
     void* pTarget = nullptr;             // +0x010
     u8 renderBuffer[0x780] = {};         // +0x018
     ListRecorder* pRecorder = nullptr;   // +0x798
-    u8 reserved7a0[0x30] = {};
+    u8 reserved7a0[8] = {};
+    u8 viewport[0x28] = {};              // +0x7a8: an agl::Viewport
     u32 flags = 0;                       // +0x7d0: Flag_*
-    u8 reserved7d4[0x828 - 0x7d4] = {};
+    u8 reserved7d4[0x7f8 - 0x7d4] = {};
+    u32 clearFlags = 0;                  // +0x7f8: Clear_*
+    f32 clearColor[4] = {};              // +0x7fc
+    f32 clearDepth = 0.0f;               // +0x80c
+    u32 clearStencil = 0;                // +0x810
+    u8 reserved814[0x828 - 0x814] = {};
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
     LayerList** ppSorted = nullptr;      // +0x830: the lists of the layers with Flag88_Sorted
 
+    u8 reserved838[0x858 - 0x838] = {};
+    LayerItem* pBeginItem = nullptr;     // +0x858: drawn before the layers
+    LayerItem* pEndItem = nullptr;       // +0x860: drawn after them
+
+    /// The lists before and after the layers: the display's own items, and its target cleared (a layer job of the kind Display)
+    void RecordBeginEnd();
+
     /// A list that holds commands belongs to the layer; a sorted layer's is added to the display's
     void AddList(LayerList& list, Layer& layer);
+
+private:
+    LayerStep MakeItemStep(DrawHolder& holder, s32 step);
+    void DrawItem(LayerItem* pItem, LayerStep& step);
+    /// The display's target cleared, and what was in the display's begin item
+    void DrawBegin(DrawHolder& holder);
+    void EndList(DrawHolder& holder, s32 index);
+    void AddSorted(LayerList& list);
 };
+static_assert(NN_OFFSETOF(LayerDisplay, viewport) == 0x7a8);
+static_assert(NN_OFFSETOF(LayerDisplay, clearFlags) == 0x7f8);
+static_assert(NN_OFFSETOF(LayerDisplay, clearStencil) == 0x810);
+static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
+static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);
 static_assert(NN_OFFSETOF(LayerDisplay, pRecorder) == 0x798);
 static_assert(NN_OFFSETOF(LayerDisplay, flags) == 0x7d0);
@@ -214,12 +244,21 @@ struct Layer {
     /// (layer_list_record_post). sortKey: of the first list
     static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
 
+    /// The steps the profiler shows, each in a list of its own or all in one (layer_gpu_cull_graphics)
+    static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+
     LayerStep MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step);
+    s32 GetStepCount() const;
+    /// Whether what is in the target stays (else the layer clears it)
+    bool KeepsTarget() const;
     bool IsStepSkipped(s32 step) const;
     bool IsStepProfiled(s32 step) const;
 
 private:
     void* GetCode(Virtual index) const { return pVirtuals[index]; }
+    /// Whether the layer's function is agl::lyr::Layer's own, or the 3D layer's
+    bool IsBaseCode(Virtual index) const;
+    bool IsLayer3DCode(Virtual index) const;
     void BeginStep(LayerStep& step);
     void EndStep(LayerStep& step);
     void ClearTarget(LayerStep& step);

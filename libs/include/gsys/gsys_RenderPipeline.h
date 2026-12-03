@@ -906,6 +906,7 @@ public:
     static constexpr u8 PassEnable_Register = 1u << 0;
     static constexpr u8 PassEnable_Jobs = 1u << 1;
     static constexpr u8 JobFlags3b15_Jobs = 1u << 6;   // render_pass_desc_init's extra gate
+    static constexpr u8 JobFlags3b19_ProfiledStep2 = 1u << 0;   // the 3D layer's step 2 is recorded with the profiled steps
     static constexpr u8 JobFlags3b19_Jobs = 1u << 1;
     static constexpr u32 Flag3200_GatherPending = 1u << 12;   // cleared once the queue sets are gathered
     static constexpr u8 Flag2ee1_ToneTarget = 1u << 2;        // the tone target gate on

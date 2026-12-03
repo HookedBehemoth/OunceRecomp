@@ -297,8 +297,10 @@ public:
         if (!engine::IsEngineObject(this)) return GetAlignment();
         void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
         if (pCode == engine::GetAddresses().pBlockAlignment) return kUniformBlockAlignment;
+        if (pCode == engine::GetAddresses().pStorageBlockAlignment) return AskStorageAlignment();
         return engine::GetCalls().block_alignment(pCode, this);
     }
+    u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
     static constexpr usize EngineVirtual_GetAlignment = 0x28 / 8;
 
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
@@ -447,6 +449,8 @@ protected:
     friend struct UniformBlockLayoutAssert;
 };
 static_assert(sizeof(ShaderStorageBlock) == 0x90);
+
+inline u32 UniformBlock::AskStorageAlignment() const { return static_cast<const ShaderStorageBlock*>(this)->GetStorageAlignment(); }
 
 // (the virtuals defined inline: no key function, so a subclass in an RTTI-enabled unit gets its typeinfo)
 inline void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const {
