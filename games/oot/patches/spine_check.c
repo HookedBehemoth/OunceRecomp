@@ -396,7 +396,7 @@ static _Thread_local struct {
     uint8_t *before, *game;
 } s;
 /* (arrays of pointers to objects that each version allocates for itself) */
-enum { FOLLOWED_MAX = 256, FOLLOWED_SIZE = 0x40 };
+enum { FOLLOWED_MAX = 256, FOLLOWED_SIZE = 0x38 };   /* (the size of the mesh module, the smallest known) */
 static _Thread_local struct {
     int n;
     struct { const char *name; uint64_t array, pointer; uint32_t index; uint64_t words[FOLLOWED_SIZE / 8]; } objects[FOLLOWED_MAX];
