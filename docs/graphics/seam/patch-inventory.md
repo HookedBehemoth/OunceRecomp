@@ -25,7 +25,7 @@ Whole-file line counts are exact. Files that are split are estimated. A file wit
 
 - "With the spine on" was traced from the patched function: `spine()` at `frame_spine.c:630`, started at `:611`.
 - "Lost" means: the patch sits inside a function that libs replaces, so it does not run. Source:
-  `tools/re/lost_patches.py list` (88 lines, 56 of them "inside") and `s_replaced` / `s_called_by_hand`
+  `tools/re/lost_patches.py list` (its run of 2026-12-03 lists 55 patches "inside") and `s_replaced` / `s_called_by_hand`
   (`frame_spine.c:550` and `:583`).
 - **unproven** = the name exists in libs, or the call graph says so, but the path was not traced to the end.
 - **churn** = test texture and render-target churn before deleting: turn the camera, walk in Hyrule Field.
@@ -44,7 +44,7 @@ in no test or tool, only in docs. They are the four A/B switches from before the
 | `oot_probes.c`, occlusion rows | Stops the game's occlusion queries | 0x811cce68 and five more | 6 | 16 | diagnosis | returns the game's flag / same | `occlusion_off` off |
 | `oot_probes.c`, `fix_res` | Marks a wrong 3D scale dirty | 0x831f3200 | 1 | 8 | diagnosis | returns at once / same | `fix_res` off |
 
-Delete with them: the four settings in `renderer/api/settings.h`, their lines in `patch_log.c`, the engine calls
+Delete with them: the six settings in `renderer/api/settings.h`, their lines in `patch_log.c`, the engine calls
 `foliage_lists_reset`, `gpu_sum_reset`, `exposure_record_reset` and `depth_grid_camera_copy` in `engine_CallList.h`,
 `frame_spine.c` and libs. Today libs makes these calls, and they do nothing. The `scene_native` part of 0x80670308 is also off, but its row does other work (see C).
 
