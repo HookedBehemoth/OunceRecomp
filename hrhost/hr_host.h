@@ -311,7 +311,7 @@ void hr_host_spine_dta_free(void *dta, void *texture);
 void hr_host_spine_begin_view(const void *view, void *holder);
 void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
-                              void *inline_arg);
+                              void *inline_arg, uint32_t dry);
 uint32_t hr_host_spine_material_bind(void *context, const void *item);
 void hr_host_spine_pass_inline(void *queue, void *holder, const void *key, void *pass, const void *range, uint32_t flags,
                                void *out, void *inline_arg);

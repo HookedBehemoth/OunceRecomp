@@ -9,6 +9,7 @@
    the direct back end. */
 #include "eng_jobs.h"
 #include "patches.h"
+#include "spine_check.h"
 #include <string.h>
 #include "os.h"
 int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
@@ -33,7 +34,13 @@ PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, en
     memset(&jt, 0, sizeof jt);
     jt.active = 1;
     jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
-    const uint64_t r = spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg) ? ctx : guest_orig(orig);
+    const int spine = spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
+    const uint64_t r = spine == 1 ? ctx : guest_orig(orig);
+    if (spine == 2) {
+        spine_check_dry();
+        spine_render_job(sp, ctx, drawctx, pool, key, pass, range, arg);
+        spine_check_end();
+    }
     jt.active = 0;
     layer_ahead_job_done(range, lr);
     return r;

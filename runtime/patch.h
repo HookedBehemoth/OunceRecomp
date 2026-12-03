@@ -1127,12 +1127,13 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
    same counted and traced (hostcall.stats, tracing: hos_proc_counted, runtime/hos_hostcall.c), which the proc table
    hands out instead when those are on) */
 typedef struct HosProc { const char *name; volatile int32_t calls, listed; } HosProc;
-void hos_proc_counted(HosProc *p, struct GuestContext *c);
+int hos_proc_counted(HosProc *p, struct GuestContext *c);   /* (1: the call is not made) */
+extern int (*hos_proc_hook)(HosProc *p, struct GuestContext *c);   /* (the same, for a patch; NULL: none) */
 #define NV(name, ...)                                                                                                 \
     HOS_PATCH_RECORD("NV", #name "," #__VA_ARGS__)                                                                    \
     static void n_##name(Ctx *A64_NOESC c);                                                                           \
     static HosProc hp_##name = {#name, 0, 0};                                                                         \
-    static void nc_##name(Ctx *A64_NOESC c) { hos_proc_counted(&hp_##name, c); n_##name(c); }                        \
+    static void nc_##name(Ctx *A64_NOESC c) { if (!hos_proc_counted(&hp_##name, c)) n_##name(c); }                   \
     static void n_##name(Ctx *A64_NOESC c)
 #define HOS_SVC_PARAMS                                                                                                \
     uint64_t a0_, uint64_t a1_, uint64_t a2_, uint64_t a3_, uint64_t a4_, uint64_t a5_, uint64_t a6_, uint64_t a7_,  \

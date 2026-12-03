@@ -1,0 +1,205 @@
+/* Game patch: the NVN calls of libs' and the game's version of one function, compared (spine_check.h) */
+#include "spine_check.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "hos.h"
+#include "os.h"
+#include "settings.h"
+#include "../../../libs/include/nvn/nvn_ProcList.h"
+
+typedef struct {
+    const char *name, *shape;
+    uint64_t x[8], content;   /* (content: a hash of the array an argument points to) */
+    uint32_t f[3];
+} call;
+enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300 };
+typedef struct { uint8_t holder[HOLDER_SIZE], first_view; uint32_t out; } state;
+typedef struct {
+    int mode, n[2], overflow;
+    const char *what, *shape;
+    uint64_t queue, holder, pass, out;
+    state before, game;
+    call *calls[2];
+} check;
+static _Thread_local check t;
+
+/* ---- what each proc's arguments are */
+#define COUNT_N(_1, _2, _3, _4, _5, _6, _7, _8, n, ...) n
+#define COUNT(...) COUNT_N(__VA_ARGS__, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+static const struct { const char *name; int count, floats; } s_procs[] = {
+#define ROW(result, name, parameters, ...) {"nvn" #name, COUNT(__VA_ARGS__), 0},
+    NVN_PROC_LIST(ROW)
+#define FLOAT_ROW(name, parameters, cmd, ...) {"nvn" #name, 1, COUNT(__VA_ARGS__)},
+    NVN_FLOAT_PROC_LIST(FLOAT_ROW)
+};
+static int ends(const char *s, const char *end) {
+    const size_t n = strlen(s), m = strlen(end);
+    return n >= m && !strcmp(s + n - m, end);
+}
+/* (arguments that may differ: where a copied pool's memory is, state objects on the stack, whose building is compared) */
+static uint32_t free_arguments(const call *c) {
+    const char *n = c->name;
+    if (!strncmp(n, "nvnCommandBuffer", 16)) {
+        n += 16;
+        if (!strncmp(n, "Bind", 4) && (!strcmp(n, "BindBlendState") || !strcmp(n, "BindColorState") || !strcmp(n, "BindChannelMaskState") ||
+                                       !strcmp(n, "BindDepthStencilState") || !strcmp(n, "BindPolygonState")))
+            return 2;
+        if (!strcmp(n, "SetBlendColor")) return 2;
+        if (!strcmp(n, "CallCommands")) return 4;
+        if (!strcmp(n, "AddControlMemory") || !strcmp(n, "AddCommandMemory") || !strcmp(n, "SetMemoryCallbackData")) return 0xfe;
+        if (!strcmp(n, "ReportCounter") && (uint32_t)c->x[1] != 1) return 4;   /* (a time stamp: the next place in a ring) */
+        return 0;
+    }
+    return 1;   /* (a state object) */
+}
+static uint64_t hash(const void *p, size_t n) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
+    return h;
+}
+static int hook(HosProc *p, Ctx *c) {
+    if (!t.mode) return 0;
+    const int commands = !strncmp(p->name, "nvnCommandBuffer", 16);
+    const int state = strstr(p->name, "StateSet") != NULL;
+    if (commands && strstr(p->name, "MemoryUsed")) {   /* (a size: not a command) */
+        if (t.mode == SPINE_CHECK_DRY) c->x[0] = 0;
+        return t.mode == SPINE_CHECK_DRY;
+    }
+    if (!commands && !state) return 0;
+    int *n = &t.n[t.mode == SPINE_CHECK_GAME];
+    if (*n < CALLS_MAX) {
+        call *k = &t.calls[t.mode == SPINE_CHECK_GAME][(*n)++];
+        memset(k, 0, sizeof *k);
+        k->name = p->name, k->shape = t.shape;
+        memcpy(k->x, c->x, sizeof k->x);
+        for (int i = 0; i < 3; i++) memcpy(&k->f[i], c->vreg[i], 4);
+        if (!strcmp(p->name, "nvnCommandBufferSetBlendColor")) k->content = hash((void *)(uintptr_t)c->x[1], 16);
+        if (!strcmp(p->name, "nvnCommandBufferCallCommands")) k->content = hash((void *)(uintptr_t)c->x[2], 8 * (uint32_t)c->x[1]);
+    } else t.overflow = 1;
+    if (!commands || t.mode != SPINE_CHECK_DRY) return 0;
+    c->x[0] = 0;
+    return 1;
+}
+
+/* ---- the two runs */
+static int on(void) {
+    static int v = -1;
+    if (v < 0) {
+        v = setting_bool(SET_HR_SPINE_CHECK);
+        if (v) hos_proc_hook = hook;
+    }
+    return v;
+}
+int spine_check_mode(void) { return t.mode; }
+void spine_check_shape(const char *name) { if (t.mode) t.shape = name; }
+int spine_check_skips_mutex(const void *m) {   /* (the key records' mutex is the queue's own) */
+    return t.mode == SPINE_CHECK_DRY && t.queue && (uint64_t)(uintptr_t)m != t.queue + 0x48;
+}
+static void get_state(state *v) {
+    if (t.holder) memcpy(v->holder, GP(t.holder), HOLDER_SIZE);
+    if (t.pass) v->first_view = *(uint8_t *)GP(t.pass + 0xe);
+    if (t.out) v->out = G32(t.out);
+}
+static void put_state(const state *v) {
+    if (t.holder) memcpy(GP(t.holder), v->holder, HOLDER_SIZE);
+    if (t.pass) *(uint8_t *)GP(t.pass + 0xe) = v->first_view;
+    if (t.out) G32(t.out) = v->out;
+}
+int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t pass, uint64_t out) {
+    if (!on() || t.mode) return 0;
+    for (int i = 0; i < 2; i++)
+        if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
+    t.what = what, t.shape = NULL, t.queue = queue, t.holder = holder, t.pass = pass, t.out = out;
+    t.n[0] = t.n[1] = t.overflow = 0;
+    get_state(&t.before);
+    t.mode = SPINE_CHECK_GAME;
+    return 1;
+}
+void spine_check_dry(void) {
+    get_state(&t.game);
+    put_state(&t.before);
+    t.shape = NULL;
+    t.mode = SPINE_CHECK_DRY;
+}
+static int same(const call *a, const call *b) {
+    if (strcmp(a->name, b->name) || a->content != b->content) return 0;
+    const uint32_t skip = free_arguments(a);
+    for (size_t k = 0; k < sizeof s_procs / sizeof *s_procs; k++) {
+        if (strcmp(s_procs[k].name, a->name)) continue;
+        for (int i = 0; i < s_procs[k].count; i++) {
+            if (skip >> i & 1) continue;
+            if ((uint32_t)a->x[i] != (uint32_t)b->x[i]) return 0;
+            const uint32_t ha = (uint32_t)(a->x[i] >> 32), hb = (uint32_t)(b->x[i] >> 32);   /* (a negative int: either way) */
+            if (ha != hb && !((ha == 0 || ha == ~0u) && (hb == 0 || hb == ~0u))) return 0;
+        }
+        return !memcmp(a->f, b->f, 4 * (size_t)s_procs[k].floats);
+    }
+    return 1;   /* (a proc only game code calls: its name) */
+}
+/* (a uniform block that the game's own code takes from a ring: the second run gets the next place) */
+static int only_address(const call *a, const call *b) {
+    call c = *b;
+    c.x[3] = a->x[3];
+    return !strcmp(a->name, "nvnCommandBufferBindUniformBuffer") && same(a, &c);
+}
+static void print_call(const char *who, const call *c) {
+    hos_log("spine check:   %s %s %#llx %#llx %#llx %#llx %#llx %#llx, floats %08x %08x %08x, content %llx, shape %s", who, c->name,
+            (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2], (unsigned long long)c->x[3],
+            (unsigned long long)c->x[4], (unsigned long long)c->x[5], c->f[0], c->f[1], c->f[2], (unsigned long long)c->content,
+            c->shape ? c->shape : "-");
+}
+/* (the game's calls that libs does not make, up to 8, after which 4 calls are equal again: how many; 0: no such place) */
+static int extra_calls(int i, int k) {
+    for (int skip = 1; skip <= 8; skip++) {
+        int e = 0;
+        while (e < 4 && i + e < t.n[0] && k + skip + e < t.n[1] && same(&t.calls[0][i + e], &t.calls[1][k + skip + e])) e++;
+        if (e == 4 || (e && i + e == t.n[0] && k + skip + e == t.n[1])) return skip;
+    }
+    return 0;
+}
+void spine_check_end(void) {
+    static volatile int32_t runs, differ, calls, printed, moved_calls, moved_shown, skipped, skipped_shown, states;
+    if (!t.mode) return;
+    state libs;
+    get_state(&libs);
+    put_state(&t.game);
+    t.mode = SPINE_CHECK_OFF;
+    int i = 0, k = 0, moved = 0, skips = 0;   /* (i: libs' call, k: the game's) */
+    while (i < t.n[0] && k < t.n[1]) {
+        const call *a = &t.calls[0][i], *b = &t.calls[1][k];
+        if (!same(a, b) && only_address(a, b)) {
+            moved++;
+            if (os_atomic_inc(&moved_shown) <= 5) print_call("moved: libs", a), print_call("moved: game", b);
+        } else if (!same(a, b)) {
+            const int extra = extra_calls(i, k);
+            if (!extra) break;
+            if (os_atomic_inc(&skipped_shown) <= 40)
+                hos_log("spine check: %s: the game alone makes %d calls from %s (call %d), shape %s", t.what, extra, b->name, k, a->shape ? a->shape : "-");
+            k += extra, skips += extra;
+            continue;
+        }
+        i++, k++;
+    }
+    const int wrong = i != t.n[0] || k != t.n[1];
+    if (wrong) os_atomic_inc(&differ);
+    if ((t.out && libs.out != t.game.out) || (t.pass && libs.first_view != t.game.first_view)) {
+        if (os_atomic_inc(&states) <= 10)
+            hos_log("spine check: %s: results differ: out %u, game %u; first view %d, game %d", t.what, libs.out, t.game.out, libs.first_view, t.game.first_view);
+    }
+    __atomic_fetch_add(&calls, i - moved, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&moved_calls, moved, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&skipped, skips, __ATOMIC_RELAXED);
+    const int32_t r = os_atomic_inc(&runs);
+    if (wrong && os_atomic_inc(&printed) <= 40) {
+        hos_log("spine check: %s (pass %#llx): DIFFERS at libs' call %d of %d, the game's %d of %d%s", t.what, (unsigned long long)t.pass, i, t.n[0], k,
+                t.n[1], t.overflow ? " (too many to keep)" : "");
+        for (int e = -2; e <= 2; e++) {
+            if (i + e >= 0 && i + e < t.n[0]) print_call(e ? "  libs" : "* libs", &t.calls[0][i + e]);
+            if (k + e >= 0 && k + e < t.n[1]) print_call(e ? "  game" : "* game", &t.calls[1][k + e]);
+        }
+    }
+    if (r % 1000 == 0)
+        hos_log("spine check: %d runs, %d differ, %d calls equal, %d uniform buffers at another address, %d calls of the game alone, %d results differ", r,
+                differ, calls, moved_calls, skipped, states);
+}

@@ -112,8 +112,7 @@
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
-    ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock)) \
-    ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size))
+    ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
@@ -129,6 +128,7 @@
     ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
+    ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
     ENGINE_CALL(void, job_viewport_set, (const void* pHolder)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))

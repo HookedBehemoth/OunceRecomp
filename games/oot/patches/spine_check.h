@@ -1,0 +1,25 @@
+/* hr.spine_check: a function libs replaces runs twice on the same arguments, and the NVN calls of the two are compared.
+   1. The game's version (SPINE_CHECK_GAME): its calls are written down and made. The picture is the game's.
+   2. libs' version (SPINE_CHECK_DRY): its command buffer calls are written down, not made.
+   A patch:
+       const int checked = spine_check_game("name", queue, holder, pass, out);          (arguments that are not there: 0)
+       if (checked) {
+           guest_orig(...);
+           spine_check_dry();
+       }
+       api->...;
+       if (checked) spine_check_end();
+   While 1 runs frame_spine() is NULL, so what it calls is the game's too.
+   For 2 the holder, the pass's first view (+0xe) and *out are as before 1; after it they are as 1 left them.
+   Not put back: what game callbacks write (frame ring memory: counted as moved buffers), the arena cursors, the key
+   record's triangle sum, query slot flags. Once-only work of 1 missing in 2 is
+   counted as calls of the game alone, named in the log */
+#pragma once
+#include <stdint.h>
+enum { SPINE_CHECK_OFF, SPINE_CHECK_DRY, SPINE_CHECK_GAME };
+int spine_check_mode(void);   /* (of this thread) */
+int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t pass, uint64_t out);   /* 1: the check began */
+void spine_check_dry(void);
+void spine_check_end(void);
+void spine_check_shape(const char *name);   /* (the calls that follow draw it) */
+int spine_check_skips_mutex(const void *mutex);   /* (a copied object's) */

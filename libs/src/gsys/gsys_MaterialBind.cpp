@@ -334,7 +334,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
         }
         const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureHandles[i].handle;
         agl::ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-            Nvn().CommandBufferBindTextures(Marked(pCmd), static_cast<u32>(stage), slot, 1, pHandle);
+            Nvn().CommandBufferBindTexturesDeferred(Marked(pCmd), static_cast<u32>(stage), slot, 1, pHandle);
         });
     }
 }
@@ -623,6 +623,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
                                          : item.GetEntry(entryIndex);
     if (entry.pProgram == nullptr) return false;
 
+    Game().check_shape(item.pShape->pName);
     BindMaterialState(ctx, item);
     BindProgram(ctx, *static_cast<const DrawProgram*>(entry.pProgramObject));
     BindPassBlocks(ctx, item);

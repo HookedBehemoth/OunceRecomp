@@ -21,7 +21,8 @@ typedef struct { HosProc *proc; uint32_t thread; uint64_t x[4], lr; } Recent;
 static Recent ring[RING];
 static volatile int32_t ring_pos;
 
-void hos_proc_counted(HosProc *p, Ctx *c) {
+int (*hos_proc_hook)(HosProc *p, Ctx *c);
+int hos_proc_counted(HosProc *p, Ctx *c) {
     if (!__atomic_load_n(&p->listed, __ATOMIC_ACQUIRE)) {
         int32_t was = 0;
         if (__atomic_compare_exchange_n(&p->listed, &was, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
@@ -37,6 +38,7 @@ void hos_proc_counted(HosProc *p, Ctx *c) {
     const int32_t n = os_atomic_inc(&p->calls);
     if (hos_trace && n <= 3) hos_log("hostcall %s(%#llx, %#llx, %#llx, %#llx)", p->name, (unsigned long long)c->x[0],
                                      (unsigned long long)c->x[1], (unsigned long long)c->x[2], (unsigned long long)c->x[3]);
+    return hos_proc_hook && hos_proc_hook(p, c);
 }
 
 /* (runtime) a BLR or BR of the null pointer (the lifted code's only test before an indirect call): a callback table entry

@@ -10,6 +10,7 @@
 #include "renderer.h"
 #include "settings.h"
 #include "spine_addresses.h"
+#include "spine_check.h"
 #include "../../../hrhost/hr_host.h"
 #include "../../../libs/include/engine/engine_CallList.h"
 #include "../../../libs/include/nvn/nvn_ProcList.h"
@@ -213,8 +214,6 @@ GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
-GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void *, cmd), as(w2, uint32_t, stage), as(w3, int32_t, slot),
-             as(x4, uint64_t, address), as(x5, uint64_t, size));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
@@ -253,13 +252,15 @@ static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_s
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
-static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) {
-    p_block_bind_stage(CODE(code), block, cmd, stage, slot, address, size);
-}
 
 /* ---- the operating system, and the renderer */
-static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
-static void unlock_mutex(void *m) { call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+static void check_shape(const char *name) { spine_check_shape(name); }
+static void lock_mutex(void *m) {
+    if (spine_check_skips_mutex(m)) return;
+    call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+static void unlock_mutex(void *m) {
+    if (spine_check_skips_mutex(m)) return;
+    call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
 static void yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
@@ -285,7 +286,9 @@ static void *dta_alloc(uint64_t caller, void *dta, void *holder, const void *des
     return GP(rt_slots_alloc_for(caller, ARG(dta), ARG(holder), ARG(desc), flags));
 }
 static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), ARG(texture)); }
-static void name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
+static void name_layer_list(void) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
+}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
@@ -297,6 +300,7 @@ static void count_step(int32_t step) {
 }
 static _Thread_local uint64_t job_sp;   /* (the stack of the job this thread records) */
 static void name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
+    if (spine_check_mode() == SPINE_CHECK_DRY) return;
     gpu_name_next_list(GPU_LIST_JOB, 0);
     eng_jobs_set_view(CODE(record));
 }
@@ -362,6 +366,7 @@ static void spine_start(void *arg) {
     hos_log("frame spine: %s", api ? "on" : "off");
 }
 static const hr_host_api *spine(void) {
+    if (spine_check_mode() == SPINE_CHECK_GAME) return NULL;   /* (the game's version of a checked function runs whole) */
     static os_once once;
     os_once_run(&once, spine_start, NULL);
     return m_spine;
@@ -506,16 +511,18 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
     count_call(&n, "a layer job the game runs");
     api->spine_layer_job_run(GP(job));
 }
-/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job) */
+
+/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job; 2: a check began: the game's recorder runs, then spine_check_dry, this again and spine_check_end) */
 int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
                      uint64_t arg) {
     const hr_host_api *api = spine();
     if (!api) return 0;
     static volatile int32_t n;
+    if (spine_check_game("render job", queue, holder, pass, 0)) return 2;
     count_call(&n, "render_job_record");
     const uint64_t outer = job_sp;
     job_sp = sp;
-    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
+    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg), spine_check_mode() == SPINE_CHECK_DRY);
     job_sp = outer;
     return 1;
 }
@@ -528,8 +535,14 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
         return;
     }
     static volatile int32_t n;
+    const int checked = spine_check_game("inline pass", queue, holder, pass, out);
+    if (checked) {
+        guest_orig(orig, queue, holder, key, pass, range, flags, out, arg);
+        spine_check_dry();
+    }
     count_call(&n, "pass_draw_inline");
     api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
+    if (checked) spine_check_end();
 }
 
 PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind, orig, guest(0x808a3050, 0x834c1070, 0x8359f530),

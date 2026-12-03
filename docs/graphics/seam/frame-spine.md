@@ -206,3 +206,15 @@ job) and `frame_spine.c` (the pass) run it.
 - Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
   `mesh_system.c`'s binds are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
   `hr.spine` they get nothing from jobs.
+
+## Comparing the NVN calls: hr.spine_check
+
+`--set hr.spine=1 --set hr.spine_check=1`: every render job and inline pass runs twice, first as the game's function, then
+as libs'. Both lists of NVN calls are written down and compared. Only the game's reach the GPU, so the picture is the
+game's. The log has a line every 1000 runs (`spine check: ...`) and the first differing call with its shape.
+How to check another function: `games/oot/patches/spine_check.h`.
+
+- Not compared: where command memory is, time stamps' addresses, state objects' addresses (their contents are).
+- `BindTexture` of the pass's textures 0x10 and 0x11 differs in a few jobs of some runs: the texture's number changes while
+  the job is recorded twice. libs compared with itself showed it too.
+- `job_sync.c` keeps 8 waits a job: recording a job more than twice lets some through as calls.
