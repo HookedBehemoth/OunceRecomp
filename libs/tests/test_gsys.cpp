@@ -83,28 +83,6 @@ void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, Loca
 gsys::LocalShadowBlock* gsys::AllocLocalShadowBlock() { return nullptr; }
 void gsys::DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) {}
 void gsys::EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) {}
-gsys::ShadowShaderVariations& gsys::GetVsmShaderVariations() {
-    static ShadowShaderVariations variations;
-    return variations;
-}
-s32 gsys::GetShadowTextureLayerCount(const ShadowDepthArray&) { return 0; }
-void gsys::AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) {}
-void gsys::CreateShadowTextureView(void*, void*) {}
-void* gsys::AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
-void gsys::FreeShadowTemporary(void*) {}
-void gsys::SetVsmDrawState(agl::JobHolder*) {}
-void gsys::SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) {}
-void gsys::BindFullscreenQuad(agl::JobHolder*) {}
-void gsys::BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
-void gsys::SetupShaderProgram(ShadowShaderProgram&) {}
-void gsys::SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) {}
-void gsys::CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
-void gsys::BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) {}
-void gsys::BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
-void gsys::DrawFullscreenQuad(agl::JobHolder*) {}
-void gsys::EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) {}
-void gsys::ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
-void gsys::SunShadowTarget::FinishVarianceShadowMap() {}
 const u64* gsys::GetCameraViewUserData() { return nullptr; }
 const sead::Camera& gsys::GetDefaultCamera() {
     static const sead::DirectCamera kCamera;

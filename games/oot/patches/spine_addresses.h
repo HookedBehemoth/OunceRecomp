@@ -265,4 +265,6 @@
     X(SunShadowReduce, 0x83568428, 0x83cfc55e) \
     X(ShadowMask, 0x83626db8, 0x83d14db1) \
     X(StaticShadow, 0x809ecab4, 0x83d08688) \
-    X(DebugColorCopy, 0x83572c90, 0x83cf68f7)
+    X(DebugColorCopy, 0x83572c90, 0x83cf68f7) \
+    X(SunShadowVariance, 0x8353fd68, 0x83d14788) \
+    X(SunShadowVarianceBlur, 0x835689d0, 0x83cbd4d4)

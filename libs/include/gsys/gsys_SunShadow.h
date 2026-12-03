@@ -220,105 +220,6 @@ void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const S
 void FreeShadowBlock(void* pBlock);
 void ShadowBarrier(agl::JobHolder* pHolder, u32 bits);
 
-/// A uniform slot of a shader program (0x10 bytes): its location (-1: the program does not use it).
-struct ShadowShaderUniform {
-    s32 location = -1;          // +0x00
-    u8 reserved04[0xc] = {};    // +0x04
-};
-static_assert(sizeof(ShadowShaderUniform) == 0x10);
-
-/// A shader program of the graphics system (0x170 bytes; the fields the VSM pass reads).
-struct ShadowShaderProgram {
-    u8 reserved00[0x14] = {};                     // +0x00
-    u32 setupPending = 0;                         // +0x14: != 0: the program's lazy setup runs (and clears it)
-    u8 reserved18[0x20] = {};                     // +0x18
-    u32 uniformCount = 0;                         // +0x38
-    u8 reserved3C[4] = {};                        // +0x3c
-    const ShadowShaderUniform* pUniforms = nullptr;   // +0x40
-    u8 reserved48[0x128] = {};                    // +0x48
-};
-static_assert(sizeof(ShadowShaderProgram) == 0x170);
-static_assert(NN_OFFSETOF(ShadowShaderProgram, setupPending) == 0x14);
-static_assert(NN_OFFSETOF(ShadowShaderProgram, uniformCount) == 0x38);
-static_assert(NN_OFFSETOF(ShadowShaderProgram, pUniforms) == 0x40);
-
-/// A shader program's variations (options PASS x SAMPLER_2D_ARRAY for the VSM program): variation 0, then the others.
-struct ShadowShaderVariations {
-    u8 reserved00[0x10] = {};                     // +0x00
-    ShadowShaderProgram* pBase = nullptr;         // +0x10: variation 0
-    u32 count = 0;                                // +0x18: entries of pOthers
-    u8 reserved1C[4] = {};                        // +0x1c
-    ShadowShaderProgram* pOthers = nullptr;       // +0x20: variations 1.. (an index at or past count: entry 0)
-};
-static_assert(NN_OFFSETOF(ShadowShaderVariations, pBase) == 0x10);
-static_assert(NN_OFFSETOF(ShadowShaderVariations, count) == 0x18);
-static_assert(NN_OFFSETOF(ShadowShaderVariations, pOthers) == 0x20);
-
-/// A texture's description as the shadow targets are allocated with (0x38 bytes).
-struct ShadowTextureDesc {
-    const char* pName = nullptr;   // +0x00
-    u32 format = 0;                // +0x08: the graphics system's format (0x27: RG32F)
-    u32 textureType = 1;           // +0x0c: ShadowDepthTextureType
-    s32 width = 0;                 // +0x10
-    s32 height = 0;                // +0x14
-    s32 layerCount = 1;            // +0x18
-    u32 mipCount = 1;              // +0x1c
-    u64 word20 = 0;                // +0x20
-    u32 word28 = 0;                // +0x28
-    u32 word2C = 0;                // +0x2c
-    u32 flags = 0;                 // +0x30
-};
-static_assert(sizeof(ShadowTextureDesc) == 0x38);
-static_assert(NN_OFFSETOF(ShadowTextureDesc, layerCount) == 0x18);
-static_assert(NN_OFFSETOF(ShadowTextureDesc, flags) == 0x30);
-
-/// A render target's size words as the VSM pass hands them on (the framebuffer object's).
-struct ShadowFramebufferSize {
-    f32 width = 0.0f, height = 0.0f;
-    f32 minX = 0.0f, minY = 0.0f;
-    f32 maxX = 0.0f, maxY = 0.0f;
-};
-
-/// The color target view the VSM pass draws into (the fields it sets; kept across its passes and layers).
-struct ShadowColorTargetView {
-    const void* pTexture = nullptr;  // the texture the view copies in
-    u32 dirty = 0xff;                // or'ed: 4 on each copy, ShadowTargetDirty on a layer or slice change
-    u16 layer = 0;
-    u8 slice = 0;
-};
-
-/// A texture as a sampler of a shader program reads it: the texture and its view bytes (layer and slice mode).
-struct ShadowSamplerTexture {
-    const void* pTexture = nullptr;
-    u8 viewBytes[3] = {};
-};
-
-/// The engine's draw functions the VSM pass calls (not ported): the VSM program's variations (re-read per pass),
-/// the layer count of a depth array, the textures' allocation and free and their views, the draw state, the
-/// viewport, the fullscreen quad, the program's bind, lazy setup, uniforms, commit and texture, the color target's
-/// begin and end, and the texture barrier after each pass.
-ShadowShaderVariations& GetVsmShaderVariations();
-s32 GetShadowTextureLayerCount(const ShadowDepthArray& texture);
-void AllocateShadowTexture(void** ppTexture, agl::JobHolder* pHolder, u8 keep, const ShadowTextureDesc& desc);
-void CreateShadowTextureView(void* pView, void* pTexture);
-void* AllocateShadowTemporary(agl::JobHolder* pHolder, const ShadowTextureDesc& desc, u32 mode);
-void FreeShadowTemporary(void* pTexture);
-void SetVsmDrawState(agl::JobHolder* pHolder);
-void SetShadowViewportScissor(const ShadowViewport& viewport, agl::JobHolder* pHolder,
-                              const ShadowFramebufferSize& framebuffer);
-void BindFullscreenQuad(agl::JobHolder* pHolder);
-void BindShaderProgram(ShadowShaderProgram& program, agl::JobHolder* pHolder);
-void SetupShaderProgram(ShadowShaderProgram& program);
-void SetShaderUniform(const ShadowShaderUniform& uniform, agl::JobHolder* pHolder, u32 count, const f32* pValues);
-void CommitShaderProgram(ShadowShaderProgram& program, agl::JobHolder* pHolder);
-void BindShaderTexture(ShadowShaderProgram& program, agl::JobHolder* pHolder, u32 sampler,
-                       const ShadowSamplerTexture& texture);
-void BeginShadowColorTarget(ShadowColorTargetView& view, agl::JobHolder* pHolder,
-                            const ShadowFramebufferSize& framebuffer, const ShadowViewport& viewport);
-void DrawFullscreenQuad(agl::JobHolder* pHolder);
-void EndShadowColorTarget(const ShadowFramebufferSize& framebuffer, agl::JobHolder* pHolder);
-void ShadowTextureBarrier(const void* pTexture, agl::JobHolder* pHolder, u64 bits);
-
 /// The sun shadow's render target (embedded in SunShadow at +0x398; the member offsets here are target offsets, the
 /// A texture's size and kind, and the memory it needs
 struct ShadowTextureInfo {
@@ -723,8 +624,9 @@ struct SunShadowTarget {
     void DrawVarianceShadowMap(agl::JobHolder* pHolder);
     /// Draws the depth array's textures at half and quarter size, those that are bound (pass_shadow_reduce_depth)
     void DrawReduced(agl::DrawHolder& holder);
-    /// The end of the VSM pass (engine function, not ported).
-    void FinishVarianceShadowMap();
+    /// Gives back the depth array and its smaller copies, after the variance shadow map was made of it (f_83567f70)
+    void ReleaseDepth();
+    void ReleaseReduced();
     /// Ends cascade k: the holder's target stack popped (once, then the target on top), its state reset; a barrier
     /// when barrierWord is set; after the last layer the sampled view is the depth array's view.
     void EndCascade(agl::JobHolder* pHolder, s32 cascade);
@@ -1729,8 +1631,6 @@ struct SunShadowModule {
     /// view's shadow (or the override's: then only its depth map is bound): the core's pass slot set to the view, the
     /// target allocated once, the cascades drawn, the depth map (and the bound second and third textures) bound.
     void DrawPass(agl::JobHolder* pHolder, RmViewRecord& view);
-    /// Whether DrawPass draws the view's shadows with libs' code alone (no variance shadow map)
-    bool IsPassTranslated(const RmViewRecord& view) const;
     /// After the last pass that reads the view's shadows: their textures are given back (sun_shadow_view_end).
     void EndView(agl::JobHolder* pHolder, const RmViewRecord& view, bool releasesAll);
     /// The cascade callback's member function: cascade arg.cascade's jobs (pass 1 + k of the view in the core's pass

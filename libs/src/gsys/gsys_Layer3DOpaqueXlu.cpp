@@ -197,7 +197,7 @@ void OpaqueXluStep::TellListener(u32 point) {
 
 void OpaqueXluStep::DrawSunShadowPass() {
     RmViewRecord& shown = GetIndexedView();
-    if (shadow.IsPassTranslated(shown) && calls.is_checking() == 0) {
+    if (calls.is_checking() == 0) {
         shadow.DrawPass(&holder.GetJobHolder(), shown);
     } else {
         calls.pass_sun_shadow(&shadow, &holder, &shown);

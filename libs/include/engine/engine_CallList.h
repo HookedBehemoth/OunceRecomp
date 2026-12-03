@@ -373,7 +373,9 @@
     ENGINE_PLACE(SunShadowReduce) \
     ENGINE_PLACE(ShadowMask) \
     ENGINE_PLACE(StaticShadow) \
-    ENGINE_PLACE(DebugColorCopy)
+    ENGINE_PLACE(DebugColorCopy) \
+    ENGINE_PLACE(SunShadowVariance) \
+    ENGINE_PLACE(SunShadowVarianceBlur)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

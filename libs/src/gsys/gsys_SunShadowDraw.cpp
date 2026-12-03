@@ -132,6 +132,10 @@ void SunShadowTarget::Release() {
     pDepthArray = nullptr;
     FreeTexture(pVsmTarget);
     pVsmTarget = nullptr;
+    ReleaseReduced();
+}
+
+void SunShadowTarget::ReleaseReduced() {
     if ((flags750 & Flag_Reduced) != 0) Game().shadow_reduced_release(GetReduced(*this));
 }
 
@@ -217,19 +221,6 @@ void EndFrame(SunShadowTarget& target) {
 }
 
 }  // namespace
-
-bool SunShadowModule::IsPassTranslated(const RmViewRecord& view) const {
-    constexpr u32 FinishMode_VarianceShadowMap = 1;
-    for (u32 i = 0; i < shadowCount; i++) {
-        if (pShadows[i].target.finishMode == FinishMode_VarianceShadowMap) return false;
-    }
-    for (u32 i = 0; i < shadowEntryCount; i++) {
-        const ShadowEntry& entry = pShadowEntries[i];
-        if (entry.pObject == nullptr) continue;
-        if (entry.pShadows[view.viewSlot < entry.shadowCount ? view.viewSlot : 0u].target.finishMode == FinishMode_VarianceShadowMap) return false;
-    }
-    return true;
-}
 
 void SunShadowModule::EndView(agl::JobHolder* pHolder, const RmViewRecord& view, bool releasesAll) {
     const u32 slot = view.viewSlot;

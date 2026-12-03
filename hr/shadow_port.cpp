@@ -100,29 +100,6 @@ LocalShadowBlock* AllocLocalShadowBlock() { HR_STAND_IN(); return nullptr; }
 void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) { HR_STAND_IN(); }
 void EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
 // The cascade loop's engine functions (no hr caller yet: inert)
-// The VSM pass' draw functions (no hr caller yet: inert)
-ShadowShaderVariations& GetVsmShaderVariations() {
-    static ShadowShaderVariations variations;
-    return variations;
-}
-s32 GetShadowTextureLayerCount(const ShadowDepthArray&) { HR_STAND_IN(); return 0; }
-void AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) { HR_STAND_IN(); }
-void CreateShadowTextureView(void*, void*) { HR_STAND_IN(); }
-void* AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { HR_STAND_IN(); return nullptr; }
-void FreeShadowTemporary(void*) { HR_STAND_IN(); }
-void SetVsmDrawState(agl::JobHolder*) { HR_STAND_IN(); }
-void SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) { HR_STAND_IN(); }
-void BindFullscreenQuad(agl::JobHolder*) { HR_STAND_IN(); }
-void BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) { HR_STAND_IN(); }
-void SetupShaderProgram(ShadowShaderProgram&) { HR_STAND_IN(); }
-void SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) { HR_STAND_IN(); }
-void CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) { HR_STAND_IN(); }
-void BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) { HR_STAND_IN(); }
-void BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) { HR_STAND_IN(); }
-void DrawFullscreenQuad(agl::JobHolder*) { HR_STAND_IN(); }
-void EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) { HR_STAND_IN(); }
-void ShadowTextureBarrier(const void*, agl::JobHolder*, u64) { HR_STAND_IN(); }
-void SunShadowTarget::FinishVarianceShadowMap() { HR_STAND_IN(); }
 }  // namespace gsys
 
 namespace hr {
