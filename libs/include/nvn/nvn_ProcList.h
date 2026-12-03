@@ -90,6 +90,9 @@
     NVN_PROC(uint64_t, TextureBuilderGetStorageSize, (const void* pBuilder), pBuilder) \
     NVN_PROC(uint32_t, TextureInitialize, (void* pTexture, const void* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, MemoryPoolInvalidateMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
+    NVN_PROC(uint32_t, ProgramInitialize, (void* pProgram, void* pDevice), pProgram, pDevice) \
+    NVN_PROC(void, ProgramFinalize, (void* pProgram), pProgram) \
+    NVN_PROC(uint8_t, ProgramSetShaders, (void* pProgram, int32_t count, const void* pShaders), pProgram, count, pShaders) \
     NVN_PROC(uint64_t, DeviceGetImageHandle, (const void* pDevice, int32_t texture), pDevice, texture) \
     NVN_PROC(void, CommandBufferBindImage, (void* pCmd, uint32_t stage, int32_t slot, uint64_t handle), pCmd, stage, slot, handle) \
     NVN_PROC(void, TextureViewSetTarget, (void* pView, uint32_t target), pView, target) \
