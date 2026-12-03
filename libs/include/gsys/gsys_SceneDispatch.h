@@ -18,9 +18,11 @@ struct SceneDispatchSource {
         u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
         u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
         u8 samplerC[0xf8] = {};                 // +0x218: a texture sampler
-        u8 samplerD[0x890 - 0x310] = {};        // +0x310: a texture sampler
-        u8 buffer[0x68] = {};                   // +0x890: the reduced prepass's render buffer
-        u8 target[0xb90 - 0x8f8] = {};          // +0x8f8: its color target
+        u8 samplerD[0xf8] = {};                 // +0x310: a texture sampler
+        u8 samplerE[0x890 - 0x408] = {};        // +0x408: a texture sampler
+        u8 buffer[0x68] = {};                   // +0x890: the reduced passes' render buffer
+        u8 target[0x108] = {};                  // +0x8f8: its color target
+        u8 depthTarget[0xb90 - 0xa00] = {};     // +0xa00: its depth target
     };
     struct Program {
         u8 reserved00[8] = {};
@@ -30,6 +32,8 @@ struct SceneDispatchSource {
     static_assert(NN_OFFSETOF(View, pTextureD) == 0x08);
     static_assert(NN_OFFSETOF(View, pTextureE) == 0x18);
     static_assert(NN_OFFSETOF(View, samplerB) == 0x120);
+    static_assert(NN_OFFSETOF(View, samplerE) == 0x408);
+    static_assert(NN_OFFSETOF(View, depthTarget) == 0xa00);
     static_assert(NN_OFFSETOF(View, samplerC) == 0x218);
     static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);
     static_assert(NN_OFFSETOF(View, sampler) == 0x28);
