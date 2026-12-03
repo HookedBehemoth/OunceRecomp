@@ -211,4 +211,23 @@ void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& vie
     agl::record::PopTarget(holder);
 }
 
+void FinishShadingRateImage(const Part& part, agl::DrawHolder& holder, u32 viewSlot) {
+    if (part.hasShadingRates != 1) return;
+    const agl::record::BarrierStages all = {agl::record::BarrierStages::OrderMask | agl::record::BarrierStages::ZCull};
+    agl::record::Barrier(holder, part.GetView(viewSlot).buffer, all);
+}
+
+void BindShadingRates(const Part& part, agl::DrawHolder& holder, u32 viewSlot, bool usesImage) {
+    if (part.hasShadingRates != 1) return;
+    const nvn::Procs& procs = nvn::GetProcs();
+    const auto* pImage = static_cast<const agl::DynamicTexture*>(part.GetView(viewSlot).pTexture);
+    if (usesImage && pImage != nullptr && (part.bindsImage & 1) != 0) {
+        constexpr u32 kLevel = 0;
+        procs.CommandBufferBindShadingRateImage(holder.pCommands, agl::GetRenderManager().GetTexture(pImage->textureId).pNvnTexture, kLevel);
+    }
+    for (s32 i = 0; i < part.rateCount; ++i) {
+        procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), sizeof(Part::Rates), &part.pRates[i]);
+    }
+}
+
 }  // namespace gsys

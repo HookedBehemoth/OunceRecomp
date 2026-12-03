@@ -380,7 +380,6 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
 
 void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     constexpr u32 kSurfaceBit = 4;
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
@@ -395,8 +394,8 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
         if (textures.pTextureC != nullptr) pTextureD = textures.samplerD;
     }
     DrawShadingRateImage(*pOptional, holder, view, *event.pPipeline->pPassConfig, pTextureB, pTextureD, (pMiddle->flags >> kSurfaceBit & 1) != 0);
-    calls.shading_rate_finish(pOptional, &holder, viewSlot);
-    calls.shading_rate_set(pOptional, &holder, viewSlot, 1);
+    FinishShadingRateImage(*pOptional, holder, viewSlot);
+    BindShadingRates(*pOptional, holder, viewSlot, true);
 }
 
 void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolder& compute) {

@@ -257,7 +257,7 @@ struct ColorCopyPass {
         u8 reserved14[4] = {};
         View* pViews = nullptr;              // +0x18
         u8 hasShadingRates = 0;              // +0x20: 1
-        u8 reserved21 = 0;
+        u8 bindsImage = 0;                   // +0x21: bit 0
         u8 isOn = 0;                         // +0x22: 1; bit 0 set: its textures are kept
         u8 reserved23[2] = {};
         u8 programOptions[3] = {};           // +0x25: the numbers of the program's options 1..3
@@ -271,6 +271,8 @@ struct ColorCopyPass {
         u8 reserved58[0xe0 - 0x58] = {};
         agl::TextureSamplerData sampler;     // +0xe0
         const u32* pTextureId = nullptr;     // +0x1d8
+
+        const View& GetView(u32 viewSlot) const { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
     };
     static_assert(NN_OFFSETOF(OptionalPart, viewCount) == 0x10);
     static_assert(NN_OFFSETOF(OptionalPart, hasShadingRates) == 0x20);

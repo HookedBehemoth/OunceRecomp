@@ -150,8 +150,6 @@ GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void 
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
-GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
-GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x8354c2e0, none, bloom_debug_draw, as(x0, const void *, bloom), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, kind), as(x4, const void *, buffer));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
@@ -204,7 +202,6 @@ GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
 GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
 GUEST_FN_PTR(p_smaa_output_draw, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, input));
 GUEST_FN(0x8027aa60, none, layer3d_frame_output, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, helper), as(w4, uint32_t, result));
-GUEST_FN(0x80270700, none, depth_buffer_last_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
 GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *, holder), as(w2, uint32_t, view),
          as(x3, void *, buffer), as(x4, void *, viewport));
 GUEST_FN(0x800700a0, none, debug_view_write, as(x0, void *, object), as(x1, void *, view), as(x2, void *, config));
@@ -244,7 +241,6 @@ GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), 
 GUEST_FN(0x8028c510, w0, pass_depth_copy_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360dcd0, none, pass_silhouette, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80272ae0, none, depth_buffer_frame_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
 GUEST_FN(0x8360d180, none, gbuffer_textures_set, as(x0, void *, deferred), as(x1, void *, view));

@@ -107,6 +107,7 @@ struct DepthBufferDraw {
     static constexpr u16 GridFlag_NearestZ = 1u << 4;
     static constexpr u16 GridFlag_Done = 1u << 5;
     static constexpr u16 GridFlag_EndOnCompute = 1u << 6;
+    static constexpr u16 GridFlag_OnCompute = 1u << 7;     // the list is open for the grid's steps
     static constexpr u8 RangeLevel_Full = 2;
     static constexpr u8 RangeLevel_Half = 3;               // of rangeLevel
     static constexpr u8 RangeLevel_Quarter = 4;
@@ -171,10 +172,16 @@ struct DepthBufferDraw {
     void DispatchNearest(DrawHolder& holder, bool isZPrePass);             // job_occlusion_grid_dispatch
     /// The last step of the view (what it makes is not known)
     void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
+    /// The ranges are given up, and the grid's compute list ends
+    void FinishGrid(DrawHolder& holder);                                   // depth_buffer_frame_end
+    /// The compute list of DispatchEnd ends
+    void FinishEnd(DrawHolder& holder);                                    // depth_buffer_last_end
 
 private:
     u32 GetGridOption(const ShaderProgramVariations& variations) const;
     void WriteTextureHandle(DrawHolder& holder, bool gridOption);
+    /// The list ends; the holder's next commands wait for it
+    void FinishList(DrawHolder& holder, u16 gridFlag);
     u32 GetReducedVariation(const ShaderProgramVariations& variations, bool isHalf, bool fromLinear, bool writesImages) const;
 };
 static_assert(NN_OFFSETOF(DepthBufferDraw, gridFlags) == 0x10);

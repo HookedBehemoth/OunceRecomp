@@ -55,8 +55,6 @@
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
-    ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
-    ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, bloom_debug_draw, (const void* pBloom, void* pHolder, uint32_t view, uint32_t kind, const void* pBuffer)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
@@ -103,7 +101,6 @@
     ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
     ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
-    ENGINE_CALL(void, depth_buffer_last_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_view_flip, (void* pObject, void* pView)) \
@@ -137,7 +134,6 @@
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
     ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \

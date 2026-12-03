@@ -574,7 +574,7 @@ void EffectStep::DrawLast() {
     DrawAfterToneMapping(isToneMapped);
     TellListener(1);
     calls.layer3d_frame_output(GetDeferred(), &holder, &view, &pipeline.viewHelper, result);
-    calls.depth_buffer_last_end(&GetIndexedEntry().depthBuffer, &holder);
+    agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).FinishEnd(holder);
     calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_All);
     TellListener(2);
     if (pipeline.pObject32f8 != nullptr && view.pInlineArg != nullptr) calls.render_job_report(pipeline.pObject32f8, view.pInlineArg);

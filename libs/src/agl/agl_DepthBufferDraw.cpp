@@ -537,4 +537,23 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
     Nvn().CommandBufferDispatchCompute(list.pCommands, 1, 1, 1);
 }
 
+void DepthBufferDraw::FinishList(DrawHolder& holder, u16 gridFlag) {
+    if ((gridFlags & gridFlag) == 0) return;
+    auto& list = reinterpret_cast<DrawHolder&>(endList);
+    GpuEventManager& manager = GpuEventManager::Get();
+    const u32 value = static_cast<u32>(GpuEventManager::TakeValue());
+    const u16 event = static_cast<u16>(manager.TakeEvent());
+    manager.Signal(list, event, value);
+    manager.Wait(holder, event, value);
+    EndComputeList(list);
+    gridFlags &= static_cast<u16>(~gridFlag);
+}
+
+void DepthBufferDraw::FinishGrid(DrawHolder& holder) {
+    for (DepthLevel& level : levels) record::FreeTexture(level.pRange);
+    FinishList(holder, GridFlag_OnCompute);
+}
+
+void DepthBufferDraw::FinishEnd(DrawHolder& holder) { FinishList(holder, GridFlag_EndOnCompute); }
+
 }  // namespace agl

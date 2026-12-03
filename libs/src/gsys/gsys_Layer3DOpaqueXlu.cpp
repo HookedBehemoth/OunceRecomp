@@ -532,7 +532,7 @@ void OpaqueXluStep::End() {
                                 &pipeline, &GetIndexedView());
     }
     EndViewTarget();
-    calls.depth_buffer_frame_end(&GetEntry().depthBuffer, &holder);
+    agl::DepthBufferDraw::Get(GetEntry().depthBuffer).FinishGrid(holder);
     calls.view_targets_free(pipeline.pPassConfig, view.viewSlot, pipeline.unusedTargets);
     FreeLightTexture();
     FreeSsOcclusion();
