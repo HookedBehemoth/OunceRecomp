@@ -102,9 +102,6 @@
     ENGINE_CALL(uint64_t, cull_gather_queue_pop, (void* pQueue)) \
     ENGINE_CALL(void, cull_gather_done_push, (void* pQueue, void* pQuery)) \
     ENGINE_CALL(uint64_t, bake_light_lists, (void* pManager)) \
-    ENGINE_CALL(uint64_t, bake_light_strength, (void* pParam)) \
-    ENGINE_CALL(uint64_t, bake_light_least_radius, (void* pParam)) \
-    ENGINE_CALL(uint64_t, bake_light_most_radius, (void* pParam)) \
     ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
     ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, color_copy_second_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pArgument, const void* pTarget, const void* pViewport)) \
@@ -453,6 +450,7 @@
     ENGINE_ADDRESS(pLightExposureType)      /* the type object of the light sums' settings */ \
     ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
     ENGINE_ADDRESS(pSettingsTypeVtable) \
+    ENGINE_ADDRESS(pBakeLightParamType)     /* the type object of the bake lights' settings */ \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pEmptyDelegateVirtuals)  /* of a delegate that does nothing */ \
     ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \

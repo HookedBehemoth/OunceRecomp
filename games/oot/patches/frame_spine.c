@@ -185,9 +185,6 @@ GUEST_FN(0x80697ce0, none, color_copy_last_draw, as(x0, void *, object), as(x1, 
 GUEST_FN(0x80587b30, x0, cull_gather_queue_pop, as(x0, void *, queue));
 GUEST_FN(0x82c235c0, none, cull_gather_done_push, as(x0, void *, queue), as(x1, void *, query));
 GUEST_FN(0x801b1a30, x0, bake_light_lists, as(x0, void *, manager));
-GUEST_FN(0x831b0840, x0, bake_light_strength, as(x0, void *, param));
-GUEST_FN(0x831b08a0, x0, bake_light_least_radius, as(x0, void *, param));
-GUEST_FN(0x831b0900, x0, bake_light_most_radius, as(x0, void *, param));
 GUEST_FN(0x831fb660, none, color_copy_textures_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, config));
 GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, argument), as(x4, const void *, target), as(x5, const void *, viewport));
@@ -757,7 +754,7 @@ PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
-           guest(0x8027be40, 0x8007f690, 0x8027c9e0, 0x802b9490, 0x801b1a30, 0x831b0840, 0x831b08a0, 0x831b0900), sp, as(x0, scene), as(x1, event)) {
+           guest(0x8027be40, 0x8007f690, 0x8027c9e0, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
@@ -824,9 +821,6 @@ PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pa
                0x80698290,
                0x806986e0,
                0x801b1a30,
-               0x831b0840,
-               0x831b08a0,
-               0x831b0900,
                0x831e4fe0,
                0x831f7f00,
                0x831fb660),

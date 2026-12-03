@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
@@ -66,7 +67,14 @@ public:
         : m_Holder(holder), m_Object(object), m_Camera(camera), m_Scale(scale), m_IsSameBrightness(isSameBrightness),
           m_Eye(camera.inverseView.m[0][3], camera.inverseView.m[1][3], camera.inverseView.m[2][3]),
           m_Forward(Normalize({camera.inverseView.m[0][2], camera.inverseView.m[1][2], camera.inverseView.m[2][2]}, -1.0f)),
-          m_NearScale(1.0f / (object.nearEnd - object.nearBegin)), m_FarScale(1.0f / (object.farEnd - object.farBegin)) {}
+          m_NearScale(1.0f / (object.nearEnd - object.nearBegin)), m_FarScale(1.0f / (object.farEnd - object.farBegin)) {
+        // (the game reads them again for every light; nothing changes them during a draw)
+        if (object.pSettings == nullptr || object.pSettings->pParam == nullptr) return;
+        const BakeLightParam& param = *object.pSettings->pParam;
+        m_Strength = param.GetStrength();
+        m_LeastRadius = param.GetLeastRadius();
+        m_MostRadius = param.GetMostRadius();
+    }
 
     void Draw(const BakeLightLists::Point& light, const agl::ShaderProgram& program) const {
         const f32 radius = LimitRadius(light.radius);
@@ -76,7 +84,7 @@ public:
         if (fade == 0.0f) return;
         Block block;
         SetSphere(block, position, radius);
-        SetColor(block, light.color, GetStrength() * (fade * m_Scale), fade);
+        SetColor(block, light.color, m_Strength * (fade * m_Scale), fade);
         DrawShape(program, block, kBlockSize, true);
     }
 
@@ -94,7 +102,7 @@ public:
         if (cone == 0.0f) return;
         Block block;
         SetSphere(block, position, radius);
-        SetColor(block, light.color, GetStrength() * (fade * m_Scale) * cone, cone * fade);
+        SetColor(block, light.color, m_Strength * (fade * m_Scale) * cone, cone * fade);
         std::copy(light.direction, light.direction + 3, block.direction);
         block.cosineOuter = cosineOuter;
         DrawShape(program, block, sizeof block, true);
@@ -125,17 +133,12 @@ public:
             block.world[i][2] = rows[i][2];
             block.world[i][3] = rows[i][3];
         }
-        SetColor(block, light.color, GetStrength() * m_Scale * (cone * fade), cone * fade);
+        SetColor(block, light.color, m_Strength * m_Scale * (cone * fade), cone * fade);
         DrawShape(program, block, kBlockSize, false);
     }
 
 private:
-    f32 GetStrength() const { return *reinterpret_cast<const f32*>(engine::GetCalls().bake_light_strength(m_Object.pSettings->pParam)); }
-    f32 LimitRadius(f32 radius) const {
-        const f32 least = *reinterpret_cast<const f32*>(engine::GetCalls().bake_light_least_radius(m_Object.pSettings->pParam));
-        const f32 most = *reinterpret_cast<const f32*>(engine::GetCalls().bake_light_most_radius(m_Object.pSettings->pParam));
-        return radius < least ? least : radius > most ? most : radius;
-    }
+    f32 LimitRadius(f32 radius) const { return radius < m_LeastRadius ? m_LeastRadius : radius > m_MostRadius ? m_MostRadius : radius; }
 
     bool IsVisible(const Vector& position, f32 radius) const {
         const sead::Frustum& frustum = m_Camera.frustum;
@@ -203,9 +206,31 @@ private:
     Vector m_Forward;
     f32 m_NearScale;
     f32 m_FarScale;
+    f32 m_Strength = 0.0f;
+    f32 m_LeastRadius = 0.0f;
+    f32 m_MostRadius = 0.0f;
 };
 
 }  // namespace
+
+const BakeLightParam* BakeLightParam::GetParent() const {
+    if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
+    // (the class's type object is made at its first use; it is only its table of virtual functions)
+    const engine::Addresses& addresses = engine::GetAddresses();
+    *static_cast<void**>(addresses.pBakeLightParamType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + agl::kVirtualTableHeader;
+    void* pTarget = pLink->pTarget;
+    return static_cast<const BakeLightParam*>(engine::GetCalls().settings_cast(engine::GetVirtual(pTarget, 0), pTarget, addresses.pBakeLightParamType));
+}
+
+f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const {
+    const BakeLightParam* pParam = this;
+    while ((pParam->*pFlags & 1) == 0) {
+        const BakeLightParam* pNext = pParam->GetParent();
+        if (pNext == nullptr) break;
+        pParam = pNext;
+    }
+    return pParam->*pValue;
+}
 
 void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIndex, f32 scale, bool isSameBrightness) const {
     const RmScene* pScene = (*static_cast<const EnvPlayer* const*>(engine::GetAddresses().pWorld))->pScene;

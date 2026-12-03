@@ -53,6 +53,41 @@ static_assert(sizeof(BakeLightLists::Area) == 0x3c);
 static_assert(NN_OFFSETOF(BakeLightLists, points) == 0x20);
 static_assert(NN_OFFSETOF(BakeLightLists, areas) == 0x40);
 
+/// The sizes and the strength. A value that is not its own is the parent's
+struct BakeLightParam {
+    struct Link {
+        void* pTarget = nullptr;
+        u8 reserved08[4] = {};
+        u32 id = 0;                    // +0x0c
+    };
+
+    u8 reserved00[0x10] = {};
+    const void* pParent = nullptr;     // +0x10
+    const Link* pLink = nullptr;       // +0x18
+    u32 linkId = 0;                    // +0x20
+    u8 reserved24[0x3c - 0x24] = {};
+    f32 strength = 0.0f;               // +0x3c
+    f32 mostRadius = 0.0f;             // +0x40
+    f32 leastRadius = 0.0f;            // +0x44
+    u8 strengthFlags = 0;              // +0x48: bit 0: its own (as the two below)
+    u8 leastRadiusFlags = 0;
+    u8 mostRadiusFlags = 0;
+
+    f32 GetStrength() const { return Get(&BakeLightParam::strength, &BakeLightParam::strengthFlags); }
+    f32 GetLeastRadius() const { return Get(&BakeLightParam::leastRadius, &BakeLightParam::leastRadiusFlags); }
+    f32 GetMostRadius() const { return Get(&BakeLightParam::mostRadius, &BakeLightParam::mostRadiusFlags); }
+
+private:
+    f32 Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const;
+    /// null: none
+    const BakeLightParam* GetParent() const;
+};
+static_assert(NN_OFFSETOF(BakeLightParam, pParent) == 0x10);
+static_assert(NN_OFFSETOF(BakeLightParam, linkId) == 0x20);
+static_assert(NN_OFFSETOF(BakeLightParam, strength) == 0x3c);
+static_assert(NN_OFFSETOF(BakeLightParam, leastRadius) == 0x44);
+static_assert(NN_OFFSETOF(BakeLightParam, mostRadiusFlags) == 0x4a);
+
 /// Draws the lights of the loaded bake light file as shapes
 struct BakeLightDraw {
     static constexpr u8 Kind_Points = 1u << 0;
@@ -72,7 +107,7 @@ struct BakeLightDraw {
     /// Holds the settings the sizes and the strength come from (its class is not known)
     struct Settings {
         u8 reserved000[0x150] = {};
-        void* pParam = nullptr;
+        const BakeLightParam* pParam = nullptr;
     };
 
     u8 reserved00[8] = {};
