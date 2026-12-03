@@ -33,6 +33,8 @@ struct SceneDispatchSource {
     static_assert(NN_OFFSETOF(View, pTextureE) == 0x18);
     static_assert(NN_OFFSETOF(View, samplerB) == 0x120);
     static_assert(NN_OFFSETOF(View, samplerE) == 0x408);
+    static_assert(NN_OFFSETOF(View, buffer) == 0x890);
+    static_assert(NN_OFFSETOF(View, target) == 0x8f8);
     static_assert(NN_OFFSETOF(View, depthTarget) == 0xa00);
     static_assert(NN_OFFSETOF(View, samplerC) == 0x218);
     static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);
@@ -57,6 +59,10 @@ struct SceneDispatchSource {
     void DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config);
     /// Its textures drawn over the picture, and given back (f_802a7380)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
+    /// The water's depth, of the whole size (pass_fog_prepass_depth)
+    void DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const;
+    /// The reduced depth's copy, with the water and the models that bend light drawn into it (pass_fog_half_depth)
+    void DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const;
     /// The fog effects of the small size, drawn over the picture (pass_fog_type3)
     void DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
 };

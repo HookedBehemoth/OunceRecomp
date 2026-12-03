@@ -228,8 +228,8 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 |---|---|---|---|---|---|---|---|
 | 21 | `pass_fluid_sim` 0x802adf20 | 4158 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | 12 shared | 0 |
 | 34 | `volume_fog_chain_record` 0x802b22a0 | 4381 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | `volume_fog_882_bind`, `f_80296b40`; 11 shared | 0 |
-| 42 | `pass_fog_prepass_depth` 0x8028a7f0 | 584 | `pass_scene_pipeline` | – | – | 5 shared | 2 |
-| 44 | `pass_fog_half_depth` 0x80289590 | 834 | `pass_scene_pipeline` | test | Barrier, CopyTextureToTexture, TextureViewSetDefaults, TextureViewSetLevels | 5 shared | 3 |
+| 42 | done (libs, `gsys_FogPrepass.cpp`): `pass_fog_prepass_depth` 0x8028a7f0 | 584 | `pass_scene_pipeline` | – | – | 5 shared | 2 |
+| 44 | done (libs, `gsys_FogPrepass.cpp`): `pass_fog_half_depth` 0x80289590 | 834 | `pass_scene_pipeline` | test | Barrier, CopyTextureToTexture, TextureViewSetDefaults, TextureViewSetLevels | 5 shared | 3 |
 | 46 | `pass_fog_water` 0x8028b110 | 1278 | `pass_scene_pipeline` | doc | Barrier | `vfx_draw_by_method`, `f_831e49f0`; 4 shared | 8 |
 | 46 | `pass_fluid_fog` 0x80295650 | 568 | `pass_fog_water` | doc | DrawMeshTasks, SetGeometryProcessingMode | `f_80296b40`; 9 shared | 0 |
 | 46 | `pass_fluid_depth` 0x802ad020 | 453 | `pass_fog_water` | – | Barrier, DrawMeshTasks, SetGeometryProcessingMode | 11 shared | 1 |

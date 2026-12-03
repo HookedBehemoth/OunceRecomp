@@ -361,7 +361,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
-    calls.pass_fog_prepass_depth(pDispatchSource, &holder, viewSlot, &view, &config);
+    pDispatchSource->DrawWaterDepth(holder, viewSlot, view, config);
     if (pDispatchSource->IsOn()) {
         SetTexture(view, kTexture_FogDepth, pDispatchSource->GetView(viewSlot).samplerB);
     } else if (const void* pDefault = GetSystemTextures().pFluid) {
@@ -371,7 +371,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
         calls.pass_skin_shading(pViewTextures, &holder, &view, &config);
         SetTexture(view, kTexture_Skin, pViewTextures->pViews[viewSlot < pViewTextures->viewCount ? viewSlot : 0].sampler);
     }
-    calls.pass_fog_half_depth(pDispatchSource, &holder, viewSlot, &view, &config);
+    pDispatchSource->DrawHalfDepth(holder, viewSlot, view, config);
     fogEvent.Wait(holder);
     SetShadingRatePalettes(holder);
     pDispatchSource->DrawReducePrepass(holder, viewSlot, view, config);

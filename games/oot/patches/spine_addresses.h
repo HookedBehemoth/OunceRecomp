@@ -215,6 +215,8 @@
     X(CubeReduceFaces, 0x83540c68, 0x83dfc68c) \
     X(CubeReduce, 0x83540f24, 0x83dfc68c) \
     X(CubeCopyLevel, 0x8353fefc, 0x83d08100) \
+    X(FogWaterDepth, 0x8028a8dc, 0x83caddca) \
+    X(FogHalfDepth, 0x80289688, 0x83dd4119) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
