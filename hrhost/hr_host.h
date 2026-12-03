@@ -378,7 +378,14 @@ void hr_host_spine_lens_flare(void *flare, void *holder, uint32_t view, void *bu
 void hr_host_spine_bloom(void *bloom, void *holder, uint32_t view, const void *argument, uint32_t is_kept);
 void hr_host_spine_dof(void *stage, void *holder, void *draw);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
-void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags);
+void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags, uint64_t caller);
+typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
+    uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
+    uint64_t slot_size, peak_slot_size, range_size, backed_size, peak_held_size;
+    uint32_t slots, used_slots, parked_now;
+} hr_texture_places;
+void hr_host_spine_texture_places_present(void);   /* (at each present) */
+void hr_host_spine_texture_places(hr_texture_places *out);
 void hr_host_spine_dta_free(void *dta, void *texture);
 void hr_host_spine_begin_view(const void *view, void *holder);
 void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
@@ -475,6 +482,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_begin_view) \
     X(spine_dta_alloc) \
     X(spine_dta_free) \
+    X(spine_texture_places_present) \
+    X(spine_texture_places) \
     X(spine_uniform_ring_allocate) \
     X(spine_sampler_show) \
     X(spine_sampler_show_default) \

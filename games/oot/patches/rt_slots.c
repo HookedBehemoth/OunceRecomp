@@ -1,4 +1,6 @@
-/* Stable slots for the game's transient render targets (agl::utl::DynamicTextureAllocator).
+/* (hr.spine off; on: libs/src/agl/agl_DynamicTexturePlaces.cpp, and nothing here acts. To delete this patch: this file, and its
+   name in games/oot/game.toml)
+   Stable slots for the game's transient render targets (agl::utl::DynamicTextureAllocator).
    Analysis and evidence: work/assets/native/rt-alloc.md; measurements: work/assets/native/rt-slots-impl.md.
 
    The game's allocator (DTA, the instance at guest 0x84ea1b80) keeps one pool record with 7 arenas (0xe8 bytes each)
@@ -16,12 +18,13 @@
    own registration compare at alloc never hits on its own: the entry it picks has no registration. Parking, below,
    keeps the entry with its target, so the ~42 initializations a frame drop to ~2.)
 
-     PATCH_FUNC(0x8005ed00)       DTA::alloc(dta, ctx, desc, flags): note lr/name/shape for this thread (flags bit 0:
+     target_patch (below; called by the PATCH_FUNCs of 0x8005ed00 and 0x802737a0, frame_spine_draw.c)
+                                  DTA::alloc(dta, ctx, desc, flags): note lr/name/shape for this thread (flags bit 0:
                                   transient); the first call shrinks the arenas; the game's alloc (orig) runs.
      At rows in f_8005ed00 (a PATCH_AT declaration, runtime/patch.h) after the two lines (0x8005fb74, 0x80061814) that store block
                                   +0x38 = the aligned offset: x23 block, x10 offset, x8 the block's pool, the alignment
                                   in the frame at [sp + 192]. Both (x10 and block +0x38) are rewritten to the slot.
-     PATCH_FUNC(0x802737a0)       DTA::free(dta, entry): the slot of entry +0xc0's block is free again.
+                                  DTA::free(dta, entry): the slot of entry +0xc0's block is free again.
 
    Persistent allocations (f_80062c50, from the top of the free block) do not set the note and are left to the game.
    Any mismatch (arenas not fresh, a pool smaller than the slot range, an arena offset inside it, a second pool record)
@@ -36,7 +39,7 @@
    entries still name. For that
    - a slot is sized by what the device's image of its target needs (device_need: the back end's answer for the
      target's NVN format and shape), where that is more than the block the game's arena gave;
-   - each slot's bytes go to the back end before a texture is initialized in it (rt_slots_texture_init);
+   - each slot's bytes go to the back end before a texture is initialized in it (texture_init);
    - a slot's memory goes to another image (another shape of its family, or another slot made over it after an
      eviction) only REUSE_AFTER presents after its last use, so the lists that drew or sampled the last one are sent
      (place's eviction, take's reuse of a slot by another shape);
@@ -55,8 +58,6 @@
 #include <string.h>
 #include "os.h"
 #include "image_symbols.h"
-#include "../../../hrhost/hr_host.h"
-const hr_host_api *frame_spine(void);   /* frame_spine.c */
 GUEST_FN(0x802737a0, none, dta_free, as(x0, uint64_t, dta), as(x1, uint64_t, entry));
 
 #define DTA_NRECS 0x2a48        /* u32 pool records */
@@ -176,7 +177,7 @@ static struct {   /* counters (under mu, or read racily for the log) */
 } n;
 static uint64_t last_n_calls, last_n_spliced, last_n_inits, last_n_dta_inits, last_n_made, last_frame_log;
 extern volatile int64_t nvn_texture_inits;   /* (nvn_native.c) */
-volatile int64_t nvn_texture_inits_dta;   /* (hooks.c: those made by agl's DynamicTextureAllocator::alloc, f_8005ed00) */
+extern volatile int64_t nvn_texture_inits_dta;   /* (hooks.c: those made by agl's DynamicTextureAllocator::alloc, f_8005ed00) */
 
 static void back_off(const char *why, uint64_t a, uint64_t b) {
     if (state == 1) hos_log("rt slots: off from now (%s: %#llx %#llx); new targets take the game's offsets", why,
@@ -454,35 +455,8 @@ static void check_arenas(const char *what, uint64_t lr, uint64_t dta, uint64_t e
     }
     call_mutex(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, dta + 0x2a08, lr);
 }
-static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry);
-uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
-void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t entry);
 static _Thread_local uint64_t shadow_obj;   /* (f_802640a0's shadow object, for the alloc it makes) */
 static uint32_t shadow_size(uint64_t obj, uint32_t w);
-static void alloc_gave(uint64_t entry);
-/* DTA::alloc(dta, ctx, desc, flags): the alloc's body (orig) runs from here, so the entry it gives is seen (alloc_gave) */
-PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, rt_slots_alloc,
-           orig, guest(0x802737a0, 0x8093dc50, 0x80c49380), as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
-    uint64_t e = 0;
-    const hr_host_api *api = frame_spine();
-    if (api) return rt_slots_alloc_for(lr, dta, holder, desc, flags);
-    if (!alloc_pre(lr, dta, desc, flags, &e)) e = guest_orig(orig);
-    alloc_gave(e);
-    return e;
-}
-static _Thread_local int tl_allocating;   /* (libs' allocator runs on this thread) */
-int rt_slots_allocating(void) { return tl_allocating; }
-/* the same by libs' code (agl_DynamicTextureAllocator.cpp), for a caller at an address of the game's */
-uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
-    uint64_t e = 0;
-    if (!alloc_pre(caller, dta, desc, flags, &e)) {
-        tl_allocating = 1;
-        e = (uint64_t)(uintptr_t)frame_spine()->spine_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags);
-        tl_allocating = 0;
-    }
-    alloc_gave(e);
-    return e;
-}
 static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry) {
     const int local_shadow = tl_local_shadow;
     tl_local_shadow = 0;
@@ -518,7 +492,7 @@ static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, u
         shadow_obj = 0;
     }
     Cur k = {lr, G64(d), dta, G32(d + 8), G32(d + 0xc), G32(d + 0x10), G32(d + 0x14), G32(d + 0x18),
-             G32(d + 0x1c), G32(d + 0x30), (uint32_t)flags, {0}, 1, local_shadow || lr == 0x80264130ull};   /* (libs' alloc comes sized) */
+             G32(d + 0x1c), G32(d + 0x30), (uint32_t)flags, {0}, 1, local_shadow};
     memcpy(k.desc, GP(d), 0x34);   /* (the last 4 bytes are padding the callers leave unset) */
     {
         uint64_t drain = 0;
@@ -761,10 +735,6 @@ PATCH_AT(0x8005fb74, word(0xf9001eea), after, x10, rt_slots_offset, as(x8, pool)
     alloc_sp = sp, alloc_block = block;   /* (M6f: persistent allocations too: the entry's texture, below) */
     return place_texture(pool, game, block, align_slot);
 }
-/* (libs' alloc, where the two lines of the game's would be; no rt.log line of its stack frame) */
-uint64_t rt_slots_place(uint64_t pool, uint64_t game, uint64_t block, int64_t alignment) {
-    return place_texture(pool, game, block, (uint64_t)alignment);
-}
 static uint64_t place_texture(uint64_t pool, uint64_t game, uint64_t block, uint64_t align_slot) {
     if (!cur.valid) {
         __atomic_add_fetch(&n.unspliced, 1, __ATOMIC_RELAXED);
@@ -882,8 +852,6 @@ static struct { uint64_t obj; uint32_t cls; } ls_tab[LS_TAB];
 static os_mutex ls_lock = OS_MUTEX_INIT;
 /* (shadow object = light + 0x100, ctx, flags): noted */
 PATCH_AT(0x802640a0, word(0xd503237f), before, none, rt_slots_shadow, as(x0, obj)) { shadow_obj = obj; }
-/* (libs' maps have the classes in gsys_LocalShadowMap.cpp: while the slots are on, as here) */
-uint32_t rt_slots_shadow_rounding(void) { return state == 1 ? (uint32_t)shadow_classes_on() : 0; }
 /* the size a light's map gets for the size w it wants */
 static uint32_t shadow_size(uint64_t obj, uint32_t w) {
     uint32_t want = class_of(w);
@@ -909,16 +877,7 @@ static uint32_t shadow_size(uint64_t obj, uint32_t w) {
     return want;
 }
 
-static int free_pre(uint64_t lr, uint64_t dta, uint64_t e);
-/* DTA::free(dta, entry): the game's free (orig) unless the entry is parked or has no block */
-PATCH_FUNC(0x802737a0, word(0xd503237f), body(0x2ec356fee2c2fb11), aapcs, none, rt_slots_free,
-           orig, guest(0x802737a0, 0x8093dc50), as(x0, dta), as(x1, e), as(x30, lr), sp) {
-    if (frame_spine()) rt_slots_free_for(lr, dta, e);
-    else if (!free_pre(lr, dta, e)) guest_orig(orig);
-}
-void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t e) {
-    if (!free_pre(caller, dta, e)) frame_spine()->spine_dta_free(GP(dta), GP(e));
-}
+/* 1: the game's free does not run (the entry is parked or has no block) */
 static int free_pre(uint64_t lr, uint64_t dta, uint64_t e) {
     if (!hos_guest_range(e, 0x180)) return 0;
     if (check_on()) check_arenas("free of", lr, dta, e);
@@ -965,9 +924,10 @@ static int free_pre(uint64_t lr, uint64_t dta, uint64_t e) {
 #define TMAP 4096
 static struct { uint64_t obj, gpu; uint32_t w, h, fmt; } tmap[TMAP];
 static uint64_t init_same, init_moved, init_new;
-static uint64_t held_peak, held_peak_block;   /* (rt_slots_frame: bytes held at a present, the most since the start / the last line) */
+static uint64_t held_peak, held_peak_block;   /* (slots_frame: bytes held at a present, the most since the start / the last line) */
 static volatile int64_t n_desc_other;   /* (textures in a slot whose NVN format or target is not what device_need took) */
-void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *td, int dta) {
+static void texture_init(uint64_t obj, uint64_t gpu, const void *desc, int dta) {
+    const nvn_texdesc *td = desc;
     const uint32_t w = td->width, h = td->height, fmt = (uint32_t)td->format;
     const gpu_fns *d = rx_direct();
     const uint64_t base = dta_pool_gpu;
@@ -1016,7 +976,7 @@ void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *td, in
 }
 
 /* (nvn_native.c, at each present) one line every 600 presents */
-void rt_slots_frame(void) {
+static void slots_frame(void) {
     const uint64_t f = __atomic_add_fetch(&frame, 1, __ATOMIC_RELAXED);
     if (state == 1) {   /* the bytes no other target may take now: slots with a block, or used within REUSE_AFTER presents */
         uint64_t held = 0;
@@ -1073,3 +1033,6 @@ void rt_slots_frame(void) {
     held_peak_block = 0;
     os_rwlock_unlock_shared(&mu);
 }
+
+static const target_patch_hooks s_hooks = {alloc_pre, alloc_gave, free_pre, texture_init, slots_frame};
+__attribute__((constructor)) static void rt_slots_start(void) { target_patch = &s_hooks; }

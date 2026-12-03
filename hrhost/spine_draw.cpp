@@ -8,6 +8,7 @@
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DrawRecord.h"
@@ -93,12 +94,21 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_targe
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_view(const void* view, void* holder) {
     agl::record::BeginView(Holder(holder), *static_cast<const agl::record::ViewTargets*>(view));
 }
-extern "C" __attribute__((visibility("default"))) void* hr_host_spine_dta_alloc(void* dta, void* holder, const void* desc, uint32_t flags) {
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_dta_alloc(void* dta, void* holder, const void* desc, uint32_t flags,
+                                                                               uint64_t caller) {
     return static_cast<agl::DynamicTextureAllocator*>(dta)->Allocate(static_cast<agl::DrawHolder*>(holder),
-                                                                     *static_cast<const agl::DynamicTextureDesc*>(desc), flags);
+                                                                     *static_cast<const agl::DynamicTextureDesc*>(desc), flags, caller);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_dta_free(void* dta, void* texture) {
     static_cast<agl::DynamicTextureAllocator*>(dta)->Free(*static_cast<agl::DynamicTexture*>(texture));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_places_present(void) {
+    agl::GetDynamicTexturePlaces().BeginPresent();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_places(hr_texture_places* out) {
+    const agl::DynamicTexturePlaces::Counts c = agl::GetDynamicTexturePlaces().GetCounts();
+    *out = {c.allocations, c.placed, c.slotsMade, c.evicted, c.outside, c.parked, c.givenAgain, c.released, c.stolen,
+            c.slotSize, c.peakSlotSize, c.rangeSize, c.backedSize, c.peakHeldSize, c.slots, c.usedSlots, c.parkedNow};
 }
 extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texture_handle_take(void* manager, const int32_t* id) {
     return agl::TakeTextureHandle(*static_cast<agl::RenderManager*>(manager), *id);

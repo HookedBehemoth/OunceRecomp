@@ -5,25 +5,26 @@
 #include "os.h"
 #include "image_symbols.h"
 
-void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *d, int dta);
-void rt_slots_frame(void);
-extern volatile int64_t nvn_texture_inits_dta;   /* (rt_slots.c) */
+const target_patch_hooks *target_patch;   /* (set before main: rt_slots.c) */
+void dta_frame(void);   /* frame_spine_draw.c */
+volatile int64_t nvn_texture_inits_dta;   /* (the textures agl's DynamicTextureAllocator made) */
 
 void game_frame(void) {
-    rt_slots_frame();
+    dta_frame();
+    if (target_patch) target_patch->frame();
     patches_frame();   /* (the patches' lines) */
     hr_host_frame();   /* (hr_host.c, hr.host: hr's module loaded at the first present, its state every 600 presents) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 
 /* (agl's DynamicTextureAllocator::alloc, the game's (f_8005ed00 .. its end) or libs': the transient render targets' textures) */
-int rt_slots_allocating(void);   /* (rt_slots.c) */
-static int dta_caller(uint64_t lr) { return rt_slots_allocating() || (lr >= 0x8005ed00ull && lr < 0x80062b6cull); }
+int dta_allocating(void);   /* frame_spine.c */
+static int dta_caller(uint64_t lr) { return dta_allocating() || (lr >= 0x8005ed00ull && lr < 0x80062b6cull); }
 
 void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uint64_t lr) {
     if (dta_caller(lr)) os_atomic_inc(&nvn_texture_inits_dta);
-    /* (rt_slots.c: a texture in the transient slots, from any caller: its slot's bytes go to the back end first) */
-    rt_slots_texture_init(obj, gpu, (const nvn_texdesc *)desc, dta_caller(lr));
+    /* (a texture in the transient slots, from any caller: its slot's bytes go to the back end first) */
+    if (target_patch) target_patch->before_init(obj, gpu, desc, dta_caller(lr));
 }
 
 void game_texture_initialized(const void *nvn_texture) {

@@ -99,7 +99,8 @@ struct DynamicTextureArena {
 
     u8 unk00[0x18] = {};
     detail::MemoryPool* pPool = nullptr;             // +0x18: null: not made
-    u8 unk20[0x10] = {};
+    u8 unk20[8] = {};
+    u64 end = 0;                                     // +0x28
     u64 usedSize = 0;                                // +0x30
     u64 peakSize = 0;                                // +0x38
     const ClassPools* pClassPools = nullptr;         // +0x40
@@ -297,6 +298,8 @@ static_assert(NN_OFFSETOF(DynamicTexture, references) == 0x13e);
 static_assert(NN_OFFSETOF(DynamicTexture, key) == 0x140);
 static_assert(sizeof(DynamicTexture) == 0x180);
 
+struct DynamicTextureRequest;
+
 struct DynamicTextureAllocator {
     static constexpr u32 LaneCount = 7;
     static constexpr u32 BucketCount = 256;
@@ -330,11 +333,16 @@ struct DynamicTextureAllocator {
     DynamicTextureRecord** ppRecords = nullptr;            // +0x2a50
     u16 peakTextures = 0;                                  // +0x2a58
 
-    /// A texture of the description; the holder may be null
-    DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags);
+    /// A texture of the description; the holder may be null. A transient one is parked or gets a slot
+    /// (agl_DynamicTexturePlaces.h). caller: DynamicTextureRequest::caller
+    DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller);
+    /// Parks the texture, or releases it
     void Free(DynamicTexture& texture);
 
 private:
+    DynamicTexture* AllocateNew(DrawHolder* pHolder, const DynamicTextureRequest& request);
+    void Release(DynamicTexture& texture);
+    bool IsLockedByThread();
     sead::OffsetList<DynamicTexture>& GetBucket(u32 hash) { return buckets[hash % BucketCount]; }
     DynamicTextureRecord*& GetRecord(u32 index) { return ppRecords[index < recordCount ? index : 0u]; }
     DynamicTextureKey MakeKey(const DynamicTextureDesc& desc) const;

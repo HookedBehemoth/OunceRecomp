@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstring>
 
+#include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Hash.h"
@@ -179,9 +180,6 @@ void DynamicTextureArena::PlaceTexture(DynamicTextureBlock& block, const Texture
     }
     block.memory = place;
     block.memory.offset = AlignUp(place.offset, storage.alignment);
-    if (!isFromEnd) {
-        block.memory.offset = engine::GetCalls().place_dynamic_texture(place.pPool, &block, block.memory.offset, storage.alignment);
-    }
     u64 end = block.memory.offset + storage.size;
     block.secondMemory.offset = 0;
     block.secondMemory.pPool = nullptr;
@@ -571,9 +569,21 @@ bool DynamicTextureAllocator::ChooseTexture(DynamicTexture*& pTexture, const Dyn
     return true;
 }
 
-DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags) {
+DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller) {
+    DynamicTexturePlaces& places = GetDynamicTexturePlaces();
+    const DynamicTextureRequest request = {this, caller, allocFlags, desc};
+    DynamicTexture* pTight = nullptr;
+    DynamicTexture* pTexture = places.TakeParked(request, &pTight);
+    if (pTight != nullptr) Release(*pTight);
+    if (pTexture == nullptr) pTexture = AllocateNew(pHolder, request);
+    places.Give(*pTexture);
+    return pTexture;
+}
+
+DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const DynamicTextureRequest& request) {
     const engine::Calls& calls = engine::GetCalls();
-    const bool isTransient = (allocFlags & AllocFlag_Transient) != 0;
+    const DynamicTextureDesc& desc = request.desc;
+    const bool isTransient = (request.allocFlags & AllocFlag_Transient) != 0;
     const u32 worker = pHolder != nullptr ? pHolder->worker : calls.worker_index();
     DynamicTextureLane& lane = lanes[isTransient ? worker : DynamicTextureRecord::PersistentArena];
     const DynamicTextureKey key = MakeKey(desc);
@@ -599,6 +609,7 @@ DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const Dyn
         const Lock lock(memoryMutex);
         pBlock = AllocateBlock(lane, isTransient, storage, desc.pName, desc.pExtra, &recordIndex);
         if (pBlock == nullptr) calls.fatal("agl::DynamicTextureAllocator: no memory");
+        GetDynamicTexturePlaces().Place(*pBlock, request, pTexture->shape);
         GetRecord(recordIndex)->lastUse = (*static_cast<FrameCounter**>(engine::GetAddresses().pFrameCounter))->frame;
         if ((flags & Flag_ReuseAlways) != 0) {
             pBlock->isReusedOtherwise = 1;
@@ -634,7 +645,21 @@ DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const Dyn
     return pTexture;
 }
 
+bool DynamicTextureAllocator::IsLockedByThread() {
+    const engine::Calls& calls = engine::GetCalls();
+    return calls.is_mutex_held(&textureMutex) != 0 || calls.is_mutex_held(&memoryMutex) != 0;
+}
+
 void DynamicTextureAllocator::Free(DynamicTexture& texture) {
+    DynamicTexturePlaces& places = GetDynamicTexturePlaces();
+    if (!IsLockedByThread()) {
+        for (const DynamicTexturePlaces::Parked& parked : places.TakeExpired()) parked.request.pAllocator->Release(*parked.pTexture);
+    }
+    if (!places.Park(texture)) Release(texture);
+}
+
+void DynamicTextureAllocator::Release(DynamicTexture& texture) {
+    GetDynamicTexturePlaces().Leave(*texture.pBlock);
     const Lock memoryLock(memoryMutex);
     GetRecord(texture.recordIndex)->GetArena(texture.pLane->arenaIndex).Free(*texture.pBlock);
     texture.pBlock = nullptr;

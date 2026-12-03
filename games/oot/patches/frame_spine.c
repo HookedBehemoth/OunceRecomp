@@ -401,15 +401,70 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
 }
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 static void adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
-/* (rt_slots.c: the texture's place, and the allocator's functions with the parked textures around them) */
-uint64_t rt_slots_place(uint64_t pool, uint64_t game, uint64_t block, int64_t alignment);
-uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
-void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t entry);
-static uint64_t place_dynamic_texture(const void *pool, void *block, uint64_t offset, int32_t alignment) {
-    return rt_slots_place(ARG(pool), offset, ARG(block), alignment);
+const hr_host_api *frame_spine_any(void);
+/* The transient textures. Who places and parks them is fixed for the whole run:
+   - hr.spine on: libs (agl_DynamicTexturePlaces.h), also for the game's code, whose calls the patches of dta_alloc and
+     dta_free (frame_spine_draw.c) lead to libs' allocator, also inside a checked function's game version;
+   - hr.spine off: rt_slots.c, through target_patch (patches.h). With libs' none of its functions does anything. */
+void imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE(Ctx *c);   /* nn_os_sync.c */
+uint64_t nvn_virtual_pool_tail(void);                                         /* nvn_native.c */
+static uint32_t is_mutex_held(void *m) {
+    return call_host(imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) != 0;
 }
-/* A texture of a place both the game's code and libs' allocate at: rt_slots.c knows it by the game's return address and the
-   address of its name, so libs' takes the same memory as the game's */
+static uint32_t park_frames(void) {
+    const int v = (int)setting_int(SET_RT_PARK_FRAMES);
+    return v > 0 ? (uint32_t)v : 1;
+}
+static uint32_t park_fill(void) {
+    const int v = (int)setting_int(SET_RT_PARK_FILL);
+    return v > 0 ? (uint32_t)v : 100;
+}
+/* (twice the game's pool, whose textures share memory where the slots do not, and at least 512 MB; nothing else lies in the
+   pool's tail) */
+static uint64_t transient_range_size(uint64_t pool_size) {
+    const uint64_t setting = (uint64_t)setting_int(SET_RT_SLOTS_MB) << 20, least = 512ull << 20, tail = nvn_virtual_pool_tail();
+    const uint64_t size = setting ? setting : pool_size * 2 > least ? pool_size * 2 : least;
+    return size < tail ? size : tail;
+}
+static uint64_t virtual_pool_range(const void *pool, uint64_t *size) {
+    const nvn_pool *p = pool;
+    if (p->magic != NVN_MAGIC('P', 'O', 'O', 'L') || p->mem) return 0;
+    *size = p->size;
+    return p->gpu;
+}
+static uint32_t transient_pool(uint64_t begin, uint64_t end) {
+    const int made = rx_direct()->transient_pool(begin, end);
+    hos_log("transient textures: libs places them at %#llx..%#llx%s", (unsigned long long)begin, (unsigned long long)end,
+            made ? "" : ": the back end made no pool, they stay in the game's");
+    return made != 0;
+}
+static uint64_t transient_image_need(uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth,
+                                     uint32_t levels, uint64_t *alignment) {
+    nvn_texdesc d = {0};
+    d.target = (int)target, d.format = (int)format, d.samples = samples ? (int)samples : 1;
+    d.width = width, d.height = height, d.depth = depth, d.levels = levels;
+    return rx_direct()->image_need(&d, alignment);
+}
+static void transient_slot(uint64_t address, uint64_t size) { rx_direct()->transient_slot(address, size); }
+static void transient_outside(const char *name, uint32_t width, uint32_t height, uint64_t size) {
+    char w[160];
+    snprintf(w, sizeof w, "%.60s %ux%u, %llu KB", name ? name : "?", width, height, (unsigned long long)(size >> 10));
+    rx_direct()->host_event("a transient target placed outside the slots", w);
+}
+static void target_given(const void *texture, uint64_t address) {
+    const nvn_tex *t = texture;
+    if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) rx_direct()->target_given(t);
+}
+static _Thread_local int tl_allocating;   /* (libs' allocator runs on this thread) */
+int dta_allocating(void) { return tl_allocating; }
+uint64_t dta_alloc_libs(const hr_host_api *api, uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
+    tl_allocating = 1;
+    void *entry = api->spine_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags, caller);
+    tl_allocating = 0;
+    return ARG(entry);
+}
+/* A texture of a place both the game's code and libs' allocate at: libs' allocator knows it by the game's return address and
+   the address of its name, so both take the same memory */
 static const struct { uint64_t lr, name; } s_texture_places[] = {
 #define TEXTURE_PLACE(id, lr, name) {lr, name},
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)
@@ -432,12 +487,11 @@ static void *dta_alloc_at(uint32_t place, void *dta, void *holder, const void *d
     uint64_t named[7];   /* (the descriptor: its first word is the name) */
     memcpy(named, desc, sizeof named);
     named[0] = hos_img_addr(s_texture_places[place].name);   /* (the image is relocated; the return address is not) */
-    return GP(rt_slots_alloc_for(s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
+    return GP(dta_alloc_libs(frame_spine_any(), s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
 }
-uint32_t rt_slots_shadow_rounding(void);   /* rt_slots.c */
-static uint32_t local_shadow_rounding(void) { return rt_slots_shadow_rounding(); }
+static uint32_t local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
 static float local_shadow_scale(void) { return oot_local_shadow_scale(); }
-static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), ARG(texture)); }
+static void dta_free(void *dta, void *texture) { frame_spine_any()->spine_dta_free(dta, texture); }
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
@@ -521,7 +575,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
     {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
     {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
-    {0x8005fb74, "place_dynamic_texture"}, {0x80061814, "place_dynamic_texture"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
+    {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
@@ -570,10 +624,11 @@ static const hr_host_api *spine(void) {
     return m_spine;
 }
 const hr_host_api *frame_spine(void) { return spine(); }
-static const hr_host_api *frame_spine_any(void) {   /* (also inside the game's version of a checked function) */
+const hr_host_api *frame_spine_any(void) {   /* (also inside the game's version of a checked function) */
     spine();
     return m_spine;
 }
+const hr_host_api *frame_spine_started(void) { return m_spine; }   /* (without starting it) */
    /* (frame_spine_draw.c) */
 
 /* (the functions the patches below may run through the calls; each game body has an indirect call, so any other is covered) */

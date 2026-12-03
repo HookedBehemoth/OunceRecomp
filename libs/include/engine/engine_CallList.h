@@ -221,7 +221,16 @@
     ENGINE_CALL(void, exposure_record_reset, (const void* pBlock, void* pHolder)) \
     ENGINE_CALL(void, foliage_lists_reset, (void* pHolder, uint32_t inFrameList)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
-    ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
+    ENGINE_CALL(uint32_t, is_mutex_held, (void* pMutex))   /* by the calling thread */ \
+    ENGINE_CALL(uint32_t, park_frames, (void))             /* the settings of the transient textures' places */ \
+    ENGINE_CALL(uint32_t, park_fill, (void))               /* in percent */ \
+    ENGINE_CALL(uint64_t, transient_range_size, (uint64_t poolSize)) \
+    ENGINE_CALL(uint64_t, virtual_pool_range, (const void* pNvnPool, uint64_t* pSize))   /* its GPU address, 0: not a virtual pool */ \
+    ENGINE_CALL(uint32_t, transient_pool, (uint64_t begin, uint64_t end))                /* the renderer's (vk_list_api.h); 0: not made */ \
+    ENGINE_CALL(uint64_t, transient_image_need, (uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth, uint32_t levels, uint64_t* pAlignment)) \
+    ENGINE_CALL(void, transient_slot, (uint64_t address, uint64_t size))                 /* size 0: no slot any more */ \
+    ENGINE_CALL(void, transient_outside, (const char* pName, uint32_t width, uint32_t height, uint64_t size)) \
+    ENGINE_CALL(void, target_given, (const void* pNvnTexture, uint64_t address))         /* nothing when the texture is elsewhere */ \
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(uint32_t, local_shadow_rounding, (void))    /* 0: the maps' own sizes, 1: the size classes, more: multiples of it */ \
     ENGINE_CALL(float, local_shadow_scale, (void))          /* the player's setting */ \

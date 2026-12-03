@@ -872,8 +872,10 @@ PATCH_FUNC(0x80658660, word(0x39703008), body(0x3a7bfc473f909ed9), aapcs, none, 
     else api->spine_light_visibility(GP(shadows), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+const hr_host_api *frame_spine_any(void);   /* frame_spine.c */
+/* (also in the game's version of a checked function: the maps' sizes are libs') */
 PATCH_FUNC(0x802640a0, word(0xd503237f), body(0x85bf43162063b4ea), aapcs, none, spine_shadow_map, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, map), as(x1, holder), as(w2, mode)) {
-    const hr_host_api *api = frame_spine();
+    const hr_host_api *api = frame_spine_any();
     if (!api) {
         guest_orig(orig, map, holder, mode);
         return;
@@ -911,4 +913,51 @@ PATCH_FUNC(0x8065dca0, word(0x39492008), body(0x4dade391f0636538), aapcs, x0, sp
     static volatile int32_t n;
     count_call(&n, "pass_shadow_prepass_light");
     return (uint64_t)(uintptr_t)api->spine_light_prepass_textures(GP(receiver), GP(holder), slot, width, height);
+}
+
+/* ---- agl's DynamicTextureAllocator (frame_spine.c says who owns the transient textures) */
+uint64_t dta_alloc_libs(const hr_host_api *api, uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
+const hr_host_api *frame_spine_started(void);
+extern volatile int64_t nvn_texture_inits, nvn_texture_inits_dta;
+PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, spine_dta_alloc,
+           orig, guest(0x802737a0, 0x8093dc50, 0x80c49380), as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
+    const hr_host_api *api = frame_spine_any();
+    if (api) return dta_alloc_libs(api, lr, dta, holder, desc, flags);
+    uint64_t entry = 0;
+    if (!target_patch || !target_patch->before_alloc(lr, dta, desc, flags, &entry)) entry = guest_orig(orig);
+    if (target_patch) target_patch->gave(entry);
+    return entry;
+}
+PATCH_FUNC(0x802737a0, word(0xd503237f), body(0x2ec356fee2c2fb11), aapcs, none, spine_dta_free,
+           orig, guest(0x802737a0, 0x8093dc50), as(x0, dta), as(x1, entry), as(x30, lr), sp) {
+    const hr_host_api *api = frame_spine_any();
+    if (api) api->spine_dta_free(GP(dta), GP(entry));
+    else if (!target_patch || !target_patch->before_free(lr, dta, entry)) guest_orig(orig);
+}
+/* (hooks.c, at each present) libs' places: a line every 600 presents, with the figures of rt_slots.c's */
+void dta_frame(void) {
+    const hr_host_api *api = frame_spine_started();
+    if (!api) return;
+    static int64_t present, last_present, last_inits, last_dta_inits;
+    static hr_texture_places last;
+    api->spine_texture_places_present();
+    if (++present % 600) return;
+    hr_texture_places t;
+    api->spine_texture_places(&t);
+    const int64_t inits = nvn_texture_inits, dta_inits = nvn_texture_inits_dta;
+    const double frames = (double)(present - last_present);
+#define PER_FRAME(field) ((double)(t.field - last.field) / frames)
+#define MB(field) ((unsigned long long)(t.field >> 20))
+#define ALL(field) ((unsigned long long)t.field)
+    hos_log("rt slots: libs, %u slots (%u busy), %llu MB (peak %llu) of %llu; a frame: %.1f allocs, %.1f placed, %.2f slots made, %.1f texture "
+            "inits (%.1f by the allocator) | all: %llu slots made, %llu evicted, %llu targets outside the slots; parking: %u parked, %llu "
+            "parked in all, %llu handed back, %llu released, %llu slots taken from parked entries; %llu MB held at a present at most since "
+            "the last line, %llu MB backed", t.slots, t.used_slots, MB(slot_size), MB(peak_slot_size), MB(range_size), PER_FRAME(allocations),
+            PER_FRAME(placed), PER_FRAME(slots_made), (double)(inits - last_inits) / frames, (double)(dta_inits - last_dta_inits) / frames,
+            ALL(slots_made), ALL(evicted), ALL(outside), t.parked_now, ALL(parked), ALL(given_again), ALL(released), ALL(stolen),
+            MB(peak_held_size), MB(backed_size));
+#undef PER_FRAME
+#undef MB
+#undef ALL
+    last = t, last_present = present, last_inits = inits, last_dta_inits = dta_inits;
 }
