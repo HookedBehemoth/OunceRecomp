@@ -864,6 +864,8 @@ public:
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
+    /// The same for an emitter the engine made
+    void DispatchEngineCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);
 
     /// The emitter's scale, rotation and translation, without its set's matrix
     nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;

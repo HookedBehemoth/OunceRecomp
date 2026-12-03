@@ -246,6 +246,9 @@ GUEST_FN(0x8360dcd0, none, pass_silhouette, as(x0, void *, deferred), as(x1, voi
 GUEST_FN(0x8353cbc0, none, texture_levels_make, as(x0, void *, texture), as(x1, void *, holder), as(x2, const uint32_t *, option));
 GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80272ae0, none, depth_buffer_frame_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
+GUEST_FN(0x81269c40, w0, vfx_compute_program_bind, as(x0, const void *, object), as(x1, void *, command), as(x2, void *, emitter), as(x3, void *, info));
+GUEST_FN(0x812adce0, none, vfx_callbacks_compute_bind, as(x0, void *, object), as(x1, void *, command), as(x2, void *, emitter), as(x3, void *, info));
+GUEST_FN(0x812add60, none, vfx_callbacks_compute_post, as(x0, void *, object), as(x1, void *, command), as(x2, void *, emitter), as(x3, void *, info));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
 GUEST_FN(0x8360d180, none, gbuffer_textures_set, as(x0, void *, deferred), as(x1, void *, view));
@@ -263,6 +266,7 @@ GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, voi
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
+GUEST_FN_PTR(p_vfx_object_compute, none, as(x0, void *, object), as(x1, void *, command), as(x2, void *, info));
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
 GUEST_FN_PTR(p_layer_step_name, x0, as(x0, void *, layer), as(w1, int32_t, step));
 GUEST_FN_PTR(p_layer_step_test, w0, as(x0, void *, layer), as(w1, int32_t, step));
@@ -307,6 +311,7 @@ GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, t
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
+static void vfx_object_compute(void *code, void *object, void *command, void *info) { p_vfx_object_compute(CODE(code), object, command, info); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
 static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
 static uint32_t layer_step_test(void *code, void *layer, int32_t step) { return p_layer_step_test(CODE(code), layer, step); }
@@ -720,6 +725,17 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "vfx_scene_method");
     api->spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
+}
+PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, vfx_compute_2x1, orig, guest(0x81269c40, 0x812adce0, 0x812add60), sp, as(x0, emitter),
+           as(x1, command), as(x2, info)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, emitter, command, info);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "vfx_compute_2x1");
+    api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
            guest(0x8027c9e0, 0x8027be40, 0x8007f690, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),

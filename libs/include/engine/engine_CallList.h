@@ -149,6 +149,10 @@
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
+    ENGINE_CALL(uint32_t, vfx_compute_program_bind, (const void* pOwner, void* pCommand, void* pEmitter, void* pInfo)) \
+    ENGINE_CALL(void, vfx_callbacks_compute_bind, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
+    ENGINE_CALL(void, vfx_callbacks_compute_post, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
+    ENGINE_CALL(void, vfx_object_compute, (void* pCode, void* pObject, void* pCommand, void* pInfo)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \

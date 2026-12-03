@@ -33,8 +33,10 @@ public:
     void Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::gfx::GpuAddress& address, s64 size, s32 copyCount,
               u32 usage);
 
-private:
+    u64 GetSize() const { return m_Size; }
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
+
+private:
 
     u8 m_IsValid = 0;                             // +0x00
     u8 m_CopyCount = 0;
@@ -61,8 +63,9 @@ public:
     void Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::gfx::GpuAddress& address, s32 copyCount, u32 usage);
     void BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
 
-private:
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
+
+private:
 
     u8 m_IsValid = 0;                             // +0x00
     u8 m_CopyCount = 0;

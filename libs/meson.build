@@ -42,6 +42,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_ViewParam.cpp',
     'src/vfx/vfx_DrawEntrySort.cpp',
     'src/vfx/vfx_Compute.cpp',
+    'src/vfx/vfx_ComputeEngine.cpp',
     'src/vfx/vfx_ComputeProgram.cpp',
     'src/vfx/vfx_Random.cpp',
     'src/vfx/vfx_EmitterMatrix.cpp',
