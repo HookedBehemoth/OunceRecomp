@@ -1,0 +1,997 @@
+address	name	nvn procs (without nvn)	instructions	caller count	callers (* = replaced by libs)	pointers to it	owner	section	in flight on	libs evidence
+80021ca0	model_prev_transform_write	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	7315	3	f_8011a450; f_83b74d30; f_83b78880	1	game	models	-	-
+8002a5f0	gpu_buffer_address_get	BufferGetAddress	14	17	draw_occlusion_helper; render_job_record*; draw_state_polygon*; draw_occlusion_gated*; cull_cpu_shapes; draw_mesh_submesh_range; +11	0	partly	blocks	-	-
+8002d440	vfx_emitter_ubo_write	CommandBufferBindUniformBuffer	29	19	vfx_emitter_c14_write; water_volume_draw_shape*; f_8124dd90; vfx_view_block_bind; f_81256b40; vfx_compute_2x1*; +13	0	partly	effects	-	-
+800381e0	gfx_bind_blend_state	CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferSetBlendColor	46	4	vfx_gsys_blend_override; vfx_render_state_bind; f_8155d240; f_8155d590	0	game	effects	-	-
+80057c40	texdata_init_from_desc_b	DeviceGetInteger TextureBuilderGetFlags TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth	219	29	texdata_init_from_desc*; pass_env_cubemap_face*; tera_resource_data_setup; f_80793250; f_807d1720; f_8086f2c0; +23	0	ours (hook)	-	-	-
+8005ed00	dta_alloc	CommandBufferBarrier MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInitialize MemoryPoolInvalidateMappedRange MemoryPoolMapVirtual TextureBuilderGetStorageSize TextureBuilderSetStorage TextureInitialize	3967	107	pass_pause_texture*; pass_cubemap_depth_alloc; pass_local_shadow_depth*; pass_bloom_blur*; pass_bloom_detect*; pass_aa_color*; +101	0	ours (hook)	-	-	-
+800634b0	desc_reregister	DeviceGetInteger MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStorage TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth TextureGetFlags TextureInitialize TexturePoolRegisterTexture	818	13	draw_material_bind*; sysbind_system*; f_80105170; sysbind_slot_texture*; shader_program_texture_bind*; f_802a6d70*; +7	0	ours (hook)	-	-	-
+80064180	dta_resize_a	DeviceGetInteger MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStorage TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth TextureInitialize	486	1	dta_resize_b*	0	ours (hook)	-	-	-
+80064920	desc_register_texture	TextureGetFlags TexturePoolRegisterTexture	179	12	dta_alloc*; desc_reregister*; dta_resize_a*; f_80064c30; dta_alloc_b*; texview_mip_chain_register*; +6	0	ours (hook)	-	-	-
+80064bf0	f_80064bf0	TextureFinalize	16	6	dta_alloc*; desc_reregister*; dta_resize_a*; f_80064c30; dta_alloc_b*; texview_mip_chain_register*	0	partly	descriptors	-	-
+80064c30	f_80064c30	MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetStorage TextureGetFlags TextureInitialize TexturePoolRegisterTexture	670	1	f_8353d410	0	game	descriptors	-	-
+80065880	desc_texture_slot_c	DeviceGetInteger TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth	164	6	dta_alloc*; f_80064c30; texview_mip_chain_register*; texdata_rebind; agl_driver_mgr_dl; desc_register_view*	0	ours (hook)	-	-	-
+80065b10	dta_alloc_b	DeviceGetInteger MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStorage TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth TextureInitialize	497	68	dta_alloc*; pass_env_cubemap_face*; tera_resource_data_setup; f_807d1720; f_8086ee30; f_809093e0; +62	0	ours (hook)	-	-	-
+800662e0	texview_mip_chain_register	CommandBufferBindImage DeviceGetImageHandle MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetStorage TextureGetFlags TextureInitialize TexturePoolRegisterTexture TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels TextureViewSetTarget	927	12	pass_mip_chain_compute*; pass_ssao_chain*; pass_fluid_sim*; volume_fog_chain_record*; screen_space_shadow_dispatch*; pass_bilateral_grid_compute*; +6	0	ours (hook)	-	-	-
+800672e0	pass_mip_chain_compute	CommandBufferBarrier CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferDispatchCompute DeviceGetTextureHandle	4629	1	water_surface_sim_gate*	0	ours (all callers)	-	-	-
+8006cd60	layer_list_record_post	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode MemoryPoolFlushMappedRange MemoryPoolGetFlags	1275	3	job_scheduler; job_scheduler_sibling*; job_scheduler_virtual	0	ours (hook)	-	-	-
+8006fc90	cull_geometry_draw_view	CommandBufferDrawArrays	94	1	layer_decals_static_shadow*	0	game, called by libs	leftover draws	-	-
+800715e0	draw_bind_object_ubo	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferSetGeometryProcessingMode	1247	0	-	1	ours (all callers)	-	-	-
+80075d40	ubo_view_small_block_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	259	2	job_phase_per_list; scene_env_procedural_update	0	libs, not connected	views	-	gpu-memory.md: `ViewFrustumCluster::WriteBlock`; hook it
+80077d60	draw_state_bind_d	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	459	254	f_80078490*; f_80078800*; f_80078ce0*; f_8050f680*; f_805174c0*; f_80517700*; +248	0	ours (all callers)	-	-	-
+80078490	f_80078490	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	218	0	-	1	ours (all callers)	-	-	-
+80078800	f_80078800	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	196	0	-	1	ours (all callers)	-	-	-
+80078b10	f_80078b10	CommandBufferSetRenderEnable	116	255	f_80078490*; f_80078800*; f_80078ce0*; draw_deformable_model; f_8050f680*; f_805174c0*; +249	0	partly	cull	-	-
+80078ce0	f_80078ce0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	177	0	-	1	ours (all callers)	-	-	-
+80078fc0	draw_occlusion_helper	CommandBufferCallCommands CommandBufferDrawMeshTasks CommandBufferSetGeometryProcessingMode	1329	5	f_80078490*; f_80078800*; f_80078ce0*; render_job_record*; pass_draw_inline*	2	partly	cull	-	-
+8007a8f0	f_8007a8f0	DeviceGetTimestampInNanoseconds MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	271	2	job_scheduler; job_scheduler_virtual	0	game	dynres	-	-
+8007ad40	layer_list_record_b	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode	350	5	layer_list_record_post*; layer_gpu_cull_graphics*; job_scheduler; job_scheduler_sibling*; job_scheduler_virtual	0	ours (all callers)	-	-	-
+8007b520	layer_list_begin_unused	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode MemoryPoolFlushMappedRange MemoryPoolGetFlags	764	3	job_scheduler; job_scheduler_sibling*; job_scheduler_virtual	0	ours (all callers)	-	-	-
+8007da20	layer_list_end_b	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferReportCounter MemoryPoolFlushMappedRange MemoryPoolGetFlags	163	5	layer_list_record_post*; layer_gpu_cull_graphics*; job_scheduler; job_scheduler_sibling*; job_scheduler_virtual	0	libs, not connected	submit	-	gpu-memory.md: `agl_LayerList.cpp`; the views agent has it
+8007de00	job_gpu_sync	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferReportCounter MemoryPoolFlushMappedRange MemoryPoolGetFlags QueueFenceSync QueueFlush QueueSubmitCommands SyncWait	251	11	layer_list_record_post*; layer_list_begin_unused*; layer_gpu_cull_graphics*; f_8007dcb0; job_scheduler; job_scheduler_virtual; +5	0	game, called by libs	submit	-	-
+80084de0	render_job_record	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults BufferGetAddress ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferCallCommands CommandBufferDrawMeshTasks CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetBlendColor CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetDepthClamp CommandBufferSetDepthRange CommandBufferSetGeometryProcessingMode CommandBufferSetLineWidth CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetPointSize CommandBufferSetPolygonOffsetClamp CommandBufferSetRecordingMode CommandBufferSetRenderEnable CommandBufferSetScissor CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask CommandBufferSetViewport DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable MemoryPoolFlushMappedRange MemoryPoolGetFlags PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	6516	2	job_scheduler; job_scheduler_virtual	0	ours (hook)	-	-	-
+8008b3e0	draw_state_polygon	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferCallCommands CommandBufferDrawMeshTasks CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetGeometryProcessingMode CommandBufferSetPolygonOffsetClamp CommandBufferSetRenderEnable CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	2191	0	-	1	ours (all callers)	-	-	-
+8008d640	draw_occlusion_gated	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults BufferGetAddress ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferCallCommands CommandBufferDrawMeshTasks CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetGeometryProcessingMode CommandBufferSetPolygonOffsetClamp CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	2159	0	-	1	ours (all callers)	-	-	-
+8008f840	draw_elements_instanced	CommandBufferDrawElementsInstanced	40	15	draw_occlusion_helper; render_job_record*; draw_state_polygon*; draw_occlusion_gated*; cull_cpu_shapes; draw_mesh_submesh_range; +9	0	partly	shape lists	-	-
+8008f8e0	draw_shape	CommandBufferSetGeometryProcessingMode	198	0	-	1	ours (known virtual)	-	-	-
+8008fc00	draw_material_bind	BlendStateSetAdvancedMode BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults BufferGetAddress ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindTexturesDeferred CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable DeviceGetTextureHandle PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables TextureViewSetDefaults TextureViewSetSwizzle	5733	263	draw_bind_object_ubo*; draw_occlusion_helper; render_job_record*; draw_state_polygon*; draw_occlusion_gated*; draw_shape*; +257	0	ours (hook)	-	-	-
+800955a0	draw_occlusion_gated_b	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetGeometryProcessingMode CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	3752	0	-	1	ours (known virtual)	-	-	-
+8009bb80	cull_cpu_shapes	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	12451	2	cull_population_worker; job_calc_runner	0	libs, not connected	cull	-	gpu-memory.md: most regions are in `gsys_ShapeCull`/`gsys_ModelViews`; conn
+800a8df0	gfx_buffer_map	BufferMap	5	44	ubo_material_copy_write; cull_cpu_shapes; shape_unit_seed_write; f_800a89a0; shape_user_param_write; model_list_bounds_write; +38	0	partly	blocks	-	-
+800a9510	gfx_buffer_flush_cached	BufferFlushMappedRange	8	26	ubo_material_copy_write; cull_cpu_shapes; shape_unit_seed_write; f_800a89a0; shape_user_param_write; model_list_bounds_write; +20	0	partly	blocks	-	-
+800a9540	shape_block_lod_seed_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	2762	0	-	1	libs, not connected	models	-	gpu-memory.md: `WriteShapeBlockLodSeed`; hook it
+800ac330	f_800ac330	MemoryPoolFlushMappedRange MemoryPoolGetFlags	167	3	event_listener_default; f_82e7b1b0; f_83b09ff0	0	libs, not connected	models	-	test preactor_fade
+800cc4b0	f_800cc4b0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1304	1	actor_model_calc	0	game	models	-	-
+800cdbe0	actor_model_calc	MemoryPoolFlushMappedRange MemoryPoolGetFlags	6234	2	actor_player_calc; actor_baseproc_post_phys_job	1	game	models	-	-
+800dcfb0	f_800dcfb0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	185	3	f_800cbeb0; f_800cc4b0; actor_model_calc	0	game	models	-	-
+80100210	sysbind_slot3	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	914	1	sysbind_system*	0	game, called by libs	effects	-	-
+80101060	sysbind_ubo_block	CommandBufferBindUniformBuffer	918	1	sysbind_system*	0	ours (all callers)	-	-	-
+80101ec0	sysbind_system	CommandBufferBindTexturesDeferred TextureViewSetDefaults TextureViewSetSwizzle	3015	2	draw_method_dispatch; f_80664580	0	ours (hook)	-	-	-
+80104de0	draw_texture_handle	CommandBufferBindTexture DeviceGetTextureHandle	32	13	sysbind_system*; f_80104e60*; f_80105170; sysbind_slot_texture*; shading_rate_draw*; f_805e6120; +7	0	partly	effects	-	-
+80105080	f_80105080	CommandBufferBindPolygonState CommandBufferSetPolygonOffsetClamp PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	60	1	f_80105170	0	game	effects	-	-
+80105170	f_80105170	CommandBufferBindTexturesDeferred CommandBufferSetDepthClamp TextureViewSetDefaults TextureViewSetSwizzle	827	0	-	1	game	effects	-	-
+80105ec0	gfx_bind_depth_state	CommandBufferBindDepthStencilState CommandBufferSetDepthBounds CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask	56	2	f_80105170; vfx_render_state_bind	0	game	effects	-	-
+80105fa0	gfx_bind_colour_write_mask	ChannelMaskStateSetChannelMask CommandBufferBindChannelMaskState	84	3	f_80105170; pass_water; vfx_colour_writes_set	0	libs, not connected	effects	-	test vfx_color_mask
+801060f0	sysbind_slot	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	916	1	sysbind_system*	0	game, called by libs	effects	-	-
+80106f40	sysbind_slot_texture	CommandBufferBindTexturesDeferred TextureViewSetDefaults TextureViewSetSwizzle	463	1	sysbind_system*	0	ours (all callers)	-	-	-
+801a2d70	mesh_bind_name4	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	995	11	foliage_blade_draw; foliage_draw_leaf_near; mesh_drawer_a; mesh_drawer_b; foliage_draw_stalk; foliage_forest_draw; +5	0	libs, not connected	foliage	-	test foliage_bind
+801a3d00	foliage_blade_draw	CommandBufferDrawMeshTasksIndirect	228	0	-	1	game	foliage	-	-
+801a4090	foliage_draw_leaf_near	CommandBufferDrawMeshTasksIndirect	212	0	-	1	game	foliage	-	-
+801a43e0	mesh_drawer_a	CommandBufferDrawMeshTasksIndirect	176	0	-	1	game	foliage	-	-
+801a46a0	mesh_drawer_b	CommandBufferDrawMeshTasksIndirect	226	0	-	1	game	foliage	-	-
+801a4a30	foliage_draw_stalk	CommandBufferDrawMeshTasksIndirect	229	0	-	1	game	foliage	-	-
+801a4dd0	f_801a4dd0	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	970	14	foliage_blade_draw; foliage_draw_leaf_near; mesh_drawer_a; mesh_drawer_b; foliage_draw_stalk; foliage_low_tree_impostor_draw; +8	0	libs, not connected	foliage	-	test foliage_bind
+801a5d00	f_801a5d00	CommandBufferBindTexture DeviceGetTextureHandle	250	14	foliage_blade_draw; foliage_draw_leaf_near; mesh_drawer_a; mesh_drawer_b; foliage_draw_stalk; foliage_low_tree_impostor_draw; +8	0	game	foliage	-	-
+801a60f0	foliage_low_tree_impostor_draw	CommandBufferDrawMeshTasksIndirect	198	0	-	1	game	foliage	-	-
+801a6410	foliage_ornament_impostor_draw	CommandBufferDrawMeshTasksIndirect	196	0	-	1	game	foliage	-	-
+801a6720	foliage_low_tree_shootleaf_impostor_draw	CommandBufferDrawMeshTasksIndirect	197	0	-	1	game	foliage	-	-
+801a6a40	mesh_bind_name5	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferBindUniformBuffers	1025	8	foliage_low_tree_impostor_draw; foliage_ornament_impostor_draw; foliage_low_tree_shootleaf_impostor_draw; foliage_forest_draw; f_82c01f10; mesh_drawer_culled_b; +2	0	libs, not connected	foliage	-	test foliage_bind
+801a7a60	f_801a7a60	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	1625	14	foliage_blade_draw; foliage_draw_leaf_near; mesh_drawer_a; mesh_drawer_b; foliage_draw_stalk; foliage_low_tree_impostor_draw; +8	0	game	foliage	-	-
+8021d560	f_8021d560	MemoryPoolFinalize	67	3	f_8021d4b0; model_material_shader_setup; f_836276a0	1	game	pools	-	-
+80255be0	pass_local_shadow	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInitialize CommandBufferBarrier CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferCallCommands CommandBufferDrawElements CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport DeviceGetTextureHandle MemoryPoolFlushMappedRange MemoryPoolGetFlags	5961	2	f_8065fe30; pass_scene_pipeline*	0	libs, not connected	shadows	-	test local_shadow_entry
+8025d9f0	f_8025d9f0	TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	27	0	-	2	game	descriptors	-	-
+8025dae0	pass_set_rt_b	CommandBufferSetRenderEnable CommandBufferSetRenderTargets TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	485	47	layer_scene_layers*; pass_local_shadow; f_8025d870; f_8025d950; f_8025da60; pass_set_rt_b*; +41	3	ours (hook)	-	-	-
+8025e280	f_8025e280	CommandBufferClearBuffer CommandBufferClearColor CommandBufferReportCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	147	1	pass_set_rt_b*	0	ours (all callers)	-	-	-
+8025e4d0	f_8025e4d0	CommandBufferClearBuffer CommandBufferClearDepthStencil CommandBufferReportCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	156	1	pass_set_rt_b*	0	ours (all callers)	-	-	-
+8025ece0	f_8025ece0	BufferGetAddress CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer DeviceGetTextureHandle	1147	1	f_80261b40	0	game	leftover draws	-	-
+8025fee0	pass_env_cubemap	BufferGetAddress CommandBufferBarrier CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport CommandBufferUpdateUniformBuffer DeviceGetTextureHandle	1804	1	pass_vegetation_compute*	0	ours (all callers)	-	-	-
+80261b40	f_80261b40	CommandBufferBarrier	1428	1	f_80275cc0	0	game	leftover draws	-	-
+802631a0	pass_env_cubemap_face	CommandBufferBarrier	623	2	pass_env_cube_camera*; pass_env_cubemap*	0	ours (all callers)	-	-	-
+80263b60	pass_clear_helper	CommandBufferClearColor CommandBufferClearDepthStencil CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	335	9	f_80261b40; pass_env_cubemap_face*; pass_local_shadow_depth*; pass_env_cube_capture_face*; pass_skin_shading*; pass_rt_setup*; +3	0	ours (hook)	-	-	-
+802640a0	pass_local_shadow_depth	CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport	707	3	pass_local_shadow; pass_local_shadow_updatable*; pass_local_shadow_static*	0	ours (hook)	-	-	-
+80264bb0	f_80264bb0	DeviceGetInteger TextureBuilderGetZCullStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth	176	2	pass_local_shadow_depth*; f_80264e70*	2	partly	descriptors	-	-
+80265350	draw_viewport	CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport	255	14	layer_scene_layers*; pass_vrs_bilateral*; pass_water_depth_copy*; f_802780d0*; layer3d_frame_output; layer_post_effects*; +8	0	ours (hook)	-	-	-
+80265760	draw_set_render_targets	CommandBufferClearBuffer CommandBufferClearColor CommandBufferClearDepthStencil CommandBufferReportCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional CommandBufferSetRenderTargets TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	1698	44	pass_local_shadow; f_80261b40; pass_env_cubemap_face*; pass_local_shadow_depth*; pass_ui_layer_b*; draw_viewport*; +38	0	ours (hook)	-	-	-
+80267200	pass_bloom_blur	BufferGetAddress CommandBufferBarrier CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferDrawElements CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport CommandBufferUpdateUniformBuffer DeviceGetTextureHandle	3575	1	pass_bloom_detect*	0	ours (all callers)	-	-	-
+8026a9e0	pass_bloom_detect	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport CommandBufferUpdateUniformBuffer	5265	2	pass_bloom_stage*; f_8354c2d0*	0	ours (hook)	-	-	-
+8026fc50	f_8026fc50	CommandBufferBarrier	419	4	pass_env_cubemap*; pass_env_cubemap_face*; f_802b80d0; f_8353e930	0	partly	leftover draws	-	-
+80271a60	ndsr_network_run_kind3	DeviceGetImageHandle DeviceGetTextureHandle	94	1	pass_smaa_output*	0	ours (all callers)	-	-	-
+80271be0	pass_smaa_edge	CommandBufferBarrier TextureGetTextureAddress TexturePoolRegisterTexture TextureViewSetDefaults TextureViewSetFormat	425	3	ndsr_stage_pass; pass_smaa_output*; ndsr_stage_pass_scaled	0	ours (hook)	-	-	-
+802722b0	pass_smaa_args	DeviceGetImageHandle DeviceGetTextureHandle TextureGetHeight TextureGetWidth	90	1	pass_smaa_edge*	0	ours (all callers)	-	-	-
+802740c0	pass_vrs_bilateral	CommandBufferBarrier CommandBufferBindShadingRateImage CommandBufferShadingRateImagePalette CommandBufferSignalEvent CommandBufferWaitEvent	715	0	-	0	ours (hook)	-	-	-
+802757d0	f_802757d0	CommandBufferDrawArrays	219	1	pass_vrs_bilateral*	0	ours (all callers)	-	-	-
+80276210	f_80276210	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements MemoryPoolFlushMappedRange MemoryPoolGetFlags	912	1	pass_vrs_bilateral*	0	ours (all callers)	-	-	-
+802771e0	pass_water_depth_copy	CommandBufferBarrier	787	0	-	0	ours (hook)	-	-	-
+80278650	water_surface_vfx_draw	CommandBufferBarrier	550	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802798a0	f_802798a0	CommandBufferSetGeometryProcessingMode	162	2	f_80078490*; pass_draw_inline*	2	partly	cull	-	-
+8027a310	pass_reduce_prepass	CommandBufferBarrier	465	2	f_8065fe30; pass_scene_pipeline*	0	partly	leftover draws	-	-
+8027c9e0	draw_method_dispatch	CommandBufferSetGeometryProcessingMode	245	12	pass_local_shadow; f_80277e30*; water_surface_vfx_draw*; scene_listener_draw*; f_8027b1b0*; f_8027b4f0; +6	0	partly	cull	-	-
+8027f550	pass_dof_stage	CommandBufferBarrier	99	2	pass_view_helper_begin*; f_83550ea0*	0	ours (all callers)	-	-	-
+80280270	pass_dof	CommandBufferBarrier CommandBufferUpdateUniformBuffer	5074	1	pass_dof_stage*	0	ours (hook)	-	-	-
+802851c0	dof_mesh_draw	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	358	1	pass_dof*	0	ours (all callers)	-	-	-
+80285b00	pass_final_blit	CommandBufferBarrier CommandBufferSetDepthRange CommandBufferSetRenderTargets CommandBufferSetScissor CommandBufferSetViewport TextureViewSetDefaults TextureViewSetFormat	669	0	-	1	ours (hook)	-	-	-
+80286580	f_80286580	CommandBufferUpdateUniformBuffer	153	1	pass_final_blit*	0	ours (all callers)	-	-	-
+802867f0	pass_depth_probes	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	2299	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+80289590	pass_fog_half_depth	CommandBufferBarrier CommandBufferCopyTextureToTexture TextureViewSetDefaults TextureViewSetLevels	834	2	f_8065fe30; pass_scene_pipeline*	0	partly	leftover draws	-	-
+8028a2a0	pass_key_draw	CommandBufferCallCommands	338	17	f_802780d0*; pass_visualize_debug*; pass_depth_probes*; pass_env_cube_capture_face*; pass_fog_half_depth; pass_fog_prepass_depth*; +11	0	ours (hook)	-	-	-
+8028b110	pass_fog_water	CommandBufferBarrier	1278	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+8028c690	f_8028c690	CommandBufferWaitEvent	72	2	pass_depth_copy_gate; pass_skin_shading*	0	partly	submit	-	-
+8028ca00	pass_skin_shading	CommandBufferBarrier	2668	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+8028f870	sun_shadow_cascade_end	CommandBufferBarrier	65	1	pass_sun_shadow_cascade_caller*	0	ours (all callers)	-	-	-
+8028fd90	f_8028fd90	CommandBufferUpdateUniformBuffer	139	4	pass_skin_shading*; pass_deferred_lighting*; f_8361b390*; pass_snapshot_models*	0	ours (hook)	-	-	-
+8028ffc0	agl_quad_texture_draw	BufferGetAddress CommandBufferBindTexture CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer DeviceGetTextureHandle	831	20	f_80286580*; pass_skin_shading*; f_8028fd90*; sampled_view_draw*; pass_compute_12x1*; f_80698e20; +14	0	ours (hook)	-	-	-
+802910a0	pass_vegetation_compute	CommandBufferBarrier CommandBufferSignalEvent	489	0	-	0	ours (hook)	-	-	-
+80291ab0	exposure_record_pass	CommandBufferDispatchCompute	106	1	pass_vegetation_compute*	0	ours (all callers)	-	-	-
+80291fc0	pass_camera_alpha	CommandBufferBarrier CommandBufferDispatchCompute	969	1	pass_vegetation_compute*	0	ours (hook)	-	-	-
+80293190	shape_list_build_scratch	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferDrawMeshTasks CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	446	2	shape_list_scratch_driver; f_8359f310	0	game	shape lists	-	-
+80293890	shape_list_build_draw	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferDrawMeshTasks CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData MemoryPoolFlushMappedRange MemoryPoolGetFlags	415	1	shape_list_draw_driver	0	game	shape lists	-	-
+80293f10	exposure_pass_sum_a	CommandBufferDispatchCompute	491	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+80294720	exposure_pass_sum_b	CommandBufferDispatchCompute	567	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+80295060	pass_env_cube_compute	CommandBufferSetRecordingMode CommandBufferWaitEvent	147	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802952b0	env_cube_exposure_pass	CommandBufferDispatchCompute	231	1	pass_env_cube_compute*	0	ours (all callers)	-	-	-
+80295650	pass_fluid_fog	CommandBufferDrawMeshTasks CommandBufferSetGeometryProcessingMode	568	1	pass_fog_water*	0	ours (all callers)	-	-	-
+80295f30	view_frustum_cluster_dispatch	CommandBufferBarrier CommandBufferDispatchCompute	388	3	pass_env_cube_capture_face*; pass_snapshot*; pass_compute_242*	0	ours (all callers)	-	-	-
+80296540	draw_precompiled_c	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetGeometryProcessingMode	382	0	-	1	ours (all callers)	-	-	-
+80296c30	ubo_object_bind	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	906	545	cull_geometry_draw_view; f_802757d0*; exposure_record_pass*; pass_camera_alpha*; camera_alpha_depth_draw*; exposure_pass_sum_a*; +539	0	ours (hook)	-	-	-
+80298a70	f_80298a70	CommandBufferBindTexture DeviceGetTextureHandle	168	30	f_801a7a60; f_80289240; volume_fog_882_bind*; f_80298d10*; shape_list_build_material; shape_list_build_instance; +24	0	partly	shape lists	-	-
+80298d10	f_80298d10	BufferGetAddress CommandBufferDrawElements CommandBufferUpdateUniformBuffer	510	1	pass_bloom_detect*	0	ours (all callers)	-	-	-
+80299510	pass_closest_surface	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	6175	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+8029f590	ubo_object_bind_uniform	CommandBufferBindUniformBuffer	600	96	pass_mip_chain_compute*; f_802757d0*; f_80276210*; exposure_record_pass*; pass_camera_alpha*; camera_alpha_depth_draw*; +90	0	ours (hook)	-	-	-
+8029ffa0	water_volume_draw_shape	CommandBufferDrawMeshTasks	228	1	pass_closest_surface*	0	ours (all callers)	-	-	-
+802a0330	gfx_bind_vertex_buffer	CommandBufferBindVertexBuffer	22	7	water_volume_draw_shape*; f_802a03f0; f_8078ae80; vfx_mesh_bind_vertex_buffer; ui_layer_draw; f_81558540; +1	0	partly	shape lists	-	-
+802a0390	gfx_bind_vertex_state	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	23	7	water_volume_draw_shape*; f_802a03f0; f_802fd370; f_802fd740; vfx_particle_renderer_draw; ui_material_setup; +1	0	partly	shape lists	-	-
+802a0590	pass_ssao_chain	CommandBufferBarrier CommandBufferDispatchCompute	1136	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802a1760	shader_program_bind	CommandBufferBindProgram	211	203	pass_mip_chain_compute*; cull_geometry_draw_view; f_8025d260; pass_env_cubemap*; pass_bloom_detect*; pass_vrs_bilateral*; +197	0	ours (hook)	-	-	-
+802a1ab0	pass_sky_lut	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	748	1	pass_vegetation_compute*	0	ours (hook)	-	-	-
+802a2fc0	draw_state_blend	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	296	182	pass_pause_texture*; cull_geometry_draw_view; f_8006ff50; lyr_hook_58_scene_pipeline; lyr_hook_70_color_copy; pass_local_shadow; +176	0	ours (hook)	-	-	-
+802a3700	pass_half_color	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	698	2	layer_scene_layers*; pass_extra_depth	0	ours (hook)	-	-	-
+802a4600	f_802a4600	CommandBufferBindProgram	56	0	-	1	game	leftover draws	-	-
+802a46e0	draw_viewport_scissor	CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport	114	155	layer_list_record_post*; pass_pause_texture*; f_8006ff50; pass_local_shadow; f_8025d260; pass_env_cube_camera*; +149	0	ours (hook)	-	-	-
+802a48b0	pass_half_nld_max	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	778	1	f_80038030*	0	ours (all callers)	-	-	-
+802a54e0	pass_fog_type3	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	416	2	pass_vrs_bilateral*; pass_water_depth_copy*	0	ours (hook)	-	-	-
+802a5e20	sky_draw	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	613	2	scene_listener_draw*; pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802a67c0	shader_program_texture_bind	CommandBufferBindTexture DeviceGetTextureHandle TextureViewSetDefaults TextureViewSetSwizzle	320	111	pass_mip_chain_compute*; f_8025d260; pass_bloom_detect*; f_802757d0*; f_80276210*; pass_dof*; +105	0	ours (hook)	-	-	-
+802a6d70	f_802a6d70	TextureViewSetDefaults TextureViewSetSwizzle	63	23	pass_mip_chain_compute*; f_80104e60*; pass_local_shadow; f_8025ece0; pass_env_cubemap*; pass_bloom_blur*; +17	0	ours (hook)	-	-	-
+802a7380	f_802a7380	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	919	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+802a81e0	shading_rate_draw	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferDrawMeshTasks CommandBufferSetGeometryProcessingMode MemoryPoolFlushMappedRange MemoryPoolGetFlags	888	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+802a8fc0	ubo_ring_16mb	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags	341	48	f_802757d0*; exposure_pass_sum_a*; exposure_pass_sum_b*; env_cube_exposure_pass*; pass_ssao_chain*; sky_draw*; +42	0	ours (hook)	-	-	-
+802a9520	pass_linear_depth	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	617	2	f_80038030*; pass_nld_levels*	0	ours (all callers)	-	-	-
+802a9ed0	f_802a9ed0	CommandBufferDrawArrays	547	1	f_80291950	0	game	water and sky	-	-
+802ab030	sampled_view_draw	CommandBufferBarrier	420	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+802abe30	pass_copy_aa	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1145	0	-	1	ours (hook)	-	-	-
+802ad020	pass_fluid_depth	CommandBufferBarrier CommandBufferDrawMeshTasks CommandBufferSetGeometryProcessingMode	453	1	pass_fog_water*	0	ours (all callers)	-	-	-
+802ad740	pass_occlusion_depth	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferDrawElementsInstanced	502	1	pass_vegetation_compute*	0	ours (hook)	-	-	-
+802adf20	pass_fluid_sim	CommandBufferBarrier CommandBufferDispatchCompute	4158	2	pass_scene_pipeline*; fluid_sim_gate*	0	ours (all callers)	-	-	-
+802b22a0	volume_fog_chain_record	CommandBufferBarrier CommandBufferDispatchCompute	4381	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802b69c0	exposure_pass_sum_c	CommandBufferDispatchCompute	940	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+802b7db0	f_802b7db0	DeviceGetTextureHandle	110	2	pass_local_shadow_updatable*; pass_local_shadow_static*	0	ours (all callers)	-	-	-
+802b7f70	pass_env_cube_face_end	CommandBufferBarrier	87	1	pass_env_cube_capture_face*	0	ours (all callers)	-	-	-
+802b80d0	f_802b80d0	CommandBufferBarrier	431	2	pass_env_cube_face_end*; f_8353fde0	0	partly	leftover draws	-	-
+802b8790	pass_sky_b	CommandBufferBarrier	373	1	fluid_view_draw	0	ours (hook)	-	-	-
+802b8eb0	pass_sky_a	CommandBufferBarrier	373	1	fluid_view_draw	0	ours (hook)	-	-	-
+802b9490	sky_model_draw	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	277	2	scene_listener_draw*; pass_scene_pipeline*	0	game, called by libs	water and sky	-	-
+802eb020	frame_proc_draw	BufferGetAddress CommandBufferEndRecording CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferReportCounter	218	1	f_83b6eb30	1	game	submit	-	-
+802eb390	frame_gate_primary	BufferGetAddress CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferEndRecording CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferReportCounter CommandBufferSetSamplerPool CommandBufferSetShaderScratchMemory CommandBufferSetTexturePool CommandBufferWaitEvent EventSignal QueueSubmitCommands	135	1	frame_proc_draw	0	game	submit	-	-
+802f3420	f_802f3420	CommandBufferSetRenderTargets	96	3	f_802f37b0; f_8156af70; f_83795c90	0	game	2D	-	-
+802f35a0	f_802f35a0	CommandBufferClearTexture TextureGetDepth TextureGetHeight TextureGetTarget TextureGetWidth TextureViewGetLayers TextureViewGetLevels TextureViewGetTarget	131	2	f_802f3940; f_812bdbb0	0	game	2D	-	-
+802f37b0	f_802f37b0	TextureViewSetDefaults TextureViewSetFormat TextureViewSetLayers TextureViewSetLevels TextureViewSetTarget	89	0	-	1	game	2D	-	-
+802f3940	f_802f3940	TextureViewSetDefaults TextureViewSetFormat TextureViewSetLayers TextureViewSetLevels TextureViewSetTarget	77	0	-	1	game	2D	-	-
+802f3ae0	f_802f3ae0	TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	351	0	-	1	game	2D	-	-
+802f5280	f_802f5280	CommandBufferBarrier	19	7	f_802f4f60; vfx_curl_noise_staging; f_8150e380; f_81558540; f_81558e00; f_81559230; +1	0	game	effects	-	-
+802f58e0	f_802f58e0	CommandBufferCopyTextureToTexture TextureGetTarget TextureViewSetDefaults TextureViewSetLevels	117	3	f_802f4f60; f_8151c250; f_8156ac90	0	game	2D	-	-
+8034cea0	water_volume_view_list_build	MemoryPoolFlushMappedRange MemoryPoolGetFlags	499	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	water and sky	-	gpu-memory.md: `BuildWaterVolumeViewList`; hook it
+8034eff0	screen_space_shadow_view_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	272	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `ScreenSpaceShadow::UpdateView`; hook it
+8034f440	dynres_gpu_timing_read	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	285	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	game	dynres	-	-
+8034f8c0	f_8034f8c0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	236	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `SunOcclusion::UpdateView`; hook it
+8034fc80	f_8034fc80	MemoryPoolFlushMappedRange MemoryPoolGetFlags	246	3	f_8007e200; dynres_a; lyr_hook_30_gpu_timing	0	libs, not connected	views	-	gpu-memory.md: `ShapeBlock::Update`; hook it. Some shapes have their own fu
+80350060	f_80350060	MemoryPoolFlushMappedRange MemoryPoolGetFlags	213	9	f_80074b60; lyr_hook_48_scene_env; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; +3	0	libs, not connected	views	-	gpu-memory.md: `EnvItemCamera::Update`; hook it
+80350610	f_80350610	MemoryPoolFlushMappedRange MemoryPoolGetFlags	139	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `GpuCullCamera::Update`; hook it
+80350840	f_80350840	MemoryPoolFlushMappedRange MemoryPoolGetFlags	191	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `Ssao::UpdateBlur`; hook it
+80351bb0	f_80351bb0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	121	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `EnvAf8::UpdateView`; hook it
+803521d0	f_803521d0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	84	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `EnvBa0::WriteLights`; hook it
+80354060	render_light_visibility_readback	MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	203	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	readbacks	gpu-memory.md: `LocalShadowManager::ReadLightVisibility`; hook it
+80354ac0	ubo_view_pool_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	559	4	f_80352060; f_803546f0; env_cube_frame_setup; f_80499c70	0	libs, not connected	views	-	gpu-memory.md: `RmViewRecord::WriteViewPool`; hook it
+80355990	f_80355990	MemoryPoolFlushMappedRange MemoryPoolGetFlags	227	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `Ssao::UpdateView`; hook it
+80355d20	scene_white_balance_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	515	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	-	gpu-memory.md: `EnvWhiteBalance::Update`; hook it
+80357060	exposure_light_readback	MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	910	7	f_80074b60; dynres_ratio_listener; dynres_update; dynres_a; lyr_hook_30_gpu_timing; dynres_state_forward; +1	0	libs, not connected	views	readbacks	gpu-memory.md: `SceneShadingAnalyzer::Update` is written; hook the function
+803616d0	f_803616d0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	201	1	cull_task_block_create	0	libs, not connected	foliage	-	gpu-memory.md: `InitFoliageTaskBlock`; hook it
+80361a00	cull_gpu_list_reset_one	MemoryPoolFlushMappedRange MemoryPoolGetFlags	154	1	cull_gpu_lists_reset	0	libs, not connected	foliage	readbacks (callers)	gpu-memory.md: part of `ResetLists`
+80361c80	cull_gpu_lists_reset	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1241	1	cull_frame_begin	0	libs, not connected	foliage	readbacks	gpu-memory.md: `FoliageMeshObjects::ResetLists`; hook it, and carry over wh
+80362ff0	report_reader_b	MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	435	1	cull_gpu_lists_reset	0	libs, not connected	foliage	readbacks (callers)	gpu-memory.md: part of `ResetLists` (`FoliageMeshPlacement::ReadBack`)
+803636c0	f_803636c0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	60	0	-	1	game	views	-	-
+80364080	cull_gpu_dispatch	CommandBufferDispatchCompute MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	649	2	pass_scene_pipeline*; scene_cull_gate	0	ours (hook)	-	-	-
+80365950	cull_veg_task_records_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	135	1	cull_object_b_frame	0	libs, not connected	foliage	readbacks (callers)	gpu-memory.md: `WriteTasks` (gsys_Foliage.h:515); hook it
+80365b70	depth_grid_camera_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	93	1	job_calc_runner	0	game	views	-	-
+80365f00	report_reader_a	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	446	1	job_calc_runner	0	libs, not connected	views	readbacks	gpu-memory.md: `DepthBufferEx::ReadDepthGrid` is written; hook it
+80366930	f_80366930	MemoryPoolFlushMappedRange MemoryPoolGetFlags	60	1	f_839f4dc0	0	game	views	-	-
+80369d90	f_80369d90	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1110	1	f_831e1e80	0	game	models	-	-
+803b3eb0	f_803b3eb0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	86	1	f_803b3e50	0	game	terrain	-	-
+8042cd20	frame_end_wait_and_gate	EventSignal SyncWait	184	1	f_8042cd10	1	game	submit	-	-
+80435bc0	draw_deformable_model	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced CommandBufferSetPrimitiveRestart DeviceGetTextureHandle	7175	0	-	1	libs, not connected	terrain	-	test ground_shape
+8043cbf0	tera_texture_bind	CommandBufferBindTexture DeviceGetTextureHandle	198	1	draw_deformable_model	0	libs, not connected	terrain	-	test ground_shape
+8043f950	camera_alpha_item_draw	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1370	2	camera_alpha_depth_draw*; camera_alpha_colour_draw*	0	ours (all callers)	-	-	-
+80442be0	f_80442be0	VertexAttribStateSetDefaults VertexAttribStateSetFormat VertexAttribStateSetStreamIndex VertexStreamStateSetDefaults VertexStreamStateSetDivisor VertexStreamStateSetStride	200	6	f_800200a0; f_80442080; f_808807d0; f_80881980; vfx_particle_renderer_res_init; f_81564250	0	game	mesh data	-	-
+80445020	shape_list_build_material	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData DeviceGetTextureHandle MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	7564	1	shape_material_list_driver	0	game	shape lists	-	-
+8044e020	shape_list_vertex_scratch_driver	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed MemoryPoolFlushMappedRange MemoryPoolGetFlags	553	3	f_80441ba0; f_8044db80; f_82c05230	0	game	shape lists	-	-
+8044e8e0	shape_list_build_vertex_scratch	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	140	2	shape_list_vertex_scratch_driver; ubo_view_block_templates_init	0	game	shape lists	-	-
+80457e60	shape_list_vertex_driver	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed MemoryPoolFlushMappedRange MemoryPoolGetFlags	212	2	shape_list_build_draw; shape_list_vertex_scratch_driver	0	game	shape lists	-	-
+804581b0	agl_cmdbuf_begin	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData	121	4	shape_list_vertex_driver; texdata_copy_to_buffer; gfx_immediate_begin; gfx_immediate_context_begin	0	game	submit	-	-
+8048b8a0	fluid_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1682	1	scene_env_procedural_update	0	libs, not connected	water and sky	-	gpu-memory.md: `UpdateFluid`; hook it
+8048d9a0	water_surface_sim_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	999	1	scene_env_procedural_update	0	libs, not connected	water and sky	-	gpu-memory.md: `UpdateWaterSurface`; hook it
+80491580	volume_fog_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	889	1	scene_env_procedural_update	0	libs, not connected	water and sky	-	gpu-memory.md: `UpdateVolumeFog`; hook it
+80493950	f_80493950	MemoryPoolFlushMappedRange MemoryPoolGetFlags	269	1	scene_env_procedural_update	0	libs, not connected	views	-	gpu-memory.md: `UpdateToneCurve`: it is whole in gsys_EnvObjects.cpp; `EnvC
+80499dd0	f_80499dd0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	122	1	scene_env_procedural_update	0	libs, not connected	views	-	gpu-memory.md: `EnvC10::Update`; hook it
+8049a0c0	sky_atmosphere_block_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	410	1	sky_atmosphere_update	0	libs, not connected	water and sky	-	gpu-memory.md: `WriteSkyAtmosphereBlock`; hook it
+8049bac0	f_8049bac0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	464	1	f_8049b120	0	game	views	-	-
+8049ce90	f_8049ce90	MemoryPoolFlushMappedRange MemoryPoolGetFlags	588	1	f_8049aff0	0	game	views	-	-
+8050f680	f_8050f680	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	273	0	-	1	ours (all callers)	-	-	-
+80521840	ubo_object_set_buffer	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInitialize	139	4	ubo_object_pool_alloc; gpu_calc_block_create; f_80dd8240; f_8353e4e0	0	game	blocks	-	-
+80522050	ubo_object_block_alloc	MemoryPoolFinalize	82	31	shape_list_draw_driver; model_unit_init; ubo_object_pool_alloc; shape_binding_entries_alloc; gpu_mem_block_new; occlusion_query_alloc; +25	0	game	pools	-	-
+805224d0	occlusion_query_alloc	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags	270	2	f_80522330; instance_array_init	0	libs, not connected	cull	-	gpu-memory.md: `QueryBlock::Allocate`; hook it
+80522a20	f_80522a20	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults BufferGetAddress ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	804	0	-	1	ours (all callers)	-	-	-
+80523890	draw_instance_k34	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	265	3	f_8368bfa0*; f_8368dc00*; f_8368e520*	0	ours (all callers)	-	-	-
+80527e90	f_80527e90	QueueSubmitCommands	21	0	-	1	game	submit	-	-
+80527f00	frame_submit_queues	QueueFlush QueueSubmitCommands	306	2	f_80527e90; f_834bf400	0	game	submit	-	-
+80547f20	frame_queue_present	QueuePresentTexture	37	0	-	1	game	present	-	-
+80547fc0	f_80547fc0	QueueFinish SyncWait TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureFinalize TextureInitialize WindowBuilderSetDefaults WindowBuilderSetDevice WindowBuilderSetNativeWindow WindowBuilderSetNumActiveTextures WindowBuilderSetPresentInterval WindowBuilderSetTextures WindowFinalize WindowInitialize WindowSetCrop WindowSetNumActiveTextures	253	2	frame_queue_present; f_8348c9b0	0	game	present	-	-
+80557420	desc_deferred_free_drain	TextureFinalize	74	7	desc_reregister*; desc_register_texture*; f_80064c30; desc_texture_slot_b*; texview_mip_chain_register*; f_805572e0; +1	0	ours (hook)	-	-	-
+80582be0	cull_grass_cut_dispatch	CommandBufferDispatchCompute	354	1	cull_pass_calls_a*	0	ours (all callers)	-	-	-
+80583170	cull_ubo_bind_named	CommandBufferBindUniformBuffer	774	5	cull_grass_cut_dispatch*; cull_dispatch_lists*; vegetation_mesh_placement*; vegetation_draw_list_dispatch*; vegetation_grid_draw_list_dispatch*	0	ours (all callers)	-	-	-
+80583e70	cull_dispatch_lists	CommandBufferBarrier CommandBufferDispatchComputeIndirect	663	2	cull_pass_calls_a*; cull_pass_calls_c*	0	ours (all callers)	-	-	-
+805848d0	cull_header_bind_named	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	1239	5	cull_grass_cut_dispatch*; cull_dispatch_lists*; vegetation_mesh_placement*; vegetation_draw_list_dispatch*; vegetation_grid_draw_list_dispatch*	0	ours (all callers)	-	-	-
+80585c40	cull_list_bind_named	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	1248	5	cull_grass_cut_dispatch*; cull_dispatch_lists*; vegetation_mesh_placement*; vegetation_draw_list_dispatch*; vegetation_grid_draw_list_dispatch*	0	ours (all callers)	-	-	-
+80586fd0	cull_object_b_frame	MemoryPoolFlushMappedRange MemoryPoolGetFlags	639	1	cull_frame_begin	0	libs, not connected	foliage	readbacks	gpu-memory.md: `FoliageScene::BeginFrame`; hook it. Game logic gets events 
+80587c80	vegetation_ctx_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	4790	1	cull_frame_begin	0	libs, not connected	foliage	-	gpu-memory.md: `FoliageCullContext::UpdateCtxBlocks`; hr runs it on copies,
+805902c0	frame_present_submit	EventGetValue QueueFenceSync QueueFlush QueueSubmitCommands QueueWaitSync	167	1	f_805902b0	1	game	submit	-	-
+805c0d50	draw_state_depth	CommandBufferBindDepthStencilState CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable	82	3	pass_dof*; f_805bfcf0; f_805c03b0	0	partly	effects	-	-
+806002e0	shape_list_build_instance	BufferGetAddress CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferInitialize CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData MemoryPoolFlushMappedRange MemoryPoolGetFlags	2181	2	cull_cpu_shapes; f_835b8550	0	game	shape lists	-	-
+80602520	shape_model_texture_bind	CommandBufferBindTexture DeviceGetTextureHandle	193	1	shape_list_build_instance	0	game	shape lists	-	-
+80653a60	noise_render_common	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	780	3	f_80653650; f_80653810; noise_gradient_render	0	game	leftover draws	-	-
+806559e0	vfx_star_ctx	CommandBufferDrawArrays	301	1	pass_stars*	0	game, called by libs	leftover draws	-	-
+806569a0	shader_program_create	ProgramFinalize ProgramInitialize ProgramSetShaders	290	2	f_80654d70*; f_8353a970	0	ours (hook)	-	-	-
+80657560	f_80657560	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1084	1	pass_shadow_after_ao	0	game	leftover draws	-	-
+80658660	light_visibility_pass	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInitialize CommandBufferBindUniformBuffer CommandBufferDispatchCompute MemoryPoolFlushMappedRange MemoryPoolGetFlags	2655	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+8065c660	pass_depth_buffer	CommandBufferBarrier	1422	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+8065e9a0	screen_space_shadow_dispatch	CommandBufferDispatchCompute	506	1	pass_scene_pipeline*	0	ours (all callers)	-	-	-
+8065f690	shading_rate_set	CommandBufferBindShadingRateImage CommandBufferShadingRateImagePalette	114	1	pass_scene_pipeline*	0	game, called by libs	leftover draws	-	-
+8065fa70	pass_scene_dispatch	CommandBufferBarrier CommandBufferDispatchCompute	239	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+8065fe30	f_8065fe30	MemoryPoolFlushMappedRange MemoryPoolGetFlags	120	1	pass_scene_pipeline_entry	0	game	shadows	-	-
+80660190	pass_sun_occlusion_clear	CommandBufferDispatchCompute	82	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+80660320	pass_scene_pipeline	CommandBufferBarrier CommandBufferBindShadingRateImage CommandBufferSetDepthRange CommandBufferSetScissor CommandBufferSetViewport CommandBufferShadingRateImagePalette CommandBufferSignalEvent CommandBufferWaitEvent MemoryPoolFlushMappedRange MemoryPoolGetFlags	3428	1	pass_scene_pipeline_entry	0	ours (hook)	-	-	-
+806638b0	shading_rate_finish	CommandBufferBarrier	50	1	pass_scene_pipeline*	0	game, called by libs	leftover draws	-	-
+80664580	f_80664580	CommandBufferSetGeometryProcessingMode	40	0	-	1	game	effects	-	-
+80664d00	pass_compute_242	CommandBufferSignalEvent CommandBufferWaitEvent	244	2	layer_decals_static_shadow*; pass_opaque_xlu*	0	ours (all callers)	-	-	-
+806650d0	frame_compute_list_begin	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetComputeOverlapMode CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode	499	7	pass_vrs_bilateral*; pass_vegetation_compute*; pass_scene_pipeline*; pass_compute_242*; pass_soft_edge_depth*; pass_occlusion_grid_gather*; +1	0	ours (hook)	-	-	-
+80665980	frame_head_begin	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetComputeOverlapMode CommandBufferSetComputeWorkloadPriority CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode CommandBufferSetSamplerPool CommandBufferSetShaderScratchMemory CommandBufferSetTexturePool CommandBufferSignalEvent CommandBufferWaitEvent DeviceGetTimestampInNanoseconds MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	970	1	frame_draw_tv	0	game	submit	-	-
+806668b0	frame_list_end_submit	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed CommandBufferReportCounter MemoryPoolFlushMappedRange MemoryPoolGetFlags QueueFenceSync QueueFlush QueueSubmitCommands SyncWait	282	7	depth_buffer_last_end; depth_buffer_frame_end; pass_vegetation_compute*; pass_scene_pipeline*; pass_compute_242*; frame_head_begin; +1	0	game, called by libs	submit	-	-
+80666d20	pass_soft_edge_depth	CommandBufferBarrier CommandBufferCopyTextureToTexture CommandBufferSignalEvent CommandBufferWaitEvent TextureViewSetDefaults TextureViewSetLevels	952	2	pass_opaque*; f_8360d2d0	0	ours (hook)	-	-	-
+80667d20	system_texture_table_write	DeviceGetTextureHandle TextureViewSetDefaults TextureViewSetSwizzle	404	22	layer_scene_layers*; pass_local_shadow; layer_step_kind9*; pass_water_depth_copy*; layer_post_effects*; post_pass_at; +16	0	ours (hook)	-	-	-
+806688c0	pass_job_caller	CommandBufferCallCommands	445	15	f_8006fbc0*; layer_scene_layers*; layer_step_kind9*; post_pass_at; pass_scene_layers_b*; pass_opaque*; +9	0	ours (hook)	-	-	-
+80669b80	pass_wet_mask	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	2256	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+8066bec0	pass_deferred_lighting	CommandBufferBarrier CommandBufferDrawArrays	3792	1	pass_scene_pipeline*	0	ours (hook)	-	-	-
+80675cf0	f_80675cf0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	178	1	f_80675400	0	game	views	-	-
+806790d0	pass_scene_depth_helper	MemoryPoolFlushMappedRange MemoryPoolGetFlags	677	1	pass_opaque_xlu*	0	ours (hook)	-	-	-
+8067a5f0	pass_nld_levels	CommandBufferBarrier	150	1	linear_depth_steps	0	ours (hook)	-	-	-
+8067b9b0	f_8067b9b0	DeviceGetTextureHandle TextureViewSetDefaults TextureViewSetSwizzle	348	1	pass_raw_depth_chain*	0	ours (all callers)	-	-	-
+8067c310	job_occlusion_grid_dispatch	CommandBufferDispatchCompute	147	3	pass_opaque*; occl_grid_item_callback; pass_opaque_xlu*	0	partly	views	-	-
+8067c560	f_8067c560	CommandBufferBindTexturesDeferred	271	1	job_occlusion_grid_dispatch	0	game	views	-	-
+8067d890	pass_occlusion_grid_gather	CommandBufferBarrier CommandBufferDispatchCompute	485	2	pass_linear_depth_grid*; pass_depth_grid_late	0	ours (hook)	-	-	-
+8067e030	depth_buffer_effects_end	CommandBufferBarrier CommandBufferDispatchCompute	200	2	pass_vrs_bilateral*; layer_post_effects*	0	ours (hook)	-	-	-
+8067e350	depth_grid_pass_bind	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	1715	11	pass_half_nld_max*; pass_linear_depth*; pass_occlusion_depth*; f_803b3eb0; job_occlusion_grid_dispatch; pass_occlusion_grid_gather*; +5	0	ours (hook)	-	-	-
+8067ffb0	pass_compute_12x1	CommandBufferDispatchCompute	479	1	pass_compute_12x1_gate*	0	ours (all callers)	-	-	-
+80680730	depth_grid_constants_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	276	1	pass_compute_12x1*	0	ours (hook)	-	-	-
+80681320	pass_draw_inline	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults BufferGetAddress ChannelMaskStateSetChannelMask ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindPolygonState CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetBlendColor CommandBufferSetDepthClamp CommandBufferSetGeometryProcessingMode CommandBufferSetLineWidth CommandBufferSetPointSize CommandBufferSetPolygonOffsetClamp CommandBufferSetRenderEnable CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	2206	4	pass_local_shadow; pass_key_draw*; pass_job_caller*; f_806811d0*	0	ours (hook)	-	-	-
+80684790	f_80684790	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState	128	0	-	1	libs, not connected	cull	-	test occlusion_queries
+80684b20	f_80684b20	BufferGetAddress CommandBufferBarrier CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetPointSize	960	4	lyr_hook_58_scene_pipeline; lyr_hook_70_color_copy; f_80684a40*; f_8360a9b0	0	ours (hook)	-	-	-
+8068e390	f_8068e390	MemoryPoolFlushMappedRange MemoryPoolGetFlags	628	0	-	1	game	terrain	-	-
+8068eee0	f_8068eee0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	286	1	f_8068e390	0	game	terrain	-	-
+80697370	pass_copy_color_buffer	CommandBufferWaitEvent	601	0	-	0	ours (hook)	-	-	-
+80698e20	f_80698e20	CommandBufferUpdateUniformBuffer	260	4	f_80278ef0; color_copy_draw; agl_multi_filter_trimming_init; f_835a2090	0	game	leftover draws	-	-
+806ace20	probe_calc_fields_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	187	1	f_806acde0	0	game	probes	-	-
+806ad760	probe_calc_stream_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	233	1	probe_calc_stream_gate	0	game	probes	-	-
+806ae220	f_806ae220	CommandBufferBindPolygonState CommandBufferSetPolygonOffsetClamp PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	95	0	-	2	ours (hook)	-	-	-
+806ae3a0	f_806ae3a0	CommandBufferBindPolygonState CommandBufferSetPolygonOffsetClamp PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	83	0	-	0	ours (hook)	-	-	-
+806dc520	ubo_view_camera_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1532	1	layer_step_kind1*	0	ours (all callers)	-	-	-
+807068e0	gpu_result_block_b_read	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	175	1	gpu_result_block_b_read_all	0	game	views	-	-
+80711820	probe_bake_records_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	240	1	f_80711710	0	game	probes	-	-
+8074b190	dynres_gpu_timestamps	CommandBufferReportCounter CommandBufferSetColorReductionEnable CommandBufferSetColorReductionThresholds CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	182	0	-	1	game	dynres	-	-
+8074b470	f_8074b470	CommandBufferSetColorReductionEnable CommandBufferSetColorReductionThresholds	53	2	dynres_gpu_timestamps; f_836cf230	0	game	dynres	-	-
+8074b560	f_8074b560	CommandBufferBindTexture DeviceGetTextureHandle TextureViewSetDefaults TextureViewSetSwizzle	175	2	dynres_gpu_timestamps; f_836cf230	0	game	dynres	-	-
+8074b820	f_8074b820	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer	372	2	dynres_gpu_timestamps; f_836cf230	0	game	dynres	-	-
+80792e30	gfx_memory_pool_init	MemoryPoolBuilderSetDevice MemoryPoolInitialize	39	11	res_inplace_pool; f_80456640; texdata_load_in_place_b; texdata_load_in_place_a; memory_pool_allocator_heap_init; f_80f6a950; +5	0	game	pools	-	-
+807981f0	texdata_rebind_copy	MemoryPoolFlushMappedRange MemoryPoolGetFlags	64	2	texdata_frame_update; texdata_replace_copy	0	game	textures	-	-
+807982f0	texdata_rebind	TextureBuilderSetPackagedTextureData TextureBuilderSetPackagedTextureLayout TextureBuilderSetStorage TextureFinalize TextureGetDepth TextureGetFlags TextureGetFormat TextureGetHeight TextureGetLevels TextureGetSamples TextureGetStride TextureGetSwizzle TextureGetTarget TextureGetWidth TextureInitialize TexturePoolRegisterTexture	229	2	texdata_rebind_copy; texdata_replace_request	0	game	textures	-	-
+80798690	texdata_copy_texels	MemoryPoolFlushMappedRange MemoryPoolGetFlags	78	2	texdata_create; texdata_from_texture_info	0	game	textures	-	-
+80798920	gfx_texture_initialize	TextureBuilderSetDevice TextureBuilderSetStorage TextureInitialize	61	7	texdata_init_nvn_texture; texdata_load_in_place_a; f_81236160; vfx_resource_load; font_glyph_tex_init; f_815640c0; +1	0	game	textures	-	-
+80798a20	gfx_texture_view_initialize	TextureViewSetDefaults TextureViewSetDepthStencilMode TextureViewSetLayers TextureViewSetLevels TextureViewSetSwizzle TextureViewSetTarget	79	7	texdata_init_nvn_texture; texdata_load_in_place_a; f_81236160; vfx_resource_load; font_glyph_tex_init; f_815640c0; +1	0	game	textures	-	-
+8079c480	texdata_finalize_texture	TextureFinalize	15	6	texdata_init_nvn_texture; texdata_unregister; f_8079c4c0; f_81273c00; f_8152f430; f_8156d110	0	game	textures	-	-
+8079cb90	f_8079cb90	MemoryPoolFinalize	15	11	f_8069d150; f_8079c4c0; f_8079cb30; f_8093d320; f_809400c0; f_80940420; +5	0	game	pools	-	-
+807ccda0	layer_lists_call_caller	CommandBufferCallCommands	373	1	layer_lists_caller*	0	ours (hook)	-	-	-
+807cd380	layer_lists_call	CommandBufferCallCommands	150	1	layer_lists_call_caller*	0	ours (hook)	-	-	-
+807ce630	f_807ce630	MemoryPoolFlushMappedRange MemoryPoolGetFlags	480	1	view_bias_table_update	0	libs, not connected	views	-	gpu-memory.md: `ViewWorkEnd::BeginView`; hook it
+807cfa00	draw_visible_list_queried	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetGeometryProcessingMode	1292	0	-	1	ours (all callers)	-	-	-
+807d3000	pass_cubemap_filter	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1281	1	pass_cubemap_filter_mips	0	game	leftover draws	-	-
+807d45e0	pass_cubemap_filter_b	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1728	0	-	1	game	leftover draws	-	-
+807fb000	tera_ground_node_test	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	1095	1	tera_ground_select	0	libs, not connected	terrain	-	gpu-memory.md: part of `tera_ground_select` in libs; hook it. Texels are th
+80825460	occl_query_result_read	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	169	2	occl_query_job; f_80825710	0	game	views	readbacks	-
+80827830	instance_array_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	293	5	instance_set_init; f_80827310; f_808276d0; f_80ed6f00; model_component_models_build	0	libs, not connected	models	-	gpu-memory.md: `InitModelInstances`; hook it
+80827cd0	model_instance_elements_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	97	1	instance_array_init	0	libs, not connected	models	-	test model_instance_init
+80828170	model_world_matrix_set_full	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1274	5	cull_cpu_shapes; f_804295a0; instance_array_init; f_831e1e80; actor_preactor_render_update	0	libs, not connected	models	-	gpu-memory.md: `SetModelWorldMatrixFull`; hook it
+80846070	sky_lut_copy	MemoryPoolFlushMappedRange MemoryPoolGetFlags	159	2	sky_lut_scene_load; sky_lut_set_setup	0	game	water and sky	-	-
+808462f0	sky_dims_block_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	194	3	sky_atmosphere_update; sky_lut_copy; sky_lut_set_setup	0	libs, not connected	water and sky	-	gpu-memory.md: `WriteSkyDimsBlock`; hook it
+8084ef80	f_8084ef80	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	523	4	pass_env_cubemap*; f_802b80d0; f_83554e70; f_83556630	0	partly	leftover draws	-	-
+80861440	draw_visible_list_loop	CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferSetGeometryProcessingMode	1168	0	-	1	ours (all callers)	-	-	-
+8086ee30	f_8086ee30	MemoryPoolFlushMappedRange MemoryPoolGetFlags	175	4	f_8086eb50; f_8086f2c0; f_80dddc10; f_8353e830	0	game	textures	-	-
+80880530	f_80880530	MultisampleStateSetAlphaToCoverageEnable MultisampleStateSetDefaults MultisampleStateSetMultisampleEnable MultisampleStateSetSamples PolygonStateSetCullFace PolygonStateSetDefaults PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	111	7	f_808807d0; f_80881980; f_80f69b20; vfx_particle_renderer_res_init; f_812964a0; f_8129ea80; +1	0	game	effects	-	-
+808815d0	f_808815d0	DepthStencilStateSetDefaults DepthStencilStateSetDepthFunc DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable	106	7	f_8087ae60; f_808807d0; f_80881980; vfx_particle_renderer_res_init; f_812964a0; f_8129ea80; +1	0	game	effects	-	-
+80881780	f_80881780	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults ChannelMaskStateSetChannelMask ChannelMaskStateSetDefaults ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp	128	10	vfx_gsys_blend_states_init; f_80880350; f_808807d0; f_80881980; f_80f69b20; vfx_particle_renderer_res_init; +4	0	game	effects	-	-
+808833e0	vegetation_mesh_placement	CommandBufferBarrier CommandBufferDispatchComputeIndirect	1418	1	cull_pass_vegetation*	0	ours (all callers)	-	-	-
+808a3050	ubo_env_block_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1205	14	draw_material_bind*; sysbind_system*; pass_local_shadow; pass_env_cube_compute*; pass_fluid_fog*; volume_fog_882_bind*; +8	0	ours (hook)	-	-	-
+808bf670	pass_bilateral_grid_compute	CommandBufferBarrier CommandBufferDispatchCompute	2220	1	pass_vrs_bilateral*	0	ours (all callers)	-	-	-
+808ef6b0	draw_visible_list_gated	BufferGetAddress CommandBufferBindStorageBuffer CommandBufferBindUniformBuffer CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetGeometryProcessingMode CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	1329	0	-	1	ours (all callers)	-	-	-
+80904f10	f_80904f10	MemoryPoolFlushMappedRange MemoryPoolGetFlags	35	2	terrain_streams_create; f_8361ce60	0	game	mesh data	-	-
+80904fa0	f_80904fa0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	41	1	terrain_streams_create	0	game	mesh data	-	-
+80905130	f_80905130	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferInitialize MemoryPoolGetFlags	61	13	f_80905050; f_80f6a950; f_81236160; f_812bcb50; f_814e7a20; f_814e7ba0; +7	0	game	blocks	-	-
+80905cc0	f_80905cc0	VertexAttribStateSetDefaults VertexAttribStateSetFormat VertexAttribStateSetStreamIndex VertexStreamStateSetDefaults VertexStreamStateSetDivisor VertexStreamStateSetStride	191	18	terrain_streams_create; f_80905230; f_809052a0; agl_primitive_shapes_init; f_80905bd0; f_80905c40; +12	0	game	mesh data	-	-
+80906bd0	f_80906bd0	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags	125	23	f_808feea0; f_808ffb90; terrain_streams_create; agl_primitive_shapes_init; f_80906090; f_80906370; +17	0	game	mesh data	-	-
+8090ca10	agl_index_buffer_setup	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags	109	19	terrain_streams_create; f_80906090; f_80907340; f_80909720; f_8090a5a0; f_8090b1c0; +13	0	game	mesh data	-	-
+80939d90	f_80939d90	CommandBufferBarrier CommandBufferSetRenderTargets TextureViewSetDefaults TextureViewSetFormat TextureViewSetLayers TextureViewSetLevels TextureViewSetTarget	242	4	texture_copy_levels; f_8353c6c0; f_8353c7d0; f_8353c990	0	game	leftover draws	-	-
+8093a160	f_8093a160	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	575	1	f_80939d90	0	game	leftover draws	-	-
+8093b340	f_8093b340	MemoryPoolFlushMappedRange MemoryPoolGetFlags	345	1	sky_lut_textures_create	0	game	textures	-	-
+8093bd90	f_8093bd90	CommandBufferBarrier	31	6	pass_sky_lut*; f_8093bab0; sky_bake_on_demand; texture_levels_make; f_8356a160; f_835b48f0*	0	partly	leftover draws	-	-
+8093d130	gpu_storage_cpu_flush	MemoryPoolFlushMappedRange MemoryPoolGetFlags	48	6	sky_lut_textures_create; f_8093c870; tera_unit_textures_init; rgba32f_targets_init; texdata_water_volume_dummy; bake_texture_atlas_init	0	game	blocks	-	-
+8093d2e0	f_8093d2e0	BufferFinalize	15	10	f_8021cca0; f_8021d680; f_8093d320; f_812ab5b0; f_812bcca0; f_814e8560; +4	0	game	blocks	-	-
+8093dda0	f_8093dda0	BufferFinalize MemoryPoolFinalize	68	3	f_8093d320; f_8093dcc0; f_8353b4c0	0	game	pools	-	-
+8093e030	f_8093e030	BufferFinalize MemoryPoolFinalize	106	1	f_8093d320	0	game	pools	-	-
+8093e420	f_8093e420	BufferFinalize MemoryPoolFinalize	168	1	f_8093d320	0	game	pools	-	-
+8093f0c0	f_8093f0c0	MemoryPoolFinalize	59	2	f_8093f630; f_834bd4a0	0	game	pools	-	-
+8093f200	f_8093f200	BufferFinalize	51	0	-	1	game	blocks	-	-
+8093f2d0	f_8093f2d0	MemoryPoolFinalize	44	0	-	1	game	pools	-	-
+8093f380	f_8093f380	MemoryPoolFinalize	44	0	-	1	game	pools	-	-
+8093f430	f_8093f430	MemoryPoolFinalize	43	0	-	1	game	pools	-	-
+8093f4e0	f_8093f4e0	MemoryPoolFinalize	84	12	f_8021d560; f_8093d320; f_8093e030; f_8093e420; f_8093f2d0; f_8093f380; +6	0	game	pools	-	-
+8093f940	f_8093f940	MemoryPoolFinalize	329	3	f_8093f900; f_83608760; f_83608770	1	game	pools	-	-
+80941d60	f_80941d60	MemoryPoolFinalize	288	6	f_8093be10; f_8093ebd0; f_80941780; f_80b5c8d0; f_81146990; f_83397b80	0	game	pools	-	-
+80947380	f_80947380	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	3481	1	pass_ao_bilateral*	0	ours (all callers)	-	-	-
+80966440	desc_pools_create	DeviceGetInteger MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize SamplerBuilderSetDefaults SamplerBuilderSetDevice SamplerBuilderSetMinMagFilter SamplerInitialize SamplerPoolInitialize SamplerPoolRegisterSampler TexturePoolInitialize	161	0	-	1	game	descriptors	-	-
+809666e0	f_809666e0	DeviceGetInteger	30	1	desc_pools_create	0	game	descriptors	-	-
+8098a9f0	f_8098a9f0	ProgramFinalize	34	1	f_8353a580	1	game	programs	-	-
+8098bff0	bake_light_cube_draw	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	1511	2	scene_listener_draw*; pass_copy_color_buffer*	0	ours (all callers)	-	-	-
+8098dc60	f_8098dc60	CommandBufferSetScissor	83	3	pass_sun_shadow_cascade*; f_8348ca50; f_8360f570	0	partly	leftover draws	-	-
+809de920	gpu_pool_create	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolFlushMappedRange MemoryPoolInitialize MemoryPoolMap	733	1	ubo_heap_block_alloc	0	game	pools	-	-
+809e9d60	texdata_write_texels	TextureFlushTexels TextureViewSetDefaults TextureViewSetLevels TextureWriteTexels	92	7	texdata_cpu_lut_copy_out; f_809e7100; agl_primitive_texture; f_809e9d50; f_809e9ed0; texdata_init_jpg; +1	0	game	textures	-	-
+809ea090	texdata_init_jpg	MemoryPoolFlushMappedRange MemoryPoolGetFlags	549	2	f_833cd160; f_833ed200	0	game	textures	-	-
+809eba40	f_809eba40	CommandBufferDispatchCompute	5	8	f_809eb8b0; blit_overlay; texture_levels_make; f_8353fa40; f_835725d0; f_83579ce0; +2	0	game	leftover draws	-	-
+809ebc00	f_809ebc00	CommandBufferBarrier	26	62	pass_mip_chain_compute*; pass_bloom_detect*; pass_smaa*; pass_water_depth_copy*; f_802780d0*; layer3d_frame_output; +56	0	ours (hook)	-	-	-
+809ecae0	depth_target_set	DeviceGetInteger TextureBuilderGetZCullStorageSize TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetSamples TextureBuilderSetStride TextureBuilderSetSwizzle TextureBuilderSetTarget TextureBuilderSetWidth	337	18	pass_water_depth_copy*; f_802780d0*; pass_depth_copy_gate; pass_snapshot*; pass_soft_edge_depth*; pass_static_shadow_depth*; +12	0	ours (hook)	-	-	-
+809ed4d0	lens_flare_occlusion_draw	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements	416	1	view_items_after_bloom*	0	ours (hook)	-	-	-
+809edb50	pass_copy_target	CommandBufferCopyTextureToTexture TextureViewSetDefaults TextureViewSetLevels	144	6	pass_snapshot*; pass_copy_color_buffer*; lens_flare_occlusion_draw*; f_809edd90; pass_shadow_copy*; f_83578050	0	ours (hook)	-	-	-
+809f03f0	f_809f03f0	CommandBufferBarrier	57	10	color_copy_second_draw; output_object_begin; f_835163f0*; f_83517120*; pass_shadow_reduce_depth*; f_83569da0; +4	0	partly	leftover draws	-	-
+809f0850	draw_fullscreen_quad	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	43	11	full_texture_draw; f_83558c20*; movie_planes_draw; f_83559980; f_83559a40; f_83559ab0; +5	0	partly	leftover draws	-	-
+809f0900	agl_index_mesh_draw	BufferGetAddress CommandBufferDrawElements CommandBufferDrawElementsInstanced	70	96	pass_bloom_detect*; pass_vrs_bilateral*; dof_mesh_draw*; f_80289240; pass_sky_lut*; f_803b3eb0; +90	0	ours (hook)	-	-	-
+809f0a20	agl_vertex_array_buffers_bind	BufferGetAddress CommandBufferBindVertexBuffer	65	94	f_8025d260; pass_vrs_bilateral*; dof_mesh_draw*; f_80289240; pass_sky_lut*; f_803b3eb0; +88	0	ours (hook)	-	-	-
+809f0b30	f_809f0b30	CommandBufferUpdateUniformBuffer	73	11	f_80698e20; f_809f04e0; f_809f0c60; f_834c3d10; f_834c3d90; f_834c3e20; +5	0	partly	leftover draws	-	-
+809f0c60	f_809f0c60	BufferGetAddress CommandBufferDrawElements	322	1	f_806836e0	0	game	leftover draws	-	-
+809f1180	f_809f1180	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	23	61	f_8025d260; pass_vrs_bilateral*; f_80289240; pass_snapshot*; f_8067cfc0*; color_copy_second_draw; +55	0	ours (hook)	-	-	-
+809f11e0	shader_uniform_block_bind	CommandBufferUpdateUniformBuffer	109	30	pass_bloom_detect*; pass_dof*; f_80289240; f_809f0c60; f_80a25570; f_834c3570; +24	0	partly	leftover draws	-	-
+809f13a0	texture_mip_chain_draw	CommandBufferBarrier	532	6	noise_render_common; tera_normalmap_draw; terrain_tera_polish; f_83a6d100; f_83aca6a0; f_83aca900	0	libs, not connected	terrain	-	test terrain_mip_levels
+809f1bf0	texture_mip_level_draw_2d	CommandBufferUpdateUniformBuffer	134	3	texture_mip_chain_draw; f_809f3900; dof_level_draw*	0	partly	leftover draws	-	-
+809f1e80	tera_normalmap_draw	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	880	1	tera_normalmap_resource_draw	0	libs, not connected	terrain	-	test terrain_normalmap_pass
+809f2f10	f_809f2f10	CommandBufferBarrier	555	8	f_809f0c60; tera_normalmap_draw; f_809f43c0; f_83ac9bc0; f_83aca6a0; f_83aca900; +2	0	game	terrain	-	-
+809f43c0	f_809f43c0	CommandBufferUpdateUniformBuffer MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	466	1	f_809f43b0	0	game	leftover draws	-	-
+809f4b20	f_809f4b20	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	300	2	f_809f43c0; f_83ac9bc0	0	game	leftover draws	-	-
+80a25570	f_80a25570	BufferGetAddress CommandBufferBarrier CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer	1999	1	f_80a252c0	0	game	leftover draws	-	-
+80a30a00	f_80a30a00	BufferFinalize	72	48	f_80a2f0a0; f_80a2fcf0; f_80a30050; f_80a30280; f_80a30310; f_80a30490; +42	0	game	blocks	-	-
+80a33ad0	tera_scene_view_refresh	MemoryPoolFlushMappedRange MemoryPoolGetFlags	536	3	f_8068eee0; tera_scene_node_ids; f_80a398b0	0	libs, not connected	terrain	-	gpu-memory.md: tera_ViewBlock.cpp has it; hr uses it, not hooked
+80a38800	tera_scene_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1065	1	terrain_scene_load	0	game	terrain	-	-
+80a3dfc0	f_80a3dfc0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	164	3	cull_cpu_shapes; f_80369d90; model_world_matrix_set_full	0	libs, not connected	models	-	gpu-memory.md: ring writer used by `SetModelWorldMatrixFull` and the cull; 
+80a47660	pass_opaque_xlu	CommandBufferBarrier CommandBufferWaitEvent	1649	3	layer_item_step*; layer_3d_delegate_invoke; layer_3d_draw_method	0	ours (hook)	-	-	-
+80af5250	f_80af5250	BufferGetAddress CommandBufferBindStorageBuffer	198	1	f_802a03f0	0	game	shape lists	-	-
+80b19360	f_80b19360	MemoryPoolFlushMappedRange MemoryPoolGetFlags	364	1	f_80b19210	0	game	probes	-	-
+80b5b7a0	f_80b5b7a0	MemoryPoolFinalize	46	105	f_8069d150; f_8093be10; f_80b5b920; f_831e3020; f_831e3030; f_831e4c20; +99	1	game	pools	-	-
+80b64b90	f_80b64b90	DeviceRegisterFastClearColor	23	1	gfx_scene_ext_setup	0	game	boot	-	-
+80b64c00	f_80b64c00	DeviceRegisterFastClearColor	30	1	dta_create	0	game	boot	-	-
+80b65f00	shader_sharcb_load	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferInitialize MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolGetBufferAddress MemoryPoolInitialize	197	1	sharcb_programs_build	0	game	programs	-	-
+80b66400	sharcb_programs_build	BufferGetAddress	349	6	f_80b696d0; tera_common_programs_init; heap_graphics_rest; f_80b7cc30; f_80b7d4a0; f_83b71980	0	game	programs	-	-
+80bd22b0	texdata_copy_to_buffer	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferFlushMappedRange BufferGetAddress BufferInitialize BufferInvalidateMappedRange CommandBufferBeginRecording CommandBufferCopyTextureToBuffer CommandBufferEndRecording QueueFinish QueueSubmitCommands	248	3	texdata_serialize_jpg; texdata_serialize_tga; texdata_serialize_png	0	game	capture	-	-
+80bd2690	gfx_immediate_end	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed MemoryPoolFlushMappedRange MemoryPoolGetFlags	128	3	texdata_copy_to_buffer; f_834bf3a0; f_83a6d420	0	game	submit	-	-
+80c4acc0	f_80c4acc0	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferGetAddress BufferInitialize	84	1	dta_create	0	game	blocks	-	-
+80c4cad0	agl_driver_mgr_dl	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferGetAddress BufferInitialize TextureBuilderGetStorageClass	711	1	f_80c4cac0	0	game	boot	-	-
+80c4d6e0	agl_ssb_set_storage	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInitialize	131	4	f_80c4e130; gpu_result_block_a_create; f_83ad85a0; f_83b11a70	0	game	blocks	-	-
+80c4df00	agl_span_invalidate	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	30	4	f_809f43c0; f_80c4dda0; f_8353c2d0; terrain_write_texels	0	game	blocks	-	-
+80c4df80	f_80c4df80	CommandBufferEndRecording CommandBufferFinalize CommandBufferGetCommandMemoryUsed CommandBufferGetControlMemoryUsed MemoryPoolFlushMappedRange MemoryPoolGetFlags	86	3	f_80c4dda0; f_834bb6b0; f_83aca1d0	0	game	submit	-	-
+80c4e1d0	f_80c4e1d0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	30	18	sky_lut_copy; f_8086ee30; f_8093b340; gpu_storage_cpu_flush; texdata_init_jpg; agl_driver_mgr_dl; +12	0	game	blocks	-	-
+80c4e880	probe_storage_records_write	MemoryPoolFlushMappedRange MemoryPoolGetFlags	88	1	bake_records_register	0	game	probes	-	-
+80c4ee30	bake_records_textures_request	DeviceGetTextureHandle	192	1	bake_records_register	0	game	probes	-	-
+80c4fd10	agl_gpu_timestamp_array	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferGetAddress BufferInitialize	428	3	f_80c4fa80; f_80c51190; agl_render_dl_buffer	0	game	boot	-	-
+80c51190	f_80c51190	EventBuilderSetDefaults EventBuilderSetStorage EventInitialize QueueBuilderGetQueueMemorySize QueueBuilderSetCommandMemorySize QueueBuilderSetComputeMemorySize QueueBuilderSetControlMemorySize QueueBuilderSetDefaults QueueBuilderSetDevice QueueBuilderSetFlags QueueBuilderSetPrimaryQueue QueueBuilderSetQueueMemory QueueInitialize SyncInitialize	507	1	agl_driver_mgr_dl	0	game	boot	-	-
+80c583d0	ubo_object_flush	MemoryPoolFlushMappedRange MemoryPoolGetFlags	89	58	cull_geometry_draw_view; f_800700a0; f_8007e200; depth_grid_buffers_create; f_8068e390; f_8069c900; +52	0	game	blocks	-	-
+80c59d20	f_80c59d20	MemoryPoolFlushMappedRange MemoryPoolGetFlags	216	1	cull_gather_lists_create	0	game	foliage	-	-
+80c5b2b0	ubo_view_env_blocks_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1126	4	f_808269d0; f_80c50870; env_cube_manager_init; f_80dd71a0	0	libs, not connected	views	-	gpu-memory.md: `CreateViewBlocks`; hook it
+80c5c5a0	gpu_calc_block_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1082	2	probe_calc_block_init; f_80c5c450	0	libs, not connected	probes	-	gpu-memory.md: `LightProbeStorage::Create`; hook it
+80c5da90	cull_task_block_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	743	2	cull_gpu_object_b_create; cull_task_block_fill	0	libs, not connected	foliage	-	gpu-memory.md: `CreateTaskBlocks`; hook it
+80c5ea90	view_frustum_cluster_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	378	3	f_80c5d7a0; env_cube_manager_init; f_80dd71a0	0	libs, not connected	views	-	gpu-memory.md: `ViewFrustumCluster::Create`; hook it
+80c612a0	cull_gpu_results_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	473	1	cull_gpu_object_a_create	0	game	foliage	-	-
+80c62260	cull_scene_blocks_init	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1287	1	foliage_ctx_scene_setup	0	game	foliage	-	-
+80c63e70	foliage_grid_block_fill	MemoryPoolFlushMappedRange MemoryPoolGetFlags	274	1	cull_scene_blocks_init	0	game	foliage	-	-
+80c642c0	f_80c642c0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	226	2	cull_gpu_object_b_create; foliage_grid_block_fill	0	game	foliage	-	-
+80c64650	cull_address_block_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	320	1	foliage_grid_block_fill	0	game	foliage	-	-
+80c73380	dof_vignetting_set	CommandBufferUpdateUniformBuffer	547	1	pass_dof*	0	ours (all callers)	-	-	-
+80c7bd00	job_list_build_b	MemoryPoolFlushMappedRange MemoryPoolGetFlags	2420	1	f_80c7bbb0	0	libs, not connected	cull	-	test pipeline_create
+80cabe50	vegetation_shootbranch_params	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1759	1	vegetation_shoot_param_pack	0	libs, not connected	foliage	-	gpu-memory.md: gsys_FoliageParam.cpp; hook it
+80cb2a40	cull_task_block_fill	MemoryPoolFlushMappedRange MemoryPoolGetFlags	414	1	cull_scene_blocks_init	0	libs, not connected	foliage	-	gpu-memory.md: `Fill` (gsys_Foliage.h:523); hook it
+80ce3570	f_80ce3570	SamplerBuilderSetBorderColor SamplerBuilderSetCompare SamplerBuilderSetDefaults SamplerBuilderSetDevice SamplerBuilderSetLodBias SamplerBuilderSetLodClamp SamplerBuilderSetMaxAnisotropy SamplerBuilderSetMinMagFilter SamplerBuilderSetReductionFilter SamplerBuilderSetWrapMode SamplerFinalize SamplerInitialize SamplerPoolRegisterSampler	223	3	sampler_desc_register*; system_texture_table_write*; f_8067b9b0*	0	ours (hook)	-	-	-
+80d34500	gfx_device_construct	DeviceSetDepthMode DeviceSetWindowOriginMode	60	1	sead_framework_graphics_init	0	game	boot	-	-
+80d7e090	terrain_tera_polish	CommandBufferBarrier	421	0	-	0	game	terrain	-	-
+80ddecc0	f_80ddecc0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	335	1	texdata_model_procedural	0	game	textures	-	-
+80ddf3e0	f_80ddf3e0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	176	0	-	1	ours (all callers)	-	-	-
+80eb3400	f_80eb3400	SamplerGetBorderColor SamplerGetCompare SamplerGetLodBias SamplerGetLodClamp SamplerGetMaxAnisotropy SamplerGetMinMagFilter SamplerGetReductionFilter SamplerGetWrapMode	90	2	f_80eb3380; f_834bf4a0	0	game	descriptors	-	-
+80ece560	gpu_result_block_b_create	MemoryPoolFlushMappedRange MemoryPoolGetFlags	156	1	f_80ece4a0	0	game	views	-	-
+80ef9f80	f_80ef9f80	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	163	0	-	1	ours (all callers)	-	-	-
+80f46c30	f_80f46c30	DeviceGetInteger	67	3	f_80f46ab0; f_80f46b80; f_80f46d40	0	game	boot	-	-
+80f69040	sead_device_queue_pools	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferInitialize BufferMap CommandBufferInitialize CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData DeviceGetInteger EventBuilderSetDefaults EventBuilderSetStorage EventInitialize MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize QueueBuilderGetQueueMemorySize QueueBuilderSetCommandMemorySize QueueBuilderSetComputeMemorySize QueueBuilderSetControlMemorySize QueueBuilderSetDefaults QueueBuilderSetDevice QueueBuilderSetFlags QueueBuilderSetQueueMemory QueueInitialize SyncInitialize	577	1	sead_framework_graphics_init	0	game	boot	-	-
+80f69970	f_80f69970	WindowSetPresentInterval	12	3	frame_variable_refresh; sead_device_queue_pools; f_8348c5c0	0	game	present	-	-
+80f6c9d0	agl_memory_pool_create	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize MemoryPoolMap	119	5	agl_texture_heap_create; agl_memory_pool_create_b; f_80f6dc20; texdata_replace_request_pool; f_83bada70	0	game	pools	-	-
+80f6cbb0	f_80f6cbb0	MemoryPoolFinalize	35	3	f_8093f4e0; agl_memory_pool_create; f_834bbc10	0	game	pools	-	-
+80f6dc20	f_80f6dc20	MemoryPoolGetBufferAddress	50	1	f_80f6d8e0	0	game	pools	-	-
+80f71a00	ndsr_network_setup	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolFlushMappedRange MemoryPoolGetBufferAddress MemoryPoolGetSize MemoryPoolInitialize MemoryPoolMap SamplerBuilderSetBorderColor SamplerBuilderSetDefaults SamplerBuilderSetDevice SamplerBuilderSetMinMagFilter SamplerBuilderSetWrapMode SamplerInitialize	629	1	ndsr_network_build	0	game	upscaler	-	-
+810385a0	f_810385a0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	177	0	-	1	ours (all callers)	-	-	-
+81133320	f_81133320	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	279	0	-	1	ours (all callers)	-	-	-
+8114e4f0	display_buffers_pool_init	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize SyncInitialize TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize WindowAcquireTexture WindowBuilderSetDefaults WindowBuilderSetDevice WindowBuilderSetNativeWindow WindowBuilderSetNumActiveTextures WindowBuilderSetPresentInterval WindowBuilderSetTextures WindowInitialize	335	0	-	1	game	present	-	-
+811c9ba0	dta_virtual_pool_create	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize MemoryPoolMapVirtual	151	1	dta_pool_record_create	0	game	pools	-	-
+81207a50	frame_wait_present_acquire	WindowAcquireTexture WindowSetCrop	140	0	-	2	game	present	-	-
+81207c80	f_81207c80	WindowSetNumActiveTextures	6	1	frame_wait_present_acquire	0	game	present	-	-
+812342c0	cull_cpu_occlusion_reader	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	1896	0	-	1	libs, not connected	cull	-	gpu-memory.md: `CallModelInstancesView` (entry 79); hook with the CPU cull
+812bd260	f_812bd260	DeviceGetInteger	121	1	f_80f6ab00	0	game	blocks	-	-
+812bd450	gfx_buffer_invalidate_cached	BufferInvalidateMappedRange	8	3	f_81236160; f_812bccf0; shape_weights_write	0	game	blocks	-	-
+812bd470	f_812bd470	BufferSetDebugLabel	6	1	f_812bcb50	0	game	blocks	-	-
+812bd490	f_812bd490	DeviceGetInteger	16	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd4d0	f_812bd4d0	DeviceGetInteger	16	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd510	f_812bd510	CommandBufferInitialize CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode	51	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd640	f_812bd640	CommandBufferFinalize DeviceFinalizeCommandHandle	33	2	vfx_curl_noise_staging; f_812c3c40	0	game	effects	-	-
+812bd6d0	f_812bd6d0	CommandBufferAddCommandMemory	6	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd6f0	f_812bd6f0	CommandBufferAddControlMemory	5	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd720	vfx_noise_list_begin	CommandBufferBeginRecording DeviceFinalizeCommandHandle	34	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd7b0	f_812bd7b0	CommandBufferEndRecording	16	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bd7f0	vfx_dispatch_compute	CommandBufferDispatchCompute	5	1	vfx_compute_2x1*	0	ours (all callers)	-	-	-
+812bd810	f_812bd810	CommandBufferDrawArrays	22	1	f_8129a130	0	game	effects	-	-
+812bd870	gfx_draw_arrays_instanced	CommandBufferDrawArraysInstanced	28	4	f_805e5bd0; vfx_particle_renderer_inst_draw; f_812a4420; f_812a8dc0	0	game	effects	-	-
+812bd8e0	gfx_bind_polygon_state	CommandBufferBindMultisampleState CommandBufferBindPolygonState CommandBufferSetConservativeRasterEnable CommandBufferSetDepthClamp CommandBufferSetPolygonOffsetClamp CommandBufferSetRasterizerDiscard CommandBufferSetSampleMask	59	3	vfx_render_state_bind; f_8155d1f0; f_8155d590	0	game	2D	-	-
+812bd9d0	gfx_bind_program	CommandBufferBindProgram	24	3	vfx_renderer_program_bind; vfx_compute_program_bind; f_814f2010	0	game	2D	-	-
+812bda40	gfx_copy_buffer_to_texture	BufferGetAddress CommandBufferCopyBufferToTexture CommandBufferSetCopyImageStride CommandBufferSetCopyRowStride TextureGetTarget TextureViewSetDefaults TextureViewSetLevels	90	1	vfx_curl_noise_staging	0	game	effects	-	-
+812bdbe0	f_812bdbe0	CommandBufferBarrier	11	5	vfx_curl_noise_staging; f_8150e380; f_81558540; f_81559230; f_81559630	0	game	effects	-	-
+812bdc10	f_812bdc10	CommandBufferResetCounter	19	1	f_8156a600	0	game	2D	-	-
+812bdc60	f_812bdc60	CommandBufferReportCounter	27	1	f_8156a6b0	0	game	2D	-	-
+812bdcd0	f_812bdcd0	CommandBufferReportCounter	17	2	f_8156a600; f_8156a6b0	0	game	2D	-	-
+812bdd20	f_812bdd20	CommandBufferSetDepthRanges CommandBufferSetViewports	124	2	f_8155d310; f_8155d590	0	game	2D	-	-
+812bdf20	f_812bdf20	CommandBufferSetScissors	87	2	f_8155d3e0; f_8155d590	0	game	2D	-	-
+812be080	gfx_bind_storage	CommandBufferBindStorageBuffer	29	10	vfx_emitter_buffer_bind_storage; vfx_emitter_c14_write; f_81257050; vfx_compute_2x1*; f_8129a130; f_812a4420; +4	0	partly	effects	-	-
+812be240	gfx_memory_pool_map	MemoryPoolMap	5	2	font_glyph_tex_reset; f_815640c0	0	game	pools	-	-
+812be270	f_812be270	MemoryPoolSetDebugLabel	6	1	f_812bc750	0	game	pools	-	-
+812be290	nvn_procs_load	(loads every proc)	5153	1	sead_framework_graphics_init	0	game	boot	-	-
+812c3520	f_812c3520	QueueBuilderSetComputeMemorySize QueueBuilderSetDefaults QueueBuilderSetFlags QueueBuilderSetPrimaryQueue	49	1	f_812c3b90	0	game	effects	-	-
+812c35f0	f_812c35f0	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage	29	1	gfx_memory_pool_init	0	game	pools	-	-
+812c3680	f_812c3680	TextureBuilderSetDefaults TextureBuilderSetDepth TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetHeight TextureBuilderSetLevels TextureBuilderSetPackagedTextureLayout TextureBuilderSetSamples TextureBuilderSetStride TextureBuilderSetTarget TextureBuilderSetWidth	158	3	gfx_texture_initialize; f_812c5820; f_812c58a0	0	game	textures	-	-
+812c3900	f_812c3900	SamplerBuilderSetBorderColor SamplerBuilderSetCompare SamplerBuilderSetDefaults SamplerBuilderSetLodBias SamplerBuilderSetLodClamp SamplerBuilderSetMaxAnisotropy SamplerBuilderSetMinMagFilter SamplerBuilderSetReductionFilter SamplerBuilderSetWrapMode	116	1	f_812c5b00	0	game	descriptors	-	-
+812c3b90	f_812c3b90	QueueBuilderSetDevice QueueInitialize	41	1	vfx_curl_noise_staging	0	game	effects	-	-
+812c3c40	f_812c3c40	QueueFinalize	31	1	vfx_curl_noise_staging	0	game	effects	-	-
+812c3cc0	f_812c3cc0	QueueFenceSync QueueSubmitCommands	29	1	vfx_curl_noise_staging	0	game	effects	-	-
+812c3d40	f_812c3d40	QueueFinish	5	1	vfx_curl_noise_staging	0	game	effects	-	-
+812c3d60	gfx_shader_binary_pool_init	MemoryPoolGetBufferAddress	183	2	g3d_shader_archive_setup; g3d_shader_init_caller	0	game	programs	-	-
+812c40a0	f_812c40a0	DeviceGetInteger	132	1	f_812bca00	0	game	programs	-	-
+812c42c0	gfx_shader_initialize	DeviceGetInteger MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolGetBufferAddress MemoryPoolInitialize ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitialize ProgramInitializeFromBuilder ProgramSetShaders ProgramSetShadersExt	778	3	g3d_shader_init_caller; f_814f14c0; g3d_shader_program_setup_cb	0	game	programs	-	-
+812c4f00	gfx_shader_finalize	MemoryPoolFinalize ProgramFinalize	39	3	f_81279da0; f_814f14c0; f_814f20e0	0	game	programs	-	-
+812c5820	f_812c5820	TextureBuilderGetStorageAlignment TextureBuilderSetDevice	32	1	font_glyph_tex_init	0	game	textures	-	-
+812c58a0	f_812c58a0	TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDevice	43	2	f_81236160; f_815640c0	0	game	textures	-	-
+812c5960	f_812c5960	TextureViewSetFormat	4	1	gfx_texture_view_initialize	0	game	textures	-	-
+812c5b00	f_812c5b00	SamplerBuilderSetDevice SamplerInitialize	36	1	f_814ec060	0	game	descriptors	-	-
+812c5b90	f_812c5b90	SamplerFinalize	15	1	f_814ec100	0	game	descriptors	-	-
+81501f60	f_81501f60	MemoryPoolFinalize SamplerFinalize	79	1	f_83518d40	0	game	upscaler	-	-
+815020a0	smaa_graphics	DeviceGetTextureHandle TextureGetHeight TextureGetWidth	89	1	pass_smaa_edge*	0	game, called by libs	upscaler	-	-
+81502210	ndsr_network_run_kind1	DeviceGetImageHandle DeviceGetTextureHandle	44	1	pass_smaa_output*	0	game, called by libs	upscaler	-	-
+815022c0	ndsr_network_run_kind2	DeviceGetImageHandle DeviceGetTextureHandle	50	1	pass_smaa_output*	0	game, called by libs	upscaler	-	-
+815023d0	f_815023d0	ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder	193	1	ndsr_network_setup	0	game	upscaler	-	-
+815026e0	f_815026e0	ProgramFinalize TextureFinalize	56	1	f_81501f60	0	game	upscaler	-	-
+815027c0	f_815027c0	BlendStateSetDefaults ChannelMaskStateSetDefaults ColorStateSetDefaults CommandBufferBarrier CommandBufferBindBlendState CommandBufferBindChannelMaskState CommandBufferBindColorState CommandBufferBindDepthStencilState CommandBufferBindMultisampleState CommandBufferBindPolygonState CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindTextures CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState CommandBufferClearColor CommandBufferClearDepthStencil CommandBufferDrawArrays CommandBufferPushGraphicsConstants CommandBufferSetRenderTargets CommandBufferSetScissor CommandBufferSetStencilCullCriteria CommandBufferSetStencilMask CommandBufferSetStencilRef CommandBufferSetStencilValueMask CommandBufferSetViewport DepthStencilStateSetDefaults DepthStencilStateSetDepthTestEnable DepthStencilStateSetDepthWriteEnable DepthStencilStateSetStencilFunc DepthStencilStateSetStencilOp DepthStencilStateSetStencilTestEnable MultisampleStateSetDefaults PolygonStateSetDefaults TextureGetFormat TextureGetHeight TextureGetWidth TextureViewSetDefaults TextureViewSetFormat	564	1	smaa_graphics	0	game	upscaler	-	-
+81503090	f_81503090	DeviceGetTextureHandle TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDepthStencilMode TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetLevels TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetSwizzle TextureBuilderSetTarget TextureInitialize	124	2	f_815023d0; f_81503280	0	game	upscaler	-	-
+81503280	f_81503280	ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder	187	1	ndsr_network_setup	0	game	upscaler	-	-
+81503580	f_81503580	ProgramFinalize TextureFinalize	56	1	f_81501f60	0	game	upscaler	-	-
+81503660	pass_texture_clear	CommandBufferClearTexture	48	1	pass_smaa_args*	0	ours (all callers)	-	-	-
+81503720	smaa_ndsr_blend_dispatch	CommandBufferBarrier CommandBufferBindImages CommandBufferBindProgram CommandBufferBindStorageBuffers CommandBufferBindTextures CommandBufferBindUniformBuffer CommandBufferClearBuffer CommandBufferDispatchCompute CommandBufferDispatchComputeIndirect CommandBufferPushComputeConstants TextureGetFormat TextureGetHeight TextureGetWidth	273	1	pass_smaa_args*	0	ours (all callers)	-	-	-
+81503ce0	ndsr_networks_init	ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder	55	1	f_81503b80	0	game	upscaler	-	-
+81503dc0	f_81503dc0	ProgramFinalize	13	1	f_81503c80	0	game	upscaler	-	-
+81503e00	f_81503e00	CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants TextureGetHeight TextureGetWidth	135	1	ndsr_network_run_kind1	0	game	upscaler	-	-
+81504020	f_81504020	CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants TextureGetHeight TextureGetWidth	164	1	ndsr_network_run_kind3*	0	ours (all callers)	-	-	-
+815042b0	f_815042b0	CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants TextureGetHeight TextureGetWidth	140	1	ndsr_network_run_kind2	0	game	upscaler	-	-
+8151c250	f_8151c250	CommandBufferClearTexture CommandBufferCopyTextureToTexture TextureGetTarget TextureViewSetDefaults TextureViewSetLevels	226	1	f_81558e00	0	game	2D	-	-
+8155fb80	f_8155fb80	CommandBufferBindShadingRateImage CommandBufferSetShadingRatePaletteMode CommandBufferShadingRateImagePalette	32	1	ui_pane_draw_dispatch	0	game	2D	-	-
+8155fc00	f_8155fc00	CommandBufferSetShadingRatePaletteMode CommandBufferShadingRateImagePalette	23	1	ui_pane_draw_dispatch	0	game	2D	-	-
+82104d20	ndve_network_build	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetLevels TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize TexturePoolRegisterTexture	609	2	ndve_network_build_default; ndve_create	0	game	movie	-	-
+821056f0	ndve_destroy	MemoryPoolFinalize TextureFinalize	51	1	f_83b82dc0	0	game	movie	-	-
+821057e0	ndve_output_view	TextureGetFormat TexturePoolRegisterTexture TextureViewSetDefaults TextureViewSetFormat	188	1	movie_renderer_draw_ndve	0	game	movie	-	-
+82105e20	ndve_programs_init_b	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolGetBufferAddress MemoryPoolInitialize MemoryPoolMap ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder SamplerBuilderSetCompare SamplerBuilderSetDefaults SamplerBuilderSetDevice SamplerBuilderSetMaxAnisotropy SamplerBuilderSetMinMagFilter SamplerBuilderSetWrapMode SamplerInitialize SamplerPoolRegisterSampler TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize TexturePoolRegisterTexture	312	1	f_82105d20	0	game	movie	-	-
+82106300	f_82106300	MemoryPoolFinalize ProgramFinalize SamplerFinalize TextureFinalize	50	1	ndve_destroy	0	game	movie	-	-
+821063e0	f_821063e0	CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants DeviceGetImageHandle DeviceGetTexelFetchHandle DeviceGetTextureHandle TextureGetHeight TextureGetWidth	184	1	f_821063d0	0	game	movie	-	-
+821066c0	ndve_programs_init_c	ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder	55	1	ndve_programs_init_b	0	game	movie	-	-
+821067a0	f_821067a0	ProgramFinalize	13	1	f_82106300	0	game	movie	-	-
+821067e0	f_821067e0	CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants TextureGetHeight TextureGetWidth	151	1	f_821063e0	0	game	movie	-	-
+82108500	f_82108500	BufferFlushMappedRange BufferMap DeviceGetInteger SamplerBuilderSetDefaults SamplerBuilderSetDevice SamplerBuilderSetWrapMode SamplerInitialize SamplerPoolRegisterSampler	562	2	f_82106a40; f_82106be0	0	game	movie	-	-
+82108de0	f_82108de0	TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetTarget	513	1	f_82108500	0	game	movie	-	-
+82109850	f_82109850	BufferGetAddress	45	1	f_82108500	0	game	movie	-	-
+82109910	f_82109910	TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize TexturePoolRegisterTexture	189	1	f_82108500	0	game	movie	-	-
+82109c10	f_82109c10	TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize TexturePoolRegisterTexture	100	1	f_82108500	0	game	movie	-	-
+82109da0	f_82109da0	SamplerFinalize TextureFinalize	183	2	f_82106a40; f_82106d30	0	game	movie	-	-
+8210a140	f_8210a140	DeviceGetImageHandle DeviceGetTextureHandle	269	1	f_8210a090	0	game	movie	-	-
+8210a580	f_8210a580	DeviceGetImageHandle DeviceGetTextureHandle	208	1	f_8210a090	0	game	movie	-	-
+8210a8c0	ndve_programs_init_a	BufferFlushMappedRange BufferGetAddress BufferMap DeviceGetInteger ProgramBuilderSetDefaults ProgramBuilderSetDevice ProgramBuilderSetShaders ProgramInitializeFromBuilder	109	1	f_82108500	0	game	movie	-	-
+8210aa90	f_8210aa90	ProgramFinalize	20	2	f_821075e0; f_82109da0	0	game	movie	-	-
+8210aae0	f_8210aae0	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize	58	1	f_82109850	0	game	movie	-	-
+8210abd0	f_8210abd0	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferInitialize	56	2	f_82109850; ndve_programs_init_a	0	game	movie	-	-
+8210acf0	f_8210acf0	BufferFinalize BufferGetMemoryOffset	18	2	f_82109da0; f_8210aa90	0	game	movie	-	-
+8210ad50	f_8210ad50	MemoryPoolFinalize	20	3	f_82106a40; f_82106d30; f_82109da0	0	game	movie	-	-
+8210b460	f_8210b460	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	1016	0	-	1	game	movie	-	-
+8210c500	f_8210c500	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+8210c6a0	f_8210c6a0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	941	0	-	1	game	movie	-	-
+8210d600	f_8210d600	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+8210d7a0	f_8210d7a0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	924	0	-	1	game	movie	-	-
+8210e6b0	f_8210e6b0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+8210e850	f_8210e850	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	1007	0	-	1	game	movie	-	-
+8210f8b0	f_8210f8b0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+8210fa50	f_8210fa50	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	925	0	-	1	game	movie	-	-
+82110970	f_82110970	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+82110b10	f_82110b10	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	921	0	-	1	game	movie	-	-
+82111a20	f_82111a20	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+82111bc0	f_82111bc0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	810	0	-	1	game	movie	-	-
+82112910	f_82112910	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	932	0	-	1	game	movie	-	-
+82113840	f_82113840	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	882	0	-	1	game	movie	-	-
+821146b0	f_821146b0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+82114850	f_82114850	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	908	0	-	1	game	movie	-	-
+82115720	f_82115720	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute	61	0	-	1	game	movie	-	-
+821158c0	f_821158c0	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	809	0	-	1	game	movie	-	-
+82116610	f_82116610	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	789	0	-	1	game	movie	-	-
+82117310	f_82117310	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindStorageBuffer CommandBufferBindTexture CommandBufferDispatchCompute	809	0	-	1	game	movie	-	-
+82118060	f_82118060	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants	70	0	-	1	game	movie	-	-
+82118300	f_82118300	CommandBufferBarrier CommandBufferBindImage CommandBufferBindProgram CommandBufferBindTexture CommandBufferDispatchCompute CommandBufferPushComputeConstants	72	0	-	1	game	movie	-	-
+82c01010	f_82c01010	CommandBufferDrawMeshTasksIndirect	68	1	f_82c01f10	0	game	foliage	-	-
+82c01af0	foliage_forest_draw	CommandBufferDrawMeshTasksIndirect	196	0	-	1	game	foliage	-	-
+82c024f0	mesh_drawer_culled_b	CommandBufferDrawMeshTasksIndirect	194	0	-	1	game	foliage	-	-
+82c02bc0	mesh_drawer_culled_a	CommandBufferDrawMeshTasksIndirect	192	0	-	1	game	foliage	-	-
+82c02f20	job_sync_pre_draw_a	CommandBufferBarrier CommandBufferWaitEvent	122	0	-	1	game	submit	-	-
+82c03170	job_sync_pre_draw_b	CommandBufferBarrier CommandBufferWaitEvent	122	0	-	1	game	submit	-	-
+82c03470	mesh_drawer_gather_b	CommandBufferDrawMeshTasksIndirect CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	271	0	-	1	game	foliage	-	-
+82c039c0	mesh_drawer_gather_a	CommandBufferDrawMeshTasksIndirect CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	270	0	-	1	libs, not connected	foliage	-	test foliage_gather
+82c1d340	actor_records_read_b	MemoryPoolFlushMappedRange MemoryPoolGetFlags	156	1	cull_object_b_frame	0	libs, not connected	foliage	readbacks (callers)	gpu-memory.md: the counter list in gsys_FoliageGatherQuery.cpp; hook it
+82c1d750	actor_records_read_a	MemoryPoolFlushMappedRange MemoryPoolGetFlags	998	1	cull_object_b_frame	0	libs, not connected	foliage	readbacks (callers)	gpu-memory.md: `FoliageGatherList::ReadBack`; hook it
+82c201c0	f_82c201c0	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	177	1	f_82c1f950	0	game	foliage	-	-
+82c222a0	vegetation_draw_list_dispatch	CommandBufferDispatchCompute	350	1	cull_pass_calls_a*	0	ours (all callers)	-	-	-
+82c22820	vegetation_grid_draw_list_dispatch	CommandBufferDispatchCompute	177	2	cull_pass_calls_a*; cull_pass_vegetation*	0	ours (all callers)	-	-	-
+82c24db0	vegetation_res_lists_load	MemoryPoolFlushMappedRange MemoryPoolGetFlags	12394	2	f_82c205a0; foliage_mgr_update	0	game	foliage	-	-
+831e1200	f_831e1200	MemoryPoolFlushMappedRange MemoryPoolGetFlags	229	1	f_800cbeb0	0	game	models	-	-
+831e29a0	f_831e29a0	CommandBufferUpdateUniformBuffer	107	15	color_copy_second_draw; f_834c28e0; f_834c2ee0; f_834c3570; f_834c3ee0; f_834c49f0; +9	0	partly	leftover draws	-	-
+831e2b50	f_831e2b50	CommandBufferUpdateUniformBuffer	109	33	f_8025d260; pass_vrs_bilateral*; f_80289240; color_copy_second_draw; f_80a25570; grid_occluder_draw; +27	0	partly	leftover draws	-	-
+831e2d10	f_831e2d10	CommandBufferUpdateUniformBuffer	113	16	f_8025d260; f_80289240; color_copy_second_draw; f_80a25570; f_834c3570; f_834c3ee0; +10	0	game	leftover draws	-	-
+831e5990	f_831e5990	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	239	1	pass_local_shadow	0	game	shadows	-	-
+831e6360	f_831e6360	DeviceGetTextureHandle	71	2	f_8034bb40; light_shadow_params_write	0	game	views	-	-
+831f4600	f_831f4600	CommandBufferUpdateUniformBuffer	108	15	pass_vrs_bilateral*; f_80289240; f_83552fc0; f_835530a0; f_83553a00; f_83554550; +9	0	partly	leftover draws	-	-
+831f7f00	color_copy_optional_draw	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	141	1	pass_copy_color_buffer*	0	game, called by libs	leftover draws	-	-
+831fa4a0	job_sync_water_wait	CommandBufferWaitEvent	63	0	-	1	game	submit	-	-
+8348be50	sead_framework_graphics_init	DeviceBuilderSetDefaults DeviceBuilderSetFlags DeviceGetInteger DeviceInstallDebugCallback	444	1	sys_nn_main_body	0	game	boot	-	-
+8348c9b0	f_8348c9b0	QueuePresentTexture	37	0	-	1	game	present	-	-
+8348cb20	f_8348cb20	DeviceGetTimestampInNanoseconds	45	0	-	1	game	present	-	-
+8348f430	f_8348f430	CommandBufferBindProgram	11	0	-	1	game	leftover draws	-	-
+8348f480	f_8348f480	BufferGetAddress CommandBufferBindUniformBuffer CommandBufferDrawArrays	400	1	f_834a75c0	1	game	leftover draws	-	-
+8348fb00	f_8348fb00	CommandBufferSetRenderTargets	22	0	-	1	game	boot	-	-
+8348fb70	f_8348fb70	CommandBufferClearColor CommandBufferClearDepthStencil	40	0	-	1	game	boot	-	-
+8348fc10	f_8348fc10	CommandBufferCopyTextureToTexture	42	0	-	1	game	boot	-	-
+8348fcc0	f_8348fcc0	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize TextureBuilderGetStorageAlignment TextureBuilderGetStorageSize TextureBuilderSetDefaults TextureBuilderSetDevice TextureBuilderSetFlags TextureBuilderSetFormat TextureBuilderSetSize2D TextureBuilderSetStorage TextureBuilderSetTarget TextureInitialize TexturePoolRegisterTexture	249	1	sead_framework_graphics_init	0	game	boot	-	-
+83490800	f_83490800	EventSignal	9	2	texdata_copy_to_buffer; draw_holder_wait	0	game	submit	-	-
+834a5500	draw_state_color_mask	ChannelMaskStateSetChannelMask CommandBufferBindChannelMaskState	91	1	pass_dof*	0	ours (all callers)	-	-	-
+834a5670	draw_state_blend_only	BlendStateSetBlendEquation BlendStateSetBlendFunc BlendStateSetBlendTarget BlendStateSetDefaults ColorStateSetBlendEnable ColorStateSetDefaults ColorStateSetLogicOp CommandBufferBindBlendState CommandBufferBindColorState	88	1	pass_dof*	0	ours (all callers)	-	-	-
+834a57d0	polygon_state_apply	CommandBufferBindPolygonState CommandBufferSetPolygonOffsetClamp PolygonStateSetCullFace PolygonStateSetFrontFace PolygonStateSetPolygonMode PolygonStateSetPolygonOffsetEnables	50	1	draw_bias_per_shape	0	game	leftover draws	-	-
+834a6950	f_834a6950	CommandBufferBindProgram	29	9	f_832d1b10; f_832d2940; f_83717c50; f_8371b060; f_83725580; f_837296d0; +3	0	game	leftover draws	-	-
+834a7dd0	f_834a7dd0	CommandBufferSetDepthRange CommandBufferSetViewport	58	2	f_8360f570; f_8360f9a0	0	game	leftover draws	-	-
+834bb770	cull_pass_mark	CommandBufferSetRecordingMode	48	5	cull_pass_calls_a*; cull_pass_calls_c*; cull_pass_vegetation*; gfx_immediate_context_begin; f_83a6d420	0	partly	submit	-	-
+834bb9b0	f_834bb9b0	CommandBufferBarrier	21	5	f_835bc620; pass_gbuffer_blend; pass_gbuffer_vfx; pass_before_xlu; f_8361f5e0*	0	partly	leftover draws	-	-
+834bba10	f_834bba10	CommandBufferBarrier	12	1	cull_geometry_draw_view	0	game	leftover draws	-	-
+834bba40	f_834bba40	CommandBufferSetGeometryProcessingMode	5	1	pass_snapshot*	0	ours (all callers)	-	-	-
+834bbc80	f_834bbc80	MemoryPoolFlushMappedRange	40	1	ubo_heap_block_alloc	0	game	pools	-	-
+834bbd40	f_834bbd40	CommandBufferSignalEvent	61	6	depth_buffer_last_end; depth_buffer_frame_end; pass_vegetation_compute*; pass_scene_pipeline*; pass_occlusion_grid_gather*; depth_buffer_effects_end*	0	partly	submit	-	-
+834bbe40	f_834bbe40	CommandBufferWaitEvent	59	6	depth_buffer_last_end; depth_buffer_frame_end; pass_scene_pipeline*; pass_occlusion_grid_gather*; depth_buffer_effects_end*; fluid_sim_gate*	0	partly	submit	-	-
+834bc040	storage_block_barrier	CommandBufferBarrier	17	1	f_83579ce0	3	game	blocks	-	-
+834bc090	f_834bc090	CommandBufferBarrier	28	0	-	3	game	blocks	-	-
+834bc160	f_834bc160	CommandBufferBindStorageBuffer	9	0	-	3	game	blocks	-	-
+834be840	f_834be840	MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolInitialize MemoryPoolMap	63	1	ubo_heap_block_alloc	0	game	pools	-	-
+834bea00	f_834bea00	DeviceGetInteger	42	1	texdata_init_jpg	0	game	textures	-	-
+834beab0	f_834beab0	TextureGetDepth TextureGetFlags TextureGetFormat TextureGetHeight TextureGetLevels TextureGetSamples TextureGetStride TextureGetSwizzle TextureGetTarget TextureGetWidth	92	1	f_8353d410	0	game	descriptors	-	-
+834bed60	f_834bed60	BufferFinalize SamplerFinalize	178	3	f_834bf110; f_834bffe0; f_834bfff0	1	game	descriptors	-	-
+834bf030	f_834bf030	TextureFinalize	36	5	desc_reregister*; f_80064c30; texview_mip_chain_register*; f_834bed60; desc_register_view*	0	partly	descriptors	-	-
+834bf140	f_834bf140	CommandBufferClearTexture	71	1	dta_alloc*	0	ours (all callers)	-	-	-
+834bf260	f_834bf260	CommandBufferSetConservativeRasterEnable CommandBufferSetConservativeRasterMode	39	11	layer_list_record_post*; layer_list_begin_unused*; layer_gpu_cull_graphics*; f_8007dcb0; job_scheduler; job_scheduler_virtual; +5	0	partly	submit	-	-
+834bf300	f_834bf300	CommandBufferClearBuffer CommandBufferReportCounter	33	3	f_8025e280*; f_8025e4d0*; draw_set_render_targets*	0	ours (all callers)	-	-	-
+834bf440	f_834bf440	CommandBufferSetPointSize	5	2	f_83579420; f_8357a1a0	0	game	leftover draws	-	-
+834bf460	f_834bf460	CommandBufferSetLineWidth	5	2	f_83552fc0; f_83554550	0	game	leftover draws	-	-
+834bf480	f_834bf480	CommandBufferSetPrimitiveRestart	7	2	occl_gating_c; draw_stored_list_restart*	0	partly	cull	-	-
+834bf650	f_834bf650	TextureGetFormat TextureGetHeight TextureGetWidth	63	6	desc_reregister*; desc_register_texture*; f_80064c30; desc_texture_slot_b*; texview_mip_chain_register*; f_80f71640	0	partly	descriptors	-	-
+834bf750	desc_register_view	MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange TextureBuilderGetStorageSize TextureBuilderSetStorage TextureInitialize	150	121	pass_mip_chain_compute*; pass_local_shadow; pass_env_cubemap*; f_80261b40; pass_env_cubemap_face*; pass_local_shadow_depth*; +115	0	ours (hook)	-	-	-
+834bff30	f_834bff30	CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	32	1	f_83515de0*	0	ours (all callers)	-	-	-
+834bffb0	f_834bffb0	CommandBufferSetTiledCacheAction	10	1	f_83515de0*	0	ours (all callers)	-	-	-
+834c0030	f_834c0030	MemoryPoolInitialize	6	2	terrain_read_texels; terrain_write_texels	0	game	terrain	-	-
+834c0050	f_834c0050	BufferInitialize	19	2	terrain_read_texels; terrain_write_texels	0	game	terrain	-	-
+834c00a0	f_834c00a0	BufferFinalize	18	1	f_8353a480	0	game	terrain	-	-
+834c00f0	f_834c00f0	CommandBufferBarrier	6	2	dynres_gpu_timestamps; f_836cf230	0	game	dynres	-	-
+834c0110	f_834c0110	EventFinalize QueueFinalize SyncFinalize	249	2	f_834bed60; f_834c0510	1	game	boot	-	-
+834c0540	holder_submit	CommandBufferBeginRecording CommandBufferEndRecording QueueFinish QueueSubmitCommands	70	2	layer_lists_call_caller*; draw_holder_wait	0	game, called by libs	submit	-	-
+834c0660	f_834c0660	CommandBufferAddCommandMemory CommandBufferAddControlMemory CommandBufferBeginRecording CommandBufferInitialize CommandBufferReportCounter CommandBufferSetCommandMemoryCallbackEnabled CommandBufferSetMemoryCallback CommandBufferSetMemoryCallbackData CommandBufferSetRecordingMode	341	2	frame_compute_list_begin*; frame_head_begin	0	partly	submit	-	-
+834c0e00	star_field_draw	CommandBufferDrawArrays	145	1	pass_stars*	0	game, called by libs	leftover draws	-	-
+834c1070	texture_sampler_refresh	TextureViewSetDefaults TextureViewSetSwizzle	113	24	f_801a7a60; f_80289240; shape_list_build_material; shape_list_build_instance; f_80655270; f_835163f0*; +18	0	ours (hook)	-	-	-
+834c3b40	f_834c3b40	CommandBufferUpdateUniformBuffer	113	9	f_80289240; f_834c3570; f_834c3ee0; f_834c49f0; f_83541680; f_83552f20; +3	0	partly	leftover draws	-	-
+83519420	sky_bake_on_demand	BufferGetAddress CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState CommandBufferDrawElements	2731	1	sky_bake_on_demand_gate	0	game	water and sky	-	-
+8351cef0	ubo_object_invalidate	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	75	5	depth_grid_result_read; f_806dc370; f_807ce630; f_8353f4c0; f_83572370	0	game	blocks	-	-
+8351d020	f_8351d020	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	92	1	pass_depth_buffer*	0	ours (all callers)	-	-	-
+8351d360	reduced_depth_draw	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	225	1	pass_scene_layers_b*	0	game, called by libs	leftover draws	-	-
+8351d6f0	f_8351d6f0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	269	2	f_836c4970; reduced_target_end	0	game	leftover draws	-	-
+835397a0	layer_list_submit	QueueSubmitCommands	55	2	layer_lists_call_caller*; f_834bb6b0	0	game, called by libs	submit	-	-
+83539880	layer_lists_submit	QueueSubmitCommands	68	1	layer_lists_call_caller*	0	game, called by libs	submit	-	-
+83539bb0	f_83539bb0	CommandBufferClearColor CommandBufferClearDepthStencil	48	2	f_83539aa0; f_836ba530	0	game	leftover draws	-	-
+8353a290	f_8353a290	TextureViewSetDefaults TextureViewSetLayers TextureViewSetLevels	27	0	-	2	game	descriptors	-	-
+8353aa30	f_8353aa30	CommandBufferDispatchComputeIndirect	65	1	f_8360f9a0	0	game	leftover draws	-	-
+8353ab40	f_8353ab40	CommandBufferDrawMeshTasks	7	1	pass_snapshot*	0	ours (all callers)	-	-	-
+8353c2d0	f_8353c2d0	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	49	5	tera_ground_height; f_83560df0; tera_ground_material; f_83a6bb70; f_83ab8380	0	libs, not connected	terrain	-	gpu-memory.md: in tera_GroundHeight.cpp and the material look-up for two of
+8353c3a0	f_8353c3a0	CommandBufferCopyTextureToTexture TextureViewSetDefaults TextureViewSetLevels	98	1	f_8353c6b0	0	game	leftover draws	-	-
+8353c530	f_8353c530	CommandBufferCopyTextureToTexture TextureViewSetDefaults TextureViewSetLevels	95	5	pass_water_depth_copy*; f_80947380*; f_83540bb0; f_83561440; pass_motion_blur*	0	partly	leftover draws	-	-
+8353d410	f_8353d410	TextureGetMemoryOffset TextureGetMemoryPool	84	1	blit_overlay	0	game	descriptors	-	-
+8353d560	texdata_cpu_copy_region	TextureFlushTexels TextureGetFlags TextureReadTexels TextureViewSetDefaults TextureViewSetLevels TextureWriteTexels	245	3	f_83b10e30; f_83b11030; f_83b11290	0	game	textures	-	-
+8353e5d0	uniform_block_bind	CommandBufferBindUniformBuffer	42	8	pass_mip_chain_compute*; pass_local_shadow; ubo_object_bind_uniform*; cull_ubo_bind_named*; light_visibility_pass*; depth_grid_pass_bind*; +2	2	partly	blocks	-	-
+8353f220	f_8353f220	CommandBufferBarrier	49	1	f_8353fde0	0	game	leftover draws	-	-
+83540a00	f_83540a00	CommandBufferUpdateUniformBuffer	108	12	f_80289240; f_8353fde0; f_83540640; f_83540bb0; f_83541680; f_83554f30; +6	0	game	leftover draws	-	-
+835517e0	f_835517e0	BufferFinalize	49	12	f_83550bc0; f_835518b0; f_8355fba0; f_83561c20; f_8356f350; f_835702b0; +6	1	game	blocks	-	-
+835518e0	f_835518e0	BufferFinalize	30	7	f_83550bc0; f_8355fba0; f_8356f350; f_835702b0; f_835788d0; f_8361a060; +1	1	game	blocks	-	-
+83551960	f_83551960	BufferFinalize	27	0	-	1	game	blocks	-	-
+835521f0	f_835521f0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	460	2	f_83552140; f_83552dc0	0	game	leftover draws	-	-
+83552fc0	f_83552fc0	CommandBufferDrawArrays	54	13	f_805c03b0; color_copy_end_draw; f_831e7b10; f_8354a3d0; f_83552920; f_83553290; +7	0	game	leftover draws	-	-
+835533e0	f_835533e0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	309	1	f_83547540	0	game	leftover draws	-	-
+835538c0	f_835538c0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	79	6	f_83549cc0; f_8354a3d0; f_83570680; f_835a7c70; f_835a7d40; f_836c1750	0	game	leftover draws	-	-
+83553a00	f_83553a00	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	325	4	f_831ee340; f_8354a080; f_835a8f00; f_8360c340	0	game	leftover draws	-	-
+83554550	f_83554550	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	319	3	f_805c03b0; f_82bdd550; f_831e8550	0	game	leftover draws	-	-
+83554a50	f_83554a50	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	262	2	f_805bfcf0; f_805c03b0	0	game	leftover draws	-	-
+83554f30	f_83554f30	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	253	2	f_83547810; bloom_debug_draw	0	game	leftover draws	-	-
+835553c0	blit_debug	CommandBufferDrawArrays	54	2	pass_final_blit*; f_83560df0	0	partly	leftover draws	-	-
+83555f90	f_83555f90	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	225	1	f_835698a0	0	game	leftover draws	-	-
+83556320	f_83556320	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	96	3	color_copy_end_draw; f_83547540; f_8354a3d0	0	game	leftover draws	-	-
+835564a0	f_835564a0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	100	1	f_83be1ae0	0	game	leftover draws	-	-
+83556710	f_83556710	BufferGetAddress CommandBufferBindProgram CommandBufferBindTexture CommandBufferBindUniformBuffer CommandBufferBindVertexAttribState CommandBufferBindVertexBuffer CommandBufferBindVertexStreamState CommandBufferDrawElements CommandBufferUpdateUniformBuffer DeviceGetTextureHandle	1156	1	f_8353fde0	0	game	leftover draws	-	-
+83557920	f_83557920	CommandBufferDrawArrays	46	1	f_83570680	0	game	leftover draws	-	-
+83557ab0	f_83557ab0	CommandBufferDrawArrays	53	1	f_83557b90	0	game	leftover draws	-	-
+83558040	f_83558040	CommandBufferDrawArrays	27	1	f_805c03b0	0	game	leftover draws	-	-
+83559480	f_83559480	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	122	1	f_80261b40	0	game	leftover draws	-	-
+83559c60	f_83559c60	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	173	1	f_80939d90	0	game	leftover draws	-	-
+83564aa0	f_83564aa0	BufferGetAddress CommandBufferBindUniformBuffer	261	5	f_801a7a60; f_802a03f0; shape_list_build_instance; f_83604500*; f_83606290*	0	partly	shape lists	-	-
+83564ec0	f_83564ec0	CommandBufferBindTexture DeviceGetTextureHandle	168	1	f_83564390*	0	ours (all callers)	-	-	-
+83565190	f_83565190	BufferFinalize	40	1	f_83565230	1	game	blocks	-	-
+835688b0	sun_shadow_vsm_pass	BufferGetAddress CommandBufferDrawElements	1019	1	pass_sun_shadow_cascade_caller*	0	ours (all callers)	-	-	-
+8356ae30	cull_query_result_read	MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	42	2	cull_query_rotate; cull_query_rotate_pair	0	libs, not connected	cull	-	gpu-memory.md: `ReadQueryResult`; goes with the cull functions that call it
+8356aff0	f_8356aff0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	46	0	-	1	game	cull	-	-
+8356b2a0	f_8356b2a0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	46	0	-	1	game	cull	-	-
+8356b640	f_8356b640	BufferGetAddress CommandBufferBindUniformBuffer CommandBufferDrawElements	750	0	-	2	game	cull	-	-
+8356c550	f_8356c550	BufferFinalize	31	3	f_8356ae00; f_8356c300; f_8356c410	4	game	blocks	-	-
+8356dec0	f_8356dec0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	334	0	-	4	game	views	-	-
+8359f530	draw_shape_lod	CommandBufferDrawMeshTasks	28	42	f_801a7a60; shape_list_build_material; shape_list_build_instance; f_83604500*; f_8366d820*; f_8366dc60*; +36	0	partly	shape lists	-	-
+835a4e60	f_835a4e60	CommandBufferBarrier CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	553	1	probe_capture_step4	0	game	probes	-	-
+835b21f0	cull_instance_lod_flush	MemoryPoolFlushMappedRange MemoryPoolGetFlags	148	62	f_83629030; f_83629750; f_83629e70; f_8362a5a0; f_8362acd0; f_8362b440; +56	0	libs, not connected	cull	-	gpu-memory.md: libs' template has the cull's variants; hook with the cull
+835c2690	f_835c2690	CommandBufferBindStorageBuffer	681	1	draw_material_bind*	0	ours (all callers)	-	-	-
+835c3140	draw_context_geometry_mode_set	CommandBufferSetGeometryProcessingMode	37	252	f_8366d820*; f_8366dc60*; f_8366e0e0*; f_8366e400*; f_8366e960*; f_8366eef0*; +246	0	ours (all callers)	-	-	-
+835c5460	f_835c5460	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	196	0	-	1	ours (all callers)	-	-	-
+835c5770	f_835c5770	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835c5a20	f_835c5a20	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	204	0	-	1	ours (all callers)	-	-	-
+835c5d50	f_835c5d50	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	203	0	-	1	ours (all callers)	-	-	-
+835c6080	f_835c6080	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835c6330	f_835c6330	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	211	0	-	1	ours (all callers)	-	-	-
+835c6680	f_835c6680	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835c6910	f_835c6910	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	197	0	-	1	ours (all callers)	-	-	-
+835c6c30	f_835c6c30	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	171	0	-	1	ours (all callers)	-	-	-
+835c6ee0	f_835c6ee0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	204	0	-	1	ours (all callers)	-	-	-
+835c7210	f_835c7210	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835c74a0	f_835c74a0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	204	0	-	1	ours (all callers)	-	-	-
+835c77d0	f_835c77d0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	171	0	-	1	ours (all callers)	-	-	-
+835c7a80	f_835c7a80	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	211	0	-	1	ours (all callers)	-	-	-
+835c7dd0	f_835c7dd0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	195	0	-	1	ours (all callers)	-	-	-
+835c80e0	f_835c80e0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	169	0	-	1	ours (all callers)	-	-	-
+835c8390	f_835c8390	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	203	0	-	1	ours (all callers)	-	-	-
+835c86c0	f_835c86c0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835c8950	f_835c8950	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	205	0	-	1	ours (all callers)	-	-	-
+835c8c90	f_835c8c90	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835c8f40	f_835c8f40	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	214	0	-	1	ours (all callers)	-	-	-
+835c92a0	f_835c92a0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	163	0	-	1	ours (all callers)	-	-	-
+835c9530	f_835c9530	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	196	0	-	1	ours (all callers)	-	-	-
+835c9840	f_835c9840	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835c9af0	f_835c9af0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	203	0	-	1	ours (all callers)	-	-	-
+835c9e20	f_835c9e20	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835ca0b0	f_835ca0b0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	206	0	-	1	ours (all callers)	-	-	-
+835ca3f0	f_835ca3f0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	171	0	-	1	ours (all callers)	-	-	-
+835ca6a0	f_835ca6a0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	215	0	-	1	ours (all callers)	-	-	-
+835caa00	f_835caa00	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	195	0	-	1	ours (all callers)	-	-	-
+835cad10	f_835cad10	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	169	0	-	1	ours (all callers)	-	-	-
+835cafc0	f_835cafc0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	203	0	-	1	ours (all callers)	-	-	-
+835cb2f0	f_835cb2f0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835cb580	f_835cb580	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	205	0	-	1	ours (all callers)	-	-	-
+835cb8c0	f_835cb8c0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835cbb70	f_835cbb70	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	214	0	-	1	ours (all callers)	-	-	-
+835cbed0	f_835cbed0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	163	0	-	1	ours (all callers)	-	-	-
+835cc160	f_835cc160	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	196	0	-	1	ours (all callers)	-	-	-
+835cc470	f_835cc470	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	170	0	-	1	ours (all callers)	-	-	-
+835cc720	f_835cc720	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	203	0	-	1	ours (all callers)	-	-	-
+835cca50	f_835cca50	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	164	0	-	1	ours (all callers)	-	-	-
+835ccce0	f_835ccce0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	206	0	-	1	ours (all callers)	-	-	-
+835cd020	f_835cd020	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	171	0	-	1	ours (all callers)	-	-	-
+835cd2d0	f_835cd2d0	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	215	0	-	1	ours (all callers)	-	-	-
+835cd630	f_835cd630	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	220	0	-	1	ours (all callers)	-	-	-
+835cd9a0	f_835cd9a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	193	0	-	1	ours (all callers)	-	-	-
+835cdcb0	f_835cdcb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	229	0	-	1	ours (all callers)	-	-	-
+835ce050	f_835ce050	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	184	0	-	1	ours (all callers)	-	-	-
+835ce330	f_835ce330	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	227	0	-	1	ours (all callers)	-	-	-
+835ce6c0	f_835ce6c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	192	0	-	1	ours (all callers)	-	-	-
+835ce9c0	f_835ce9c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	233	0	-	1	ours (all callers)	-	-	-
+835ced70	f_835ced70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	186	0	-	1	ours (all callers)	-	-	-
+835cf060	f_835cf060	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	221	0	-	1	ours (all callers)	-	-	-
+835cf3e0	f_835cf3e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	194	0	-	1	ours (all callers)	-	-	-
+835cf6f0	f_835cf6f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	229	0	-	1	ours (all callers)	-	-	-
+835cfa90	f_835cfa90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	185	0	-	1	ours (all callers)	-	-	-
+835cfd80	f_835cfd80	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	228	0	-	1	ours (all callers)	-	-	-
+835d0110	f_835d0110	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	193	0	-	1	ours (all callers)	-	-	-
+835d0420	f_835d0420	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	236	0	-	1	ours (all callers)	-	-	-
+835d07d0	f_835d07d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	298	0	-	1	ours (all callers)	-	-	-
+835d0c80	f_835d0c80	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835d10c0	f_835d10c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	307	0	-	1	ours (all callers)	-	-	-
+835d1590	f_835d1590	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	265	0	-	1	ours (all callers)	-	-	-
+835d19c0	f_835d19c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835d1e90	f_835d1e90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	274	0	-	1	ours (all callers)	-	-	-
+835d22e0	f_835d22e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	317	0	-	1	ours (all callers)	-	-	-
+835d27e0	f_835d27e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	263	0	-	1	ours (all callers)	-	-	-
+835d2c00	f_835d2c00	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	299	0	-	1	ours (all callers)	-	-	-
+835d30b0	f_835d30b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	271	0	-	1	ours (all callers)	-	-	-
+835d34f0	f_835d34f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	307	0	-	1	ours (all callers)	-	-	-
+835d39c0	f_835d39c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	266	0	-	1	ours (all callers)	-	-	-
+835d3df0	f_835d3df0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	309	0	-	1	ours (all callers)	-	-	-
+835d42d0	f_835d42d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	275	0	-	1	ours (all callers)	-	-	-
+835d4720	f_835d4720	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	316	0	-	1	ours (all callers)	-	-	-
+835d4c10	f_835d4c10	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835d5020	f_835d5020	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	296	0	-	1	ours (all callers)	-	-	-
+835d54c0	f_835d54c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	268	0	-	1	ours (all callers)	-	-	-
+835d58f0	f_835d58f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	306	0	-	1	ours (all callers)	-	-	-
+835d5dc0	f_835d5dc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835d61d0	f_835d61d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	302	0	-	1	ours (all callers)	-	-	-
+835d6690	f_835d6690	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835d6ad0	f_835d6ad0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	311	0	-	1	ours (all callers)	-	-	-
+835d6fb0	f_835d6fb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835d73c0	f_835d73c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	297	0	-	1	ours (all callers)	-	-	-
+835d7870	f_835d7870	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835d7cb0	f_835d7cb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	306	0	-	1	ours (all callers)	-	-	-
+835d8180	f_835d8180	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835d8590	f_835d8590	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	303	0	-	1	ours (all callers)	-	-	-
+835d8a50	f_835d8a50	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835d8e90	f_835d8e90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	311	0	-	1	ours (all callers)	-	-	-
+835d9370	f_835d9370	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835d9780	f_835d9780	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	296	0	-	1	ours (all callers)	-	-	-
+835d9c20	f_835d9c20	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	268	0	-	1	ours (all callers)	-	-	-
+835da050	f_835da050	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	306	0	-	1	ours (all callers)	-	-	-
+835da520	f_835da520	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835da930	f_835da930	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	302	0	-	1	ours (all callers)	-	-	-
+835dadf0	f_835dadf0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835db230	f_835db230	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	311	0	-	1	ours (all callers)	-	-	-
+835db710	f_835db710	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835dbb20	f_835dbb20	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	297	0	-	1	ours (all callers)	-	-	-
+835dbfd0	f_835dbfd0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835dc410	f_835dc410	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	306	0	-	1	ours (all callers)	-	-	-
+835dc8e0	f_835dc8e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	260	0	-	1	ours (all callers)	-	-	-
+835dccf0	f_835dccf0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	303	0	-	1	ours (all callers)	-	-	-
+835dd1b0	f_835dd1b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835dd5f0	f_835dd5f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	311	0	-	1	ours (all callers)	-	-	-
+835ddad0	f_835ddad0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	187	0	-	1	ours (all callers)	-	-	-
+835dddc0	f_835dddc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	229	0	-	1	ours (all callers)	-	-	-
+835de160	f_835de160	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	201	0	-	1	ours (all callers)	-	-	-
+835de490	f_835de490	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	235	0	-	1	ours (all callers)	-	-	-
+835de840	f_835de840	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	235	0	-	1	ours (all callers)	-	-	-
+835debf0	f_835debf0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	201	0	-	1	ours (all callers)	-	-	-
+835def20	f_835def20	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	242	0	-	1	ours (all callers)	-	-	-
+835df2f0	f_835df2f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	195	0	-	1	ours (all callers)	-	-	-
+835df600	f_835df600	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	230	0	-	1	ours (all callers)	-	-	-
+835df9a0	f_835df9a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	202	0	-	1	ours (all callers)	-	-	-
+835dfcd0	f_835dfcd0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	235	0	-	1	ours (all callers)	-	-	-
+835e0080	f_835e0080	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	194	0	-	1	ours (all callers)	-	-	-
+835e0390	f_835e0390	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	236	0	-	1	ours (all callers)	-	-	-
+835e0740	f_835e0740	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	202	0	-	1	ours (all callers)	-	-	-
+835e0a70	f_835e0a70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	245	0	-	1	ours (all callers)	-	-	-
+835e0e50	f_835e0e50	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	271	0	-	1	ours (all callers)	-	-	-
+835e1290	f_835e1290	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	307	0	-	1	ours (all callers)	-	-	-
+835e1760	f_835e1760	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	278	0	-	1	ours (all callers)	-	-	-
+835e1bc0	f_835e1bc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	316	0	-	1	ours (all callers)	-	-	-
+835e20b0	f_835e20b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	315	0	-	1	ours (all callers)	-	-	-
+835e25a0	f_835e25a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	283	0	-	1	ours (all callers)	-	-	-
+835e2a10	f_835e2a10	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	326	0	-	1	ours (all callers)	-	-	-
+835e2f30	f_835e2f30	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	272	0	-	1	ours (all callers)	-	-	-
+835e3370	f_835e3370	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835e3840	f_835e3840	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	279	0	-	1	ours (all callers)	-	-	-
+835e3ca0	f_835e3ca0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	316	0	-	1	ours (all callers)	-	-	-
+835e4190	f_835e4190	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	275	0	-	1	ours (all callers)	-	-	-
+835e45e0	f_835e45e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	316	0	-	1	ours (all callers)	-	-	-
+835e4ad0	f_835e4ad0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	284	0	-	1	ours (all callers)	-	-	-
+835e4f40	f_835e4f40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	325	0	-	1	ours (all callers)	-	-	-
+835e5460	f_835e5460	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835e5930	f_835e5930	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	277	0	-	1	ours (all callers)	-	-	-
+835e5d90	f_835e5d90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	315	0	-	1	ours (all callers)	-	-	-
+835e6280	f_835e6280	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835e66c0	f_835e66c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	312	0	-	1	ours (all callers)	-	-	-
+835e6ba0	f_835e6ba0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	278	0	-	1	ours (all callers)	-	-	-
+835e7000	f_835e7000	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	321	0	-	1	ours (all callers)	-	-	-
+835e7510	f_835e7510	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835e7950	f_835e7950	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835e7e20	f_835e7e20	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	278	0	-	1	ours (all callers)	-	-	-
+835e8280	f_835e8280	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	315	0	-	1	ours (all callers)	-	-	-
+835e8770	f_835e8770	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835e8bb0	f_835e8bb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	313	0	-	1	ours (all callers)	-	-	-
+835e90a0	f_835e90a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	279	0	-	1	ours (all callers)	-	-	-
+835e9500	f_835e9500	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	321	0	-	1	ours (all callers)	-	-	-
+835e9a10	f_835e9a10	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835e9ee0	f_835e9ee0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	277	0	-	1	ours (all callers)	-	-	-
+835ea340	f_835ea340	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	315	0	-	1	ours (all callers)	-	-	-
+835ea830	f_835ea830	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835eac70	f_835eac70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	312	0	-	1	ours (all callers)	-	-	-
+835eb150	f_835eb150	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	278	0	-	1	ours (all callers)	-	-	-
+835eb5b0	f_835eb5b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	321	0	-	1	ours (all callers)	-	-	-
+835ebac0	f_835ebac0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	0	-	1	ours (all callers)	-	-	-
+835ebf00	f_835ebf00	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	308	0	-	1	ours (all callers)	-	-	-
+835ec3d0	f_835ec3d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	278	0	-	1	ours (all callers)	-	-	-
+835ec830	f_835ec830	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	315	0	-	1	ours (all callers)	-	-	-
+835ecd20	f_835ecd20	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	270	0	-	1	ours (all callers)	-	-	-
+835ed160	f_835ed160	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	313	0	-	1	ours (all callers)	-	-	-
+835ed650	f_835ed650	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	279	0	-	1	ours (all callers)	-	-	-
+835edab0	f_835edab0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	321	0	-	1	ours (all callers)	-	-	-
+835edfc0	f_835edfc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	269	0	-	1	ours (all callers)	-	-	-
+835ee400	f_835ee400	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	304	0	-	1	ours (all callers)	-	-	-
+835ee8c0	f_835ee8c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	276	0	-	1	ours (all callers)	-	-	-
+835eed10	f_835eed10	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	313	0	-	1	ours (all callers)	-	-	-
+835ef200	f_835ef200	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	272	0	-	1	ours (all callers)	-	-	-
+835ef640	f_835ef640	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	315	0	-	1	ours (all callers)	-	-	-
+835efb30	f_835efb30	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	280	0	-	1	ours (all callers)	-	-	-
+835eff90	f_835eff90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	321	0	-	1	ours (all callers)	-	-	-
+835f04a0	f_835f04a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	270	0	-	1	ours (all callers)	-	-	-
+835f08e0	f_835f08e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	305	0	-	1	ours (all callers)	-	-	-
+835f0db0	f_835f0db0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	277	0	-	1	ours (all callers)	-	-	-
+835f1210	f_835f1210	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	313	0	-	1	ours (all callers)	-	-	-
+835f1700	f_835f1700	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	273	0	-	1	ours (all callers)	-	-	-
+835f1b50	f_835f1b50	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	316	0	-	1	ours (all callers)	-	-	-
+835f2040	f_835f2040	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	281	0	-	1	ours (all callers)	-	-	-
+835f24b0	f_835f24b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	326	0	-	1	ours (all callers)	-	-	-
+835f29d0	f_835f29d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	346	0	-	1	ours (all callers)	-	-	-
+835f2f40	f_835f2f40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	381	0	-	1	ours (all callers)	-	-	-
+835f3540	f_835f3540	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	353	0	-	1	ours (all callers)	-	-	-
+835f3ad0	f_835f3ad0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	391	0	-	1	ours (all callers)	-	-	-
+835f40f0	f_835f40f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	353	0	-	1	ours (all callers)	-	-	-
+835f4680	f_835f4680	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	394	0	-	1	ours (all callers)	-	-	-
+835f4cb0	f_835f4cb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	362	0	-	1	ours (all callers)	-	-	-
+835f5260	f_835f5260	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	406	0	-	1	ours (all callers)	-	-	-
+835f58c0	f_835f58c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	347	0	-	1	ours (all callers)	-	-	-
+835f5e30	f_835f5e30	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	382	0	-	1	ours (all callers)	-	-	-
+835f6430	f_835f6430	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	354	0	-	1	ours (all callers)	-	-	-
+835f69c0	f_835f69c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	391	0	-	1	ours (all callers)	-	-	-
+835f6fe0	f_835f6fe0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	354	0	-	1	ours (all callers)	-	-	-
+835f7570	f_835f7570	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	395	0	-	1	ours (all callers)	-	-	-
+835f7ba0	f_835f7ba0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	363	0	-	1	ours (all callers)	-	-	-
+835f8150	f_835f8150	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	406	0	-	1	ours (all callers)	-	-	-
+835f87b0	f_835f87b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	339	0	-	1	ours (all callers)	-	-	-
+835f8d00	f_835f8d00	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	377	0	-	1	ours (all callers)	-	-	-
+835f92f0	f_835f92f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	346	0	-	1	ours (all callers)	-	-	-
+835f9860	f_835f9860	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	386	0	-	1	ours (all callers)	-	-	-
+835f9e70	f_835f9e70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	344	0	-	1	ours (all callers)	-	-	-
+835fa3d0	f_835fa3d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	387	0	-	1	ours (all callers)	-	-	-
+835fa9e0	f_835fa9e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	351	0	-	1	ours (all callers)	-	-	-
+835faf60	f_835faf60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	397	0	-	1	ours (all callers)	-	-	-
+835fb5a0	f_835fb5a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	340	0	-	1	ours (all callers)	-	-	-
+835fbaf0	f_835fbaf0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	378	0	-	1	ours (all callers)	-	-	-
+835fc0e0	f_835fc0e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	347	0	-	1	ours (all callers)	-	-	-
+835fc650	f_835fc650	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	386	0	-	1	ours (all callers)	-	-	-
+835fcc60	f_835fcc60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	345	0	-	1	ours (all callers)	-	-	-
+835fd1d0	f_835fd1d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	388	0	-	1	ours (all callers)	-	-	-
+835fd7e0	f_835fd7e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	352	0	-	1	ours (all callers)	-	-	-
+835fdd60	f_835fdd60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	397	0	-	1	ours (all callers)	-	-	-
+835fe3a0	f_835fe3a0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	339	0	-	1	ours (all callers)	-	-	-
+835fe8f0	f_835fe8f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	377	0	-	1	ours (all callers)	-	-	-
+835feee0	f_835feee0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	346	0	-	1	ours (all callers)	-	-	-
+835ff450	f_835ff450	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	386	0	-	1	ours (all callers)	-	-	-
+835ffa60	f_835ffa60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	344	0	-	1	ours (all callers)	-	-	-
+835fffc0	f_835fffc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	387	0	-	1	ours (all callers)	-	-	-
+836005d0	f_836005d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	351	0	-	1	ours (all callers)	-	-	-
+83600b50	f_83600b50	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	397	0	-	1	ours (all callers)	-	-	-
+83601190	f_83601190	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	340	0	-	1	ours (all callers)	-	-	-
+836016e0	f_836016e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	378	0	-	1	ours (all callers)	-	-	-
+83601cd0	f_83601cd0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	347	0	-	1	ours (all callers)	-	-	-
+83602240	f_83602240	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	386	0	-	1	ours (all callers)	-	-	-
+83602850	f_83602850	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	345	0	-	1	ours (all callers)	-	-	-
+83602dc0	f_83602dc0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	388	0	-	1	ours (all callers)	-	-	-
+836033d0	f_836033d0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	352	0	-	1	ours (all callers)	-	-	-
+83603950	f_83603950	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	397	0	-	1	ours (all callers)	-	-	-
+83604500	f_83604500	BufferGetAddress CommandBufferBindTexture CommandBufferBindUniformBuffer DeviceGetTextureHandle	1892	1	draw_material_bind*	0	ours (all callers)	-	-	-
+83607900	f_83607900	MemoryPoolFlushMappedRange MemoryPoolGetFlags	199	2	f_836041f0*; f_83604480*	0	ours (all callers)	-	-	-
+83607e80	occl_gating_c	CommandBufferDrawElementsIndirect	47	4	draw_occlusion_helper; render_job_record*; draw_state_polygon*; draw_occlusion_gated*	0	partly	cull	-	-
+83607f60	draw_stored_list_indirect	CommandBufferDrawElementsIndirect	21	256	f_8366da50*; f_8366deb0*; f_8366e290*; f_8366e5c0*; f_8366e750*; f_8366eb50*; +250	0	ours (all callers)	-	-	-
+83608040	f_83608040	CommandBufferBindStorageBuffer	393	2	f_80602830; occl_gating_a	0	game	shape lists	-	-
+8360f3b0	f_8360f3b0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	112	2	f_80a25570; f_83611c70	0	game	leftover draws	-	-
+8360f570	f_8360f570	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	266	1	f_80a25570	0	game	leftover draws	-	-
+8360f9a0	f_8360f9a0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	2226	1	f_80a25570	0	game	leftover draws	-	-
+8361e520	f_8361e520	BufferGetAddress CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced	95	1	f_83886670	0	game	leftover draws	-	-
+83624da0	f_83624da0	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	588	1	f_80947380*	0	ours (all callers)	-	-	-
+83647b20	cull_instances_view_e111	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize MemoryPoolFlushMappedRange MemoryPoolGetFlags MemoryPoolInvalidateMappedRange	1987	0	-	1	libs, not connected	cull	-	gpu-memory.md: `CallModelInstancesView` (entry 111); hook with the CPU cull
+8366d570	cull_query_block_alloc	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferInitialize	170	34	f_8362b060; f_8362b440; f_8362eed0; f_8362f330; f_83632ca0; f_836330a0; +28	0	libs, not connected	cull	-	test cull_bookkeeping
+836a8e40	draw_instance_lod_list	CommandBufferCallCommands	109	2	draw_instance_loop*; f_83670b70*	0	ours (all callers)	-	-	-
+836a9000	draw_instance_k3_gate_list	CommandBufferCallCommands	105	4	f_8366e960*; f_8366eef0*; f_836706e0*; f_83670e80*	0	ours (all callers)	-	-	-
+836a91b0	draw_instance_k4_cond	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	108	4	f_836711c0*; f_83671a30*; f_83672e60*; f_83673770*	0	ours (all callers)	-	-	-
+836a9360	f_836a9360	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	112	4	f_836715e0*; f_83671d10*; f_836732d0*; f_83673a90*	0	ours (all callers)	-	-	-
+836a9520	f_836a9520	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	172	4	f_83672010*; f_83672880*; f_83673dd0*; f_836746e0*	0	ours (all callers)	-	-	-
+836a97d0	f_836a97d0	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	176	4	f_83672430*; f_83672b60*; f_83674240*; f_83674a00*	0	ours (all callers)	-	-	-
+836a9a90	draw_instance_k8_query_cond	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	106	4	f_83674d40*; f_836755b0*; f_836769e0*; f_836772f0*	0	ours (all callers)	-	-	-
+836a9c40	f_836a9c40	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	110	4	f_83675160*; f_83675890*; f_83676e50*; f_83677610*	0	ours (all callers)	-	-	-
+836a9e00	f_836a9e00	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	172	4	f_83675b90*; f_83676400*; f_83677950*; f_83678260*	0	ours (all callers)	-	-	-
+836aa0b0	f_836aa0b0	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	176	4	f_83675fb0*; f_836766e0*; f_83677dc0*; f_83678580*	0	ours (all callers)	-	-	-
+836aa370	f_836aa370	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	106	4	f_836788c0*; f_83679130*; f_8367a560*; f_8367ae70*	0	ours (all callers)	-	-	-
+836aa520	f_836aa520	BufferGetAddress CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	110	4	f_83678ce0*; f_83679410*; f_8367a9d0*; f_8367b190*	0	ours (all callers)	-	-	-
+836aa6e0	f_836aa6e0	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	172	4	f_83679710*; f_83679f80*; f_8367b4d0*; f_8367bde0*	0	ours (all callers)	-	-	-
+836aa990	f_836aa990	BufferGetAddress CommandBufferCallCommands CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	176	4	f_83679b30*; f_8367a260*; f_8367b940*; f_8367c100*	0	ours (all callers)	-	-	-
+836aac50	draw_instance_k16_counted	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	121	4	f_8367c440*; f_8367ccb0*; f_8367df70*; f_8367e880*	0	ours (all callers)	-	-	-
+836aae40	f_836aae40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	125	4	f_8367c860*; f_8367cf90*; f_8367e3e0*; f_8367eba0*	0	ours (all callers)	-	-	-
+836ab040	f_836ab040	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	260	3	f_8367d290*; f_8367eee0*; f_8367f7f0*	0	ours (all callers)	-	-	-
+836ab450	f_836ab450	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	252	4	f_8367d6b0*; f_8367dc70*; f_8367f350*; f_8367fb10*	0	ours (all callers)	-	-	-
+836ab840	f_836ab840	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	269	4	f_8367fe50*; f_836806e0*; f_83681b30*; f_83682460*	0	ours (all callers)	-	-	-
+836abc80	f_836abc80	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	273	4	f_83680280*; f_836809c0*; f_83681fb0*; f_83682780*	0	ours (all callers)	-	-	-
+836ac0d0	f_836ac0d0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	402	4	f_83680cc0*; f_83681550*; f_83682ac0*; f_836833f0*	0	ours (all callers)	-	-	-
+836ac720	f_836ac720	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	406	4	f_836810f0*; f_83681830*; f_83682f40*; f_83683710*	0	ours (all callers)	-	-	-
+836acd80	f_836acd80	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	214	4	f_83683a50*; f_836842c0*; f_836856f0*; f_83686000*	0	ours (all callers)	-	-	-
+836ad0e0	f_836ad0e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	218	4	f_83683e70*; f_836845a0*; f_83685b60*; f_83686320*	0	ours (all callers)	-	-	-
+836ad450	f_836ad450	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	287	4	f_836848a0*; f_83685110*; f_83686660*; f_83686f70*	0	ours (all callers)	-	-	-
+836ad8d0	f_836ad8d0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	291	4	f_83684cc0*; f_836853f0*; f_83686ad0*; f_83687290*	0	ours (all callers)	-	-	-
+836add60	f_836add60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	214	4	f_836875d0*; f_83687e40*; f_83689270*; f_83689b80*	0	ours (all callers)	-	-	-
+836ae0c0	f_836ae0c0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	218	4	f_836879f0*; f_83688120*; f_836896e0*; f_83689ea0*	0	ours (all callers)	-	-	-
+836ae430	f_836ae430	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	287	4	f_83688420*; f_83688c90*; f_8368a1e0*; f_8368aaf0*	0	ours (all callers)	-	-	-
+836ae8b0	f_836ae8b0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	291	4	f_83688840*; f_83688f70*; f_8368a650*; f_8368ae10*	0	ours (all callers)	-	-	-
+836aed40	f_836aed40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	125	4	f_8368b150*; f_8368b9c0*; f_8368cc80*; f_8368d5a0*	0	ours (all callers)	-	-	-
+836aef40	f_836aef40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	131	4	f_8368b570*; f_8368bca0*; f_8368d0f0*; f_8368d8c0*	0	ours (all callers)	-	-	-
+836af150	f_836af150	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	257	4	f_8368c3c0*; f_8368c980*; f_8368e070*; f_8368e840*	0	ours (all callers)	-	-	-
+836af560	f_836af560	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	273	4	f_8368eb80*; f_8368f410*; f_83690860*; f_836911a0*	0	ours (all callers)	-	-	-
+836af9b0	f_836af9b0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	277	4	f_8368efb0*; f_8368f6f0*; f_83690ce0*; f_836914c0*	0	ours (all callers)	-	-	-
+836afe10	f_836afe10	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	408	4	f_8368f9f0*; f_83690280*; f_83691800*; f_83692140*	0	ours (all callers)	-	-	-
+836b0470	f_836b0470	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	436	4	f_8368fe20*; f_83690560*; f_83691c80*; f_83692460*	0	ours (all callers)	-	-	-
+836b0b40	f_836b0b40	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	218	4	f_836927a0*; f_83693010*; f_836942d0*; f_83694bf0*	0	ours (all callers)	-	-	-
+836b0eb0	f_836b0eb0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	222	4	f_83692bc0*; f_836932f0*; f_83694740*; f_83694f10*	0	ours (all callers)	-	-	-
+836b1230	f_836b1230	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	292	3	f_836935f0*; f_83695250*; f_83695b70*	0	ours (all callers)	-	-	-
+836b16c0	f_836b16c0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	290	4	f_83693a10*; f_83693fd0*; f_836956c0*; f_83695e90*	0	ours (all callers)	-	-	-
+836b1b50	f_836b1b50	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	218	4	f_836961d0*; f_83696a40*; f_83697e70*; f_83698790*	0	ours (all callers)	-	-	-
+836b1ec0	f_836b1ec0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	222	4	f_836965f0*; f_83696d20*; f_836982e0*; f_83698ab0*	0	ours (all callers)	-	-	-
+836b2240	f_836b2240	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	293	4	f_83697020*; f_83697890*; f_83698df0*; f_83699710*	0	ours (all callers)	-	-	-
+836b26e0	f_836b26e0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	290	4	f_83697440*; f_83697b70*; f_83699260*; f_83699a30*	0	ours (all callers)	-	-	-
+836b2b70	f_836b2b70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	200	4	f_83699d70*; f_8369a5e0*; f_8369ba10*; f_8369c330*	0	ours (all callers)	-	-	-
+836b2e90	f_836b2e90	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter	204	4	f_8369a190*; f_8369a8c0*; f_8369be80*; f_8369c650*	0	ours (all callers)	-	-	-
+836b31c0	f_836b31c0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	343	4	f_8369abc0*; f_8369b430*; f_8369c990*; f_8369d2b0*	0	ours (all callers)	-	-	-
+836b3720	f_836b3720	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter	333	4	f_8369afe0*; f_8369b710*; f_8369ce00*; f_8369d5d0*	0	ours (all callers)	-	-	-
+836b3c60	f_836b3c60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	354	4	f_8369d910*; f_8369e1a0*; f_8369f5f0*; f_8369ff30*	0	ours (all callers)	-	-	-
+836b41f0	f_836b41f0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	358	4	f_8369dd40*; f_8369e480*; f_8369fa70*; f_836a0250*	0	ours (all callers)	-	-	-
+836b4790	f_836b4790	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	485	4	f_8369e780*; f_8369f010*; f_836a0590*; f_836a0ed0*	0	ours (all callers)	-	-	-
+836b4f30	f_836b4f30	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	489	4	f_8369ebb0*; f_8369f2f0*; f_836a0a10*; f_836a11f0*	0	ours (all callers)	-	-	-
+836b56e0	f_836b56e0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	289	4	f_836a1530*; f_836a1da0*; f_836a31d0*; f_836a3af0*	0	ours (all callers)	-	-	-
+836b5b70	f_836b5b70	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	293	4	f_836a1950*; f_836a2080*; f_836a3640*; f_836a3e10*	0	ours (all callers)	-	-	-
+836b6010	f_836b6010	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	360	4	f_836a2380*; f_836a2bf0*; f_836a4150*; f_836a4a70*	0	ours (all callers)	-	-	-
+836b65b0	f_836b65b0	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	364	4	f_836a27a0*; f_836a2ed0*; f_836a45c0*; f_836a4d90*	0	ours (all callers)	-	-	-
+836b6b60	f_836b6b60	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	289	4	f_836a50d0*; f_836a5940*; f_836a6d70*; f_836a7690*	0	ours (all callers)	-	-	-
+836b6ff0	f_836b6ff0	BufferGetAddress CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	293	4	f_836a54f0*; f_836a5c20*; f_836a71e0*; f_836a79b0*	0	ours (all callers)	-	-	-
+836b7490	f_836b7490	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	360	4	f_836a5f20*; f_836a6790*; f_836a7cf0*; f_836a8610*	0	ours (all callers)	-	-	-
+836b7a30	f_836b7a30	BufferGetAddress CommandBufferCallCommands CommandBufferReportCounter CommandBufferResetCounter CommandBufferSetRenderEnable CommandBufferSetRenderEnableConditional	364	4	f_836a6340*; f_836a6a70*; f_836a8160*; f_836a8930*	0	ours (all callers)	-	-	-
+836c4530	f_836c4530	CommandBufferBindVertexAttribState CommandBufferBindVertexStreamState	112	1	layer3d_frame_output	0	game	leftover draws	-	-
+836cf230	f_836cf230	CommandBufferReportCounter CommandBufferSetColorReductionEnable CommandBufferSetColorReductionThresholds CommandBufferSetTiledCacheAction CommandBufferSetTiledCacheTileSize	158	0	-	0	game	dynres	-	-
+83795c90	f_83795c90	TextureViewSetDefaults TextureViewSetFormat TextureViewSetLayers TextureViewSetLevels TextureViewSetTarget	75	0	-	1	game	2D	-	-
+839f4b50	f_839f4b50	MemoryPoolFlushMappedRange MemoryPoolGetFlags	61	0	-	1	game	views	-	-
+83a6d540	terrain_read_texels	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferGetAddress BufferInvalidateMappedRange BufferMap CommandBufferCopyTextureToBuffer MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolFinalize TextureInvalidateTexels TextureReadTexels TextureViewSetDefaults TextureViewSetLevels	235	1	terrain_polish_readback	0	game	terrain	-	-
+83a6d8f0	terrain_write_texels	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferFinalize BufferFlushMappedRange BufferGetAddress BufferMap CommandBufferCopyBufferToTexture MemoryPoolBuilderSetDefaults MemoryPoolBuilderSetDevice MemoryPoolBuilderSetFlags MemoryPoolBuilderSetStorage MemoryPoolFinalize TextureFlushTexels TextureViewSetDefaults TextureViewSetLevels TextureWriteTexels	234	2	terrain_tile_load; terrain_tera_polish	0	game	terrain	-	-
+83ab97e0	f_83ab97e0	BufferGetAddress CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced	96	0	-	6	game	leftover draws	-	-
+83ab9960	f_83ab9960	BufferGetAddress CommandBufferDrawElements CommandBufferDrawElementsBaseVertex CommandBufferDrawElementsInstanced	83	1	f_83acba40	6	game	leftover draws	-	-
+83acb680	f_83acb680	CommandBufferSetPrimitiveRestart	7	0	-	3	game	leftover draws	-	-
+83acb6a0	f_83acb6a0	CommandBufferSetPrimitiveRestart	7	0	-	3	game	leftover draws	-	-
+83b09ff0	f_83b09ff0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	229	1	actor_preactor_render_update	0	libs, not connected	models	-	test preactor_fade
+83b0a9e0	actor_preactor_render_update	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1566	1	actor_preactor_job	0	libs, not connected	models	-	gpu-memory.md: `game_PreActorRenderer.cpp`; hook it
+83b0d8c0	f_83b0d8c0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	211	4	model_component_models_build; f_82e7a6e0; f_82e7b730; actor_preactor_render_update	0	libs, not connected	models	-	test bake_words
+83b0dcd0	f_83b0dcd0	MemoryPoolFlushMappedRange MemoryPoolGetFlags	222	2	bake_unit_words_update; f_83b0ea10	0	libs, not connected	models	-	test bake_words
+83b49e00	f_83b49e00	MemoryPoolFlushMappedRange MemoryPoolGetFlags	1421	1	f_83b2e270	0	game	models	-	-
+83b6eb50	f_83b6eb50	DeviceGetTimestampInNanoseconds	45	0	-	1	game	present	-	-
+83b81a80	f_83b81a80	BufferFinalize	41	3	f_83b81b30; f_83b82d30; f_83b82d70	1	game	movie	-	-
+83b81b60	f_83b81b60	BufferFinalize	27	1	f_83b82dc0	1	game	movie	-	-
+83b81bd0	f_83b81bd0	BufferBuilderSetDefaults BufferBuilderSetDevice BufferBuilderSetStorage BufferInitialize	136	1	movie_player_renderer_init	0	game	movie	-	-
+83b82250	movie_renderer_copy_frame	BufferGetAddress CommandBufferCopyBufferToTexture	121	1	f_83b7e460	0	game	movie	-	-
+83b82ea0	movie_ndve_renderer_setup	DeviceGetInteger	190	1	movie_player_renderer_init	0	game	movie	-	-
+83b83360	movie_renderer_draw_ndve	CommandBufferSetRecordingMode CommandBufferSetShaderScratchMemory	109	0	-	1	game	movie	-	-
