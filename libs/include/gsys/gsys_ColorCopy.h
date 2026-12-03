@@ -130,19 +130,34 @@ struct ColorCopyPass {
     };
     static_assert(NN_OFFSETOF(CellDraw, pProgram) == 0x10);
     static_assert(NN_OFFSETOF(CellDraw, offset) == 0x18);
-    /// The small targets a picture is drawn into (scene_end_target_draw)
+    /// The radial blur's first step: the picture is drawn into a small texture, by angle and by distance from a center
+    /// (the texture's name says radial blur; what the values are is a guess)
     struct EndTargets {
         struct View {
-            u8 reserved00[0x20] = {};
+            f32 center[2] = {};              // +0x00
+            f32 angleScale = 0.0f;           // +0x08: the texture's width, as a part of the picture's smaller side times pi
+            f32 distanceScale = 0.0f;        // +0x0c: its height, as a part of that side
+            f32 unk10[2] = {};
+            f32 unk18 = 0.0f;
+            u8 reserved1c[4] = {};
             void* pTexture = nullptr;        // +0x20: a dynamic texture
-            u8 reserved28[0x90] = {};
+            u8 isWanted = 0;                 // +0x28: 1: drawn once, then 0
+            u8 reserved29[7] = {};
+            agl::UniformBlock block;         // +0x30
             u32 isOther = 0;                 // +0xb8: 1: the second of two (meaning U); turns each frame
         };
         static_assert(NN_OFFSETOF(View, pTexture) == 0x20);
+        static_assert(NN_OFFSETOF(View, block) == 0x30);
         static_assert(NN_OFFSETOF(View, isOther) == 0xb8);
 
-        u8 reserved00[0x18] = {};
+        u8 reserved00[8] = {};
+        const agl::ShaderProgram* pProgram = nullptr;   // +0x08
+        u32 viewCount = 0;                   // +0x10
+        u8 reserved14[4] = {};
         View* const* ppViews = nullptr;      // +0x18
+
+        void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RegisteredTextureData& picture);
+        static void FreeTexture(View& view);
     };
     static_assert(NN_OFFSETOF(EndTargets, ppViews) == 0x18);
     struct CameraAlpha {

@@ -1,9 +1,12 @@
+#include <algorithm>
 #include <atomic>
 
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
+#include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
@@ -23,6 +26,7 @@ using namespace scene;
 namespace {
 
 constexpr u32 kVfxMethod_Start = 6;
+constexpr u32 kDirty_Settings = 0xf;   // (a sampler's: the texture, the wraps, the filters and the LODs)
 constexpr u32 kVfxMethod_Target = 0x1d;
 constexpr u32 kProgram_Fade = 59;
 constexpr u32 kConstant_Color = 9;
@@ -123,6 +127,74 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     if (cells != 0) nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, 0, 0, static_cast<s32>(cells));
 }
 
+void ColorCopyPass::EndTargets::FreeTexture(View& view) {
+    view.isOther = ~view.isOther & 1;
+    agl::record::FreeTexture(view.pTexture);
+}
+
+void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RegisteredTextureData& picture) {
+    constexpr f32 kPi = 3.14159274f;
+    constexpr u32 kOption = 4;   // (meaning U)
+    constexpr u8 kWrap = 6;
+    View& view = *ppViews[viewSlot];
+    if (view.isWanted != 1) return;
+    view.isWanted = 0;
+
+    constexpr u16 k2dArray = 3;
+    const u32 pictureWidth = std::max<u32>(picture.shape.width, 1);
+    const u32 pictureHeight = picture.shape.type == k2dArray ? picture.shape.height : std::max<u32>(picture.shape.height, 1);
+    const agl::record::Size size = {static_cast<f32>(pictureWidth), static_cast<f32>(pictureHeight)};
+    const f32 side = std::min(size.width, size.height);
+    const agl::record::Size small = {view.angleScale * kPi * side, side * view.distanceScale};
+    if (view.pTexture != nullptr) FreeTexture(view);
+    agl::DynamicTextureDesc desc;
+    desc.pName = "radial_blur_half_buffer";
+    desc.format = picture.format;
+    desc.width = static_cast<u32>(small.width);
+    desc.height = static_cast<u32>(small.height);
+    desc.unk30 = kOption;
+    view.pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::RadialBlurPicture);
+    const agl::record::ShownTexture& texture = agl::record::GetShown(view.pTexture);
+    {
+        agl::record::LocalColorTarget target;
+        target.SetTexture(view.pTexture);
+        agl::record::LocalBuffer buffer;
+        buffer.buffer.SetRenderTargetColor(0, &target.Get());
+        buffer.SetSize(small);
+        agl::record::BeginTargets(holder, buffer.buffer, 0);
+        agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
+
+        view.block.FlipCopy();
+        const f32 values[12] = {size.width,    size.height,    small.width,   small.height,  view.center[0], view.center[1],
+                                view.unk10[0], view.unk10[1], view.unk18,     0.0f,          0.0f,           0.0f};
+        nn::util::CopyMemory(view.block.GetMemberAddress(0), values, sizeof values);
+        view.block.FlushCurrentCopy();
+
+        agl::record::Sampler sampler(true);
+        auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+        data.Show(picture);
+        data.desc.minLod = data.desc.maxLod = data.desc.lodBias = 0.0f;
+        data.desc.mipFilter = 0;
+        for (u8& wrap : data.desc.wrap) wrap = kWrap;
+        data.dirty |= kDirty_Settings;
+
+        agl::DrawState state;
+        agl::record::Initialize(state);
+        state.depthTest = 0;
+        state.depthWrite = 0;
+        state.unk02 = 0;
+        state.flags &= ~1u;
+        agl::record::Apply(holder, state);
+        agl::record::BindProgram(holder, *pProgram);
+        agl::record::ResolveProgram(pProgram->state.lock, *pProgram);
+        agl::record::BindBlock(holder, view.block, pProgram->GetUniformBlockLocation(0), 0);
+        agl::record::BindTexture(holder, *pProgram, 0, sampler.Get());
+        DrawQuad(holder);
+        agl::record::PopTarget(holder);
+        if (texture.memory.pPool != nullptr) Barrier(holder, kTargetBarrier);
+    }
+}
+
 void ColorCopyPass::DrawEnd(const ColorCopyEvent& event) {
     if (event.kind == ColorCopyEvent::Kind_Second) return DrawEndSecond(event);
     if (event.kind != ColorCopyEvent::Kind_View) return;
@@ -164,7 +236,7 @@ void ColorCopyPass::DrawEndTarget(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
     agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
-    calls.scene_end_target_draw(pEndTargets, &holder, &view, &target);
+    pEndTargets->Draw(holder, view.viewSlot, target);
     BeginView(holder, view);
     calls.vfx_draw_scene_method(&view, &holder, event.pPipeline->pPassConfig, kVfxMethod_Target, 0, 0, nullptr, 0);
     scene::EndView(holder, view);
@@ -190,9 +262,7 @@ void ColorCopyPass::FreeEndTextures(RmViewRecord& view) {
         agl::record::FreeTexture(part.pOutput);
         ShowFallback(part.output, GetFallbacks().pOutput);
     }
-    EndTargets::View& target = *pEndTargets->ppViews[viewSlot];
-    target.isOther = ~target.isOther & 1;
-    agl::record::FreeTexture(target.pTexture);
+    EndTargets::FreeTexture(*pEndTargets->ppViews[viewSlot]);
 
     SampledViews::View& sampled = pSampledViews->pViews[viewSlot < pSampledViews->viewCount ? viewSlot : 0u];
     for (u32 i = 0; i < sampled.entryCount; ++i) agl::record::FreeTexture(sampled.pEntry[i].pMoved);

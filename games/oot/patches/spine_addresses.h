@@ -258,4 +258,5 @@
     X(WaterVolumeSurfaceDepth, 0x802999d4, 0x83dc6c0a) \
     X(WaterVolumeFrontInfo, 0x80299a1c, 0x83e311ab) \
     X(WaterVolumeFrontDepth, 0x80299a5c, 0x83e160c1) \
-    X(WaterVolumeAddition, 0x80299aa8, 0x83e311be)
+    X(WaterVolumeAddition, 0x80299aa8, 0x83e311be) \
+    X(RadialBlurPicture, 0x80276368, 0x83d87806)
