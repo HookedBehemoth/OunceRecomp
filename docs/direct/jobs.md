@@ -62,24 +62,18 @@ culling they wait for, and the culled vegetation is drawn from the list copy the
 
 Log line: "direct patch job sync" (work kept and placed a frame, by kind).
 
-## The long layer runs ahead
+## The layers wait for the jobs
 
-Stage C's task graph opens the layer-list phase only after every render-job loop has ended. The 3D layer (the scene
-pipeline and post effects) then records alone for about 2 ms in the market. `games/oot/patches/layer_ahead.c` starts that
-layer on the first thread that enters a job loop:
-
-1. The job list is reordered into the order the layer called its passes the frame before.
-2. One thread claims the layer and runs it before its own job loop.
-3. At each job-call site, that thread waits until every job of the pass has gone through the recorder. The game's own
-   sites don't wait; without the wait they would draw the pass inline.
-
-It is always on. Log line "direct patch layer ahead": run ahead 1.00 a frame, waits
-given up 0.
+The layer lists open only after every render-job loop has ended, as the game orders it. A patch (`layer_ahead.c`,
+removed) once ran the 3D layer while the jobs were still recording. That is wrong: the layer changes the main view while
+the jobs read it. For example, `pass_snapshot` puts its own light cluster block into the view's +0x540 for a while. Jobs
+bound that small block with the main camera's grid, and their shaders read far past its end (the Forest Temple's GPU page
+faults).
 
 ## Check that the job patches apply
 
 Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh system", "mesh
-binds", "job sync", "layer ahead"). In steady play, the "passes" line shows no inline passes of keys a recorder asked
+binds", "job sync"). In steady play, the "passes" line shows no inline passes of keys a recorder asked
 for, except on a key's first frame.
 
 ## Things that will surprise you

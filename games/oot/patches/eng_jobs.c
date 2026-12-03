@@ -16,7 +16,6 @@ int spine_render_job(uint64_t sp, uint64_t queue, uint64_t holder, uint64_t pool
                      uint64_t arg);   /* frame_spine.c */
 uint64_t spine_check_pool(uint64_t pool);   /* frame_spine.c */
 void spine_check_pool_done(uint64_t copy);
-void layer_ahead_job_done(uint64_t range, uint64_t lr);   /* layer_ahead.c */
 
 
 typedef struct {
@@ -30,9 +29,9 @@ static _Thread_local uint64_t jt_cmd;   /* the guest command buffer the job on t
    pass whose formats are not known returns at once (its x0 as it came) */
 PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, eng_jobs_record,
            orig, guest(0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
-           as(x6, arg), as(x30, lr)) {
+           as(x6, arg)) {
     if (jt.active) return guest_orig(orig);   /* (a recorder run inside one: the game's) */
-    if (passes_recorder(key)) { layer_ahead_job_done(range, lr); return ctx; }
+    if (passes_recorder(key)) return ctx;
     memset(&jt, 0, sizeof jt);
     jt.active = 1;
     jt.ctx = ctx, jt.drawctx = drawctx, jt.key = key;
@@ -49,7 +48,6 @@ PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, en
         spine_check_end();
     }
     jt.active = 0;
-    layer_ahead_job_done(range, lr);
     return r;
 }
 

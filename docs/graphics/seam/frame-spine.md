@@ -145,12 +145,12 @@ Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0x
 
 | Patch | What happens to it |
 |---|---|
-| `layer_ahead.c` 0x800809d0 (longest layer first, jobs ordered) | not reached; `RecordFrame` calls the same code |
-| `layer_ahead.c` 0x806688c0, 0x8028a2a0 (waits) | unchanged |
 | `eng_jobs.c` 0x80084de0, 0x80085334 | unchanged: `render_job_record` is called through it |
-| `layer_ahead.c`: counts a job whose return address is not 0x8008154c | counts every job now; only a log number |
 | `job_sync.c` (waits and barriers inside jobs) | unchanged |
 | `model_mirror.c` 0x80082d28 (the main view's block, bit 0xb) | unchanged |
+
+`layer_ahead.c` is removed: it ran the 3D layer while the jobs still read the main view (`pass_snapshot` swaps the view's
++0x540); see [render jobs](../../direct/jobs.md#the-layers-wait-for-the-jobs).
 
 ### Calls back into the game
 
@@ -282,7 +282,6 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 | `depth_grid.c` 0x8067d944 | `pass_occlusion_grid_gather` | copies the camera (only with `debug.depthgridgpu`) | `depth_grid_camera_copy` |
 | `depth_grid.c` 0x80364738 | `cull_gpu_dispatch` | skips an invalidate (only with `debug.depthgridgpu`) | no: libs still makes the call, as the game does without the switch |
 | `depth_copy.c` 0x806675d8 | `pass_soft_edge_depth` | barriers around a depth copy | in `gsys_SceneDepth.cpp` |
-| `layer_ahead.c` 0x800809d0 | `job_scheduler` | runs a layer early | `take_early_layer_job` |
 | `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | `place_dynamic_texture`, `dta_alloc_at`, `dta_free`, `local_shadow_texture_next` |
 | `pools.c` 0x8005f724 | `dta_alloc` | the pool's role | `dta_pool_record_create` is the game's, with its own role patch |
 | `rt_ids.c` 0x806680d8 | `system_texture_table_write` | keeps a texture's id | `table_texture_is_current` |

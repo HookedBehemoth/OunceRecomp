@@ -62,10 +62,9 @@ Stage C's task graph is a chain of six-wide phases, one node per thread, each jo
 calc jobs -> join -> render-job loops (x6) -> join -> layer lists (x6) -> join
 ```
 
-The layer phase opens only when every render-job loop has ended. That is the game's order, not a data dependency: the
-job-call sites do not wait for their jobs. One layer, the 3D layer, is much longer than the others and records alone at
-the end of the stage (about 2 ms of 7.4 in the market). The `HOS_LAYER_AHEAD` patch starts it during the job phase;
-see [render jobs](jobs.md#the-long-layer-runs-ahead).
+The layer phase opens only when every render-job loop has ended. It must: the layers change view state the jobs read; see
+[render jobs](jobs.md#the-layers-wait-for-the-jobs). One layer, the 3D layer, is much longer than the others and records
+alone at the end of the stage (about 2 ms of 7.4 in the market).
 
 **The calc jobs** run one function on all six threads. The occlusion grid is built by one thread while the other five
 poll with 20 µs sleeps; the shape culling then spreads over all six.

@@ -96,18 +96,12 @@ void LayerJobs::Run() {
 }
 
 void RecordFrame(u32 parts) {
-    const engine::Calls& calls = engine::GetCalls();
     const engine::Addresses& addresses = engine::GetAddresses();
     auto* pManager = GetObject<RenderPipelineManager>(addresses.pPipelineManager);
     if ((parts & FramePart::SortRenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) SortRenderJobs(*pManager->ppPipelines[i]);
     }
     if ((parts & FramePart::RenderJobs) != 0 && pManager != nullptr) {
-        // (ours, not the game's: one thread records the longest layer while the others record the render jobs)
-        if (void* pEarly = calls.take_early_layer_job(); pEarly != nullptr) {
-            RunLayerJob(*static_cast<LayerJob*>(pEarly));
-            calls.early_layer_job_done();
-        }
         for (s32 i = 0; i < pManager->pipelineCount; ++i) RecordRenderJobs(*pManager->ppPipelines[i]);
     }
     if ((parts & FramePart::Layers) != 0) GetObject<LayerRenderer>(addresses.pLayerRenderer)->pJobs->Run();

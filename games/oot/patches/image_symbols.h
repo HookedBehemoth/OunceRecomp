@@ -13,17 +13,13 @@ IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);
 /* agl::UniformBlock's vtable +0x28 (the alignment, 0x100), as the blocks' vtables hold it */
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);
 
-/* the layer phase's queue items (games/oot/patches/layer_ahead.c): the scheduler runs [[item] + 0x10](item) */
-GUEST_VTABLE(JobItem, slot(0x10, none, run));
-IMAGE_DATA(0x84c227d0, const JobItemVt, job_item_vtbl_scheduler);   /* job_scheduler_sibling at +0x10 */
-
 /* ---- data */
 IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (games/oot/patches/oot_probes.c; its GOT slot 0x84c9e180) */
 IMAGE_DATA(0x84eb4840, uint64_t, g_oot_event_mgr);      /* the event manager (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_DATA(0x84eb4b20, uint64_t, g_oot_ring_owner);     /* the object whose +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_DATA(0x84e9cfa8, uint64_t, g_ui_singleton);       /* the UI singleton (option_rows.c, +0x500 the option table; GOT slot 0x84c9e2a8) */
-IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (layer_ahead.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
-IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (layer_ahead.c) */
+IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
+IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
 IMAGE_DATA(0x84eb0f80, uint64_t, g_84eb0f80);           /* system slot 2's object (mesh_system.c, sysbind_slot; GOT slot 0x84ca0fa8) */
 IMAGE_DATA(0x84e9fca8, uint64_t, g_84e9fca8);           /* the texture id manager rt_slots.c reads (desc ids; GOT slot 0x84ca2d60) */
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* agl::TextureDataMgr (hooks.c: +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */

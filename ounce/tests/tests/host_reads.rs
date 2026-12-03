@@ -17,7 +17,7 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
 /// (lr comparisons that only label or count: allowed)
-const LR_LABELS: &[(&str, &str)] = &[("games/oot/patches/layer_ahead.c", "jobs recorded from another caller (a count for the log)")];
+const LR_LABELS: &[(&str, &str)] = &[];
 
 fn re(s: &str) -> Regex {
     Regex::new(s).unwrap()

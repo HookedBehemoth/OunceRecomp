@@ -218,8 +218,6 @@
     ENGINE_CALL(uint32_t, worker_index, (void)) \
     ENGINE_CALL(void*, thread_value, (uint32_t slot))   /* what the calling thread keeps in the slot */ \
     ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
-    ENGINE_CALL(void*, take_early_layer_job, (void)) \
-    ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, name_compute_list, (void)) \
     ENGINE_CALL(void, depth_grid_camera_copy, (const void* pDepthBuffer, void* pHolder)) \

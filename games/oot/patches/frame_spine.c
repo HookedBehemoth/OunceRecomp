@@ -406,13 +406,6 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
 }
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 static void adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
-uint64_t layer_ahead_take(uint64_t s);   /* layer_ahead.c */
-void layer_ahead_done(void);
-static void *take_early_layer_job(void) {
-    const uint64_t item = layer_ahead_take(*(const uint64_t *)IMG_PTR(SPINE_AT_pLayerRenderer));
-    return item ? GP(item) : NULL;
-}
-static void early_layer_job_done(void) { layer_ahead_done(); }
 /* (rt_slots.c: the texture's place, and the allocator's functions with the parked textures around them) */
 uint64_t rt_slots_place(uint64_t pool, uint64_t game, uint64_t block, int64_t alignment);
 uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
