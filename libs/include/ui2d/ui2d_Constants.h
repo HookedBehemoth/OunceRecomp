@@ -4,6 +4,7 @@
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/types.h"
 #include "ui2d/ui2d_Pane.h"
 
@@ -38,17 +39,6 @@ struct ConstantMemory {
         u64 scratch = 0;
         u64 frame = 0;
     };
-    struct Pool {
-        void* pNvnPool = nullptr;       // +0x000: `storage`
-        void* pMemory = nullptr;        // +0x008
-        u8 storage[0x100] = {};         // +0x010
-        u8 isInitialized = 0;           // +0x110
-        u8 flags = 0;                   // +0x111
-        u8 reserved112[0x0e] = {};
-
-        static constexpr u8 Flag_Unk0 = 1u << 0;
-    };
-    static_assert(sizeof(Pool) == 0x120);
     struct Scratch {
         void* pMemory = nullptr;
         u64 size = 0;
@@ -57,7 +47,8 @@ struct ConstantMemory {
         void Empty() { std::atomic_ref(used).store(0, std::memory_order_release); }
     };
 
-    Pool pool;                            // +0x000
+    nn::gfx::MemoryPool pool;             // +0x000
+    u8 reserved118[8] = {};
     nn::gfx::Buffer buffers[FrameCount];  // +0x120
     ConstantRing rings[FrameCount];       // +0x1b0
     Scratch scratch;                      // +0x210
@@ -72,6 +63,7 @@ struct ConstantMemory {
     /// The memory taken from the heap (f_80f6a950)
     void Init(void* pHeap, const Sizes& sizes);
 };
+static_assert(NN_OFFSETOF(ConstantMemory, buffers) == 0x120);
 static_assert(NN_OFFSETOF(ConstantMemory, rings) == 0x1b0);
 static_assert(NN_OFFSETOF(ConstantMemory, frame) == 0x228);
 

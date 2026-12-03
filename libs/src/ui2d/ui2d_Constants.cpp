@@ -113,45 +113,22 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
     constexpr s32 kScratchAlignment = 0x10;
     constexpr s32 kPoolAlignment = 0x1000;
     constexpr u32 kPoolFlags = 0x22;   // CPU uncached, GPU cached
-    constexpr u32 kPoolFlag_CpuCached = 1u << 2;
-    constexpr u32 kInfo_UniformAlignment = 4;
-    constexpr s32 kLeastAlignment = 8;
     const auto allocate = [&](u64 size, s32 alignment) {
         return reinterpret_cast<void*>(
             engine::GetCalls().heap_allocate(engine::GetVirtual(pHeap, kVirtual_HeapAllocate), pHeap, size, alignment));
     };
-    const nvn::Procs& nvn = nvn::GetProcs();
-    void* pDevice = nn::gfx::GetNvnDevice(agl::GetGraphicsDevice().pGfxDevice);
+    const auto* pDevice = static_cast<const nn::gfx::Device*>(agl::GetGraphicsDevice().pGfxDevice);
     scratch = {allocate(sizes.scratch, kScratchAlignment), sizes.scratch, 0};
-
     const u64 poolSize = sizes.frame * FrameCount;
-    u8 builder[0x40] = {};
-    pool.pMemory = allocate(poolSize, kPoolAlignment);
-    pool.pNvnPool = pool.storage;
-    nvn.MemoryPoolBuilderSetDevice(builder, pDevice);
-    nvn.MemoryPoolBuilderSetDefaults(builder);
-    nvn.MemoryPoolBuilderSetFlags(builder, kPoolFlags);
-    nvn.MemoryPoolBuilderSetStorage(builder, pool.pMemory, poolSize);
-    nvn.MemoryPoolInitialize(pool.pNvnPool, builder);
-    pool.flags = static_cast<u8>(pool.flags & ~Pool::Flag_Unk0);
-    pool.isInitialized = 1;
-
-    s32 alignment = 0;
-    nvn.DeviceGetInteger(pDevice, kInfo_UniformAlignment, &alignment);
+    pool.Init(pDevice, {.flags = kPoolFlags, .size = static_cast<u32>(poolSize), .pMemory = allocate(poolSize, kPoolAlignment), .largeSize = poolSize});
     for (u32 i = 0; i < FrameCount; ++i) {
-        u8 bufferBuilder[0x40] = {};
         nn::gfx::Buffer& buffer = buffers[i];
-        nvn.BufferBuilderSetDefaults(bufferBuilder);
-        nvn.BufferBuilderSetDevice(bufferBuilder, pDevice);
-        nvn.BufferBuilderSetStorage(bufferBuilder, pool.pNvnPool, static_cast<s64>(sizes.frame * i), static_cast<u32>(sizes.frame));
-        buffer.SetHandle(buffer.GetStorage());
-        nvn.BufferInitialize(buffer.GetHandle(), bufferBuilder);
-        buffer.SetInitialized((nvn.MemoryPoolGetFlags(pool.pNvnPool) & kPoolFlag_CpuCached) != 0);
+        buffer.Init(pDevice, sizes.frame, pool.GetHandle(), static_cast<s64>(sizes.frame * i));
         ConstantRing& ring = rings[i];
         ring.pBuffer = &buffer;
-        ring.address = nn::gfx::GpuAddress(nvn.BufferGetAddress(buffer.GetHandle()));
+        ring.address = nn::gfx::GpuAddress(buffer.GetGpuAddress());
         ring.size = sizes.frame;
-        ring.alignment = static_cast<u64>(std::max(alignment, kLeastAlignment));
+        ring.alignment = nn::gfx::GetBufferAlignment(pDevice, nn::gfx::BufferUsage_Constant);
         ring.used = 0;
     }
 }

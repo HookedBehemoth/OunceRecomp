@@ -58,13 +58,6 @@ public:
     u64 GetGpuAddress() const;
     void SetHandle(void* pHandle) { m_pHandle = pHandle; }
 
-    /// The NVN buffer is made where the object has room for it
-    void* GetStorage() { return m_Buffer; }
-    void SetInitialized(bool isCpuCached) {
-        m_IsInitialized = 1;
-        m_Flags = static_cast<u8>((m_Flags & 0xfc) | (isCpuCached ? Flag_CpuCached : 0));
-    }
-
     void* Map() const { return detail::MapBufferHandle(m_pHandle); }
 
     void FlushMappedRange(isize offset, usize size) const {
