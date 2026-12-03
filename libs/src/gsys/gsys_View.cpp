@@ -128,8 +128,8 @@ void SmoothViewFocus(FocusSet& set, u32 viewIndex, const ViewCameraHolder* pOwne
     nn::util::MatrixInverse(&inverse, *pView);
     const nn::util::Float3 eye = {inverse.m[0][3], inverse.m[1][3], inverse.m[2][3]};
     const nn::util::Float3 axis = {inverse.m[0][2], inverse.m[1][2], inverse.m[2][2]};
-    r.focusPoint = {eye.x - axis.x * r.focus, eye.y - axis.y * r.focus, eye.z - axis.z * r.focus};
-    r.directPoint = {eye.x - axis.x * r.direct, eye.y - axis.y * r.direct, eye.z - axis.z * r.direct};
+    r.focusPoint = {std::fma(-axis.x, r.focus, eye.x), std::fma(-axis.y, r.focus, eye.y), std::fma(-axis.z, r.focus, eye.z)};
+    r.directPoint = {std::fma(-axis.x, r.direct, eye.x), std::fma(-axis.y, r.direct, eye.y), std::fma(-axis.z, r.direct, eye.z)};
 }
 
 // ---- The camera members (ubo_view_camera_write: its own view's members) ----

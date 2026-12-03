@@ -1,4 +1,6 @@
 #include "nn/util/util_Matrix.h"
+
+#include <cmath>
 #include "nn/util/util_Vector.h"
 
 namespace nn::util {
@@ -8,41 +10,45 @@ bool MatrixInverse(MatrixRowMajor4x3f* pOutValue, const MatrixRowMajor4x3f& valu
     const f32 m10 = value.m[1][0], m11 = value.m[1][1], m12 = value.m[1][2], m13 = value.m[1][3];
     const f32 m20 = value.m[2][0], m21 = value.m[2][1], m22 = value.m[2][2], m23 = value.m[2][3];
 
-    const f32 c00 = m11 * m22 - m12 * m21;
-    const f32 c01 = m12 * m20 - m10 * m22;
-    const f32 c02 = m10 * m21 - m11 * m20;
+    // (each second product is rounded with its sum, as the game's)
+    const auto difference = [](f32 a, f32 b, f32 c, f32 d) { return std::fma(a, b, -(c * d)); };   // a * b - c * d
+    const f32 c00 = difference(m22, m11, m12, m21);
+    const f32 c01 = difference(m20, m12, m10, m22);
+    const f32 c02 = difference(m10, m21, m20, m11);
 
-    const f32 det = m00 * c00 + m01 * c01 + m02 * c02;
+    const f32 det = std::fma(c02, m02, std::fma(c01, m01, c00 * m00));
     if (det == 0.0f) return false;
 
     const f32 invDet = 1.0f / det;
 
-    const f32 r00 = c00 * invDet;
-    const f32 r01 = (m02 * m21 - m01 * m22) * invDet;
-    const f32 r02 = (m01 * m12 - m02 * m11) * invDet;
+    const f32 r00 = invDet * c00;
+    const f32 r01 = invDet * difference(m02, m21, m01, m22);
+    const f32 r02 = invDet * difference(m01, m12, m02, m11);
 
-    const f32 r10 = c01 * invDet;
-    const f32 r11 = (m00 * m22 - m02 * m20) * invDet;
-    const f32 r12 = (m02 * m10 - m00 * m12) * invDet;
+    const f32 r10 = invDet * c01;
+    const f32 r11 = invDet * difference(m22, m00, m02, m20);
+    const f32 r12 = invDet * difference(m02, m10, m12, m00);
 
-    const f32 r20 = c02 * invDet;
-    const f32 r21 = (m01 * m20 - m00 * m21) * invDet;
-    const f32 r22 = (m00 * m11 - m01 * m10) * invDet;
+    const f32 r20 = invDet * c02;
+    const f32 r21 = invDet * difference(m20, m01, m21, m00);
+    const f32 r22 = invDet * difference(m11, m00, m10, m01);
+
+    const auto translation = [&](f32 x, f32 y, f32 z) { return -std::fma(m23, z, std::fma(m13, y, m03 * x)); };
 
     pOutValue->m[0][0] = r00;
     pOutValue->m[0][1] = r01;
     pOutValue->m[0][2] = r02;
-    pOutValue->m[0][3] = -(r00 * m03 + r01 * m13 + r02 * m23);
+    pOutValue->m[0][3] = translation(r00, r01, r02);
 
     pOutValue->m[1][0] = r10;
     pOutValue->m[1][1] = r11;
     pOutValue->m[1][2] = r12;
-    pOutValue->m[1][3] = -(r10 * m03 + r11 * m13 + r12 * m23);
+    pOutValue->m[1][3] = translation(r10, r11, r12);
 
     pOutValue->m[2][0] = r20;
     pOutValue->m[2][1] = r21;
     pOutValue->m[2][2] = r22;
-    pOutValue->m[2][3] = -(r20 * m03 + r21 * m13 + r22 * m23);
+    pOutValue->m[2][3] = translation(r20, r21, r22);
 
     return true;
 }
