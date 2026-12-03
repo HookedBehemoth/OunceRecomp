@@ -243,7 +243,7 @@ pub fn scan(argv: Vec<String>) {
             let reads: std::collections::BTreeSet<String> = f.args.iter().map(|x| patch::var(x)).collect();
             json!({"where": [f.at.0, f.at.1], "kind": f.kind, "addr": f.addr, "symbol": f.symbol, "name": f.name,
                    "orig_name": f.orig_name, "fn": f.fname, "result": f.result, "args": f.args, "reads": reads,
-                   "orig": f.orig, "guest": f.guest})
+                   "orig": f.orig})
         })
         .collect();
     let replaced = |m: &BTreeMap<String, patch::Replaced>| -> serde_json::Value {

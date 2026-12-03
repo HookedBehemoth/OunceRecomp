@@ -20,7 +20,7 @@ static void count_call(volatile int32_t *n, const char *what) {
 }
 
 /* A layer's item that is a layout */
-PATCH_FUNC(0x802f3ae0, word(0xd503237f), body(0x135eaacf1ff79c20), aapcs, none, ui_layout_draw, orig, sp, as(x0, drawer), as(x1, info), as(x2, commands)) {
+PATCH_FUNC(0x802f3ae0, word(0xd503237f), body(0x135eaacf1ff79c20), aapcs, none, ui_layout_draw, orig, as(x0, drawer), as(x1, info), as(x2, commands)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, drawer, info, commands);
@@ -66,7 +66,7 @@ static void compare_constants(compared *c, const hr_host_api *api, uint64_t ring
     compare(c, a + offset, b + offset, gap - offset);
     compare(c, a + after, b + after, offset + size - after);
 }
-PATCH_FUNC(0x8155e9c0, word(0xd503237f), body(0xc51352d17ad52ae6), aapcs, none, ui_constants_write, orig, sp, as(x0, block), as(x1, ring), as(x2, alignment), as(x8, out)) {
+PATCH_FUNC(0x8155e9c0, word(0xd503237f), body(0xc51352d17ad52ae6), aapcs, none, ui_constants_write, orig, as(x0, block), as(x1, ring), as(x2, alignment), as(x8, out)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, block, ring, alignment);
@@ -87,7 +87,7 @@ PATCH_FUNC(0x8155e9c0, word(0xd503237f), body(0xc51352d17ad52ae6), aapcs, none, 
 /* A view's block */
 #define VIEW_ADDRESS 0x98
 #define VIEW_SIZE 0x90
-PATCH_FUNC(0x802f2ba0, word(0xd503237f), body(0x84e7c37432b3fa7a), aapcs, none, ui_view_constants, orig, sp, as(x0, view), as(x1, ring)) {
+PATCH_FUNC(0x802f2ba0, word(0xd503237f), body(0x84e7c37432b3fa7a), aapcs, none, ui_view_constants, orig, as(x0, view), as(x1, ring)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, view, ring);
@@ -104,7 +104,7 @@ PATCH_FUNC(0x802f2ba0, word(0xd503237f), body(0x84e7c37432b3fa7a), aapcs, none, 
 }
 /* A picture's masks */
 #define MASK_SIZE 0x40
-PATCH_FUNC(0x81519e90, word(0xd503237f), body(0x31fcf8b837c84890), aapcs, none, ui_picture_masks, orig, sp, as(x0, picture), as(x1, ring)) {
+PATCH_FUNC(0x81519e90, word(0xd503237f), body(0x31fcf8b837c84890), aapcs, none, ui_picture_masks, orig, as(x0, picture), as(x1, ring)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, picture, ring);
@@ -126,7 +126,7 @@ PATCH_FUNC(0x81519e90, word(0xd503237f), body(0x31fcf8b837c84890), aapcs, none, 
 #define GLYPHS_ADDRESS 0x68
 #define GLYPHS_COUNT 0x9c
 #define GLYPH_SIZE 0xe0
-PATCH_FUNC(0x81532340, word(0xb9809c08), body(0xbace752d1e04b0bf), aapcs, none, ui_text_glyphs, orig, sp, as(x0, glyphs), as(x1, ring)) {
+PATCH_FUNC(0x81532340, word(0xb9809c08), body(0xbace752d1e04b0bf), aapcs, none, ui_text_glyphs, orig, as(x0, glyphs), as(x1, ring)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, glyphs, ring);
@@ -151,7 +151,7 @@ PATCH_FUNC(0x81532340, word(0xb9809c08), body(0xbace752d1e04b0bf), aapcs, none, 
 #define EFFECT_BLOCK_SIZE 0x110
 #define EFFECT_BLOCK_ADDRESS 0xf8
 #define EFFECT_BLOCK_DATA 0xf4
-PATCH_FUNC(0x815419c0, word(0xd503237f), body(0x617c73f76e907c8d), aapcs, none, ui_effect_constants, orig, sp, as(x0, effects), as(x1, ring), as(w2, buffer)) {
+PATCH_FUNC(0x815419c0, word(0xd503237f), body(0x617c73f76e907c8d), aapcs, none, ui_effect_constants, orig, as(x0, effects), as(x1, ring), as(w2, buffer)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, effects, ring, buffer);
@@ -191,7 +191,7 @@ PATCH_FUNC(0x815419c0, word(0xd503237f), body(0x617c73f76e907c8d), aapcs, none, 
 #define PARAMS_WORD_COUNT 0x6c
 #define PARAMS_BITS 0x74
 #define PARAMS_SIZE 0x78
-PATCH_FUNC(0x80451ba0, word(0xd503237f), body(0x84fa3c5381205521), aapcs, none, shader_params_update, orig, sp, as(x0, params), as(w1, buffer)) {
+PATCH_FUNC(0x80451ba0, word(0xd503237f), body(0x84fa3c5381205521), aapcs, none, shader_params_update, orig, as(x0, params), as(w1, buffer)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, params, buffer);
@@ -256,7 +256,7 @@ static void compare_memory(const uint8_t *game, const uint8_t *libs) {
     compare(&scratch, game + SCRATCH_SIZES, libs + SCRATCH_SIZES, 0x10);
     hos_log("spine check: ui memory: compared with a second one the game made");
 }
-PATCH_FUNC(0x80f6a950, word(0xd503237f), body(0x25ec9ef18c98e21d), aapcs, none, ui_constants_memory, orig, sp, as(x0, memory), as(x1, heap), as(x2, sizes)) {
+PATCH_FUNC(0x80f6a950, word(0xd503237f), body(0x25ec9ef18c98e21d), aapcs, none, ui_constants_memory, orig, as(x0, memory), as(x1, heap), as(x2, sizes)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, memory, heap, sizes);
@@ -308,7 +308,7 @@ volatile int64_t ui_glyph_cells, ui_glyph_uploads;   /* (assets.c's line) */
 #define GLYPHS_VIEW_OBJECT 0x110
 #define GLYPHS_WIDTH 0x140   /* (then height, x, y, the row's height) */
 #define PLACE_SIZE 0x10
-PATCH_FUNC(0x8152f260, word(0xd503237f), body(0x46a868717ff42f20), aapcs, none, ui_glyphs_make, orig, sp, as(x0, texture), as(x1, info)) {
+PATCH_FUNC(0x8152f260, word(0xd503237f), body(0x46a868717ff42f20), aapcs, none, ui_glyphs_make, orig, as(x0, texture), as(x1, info)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, texture, info);
@@ -331,17 +331,17 @@ PATCH_FUNC(0x8152f260, word(0xd503237f), body(0x46a868717ff42f20), aapcs, none, 
                 G32(texture + GLYPHS_WIDTH + 4));
     }
 }
-PATCH_FUNC(0x8152f430, word(0xd503237f), body(0x6632b4e212eae6d9), aapcs, none, ui_glyphs_end, orig, sp, as(x0, texture), as(x1, info)) {
+PATCH_FUNC(0x8152f430, word(0xd503237f), body(0x6632b4e212eae6d9), aapcs, none, ui_glyphs_end, orig, as(x0, texture), as(x1, info)) {
     const hr_host_api *api = frame_spine();
     if (!api) guest_orig(orig, texture, info);
     else api->spine_ui_glyphs_end(GP(texture), GP(info));
 }
-PATCH_FUNC(0x8152f4d0, word(0x39402008), body(0x047e789ec32390d5), aapcs, none, ui_glyphs_begin, orig, sp, as(x0, texture)) {
+PATCH_FUNC(0x8152f4d0, word(0x39402008), body(0x047e789ec32390d5), aapcs, none, ui_glyphs_begin, orig, as(x0, texture)) {
     const hr_host_api *api = frame_spine();
     if (!api) guest_orig(orig, texture);
     else api->spine_ui_glyphs_begin_plots(GP(texture));
 }
-PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, ui_glyphs_unmap, orig, sp, as(x0, texture)) {
+PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, ui_glyphs_unmap, orig, as(x0, texture)) {
     const hr_host_api *api = frame_spine();
     if (api) {
         if (api->spine_ui_glyphs_end_plots(GP(texture))) os_atomic_inc(&ui_glyph_uploads);
@@ -358,7 +358,7 @@ PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, 
     }
     guest_orig(orig, texture);
 }
-PATCH_FUNC(0x81539300, word(0xd503237f), body(0xee537395c207a3f6), aapcs, none, ui_glyphs_plot, orig, sp, as(x0, texture), as(x1, picture), as(x2, record),
+PATCH_FUNC(0x81539300, word(0xd503237f), body(0xee537395c207a3f6), aapcs, none, ui_glyphs_plot, orig, as(x0, texture), as(x1, picture), as(x2, record),
            as(w3, missing), as(x4, style), as(x5, sizes), as(w6, character)) {
     const hr_host_api *api = frame_spine();
     os_atomic_inc(&ui_glyph_cells);

@@ -33,7 +33,7 @@ PATCH_AT(0x8005e9a4, word(0x94d17fa7), after, none, pools_heap_block_end) { nvn_
 /* ---- generic wrappers: their defaults, which their callers' roles override ---- */
 /* gfx_memory_pool_init (0x80792e9c), nn::gfx's MemoryPool: in-place files' GPU sections (res_inplace_pool: BFRES vertex and
    index data, 0x24): data the CPU loads and then only reads, uploaded at the points the GPU's copy needs it */
-PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, none, pools_gfx, orig, sp, as(x0, pool), as(x1, device), as(x2, info)) {
+PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, none, pools_gfx, orig, as(x0, pool), as(x1, device), as(x2, info)) {
     const hr_host_api *api = frame_spine();
     nvn_pool_role_begin(NVN_POOL_ROLE_GPU_INPUT, "gfx_memory_pool_init");
     if (!api) guest_orig(orig, pool, device, info);

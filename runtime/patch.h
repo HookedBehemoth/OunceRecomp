@@ -18,21 +18,19 @@
        ld(xN or sp, K) (uint64_t: the guest word at reg + K, loaded by the lifted code), add(xN, K) (uint64_t: reg + K),
        k(K) (uint32_t: the constant), as(operand, name) (that operand, its parameter named name; else named after it:
        x8, ld_sp_192, k_3). guest(A, ...) or guest(computed), first: the function calls those guest functions (or any)
-       through a typed call (GUEST_FN, below), on the call's stack: sp is then an operand; its first
-       parameter is GuestCall *g. io(r, ...), last: those registers (x and w as 8-byte
+       through a typed call (GUEST_FN, below); the lifted code then keeps nothing of the context across the row. io(r, ...), last: those registers (x and w as 8-byte
        slots, q as 16) in a struct the function gets as io (tagged hos_io_<line>) and leaves their new values in.
      PATCH_AT_SITE(pc, word(W), mode, result, fn, operand...);
        another site of fn (after its PATCH_AT): the operands' types must be fn's parameters' (a compile error else).
-     PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, [orig,] [guest(A, ...),] operand...) { body }
-     PATCH_FUNC_SYM(symbol, aapcs, result, fn, [orig,] [guest(A, ...),] operand...) { body }
+     PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, [orig,] operand...) { body }
+     PATCH_FUNC_SYM(symbol, aapcs, result, fn, [orig,] operand...) { body }
        the lifted function at addr (its first word W and its body's hash H, ounce/lift/src/patch.rs body_hash, checked
        at the build), or the one the image exports as symbol, replaced by fn: every call of it is a call of fn with the
        declared operands (x0-x8, w0-w8, s0-s7, q0-q7, x30 for the return address, sp; as(...) names them), its result
        (none, x0, w0, s0, q0) the call's. The operands are what fn itself uses. orig, first: fn may run the function's
        own lifted body, GuestFn *orig, as guest_orig(orig, a0, ...): a0.. go to x0.. (an argument fn changes is passed
-       so, never written into the context: fn has none), every other register is the call's own. guest(A, ...): fn
-       calls those guest functions through a typed call (GuestCall *g, after orig), on the call's stack:
-       sp is then an operand.
+       so, never written into the context: fn has none), every other register is the call's own. fn may
+       call any guest function through a typed call (GUEST_FN, below).
      HLE(symbol, effect...) { body }     NV(name, effect...) { body }     HLE_EFFECTS(symbol, effect...);
        a function the image replaces: void imp_<symbol>(Ctx *c) (hooked where the game imports it and at the SDK's
        definition); an NVN proc, static void n_<name>(Ctx *c) (a host function the game calls through the proc
@@ -83,8 +81,8 @@
      GUEST_FN(addr, result, fn, as(reg, type, name)...);
        static R fn(type name...) and fn_sp(uint64_t sp, type name...): the function at addr (an entry, written
        0x<8 lower-case hex digits>; the label's name when the label file has one), called directly (through its alias
-       hos_guest_<addr>) on the current patch's context: the registers as declared (x0-x8 uint64_t-convertible, w0-w8
-       zero-extended, s0-s7, d0-d7, q0-q7), the others as they were, SP the patch's sp (fn_sp: sp, a frame below a
+       hos_guest_<addr>) on the thread's context: the registers as declared (x0-x8 uint64_t-convertible, w0-w8
+       zero-extended, s0-s7, d0-d7, q0-q7), the others unknown, SP a stack of the call's own (fn_sp: sp, a frame below a
        guest object the caller places on the stack), LR 0; every register as it was afterwards. result:
        none, x0, w0, s0, d0, q0, s0_s3 (hos_f4: s0..s3). Checked against the function's summary: the result written on
        every path, and a function that does not return has none; the argument registers it reads beyond the declared
@@ -94,9 +92,8 @@
        ...): a host function pointer (one the image holds; an NVN proc), called directly (anything else stops the
        game, naming the stub).
      A stub is static: its name is its file's (one GUEST_FN of a function in a file), apart from the header's names.
-     The current patch: the generated entry of a PATCH_AT or PATCH_FUNC that declares guest(...) (it has sp then) sets
-     its context and sp for the length of its body, and the previous back after it (nested patches); a stub called with
-     none stops the game, naming the stub. The patch still declares the functions it calls in guest(...) (host_reads). */
+     A stub called on a host thread (it has no guest context) stops the game, naming the stub. A PATCH_AT declares the
+     functions it calls in guest(...) (host_reads). */
 #ifndef HOS_PATCH_H
 #define HOS_PATCH_H
 #include <stdint.h>
@@ -140,8 +137,8 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 #define HOS_P_k(n) uint32_t k_##n
 #define HOS_T_as(op, name) HOS_T_##op
 #define HOS_P_as(op, name) HOS_T_##op name
-#define HOS_T_guest(...) GuestCall *
-#define HOS_P_guest(...) GuestCall *g
+#define HOS_T_guest(...) struct GuestContext *
+#define HOS_P_guest(...) struct GuestContext *g
 #define HOS_P_io(...) struct HOS_CAT(hos_io_, __LINE__) *io
 /* (what an operand declares before the function: io's struct, tagged by the declaration's line; nothing else) */
 #define HOS_D_io(...) struct HOS_CAT(hos_io_, __LINE__) { HOS_IO_EACH(__VA_ARGS__) };
@@ -831,7 +828,6 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 #define HOS_A_q7 hos_ctx_q(c, 7)
 #define HOS_A_sp (c->x[31])
 #define HOS_A_as(op, name) HOS_A_##op
-#define HOS_A_guest(...) ((GuestCall *)c)
 #define HOS_A_orig (&hos_orig_)
 #define HOS_T_orig GuestFn *
 #define HOS_P_orig GuestFn *orig
@@ -853,16 +849,6 @@ typedef struct GuestFn { struct GuestContext *c; void (*body)(struct GuestContex
 #define HOS_ALIGNOF _Alignof
 #endif
 struct GuestContext;
-struct GuestCall;
-/* (the patch that runs: its context and the stack its guest calls run on, set by the generated entry of a PATCH_AT or
-   PATCH_FUNC that declares guest(...) for the length of its body; a fiber switch keeps each fiber's own,
-   runtime/hos_hostcall.c) */
-typedef struct HosGuestScope { struct GuestCall *g; uint64_t sp; } HosGuestScope;
-typedef struct HosGuestSave { HosGuestScope prev; int set; } HosGuestSave;
-HOS_EXTERN_C HosGuestSave hos_guest_enter(struct GuestCall *g, uint64_t sp);
-HOS_EXTERN_C void hos_guest_restore(HosGuestScope prev);
-HOS_EXTERN_C HosGuestScope hos_guest_current(void);
-static inline void hos_guest_leave(HosGuestSave *s) { if (s->set) hos_guest_restore(s->prev); }
 /* (a typed call's registers: the ones the stub sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3) */
 typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
 typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; } HosGuestRet;
@@ -1027,81 +1013,11 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
     HOS_VT_MEMBERS_(T, __VA_ARGS__)                                                                                   \
     HOS_SASSERT(1, #T)
 
-/* (the generated entry of a PATCH_AT that declares guest(...): the patch's scope (its g and its sp operand) set around
-   its body, fn_hos_body. A probe tells guest(...) from the other operands (HOS_IS_GUEST), and gives each operand's
-   parameter name (HOS_NAME_) and an sp operand's value (HOS_SPOF_)) */
-#define HOS_SECOND_(a, b, ...) b
-#define HOS_SECOND(...) HOS_SECOND_(__VA_ARGS__)
-#define HOS_PCAT_(a, b) a##b
-#define HOS_PCAT(a, b) HOS_PCAT_(a, b)
-#define HOS_PCAT2_(a, b) a##b
-#define HOS_PCAT2(a, b) HOS_PCAT2_(a, b)
-#define HOS_FIRST_(a, ...) a
-#define HOS_FIRST(...) HOS_FIRST_(__VA_ARGS__, ~)
-#define HOS_GPROBE_guest(...) ~, 1
-#define HOS_IS_GUEST(op) HOS_SECOND(HOS_PCAT(HOS_GPROBE_, op), 0, ~)
-#define HOS_NPROBE_as(op, name) ~, name
-#define HOS_NPROBE_ld(r, k) ~, ld_##r##_##k
-#define HOS_NPROBE_add(r, k) ~, add_##r##_##k
-#define HOS_NPROBE_k(n) ~, k_##n
-#define HOS_NPROBE_guest(...) ~, g
-#define HOS_NPROBE_io(...) ~, io
-#define HOS_NAME_(op) HOS_SECOND(HOS_PCAT(HOS_NPROBE_, op), op, ~)
-#define HOS_SPPROBE_sp ~, sp_ = sp;
-#define HOS_SPPROBE_as(op, name) ~, HOS_SECOND(HOS_PCAT2(HOS_SPAS_, op), HOS_SPNONE_, ~)(name)
-#define HOS_SPAS_sp ~, HOS_SPSET_
-#define HOS_SPSET_(n) sp_ = n;
-#define HOS_SPNONE_(n)
-#define HOS_SPOF_(op) HOS_SECOND(HOS_PCAT(HOS_SPPROBE_, op), , ~)
-/* (a PATCH_FUNC's guest(...) is its first operand or its second, after orig: the adapter sets the scope then, and
-   names nothing of it else) */
-#define HOS_SND_(a, b, ...) b
-#define HOS_SND(...) HOS_SND_(__VA_ARGS__, hos_none_, hos_none_)
-#define HOS_OR_00 0
-#define HOS_OR_01 1
-#define HOS_OR_10 1
-#define HOS_OR_11 1
-#define HOS_OR(a, b) HOS_SEL(HOS_OR_, HOS_PCAT(a, b))
-#define HOS_FSCOPE_0
-#define HOS_FSCOPE_1 HosGuestSave s_ __attribute__((cleanup(hos_guest_leave))) = hos_guest_enter((GuestCall *)c, c->x[31]);
-/* (a list through a function-like macro, up to 16) */
-#define HOS_AP_1(m, s, a) m(a)
-#define HOS_AP_2(m, s, a, ...) m(a) s() HOS_AP_1(m, s, __VA_ARGS__)
-#define HOS_AP_3(m, s, a, ...) m(a) s() HOS_AP_2(m, s, __VA_ARGS__)
-#define HOS_AP_4(m, s, a, ...) m(a) s() HOS_AP_3(m, s, __VA_ARGS__)
-#define HOS_AP_5(m, s, a, ...) m(a) s() HOS_AP_4(m, s, __VA_ARGS__)
-#define HOS_AP_6(m, s, a, ...) m(a) s() HOS_AP_5(m, s, __VA_ARGS__)
-#define HOS_AP_7(m, s, a, ...) m(a) s() HOS_AP_6(m, s, __VA_ARGS__)
-#define HOS_AP_8(m, s, a, ...) m(a) s() HOS_AP_7(m, s, __VA_ARGS__)
-#define HOS_AP_9(m, s, a, ...) m(a) s() HOS_AP_8(m, s, __VA_ARGS__)
-#define HOS_AP_10(m, s, a, ...) m(a) s() HOS_AP_9(m, s, __VA_ARGS__)
-#define HOS_AP_11(m, s, a, ...) m(a) s() HOS_AP_10(m, s, __VA_ARGS__)
-#define HOS_AP_12(m, s, a, ...) m(a) s() HOS_AP_11(m, s, __VA_ARGS__)
-#define HOS_AP_13(m, s, a, ...) m(a) s() HOS_AP_12(m, s, __VA_ARGS__)
-#define HOS_AP_14(m, s, a, ...) m(a) s() HOS_AP_13(m, s, __VA_ARGS__)
-#define HOS_AP_15(m, s, a, ...) m(a) s() HOS_AP_14(m, s, __VA_ARGS__)
-#define HOS_AP_16(m, s, a, ...) m(a) s() HOS_AP_15(m, s, __VA_ARGS__)
-#define HOS_AP_N(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, _13, _14, _15, _16, n, ...) HOS_AP_##n
-#define HOS_AP(m, s, ...) __VA_OPT__(HOS_AP_N(__VA_ARGS__, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)(m, s, __VA_ARGS__))
-#define HOS_SEL_(a, b) a##b
-#define HOS_SEL(a, b) HOS_SEL_(a, b)
-#define HOS_AT_0(result, fn, ...) HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
-#define HOS_AT_1(result, fn, ...)                                                                                     \
-    static inline __attribute__((always_inline)) HOS_R_##result HOS_CAT(fn, _hos_body)(HOS_PARAMS(__VA_ARGS__));     \
-    HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__));                                                                       \
-    HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__)) {                                                                      \
-        uint64_t sp_ = 0;                                                                                             \
-        HOS_AP(HOS_SPOF_, HOS_NOSEP, __VA_ARGS__)                                                                     \
-        HosGuestSave s_ __attribute__((cleanup(hos_guest_leave))) = hos_guest_enter(g, sp_);                          \
-        return HOS_CAT(fn, _hos_body)(HOS_AP(HOS_NAME_, HOS_COMMA, __VA_ARGS__));                                     \
-    }                                                                                                                 \
-    static inline __attribute__((always_inline)) HOS_R_##result HOS_CAT(fn, _hos_body)(HOS_PARAMS(__VA_ARGS__))
-
 /* the declarations (word(W) is checked by the lifter, not the compiler: it expands to nothing here) */
 #define PATCH_AT(pc, word, mode, result, fn, ...)                                                                     \
     HOS_PATCH_RECORD("PATCH_AT", #pc "," #word "," #mode "," #result "," #fn "," #__VA_ARGS__)                     \
     __VA_OPT__(HOS_FOR_EACH(HOS_D_, HOS_NOSEP, __VA_ARGS__))                                                         \
-    HOS_SEL(HOS_AT_, HOS_IS_GUEST(HOS_FIRST(__VA_ARGS__)))(result, fn, __VA_ARGS__)
+    HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
 /* (a PATCH_FUNC: the record, the C function's prototype, and the adapter the lifted f_<addr> tail-calls,
    hos_func_<key>(Ctx *): it reads the declared operands from the call's context, calls fn and writes its result. The
    function's own lifted body is hos_orig_<key> (ounce/lift), handed to fn as orig) */
@@ -1112,7 +1028,6 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
     void fname(Ctx *A64_NOESC c) {                                                                                    \
         GuestFn hos_orig_ = {c, oname};                                                                               \
         (void)hos_orig_;                                                                                              \
-        HOS_SEL(HOS_FSCOPE_, HOS_OR(HOS_IS_GUEST(HOS_FIRST(__VA_ARGS__)), HOS_IS_GUEST(HOS_SND(__VA_ARGS__))))         \
         HOS_SET_##result(c, fn(HOS_ARGS(__VA_ARGS__)));                                                               \
     }                                                                                                                 \
     static HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))

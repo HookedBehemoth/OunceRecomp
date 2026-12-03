@@ -46,7 +46,7 @@ _Static_assert(__builtin_offsetof(ndsr_block, out_w) == 0x18 && __builtin_offset
 GUEST_FN(0x80345f30, none, ndsr_network_run, as(x0, uint64_t, net), as(x1, uint64_t, cmd), as(x2, uint64_t, block));
 
 /* the network evaluation (net x0, cmd x1, the block x2): the game's, or the host's upscaler */
-PATCH_AT(0x80345d84, word(0x9400006b), instead, none, ndsr_network_choose, guest(0x80345f30), sp, x0, x1, x2) {   /* bl f_80345f30 */
+PATCH_AT(0x80345d84, word(0x9400006b), instead, none, ndsr_network_choose, guest(0x80345f30), x0, x1, x2) {   /* bl f_80345f30 */
     if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
         ndsr_network_run(x0, x1, x2);
         return;

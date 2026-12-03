@@ -14,7 +14,7 @@ host function's prototype. The authoritative description of every macro, mode an
 |---|---|---|
 | Run host code after, before, or instead of one instruction, including an indirect call | `PATCH_AT(pc, word(W), mode, result, fn, operand...) { ... }`, plus `PATCH_AT_SITE(...)` for further sites | No |
 | Watch every call of a function without changing it | `PATCH_AT` at the function's entry with mode `before` and result `none` | No |
-| Replace a guest function | `PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, [orig,] [guest(...),] operand...) { ... }` | No |
+| Replace a guest function | `PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, [orig,] operand...) { ... }` | No |
 | Replace a function the image exports by name | `PATCH_FUNC_SYM(symbol, aapcs, result, fn, ...) { ... }` | No |
 | Implement an SDK function the game imports | `HLE(symbol, effect...) { ... }` | Yes |
 | Answer an SDK function with a constant (no host code: each direct call becomes the constant) | `PATCH_ANSWER(symbol, value, "why");` | Yes |
@@ -29,7 +29,7 @@ A few real declarations, one per kind:
 PATCH_AT(0x8009a474, word(0x94ef225b), instead, none, hos_oot_calc_sleep, as(x0, ns), as(k(0x8009a478), lr)) { ... }
 PATCH_AT(0x802640a0, word(0xd503237f), before, none, rt_slots_shadow, as(x0, obj)) { shadow_obj = obj; }
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, spine_dta_alloc,
-           orig, guest(0x802737a0), as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr), sp) { ... }
+           orig, as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr)) { ... }
 PATCH_FUNC_SYM(strlen, aapcs, x0, hos_strlen, as(x0, s)) { return strlen((const char *)GP(s)); }
 PATCH_ANSWER(_ZN2nn3aoc17CountAddOnContentEv, 0, "0: no add-on content");
 ```
@@ -153,10 +153,9 @@ average(&o->avg[0], a, exposure_param_len_a(params));
 ```
 
 The stub sets the declared registers, calls the lifted function directly (no lookup), puts every register back and
-returns the result: `none`, `x0`, `w0`, `s0`, `d0`, `q0` or `s0_s3` (four floats). It runs on the context and stack of
-the patch whose body runs: the generated entry of a `PATCH_AT` or `PATCH_FUNC` that declares `guest(...)` sets them for
-the length of its body. Call a stub anywhere below such a body; with none running it stops the game and names the stub.
-To run the callee on another stack (below a guest object you place under `sp`), call `fn_sp(sp, ...)`.
+returns the result: `none`, `x0`, `w0`, `s0`, `d0`, `q0` or `s0_s3` (four floats). It runs on
+the thread's context and a stack of its own. Call a stub anywhere on a guest thread; on a host thread it stops the game
+and names the stub. To run the callee on another stack (below a guest object you place under `sp`), call `fn_sp(sp, ...)`.
 
 - The address is written as `0x` and eight lower-case hex digits, and must be a lifted function's entry. If the label
   file names it, the stub has the label's name.
@@ -164,7 +163,9 @@ To run the callee on another stack (below a guest object you place under `sp`), 
   function that does not return has no result. It prints a note for each argument register the summary reads beyond
   the declared operands; most of them come from callees whose facts assume every argument register (an HLE'd or an
   indirect callee).
-- The patch still lists the callee in its `guest(...)`; the check `host_reads` sees the stub's call.
+- A `PATCH_FUNC` lists nothing of what it calls. A `PATCH_AT` names the callees in its `guest(...)`: the lifter then
+  passes the row the context, so the lifted code around it keeps no context value across the call. The check
+  `host_reads` looks for the callees a `PATCH_AT` does not name.
 
 `GUEST_FN_PTR(fn, result, as(...)...)` is the same for a code pointer you hold (a vtable entry, an NVN proc):
 `fn(code, ...)`. A code pointer the image holds is a host function pointer after the boot, and the stub calls it
@@ -186,16 +187,16 @@ examples.
 - Host functions take plain values and guest addresses, never the guest context. To use a guest object, define a
   struct of the fields you use at their guest offsets, with a `_Static_assert` for each offset.
 - A frame slot the host needs is handed over as an operand, `ld(sp, K)`; the host does not read guest frames itself.
-- To call guest code from a host function, declare `guest(<address>, ...)` and call it through a typed stub
-  (`GUEST_FN`, `GUEST_FN_PTR`, a `GUEST_VTABLE` slot; `runtime/patch.h`). The call runs on the patch's stack (or the one
-  a `_sp` stub is given) and puts every register back afterwards.
+- To call guest code from a host function, call it through a typed stub (`GUEST_FN`, `GUEST_FN_PTR`, a `GUEST_VTABLE`
+  slot; `runtime/patch.h`); a `PATCH_AT` declares `guest(<address>, ...)` too. The call runs on a stack of its own (or
+  the one a `_sp` stub is given) and puts every register back afterwards.
 - A `PATCH_FUNC` with `orig` can run the function's own lifted body with `guest_orig(orig, ...)`. Arguments you pass
   go to `x0` and up; every other register is the call's own.
 - An `HLE` or `NV` function that reads registers beyond the AAPCS64 arguments declares `reads(reg, "why")`. One that
   does not preserve the callee-saved registers declares `clobbers("why")`. Every effect needs its reason.
 
-The check `host_reads` (`cargo test`) compiles the host and fails if a host function calls guest code that its
-declaration does not name, or reads registers it does not declare.
+The check `host_reads` (`cargo test`) compiles the host and fails if a `PATCH_AT`'s host function calls guest code that its
+declaration does not name, if a `PATCH_FUNC`'s enters guest code other than by a typed stub, or if one reads registers it does not declare.
 
 ## Calls that stop the game
 

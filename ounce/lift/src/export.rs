@@ -137,14 +137,13 @@ pub struct RowEffect(
     pub bool,
 );
 
-/// a PATCH_FUNC: [entry, reads mask, result mask, orig, guest callees]
+/// a PATCH_FUNC: [entry, reads mask, result mask, orig]
 #[derive(Deserialize, Debug, PartialEq)]
 pub struct PatchDecl(
     pub u64,
     #[serde(deserialize_with = "de_mask")] pub u128,
     #[serde(deserialize_with = "de_mask")] pub u128,
     pub bool,
-    pub Vec<u64>,
 );
 
 fn de_mask<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u128, D::Error> {

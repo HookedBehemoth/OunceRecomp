@@ -109,7 +109,7 @@ impl<'a> Records<'a> {
         }
         if !body {
             if let Some(p) = self.prog.patch(c) {
-                return self.func_bound(p, c, &mut Vec::new());
+                return self.func_bound(p, c);
             }
         }
         match self.summ(c) {
@@ -148,25 +148,10 @@ impl<'a> Records<'a> {
 
     /// the record of a function replaced by a PATCH_FUNC, from its declaration (bounds.func_bound); c: the address
     /// the record is of (its symbols)
-    fn func_bound(&self, p: usize, c: u64, seen: &mut Vec<usize>) -> Bound {
+    fn func_bound(&self, p: usize, c: u64) -> Bound {
         let d = &self.prog.patches[p];
         let sym = Sym::Entry(c);
         let mut reads = d.reads;
-        for &g in &d.guest {
-            if let Some(gp) = self.prog.patch(g) {
-                // (a replaced function: what its record reads; a cycle of them once)
-                if !seen.contains(&gp) && gp != p {
-                    seen.push(p);
-                    reads |= self.func_bound(gp, c, seen).reads;
-                    seen.pop();
-                }
-                continue;
-            }
-            reads |= match self.summ(g) {
-                Some(s) if !s.unknown => s.inputs,
-                _ => ALL,
-            };
-        }
         let (mut clobbers, mut keeps) = (X30 | d.result, KEEP_ALL);
         if d.orig {
             let s = match self.summ(d.entry) {

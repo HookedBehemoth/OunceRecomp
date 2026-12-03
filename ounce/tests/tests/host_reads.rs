@@ -427,7 +427,7 @@ fn host() -> &'static Host {
 }
 
 /// A replaced function's adapter (PATCH_FUNC: hos_func_0x*, hos_func_sym_*) reads only its declared operands of the
-/// call's context (the host function takes them as values; its GuestCall goes only to the typed guest calls); each one is declared.
+/// call's context (the host function takes them as values); each one is declared.
 #[test]
 fn funcs() {
     let h = host();
@@ -449,20 +449,22 @@ fn funcs() {
 #[derive(Clone)]
 enum Decl {
     Computed,
+    /// (any guest function, by a typed call)
+    Typed,
     Set(BTreeSet<u64>),
 }
 
-/// Every guest function a replaced function's or an At row's host function enters, on any path through the host's
-/// calls, is declared where the summaries read it: a constant target in its guest(...), a computed one as
-/// guest(computed). A Value probe's host function enters none.
+/// Every guest function an At row's host function enters, on any path through the host's calls, is declared: a constant
+/// target in its guest(...), a computed one as guest(computed). A replaced function's enters guest code by typed calls
+/// alone, which need no declaration; a Value probe's host function enters none.
 #[test]
 fn guest_calls_declared() {
     let (h, s) = (host(), scan());
     let mut roots: BTreeMap<String, (String, Decl)> = BTreeMap::new();
     for f in &s.ps.funcs {
         // (its adapter, which calls it)
-        let what = format!("the guest(...) of the PATCH_FUNC of {} at {}:{}", f.fname, f.at.0, f.at.1);
-        roots.insert(f.name.clone(), (what, Decl::Set(f.guest.iter().copied().collect())));
+        let what = format!("no declaration (the PATCH_FUNC of {} at {}:{}): call it through a GUEST_FN", f.fname, f.at.0, f.at.1);
+        roots.insert(f.name.clone(), (what, Decl::Typed));
     }
     for p in &s.at {
         // (a row's host function: what its rows declare, all of them)
@@ -476,6 +478,7 @@ fn guest_calls_declared() {
                 }
                 Decl::Set(d)
             }
+            (Decl::Typed, _) => Decl::Typed,
         };
         roots.insert(p.fname.clone(), (what, decl));
     }
@@ -494,6 +497,7 @@ fn guest_calls_declared() {
                 for (how, t, path) in guest_entries(&h.graph, &key) {
                     let ok = match (decl, t) {
                         (Decl::Computed, _) => true,
+                        (Decl::Typed, _) => how == "hos_guest_fn",
                         (Decl::Set(d), Some(t)) => d.contains(&t),
                         _ => false,
                     };

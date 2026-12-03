@@ -64,18 +64,6 @@ void hos_import_stop(Ctx *c, const char *sym, const char *name) {
     __builtin_unreachable();   /* (hos_fatal ends the process) */
 }
 
-/* The patch that runs (runtime/patch.h: HosGuestScope), per thread. Not inline: a guest call in the body may switch
-   fibers and resume on another thread, so each access computes the thread's own slot (hos_thread.c fiber_switch keeps
-   each fiber's) */
-static _Thread_local HosGuestScope scope;
-__attribute__((noinline)) HosGuestSave hos_guest_enter(GuestCall *g, uint64_t sp) {
-    const HosGuestSave s = {scope, 1};
-    scope.g = g, scope.sp = sp;
-    return s;
-}
-__attribute__((noinline)) void hos_guest_restore(HosGuestScope prev) { scope = prev; }
-__attribute__((noinline)) HosGuestScope hos_guest_current(void) { return scope; }
-
 /* The stacks the typed guest calls run on. The lifted code keeps its SP as an SSA value, so a host function cannot know
    where the running guest frames end: each call gets a stack of its own, and a call nested below it another. A call may
    come back on another host thread (a fiber switch): the stack goes to that thread's free ones */

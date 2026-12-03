@@ -98,7 +98,7 @@ void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block) {
     const hos_upscale u = {cmd, b->src_id, b->in_w, b->in_h, b->dst_id, b->out_w, b->out_h, b->param_a};
     hos_upscale_record(&u);
 }
-PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x80271a60), sp, as(x0, net), as(x1, cmd),
+PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x80271a60), as(x0, net), as(x1, cmd),
          as(x2, block)) {   /* bl ndsr_network_run_kind3 */
     ndsr_network_run_by_hand(net, cmd, block);
 }
@@ -112,7 +112,7 @@ PATCH_AT_SITE(0x83518ad8, word(0x39406108), after, w8, ndsr_network_flag, x3, x5
 /* f_80674e70's render size from the stage (ndsr_stage_ratio_update(stage, the full size x1, 8, the 3D scale s0, s1)):
    above 1.0 the full size times the scale. The stage's ratios are 1.0 and up, so it takes the frame no larger than the
    output by itself; the flag rows above then send the larger frame through the upscaler, which takes it down */
-PATCH_AT(0x80674f60, word(0x94000038), instead, x0, ndsr_render_size, guest(0x80675040), sp, x0, x1, x2, s0, s1) {   /* bl ndsr_stage_ratio_update */
+PATCH_AT(0x80674f60, word(0x94000038), instead, x0, ndsr_render_size, guest(0x80675040), x0, x1, x2, s0, s1) {   /* bl ndsr_stage_ratio_update */
     const uint64_t size = ndsr_stage_ratio_update(x0, x1, x2, s0, s1);
     if (s0 <= 1.0f && s1 <= 1.0f) return size;
     const uint32_t w = (uint32_t)((float)(uint32_t)x1 * s0 + 0.5f), h = (uint32_t)((float)(uint32_t)(x1 >> 32) * s1 + 0.5f);

@@ -207,7 +207,7 @@ PATCH_FUNC(0x8034eff0, word(0x394c6008), body(0xd9fd71049efdddc5), aapcs, none, 
     if (checked) spine_check_state_end("screen_space_shadow_view_update");
 }
 
-PATCH_FUNC(0x8034fc80, word(0x39400008), body(0xf79592185d4fda65), aapcs, none, blocks_shape_block, orig, guest(0x8356c200), sp, as(x0, shapes)) {
+PATCH_FUNC(0x8034fc80, word(0x39400008), body(0xf79592185d4fda65), aapcs, none, blocks_shape_block, orig, as(x0, shapes)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, shapes);
@@ -255,7 +255,7 @@ PATCH_FUNC(0x80075d40, word(0xb9400008), body(0xf07fddd7184e89b8), aapcs, none, 
     if (checked) spine_check_state_end("ubo_view_small_block_write");
 }
 
-PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, blocks_water_volumes, orig, guest(0x8356c200), sp, as(x0, volumes), as(w1, view), as(x2, frustum)) {
+PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, blocks_water_volumes, orig, as(x0, volumes), as(w1, view), as(x2, frustum)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, volumes, view, frustum);

@@ -236,7 +236,6 @@ pub struct Patch {
     pub reads: u128,
     pub result: u128,
     pub orig: bool,
-    pub guest: Vec<u64>,
 }
 
 pub struct HookFacts {
@@ -353,7 +352,7 @@ impl<'a> Program<'a> {
         let patches = meta
             .patch_funcs
             .iter()
-            .map(|p| Patch { entry: p.0, reads: p.1, result: p.2, orig: p.3, guest: p.4.clone() })
+            .map(|p| Patch { entry: p.0, reads: p.1, result: p.2, orig: p.3 })
             .collect();
         let rows = rows_from(&meta.row_effects);
         let mut noret: Vec<u64> = names
@@ -873,7 +872,7 @@ impl<'s> Sums<'s> {
         match t.cls {
             Cls::Indirect | Cls::Other => Cow::Borrowed(&AAPCS),
             Cls::Hook => Cow::Borrowed(&self.prog.hooks[t.id as usize].summary),
-            Cls::Patch => Cow::Owned(self.func_summary(t.aux as usize, t.id, &mut Vec::new())),
+            Cls::Patch => Cow::Owned(self.func_summary(t.aux as usize, t.id)),
             Cls::Fn => {
                 let s = self.get(t.id);
                 Cow::Borrowed(if s.unknown { &UNKNOWN } else { s })
@@ -884,27 +883,10 @@ impl<'s> Sums<'s> {
         self.callee(t).inputs
     }
     /// summary.func_summary: a PATCH_FUNC's call
-    fn func_summary(&self, p: usize, me: FnId, seen: &mut Vec<usize>) -> Summary {
+    fn func_summary(&self, p: usize, me: FnId) -> Summary {
         let d = &self.prog.patches[p];
         let mut s = Summary::START;
         s.inputs = d.reads;
-        for &g in &d.guest {
-            let t = self.prog.tgt(g);
-            if t.cls == Cls::Patch {
-                let gp = t.aux as usize;
-                if !seen.contains(&gp) && gp != p {
-                    seen.push(p);
-                    let g = self.func_summary(gp, t.id, seen);
-                    s.inputs |= g.inputs;
-                    s.saved |= g.saved;
-                    seen.pop();
-                }
-            } else {
-                let c = self.callee(&t);
-                s.inputs |= c.inputs;
-                s.saved |= c.saved;
-            }
-        }
         s.clobbers = X30 | d.result;
         s.mustdef = X30 | d.result;
         s.preserved = CALLEE_SAVED;
@@ -1866,7 +1848,7 @@ struct GraphOut {
     tails: Vec<FnId>,
 }
 
-fn graph_of(f: &Flow, prog: &Program) -> GraphOut {
+fn graph_of(f: &Flow) -> GraphOut {
     let mut callees = Vec::new();
     for k in 0..f.n {
         match f.callee[k] {
@@ -1880,9 +1862,6 @@ fn graph_of(f: &Flow, prog: &Program) -> GraphOut {
         if let Some(Some(l)) = f.guests_of(k) {
             callees.extend(l.iter().filter_map(|t| t.func()));
         }
-    }
-    if let Some(p) = prog.patch(f.entry) {
-        callees.extend(prog.patches[p].guest.iter().filter_map(|&g| prog.fn_id(g)));
     }
     let dangling = (0..f.n)
         .filter(|&k| f.ctail[k].is_some() && f.kind[k] == K::Call)
@@ -1999,7 +1978,7 @@ pub fn summarise(prog: &mut Program) -> (Vec<Summary>, Stats) {
             .map_init(Worker::default, |w, i| {
                 crate::busy(|| {
                     let f = w.flow(0, p, i);
-                    graph_of(f, p)
+                    graph_of(f)
                 })
             })
             .collect()

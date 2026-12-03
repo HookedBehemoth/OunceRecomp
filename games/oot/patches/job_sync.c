@@ -120,16 +120,16 @@ static int keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value
 /* f_82c02f20, f_82c03170: the WaitEvent call (cmd, event, mode, value), blr x8; f_831fa4a0 (the same wait code as
    f_82c02f20's) tail-jumps to it, br x4 (f_80279400, water, calls f_831fa4a0 at 0x80279448: WaitEvent's return is
    0x8027944c): the row in place of the tail call, then f_831fa4a0 returns */
-PATCH_AT(0x82c03018, word(0xd63f0100), instead, none, job_sync_wait, guest(computed), sp, as(k(0x82c03018), site),
+PATCH_AT(0x82c03018, word(0xd63f0100), instead, none, job_sync_wait, guest(computed), as(k(0x82c03018), site),
          as(x8, proc), as(x0, cmd), as(x1, event), as(w2, mode), as(w3, value)) {
     expect(proc, P_WAIT, site, "nvnCommandBufferWaitEvent");
     if (keep_wait(cmd, event, mode, value)) return;
     os_atomic_inc(&n.through);
     nvn_wait_event(proc, cmd, event, mode, value);
 }
-PATCH_AT_SITE(0x82c03268, word(0xd63f0100), instead, none, job_sync_wait, guest(computed), sp, k(0x82c03268), x8,
+PATCH_AT_SITE(0x82c03268, word(0xd63f0100), instead, none, job_sync_wait, guest(computed), k(0x82c03268), x8,
               x0, x1, w2, w3);
-PATCH_AT_SITE(0x831fa588, word(0xd61f0080), instead, none, job_sync_wait, guest(computed), sp, k(0x831fa588), x4,
+PATCH_AT_SITE(0x831fa588, word(0xd61f0080), instead, none, job_sync_wait, guest(computed), k(0x831fa588), x4,
               x0, x1, w2, w3);
 
 static int keep_barrier(uint64_t cmd, uint32_t bits) {
@@ -143,14 +143,14 @@ static int keep_barrier(uint64_t cmd, uint32_t bits) {
     return k != NULL;
 }
 /* f_82c02f20, f_82c03170: the Barrier call (cmd, bits) */
-PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp,
+PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed),
          as(k(0x82c030c0), site), as(x8, proc), as(x0, cmd), as(w1, bits)) {
     expect(proc, P_BARRIER, site, "nvnCommandBufferBarrier");
     if (keep_barrier(cmd, bits)) return;
     os_atomic_inc(&n.through);
     nvn_barrier(proc, cmd, bits);
 }
-PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp, k(0x82c03310),
+PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), k(0x82c03310),
               x8, x0, w1);
 
 static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {
@@ -197,7 +197,7 @@ static void job_sync_place(uint64_t view, uint64_t drawctx) {
 
 /* the job-call site, f_806688c0's CallCommands (cmd, count, handles) with the view record (x21) and the list's draw
    context ([sp + 0x10]). (libs keeps its own jobs' work, agl_JobWork.h) */
-PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), sp, as(x8, proc),
+PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), as(x8, proc),
          as(x0, cmd), as(w1, count), as(x2, handles), as(x21, view), as(ld(sp, 0x10), drawctx)) {
     expect(proc, P_CALL, 0x80668c80, "nvnCommandBufferCallCommands");
     job_sync_place(view, drawctx);

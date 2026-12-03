@@ -680,7 +680,6 @@ pub struct Func {
     pub result: Option<String>,
     pub fname: String,
     pub orig: bool,
-    pub guest: Vec<u64>,
     pub args: Vec<String>,
 }
 
@@ -738,7 +737,6 @@ impl Func {
             result: (res != "none").then_some(res),
             fname,
             orig: false,
-            guest: Vec::new(),
             args: Vec::new(),
         };
         let ops: Vec<&Vec<Tok>> = rest[3..].iter().filter(|x| !x.is_empty()).collect();
@@ -754,24 +752,13 @@ impl Func {
                 continue;
             }
             match operand(x, at)? {
-                Operand::Guest(g) => {
-                    if k != f.orig as usize {
-                        return fail(at, "guest(...) comes first (after orig)");
-                    }
-                    match g {
-                        Guest::Computed => return fail(at, "a function names the guest functions it calls"),
-                        Guest::List(l) => f.guest = l,
-                    }
-                }
+                Operand::Guest(_) => return fail(at, "guest(...) is a PATCH_AT's: a function calls guest code through a GUEST_FN without it"),
                 Operand::Io(_) => return fail(at, "io(...) is a PATCH_AT's: a function returns its result"),
                 Operand::Arg(v) if !is_func_operand(&v) => {
                     return fail(at, format!("a function's operand: x0-x8, w0-w8, s0-s7, q0-q7, x30 or sp, not {v}"))
                 }
                 Operand::Arg(v) => f.args.push(v),
             }
-        }
-        if !f.guest.is_empty() && !f.args.iter().any(|a| a == "sp") {
-            return fail(at, "guest(...) runs on the call's stack: sp is an operand (the typed calls' sp)");
         }
         Ok(f)
     }
@@ -1312,11 +1299,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             fns.insert((&g.at.0, a), &g.at);
         }
     }
-    for s in &sites {
-        if s.kind == "PATCH_AT" && s.guest.is_some() && !s.args.iter().any(|a| a == "sp") {
-            return fail(&s.at, "guest(...) runs on the call's stack: sp is an operand (the patch's current sp, runtime/patch.h)");
-        }
-    }
     let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, vtables, guest_fns, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
@@ -1800,7 +1782,7 @@ pub fn func_facts(found: &BTreeMap<u64, &Func>) -> (Vec<PatchDecl>, Vec<(u64, St
         .iter()
         .map(|(&e, f)| {
             let reads: BTreeSet<String> = f.args.iter().map(|a| var(a)).collect();
-            PatchDecl(e, reads.iter().map(|v| var_bit(v)).sum(), f.result.as_deref().map_or(0, |r| var_bit(&var(r))), f.orig, f.guest.clone())
+            PatchDecl(e, reads.iter().map(|v| var_bit(v)).sum(), f.result.as_deref().map_or(0, |r| var_bit(&var(r))), f.orig)
         })
         .collect();
     let names = found.iter().map(|(&e, f)| (e, f.name.clone(), f.orig_name.clone())).collect();
@@ -1886,7 +1868,7 @@ mod tests {
         assert_eq!(err("#define MINE(x) HLE(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
         assert_eq!(
             err("PATCH_FUNC_SYM(s, aapcs, x0, f, guest(0x10), x0);"),
-            "patch declarations: t.c:1: guest(...) runs on the call's stack: sp is an operand (the typed calls' sp)"
+            "patch declarations: t.c:1: guest(...) is a PATCH_AT's: a function calls guest code through a GUEST_FN without it"
         );
     }
 
@@ -2040,8 +2022,7 @@ mod tests {
         assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f);\nGUEST_FN(0x80001000, x0, g);")]).contains("a second GUEST_FN of 0x80001000 in its file"));
         scan_texts(&[("p.c".into(), "GUEST_FN(0x80001000, x0, f);".into()), ("q.c".into(), "GUEST_FN(0x80001000, x0, f);".into())]).unwrap();
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("p.c", "GUEST_FN_PTR(f_x, none);")]).contains("f_x declared again"));
-        assert!(e(&[("p.c", "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), x0) {}")]).contains("sp is an operand"));
-        scan_texts(&[("p.c".into(), "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), as(sp, s), x0) {}".into())]).unwrap();
+        scan_texts(&[("p.c".into(), "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), x0) {}".into())]).unwrap();
     }
 
     #[test]
@@ -2193,7 +2174,7 @@ fn param(arg: &[Tok], at: &Where) -> Res<(String, String)> {
         }
     }
     if call(arg, "guest").is_some() {
-        return Ok(("GuestCall *".into(), "g".into()));
+        return Ok(("struct GuestContext *".into(), "g".into()));
     }
     if call(arg, "io").is_some() {
         return Ok((format!("struct hos_io_{} *", at.1), "io".into()));

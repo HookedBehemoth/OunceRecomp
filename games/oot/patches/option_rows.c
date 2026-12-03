@@ -183,7 +183,7 @@ PATCH_AT(0x834211c0, word(0xd503237f), before, none, settings_rows) {   /* pacib
 
 /* ui_option_choice_row_setup(row, entry, flag): ours gets its index before the setup and its title after */
 PATCH_FUNC(0x833ef590, word(0xd503237f), body(0xcd0005f327864f67), aapcs, none, settings_choice_setup, orig,
-           guest(0x80a87d30), sp, as(x0, row), as(x1, entry), as(x2, flag)) {
+           sp, as(x0, row), as(x1, entry), as(x2, flag)) {
     ChoiceRow *r = (ChoiceRow *)GP(row);
     const int i = ours(((const OptionRow *)GP(entry))->type);
     if (i >= 0) offer(i), r->index = place(i), row_of[i] = row;
@@ -194,7 +194,7 @@ PATCH_FUNC(0x833ef590, word(0xd503237f), body(0xcd0005f327864f67), aapcs, none, 
 /* ui_option_choice_row_set_text(row): ours shows its choice, and a new index is the setting's new value (written to the
    options file: runtime/settings.c) */
 PATCH_FUNC(0x833ef7f0, word(0xd503237f), body(0x2e2f49591b6a8d04), aapcs, none, settings_choice_text, orig,
-           guest(0x80a87d30, 0x833ef590), sp, as(x0, row)) {
+           sp, as(x0, row)) {
     const ChoiceRow *r = (const ChoiceRow *)GP(row);
     const int i = ours(r->type);
     if (i < 0) {
@@ -217,7 +217,7 @@ PATCH_FUNC(0x833ef7f0, word(0xd503237f), body(0x2e2f49591b6a8d04), aapcs, none, 
 }
 
 /* ui_option_screen_set_caption(screen, type): the help line of ours */
-PATCH_FUNC(0x834231d0, word(0xd503237f), body(0xfcd6422451b87fe6), aapcs, none, settings_caption, orig, guest(0x80a87d30),
+PATCH_FUNC(0x834231d0, word(0xd503237f), body(0xfcd6422451b87fe6), aapcs, none, settings_caption, orig,
            sp, as(x0, screen), as(w1, type)) {
     const int i = ours(type);
     if (i < 0) {

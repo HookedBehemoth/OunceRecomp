@@ -38,13 +38,13 @@ static void drawer(uint64_t p1, uint64_t item, int which) {
     os_atomic_inc(&n[which].bound);
 }
 /* (at each drawer's entry, on the call's stack: the binds, then its body) */
-PATCH_AT(0x801a43e0, word(0xd503237f), before, none, mesh_binds_43e0, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
+PATCH_AT(0x801a43e0, word(0xd503237f), before, none, mesh_binds_43e0, guest(0x801a2d70, 0x801a6a40), x0, x1) {
     drawer(x0, x1, D_43E0);
 }
-PATCH_AT(0x801a46a0, word(0xd503237f), before, none, mesh_binds_46a0, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
+PATCH_AT(0x801a46a0, word(0xd503237f), before, none, mesh_binds_46a0, guest(0x801a2d70, 0x801a6a40), x0, x1) {
     drawer(x0, x1, D_46A0);
 }
-PATCH_AT(0x801a6720, word(0xd503237f), before, none, mesh_binds_6720, guest(0x801a2d70, 0x801a6a40), sp, x0, x1) {
+PATCH_AT(0x801a6720, word(0xd503237f), before, none, mesh_binds_6720, guest(0x801a2d70, 0x801a6a40), x0, x1) {
     drawer(x0, x1, D_6720);
 }
 

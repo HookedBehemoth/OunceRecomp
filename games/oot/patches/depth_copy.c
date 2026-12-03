@@ -35,7 +35,7 @@ GUEST_FN_PTR(nvn_copy_texture, none, as(x0, uint64_t, cmd), as(x1, uint64_t, src
 
 /* the copy (cmd, src, src view, src region, dst, dst view, dst region, flags) with a barrier before and after it;
    site: 0 f_80289590's, 1 f_80666d20's */
-PATCH_AT(0x80289cc0, word(0xd63f0100), instead, none, depth_copy, guest(computed), sp, as(x8, proc),
+PATCH_AT(0x80289cc0, word(0xd63f0100), instead, none, depth_copy, guest(computed), as(x8, proc),
          as(k(0), site), as(x0, cmd), x1, x2, x3, x4, x5, x6, x7) {
     const uint64_t copy = proc_of(&p_copy, "nvnCommandBufferCopyTextureToTexture");
     if (proc != copy)
@@ -47,7 +47,7 @@ PATCH_AT(0x80289cc0, word(0xd63f0100), instead, none, depth_copy, guest(computed
     nvn_barrier(barrier, cmd, BITS);
     os_atomic_inc(&n_site[site]);
 }
-PATCH_AT_SITE(0x806675d8, word(0xd63f0100), instead, none, depth_copy, guest(computed), sp, x8, k(1), x0, x1, x2,
+PATCH_AT_SITE(0x806675d8, word(0xd63f0100), instead, none, depth_copy, guest(computed), x8, k(1), x0, x1, x2,
               x3, x4, x5, x6, x7);
 
 void depth_copy_log(double frames) {
