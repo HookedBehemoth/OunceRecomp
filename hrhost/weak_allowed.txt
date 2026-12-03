@@ -1,9 +1,2 @@
 # libs' weak functions that hookshot_hrhost.so uses (weak_check.py). Do not add one that is empty or a default to make a
 # build pass: it needs a real version.
-# (a real one: it flushes the game's own pools through NVN)
-_ZN3agl6detail16FlushMappedRangeEPNS0_10MemoryPoolEll  agl::detail::FlushMappedRange(agl::detail::MemoryPool*, long, long)
-# (a real one: it invalidates them through NVN)
-_ZN3agl6detail21InvalidateMappedRangeEPNS0_10MemoryPoolEll  agl::detail::InvalidateMappedRange(agl::detail::MemoryPool*, long, long)
-# (real ones: gsys's names of agl's flush and invalidate, and the flags the pool was made with)
-_ZN4gsys16FlushMappedRangeERKN3agl6detail10MemoryPoolEmm  gsys::FlushMappedRange(agl::detail::MemoryPool const&, unsigned long, unsigned long)
-_ZN4gsys18GetMemoryPoolFlagsERKN3agl6detail10MemoryPoolE  gsys::GetMemoryPoolFlags(agl::detail::MemoryPool const&)

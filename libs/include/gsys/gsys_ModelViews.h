@@ -132,8 +132,7 @@ constexpr u32 kRecordUnk14Culled = 1u << 29;
 
 // ---- Bookkeeping (query pool, LOD flush, cull arena) ------------------------
 
-/// The NVN procs gsys calls on a pool's NVN object (nvnMemoryPoolGetFlags, nvnMemoryPoolFlushMappedRange,
-/// nvnMemoryPoolInvalidateMappedRange; not ported, the integration defines them).
+/// A pool's creation flags, and its flush and invalidate (gsys_MappedRange.cpp)
 u32 GetMemoryPoolFlags(const agl::detail::MemoryPool& pool);
 void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
 void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);

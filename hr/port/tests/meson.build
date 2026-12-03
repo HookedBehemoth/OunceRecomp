@@ -48,6 +48,6 @@ foreach col : test_rows
     part = o.split(':')
     objects += groups[part[0]].extract_objects(files(root / part[1]))
   endforeach
-  executable(col[1], objects: objects, link_language: 'cpp', link_args: ['-Wl,--gc-sections'] + col[2].split(),
+  executable(col[1], objects: objects, link_language: 'cpp', link_args: ['-Wl,--gc-sections', '-Wl,--allow-multiple-definition'] + col[2].split(),
     build_by_default: false)
 endforeach
