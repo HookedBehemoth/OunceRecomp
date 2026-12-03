@@ -32,6 +32,7 @@
 
 namespace agl {
 struct DrawHolder;
+struct DynamicTexture;
 struct TextureSamplerData;
 }  // namespace agl
 
@@ -440,12 +441,29 @@ struct LocalShadowMap {
     sead::BoundBox3f cameraBox = {};                 // +0x188: the box the camera is set on
     f32 minDepth = 0.0f;                             // +0x1a0
     nn::util::Float3 direction = {};                 // +0x1a4: the light's travel direction
-    u8 reserved1b0[0x348] = {};
+    u8 bufferData[0x68] = {};                        // +0x1b0: agl::RenderBuffer
+    u8 targetData[0x108] = {};                       // +0x218: agl::RenderTargetDepth
+    agl::DynamicTexture* pDynamicTexture = nullptr;  // +0x320: with State_Dynamic
+    u8 ownTexture[0xc0] = {};                        // +0x328: agl::RegisteredTextureData
+    u8 sampler[0xf8] = {};                           // +0x3e8: agl::TextureSamplerData
+    u64* pTextureHandle = nullptr;                   // +0x4e0: gets the sampler's handle
+    s32 size = 0;                                    // +0x4e8
+    u32 format = 0;                                  // +0x4ec
+    u8 state = 0;                                    // +0x4f0
+    u8 unk4f1[7] = {};
+    static constexpr u8 State_Dynamic = 1u << 0;     // the texture is made anew for each draw
+    static constexpr u8 State_Pending = 1u << 1;     // cleared by the draw
 
+    /// The map is drawn to (pass_local_shadow_depth), and no longer (f_802b7db0)
+    void Begin(agl::DrawHolder& holder, bool isCleared);
+    void End(agl::DrawHolder& holder);
     /// The camera and projection from the box and the direction (engine function, not ported: f_8122c190)
     void UpdateCamera();
 };
 static_assert(NN_OFFSETOF(LocalShadowMap, cameraBox) == 0x188);
+static_assert(NN_OFFSETOF(LocalShadowMap, targetData) == 0x218);
+static_assert(NN_OFFSETOF(LocalShadowMap, sampler) == 0x3e8);
+static_assert(NN_OFFSETOF(LocalShadowMap, state) == 0x4f0);
 static_assert(sizeof(LocalShadowMap) == 0x4f8);
 
 /// What the lights' visibility is found from
@@ -513,17 +531,18 @@ struct LocalShadowManager {
     RecordPool* pRecordPool = nullptr;                // +0xb40: the pool of all the lists above
     s32 recordsTaken = 0;                             // +0xb48: at most kMaxRecords (compared signed)
     nn::util::Float2 defaultBias = {};                // +0xb4c: the casters' default bias pair
-    u8 reserved0b54[0xb5c - 0xb54] = {};
+    nn::util::Float2 otherBias = {};                  // +0xb54: with ModelShadowParams::Material::Flag_OtherBias
     f32 sceneBiasX = 0.0f;                            // +0xb5c: the scene's, by the mode
     f32 sceneBiasY = 0.0f;                            // +0xb60
     u8 reserved0b64[0xb7c - 0xb64] = {};
     f32 unkB7c = 0.0f;                                // +0xb7c: the world's palette value
     u8 reserved0b80[0xb88 - 0xb80] = {};
     f32 unkB88 = 0.0f;                                // +0xb88: ctor: 1.5
-    u8 reserved0b8c[0xba4 - 0xb8c] = {};
+    u8 reserved0b8c[0xb94 - 0xb8c] = {};
+    nn::util::Float4 staticBias = {};                 // +0xb94: the stored maps' bias pair, and kOtherStaticBias' pair
     f32 unkBa4 = 0.0f;                                // +0xba4: ctor: 0
     f32 unkBa8 = 0.0f;                                // +0xba8: ctor: 0.5
-    nn::util::Float4 unkBac = {};                     // +0xbac: four words written by the rendering-mode setup
+    nn::util::Float4 unkBac = {};                     // +0xbac: in staticBias' place (kBanc21: the first pair, kBanc20: the second)
     u8 reserved0bbc[0xbc4 - 0xbbc] = {};
     s32 blockCopy = 0;                                // +0xbc4: the copy of the casters' views' blocks, 0 or 1
     u8 windMode = 0;                                  // +0xbc8: LocalWindMode
@@ -573,6 +592,10 @@ struct LocalShadowManager {
                 const nn::util::Float3& lightPosition, f32 halfDeltaTime, f32 unkEf4);
     /// A compute job per light sums up its visibility (light_visibility_pass)
     void CountLightVisibility(agl::DrawHolder& holder, const LocalShadowVisibilityInput& input);
+    /// The casters that do not move into the two stored maps, once (local_shadow_view_draw)
+    void DrawStaticMaps(agl::DrawHolder& holder, u32 viewSlot);
+    /// The casters that can change added to the two stored maps (pass_local_shadow_updatable)
+    void DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot);
     /// Every light's visibility read back
     void ReadLightVisibility();
 
@@ -584,8 +607,10 @@ struct LocalShadowManager {
     void DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in);
     /// One light of the pass's list: its depth map from its casters and its resolve onto the mask (engine function,
     /// not ported yet).
-    /// The casters' per-shape depth bias (the casters key's draw delegate; not ported)
+    /// The casters' per-shape depth bias (the casters key's draw delegate: draw_bias_per_shape)
     void DrawBiasPerShape(const PassShapeDraw& draw);
+    /// The same of the stored maps (f_806ae3a0)
+    void DrawStaticBiasPerShape(const PassShapeDraw& draw);
     void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 
@@ -616,6 +641,9 @@ private:
     /// The boxes of the casters together (engine function, not ported: f_81215b00)
     void CollectCasterBox(RmViewRecord& mainView);
     void ChooseBias();
+    /// The casters' queue into the map (pass_local_shadow_static's body)
+    void DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared);
+    void MarkCastersDrawn(u32 viewSlot, bool onlyUpdatable);
     LocalShadowLightSlot* TakeSlot(const LocalShadowLightArg& arg);
 };
 
@@ -892,6 +920,7 @@ constexpr u16 kSceneMaterialList = 1u << 5;   // the shape goes into the scene's
 namespace ModelShadowFlag {
 constexpr u32 kSignToLight = 1u << 16;     // the sign of signValue goes into the light's kPositiveSign / kNegativeSign
 constexpr u32 kSecondShadow = 1u << 27;    // the model casts into the scene's second local shadow
+constexpr u32 kOtherStaticBias = 1u << 28; // the second pair of the stored maps' bias
 constexpr u32 kSkipCasters = 1u << 30;     // the model stays out of the casters' list
 }  // namespace ModelShadowFlag
 
@@ -900,7 +929,20 @@ constexpr u32 kModelCastersByModeC = 1u << 0;
 
 /// The model's shadow parameters ([[model+0x78]+0x18])
 struct ModelShadowParams {
-    u8 reserved00[0x28] = {};
+    struct Material {
+        static constexpr u16 Flag_OtherBias = 1u << 7;
+
+        u8 unk0[8] = {};
+        u16 flags = 0;   // +0x8
+        u16 unka = 0;
+    };
+    static_assert(sizeof(Material) == 0xc);
+
+    u8 reserved00[0x10] = {};
+    u32 materialCount = 0;                      // +0x10
+    u8 reserved14[4] = {};
+    const Material* pMaterials = nullptr;       // +0x18
+    u8 reserved20[8] = {};
     s32 lightIndex = -1;            // +0x28: the light's slot (-1: none)
     f32 signValue = 0.0f;           // +0x2c: written by UpdateModelShadowSign
     u32 shapeListSubIndex = 0;      // +0x30: the sub-index of the model's records in the scene's shape list

@@ -1,0 +1,213 @@
+// The local shadows' depth maps, and the draws of those that stay
+
+#include <cstring>
+
+#include "agl/agl_LocalTargets.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_RenderJob.h"
+#include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_RenderPassKey.h"
+#include "gsys/gsys_ScenePhaseParts.h"
+#include "nvn/nvn_Procs.h"
+
+namespace gsys {
+
+namespace {
+
+constexpr u32 kDepthTarget = 0x100;   // (SetUpTargets' targets)
+constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unknown)
+
+agl::TextureSamplerData& AsSampler(u8* pData) { return *reinterpret_cast<agl::TextureSamplerData*>(pData); }
+
+/// A member function of the game's as a pass key's delegate
+struct GameDelegate {
+    const void* pVirtuals = nullptr;
+    const void* pObject = nullptr;
+    const void* pFunction = nullptr;
+    u64 adjustment = 0;
+};
+static_assert(sizeof(GameDelegate) == sizeof(RenderPassKey::perShapeDraw));
+
+// ---- The models whose shapes went into the maps. The names are guesses
+struct CasterQuery {
+    static constexpr u32 Flag_Drawn = 1u << 19;
+    static constexpr u32 Flags_Updatable = 3u << 20;
+
+    u8 unk00[0x14] = {};
+    u32 flags = 0;   // +0x14
+};
+struct CasterItem {
+    static constexpr u16 Flag_Query = 1u << 0;
+
+    u8 unk00[0x18] = {};
+    CasterQuery* pQuery = nullptr;   // +0x18
+    u8 unk20[0x50] = {};
+    u32 viewMask = 0;                // +0x70
+    u8 unk74[0x12] = {};
+    u16 flags = 0;                   // +0x86
+};
+static_assert(NN_OFFSETOF(CasterItem, viewMask) == 0x70);
+static_assert(NN_OFFSETOF(CasterItem, flags) == 0x86);
+struct CasterItems {
+    u8 unk00[0x10] = {};
+    CasterItem* const* ppItems = nullptr;   // +0x10
+    u8 unk18[0xa] = {};
+    u16 count = 0;                          // +0x22
+};
+static_assert(NN_OFFSETOF(CasterItems, count) == 0x22);
+struct CasterUnit {
+    struct ParamsHolder {
+        u8 unk00[0x18] = {};
+        ModelShadowParams* pParams = nullptr;   // +0x18
+    };
+    u8 unk00[0x48] = {};
+    const CasterItems* pItems = nullptr;             // +0x48
+    u8 unk50[0x28] = {};
+    const ParamsHolder* pParamsHolder = nullptr;     // +0x78
+
+    ModelShadowParams* GetParams() const { return pParamsHolder != nullptr ? pParamsHolder->pParams : nullptr; }
+};
+static_assert(NN_OFFSETOF(CasterUnit, pItems) == 0x48);
+static_assert(NN_OFFSETOF(CasterUnit, pParamsHolder) == 0x78);
+
+/// The shapes' queries get Flag_Drawn. With onlyUpdatable: only of those that have both updatable flags
+void MarkDrawn(const CasterUnit& unit, u32 viewSlot, bool onlyUpdatable) {
+    const CasterItems* pItems = unit.pItems;
+    ModelShadowParams* pParams = unit.GetParams();
+    if (pItems == nullptr) {
+        pParams->flags |= ModelShadowFlag::kSkipCasters;
+    } else {
+        for (u32 i = 0; i < pItems->count; i++) {
+            CasterItem& item = *pItems->ppItems[i];
+            if ((item.flags & CasterItem::Flag_Query) == 0) continue;
+            if ((item.viewMask & (1u << (viewSlot & 31u))) == 0 || item.pQuery == nullptr) continue;
+            const bool isUpdatable = (item.pQuery->flags & CasterQuery::Flags_Updatable) == CasterQuery::Flags_Updatable;
+            if (onlyUpdatable && !isUpdatable) continue;
+            __atomic_fetch_or(&item.pQuery->flags, CasterQuery::Flag_Drawn, __ATOMIC_RELAXED);
+        }
+    }
+    __atomic_fetch_and(&pParams->castersB, ~kModelCastersByModeC, __ATOMIC_RELAXED);
+}
+
+/// The polygon state of a pass key's job with another offset
+void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
+    ctx.offsetFactor = __builtin_bit_cast(u32, factor);
+    ctx.offsetUnits = __builtin_bit_cast(u32, units);
+    ctx.offsetClamp = 0;
+    const nvn::Procs& nvn = nvn::GetProcs();
+    void* pCommands = reinterpret_cast<agl::DrawHolder*>(ctx.job)->pCommands;
+    constexpr u32 kAllPolygons = 7;
+    u32 state = 0;
+    nvn.PolygonStateSetCullFace(&state, ctx.cullFace);
+    nvn.PolygonStateSetFrontFace(&state, 1);
+    nvn.PolygonStateSetPolygonMode(&state, ctx.polygonMode);
+    nvn.PolygonStateSetPolygonOffsetEnables(&state, (ctx.polygonOffsetEnables & 1u) != 0 ? kAllPolygons : 0u);
+    nvn.CommandBufferBindPolygonState(pCommands, &state);
+    nvn.CommandBufferSetPolygonOffsetClamp(pCommands, factor, units, 0.0f);
+}
+
+const ModelShadowParams& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }
+
+}  // namespace
+
+void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
+    const agl::record::ShownTexture* pShown = reinterpret_cast<const agl::record::ShownTexture*>(ownTexture);
+    if ((state & State_Dynamic) != 0) {
+        agl::DynamicTextureDesc desc;
+        desc.pName = "local_shadow_depth";
+        desc.format = format;
+        desc.width = desc.height = static_cast<u32>(size);
+        desc.unk30 = kTextureOption;
+        engine::GetCalls().local_shadow_texture_next(this);   // (it picks the texture's size by the map)
+        agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LocalShadowDepth);
+        pDynamicTexture = &texture;
+        pShown = &agl::record::GetShown(texture);
+        AsSampler(sampler).Show(*pShown);
+    }
+    auto& target = *reinterpret_cast<agl::RenderTargetDepth*>(targetData);
+    agl::record::SetTargetTexture(target, *pShown);
+    auto& buffer = *reinterpret_cast<agl::RenderBuffer*>(bufferData);
+    buffer.SetRenderTargetDepth(&target);
+    const agl::record::Size targetSize = agl::record::GetSize(target);
+    buffer.SetVirtualSize(targetSize.width, targetSize.height);
+    buffer.SetPhysicalArea(0.0f, 0.0f, targetSize.width, targetSize.height);
+    agl::Viewport viewport;
+    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + agl::kVirtualTableHeader;
+    viewport.bounds = agl::CalcViewportBounds(targetSize.width, targetSize.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    agl::record::SetViewport(holder, viewport, buffer);
+    agl::RenderBufferClearValues values;
+    for (auto& color : values.colors) color[3] = 1.0f;
+    values.depth = 1.0f;
+    agl::record::SetUpTargets(holder, buffer, viewport, kDepthTarget, isCleared ? kDepthTarget : 0u, values);
+}
+
+void LocalShadowMap::End(agl::DrawHolder& holder) {
+    agl::record::PopTarget(holder);
+    state &= static_cast<u8>(~State_Pending);
+    if (pTextureHandle == nullptr) return;
+    agl::TextureSamplerData& shown = AsSampler(sampler);
+    shown.Refresh();
+    *pTextureHandle = shown.GetHandle();
+}
+
+void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared) {
+    map.Begin(holder, isCleared);
+    const engine::Addresses& addresses = engine::GetAddresses();
+    PassCallKey call = scene::MakeKey(pName, *pCasterQueue, 0xffffffffu, 8, 0, RenderPassKeyFlag::Bit22);
+    call.key.unk0c = 0;
+    call.key.unk10 = 0x8000;
+    call.key.unk28 = 0;
+    const GameDelegate delegate = {addresses.pMemberShapeDraw, this, addresses.pStaticShadowBias, 0};
+    std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));
+    engine::GetCalls().pass_key_draw(pCasterView, &holder, &call);
+    map.End(holder);
+}
+
+void LocalShadowManager::MarkCastersDrawn(u32 viewSlot, bool onlyUpdatable) {
+    for (s32 i = 0; i < casterModelCount; i++) MarkDrawn(*reinterpret_cast<const CasterUnit*>(ppCasterModels[i]), viewSlot, onlyUpdatable);
+}
+
+void LocalShadowManager::DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot) {
+    if ((flags & LocalManagerFlag::kPostPass) == 0 || modeC != 1 || (modeD & 1) != 0) return;
+    if (pCasterQueue->recordCount <= 0) return;
+    constexpr const char* kName = "LocalDepthShadow::drawUpdatableStaticDepth";
+    DrawCasters(holder, depthMap, kName, false);
+    DrawCasters(holder, smallDepthMap, kName, false);
+    MarkCastersDrawn(viewSlot, true);
+}
+
+void LocalShadowManager::DrawStaticMaps(agl::DrawHolder& holder, u32 viewSlot) {
+    constexpr u32 kNeeded = LocalManagerFlag::kPostPass | LocalManagerFlag::kCasterCameraSet;
+    if ((flags & kNeeded) != kNeeded) return;
+    WritePassSystemTextureTable(pCasterView, 0);
+    constexpr const char* kName = "LocalDepthShadow::drawStaticDepth";
+    DrawCasters(holder, depthMap, kName, true);
+    DrawCasters(holder, smallDepthMap, kName, true);
+    flags = (flags & ~LocalManagerFlag::kCasterCameraSet) | LocalManagerFlag::kOff;
+    MarkCastersDrawn(viewSlot, false);
+}
+
+void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
+    if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;
+    const ModelShadowParams& params = GetParams(draw);
+    const u32 material = draw.pItem->materialIndex;
+    const ModelShadowParams::Material& entry = params.pMaterials[material < params.materialCount ? material : 0u];
+    JobContext& ctx = *draw.pContext;
+    const bool hasOther = (entry.flags & ModelShadowParams::Material::Flag_OtherBias) != 0;
+    constexpr u32 kBiasMode = 1;   // (the casters' view's depthBias)
+    const u32* pOffset = ctx.pPass->polygonOffsets[kBiasMode];
+    if (hasOther) ApplyPolygonOffset(ctx, otherBias.x, otherBias.y);
+    else ApplyPolygonOffset(ctx, __builtin_bit_cast(f32, pOffset[1]), __builtin_bit_cast(f32, pOffset[0]));
+}
+
+void LocalShadowManager::DrawStaticBiasPerShape(const PassShapeDraw& draw) {
+    if (draw.phase != PassShapeDraw::Phase::BeforeItem) return;
+    const bool isThin = (GetParams(draw).flags & ModelShadowFlag::kOtherStaticBias) != 0;
+    const bool isSet = (flags & (isThin ? LocalManagerFlag::kBanc20 : LocalManagerFlag::kBanc21)) != 0;
+    const nn::util::Float4& bias = isSet ? unkBac : staticBias;
+    if (isThin) ApplyPolygonOffset(*draw.pContext, bias.z, bias.w);
+    else ApplyPolygonOffset(*draw.pContext, bias.x, bias.y);
+}
+
+}  // namespace gsys

@@ -206,6 +206,18 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_light_visib
     const hr::TranslatedFrame frame;
     static_cast<gsys::LocalShadowManager*>(shadows)->CountLightVisibility(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::LocalShadowVisibilityInput*>(input));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_map(void* map, void* holder, uint32_t mode) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowMap*>(map)->Begin(*static_cast<agl::DrawHolder*>(holder), (mode & 1) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_shadow_bias(void* shadows, const void* draw) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowManager*>(shadows)->DrawBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_static_shadow_bias(void* shadows, const void* draw) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::LocalShadowManager*>(shadows)->DrawStaticBiasPerShape(*static_cast<const gsys::PassShapeDraw*>(draw));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_skin_shading(void* pass, void* holder, void* view, void* config) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::SkinShading*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view),

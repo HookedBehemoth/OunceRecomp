@@ -102,6 +102,7 @@
 #define SPINE_AT_pPrimitiveTextures 0x84ea1ba8
 #define SPINE_AT_pLayerJobRun 0x84cb55b8
 #define SPINE_AT_pPipelineManager 0x84ea2780
+#define SPINE_AT_pMemberShapeDraw 0x84baa450
 #define SPINE_AT_pLayerRenderer 0x84ea2de0
 #define SPINE_AT_pCameraLayers 0x84ea1cf0
 /* The places of ENGINE_TEXTURE_PLACE_LIST: the game's return address from dta_alloc, and its name's address */
@@ -166,6 +167,7 @@
     X(BloomStreakLevel4, 0x8026b000, 0x83d14744) \
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
+    X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
     X(HalfColor, 0x802a37dc, 0x83dd5810) \

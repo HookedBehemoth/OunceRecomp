@@ -85,7 +85,6 @@ bool IsLocalShadowVfxPending() { HR_STAND_IN(); return false; }
 void DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) { HR_STAND_IN(); }
 void PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
 void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) { HR_STAND_IN(); }
-void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) { HR_STAND_IN(); }
 void ReleaseLocalShadowTargets(LocalShadowTargets*) { HR_STAND_IN(); }
 void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) { HR_STAND_IN(); }
 void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) { HR_STAND_IN(); }

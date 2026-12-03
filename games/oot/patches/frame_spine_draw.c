@@ -859,3 +859,33 @@ PATCH_FUNC(0x80658660, word(0x39703008), body(0x3a7bfc473f909ed9), aapcs, none, 
     else api->spine_light_visibility(GP(shadows), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x802640a0, word(0xd503237f), body(0x85bf43162063b4ea), aapcs, none, spine_shadow_map, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, map), as(x1, holder), as(w2, mode)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, map, holder, mode);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_local_shadow_depth");
+    api->spine_shadow_map(GP(map), GP(holder), (uint32_t)mode);
+}
+PATCH_FUNC(0x831e5d50, word(0xb9401428), body(0x653419c741d69bf2), aapcs, none, spine_shadow_bias, orig, as(x0, shadows), as(x1, draw)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shadows, draw);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "draw_bias_per_shape");
+    api->spine_shadow_bias(GP(shadows), GP(draw));
+}
+PATCH_FUNC(0x806ae3a0, word(0xb9401428), body(0x67bcc6fc32b0f374), aapcs, none, spine_static_shadow_bias, orig, as(x0, shadows), as(x1, draw)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, shadows, draw);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_806ae3a0");
+    api->spine_static_shadow_bias(GP(shadows), GP(draw));
+}

@@ -62,8 +62,6 @@
     ENGINE_CALL(void, exposure_pass_sum_b, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, exposure_pass_sum_a, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
-    ENGINE_CALL(void, local_shadow_view_draw, (void* pObject, void* pHolder, uint32_t viewSlot)) \
-    ENGINE_CALL(void, pass_local_shadow_updatable, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_local_shadow, (void* pObject, void* pHolder, void* pView, void* pPipeline, void* pTextureA, void* pTextureB, uint32_t flag)) \
     ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
@@ -246,6 +244,7 @@
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
+    ENGINE_CALL(void, local_shadow_texture_next, (void* pMap)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
     ENGINE_CALL(void, table_texture_registered, (const void* pSampler, const void* pView)) \
@@ -317,6 +316,7 @@
     ENGINE_PLACE(BloomStreakLevel4) \
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
+    ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \
     ENGINE_PLACE(HalfColor) \
@@ -417,6 +417,7 @@
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
+    ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
     ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
     ENGINE_ADDRESS(pFormatInfos) \
     ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \

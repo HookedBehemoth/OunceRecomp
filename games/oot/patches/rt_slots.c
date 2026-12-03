@@ -877,6 +877,8 @@ static struct { uint64_t obj; uint32_t cls; } ls_tab[LS_TAB];
 static os_mutex ls_lock = OS_MUTEX_INIT;
 /* (shadow object = light + 0x100, ctx, flags): noted */
 PATCH_AT(0x802640a0, word(0xd503237f), before, none, rt_slots_shadow, as(x0, obj)) { shadow_obj = obj; }
+/* (the same for the translated function, frame_spine.c) */
+void rt_slots_local_shadow_next(uint64_t obj) { shadow_obj = obj, tl_local_shadow = 1; }
 /* the size a light's map gets for the size w it wants */
 static uint32_t shadow_size(uint64_t obj, uint32_t w) {
     uint32_t want = class_of(w);

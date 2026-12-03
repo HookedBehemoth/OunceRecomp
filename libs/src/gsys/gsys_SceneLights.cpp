@@ -254,8 +254,9 @@ void ColorCopyPass::DrawLocalShadows(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    calls.local_shadow_view_draw(pLocalShadows, &holder, viewSlot);
-    calls.pass_local_shadow_updatable(pLocalShadows, &holder, viewSlot);
+    auto& shadows = reinterpret_cast<LocalShadowManager&>(*pLocalShadows);
+    shadows.DrawStaticMaps(holder, viewSlot);
+    shadows.DrawUpdatableMaps(holder, viewSlot);
     const bool hasOwn = (pLocalShadows->flags & LocalShadows::Flag_OwnTexture) != 0;
     SetTexture(view, kTexture_LocalShadow, hasOwn ? pLocalShadows->texture : GetSystemTextures().pLight);
     LocalShadowView& textures = pLocalShadowViews[viewSlot < localShadowViewCount ? viewSlot : 0];
