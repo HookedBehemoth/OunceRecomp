@@ -11,6 +11,7 @@
 #include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_SkyTables.h"
 #include "nvn/nvn_Procs.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
@@ -268,7 +269,12 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
     Camera& camera = reinterpret_cast<Camera&>(*view.pCameras);
     BeginView(holder, view);
     if ((pSky->flags & Sky::Flags_Drawn) == Sky::Flags_Drawn) {
-        calls.sky_draw(camera.nearDistance, camera.farDistance, 1.0f, pSky, &holder, view.viewSlot, camera.projection, camera.viewMatrix, 0);
+        SkyCamera skyCamera;
+        skyCamera.nearDistance = camera.nearDistance;
+        skyCamera.farDistance = camera.farDistance;
+        skyCamera.pProjection = reinterpret_cast<const nn::util::MatrixRowMajor4x4f*>(camera.projection);
+        skyCamera.pView = reinterpret_cast<const nn::util::MatrixRowMajor4x3f*>(camera.viewMatrix);
+        gsys::DrawSky(*pSky, holder, view.viewSlot, skyCamera, 1.0f, false);
     } else if (pSkyModel != nullptr) {
         calls.sky_model_draw(pSkyModelDraw, &holder, camera.inverseView, pSkyModel, 0);
     }

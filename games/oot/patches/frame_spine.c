@@ -144,7 +144,6 @@ GUEST_FN(0x806699a0, none, star_context_make, as(x0, void *, context), as(x1, co
 GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x802b22a0, none, volume_fog_chain_record, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, input));
-GUEST_FN(0x802a5e20, none, sky_draw, as(s0, float, nearDistance), as(s1, float, farDistance), as(s2, float, scale), as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, projection), as(x4, const void *, viewMatrix), as(w5, uint32_t, kind));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
 GUEST_FN(0x80669b80, none, pass_wet_mask, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
@@ -769,7 +768,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x80658660, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x8353cbc0, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x8353cbc0, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);

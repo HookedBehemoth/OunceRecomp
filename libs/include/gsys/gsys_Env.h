@@ -881,7 +881,7 @@ struct SlotTextureView {
 /// [sky+0x528]: the sky's record of one view.
 struct EnvSkyFogSettings {
     u8 enabledA = 0;                 // +0x0
-    u8 reserved01 = 0;
+    u8 isDrawn = 0;                  // +0x1: the sky is drawn
     u8 enabledB = 0;                 // +0x2
     u8 unk03 = 0;                    // +0x3: to the atmosphere block
     u8 reserved04[4] = {};
@@ -891,7 +891,11 @@ struct EnvSkyFogSettings {
     };
     u8 tableB[0xf8] = {};            // +0x100: two more (GetTableB, GetTableC)
     u8 tableC[0xf8] = {};            // +0x1f8
-    u8 reserved2f0[0x190] = {};
+    u8 reserved2f0[0x468 - 0x2f0] = {};
+    agl::TextureSamplerData* pTexture8 = nullptr;   // +0x468: the sky's, or none
+    agl::TextureSamplerData* pTexture9 = nullptr;   // +0x470: the same
+    f32 unk478 = 0.0f;                              // +0x478
+    u8 reserved47c[4] = {};
     u8 atmosphereBlock[0x88] = {};   // +0x480: an agl::UniformBlock (GetAtmosphereBlock)
     u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
     u8 reserved50c[4] = {};
@@ -911,6 +915,8 @@ struct EnvSkyFogSettings {
     agl::TargetData& GetTarget() { return reinterpret_cast<agl::TargetData&>(target); }
 };
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, tableC) == 0x1f8);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, pTexture8) == 0x468);
+static_assert(NN_OFFSETOF(EnvSkyFogSettings, unk478) == 0x478);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, buffer) == 0x510);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, target) == 0x578);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, usedTargets) == 0xb68);
@@ -1871,6 +1877,9 @@ struct RmSkyGround {
     static constexpr s32 Program_Table = 6;     // draw a view's tables
     static constexpr s32 Program_TableB = 7;
     static constexpr s32 Program_TableC = 8;
+    static constexpr s32 Program_Sky = 9;       // draws the sky
+    static constexpr u32 Flag_SkyOption4 = 1u << 4;    // the sky's program: its options (meaning U)
+    static constexpr u32 Flag_SkyOption7 = 1u << 7;
     static constexpr u32 Flag_Fog = 1u << 6;    // with Flag_Copy and the fog settings on: the item's sky fog words
 
     struct ColorKey {                           // (0x28 bytes)
@@ -1883,7 +1892,7 @@ struct RmSkyGround {
     s32 programCount = 0;                // +0x1c0
     u8 reserved1c4[4] = {};
     const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x1c8
-    u8 reserved1d0[8] = {};
+    const agl::ShaderProgram* pOwnProgram = nullptr;   // +0x1d0: the sky's, null: the programs' own
     u32 transmittanceWidth = 0;          // +0x1d8: the sizes and sample counts of the sky's tables (the dimensions block)
     u32 transmittanceHeight = 0;         // +0x1dc
     u32 unk1e0Width = 0;                 // +0x1e0
@@ -1946,7 +1955,13 @@ struct RmSkyGround {
     f32 unk9a0 = 0.0f;                   // +0x9a0
     u8 reserved9a4[0x1c] = {};
     nn::util::Float4 unk9c0{};           // +0x9c0
-    u8 reserved9d0[0x78] = {};
+    u8 reserved9d0[0x18] = {};
+    f32 sunIntensity = 0.0f;             // +0x9e8
+    u8 reserved9ec[0x1c] = {};
+    f32 sunSize = 0.0f;                  // +0xa08
+    u8 reservedA0c[0x1c] = {};
+    f32 sunLerp = 0.0f;                  // +0xa28
+    u8 reservedA2c[0x1c] = {};
     nn::util::Float4 groundColor{};      // +0xa48
     u8 reservedA58[0x18] = {};
     f32 planetRadius = 0.0f;             // +0xa70: in km
@@ -1991,6 +2006,10 @@ static_assert(NN_OFFSETOF(RmSkyGround, colorKeys) == 0x760);
 static_assert(NN_OFFSETOF(RmSkyGround, fogStart) == 0x880);
 static_assert(NN_OFFSETOF(RmSkyGround, unk9a0) == 0x9a0);
 static_assert(NN_OFFSETOF(RmSkyGround, unk9c0) == 0x9c0);
+static_assert(NN_OFFSETOF(RmSkyGround, pOwnProgram) == 0x1d0);
+static_assert(NN_OFFSETOF(RmSkyGround, sunIntensity) == 0x9e8);
+static_assert(NN_OFFSETOF(RmSkyGround, sunSize) == 0xa08);
+static_assert(NN_OFFSETOF(RmSkyGround, sunLerp) == 0xa28);
 static_assert(NN_OFFSETOF(RmSkyGround, groundColor) == 0xa48);
 static_assert(NN_OFFSETOF(RmSkyGround, unkAb0) == 0xab0);
 static_assert(NN_OFFSETOF(RmSkyGround, flags) == 0xbc0);
