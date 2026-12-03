@@ -119,7 +119,7 @@
 800656b0 desc_texture_slot_b              # work/assets/native/rt-alloc.md, work/assets/native/cores.md: texture descriptor slot, with f_80064920 and f_80065880: texture object, builder from TextureData, register
 80065880 desc_texture_slot_c              # work/assets/native/rt-alloc.md, work/assets/native/nvn-callpaths.md: (same group; also re-made transient targets each frame)
 8353a610 program_shaders_select          # libs agl_ShaderProgramCreate.cpp: the shaders of a program's variation again, by its options' values
-80667d20 system_texture_table_write       # docs/direct/texture-streaming.md, the 30-slot table per view; its bl f_800634b0 at 0x806680d8 replaced by an At row with a guest call (games/oot/patches/rt_ids.c)
+80667d20 system_texture_table_write       # docs/direct/texture-streaming.md, the 30-slot table per view
 800662e0 texview_mip_chain_register       # work/assets/native/descriptor-heap.md, work/assets/native/nvn-callpaths.md: Hi-Z / mip chain per-level image views
 
 # --- the frame: heads, the gate, submits, present

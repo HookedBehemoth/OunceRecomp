@@ -40,14 +40,11 @@ struct TextureSamplerData : RegisteredTextureData {
     /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
     void ShowDefault();
     /// Registers again what changed (f_802a6d70)
-    void Update(u32 bits) { Update(bits, false); }
+    void Update(u32 bits);
     /// The same when something changed, once among the threads (texture_sampler_refresh)
-    bool Refresh(bool isInTable = false);
+    bool Refresh();
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
     u64 GetHandle() const;
-
-private:
-    void Update(u32 bits, bool isInTable);
 };
 static_assert(NN_OFFSETOF(TextureSamplerData, desc) == 0xc0);
 static_assert(NN_OFFSETOF(TextureSamplerData, dirty) == 0xec);

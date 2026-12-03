@@ -51,9 +51,6 @@ Each item is open at the time of writing. Remove an item when you close it.
   scale shows the previous picture at the old scale in the top-left part of the screen. Find which image the final
   upscale reads on that frame: either the game's own one-frame lag, or a target made again at the larger size over the
   old target's storage while the pass still reads the old image.
-- **The render-target id patch** (`games/oot/patches/rt_ids.c`, log line "direct patch rt ids") keeps no calls: the
-  system-texture entry it watches arrives with a changed id every frame, so every call takes the game's path. The
-  submit-time snapshot of the deferred tables covers it. Find what resets the id, or delete the patch.
 - **The SMAA edge list.** The SMAA pass uses a transient render target's storage address as a buffer
   (`ndsr::smaa_edge_list`). No patch gives it a buffer of its own; check what the pass reads and writes there, and give
   it a host-owned buffer.

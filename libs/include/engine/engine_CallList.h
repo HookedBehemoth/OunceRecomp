@@ -225,8 +225,6 @@
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, local_shadow_texture_next, (void* pMap)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
-    ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
-    ENGINE_CALL(void, table_texture_registered, (const void* pSampler, const void* pView)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \

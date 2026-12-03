@@ -464,10 +464,6 @@ static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
-int rt_ids_keeps(uint64_t entry, uint64_t view);   /* rt_ids.c */
-void rt_ids_ran(uint64_t entry, uint64_t view);
-static uint32_t table_texture_is_current(const void *sampler, const void *view) { return (uint32_t)rt_ids_keeps(ARG(sampler), ARG(view)); }
-static void table_texture_registered(const void *sampler, const void *view) { rt_ids_ran(ARG(sampler), ARG(view)); }
 static void count_step(int32_t step) {
     static volatile int32_t n[10];
     static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
@@ -531,7 +527,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
     {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "place_dynamic_texture"}, {0x80061814, "place_dynamic_texture"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
-    {0x806680d8, "table_texture_is_current"}, {0x80264128, "local_shadow_texture_next"}, {0x802640a0, "local_shadow_texture_next"},
+    {0x80264128, "local_shadow_texture_next"}, {0x802640a0, "local_shadow_texture_next"},
     {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */

@@ -174,7 +174,7 @@ void ReleaseSampler(s16& samplerId) {
     samplerId = kNoSampler;
 }
 
-void TextureSamplerData::Update(u32 bits, bool isInTable) {
+void TextureSamplerData::Update(u32 bits) {
     if ((bits & DirtyBits_Sampler) != 0) {
         const s32 id = RegisterSampler(GetRenderManager(), desc, nullptr);
         ReleaseSampler(samplerId);
@@ -185,11 +185,7 @@ void TextureSamplerData::Update(u32 bits, bool isInTable) {
         TextureView view;
         Nvn().TextureViewSetDefaults(&view);
         Nvn().TextureViewSetSwizzle(&view, viewSwizzle[0], viewSwizzle[1], viewSwizzle[2], viewSwizzle[3]);
-        const bool isKept = isInTable && engine::GetCalls().table_texture_is_current(this, &view) != 0;
-        if (!isKept) {
-            Reregister(&view, false);
-            if (isInTable) engine::GetCalls().table_texture_registered(this, &view);
-        }
+        Reregister(&view, false);
         flags |= Flag_SwizzleRegistered;
     } else if ((flags & Flag_SwizzleRegistered) != 0) {
         Reregister(nullptr, false);
@@ -197,8 +193,8 @@ void TextureSamplerData::Update(u32 bits, bool isInTable) {
     }
 }
 
-bool TextureSamplerData::Refresh(bool isInTable) {
-    return UpdateDirty(dirty, [&](u32 bits) { Update(bits, isInTable); });
+bool TextureSamplerData::Refresh() {
+    return UpdateDirty(dirty, [&](u32 bits) { Update(bits); });
 }
 
 u64 TextureSamplerData::GetHandle() const {
@@ -363,7 +359,7 @@ void SystemTextureTable::Write(u32 table) {
         if (slot.index < 0) continue;
         if (isWritten[slot.index] && (slot.flags & Slot::Flag_Fallback) != 0) continue;
         TextureSamplerData& sampler = *pSamplers[i];
-        sampler.Refresh(true);
+        sampler.Refresh();
         if (sampler.HasIds()) pHandles[slot.index] = sampler.GetHandle();
         isWritten[slot.index] = true;
     }

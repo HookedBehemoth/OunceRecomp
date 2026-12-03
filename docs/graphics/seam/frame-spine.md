@@ -284,7 +284,6 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 | `depth_copy.c` 0x806675d8 | `pass_soft_edge_depth` | barriers around a depth copy | in `gsys_SceneDepth.cpp` |
 | `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | `place_dynamic_texture`, `dta_alloc_at`, `dta_free`, `local_shadow_texture_next` |
 | `pools.c` 0x8005f724 | `dta_alloc` | the pool's role | `dta_pool_record_create` is the game's, with its own role patch |
-| `rt_ids.c` 0x806680d8 | `system_texture_table_write` | keeps a texture's id | `table_texture_is_current` |
 | `graphics.c` 0x80669460, 0x8027e6dc, 0x8027f578 | sun shadow, bloom, depth of field | user settings | `sun_shadow_sizes_follow`, `is_bloom_wanted`, `is_depth_of_field_wanted` |
 | `oot_probes.c` 0x802a4824 | `draw_viewport_scissor` | the save picture's shape | `adjust_viewport` |
 
