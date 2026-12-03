@@ -437,6 +437,13 @@ static void lock_mutex(void *m) {
 static void unlock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return;
     call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+/* (the SDK's waits for a value: the game's threads wait with the same) */
+GUEST_FN(0x85786980, x0, std_libcpp_atomic_monitor, as(x0, const void *, value));
+GUEST_FN(0x857869d0, none, std_libcpp_atomic_wait, as(x0, const void *, value), as(x1, uint64_t, monitor));
+GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value));
+static uint64_t atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
+static void atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
+static void atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
 static void yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
 static void *thread_value(uint32_t slot) {
     const uint64_t v = hos_tls_value(slot);

@@ -227,6 +227,9 @@
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
+    ENGINE_CALL(uint64_t, atomic_monitor, (const void* pValue))   /* a wait's state, read before the value */ \
+    ENGINE_CALL(void, atomic_wait, (const void* pValue, uint64_t monitor)) \
+    ENGINE_CALL(void, atomic_notify_all, (const void* pValue)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
     ENGINE_CALL(uint64_t, system_tick, (void)) \
     ENGINE_CALL(void*, thread_value, (uint32_t slot))   /* what the calling thread keeps in the slot */ \

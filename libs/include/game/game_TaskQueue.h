@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "engine/engine_Waits.h"
 #include "nn/types.h"
 
 namespace game {
@@ -36,12 +37,12 @@ struct TaskQueue {
                 if (!position.compare_exchange_strong(index, index + 1)) continue;
                 cell.pItem = pItem;
                 sequence.store(index + 1);
-                sequence.notify_all();
+                engine::WakeWaiters(sequence, cell.sequence);
                 return true;
             }
             if (value < index) {
                 if (index - std::atomic_ref<u64>(head).load() >= GetLapLength()) return false;
-                sequence.wait(value);
+                engine::WaitForChange(sequence, cell.sequence, value);
             }
             index = position.load();
         }
@@ -58,18 +59,18 @@ struct TaskQueue {
             if (value == index + 1) {
                 if (!position.compare_exchange_strong(index, index + 1)) continue;
                 for (u64 old = sequence.fetch_or(BusyBit); (old & BusyBit) != 0; old = sequence.fetch_or(BusyBit)) {
-                    sequence.wait(old);
+                    engine::WaitForChange(sequence, cell.sequence, old);
                 }
                 T* pItem = cell.pItem;
                 cell.pItem = nullptr;
                 sequence.store(index + GetLapLength());
-                sequence.notify_all();
+                engine::WakeWaiters(sequence, cell.sequence);
                 if (pItem != nullptr) return pItem;
             } else if (value < index + 1) {
                 if (std::atomic_ref<u64>(tail).load() == index) return nullptr;
-                sequence.wait(value);
+                engine::WaitForChange(sequence, cell.sequence, value);
             } else if ((value & BusyBit) != 0) {
-                sequence.wait(value);
+                engine::WaitForChange(sequence, cell.sequence, value);
             }
             index = position.load();
         }

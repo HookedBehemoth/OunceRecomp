@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "engine/engine_Waits.h"
 #include "nn/types.h"
 
 namespace gsys {
@@ -34,19 +35,20 @@ struct PointerRing {
             if (seen == position + 1) {
                 if (!read.compare_exchange_strong(position, position + 1)) continue;
                 while ((sequence.fetch_or(Sequence_Taking) & Sequence_Taking) != 0) {
-                    sequence.wait(sequence.load());
+                    const u64 taking = sequence.load();
+                    if ((taking & Sequence_Taking) != 0) engine::WaitForChange(sequence, slot.sequence, taking);
                 }
                 T* pItem = std::atomic_ref<T*>(slot.pItem).exchange(nullptr);
                 sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), std::memory_order_release);
-                sequence.notify_all();
+                engine::WakeWaiters(sequence, slot.sequence);
                 if (pItem != nullptr) return pItem;
                 continue;
             }
             if (seen < position + 1) {
                 if (!waitsForItem && std::atomic_ref<u64>(writePosition).load() == position) return nullptr;
-                sequence.wait(seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {
-                sequence.wait(seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             }
             position = read.load();
         }
@@ -65,15 +67,15 @@ struct PointerRing {
                 if (!write.compare_exchange_strong(position, position + 1)) continue;
                 std::atomic_ref<T*>(slot.pItem).store(pItem);
                 sequence.store(position + 1, std::memory_order_release);
-                sequence.notify_all();
+                engine::WakeWaiters(sequence, slot.sequence);
                 return true;
             }
             if (seen < position) {
                 const u64 waiting = position - std::atomic_ref<u64>(readPosition).load();
                 if (waiting >= static_cast<u64>(static_cast<s64>(capacity))) return false;
-                sequence.wait(seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             } else if ((seen & Sequence_Taking) != 0) {
-                sequence.wait(seen);
+                engine::WaitForChange(sequence, slot.sequence, seen);
             }
             position = write.load();
         }
