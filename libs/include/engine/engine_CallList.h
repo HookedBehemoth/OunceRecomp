@@ -421,7 +421,6 @@
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
     ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
     ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \
-    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
     ENGINE_ADDRESS(pPrimitiveVertexArrays)  /* -> the primitive shapes' vertex arrays, and their meshes */ \
     ENGINE_ADDRESS(pPrimitiveMeshes) \
     ENGINE_ADDRESS(pBlitUnkA)  /* two objects the window copy is given */ \
@@ -496,6 +495,7 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
     ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \

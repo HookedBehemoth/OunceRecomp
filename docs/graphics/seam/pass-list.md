@@ -51,112 +51,112 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Function | Callers in the list | Size | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|
-| `shader_program_bind` 0x802a1760 | 58 | 211 | test | BindProgram | `f_80654d70`, `f_80e5a5c0`, `f_809667e0` | 1 |
-| `desc_register_view` 0x834bf750 | 52 | 150 | test | MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureInitialize | `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_834bf030` | 0 |
-| `dta_alloc` 0x8005ed00 | 50 | 3967 | test | Barrier, MemoryPoolBuilderSetDefaults, MemoryPoolBuilderSetDevice, MemoryPoolBuilderSetFlags, MemoryPoolBuilderSetStorage, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInitialize, MemoryPoolInvalidateMappedRange, MemoryPoolMapVirtual, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureInitialize | `texdata_init_from_desc`, `ubo_heap_block_alloc`, `f_8005ea70`, `dta_arena_init`, `util_buffer_format`, `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_80064bf0`, `dta_alloc_persistent`, `f_8093c130`, `dta_alloc_b`, `f_83561b10`, `dta_resize_b`, `f_834bf140`, `f_8353d3e0`, `f_8093dc50` | 4 |
-| `draw_viewport_scissor` 0x802a46e0 | 48 | 114 | test | SetScissor, SetViewport | – | 0 |
-| `dta_free` 0x802737a0 | 46 | 425 | test | – | `f_83561b10`, `f_8093dc50` | 0 |
-| `draw_state_blend` 0x802a2fc0 | 45 | 296 | test | BlendStateSetBlendEquation, BlendStateSetBlendFunc, BlendStateSetBlendTarget, BlendStateSetDefaults, ChannelMaskStateSetChannelMask, ColorStateSetBlendEnable, ColorStateSetDefaults, ColorStateSetLogicOp, BindBlendState, BindChannelMaskState, BindColorState, BindDepthStencilState, BindPolygonState, SetBlendColor, SetDepthClamp, SetPolygonOffsetClamp, SetStencilMask, SetStencilRef, SetStencilValueMask, DepthStencilStateSetDepthFunc, DepthStencilStateSetDepthTestEnable, DepthStencilStateSetDepthWriteEnable, DepthStencilStateSetStencilFunc, DepthStencilStateSetStencilOp, DepthStencilStateSetStencilTestEnable, PolygonStateSetCullFace, PolygonStateSetFrontFace, PolygonStateSetPolygonMode, PolygonStateSetPolygonOffsetEnables | – | 0 |
-| `f_80654d70` 0x80654d70 | 43 | 88 | test | – | `shader_program_create`, `program_uniform_locations_resolve`, `program_sampler_locations_resolve`, `program_storage_locations_resolve`, `f_806546d0`, `f_80654ed0`, `f_80e25980` | 0 |
-| `shader_program_texture_bind` 0x802a67c0 | 42 | 320 | test | BindTexture, DeviceGetTextureHandle, TextureViewSetDefaults, TextureViewSetSwizzle | `sampler_desc_register`, `f_802a6cc0`, `desc_reregister`, `f_80654d70`, `f_80e5a5c0`, `f_80e5a620` | 0 |
-| `f_80e5a5c0` 0x80e5a5c0 | 41 | 24 | test | – | `f_80e5a620` | 0 |
-| `f_802a2bf0` 0x802a2bf0 | 41 | 39 | test | – | – | 0 |
-| `ubo_object_bind_uniform` 0x8029f590 | 35 | 600 | test | BindUniformBuffer | `uniform_block_bind` | 13 |
-| `draw_set_render_targets` 0x80265760 | 26 | 1698 | test | ClearBuffer, ClearColor, ClearDepthStencil, ReportCounter, SetRenderEnable, SetRenderEnableConditional, SetRenderTargets, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels | `f_80e5a5c0`, `f_809667e0`, `f_834bf300` | 2 |
-| `draw_target_push` 0x802aa8f0 | 22 | 99 | test | – | `pass_set_rt_b` | 2 |
-| `f_834bf510` 0x834bf510 | 20 | 38 | – | – | `f_834bfa70` | 0 |
-| `ubo_ring_16mb` 0x802a8fc0 | 19 | 341 | test | BufferBuilderSetDefaults, BufferBuilderSetDevice, BufferBuilderSetStorage, BufferFinalize, BufferGetAddress, BufferInitialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags | – | 8 |
-| `ubo_object_bind` 0x80296c30 | 17 | 906 | test | BindStorageBuffer, BindUniformBuffer | – | 13 |
-| `f_809ebaf0` 0x809ebaf0 | 16 | 66 | test | – | `draw_target_push`, `draw_set_render_targets` | 0 |
-| `f_809e8270` 0x809e8270 | 15 | 139 | test | – | `desc_register_view` | 0 |
-| `f_809ebc00` 0x809ebc00 | 13 | 26 | test | – | – | 0 |
-| `f_809ec680` 0x809ec680 | 13 | 179 | test | – | `desc_register_view` | 0 |
-| `system_texture_table_write` 0x80667d20 | 12 | 404 | test | DeviceGetTextureHandle, TextureViewSetDefaults, TextureViewSetSwizzle | `desc_reregister`, `f_80ce3570`, `f_80e5a620`, `f_834bf510` | 0 |
-| `f_8093c5d0` 0x8093c5d0 | 12 | 55 | test | – | – | 0 |
-| `f_802b6720` 0x802b6720 | 11 | 144 | test | – | `desc_register_view` | 0 |
-| `f_8093c520` 0x8093c520 | 10 | 43 | test | – | `f_834bf510` | 0 |
-| `ubo_env_block_write` 0x808a3050 | 10 | 1205 | test | MemoryPoolFlushMappedRange, MemoryPoolGetFlags | `f_834a51e0` | 29 |
-| `agl_index_mesh_draw` 0x809f0900 | 9 | 70 | test | BufferGetAddress | – | 0 |
-| `f_80021a10` 0x80021a10 | 9 | 3 | test | – | – | 0 |
-| `f_809ec020` 0x809ec020 | 9 | 45 | test | – | – | 0 |
-| `f_80654cc0` 0x80654cc0 | 9 | 43 | test | – | `f_80654d70`, `f_80e5a5c0` | 0 |
-| `draw_viewport` 0x80265350 | 9 | 255 | – | SetDepthRange, SetScissor, SetViewport | `draw_set_render_targets`, `pass_set_rt_b` | 1 |
-| `draw_target_end` 0x802801f0 | 9 | 29 | test | – | `pass_set_rt_b` | 0 |
-| `f_809ebf10` 0x809ebf10 | 8 | 6 | test | – | – | 0 |
-| `f_80e5a620` 0x80e5a620 | 8 | 1 | test | – | – | 0 |
-| `agl_vertex_array_buffers_bind` 0x809f0a20 | 8 | 65 | test | BufferGetAddress, BindVertexBuffer | – | 0 |
-| `f_809ecae0` 0x809ecae0 | 8 | 337 | – | DeviceGetInteger, TextureBuilderGetZCullStorageSize, TextureBuilderSetDefaults, TextureBuilderSetDepth, TextureBuilderSetDepthStencilMode, TextureBuilderSetDevice, TextureBuilderSetFlags, TextureBuilderSetFormat, TextureBuilderSetHeight, TextureBuilderSetLevels, TextureBuilderSetSamples, TextureBuilderSetStride, TextureBuilderSetSwizzle, TextureBuilderSetTarget, TextureBuilderSetWidth | `desc_register_view` | 0 |
-| `f_802a6d70` 0x802a6d70 | 8 | 63 | – | TextureViewSetDefaults, TextureViewSetSwizzle | `sampler_desc_register`, `f_802a6cc0`, `desc_reregister` | 0 |
-| libs, untested: `vfx_system_last_group` 0x8007f690 | 7 | 3 | test | – | – | 0 |
-| `f_8093b8b0` 0x8093b8b0 | 7 | 125 | – | – | `desc_register_view` | 0 |
-| libs, untested: `vfx_group_has_emitters` 0x8027be40 | 7 | 19 | test | – | – | 0 |
-| `frame_compute_list_begin` 0x806650d0 | 7 | 499 | – | AddCommandMemory, AddControlMemory, BeginRecording, Initialize, ReportCounter, SetCommandMemoryCallbackEnabled, SetComputeOverlapMode, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_806658a0`, `f_834c0660` | 0 |
-| `depth_grid_pass_bind` 0x8067e350 | 7 | 1715 | test | BindStorageBuffer, BindUniformBuffer | `ubo_object_bind`, `f_80654d70`, `uniform_block_bind`, `f_80e5a5c0` | 28 |
-| `f_809f1180` 0x809f1180 | 6 | 23 | test | BindVertexAttribState | – | 0 |
-| `f_80654690` 0x80654690 | 6 | 1 | test | – | – | 0 |
-| `f_802b2020` 0x802b2020 | 6 | 158 | – | – | `desc_register_view` | 0 |
-| `f_8028c7b0` 0x8028c7b0 | 6 | 146 | test | – | `desc_register_view` | 0 |
-| `f_8007dcb0` 0x8007dcb0 | 6 | 82 | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0` | 0 |
-| `texview_mip_chain_register` 0x800662e0 | 6 | 927 | – | BindImage, DeviceGetImageHandle, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureGetFlags, TextureInitialize, TexturePoolRegisterTexture, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels, TextureViewSetTarget | `desc_deferred_free_drain`, `f_834bf650`, `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_80064bf0`, `f_834bf030`, `f_80e5a5c0`, `f_809667e0` | 0 |
-| libs, untested (`gsys_VfxDraw.cpp`, down to the renderers): `draw_method_dispatch` 0x8027c9e0 | 6 | 245 | test | SetGeometryProcessingMode | `sysbind_system`, `f_83539260`, `vfx_view_param_build`, `vfx_view_param_finish`, `vfx_draw_list_build`, `vfx_system_last_group`, `vfx_draw_list_sort`, `vfx_draw_method`, `vfx_draw_list_reset` | 1 |
-| `f_809667e0` 0x809667e0 | 6 | 7 | test | – | – | 0 |
-| `f_80037f60` 0x80037f60 | 6 | 49 | test | – | – | 0 |
-| `f_80264e70` 0x80264e70 | 6 | 159 | test | – | `f_80264bb0`, `desc_register_view` | 0 |
-| `f_8353a280` 0x8353a280 | 5 | 1 | – | – | – | 0 |
-| `f_835c31e0` 0x835c31e0 | 5 | 42 | – | – | – | 0 |
+| done (libs): `shader_program_bind` 0x802a1760 | 58 | 211 | test | BindProgram | `f_80654d70`, `f_80e5a5c0`, `f_809667e0` | 1 |
+| done (libs): `desc_register_view` 0x834bf750 | 52 | 150 | test | MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureInitialize | `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_834bf030` | 0 |
+| done (libs): `dta_alloc` 0x8005ed00 | 50 | 3967 | test | Barrier, MemoryPoolBuilderSetDefaults, MemoryPoolBuilderSetDevice, MemoryPoolBuilderSetFlags, MemoryPoolBuilderSetStorage, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInitialize, MemoryPoolInvalidateMappedRange, MemoryPoolMapVirtual, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureInitialize | `texdata_init_from_desc`, `ubo_heap_block_alloc`, `f_8005ea70`, `dta_arena_init`, `util_buffer_format`, `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_80064bf0`, `dta_alloc_persistent`, `f_8093c130`, `dta_alloc_b`, `f_83561b10`, `dta_resize_b`, `f_834bf140`, `f_8353d3e0`, `f_8093dc50` | 4 |
+| done (libs): `draw_viewport_scissor` 0x802a46e0 | 48 | 114 | test | SetScissor, SetViewport | – | 0 |
+| done (libs): `dta_free` 0x802737a0 | 46 | 425 | test | – | `f_83561b10`, `f_8093dc50` | 0 |
+| done (libs): `draw_state_blend` 0x802a2fc0 | 45 | 296 | test | BlendStateSetBlendEquation, BlendStateSetBlendFunc, BlendStateSetBlendTarget, BlendStateSetDefaults, ChannelMaskStateSetChannelMask, ColorStateSetBlendEnable, ColorStateSetDefaults, ColorStateSetLogicOp, BindBlendState, BindChannelMaskState, BindColorState, BindDepthStencilState, BindPolygonState, SetBlendColor, SetDepthClamp, SetPolygonOffsetClamp, SetStencilMask, SetStencilRef, SetStencilValueMask, DepthStencilStateSetDepthFunc, DepthStencilStateSetDepthTestEnable, DepthStencilStateSetDepthWriteEnable, DepthStencilStateSetStencilFunc, DepthStencilStateSetStencilOp, DepthStencilStateSetStencilTestEnable, PolygonStateSetCullFace, PolygonStateSetFrontFace, PolygonStateSetPolygonMode, PolygonStateSetPolygonOffsetEnables | – | 0 |
+| done (libs): `f_80654d70` 0x80654d70 | 43 | 88 | test | – | `shader_program_create`, `program_uniform_locations_resolve`, `program_sampler_locations_resolve`, `program_storage_locations_resolve`, `f_806546d0`, `f_80654ed0`, `f_80e25980` | 0 |
+| done (libs): `shader_program_texture_bind` 0x802a67c0 | 42 | 320 | test | BindTexture, DeviceGetTextureHandle, TextureViewSetDefaults, TextureViewSetSwizzle | `sampler_desc_register`, `f_802a6cc0`, `desc_reregister`, `f_80654d70`, `f_80e5a5c0`, `f_80e5a620` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_80e5a5c0` 0x80e5a5c0 | 41 | 24 | test | – | `f_80e5a620` | 0 |
+| done (libs): `f_802a2bf0` 0x802a2bf0 | 41 | 39 | test | – | – | 0 |
+| done (libs): `ubo_object_bind_uniform` 0x8029f590 | 35 | 600 | test | BindUniformBuffer | `uniform_block_bind` | 13 |
+| done (libs): `draw_set_render_targets` 0x80265760 | 26 | 1698 | test | ClearBuffer, ClearColor, ClearDepthStencil, ReportCounter, SetRenderEnable, SetRenderEnableConditional, SetRenderTargets, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels | `f_80e5a5c0`, `f_809667e0`, `f_834bf300` | 2 |
+| done (libs): `draw_target_push` 0x802aa8f0 | 22 | 99 | test | – | `pass_set_rt_b` | 2 |
+| open, no drawing: called by libs as `sampler_pool_check`: `f_834bf510` 0x834bf510 | 20 | 38 | – | – | `f_834bfa70` | 0 |
+| done (libs): `ubo_ring_16mb` 0x802a8fc0 | 19 | 341 | test | BufferBuilderSetDefaults, BufferBuilderSetDevice, BufferBuilderSetStorage, BufferFinalize, BufferGetAddress, BufferInitialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags | – | 8 |
+| done (libs): `ubo_object_bind` 0x80296c30 | 17 | 906 | test | BindStorageBuffer, BindUniformBuffer | – | 13 |
+| done (libs): `f_809ebaf0` 0x809ebaf0 | 16 | 66 | test | – | `draw_target_push`, `draw_set_render_targets` | 0 |
+| done (libs): `f_809e8270` 0x809e8270 | 15 | 139 | test | – | `desc_register_view` | 0 |
+| done (libs): `f_809ebc00` 0x809ebc00 | 13 | 26 | test | – | – | 0 |
+| done (libs): `f_809ec680` 0x809ec680 | 13 | 179 | test | – | `desc_register_view` | 0 |
+| done (libs): `system_texture_table_write` 0x80667d20 | 12 | 404 | test | DeviceGetTextureHandle, TextureViewSetDefaults, TextureViewSetSwizzle | `desc_reregister`, `f_80ce3570`, `f_80e5a620`, `f_834bf510` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_8093c5d0` 0x8093c5d0 | 12 | 55 | test | – | – | 0 |
+| done (libs): `f_802b6720` 0x802b6720 | 11 | 144 | test | – | `desc_register_view` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_8093c520` 0x8093c520 | 10 | 43 | test | – | `f_834bf510` | 0 |
+| done (libs): `ubo_env_block_write` 0x808a3050 | 10 | 1205 | test | MemoryPoolFlushMappedRange, MemoryPoolGetFlags | `f_834a51e0` | 29 |
+| done (libs): `agl_index_mesh_draw` 0x809f0900 | 9 | 70 | test | BufferGetAddress | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_80021a10` 0x80021a10 | 9 | 3 | test | – | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_809ec020` 0x809ec020 | 9 | 45 | test | – | – | 0 |
+| done (libs): `f_80654cc0` 0x80654cc0 | 9 | 43 | test | – | `f_80654d70`, `f_80e5a5c0` | 0 |
+| done (libs): `draw_viewport` 0x80265350 | 9 | 255 | – | SetDepthRange, SetScissor, SetViewport | `draw_set_render_targets`, `pass_set_rt_b` | 1 |
+| done (libs): `draw_target_end` 0x802801f0 | 9 | 29 | test | – | `pass_set_rt_b` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_809ebf10` 0x809ebf10 | 8 | 6 | test | – | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_80e5a620` 0x80e5a620 | 8 | 1 | test | – | – | 0 |
+| done (libs): `agl_vertex_array_buffers_bind` 0x809f0a20 | 8 | 65 | test | BufferGetAddress, BindVertexBuffer | – | 0 |
+| done (libs): `f_809ecae0` 0x809ecae0 | 8 | 337 | – | DeviceGetInteger, TextureBuilderGetZCullStorageSize, TextureBuilderSetDefaults, TextureBuilderSetDepth, TextureBuilderSetDepthStencilMode, TextureBuilderSetDevice, TextureBuilderSetFlags, TextureBuilderSetFormat, TextureBuilderSetHeight, TextureBuilderSetLevels, TextureBuilderSetSamples, TextureBuilderSetStride, TextureBuilderSetSwizzle, TextureBuilderSetTarget, TextureBuilderSetWidth | `desc_register_view` | 0 |
+| done (libs): `f_802a6d70` 0x802a6d70 | 8 | 63 | – | TextureViewSetDefaults, TextureViewSetSwizzle | `sampler_desc_register`, `f_802a6cc0`, `desc_reregister` | 0 |
+| done (libs, untested): `vfx_system_last_group` 0x8007f690 | 7 | 3 | test | – | – | 0 |
+| done (libs): `f_8093b8b0` 0x8093b8b0 | 7 | 125 | – | – | `desc_register_view` | 0 |
+| done (libs, untested): `vfx_group_has_emitters` 0x8027be40 | 7 | 19 | test | – | – | 0 |
+| done (libs): `frame_compute_list_begin` 0x806650d0 | 7 | 499 | – | AddCommandMemory, AddControlMemory, BeginRecording, Initialize, ReportCounter, SetCommandMemoryCallbackEnabled, SetComputeOverlapMode, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_806658a0`, `f_834c0660` | 0 |
+| done (libs): `depth_grid_pass_bind` 0x8067e350 | 7 | 1715 | test | BindStorageBuffer, BindUniformBuffer | `ubo_object_bind`, `f_80654d70`, `uniform_block_bind`, `f_80e5a5c0` | 28 |
+| done (libs): `f_809f1180` 0x809f1180 | 6 | 23 | test | BindVertexAttribState | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_80654690` 0x80654690 | 6 | 1 | test | – | – | 0 |
+| done (libs): `f_802b2020` 0x802b2020 | 6 | 158 | – | – | `desc_register_view` | 0 |
+| done (libs): `f_8028c7b0` 0x8028c7b0 | 6 | 146 | test | – | `desc_register_view` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_8007dcb0` 0x8007dcb0 | 6 | 82 | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0` | 0 |
+| done (libs): `texview_mip_chain_register` 0x800662e0 | 6 | 927 | – | BindImage, DeviceGetImageHandle, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureGetFlags, TextureInitialize, TexturePoolRegisterTexture, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels, TextureViewSetTarget | `desc_deferred_free_drain`, `f_834bf650`, `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_80064bf0`, `f_834bf030`, `f_80e5a5c0`, `f_809667e0` | 0 |
+| done (libs, untested (`gsys_VfxDraw.cpp`, down to the renderers)): `draw_method_dispatch` 0x8027c9e0 | 6 | 245 | test | SetGeometryProcessingMode | `sysbind_system`, `f_83539260`, `vfx_view_param_build`, `vfx_view_param_finish`, `vfx_draw_list_build`, `vfx_system_last_group`, `vfx_draw_list_sort`, `vfx_draw_method`, `vfx_draw_list_reset` | 1 |
+| done (libs does it inside its callers; no drawing of its own): `f_809667e0` 0x809667e0 | 6 | 7 | test | – | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_80037f60` 0x80037f60 | 6 | 49 | test | – | – | 0 |
+| done (libs): `f_80264e70` 0x80264e70 | 6 | 159 | test | – | `f_80264bb0`, `desc_register_view` | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_8353a280` 0x8353a280 | 5 | 1 | – | – | – | 0 |
+| done (libs does it inside its callers; no drawing of its own): `f_835c31e0` 0x835c31e0 | 5 | 42 | – | – | – | 0 |
 
 ### V. Layers and steps (the views agent has these): 48 functions, 12,450 instructions
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 63 | `f_8027f3a0` 0x8027f3a0 | 72 | `layer_post_effects` | – | – | – | 1 |
-| – | `layer_list_record_post` 0x8006cd60 | 1275 | – | – | AddCommandMemory, AddControlMemory, BeginRecording, EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, Initialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_800219d0`, `job_gpu_sync`, `f_83562810`, `f_835a2090`, `f_835a00b0`, `f_83558ab0`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 2 shared | 10 |
-| – | `layer_item_step` 0x8006e160 | 515 | `layer_list_record_post`, `layer_list_begin_unused` | doc | – | `f_8006e970` | 14 |
-| – | `pass_pause_texture` 0x8006ec60 | 786 | `layer_list_record_post` | – | – | `f_8113f120`, `f_835a2090`, `f_8093aea0`; 15 shared | 6 |
-| – | `layer_3d_delegate_invoke` 0x8006f8b0 | 68 | – | – | – | – | 0 |
-| – | `layer_step_kind0` 0x8006fe10 | 77 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `f_8006ff50`, `f_800700a0` | 0 |
-| – | `layer_jobs_build` 0x80072960 | 84 | – | – | – | `f_80072ac0` | 0 |
-| – | `layer_jobs_collect` 0x80072f80 | 160 | – | – | – | – | 3 |
-| – | `layer_list_record_b` 0x8007ad40 | 350 | `layer_list_record_post`, `layer_gpu_cull_graphics` | – | AddCommandMemory, AddControlMemory, BeginRecording, Initialize, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | – | 0 |
-| – | `layer_list_begin_unused` 0x8007b520 | 764 | – | – | AddCommandMemory, AddControlMemory, BeginRecording, EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, Initialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0`; 1 shared | 2 |
-| – | `layer_gpu_cull_graphics` 0x8007d2e0 | 456 | – | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 1 shared | 4 |
-| – | `layer_list_end_b` 0x8007da20 | 163 | `layer_list_record_post`, `layer_gpu_cull_graphics` | – | EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter | – | 0 |
-| – | `pass_key_draw` 0x8028a2a0 | 338 | `pass_visualize_debug`, `pass_depth_probes` | test | CallCommands | – | 4 |
+| 63 | done (libs, `gsys_LensFlare.cpp`): `f_8027f3a0` 0x8027f3a0 | 72 | `layer_post_effects` | – | – | – | 1 |
+| – | done (libs): `layer_list_record_post` 0x8006cd60 | 1275 | – | – | AddCommandMemory, AddControlMemory, BeginRecording, EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, Initialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_800219d0`, `job_gpu_sync`, `f_83562810`, `f_835a2090`, `f_835a00b0`, `f_83558ab0`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 2 shared | 10 |
+| – | done (libs): `layer_item_step` 0x8006e160 | 515 | `layer_list_record_post`, `layer_list_begin_unused` | doc | – | `f_8006e970` | 14 |
+| – | open (held by the views agent; the layer's function before its steps, copies pictures): `pass_pause_texture` 0x8006ec60 | 786 | `layer_list_record_post` | – | – | `f_8113f120`, `f_835a2090`, `f_8093aea0`; 15 shared | 6 |
+| – | done (libs, `agl_Layer.cpp`, `LayerItem::Draw`): `layer_3d_delegate_invoke` 0x8006f8b0 | 68 | – | – | – | – | 0 |
+| – | done (libs): `layer_step_kind0` 0x8006fe10 | 77 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `f_8006ff50`, `f_800700a0` | 0 |
+| – | stays (chooses the layers' jobs before recording, no NVN call): `layer_jobs_build` 0x80072960 | 84 | – | – | – | `f_80072ac0` | 0 |
+| – | stays (chooses the layers' jobs before recording, no NVN call): `layer_jobs_collect` 0x80072f80 | 160 | – | – | – | – | 3 |
+| – | done (libs, `agl_Layer.cpp`, `agl_LayerList.cpp`): `layer_list_record_b` 0x8007ad40 | 350 | `layer_list_record_post`, `layer_gpu_cull_graphics` | – | AddCommandMemory, AddControlMemory, BeginRecording, Initialize, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | – | 0 |
+| – | done (libs, `agl_Layer.cpp`, `agl_LayerList.cpp`): `layer_list_begin_unused` 0x8007b520 | 764 | – | – | AddCommandMemory, AddControlMemory, BeginRecording, EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, Initialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0`; 1 shared | 2 |
+| – | done (libs, `agl_Layer.cpp`, `agl_LayerList.cpp`): `layer_gpu_cull_graphics` 0x8007d2e0 | 456 | – | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 1 shared | 4 |
+| – | done (libs, `agl_Layer.cpp`, `agl_LayerList.cpp`): `layer_list_end_b` 0x8007da20 | 163 | `layer_list_record_post`, `layer_gpu_cull_graphics` | – | EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter | – | 0 |
+| – | done (libs): `pass_key_draw` 0x8028a2a0 | 338 | `pass_visualize_debug`, `pass_depth_probes` | test | CallCommands | – | 4 |
 | – | done (libs, `agl_MainScreen.cpp`, with the color vision filter `f_836d0130`, which neither scene uses): `pass_draw_main_screen` 0x802ab6c0 | 226 | – | – | – | `f_836d0130`; 3 shared | 4 |
 | – | done (libs, `agl_LayerDisplay.cpp`): `layer_lists_caller` 0x802aba50 | 57 | `pass_draw_main_screen` | – | – | `f_802abb40`, `f_835632e0`, `f_83563500` | 0 |
-| – | `layer_suspend_apply` 0x80528d80 | 152 | – | – | – | – | 1 |
-| – | `pass_view_passes_create` 0x80553cd0 | 474 | – | test | – | `render_pass_desc_init` | 0 |
-| – | `pass_key_target_channels` 0x805559f0 | 39 | `pass_key_zprepass`, `pass_key_gbuffer_opa` | – | – | – | 0 |
-| – | `pass_key_depth_shadow_cascade` 0x80555a90 | 103 | – | – | – | – | 0 |
-| – | `pass_key_zprepass` 0x80555c30 | 130 | – | – | – | – | 0 |
-| – | `pass_key_static_depth_shadow` 0x80555e40 | 48 | – | – | – | – | 0 |
-| – | `pass_key_base_static` 0x80555f00 | 37 | `pass_key_static_depth_shadow` | – | – | – | 0 |
-| – | `pass_scene_pipeline_entry` 0x806602e0 | 13 | – | – | – | `f_8065fe30` | 0 |
-| – | `pass_job_caller` 0x806688c0 | 445 | `layer_scene_layers`, `layer_step_kind9` | test | CallCommands | – | 4 |
-| – | `layer_display_update` 0x806731c0 | 1430 | – | – | – | `f_806749d0`, `f_806730a0`, `f_811cae30`, `agl_render_display`, `f_8114b220`, `f_80674820`, `f_80672eb0`, `f_80670840`, `f_83555d60`, `f_834a58a0`, `f_80f8fed0`, `f_8359ffe0`, `f_834a7d50`, `f_835a1f30`, `f_834a5b70`, `f_8035f360`, `f_8035f350`, `f_8035f340`, `f_8035e910`, `sead_persp_proj_inline_a`, `direct_projection_set`, `f_83562410`; 1 shared | 15 |
-| – | `pass_draw_inline` 0x80681320 | 2206 | `pass_local_shadow`, `pass_key_draw` | test | BindBlendState, BindChannelMaskState, BindColorState, BindDepthStencilState, BindPolygonState, BlendStateSetBlendEquation, BlendStateSetBlendFunc, BlendStateSetBlendTarget, BlendStateSetDefaults, BufferGetAddress, ChannelMaskStateSetChannelMask, ColorStateSetBlendEnable, ColorStateSetDefaults, ColorStateSetLogicOp, DepthStencilStateSetDepthFunc, DepthStencilStateSetDepthTestEnable, DepthStencilStateSetDepthWriteEnable, DepthStencilStateSetStencilFunc, DepthStencilStateSetStencilOp, DepthStencilStateSetStencilTestEnable, PolygonStateSetCullFace, PolygonStateSetFrontFace, PolygonStateSetPolygonMode, PolygonStateSetPolygonOffsetEnables, ReportCounter, ResetCounter, SetBlendColor, SetDepthClamp, SetGeometryProcessingMode, SetLineWidth, SetPointSize, SetPolygonOffsetClamp, SetRenderEnable, SetStencilMask, SetStencilRef, SetStencilValueMask | `draw_occlusion_helper`, `f_80078b10`, `draw_state_bind_d`, `f_802798a0` | 16 |
-| – | `layer_step_kind1` 0x806dc280 | 57 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `f_806dc370`, `ubo_view_camera_write` | 1 |
+| – | stays (setup only, draws nothing): `layer_suspend_apply` 0x80528d80 | 152 | – | – | – | – | 1 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_view_passes_create` 0x80553cd0 | 474 | – | test | – | `render_pass_desc_init` | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_target_channels` 0x805559f0 | 39 | `pass_key_zprepass`, `pass_key_gbuffer_opa` | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_depth_shadow_cascade` 0x80555a90 | 103 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_zprepass` 0x80555c30 | 130 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_static_depth_shadow` 0x80555e40 | 48 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_base_static` 0x80555f00 | 37 | `pass_key_static_depth_shadow` | – | – | – | 0 |
+| – | stays (only chooses by the event's kind; `pass_scene_pipeline` itself is done): `pass_scene_pipeline_entry` 0x806602e0 | 13 | – | – | – | `f_8065fe30` | 0 |
+| – | done (libs): `pass_job_caller` 0x806688c0 | 445 | `layer_scene_layers`, `layer_step_kind9` | test | CallCommands | – | 4 |
+| – | stays (game side of the display: no NVN call): `layer_display_update` 0x806731c0 | 1430 | – | – | – | `f_806749d0`, `f_806730a0`, `f_811cae30`, `agl_render_display`, `f_8114b220`, `f_80674820`, `f_80672eb0`, `f_80670840`, `f_83555d60`, `f_834a58a0`, `f_80f8fed0`, `f_8359ffe0`, `f_834a7d50`, `f_835a1f30`, `f_834a5b70`, `f_8035f360`, `f_8035f350`, `f_8035f340`, `f_8035e910`, `sead_persp_proj_inline_a`, `direct_projection_set`, `f_83562410`; 1 shared | 15 |
+| – | done (libs): `pass_draw_inline` 0x80681320 | 2206 | `pass_local_shadow`, `pass_key_draw` | test | BindBlendState, BindChannelMaskState, BindColorState, BindDepthStencilState, BindPolygonState, BlendStateSetBlendEquation, BlendStateSetBlendFunc, BlendStateSetBlendTarget, BlendStateSetDefaults, BufferGetAddress, ChannelMaskStateSetChannelMask, ColorStateSetBlendEnable, ColorStateSetDefaults, ColorStateSetLogicOp, DepthStencilStateSetDepthFunc, DepthStencilStateSetDepthTestEnable, DepthStencilStateSetDepthWriteEnable, DepthStencilStateSetStencilFunc, DepthStencilStateSetStencilOp, DepthStencilStateSetStencilTestEnable, PolygonStateSetCullFace, PolygonStateSetFrontFace, PolygonStateSetPolygonMode, PolygonStateSetPolygonOffsetEnables, ReportCounter, ResetCounter, SetBlendColor, SetDepthClamp, SetGeometryProcessingMode, SetLineWidth, SetPointSize, SetPolygonOffsetClamp, SetRenderEnable, SetStencilMask, SetStencilRef, SetStencilValueMask | `draw_occlusion_helper`, `f_80078b10`, `draw_state_bind_d`, `f_802798a0` | 16 |
+| – | done (libs): `layer_step_kind1` 0x806dc280 | 57 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `f_806dc370`, `ubo_view_camera_write` | 1 |
 | – | done (libs, `agl_LayerDisplay.cpp`; the passes it calls are not): `layer_lists_call_caller` 0x807ccda0 | 373 | `layer_lists_caller` | – | CallCommands | `f_834c0540`, `f_835397a0`, `f_834bb8a0`, `f_83539880` | 0 |
-| – | `layer_lists_call` 0x807cd380 | 150 | `layer_lists_call_caller` | – | CallCommands | – | 0 |
-| – | `pass_key_base` 0x80b659c0 | 38 | `pass_key_outline`, `pass_key_gbuffer_opa` | – | – | – | 0 |
-| – | `layer_suspend_by_id` 0x80e9f810 | 86 | – | – | – | – | 0 |
-| – | `layer_3d_ctor` 0x80f8ef70 | 40 | `layer_3d_create` | – | – | `f_80f8f0a0`, `f_8069e370` | 0 |
-| – | `layer_base_create` 0x80f8f010 | 34 | `layer_2d_create` | – | – | `f_8005ebe0`, `f_80f8f0a0` | 0 |
-| – | `layer_register` 0x80f8f5b0 | 184 | `layer_base_create`, `layer_3d_create` | – | – | `f_80f8f890` | 0 |
-| – | `layer_3d_create_named` 0x81194420 | 102 | – | – | – | `murmur3_32`, `f_8019ce50`, `f_81194620` | 1 |
-| – | `layer_enable_set` 0x811945c0 | 24 | `layer_suspend_apply`, `layer_suspend_by_id` | – | – | – | 0 |
-| – | `layer_3d_create` 0x81194640 | 261 | – | – | – | `f_80ec4b40` | 1 |
-| – | `layer_2d_create` 0x831e0b40 | 110 | – | – | – | `f_80ec4b40` | 0 |
-| – | `pass_viewport_block_init` 0x834a7d10 | 13 | – | – | – | – | 0 |
-| – | `pass_key_outline` 0x8360e4d0 | 69 | – | – | – | – | 0 |
-| – | `pass_key_gbuffer_opa` 0x8360e5f0 | 82 | – | – | – | – | 0 |
-| – | `pass_key_gbuffer_xlu_seal` 0x8360e740 | 74 | – | – | – | – | 0 |
-| – | `pass_key_gbuffer_opa_blend` 0x8360e870 | 76 | – | – | – | – | 0 |
-| – | `pass_key_gbuffer_xlu_to_opa` 0x8360e9a0 | 73 | – | – | – | – | 0 |
-| – | `layer_3d_draw_method` 0x83613900 | 52 | – | – | – | – | 0 |
-| – | `pass_shading_set_flag` 0x836c2ce0 | 3 | `pass_view_passes_create` | – | – | – | 0 |
-| – | `layer_camera_get` 0x83b17390 | 28 | – | – | – | – | 0 |
-| – | `layer_suspend_mask_collect` 0x83b70320 | 53 | – | – | – | `f_80dd8ce0` | 0 |
+| – | done (libs): `layer_lists_call` 0x807cd380 | 150 | `layer_lists_call_caller` | – | CallCommands | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_base` 0x80b659c0 | 38 | `pass_key_outline`, `pass_key_gbuffer_opa` | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `layer_suspend_by_id` 0x80e9f810 | 86 | – | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `layer_3d_ctor` 0x80f8ef70 | 40 | `layer_3d_create` | – | – | `f_80f8f0a0`, `f_8069e370` | 0 |
+| – | stays (setup only, draws nothing): `layer_base_create` 0x80f8f010 | 34 | `layer_2d_create` | – | – | `f_8005ebe0`, `f_80f8f0a0` | 0 |
+| – | stays (setup only, draws nothing): `layer_register` 0x80f8f5b0 | 184 | `layer_base_create`, `layer_3d_create` | – | – | `f_80f8f890` | 0 |
+| – | stays (setup only, draws nothing): `layer_3d_create_named` 0x81194420 | 102 | – | – | – | `murmur3_32`, `f_8019ce50`, `f_81194620` | 1 |
+| – | stays (setup only, draws nothing): `layer_enable_set` 0x811945c0 | 24 | `layer_suspend_apply`, `layer_suspend_by_id` | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `layer_3d_create` 0x81194640 | 261 | – | – | – | `f_80ec4b40` | 1 |
+| – | stays (setup only, draws nothing): `layer_2d_create` 0x831e0b40 | 110 | – | – | – | `f_80ec4b40` | 0 |
+| – | stays (setup only, draws nothing): `pass_viewport_block_init` 0x834a7d10 | 13 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_outline` 0x8360e4d0 | 69 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_gbuffer_opa` 0x8360e5f0 | 82 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_gbuffer_xlu_seal` 0x8360e740 | 74 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_gbuffer_opa_blend` 0x8360e870 | 76 | – | – | – | – | 0 |
+| – | stays (per frame on the game's side, before the hand-over; libs has `CreateViewPasses`, not wired): `pass_key_gbuffer_xlu_to_opa` 0x8360e9a0 | 73 | – | – | – | – | 0 |
+| – | done (libs, `agl_Layer.cpp`, `LayerItem::Draw`): `layer_3d_draw_method` 0x83613900 | 52 | – | – | – | – | 0 |
+| – | stays (a flag read): `pass_shading_set_flag` 0x836c2ce0 | 3 | `pass_view_passes_create` | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `layer_camera_get` 0x83b17390 | 28 | – | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `layer_suspend_mask_collect` 0x83b70320 | 53 | – | – | – | `f_80dd8ce0` | 0 |
 
 ### 1. Worker list: grass and cull dispatches, occlusion, sky tables: 13 functions, 7,015 instructions
 
@@ -171,7 +171,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 8 | done (libs, `gsys_CameraAlphaRenderer.cpp`): `camera_alpha_depth_draw` 0x80292ef0 | 165 | `pass_camera_alpha`, `pass_copy_color_buffer` | test | – | `camera_alpha_item_draw`; 5 shared | 0 |
 | 9 | done (libs, `gsys_SkyTables.cpp`): `pass_sky_lut` 0x802a1ab0 | 748 | `pass_vegetation_compute` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_802a41f0`, `f_8093bd90`, `f_83559ab0`; 14 shared | 1 |
 | 10 | done (libs, `gsys_ScenePrepare.cpp`): `pass_vegetation_compute` 0x802910a0 | 489 | – | – | Barrier, SignalEvent | `f_80290cc0`, `cull_pass_calls_a`, `cull_pass_vegetation`, `cull_pass_calls_c`, `frame_list_end_submit`, `f_80291950`, `sky_bake_on_demand_gate`, `noise_gen_holder_render`, `exposure_record_pass`, `cull_pass_calls_a_scene`, `f_8002d4c0`, `f_834bbd40`; 3 shared | 0 |
-| 51 | `f_802ab030` 0x802ab030 | 420 | `pass_scene_pipeline` | – | Barrier | `agl_quad_texture_draw`; 7 shared | 2 |
+| 51 | done (libs): `f_802ab030` 0x802ab030 | 420 | `pass_scene_pipeline` | – | Barrier | `agl_quad_texture_draw`; 7 shared | 2 |
 | 51 | done (libs, `agl_OcclusionQuery.cpp`): `f_80684b20` 0x80684b20 | 960 | `f_80684a40` | test | Barrier, BindUniformBuffer, BindVertexAttribState, BindVertexStreamState, BufferGetAddress, DrawElements, ReportCounter, ResetCounter, SetPointSize | `uniform_block_bind`; 6 shared | 19 |
 | – | done (libs, `gsys_Layer3D.cpp`): `layer_decals_static_shadow` 0x8006f9c0 | 127 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | – | `f_8006fbc0`, `cull_geometry_draw_view`, `f_835bc620` | 1 |
 | – | done (libs, `gsys_DecalAo.cpp`): `pass_decal_ao` 0x8361ef90 | 145 | `layer_decals_static_shadow` | – | – | `f_8361f5e0`; 8 shared | 2 |
@@ -193,7 +193,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `gsys_EnvCubeDraw.cpp`): `pass_env_cube_camera` 0x8025e740 | 255 | `pass_env_cube_capture_face` | test | – | `f_8353e930`, `f_8353fd20`, `f_8353c990`, `f_8353ed30`; 1 shared | 2 |
 | – | done (libs, `agl_CubeTarget.cpp`): `pass_cubemap_depth_alloc` 0x8025eb40 | 100 | `pass_env_cube_camera`, `pass_env_cubemap` | test | – | 2 shared | 0 |
 | – | done (libs, `agl_CubeTarget.cpp`): `pass_env_cubemap_face` 0x802631a0 | 623 | `pass_env_cube_camera`, `pass_env_cubemap` | test | Barrier | `texdata_init_from_desc_b`, `dta_alloc_b`, `f_8026fc50`; 2 shared | 3 |
-| – | `pass_cubemap_gaussian_caller` 0x80275b40 | 94 | `pass_cubemap_filter_caller` | – | – | `f_80275cc0`; 2 shared | 0 |
+| – | done (libs, `agl_CubeTarget.cpp`, `BlurLevels`): `pass_cubemap_gaussian_caller` 0x80275b40 | 94 | `pass_cubemap_filter_caller` | – | – | `f_80275cc0`; 2 shared | 0 |
 | – | done (libs, `gsys_EnvCubeDraw.cpp`): `pass_env_cube_capture_gate` 0x80288be0 | 75 | `layer_decals_static_shadow` | test | – | – | 1 |
 | – | done (libs, `gsys_EnvCubeDraw.cpp`): `pass_env_cube_capture` 0x80288d10 | 79 | `pass_env_cube_capture_gate` | test | – | `env_cube_entry_release` | 0 |
 | – | done (libs, `gsys_SceneLights.cpp`): `pass_env_cube_compute` 0x80295060 | 147 | `pass_scene_pipeline` | – | SetRecordingMode, WaitEvent | `f_836207f0`; 1 shared | 0 |
@@ -202,8 +202,8 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `agl_CubeFilter.cpp`): `pass_cubemap_filter` 0x807d3000 | 1281 | `pass_cubemap_filter_mips` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_807d4410`, `f_80298a70`; 14 shared | 2 |
 | – | done (libs, `agl_CubeFilter.cpp`): `pass_cubemap_filter_b` 0x807d45e0 | 1728 | – | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_807d4410`, `f_80298a70`; 14 shared | 4 |
 | – | done (libs, `gsys_EnvCubeDraw.cpp`; only the filter object in the cube itself is tested): `pass_cubemap_filter_caller` 0x8086e790 | 231 | `pass_env_cube_capture`, `pass_env_cube_face_end` | test | – | `f_8353f450`, `f_8353fda0`, `f_8353fde0`, `f_8353c990`; 2 shared | 4 |
-| – | `pass_cubemap_filter_init` 0x80ddaa10 | 10 | – | – | – | – | 0 |
-| – | `pass_env_cube_face_table` 0x80ec4220 | 169 | – | – | – | `f_804e4760`, `f_80ec44d0` | 6 |
+| – | stays (setup only, draws nothing): `pass_cubemap_filter_init` 0x80ddaa10 | 10 | – | – | – | – | 0 |
+| – | stays (setup only, draws nothing): `pass_env_cube_face_table` 0x80ec4220 | 169 | – | – | – | `f_804e4760`, `f_80ec44d0` | 6 |
 
 ### 3. Water and vfx steps, depth probes: 12 functions, 10,287 instructions
 
@@ -283,7 +283,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
 | 32 | done (libs, `gsys_WaterVolumeDraw.cpp`, with `water_volume_draw_shape` 0x8029ffa0): `pass_closest_surface` 0x80299510 | 6175 | `pass_scene_pipeline` | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `water_volume_draw_shape`; 14 shared | 11 |
-| 32 | `draw_mesh_submesh_range` 0x8029fef0 | 43 | – | test | – | `gpu_buffer_address_get`, `draw_elements_instanced` | 0 |
+| 32 | done (libs, `gsys_RenderJob.cpp`): `draw_mesh_submesh_range` 0x8029fef0 | 43 | – | test | – | `gpu_buffer_address_get`, `draw_elements_instanced` | 0 |
 
 ### 8. Sun shadow: 10 functions, 2,266 instructions
 
@@ -314,15 +314,15 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 39 | `pass_wet_mask` 0x80669b80 | 2256 | `pass_scene_pipeline` | – | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `mtx34_inverse`, `vfx_core_texture_set`; 16 shared | 5 |
-| 40 | `pass_deferred_lighting` 0x8066bec0 | 3792 | `pass_scene_pipeline` | doc | Barrier, DrawArrays | `f_809ebf80`; 20 shared | 11 |
-| 43 | `pass_skin_shading` 0x8028ca00 | 2668 | `pass_scene_pipeline` | – | Barrier | `f_8028c690`, `agl_quad_texture_draw`; 16 shared | 8 |
-| 43 | `f_8028fd90` 0x8028fd90 | 139 | `pass_skin_shading`, `pass_deferred_lighting` | – | UpdateUniformBuffer | `agl_quad_texture_draw`; 3 shared | 0 |
-| – | `pass_set_rt_b` 0x8025dae0 | 485 | `layer_scene_layers`, `pass_local_shadow` | test | SetRenderTargets, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels | `f_8025e280`, `f_8025e4d0`; 2 shared | 5 |
-| – | `pass_clear_helper` 0x80263b60 | 335 | `pass_env_cubemap_face`, `pass_local_shadow_depth` | test | ClearColor, SetDepthRange, SetScissor, SetViewport, TextureViewSetDefaults, TextureViewSetLevels | 2 shared | 6 |
-| – | `pass_rt_setup` 0x8028f500 | 153 | `layer_list_record_post`, `pass_reduce_prepass` | test | – | 2 shared | 0 |
-| – | `pass_reflection` 0x8360b600 | 680 | `pass_opaque_xlu` | – | – | `f_80355650`, `f_80c559e0`, `f_809f03f0`, `f_8113f120`; 24 shared | 2 |
-| – | `pass_reflection_channels` 0x8360c100 | 7 | – | – | – | `f_8353a260` | 0 |
+| 39 | done (libs): `pass_wet_mask` 0x80669b80 | 2256 | `pass_scene_pipeline` | – | BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `mtx34_inverse`, `vfx_core_texture_set`; 16 shared | 5 |
+| 40 | done (libs): `pass_deferred_lighting` 0x8066bec0 | 3792 | `pass_scene_pipeline` | doc | Barrier, DrawArrays | `f_809ebf80`; 20 shared | 11 |
+| 43 | done (libs): `pass_skin_shading` 0x8028ca00 | 2668 | `pass_scene_pipeline` | – | Barrier | `f_8028c690`, `agl_quad_texture_draw`; 16 shared | 8 |
+| 43 | done (libs): `f_8028fd90` 0x8028fd90 | 139 | `pass_skin_shading`, `pass_deferred_lighting` | – | UpdateUniformBuffer | `agl_quad_texture_draw`; 3 shared | 0 |
+| – | done (libs): `pass_set_rt_b` 0x8025dae0 | 485 | `layer_scene_layers`, `pass_local_shadow` | test | SetRenderTargets, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels | `f_8025e280`, `f_8025e4d0`; 2 shared | 5 |
+| – | done (libs): `pass_clear_helper` 0x80263b60 | 335 | `pass_env_cubemap_face`, `pass_local_shadow_depth` | test | ClearColor, SetDepthRange, SetScissor, SetViewport, TextureViewSetDefaults, TextureViewSetLevels | 2 shared | 6 |
+| – | done (libs): `pass_rt_setup` 0x8028f500 | 153 | `layer_list_record_post`, `pass_reduce_prepass` | test | – | 2 shared | 0 |
+| – | done (libs): `pass_reflection` 0x8360b600 | 680 | `pass_opaque_xlu` | – | – | `f_80355650`, `f_80c559e0`, `f_809f03f0`, `f_8113f120`; 24 shared | 2 |
+| – | done (libs): `pass_reflection_channels` 0x8360c100 | 7 | – | – | – | `f_8353a260` | 0 |
 
 Translated here: `pass_deferred_lighting` (with `f_809ebf80`), `pass_skin_shading`, `pass_wet_mask`, `pass_reflection` and `pass_reflection_channels`. Paths of the first that no scene has
 reached: the kernel blur (`f_809ebf80`), the blur at the full and at a quarter of the size, and texture 7.
@@ -387,9 +387,9 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 | – | done (libs, `gsys_Layer3DEffects.cpp`; the passes it calls are not): `layer_step_kind9` 0x802702e0 | 263 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `layer3d_frame_output`, `f_80270700`, `f_802731c0`, `f_8027f950`, `f_836143e0`, `f_835725b0`, `f_83572bb0`, `f_836273f0`, `f_835a5a20`, `f_8360c0a0`, `f_834c2000`; 3 shared | 4 |
 | – | done (libs, `gsys_Layer3DEffects.cpp`): `pass_aa` 0x80270b10 | 161 | `layer_step_kind9` | – | – | `f_809ef7f0`, `f_80270f20`, `f_80273630`, `f_8354c700` | 0 |
 | – | done (libs, `gsys_Layer3DEffects.cpp`): `pass_smaa` 0x80270da0 | 96 | `pass_aa` | – | – | `f_83621ef0`; 1 shared | 2 |
-| – | `pass_smaa_output` 0x802715b0 | 294 | – | – | – | `ndsr_network_kind`, `ndsr_network_run_kind3`, `ndsr_network_run_kind1`, `ndsr_network_run_kind2`; 2 shared | 0 |
+| – | open (free; part of the upscaler): `pass_smaa_output` 0x802715b0 | 294 | – | – | – | `ndsr_network_kind`, `ndsr_network_run_kind3`, `ndsr_network_run_kind1`, `ndsr_network_run_kind2`; 2 shared | 0 |
 | – | done (libs, `gsys_Smaa.cpp`; `f_815020a0` is not): `pass_smaa_edge` 0x80271be0 | 425 | `pass_smaa_output` | – | Barrier, TextureGetTextureAddress, TexturePoolRegisterTexture, TextureViewSetDefaults, TextureViewSetFormat | `f_80272290`, `f_815020a0`; 2 shared | 0 |
 | – | done (libs, `gsys_Smaa.cpp`): `pass_smaa_args` 0x802722b0 | 90 | `pass_smaa_edge` | – | DeviceGetImageHandle, DeviceGetTextureHandle, TextureGetHeight, TextureGetWidth | – | 0 |
-| – | `pass_ui_layer_clear` 0x802800c0 | 74 | – | test | – | – | 2 |
+| – | done (libs, `agl_Layer.cpp`, `LayerDisplay::RecordBeginEnd`): `pass_ui_layer_clear` 0x802800c0 | 74 | – | test | – | – | 2 |
 | – | done (libs, `gsys_Smaa.cpp`): `pass_texture_clear` 0x81503660 | 48 | `pass_smaa_args` | – | ClearTexture | – | 0 |
-| – | `pass_tone_target_gate` 0x8360e020 | 31 | `layer_step_kind9` | – | – | `f_83613830` | 0 |
+| – | open (held by the views agent): `pass_tone_target_gate` 0x8360e020 | 31 | `layer_step_kind9` | – | – | `f_83613830` | 0 |
