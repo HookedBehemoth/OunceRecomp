@@ -195,6 +195,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_sourc
     const hr::TranslatedFrame frame;
     static_cast<const gsys::SceneDispatchSource*>(source)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<gsys::RmViewRecord*>(view));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_fog_reduced(void* source, void* holder, uint32_t view_slot, void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<const gsys::SceneDispatchSource*>(source)->DrawReduced(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<gsys::RmViewRecord*>(view));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_wet_mask(void* pass, void* holder, uint32_t view_slot, const void* input) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::WetMask*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<const gsys::WetMask::Input*>(input));

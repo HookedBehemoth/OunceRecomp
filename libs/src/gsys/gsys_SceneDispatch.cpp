@@ -202,6 +202,49 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     agl::record::FreeTexture(source.pTextureB);
 }
 
+void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const {
+    constexpr s32 kTexture_Color = 20;
+    constexpr s32 kTexture_21 = 21;
+    constexpr u32 kSlot_Color = 6;
+    constexpr u32 kSlot_21 = 7;
+    constexpr u32 kSlot_Reduced = 8;
+    constexpr u32 kBlock_Camera = 0;
+    constexpr u32 kCamera = 1;
+    constexpr u32 kProgram = 2;
+    constexpr u8 kBlend_One = 2;
+    constexpr u8 kBlend_SourceAlpha = 5;
+    if (!IsOn()) return;
+    View& source = GetView(viewSlot);
+    if (source.pTextureC == nullptr) return;
+    agl::record::Sampler color(reinterpret_cast<const agl::TextureSamplerData&>(GetViewTexture(view, kTexture_Color)));
+    color.SetNearest();
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags |= 1u;
+    state.blend[0].srcColor = kBlend_One;
+    state.blend[0].dstColor = kBlend_SourceAlpha;
+    agl::record::Apply(holder, state);
+    const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
+    const agl::ShaderProgram& program = variations.pPrograms[variations.count > kProgram ? kProgram : 0u];
+    agl::record::BindProgram(holder, program);
+    ViewCameras::Entry& camera = reinterpret_cast<ViewCameras&>(view).Get(kCamera);
+    camera.flags |= ViewCameras::Flag_Used;
+    BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.block), kBlock_Camera);
+    agl::record::BindTexture(holder, program, kSlot_Color, color.Get());
+    agl::record::BindTexture(holder, program, kSlot_21, GetViewTexture(view, kTexture_21));
+    agl::record::BindTexture(holder, program, kSlot_Reduced, reinterpret_cast<agl::TextureSampler&>(source.samplerD));
+
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    agl::record::BindVertexStates(holder, arrays);
+    agl::record::BindVertexBuffers(holder, arrays);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+}
+
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer) {
     const Region fromRegion = GetRegion(from.shape, level, layer);
     const Region toRegion = GetRegion(to.shape, level, layer);

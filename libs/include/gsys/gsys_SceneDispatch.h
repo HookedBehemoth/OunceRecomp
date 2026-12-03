@@ -45,6 +45,8 @@ struct SceneDispatchSource {
     View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
     /// Its textures drawn over the picture, and given back (f_802a7380)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
+    /// The fog effects of the small size, drawn over the picture (pass_fog_type3)
+    void DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
 };
 static_assert(NN_OFFSETOF(SceneDispatchSource, pProgram) == 0x20);
 static_assert(NN_OFFSETOF(SceneDispatchSource, pViews) == 0x10);
