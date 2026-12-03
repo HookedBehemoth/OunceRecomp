@@ -239,6 +239,65 @@ static_assert(NN_OFFSETOF(GraphicsArguments, pColor) == 0x18);
 static_assert(NN_OFFSETOF(GraphicsArguments, pStencil) == 0x48);
 static_assert(NN_OFFSETOF(GraphicsArguments, isFlagged) == 0x58);
 
+/// What a network's call is given
+struct UpscaleArguments {
+    u64 unk00 = 0;
+    SmaaRenderer::Size size{};         // +0x08
+    SmaaRenderer::Size viewSize{};     // +0x10
+    SmaaRenderer::Size outputSize{};   // +0x18
+    u32 words[2] = {};                 // +0x20: the output's format and the configuration; which is first differs by kind
+    const void* pColor = nullptr;      // +0x28
+    s32 colorId = 0;
+    u32 unk34 = 0;
+    const void* pOutput = nullptr;     // +0x38
+    s32 outputId = 0;
+    u32 unk44 = 0;
+    union {
+        f32 sharpening = 0.0f;         // +0x48: of the light kind
+        u8 isDithered;                 // of the variable kind
+    };
+    f32 variableSharpening = 0.0f;     // +0x4c
+};
+static_assert(NN_OFFSETOF(UpscaleArguments, pColor) == 0x28);
+static_assert(NN_OFFSETOF(UpscaleArguments, pOutput) == 0x38);
+static_assert(NN_OFFSETOF(UpscaleArguments, sharpening) == 0x48);
+static_assert(sizeof(UpscaleArguments) == 0x50);
+
+constexpr u8 kOutput1a = 0x1a;
+constexpr u8 kOutput1e = 0x1e;
+constexpr u8 kOutput22 = 0x22;
+constexpr u8 kOutput23 = 0x23;
+constexpr u8 kOutput28 = 0x28;
+constexpr u8 kOutput2c = 0x2c;
+
+/// The format of the picture before the network, for an output format
+u32 GetInputFormat(u8 output) {
+    constexpr u32 kInput1b = 0x1b;
+    switch (output) {
+        case kOutput1a: return kInput1b;
+        case kOutput1e:
+        case kOutput22:
+        case kOutput23: return kOutput23;
+        case kOutput28: return kOutput28;
+        case kOutput2c: return kOutput2c;
+        default: return 0;
+    }
+}
+
+/// The network's number for an output format
+u32 GetOutputType(u8 output) {
+    switch (output) {
+        case kOutput22: return 0;
+        case kOutput1e:
+        case kOutput23:
+        case kOutput28: return 1;
+        case kOutput1a:
+        case kOutput2c: return 2;
+        default: return 3;
+    }
+}
+
+constexpr char kOutputName[] = "ndsr::smaa_output";
 constexpr char kEdgeName[] = "ndsr::smaa_edge";
 constexpr char kWeightsName[] = "ndsr::smaa_blendweights";
 constexpr char kListName[] = "ndsr::smaa_edge_list";
@@ -312,6 +371,54 @@ void SmaaRenderer::Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Siz
     } else {
         DrawGraphics(holder, color, size, output, offset, drawFlags);
     }
+}
+
+UpscaleNetwork::Kind UpscaleNetwork::GetKind() const {
+    constexpr Kind kKinds[KindCount] = {Kind_Fixed, Kind_VariableLight, Kind_Variable};
+    constexpr u32 kShift = 4;
+    const u32 index = kindBits >> kShift;
+    if (index >= KindCount) engine::GetCalls().fatal("an upscaling network of an unknown kind");
+    return kKinds[index < KindCount ? index : 0u];
+}
+
+void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
+                                Size outputSize, Size viewSize) {
+    agl::DynamicTexture& picture = Allocate(holder, kOutputName, TexturePlace::SmaaOutput, GetInputFormat(output.format), size);
+    Draw(holder, color, size, picture, {0, 0}, DrawFlag_Flagged);
+
+    const Entry& entry = entries[quality < NetworkCount ? quality : 0u];
+    SmaaNetwork* pNetwork = &GetNetwork();
+    const u32 type = GetOutputType(output.format);
+    const auto config = static_cast<u32>(entry.config);
+    UpscaleArguments arguments;
+    arguments.size = size;
+    arguments.viewSize = viewSize;
+    arguments.outputSize = outputSize;
+    arguments.pColor = GetTexture(picture).pNvn;
+    arguments.colorId = picture.textureId;
+    arguments.pOutput = GetTexture(output).pNvn;
+    arguments.outputId = output.textureId;
+    const engine::Calls& calls = engine::GetCalls();
+    switch (reinterpret_cast<const UpscaleNetwork*>(pNetwork)->GetKind()) {
+        case UpscaleNetwork::Kind_VariableLight:
+            arguments.words[0] = type;
+            arguments.sharpening = entry.sharpening;
+            calls.upscale(pNetwork, holder.pCommands, &arguments);
+            break;
+        case UpscaleNetwork::Kind_Variable:
+            arguments.words[0] = config;
+            arguments.words[1] = type;
+            arguments.isDithered = entry.isDithered;
+            arguments.variableSharpening = entry.sharpening;
+            calls.ndsr_network_run_kind2(pNetwork, holder.pCommands, &arguments);
+            break;
+        default:
+            arguments.words[0] = type;
+            arguments.words[1] = config - 1u;
+            calls.ndsr_network_run_kind1(pNetwork, holder.pCommands, &arguments);
+            break;
+    }
+    Free(picture);
 }
 
 }  // namespace gsys

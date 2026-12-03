@@ -59,6 +59,18 @@ static_assert(NN_OFFSETOF(SmaaNetwork, colorSampler) == 0x2a30);
 static_assert(NN_OFFSETOF(SmaaNetwork, linearSampler) == 0x2b08);
 static_assert(NN_OFFSETOF(SmaaNetwork, pDevice) == 0x2c18);
 
+/// One of the networks that upscale, seen as what chooses its call (the other views of the same object: SmaaNetwork)
+struct UpscaleNetwork {
+    enum Kind : u32 { Kind_Fixed = 1, Kind_Variable = 2, Kind_VariableLight = 3 };
+    static constexpr u32 KindCount = 3;
+
+    Kind GetKind() const;
+
+    u8 reserved000[0x997] = {};
+    u8 kindBits = 0;   // +0x997: the kind's number, from bit 4 on
+};
+static_assert(NN_OFFSETOF(UpscaleNetwork, kindBits) == 0x997);
+
 /// Texture ids for the passes' own views, given out in turn
 struct SmaaTextureIds {
     static constexpr s32 Count = 12;
@@ -80,8 +92,20 @@ struct SmaaRenderer {
     };
 
     u8 reserved00[8] = {};
-    Table* pTable = nullptr;   // +0x08
-    u32 quality = 0;           // +0x10
+    /// What is set for a network
+    struct Entry {
+        u8 reserved00[8] = {};
+        u8 isDithered = 0;       // +0x08: of the variable kind (the name is a guess)
+        f32 sharpening = 0.0f;   // +0x0c: (the name is a guess)
+        s32 config = 0;          // +0x10: the network's configuration
+        f32 scale = 1.0f;        // +0x14
+        u8 isUpscaled = 0;       // +0x18: the network runs
+    };
+    static_assert(sizeof(Entry) == 0x1c);
+
+    Table* pTable = nullptr;         // +0x08
+    u32 quality = 0;                 // +0x10
+    Entry entries[NetworkCount] = {};   // +0x14
 
     struct Size {
         s32 width;
@@ -90,6 +114,10 @@ struct SmaaRenderer {
     /// The anti-aliased picture of the colour texture (pass_smaa_edge).
     void Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size offset,
               u32 drawFlags);
+
+    /// The same into a texture in between, then by the network into the output (pass_smaa_output). viewSize: may be 0
+    void DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output, Size outputSize,
+                      Size viewSize);
 
     static constexpr u32 DrawFlag_Flagged = 1u << 0;   // the blending takes its flagged program ...
     static constexpr u32 DrawFlag_Barrier = 1u << 0;   // ... and a barrier follows
@@ -103,5 +131,6 @@ private:
 };
 static_assert(NN_OFFSETOF(SmaaRenderer, pTable) == 0x8);
 static_assert(NN_OFFSETOF(SmaaRenderer, quality) == 0x10);
+static_assert(NN_OFFSETOF(SmaaRenderer, entries) == 0x14);
 
 }  // namespace gsys

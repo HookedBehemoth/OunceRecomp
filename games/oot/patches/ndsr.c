@@ -87,8 +87,7 @@ GUEST_FN(0x80675040, x0, ndsr_stage_ratio_update, as(x0, uint64_t, stage), as(x1
 
 /* pass_smaa_output's kind 3 network call (net x0, cmd x1, the block x2): the game's network or the host's upscaler.
    (Its kind 1 and kind 2 calls have no network to run: those packs are left out.) */
-PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x80271a60), sp, as(x0, net), as(x1, cmd),
-         as(x2, block)) {   /* bl ndsr_network_run_kind3 */
+void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block) {
     const ndsr_block *b = GP(block);
     if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
         if (b->in_w > b->out_w || b->in_h > b->out_h)   /* (the settings never pair them: hos_upscaler_allows) */
@@ -98,6 +97,10 @@ PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x
     }
     const hos_upscale u = {cmd, b->src_id, b->in_w, b->in_h, b->dst_id, b->out_w, b->out_h, b->param_a};
     hos_upscale_record(&u);
+}
+PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x80271a60), sp, as(x0, net), as(x1, cmd),
+         as(x2, block)) {   /* bl ndsr_network_run_kind3 */
+    ndsr_network_run_by_hand(net, cmd, block);
 }
 
 /* the stage entry's network flag (+0x18) at its two readers: set when the render size (x3) is not the output's (x5) */

@@ -279,4 +279,5 @@
     X(SsOcclusionMask, 0x83624610, 0x83caedc3) \
     X(SsOcclusionBell, 0x809486f4, 0x83e09980) \
     X(SsOcclusionBlur, 0x83624eec, 0x83cd6c3c) \
-    X(PauseTexture, 0x8006f470, 0x83ccad6f)
+    X(PauseTexture, 0x8006f470, 0x83ccad6f) \
+    X(SmaaOutput, 0x80271648, 0x83d61485)

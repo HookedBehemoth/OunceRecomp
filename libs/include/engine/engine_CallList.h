@@ -92,6 +92,8 @@
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
+    ENGINE_CALL(void, ndsr_network_run_kind1, (void* pNetwork, void* pCommands, void* pArguments)) \
+    ENGINE_CALL(void, ndsr_network_run_kind2, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
     ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
@@ -220,6 +222,7 @@
     ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, name_compute_list, (void)) \
+    ENGINE_CALL(void, upscale, (void* pNetwork, void* pCommands, const void* pArguments)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint32_t, is_mutex_held, (void* pMutex))   /* by the calling thread */ \
     ENGINE_CALL(uint32_t, park_frames, (void))             /* the settings of the transient textures' places */ \
@@ -392,7 +395,8 @@
     ENGINE_PLACE(SsOcclusionMask) \
     ENGINE_PLACE(SsOcclusionBell) \
     ENGINE_PLACE(SsOcclusionBlur) \
-    ENGINE_PLACE(PauseTexture)
+    ENGINE_PLACE(PauseTexture) \
+    ENGINE_PLACE(SmaaOutput)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

@@ -208,6 +208,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* 
     static_cast<gsys::SmaaRenderer*>(smaa)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color), pair(size),
                                                  *static_cast<agl::DynamicTexture*>(output), pair(offset), flags);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscaled(void* smaa, void* holder, void* color, uint64_t size,
+                                                                                  void* output, uint64_t output_size, uint64_t view_size) {
+    const hr::TranslatedFrame frame;
+    const auto pair = [](uint64_t v) { return gsys::SmaaRenderer::Size{static_cast<s32>(v), static_cast<s32>(v >> 32)}; };
+    static_cast<gsys::SmaaRenderer*>(smaa)->DrawUpscaled(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color),
+                                                         pair(size), *static_cast<agl::DynamicTexture*>(output), pair(output_size),
+                                                         pair(view_size));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
     const hr::TranslatedFrame frame;
     static_cast<agl::lyr::TargetBegin*>(step)->Begin();

@@ -176,6 +176,8 @@ GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, vo
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
+GUEST_FN(0x81502210, none, ndsr_network_run_kind1, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
+GUEST_FN(0x815022c0, none, ndsr_network_run_kind2, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
@@ -516,6 +518,8 @@ void job_sync_place(uint64_t view, uint64_t drawctx);   /* job_sync.c */
 static void job_work_place(const void *record, void *holder) { job_sync_place(ARG(record), ARG(holder)); }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
+void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */
+static void upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
 static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }
@@ -582,7 +586,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -677,6 +681,20 @@ PATCH_FUNC(0x80271be0, word(0xd503237f), body(0x5124aa39cbfb3e45), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_smaa_edge");
     if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, offset, flags);
     else api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802715b0, word(0xd503237f), body(0x3e361ef98bdb6590), aapcs, none, pass_smaa_output, orig, guest(0x815020a0, 0x80271a60, 0x81502210, 0x815022c0, 0x8093dc50, 0x80c49380, 0x83558ab0),
+           sp, as(x0, smaa), as(x1, holder), as(x2, color), as(x3, size), as(x4, output), as(x5, outputSize), as(x6, viewSize)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, smaa, holder, color, size, output, outputSize, viewSize);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_smaa_output");
+    const int alternate = spine_alternate_begin("pass_smaa_output");
+    if (alternate == 1) guest_orig(orig, smaa, holder, color, size, output, outputSize, viewSize);
+    else api->spine_smaa_upscaled(GP(smaa), GP(holder), GP(color), size, GP(output), outputSize, viewSize);
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, pass_ui_layer_b, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, step)) {

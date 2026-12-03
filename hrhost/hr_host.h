@@ -70,6 +70,7 @@ void hr_host_spine_layer_post_effects(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_step_kind9(void *pipeline, void *step, int32_t view);
 void hr_host_spine_layer_lists_sort_and_call(void *display, void *holder, uint32_t sorts);
 void hr_host_spine_layer_lists_caller(void *renderer, void *holder, uint32_t display);
+void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
 void hr_host_spine_layer_target_begin(void *step);
 void hr_host_spine_half_color(void *config, void *holder, uint32_t view_slot, uint32_t kind);
@@ -299,6 +300,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_window_blit) \
     X(spine_layer_lists_caller) \
     X(spine_smaa) \
+    X(spine_smaa_upscaled) \
     X(spine_layer_target_begin) \
     X(spine_texture_handle_take) \
     X(spine_texture_builder_set) \
