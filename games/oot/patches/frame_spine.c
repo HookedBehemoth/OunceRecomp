@@ -267,8 +267,6 @@ GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void 
              as(x4, uint64_t, address), as(x5, uint64_t, size));
 GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
 GUEST_FN_PTR(p_render_buffer_begin, none, as(x0, void *, buffer), as(x1, void *, holder));
-GUEST_FN_PTR(p_lens_flare_draw, none, as(x0, void *, flare), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, buffer), as(x4, const void *, viewport),
-             as(x5, const void *, flare_view), as(x6, void *, occlusion));
 GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
@@ -281,7 +279,6 @@ GUEST_FN_PTR(p_shape_item_prepare, none, as(x0, const void *, item));
 GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, kind), as(x2, void *, context));
 GUEST_FN_PTR(p_xlu_decal_draw, none, as(x0, void *, decal), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, target), as(x4, void *, depth), as(w5, uint32_t, level), as(w6, uint32_t, handle), as(x7, uint64_t, handles));
 GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
-GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
@@ -376,9 +373,6 @@ static void query_bind(void *code, const void *query, void *holder, const void *
 static void query_draw(void *code, const void *query, void *holder, const void *objects, int32_t index) { p_query_draw(CODE(code), query, holder, objects, index); }
 GUEST_FN_PTR(p_storage_block_barrier, none, as(x0, void *, block), as(x1, void *, holder), as(x2, const void *, option));
 static void storage_block_barrier(void *code, void *block, void *holder, const void *option) { p_storage_block_barrier(CODE(code), block, holder, option); }
-static void lens_flare_draw(void *code, void *flare, void *holder, uint32_t view, void *buffer, const void *viewport, const void *flare_view, void *occlusion) {
-    p_lens_flare_draw(CODE(code), flare, holder, view, buffer, viewport, flare_view, occlusion);
-}
 static uint32_t is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 static uint64_t runtime_cast(void *code, void *object, const void *type) { return p_runtime_cast(CODE(code), object, type); }
@@ -415,7 +409,6 @@ static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view,
     p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
 }
 static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
-static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_shape_count(CODE(code), unit); }
 static float projection_value(void *code, const void *projection) { return p_projection_value(CODE(code), projection); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 static uint32_t delegate_is_bound(void *code, const void *delegate) { return p_delegate_is_bound(CODE(code), delegate); }

@@ -148,9 +148,7 @@ void DrawLensFlares(agl::DrawHolder& holder, const ViewItemRenderer& renderer, u
         auto& flare = *static_cast<LensFlare*>(pItems->ppItems[i]);
         if (flare.isOn != 1 || flare.GetView(view).isOn == 0) continue;
         flare.occlusion.Draw(holder, view, *buffer.GetRenderTargetDepth());
-        constexpr u32 kVirtual_Draw = 0x138 / 8;
-        void* pCode = engine::GetVirtual(&flare, kVirtual_Draw);
-        engine::GetCalls().lens_flare_draw(pCode, &flare, &holder, view, &buffer, &viewport, &flare.GetView(view), &flare.occlusion);
+        flare.Draw(holder, view, buffer, viewport, flare.occlusion);
     }
 }
 

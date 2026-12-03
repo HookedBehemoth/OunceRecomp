@@ -349,13 +349,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_deferred_li
     static_cast<const gsys::DeferredLighting*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder),
                                                            *static_cast<const gsys::DeferredLighting::Input*>(input));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_lens_flare_occlusion(void* occlusion, void* holder, uint32_t view, void* depth) {
-    static_cast<gsys::LensFlareOcclusion*>(occlusion)->Draw(*static_cast<agl::DrawHolder*>(holder), view, *static_cast<agl::RenderTarget*>(depth));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_lens_flare(void* flare, void* holder, uint32_t view, void* buffer, const void* viewport, const void* occlusion) {
-    static_cast<gsys::LensFlare*>(flare)->Draw(*static_cast<agl::DrawHolder*>(holder), view, *static_cast<agl::RenderBuffer*>(buffer),
-                                               *static_cast<const agl::Viewport*>(viewport), *static_cast<const gsys::LensFlareOcclusion*>(occlusion));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_bloom(void* bloom, void* holder, uint32_t view, const void* argument, uint32_t is_kept) {
     static_cast<gsys::Bloom*>(bloom)->DrawPass(*static_cast<agl::DrawHolder*>(holder), view, *static_cast<const gsys::BloomDrawArg*>(argument), is_kept);
 }

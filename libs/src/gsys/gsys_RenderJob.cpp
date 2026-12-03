@@ -281,7 +281,12 @@ namespace {
 u32 GetUnitShapeCount(const ModelUnit& unit) {
     void* pCode = engine::GetVirtual(&unit, kUnitShapeCountSlot);
     if (pCode == engine::GetAddresses().pUnitShapeCount) return unit.shapeCount;
-    return Game().unit_shape_count(pCode, &unit);
+    /// A model without shapes of its own
+    struct StubModel {
+        u8 unk00[0xc8] = {};
+        u32 shapeCount = 0;
+    };
+    return reinterpret_cast<const StubModel&>(unit).shapeCount;
 }
 
 /// The state class of a record: its low bits, and for the pass's state class mask the context's

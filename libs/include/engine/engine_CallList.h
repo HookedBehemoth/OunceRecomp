@@ -36,7 +36,6 @@
     ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
     ENGINE_CALL(uint64_t, lens_flare_parameters, (const void* pFlare)) \
-    ENGINE_CALL(void, lens_flare_draw, (void* pCode, void* pFlare, void* pHolder, uint32_t view, void* pBuffer, const void* pViewport, const void* pFlareView, void* pOcclusion)) \
     ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's settings */ \
     ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
@@ -175,7 +174,6 @@
     ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
     ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
-    ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(float, projection_value, (void* pCode, const void* pProjection)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \

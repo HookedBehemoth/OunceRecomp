@@ -188,8 +188,6 @@ void hr_host_spine_shadow_bias(void *shadows, const void *draw);
 void hr_host_spine_static_shadow_bias(void *shadows, const void *draw);
 void *hr_host_spine_light_prepass_textures(void *receiver, void *holder, uint32_t viewSlot, uint32_t width, uint32_t height);
 void hr_host_spine_skin_shading(void *pass, void *holder, void *view, void *config);
-void hr_host_spine_lens_flare_occlusion(void *occlusion, void *holder, uint32_t view, void *depth);
-void hr_host_spine_lens_flare(void *flare, void *holder, uint32_t view, void *buffer, const void *viewport, const void *occlusion);
 void hr_host_spine_bloom(void *bloom, void *holder, uint32_t view, const void *argument, uint32_t is_kept);
 void hr_host_spine_dof(void *stage, void *holder, void *draw);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
@@ -301,8 +299,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
 #define HR_HOST_API(X) \
     X(spine_draw_texture) \
     X(spine_bloom) \
-    X(spine_lens_flare_occlusion) \
-    X(spine_lens_flare) \
     X(spine_dof) \
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \
