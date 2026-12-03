@@ -76,16 +76,28 @@ __attribute__((noinline)) HosGuestSave hos_guest_enter(GuestCall *g, uint64_t sp
 __attribute__((noinline)) void hos_guest_restore(HosGuestScope prev) { scope = prev; }
 __attribute__((noinline)) HosGuestScope hos_guest_current(void) { return scope; }
 
-/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h): on the current patch's context, transparent
-   to the lifted caller: the registers the stub set and the others as they were, SP the patch's (or the stub's own) and
-   LR 0; afterwards every register (x0-x30, SP, NZCV, V0-V31) as it was, so the lifted code keeps its values as SSA values
-   across it */
+/* The stacks the typed guest calls run on. The lifted code keeps its SP as an SSA value, so a host function cannot know
+   where the running guest frames end: each call gets a stack of its own, and a call nested below it another. A call may
+   come back on another host thread (a fiber switch): the stack goes to that thread's free ones */
+#define CALL_STACK_SIZE 0x100000
+#define CALL_STACKS_KEPT 64
+static _Thread_local struct { uint64_t top[CALL_STACKS_KEPT]; int n; } call_stacks;
+__attribute__((noinline)) static uint64_t call_stack_take(void) {
+    if (call_stacks.n) return call_stacks.top[--call_stacks.n];
+    return hos_region_alloc(CALL_STACK_SIZE, 0x1000) + CALL_STACK_SIZE;
+}
+__attribute__((noinline)) static void call_stack_give(uint64_t top) {
+    if (call_stacks.n < CALL_STACKS_KEPT) call_stacks.top[call_stacks.n++] = top;
+    else hos_region_free(top - CALL_STACK_SIZE);
+}
+
+/* A typed guest call (GUEST_FN, GUEST_FN_PTR, GUEST_VTABLE; runtime/patch.h), from anywhere on a guest thread: on the
+   thread's context, transparent to the lifted caller: the registers the stub set and the others as they were, SP a stack
+   of the call's own (or the stub's) and LR 0; afterwards every register (x0-x30, SP, NZCV, V0-V31) as it was, so the
+   lifted code keeps its values as SSA values across it */
 void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r) {
-    const HosGuestScope s = hos_guest_current();
-    if (!s.g)
-        hos_fatal(NULL, "%s: a guest call with no current patch (only the body of a PATCH_AT or PATCH_FUNC that declares "
-                        "guest(...) has one)", who);
-    Ctx *c = (Ctx *)s.g;
+    Ctx *c = hos_ctx();
+    if (!c) hos_fatal(NULL, "%s: a guest call on a host thread (it has no guest context)", who);
     uint64_t x[32], v[32][2];
     uint8_t f[4] = {c->n, c->z, c->c, c->v};
     memcpy(x, c->x, sizeof x);
@@ -94,10 +106,12 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
         if (a->xs >> i & 1) c->x[i] = a->x[i];
     for (int i = 0; i < 8; i++)
         if (a->vs >> i & 1) memcpy(c->vreg[i], a->v[i], 16);
-    c->x[31] = own_sp ? sp : s.sp, c->x[30] = 0;
+    const uint64_t stack = own_sp ? 0 : call_stack_take();
+    c->x[31] = own_sp ? sp : stack, c->x[30] = 0;
     /* (every code pointer is a host function: one below 4 GB is a guest address, never handed to the game) */
     if (!(fn >> 32)) hos_fatal(c, "%s: %#llx is no host function", who, (unsigned long long)fn);
     ((A64Fn)(uintptr_t)fn)(c);
+    if (stack) call_stack_give(stack);
     r->x0 = c->x[0];
     memcpy(r->v, c->vreg, sizeof r->v);
     memcpy(c->x, x, sizeof x);

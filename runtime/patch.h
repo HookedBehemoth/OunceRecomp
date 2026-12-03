@@ -868,8 +868,8 @@ typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; 
 typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; } HosGuestRet;
 typedef struct hos_f4 { float s[4]; } hos_f4;
 /* runs the function fn (a host function pointer; anything else stops the game) on the
-   current patch's context with the registers of a, SP the patch's sp (own_sp: sp), LR 0; every register as it was
-   afterwards; r the callee's x0 and v0-v3. who names the stub in its stop: there is no current patch */
+   thread's context with the registers of a, SP a stack of the call's own (own_sp: sp), LR 0; every register as it was
+   afterwards; r the callee's x0 and v0-v3. From anywhere on a guest thread; who names the stub in its stop */
 HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r);
 
 /* IMAGE_DATA(addr, type, name);  IMAGE_FN(addr, name); (HOS_IMAGE_IMPORT: in a module the executable opens, weak
