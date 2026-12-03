@@ -67,5 +67,5 @@ PATCH_FUNC(0x80a3bbd0, word(0xd503237f), body(0x49d20d98c1859676), aapcs, w0, te
     static volatile int32_t n;
     if (os_atomic_inc(&n) == 1) hos_log("terrain: a view is updated, by %s", changed >= 0 ? "libs" : "the game");
     if (changed >= 0) return (uint32_t)changed;
-    return (uint32_t)guest_orig(orig, range_scale, view, scene, eye);
+    return (uint32_t)guest_orig(orig, view, scene, eye);
 }
