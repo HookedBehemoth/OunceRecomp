@@ -75,7 +75,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     block.pGroups = &pass;
     block.reservedF0 = reinterpret_cast<u64>(&views);
     const s32 group = 0;
-    GetManager().DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << kMethod, block, true);
+    GetManager().DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << kMethod, block, true);
 }
 
 void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capture, const agl::ViewCamera& camera) {

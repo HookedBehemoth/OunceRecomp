@@ -317,7 +317,7 @@ private:
         block.targetD0 = -1;
         block.targetD4 = -1;
         block.pGroups = view.pGroups;
-        vfx.DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&m_Holder), view.pGroups->groups, view.pGroups->count, kVfxMethodMask, block, true);
+        vfx.DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&m_Holder), view.pGroups->groups, view.pGroups->count, kVfxMethodMask, block, true);
     }
 
     /// The stored map's shadow over the whole mask (f_831e5990)

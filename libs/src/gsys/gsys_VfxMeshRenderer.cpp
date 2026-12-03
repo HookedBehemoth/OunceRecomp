@@ -1,7 +1,7 @@
 // gsys' two renderers of effects that draw one mesh for all particles: the volumes, and the radial blur's amount.
 #include "gsys/gsys_VfxMeshRenderer.h"
 
-#include "../vfx/vfx_EngineObjects.h"
+#include "../vfx/vfx_RendererResources.h"
 #include "../vfx/vfx_PrimitiveDrawInfo.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
@@ -82,7 +82,7 @@ void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer
     if (view.pTexture == nullptr) return;
     BindBlurTexture(view.pTexture, *static_cast<VfxGfxContext*>(camera.pGfxContext));
 
-    const nn::vfx::ModulePrimitive* pOverride = renderer.FindEnginePrimitive(info);
+    const nn::vfx::ModulePrimitive* pOverride = renderer.FindModulePrimitive(info);
     const s32 count = info.pEmitter->GetLiveCount();
     if (count <= 0) return;
     const nn::vfx::Primitive* pPrimitive = reinterpret_cast<const RadialBlurRenderer&>(renderer).pPrimitive;

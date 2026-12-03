@@ -123,6 +123,7 @@ GUEST_FN(0x835bc620, none, probe_objects_draw, as(x0, void *, object), as(x1, vo
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
+GUEST_FN(0x81252f10, none, vfx_renderer_find_float, as(x0, void *, renderer), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
 GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
@@ -253,7 +254,6 @@ GUEST_FN_PTR(p_ui_memory_allocate, x0, as(x0, void *, allocator), as(x1, void *,
 GUEST_FN_PTR(p_ui_memory_free, none, as(x0, void *, allocator), as(x1, void *, pool), as(x2, int64_t, offset), as(w3, int32_t, kind), as(x4, uint64_t, argument0), as(x5, uint64_t, argument1));
 GUEST_FN_PTR(p_ui_texture_register, none, as(x0, void *, registrar), as(x1, void *, slot), as(x2, const void *, view));
 GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
-GUEST_FN_PTR(p_vfx_object_find_float, none, as(x0, void *, object), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
 GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
 GUEST_FN(0x800a8df0, x0, gfx_buffer_map, as(x0, uint64_t, buffer));
 GUEST_FN_PTR(p_vfx_object_query, x0, as(x0, const void *, object), as(x1, uint64_t, a), as(x2, uint64_t, b), as(x3, uint64_t, c));
@@ -323,9 +323,6 @@ static void ui_memory_free(void *code, void *allocator, void *pool, int64_t offs
 }
 static void ui_texture_register(void *code, void *registrar, void *slot, const void *view) { p_ui_texture_register(CODE(code), registrar, slot, view); }
 static int32_t font_sheet_unit(void *code, const void *sheet) { return (int32_t)p_font_sheet_unit(CODE(code), sheet); }
-static void vfx_object_find_float(void *code, void *object, const float **out, const char *name, uint64_t length) {
-    p_vfx_object_find_float(CODE(code), object, out, name, length);
-}
 static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
 /* (answers kept for libs' version, by the function that is asked: the check of vfx_set_create) */
 static _Thread_local struct { int n, next; struct { uint64_t object, code, answer; } kept[4]; } t_answers;

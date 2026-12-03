@@ -438,9 +438,6 @@ struct VfxManager {
 
     void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
-    /// The same on the effects the engine made (draw_method_dispatch)
-    void DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
-                          bool includeLastGroup);
 
     void DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,
                       const VfxViewSet& views, u32 width, u32 height);
@@ -508,12 +505,6 @@ void CalcVfxGroup(nn::vfx::System& system, s32 group, s32 drawPass);
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
-// The caller's own: the system's binds for the camera block's view (with the engine's data:
-// BindVfxSystemResources, gsys_VfxSystemBind.h)
-void BindVfxSystemShaderResources(nn::vfx::CameraBlock& cb);
-// f_80664580: gsys's bind function (DrawMethodDispatch's call of +0x1380 inlines it when the pointer is this one)
-void BindVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
-
 // ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
 
 // An agl texture of the primitive texture set: only what the effect draws read

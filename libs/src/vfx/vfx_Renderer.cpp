@@ -1,9 +1,20 @@
+// The renderers' binds and draws. Of the game's renderer modules two do something in a draw: one makes a mesh, one changes the
+// number of instances.
 #include "nn/vfx/vfx_Renderer.h"
 
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxMeshRenderer.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/util/util_Memory.h"
+#include "nn/vfx/vfx_GameModule.h"
+#include "nn/vfx/vfx_ModulePrimitive.h"
 #include "nn/vfx/vfx_System.h"
-#include "vfx_EngineObjects.h"
+#include "nvn/nvn_Enum.h"
+#include "nvn/nvn_Procs.h"
 #include "vfx_PrimitiveDrawInfo.h"
+#include "vfx_RendererResources.h"
+#include "vfx_StripeRenderer.h"
 
 namespace nn::vfx {
 namespace {
@@ -40,6 +51,11 @@ void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCm
     }
 }
 
+// The particle sort of the game, when it has set one
+void CallSort(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs) {
+    engine::GetCalls().vfx_particle_sort(reinterpret_cast<void*>(pFunction), pEntries, pCount, pArgs);
+}
+
 }  // namespace
 
 void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info, const VariationRecord& rec,
@@ -65,109 +81,11 @@ void ViewParam::InitializeDefaults() {
     epsilon = 0.001f;
 }
 
-void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-    BindParticleResource(this, pCmd, pRenderer, info);
-}
-
-void Renderer::RunModulesPrepare(RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)]) {
-        m_ppModules[idx]->OnPrepare(this, info);
-    }
-}
-
-bool Renderer::RunModulesCheck(RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::Check)]) {
-        if (!m_ppModules[idx]->OnCheck(this, info)) return false;
-    }
-    return true;
-}
-
-bool Renderer::RunModulesCheckCommand(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::CheckCommand)]) {
-        if (!m_ppModules[idx]->OnCheckCommand(pCmd, this, info)) return false;
-    }
-    return true;
-}
-
-void Renderer::RunModulesProgramBind(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pShader, RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::ProgramBind)]) {
-        m_ppModules[idx]->OnProgramBind(pCmd, this, pShader, info);
-    }
-}
-
-void Renderer::RunModulesDrawSetup(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::DrawSetup)]) {
-        m_ppModules[idx]->OnDrawSetup(pCmd, this, info);
-    }
-}
-
-void Renderer::RunModulesAfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::AfterDraw)]) {
-        m_ppModules[idx]->OnAfterDraw(pCmd, this, info);
-    }
-}
-
-Primitive* Renderer::FindPrimitiveOverride(RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::PrimitiveOverride)]) {
-        if (Primitive* pPrim = m_ppModules[idx]->GetPrimitiveOverride(info)) {
-            return pPrim;
-        }
-    }
-    return nullptr;
-}
-
-s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) {
-    for (u8 idx : m_ModuleLists[static_cast<u8>(ModuleSlot::InstanceCount)]) {
-        count = m_ppModules[idx]->ModifyInstanceCount(count, info);
-    }
-    return count;
-}
-
-bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    if (!TestBit64(info.methodMask, info.rendererPass)) return false;
-    if (info.pEmitterSet->IsOwnerGated()) {
-        if (!m_pResource || !m_pResource->IsReady()) return false;
-    }
-    if (m_pResource) {
-        m_pResource->Bind(pCmd, this, info);
-    }
-    RunModulesDrawSetup(pCmd, info);
-    if (info.pSystem->HasRendererBindCallbacks()) {
-        info.pSystem->InvokeRendererBind(pCmd, this, info);
-    }
-    if (info.pSystem->IsPassDrawEnabled(info.rendererPass)) {
-        PassDrawArgs args{
-            info.pSystem, info.pEmitterSet, info.pEmitter, this, info.pCamera, info.rendererPass, info.variation,
-        };
-        info.pSystem->InvokePassDrawCallbacks(pCmd, args);
-    }
-    if (info.pSystem->HasPassBindCallbacks()) {
-        info.pSystem->InvokePassBind(pCmd, this, info);
-    }
-    return true;
-}
-
-void Renderer::AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    RunModulesAfterDraw(pCmd, info);
-    if (info.pSystem->HasRendererPostCallbacks()) {
-        info.pSystem->InvokeRendererPost(pCmd, this, info);
-    }
-}
-
 void BindRenderState(nn::gfx::CommandBuffer* pCmd, const nn::gfx::BlendState* pBlend,
                      const nn::gfx::DepthStencilState* pDepth, const nn::gfx::RasterizerState* pRaster) {
     pCmd->SetBlendState(pBlend);
     pCmd->SetDepthStencilState(pDepth);
     pCmd->SetRasterizerState(pRaster);
-}
-
-void BindRendererProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
-                         RenderInfo& info) {
-    pCmd->SetShader(pShader, 0x1ffu);
-    pRenderer->RunModulesProgramBind(pCmd, pShader, info);
-    if (info.pSystem->HasProgramBindCallbacks()) {
-        info.pSystem->InvokeProgramBind(pCmd, pRenderer, pShader, info);
-    }
 }
 
 bool BindViewBlock(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 slots[2], u64 alignment) {
@@ -290,85 +208,170 @@ bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx
     return true;
 }
 
-void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
-                          RenderInfo& info) {
-    const s8 variationIdx = pRes->variationIndex[info.variation];
-    if (variationIdx < 0) return;
+namespace {
 
-    const VariationRecord& rec = pRes->variations.pItems[variationIdx];
-    BindRendererProgram(pCmd, pRenderer, rec.pShader, info);
-    if (!BindParticleState(pRes, variationIdx, pCmd, info)) return;
+/// Binds what the renderer's resource has (the kinds not here have nothing)
+void BindResource(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info) {
+    const RendererResource& resource = *renderer.GetResource();
+    nn::gfx::NvnCommandBuffer command(*pCmd);
+    switch (GetRendererKind(resource)) {
+        case RendererKind::Particle:
+            BindParticleResource(static_cast<const ParticleResource&>(resource), pCmd, &renderer, info);
+            break;
+        case RendererKind::StripeA:
+        case RendererKind::StripeB:
+        case RendererKind::StripeC:
+            BindStripeResource(resource, &command, info);
+            break;
+        case RendererKind::RadialBlur:
+        case RendererKind::Volume:
+            gsys::BindVfxMeshResource(resource, renderer.FindModulePrimitive(info), &command, info);
+            break;
+        case RendererKind::Other:
+            break;
+    }
+}
 
-    Primitive* pPrim = pRenderer->FindPrimitiveOverride(info);
-    if (!pPrim) pPrim = pRes->pPrimitive;
-    if (!pPrim) return;
-    if (rec.vertexAttributes.isSetUp != 1) return;
+}  // namespace
 
-    PrimitiveDrawInfo primInfo;
-    SetupPrimitiveDrawInfo(&primInfo, info);
-    for (s32 i = 0; i < rec.vertexAttributes.count; ++i) {
-        const nn::gfx::VertexAttributeStateInfo& attribute = rec.vertexAttributes.pItems[i];
-        if (attribute.location >= 0) {
-            pPrim->BindVertexBuffer(pCmd, static_cast<s32>(attribute.bufferIndex), primInfo);
+void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& variation, const ModulePrimitive* pOverride,
+                       const Primitive* pPrimitive, const RenderInfo& info) {
+    if ((pOverride == nullptr && pPrimitive == nullptr) || variation.vertexAttributes.isSetUp != 1) return;
+    PrimitiveDrawInfo primitiveInfo;
+    SetupPrimitiveDrawInfo(&primitiveInfo, info);
+    for (s32 i = 0; i < variation.vertexAttributes.count; ++i) {
+        const nn::gfx::VertexAttributeStateInfo& attribute = variation.vertexAttributes.pItems[i];
+        if (attribute.location < 0) continue;
+        if (pOverride != nullptr) {
+            pOverride->BindVertexBuffer(pCmd, attribute.bufferIndex);
+        } else {
+            // (A renderer's own primitive is always a mesh)
+            static_cast<const MeshPrimitive*>(pPrimitive)->MeshPrimitive::BindVertexBuffer(pCmd, attribute.bufferIndex, primitiveInfo);
         }
     }
 }
 
-void ParticleRenderer::DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance) {
-    pCmd->Draw(
-        nn::gfx::PrimitiveTopology_TriangleStrip,
-        4,
-        0,
-        instanceCount,
-        baseInstance);
+void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const ModulePrimitive* pOverride, const Primitive* pPrimitive, s32 instanceCount,
+                   s32 baseInstance, const RenderInfo& info) {
+    if (pOverride != nullptr) {
+        pOverride->DrawInstanced(pCmd, instanceCount, baseInstance);
+    } else if (pPrimitive != nullptr) {
+        PrimitiveDrawInfo primitiveInfo;
+        SetupPrimitiveDrawInfo(&primitiveInfo, info);
+        static_cast<const MeshPrimitive*>(pPrimitive)->MeshPrimitive::DrawInstanced(pCmd, instanceCount, baseInstance, primitiveInfo);
+    } else {
+        constexpr s32 kQuadVertexCount = 4;
+        nvn::GetProcs().CommandBufferDrawArraysInstanced(pCmd->GetNativeCommandBuffer(),
+                                                         static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0, kQuadVertexCount,
+                                                         baseInstance, instanceCount);
+    }
 }
 
-void ParticleRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    Emitter* pEm = info.pEmitter;
-    const EmitterCalcType calcType = pEm->GetCalcType();
-    if (calcType != EmitterCalcType_Cpu && calcType != EmitterCalcType_Compute && calcType != EmitterCalcType_Gpu) return;
-    const s32 live = pEm->GetLiveCount();
-    if (live == 0) return;
-    if (!SetupDraw(pCmd, info)) return;
+ModulePrimitive* Renderer::FindModulePrimitive(RenderInfo& info) const {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::PrimitiveOverride)]) {
+        if (ModulePrimitive* pPrimitive = m_ppModules[index]->FindPrimitive(info)) return pPrimitive;
+    }
+    return nullptr;
+}
 
-    Primitive* pPrim = FindPrimitiveOverride(info);
-    if (!pPrim) pPrim = m_pPrimitive;
+s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) const {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::InstanceCount)]) {
+        count = m_ppModules[index]->ModifyInstanceCount(count, info);
+    }
+    return count;
+}
 
-    if (m_pSortEnabled && *m_pSortEnabled != 0) {
-        const s32 k = ModifyInstanceCount(1, info);
-        u8* runBuf = info.pSortRunStorage ? info.pSortRunStorage->pBuffer : nullptr;
-        const u64 runBytes = info.pSortRunStorage ? info.pSortRunStorage->sizeBytes : 0;
+bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    if (!TestBit64(info.methodMask, info.rendererPass)) return false;
+    const engine::Calls& calls = engine::GetCalls();
+    if (info.pEmitterSet->IsOwnerGated() && (m_pResource == nullptr || !IsResourceReady(*m_pResource))) return false;
+    BindResource(pCmd, *this, info);
 
-        SortRuns runs{};
-        runs.pBuffer = runBuf;
-        runs.liveCount = live;
-        runs.capacity = static_cast<u32>(runBytes >> 3);
-        runs.stride = 1;
-
-        s32 count = 0;
-        SortParticles(runs, &count, info);
-        const auto* pEntries = reinterpret_cast<const SortRunEntry*>(runBuf);
-        for (s32 i = 0; i < count; ++i) {
-            const s32 base = static_cast<s32>(pEntries[i].index * static_cast<u32>(k));
-            if (!pPrim || !m_pMeshReady || *m_pMeshReady == 0) {
-                DrawQuadInstanced(pCmd, k, base);
-            } else {
-                PrimitiveDrawInfo primInfo;
-                SetupPrimitiveDrawInfo(&primInfo, info);
-                pPrim->DrawInstanced(pCmd, k, base, primInfo);
+    System& system = *info.pSystem;
+    for (s32 i = 0; i < system.RendererBindCallbacksRef().size(); ++i) gsys::BindVfxRenderer(*this, info, *pCmd);
+    if (system.IsPassDrawEnabled(info.rendererPass)) {
+        PassDrawArgs args{
+            info.pSystem, info.pEmitterSet, info.pEmitter, this, info.pCamera, info.rendererPass, info.variation,
+        };
+        for (const PassDrawCallback& callback : system.PassDrawCallbacksRef()) {
+            if (callback.pFunction && TestBit64(callback.passMask, info.rendererPass)) {
+                calls.vfx_pass_draw(reinterpret_cast<void*>(callback.pFunction), pCmd, &args);
             }
         }
-    } else {
-        const s32 n = ModifyInstanceCount(live, info);
-        if (pPrim && m_pMeshReady && *m_pMeshReady != 0) {
-            PrimitiveDrawInfo primInfo;
-            SetupPrimitiveDrawInfo(&primInfo, info);
-            pPrim->DrawInstanced(pCmd, n, 0, primInfo);
-        } else {
-            DrawQuadInstanced(pCmd, n, 0);
-        }
     }
-    AfterDraw(pCmd, info);
+    if (system.HasPassBindCallbacks()) {
+        const CallbackDrawArgs args = System::BuildCallbackDrawArgs(info);
+        const u64 bit = 1ull << (static_cast<u32>(info.rendererPass) & 63u);
+        for (s32 i = 0; i < system.PassBindCallbacksRef().size(); ++i) gsys::BindVfxPass(*this, bit, args);
+    }
+    return true;
+}
+
+void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
+    constexpr u32 kAllStages = 0x1ff;
+    const s8 variationIndex = resource.variationIndex[info.variation];
+    if (variationIndex < 0) return;
+    const VariationRecord& variation = resource.variations.pItems[variationIndex];
+
+    // (No module and no callback of the game does anything when a program is bound)
+    nn::gfx::NvnCommandBuffer command(*pCmd);
+    command.SetShader(variation.pShader, kAllStages);
+    if (!BindParticleState(&resource, variationIndex, &command, info)) return;
+
+    BindVertexBuffers(&command, variation, pRenderer->FindModulePrimitive(info), resource.pPrimitive, info);
+}
+
+bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    const Emitter& emitter = *info.pEmitter;
+    const s32 live = emitter.GetLiveCount();
+    if (live == 0 || !SetupDraw(pCmd, info)) return false;
+
+    // (A mesh that is not ready: a quad. The module is asked in any case: it keeps its mesh from one call to the next)
+    const ModulePrimitive* pModulePrimitive = FindModulePrimitive(info);
+    const ModulePrimitive* pOverride = IsMeshReady() ? pModulePrimitive : nullptr;
+    const Primitive* pPrimitive = IsMeshReady() ? GetPrimitive() : nullptr;
+    nn::gfx::NvnCommandBuffer command(*pCmd);
+
+    if (IsSorted()) {
+        const s32 instanceCount = ModifyInstanceCount(1, info);
+        SortRuns runs{};
+        runs.pBuffer = info.pSortRunStorage->pBuffer;
+        runs.liveCount = live;
+        runs.capacity = static_cast<u32>(info.pSortRunStorage->sizeBytes >> 3);
+        runs.stride = 1;
+        s32 count = 0;
+        SortParticles(runs, &count, info, CallSort);
+        const auto* pEntries = reinterpret_cast<const SortRunEntry*>(info.pSortRunStorage->pBuffer);
+        for (s32 i = 0; i < count; ++i) {
+            DrawPrimitive(&command, pOverride, pPrimitive, instanceCount,
+                          static_cast<s32>(pEntries[i].index * static_cast<u32>(instanceCount)), info);
+        }
+    } else {
+        DrawPrimitive(&command, pOverride, pPrimitive, ModifyInstanceCount(live, info), 0, info);
+    }
+    return true;
+}
+
+void Renderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    const RendererKind kind = GetRendererKind(*m_pResource);
+    if (kind == RendererKind::Other) return;
+    if (kind == RendererKind::Particle) {
+        static_cast<ParticleRenderer&>(*this).DrawParticles(pCmd, info);
+        return;
+    }
+    if (!SetupDraw(pCmd, info)) return;
+    void* pNvnCommands = pCmd->GetNativeCommandBuffer();
+    switch (kind) {
+        case RendererKind::StripeA: reinterpret_cast<const StripeARenderer&>(*this).Draw(pNvnCommands, info); break;
+        case RendererKind::StripeB: reinterpret_cast<const StripeBRenderer&>(*this).Draw(pNvnCommands, info); break;
+        case RendererKind::StripeC: reinterpret_cast<const StripeCRenderer&>(*this).Draw(pNvnCommands, info); break;
+        case RendererKind::RadialBlur: {
+            nn::gfx::NvnCommandBuffer command(*pCmd);
+            gsys::DrawVfxRadialBlur(*this, &command, info);
+            break;
+        }
+        default: break;   // (a volume's draw is its set-up)
+    }
 }
 
 }  // namespace nn::vfx

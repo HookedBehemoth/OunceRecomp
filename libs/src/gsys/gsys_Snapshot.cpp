@@ -328,7 +328,7 @@ void SnapshotPass::DrawVfx(agl::DrawHolder& holder, RmViewRecord& view, s32 came
     block.targetD4 = -1;
     block.pGroups = &pass;
     const VfxGroupSet& groups = *vfxView.pGroups;
-    static_cast<VfxManager*>(GetVfxManager())->DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&holder), groups.groups, groups.count, 1u << kMethod, block,
+    static_cast<VfxManager*>(GetVfxManager())->DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), groups.groups, groups.count, 1u << kMethod, block,
                                                               (vfxView.flags & VfxDrawView::Flag_IncludeLastGroup) != 0);
 }
 

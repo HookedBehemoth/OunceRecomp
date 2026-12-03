@@ -336,10 +336,4 @@
     X(PauseTexture, 0x8006f470, 0x83ccad6f) \
     X(SmaaOutput, 0x80271648, 0x83d61485)
 #define SPINE_AT_pVfxDefaults 0x84eb3030
-#define SPINE_AT_pVfxParticleResource 0x84895858
-#define SPINE_AT_pVfxStripeAResource 0x84896180
-#define SPINE_AT_pVfxStripeBResource 0x84896aa8
-#define SPINE_AT_pVfxStripeCResource 0x848973d0
-#define SPINE_AT_pVfxRadialBlurResource 0x84b3da88
 #define SPINE_AT_pVfxAllocatorVirtuals 0x8489a260
-#define SPINE_AT_pVfxVolumeResource 0x84b3ecd8

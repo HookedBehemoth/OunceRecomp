@@ -308,7 +308,7 @@ private:
         block.targetD4 = -1;
         const auto* pGroups = reinterpret_cast<const VfxGroupSet*>(m_Input.pView->pShadowHolder);
         block.pGroups = pGroups;
-        vfx.DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&m_Holder), pGroups->groups, pGroups->count, kVfxMethodMask, block, true);
+        vfx.DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&m_Holder), pGroups->groups, pGroups->count, kVfxMethodMask, block, true);
     }
 
     /// Over the whole mask, into its third and fourth channel

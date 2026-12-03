@@ -1721,7 +1721,7 @@
 81261320 vfx_emitter_draw                 # docs/graphics/vfx.md "The eset cull": one emitter's draw
 812902e0 vfx_particle_renderer_draw       # hr/port/vfx/particle_renderer.cpp: the particle resource's bind (resource vtable 0x84895858 slot +0x358): program, c13, state, textures, c14, buffers, vertex input; docs/graphics/vfx.md "The eset cull"
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
-81252f10 fluid_area_param_float_get       # docs/graphics/fluid.md 3a: the VolumeRenderer's vtable +0x18 getter: "<prefix>/<name>" (prefix from [this+0x190] vtable +0x2b8), looked up through [this+0x188] vtable +0x18; the channel hash path is "<emitter>/VolumeRenderer/<Name>"
+81252f10 vfx_renderer_find_float       # docs/graphics/fluid.md 3a: the VolumeRenderer's vtable +0x18 getter: "<prefix>/<name>" (prefix from [this+0x190] vtable +0x2b8), looked up through [this+0x188] vtable +0x18; the channel hash path is "<emitter>/VolumeRenderer/<Name>"
 8012ba70 vfx_eset_set_matrix              # hr/vfx.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): stores the eset's 3x4 at +0x70, the column lengths at +0x2b0, the normalised columns at +0x270/+0x280/+0x290, the translation at +0x2a0
 81291250 vfx_particle_renderer_particle_init # hr/vfx.h; docs/graphics/vfx.md "A new batch": the Vfx2ParticleRenderer instance's particle init (vtable slot +0x380, pointer at 0x84895fa0): the particle scale
 81290f40 vfx_particle_renderer_inst_setup # hr/vfx.h: the renderer instance's slot setup: caches its channel slots (ParticleScaleBasic, ParticleRotation ...) through vtable +0xd0 / +0x28

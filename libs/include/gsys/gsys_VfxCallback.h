@@ -204,8 +204,6 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const VfxGsysGlobals& globals,
                        const GridOccluder* pOccluder = nullptr);
 
-bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer,
-                          const nn::vfx::RenderInfo& info);
 bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::RenderInfo& info, u32 resourceType);
 
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
@@ -213,7 +211,7 @@ void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            const VfxGsysGlobals& globals,
                            f32 afterDofAutoSwitchDist = 3.0f);
 
-/// What the game's one callback object does in a draw (gsys_VfxCallbackEngine.cpp): the objects are the engine's
+/// What the game's one callback object does in a draw
 bool CheckVfxEmitterSet(const nn::vfx::EmitterSet& emitterSet, const nn::vfx::EmitterSetInfo& info);
 void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info);
 bool CheckVfxRenderer(const nn::vfx::Renderer& renderer, const nn::vfx::RenderInfo& info);

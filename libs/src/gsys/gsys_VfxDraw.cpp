@@ -81,53 +81,7 @@ void VfxCameraRecord::CopyToCameraBlock(nn::vfx::CameraBlock& cb) const {
     cb.pCameraExtra = cameraExtra;
 }
 
-void BindVfxSystem(nn::vfx::System* /*pSystem*/, nn::vfx::CameraBlock& cb) {
-    BindVfxSystemShaderResources(cb);
-    ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) { gfx.commandBuffer.SetGeometryMode(0); });
-}
-
-void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
-                                    nn::vfx::CameraBlock& cb, bool includeLastGroup) {
-    if ((flags & Flag_NoDraw) != 0) return;
-
-    const s32 profileCore = GetVfxCoreNumber();
-    if ((profileOff[profileCore] & 1u) == 0) {
-        profileSlot[profileCore] = 2;
-        profileStart[profileCore] = GetVfxSystemTick();
-    }
-
-    const s32 core = GetVfxCoreNumber();
-    if (pBindFunction) {
-        pBindFunction(pSystem, cb);
-    }
-
-    nn::vfx::ViewParam viewParam;
-    BuildViewParam(viewParam, cb, pSystem->GetViewParamFinishScale());
-
-    const nn::vfx::DrawContext ctx{&viewParam, &cb, cb.variation, 0};
-    const u64 mask64 = methodMask;
-
-    for (s32 k = 0; k < groupCount; ++k) {
-        pSystem->BuildDrawList(static_cast<s32>(static_cast<u8>(pGroups[k])), mask64, esetMask, ctx, core);
-    }
-    if (includeLastGroup) {
-        pSystem->BuildDrawList(pSystem->GetLastGroup() & 0xff, mask64, esetMask, ctx, core);
-    }
-
-    pSystem->SortDrawList(core);
-    pSystem->DrawMethod(&pGfx->commandBuffer, pSystem->GetDrawPass(), mask64, ctx, core);
-    pSystem->ResetDrawList(core);
-
-    const s32 endCore = GetVfxCoreNumber();
-    if ((profileOff[endCore] & 1u) == 0) {
-        const u64 elapsed = GetVfxSystemTick() - profileStart[endCore];
-        const s32 slot = profileSlot[endCore];
-        profileTicks[slot] += elapsed;
-        profileSlot[endCore] = -1;
-    }
-}
-
-void VfxManager::DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
+void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
                                   bool includeLastGroup) {
     if ((flags & Flag_NoDraw) != 0) return;
 
@@ -158,14 +112,14 @@ void VfxManager::DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 g
     const u64 mask64 = methodMask;
 
     for (s32 k = 0; k < groupCount; ++k) {
-        pSystem->BuildEngineDrawList(static_cast<s32>(static_cast<u8>(pGroups[k])), mask64, esetMask, ctx, core);
+        pSystem->BuildDrawList(static_cast<s32>(static_cast<u8>(pGroups[k])), mask64, esetMask, ctx, core);
     }
     if (includeLastGroup) {
-        pSystem->BuildEngineDrawList(pSystem->GetLastGroup() & 0xff, mask64, esetMask, ctx, core);
+        pSystem->BuildDrawList(pSystem->GetLastGroup() & 0xff, mask64, esetMask, ctx, core);
     }
 
     pSystem->SortDrawList(core);
-    pSystem->DrawEngineMethod(&pGfx->commandBuffer, pSystem->GetDrawPass(), mask64, ctx, core);
+    pSystem->DrawMethod(&pGfx->commandBuffer, pSystem->GetDrawPass(), mask64, ctx, core);
     pSystem->ResetDrawList(core);
 
     const s32 endCore = static_cast<s32>(calls.worker_index());
@@ -223,7 +177,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     cb.pGroups = view.pGroups;
     cb.pPassContext = nullptr;
 
-    DrawEngineMethod(pGfx, view.pGroups->groups, view.pGroups->count, mask, cb, true);
+    DrawMethodDispatch(pGfx, view.pGroups->groups, view.pGroups->count, mask, cb, true);
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
@@ -301,7 +255,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     }
 
     const bool includeLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pMgr->DrawEngineMethod(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLast);
+    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLast);
 }
 
 }  // namespace gsys

@@ -124,7 +124,9 @@ static_assert(sizeof(NameTable) == 0x20);
 struct RendererData {
     static constexpr u8 Flag_Ready = 1u << 1;
 
-    u8 reserved00[0x1f] = {};
+    u8 reserved00[0x10] = {};
+    u64 typeId = 0;   // the renderer's class
+    u8 reserved18[7] = {};
     u8 flags = 0;
     u8 reserved20[0x10] = {};
     NameTable variations{};   // "_0", "_1": the shaders' keys
@@ -132,13 +134,12 @@ struct RendererData {
     NameTable meshes{};       // the meshes' numbers, as text
     ResourceList<const char*> modules{};
 };
+static_assert(NN_OFFSETOF(RendererData, typeId) == 0x10);
+static_assert(NN_OFFSETOF(RendererData, flags) == 0x1f);
 static_assert(NN_OFFSETOF(RendererData, modules) == 0x90);
 
 class RendererResource : public ValueSource {
 public:
-    virtual bool IsReady() const { return true; }
-    virtual u32 GetResourceType() const { return 0; }
-    virtual void Bind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
     virtual std::string_view GetName() const { return {}; }   // the first part of its channels' names
     virtual EmitterOwner* GetOwner() const { return nullptr; }
 
@@ -182,7 +183,6 @@ struct ParticleResource : public RendererResource {
 
     /// vfx_ParticleResource.cpp. false: no effect
     bool Init(const RendererData& data, const RendererResourceInitInfo& info);
-    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) override;
 
 protected:
     ~ParticleResource() = default;

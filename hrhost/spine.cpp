@@ -211,11 +211,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_
     gsys::BindVfxSystemResources(*static_cast<const nn::vfx::CameraBlock*>(camera));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_particle_draw(void* renderer, void* command, void* info) {
-    return static_cast<nn::vfx::ParticleRenderer*>(renderer)->DrawEngine(static_cast<nn::gfx::CommandBuffer*>(command),
+    return static_cast<nn::vfx::ParticleRenderer*>(renderer)->DrawParticles(static_cast<nn::gfx::CommandBuffer*>(command),
                                                                         *static_cast<nn::vfx::RenderInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_renderer_setup(void* renderer, void* command, void* info) {
-    return static_cast<nn::vfx::Renderer*>(renderer)->SetupEngineDraw(static_cast<nn::gfx::CommandBuffer*>(command),
+    return static_cast<nn::vfx::Renderer*>(renderer)->SetupDraw(static_cast<nn::gfx::CommandBuffer*>(command),
                                                                      *static_cast<nn::vfx::RenderInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_write(const void* block, void* ring, uint64_t alignment, void* out) {
@@ -395,7 +395,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_wri
     static_cast<nn::vfx::EmitterSet*>(set)->WriteEngineGpuData(copy, *static_cast<const nn::vfx::SetGpuWriteInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
-    static_cast<nn::vfx::Emitter*>(emitter)->DispatchEngineCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));
+    static_cast<nn::vfx::Emitter*>(emitter)->DispatchCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_before_water(void* pass, void* event) {
     gsys::DrawBeforeWater(*static_cast<gsys::ColorCopyPass*>(pass), *static_cast<const gsys::BeforeWaterEvent*>(event));

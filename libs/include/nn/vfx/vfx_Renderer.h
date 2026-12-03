@@ -17,6 +17,7 @@
 
 namespace nn::vfx {
 
+class GameModule;
 class ModulePrimitive;
 struct ParticleAttributeBuffer;
 struct ParticleLifeSlot;
@@ -288,16 +289,6 @@ enum EmitEvent : u8 {
 
 class Module {
 public:
-    virtual void OnPrepare(Renderer*, RenderInfo&) {}
-    virtual bool OnCheck(Renderer*, RenderInfo&) { return true; }
-    virtual bool OnCheckCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }
-    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, RenderInfo&) {}
-    virtual void OnDrawSetup(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
-    virtual void OnAfterDraw(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
-    virtual Primitive* GetPrimitiveOverride(RenderInfo&) { return nullptr; }
-    virtual s32 ModifyInstanceCount(s32 count, RenderInfo&) { return count; }
-    virtual void OnCompute(nn::gfx::CommandBuffer*, ComputeInfo&) {}
-
     virtual void OnCalc(f32 step, ModuleCalcInfo&) {}
     virtual void OnCalcBegin(f32 step, ModuleCalcBeginInfo&) {}
     virtual void OnPostCalc(f32 step, ModulePostCalcInfo&) {}
@@ -434,7 +425,7 @@ class Renderer {
 public:
     RendererResource* GetResource() const { return m_pResource; }
     RendererResource*& ResourceRef() { return m_pResource; }
-    Module* const*& ModulesRef() { return m_ppModules; }
+    GameModule* const*& ModulesRef() { return m_ppModules; }
     ModuleList (&ModuleListsRef())[13] { return m_ModuleLists; }
     const u32*& MeshReadyRef() { return m_pMeshReady; }
     Primitive*& PrimitiveRef() { return m_pPrimitive; }
@@ -448,28 +439,17 @@ public:
         return ((m_VariationBits >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
     }
 
-    void RunModulesPrepare(RenderInfo& info);
-    bool RunModulesCheck(RenderInfo& info);
-    bool RunModulesCheckCommand(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    void RunModulesProgramBind(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pShader, RenderInfo& info);
-    void RunModulesDrawSetup(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    void RunModulesAfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    Primitive* FindPrimitiveOverride(RenderInfo& info);
-    s32 ModifyInstanceCount(s32 count, RenderInfo& info);
-
+    /// The draw of its kind
+    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    /// SetupDraw for a renderer the engine made (vfx_renderer_draw_setup)
-    bool SetupEngineDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    ModulePrimitive* FindEnginePrimitive(RenderInfo& info) const;
-    s32 ModifyEngineInstanceCount(s32 count, RenderInfo& info) const;
+    /// The mesh a module makes, or null
+    ModulePrimitive* FindModulePrimitive(RenderInfo& info) const;
+    s32 ModifyInstanceCount(s32 count, RenderInfo& info) const;
     Primitive* GetPrimitive() const { return m_pPrimitive; }
     bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
     bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }
 
-    virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
-    virtual void OnComputePre(nn::gfx::CommandBuffer*, ComputeInfo&) {}
-    virtual void OnComputePost(nn::gfx::CommandBuffer*, ComputeInfo&) {}
     virtual void OnCopy(s32 copy) {}
     virtual void OnGpuWrite(GpuWriteInfo&) {}
     virtual void OnGpuWriteSecond(GpuWriteInfo&) {}
@@ -544,7 +524,7 @@ protected:
     u8 m_Reserved014[0x24 - 0x14] = {};
     u32 m_VariationBits = 0;
     u64 m_FlagBits = 0;
-    Module* const* m_ppModules = nullptr;
+    GameModule* const* m_ppModules = nullptr;
     u8 m_Reserved038[0x50 - 0x38] = {};
     ModuleList m_ModuleLists[13] = {};
     u8 m_Reserved188[0x190 - 0x188] = {};
@@ -568,38 +548,22 @@ static_assert(sizeof(Renderer) == 0x220);
 
 class ParticleRenderer : public Renderer {
 public:
-    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
-    /// Draw for a renderer the engine made (vfx_particle_renderer_inst_draw)
-    bool DrawEngine(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// vfx_particle_renderer_inst_draw
+    bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     using SortCaller = void (*)(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info, SortCaller pCaller = nullptr);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records
     nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);
-    void DrawQuadInstanced(nn::gfx::CommandBuffer* pCmd, s32 instanceCount, s32 baseInstance);
 
 protected:
     ~ParticleRenderer() = default;
 };
 static_assert(sizeof(ParticleRenderer) == 0x220);
 
-class VolumeRenderer : public Renderer {
-public:
-    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override {
-        SetupDraw(pCmd, info);
-    }
-
-protected:
-    ~VolumeRenderer() = default;
-};
-static_assert(sizeof(VolumeRenderer) == 0x220);
-
 void BindRenderState(nn::gfx::CommandBuffer* pCmd, const nn::gfx::BlendState* pBlend,
                      const nn::gfx::DepthStencilState* pDepth, const nn::gfx::RasterizerState* pRaster);
-
-void BindRendererProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
-                         RenderInfo& info);
 
 bool BindViewBlock(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8 slots[2], u64 alignment);
 
@@ -612,14 +576,8 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<Text
 /// All but the program, the mesh and what the modules and the callbacks bind. false: no room for the view's block
 bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
 
-void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
-                          RenderInfo& info);
-
-/// A renderer's draw, by its kind
-void DrawEngineRenderer(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info);
-
-/// The same for a resource the engine made (vfx_particle_renderer_draw)
-void BindEngineParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
+/// vfx_particle_renderer_draw
+void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
 
 struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(Renderer, m_pParticleRotate) == 0x1a0);

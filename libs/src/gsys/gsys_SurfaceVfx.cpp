@@ -90,7 +90,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     block.targetD4 = -1;
     block.pGroups = &pass;
     const s32 group = 0;
-    GetManager().DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << area.method, block, true);
+    GetManager().DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << area.method, block, true);
 }
 
 /// The target and the viewport over all of it; what is drawn there has to be done before it is read

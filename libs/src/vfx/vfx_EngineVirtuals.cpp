@@ -1,6 +1,6 @@
 #include "vfx_EngineVirtuals.h"
 
-#include "vfx_EngineObjects.h"
+#include "vfx_RendererResources.h"
 
 namespace nn::vfx::virtuals {
 namespace {
@@ -58,10 +58,10 @@ AlignedSize GetGpuMemorySize(RendererModuleResource& resource) {
     if (!engine::IsEngineObject(&resource)) return resource.GetGpuMemorySize();
     // (of the engine's only the stripes have some)
     const auto& object = reinterpret_cast<const RendererResource&>(resource);
-    switch (GetEngineResourceKind(object)) {
-        case EngineResourceKind::StripeA: return static_cast<const StripeAResource&>(object).gpuMemorySize;
-        case EngineResourceKind::StripeB:
-        case EngineResourceKind::StripeC: return static_cast<const StripeBResource&>(object).gpuMemorySize;
+    switch (GetRendererKind(object)) {
+        case RendererKind::StripeA: return static_cast<const StripeAResource&>(object).gpuMemorySize;
+        case RendererKind::StripeB:
+        case RendererKind::StripeC: return static_cast<const StripeBResource&>(object).gpuMemorySize;
         default: return {};
     }
 }

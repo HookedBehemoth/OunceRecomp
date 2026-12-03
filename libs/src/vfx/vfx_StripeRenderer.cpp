@@ -8,7 +8,7 @@
 #include "nn/vfx/vfx_System.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
-#include "vfx_EngineObjects.h"
+#include "vfx_RendererResources.h"
 
 namespace nn::vfx {
 namespace {
@@ -313,7 +313,7 @@ void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pCmd, RenderIn
 }  // namespace
 
 void BindStripeResource(const RendererResource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    if (GetEngineResourceKind(resource) == EngineResourceKind::StripeA) {
+    if (GetRendererKind(resource) == RendererKind::StripeA) {
         BindStripe(static_cast<const StripeAResource&>(resource), pCmd, info);
     } else {
         BindStripe(static_cast<const StripeBResource&>(resource), pCmd, info);
@@ -321,10 +321,10 @@ void BindStripeResource(const RendererResource& resource, nn::gfx::CommandBuffer
 }
 
 void WriteStripes(Renderer& renderer, s32 copy) {
-    switch (GetEngineResourceKind(*renderer.GetResource())) {
-        case EngineResourceKind::StripeA: reinterpret_cast<StripeARenderer&>(renderer).Write(copy); break;
-        case EngineResourceKind::StripeB: reinterpret_cast<StripeBRenderer&>(renderer).Write(copy); break;
-        case EngineResourceKind::StripeC: reinterpret_cast<StripeCRenderer&>(renderer).Write(copy); break;
+    switch (GetRendererKind(*renderer.GetResource())) {
+        case RendererKind::StripeA: reinterpret_cast<StripeARenderer&>(renderer).Write(copy); break;
+        case RendererKind::StripeB: reinterpret_cast<StripeBRenderer&>(renderer).Write(copy); break;
+        case RendererKind::StripeC: reinterpret_cast<StripeCRenderer&>(renderer).Write(copy); break;
         default: break;   // the others' copy does nothing
     }
 }

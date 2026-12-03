@@ -262,8 +262,8 @@ job) and `frame_spine.c` (the pass) run it.
 - The material bind is `gsys_MaterialBind.h`; the game's own callers of `draw_material_bind` get it too.
 - Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
   `mesh_system.c`'s binds (libs' own) are done by hand.
-- The effects' draws (`gsys::VfxManager::DrawEngineMethod`, `vfx_DrawWalk.h`, `vfx_DrawEngine.cpp`) are libs' down to the
-  renderers.
+- The effects' draws (`gsys::VfxManager::DrawMethodDispatch`, `vfx_System.cpp`, `vfx_Renderer.cpp`) are libs' down to the
+  NVN calls. Two functions of the game's renderer modules are called (`vfx_GameModule.cpp`).
 
 ### Patches inside replaced functions
 

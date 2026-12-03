@@ -252,25 +252,6 @@ struct RendererCreateInfo;
 
 class CallbackObject {
 public:
-    virtual bool OnEmitterSetCheck(EmitterSet*, EmitterSetInfo&) { return true; }
-    virtual bool OnEmitterCheck(Emitter*, EmitterInfo&) { return true; }
-    virtual void OnRendererPrepare(Renderer*, RenderInfo&) {}
-    virtual bool OnRendererCheck(Renderer*, RenderInfo&) { return true; }
-    virtual bool OnRendererCheckCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }
-    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, RenderInfo&) {}
-    virtual void OnProgramBindArgs(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, CallbackDrawArgs&) {}
-    virtual void OnRendererBind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
-    virtual void OnRendererBindPass(nn::gfx::CommandBuffer*, Renderer*, s32, u64, CallbackDrawArgs&) {}
-    virtual void OnPassBind(nn::gfx::CommandBuffer*, Renderer*, s32, u64, CallbackDrawArgs&) {}
-    virtual void OnRendererPost(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}
-    virtual bool OnComputeCheck(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) { return true; }
-    virtual void OnComputeProgram(nn::gfx::CommandBuffer*, Emitter*, const nn::gfx::Shader*, ComputeInfo&) {}
-    virtual void OnComputeBind(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
-    virtual void OnComputePost(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
-    virtual void OnEmitterSetBegin(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
-    virtual void OnEmitterSetEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}
-    virtual void OnEmitterBegin(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
-    virtual void OnEmitterEnd(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}
     virtual void OnEmitterSetCalcBegin(EmitterSet*, EmitterSetCalcInfo&) {}
     virtual void OnEmitterSetCalcEnd(EmitterSet*, EmitterSetCalcInfo&) {}
     virtual EmitterState OnEmitterSetState(f32 step, EmitterSet*, StateCallbackInfo&) { return EmitterState(0); }
@@ -298,8 +279,6 @@ public:
     virtual void OnEmitterCalcEnd(Emitter*, EmitterCalcInfo&) {}
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
-    virtual void OnComputeBegin(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
-    virtual void OnComputeEnd(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}
 
 protected:
     ~CallbackObject() = default;
@@ -694,7 +673,6 @@ public:
     // (vfx_ComputeProgram.cpp). False: the emitter can't run, and nothing more is bound or dispatched.
     /// The program, the view's block and the noise texture. null: no program, or no room for the block
     const nn::gfx::Shader* BindComputeState(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info) const;
-    bool BindComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info) const;
 };
 static_assert(NN_OFFSETOF(EmitterOwner, pState) == 0x30);
 static_assert(NN_OFFSETOF(EmitterOwner, computeRingSlots) == 0x50);
@@ -871,11 +849,8 @@ public:
     const nn::util::Float3*& RotateRandomRangeRef() { return m_pRotateRandomRange; }
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
-    template <typename Dispatch>
-    void DrawWith(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
-    void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
     /// The same for an emitter the engine made
-    void DispatchEngineCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);
+    void DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);
 
     /// The emitter's scale, rotation and translation, without its set's matrix
     nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;
@@ -1190,8 +1165,6 @@ public:
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
     void Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
-    template <typename Dispatch>
-    void DrawWith(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
 
     /// One frame: the time to catch up in steps of a frame, then the step
     void Calc(f32 step, EmitterSetCalcInfo& info, s32 core);
@@ -1389,41 +1362,10 @@ public:
     TextureBindCallback GetTextureBindCallbackB() const { return m_pTextureBindB; }
 
     bool HasPassBindCallbacks() const { return m_PassBind.IsPresent(); }
-    bool HasEmitterSetCheckCallbacks() const { return m_EsetCheck.IsPresent(); }
-    bool HasEmitterCheckCallbacks() const { return m_EmitterCheck.IsPresent(); }
-    bool HasRendererPrepareCallbacks() const { return m_RendererPrepare.IsPresent(); }
-    bool HasRendererCheckCallbacks() const { return m_RendererCheck.IsPresent(); }
-    bool HasRendererCheckCmdCallbacks() const { return m_RendererCheckCmd.IsPresent(); }
-    bool HasProgramBindCallbacks() const { return m_ProgramBind.IsPresent(); }
-    bool HasRendererBindCallbacks() const { return m_RendererBind.IsPresent(); }
-    bool HasRendererPostCallbacks() const { return m_RendererPost.IsPresent(); }
-    bool HasComputeProgramCallbacks() const { return m_ComputeProgram.IsPresent(); }
-    bool HasComputeBindCallbacks() const { return m_ComputeBind.IsPresent(); }
-    bool HasComputePostCallbacks() const { return m_ComputePost.IsPresent(); }
-    bool HasEmitterSetBeginCallbacks() const { return m_EsetBegin.IsPresent(); }
-    bool HasEmitterSetEndCallbacks() const { return m_EsetEnd.IsPresent(); }
-    bool HasEmitterBeginCallbacks() const { return m_EmitterBegin.IsPresent(); }
-    bool HasEmitterEndCallbacks() const { return m_EmitterEnd.IsPresent(); }
 
     bool IsPassDrawEnabled(s32 pass) const {
         return (m_PassDrawEnabled[pass] & 1u) != 0;
     }
-
-    bool InvokeEmitterSetCheck(EmitterSet* pEmitterSet, EmitterSetInfo& info);
-    bool InvokeEmitterCheck(Emitter* pEmitter, EmitterInfo& info);
-    void InvokeRendererPrepare(Renderer* pRenderer, RenderInfo& info);
-    bool InvokeRendererCheck(Renderer* pRenderer, RenderInfo& info);
-    bool InvokeRendererCheckCommand(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
-    void InvokeProgramBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pShader,
-                           RenderInfo& info);
-    void InvokeRendererBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
-    void InvokeRendererPost(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
-    void InvokeEmitterSetBegin(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info);
-    void InvokeEmitterSetEnd(nn::gfx::CommandBuffer* pCmd, EmitterSet* pEmitterSet, EmitterSetInfo& info);
-    void InvokeEmitterBegin(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info);
-    void InvokeEmitterEnd(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info);
-    void InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
-    void InvokePassDrawCallbacks(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
 
     /// A set's frame, when the group mask names its group (vfx_calc_job)
     void CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core);
@@ -1465,10 +1407,6 @@ public:
     bool InvokeParticleInit(ParticleAccessor& particle, ParticleInitInfo& info);
     void InvokeParticleKill(ParticleAccessor& particle, ParticleKillInfo& info);
 
-    void InvokeComputeProgram(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, const nn::gfx::Shader* pShader,
-                              ComputeInfo& info);
-    void InvokeComputeBind(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
-    void InvokeComputePost(nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, ComputeInfo& info);
 
     s32 GetGroupCount() const { return m_GroupCount; }
     s32 GetLastGroup() const { return m_GroupCount - 1; }
@@ -1512,17 +1450,9 @@ public:
     void BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
     void SortDrawList(s32 core);
     void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
-    /// The same two on the engine's objects (vfx_DrawEngine.cpp)
-    void BuildEngineDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
-    void DrawEngineMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
 
-    template <typename Dispatch>
-    void BuildDrawListWith(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
-    template <typename Dispatch>
-    void DrawMethodWith(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
 
-    void DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
-                             const ComputeView& view, s32 core);
+
 
     static CallbackDrawArgs BuildCallbackDrawArgs(const RenderInfo& info);
 
