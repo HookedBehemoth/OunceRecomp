@@ -87,9 +87,9 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | `agl_vertex_array_buffers_bind` 0x809f0a20 | 8 | 65 | test | BufferGetAddress, BindVertexBuffer | – | 0 |
 | `f_809ecae0` 0x809ecae0 | 8 | 337 | – | DeviceGetInteger, TextureBuilderGetZCullStorageSize, TextureBuilderSetDefaults, TextureBuilderSetDepth, TextureBuilderSetDepthStencilMode, TextureBuilderSetDevice, TextureBuilderSetFlags, TextureBuilderSetFormat, TextureBuilderSetHeight, TextureBuilderSetLevels, TextureBuilderSetSamples, TextureBuilderSetStride, TextureBuilderSetSwizzle, TextureBuilderSetTarget, TextureBuilderSetWidth | `desc_register_view` | 0 |
 | `f_802a6d70` 0x802a6d70 | 8 | 63 | – | TextureViewSetDefaults, TextureViewSetSwizzle | `sampler_desc_register`, `f_802a6cc0`, `desc_reregister` | 0 |
-| `vfx_system_last_group` 0x8007f690 | 7 | 3 | test | – | – | 0 |
+| libs, untested: `vfx_system_last_group` 0x8007f690 | 7 | 3 | test | – | – | 0 |
 | `f_8093b8b0` 0x8093b8b0 | 7 | 125 | – | – | `desc_register_view` | 0 |
-| `vfx_group_has_emitters` 0x8027be40 | 7 | 19 | test | – | – | 0 |
+| libs, untested: `vfx_group_has_emitters` 0x8027be40 | 7 | 19 | test | – | – | 0 |
 | `frame_compute_list_begin` 0x806650d0 | 7 | 499 | – | AddCommandMemory, AddControlMemory, BeginRecording, Initialize, ReportCounter, SetCommandMemoryCallbackEnabled, SetComputeOverlapMode, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_806658a0`, `f_834c0660` | 0 |
 | `depth_grid_pass_bind` 0x8067e350 | 7 | 1715 | test | BindStorageBuffer, BindUniformBuffer | `ubo_object_bind`, `f_80654d70`, `uniform_block_bind`, `f_80e5a5c0` | 28 |
 | `f_809f1180` 0x809f1180 | 6 | 23 | test | BindVertexAttribState | – | 0 |
@@ -98,7 +98,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | `f_8028c7b0` 0x8028c7b0 | 6 | 146 | test | – | `desc_register_view` | 0 |
 | `f_8007dcb0` 0x8007dcb0 | 6 | 82 | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0` | 0 |
 | `texview_mip_chain_register` 0x800662e0 | 6 | 927 | – | BindImage, DeviceGetImageHandle, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, MemoryPoolInvalidateMappedRange, TextureBuilderGetStorageSize, TextureBuilderSetStorage, TextureGetFlags, TextureInitialize, TexturePoolRegisterTexture, TextureViewSetDefaults, TextureViewSetLayers, TextureViewSetLevels, TextureViewSetTarget | `desc_deferred_free_drain`, `f_834bf650`, `desc_texture_slot_b`, `desc_texture_slot_c`, `desc_register_texture`, `f_80064bf0`, `f_834bf030`, `f_80e5a5c0`, `f_809667e0` | 0 |
-| `draw_method_dispatch` 0x8027c9e0 | 6 | 245 | test | SetGeometryProcessingMode | `sysbind_system`, `f_83539260`, `vfx_view_param_build`, `vfx_view_param_finish`, `vfx_draw_list_build`, `vfx_system_last_group`, `vfx_draw_list_sort`, `vfx_draw_method`, `vfx_draw_list_reset` | 1 |
+| libs, untested (`gsys_VfxDraw.cpp`, down to the renderers): `draw_method_dispatch` 0x8027c9e0 | 6 | 245 | test | SetGeometryProcessingMode | `sysbind_system`, `f_83539260`, `vfx_view_param_build`, `vfx_view_param_finish`, `vfx_draw_list_build`, `vfx_system_last_group`, `vfx_draw_list_sort`, `vfx_draw_method`, `vfx_draw_list_reset` | 1 |
 | `f_809667e0` 0x809667e0 | 6 | 7 | test | – | – | 0 |
 | `f_80037f60` 0x80037f60 | 6 | 49 | test | – | – | 0 |
 | `f_80264e70` 0x80264e70 | 6 | 159 | test | – | `f_80264bb0`, `desc_register_view` | 0 |
@@ -209,14 +209,14 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 14 | done (libs, `gsys_SurfaceVfx.cpp`; `draw_method_dispatch` is still the game's; its effects draw in the Deku Tree): `water_surface_vfx_draw` 0x80278650 | 550 | `pass_scene_pipeline` | doc | Barrier | `sead_look_at_camera_update`, `f_8027aef0`; 7 shared | 2 |
+| 14 | done (libs, `gsys_SurfaceVfx.cpp`; `draw_method_dispatch` is libs, untested; its effects draw in the Deku Tree): `water_surface_vfx_draw` 0x80278650 | 550 | `pass_scene_pipeline` | doc | Barrier | `sead_look_at_camera_update`, `f_8027aef0`; 7 shared | 2 |
 | 15 | done (libs, `gsys_DepthProbes.cpp`; drawn in Hyrule Field, never in the Deku Tree): `pass_depth_probes` 0x802867f0 | 2299 | `pass_scene_pipeline` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 10 shared | 12 |
 | 16 | done (libs, `gsys_SurfaceVfx.cpp`; its effects draw in the Deku Tree): `pass_sky_a` 0x802b8eb0 | 373 | – | – | Barrier | `f_8027b1b0`; 4 shared | 2 |
 | 17 | done (libs, `vfx_ComputeEngine.cpp`; the program bind, the callbacks and the modules are still the game's): `vfx_compute_2x1` 0x81260fc0 | 215 | – | test | – | `vfx_compute_program_bind`, `f_8002d420`, `f_8126a110`, `vfx_ring_buffer_bind_uniform`, `vfx_ring_buffer_bind_storage`, `f_8126a120`, `vfx_emitter_buffer_bind_uniform`, `vfx_emitter_buffer_bind_storage`, `f_8126a130`, `vfx_emitter_ubo_write`, `gfx_bind_storage`, `f_8126a140`, `f_812ac840`, `vfx_callbacks_compute_bind`, `f_812ac830`, `f_8126a150`, `vfx_dispatch_compute`, `f_812ac850`, `vfx_callbacks_compute_post` | 3 |
 | 18 | done (libs, `gsys_WaterSim.cpp`, with `water_surface_sim_gate` 0x80067160): `pass_mip_chain_compute` 0x800672e0 | 4629 | – | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, DeviceGetTextureHandle, DispatchCompute | `uniform_block_bind`; 12 shared | 41 |
-| 45 | done (libs, `gsys_ReducePrepass.cpp`; `draw_method_dispatch` is still the game's): `pass_reduce_prepass` 0x8027a310 | 465 | `pass_scene_pipeline` | – | Barrier | `vfx_draw_by_method`; 5 shared | 2 |
+| 45 | done (libs, `gsys_ReducePrepass.cpp`; `draw_method_dispatch` is libs, untested): `pass_reduce_prepass` 0x8027a310 | 465 | `pass_scene_pipeline` | – | Barrier | `vfx_draw_by_method`; 5 shared | 2 |
 | 53 | done (libs, `gsys_BeforeWater.cpp`; after the water, the navigation models and the drawing at full size run in neither scene): `pass_water_depth_copy` 0x802771e0 | 787 | – | – | Barrier | `f_80277e30`, `f_802780d0`, `f_802731c0`, `f_8353c530`; 10 shared | 4 |
-| 61 | done (libs, `gsys_VfxDraw.cpp`; `draw_method_dispatch` is still the game's): `vfx_draw_scene_method` 0x8027c330 | 334 | `pass_vrs_bilateral`, `pass_water_depth_copy` | test | – | `vfx_core_slot_set`, `vfx_core_texture_set`; 3 shared | 0 |
+| 61 | done (libs, `gsys_VfxDraw.cpp`; `draw_method_dispatch` is libs, untested): `vfx_draw_scene_method` 0x8027c330 | 334 | `pass_vrs_bilateral`, `pass_water_depth_copy` | test | – | `vfx_core_slot_set`, `vfx_core_texture_set`; 3 shared | 0 |
 | – | done from the render job (libs, `gsys_VfxWaterPass.cpp`; the pairs 0x11 / 0x12 and 0x14 / 0x15 draw in neither scene): `pass_water` 0x80279400 | 110 | `pass_water_caller` | test | – | `vfx_draw_methods_14_15`, `vfx_draw_methods_11_12`, `gfx_bind_colour_write_mask`, `vfx_draw_view_kind_method` | 1 |
 | – | done from the render job (libs, `gsys_VfxWaterPass.cpp`; two other callers are still the game's): `pass_water_caller` 0x80279b30 | 76 | – | – | – | – | 0 |
 | – | done (libs, `gsys_SurfaceVfx.cpp`; in both scenes only its target and barrier, no effects): `pass_sky_b` 0x802b8790 | 373 | – | – | Barrier | `f_8027b1b0`; 4 shared | 2 |

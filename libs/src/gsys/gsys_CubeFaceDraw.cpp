@@ -40,9 +40,9 @@ bool HasEmitters() {
     const VfxManager& manager = GetManager();
     const u32 mask = 1u << kMethod;
     if ((manager.methodEnable & mask) == 0) return false;
-    if ((calls.vfx_group_has_emitters(manager.pSystem, 0, mask) & 1) != 0) return true;
-    const u32 lastGroup = calls.vfx_system_last_group(manager.pSystem);
-    return (calls.vfx_group_has_emitters(manager.pSystem, lastGroup, mask) & 1) != 0;
+    if (manager.pSystem->HasGroupEmitters(0, mask)) return true;
+    const s32 lastGroup = manager.pSystem->GetLastGroup();
+    return manager.pSystem->HasGroupEmitters(lastGroup, mask);
 }
 
 void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::env::CubeViewArray& views, const agl::ViewCamera& camera) {
@@ -75,7 +75,7 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     block.pGroups = &pass;
     block.reservedF0 = reinterpret_cast<u64>(&views);
     const s32 group = 0;
-    engine::GetCalls().draw_method_dispatch(&GetManager(), &holder, &group, 1, 1u << kMethod, &block, 1);
+    GetManager().DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << kMethod, block, true);
 }
 
 void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capture, const agl::ViewCamera& camera) {

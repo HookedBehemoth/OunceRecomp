@@ -10,18 +10,16 @@ namespace {
 
 constexpr s32 kNone = -1;
 
+// (A wrong count makes the game write a list of its samplers that nothing reads.)
 void ReleaseSampler(RenderManager& manager, s16& id) {
     if (id == kNone) return;
     const engine::Calls& calls = engine::GetCalls();
     calls.lock_mutex(&manager.samplerMutex);
     const s32 index = id - manager.firstSamplerId;
-    bool isWrong = index < 0;
-    if (!isWrong) {
+    if (index >= 0) {
         RegisteredSampler& sampler = manager.pSamplers[static_cast<u32>(index) < manager.samplerCount ? index : 0];
-        isWrong = sampler.references == 0;
-        if (!isWrong && --sampler.references == 0) isWrong = --manager.usedSamplerCount < 0;
+        if (sampler.references != 0 && --sampler.references == 0) --manager.usedSamplerCount;
     }
-    if (isWrong) calls.sampler_pool_check(&manager);
     calls.unlock_mutex(&manager.samplerMutex);
     id = kNone;
 }
@@ -31,7 +29,7 @@ void ReferenceSampler(RenderManager& manager, s16 id) {
     calls.lock_mutex(&manager.samplerMutex);
     const u32 index = static_cast<u32>(id - manager.firstSamplerId);
     RegisteredSampler& sampler = manager.pSamplers[index < manager.samplerCount ? index : 0];
-    if (sampler.references++ == 0) calls.sampler_pool_check(&manager);
+    sampler.references++;
     calls.unlock_mutex(&manager.samplerMutex);
 }
 

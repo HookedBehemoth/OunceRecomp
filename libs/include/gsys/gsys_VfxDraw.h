@@ -436,6 +436,9 @@ struct VfxManager {
 
     void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
+    /// The same on the effects the engine made (draw_method_dispatch)
+    void DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
+                          bool includeLastGroup);
 
     void DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,
                       const VfxViewSet& views, u32 width, u32 height);

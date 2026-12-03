@@ -5,6 +5,7 @@
 
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Procs.h"
 
 namespace gsys {
 namespace {
@@ -26,20 +27,41 @@ void ComputeCameraEye(const f32 view[3][4], f32 outEye[3]) {
     outEye[2] = -(view[0][2] * view[0][3] + view[1][2] * view[1][3] + view[2][2] * view[2][3]);
 }
 
-void ResetGeometryModeIfNeeded(nn::vfx::CameraBlock& cb) {
+/// setMode: how a context's geometry mode is set
+template <typename SetMode>
+void ResetGeometryModeIfNeeded(nn::vfx::CameraBlock& cb, const SetMode& setMode) {
     auto* pGfx = static_cast<VfxGfxContext*>(cb.pGfxContext);
     if (!pGfx || pGfx->geometryModeLocked == 1u) return;
 
     auto* pPassCtx = static_cast<VfxPassContext*>(cb.pPassContext);
     if (!pPassCtx) {
-        pGfx->commandBuffer.SetGeometryMode(0);
+        setMode(*pGfx);
     } else if (pPassCtx->geometryModeDirty != 0) {
         pPassCtx->geometryModeDirty = 0;
         if (pPassCtx->pGfx) {
-            pPassCtx->pGfx->commandBuffer.SetGeometryMode(0);
+            setMode(*pPassCtx->pGfx);
         }
         pPassCtx->flags &= ~VfxPassContext::Flag_GeometryModeActive;
     }
+}
+
+void BuildViewParam(nn::vfx::ViewParam& viewParam, const nn::vfx::CameraBlock& cb, f32 finishScale) {
+    viewParam.InitializeDefaults();
+
+    nn::util::MatrixColumnMajor4x3f viewMatrix;
+    nn::util::MatrixColumnMajor4x4f projectionMatrix;
+    for (s32 col = 0; col < 4; ++col) {
+        viewMatrix.c[col] = {cb.view[0][col], cb.view[1][col], cb.view[2][col], 0.0f};
+        projectionMatrix.c[col] = {cb.projection[0][col], cb.projection[1][col], cb.projection[2][col],
+                                   cb.projection[3][col]};
+    }
+
+    const s32 w = static_cast<s32>(cb.width);
+    const s32 h = static_cast<s32>(cb.height);
+    viewParam.Build(std::max(w, 1), std::max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
+    viewParam.Finish(finishScale, cb.value90);
+    viewParam.viewIndex = cb.viewIndex;
+    viewParam.reserved01c = 0;
 }
 
 }  // namespace
@@ -60,7 +82,7 @@ void VfxCameraRecord::CopyToCameraBlock(nn::vfx::CameraBlock& cb) const {
 
 void BindVfxSystem(nn::vfx::System* /*pSystem*/, nn::vfx::CameraBlock& cb) {
     BindVfxSystemShaderResources(cb);
-    ResetGeometryModeIfNeeded(cb);
+    ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) { gfx.commandBuffer.SetGeometryMode(0); });
 }
 
 void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
@@ -79,22 +101,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     }
 
     nn::vfx::ViewParam viewParam;
-    viewParam.InitializeDefaults();
-
-    nn::util::MatrixColumnMajor4x3f viewMatrix;
-    nn::util::MatrixColumnMajor4x4f projectionMatrix;
-    for (s32 col = 0; col < 4; ++col) {
-        viewMatrix.c[col] = {cb.view[0][col], cb.view[1][col], cb.view[2][col], 0.0f};
-        projectionMatrix.c[col] = {cb.projection[0][col], cb.projection[1][col], cb.projection[2][col],
-                                   cb.projection[3][col]};
-    }
-
-    const s32 w = static_cast<s32>(cb.width);
-    const s32 h = static_cast<s32>(cb.height);
-    viewParam.Build(std::max(w, 1), std::max(h, 1), viewMatrix, projectionMatrix, cb.nearPlane, cb.farPlane);
-    viewParam.Finish(pSystem->GetViewParamFinishScale(), cb.value90);
-    viewParam.viewIndex = cb.viewIndex;
-    viewParam.reserved01c = 0;
+    BuildViewParam(viewParam, cb, pSystem->GetViewParamFinishScale());
 
     const nn::vfx::DrawContext ctx{&viewParam, &cb, cb.variation, 0};
     const u64 mask64 = methodMask;
@@ -113,6 +120,56 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     const s32 endCore = GetVfxCoreNumber();
     if ((profileOff[endCore] & 1u) == 0) {
         const u64 elapsed = GetVfxSystemTick() - profileStart[endCore];
+        const s32 slot = profileSlot[endCore];
+        profileTicks[slot] += elapsed;
+        profileSlot[endCore] = -1;
+    }
+}
+
+void VfxManager::DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
+                                  bool includeLastGroup) {
+    if ((flags & Flag_NoDraw) != 0) return;
+
+    const engine::Calls& calls = engine::GetCalls();
+    const s32 profileCore = static_cast<s32>(calls.worker_index());
+    if ((profileOff[profileCore] & 1u) == 0) {
+        profileSlot[profileCore] = 2;
+        profileStart[profileCore] = calls.system_tick();
+    }
+
+    const s32 core = static_cast<s32>(calls.worker_index());
+    if (pBindFunction) {
+        void* pBind = reinterpret_cast<void*>(pBindFunction);
+        if (pBind == engine::GetAddresses().pVfxBindFunction) {
+            calls.sysbind_system(&cb);
+            ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
+                nvn::GetProcs().CommandBufferSetGeometryProcessingMode(gfx.commandBuffer.GetNativeCommandBuffer(), 0);
+            });
+        } else {
+            calls.vfx_bind(pBind, pSystem, &cb);
+        }
+    }
+
+    nn::vfx::ViewParam viewParam;
+    BuildViewParam(viewParam, cb, pSystem->GetViewParamFinishScale());
+
+    const nn::vfx::DrawContext ctx{&viewParam, &cb, cb.variation, 0};
+    const u64 mask64 = methodMask;
+
+    for (s32 k = 0; k < groupCount; ++k) {
+        pSystem->BuildEngineDrawList(static_cast<s32>(static_cast<u8>(pGroups[k])), mask64, esetMask, ctx, core);
+    }
+    if (includeLastGroup) {
+        pSystem->BuildEngineDrawList(pSystem->GetLastGroup() & 0xff, mask64, esetMask, ctx, core);
+    }
+
+    pSystem->SortDrawList(core);
+    pSystem->DrawEngineMethod(&pGfx->commandBuffer, pSystem->GetDrawPass(), mask64, ctx, core);
+    pSystem->ResetDrawList(core);
+
+    const s32 endCore = static_cast<s32>(calls.worker_index());
+    if ((profileOff[endCore] & 1u) == 0) {
+        const u64 elapsed = calls.system_tick() - profileStart[endCore];
         const s32 slot = profileSlot[endCore];
         profileTicks[slot] += elapsed;
         profileSlot[endCore] = -1;
@@ -165,7 +222,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     cb.pGroups = view.pGroups;
     cb.pPassContext = nullptr;
 
-    calls.draw_method_dispatch(this, pGfx, view.pGroups->groups, view.pGroups->count, mask, &cb, 1);
+    DrawEngineMethod(pGfx, view.pGroups->groups, view.pGroups->count, mask, cb, true);
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
@@ -243,7 +300,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     }
 
     const bool includeLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    calls.draw_method_dispatch(pMgr, pGfx, pGroups->groups, pGroups->count, mask, &cb, includeLast ? 1u : 0u);
+    pMgr->DrawEngineMethod(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLast);
 }
 
 }  // namespace gsys

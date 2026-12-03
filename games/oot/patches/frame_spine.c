@@ -108,10 +108,8 @@ GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint3
 GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
-GUEST_FN(0x8027be40, w0, vfx_group_has_emitters, as(x0, void *, system), as(w1, uint32_t, group), as(w2, uint32_t, methodMask));
-GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, manager), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask),
-         as(x5, const void *, camera), as(w6, uint32_t, includesLastGroup));
-GUEST_FN(0x8007f690, w0, vfx_system_last_group, as(x0, void *, system));
+GUEST_FN(0x80101ec0, none, sysbind_system, as(x0, const void *, camera));
+GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8027c330, none, vfx_draw_scene_method, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, config), as(w3, uint32_t, method), as(w4, uint32_t, unk4), as(w5, uint32_t, unk5), as(x6, void *, unk6), as(w7, uint32_t, unk7));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
@@ -130,7 +128,6 @@ GUEST_FN(0x8360e020, w0, pass_tone_target_gate, as(x0, void *, deferred), as(x1,
 GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
 GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot), as(w2, uint32_t, unk));
-GUEST_FN(0x834bf510, none, sampler_pool_check, as(x0, void *, manager));
 GUEST_FN(0x834c2630, none, volume_mask_camera_set, as(s0, float, nearDistance), as(s1, float, farDistance), as(x0, void *, mask), as(w1, uint32_t, viewSlot), as(x2, const void *, projection), as(x3, const void *, viewMatrix));
 GUEST_FN(0x834c1e80, none, volume_mask_models_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x834c47d0, none, volume_mask_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, depth));
@@ -250,6 +247,11 @@ GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, voi
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
 GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
 GUEST_FN_PTR(p_vfx_object_compute, none, as(x0, void *, object), as(x1, void *, command), as(x2, void *, info));
+GUEST_FN_PTR(p_vfx_object_call, w0, as(x0, void *, object), as(x1, void *, argument), as(x2, void *, info));
+GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
+GUEST_FN_PTR(p_vfx_renderer_value, w0, as(x0, void *, renderer), as(w1, int32_t, variation));
+GUEST_FN_PTR(p_vfx_draw_key, s0, as(x0, void *, set), as(x1, const void *, arguments));
+GUEST_FN_PTR(p_vfx_bind, none, as(x0, void *, system), as(x1, void *, camera));
 GUEST_FN_PTR(p_layer_step_count, w0, as(x0, void *, layer));
 GUEST_FN_PTR(p_layer_step_name, x0, as(x0, void *, layer), as(w1, int32_t, step));
 GUEST_FN_PTR(p_layer_step_test, w0, as(x0, void *, layer), as(w1, int32_t, step));
@@ -294,6 +296,13 @@ GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, t
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
+static uint32_t vfx_object_call(void *code, void *object, void *argument, void *info) { return p_vfx_object_call(CODE(code), object, argument, info); }
+static uint32_t vfx_object_call_command(void *code, void *object, void *command, void *argument, void *info) {
+    return p_vfx_object_call_command(CODE(code), object, command, argument, info);
+}
+static uint32_t vfx_renderer_value(void *code, void *renderer, int32_t variation) { return p_vfx_renderer_value(CODE(code), renderer, variation); }
+static float vfx_draw_key(void *code, void *set, const void *arguments) { return p_vfx_draw_key(CODE(code), set, arguments); }
+static void vfx_bind(void *code, void *system, void *camera) { p_vfx_bind(CODE(code), system, camera); }
 static void vfx_object_compute(void *code, void *object, void *command, void *info) { p_vfx_object_compute(CODE(code), object, command, info); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
 static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
@@ -393,6 +402,7 @@ static void *thread_value(uint32_t slot) {
 }
 uint32_t hos_frame_whole_of(uint64_t at, float amount);   /* frame_counters.c */
 static uint32_t whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
+static uint64_t system_tick(void) { return hos_ticks(); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
@@ -534,7 +544,7 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
-struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *static_shadow_bias; };
+struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *static_shadow_bias; };
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -566,6 +576,8 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8065ddf0, 226, "pass_shadow_prepass_temp"},
     {0x8065e180, 519, "pass_shadow_prepass"},
     {0x8067e030, 200, "depth_buffer_effects_end"},
+    {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
+    {0x81261320, 165, "vfx_emitter_draw"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
@@ -603,7 +615,7 @@ static void spine_start(void *arg) {
 #define ADDRESS_OF_OBJECT(name) a.name = IMG_PTR(SPINE_AT_##name);
         ENGINE_ADDRESS_LIST(ADDRESS_OF_SLOT)
         ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
-        a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
+        a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
         if (inlined) {
             hos_log("frame spine: ERROR: the game's NVN code writes command memory itself (g_84ca2dd8 is %u): the game's functions are used", inlined);
@@ -690,7 +702,7 @@ PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, 
     api->spine_layer_target_begin(GP(step));
     if (checked) spine_check_end();
 }
-PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig, guest(0x834bf510, 0x8353a610, 0x802a6d70, 0x8025dae0, 0x802801f0),
+PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig, guest(0x8353a610, 0x802a6d70, 0x8025dae0, 0x802801f0),
            sp, as(x0, pass), as(x1, holder), as(x2, input)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -745,7 +757,7 @@ PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, 
     else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x8027c9e0),
+PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x80101ec0, 0x812b9c10),
            sp, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -775,7 +787,7 @@ PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, 
     api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
-           guest(0x8027c9e0, 0x8027be40, 0x8007f690, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
+           guest(0x80101ec0, 0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
            sp, as(x0, pass), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t *ev = GP(event);
@@ -789,7 +801,7 @@ PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pa
     if (alternate) spine_alternate_end();
     return 1;
 }
-PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x8027c9e0, 0x8027be40, 0x8007f690),
+PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x80101ec0, 0x812b9c10),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -803,7 +815,7 @@ PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, 
     else api->spine_fluid_effects(GP(fluid), GP(holder), slot, GP(view), 1);
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, guest(0x8027c9e0, 0x8027be40, 0x8007f690),
+PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, guest(0x80101ec0, 0x812b9c10),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -846,7 +858,7 @@ PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
-           guest(0x8027be40, 0x8007f690, 0x8027c9e0, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
+           guest(0x80101ec0, 0x812b9c10, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
@@ -884,7 +896,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x80101ec0, 0x812b9c10, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
@@ -967,7 +979,7 @@ PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pa
     if (alternate) spine_alternate_end();
     return buffer;
 }
-PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x834bf510, 0x8113f120, 0x83539e90, 0x834bb6b0, 0x8007de00),
+PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x8113f120, 0x83539e90, 0x834bb6b0, 0x8007de00),
            sp, as(x0, blit), as(x1, holder), as(x2, window)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1005,7 +1017,6 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x800700a0,
                0x80078fc0,
                0x8007de00,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1016,7 +1027,6 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1107,7 +1117,6 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8006ff50,
                0x800700a0,
                0x80078fc0,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1118,7 +1127,6 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1281,7 +1289,6 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
 PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, layer_scene_layers, orig,
            guest(
                0x80078fc0,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1291,7 +1298,6 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1332,7 +1338,6 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
 PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, layer_post_effects, orig,
            guest(
                0x80078fc0,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1342,7 +1347,6 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1383,7 +1387,6 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
 PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, layer_step_kind9, orig,
            guest(
                0x80078fc0,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1393,7 +1396,6 @@ PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1470,7 +1472,6 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x800700a0,
                0x80078fc0,
                0x8007de00,
-               0x8007f690,
                0x80100210,
                0x801060f0,
                0x80270700,
@@ -1481,7 +1482,6 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x802737a0,
                0x802798a0,
                0x8027aa60,
-               0x8027be40,
                0x8027c330,
                0x8356dd10,
                0x8027f2b0,
@@ -1645,7 +1645,7 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
 /* The sun shadow's pass, with hr.spine_check only (libs' step calls it here then, else its own): one frame the game's, the
    next one libs' */
 /* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses). Inside a checked game pass the game's own run */
-PATCH_FUNC(0x8067a5f0, word(0xd503237f), body(0x054c5dce71c147cc), aapcs, none, pass_nld_levels, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067a5f0, word(0xd503237f), body(0x054c5dce71c147cc), aapcs, none, pass_nld_levels, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, config), as(x1, holder), as(w2, view_slot)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1659,7 +1659,7 @@ PATCH_FUNC(0x8067a5f0, word(0xd503237f), body(0x054c5dce71c147cc), aapcs, none, 
     else api->spine_linear_depths(GP(config), GP(holder), (uint32_t)view_slot);
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, pass_nld_level, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, pass_nld_level, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, mask), as(w4, second), as(w5, quarter), as(w6, from_linear)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1670,7 +1670,7 @@ PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, 
     count_call(&n, "pass_nld_level");
     api->spine_reduced_depth(GP(config), GP(holder), (uint32_t)view_slot, (uint32_t)mask, (uint32_t)second, (uint32_t)quarter, (uint32_t)from_linear);
 }
-PATCH_FUNC(0x8067aa20, word(0xd503237f), body(0x441b60b3abcba1de), aapcs, none, pass_raw_depth_chain, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067aa20, word(0xd503237f), body(0x441b60b3abcba1de), aapcs, none, pass_raw_depth_chain, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(x1, holder), as(w2, level), as(w3, option)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1681,7 +1681,7 @@ PATCH_FUNC(0x8067aa20, word(0xd503237f), body(0x441b60b3abcba1de), aapcs, none, 
     count_call(&n, "pass_raw_depth_chain");
     api->spine_depth_allocate_raw(GP(buffer), GP(holder), (uint32_t)level, (uint32_t)option);
 }
-PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, pass_nld_chain, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, pass_nld_chain, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(x1, holder), as(w2, level)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1692,7 +1692,7 @@ PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, 
     count_call(&n, "pass_nld_chain");
     api->spine_depth_allocate_linear(GP(buffer), GP(holder), (uint32_t)level);
 }
-PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, depth_level_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, depth_level_draw, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(x1, holder), as(w2, level), as(w3, flags)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1703,7 +1703,7 @@ PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, 
     count_call(&n, "depth_level_draw");
     api->spine_depth_draw(GP(buffer), GP(holder), (uint32_t)level, (uint32_t)flags);
 }
-PATCH_FUNC(0x8067acb0, word(0xd503237f), body(0xf7f93aa7788abbe8), aapcs, none, depth_buffer_set_depth, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067acb0, word(0xd503237f), body(0xf7f93aa7788abbe8), aapcs, none, depth_buffer_set_depth, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(w1, level), as(w2, kind), as(x3, texture)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1714,7 +1714,7 @@ PATCH_FUNC(0x8067acb0, word(0xd503237f), body(0xf7f93aa7788abbe8), aapcs, none, 
     count_call(&n, "depth_buffer_set_depth");
     api->spine_depth_set_texture(GP(buffer), (uint32_t)level, (uint32_t)kind, GP(texture));
 }
-PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, depth_grid_gather, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, depth_grid_gather, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(x1, holder)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME || !api->spine_depth_gather_is_translated(GP(buffer))) {
@@ -1728,7 +1728,7 @@ PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, 
     else api->spine_depth_gather_grid(GP(buffer), GP(holder));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x80660190, word(0xb9400808), body(0x0d6628293f631d43), aapcs, none, pass_sun_occlusion_clear, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x80660190, word(0xb9400808), body(0x0d6628293f631d43), aapcs, none, pass_sun_occlusion_clear, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, occlusion), as(x1, holder)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1769,7 +1769,7 @@ PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 /* ---- the G-buffer's merge (pass_linear_depth_grid's, pass_pre_deferred_depth's) */
-PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, gbuffer_merge, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, gbuffer_merge, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, format), as(x1, holder)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1785,7 +1785,7 @@ PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 /* ---- the view's targets cleared */
-PATCH_FUNC(0x8067fe20, word(0xf9429048), body(0x83b967ed49aa3f08), aapcs, none, scene_clear, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0, 0x836144b0),
+PATCH_FUNC(0x8067fe20, word(0xf9429048), body(0x83b967ed49aa3f08), aapcs, none, scene_clear, orig, guest(0x8353a610, 0x8351dda0, 0x836144b0),
            sp, as(x0, deferred), as(x1, holder), as(x2, view), as(x3, debug)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1800,8 +1800,7 @@ PATCH_FUNC(0x8067fe20, word(0xf9429048), body(0x83b967ed49aa3f08), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 /* (its depth grid's constants: 0x390 bytes of the view block's current copy) */
-PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, depth_grid_constants, orig, guest(0x834bf510),
-           sp, as(x0, buffer)) {
+PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, depth_grid_constants, orig, as(x0, buffer)) {
     const hr_host_api *api = spine();
     if (!api) {
         guest_orig(orig, buffer);
@@ -1818,7 +1817,7 @@ PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, 
     spine_check_memory_end("depth grid constants");
 }
 /* ---- the view's depth prepared, and its copy for the soft edges */
-PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, scene_depth_prepare, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, scene_depth_prepare, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, config), as(x1, holder), as(w2, view), as(w3, options), as(x4, frustum)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1832,7 +1831,7 @@ PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, 
     else api->spine_scene_depth_prepare(GP(config), GP(holder), (uint32_t)view, (uint32_t)options, GP(frustum));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, soft_edge_depth, orig, guest(0x806668b0, 0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x80666d20, word(0xd503237f), body(0x148312692fdd8f66), aapcs, none, soft_edge_depth, orig, guest(0x806668b0, 0x8353a610, 0x8351dda0),
            sp, as(x0, config), as(x1, holder), as(w2, view), as(w3, in_list), as(w4, moves_format)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1978,7 +1977,7 @@ PATCH_FUNC(0x8361ef90, word(0x39470008), body(0xa5e0643d8b8499ae), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 /* ---- the last frame's textures moved, and the shading rates' image */
-PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, views), as(x1, holder), as(w2, view), as(x3, depth)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
@@ -1992,7 +1991,7 @@ PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, 
     else api->spine_reprojection(GP(views), GP(holder), (uint32_t)view, GP(depth));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x802a81e0, word(0xd503237f), body(0x8616e5acd2e255ce), aapcs, none, shading_rate_image_draw, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x802a81e0, word(0xd503237f), body(0x8616e5acd2e255ce), aapcs, none, shading_rate_image_draw, orig, guest(0x8353a610, 0x8351dda0),
            sp, as(x0, part), as(x1, holder), as(w2, slot), as(x3, view), as(x4, config), as(x5, texture_b), as(x6, texture_d), as(w7, has_surface)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) {

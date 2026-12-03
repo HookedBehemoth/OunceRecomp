@@ -863,6 +863,8 @@ public:
     const nn::util::Float3*& RotateRandomRangeRef() { return m_pRotateRandomRange; }
 
     void Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
+    template <typename Dispatch>
+    void DrawWith(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi);
     void DispatchCompute(nn::gfx::CommandBuffer* pCmd, ComputeInfo& info);
     /// The same for an emitter the engine made
     void DispatchEngineCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info);
@@ -1177,6 +1179,8 @@ public:
     const TemporaryBuffer* GetOwnerBuffer() const { return m_pOwner ? &m_pOwner->buffer : nullptr; }
 
     void Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
+    template <typename Dispatch>
+    void DrawWith(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core);
 
     /// One frame: the time to catch up in steps of a frame, then the step
     void Calc(f32 step, EmitterSetCalcInfo& info, s32 core);
@@ -1461,6 +1465,14 @@ public:
     void BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
     void SortDrawList(s32 core);
     void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
+    /// The same two on the engine's objects (vfx_DrawEngine.cpp)
+    void BuildEngineDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
+    void DrawEngineMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
+
+    template <typename Dispatch>
+    void BuildDrawListWith(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
+    template <typename Dispatch>
+    void DrawMethodWith(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
 
     void DispatchComputePass(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
                              const ComputeView& view, s32 core);

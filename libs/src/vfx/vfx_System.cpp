@@ -1,13 +1,44 @@
-#include "nn/vfx/vfx_System.h"
-
-#include <cmath>
-
 #include "nn/util/util_Memory.h"
+#include "nn/vfx/vfx_System.h"
+#include "vfx_DrawWalk.h"
 
 namespace nn::vfx {
 namespace {
 
-constexpr f32 kAlphaEpsilon = 0x1p-23f;
+struct OwnDispatch {
+    static DrawEntry& AddDrawEntry(DrawEntryVector& list) {
+        EmplaceDrawEntry(list, {});
+        return list.pEnd[-1];
+    }
+    static f32 GetDrawKey(DrawKeyFunction pFunction, EmitterSet* pSet, const DrawKeyArgs& args) { return pFunction(pSet, args); }
+    static bool CheckEmitterSet(System& system, EmitterSet* pSet, EmitterSetInfo& info) { return system.InvokeEmitterSetCheck(pSet, info); }
+    static void BeginEmitterSet(System& system, nn::gfx::CommandBuffer* pCmd, EmitterSet* pSet, EmitterSetInfo& info) {
+        system.InvokeEmitterSetBegin(pCmd, pSet, info);
+    }
+    static void EndEmitterSet(System& system, nn::gfx::CommandBuffer* pCmd, EmitterSet* pSet, EmitterSetInfo& info) {
+        system.InvokeEmitterSetEnd(pCmd, pSet, info);
+    }
+    static bool CheckEmitter(System& system, Emitter* pEmitter, EmitterInfo& info) { return system.InvokeEmitterCheck(pEmitter, info); }
+    static void BeginEmitter(System& system, nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info) {
+        system.InvokeEmitterBegin(pCmd, pEmitter, info);
+    }
+    static void EndEmitter(System& system, nn::gfx::CommandBuffer* pCmd, Emitter* pEmitter, EmitterInfo& info) {
+        system.InvokeEmitterEnd(pCmd, pEmitter, info);
+    }
+    static void PrepareRenderer(System& system, Renderer* pRenderer, RenderInfo& info) { system.InvokeRendererPrepare(pRenderer, info); }
+    static bool CheckRenderer(System& system, Renderer* pRenderer, RenderInfo& info) { return system.InvokeRendererCheck(pRenderer, info); }
+    static bool CheckRendererCommand(System& system, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
+        return system.InvokeRendererCheckCommand(pCmd, pRenderer, info);
+    }
+    static s32 GetDrawPass(Renderer* pRenderer) { return pRenderer->GetDrawPass(); }
+    static bool HasVariation(Renderer* pRenderer, s32 variation) { return pRenderer->HasVariation(variation); }
+    static void PrepareModules(Renderer* pRenderer, RenderInfo& info) { pRenderer->RunModulesPrepare(info); }
+    static bool CheckModules(Renderer* pRenderer, RenderInfo& info) { return pRenderer->RunModulesCheck(info); }
+    static bool CheckModulesCommand(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
+        return pRenderer->RunModulesCheckCommand(pCmd, info);
+    }
+    static void DrawRenderer(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) { pRenderer->Draw(pCmd, info); }
+};
 
 }  // namespace
 
@@ -134,126 +165,10 @@ void System::InvokePassBind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, R
 }
 
 void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core) {
-    if ((m_IsInitPending & 1u) != 0) return;
-    if ((m_IsFinished & 1u) != 0) return;
-    if (m_OwnerGated == 1) {
-        if (!m_pOwner || !m_pOwner->IsReady()) return;
-    }
-    if (std::fabs(m_Color.w) <= kAlphaEpsilon) return;
-
-    System* pSys = mi.pSystem;
-    EmitterSetInfo ei;
-    nn::util::FillMemory(&ei, 0, sizeof(ei));
-    ei.textures = mi.textures;
-    ei.methodMask = methodMask;
-    ei.pView = mi.pView;
-    ei.pSystem = mi.pSystem;
-    ei.pCamera = mi.pCamera;
-    ei.cacheViewHash = mi.cache.viewHash;
-    ei.cacheViewSlot0 = mi.cache.viewSlot0;
-    ei.cacheViewSlot1 = mi.cache.viewSlot1;
-    ei.drawPass = pass;
-    ei.core = core;
-    ei.zero = 0;
-    ei.pCoreRingBuffer = mi.pCoreRingBuffer;
-    ei.pCoreCursor = mi.pCoreCursor;
-    ei.bufferSlot = mi.bufferSlot;
-
-    if (pSys->HasEmitterSetCheckCallbacks() && !mi.pSystem->InvokeEmitterSetCheck(this, ei)) return;
-    if (mi.pSystem->HasEmitterSetBeginCallbacks()) {
-        mi.pSystem->InvokeEmitterSetBegin(pCmd, this, ei);
-    }
-
-    EmitterInfo emi;
-    nn::util::FillMemory(&emi, 0, sizeof(emi));
-    emi.textures = mi.textures;
-    emi.methodMask = methodMask;
-    emi.pView = mi.pView;
-    emi.pSystem = mi.pSystem;
-    emi.pEmitterSet = this;
-    emi.pCamera = mi.pCamera;
-    emi.cache = mi.cache;
-    emi.core = core;
-    emi.drawPass = pass;
-    emi.variation = mi.variation;
-    emi.pCoreRingBuffer = mi.pCoreRingBuffer;
-    emi.pCoreCursor = mi.pCoreCursor;
-    emi.bufferSlot = mi.bufferSlot;
-    emi.pSortRunStorage = mi.pSortRunStorage;
-
-    if (m_EmitterCount >= 1) {
-        for (s64 i = 0; i < static_cast<s64>(m_EmitterCount); ++i) {
-            Emitter* pEm = m_ppEmitters[i];
-            if (!pEm) break;
-            if ((pEm->GetMethodMask() & methodMask) == 0) continue;
-            if (mi.pSystem->HasEmitterCheckCallbacks() && !mi.pSystem->InvokeEmitterCheck(pEm, emi)) {
-                continue;
-            }
-            pEm->Draw(pCmd, emi);
-        }
-    }
-    mi.cache = emi.cache;
-    if (mi.pSystem->HasEmitterSetEndCallbacks()) {
-        mi.pSystem->InvokeEmitterSetEnd(pCmd, this, ei);
-    }
+    DrawWith<OwnDispatch>(pCmd, pass, methodMask, mi, core);
 }
 
-void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
-    if (emi.pEmitterSet->IsOwnerGated()) {
-        if (!m_pOwner || !m_pOwner->IsReady()) return;
-    }
-    if (emi.pSystem->HasEmitterBeginCallbacks()) {
-        emi.pSystem->InvokeEmitterBegin(pCmd, this, emi);
-    }
-
-    RenderInfo ri;
-    nn::util::FillMemory(&ri, 0, sizeof(ri));
-    ri.textures = emi.textures;
-    ri.methodMask = emi.methodMask;
-    ri.pView = emi.pView;
-    ri.pSystem = emi.pSystem;
-    ri.pEmitterSet = emi.pEmitterSet;
-    ri.pEmitter = this;
-    ri.pEmitterField1f8 = &m_AttributeBuffer;
-    ri.pEmitterField970 = &m_pLifeSlots;
-    ri.pEmitterField988 = &m_pCpuSlots;
-    ri.pCamera = emi.pCamera;
-    ri.cache = emi.cache;
-    ri.drawPass = emi.drawPass;
-    ri.core = emi.core;
-    ri.rendererPass = -1;
-    ri.variation = 0;
-    ri.pCoreRingBuffer = emi.pCoreRingBuffer;
-    ri.pCoreCursor = emi.pCoreCursor;
-    ri.bufferSlot = emi.bufferSlot;
-    ri.pSortRunStorage = emi.pSortRunStorage;
-
-    for (s32 i = 0; i < m_RendererCount; ++i) {
-        Renderer* pR = m_ppRenderers[i];
-        ri.variation = static_cast<s32>(emi.variation);
-        ri.rendererPass = pR->GetDrawPass();
-        if (!pR->HasVariation(ri.variation)) ri.variation = 0;
-        pR->RunModulesPrepare(ri);
-        if (ri.pSystem->HasRendererPrepareCallbacks()) {
-            ri.pSystem->InvokeRendererPrepare(pR, ri);
-        }
-        if (!pR->RunModulesCheck(ri)) continue;
-        if (ri.pSystem->HasRendererCheckCallbacks() && !ri.pSystem->InvokeRendererCheck(pR, ri)) {
-            continue;
-        }
-        if (!pR->RunModulesCheckCommand(pCmd, ri)) continue;
-        if (ri.pSystem->HasRendererCheckCmdCallbacks() &&
-            !ri.pSystem->InvokeRendererCheckCommand(pCmd, pR, ri)) {
-            continue;
-        }
-        pR->Draw(pCmd, ri);
-    }
-    emi.cache = ri.cache;
-    if (emi.pSystem->HasEmitterEndCallbacks()) {
-        emi.pSystem->InvokeEmitterEnd(pCmd, this, emi);
-    }
-}
-
+void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) { DrawWith<OwnDispatch>(pCmd, emi); }
 
 bool System::HasGroupEmitters(s32 group, u64 methodMask) const {
     for (s32 i = 0; i < m_MaskEntryCount; ++i) {
@@ -269,35 +184,7 @@ void System::ResetDrawList(s32 core) {
 }
 
 void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core) {
-    const GroupRange& range = m_pGroupRanges[group];
-    if (range.begin >= range.end) return;
-
-    const GroupEsets& groupEsets = m_pGroupEsets[group];
-    DrawEntryVector* pList = m_pDrawLists[core].pEntries;
-    const ViewParam* pView = ctx.pView;
-
-    for (s32 i = range.begin; i < range.end; ++i) {
-        EmitterSet* pEset = groupEsets.ppEmitterSets[i];
-        if (!pEset || !pEset->IsAlive() || pEset->IsFinished()) continue;
-        if ((pEset->GetGroupMask() & groupMask) == 0) continue;
-        if ((pEset->GetMethodMask() & methodMask) == 0) continue;
-        if (pEset->GetHandle() != -1) continue;
-
-        f32 key = 0.0f;
-        if (m_pDrawKeyFunction) {
-            const DrawKeyArgs args{this, ctx.pView, ctx.pCamera};
-            key = m_pDrawKeyFunction(pEset, args);
-        } else {
-            const f32* pAxis = pEset->GetSortAxis();
-            // (the view's column 2, its w the offset)
-            const nn::util::Float4& axis = pView->view.c[2];
-            const f32 dot = pAxis[0] * axis.x + pAxis[1] * axis.y + pAxis[2] * axis.z + pAxis[3] * 0.0f;
-            const f32 dist = dot + axis.w + pEset->GetSortOffset() + pEset->GetSortBias();
-            key = dist > 0.0f ? 0.0f : dist;
-        }
-
-        EmplaceDrawEntry(*pList, DrawEntry{pEset, key, 0});
-    }
+    BuildDrawListWith<OwnDispatch>(group, methodMask, groupMask, ctx, core);
 }
 
 void System::SortDrawList(s32 core) {
@@ -307,26 +194,7 @@ void System::SortDrawList(s32 core) {
 }
 
 void System::DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core) {
-    MethodInfo mi{};
-    mi.textures.textureA = m_pCoreTexturesA[core];
-    mi.textures.textureB = m_pCoreTexturesB[core];
-    mi.textures.textureC = m_TextureC;
-    mi.textures.samplerAB = m_SamplerAB;
-    mi.textures.samplerC = m_SamplerC;
-    mi.pView = ctx.pView;
-    mi.pSystem = this;
-    mi.pCamera = ctx.pCamera;
-    mi.variation = ctx.variation;
-    mi.pCoreRingBuffer = &m_pCoreRingBuffers[core].buffer;
-    mi.pCoreCursor = m_pCoreCursors[core].pCursors + m_BufferSlot;
-    mi.bufferSlot = static_cast<u32>(m_BufferSlot);
-    mi.pSortRunStorage = &m_pCoreSortRunStorage[core];
-
-    for (usize i = 0;; ++i) {
-        DrawEntryVector* pList = m_pDrawLists[core].pEntries;
-        if (i >= pList->size()) return;
-        pList->pBegin[i].pEmitterSet->Draw(pCmd, pass, methodMask, mi, core);
-    }
+    DrawMethodWith<OwnDispatch>(pCmd, pass, methodMask, ctx, core);
 }
 
 }  // namespace nn::vfx

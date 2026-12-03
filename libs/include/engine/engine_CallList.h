@@ -24,9 +24,6 @@
     ENGINE_CALL(void, layer_lists_submit, (uint32_t kind, void* pLists, int32_t count, uint32_t isSplit, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
-    ENGINE_CALL(uint32_t, vfx_group_has_emitters, (void* pSystem, uint32_t group, uint32_t methodMask)) \
-    ENGINE_CALL(void, draw_method_dispatch, (void* pManager, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, const void* pCamera, uint32_t includesLastGroup)) \
-    ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
     ENGINE_CALL(void, vfx_draw_scene_method, (void* pView, void* pHolder, void* pConfig, uint32_t method, uint32_t unk4, uint32_t unk5, void* pUnk6, uint32_t unk7)) \
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
     ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
@@ -48,7 +45,6 @@
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
-    ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
     ENGINE_CALL(void, volume_mask_camera_set, (float nearDistance, float farDistance, void* pMask, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix)) \
     ENGINE_CALL(void, volume_mask_models_draw, (void* pMask, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, volume_mask_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pDepth)) \
@@ -137,6 +133,8 @@
     ENGINE_CALL(uint32_t, vfx_compute_program_bind, (const void* pOwner, void* pCommand, void* pEmitter, void* pInfo)) \
     ENGINE_CALL(void, vfx_callbacks_compute_bind, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
     ENGINE_CALL(void, vfx_callbacks_compute_post, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
+    ENGINE_CALL(void, sysbind_system, (const void* pCamera)) \
+    ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
     ENGINE_CALL(void, vfx_object_compute, (void* pCode, void* pObject, void* pCommand, void* pInfo)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
@@ -155,6 +153,11 @@
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
+    ENGINE_CALL(uint32_t, vfx_object_call, (void* pCode, void* pObject, void* pArgument, void* pInfo)) \
+    ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
+    ENGINE_CALL(uint32_t, vfx_renderer_value, (void* pCode, void* pRenderer, int32_t variation)) \
+    ENGINE_CALL(float, vfx_draw_key, (void* pCode, void* pSet, const void* pArguments)) \
+    ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
     ENGINE_CALL(uint32_t, smaa_output_is_ready, (void* pCode, void* pObject)) \
     ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
@@ -210,6 +213,7 @@
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
+    ENGINE_CALL(uint64_t, system_tick, (void)) \
     ENGINE_CALL(void*, thread_value, (uint32_t slot))   /* what the calling thread keeps in the slot */ \
     ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
     ENGINE_CALL(void, name_layer_list, (void)) \

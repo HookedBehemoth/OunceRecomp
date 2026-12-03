@@ -24,6 +24,7 @@ struct Addresses {
     void* pImageEnd = nullptr;
     void* pShadowBias = nullptr;         // the same (LocalShadowManager::DrawBiasPerShape)
     void* pDebugShapeDraw = nullptr;     // the same (the debug passes')
+    void* pVfxBindFunction = nullptr;    // the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem)
     void* pStaticShadowBias = nullptr;   // the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
 };
 

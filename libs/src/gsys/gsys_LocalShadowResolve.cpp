@@ -288,10 +288,9 @@ private:
     static bool HasEffects() {
         const VfxManager& vfx = GetVfx();
         if ((vfx.methodEnable & kVfxMethodMask) == 0) return false;
-        const engine::Calls& calls = engine::GetCalls();
-        if ((calls.vfx_group_has_emitters(vfx.pSystem, 0, kVfxMethodMask) & 1) != 0) return true;
-        const u32 lastGroup = calls.vfx_system_last_group(vfx.pSystem);
-        return (calls.vfx_group_has_emitters(vfx.pSystem, lastGroup, kVfxMethodMask) & 1) != 0;
+        if (vfx.pSystem->HasGroupEmitters(0, kVfxMethodMask)) return true;
+        const s32 lastGroup = vfx.pSystem->GetLastGroup();
+        return vfx.pSystem->HasGroupEmitters(lastGroup, kVfxMethodMask);
     }
 
     /// The effects' emitters that draw into the mask
@@ -318,7 +317,7 @@ private:
         block.targetD0 = -1;
         block.targetD4 = -1;
         block.pGroups = view.pGroups;
-        calls.draw_method_dispatch(&vfx, &m_Holder, view.pGroups->groups, view.pGroups->count, kVfxMethodMask, &block, 1);
+        vfx.DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&m_Holder), view.pGroups->groups, view.pGroups->count, kVfxMethodMask, block, true);
     }
 
     /// The stored map's shadow over the whole mask (f_831e5990)

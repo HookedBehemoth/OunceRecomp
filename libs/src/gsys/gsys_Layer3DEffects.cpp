@@ -312,11 +312,12 @@ void EffectStep::DrawMotionBlur() {
 
 bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const {
     const RmViewShadowHolder& groups = *view.pShadowHolder;
+    const auto& system = *static_cast<const nn::vfx::System*>(vfx.pSystem);
     for (s32 i = 0, count = groups.vfxGroupCount; i < count; ++i) {
-        if ((calls.vfx_group_has_emitters(vfx.pSystem, static_cast<u32>(groups.vfxGroups[i]), methodMask) & 1) != 0) return true;
+        if (system.HasGroupEmitters(groups.vfxGroups[i], methodMask)) return true;
     }
-    const u32 lastGroup = calls.vfx_system_last_group(vfx.pSystem);
-    return (calls.vfx_group_has_emitters(vfx.pSystem, lastGroup, methodMask) & 1) != 0;
+    const s32 lastGroup = system.GetLastGroup();
+    return system.HasGroupEmitters(lastGroup, methodMask);
 }
 
 void EffectStep::DrawVfxMethod(u32 method) {

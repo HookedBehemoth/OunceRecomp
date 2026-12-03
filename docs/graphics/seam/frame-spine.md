@@ -266,6 +266,10 @@ job) and `frame_spine.c` (the pass) run it.
 - Patches inside a replaced function do not run; the log names each at start (`s_replaced` in `frame_spine.c`: add a line for a newly replaced function). The job's list kind (`list_kinds.c`), its view record (`eng_jobs.c`) and
   `mesh_system.c`'s binds (libs' own) are done by hand; the model mirror's (`mirror_rjr_*`, `mirror_bias_load`) are not: with
   `hr.spine` they get nothing from jobs.
+- The effects' draws (`gsys::VfxManager::DrawEngineMethod`, `vfx_DrawWalk.h`, `vfx_DrawEngine.cpp`) are libs' down to the
+  renderers. The model mirror's four rows there (`mirror_vfx_state`, `mirror_vfx_dispatch`, `mirror_vfx_method`,
+  `mirror_vfx_dispatch_exit`) are not called for them: only the mirror's capture for hr reads them, and with `hr.spine`
+  that capture already has no jobs. The draws do not need them.
 
 ### Patches inside replaced functions
 

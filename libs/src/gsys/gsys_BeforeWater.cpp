@@ -75,7 +75,7 @@ void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& viewRecord, Render
     block.targetD4 = -1;
     block.pGroups = view.pGroups;
     const bool includesLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    calls.draw_method_dispatch(pManager, &holder, view.pGroups->groups, view.pGroups->count, 1u << method, &block, includesLast ? 1u : 0u);
+    pManager->DrawEngineMethod(reinterpret_cast<VfxGfxContext*>(&holder), view.pGroups->groups, view.pGroups->count, 1u << method, block, includesLast);
 }
 
 /// The translucent models' depth, where the options ask for it

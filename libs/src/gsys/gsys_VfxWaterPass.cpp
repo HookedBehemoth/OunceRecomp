@@ -110,7 +110,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     }
     cb.pGfxContext = pGfx;
     const bool includeLastGroup = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    calls.draw_method_dispatch(pMgr, pGfx, pGroups->groups, pGroups->count, mask, &cb, includeLastGroup ? 1u : 0u);
+    pMgr->DrawEngineMethod(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLastGroup);
 }
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
