@@ -115,6 +115,8 @@ void hr_host_spine_vfx_emitter_buffer_init(void *buffer, void *device, void *map
 void hr_host_spine_vfx_buffer_init(void *buffer, void *device, void *pool, uint32_t type, int64_t offset, uint64_t size, int32_t copies,
                                    uint32_t usage);
 void hr_host_spine_vfx_buffer_finalize(void *buffer);
+int32_t hr_host_spine_vfx_set_init(void *set, void *info);
+void hr_host_spine_vfx_set_init_pending(void *set, void *info);
 void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
 void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
 void hr_host_spine_before_water(void *pass, void *event);
@@ -364,6 +366,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_vfx_emitter_buffer_init) \
     X(spine_vfx_buffer_init) \
     X(spine_vfx_buffer_finalize) \
+    X(spine_vfx_set_init) \
+    X(spine_vfx_set_init_pending) \
     X(spine_vfx_set_write) \
     X(spine_vfx_compute) \
     X(spine_vfx_scene_method) \

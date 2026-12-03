@@ -46,6 +46,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_Compute.cpp',
     'src/vfx/vfx_ComputeEngine.cpp',
     'src/vfx/vfx_DrawEngine.cpp',
+    'src/vfx/vfx_EngineVirtuals.cpp',
     'src/vfx/vfx_StripeEngine.cpp',
     'src/vfx/vfx_RendererEngine.cpp',
     'src/vfx/vfx_ComputeProgram.cpp',

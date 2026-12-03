@@ -99,8 +99,8 @@ struct PickDesc : AttributeChannelDesc {
 struct ParticleAgeInput {
     const f32* pTime = nullptr;
     ParticleAttributeRef birthTime{};
-    f32 period;               // set only when the curve is looped
-    u8 isLooped;
+    f32 period;
+    u8 isLooped;              // set only when the curve is looped
 };
 struct LoopedParticleAgeInput {
     const f32* pTime = nullptr;

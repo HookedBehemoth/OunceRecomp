@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "engine/engine_Calls.h"
+
 namespace nn::vfx {
 
 void MemorySizeCounter::Add(u64 size, u64 alignment) {
@@ -13,6 +15,8 @@ void MemorySizeCounter::Add(u64 size, u64 alignment) {
     m_Total.alignment = std::max(m_Total.alignment, alignment);
     ++m_Count;
 }
+
+LinearAllocator::LinearAllocator() : m_pVirtuals(engine::GetAddresses().pVfxAllocatorVirtuals) {}
 
 void LinearAllocator::Init(u8* pMemory, u64 size) {
     m_pMemory = pMemory;

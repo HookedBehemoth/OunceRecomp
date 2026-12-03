@@ -222,8 +222,8 @@ item tables, so they are one row below.
 |---|---|---|---|---|---|---|
 | `vfx_particle_stream_write` 0x81260600 | an emitter's values, particles, live list and block; the stripes' vertices | write | every frame, per emitter | libs, under `hr.spine` | hook 0x81270c20 (`EmitterSet::WriteEngineGpuData`); no run reached the stripes | 620 |
 | `vfx_attr_buffer_copy_dirty` 0x81267bc0 | an effect owner's set-up: channels, values, buffers (the label names one piece of it) | write | once per emitter set resource | libs, not connected | `EmitterOwner` set-up (vfx_EmitterOwner.cpp); hook it | 691 |
-| `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs, not connected | `Emitter::Init`; hook it | 2685 |
-| `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs, not connected | `EmitterSet::Init`; hook it | 565 |
+| `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs, under `hr.spine` | inside the two set-ups below (`Emitter::Init`); the emitter's set-up no longer runs in the game | 2685 |
+| `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs, under `hr.spine` | hooks 0x8126f660 (`EmitterSet::Init`) and 0x8126ff40 (`EmitterSet::InitPendingEmitters`); modules, renderers and gsys' callbacks are called in the game; the set-ups of the GPU memory an emitter makes itself and of the stripes: read only | 565 |
 | `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | libs, not connected | `TemporaryBuffer::UploadBlock`; reached through the effects draw that libs has. Which game callers are left is not traced | 49 |
 | `f_8124dd90` | GPU emitters' block | write | per compute | libs, under `hr.spine` | part of `EmitterOwner::BindComputeProgram` | 79 |
 | `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | libs, under `hr.spine` | `BindVfxRenderer` | 827 |

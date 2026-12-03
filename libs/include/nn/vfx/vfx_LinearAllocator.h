@@ -22,18 +22,19 @@ private:
     u64 m_Count = 0;
 };
 
-/// Hands out a block of memory part after part
+/// Hands out a block of memory part after part. The engine's modules get one too, so it has the engine's table.
 class LinearAllocator {
 public:
-    virtual ~LinearAllocator() = default;
+    LinearAllocator();
 
     void Init(u8* pMemory, u64 size);                // f_814e65a0
-    virtual void* Allocate(u64 size, u64 alignment);   // f_814e65e0; null: no room
+    void* Allocate(u64 size, u64 alignment);   // f_814e65e0; null: no room
 
     u8* GetMemory() const { return m_pMemory; }
     u64 GetUsedSize() const { return m_UsedSize; }
 
 private:
+    const void* m_pVirtuals;
     u8* m_pMemory = nullptr;
     u64 m_Size = 0;
     u64 m_UsedSize = 0;

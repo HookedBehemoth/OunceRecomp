@@ -285,6 +285,8 @@ GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
 GUEST_FN_PTR(p_vfx_object_call_command, w0, as(x0, void *, object), as(x1, void *, command), as(x2, void *, argument), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_object_find_float, none, as(x0, void *, object), as(x1, const float **, out), as(x2, const char *, name), as(x3, uint64_t, length));
 GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
+GUEST_FN(0x800a8df0, x0, gfx_buffer_map, as(x0, uint64_t, buffer));
+GUEST_FN_PTR(p_vfx_object_query, x0, as(x0, const void *, object), as(x1, uint64_t, a), as(x2, uint64_t, b), as(x3, uint64_t, c));
 GUEST_FN_PTR(p_vfx_renderer_count, w0, as(x0, void *, renderer), as(w1, int32_t, count), as(x2, void *, info));
 GUEST_FN_PTR(p_vfx_primitive_bind, none, as(x0, void *, primitive), as(x1, void *, command), as(w2, int32_t, index), as(x3, void *, info));
 GUEST_FN_PTR(p_vfx_primitive_draw, none, as(x0, void *, primitive), as(x1, void *, command), as(w2, int32_t, instances), as(w3, int32_t, base), as(x4, void *, info));
@@ -360,6 +362,9 @@ static void vfx_object_find_float(void *code, void *object, const float **out, c
     p_vfx_object_find_float(CODE(code), object, out, name, length);
 }
 static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
+static uint64_t vfx_object_query(void *code, const void *object, uint64_t a, uint64_t b, uint64_t c) {
+    return p_vfx_object_query(CODE(code), object, a, b, c);
+}
 static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
 static void vfx_primitive_bind(void *code, void *primitive, void *command, int32_t index, void *info) {
     p_vfx_primitive_bind(CODE(code), primitive, command, index, info);
@@ -951,6 +956,51 @@ static void add_vfx_set_copies(uint64_t set, int32_t copy) {
         add_vfx_buffer("an emitter's live list", emitter + 0x2e0, copy);
         if (VFX_FLAG(emitter + 0x4f0)) spine_check_state_add("an emitter's block", G64(emitter + 0x508) + G64(emitter + 0x520) * copy, 0x1d0);
     }
+}
+/* (a set's set-up: the set, its memory, its emitters with theirs, their part of the GPU's memory, the random numbers. The
+   check runs the game's version first, so what is made elsewhere is made twice: buffers, and the objects of one module) */
+static void add_vfx_set(uint64_t set, uint64_t info) {
+    spine_check_state_add("a set", set, 0x4c8);
+    spine_check_state_add("a set's info", info, 0x30);
+    spine_check_state_add("a set's memory", G64(set + 0x4a8), (uint32_t)G64(set + 0x4b0));
+    spine_check_state_add("a set's drawn emitters", G64(set + 0xd8), 8 * G32(set + 0xc8));
+    spine_check_state_add("a set's slots", G64(set + 0x3f8), 0x30 * G32(set + 0xc8));
+    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
+        const uint64_t slot = G64(set + 0x3f8) + 0x30 * i, emitter = G64(G64(set + 0xc0) + 8 * i);
+        spine_check_state_add("an emitter's memory", G64(slot), (uint32_t)G64(slot + 0x8));
+        spine_check_state_add("an emitter's random numbers", G64(emitter + 0x68), 0x20);
+    }
+    if (VFX_FLAG(set + 0x410)) spine_check_state_add("a set's GPU memory", gfx_buffer_map(set + 0x430), (uint32_t)G64(set + 0x498));
+}
+PATCH_FUNC(0x8126f660, word(0xd503237f), body(0x4cd196115e77c5f1), aapcs, w0, vfx_set_init, orig, sp, as(x0, set), as(x1, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, info);
+    const int checked = spine_check_state_begin();
+    uint32_t result = 0;
+    if (checked) {
+        add_vfx_set(set, info);
+        result = (uint32_t)guest_orig(orig, set, info);
+        spine_check_state_libs();
+    }
+    const uint32_t libs = (uint32_t)api->spine_vfx_set_init(GP(set), GP(info));
+    if (checked) spine_check_state_end((libs & 1) == (result & 1) ? "effect set's set-up" : "effect set's set-up, another result");
+    return libs;
+}
+/* (the emitters that start later) */
+PATCH_FUNC(0x8126ff40, word(0xb9401c08), body(0x21596c1dffdd6914), aapcs, none, vfx_set_init_pending, orig, sp, as(x0, set), as(x1, info)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, set, info);
+        return;
+    }
+    const int checked = (int32_t)G32(set + 0x1c) > 0 && spine_check_state_begin();
+    if (checked) {
+        add_vfx_set(set, info);
+        guest_orig(orig, set, info);
+        spine_check_state_libs();
+    }
+    api->spine_vfx_set_init_pending(GP(set), GP(info));
+    if (checked) spine_check_state_end("effect set's later set-up");
 }
 /* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
 PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, orig, sp, as(x0, set), as(w1, copy), as(x2, info)) {

@@ -2,6 +2,7 @@
 
 // What the engine's effect objects are, by the tables of their functions.
 #include "engine/engine_Calls.h"
+#include "nn/vfx/vfx_LinearAllocator.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_Resource.h"
 
@@ -40,7 +41,10 @@ struct StripeAResource : public RendererResource {
     nn::gfx::RasterizerState rasterizerState{};
     u8 reserved104[4] = {};
     u64 viewBlockAlignment = 0;
+    u8 reserved110[0x128 - 0x110] = {};
+    AlignedSize gpuMemorySize{};   // of an emitter
 };
+static_assert(NN_OFFSETOF(StripeAResource, gpuMemorySize) == 0x128);
 static_assert(NN_OFFSETOF(StripeAResource, variations) == 0x40);
 static_assert(NN_OFFSETOF(StripeAResource, blendState) == 0x90);
 static_assert(NN_OFFSETOF(StripeAResource, viewBlockAlignment) == 0x108);
@@ -55,7 +59,10 @@ struct StripeBResource : public RendererResource {   // StripeC's too
     nn::gfx::RasterizerState rasterizerState{};
     u8 reservedEc[4] = {};
     u64 viewBlockAlignment = 0;
+    u8 reservedF8[0x110 - 0xf8] = {};
+    AlignedSize gpuMemorySize{};   // of an emitter
 };
+static_assert(NN_OFFSETOF(StripeBResource, gpuMemorySize) == 0x110);
 static_assert(NN_OFFSETOF(StripeBResource, variations) == 0x40);
 static_assert(NN_OFFSETOF(StripeBResource, blendState) == 0x78);
 static_assert(NN_OFFSETOF(StripeBResource, viewBlockAlignment) == 0xf0);

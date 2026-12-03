@@ -20,11 +20,11 @@ f32 Random::GetF32() {
 }
 
 f32 Random::GetF32Signed() {
-    return GetF32() * 2.0f - 1.0f;
+    return Random::GetF32() * 2.0f - 1.0f;
 }
 
 u32 Random::GetU32Below(u32 end) {
-    return end != 0 ? GetU32() % end : 0;
+    return end != 0 ? Random::GetU32() % end : 0;
 }
 
 nn::util::Float3 GetRandomUnitVector(Random* pRandom) {

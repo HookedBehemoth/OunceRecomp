@@ -180,6 +180,7 @@
     ENGINE_CALL(uint32_t, vfx_object_call_command, (void* pCode, void* pObject, void* pCommand, void* pArgument, void* pInfo)) \
     ENGINE_CALL(void, vfx_object_find_float, (void* pCode, void* pObject, const float** ppOut, const char* pName, uint64_t length)) \
     ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
+    ENGINE_CALL(uint64_t, vfx_object_query, (void* pCode, const void* pObject, uint64_t a, uint64_t b, uint64_t c)) \
     ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
     ENGINE_CALL(void, vfx_primitive_bind, (void* pCode, void* pPrimitive, void* pCommand, int32_t index, void* pInfo)) \
     ENGINE_CALL(void, vfx_primitive_draw, (void* pCode, void* pPrimitive, void* pCommand, int32_t instanceCount, int32_t baseInstance, void* pInfo)) \
@@ -603,6 +604,7 @@
     ENGINE_ADDRESS(pVfxDefaults)         /* gsys' numbers for effects */ \
     ENGINE_ADDRESS(pVfxParticleResource) /* the functions of the effects' resources, by their kind */ \
     ENGINE_ADDRESS(pVfxStripeAResource) \
+    ENGINE_ADDRESS(pVfxAllocatorVirtuals) /* a LinearAllocator's functions */ \
     ENGINE_ADDRESS(pVfxStripeBResource) \
     ENGINE_ADDRESS(pVfxStripeCResource) \
     ENGINE_ADDRESS(pVfxSceneColorResource) \

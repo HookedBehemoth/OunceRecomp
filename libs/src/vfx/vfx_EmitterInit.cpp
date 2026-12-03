@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "nn/util/util_Memory.h"
+#include "vfx_EngineVirtuals.h"
 
 namespace nn::vfx {
 namespace {
@@ -242,7 +243,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
     for (s32 i = 0; i < count; ++i) {
         ModuleResource* pResource = m_pInitOwner->ppModuleResources[i];
         if (pResource == nullptr) return false;
-        Module* pModule = pResource->CreateModule(create);
+        Module* pModule = virtuals::Create(*pResource, create);
         if (pModule == nullptr) return false;
         const_cast<Module**>(m_ppModules)[i] = pModule;
         if (!info.event.pSystem->InvokeModuleCreate(pModule, pResource, create)) return false;
@@ -278,7 +279,7 @@ bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allo
     for (s32 i = 0; i < count; ++i) {
         RendererModuleResource* pResource = m_pInitOwner->ppRendererResources[i];
         if (pResource == nullptr) return false;
-        Renderer* pRenderer = pResource->CreateRenderer(create);
+        Renderer* pRenderer = virtuals::Create(*pResource, create);
         if (pRenderer == nullptr) return false;
         const_cast<Renderer**>(m_ppRenderers)[i] = pRenderer;
         if (!info.event.pSystem->InvokeRendererCreate(pRenderer, pResource, create)) return false;
@@ -290,10 +291,10 @@ void Emitter::FindTransform() {
     const EmitterOwner& owner = *m_pOwner;
     const auto findFloat3 = [this](const nn::util::Float3** ppOut, const nn::util::Float3* pKnown, std::string_view name) {
         if (pKnown != nullptr) *ppOut = pKnown;
-        else FindFloat3(ppOut, name);
+        else virtuals::FindFloat3(*this, ppOut, name);
     };
     if (owner.pFollowType != nullptr) m_pFollowType = owner.pFollowType;
-    else FindInt(&m_pFollowType, "ParticleFollowType/ParticleFollowType");
+    else virtuals::FindInt(*this, &m_pFollowType, "ParticleFollowType/ParticleFollowType");
     findFloat3(&m_pScale, owner.pTransformScale, "EmitterTransform/EmitterTransformScale");
     findFloat3(&m_pRotate, owner.pTransformRotation, "EmitterTransform/EmitterTransformRotation");
     findFloat3(&m_pRotateRandomRange, owner.pTransformRandomRotation, "EmitterTransform/EmitterTransformRandomRotation");
@@ -301,7 +302,7 @@ void Emitter::FindTransform() {
     findFloat3(&m_pTranslateRandomRange, owner.pTransformRandomPosition,
                "EmitterTransform/EmitterTransformRandomPosition");
     if (owner.pIsRandomWidthUpdateEnabled != nullptr) m_pIsRandomWidthUpdateEnabled = owner.pIsRandomWidthUpdateEnabled;
-    else FindBool(&m_pIsRandomWidthUpdateEnabled, "EmitterTransform/IsRandomWidthUpdateEnabled");
+    else virtuals::FindBool(*this, &m_pIsRandomWidthUpdateEnabled, "EmitterTransform/IsRandomWidthUpdateEnabled");
 }
 
 // Sorts the modules and the renderers, and asks them for their events
@@ -309,13 +310,17 @@ void Emitter::CollectEvents() {
     Module** ppModules = const_cast<Module**>(m_ppModules);
     Renderer** ppRenderers = const_cast<Renderer**>(m_ppRenderers);
     std::stable_sort(ppModules, ppModules + m_ModuleCount,
-                     [](const Module* pA, const Module* pB) { return pA->GetPriority() < pB->GetPriority(); });
+                     [](const Module* pA, const Module* pB) {
+                         return virtuals::GetPriority(*pA) < virtuals::GetPriority(*pB);
+                     });
     std::stable_sort(ppRenderers, ppRenderers + m_RendererCount,
-                     [](const Renderer* pA, const Renderer* pB) { return pA->GetPriority() < pB->GetPriority(); });
+                     [](const Renderer* pA, const Renderer* pB) {
+                         return virtuals::GetPriority(*pA) < virtuals::GetPriority(*pB);
+                     });
     m_ModuleEventMask = 0;
     m_RendererEventMask = 0;
-    for (s32 i = 0; i < m_ModuleCount; ++i) m_ModuleEventMask |= m_ppModules[i]->CollectEvents();
-    for (s32 i = 0; i < m_RendererCount; ++i) m_RendererEventMask |= m_ppRenderers[i]->CollectEvents();
+    for (s32 i = 0; i < m_ModuleCount; ++i) m_ModuleEventMask |= virtuals::CollectEvents(*m_ppModules[i]);
+    for (s32 i = 0; i < m_RendererCount; ++i) m_RendererEventMask |= virtuals::CollectEvents(*m_ppRenderers[i]);
 }
 
 void Emitter::ListModulesByEvent() {
@@ -361,8 +366,8 @@ bool Emitter::InitModules(const EmitterInitInfo& info) {
         init.unk20 = info.event.unk28;
         init.pIsFadingIn = &m_IsFadingIn;
         init.pIsEmissionStopped = &m_IsEmissionStopped;
-        if (!pModule->OnInit(init)) return false;
-        if (!system.InvokeModuleInit(pModule, pModule->GetResource(), init)) return false;
+        if (!virtuals::Init(*pModule, init)) return false;
+        if (!system.InvokeModuleInit(pModule, virtuals::GetResource(*pModule), init)) return false;
     }
     for (s32 i = 0; i < m_RendererCount; ++i) {
         Renderer* pRenderer = m_ppRenderers[i];
@@ -373,8 +378,8 @@ bool Emitter::InitModules(const EmitterInitInfo& info) {
         init.pEmitterSet = info.event.pEmitterSet;
         init.pEmitter = this;
         init.unk28 = info.event.unk28;
-        if (!pRenderer->OnInit(init)) return false;
-        if (!system.InvokeRendererInit(pRenderer, pRenderer->GetModuleResource(), init)) return false;
+        if (!virtuals::Init(*pRenderer, init)) return false;
+        if (!system.InvokeRendererInit(pRenderer, virtuals::GetResource(*pRenderer), init)) return false;
     }
     EmitterEventInfo event = info.event;
     return system.InvokeEmitterModulesInit(this, *m_pInitOwner, event);
@@ -386,16 +391,16 @@ void Emitter::InitEndTime() {
     m_FadeScale = 1.0f;
     m_FadeValue = m_IsFadingIn != 0 ? 0.0f : 1.0f;
     if (owner.pIsInfiniteLifespan != nullptr) m_pIsInfiniteLifespan = owner.pIsInfiniteLifespan;
-    else FindBool(&m_pIsInfiniteLifespan, "ParticleLifetime/IsInfiniteLifespanEnabled");
+    else virtuals::FindBool(*this, &m_pIsInfiniteLifespan, "ParticleLifetime/IsInfiniteLifespanEnabled");
 
     const s32* pTimeStart = owner.pTimeBasedStartFrame;
-    if (pTimeStart == nullptr) FindInt(&pTimeStart, "EmissionTimeBased/StartFrame");
+    if (pTimeStart == nullptr) virtuals::FindInt(*this, &pTimeStart, "EmissionTimeBased/StartFrame");
     const s32* pTimeDuration = owner.pTimeBasedDuration;
-    if (pTimeDuration == nullptr) FindInt(&pTimeDuration, "EmissionTimeBased/EmissionDuration");
+    if (pTimeDuration == nullptr) virtuals::FindInt(*this, &pTimeDuration, "EmissionTimeBased/EmissionDuration");
     const s32* pDistanceStart = owner.pDistanceBasedStartFrame;
-    if (pDistanceStart == nullptr) FindInt(&pDistanceStart, "EmissionDistanceBased/StartFrame");
+    if (pDistanceStart == nullptr) virtuals::FindInt(*this, &pDistanceStart, "EmissionDistanceBased/StartFrame");
     const s32* pDistanceDuration = owner.pDistanceBasedDuration;
-    if (pDistanceDuration == nullptr) FindInt(&pDistanceDuration, "EmissionDistanceBased/EmissionDuration");
+    if (pDistanceDuration == nullptr) virtuals::FindInt(*this, &pDistanceDuration, "EmissionDistanceBased/EmissionDuration");
 
     s32 start, duration;
     if (pTimeStart == nullptr || pTimeDuration == nullptr) {
@@ -414,9 +419,9 @@ void Emitter::InitEndTime() {
 void Emitter::InitTransformRandom() {
     const auto draw = [this] {
         nn::util::Float3 random;
-        random.x = m_pRandom->GetF32Signed();
-        random.y = m_pRandom->GetF32Signed();
-        random.z = m_pRandom->GetF32Signed();
+        random.x = m_pRandom->Random::GetF32Signed();
+        random.y = m_pRandom->Random::GetF32Signed();
+        random.z = m_pRandom->Random::GetF32Signed();
         return random;
     };
     m_RotateRandom = draw();
@@ -441,7 +446,7 @@ bool Emitter::AllocateGpuMemory(const EmitterInitInfo& info, EmitterGpuMemory* p
     const s64 particleSize = static_cast<s64>(m_pOwnerState->particleRecordSize) * m_ComputeParticleCount;
     AddBuffer(counter, pDevice, particleSize, IsCpuEmitter() ? bufferCount : 1);
     for (s32 i = 0; i < m_pInitOwner->rendererResourceCount; ++i) {
-        const AlignedSize size = m_pInitOwner->ppRendererResources[i]->GetGpuMemorySize();
+        const AlignedSize size = virtuals::GetGpuMemorySize(*m_pInitOwner->ppRendererResources[i]);
         if (size.size != 0) counter.Add(size.size, size.alignment);
     }
     AddBuffer(counter, pDevice, EmitterBlock::BlockSize, bufferCount);
@@ -458,10 +463,10 @@ bool Emitter::AllocateGpuMemory(const EmitterInitInfo& info, EmitterGpuMemory* p
         return true;
     }
     GpuHeap& heap = *context.pGpuHeap;
-    const s64 offset = heap.Allocate(total.size, total.alignment);
+    const s64 offset = virtuals::Allocate(heap, total.size, total.alignment);
     if (offset < 0) return false;
-    void* pPool = heap.GetMemoryPool();
-    const u32 poolType = heap.GetMemoryPoolType();
+    void* pPool = virtuals::GetMemoryPool(heap);
+    const u32 poolType = virtuals::GetMemoryPoolType(heap);
     m_OwnGpuBuffer.Init(pDevice, pPool, poolType, offset, total.size, 1, EmitterBufferUsage,
                         "m_EmitterPreallocatedGpuBuffer");
     pOut->pMapped = static_cast<u8*>(m_OwnGpuBuffer.GetBuffer().Map());
@@ -535,7 +540,7 @@ bool Emitter::InitParticles(const EmitterInitInfo& info, LinearAllocator& alloca
 bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
     System& system = *info.event.pSystem;
     bool isEmissionReplaced = false;
-    for (s32 i = 0; i < m_ModuleCount; ++i) isEmissionReplaced |= m_ppModules[i]->IsEmissionReplaced();
+    for (s32 i = 0; i < m_ModuleCount; ++i) isEmissionReplaced |= virtuals::IsEmissionReplaced(*m_ppModules[i]);
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         Module* pModule = m_ppModules[i];
         if (!pModule->HasEvent(ModuleEvent_Start)) continue;
@@ -547,8 +552,8 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         start.pAttributes = &m_AttributeBuffer;
         start.unk28 = info.event.unk28;
         start.isEmissionReplaced = isEmissionReplaced;
-        if (!pModule->OnStart(start)) return false;
-        if (!system.InvokeModuleStart(pModule, pModule->GetResource(), start)) return false;
+        if (!virtuals::Start(*pModule, start)) return false;
+        if (!system.InvokeModuleStart(pModule, virtuals::GetResource(*pModule), start)) return false;
     }
     for (s32 i = 0; i < m_RendererCount; ++i) {
         Renderer* pRenderer = m_ppRenderers[i];
@@ -564,7 +569,7 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         start.pGpuMemory = gpu.pMapped;
         start.gpuAddress = gpu.address;
         start.gpuOffset = info.gpuOffset;
-        if (!pRenderer->OnStart(start)) return false;
+        if (!virtuals::Start(*pRenderer, start)) return false;
 
         RendererSecondStartInfo second;
         second.pContext = info.event.pContext;
@@ -574,8 +579,8 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         second.pAttributes = &m_AttributeBuffer;
         second.pRenderer = pRenderer;
         second.unk30 = info.event.unk28;
-        if (!pRenderer->OnSecondStart(second)) return false;
-        if (!system.InvokeRendererStart(pRenderer, pRenderer->GetModuleResource(), start)) return false;
+        if (!virtuals::StartSecond(*pRenderer, second)) return false;
+        if (!system.InvokeRendererStart(pRenderer, virtuals::GetResource(*pRenderer), start)) return false;
     }
     EmitterEventInfo event = info.event;
     return system.InvokeEmitterStart(this, *m_pInitOwner, event);
@@ -616,7 +621,7 @@ bool Emitter::InitGpuBuffers(LinearAllocator& allocator, EmitterGpuMemory& gpu, 
 
 // Where the particles' values are: in their slots, and in the record the shaders read. All particles start dead.
 void Emitter::BindAttributes() {
-    FindWritableFloat(&m_pTimeChannel, "BasicChannels/Time");
+    virtuals::FindWritableFloat(*this, &m_pTimeChannel, "BasicChannels/Time");
     if (!m_AttributeBuffer.IsValid()) return;
     const EmitterOwner& owner = *m_pOwner;
     ParticleAttributeBuffer& attributes = m_AttributeBuffer;
@@ -672,15 +677,15 @@ void Emitter::BindModuleAttributes(const EmitterInitInfo& info) {
         Module* pModule = m_ppModules[i];
         if (!pModule->HasEvent(ModuleEvent_AttributeBind)) continue;
         AttributeBindInfo bind = makeInfo();
-        pModule->OnAttributeBind(bind);
-        system.InvokeModuleAttributeBind(pModule, pModule->GetResource(), bind);
+        virtuals::BindAttributes(*pModule, bind);
+        system.InvokeModuleAttributeBind(pModule, virtuals::GetResource(*pModule), bind);
     }
     for (s32 i = 0; i < m_RendererCount; ++i) {
         Renderer* pRenderer = m_ppRenderers[i];
         if (!pRenderer->HasEvent(ModuleEvent_AttributeBind)) continue;
         AttributeBindInfo bind = makeInfo();
-        pRenderer->OnAttributeBind(bind);
-        system.InvokeRendererAttributeBind(pRenderer, pRenderer->GetModuleResource(), bind);
+        virtuals::BindAttributes(*pRenderer, bind);
+        system.InvokeRendererAttributeBind(pRenderer, virtuals::GetResource(*pRenderer), bind);
     }
     EmitterEventInfo event = info.event;
     system.InvokeEmitterAttributeBind(this, *m_pInitOwner, event);
@@ -691,10 +696,10 @@ void Emitter::ListEntries() {
     if (capacity == 0) return;
     s32 count = 0;
     for (s32 i = 0; i < m_ModuleCount && count < capacity; ++i) {
-        count += m_ppModules[i]->ListEntries(m_pListEntries + count);
+        count += virtuals::ListEntries(*m_ppModules[i], m_pListEntries + count);
     }
     for (s32 i = 0; i < m_RendererCount && count < capacity; ++i) {
-        count += m_ppRenderers[i]->ListEntries(m_pListEntries + count);
+        count += virtuals::ListEntries(*m_ppRenderers[i], m_pListEntries + count);
     }
     m_HasListEntries = count > 0;
 }
@@ -767,78 +772,105 @@ bool Emitter::Init(const EmitterOwner& owner, const EmitterInitInfo& info, std::
 
 bool System::InvokeEmitterInit(Emitter* pEmitter, const EmitterOwner& owner, EmitterEventInfo& info) {
     for (CallbackObject* pObj : m_EmitterInit) {
-        if (!pObj->OnEmitterInit(pEmitter, owner, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterInit,
+                                                &CallbackObject::OnEmitterInit, pEmitter, owner, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeEmitterModulesInit(Emitter* pEmitter, const EmitterOwner& owner, EmitterEventInfo& info) {
     for (CallbackObject* pObj : m_EmitterModulesInit) {
-        if (!pObj->OnEmitterModulesInit(pEmitter, owner, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterModulesInit,
+                                                &CallbackObject::OnEmitterModulesInit, pEmitter, owner, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeEmitterStart(Emitter* pEmitter, const EmitterOwner& owner, EmitterEventInfo& info) {
     for (CallbackObject* pObj : m_EmitterStart) {
-        if (!pObj->OnEmitterStart(pEmitter, owner, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterStart,
+                                                &CallbackObject::OnEmitterStart, pEmitter, owner, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 void System::InvokeEmitterAttributeBind(Emitter* pEmitter, const EmitterOwner& owner, EmitterEventInfo& info) {
-    for (CallbackObject* pObj : m_EmitterAttributeBind) pObj->OnEmitterAttributeBind(pEmitter, owner, info);
+    for (CallbackObject* pObj : m_EmitterAttributeBind) {
+        virtuals::CallBack(*pObj, virtuals::Callback_EmitterAttributeBind,
+                          &CallbackObject::OnEmitterAttributeBind, pEmitter, owner, info);
+    }
 }
 
 bool System::InvokeModuleCreate(Module* pModule, ModuleResource* pResource, ModuleCreateInfo& info) {
     for (CallbackObject* pObj : m_ModuleCreate) {
-        if (!pObj->OnModuleCreate(pModule, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_ModuleCreate,
+                                                &CallbackObject::OnModuleCreate, pModule, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeModuleInit(Module* pModule, ModuleResource* pResource, ModuleInitInfo& info) {
     for (CallbackObject* pObj : m_ModuleInit) {
-        if (!pObj->OnModuleInit(pModule, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_ModuleInit,
+                                                &CallbackObject::OnModuleInit, pModule, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeModuleStart(Module* pModule, ModuleResource* pResource, ModuleStartInfo& info) {
     for (CallbackObject* pObj : m_ModuleStart) {
-        if (!pObj->OnModuleStart(pModule, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_ModuleStart,
+                                                &CallbackObject::OnModuleStart, pModule, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 void System::InvokeModuleAttributeBind(Module* pModule, ModuleResource* pResource, AttributeBindInfo& info) {
-    for (CallbackObject* pObj : m_ModuleAttributeBind) pObj->OnModuleAttributeBind(pModule, pResource, info);
+    for (CallbackObject* pObj : m_ModuleAttributeBind) {
+        virtuals::CallBack(*pObj, virtuals::Callback_ModuleAttributeBind,
+                          &CallbackObject::OnModuleAttributeBind, pModule, pResource, info);
+    }
 }
 
 bool System::InvokeRendererCreate(Renderer* pRenderer, RendererModuleResource* pResource, RendererCreateInfo& info) {
     for (CallbackObject* pObj : m_RendererCreate) {
-        if (!pObj->OnRendererCreate(pRenderer, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_RendererCreate,
+                                                &CallbackObject::OnRendererCreate, pRenderer, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeRendererInit(Renderer* pRenderer, RendererModuleResource* pResource, RendererInitInfo& info) {
     for (CallbackObject* pObj : m_RendererInit) {
-        if (!pObj->OnRendererInit(pRenderer, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_RendererInit,
+                                                &CallbackObject::OnRendererInit, pRenderer, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 bool System::InvokeRendererStart(Renderer* pRenderer, RendererModuleResource* pResource, RendererStartInfo& info) {
     for (CallbackObject* pObj : m_RendererStart) {
-        if (!pObj->OnRendererStart(pRenderer, pResource, info)) return false;
+        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_RendererStart,
+                                                &CallbackObject::OnRendererStart, pRenderer, pResource, info);
+        if (!isGoing) return false;
     }
     return true;
 }
 
 void System::InvokeRendererAttributeBind(Renderer* pRenderer, RendererModuleResource* pResource,
                                          AttributeBindInfo& info) {
-    for (CallbackObject* pObj : m_RendererAttributeBind) pObj->OnRendererAttributeBind(pRenderer, pResource, info);
+    for (CallbackObject* pObj : m_RendererAttributeBind) {
+        virtuals::CallBack(*pObj, virtuals::Callback_RendererAttributeBind,
+                          &CallbackObject::OnRendererAttributeBind, pRenderer, pResource, info);
+    }
 }
 
 }  // namespace nn::vfx
