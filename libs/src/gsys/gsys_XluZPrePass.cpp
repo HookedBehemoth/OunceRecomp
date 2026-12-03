@@ -35,8 +35,6 @@ constexpr u32 kInline_TextureHandles = 1u << 0;   // the pass's textures are bou
 constexpr u32 kEvent_Begin = 0;
 constexpr u32 kEvent_End = 4;
 constexpr u32 kDelegateInvoke = 0;
-constexpr u32 kDelegateIsNoDummy = 2;
-constexpr usize kVtableHeader = 0x10;
 
 struct Step {
     u32 itemMask = 0;
@@ -101,7 +99,7 @@ private:
         for (f32& channel : key.blendColor) channel = 1.0f;
         key.registeredMask = step.registeredMask;
         // (the engine's empty delegate: its code asks it whether it is one)
-        *reinterpret_cast<void**>(&key.perShapeDraw) = static_cast<u8*>(addresses.pEmptyShapeDelegateVtable) + kVtableHeader;
+        *reinterpret_cast<void**>(&key.perShapeDraw) = addresses.pEmptyShapeDraw;
         key.pName = step.pName;
         const RmViewViewport* pTarget = view.pViewport;
         for (s32 i = 0; i < 4; ++i) {
@@ -119,16 +117,15 @@ private:
     }
 
     void TellObserver(const RenderPassKey& key, u32 kind) {
-        const engine::Calls& calls = engine::GetCalls();
         const void* pObserver = &view.observer;
-        if ((calls.delegate_is_bound(engine::GetVirtual(pObserver, kDelegateIsNoDummy), pObserver) & 1) == 0) return;
+        if (engine::HasVirtuals(pObserver, engine::GetAddresses().pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
         event.kind = static_cast<s32>(kind);
         event.passKind = key.passKind;
         event.pOwner = &view;
         event.pOwner2 = &view;
-        calls.delegate_invoke(engine::GetVirtual(pObserver, kDelegateInvoke), pObserver, &event);
+        engine::GetCalls().delegate_invoke(engine::GetVirtual(pObserver, kDelegateInvoke), pObserver, &event);
     }
 
     /// (f_806811d0)

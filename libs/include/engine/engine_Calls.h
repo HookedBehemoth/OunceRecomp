@@ -50,6 +50,9 @@ inline void SetUp(const Calls& calls, const Addresses& addresses) {
 /// The code pointer `index` of an object's virtual function table
 inline void* GetVirtual(const void* pObject, usize index) { return (*static_cast<void* const* const*>(pObject))[index]; }
 
+/// Whether an object's virtual function table is the one at pTable
+inline bool HasVirtuals(const void* pObject, const void* pTable) { return *static_cast<const void* const*>(pObject) == pTable; }
+
 /// Whether the object was made by the game: its virtual function table lies in the game's image, and its functions are
 /// called through GetCalls
 inline bool IsEngineObject(const void* pObject) {

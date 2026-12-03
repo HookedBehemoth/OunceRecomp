@@ -124,7 +124,6 @@ private:
 
     void DrawModels() {
         constexpr s32 kInvokeSlot = 0;
-        constexpr s32 kIsNoDummySlot = 2;
         m_Buffer.SetSize(agl::record::GetSize(m_Color.Get()));
         m_Buffer.buffer.SetVirtualSize(m_ViewBuffer.GetVirtualWidth(), m_ViewBuffer.GetVirtualHeight());
         m_Buffer.viewport = MakeViewport();
@@ -135,13 +134,12 @@ private:
         clear.depth = 1.0f;
         agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
         agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
-        const engine::Calls& calls = engine::GetCalls();
         const void* pCallback = &m_Target.pVirtuals;
-        if ((calls.delegate_is_bound(engine::GetVirtual(pCallback, kIsNoDummySlot), pCallback) & 1u) != 0) {
+        if (!engine::HasVirtuals(pCallback, engine::GetAddresses().pEmptyReflectionModels)) {
             ModelsArgument argument;
             argument.viewSlot = m_ViewSlot;
             argument.pHolder = &m_Holder;
-            calls.delegate_invoke(engine::GetVirtual(pCallback, kInvokeSlot), pCallback, &argument);
+            engine::GetCalls().delegate_invoke(engine::GetVirtual(pCallback, kInvokeSlot), pCallback, &argument);
         }
         End();
     }

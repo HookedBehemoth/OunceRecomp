@@ -126,7 +126,6 @@ inline void ShowMeanwhile(RmViewRecord& view, s32 slot, const void* pTexture) {
 /// The key of a pass over one of the view's queues, as the game makes it
 inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags,
                            u32 viewIndex = 0) {
-    constexpr usize kVtableHeader = 0x10;
     const engine::Addresses& addresses = engine::GetAddresses();
     PassCallKey call;
     RenderPassKey& key = call.key;
@@ -142,7 +141,7 @@ inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, 
     key.passKind = -1;
     for (f32& value : key.blendColor) value = 1.0f;
     // (jobs are found by the key's bytes, and the empty delegate is part of them: the game's class)
-    void* pNoDraw[4] = {static_cast<u8*>(addresses.pNoShapeDraw) + kVtableHeader};
+    void* pNoDraw[4] = {addresses.pEmptyShapeDraw};
     static_assert(sizeof(pNoDraw) == sizeof(key.perShapeDraw));
     std::memcpy(static_cast<void*>(&key.perShapeDraw), pNoDraw, sizeof(pNoDraw));
     key.pName = pName;

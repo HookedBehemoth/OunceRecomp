@@ -522,10 +522,9 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     RenderViewHelper& helper = pipeline.viewHelper;
     RenderPassConfigEntry& entry = GetEntry();
     auto& settings = *static_cast<SmaaSettings*>(helper.pSmaa);
-    constexpr u32 kIsReady = 2;
     constexpr u32 kDraw = 0;
     void* pOutput = helper.smaaOutput;
-    const bool isReady = (calls.smaa_output_is_ready(engine::GetVirtual(pOutput, kIsReady), pOutput) & 1) != 0;
+    const bool isReady = !engine::HasVirtuals(pOutput, engine::GetAddresses().pEmptySmaaOutput);
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
         agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);

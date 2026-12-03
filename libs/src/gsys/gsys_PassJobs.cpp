@@ -14,21 +14,19 @@ namespace gsys {
 namespace {
 
 constexpr usize kVirtual_Invoke = 0;
-constexpr usize kVirtual_IsBound = 0x10 / 8;
 constexpr s32 kMaxJobs = 0xff;
 constexpr s32 kEvent_Begin = 0;
 constexpr s32 kEvent_End = 4;
 
 void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s32 kind) {
-    const engine::Calls& calls = engine::GetCalls();
-    if ((calls.delegate_is_bound(engine::GetVirtual(&view.observer, kVirtual_IsBound), &view.observer) & 1) == 0) return;
+    if (engine::HasVirtuals(&view.observer, engine::GetAddresses().pEmptyViewObserver)) return;
     PassDrawEvent event;
     event.pHolder = &holder.GetJobHolder();
     event.kind = kind;
     event.passKind = passKind;
     event.pOwner = &view;
     event.pOwner2 = &view;
-    calls.delegate_invoke(engine::GetVirtual(&view.observer, kVirtual_Invoke), &view.observer, &event);
+    engine::GetCalls().delegate_invoke(engine::GetVirtual(&view.observer, kVirtual_Invoke), &view.observer, &event);
 }
 
 /// The word the engine sets in the NVN command buffer before it calls lists (meaning unknown; inlined NVN code)

@@ -208,7 +208,7 @@ private:
         PassCallKey call;
         const engine::Addresses& addresses = engine::GetAddresses();
         InitPassKey(call.key, words, agl::record::GetViewportVirtuals());
-        const u64 delegate[4] = {reinterpret_cast<u64>(addresses.pEmptyDelegateVirtuals) + agl::kVirtualTableHeader, 0, 0, 0};
+        const u64 delegate[4] = {reinterpret_cast<u64>(addresses.pEmptyShapeDraw), 0, 0, 0};
         std::memcpy(&call.key.perShapeDraw, delegate, sizeof(delegate));
         call.key.registeredMask = m_View.pQueues->registeredMask;
         SetPassKeyRects(call.key, m_Entry.scissor, m_Entry.viewport);

@@ -15,7 +15,6 @@
 #define SPINE_AT_pHolderVtable 0x84cb4f58
 #define SPINE_AT_pHolderBaseVtable 0x84cb4918
 #define SPINE_AT_pViewportVtable 0x84ca9cf0
-#define SPINE_AT_pEmptyShapeDelegateVtable 0x84cb5db0
 #define SPINE_AT_pRenderBufferVtable 0x84ca9c70
 #define SPINE_AT_pColorTargetVtable 0x84ca9c78
 #define SPINE_AT_pAglPrograms 0x84caa4a8
@@ -33,6 +32,11 @@
 #define SPINE_AT_pLayerSystem 0x84ca2780
 #define SPINE_AT_pPipelineList 0x84c9e880
 #define SPINE_AT_pPipelineListeners 0x84eb52e8
+#define SPINE_AT_pEmptyShapeDraw 0x84c2a0c8
+#define SPINE_AT_pEmptyViewObserver 0x84c297f8
+#define SPINE_AT_pEmptyReflectionModels 0x84c2a828
+#define SPINE_AT_pEmptyDepthListener 0x84babe38
+#define SPINE_AT_pEmptySmaaOutput 0x84baa3b0
 #define SPINE_AT_pMemberCallbackVirtuals 0x84babcf8
 #define SPINE_AT_pScenePrepare 0x802910a0
 #define SPINE_AT_pSceneBeforeWater 0x802771e0
@@ -99,7 +103,6 @@
 #define SPINE_AT_pBlockBindUniform 0x84cb56e8
 #define SPINE_AT_pBlockBindStorage 0x84cb4fb8
 #define SPINE_AT_pNoBindingEntry 0x84cb5d10
-#define SPINE_AT_pNoShapeDraw 0x84cb5db0
 #define SPINE_AT_pLightExposureType 0x84ca9a48
 #define SPINE_AT_pSettingsType 0x84ca99e0
 #define SPINE_AT_pSettingsTypeVtable 0x84c9dbd8
@@ -133,7 +136,6 @@
 #define SPINE_AT_pThreadRegistry 0x84cb4890
 #define SPINE_AT_pSceneStorage 0x84ca0fa8
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
-#define SPINE_AT_pEmptyDelegateVirtuals 0x84cb5db0
 #define SPINE_AT_pFirstLevelBorder 0x84ca82e0
 #define SPINE_AT_pSystemTextures 0x84ca2d50
 #define SPINE_AT_pSharedLocations 0x84ea2848

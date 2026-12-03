@@ -7,7 +7,6 @@ namespace agl {
 namespace {
 
 constexpr usize kVirtual_Invoke = 0;
-constexpr usize kVirtual_IsSet = 2;
 
 }  // namespace
 
@@ -33,7 +32,7 @@ void DepthBufferEx::ReadDepthWork(u32 view) {
     workFrame = data.frame;
 
     void* pListener = workListener;
-    if ((engine::GetCalls().depth_listener_is_set(engine::GetVirtual(pListener, kVirtual_IsSet), pListener) & 1) != 0) {
+    if (!engine::HasVirtuals(pListener, engine::GetAddresses().pEmptyDepthListener)) {
         DepthWorkEvent event{this, view, 0, &data.nearDepth};
         engine::GetCalls().depth_listener_tell(engine::GetVirtual(pListener, kVirtual_Invoke), pListener, &event);
     }

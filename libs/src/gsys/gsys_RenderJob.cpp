@@ -33,7 +33,6 @@ using DrawObserver = sead::AnyDelegate1<const PassDrawEvent&>;
 constexpr s32 kDrawSlot = 11;               // a shape item's draw
 constexpr s32 kUnitShapeCountSlot = 61;     // a model's count of shapes
 constexpr s32 kInvokeSlot = 0;
-constexpr s32 kIsNoDummySlot = 2;
 
 constexpr u32 kCounterSamplesPassed = 1;
 constexpr u32 kRenderEnableNotEqual = 1;
@@ -47,9 +46,6 @@ T* GetObject(void* pAddress) {
     return *static_cast<T* const*>(pAddress);
 }
 
-bool IsBound(const void* pCallback) {
-    return (Game().delegate_is_bound(engine::GetVirtual(pCallback, kIsNoDummySlot), pCallback) & 1u) != 0;
-}
 void Invoke(const void* pCallback, const void* pArgument) {
     Game().delegate_invoke(engine::GetVirtual(pCallback, kInvokeSlot), pCallback, pArgument);
 }
@@ -141,7 +137,7 @@ u64 GetReportAddress(const QueryBlock& block, u32 slot) {
 // ---- The pass's draw observer ---------------------------------------------------
 
 void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* pState) {
-    if (!IsBound(pass.observer)) return;
+    if (engine::HasVirtuals(pass.observer, engine::GetAddresses().pEmptyViewObserver)) return;
     JobObserverEvent event;
     event.pHolder = reinterpret_cast<const void*>(ctx.job);
     event.kind = kind;
@@ -517,7 +513,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
         }
     }
     if (key.unk0c != RenderPassKey::NoUnk0c) draw.mask |= JobMask::kUnk0c;
-    if (IsBound(&key.perShapeDraw)) draw.mask |= JobMask::kFunction;
+    if (!engine::HasVirtuals(&key.perShapeDraw, engine::GetAddresses().pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
     return draw;
 }
 

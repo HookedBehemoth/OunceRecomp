@@ -187,7 +187,6 @@ GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
 GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));
 GUEST_FN_PTR(p_demo_is_ending, w0, as(x0, void *, sequence));
-GUEST_FN_PTR(p_smaa_output_is_ready, w0, as(x0, void *, object));
 GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
 GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
 GUEST_FN_PTR(p_smaa_output_draw, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, input));
@@ -289,7 +288,6 @@ GUEST_FN_PTR(p_delegate_is_bound, w0, as(x0, const void *, delegate));
 GUEST_FN_PTR(p_flag_object_count, w0, as(x0, const void *, object));
 GUEST_FN_PTR(p_foliage_object_update, none, as(x0, void *, object), as(w1, uint32_t, view));
 GUEST_FN_PTR(p_wind_source_wind, x0, as(x0, const void *, source), as(w1, int32_t, index));
-GUEST_FN_PTR(p_depth_listener_is_set, w0, as(x0, void *, listener));
 GUEST_FN_PTR(p_depth_listener_tell, none, as(x0, void *, listener), as(x1, void *, event));
 GUEST_FN_PTR(p_cube_listener_call, none, as(x0, void *, listener), as(x1, void *, holder), as(x2, void *, event));
 GUEST_FN_PTR(p_cube_target_set, none, as(x0, void *, target), as(x1, const void *, texture));
@@ -341,7 +339,6 @@ static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t 
 static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
 static uint32_t demo_is_ending(void *code, void *sequence) { return p_demo_is_ending(CODE(code), sequence); }
-static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_output_is_ready(CODE(code), object); }
 static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
 static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
 static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
@@ -428,7 +425,6 @@ static void foliage_object_update(void *code, void *object, uint32_t view) {
     if (!spine_check_state_is_second()) p_foliage_object_update(CODE(code), object, view);
 }
 static const void *wind_source_wind(void *code, const void *source, int32_t index) { return GP(p_wind_source_wind(CODE(code), source, index)); }
-static uint32_t depth_listener_is_set(void *code, void *listener) { return p_depth_listener_is_set(CODE(code), listener); }
 /* (while libs' version is compared, the game's has told the listener already) */
 static void depth_listener_tell(void *code, void *listener, void *event) {
     if (!spine_check_state_is_second()) p_depth_listener_tell(CODE(code), listener, event);

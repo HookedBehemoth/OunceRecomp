@@ -18,7 +18,6 @@
     ENGINE_CALL(int32_t, flag_object_count, (void* pCode, const void* pObject)) \
     ENGINE_CALL(void, foliage_object_update, (void* pCode, void* pObject, uint32_t view)) \
     ENGINE_CALL(const void*, wind_source_wind, (void* pCode, const void* pSource, int32_t index)) \
-    ENGINE_CALL(uint32_t, depth_listener_is_set, (void* pCode, void* pListener)) \
     ENGINE_CALL(void, depth_listener_tell, (void* pCode, void* pListener, void* pEvent)) \
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
@@ -153,7 +152,6 @@
     ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
     ENGINE_CALL(uint32_t, demo_is_ending, (void* pCode, void* pSequence)) \
-    ENGINE_CALL(uint32_t, smaa_output_is_ready, (void* pCode, void* pObject)) \
     ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
     ENGINE_CALL(uint32_t, layer_step_count, (void* pCode, void* pLayer)) \
     ENGINE_CALL(uint64_t, layer_step_name, (void* pCode, void* pLayer, int32_t step)) \
@@ -426,7 +424,6 @@
     ENGINE_ADDRESS(pHolderVtable)           /* the draw holder's */ \
     ENGINE_ADDRESS(pHolderBaseVtable) \
     ENGINE_ADDRESS(pViewportVtable) \
-    ENGINE_ADDRESS(pEmptyShapeDelegateVtable) \
     ENGINE_ADDRESS(pRenderBufferVtable) \
     ENGINE_ADDRESS(pColorTargetVtable) \
     ENGINE_ADDRESS(pAglPrograms)            /* -> agl's own programs */ \
@@ -505,7 +502,6 @@
     ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
-    ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
     ENGINE_ADDRESS(pCubeQueryType)          /* the type object of what the cubes' capture asks the camera for */ \
     ENGINE_ADDRESS(pCubeQueryTypeVtable) \
     ENGINE_ADDRESS(pDeviceDepthScale)       /* of the projections */ \
@@ -539,7 +535,6 @@
     ENGINE_ADDRESS(pThreadSystem)           /* -> the job threads */ \
     ENGINE_ADDRESS(pThreadRegistry)         /* -> an object with the slot of a thread's object */ \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
-    ENGINE_ADDRESS(pEmptyDelegateVirtuals)  /* of a delegate that does nothing */ \
     ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \
     ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
     ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
@@ -553,6 +548,11 @@
     ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
     ENGINE_ADDRESS(pEmptyViewProjection) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, nine */ \
+    ENGINE_ADDRESS(pEmptyShapeDraw)      /* the functions of the empty callbacks: of a pass key, */ \
+    ENGINE_ADDRESS(pEmptyViewObserver)   /* of a view's observer, */ \
+    ENGINE_ADDRESS(pEmptyReflectionModels)   /* of what draws the reflection's models, */ \
+    ENGINE_ADDRESS(pEmptyDepthListener)  /* of the depth work's listener, */ \
+    ENGINE_ADDRESS(pEmptySmaaOutput)     /* and of SMAA's output */ \
     ENGINE_ADDRESS(pMemberCallbackVirtuals)   /* the functions of a callback that calls a member */ \
     ENGINE_ADDRESS(pScenePrepare)        /* members of the scene that the pipeline's lists call, translated here */ \
     ENGINE_ADDRESS(pSceneBeforeWater) \
