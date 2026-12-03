@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_Draw.h"
+#include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_ParameterIO.h"
 #include "gsys/gsys_SunShadow.h"
@@ -62,8 +63,8 @@ public:
 protected:
     /// Makes the volume texture, its memory and its sampler.
     void CreateVolume(s32 format, const NoiseTextureSize& size, bool mips, sead::Heap* pHeap);
-    /// Draws the volume's slices or the cube's faces with the bound program (the engine's, not ported).
-    void DrawSlices(agl::JobHolder& holder, const agl::ShaderProgram& program) const;
+    /// Draws the volume's slices with the bound program (noise_render_common)
+    void DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram& program) const;
 };
 static_assert(sizeof(NoiseTexture) == 0x270);
 
@@ -73,6 +74,8 @@ public:
     CausticsNoiseTexture();
     /// (The engine's, not ported.)
     void Create(s32 width, s32 height, s32 depth, sead::Heap* pHeap, bool mips) override;
+    /// Draws the noise.
+    void Draw(agl::DrawHolder& holder) const;
 
     void SetValueScale(f32 scale) {
         valueScale.setValue(scale);
@@ -106,7 +109,7 @@ public:
     CellularNoiseTexture();
     void Create(s32 width, s32 height, s32 depth, sead::Heap* pHeap, bool mips) override;
     /// Draws the noise.
-    void Draw(agl::JobHolder& holder) const;
+    void Draw(agl::DrawHolder& holder) const;
 
     agl::utl::Parameter<f32> randomScale;                 // +0x270
 };
@@ -118,6 +121,8 @@ public:
     GradientNoiseTexture();
     /// (The engine's, not ported.)
     void Create(s32 width, s32 height, s32 depth, sead::Heap* pHeap, bool mips) override;
+    /// Draws the noise.
+    void Draw(agl::DrawHolder& holder) const;
 
     void SetValueScale(f32 scale) {
         valueScale.setValue(scale);
@@ -159,6 +164,8 @@ struct NoiseTextureSet {
 
     /// Makes the textures.
     void Create(sead::Heap* pHeap);
+    /// Draws the noises that changed, and compresses those that are kept compressed (noise_gen_holder_render)
+    void Draw(agl::DrawHolder& holder);
 
     u8 unk00[8] = {};
     sead::Buffer<NoiseTextureEntry> entries{};            // +0x08

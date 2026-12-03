@@ -20,8 +20,6 @@ void DrawColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void*
 void DrawSecondColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void* pArgument, const void* pTarget, const void* pViewport) { CallGame<void>(GAME_FUNCTION(color_copy_second_draw), pObject, &holder, kind, pArgument, pTarget, pViewport); }
 void PrepareRequests(void* pRequests, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(prepare_requests), pRequests, &holder); }
 void DrawEndViewImages(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pPipeline, void* pInputs, void* pUnk) { CallGame<void>(GAME_FUNCTION(pass_end_view_images), pObject, &holder, viewSlot, pPipeline, pInputs, pUnk); }
-void DrawGeneratedNoise(void* pObject, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(noise_gen_holder_render), pObject, &holder); }
-void DrawGradientNoise(void* pNoise, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(noise_gradient_render), pNoise, &holder); }
 void UpdateMapFrame(void* pObject, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(map_frame_hook), pObject, &holder); }
 void DrawProbeObjects(void* pObject, agl::DrawHolder& holder, u32 viewSlot, u32 isProbeView) { CallGame<void>(GAME_FUNCTION(probe_objects_draw), pObject, &holder, viewSlot, isProbeView); }
 void* GetBakeLightLists(void* pManager) { return CallGame<void*>(GAME_FUNCTION(bake_light_lists), pManager); }
@@ -30,7 +28,6 @@ void DrawVolumeMaskModels(void* pMask, agl::DrawHolder& holder, u32 viewSlot) { 
 void DrawVolumeMaskTarget(void* pMask, agl::DrawHolder& holder, u32 viewSlot, void* pDepth) { CallGame<void>(GAME_FUNCTION(volume_mask_draw), pMask, &holder, viewSlot, pDepth); }
 void* GetActorModels(void* pActor) { return CallGame<void*>(GAME_FUNCTION(actor_model_list), pActor); }
 void CalcModelListSphere(void* pList, void* pSphere) { CallGame<void>(GAME_FUNCTION(model_list_point_calc), pList, pSphere); }
-void CopyTextureLevels(void* pFrom, agl::DrawHolder& holder, void* pTo) { CallGame<void>(GAME_FUNCTION(texture_copy_levels), pFrom, &holder, pTo); }
 void RepeatSnapshotRequest(void* pRequest) { CallGame<void>(GAME_FUNCTION(snapshot_request_repeat), pRequest); }
 void MoveSnapshotRequest(void* pList, void* pNode) { CallGame<void>(GAME_FUNCTION(snapshot_request_move), pList, pNode); }
 bool HasVfxMethod(const void* pView, u32 method) { return (CallGame<u32>(GAME_FUNCTION(vfx_view_has_method), pView, method) & 1) != 0; }

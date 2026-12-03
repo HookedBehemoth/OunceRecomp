@@ -18,6 +18,7 @@ struct OcclusionQueryContext;
 namespace gsys {
 
 struct LocalShadowManager;   // gsys_LocalShadow.h
+struct NoiseTextureSet;   // gsys_NoiseTexture.h
 struct WaterSim;   // gsys_SurfaceVfx.h
 
 /// What the pipeline gives its listener as a view is drawn
@@ -417,18 +418,6 @@ struct ColorCopyPass {
         u8 reserved00000[0x1c830] = {};
         u8 block[0x88] = {};                 // +0x1c830: a uniform block
     };
-    struct WetInputs {
-        struct Input {
-            u8 reserved000[0xc8] = {};
-            u8 texture[0x118] = {};          // +0x0c8
-        };
-        static_assert(sizeof(Input) == 0x1e0);
-
-        u8 reserved00[8] = {};
-        u32 count = 0;                       // +0x08: the second input is read when there is one
-        u8 reserved0c[4] = {};
-        Input* pInputs = nullptr;            // +0x10
-    };
     struct ClosestSurfaces {
         u8 reserved000[0xd0] = {};
         void* pTexture = nullptr;            // +0x0d0: a dynamic texture
@@ -535,7 +524,7 @@ struct ColorCopyPass {
     u8 reserved0bb0[8] = {};
     TexturePairs* pPairs = nullptr;                    // +0x0bb8
     u8 reserved0bc0[0x10] = {};
-    WetInputs* pWetInputs = nullptr;                   // +0x0bd0
+    NoiseTextureSet* pNoises = nullptr;                // +0x0bd0
     SampledViews* pSampledViews = nullptr;             // +0x0bd8
     void* pUnk0be0 = nullptr;                          // +0x0be0: an argument of the end object's draw
     u8 reserved0be8[8] = {};
@@ -731,7 +720,7 @@ static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadowViews) == 0x990);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSkyModel) == 0xa00);
 static_assert(NN_OFFSETOF(ColorCopyPass, pDepthSources) == 0xb28);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLocalShadows) == 0xba8);
-static_assert(NN_OFFSETOF(ColorCopyPass, pWetInputs) == 0xbd0);
+static_assert(NN_OFFSETOF(ColorCopyPass, pNoises) == 0xbd0);
 static_assert(NN_OFFSETOF(ColorCopyPass, pExposure) == 0xc00);
 static_assert(NN_OFFSETOF(ColorCopyPass, pLighting) == 0xc30);
 static_assert(NN_OFFSETOF(ColorCopyPass, pSky) == 0xc98);

@@ -21,8 +21,6 @@ void DrawColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void*
 void DrawSecondColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void* pArgument, const void* pTarget, const void* pViewport);   // color_copy_second_draw
 void PrepareRequests(void* pRequests, agl::DrawHolder& holder);   // prepare_requests
 void DrawEndViewImages(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pPipeline, void* pInputs, void* pUnk);   // pass_end_view_images
-void DrawGeneratedNoise(void* pObject, agl::DrawHolder& holder);   // noise_gen_holder_render
-void DrawGradientNoise(void* pNoise, agl::DrawHolder& holder);   // noise_gradient_render
 void UpdateMapFrame(void* pObject, agl::DrawHolder& holder);   // map_frame_hook
 void DrawProbeObjects(void* pObject, agl::DrawHolder& holder, u32 viewSlot, u32 isProbeView);   // probe_objects_draw
 void* GetBakeLightLists(void* pManager);   // bake_light_lists
@@ -31,7 +29,6 @@ void DrawVolumeMaskModels(void* pMask, agl::DrawHolder& holder, u32 viewSlot);  
 void DrawVolumeMaskTarget(void* pMask, agl::DrawHolder& holder, u32 viewSlot, void* pDepth);   // volume_mask_draw
 void* GetActorModels(void* pActor);   // actor_model_list
 void CalcModelListSphere(void* pList, void* pSphere);   // model_list_point_calc
-void CopyTextureLevels(void* pFrom, agl::DrawHolder& holder, void* pTo);   // texture_copy_levels
 void RepeatSnapshotRequest(void* pRequest);   // snapshot_request_repeat
 void MoveSnapshotRequest(void* pList, void* pNode);   // snapshot_request_move
 bool HasVfxMethod(const void* pView, u32 method);   // vfx_view_has_method

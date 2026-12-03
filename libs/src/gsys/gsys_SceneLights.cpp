@@ -4,6 +4,7 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_LocalTargets.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_NoiseTexture.h"
 #include "gsys/gsys_Reprojection.h"
 #include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_JobRecord.h"
@@ -117,7 +118,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     WetMask::Input wet;
     wet.pPipeline = &pipeline;
     wet.pView = &view;
-    wet.pTexture = reinterpret_cast<agl::TextureSamplerData*>(&pWetInputs->pInputs[pWetInputs->count < 2 ? 0 : 1].texture);
+    wet.pTexture = reinterpret_cast<agl::TextureSamplerData*>(&pNoises->entries.get(NoiseTextureSet::Cellular).sampler);
     wet.hasSecondDraw = wetness > 0.0f;
     reinterpret_cast<WetMask*>(pTexturePart)->Draw(holder, viewSlot, wet);
     ssaoEvent.Wait(holder);

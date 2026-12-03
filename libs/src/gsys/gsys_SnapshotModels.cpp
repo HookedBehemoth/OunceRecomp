@@ -1,5 +1,6 @@
 #include "gsys/gsys_SnapshotModels.h"
 
+#include "agl/agl_CompressedCopy.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
@@ -198,7 +199,7 @@ void SnapshotModels::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     Free(expanded);
     Reduce(holder, color, pCopied != nullptr ? *pCopied : target);
     if (pCopied != nullptr) {
-        CopyTextureLevels(pCopied, holder, &target);
+        agl::record::CompressTextureLevels(holder, *pCopied, target);
         Free(*pCopied);
     }
     Free(color);

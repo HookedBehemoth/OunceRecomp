@@ -4,8 +4,6 @@
 #include <cmath>
 #include <new>
 
-#include "agl/agl_DrawContext.h"
-#include "sead/sead_Delegate1.h"
 
 namespace gsys {
 
@@ -15,21 +13,8 @@ constexpr u16 kTextureCreatedFlags = 0x100;
 constexpr f32 kInvLog2 = 1.442695f;
 constexpr u32 kVolumeMemoryKind = 4;
 constexpr u32 kCompressedMemoryKind = 8;
-constexpr s32 kCellularProgram = 223;
 
 const nn::util::Float3 kOne = {1.0f, 1.0f, 1.0f};
-
-// The uniform block "CellularNoiseParam"
-struct CellularNoiseParam {
-    f32 randomScale;
-    f32 unk04[3];
-};
-static_assert(sizeof(CellularNoiseParam) == 0x10);
-
-bool IsCube(const ShadowViewSource& texture) {
-    const u16 dimension = texture.depthView.info.dimension;
-    return dimension == 8 || dimension == 9;
-}
 
 // A texture without a height or a depth of its own counts as one
 u16 GetMinHeight(const ShadowTextureInfo& info) {
@@ -133,22 +118,6 @@ CellularNoiseTexture::CellularNoiseTexture() {
 
 void CellularNoiseTexture::Create(s32 width, s32 height, s32 depth, sead::Heap* pHeap, bool mips) {
     CreateVolume(NoiseTextureFormat::Noise, {width, height, depth}, mips, pHeap);
-}
-
-void CellularNoiseTexture::Draw(agl::JobHolder& holder) const {
-    const agl::ShaderProgramVariations& variations = *agl::GetSystemShaderProgram(kCellularProgram)->pVariations;
-    // The first option is the cube's
-    const agl::ShaderProgram* pProgram = variations.pDefault;
-    if (IsCube(texture)) pProgram = variations.GetVariation(variations.pOptions[0].stride);
-    pProgram->Activate(holder);
-
-    CellularNoiseParam param{};
-    param.randomScale = randomScale.ref();
-    const u32 location = pProgram->FindUniformBlockLocation("CellularNoiseParam");
-    const agl::UniformBlock* pBlock = agl::AllocFrameUniformBlock(&param, sizeof param);
-    pBlock->Bind(&holder.commandBuffer, location, 0);
-
-    DrawSlices(holder, *pProgram);
 }
 
 GradientNoiseTexture::GradientNoiseTexture() {

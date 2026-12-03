@@ -170,8 +170,8 @@ void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewReco
         fluid.flags &= ~EnvFluid::Flag_NoStep;
         return;
     }
-    auto* pNoise = reinterpret_cast<NoiseTexture*>(const_cast<u8*>(fluid.pNoise));
-    agl::UpdateDirty(pNoise->dirty, [&](u32) { DrawGradientNoise(pNoise, holder); });
+    auto& noise = *reinterpret_cast<GradientNoiseTexture*>(const_cast<u8*>(fluid.pNoise));
+    if (agl::UpdateDirty(noise.dirty, [](u32) {})) noise.Draw(holder);
     DrawFluidFogEffects(fluid, holder, view.viewSlot, view);
     DrawFluidVelocityEffects(fluid, holder, view.viewSlot, view);
 }

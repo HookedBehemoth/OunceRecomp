@@ -64,6 +64,11 @@ bool HasLayers(const Shape& shape) {
 
 s32 GetLayerCount(const Shape& shape) { return std::max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth); }
 
+/// The layers, or of a three-dimensional texture the slices of the level
+s32 GetLevelLayerCount(const Shape& shape, s32 level) {
+    return std::max<s32>(HasLayers(shape) ? shape.depth : 1, shape.depth >> level);
+}
+
 /// A level's size; of a one-dimensional array the height is the layers'
 struct LevelSize {
     LevelSize(const Shape& shape, u32 level)
@@ -174,7 +179,10 @@ void Compress(DrawHolder& holder, s32 programIndex, const RegisteredTextureData&
     for (s32 level = 0; level < range.levelCount; level++) {
         const s32 toLevel = std::clamp<s32>(level + range.toLevel, 0, std::max<s32>(to.shape.levels - 1, 0));
         const s32 fromLevel = std::clamp<s32>(level + range.fromLevel, 0, std::max<s32>(from.shape.levels - 1, 0));
-        for (s32 layer = 0; layer < range.layerCount; layer++) {
+        const s32 layerCount = range.layerCount == TextureCopyRange::kAllLayers
+                                   ? std::max(GetLevelLayerCount(from.shape, level), GetLevelLayerCount(to.shape, level))
+                                   : range.layerCount;
+        for (s32 layer = 0; layer < layerCount; layer++) {
             const s32 toLayer = std::clamp<s32>(layer + range.toLayer, 0, std::max<s32>(GetLayerCount(to.shape) - 1, 0));
             const s32 fromLayer = std::clamp<s32>(layer + range.fromLayer, 0, std::max<s32>(GetLayerCount(from.shape) - 1, 0));
             CompressLevel(holder, programIndex, from, sampler.Get(), to, static_cast<u32>(toLayer), static_cast<u32>(toLevel), static_cast<u32>(fromLayer),
@@ -191,6 +199,7 @@ void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const R
 
 void CompressTextureLevels(DrawHolder& holder, const RegisteredTextureData& from, const RegisteredTextureData& to) {
     TextureCopyRange range;
+    range.layerCount = TextureCopyRange::kAllLayers;
     range.levelCount = std::min<s32>(from.shape.levels, to.shape.levels);
     Compress(holder, kProgram_CompressLevels, from, to, range);
 }

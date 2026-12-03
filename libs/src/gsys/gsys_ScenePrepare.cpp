@@ -8,6 +8,7 @@
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_LightExposure.h"
+#include "gsys/gsys_NoiseTexture.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkyTables.h"
 #include "nvn/nvn_Procs.h"
@@ -93,7 +94,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         nvn::GetProcs().CommandBufferBarrier(holder.pCommands, nvn::BarrierBits_OrderIndirectData);
     }
     pCameraAlphaRenderer->Draw(holder, viewSlot);
-    DrawEndViewImages(pEnd, holder, viewSlot, event.pPipeline, pWetInputs, pUnk0be0);
+    DrawEndViewImages(pEnd, holder, viewSlot, event.pPipeline, pNoises, pUnk0be0);
 
     const auto drawSky = [&](Sky& sky) {
         BakeSkyOnDemand(sky, holder, viewSlot);
@@ -114,7 +115,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
                 switches |= kSwitch_Started;
             }
         }
-        DrawGeneratedNoise(pWetInputs, holder);
+        pNoises->Draw(holder);
     }
     pExposure->MakeRecord(holder, pSky->pFogSettings[viewSlot < pSky->viewCount ? viewSlot : 0].table);
 }
