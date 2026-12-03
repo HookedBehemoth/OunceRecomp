@@ -2596,3 +2596,7 @@
 809ed4d0 lens_flare_occlusion_draw  # libs: LensFlareOcclusion::Draw
 809d0690 lens_flare_draw  # libs: LensFlare::Draw
 8353cbc0 texture_levels_make  # libs: engine_CallList.h: makes a texture's lower levels (pass_ssao_chain)
+801b1a30 bake_light_lists  # libs: BakeLightDraw: the loaded bake light file's lists, null when it is not loaded
+831b0840 bake_light_strength  # libs: BakeLightDraw: a setting, inherited
+831b08a0 bake_light_least_radius  # libs: BakeLightDraw: a setting, inherited
+831b0900 bake_light_most_radius  # libs: BakeLightDraw: a setting, inherited

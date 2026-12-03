@@ -7,6 +7,7 @@
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_BakeLightDraw.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 
 namespace gsys {
@@ -99,7 +100,9 @@ void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
         cameraAlpha.DrawColorItems(holder, viewSlot, nullptr, true);
     }
     calls.color_copy_last_draw(pLast, &holder, &view);
-    if ((pBakeLights->flags & 1) != 0) calls.bake_light_cube_draw(1.0f, pBakeLights, &holder, &view, viewSlot, 1);
+    if ((pBakeLights->flags & BakeLightDraw::Flag_InScene) != 0) {
+        pBakeLights->Draw(holder, reinterpret_cast<const BakeLightDraw::Views&>(view), viewSlot, 1.0f, true);
+    }
     gsys::EndView(event);
     MakeResult(event);
 }

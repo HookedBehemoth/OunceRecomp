@@ -74,7 +74,7 @@ to frame. A draw that reads the list start through a stale header can pick anoth
 header was read before the engine copied it.
 
 **Bake lights** are a third kind of light: the file `Bake/Light/<map>.bklight.zs` is drawn as small spheres into the
-cube faces only (`bake_light_cube_draw` 0x8098bff0, engine code).
+cube faces, and into the scene where its flag is set (`BakeLightDraw::Draw`, 0x8098bff0).
 
 ## Still engine code
 
@@ -86,7 +86,7 @@ cube faces only (`bake_light_cube_draw` 0x8098bff0, engine code).
 | `light_visibility_pass` 0x80658660 | light occlusion (unread); the read-back is `LocalShadowManager::ReadLightVisibility` |
 | `bake_scene_stream_update` 0x8083fba0, `bake_entry_bind` 0x80431560, `bake_entry_words_build` 0x83b0e200 | bake files and words (partly in `hr/bake.cpp`) |
 | `probe_stream_*`, `probe_meta_parse` | probe streaming (`hr/probes.cpp`) |
-| `pass_env_cubemap` 0x8025fee0, `bake_light_cube_draw` 0x8098bff0 | the probe cube copy, the bake lights |
+| `pass_env_cubemap` 0x8025fee0 | the probe cube copy |
 | the light rig classes, `light_component_set_on` 0x82dfa2c0 | game-side lights |
 
 ## Addresses

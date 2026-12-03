@@ -409,7 +409,8 @@ struct PrimitiveShapeVertexArrays {
     VertexArray unk968;                       // +0x968
     VertexArray unkb48;                       // +0xb48
     VertexArray sphere;                       // +0xd28
-    u8 unkf08[0x12c8 - 0xf08] = {};
+    VertexArray unkf08;                       // +0xf08
+    u8 unk10e8[0x12c8 - 0x10e8] = {};
     VertexArray screenQuad;                   // +0x12c8
     VertexArray unk14a8;                      // +0x14a8
 };

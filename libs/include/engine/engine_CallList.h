@@ -101,7 +101,10 @@
     ENGINE_CALL(void, color_copy_last_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(uint64_t, cull_gather_queue_pop, (void* pQueue)) \
     ENGINE_CALL(void, cull_gather_done_push, (void* pQueue, void* pQuery)) \
-    ENGINE_CALL(void, bake_light_cube_draw, (float scale, void* pObject, void* pHolder, void* pView, uint32_t viewSlot, uint32_t mode)) \
+    ENGINE_CALL(uint64_t, bake_light_lists, (void* pManager)) \
+    ENGINE_CALL(uint64_t, bake_light_strength, (void* pParam)) \
+    ENGINE_CALL(uint64_t, bake_light_least_radius, (void* pParam)) \
+    ENGINE_CALL(uint64_t, bake_light_most_radius, (void* pParam)) \
     ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
     ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, color_copy_second_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pArgument, const void* pTarget, const void* pViewport)) \

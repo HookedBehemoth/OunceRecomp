@@ -184,7 +184,10 @@ GUEST_FN(0x80698290, none, color_copy_layers_draw, as(x0, void *, object), as(x1
 GUEST_FN(0x80697ce0, none, color_copy_last_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80587b30, x0, cull_gather_queue_pop, as(x0, void *, queue));
 GUEST_FN(0x82c235c0, none, cull_gather_done_push, as(x0, void *, queue), as(x1, void *, query));
-GUEST_FN(0x8098bff0, none, bake_light_cube_draw, as(s0, float, scale), as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, viewSlot), as(w4, uint32_t, mode));
+GUEST_FN(0x801b1a30, x0, bake_light_lists, as(x0, void *, manager));
+GUEST_FN(0x831b0840, x0, bake_light_strength, as(x0, void *, param));
+GUEST_FN(0x831b08a0, x0, bake_light_least_radius, as(x0, void *, param));
+GUEST_FN(0x831b0900, x0, bake_light_most_radius, as(x0, void *, param));
 GUEST_FN(0x831fb660, none, color_copy_textures_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, config));
 GUEST_FN(0x831e4fe0, none, color_copy_result_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, argument), as(x4, const void *, target), as(x5, const void *, viewport));
@@ -796,7 +799,10 @@ PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pa
                0x80697fd0,
                0x80698290,
                0x806986e0,
-               0x8098bff0,
+               0x801b1a30,
+               0x831b0840,
+               0x831b08a0,
+               0x831b0900,
                0x831e4fe0,
                0x831f7f00,
                0x831fb660),

@@ -33,6 +33,7 @@ struct ColorCopyEvent {
 static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
+struct BakeLightDraw;         // gsys_BakeLightDraw.h
 struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
 struct LightExposure;         // gsys_LightExposure.h
 struct SnapshotPass;   // gsys_Snapshot.h
@@ -108,10 +109,6 @@ struct ColorCopyPass {
     struct CameraAlpha {
         u8 reserved00[0x28] = {};
         u8 flags = 0;                        // +0x28: bit 0: on
-    };
-    struct BakeLights {
-        u8 reserved00[0x11] = {};
-        u8 flags = 0;                        // +0x11: bit 0: on
     };
     struct StatePart {
         u8 reserved00[0x21] = {};
@@ -399,7 +396,7 @@ struct ColorCopyPass {
     };
     u8 reserved0b00[8] = {};
     void* pFirst = nullptr;                            // +0x0b08: drawn first
-    BakeLights* pBakeLights = nullptr;                 // +0x0b10
+    BakeLightDraw* pBakeLights = nullptr;                 // +0x0b10
     u8 reserved0b18[0x10] = {};
     DepthSources* pDepthSources = nullptr;             // +0x0b28
     LightTextureSwitch* pLightSwitch = nullptr;        // +0x0b30

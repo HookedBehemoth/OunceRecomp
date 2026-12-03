@@ -17,7 +17,7 @@ Compression is zstd with the romfs dictionaries (`tools/dump/zs.py`). Layout (C:
 | then | A × 60: position, normal, tangent, colour, width, height, 1.0 (I) |
 
 Kokiri child has 144 / 10 / 56. Spot 9: (−66.0, 108.7, −62.7), straight down, (4000, 4000, 2164), 80° / 20°. The parser is
-U. Only `bake_light_cube_draw` is known to read it.
+U. Only `bake_light_cube_draw` (libs: `BakeLightDraw::Draw`) is known to read it.
 
 ## 2. The per-frame light list
 
