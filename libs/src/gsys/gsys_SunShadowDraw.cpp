@@ -32,7 +32,7 @@ agl::RenderBuffer& Buffer(void* pPassTarget) { return *static_cast<agl::RenderBu
 
 agl::Viewport MakeViewport(const ShadowViewport& from) {
     agl::Viewport viewport;
-    viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable);
+    viewport.vtable = agl::record::GetViewportVirtuals();
     viewport.bounds = {from.minX, from.minY, from.maxX, from.maxY, from.rotation, from.minZ, from.maxZ};
     return viewport;
 }
