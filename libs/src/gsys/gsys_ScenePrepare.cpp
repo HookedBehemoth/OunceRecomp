@@ -1,5 +1,6 @@
 // What the scene needs before it is drawn (pass_vegetation_compute)
 #include "agl/agl_ComputeList.h"
+#include "agl/agl_CubeMap.h"
 #include "agl/agl_OcclusionQuery.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_CameraAlpha.h"
@@ -50,7 +51,7 @@ void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     event1328.Signal(holder);
     const bool isProbeView = (event.pView->flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0;
-    if (isProbeView && event.pPipeline->clockStep > 0.0f) calls.pass_env_cubemap(pCubeMaps, &holder);
+    if (isProbeView && event.pPipeline->clockStep > 0.0f) static_cast<agl::env::CubeProbeCopy*>(pCubeMaps)->Draw(holder);
     calls.prepare_requests(pRequests, &holder);
 }
 

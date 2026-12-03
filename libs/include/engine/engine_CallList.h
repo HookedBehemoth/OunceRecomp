@@ -94,7 +94,6 @@
     ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
-    ENGINE_CALL(void, pass_env_cubemap, (void* pCubeMaps, void* pHolder)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
     ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
     ENGINE_CALL(void, sky_bake_on_demand_gate, (void* pSky, void* pHolder, uint32_t viewSlot)) \
@@ -322,6 +321,8 @@
     ENGINE_PLACE(DofTilesHorizontal) \
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
+    ENGINE_PLACE(CubeFaceColor) \
+    ENGINE_PLACE(CubeFaceDepth) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \

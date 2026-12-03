@@ -59,12 +59,15 @@ struct TargetData {
     static constexpr u32 Dirty_Level = 1u << 0;
     static constexpr u32 Dirty_Layer = 1u << 1;
     static constexpr u32 Dirty_Texture = 1u << 2;
+    static constexpr u32 Dirty_Zcull = 1u << 3;
     static constexpr u8 Flag_Multisample = 1u << 0;
 
     /// On memory that holds nothing yet; pVirtuals: the class's
     void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
     /// Draws into the texture's level and layer
     void Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer);
+    /// A depth target's memory for what the GPU skips
+    void SetZcullMemory(const GPUMemAddress& newMemory);
 
     const void* pVirtuals = nullptr;
     RegisteredTextureData texture;   // +0x08
@@ -75,11 +78,7 @@ struct TargetData {
     u8 flags = 0;                    // +0xdf: Flag_*, of a color target
     u32 zcullSize = 0;               // +0xe0: of a depth target
     u32 zcullAlignment = 0;          // +0xe4
-    u64 unke8 = 0;
-    u32 unkf0 = 0;
-    u32 unkf4 = 0;
-    u64 unkf8 = 0;
-    u64 unk100 = 0;
+    GPUMemAddress zcullMemory{};     // +0xe8
 };
 static_assert(NN_OFFSETOF(TargetData, texture) == 0x08);
 static_assert(NN_OFFSETOF(TargetData, dirty) == 0xd8);

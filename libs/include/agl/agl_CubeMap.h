@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewCamera.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_RenderQueue.h"
@@ -14,7 +15,9 @@ struct SlotTextureView;
 }
 
 namespace agl {
+struct DrawHolder;
 struct JobHolder;
+class RenderBuffer;
 struct ViewFrustumCluster;
 }  // namespace agl
 
@@ -235,7 +238,8 @@ struct CubeProbeCopy {
     f32 position[3] = {};
     f32 blendedPosition[3] = {};    // +0x2c: where the picture that is shown was taken
     u8 level = 0;                   // +0x38: picks weightFloor
-    u8 unk39[2] = {};
+    u8 firstFace = 0;               // +0x39: of the next frame
+    u8 facesPerFrame = 0;           // +0x3a: while it blends
     u8 sourceIndex = 0;
     s8 burstFrames = 0;             // +0x3c: < 0: a burst of all faces each frame is asked for; > 0: its frames left
     s8 delay = 0;
@@ -246,8 +250,11 @@ struct CubeProbeCopy {
     bool UpdateUnitPosition();
     /// The frame's step: the cube's place, the capture's restart, the blend of the two units
     void Update(const f32 (&newPosition)[3]);
+    /// Draws the newest unit's cube into the shown one: all of it, or some faces blended over it (pass_env_cubemap)
+    void Draw(DrawHolder& holder);
 
 private:
+    void DrawFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level);
     void UpdateBurst();
     void Restart();
     void UpdateBlend();
@@ -293,25 +300,55 @@ struct CubeTarget {
     static constexpr u8 Flag_FaceBuffers = 1u << 3;     // the face's buffers are freed at its end
     static constexpr u8 FaceBufferFlags = 0x78;         // bits 3..6, cleared with them
 
-    u8 unk000[0x108] = {};
-    const void* pUnk108 = nullptr;            // +0x108 (set: a barrier before the buffers are freed)
-    u8 unk110[0x1f8 - 0x110] = {};
-    void* pFaceBuffer = nullptr;              // +0x1f8
-    u8 unk200[0x2c0 - 0x200] = {};
-    void* pFaceBuffer2 = nullptr;             // +0x2c0
-    u64 unk2c8 = 0;
-    u64 unk2d0 = 0;
-    u64 unk2d8 = 0;
-    u64 unk2e0 = 0;
-    u8 unk2e8[0x3b8 - 0x2e8] = {};
+    static constexpr u8 Flag_FaceSizeSet = 1u << 4;     // faceColor and faceDepth are made for faceSize
+    static constexpr u8 Flag_Drawing = 1u << 5;         // faces can be drawn
+    static constexpr u8 Flag_DoubleSize = 1u << 6;      // the faces are drawn at double size
+    static constexpr s32 NoFace = -1;
+
+    /// Makes ready to draw faces, with a colour texture of double size and a depth texture as asked
+    /// (pass_cubemap_depth_alloc)
+    bool BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDepth);
+    /// A face's level is what is drawn to (pass_env_cubemap_face)
+    bool BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel);
+    /// The face drawn at double size is drawn into the cube (f_802b80d0)
+    void EndFace(DrawHolder& holder);
+    /// Gives the textures back
+    void EndDrawing(DrawHolder& holder);
+
+    TextureSamplerData sampler;               // +0x000
+    RegisteredTextureData cube;               // +0x0f8
+    u8 unk1b8[0x1f8 - 0x1b8] = {};
+    void* pFaceBuffer = nullptr;              // +0x1f8: a dynamic texture, or none
+    RegisteredTextureData faceColor;          // +0x200: its memory, at a level's size
+    void* pFaceBuffer2 = nullptr;             // +0x2c0: the depth's dynamic texture, or none
+    GPUMemAddress zcullMemory{};              // +0x2c8
+    RegisteredTextureData faceDepth;          // +0x2e8
+    s32 cubeIndex = NoFace;                   // +0x3a8: of an array
+    s32 face = NoFace;                        // +0x3ac
+    s32 level = NoFace;                       // +0x3b0
+    s32 faceSize = NoFace;                    // +0x3b4
     CubeRenderBuffer renderBuffer{};          // +0x3b8
-    u8 unk418[0x7a8 - 0x418] = {};
+    u8 unk418[8] = {};
+    TargetData colorTarget;                   // +0x420
+    TargetData depthTarget;                   // +0x528
+    u8 unk630[0x7a8 - 0x630] = {};
     u8 flags = 0;                             // +0x7a8
+
+private:
+    RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
+    void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, u8 format, u8 samples, u32 size);
+    /// Draws to a texture's layer and level (f_8026fc50)
+    void BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);
 };
-static_assert(NN_OFFSETOF(CubeTarget, pUnk108) == 0x108);
+static_assert(NN_OFFSETOF(CubeTarget, cube) == 0x0f8);
+static_assert(NN_OFFSETOF(CubeTarget, faceColor) == 0x200);
+static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer2) == 0x2c0);
+static_assert(NN_OFFSETOF(CubeTarget, faceDepth) == 0x2e8);
+static_assert(NN_OFFSETOF(CubeTarget, cubeIndex) == 0x3a8);
+static_assert(NN_OFFSETOF(CubeTarget, colorTarget) == 0x420);
+static_assert(NN_OFFSETOF(CubeTarget, depthTarget) == 0x528);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer) == 0x1f8);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer2) == 0x2c0);
-static_assert(NN_OFFSETOF(CubeTarget, unk2d8) == 0x2d8);
 static_assert(NN_OFFSETOF(CubeTarget, renderBuffer) == 0x3b8);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 

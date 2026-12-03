@@ -285,10 +285,17 @@ void TargetData::Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer
     flags = 0;
     zcullSize = 0;
     zcullAlignment = kZcullAlignment;
-    unke8 = 0;
-    unkf0 = 0;
-    unkf8 = 0;
-    unk100 = 0;
+    zcullMemory.offset = 0;
+    zcullMemory.poolSerial = 0;
+    zcullMemory.pPool = nullptr;
+    zcullMemory.pBlock = nullptr;
+}
+
+void TargetData::SetZcullMemory(const GPUMemAddress& newMemory) {
+    const GPUMemAddress& old = zcullMemory;
+    if (newMemory.pPool == old.pPool && newMemory.offset == old.offset && newMemory.poolSerial == old.poolSerial) return;
+    zcullMemory = newMemory;
+    dirty |= Dirty_Zcull;
 }
 
 void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer) {

@@ -175,7 +175,7 @@ void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptu
     agl::env::EndCubeTarget(target, holder, true);
 
     if ((target.flags & CubeTarget::Flag_FaceBuffers) != 0) {
-        if (target.pUnk108) {
+        if (target.cube.memory.pPool) {
             u32 bits = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
             if (((*globals.ppGraphics)->flags & 2u) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
             holder.commandBuffer.Barrier(bits);
@@ -185,9 +185,9 @@ void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptu
         target.pFaceBuffer = nullptr;
         if (pFaceBuffer2) FreeDta(*globals.ppDta, pFaceBuffer2);
         target.pFaceBuffer2 = nullptr;
-        target.unk2c8 = 0;
-        target.unk2d8 = 0;
-        target.unk2e0 = 0;
+        target.zcullMemory.offset = 0;
+        target.zcullMemory.pPool = nullptr;
+        target.zcullMemory.pBlock = nullptr;
         target.flags = static_cast<u8>(target.flags & ~CubeTarget::FaceBufferFlags);
     }
 

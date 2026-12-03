@@ -51,6 +51,9 @@ static_assert(sizeof(DepthGridBlocks::View) == 0x90);
 /// The viewport's rectangle as scissor and viewport, and its depth range (draw_viewport_scissor)
 void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
 
+/// The same where the game's code does it in place (a cube's face)
+void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+
 /// The rectangle as scissor alone (f_8098dc60)
 void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
 

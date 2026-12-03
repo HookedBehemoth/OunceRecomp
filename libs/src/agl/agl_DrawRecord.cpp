@@ -263,6 +263,13 @@ void DepthGridBlocks::Bind(DrawHolder& holder, const ShaderProgram& program, s32
     BindBlock(holder, views[view].block, program.GetStorageBlockLocation(kStorage_View), 0);
 }
 
+void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+    const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
+    Nvn().CommandBufferSetScissor(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
+    Nvn().CommandBufferSetViewport(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
+    Nvn().CommandBufferSetDepthRange(holder.pCommands, viewport.bounds.depthNear, viewport.bounds.depthFar);
+}
+
 void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
     auto [pixelX, pixelY, pixelWidth, pixelHeight] = CalcPixelRectangle(viewport, buffer);
     Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);

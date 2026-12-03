@@ -179,6 +179,8 @@
     X(DofTilesHorizontal, 0x83516150, 0x83caebf1) \
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
+    X(CubeFaceColor, 0x8025ec88, 0x83caec7f) \
+    X(CubeFaceDepth, 0x8025ebcc, 0x83d8894e) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
