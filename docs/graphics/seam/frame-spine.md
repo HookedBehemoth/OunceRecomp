@@ -168,7 +168,7 @@ Tree / Hyrule Field):
 - 2026-12-03, package 14 (anti-aliasing, tone mapping, window copy): 206 / 248 functions, 564 / 724 virtual ones (together with
   the items' own draws; 191 / 221 and 636 / 906 without them: those draws make more direct calls and fewer virtual ones)
 - 2026-12-03, five functions of package 11 (half color, the reduced layers, the anti-aliasing color, the small compute pass, the
-  texture copy): 204 / 247 functions, 565 / 726 virtual ones
+  texture copy): 142 / 171 functions, 565 / 726 virtual ones (with the samplers and programs of eff5bb36; 204 / 247 without)
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
