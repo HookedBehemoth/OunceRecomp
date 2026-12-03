@@ -1,7 +1,13 @@
 #include "agl/agl_Layer.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordSampler.h"
+#include "agl/agl_TextureDraw.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Layer3D.h"
@@ -65,6 +71,74 @@ void EndProfiler() {
     if (pListener == nullptr) return;
     const engine::Calls& calls = engine::GetCalls();
     calls.profiler_end(engine::GetVirtual(pListener, kProfilerEnd), pListener, calls.worker_index());
+}
+
+/// Where the step's viewport lies in the target, turned as the viewport says
+Viewport CalcTargetArea(const Viewport& viewport, const RenderBuffer& target) {
+    const ViewportBounds& bounds = viewport.bounds;
+    const f32 width = target.GetVirtualWidth();
+    const f32 height = target.GetVirtualHeight();
+    f32 drawnWidth = bounds.x1 - bounds.x0;
+    f32 drawnHeight = bounds.y1 - bounds.y0;
+    const f32 sumX = bounds.x1 + bounds.x0;
+    const f32 sumY = bounds.y1 + bounds.y0;
+    f32 x = bounds.x0;
+    f32 y = bounds.y0;
+    switch (bounds.mode) {
+        case 1:
+            x = bounds.y0;
+            y = (height - sumX) + bounds.x0;
+            break;
+        case 2:
+            x = (bounds.y0 + width) - sumY;
+            y = bounds.x0;
+            break;
+        case 3:
+            x = (width - sumX) + bounds.x0;
+            y = (bounds.y0 + height) - sumY;
+            break;
+        case 4: x = (width - sumX) + bounds.x0; break;
+        case 5: y = (bounds.y0 + height) - sumY; break;
+        default: break;
+    }
+    if (bounds.mode == 1 || bounds.mode == 2) std::swap(drawnWidth, drawnHeight);
+
+    const f32* pPart = target.GetPhysicalArea();
+    const f32 partWidth = pPart[2] - pPart[0];
+    const f32 partHeight = pPart[3] - pPart[1];
+    const engine::Addresses& addresses = engine::GetAddresses();
+    Viewport area;
+    area.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVtableHeader;
+    area.bounds.x0 = (x * partWidth) / width + pPart[0];
+    area.bounds.y0 = (y * partHeight) / height + pPart[1];
+    area.bounds.x1 = (partWidth * drawnWidth) / width + area.bounds.x0;
+    area.bounds.y1 = (partHeight * drawnHeight) / height + area.bounds.y0;
+    area.bounds.mode = *static_cast<const s32*>(addresses.pViewportMode);
+    return area;
+}
+
+void ApplyCopyState(DrawHolder& holder) {
+    DrawState state;
+    record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    record::Apply(holder, state);
+}
+
+/// The whole texture on the area
+void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport& area) {
+    const DynamicTextureShape& shape = sampler.shape;
+    constexpr u16 k2dArray = 3;
+    const u32 least = shape.type == k2dArray ? shape.height : 1u;
+    const f32 scale[2] = {(area.bounds.x1 - area.bounds.x0) / static_cast<f32>(std::max<u32>(shape.width, 1)),
+                          (area.bounds.y1 - area.bounds.y0) / static_cast<f32>(std::max<u32>(shape.height, least))};
+    record::TextureDraw draw;
+    draw.pSampler = &sampler;
+    draw.pViewport = &area;
+    draw.pScale = scale;
+    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);
+    record::CopyTexture(holder, draw);
 }
 
 }  // namespace
@@ -306,16 +380,107 @@ void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s3
     }
 }
 
-void Layer::CheckDynamicTextures() {
-    const engine::Calls& calls = engine::GetCalls();
+u32 Layer::CountDynamicTextures() const {
     auto* pTextures = *static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures);
-    const u32 worker = calls.worker_index();
+    const u32 worker = engine::GetCalls().worker_index();
     s64 held = 0;
     for (s32 i = 0; i < pTextures->partCount; ++i) {
         const DynamicTextures::Part* pPart = pTextures->ppParts[i];
         if (pPart != nullptr) held += pPart->pWorkers[worker < pPart->workerCount ? worker : 0u].count;
     }
-    if (held != static_cast<s64>(dynamicTextureCount)) calls.dta_check_leaks(pTextures);
+    return static_cast<u32>(held);
+}
+
+void Layer::CheckDynamicTextures() {
+    if (CountDynamicTextures() == dynamicTextureCount) return;
+    engine::GetCalls().dta_check_leaks(*static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures));
+}
+
+void Layer::CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area) {
+    auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+    CopyToArea(*step.pHolder, sampler, area);
+    record::EndBuffer(*step.pHolder, target);
+}
+
+void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewport& area) {
+    constexpr u32 kFormat = 0x1e;
+    DrawHolder& holder = *step.pHolder;
+    const f32 width = area.bounds.x1 - area.bounds.x0;
+    const f32 height = area.bounds.y1 - area.bounds.y0;
+    DynamicTextureDesc desc;
+    desc.format = kFormat;
+    desc.width = static_cast<u32>(static_cast<s32>(width));
+    desc.height = static_cast<u32>(static_cast<s32>(height));
+    record::FreeTexture(pPauseTexture);
+    pPauseTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::PauseTexture, false);
+
+    record::Sampler shown(true);
+    shown.Set(const_cast<void*>(pTexture));
+    record::LocalColorTarget target;
+    target.SetTexture(pPauseTexture);
+    const ViewportBounds& bounds = static_cast<const Viewport*>(step.pViewport)->bounds;
+    record::LocalBuffer local;
+    local.SetSize({bounds.x1 - bounds.x0, bounds.y1 - bounds.y0});
+    local.buffer.SetPhysicalArea(std::min(width, 0.0f), std::min(height, 0.0f), std::max(width, 0.0f), std::max(height, 0.0f));
+    local.buffer.SetRenderTargetColor(0, &target.Get());
+    record::BeginTargets(holder, local.buffer, 0);
+    record::SetViewport(holder, local.viewport, local.buffer);
+    ApplyCopyState(holder);
+    CopyToArea(holder, reinterpret_cast<TextureSamplerData&>(shown.Get()), area);
+    record::PopTarget(holder);
+    record::SetViewport(holder, *static_cast<const Viewport*>(step.pViewport), *static_cast<RenderBuffer*>(step.GetTarget()));
+}
+
+void Layer::PreDraw(LayerStep& step) {
+    const engine::Calls& calls = engine::GetCalls();
+    DrawHolder& holder = *step.pHolder;
+    const auto& stepViewport = *static_cast<const Viewport*>(step.pViewport);
+    if (LayerProfiler* pProfiler = GetProfiler()) {
+        pName[nameSize - 1] = 0;
+        calls.profiler_begin(pProfiler, &pName, kProfilerColor);
+    }
+    dynamicTextureCount = CountDynamicTextures();
+
+    const auto& first = *static_cast<const RenderBuffer*>(step.GetTarget());
+    const Viewport area = CalcTargetArea(stepViewport, first);
+    RenderTargetColor* pFirstColor = first.GetRenderTargetColor(0);
+    Layer* pOwner = hasOwnTarget != 0 && pTargetLayer == nullptr ? this : pTargetLayer;
+    if (pOwner != nullptr && pOwner->hasOwnTarget != 0) step.pOwnTarget = pOwner->ownTarget;
+
+    if (pPauseTexture != nullptr) {
+        if ((flags884 & Flag884_FreePauseTexture) != 0) {
+            record::FreeTexture(pPauseTexture);
+        } else {
+            record::Sampler shown(true);
+            shown.Set(pPauseTexture);
+            auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+            record::SetViewport(holder, stepViewport, target);
+            record::BeginTargets(holder, target, 0);
+            ApplyCopyState(holder);
+            CopyToTarget(step, reinterpret_cast<TextureSamplerData&>(shown.Get()), area);
+        }
+    }
+    if ((flags884 & Flag884_MakePauseTexture) == Flag884_MakePauseTexture) {
+        MakePauseTexture(step, &record::GetShown(*pFirstColor), area);
+    }
+    if (pDither != nullptr) calls.layer_dither_draw(pDither, &holder, 0, step.GetTarget(), step.pViewport);
+    if ((flags884 & Flag884_StartTexture) != 0 && pStartTexture != nullptr) {
+        ApplyCopyState(holder);
+        auto& sampler = reinterpret_cast<TextureSamplerData&>(startSampler);
+        sampler.Show(*static_cast<const RegisteredTextureData*>(pStartTexture));
+        auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+        record::SetViewport(holder, stepViewport, target);
+        record::BeginTargets(holder, target, 0);
+        CopyToTarget(step, sampler, area);
+    }
+    if (const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {
+        calls.layer_capture_begin(pCapture, &holder, &record::GetShown(*pFirstColor));
+    }
+    flags884 &= static_cast<u16>(~Flag884_PauseOnce);
+    if (*static_cast<void* const*>(engine::GetAddresses().pLayerSystem) != nullptr) {
+        calls.projection_matrix(const_cast<void*>(step.pProjection));   // (brought up to date)
+    }
+    if (!IsBaseCode(Virtual_StartTarget)) calls.layer_step_event(GetCode(Virtual_StartTarget), this, &step);
 }
 
 void Layer::PostDraw(LayerStep& step) {

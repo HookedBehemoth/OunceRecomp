@@ -92,6 +92,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_list_
     const hr::TranslatedFrame frame;
     agl::lyr::Layer::Record(*static_cast<agl::lyr::LayerDisplay*>(display), *static_cast<agl::lyr::Layer*>(layer), sort_key);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_pre_draw(void* layer, void* step) {
+    const hr::TranslatedFrame frame;
+    static_cast<agl::lyr::Layer*>(layer)->PreDraw(*static_cast<agl::lyr::LayerStep*>(step));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_item_step(void* layer, void* step) {
     const hr::TranslatedFrame frame;
     static_cast<agl::lyr::Layer*>(layer)->DrawStep(*static_cast<agl::lyr::LayerStep*>(step));

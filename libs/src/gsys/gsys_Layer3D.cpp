@@ -90,7 +90,7 @@ void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
 }  // namespace
 
 void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
-    const bool isOff = layer.pUnk228 != nullptr && (layer.flags884 & agl::lyr::Layer::Flag884_Unk4) != 0;
+    const bool isOff = layer.pStartTexture != nullptr && (layer.flags884 & agl::lyr::Layer::Flag884_StartTexture) != 0;
     if (isOff || step.part != 0 || layer.pPipeline == nullptr) return;
     RenderPipeline& pipeline = *layer.pPipeline;
     const s32 view = layer.view;

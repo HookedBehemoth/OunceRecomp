@@ -41,7 +41,6 @@
     ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
-    ENGINE_CALL(uint32_t, pass_tone_target_gate, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
@@ -106,6 +105,7 @@
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
+    ENGINE_CALL(void, layer_capture_begin, (void* pObject, void* pHolder, const void* pTexture)) \
     ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, program_shaders_select, (void* pProgram)) \
@@ -393,7 +393,8 @@
     ENGINE_PLACE(SsOcclusionReducedDepth) \
     ENGINE_PLACE(SsOcclusionMask) \
     ENGINE_PLACE(SsOcclusionBell) \
-    ENGINE_PLACE(SsOcclusionBlur)
+    ENGINE_PLACE(SsOcclusionBlur) \
+    ENGINE_PLACE(PauseTexture)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
@@ -420,6 +421,7 @@
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
     ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
+    ENGINE_ADDRESS(pLayerSystem)  /* null: no layers yet */ \
     ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \
     ENGINE_ADDRESS(pPrimitiveVertexArrays)  /* -> the primitive shapes' vertex arrays, and their meshes */ \
     ENGINE_ADDRESS(pPrimitiveMeshes) \
@@ -466,6 +468,7 @@
     ENGINE_ADDRESS(pQueryTest)              /* an occlusion query's own functions, translated here */ \
     ENGINE_ADDRESS(pQueryProgram) \
     ENGINE_ADDRESS(pQueryDraw) \
+    ENGINE_ADDRESS(pQueryBind) \
     ENGINE_ADDRESS(pFoliageObjectIsReady)   /* an object of the foliage's own functions: always, and nothing */ \
     ENGINE_ADDRESS(pFoliageObjectDispatch) \
     ENGINE_ADDRESS(pFoliageSystem) \
@@ -496,7 +499,6 @@
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
-    ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
     ENGINE_ADDRESS(pCubeFilterVirtuals)  /* the cube filter's functions, translated here */ \

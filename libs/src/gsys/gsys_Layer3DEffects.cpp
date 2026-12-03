@@ -102,6 +102,7 @@ private:
     void DrawDebug();
     void DrawDebugObject();
     void EndShadows(RmViewRecord& shown);
+    bool HasToneTarget();
     bool IsToneMapped();
     void DrawAntiAliasing(bool isToneMapped, u8& result);
     void DrawSmaa(void* pBuffer, const agl::Viewport* pViewport);
@@ -428,13 +429,24 @@ void EffectStep::DrawDebugObject() {
     pWork->pUnkD8->DrawColor(holder, *values.pBuffer, *values.pViewport, *values.pColor);
 }
 
+/// (pass_tone_target_gate)
+bool EffectStep::HasToneTarget() {
+    constexpr u32 kMethod = 0x13;
+    constexpr s32 kPassAfterToneMapping = 0x20;
+    if ((pipeline.flags2ef9 & RenderPipeline::Flag2ef9_ToneTarget) != 0) return true;
+    if ((pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneTarget) != 0) return true;
+    const bool isAsked = (calls.vfx_view_has_method(&view, kMethod) & 1) != 0 ||
+                         (view.passes[kPassAfterToneMapping].flags & RenderPassEntry::Flag_On) != 0;
+    return isAsked && (pipeline.pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
+}
+
 bool EffectStep::IsToneMapped() {
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     const ToneMappingGate& gate = *pipeline.pToneGate;
     bool isOn = options.toneGateA == 1 && pipeline.toneGateC == 1 && pipeline.toneGateValue > 0.0f;
     if (!isOn) isOn = options.toneGateB == 1 && gate.enable == 1 && (gate.viewMask & 1u << (view.viewSlot & 31u)) != 0;
     if (!isOn) isOn = (pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneMapped) != 0;
-    if (!isOn) isOn = (calls.pass_tone_target_gate(GetDeferred(), &view) & 1) != 0;
+    if (!isOn) isOn = HasToneTarget();
     return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
 }
 

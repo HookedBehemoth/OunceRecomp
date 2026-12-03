@@ -21,6 +21,7 @@
 #define SPINE_AT_pViewportMode 0x84cb4c38
 #define SPINE_AT_pProfiler 0x84cb5c20
 #define SPINE_AT_pWorld 0x84c9e740
+#define SPINE_AT_pLayerSystem 0x84ca2780
 #define SPINE_AT_pPipelineList 0x84c9e880
 #define SPINE_AT_pPipelineListeners 0x84eb53d8
 #define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
@@ -68,7 +69,7 @@
 #define SPINE_AT_pQueryTest 0x84cb5938
 #define SPINE_AT_pQueryProgram 0x84cb5940
 #define SPINE_AT_pQueryDraw 0x84cb5948
-#define SPINE_AT_pQueryBind 0x80684790
+#define SPINE_AT_pQueryBind 0x84c22c20
 #define SPINE_AT_pFoliageObjectIsReady 0x84ca3020
 #define SPINE_AT_pFoliageObjectDispatch 0x84ca3030
 #define SPINE_AT_pFoliageSystem 0x84c9f2c8
@@ -276,4 +277,5 @@
     X(SsOcclusionReducedDepth, 0x8362426c, 0x83da1bba) \
     X(SsOcclusionMask, 0x83624610, 0x83caedc3) \
     X(SsOcclusionBell, 0x809486f4, 0x83e09980) \
-    X(SsOcclusionBlur, 0x83624eec, 0x83cd6c3c)
+    X(SsOcclusionBlur, 0x83624eec, 0x83cd6c3c) \
+    X(PauseTexture, 0x8006f470, 0x83ccad6f)

@@ -14,6 +14,8 @@ class RenderPipeline;
 namespace agl {
 
 class RenderBuffer;
+struct TextureSamplerData;
+struct Viewport;
 
 namespace lyr {
 
@@ -240,7 +242,10 @@ struct Layer {
     static constexpr u16 Flag_Unk5 = 1u << 5;
     static constexpr u8 Flag8e9_OptionalStep2 = 1u << 1;
     static constexpr u8 Flag8e9_OnlyStep2 = 1u << 3;
-    static constexpr u16 Flag884_Unk4 = 1u << 4;
+    static constexpr u16 Flag884_MakePauseTexture = 1u << 2 | 1u << 9;   // both bits
+    static constexpr u16 Flag884_FreePauseTexture = 1u << 3;
+    static constexpr u16 Flag884_PauseOnce = 1u << 2 | 1u << 3;          // asked for anew each time
+    static constexpr u16 Flag884_StartTexture = 1u << 4;
 
     /// The layer's virtual functions used here, by their index
     enum Virtual : u32 {
@@ -255,6 +260,7 @@ struct Layer {
         Virtual_IsStepSkipped = 0x78 / 8,
         Virtual_IsStepProfiled = 0x80 / 8,
         Virtual_KeepsTarget = 0x90 / 8,
+        Virtual_StartTarget = 0xb0 / 8,
         Virtual_FinishTarget = 0xb8 / 8,
     };
 
@@ -276,7 +282,10 @@ struct Layer {
     u8 reserved0b4[4] = {};
     LayerStepItems* pSteps = nullptr;                // +0x0b8
     u32 largestList = 0;                             // +0x0c0: bytes of command memory
-    u8 reserved0c4[0x1f0 - 0xc4] = {};
+    u8 reserved0c4[0xe0 - 0xc4] = {};
+    char* pName = nullptr;                           // +0x0e0
+    s32 nameSize = 0;                                // +0x0e8
+    u8 reserved0ec[0x1f0 - 0xec] = {};
     LayerAttachment* pAttachment = nullptr;          // +0x1f0
     u8 reserved1f8[2] = {};
     u8 hasOwnTarget = 0;                             // +0x1fa
@@ -285,8 +294,8 @@ struct Layer {
     void* pUnk210 = nullptr;                         // +0x210
     Layer* pTargetLayer = nullptr;                   // +0x218: whose own target it draws into
     u8 reserved220[8] = {};
-    void* pUnk228 = nullptr;                         // +0x228
-    u8 reserved230[0x330 - 0x230] = {};
+    void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (Flag884_StartTexture)
+    u8 startSampler[0x330 - 0x230] = {};             // +0x230: a TextureSamplerData
     char* pTargetName = nullptr;                     // +0x330
     s32 targetNameSize = 0;                          // +0x338
     u8 reserved33c[0x360 - 0x33c] = {};
@@ -294,7 +303,8 @@ struct Layer {
     u8 reserved368[8] = {};
     u8 ownTarget[8] = {};                            // +0x370: a RenderBuffer
     f32 ownTargetSize[2] = {};                       // +0x378
-    u8 reserved380[0x880 - 0x380] = {};
+    u8 reserved380[0x878 - 0x380] = {};
+    void* pPauseTexture = nullptr;                   // +0x878: the target's picture, kept while the layer is paused
     u32 dynamicTextureCount = 0;                     // +0x880: what the thread holds before the layer
     u16 flags884 = 0;                                // +0x884: Flag884_*
     u8 reserved886[2] = {};
@@ -315,6 +325,9 @@ struct Layer {
     /// The steps left out of the layer's own recording, in one list before it (layer_list_begin_unused)
     static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
+    /// Before the steps (pass_pause_texture)
+    void PreDraw(LayerStep& step);
+
     LayerStep MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step);
     s32 GetStepCount() const;
     /// Whether what is in the target stays (else the layer clears it)
@@ -330,6 +343,9 @@ private:
     void BeginStep(LayerStep& step);
     void EndStep(LayerStep& step);
     void ClearTarget(LayerStep& step);
+    u32 CountDynamicTextures() const;
+    void CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area);
+    void MakePauseTexture(LayerStep& step, const void* pTexture, const Viewport& area);
     void RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s32 sortKey, u32 flags);
     void PostDraw(LayerStep& step);
     void CheckDynamicTextures();
@@ -346,7 +362,10 @@ static_assert(NN_OFFSETOF(Layer, pAttachment) == 0x1f0);
 static_assert(NN_OFFSETOF(Layer, hasOwnTarget) == 0x1fa);
 static_assert(NN_OFFSETOF(Layer, pCapture) == 0x208);
 static_assert(NN_OFFSETOF(Layer, pTargetLayer) == 0x218);
-static_assert(NN_OFFSETOF(Layer, pUnk228) == 0x228);
+static_assert(NN_OFFSETOF(Layer, pName) == 0xe0);
+static_assert(NN_OFFSETOF(Layer, pStartTexture) == 0x228);
+static_assert(NN_OFFSETOF(Layer, startSampler) == 0x230);
+static_assert(NN_OFFSETOF(Layer, pPauseTexture) == 0x878);
 static_assert(NN_OFFSETOF(Layer, pTargetName) == 0x330);
 static_assert(NN_OFFSETOF(Layer, pDither) == 0x360);
 static_assert(NN_OFFSETOF(Layer, ownTarget) == 0x370);

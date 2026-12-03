@@ -112,7 +112,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | 63 | done (libs, `gsys_LensFlare.cpp`): `f_8027f3a0` 0x8027f3a0 | 72 | `layer_post_effects` | – | – | – | 1 |
 | – | done (libs): `layer_list_record_post` 0x8006cd60 | 1275 | – | – | AddCommandMemory, AddControlMemory, BeginRecording, EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, Initialize, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter, SetCommandMemoryCallbackEnabled, SetMemoryCallback, SetMemoryCallbackData, SetRecordingMode | `f_800219d0`, `job_gpu_sync`, `f_83562810`, `f_835a2090`, `f_835a00b0`, `f_83558ab0`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 2 shared | 10 |
 | – | done (libs): `layer_item_step` 0x8006e160 | 515 | `layer_list_record_post`, `layer_list_begin_unused` | doc | – | `f_8006e970` | 14 |
-| – | open (held by the views agent; the layer's function before its steps, copies pictures): `pass_pause_texture` 0x8006ec60 | 786 | `layer_list_record_post` | – | – | `f_8113f120`, `f_835a2090`, `f_8093aea0`; 15 shared | 6 |
+| – | done (`Layer::PreDraw`; its calls were not compared with the game's, and whether its picture copies ran is not known): `pass_pause_texture` 0x8006ec60 | 786 | `layer_list_record_post` | – | – | `f_8113f120`, `f_835a2090`, `f_8093aea0`; 15 shared | 6 |
 | – | done (libs, `agl_Layer.cpp`, `LayerItem::Draw`): `layer_3d_delegate_invoke` 0x8006f8b0 | 68 | – | – | – | – | 0 |
 | – | done (libs): `layer_step_kind0` 0x8006fe10 | 77 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `f_8006ff50`, `f_800700a0` | 0 |
 | – | stays (chooses the layers' jobs before recording, no NVN call): `layer_jobs_build` 0x80072960 | 84 | – | – | – | `f_80072ac0` | 0 |
@@ -392,4 +392,4 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 | – | done (libs, `gsys_Smaa.cpp`): `pass_smaa_args` 0x802722b0 | 90 | `pass_smaa_edge` | – | DeviceGetImageHandle, DeviceGetTextureHandle, TextureGetHeight, TextureGetWidth | – | 0 |
 | – | done (libs, `agl_Layer.cpp`, `LayerDisplay::RecordBeginEnd`): `pass_ui_layer_clear` 0x802800c0 | 74 | – | test | – | – | 2 |
 | – | done (libs, `gsys_Smaa.cpp`): `pass_texture_clear` 0x81503660 | 48 | `pass_smaa_args` | – | ClearTexture | – | 0 |
-| – | open (held by the views agent): `pass_tone_target_gate` 0x8360e020 | 31 | `layer_step_kind9` | – | – | `f_83613830` | 0 |
+| – | done (`EffectStep::HasToneTarget`): `pass_tone_target_gate` 0x8360e020 | 31 | `layer_step_kind9` | – | – | `f_83613830` | 0 |

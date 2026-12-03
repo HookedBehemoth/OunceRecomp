@@ -96,6 +96,7 @@ struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD)
 static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY) NVN_MIXED_PROC_LIST(NVN_FLOAT_ENTRY)};
 
 /* ---- the game's functions that are not translated yet */
+GUEST_FN(0x8093aea0, none, layer_capture_begin, as(x0, void *, capture), as(x1, void *, holder), as(x2, const void *, texture));
 GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
 GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *, holder), as(x2, int32_t, pass));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
@@ -124,7 +125,6 @@ GUEST_FN(0x83579320, none, view_helper_object78_draw, as(x0, void *, object), as
 GUEST_FN(0x8356dd10, x0, lens_flare_parameters, as(x0, const void *, flare));
 GUEST_FN(0x836143e0, none, debug_values_make, as(x0, void *, values), as(x1, void *, view), as(x2, void *, config));
 GUEST_FN(0x835725b0, none, debug_object_draw_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
-GUEST_FN(0x8360e020, w0, pass_tone_target_gate, as(x0, void *, deferred), as(x1, void *, view));
 GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
 GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot), as(w2, uint32_t, unk));
@@ -1606,6 +1606,18 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
     count_call(&n, "pass_draw_inline");
     api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
     if (checked) spine_check_end();
+}
+
+PATCH_FUNC(0x8006ec60, word(0xd503237f), body(0x44e5aaf9cc00a861), aapcs, none, layer_pre_draw, orig, guest(0x8006e970, 0x8025b910, 0x835a2090, 0x8093aea0, 0x8005ed00, 0x802737a0), sp,
+           as(x0, layer), as(x1, step)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, layer, step);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "layer_pre_draw");
+    api->spine_layer_pre_draw(GP(layer), GP(step));
 }
 
 PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs, orig, guest(0x8067c310, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp,
