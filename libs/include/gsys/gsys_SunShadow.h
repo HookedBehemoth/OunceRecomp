@@ -964,9 +964,12 @@ struct DepthShadowParam {
     s32 projectionShadowNum = 0;                   // +0x1f38
     u8 reserved1F3C[0x3c] = {};                    // +0x1f3c
     u8 ssOcclusionFullDepth = 0;                   // +0x1f78: 0: the occlusion is made from the reduced depth
-    u8 reserved1F79[0x7] = {};                     // +0x1f79
+    u8 reserved1F79[0x1f] = {};                    // +0x1f79
+    u8 prepassReadsRawDepth = 0;                   // +0x1f98: bit 0: never the linear depth
+    u8 reserved1F99[0x7] = {};                     // +0x1f99
 };
-static_assert(sizeof(DepthShadowParam) == 0x1f80);
+static_assert(sizeof(DepthShadowParam) == 0x1fa0);
+static_assert(NN_OFFSETOF(DepthShadowParam, prepassReadsRawDepth) == 0x1f98);
 static_assert(NN_OFFSETOF(DepthShadowParam, ssOcclusionFullDepth) == 0x1f78);
 static_assert(NN_OFFSETOF(DepthShadowParam, createMaskedLight) == 0xa60);
 static_assert(NN_OFFSETOF(DepthShadowParam, createStaticDepthShadow) == 0xa80);
@@ -1038,7 +1041,8 @@ struct LightDirectionReceiver {
     u32 recordCount = 0;                       // +0x1c0: a view past it: record 0
     u8 reserved1C4[0x4] = {};                  // +0x1c4
     LightDirectionRecord* pRecords = nullptr;  // +0x1c8: one per view
-    u8 reserved1D0[0x78] = {};                 // +0x1d0
+    u32 prepassFlags = 0;                      // +0x1d0: bit 0: the ambient occlusion is in the pre-pass
+    u8 reserved1D4[0x74] = {};                 // +0x1d4
     u8 flags = 0;                              // +0x248: bit 0: the direction is written
     u8 reserved249[0x7] = {};                  // +0x249
 };
@@ -1418,7 +1422,9 @@ struct StaticShadowDraw {
     u8 sampler[0xf8] = {};                                 // +0x480: on the texture in its own memory
     agl::RegisteredTextureData texture;                    // +0x578
     agl::GPUMemAddress memory{};                           // +0x638: the own memory
-    u8 reserved658[0x7fc - 0x658] = {};
+    u8 reserved658[0x798 - 0x658] = {};
+    nn::util::MatrixRowMajor4x4f texMatrix = {};           // +0x798: from the world to the map
+    u8 reserved7d8[0x7fc - 0x7d8] = {};
     u32 mode = 0;                                          // +0x7fc
 
     /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
@@ -1430,6 +1436,7 @@ static_assert(NN_OFFSETOF(StaticShadowDraw, pTexture) == 0x190);
 static_assert(NN_OFFSETOF(StaticShadowDraw, sampler) == 0x480);
 static_assert(NN_OFFSETOF(StaticShadowDraw, texture) == 0x578);
 static_assert(NN_OFFSETOF(StaticShadowDraw, memory) == 0x638);
+static_assert(NN_OFFSETOF(StaticShadowDraw, texMatrix) == 0x798);
 static_assert(NN_OFFSETOF(StaticShadowDraw, mode) == 0x7fc);
 static_assert(sizeof(StaticShadowDraw) == 0x800);
 

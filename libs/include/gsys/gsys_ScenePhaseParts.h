@@ -10,6 +10,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ShadowPrepass.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
 
@@ -48,41 +49,16 @@ struct SystemTextures {
     const void* pCubeA = nullptr;   // +0x30
     const void* pCubeB = nullptr;   // +0x38
     const void* pLight = nullptr;   // +0x40
+    u8 reserved48[0xd0 - 0x48] = {};
+    const void* pShadow = nullptr;  // +0xd0: in place of a shadow's map
 };
 static_assert(NN_OFFSETOF(SystemTextures, pFluid) == 0x18);
 static_assert(NN_OFFSETOF(SystemTextures, pFog) == 0x28);
 static_assert(NN_OFFSETOF(SystemTextures, pLight) == 0x40);
+static_assert(NN_OFFSETOF(SystemTextures, pShadow) == 0xd0);
 
 inline const SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures); }
 inline void* GetVfxManager() { return &GetObject<u8>(engine::GetAddresses().pVfxManager); }
-
-/// The receiver of the sun shadow's light direction, with the fields after it
-struct ReceiverWithMode : LightDirectionReceiver {
-    u8 reserved250[0x18] = {};
-    s32 depthKind = 0;   // +0x268: 1: the reduced depth is read
-    u8 reserved26c[0x1c] = {};
-    s32 hasTemporary = 0;   // +0x288: not 0
-    u8 reserved28c[0x7c] = {};
-    u8 hasUnk308 = 0;    // +0x308: bit 0, as of the next three: the textures have more channels
-    u8 reserved309[0x3f] = {};
-    u8 hasUnk348 = 0;    // +0x348
-    u8 reserved349[0xff] = {};
-    u8 hasUnk448 = 0;    // +0x448
-    u8 reserved449[0x9f] = {};
-    u8 hasHalf = 0;      // +0x4e8: 1
-    u8 reserved4e9[0x1f] = {};
-    u8 isHalfReduced = 0;   // +0x508: not 0: half is a quarter
-    u8 reserved509[0x5f] = {};
-    u8 hasUnk568 = 0;    // +0x568
-
-    /// The frame's textures of the light's direction, with their samplers and targets (pass_shadow_prepass_light)
-    /// @return the buffer of the main one; null when off
-    agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
-};
-static_assert(sizeof(LightDirectionReceiver) == 0x250);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasTemporary) == 0x288);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasHalf) == 0x4e8);
-static_assert(NN_OFFSETOF(ReceiverWithMode, hasUnk568) == 0x568);
 
 inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;

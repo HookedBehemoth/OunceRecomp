@@ -24,6 +24,7 @@
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_SceneDepth.h"
 #include "gsys/gsys_SceneVfx.h"
+#include "gsys/gsys_ShadowPrepass.h"
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
@@ -568,7 +569,7 @@ void OpaqueXluStep::DrawShadowsAndAo() {
         FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbesB);
     }
     if (!noVolumeMask) DrawSsOcclusion(holder, view, config, shadow);
-    DrawShadowAfterAo(&shadow, holder, &view, &config);
+    DrawShadowPrepass(shadow, holder, view, config);
     DrawViewItems();
     TellListener(kPoint_AfterAo);
     if (BeginDeferredShading(GetDeferred(), holder, &view)) DrawDeferredShading();

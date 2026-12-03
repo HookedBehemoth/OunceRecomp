@@ -9,41 +9,7 @@ namespace {
 
 using scene::ReceiverWithMode;
 
-/// A view's record of the light's direction, with its textures
-struct PrepassRecord {
-    u8 reserved000[0x1f0] = {};
-    agl::TextureSamplerData sampler;              // +0x1f0
-    void* pTexture = nullptr;                     // +0x2e8: a dynamic texture, as the others
-    agl::RenderBuffer buffer;                     // +0x2f0
-    agl::TargetData target;                       // +0x358
-    agl::TextureSamplerData temporarySampler;     // +0x460
-    void* pTemporary = nullptr;                   // +0x558
-    agl::RenderBuffer temporaryBuffer;            // +0x560
-    agl::TargetData temporaryTarget;              // +0x5c8
-    agl::TextureSamplerData halfSamplers[2];      // +0x6d0
-    void* pHalves[2] = {};                        // +0x8c0
-    agl::RenderBuffer halfBuffers[2];             // +0x8d0
-    agl::TargetData halfTargets[2];               // +0x9a0
-    agl::RenderBuffer levelBuffer;                // +0xbb0: of the texture's second level
-    agl::TargetData levelTarget;                  // +0xc18
-    u8 reservedd20[0xe50 - 0xd20] = {};
-    agl::TextureSamplerData shownSampler;         // +0xe50: with its channels in another order
-    u8 isDrawn = 0;                               // +0xf48
-    u8 isFreed = 0;                               // +0xf49
-    u8 reservedf4a[2] = {};
-    u32 options = 0;                              // +0xf4c: what the textures were made with
-    const void* pUnkf50 = nullptr;                // +0xf50
-    u8 reservedf58[0xfc0 - 0xf58] = {};
-    f32 scale = 0.0f;                             // +0xfc0: of the size
-};
-static_assert(NN_OFFSETOF(PrepassRecord, pTexture) == NN_OFFSETOF(LightDirectionRecord, pTexture));
-static_assert(NN_OFFSETOF(PrepassRecord, target) == 0x358);
-static_assert(NN_OFFSETOF(PrepassRecord, pTemporary) == 0x558);
-static_assert(NN_OFFSETOF(PrepassRecord, halfBuffers) == 0x8d0);
-static_assert(NN_OFFSETOF(PrepassRecord, levelTarget) == 0xc18);
-static_assert(NN_OFFSETOF(PrepassRecord, shownSampler) == 0xe50);
-static_assert(NN_OFFSETOF(PrepassRecord, isDrawn) == NN_OFFSETOF(LightDirectionRecord, isDrawn));
-static_assert(NN_OFFSETOF(PrepassRecord, scale) == 0xfc0);
+using PrepassRecord = ShadowPrepassRecord;
 
 constexpr u32 kFormat_TwoChannels = 10;
 constexpr u32 kFormat_MoreChannels = 0x1e;
@@ -51,12 +17,12 @@ constexpr u8 kSwizzle_One = 1;
 constexpr u8 kSwizzle_Red = 2;
 
 bool HasMoreChannels(const ReceiverWithMode& receiver) {
-    return ((receiver.hasUnk308 | receiver.hasUnk348 | receiver.hasUnk448 | receiver.hasUnk568) & 1) != 0;
+    return ((receiver.hasStatic | receiver.hasUnk348 | receiver.hasUnk448 | receiver.hasUnk568) & 1) != 0;
 }
 
 u32 GetOptions(const ReceiverWithMode& receiver, const PrepassRecord& record) {
     u32 options = receiver.depthKind == 1 ? 2u : receiver.depthKind == 0 ? 1u : 0u;
-    if (record.pUnkf50 != nullptr && (receiver.reserved1D0[0] & 1) != 0) options |= 8;
+    if (record.pSsOcclusion != nullptr && (receiver.prepassFlags & 1) != 0) options |= 8;
     if (receiver.hasTemporary != 0) options |= 0x10;
     return options | static_cast<u32>(receiver.hasHalf) << 5;
 }

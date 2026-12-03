@@ -1,0 +1,171 @@
+#pragma once
+
+#include "agl/agl_DepthBufferDraw.h"
+#include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureSampling.h"
+#include "gsys/gsys_SunShadow.h"
+
+// The shadow pre-pass: the sun's shadow of every pixel of the view, drawn into a picture of its own
+
+namespace gsys {
+
+/// What a view's pre-pass is drawn with
+struct ShadowPrepassValues {
+    nn::util::MatrixRowMajor4x4f cascades[3] = {};   // +0x000: from the view to the cascades' maps
+    u8 unk0c0[0x10] = {};
+    f32 splits[3] = {};                              // +0x0d0: the cascades' far distances
+    u8 unk0dc[4] = {};
+    f32 mapTexelSize[2] = {};                        // +0x0e0
+    u8 unk0e8[0x18] = {};
+    nn::util::MatrixRowMajor4x4f staticShadow = {};  // +0x100: from the view to the static shadow's map
+    f32 staticUnk140 = 0.0f;                         // +0x140
+    u8 unk144[8] = {};
+    f32 staticUnk14c = 0.0f;                         // +0x14c
+    u8 unk150[0x160] = {};
+};
+static_assert(NN_OFFSETOF(ShadowPrepassValues, splits) == 0xd0);
+static_assert(NN_OFFSETOF(ShadowPrepassValues, mapTexelSize) == 0xe0);
+static_assert(NN_OFFSETOF(ShadowPrepassValues, staticShadow) == 0x100);
+static_assert(NN_OFFSETOF(ShadowPrepassValues, staticUnk14c) == 0x14c);
+static_assert(sizeof(ShadowPrepassValues) == 0x2b0);
+
+/// More of them (what they mean is not known)
+struct ShadowPrepassMoreValues {
+    u8 unk000[4] = {};
+    f32 unk004 = 0.0f;   // +0x004: taken when the receiver has none
+    u8 unk008[0x238] = {};
+};
+static_assert(sizeof(ShadowPrepassMoreValues) == 0x240);
+
+/// A view's record of the pre-pass, with its textures
+struct ShadowPrepassRecord {
+    agl::TextureSamplerData depthSampler;         // +0x000
+    agl::TextureSamplerData mapSampler;           // +0x0f8: on the sun shadow's map
+    agl::TextureSamplerData sampler;              // +0x1f0
+    void* pTexture = nullptr;                     // +0x2e8: the picture, a dynamic texture, as the others
+    agl::RenderBuffer buffer;                     // +0x2f0
+    agl::TargetData target;                       // +0x358
+    agl::TextureSamplerData temporarySampler;     // +0x460
+    void* pTemporary = nullptr;                   // +0x558
+    agl::RenderBuffer temporaryBuffer;            // +0x560
+    agl::TargetData temporaryTarget;              // +0x5c8
+    agl::TextureSamplerData halfSamplers[2];      // +0x6d0
+    void* pHalves[2] = {};                        // +0x8c0
+    agl::RenderBuffer halfBuffers[2];             // +0x8d0
+    agl::TargetData halfTargets[2];               // +0x9a0
+    agl::RenderBuffer levelBuffer;                // +0xbb0: of the texture's second level
+    agl::TargetData levelTarget;                  // +0xc18
+    u8 reservedd20[0xe28 - 0xd20] = {};
+    const agl::RegisteredTextureData* pMap = nullptr;   // +0xe28: the sun shadow's map
+    agl::TextureSamplerData* pStaticMap = nullptr;      // +0xe30
+    agl::TextureSamplerData* pUnke38 = nullptr;         // +0xe38: both or none
+    agl::TextureSamplerData* pUnke40 = nullptr;         // +0xe40
+    s32 cascadeCount = 0;                         // +0xe48
+    u8 reservede4c[4] = {};
+    agl::TextureSamplerData shownSampler;         // +0xe50: with its channels in another order
+    u8 isDrawn = 0;                               // +0xf48
+    u8 isFreed = 0;                               // +0xf49
+    u8 reservedf4a[2] = {};
+    u32 options = 0;                              // +0xf4c: what the textures were made with
+    agl::TextureSamplerData* pSsOcclusion = nullptr;   // +0xf50
+    agl::TextureSamplerData* pEdgeAdjust = nullptr;    // +0xf58
+    u8 reservedf60[0x30] = {};
+    nn::util::MatrixRowMajor4x3f viewToWorld = {};     // +0xf90
+    f32 scale = 0.0f;                             // +0xfc0: of the size
+    nn::util::Float3 direction = {};              // +0xfc4: the light's
+    f32 directionW = 0.0f;                        // +0xfd0
+    u32 staticMode = 0;                           // +0xfd4: of the static shadow
+    u8 isDepthReversed = 0;                       // +0xfd8
+    u8 reservedfd9[3] = {};
+    ShadowPrepassValues values;                   // +0xfdc
+    ShadowPrepassMoreValues moreValues;           // +0x128c
+    u8 reserved14cc[4] = {};
+};
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, pTexture) == NN_OFFSETOF(LightDirectionRecord, pTexture));
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, target) == 0x358);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, pTemporary) == 0x558);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, halfBuffers) == 0x8d0);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, levelTarget) == 0xc18);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, pMap) == 0xe28);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, cascadeCount) == 0xe48);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, shownSampler) == 0xe50);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, isDrawn) == NN_OFFSETOF(LightDirectionRecord, isDrawn));
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, pSsOcclusion) == 0xf50);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, viewToWorld) == 0xf90);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, scale) == 0xfc0);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, direction) == NN_OFFSETOF(LightDirectionRecord, direction));
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, values) == 0xfdc);
+static_assert(NN_OFFSETOF(ShadowPrepassRecord, moreValues) == 0x128c);
+static_assert(sizeof(ShadowPrepassRecord) == sizeof(LightDirectionRecord));
+
+namespace scene {
+
+/// The receiver of the sun shadow's light direction, with the fields after it: the pre-pass' parameters
+struct ReceiverWithMode : LightDirectionReceiver {
+    static constexpr s32 DepthKind_Reduced = 1;
+
+    u8 reserved250[0x18] = {};
+    s32 depthKind = 0;      // +0x268: not 0: the reduced depth is read
+    u8 reserved26c[0x1c] = {};
+    s32 hasTemporary = 0;   // +0x288: not 0; 1: the picture is blurred
+    u8 reserved28c[0x1c] = {};
+    s32 blurKind = 0;       // +0x2a8
+    u8 reserved2ac[0x1c] = {};
+    s32 blurCount = 0;      // +0x2c8
+    u8 reserved2cc[0x3c] = {};
+    u8 hasStatic = 0;       // +0x308: 1: the static shadow too (bit 0 and bit 0 of three others: the textures have more channels)
+    u8 reserved309[0x1f] = {};
+    u8 staticIsApart = 0;   // +0x328: bit 0: the static shadow is not drawn here (meaning U)
+    u8 reserved329[0x1f] = {};
+    u8 hasUnk348 = 0;       // +0x348
+    u8 reserved349[0x1f] = {};
+    u8 isXHalved = 0;       // +0x368: 1 (the names of this and the next: what is written into the values)
+    u8 reserved369[0x1f] = {};
+    u8 isZHalved = 0;       // +0x388: 1
+    u8 reserved389[0xbf] = {};
+    u8 hasUnk448 = 0;       // +0x448
+    u8 reserved449[0x1f] = {};
+    u8 blursUnk448 = 0;     // +0x468: bit 0: the second channel is blurred also with hasUnk448
+    u8 reserved469[0x7f] = {};
+    u8 hasHalf = 0;         // +0x4e8: 1
+    u8 reserved4e9[0x1f] = {};
+    u8 isHalfReduced = 0;   // +0x508: not 0: half is a quarter
+    u8 reserved509[0x1f] = {};
+    s32 halfBlurKind = 0;   // +0x528
+    u8 reserved52c[0x1c] = {};
+    s32 halfBlurCount = 0;  // +0x548
+    u8 reserved54c[0x1c] = {};
+    u8 hasUnk568 = 0;       // +0x568
+    u8 reserved569[0x1f] = {};
+    u8 testsDepth = 0;      // +0x588: 1: drawn only where there is a surface
+    u8 reserved589[0x1f] = {};
+    f32 unk5a8 = 0.0f;      // +0x5a8
+    u8 reserved5ac[0x1c] = {};
+    s32 hasUnk5c8 = 0;      // +0x5c8: 1
+    u8 reserved5cc[0x1c] = {};
+    u32 unk5e8 = 0;         // +0x5e8: which of three, with hasUnk5c8
+    u8 reserved5ec[4] = {};
+    s32 cascadeCount = 0;   // +0x5f0: not 0: in place of the sun shadow's
+    u8 reserved5f4[4] = {};
+
+    /// The frame's textures of the light's direction, with their samplers and targets (pass_shadow_prepass_light)
+    /// @return the buffer of the main one; null when off
+    agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
+    ShadowPrepassRecord& GetRecord(u32 viewSlot) const {
+        return reinterpret_cast<ShadowPrepassRecord&>(pRecords[viewSlot < recordCount ? viewSlot : 0]);
+    }
+};
+static_assert(NN_OFFSETOF(ReceiverWithMode, hasTemporary) == 0x288);
+static_assert(NN_OFFSETOF(ReceiverWithMode, hasStatic) == 0x308);
+static_assert(NN_OFFSETOF(ReceiverWithMode, hasUnk448) == 0x448);
+static_assert(NN_OFFSETOF(ReceiverWithMode, hasHalf) == 0x4e8);
+static_assert(NN_OFFSETOF(ReceiverWithMode, hasUnk568) == 0x568);
+static_assert(NN_OFFSETOF(ReceiverWithMode, unk5e8) == 0x5e8);
+static_assert(sizeof(ReceiverWithMode) == sizeof(ShadowPrePassParams));
+
+}  // namespace scene
+
+/// The pre-pass of a view; after it the view shows its picture (pass_shadow_after_ao)
+void DrawShadowPrepass(SunShadowModule& shadow, agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config);
+
+}  // namespace gsys

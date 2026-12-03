@@ -1545,7 +1545,8 @@ struct RmViewRecord {
     u8 reserved3798[0x3828 - 0x3798] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
     agl::Viewport viewport;                             // +0x5498: the caster record's
-    u8 reserved54c0[0x10] = {};
+    f32 unk54c0[2] = {};                                // +0x54c0: the shadow pre-pass is given them
+    u8 reserved54c8[8] = {};
     f32 unk54d0 = 0.0f;                                 // +0x54d0: the model view's nearFlagDepth (with object +0x3b70)
     f32 unk54d4 = 0.0f;                                 // +0x54d4: its viewDepthLimit
     u32 flags54d8 = 0;                                  // +0x54d8: Flag54d8_*
