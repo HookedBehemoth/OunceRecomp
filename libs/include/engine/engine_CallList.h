@@ -7,7 +7,6 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, view_frustum_cluster_dispatch, (void* pCluster, void* pHolder)) \
     ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \

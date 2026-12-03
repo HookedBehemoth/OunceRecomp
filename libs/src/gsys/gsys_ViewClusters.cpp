@@ -1,3 +1,4 @@
+#include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_ViewClusters.h"
 
 #include "agl/agl_ComputeList.h"
@@ -38,7 +39,7 @@ void DispatchViewClusters(RenderPipeline& pipeline, agl::DrawHolder& parent, s32
         manager.Wait(holder, event, value);
     }
     RmViewRecord& view = pipeline.pViews[static_cast<u32>(viewIndex) < viewCount ? static_cast<u32>(viewIndex) : 0u];
-    calls.view_frustum_cluster_dispatch(&view.smallBlock, &holder);
+    agl::DispatchViewFrustumCluster(reinterpret_cast<agl::ViewFrustumCluster&>(view.smallBlock), holder);
     TakeEvent(view, manager);
     manager.Signal(holder, view.eventIndex, view.eventValue);
     calls.frame_list_end_submit(&holder);

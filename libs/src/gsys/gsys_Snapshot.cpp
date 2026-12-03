@@ -1,3 +1,4 @@
+#include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Snapshot.h"
 
 #include <algorithm>
@@ -232,7 +233,7 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     constexpr s32 kTable_Plain = 0xf;
     Snapshot& snapshot = *entry.pSnapshot;
     if (entry.clusterIsNew == 1) {
-        engine::GetCalls().view_frustum_cluster_dispatch(entry.cluster, &holder);
+        agl::DispatchViewFrustumCluster(reinterpret_cast<agl::ViewFrustumCluster&>(entry.cluster), holder);
         entry.clusterIsNew = 0;
     }
     const bool hasStrokes = (snapshot.flags & Snapshot::Flag_Strokes) != 0;

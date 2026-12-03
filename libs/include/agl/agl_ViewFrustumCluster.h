@@ -94,6 +94,7 @@ void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
                                 u8 types,
                                 ViewFrustumClusterUbo& outUbo);
 
+struct DrawHolder;
 struct JobHolder;
 struct DepthBufferEx;
 
@@ -180,6 +181,8 @@ static_assert(sizeof(ViewFrustumCluster) == 0x600);
 // view_frustum_cluster_dispatch: the cluster's compute passes (the temp block's clear, then the clusters, with the
 // occlusion data when the view has it)
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder);
+/// The same recorded into the holder's command buffer
+void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder);
 // The engine's (view_frustum_cluster_frame_begin): when the gate is on, the frame's frustum (planes, near / far),
 // counters cleared, the depth range and the env object index buffer flipped
 void BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum);
