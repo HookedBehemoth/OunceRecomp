@@ -22,7 +22,7 @@ constexpr f32 Pi2 = 6.2831855f;
 Float3 Normalize(Float3 v) {
     constexpr f32 ShortestLength = 9.094947e-14f;
     constexpr f32 OverflowScale = 3.1298223e-20f;
-    const auto length = [](const Float3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); };
+    const auto length = [](const Float3& a) { return std::sqrt(std::fma(a.z, a.z, std::fma(a.y, a.y, a.x * a.x))); };
     f32 size = length(v);
     if (size <= ShortestLength) return {0.0f, 0.0f, 0.0f};
     if (size == std::numeric_limits<f32>::infinity()) {
@@ -55,7 +55,7 @@ GridMove MoveGrid(FluidView& fluidView, const Float3& centre, s32 gridSize) {
     GridMove move;
     const f32 dx = fluidView.centre.x - centre.x;
     const f32 dz = fluidView.centre.z - centre.z;
-    move.distanceSquared = dx * dx + dz * dz;
+    move.distanceSquared = std::fma(dz, dz, dx * dx);
     move.oldHeight = fluidView.centre.y;
     move.oldOriginX = fluidView.originX;
     move.oldOriginZ = fluidView.originZ;
@@ -266,7 +266,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     const Float3 at = pNamedCamera->pCamera->getAt();
     const Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
     const f32 lookAhead = isLarge ? 28.0f : 12.0f;
-    const Float3 centre{direction.x * lookAhead + eye.x, height, direction.z * lookAhead + eye.z};
+    const Float3 centre{std::fma(direction.x, lookAhead, eye.x), height, std::fma(direction.z, lookAhead, eye.z)};
 
     FluidView& fluidView = fluid.pViews[view.index < fluid.viewCount ? view.index : 0];
     f32 stepRate = GetFrameStep(*globals.pFrameTimer) * 0.5f;

@@ -204,10 +204,6 @@ void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, con
 
 // ---- The water surface simulation -------------------------------------------
 
-__attribute__((weak)) CameraNameTable* GetCameraNameTable() {
-    return nullptr;
-}
-
 const agl::utl::ParameterTypeId WaterSurfaceParamTypeId{&WaterSurfaceParamTypeId};
 
 namespace {
@@ -224,13 +220,13 @@ s32 FloorToInt(f32 value) {
 
 /// The direction's unit vector; zero for (almost) no length
 nn::util::Float3 Normalize(nn::util::Float3 v) {
-    f32 length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    f32 length = std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
     if (length <= 9.094947e-14f) return {0.0f, 0.0f, 0.0f};
     if (length == std::numeric_limits<f32>::infinity()) {
         // (too long for the squares: scaled down first)
         constexpr f32 kRescale = 3.1298223e-20f;
         v = {v.x * kRescale, v.y * kRescale, v.z * kRescale};
-        length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        length = std::sqrt(std::fma(v.z, v.z, std::fma(v.y, v.y, v.x * v.x)));
     }
     const f32 inverse = 1.0f / length;
     return {v.x * inverse, v.y * inverse, v.z * inverse};
@@ -291,7 +287,7 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     const nn::util::Float3& eye = pNamedCamera->pCamera->getPos();
     const nn::util::Float3& at = pNamedCamera->pCamera->getAt();
     const nn::util::Float3 direction = Normalize({at.x - eye.x, at.y - eye.y, at.z - eye.z});
-    record.centre = {direction.x * kGridLookAhead + eye.x, height, direction.z * kGridLookAhead + eye.z};
+    record.centre = {std::fma(direction.x, kGridLookAhead, eye.x), height, std::fma(direction.z, kGridLookAhead, eye.z)};
 
     using Param = WaterSurfaceParam;
     const Param& param = *surface.pParamHolder->pParam;
@@ -332,7 +328,8 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
 
     if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
         const GameBancParam& stage = *pResource->pParam;
-        CalcHeightMapParams(height, &block.heightMap[0], &block.heightMap[1], GetHeightMapParam(stage), 0);
+        const HeightMapGlobals heightMap{globals.pFlagTable, globals.pObject878, globals.pStageOwner, globals.pReleaseQueue};
+        CalcHeightMapWords(height, block.heightMap[0], block.heightMap[1], *GetHeightMapParam(stage), 0, heightMap);
         const u32 unk2c4 = agl::utl::GetInheritedValue(&stage, &GameBancParam::unk2c4, &GameBancParam::ownUnk2c4,
                                                        GameBancParamTypeId);
         surface.flags &= ~EnvWaterSurface::Flag_Variation3;

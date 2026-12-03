@@ -1,6 +1,28 @@
 #include "gsys/gsys_EnvLightGather.h"
 
+#include "engine/engine_Calls.h"
+
 namespace gsys {
+
+namespace {
+constexpr usize kVirtual_ForEach = 4;
+constexpr usize kVirtual_GetBlockData = 12;
+constexpr usize kVirtual_IsGathered = 21;
+}  // namespace
+
+bool SceneLight::IsGathered() const {
+    return (engine::GetCalls().scene_light_is_gathered(engine::GetVirtual(this, kVirtual_IsGathered), this) & 1) != 0;
+}
+
+s32 SceneLight::GetBlockData(EnvObjectBlockData& data) {
+    return engine::GetCalls().env_object_block_data(engine::GetVirtual(this, kVirtual_GetBlockData), this, &data);
+}
+
+void SceneLightList::ForEach(const SceneLightCallback& callback) {
+    engine::GetCalls().scene_light_for_each(engine::GetVirtual(this, kVirtual_ForEach), this, &callback);
+}
+
+void GatherEnvLights(EnvBa0* pBa0) { reinterpret_cast<EnvLightScene*>(pBa0)->Gather(0); }
 
 void EnvLightScene::GatherLight(SceneLight& light) {
     if (!IsInUse(light) || !light.IsOn() || !light.IsGathered()) return;
@@ -31,11 +53,9 @@ void EnvLightScene::Gather(u32 viewIndex) {
 
     currentCopy = 1 - currentCopy;
     const s32 copy = currentCopy;
+    const engine::Addresses& addresses = engine::GetAddresses();
     for (s32 i = 0; i < ListCount; ++i) {
-        if (((updatedLists >> i) & 1) == 0) continue;
-        pLists[i]->ForEach([&](SceneLight& light) {
-            if (IsInUse(light) && light.IsOn()) light.SelectCopy(copy);
-        });
+        if (((updatedLists >> i) & 1) != 0) pLists[i]->ForEach({addresses.pLightSelectCopy, &copy, this});
     }
 
     elementBlock.FlipCopy();
@@ -45,11 +65,9 @@ void EnvLightScene::Gather(u32 viewIndex) {
     elementCount = 0;
     for (s32 i = 0; i < ListCount; ++i) {
         if (((updatedLists >> i) & 1) == 0) continue;
-        pLists[i]->ForEach([&](SceneLight& light) {
-            if (IsInUse(light)) light.UpdateView(view);
-        });
+        pLists[i]->ForEach({addresses.pLightUpdateView, &view, this});
         if (((gatheredLists >> i) & 1) == 0 || (flags & Flag_NoGather) != 0) continue;
-        pLists[i]->ForEach([&](SceneLight& light) { GatherLight(light); });
+        pLists[i]->ForEach({addresses.pLightGather, this, nullptr});   // (GatherLight for each)
     }
 }
 

@@ -508,6 +508,7 @@ static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 struct WaterSurfaceGlobals {
     const WaterHeightSource* pHeightSource = nullptr;   // *[g_84c9e870]
     const WaterObject878* pObject878 = nullptr;         // *[g_84c9e878]
+    const NamedFlagTable* pFlagTable = nullptr;         // *[g_84c9e180]
     const EnvPlayer* pPlayer = nullptr;                 // *[g_84c9e740]
     const CameraManager* pCameraManager = nullptr;      // *[g_84c9e888]
     const StageParamOwner* pStageOwner = nullptr;       // *[g_84c9e8a0]

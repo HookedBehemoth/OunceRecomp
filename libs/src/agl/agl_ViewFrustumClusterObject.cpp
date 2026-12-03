@@ -1,5 +1,7 @@
 // An object added to a view's light clusters.
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 
 #include "agl/agl_ViewFrustumCluster.h"
 
@@ -13,9 +15,10 @@ constexpr f32 kMmPerMetre = 1000.0f;
 // A point in view space (view44 is the view matrix transposed)
 nn::util::Float3 ToView(const nn::util::MatrixRowMajor4x4f& view44, const nn::util::Float4& p) {
     const auto& m = view44.m;
-    return {m[0][0] * p.x + m[1][0] * p.y + m[2][0] * p.z + m[3][0],
-            m[0][1] * p.x + m[1][1] * p.y + m[2][1] * p.z + m[3][1],
-            m[0][2] * p.x + m[1][2] * p.y + m[2][2] * p.z + m[3][2]};
+    const auto column = [&](s32 c) {
+        return m[3][c] + std::fma(m[2][c], p.z, std::fma(m[1][c], p.y, m[0][c] * p.x));
+    };
+    return {column(0), column(1), column(2)};
 }
 
 bool IsInside(const sead::Frustum& frustum, const nn::util::Float3& center, f32 radius) {
@@ -23,7 +26,7 @@ bool IsInside(const sead::Frustum& frustum, const nn::util::Float3& center, f32 
     if (frustum.nearZ - radius > depth) return false;
     if (frustum.farZ < depth - radius) return false;
     for (const nn::util::Float4& plane : frustum.sidePlanes) {
-        const f32 distance = plane.x * center.x + plane.y * center.y + plane.z * center.z - plane.w;
+        const f32 distance = std::fma(plane.z, center.z, std::fma(plane.y, center.y, plane.x * center.x)) - plane.w;
         if (distance >= radius) return false;
     }
     return true;
@@ -48,12 +51,15 @@ void ViewFrustumCluster::AddObject(u32 type, u32 index, const nn::util::Float4& 
         viewZ = center.z;
     }
 
-    const u32 slot = pCounters[type < counterCount ? type : 0]++;
+    // (several threads add at once)
+    const u32 slot = std::atomic_ref<u32>(pCounters[type < counterCount ? type : 0]).fetch_add(1);
     auto* pIndices = reinterpret_cast<u32*>(indexBlock.GetMemberData(0));
     pIndices[type * kMaxObjects + slot] = index;
 
-    depthMinMm = std::min(depthMinMm, ToMm(-viewZ - radius));
-    depthMaxMm = std::max(depthMaxMm, ToMm(radius - viewZ) + 1);
+    std::atomic_ref<u32> nearest(depthMinMm), farthest(depthMaxMm);
+    const u32 begin = ToMm(-viewZ - radius), end = ToMm(radius - viewZ) + 1;
+    for (u32 seen = nearest.load(); begin < seen && !nearest.compare_exchange_weak(seen, begin);) {}
+    for (u32 seen = farthest.load(); end > seen && !farthest.compare_exchange_weak(seen, end);) {}
 }
 
 }  // namespace agl

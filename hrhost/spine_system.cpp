@@ -5,10 +5,13 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_HeightMap.h"
+#include "gsys/gsys_NamedCamera.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ResourceName.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "gsys/gsys_Water.h"
 #include "nvn/nvn_Procs.h"
 
 namespace {
@@ -22,6 +25,8 @@ T& Pointed(void* pVariable) {
 const engine::Addresses& Addresses() { return engine::GetAddresses(); }
 const engine::Calls& Calls() { return engine::GetCalls(); }
 
+constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
+constexpr usize kCameraNameTableOffset = 0x38;
 constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHashSeed = 12;
 
 }  // namespace
@@ -42,10 +47,20 @@ s32 GetViewportMode() { return *static_cast<const s32*>(Addresses().pViewportMod
 
 namespace utl {
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
-    void* pType = &type == &gsys::GameBancParamTypeId ? Addresses().pStageParamType : nullptr;
-    if (!pType) Calls().fatal("CastParameterObject: a type without its engine type object");
+    const engine::Addresses& addresses = Addresses();
+    void* pType = nullptr;
+    void* pVtable = addresses.pParamTypeVtable;
+    if (&type == &gsys::GameBancParamTypeId) {
+        pType = addresses.pStageParamType;
+        pVtable = addresses.pStageParamTypeVtable;
+    } else if (&type == &gsys::HeightMapParamTypeId) {
+        pType = addresses.pHeightMapParamType;
+    } else if (&type == &gsys::WaterSurfaceParamTypeId) {
+        pType = addresses.pWaterSurfaceParamType;
+    }
+    if (pType == nullptr) Calls().fatal("CastParameterObject: a type without its engine type object");
     // (a type object is made at its first use; it is only its table of virtual functions)
-    *static_cast<void**>(pType) = static_cast<u8*>(Addresses().pStageParamTypeVtable) + agl::kVirtualTableHeader;
+    *static_cast<void**>(pType) = static_cast<u8*>(pVtable) + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pObject);
     return Calls().settings_cast(engine::GetVirtual(pTarget, 0), pTarget, pType);
 }
@@ -58,6 +73,9 @@ namespace gsys {
 u32 GetGraphicsDepthMode() { return agl::GetGraphicsDepthMode(); }
 s32 GetDeviceRotation() { return agl::GetViewportMode(); }
 nn::os::TlsSlot GetCoreIndexSlot() { return {*static_cast<const u32*>(Addresses().pCoreSlot)}; }
+const void* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
+    return *reinterpret_cast<const void* const*>(reinterpret_cast<const u8*>(&GetTextureViewManager()) + kDefaultBlockOffset);
+}
 const void* GetPrimitiveTexture(s32 index) {   // (the set's textures begin at +8)
     return (*static_cast<const void* const* const*>(Addresses().pSystemTextures))[1 + index];
 }
@@ -66,8 +84,14 @@ TextureViewManager& GetTextureViewManager() { return Pointed<TextureViewManager>
 
 // ---- The environment ----
 
+CameraNameTable* GetCameraNameTable() {
+    const u8* pOwner = *static_cast<const u8* const*>(Addresses().pCameraNameOwner);
+    return *reinterpret_cast<CameraNameTable* const*>(pOwner + kCameraNameTableOffset);
+}
+
 // (the second word is the name of the resource's type)
 u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(str, reinterpret_cast<const char*>(seed)); }
+
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
     return Calls().release_filter_accepts(engine::GetVirtual(this, kVirtual_Accepts), this, pResource) != 0;
 }

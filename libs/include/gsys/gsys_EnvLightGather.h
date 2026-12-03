@@ -1,8 +1,6 @@
 // The scene's lights for the frame (EnvBa0): their storage blocks' records and the light clusters they belong to.
-// UpdateSceneEnv's hook GatherEnvLights is this function for view 0.
+// UpdateSceneEnv's GatherEnvLights is this for view 0.
 #pragma once
-
-#include <functional>
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_ViewFrustumCluster.h"
@@ -27,13 +25,9 @@ struct SceneLight {
     u8 reserved133[0x15] = {};
     u8 viewsSeen = 0;               // +0x148: a bit per view
 
-    /// Its virtual functions (not ported)
-    void SelectCopy(s32 copy);
+    /// Its virtual functions
     bool IsGathered() const;
     s32 GetBlockData(EnvObjectBlockData& data);
-
-    /// f_80368f80 (not ported)
-    void UpdateView(const EnvBa0::View& view);
 
     bool IsOn() const { return pUnkF0 != nullptr && (flags & Flag_On) != 0; }
 };
@@ -42,12 +36,20 @@ static_assert(NN_OFFSETOF(SceneLight, group) == 0x108);
 static_assert(NN_OFFSETOF(SceneLight, viewsOn) == 0x131);
 static_assert(NN_OFFSETOF(SceneLight, viewsSeen) == 0x148);
 
+struct EnvLightScene;
+
+/// One of the engine's callbacks for a light: what it does is its table's (the lights of a group in use: the copy
+/// selected, the view updated, the light gathered)
+struct SceneLightCallback {
+    const void* pTable = nullptr;
+    const void* pArgument = nullptr;   // the copy's number, the view; of the gathering: the scene
+    EnvLightScene* pScene = nullptr;
+};
+
 /// A list of lights (an engine class)
 struct SceneLightList {
-    using Callback = std::function<void(SceneLight&)>;
-
-    /// Calls for each light (a virtual function, not ported)
-    void ForEach(const Callback& callback);
+    /// Calls for each light (a virtual function)
+    void ForEach(const SceneLightCallback& callback);
 };
 
 /// The lights' part of EnvBa0
@@ -84,10 +86,11 @@ struct EnvLightScene {
 
     /// env_light_gather: the frame's lights; only view 0 has any
     void Gather(u32 viewIndex);
+    /// env_light_gather_one: the engine's callback for a light of a list
+    void GatherLight(SceneLight& light);
 
 private:
     bool IsInUse(const SceneLight& light) const { return ((groupMask >> (light.group & 31)) & 1) != 0; }
-    void GatherLight(SceneLight& light);   // env_light_gather_one
 };
 static_assert(NN_OFFSETOF(EnvLightScene, groupMask) == 0x50);
 static_assert(NN_OFFSETOF(EnvLightScene, pLists) == 0x58);

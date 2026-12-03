@@ -399,8 +399,12 @@ static void decal_item_draw(void *code, void *item, void *holder, void *buffer, 
 GUEST_FN_PTR(p_block_shape_write, none, as(x0, const void *, shape), as(x1, const void *, block), as(w2, uint32_t, element));
 GUEST_FN_PTR(p_water_model_world_matrix, none, as(x0, const void *, model), as(x1, void *, matrix), as(x2, const void *, post));
 GUEST_FN_PTR(p_env_object_block_data, w0, as(x0, void *, object), as(x1, void *, data));
+GUEST_FN_PTR(p_scene_light_is_gathered, w0, as(x0, const void *, light));
+GUEST_FN_PTR(p_scene_light_for_each, none, as(x0, void *, list), as(x1, const void *, callback));
 GUEST_FN_PTR(p_release_filter_accepts, w0, as(x0, const void *, filter), as(x1, const void *, resource));
 GUEST_FN_PTR(p_stage_name_seed, x0, as(x0, const void *, param));
+static uint32_t scene_light_is_gathered(void *code, const void *light) { return p_scene_light_is_gathered(CODE(code), light); }
+static void scene_light_for_each(void *code, void *list, const void *callback) { p_scene_light_for_each(CODE(code), list, callback); }
 static int32_t env_object_block_data(void *code, void *object, void *data) { return (int32_t)p_env_object_block_data(CODE(code), object, data); }
 static uint32_t release_filter_accepts(void *code, const void *filter, const void *resource) { return p_release_filter_accepts(CODE(code), filter, resource) & 1; }
 static uint64_t stage_name_seed(void *code, const void *param) { return p_stage_name_seed(CODE(code), param); }

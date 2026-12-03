@@ -141,6 +141,14 @@
 #define SPINE_AT_pDrawEffectItem 0x84cb5e08
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pCoreSlot 0x84e9f7ac
+#define SPINE_AT_pCameraNameOwner 0x84eb50a8
+#define SPINE_AT_pCameraManager 0x84c9e888
+#define SPINE_AT_pHeightMapParamType 0x84ca2d68
+#define SPINE_AT_pWaterSurfaceParamType 0x84ca9af0
+#define SPINE_AT_pParamTypeVtable 0x84c9dbd8
+#define SPINE_AT_pLightSelectCopy 0x84baab18
+#define SPINE_AT_pLightUpdateView 0x84baaa70
+#define SPINE_AT_pLightGather 0x84baaaa8
 #define SPINE_AT_pFogHistorySource 0x84eb7648
 #define SPINE_AT_pFogModeSource 0x84eb7dd8
 #define SPINE_AT_pEventCounter 0x84ca6db8

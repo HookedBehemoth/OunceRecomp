@@ -218,6 +218,8 @@
     ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
     ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
     ENGINE_CALL(int32_t, env_object_block_data, (void* pCode, void* pObject, void* pData)) \
+    ENGINE_CALL(uint32_t, scene_light_is_gathered, (void* pCode, const void* pLight)) \
+    ENGINE_CALL(void, scene_light_for_each, (void* pCode, void* pList, const void* pCallback)) \
     ENGINE_CALL(uint32_t, release_filter_accepts, (void* pCode, const void* pFilter, const void* pResource)) \
     ENGINE_CALL(uint64_t, stage_name_seed, (void* pCode, const void* pParam)) \
     ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \
@@ -436,6 +438,10 @@
     ENGINE_ADDRESS(pFoliageLodSwitch)    /* -> the switch between the LOD settings */ \
     ENGINE_ADDRESS(pWindManager)         /* -> the wind's manager */ \
     ENGINE_ADDRESS(pEnvValues)           /* -> the environment's values, or null */ \
+    ENGINE_ADDRESS(pCameraManager)       /* -> the named cameras */ \
+    ENGINE_ADDRESS(pHeightMapParamType)  /* the types of parameter objects, and the table of most of them */ \
+    ENGINE_ADDRESS(pWaterSurfaceParamType) \
+    ENGINE_ADDRESS(pParamTypeVtable) \
     ENGINE_ADDRESS(pRandom)              /* -> the random numbers */ \
     ENGINE_ADDRESS(pVfxGsys)             /* -> the effects' state of the scene */ \
     ENGINE_ADDRESS(pGraphicsDevice)         /* -> the graphics device */ \
@@ -558,6 +564,10 @@
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pCameraNameOwner)     /* -> what holds the table of the cameras' names */ \
+    ENGINE_ADDRESS(pLightSelectCopy)     /* the tables of the lights' callbacks (gsys::SceneLightCallback) */ \
+    ENGINE_ADDRESS(pLightUpdateView) \
+    ENGINE_ADDRESS(pLightGather) \
     ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
     ENGINE_ADDRESS(pEmptyViewProjection) \
     ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \

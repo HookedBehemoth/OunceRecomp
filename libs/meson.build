@@ -83,7 +83,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_ParameterIO.cpp',
     'src/agl/agl_BlockBind.cpp',
     'src/agl/agl_DrawContext.cpp',
-    'src/agl/agl_DrawHolder.cpp', 'src/agl/agl_DrawState.cpp',
+    'src/agl/agl_DrawHolder.cpp', 'src/agl/agl_DrawState.cpp', 'src/gsys/gsys_PushQueues.cpp',
     'src/agl/agl_Layer.cpp',
     'src/agl/agl_LayerList.cpp', 'src/agl/agl_LayerDisplay.cpp',
     'src/agl/agl_DrawRecord.cpp',

@@ -15,10 +15,16 @@
 #include "gsys/gsys_Water.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "gsys/gsys_Fluid.h"
+#include "gsys/gsys_HeightMap.h"
+#include "gsys/gsys_NamedCamera.h"
+#include "gsys/gsys_PushQueues.h"
+#include "sead/sead_Random.h"
 #include "gsys/gsys_View.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_WhiteBalance.h"
+#include "gsys/gsys_EnvLightGather.h"
 #include "hr_host.h"
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
@@ -130,4 +136,56 @@ SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void
     globals.pReleaseQueue = Load<gsys::ResourceReleaseQueue>(addresses.pReleaseQueue);
     static_cast<gsys::VfxGsysState*>(vfx)->UpdateViewBlock(view, static_cast<const gsys::RmViewShadowWords*>(lights),
                                                            *static_cast<const gsys::EnvView*>(env_view), globals);
+}
+SPINE_ENTRY void hr_host_spine_debug_view(void* debug, void* view) {
+    static_cast<gsys::ViewWorkEnd*>(debug)->BeginView(*static_cast<gsys::RmViewRecord*>(view));
+}
+SPINE_ENTRY void hr_host_spine_env_lights(void* scene, uint32_t view) { static_cast<gsys::EnvLightScene*>(scene)->Gather(view); }
+SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
+    static_cast<gsys::EnvLightScene*>(scene)->GatherLight(*static_cast<gsys::SceneLight*>(light));
+}
+namespace {
+gsys::HeightMapGlobals GetHeightMap() {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    gsys::HeightMapGlobals globals;
+    globals.pFlagTable = Load<const gsys::NamedFlagTable>(addresses.pNamedFlags);
+    globals.pObject878 = Load<const gsys::WaterObject878>(addresses.pHeightMapFlags);
+    globals.pStageOwner = Load<const gsys::StageParamOwner>(addresses.pStageOwner);
+    globals.pReleaseQueue = Load<gsys::ResourceReleaseQueue>(addresses.pReleaseQueue);
+    return globals;
+}
+}  // namespace
+
+SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const gsys::FrameTimerGlobals timer = GetTimer();
+    gsys::FluidGlobals globals;
+    globals.pVfxGsys = Load<const gsys::VfxGsysState>(addresses.pVfxGsys);
+    globals.pCameraManager = Load<const gsys::CameraManager>(addresses.pCameraManager);
+    globals.pFrameTimer = &timer;
+    globals.pEvent = Load<const gsys::EnvEvent>(addresses.pStageHolder);
+    globals.heightMap = GetHeightMap();
+    globals.pPlayer = Load<const gsys::EnvPlayer>(addresses.pWorld);
+    globals.pRandom = Load<sead::Random>(addresses.pRandom);
+    gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
+                      *static_cast<const gsys::EnvView*>(view), globals);
+}
+SPINE_ENTRY void hr_host_spine_water_surface(void* surface, const void* scene, const void* view) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const gsys::HeightMapGlobals heightMap = GetHeightMap();
+    gsys::WaterSurfaceGlobals globals;
+    globals.pHeightSource = Load<const gsys::WaterHeightSource>(addresses.pVfxGsys);
+    globals.pObject878 = heightMap.pObject878;
+    globals.pFlagTable = heightMap.pFlagTable;
+    globals.pPlayer = Load<const gsys::EnvPlayer>(addresses.pWorld);
+    globals.pCameraManager = Load<const gsys::CameraManager>(addresses.pCameraManager);
+    globals.pStageOwner = heightMap.pStageOwner;
+    globals.pEvent = Load<const gsys::EnvEvent>(addresses.pStageHolder);
+    globals.pReleaseQueue = heightMap.pReleaseQueue;
+    gsys::UpdateWaterSurface(*static_cast<gsys::EnvWaterSurface*>(surface), *static_cast<const gsys::RmModelScene*>(scene),
+                             *static_cast<const gsys::EnvView*>(view), globals);
+}
+SPINE_ENTRY void hr_host_spine_water_pushes(void* surface) { static_cast<gsys::WaterPushes*>(surface)->Write(); }
+SPINE_ENTRY void hr_host_spine_fluid_pushes(float step, void* fluid) {
+    gsys::WriteFluidPushes(*static_cast<gsys::EnvFluid*>(fluid), step);
 }
