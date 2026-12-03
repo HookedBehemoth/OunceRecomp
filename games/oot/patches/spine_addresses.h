@@ -56,6 +56,7 @@
 #define SPINE_AT_pBlockBindUniform 0x84cb56e8
 #define SPINE_AT_pBlockBindStorage 0x84cb4fb8
 #define SPINE_AT_pNoBindingEntry 0x84cb5d10
+#define SPINE_AT_pSceneStorage 0x84ca0fa8
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
 #define SPINE_AT_pSystemTextures 0x84ca2d50
 #define SPINE_AT_pSharedLocations 0x84ea2848

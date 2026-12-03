@@ -2554,3 +2554,8 @@
 8027f6e0 reduced_target_begin  # named by its place in libs (gsys_Layer3DEffects.cpp)
 836c4ab0 reduced_target_end  # named by its place in libs (gsys_Layer3DEffects.cpp)
 8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)
+834c2630 volume_mask_camera_set  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c47d0 volume_mask_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+806699a0 star_context_make  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
+834c0e00 star_field_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)

@@ -3,6 +3,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -370,7 +371,7 @@ bool OpaqueXluStep::DrawGBuffer() {
 
 void OpaqueXluStep::DrawPreDeferred() {
     TellListener(kPoint_PreDeferred);
-    calls.pass_volume_mask(&pipeline.itemRenderer, &holder, &view, &config, &shadow);
+    gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
     calls.pass_ao_bilateral(&shadow, &holder, &view, &config);
     TellListener(kPoint_PreDeferredAo);
     void* pShading = const_cast<ShadingSet*>(pipeline.pShading);
@@ -414,7 +415,7 @@ bool OpaqueXluStep::DrawVolumeMask() {
         const ShadingRecord& record = GetRecord(shading.pRecords, shading.recordCount, static_cast<u32>(viewIndex));
         if ((record.flags & ShadingRecord::Flag_NoVolumeMask) != 0) return false;
     }
-    calls.pass_volume_mask(&pipeline.itemRenderer, &holder, &view, &config, &shadow);
+    gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
     return true;
 }
 

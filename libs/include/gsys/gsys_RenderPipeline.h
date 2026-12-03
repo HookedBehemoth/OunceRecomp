@@ -85,6 +85,7 @@ struct RenderPassConfigEntry {
     static constexpr u32 Flag8_DepthOfField = 1u << 0;
     static constexpr u32 Flag8_ReducedTextureB = 1u << 1;
     static constexpr u32 Flag8_ReducedDepth = 1u << 3;
+    static constexpr u32 Flag8_QuarterDepth = 1u << 4;
     static constexpr u8 Flag6_HalfColor = 1u << 0;        // the half color is made at the start of step 5
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;

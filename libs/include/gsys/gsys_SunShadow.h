@@ -656,7 +656,9 @@ struct SunShadowTarget {
     s32 cascadeCountCopy = 0;                  // +0x170: the cascade count n written by the split update
     u8 reserved174[0x1c] = {};                 // +0x174
     u8 thirdTextureBound = 0;                  // +0x190: the third texture
-    u8 reserved191[0x3f] = {};                 // +0x191
+    u8 reserved191[0x1f] = {};                 // +0x191
+    s32 cascadeCountThird = 0;                 // +0x1b0: with the third texture
+    u8 reserved1B4[0x1c] = {};                 // +0x1b4
     f32 scissorMargin = 0.0f;                  // +0x1d0: widens the scissor rectangle on each side
     u8 reserved1D4[4] = {};                    // +0x1d4
     void* pSampledView = nullptr;              // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
@@ -733,6 +735,7 @@ static_assert(NN_OFFSETOF(SunShadowTarget, scissorEnabled) == 0x130);
 static_assert(NN_OFFSETOF(SunShadowTarget, secondTextureBound) == 0x150);
 static_assert(NN_OFFSETOF(SunShadowTarget, cascadeCountCopy) == 0x170);
 static_assert(NN_OFFSETOF(SunShadowTarget, thirdTextureBound) == 0x190);
+static_assert(NN_OFFSETOF(SunShadowTarget, cascadeCountThird) == 0x1b0);
 static_assert(NN_OFFSETOF(SunShadowTarget, scissorMargin) == 0x1d0);
 static_assert(NN_OFFSETOF(SunShadowTarget, pSampledView) == 0x1d8);
 static_assert(NN_OFFSETOF(SunShadowTarget, pDepthArray) == 0x1e0);

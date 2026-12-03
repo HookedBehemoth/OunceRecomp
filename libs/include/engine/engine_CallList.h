@@ -54,6 +54,12 @@
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
     ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
+    ENGINE_CALL(void, volume_mask_camera_set, (float nearDistance, float farDistance, void* pMask, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix)) \
+    ENGINE_CALL(void, volume_mask_models_draw, (void* pMask, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, volume_mask_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pDepth)) \
+    ENGINE_CALL(void, star_context_make, (void* pContext, const void* pView, const void* pProjection)) \
+    ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
+    ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
@@ -95,7 +101,6 @@
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_opaque, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
     ENGINE_CALL(void, pass_linear_depth_grid, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_volume_mask, (void* pItemRenderer, void* pHolder, void* pView, void* pConfig, void* pShadow)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
     ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
@@ -160,6 +165,7 @@
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
     ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
     ENGINE_CALL(uint32_t, delegate_is_bound, (void* pCode, const void* pCallback)) \
+    ENGINE_CALL(void, storage_block_barrier, (void* pCode, void* pBlock, void* pHolder, const void* pOption)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
 // The operating system's calls, and what the renderer wants to be told
@@ -243,6 +249,7 @@
     ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
+    ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
     ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
 

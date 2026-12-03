@@ -229,7 +229,8 @@ struct DepthBufferEx {
     const void* pReducedLevelPool = nullptr;     // +0x1218: null: there is no such level (meaning U)
     u8 reserved1220[0x1338 - 0x1220] = {};
     u8 reducedTextureC[0x1550 - 0x1338] = {};    // +0x1338
-    u8 unk1550[0x2a98 - 0x1550] = {};
+    u8 quarterLinearDepth[0x1850 - 0x1550] = {}; // +0x1550: a texture sampler (the name is a guess)
+    u8 unk1850[0x2a98 - 0x1850] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
