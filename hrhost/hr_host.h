@@ -488,7 +488,8 @@ typedef struct hr_host_api {
 /* What the module calls in the executable: X(return type, name, (parameters), (arguments)) */
 #define HR_HOST_EXE_IMPORTS(X)                                                                                        \
     X(void, hr_host_register, (const hr_host_api *api), (api))   /* the module's table, at its load */                \
-    X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */
+    X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */             \
+    X(void, hos_guest_fn, (const char *who, int own_sp, uint64_t sp, uint64_t fn, const struct HosGuestArgs *a, struct HosGuestRet *r), (who, own_sp, sp, fn, a, r))   /* a call of a game function (game_call.h) */
 
 #ifdef __cplusplus
 }

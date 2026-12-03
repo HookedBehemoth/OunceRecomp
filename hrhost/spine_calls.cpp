@@ -18,7 +18,7 @@ extern "C" __attribute__((weak)) void hr_host_log(const char* line);
 namespace {
 constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
 
-enum class Kind { Function, Virtual, System };
+using Kind = hrhost::CallKind;
 enum Id : int {
 #define ENGINE_CALL(result, name, parameters) Id_##name,
     ENGINE_FUNCTION_LIST(ENGINE_CALL) ENGINE_VIRTUAL_LIST(ENGINE_CALL) ENGINE_SYSTEM_LIST(ENGINE_CALL)
@@ -39,24 +39,36 @@ constexpr Name k_names[Id_Count] = {
 };
 
 // One count per function, and for a virtual call per code pointer it led to
-struct Entry { std::atomic<uint64_t> key{0}; std::atomic<uint32_t> count{0}; };
+struct Entry {
+    std::atomic<uint64_t> key{0};
+    std::atomic<uint32_t> count{0};
+    std::atomic<const char*> name{nullptr};
+    std::atomic<uint64_t> code{0};
+    std::atomic<Kind> kind{};
+};
 std::array<Entry, 4096> g_entries;
 std::atomic<uint32_t> g_not_kept{0};
 std::atomic<bool> g_counting{false};
 engine::Calls g_game;   // the game's own table
 
-void count(int id, uint64_t code) {
+}  // namespace
+
+void hrhost::CountCall(CallKind kind, const char* name, uint64_t code) {
     if (!g_counting.load(std::memory_order_relaxed)) return;
-    const uint64_t key = code ^ (uint64_t(id + 1) << 48);
+    const uint64_t key = code * 0x9e3779b97f4a7c15ull ^ reinterpret_cast<uint64_t>(name);
     uint64_t at = (key ^ (key >> 13) ^ (key >> 41)) * 0x9e3779b97f4a7c15ull >> 52;
     for (size_t tries = 0; tries < g_entries.size(); tries++, at = (at + 1) % g_entries.size()) {
         Entry& e = g_entries[at];
         uint64_t found = e.key.load(std::memory_order_relaxed);
-        if (found == 0 && e.key.compare_exchange_strong(found, key)) found = key;
+        if (found == 0 && e.key.compare_exchange_strong(found, key)) {
+            found = key;
+            e.name = name, e.code = code, e.kind = kind;
+        }
         if (found == key) { e.count.fetch_add(1, std::memory_order_relaxed); return; }
     }
     g_not_kept++;
 }
+namespace {
 template <class A, class... Rest>
 uint64_t first_word(A a, Rest...) {
     if constexpr (std::is_pointer_v<A>) return reinterpret_cast<uint64_t>(a);
@@ -70,7 +82,7 @@ struct Counted<Number, Member> {
     static R call(A... a) {
         uint64_t code = 0;
         if constexpr (k_names[Number].kind == Kind::Virtual) code = first_word(a...);
-        count(Number, code);
+        hrhost::CountCall(k_names[Number].kind, k_names[Number].text, code);
         return (g_game.*Member)(a...);
     }
 };
@@ -95,15 +107,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     if (present < k_last_present || (present - k_last_present) % k_every != 0 || !g_counting) return;
     g_counting = false;
     const double frames = double(k_last_present - k_first_present);
-    struct Row { int id; uint64_t code; uint32_t count; };
+    struct Row { Kind kind; const char* name; uint64_t code; uint32_t count; };
     std::vector<Row> rows;
     double totals[3] = {};
     for (const Entry& e : g_entries) {
-        const uint64_t key = e.key.load();
-        if (!key || !e.count.load()) continue;
-        const int id = int(key >> 48) - 1;
-        rows.push_back({id, key & 0xffffffffffffull, e.count.load()});
-        totals[int(k_names[id].kind)] += e.count.load();
+        const char* name = e.name.load();
+        if (!name || !e.count.load()) continue;
+        rows.push_back({e.kind.load(), name, e.code.load(), e.count.load()});
+        totals[int(e.kind.load())] += e.count.load();
     }
     std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.count > b.count; });
     char line[256];
@@ -113,8 +124,8 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64
     put();
     for (const Row& r : rows) {
         const char* kinds[] = {"function", "virtual", "system"};
-        std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s", r.count / frames, kinds[int(k_names[r.id].kind)], k_names[r.id].text);
-        if (r.code) std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s %#llx", r.count / frames, kinds[int(k_names[r.id].kind)], k_names[r.id].text, (unsigned long long)r.code);
+        std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s", r.count / frames, kinds[int(r.kind)], r.name);
+        if (r.code) std::snprintf(line, sizeof line, "frame spine: call back: %9.2f %-8s %s %#llx", r.count / frames, kinds[int(r.kind)], r.name, (unsigned long long)r.code);
         put();
     }
 }
