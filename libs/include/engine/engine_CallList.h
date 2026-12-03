@@ -77,9 +77,6 @@
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(uint32_t, sampler_desc_register, (void* pManager, const void* pState, const char* pName)) \
-    ENGINE_CALL(void, sampler_desc_release, (int16_t* pId)) \
-    ENGINE_CALL(void, desc_reregister, (void* pSampler, const void* pView, uint32_t unk)) \
     ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, pass_water_caller, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
@@ -108,7 +105,6 @@
     ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, system_texture_table_write, (void* pView, uint32_t pass)) \
     ENGINE_CALL(void, depth_buffer_set_depth, (void* pDepthBuffer, int32_t slot, int32_t level, void* pDepth, uint32_t unk)) \
     ENGINE_CALL(void, depth_target_set, (void* pTarget, void* pDepth, uint32_t level, uint32_t layer)) \
     ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
@@ -178,6 +174,8 @@
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
+    ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
+    ENGINE_CALL(void, table_texture_registered, (const void* pSampler, const void* pView)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \

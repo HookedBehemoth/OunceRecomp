@@ -17,7 +17,7 @@ void ReleaseSampler(RenderManager& manager, s16& id) {
     if (!isWrong) {
         RegisteredSampler& sampler = manager.pSamplers[static_cast<u32>(index) < manager.samplerCount ? index : 0];
         isWrong = sampler.references == 0;
-        if (!isWrong && --sampler.references == 0) isWrong = --manager.usedSamplers < 0;
+        if (!isWrong && --sampler.references == 0) isWrong = --manager.usedSamplerCount < 0;
     }
     if (isWrong) calls.sampler_pool_check(&manager);
     calls.unlock_mutex(&manager.samplerMutex);

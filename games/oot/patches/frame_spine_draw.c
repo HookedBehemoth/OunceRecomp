@@ -3,6 +3,7 @@
 #include "hos.h"
 #include "os.h"
 #include "patches.h"
+#include <string.h>
 #include "image_symbols.h"
 #include "renderer.h"
 #include "spine_check.h"
@@ -16,6 +17,30 @@ static void count_call(volatile int32_t *n, const char *what) {
     if (k % 100000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
 
+/* (hr.spine_check: what SetTargets does once for a target: its view is made, its texture is marked as used) */
+#define TARGET_COUNT 9            /* eight color targets and the depth target */
+#define BUFFER_TARGETS 0x20
+#define TARGET_TEXTURE_ID 0x70
+#define TARGET_VIEW 0xc8          /* the view, its dirty word, layer and level */
+#define TARGET_VIEW_SIZE 0x18
+#define VIEW_BUFFER 0x520
+#define MANAGER_TEXTURE_COUNT 0x9f0
+#define MANAGER_TEXTURES 0x9f8
+#define MANAGER_FIRST_ID 0xa62
+#define TEXTURE_SIZE 0x28
+#define TEXTURE_FLAGS 4
+static void check_keep_targets(uint64_t buffer) {
+    const uint64_t manager = g_84e9fca8;
+    for (int i = 0; i < TARGET_COUNT; i++) {
+        const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
+        if (!target) continue;
+        spine_check_keep(GP(target + TARGET_VIEW), TARGET_VIEW_SIZE);
+        const uint32_t index = G32(target + TARGET_TEXTURE_ID) - *(const uint16_t *)GP(manager + MANAGER_FIRST_ID);
+        if (index < G32(manager + MANAGER_TEXTURE_COUNT))
+            spine_check_keep(GP(G64(manager + MANAGER_TEXTURES) + index * (uint64_t)TEXTURE_SIZE + TEXTURE_FLAGS), 4);
+    }
+}
+#define DRAW_STATE_SIZE 0x74
 PATCH_FUNC(0x802a2bf0, word(0xb2091be9), body(0x42c61cdd973edb1b), aapcs, none, spine_draw_state_init, orig, as(x0, state)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
@@ -24,7 +49,20 @@ PATCH_FUNC(0x802a2bf0, word(0xb2091be9), body(0x42c61cdd973edb1b), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_state_init");
+    const int checked = spine_check_game("draw_state_init", 0, 0, 0, 0);
+    uint8_t game[DRAW_STATE_SIZE];
+    if (checked) {   /* (no NVN calls: the states written are compared) */
+        spine_check_keep(GP(state), DRAW_STATE_SIZE);
+        guest_orig(orig, state);
+        memcpy(game, GP(state), DRAW_STATE_SIZE);
+        spine_check_dry();
+    }
     api->spine_init_state(GP(state));
+    if (checked) {
+        const int differs = memcmp(game, GP(state), DRAW_STATE_SIZE) != 0;
+        spine_check_end();
+        spine_check_result("draw_state_init", (uint32_t)differs, 0);
+    }
 }
 PATCH_FUNC(0x802a2fc0, word(0xd503237f), body(0x3df4ea84416d2faa), aapcs, none, spine_draw_state_blend, orig, as(x0, state), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -65,7 +103,7 @@ PATCH_FUNC(0x80654cc0, word(0xb8bfc008), body(0x0a8fc1861fb10e22), aapcs, w0, sp
     count_call(&n, "program_resolve_dirty");
     return api->spine_resolve_program(GP(dirty), GP(program));
 }
-PATCH_FUNC(0x802a67c0, word(0xd503237f), body(0x2f4d8d6152ccfe14), aapcs, w0, spine_shader_program_texture_bind, orig, guest(0x80654d70, 0x802a6d70), sp, as(x0, program), as(x1, holder), as(w2, slot), as(x3, sampler)) {
+PATCH_FUNC(0x802a67c0, word(0xd503237f), body(0x2f4d8d6152ccfe14), aapcs, w0, spine_shader_program_texture_bind, orig, guest(0x80654d70), sp, as(x0, program), as(x1, holder), as(w2, slot), as(x3, sampler)) {
     const hr_host_api *api = frame_spine();
     if (!api) return (uint32_t)guest_orig(orig, program, holder, slot, sampler);
     static volatile int32_t n;
@@ -147,7 +185,13 @@ PATCH_FUNC(0x802aa8f0, word(0xd503237f), body(0x363998e39985beee), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_target_push");
+    const int checked = spine_check_game("draw_target_push", 0, holder, 0, 0);
+    if (checked) {
+        guest_orig(orig, holder, target, name);
+        spine_check_dry();
+    }
     api->spine_push_target(GP(holder), GP(target), GP(name));
+    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802801f0, word(0xb9411828), body(0xf3868ce6a80f7c19), aapcs, none, spine_draw_target_end, orig, guest(0x8025dae0), sp, as(x0, target), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -223,28 +267,6 @@ PATCH_FUNC(0x809ebc00, word(0xf9400808), body(0x16b04eac745a27ad), aapcs, none, 
     api->spine_barrier(GP(target), GP(holder), GP(stages));
     if (checked) spine_check_end();
 }
-/* (hr.spine_check: what SetTargets does once for a target: its view is made, its texture is marked as used) */
-#define TARGET_COUNT 9            /* eight color targets and the depth target */
-#define BUFFER_TARGETS 0x20
-#define TARGET_TEXTURE_ID 0x70
-#define TARGET_VIEW 0xc8          /* the view, its dirty word, layer and level */
-#define TARGET_VIEW_SIZE 0x18
-#define MANAGER_TEXTURE_COUNT 0x9f0
-#define MANAGER_TEXTURES 0x9f8
-#define MANAGER_FIRST_ID 0xa62
-#define TEXTURE_SIZE 0x28
-#define TEXTURE_FLAGS 4
-static void check_keep_targets(uint64_t buffer) {
-    const uint64_t manager = g_84e9fca8;
-    for (int i = 0; i < TARGET_COUNT; i++) {
-        const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
-        if (!target) continue;
-        spine_check_keep(GP(target + TARGET_VIEW), TARGET_VIEW_SIZE);
-        const uint32_t index = G32(target + TARGET_TEXTURE_ID) - *(const uint16_t *)GP(manager + MANAGER_FIRST_ID);
-        if (index < G32(manager + MANAGER_TEXTURE_COUNT))
-            spine_check_keep(GP(G64(manager + MANAGER_TEXTURES) + index * (uint64_t)TEXTURE_SIZE + TEXTURE_FLAGS), 4);
-    }
-}
 PATCH_FUNC(0x80265760, word(0xd503237f), body(0xdf5073be64a4a463), aapcs, none, spine_draw_set_render_targets, orig, guest(0x8353a290, 0x8025d9f0), sp, as(x0, buffer), as(x1, holder), as(w2, flags), as(w3, keep)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
@@ -270,7 +292,14 @@ PATCH_FUNC(0x809ebaf0, word(0xd503237f), body(0xa3b337702dccbe79), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_targets_begin");
+    const int checked = spine_check_game("draw_targets_begin", 0, holder, 0, 0);
+    if (checked) {
+        check_keep_targets(buffer);
+        guest_orig(orig, buffer, holder, unused, flags);
+        spine_check_dry();
+    }
     api->spine_begin_targets(GP(buffer), GP(holder), flags);
+    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, spine_draw_viewport, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, view), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -280,7 +309,14 @@ PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_viewport");
+    const int checked = spine_check_game("draw_viewport", 0, holder, 0, 0);
+    if (checked) {
+        if (G64(view + VIEW_BUFFER)) check_keep_targets(G64(view + VIEW_BUFFER));
+        guest_orig(orig, view, holder);
+        spine_check_dry();
+    }
     api->spine_begin_view(GP(view), GP(holder));
+    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x800656b0, word(0xd503237f), body(0x28ec7115e1c0529d), aapcs, x0, spine_desc_texture_slot_b, orig, as(x0, manager), as(x1, id)) {
     const hr_host_api *api = frame_spine();
@@ -349,4 +385,89 @@ PATCH_FUNC(0x80065b10, word(0xd503237f), body(0x4b898a6ce186c092), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "dta_alloc_b");
     api->spine_texture_set_memory(GP(texture), GP(memory), flags);
+}
+PATCH_FUNC(0x800634b0, word(0xd503237f), body(0xc7633136fc343149), aapcs, none, spine_desc_reregister, orig, as(x0, texture), as(x1, view), as(w2, forced)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, texture, view, forced);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_reregister");
+    api->spine_texture_reregister(GP(texture), GP(view), forced);
+}
+PATCH_FUNC(0x834bf750, word(0xd503237f), body(0xa23784e57b226092), aapcs, x0, spine_desc_register_view, orig, as(x0, manager), as(x1, memory), as(x2, shape), as(x3, view), as(x4, name)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, manager, memory, shape, view, name);
+    }
+    static volatile int32_t n;
+    count_call(&n, "desc_register_view");
+    return (uint32_t)api->spine_texture_view_register(GP(manager), GP(memory), GP(shape), GP(view), GP(name));
+}
+PATCH_FUNC(0x800662e0, word(0xd503237f), body(0x3e5959cff405c491), aapcs, x0, spine_texview_mip_chain_register, orig, as(x0, image), as(x1, holder), as(w2, location), as(w3, slot)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, image, holder, location, slot);
+    }
+    static volatile int32_t n;
+    count_call(&n, "texview_mip_chain_register");
+    return (uint32_t)api->spine_image_bind(GP(image), GP(holder), location, (int32_t)slot);
+}
+PATCH_FUNC(0x80667d20, word(0xd503237f), body(0x1718034e14793f5e), aapcs, none, spine_system_texture_table_write, orig, as(x0, view), as(w1, table)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, view, table);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "system_texture_table_write");
+    api->spine_system_textures_write(GP(view), table);
+}
+PATCH_FUNC(0x802a6d70, word(0xd503237f), body(0x89a1ab223732a9cc), aapcs, none, spine_texture_sampler_update, orig, as(x0, sampler), as(w1, dirty)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, sampler, dirty);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_sampler_update");
+    api->spine_texture_sampler_update(GP(sampler), dirty);
+}
+PATCH_FUNC(0x834c1070, word(0xb8bfc008), body(0x44a40d8d128a5949), aapcs, x0, spine_texture_sampler_refresh, orig, as(x0, state), as(x1, sampler)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, state, sampler);
+    }
+    static volatile int32_t n;
+    count_call(&n, "texture_sampler_refresh");
+    return (uint32_t)api->spine_texture_sampler_refresh(GP(state), GP(sampler));
+}
+PATCH_FUNC(0x802a6e80, word(0xd503237f), body(0xc8fef86e3a51e6b4), aapcs, x0, spine_sampler_desc_register, orig, as(x0, manager), as(x1, desc), as(x2, name)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, manager, desc, name);
+    }
+    static volatile int32_t n;
+    count_call(&n, "sampler_desc_register");
+    return (uint32_t)api->spine_sampler_register(GP(manager), GP(desc), GP(name));
+}
+PATCH_FUNC(0x80ce3570, word(0xd503237f), body(0xf39654b25eef4c65), aapcs, x0, spine_sampler_register_at, orig, as(x0, manager), as(w1, index), as(x2, desc), as(w3, hash), as(x4, name)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, manager, index, desc, hash, name);
+    }
+    static volatile int32_t n;
+    count_call(&n, "sampler_register_at");
+    return (uint32_t)api->spine_sampler_register_at(GP(manager), index, GP(desc), hash, GP(name));
+}
+PATCH_FUNC(0x802a6cc0, word(0x79c00008), body(0x88280809e37988cf), aapcs, none, spine_sampler_release, orig, as(x0, id)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, id);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sampler_release");
+    api->spine_sampler_release(GP(id));
 }

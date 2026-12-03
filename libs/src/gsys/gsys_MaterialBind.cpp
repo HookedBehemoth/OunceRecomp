@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "agl/agl_BlockBind.h"
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
@@ -298,22 +299,11 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
     if (tableChanged || uniformsChanged) ctx.boundPassBlocks = 0;
 }
 
-/// A sampler of the pass: its texture's view and its state, brought up to date when something changed
-struct PassSampler {
-    u8 reserved00[0x68] = {};
-    s32 textureId = -1;         // +0x68
-    u8 reserved6c[0x80] = {};
-    u32 state = 0;              // +0xec
-    u8 reservedf0[2] = {};
-    u16 samplerId = 0xffff;     // +0xf2
-};
-static_assert(NN_OFFSETOF(PassSampler, state) == 0xec);
-static_assert(NN_OFFSETOF(PassSampler, samplerId) == 0xf2);
-
+/// A sampler of the pass, brought up to date when something changed
 void BindSampler(void* pCmd, u32 location, const void* pSampler) {
-    auto& sampler = *static_cast<PassSampler*>(const_cast<void*>(pSampler));
-    if (__atomic_load_n(&sampler.state, __ATOMIC_RELAXED) != 0) reinterpret_cast<ShadowTextureSampler&>(sampler).Update();
-    agl::BindTextureIds(pCmd, location, sampler.textureId, sampler.samplerId);
+    auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pSampler));
+    sampler.Refresh();
+    agl::BindTextureIds(pCmd, location, sampler.textureId, static_cast<u16>(sampler.samplerId));
 }
 
 void BindPassTextures(JobContext& ctx, const DrawProgram& program) {

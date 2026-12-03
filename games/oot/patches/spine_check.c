@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hos.h"
+#include "image_symbols.h"
 #include "os.h"
 #include "settings.h"
 #include "../../../libs/include/nvn/nvn_ProcList.h"
@@ -13,7 +14,7 @@ typedef struct {
     uint64_t x[8], content;   /* (content: a hash of the array an argument points to) */
     uint32_t f[3];
 } call;
-enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300, KEPT_MAX = 32, KEPT_SIZE = 48 };
+enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300, KEPT_MAX = 32, KEPT_SIZE = 256 };
 typedef struct { void *memory; uint32_t size; uint8_t before[KEPT_SIZE], game[KEPT_SIZE]; } kept;
 typedef struct { uint8_t holder[HOLDER_SIZE], first_view; uint32_t out; } state;
 typedef struct {
@@ -109,6 +110,8 @@ int spine_check_control(void) { return on(); }
 int spine_check_mode(void) { return t.mode; }
 void spine_check_shape(const char *name) { if (t.mode) t.shape = name; }
 int spine_check_skips_mutex(const void *m) {   /* (the key records' mutex is the queue's own) */
+    const uint64_t a = (uint64_t)(uintptr_t)m, device = (uint64_t)hos_img_addr(0x84cacc98);
+    if (a - g_84e9fca8 < 0x1000 || a - G64(G64(device)) < 0x1000) return 0;   /* (the registrations', which are not copied) */
     return t.mode == SPINE_CHECK_DRY && t.queue && (uint64_t)(uintptr_t)m != t.queue + 0x48;
 }
 static void get_state(state *v) {

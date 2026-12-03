@@ -8,6 +8,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureRegistry.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/os/os_Tick.h"
 
 // The system's clock and sleep, for a thread that waits for another's update of a program or a sampler
@@ -115,4 +116,33 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_set
     const auto& address = *static_cast<const agl::GPUMemAddress*>(memory);
     if ((flags & kNotRegistered) != 0) target.memory = address;
     else target.SetMemory(address, (flags & kNotForced) == 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_reregister(void* texture, const void* view, uint32_t forced) {
+    static_cast<agl::RegisteredTextureData*>(texture)->Reregister(view, (forced & 1u) != 0);
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_texture_view_register(void* manager, const void* memory, const void* shape, const void* view, const char* name) {
+    return agl::RegisterTextureView(*static_cast<agl::RenderManager*>(manager), *static_cast<const agl::GPUMemAddress*>(memory), *static_cast<const agl::DynamicTextureShape*>(shape), view, name);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_image_bind(void* image, void* holder, uint32_t location, int32_t slot) {
+    return agl::BindImage(Holder(holder), *static_cast<agl::TextureImage*>(image), location, slot);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_system_textures_write(void* view, uint32_t table) {
+    static_cast<agl::SystemTextureTable*>(view)->Write(table);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_sampler_update(void* sampler, uint32_t dirty) {
+    static_cast<agl::TextureSamplerData*>(sampler)->Update(dirty);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texture_sampler_refresh(uint32_t* state, void* sampler) {
+    (void)state;
+    return static_cast<agl::TextureSamplerData*>(sampler)->Refresh();   // (state: its dirty word)
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_sampler_register(void* manager, const void* desc, const char* name) {
+    const int32_t id = agl::RegisterSampler(*static_cast<agl::RenderManager*>(manager), *static_cast<const agl::SamplerDesc*>(desc), name);
+    return id == -1 ? 0xffff : id;
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_sampler_register_at(void* manager, uint32_t index, const void* desc, uint32_t hash, const char* name) {
+    return agl::RegisterSamplerAt(*static_cast<agl::RenderManager*>(manager), index, *static_cast<const agl::SamplerDesc*>(desc), static_cast<uint16_t>(hash), name);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_release(int16_t* id) {
+    agl::ReleaseSampler(*id);
 }

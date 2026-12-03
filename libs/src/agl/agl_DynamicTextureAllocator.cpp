@@ -87,24 +87,6 @@ void InsertAfter(sead::OffsetList<T>& list, T& item, T& previous) {
 bool IsCompressedFormat(u8 format) { return format >= kFormat_FirstCompressed && format < kFormat_EndCompressed; }
 bool IsDepthFormat(u8 format) { return format >= kFormat_FirstDepth && format < kFormat_EndDepth; }
 
-void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
-    detail::MemoryPool& pool = *manager.pUsePool;
-    u64 offset = object.useIndex * sizeof(UseRecord);
-    if (const detail::MemoryPoolHeap* pHeap = pool.GetHeap()) {
-        offset += static_cast<u64>(manager.pUseMemory - static_cast<const u8*>(pHeap->GetStorage()));
-    }
-    constexpr u64 kCacheLine = 0x40;
-    constexpr u64 kUsedSize = 0x10;
-    const u64 begin = offset & ~(kCacheLine - 1);
-    const u64 end = (offset + kUsedSize + kCacheLine - 1) & ~(kCacheLine - 1);
-    const auto isCached = [&] { return (Nvn().MemoryPoolGetFlags(&pool) & nvn::MemoryPoolFlags_CpuCached) != 0; };
-    if (isCached()) Nvn().MemoryPoolInvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
-    auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
-    record.value = 1;
-    record.unk08 = 0;
-    if (isCached()) Nvn().MemoryPoolFlushMappedRange(&pool, static_cast<s64>(begin), end - begin);
-}
-
 }  // namespace
 
 u64 DynamicTexturePool::GetOffset() const {
@@ -310,55 +292,6 @@ bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
            samples == other.samples && depth == other.depth && mipLevels == other.mipLevels && flags == other.flags;
 }
 
-bool DynamicTexture::IsRegistered(const GPUMemAddress& withMemory) const {
-    return registeredMemory.pPool == withMemory.pPool && registeredMemory.offset == withMemory.offset &&
-           registeredMemory.poolSerial == withMemory.poolSerial && shape.IsSame(registeredShape);
-}
-
-void DynamicTexture::Unregister() {
-    RenderManager& manager = GetRenderManager();
-    RegisteredTexture& texture = manager.GetTexture(textureId);
-    if (std::atomic_ref<s32>(texture.references).fetch_sub(1) == 1) {
-        std::atomic_ref<s32>(manager.registeredCount).fetch_sub(1);
-        const Lock lock(manager.textureMutex);
-        manager.releasedTextures[manager.releasedList < 2 ? manager.releasedList : 0].Add(&texture);
-    }
-    textureId = NoTexture;
-    registeredMemory.offset = 0;
-    registeredMemory.pPool = nullptr;
-    registeredMemory.pBlock = nullptr;
-    registeredShape = {};
-}
-
-void DynamicTexture::Register(const GPUMemAddress& newMemory) {
-    RenderManager& manager = GetRenderManager();
-    s32 id = NoTexture;
-    TextureHandle* pHandle = TakeTextureHandle(manager, NoTexture);
-    if (pHandle != nullptr) {
-        TextureBuilder builder;
-        SetUpBuilder(builder, shape);
-        Nvn().TextureBuilderSetStorage(&builder, const_cast<detail::MemoryPool*>(newMemory.pPool), static_cast<s64>(newMemory.offset));
-        Nvn().TextureBuilderGetStorageSize(&builder);   // (not used)
-        TextureObject* pObject = pHandle->pObject;
-        std::memset(pObject->nvnTexture, 0, sizeof(pObject->nvnTexture));
-        Nvn().TextureInitialize(pObject->nvnTexture, &builder);
-        std::atomic_ref<s32>(manager.textureObjectCount).fetch_add(1);
-
-        id = RegisterTexture(manager, pObject->nvnTexture, nullptr, nullptr);
-        if (id == NoTexture) {
-            const Lock lock(manager.textureMutex);
-            ReleaseTextureHandle(manager, *pHandle);
-        } else {
-            RegisteredTexture& texture = manager.GetTexture(id);
-            texture.pHandle = pHandle;
-            if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) ResetUseRecord(manager, *pObject);
-        }
-    }
-    textureId = id;
-    registeredMemory = newMemory;
-    registeredShape = shape;
-}
-
 void DynamicTexture::SetFormatSwizzle() {
     struct FormatSwizzle {
         u32 components[4];
@@ -478,17 +411,12 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
 
 void DynamicTexture::ResetSwizzle() {
     SetFormatSwizzle();
-    if (memory.pPool != nullptr && textureId != NoTexture && IsRegistered(memory)) return;
-    if (textureId != NoTexture) Unregister();
-    if (memory.pPool != nullptr) Register(memory);
+    Reregister(nullptr, false);
 }
 
 void DynamicTexture::SetMemory(const GPUMemAddress& newMemory, bool isForced) {
     memory = newMemory;
-    const bool isCompressible = (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != 0 && !IsCompressedFormat(format);
-    if (memory.pPool != nullptr && textureId != NoTexture && IsRegistered(memory) && !(isCompressible && isForced)) return;
-    if (textureId != NoTexture) Unregister();
-    if (memory.pPool != nullptr) Register(memory);
+    Reregister(nullptr, isForced);
 }
 
 DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& desc) const {

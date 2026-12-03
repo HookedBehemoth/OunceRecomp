@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
@@ -80,7 +81,7 @@ void FinalizeObject(RenderManager& manager, TextureObject& object) {
     std::atomic_ref<s32>(manager.textureObjectCount).fetch_sub(1);
 }
 
-/// try(), after releases of the manager's lists in turn; the last result when all fail
+/// tryOnce(), after releases of the manager's lists in turn; the last result when all fail
 template <typename F>
 auto TryWithReleases(RenderManager& manager, F&& tryOnce) {
     auto result = tryOnce();
@@ -98,7 +99,118 @@ auto TryWithReleases(RenderManager& manager, F&& tryOnce) {
     return result;
 }
 
+void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
+    detail::MemoryPool& pool = *manager.pUsePool;
+    u64 offset = object.useIndex * sizeof(UseRecord);
+    if (const detail::MemoryPoolHeap* pHeap = pool.GetHeap()) {
+        offset += static_cast<u64>(manager.pUseMemory - static_cast<const u8*>(pHeap->GetStorage()));
+    }
+    constexpr u64 kCacheLine = 0x40;
+    constexpr u64 kUsedSize = 0x10;
+    const u64 begin = offset & ~(kCacheLine - 1);
+    const u64 end = (offset + kUsedSize + kCacheLine - 1) & ~(kCacheLine - 1);
+    const auto isCached = [&] { return (Nvn().MemoryPoolGetFlags(&pool) & nvn::MemoryPoolFlags_CpuCached) != 0; };
+    if (isCached()) Nvn().MemoryPoolInvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
+    auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
+    record.value = 1;
+    record.unk08 = 0;
+    if (isCached()) Nvn().MemoryPoolFlushMappedRange(&pool, static_cast<s64>(begin), end - begin);
+}
+
+/// A texture object made over the memory, and its id; -1: none is left
+s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+                       const char* pName) {
+    TextureHandle* pHandle = TakeTextureHandle(manager, kNoTexture);
+    if (pHandle == nullptr) return kNoTexture;
+    TextureBuilder builder;
+    SetUpBuilder(builder, shape);
+    Nvn().TextureBuilderSetStorage(&builder, const_cast<detail::MemoryPool*>(memory.pPool), static_cast<s64>(memory.offset));
+    Nvn().TextureBuilderGetStorageSize(&builder);   // (not used)
+    TextureObject& object = *pHandle->pObject;
+    std::memset(object.nvnTexture, 0, sizeof(object.nvnTexture));
+    Nvn().TextureInitialize(object.nvnTexture, &builder);
+    std::atomic_ref<s32>(manager.textureObjectCount).fetch_add(1);
+
+    const s32 id = RegisterTexture(manager, object.nvnTexture, pView, pName);
+    if (id == kNoTexture) {
+        const Lock lock(manager.textureMutex);
+        ReleaseTextureHandle(manager, *pHandle);
+        return kNoTexture;
+    }
+    RegisteredTexture& texture = manager.GetTexture(id);
+    texture.pHandle = pHandle;
+    if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) ResetUseRecord(manager, object);
+    return id;
+}
+
+/// Another id for a registered texture, seen through the view; -1: none is left
+s32 RegisterAgain(RenderManager& manager, s32 id, const void* pView) {
+    TextureHandle* pHandle = TakeTextureHandle(manager, id);
+    if (pHandle == nullptr) return kNoTexture;
+    const s32 newId = RegisterTexture(manager, pHandle->pObject->nvnTexture, pView, nullptr);
+    if (newId == kNoTexture) {
+        const Lock lock(manager.textureMutex);
+        ReleaseTextureHandle(manager, *pHandle);
+        return kNoTexture;
+    }
+    manager.GetTexture(newId).pHandle = pHandle;
+    return newId;
+}
+
+void ReleaseTexture(RenderManager& manager, s32 id) {
+    RegisteredTexture& texture = manager.GetTexture(id);
+    if (std::atomic_ref<s32>(texture.references).fetch_sub(1) != 1) return;
+    std::atomic_ref<s32>(manager.registeredCount).fetch_sub(1);
+    const Lock lock(manager.textureMutex);
+    manager.releasedTextures[manager.releasedList < 2 ? manager.releasedList : 0].Add(&texture);
+}
+
 }  // namespace
+
+bool RegisteredTextureData::IsRegistered(const GPUMemAddress& withMemory) const {
+    return registeredMemory.pPool == withMemory.pPool && registeredMemory.offset == withMemory.offset &&
+           registeredMemory.poolSerial == withMemory.poolSerial && shape.IsSame(registeredShape);
+}
+
+bool RegisteredTextureData::IsCompressible() const {
+    constexpr u8 kFirstBlockFormat = 0x30;
+    constexpr u8 kEndBlockFormat = 0x5a;
+    const bool isBlockFormat = format >= kFirstBlockFormat && format < kEndBlockFormat;
+    return (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != 0 && !isBlockFormat;
+}
+
+void RegisteredTextureData::Unregister() {
+    ReleaseTexture(GetRenderManager(), textureId);
+    textureId = NoTexture;
+    registeredMemory.offset = 0;
+    registeredMemory.pPool = nullptr;
+    registeredMemory.pBlock = nullptr;
+    registeredShape = {};
+}
+
+void RegisteredTextureData::Reregister(const void* pView, bool isForced) {
+    RenderManager& manager = GetRenderManager();
+    if (memory.pPool == nullptr) {
+        if (textureId != NoTexture) Unregister();
+        return;
+    }
+    if (textureId != NoTexture && IsRegistered(memory) && !(isForced && IsCompressible())) {
+        if (pView == nullptr) return;
+        const s32 oldId = textureId;
+        textureId = RegisterAgain(manager, oldId, pView);
+        ReleaseTexture(manager, oldId);
+        return;
+    }
+    if (textureId != NoTexture) Unregister();
+    textureId = RegisterNewTexture(manager, memory, shape, pView, nullptr);
+    registeredMemory = memory;
+    registeredShape = shape;
+}
+
+s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+                        const char* pName) {
+    return RegisterNewTexture(manager, memory, shape, pView, pName);
+}
 
 void SetUpBuilder(TextureBuilder& builder, const DynamicTextureShape& shape) {
     const nvn::Procs& nvn = Nvn();

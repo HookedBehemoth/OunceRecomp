@@ -23,7 +23,7 @@ enum { SPINE_CHECK_OFF, SPINE_CHECK_DRY, SPINE_CHECK_GAME };
 int spine_check_control(void);   /* hr.spine_check: 2: a render job's two versions are both the game's, 3: both libs' (nothing else is checked) */
 int spine_check_mode(void);   /* (of this thread) */
 int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t pass, uint64_t out);   /* 1: the check began */
-void spine_check_keep(void *memory, uint32_t size);   /* (after spine_check_game: memory that is before 2 as before 1, up to 48 bytes) */
+void spine_check_keep(void *memory, uint32_t size);   /* (after spine_check_game: memory that is before 2 as before 1, up to 256 bytes) */
 void spine_check_dry(void);
 void spine_check_end(void);
 void spine_check_result(const char *what, uint32_t libs, uint32_t game);   /* (what the two returned) */

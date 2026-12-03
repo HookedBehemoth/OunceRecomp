@@ -5,7 +5,8 @@
 
 #include "agl/agl_DirtyWord.h"
 #include "engine/engine_Calls.h"
-#include "gsys/gsys_SunShadow.h"
+#include "agl/agl_StageSlots.h"
+#include "agl/agl_TextureSampling.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
@@ -15,7 +16,6 @@ namespace {
 
 constexpr u32 kBothFaces = static_cast<u32>(nvn::Face::FrontAndBack);
 constexpr u32 kAllStages = 0xff;
-constexpr s32 kNoSlot = -1;
 
 const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
@@ -23,41 +23,6 @@ u32 ToUnsigned(f32 value) {
     if (!(value > 0.0f)) return 0;
     if (value >= 4294967296.0f) return std::numeric_limits<u32>::max();
     return static_cast<u32>(value);
-}
-
-/// bind(stage, slot) for each stage a location word names
-template <typename F>
-void ForEachStage(u32 location, F&& bind) {
-    const s32 slot0 = static_cast<s8>(location);
-    const s32 slot1 = static_cast<s8>(location >> LocationWord::kSlot1Shift);
-    const s32 slot2 = static_cast<s8>(location >> LocationWord::kSlot2Shift);
-    const auto bindSlot = [&](nvn::ShaderStage stage, s32 slot) {
-        if (slot != kNoSlot) bind(stage, slot);
-    };
-    switch (static_cast<LocationMode>(location >> LocationWord::kModeShift)) {
-    case LocationMode::kGraphics:
-        bindSlot(nvn::ShaderStage::Vertex, slot0);
-        bindSlot(nvn::ShaderStage::Fragment, slot2);
-        bindSlot(nvn::ShaderStage::Geometry, slot1);
-        break;
-    case LocationMode::kMesh:
-        bindSlot(nvn::ShaderStage::Fragment, slot2);
-        bindSlot(nvn::ShaderStage::Task, slot0);
-        bindSlot(nvn::ShaderStage::Mesh, slot1);
-        break;
-    case LocationMode::kAllStages:
-        for (const nvn::ShaderStage stage : {nvn::ShaderStage::Vertex, nvn::ShaderStage::Fragment, nvn::ShaderStage::Geometry,
-                                             nvn::ShaderStage::Compute, nvn::ShaderStage::Task, nvn::ShaderStage::Mesh}) {
-            bindSlot(stage, slot0);
-        }
-        break;
-    case LocationMode::kCompute:
-        bindSlot(nvn::ShaderStage::Compute, slot0);
-        break;
-    case LocationMode::kStage8:
-        bindSlot(nvn::ShaderStage::Stage8, slot0);
-        break;
-    }
 }
 
 void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
@@ -183,15 +148,14 @@ bool ResolveProgram(u32& dirty, const ShaderProgram& program) {
     return UpdateDirty(dirty, [&](u32 bits) { engine::GetCalls().program_resolve(const_cast<ShaderProgram*>(&program), bits); });
 }
 
-bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler) {
+bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& textureSampler) {
     ResolveWhenDirty(program.state.lock, program);
     const u32 location = static_cast<u32>(program.GetTextureLocation(slot));
     if (location == LocationWord::kNone) return false;
-    // (the same sampler, its registrations typed)
-    auto& registered = reinterpret_cast<gsys::ShadowTextureSampler&>(sampler);
-    registered.Update();
-    if (registered.viewId == -1 || registered.samplerId == -1) return false;
-    const u64 handle = Nvn().DeviceGetTextureHandle(GetGraphicsDevice().pNvnDevice, registered.viewId, registered.samplerId);
+    auto& sampler = reinterpret_cast<TextureSamplerData&>(textureSampler);   // (the same, typed)
+    sampler.Refresh();
+    if (!sampler.HasIds()) return false;
+    const u64 handle = sampler.GetHandle();
     ForEachStage(location, [&](nvn::ShaderStage stage, s32 stageSlot) {
         Nvn().CommandBufferBindTexture(holder.pCommands, static_cast<u32>(stage), stageSlot, handle);
     });

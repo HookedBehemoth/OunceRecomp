@@ -21,6 +21,9 @@ void MeasureTexture(DynamicTextureShape& shape);
 TextureHandle* TakeTextureHandle(RenderManager& manager, s32 id);
 /// Registers an object's texture: its id, -1: none is left (desc_register_texture)
 s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void* pView, const char* pName);
+/// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left (desc_register_view)
+s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const void* pView,
+                        const char* pName);
 /// Makes the objects of released textures usable again (desc_deferred_free_drain)
 void DrainReleasedTextures(RenderManager& manager, u32 list);
 /// Gives up a handle and its reference of its object; under the manager's lock

@@ -42,12 +42,12 @@ static int snap(uint64_t entry, uint64_t view, Snap *s) {
 
 GUEST_FN(0x800634b0, none, desc_reregister, as(x0, uint64_t, entry), as(x1, uint64_t, view), as(x2, uint64_t, flag));
 
-/* f_80667d20 at 0x806680d8 in place of its bl f_800634b0: sp the caller's, x0-x2 the call's arguments */
-PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0x800634b0), sp, as(x0, entry), as(x1, view), as(x2, flag)) {
-    if (!view) { desc_reregister(entry, view, flag); return; }
+/* 1: the entry keeps its id; 0: it is to be registered again, then rt_ids_ran */
+int rt_ids_keeps(uint64_t entry, uint64_t view) {
+    if (!view) return 0;
     os_atomic_inc(&n.calls);
     Snap now;
-    if (!snap(entry, view, &now)) { desc_reregister(entry, view, flag); return; }
+    if (!snap(entry, view, &now)) return 0;
     os_rwlock_lock_shared(&lock);
     int i = 0;
     for (; i < NE && ents[i].entry && ents[i].entry != entry; i++) {}
@@ -72,10 +72,14 @@ PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0
     os_rwlock_unlock_shared(&lock);
     if (same) {
         os_atomic_inc(&n.kept);
-        return;   /* (the id and its registration stay; f_800634b0's result is not read at 0x806680dc) */
+        return 1;   /* (the id and its registration stay; f_800634b0's result is not read at 0x806680dc) */
     }
     os_atomic_inc(why == 1 ? &n.run_first : why == 2 ? &n.run_no_id : why == 3 ? &n.run_entry : why == 4 ? &n.run_view : &n.run_tex);
-    desc_reregister(entry, view, flag);
+    return 0;
+}
+
+void rt_ids_ran(uint64_t entry, uint64_t view) {
+    if (!view) return;
     Snap after;
     if (snap(entry, view, &after)) {
         os_rwlock_lock(&lock);
@@ -84,6 +88,14 @@ PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0
         if (j < NE) ents[j].entry = entry, ents[j].s = after, ents[j].have = 1;
         os_rwlock_unlock(&lock);
     }
+}
+
+/* f_80667d20 at 0x806680d8 in place of its bl f_800634b0: sp the caller's, x0-x2 the call's arguments. (libs' version of
+   f_80667d20 asks the two functions above: frame_spine.c) */
+PATCH_AT(0x806680d8, word(0x97e7ecf6), instead, none, rt_ids_reregister, guest(0x800634b0), sp, as(x0, entry), as(x1, view), as(x2, flag)) {
+    if (rt_ids_keeps(entry, view)) return;
+    desc_reregister(entry, view, flag);
+    rt_ids_ran(entry, view);
 }
 
 void rt_ids_log(double frames) {

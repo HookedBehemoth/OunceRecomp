@@ -20,12 +20,16 @@ struct GraphicsDevice {
     u8 reserved048[0x170 - 0x48] = {};
     void* pNvnDevice = nullptr;           // +0x170
     void* pGfxDevice = nullptr;           // +0x178
-    u8 texturePool[0x240 - 0x180] = {};   // +0x180: the NVNtexturePool
+    u8 texturePool[0x20] = {};            // +0x180: the NVNtexturePool
+    u8 samplerPool[0x240 - 0x1a0] = {};   // +0x1a0: the NVNsamplerPool
     nn::os::MutexType texturePoolMutex;   // +0x240
+    nn::os::MutexType samplerPoolMutex;   // +0x260
 };
 static_assert(NN_OFFSETOF(GraphicsDevice, pImmediateCommands) == 0x40);
 static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
+static_assert(NN_OFFSETOF(GraphicsDevice, samplerPool) == 0x1a0);
 static_assert(NN_OFFSETOF(GraphicsDevice, texturePoolMutex) == 0x240);
+static_assert(NN_OFFSETOF(GraphicsDevice, samplerPoolMutex) == 0x260);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's
@@ -58,15 +62,6 @@ struct RegisteredTexture {
 static_assert(NN_OFFSETOF(RegisteredTexture, pHandle) == 0x18);
 static_assert(sizeof(RegisteredTexture) == 0x28);
 
-/// The manager's sampler of a sampler id
-struct RegisteredSampler {
-    u8 unk00[0x76] = {};
-    u16 references = 0;   // +0x76
-    u8 unk78[8] = {};
-};
-static_assert(NN_OFFSETOF(RegisteredSampler, references) == 0x76);
-static_assert(sizeof(RegisteredSampler) == 0x80);
-
 /// A list of unused objects
 template <typename T>
 struct UnusedList {
@@ -97,6 +92,44 @@ enum class UseReport : u8 {
     Counter16 = 4,
 };
 
+/// How a texture is sampled
+struct SamplerDesc {
+    f32 borderColor[4] = {};
+    f32 minLod = 0.0f;         // +0x10
+    f32 maxLod = 0.0f;         // +0x14
+    f32 lodBias = 0.0f;        // +0x18
+    u8 magFilter = 0;          // +0x1c
+    u8 minFilter = 0;          // +0x1d
+    u8 mipFilter = 0;          // +0x1e
+    u8 wrap[3] = {};           // +0x1f
+    u8 maxAnisotropy = 0;      // +0x22
+    u8 compareFunc = 0;        // +0x23
+    u8 reductionFilter = 0;    // +0x24
+    u8 unk25 = 0;
+    u16 flags = 0;             // +0x26: Flag_*
+
+    static constexpr u16 Flag_Compare = 1u << 0;
+    u16 GetHash() const;
+    bool IsSame(const SamplerDesc& other) const;
+};
+static_assert(NN_OFFSETOF(SamplerDesc, maxAnisotropy) == 0x22);
+static_assert(sizeof(SamplerDesc) == 0x28);
+
+struct RegisteredSampler {
+    static constexpr u8 Flag_Made = 1u << 0;   // its NVN sampler is, and it is in the sorted list
+
+    SamplerDesc desc;
+    u8 nvnSampler[0x40] = {};      // +0x28
+    const char* pName = nullptr;   // +0x68
+    u32 lastFrame = 0;             // +0x70
+    u16 hash = 0;                  // +0x74
+    s16 references = 0;            // +0x76
+    u8 flags = 0;                  // +0x78
+    u8 unk79[7] = {};
+};
+static_assert(NN_OFFSETOF(RegisteredSampler, hash) == 0x74);
+static_assert(sizeof(RegisteredSampler) == 0x80);
+
 /// The storage classes of a format: plain, compressible, linear
 struct TextureStorageClasses {
     s16 plain = 0;
@@ -106,6 +139,7 @@ struct TextureStorageClasses {
 static_assert(sizeof(TextureStorageClasses) == 6);
 
 struct RenderManager {
+    static constexpr u8 ClearFlag_ShareSamplers = 1u << 0;   // equal samplers share an id
     static constexpr u8 ClearFlag_AtUse = 1u << 5;           // textures are cleared at their first use
     static constexpr u8 UseFlag_Conditional = 1u << 4;       // only when the GPU finds the record not used
     static constexpr u8 UseFlag_EnableEach = 1u << 5;        // rendering goes on after each clear, else after the last
@@ -138,14 +172,14 @@ struct RenderManager {
     u32 textureCursor = 0;        // +0xa64: where the next search for a free one begins
     s32 registeredCount = 0;      // +0xa68
     u8 reserveda6c[0xbd8 - 0xa6c] = {};
-    nn::os::MutexType samplerMutex;   // +0xbd8
+    nn::os::MutexType samplerMutex;   // +0xbd8: for the samplers
     u32 samplerCount = 0;         // +0xbf8
     u8 reservedbfc[4] = {};
     RegisteredSampler* pSamplers = nullptr;   // +0xc00
-    u8 reservedc08[0x10] = {};
+    UnusedList<RegisteredSampler> sortedSamplers;   // +0xc08: every one that was made, by hash
     u16 firstSamplerId = 0;       // +0xc18
-    u8 reservedc1a[2] = {};
-    s16 usedSamplers = 0;         // +0xc1c
+    u16 samplerCursor = 0;        // +0xc1a: the last one taken
+    s16 usedSamplerCount = 0;     // +0xc1c
     u8 reservedc1e[0xc94 - 0xc1e] = {};
     u8 clearFlags = 0;            // +0xc94: ClearFlag_*
     u8 reservedc95 = 0;
@@ -161,6 +195,7 @@ struct RenderManager {
     u32 optionFlags = 0;          // +0xd18: OptionFlag_*
     s32 openCommandBuffers = 0;   // +0xd1c
     s32 textureObjectCount = 0;   // +0xd20
+    s32 samplerObjectCount = 0;   // +0xd24
 
     /// The texture of an id (the first one's past the count)
     RegisteredTexture& GetTexture(s32 id) {
@@ -174,6 +209,11 @@ static_assert(NN_OFFSETOF(RenderManager, pStorageClasses) == 0x9b0);
 static_assert(NN_OFFSETOF(RenderManager, textureCursor) == 0xa64);
 static_assert(NN_OFFSETOF(RenderManager, optionFlags) == 0xd18);
 static_assert(NN_OFFSETOF(RenderManager, textureMutex) == 0x9d0);
+static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
+static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
+static_assert(NN_OFFSETOF(RenderManager, sortedSamplers) == 0xc08);
+static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
+static_assert(NN_OFFSETOF(RenderManager, samplerObjectCount) == 0xd24);
 static_assert(NN_OFFSETOF(RenderManager, unusedHandles) == 0xa30);
 static_assert(NN_OFFSETOF(RenderManager, unusedObjects) == 0xa50);
 static_assert(NN_OFFSETOF(RenderManager, registeredCount) == 0xa68);
@@ -184,7 +224,7 @@ static_assert(NN_OFFSETOF(RenderManager, clearFlags) == 0xc94);
 static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
 static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
-static_assert(NN_OFFSETOF(RenderManager, usedSamplers) == 0xc1c);
+static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
 static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);

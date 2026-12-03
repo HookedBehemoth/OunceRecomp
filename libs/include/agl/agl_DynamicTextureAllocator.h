@@ -220,11 +220,9 @@ struct DynamicTextureLane {
 };
 static_assert(sizeof(DynamicTextureLane) == 0x288);
 
-/// A texture the allocator gives out: agl::TextureData with the allocator's fields
-struct DynamicTexture {
+/// What agl::TextureData and the samplers begin with: a texture's memory and shape, and its registration
+struct RegisteredTextureData {
     static constexpr s32 NoTexture = -1;
-    static constexpr u8 StateFlags_All = 3;
-    static constexpr u8 StateFlag_Transient = 1u << 0;
 
     GPUMemAddress memory{};              // +0x00
     GPUMemAddress secondMemory{};        // +0x20
@@ -237,6 +235,25 @@ struct DynamicTexture {
     u8 maxLevels = 0;                    // +0xb9
     u8 state = 0;                        // +0xba
     u8 unkbb[5] = {};
+
+    /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
+    /// view in any case, under a new id (desc_reregister)
+    void Reregister(const void* pView, bool isForced);
+
+protected:
+    void Unregister();
+    bool IsRegistered(const GPUMemAddress& withMemory) const;
+    bool IsCompressible() const;
+};
+static_assert(NN_OFFSETOF(RegisteredTextureData, registeredMemory) == 0x70);
+static_assert(NN_OFFSETOF(RegisteredTextureData, format) == 0xb8);
+static_assert(sizeof(RegisteredTextureData) == 0xc0);
+
+/// A texture the allocator gives out: agl::TextureData with the allocator's fields
+struct DynamicTexture : RegisteredTextureData {
+    static constexpr u8 StateFlags_All = 3;
+    static constexpr u8 StateFlag_Transient = 1u << 0;
+
     DynamicTextureBlock* pBlock = nullptr;   // +0xc0
     TextureStorage storage{};            // +0xc8
     u8 unk100[8] = {};
@@ -267,12 +284,7 @@ private:
     void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
     void SetUpStorage();
     void SetFormatSwizzle();
-    void Register(const GPUMemAddress& newMemory);
-    void Unregister();
-    bool IsRegistered(const GPUMemAddress& withMemory) const;
 };
-static_assert(NN_OFFSETOF(DynamicTexture, registeredMemory) == 0x70);
-static_assert(NN_OFFSETOF(DynamicTexture, format) == 0xb8);
 static_assert(NN_OFFSETOF(DynamicTexture, pBlock) == 0xc0);
 static_assert(NN_OFFSETOF(DynamicTexture, pLane) == 0x108);
 static_assert(NN_OFFSETOF(DynamicTexture, recordIndex) == 0x13a);

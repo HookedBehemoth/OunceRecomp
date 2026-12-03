@@ -1,5 +1,6 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
@@ -112,7 +113,7 @@ private:
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
-    void WriteTextures(s32 pass) { calls.system_texture_table_write(&view, static_cast<u32>(pass)); }
+    void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
     bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
     RmViewRecord& GetView(u32 index) {
