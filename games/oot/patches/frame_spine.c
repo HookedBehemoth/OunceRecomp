@@ -165,7 +165,6 @@ GUEST_FN(0x8065e9a0, none, screen_space_shadow_dispatch, as(x0, void *, object),
 GUEST_FN(0x80663c20, none, pass_ssao, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
 GUEST_FN(0x80660010, none, pass_ssao_work, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
 GUEST_FN(0x802a0590, none, pass_ssao_chain, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth), as(w3, uint32_t, viewSlot));
-GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
 GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x83614120, none, pass_pick_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, queue), as(w4, uint32_t, itemMask), as(w5, uint32_t, kind));
 GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));

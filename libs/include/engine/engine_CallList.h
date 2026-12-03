@@ -75,7 +75,6 @@
     ENGINE_CALL(void, pass_ssao, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_ssao_work, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_ssao_chain, (void* pObject, void* pHolder, void* pDepth, uint32_t viewSlot)) \
-    ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_pick_debug, (void* pObject, void* pHolder, void* pView, void* pQueue, uint32_t itemMask, uint32_t kind)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
