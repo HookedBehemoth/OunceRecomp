@@ -4,6 +4,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -86,7 +87,7 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
         depth.SetTexture(&texture);
         agl::record::SetUpTargets(holder, buffer.buffer, buffer.viewport, kTargetDepth, kTargetDepth, clearValues);
         PassCallKey call = MakeCall(*this, *pQueue, key);
-        engine::GetCalls().pass_key_draw(&view, &holder, &call);
+        DrawPassKey(view, holder, call);
         agl::record::PopTarget(holder);
     };
     if (drawsDepths) {

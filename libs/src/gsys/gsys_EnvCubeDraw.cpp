@@ -8,6 +8,7 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_EnvCubeCapture.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nvn/nvn_Enum.h"
@@ -52,7 +53,7 @@ void DrawFaceKey(CubeManager& manager, agl::DrawHolder& holder, u32 index, Rende
     SetVirtuals(call.key.viewport);
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;   // (start 0, count -1: the whole queue)
-    engine::GetCalls().pass_key_draw(&manager.views, &holder, &call);
+    DrawPassKey(reinterpret_cast<RmViewRecord&>(manager.views), holder, call);
 }
 
 f32 GetRowLength(const f32 (&row)[4]) {

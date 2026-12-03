@@ -8,6 +8,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPassKey.h"
@@ -213,7 +214,7 @@ void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& ma
     constexpr u32 kStatic = 0x8000;
     map.Begin(holder, isCleared);
     PassCallKey call = MakeCastersKey(pName, *this, *pCasterQueue, 0, kStatic, engine::GetAddresses().pStaticShadowBias);
-    engine::GetCalls().pass_key_draw(pCasterView, &holder, &call);
+    DrawPassKey(*pCasterView, holder, call);
     map.End(holder);
 }
 
@@ -229,7 +230,7 @@ void LocalShadowManager::DrawLightMap(agl::DrawHolder& holder, const LocalShadow
     entry.pView->depthBias[1] = bias.x;
     light.GetMap().Begin(holder, true);
     PassCallKey call = MakeCastersKey("LocalDepthShadow::drawDepth", *this, *entry.pQueue, viewSlot, 0, engine::GetAddresses().pShadowBias);
-    engine::GetCalls().pass_key_draw(entry.pView, &holder, &call);
+    DrawPassKey(*entry.pView, holder, call);
     light.GetMap().End(holder);
 }
 

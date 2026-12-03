@@ -14,6 +14,7 @@
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_WorldEnv.h"
 #include "nvn/nvn_Procs.h"
 
@@ -225,20 +226,19 @@ void ColorCopyPass::DrawEndStart(const ColorCopyEvent& event) {
         depth.DispatchEnd(UsesCompute(ListOption_DepthEnd) ? compute : holder, true);
     }
     BeginView(holder, view);
-    engine::GetCalls().vfx_draw_scene_method(&view, &holder, &config, kVfxMethod_Start, 0, 0, nullptr, 0);
+    DrawVfxSceneMethod(view, holder, config, kVfxMethod_Start);
     scene::EndView(holder, view);
     pCellDraw->Draw(holder, viewSlot, *event.pPipeline, view);
 }
 
 void ColorCopyPass::DrawEndTarget(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
     agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
     pEndTargets->Draw(holder, view.viewSlot, target);
     BeginView(holder, view);
-    calls.vfx_draw_scene_method(&view, &holder, event.pPipeline->pPassConfig, kVfxMethod_Target, 0, 0, nullptr, 0);
+    DrawVfxSceneMethod(view, holder, *event.pPipeline->pPassConfig, kVfxMethod_Target);
     scene::EndView(holder, view);
     if (target.memory.pPool != nullptr) Barrier(holder, kTargetBarrier);
 }

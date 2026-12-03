@@ -15,6 +15,7 @@
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
+#include "gsys/gsys_SceneVfx.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
@@ -957,7 +958,10 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     auto* pViews = *reinterpret_cast<void* const*>(model.pScene + kSceneEffectViews);
     void* pHolder = reinterpret_cast<void*>(ctx.job);
     const JobPass* pPass = ctx.pPass;
-    const auto drawPass = [&](u32 pass) { Game().vfx_draw_scene_method(const_cast<JobPass*>(pPass), pHolder, pViews, pass, 0, 0, &ctx, 0); };
+    const auto drawPass = [&](u32 pass) {
+        DrawVfxSceneMethod(reinterpret_cast<const RmViewRecord&>(*pPass), *static_cast<agl::DrawHolder*>(pHolder),
+                           *static_cast<const RenderPassConfig*>(pViews), pass, &ctx);
+    };
     switch (kind) {
     case EffectItem::Kind3: Game().vfx_item_draw_3(&model, pHolder, pViews, pPass, ctx.viewSlot, &ctx); break;
     case EffectItem::Kind4:

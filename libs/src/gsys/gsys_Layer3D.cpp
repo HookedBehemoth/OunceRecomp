@@ -5,6 +5,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_ViewClusters.h"
@@ -77,7 +78,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
     if ((view.passes[kStaticShadowPass].flags & RenderPassEntry::Flag_On) == 0) return;
     reinterpret_cast<StaticShadowDraw&>(shadow.staticShadowDraw)
         .Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel), static_cast<u32>(shadow.staticShadowSize));
-    calls.pass_job_caller(&view, pHolder, kStaticShadowPass);
+    CallPassJobs(view, *pHolder, kStaticShadowPass);
     calls.pass_static_shadow_end(shadow.staticShadowDraw, pHolder);
 }
 

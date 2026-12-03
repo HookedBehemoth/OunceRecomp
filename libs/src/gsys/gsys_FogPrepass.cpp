@@ -6,6 +6,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FluidFog.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -27,7 +28,7 @@ constexpr u32 kQueue_Translucent = 1;
 
 void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u32 queue, u32 items, u32 viewIndex) {
     PassCallKey key = scene::MakeKey(pName, view.pQueues[queue], items, kPassByte, 0, kPassFlags, viewIndex);
-    engine::GetCalls().pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
 }
 
 }  // namespace

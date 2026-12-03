@@ -3,6 +3,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 
 namespace gsys {
@@ -135,7 +136,6 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     constexpr u32 kCamera = 4;
     constexpr s32 kTable = 1;
     constexpr u64 kFlags_AlphaOnly = 0x80;
-    const engine::Calls& calls = engine::GetCalls();
     auto& target = AsTarget<agl::RenderTargetColor>(colorTarget);
     auto& targetDepth = AsTarget<agl::RenderTargetDepth>(depthTarget);
     agl::record::SetTargetTexture(target, color);
@@ -152,11 +152,11 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     reinterpret_cast<agl::SystemTextureTable&>(view).Write(kTable);
 
     PassCallKey key = MakeKey("Model(SnapShot/Opa+AlphaMask)", *pOpaque, kItem, 0, kTable, 0, kCamera);
-    calls.pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
     key = MakeKey("Model(SnapShot/Xlu)", *pTranslucent, kItem, 0, kTable, 0, kCamera);
-    calls.pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
     key = MakeKey("Model(SnapShot/Opa+AlphaMask/AlphaOnly)", *pOpaque, kItem, 0, kTable, kFlags_AlphaOnly, kCamera);
-    calls.pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
     agl::record::PopTarget(holder);
 }
 

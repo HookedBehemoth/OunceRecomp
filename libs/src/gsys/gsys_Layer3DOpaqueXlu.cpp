@@ -6,6 +6,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_GBufferMerge.h"
@@ -167,7 +168,7 @@ private:
     void Barrier(u32 bits) { nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
-    void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
+    void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
     bool IsHighlighted() const { return (view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0; }
     RmViewRecord& GetIndexedView() {
         return GetRecord(pipeline.pViews, static_cast<u32>(pipeline.viewCount), static_cast<u32>(viewIndex));

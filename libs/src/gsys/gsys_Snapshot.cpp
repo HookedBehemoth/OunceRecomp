@@ -1,4 +1,5 @@
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_Snapshot.h"
 
 #include <algorithm>
@@ -288,7 +289,7 @@ void SnapshotPass::DrawScene(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     const ViewWorkEnd* pDebug = pipeline.pObject32f0;
     const bool isDebug = pDebug != nullptr && (pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0;
     key.key.slotOverride = isDebug ? kSlot_Debug : kSlot;
-    engine::GetCalls().pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
     DrawVfx(holder, view, camera, buffer.buffer);
     agl::record::PopTarget(holder);
 }

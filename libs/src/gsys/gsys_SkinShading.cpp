@@ -10,6 +10,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nvn/nvn_Procs.h"
@@ -214,7 +215,7 @@ private:
         SetPassKeyChannels(call.key, m_Config.channelByte, m_Config.channelByte8);
         call.pQueue = m_View.pQueues;
         call.range = kWholeQueue;
-        engine::GetCalls().pass_key_draw(&m_View, &m_Holder, &call);
+        DrawPassKey(m_View, m_Holder, call);
     }
 
     /// The shapes whose skin is lit, at the full size

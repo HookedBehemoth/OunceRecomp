@@ -5,6 +5,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_MotionBlur.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RadialBlur.h"
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
@@ -14,6 +15,7 @@
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneColor.h"
+#include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_XluZPrePass.h"
 
@@ -120,7 +122,7 @@ private:
     void EndViewTarget() { EndTarget(GetViewTarget()); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
-    void CallJobs(s32 pass) { calls.pass_job_caller(&view, &holder, pass); }
+    void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
     bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
     RmViewRecord& GetView(u32 index) {
         return pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
@@ -321,7 +323,7 @@ void EffectStep::DrawVfxMethod(u32 method) {
     const u32 mask = 1u << method;
     if (pVfx == nullptr || (pVfx->methods & mask) == 0 || !HasVfxEmitters(*pVfx, mask)) return;
     SetViewport();
-    calls.vfx_draw_scene_method(&view, &holder, &config, method, 0, 0, nullptr, 0);
+    DrawVfxSceneMethod(view, holder, config, method);
     EndViewTarget();
 }
 

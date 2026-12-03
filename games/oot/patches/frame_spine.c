@@ -101,7 +101,6 @@ static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x8093aea0, none, layer_capture_begin, as(x0, void *, capture), as(x1, void *, holder), as(x2, const void *, texture));
 GUEST_FN(0x806668b0, none, frame_list_end_submit, as(x0, void *, holder));
-GUEST_FN(0x806688c0, none, pass_job_caller, as(x0, void *, view), as(x1, void *, holder), as(x2, int32_t, pass));
 GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
 GUEST_FN(0x8006fc90, none, cull_geometry_draw_view, as(x0, void *, geometry), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
@@ -128,7 +127,6 @@ GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, vo
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
 GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
-GUEST_FN(0x8027c330, none, vfx_draw_scene_method, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, config), as(w3, uint32_t, method), as(w4, uint32_t, unk4), as(w5, uint32_t, unk5), as(x6, void *, unk6), as(w7, uint32_t, unk7));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
 GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
 GUEST_FN(0x8351dda0, none, shadow_reduced_allocate, as(x0, void *, reduced), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, unk));
@@ -153,8 +151,6 @@ GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void 
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
-GUEST_FN(0x80669b80, none, pass_wet_mask, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x8028ca00, none, pass_skin_shading, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
 GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
@@ -169,7 +165,6 @@ GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void 
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
-GUEST_FN(0x8028a2a0, none, pass_key_draw, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, key));
 GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
 GUEST_FN(0x80291950, none, pass_end_view_images, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, pipeline), as(x4, void *, inputs), as(x5, void *, unk));
 GUEST_FN(0x80291850, none, sky_bake_on_demand_gate, as(x0, void *, sky), as(x1, void *, holder), as(w2, uint32_t, viewSlot));

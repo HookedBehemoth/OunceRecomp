@@ -6,6 +6,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SurfaceVfx.h"
@@ -160,7 +161,7 @@ void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u
     constexpr s32 kTable = 0xf;
     constexpr u64 kPassFlags = 1u << 23;
     PassCallKey key = scene::MakeKey(pName, *view.pQueues, item, 0, kTable, kPassFlags);
-    engine::GetCalls().pass_key_draw(&view, &holder, &key);
+    DrawPassKey(view, holder, key);
 }
 
 /// The models of the navigation arrow, into two textures of their own

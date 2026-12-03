@@ -11,8 +11,10 @@
 #include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_SkinShading.h"
 #include "gsys/gsys_VolumeFogDraw.h"
 #include "gsys/gsys_SkyTables.h"
+#include "gsys/gsys_WetMask.h"
 #include "nvn/nvn_Procs.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
@@ -37,15 +39,6 @@ struct World {
     const Environment* pEnvironment = nullptr;   // +0x1e8
 };
 static_assert(NN_OFFSETOF(World, pEnvironment) == 0x1e8);
-
-struct WetMaskInput {
-    const void* pPipeline = nullptr;
-    const void* pView = nullptr;
-    const void* pTexture = nullptr;
-    u8 isOn = 0;
-    u8 reserved19[7] = {};
-};
-static_assert(sizeof(WetMaskInput) == 0x20);
 
 agl::TextureSamplerData* AsSampler(void* pSampler) { return static_cast<agl::TextureSamplerData*>(pSampler); }
 
@@ -121,8 +114,12 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     DrawSky(event);
     if (!pDispatchSource->IsOn()) calls.volume_fog_draw(pVolumeFog, &holder, &view, 1);
 
-    const WetMaskInput wet = {&pipeline, &view, pWetInputs->pInputs[pWetInputs->count < 2 ? 0 : 1].texture, wetness > 0.0f};
-    calls.pass_wet_mask(pTexturePart, &holder, viewSlot, &wet);
+    WetMask::Input wet;
+    wet.pPipeline = &pipeline;
+    wet.pView = &view;
+    wet.pTexture = reinterpret_cast<agl::TextureSamplerData*>(&pWetInputs->pInputs[pWetInputs->count < 2 ? 0 : 1].texture);
+    wet.hasSecondDraw = wetness > 0.0f;
+    reinterpret_cast<WetMask*>(pTexturePart)->Draw(holder, viewSlot, wet);
     ssaoEvent.Wait(holder);
     if (pipeline.shadowModule.pLightReceiver->flags == 1) DrawLighting(event);
     SetLitTextures(view);
@@ -163,7 +160,6 @@ void ColorCopyPass::DrawExposure(const ColorCopyEvent& event) {
 
 void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolder& compute) {
     constexpr u32 kItemSumC = 1u << 17;
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     RenderPipeline& pipeline = *event.pPipeline;
@@ -356,7 +352,6 @@ void ColorCopyPass::SetLitTextures(RmViewRecord& view) {
 }
 
 void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
@@ -368,7 +363,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
         SetTexture(view, kTexture_FogDepth, pDefault);
     }
     if (pViewTextures != nullptr) {
-        calls.pass_skin_shading(pViewTextures, &holder, &view, &config);
+        reinterpret_cast<SkinShading*>(pViewTextures)->Draw(holder, view, config);
         SetTexture(view, kTexture_Skin, pViewTextures->pViews[viewSlot < pViewTextures->viewCount ? viewSlot : 0].sampler);
     }
     pDispatchSource->DrawHalfDepth(holder, viewSlot, view, config);

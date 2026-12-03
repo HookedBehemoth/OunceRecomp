@@ -4,6 +4,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_FluidSim.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_Water.h"
 #include "gsys/gsys_ColorCopy.h"
@@ -239,7 +240,6 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     constexpr u64 kFlags = 0x800000;
     constexpr u64 kFlags_Visualize = 8;
     constexpr u32 kByte_Visualize = 10;
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     if (view.pQueues == nullptr) return;
@@ -251,17 +251,17 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     BeginView(holder, view);
     reinterpret_cast<agl::SystemTextureTable&>(view).Write(kPass);
     PassCallKey opaqueKey = MakeKey("Model(IndirectOpaAfterOpa)", opaque, kItem, 0, kPass, kFlags);
-    calls.pass_key_draw(&view, &holder, &opaqueKey);
+    DrawPassKey(view, holder, opaqueKey);
     PassCallKey translucentKey = MakeKey("Model(IndirectXluAfterOpa)", translucent, kItem, 0, kPass, kFlags);
-    calls.pass_key_draw(&view, &holder, &translucentKey);
+    DrawPassKey(view, holder, translucentKey);
 
     if (ViewWorkEnd* pDebug = event.pPipeline->pObject32f0) {
         const bool isPicked = pDebug->IsPicked(view);
         if ((pDebug->flags & ViewWorkEnd::Flag_NoFrameOverride) != 0 || isPicked) {
             PassCallKey key = MakeKey("Model(Visualize/IndirectOpaAfterOpa)", opaque, kItem, kByte_Visualize, kPass, kFlags_Visualize);
-            calls.pass_key_draw(&view, &holder, &key);
+            DrawPassKey(view, holder, key);
             key = MakeKey("Model(Visualize/IndirectXluAfterOpa)", translucent, kItem, kByte_Visualize, kPass, kFlags_Visualize);
-            calls.pass_key_draw(&view, &holder, &key);
+            DrawPassKey(view, holder, key);
             if (isPicked) {
                 pDebug->DrawPicked(holder, view, opaque, kItem, false);
                 pDebug->DrawPicked(holder, view, translucent, kItem, true);

@@ -6,6 +6,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 
@@ -71,7 +72,7 @@ void ViewWorkEnd::DrawVisualized(agl::DrawHolder& holder, RmViewRecord& view, co
                                  s32 pass) const {
     const u64 keyFlags = (flags & Flag_VisualizeWithPick) != 0 ? kKeyFlag_Pick : 0;
     PassCallKey call = MakeDebugKey(*this, pName, queue, itemMask, pass, keyFlags);
-    engine::GetCalls().pass_key_draw(&view, &holder, &call);
+    DrawPassKey(view, holder, call);
 }
 
 void ViewWorkEnd::DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const {
@@ -95,9 +96,8 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
     if (pBuffer == nullptr || pBuffer->GetRenderTargetColor(0) == nullptr || pBuffer->GetRenderTargetDepth() == nullptr) return;
     PassCallKey call = MakeDebugKey(*this, isXlu ? "Model(Pick/Xlu)" : "Model(Pick/Opa)", queue, itemMask, isXlu ? kPass_Xlu : kPass_Opa,
                                     kKeyFlag_Pick);
-    const engine::Calls& calls = engine::GetCalls();
     if ((flags & Flag_PickIntoOwnTarget) == 0) {
-        calls.pass_key_draw(&view, &holder, &call);
+        DrawPassKey(view, holder, call);
         return;
     }
 
@@ -120,7 +120,7 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
         buffer.buffer.SetRenderTargetDepth(&depth.Get());
         buffer.SetSize(agl::record::GetSize(color.Get()));
         agl::record::BeginTargets(holder, buffer.buffer, 0);
-        calls.pass_key_draw(&view, &holder, &call);
+        DrawPassKey(view, holder, call);
         agl::record::PopTarget(holder);
         void* pTexture = &texture;
         agl::record::FreeTexture(pTexture);
