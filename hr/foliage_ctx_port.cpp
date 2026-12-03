@@ -1,7 +1,6 @@
 #include "engine/engine_Calls.h"
 // The foliage UboCtx through libs (foliage_ctx_port.h).
 #include "foliage_ctx_port.h"
-#include "stand_in.h"
 
 #include <cstring>
 #include <map>
@@ -395,26 +394,20 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
 
 // The engine's singletons UpdateCtxBlocks reads: the world of the run in progress
 const gsys::NamedFlagTable& gsys::GetNamedFlagTable() {
-    if (hr::t_translated_frame) return **static_cast<const gsys::NamedFlagTable* const*>(engine::GetAddresses().pNamedFlagTable);
     return hr::g_world->flagTable;
 }
 const gsys::FoliageLodSwitch& gsys::GetFoliageLodSwitch() {
-    if (hr::t_translated_frame) return **static_cast<const gsys::FoliageLodSwitch* const*>(engine::GetAddresses().pFoliageLodSwitch);
     return hr::g_world->lodSwitch;
 }
 const gsys::FoliageLodBands& gsys::GetFoliageLodBands() {
-    if (hr::t_translated_frame) return *static_cast<const gsys::FoliageLodBands*>(engine::GetAddresses().pFoliageLodBands);
     return hr::g_world->bands;
 }
 const gsys::FoliageGameScene& gsys::GetFoliageGameScene() {
-    if (hr::t_translated_frame) return **static_cast<const gsys::FoliageGameScene* const*>(engine::GetAddresses().pWorld);
     return hr::g_world->gameScene;
 }
 const gsys::FoliageWindManager* gsys::GetFoliageWindManager() {
-    if (hr::t_translated_frame) return *static_cast<const gsys::FoliageWindManager* const*>(engine::GetAddresses().pWindManager);
     return &hr::g_world->windManager;
 }
 const gsys::FoliageEnvValues* gsys::GetFoliageEnvValues() {
-    if (hr::t_translated_frame) return *static_cast<const gsys::FoliageEnvValues* const*>(engine::GetAddresses().pEnvValues);
     return &hr::g_world->envValues;
 }

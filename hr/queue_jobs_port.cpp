@@ -1,6 +1,5 @@
 // The pass draw queues and view pass setups on libs: queue_jobs_port.h.
 #include "engine/engine_Calls.h"
-#include "stand_in.h"
 #include "queue_jobs_port.h"
 
 #include <algorithm>
@@ -650,7 +649,6 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32) {
 /// w[g_84e9f6b8] (the keys' viewport mode): the running setup's (record tag 70); 0 otherwise (hr draws the shadow
 /// cascades itself and does not run their target's state)
 s32 GetDeviceRotation() {
-    if (hr::t_translated_frame) return *static_cast<const s32*>(engine::GetAddresses().pViewportMode);
     return hr::g_setup ? hr::g_setup->rotation : 0;
 }
 nn::os::TlsSlot GetCoreIndexSlot() { return {0xffffffffu}; }

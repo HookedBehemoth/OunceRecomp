@@ -12,7 +12,7 @@ endforeach
 foreach d : header_dirs
   hr_sys += ['-isystem', d.startswith('/') ? d : root / d]
 endforeach
-# (the loader, which the zoo links; the module with the translated frame calls no Vulkan function)
+# (the loader, which the zoo links)
 hr_vulkan = get_option('zoo') ? dependency('vulkan') : declare_dependency()
 hr_threads = dependency('threads')
 
@@ -56,7 +56,7 @@ hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, hr_draw
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'submesh_runs.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'hidden_boxes_port.cpp', 'probes.cpp', 'shadows.cpp', 'shadow_port.cpp', 'rendering_mode_port.cpp', 'env_port.cpp', 'world_env_port.cpp',
   'foliage_ctx_port.cpp', 'terrain.cpp', 'terrain_records.cpp', 'terrain_port.cpp', 'foliage.cpp', 'foliage_port.cpp', 'foliage_gather_port.cpp',
-  'water_port.cpp', 'dof_port.cpp', 'scene_view_jobs.cpp', 'local_shadow_draw.cpp', 'ss_shadow_port.cpp', 'model_setup_port.cpp', 'cull_port.cpp', 'occlusion_inputs.cpp', 'camera_alpha_inputs.cpp', 'pass_draw_sink.cpp', 'stand_in.cpp', 'env_cube_port.cpp', 'local_shadow_port.cpp', 'cull_shapes_port.cpp', 'view_camera_port.cpp', 'vfx_port.cpp', 'queue_jobs_port.cpp', 'job_record_port.cpp', 'sky.cpp',
+  'water_port.cpp', 'dof_port.cpp', 'scene_view_jobs.cpp', 'local_shadow_draw.cpp', 'ss_shadow_port.cpp', 'model_setup_port.cpp', 'cull_port.cpp', 'occlusion_inputs.cpp', 'camera_alpha_inputs.cpp', 'pass_draw_sink.cpp', 'env_cube_port.cpp', 'local_shadow_port.cpp', 'cull_shapes_port.cpp', 'view_camera_port.cpp', 'vfx_port.cpp', 'queue_jobs_port.cpp', 'job_record_port.cpp', 'sky.cpp',
     'ambient.cpp', 'map.cpp', 'mirror.cpp', 'skeleton.cpp', 'compare.cpp', root / 'renderer/vk_spv_late.cpp', root / 'renderer/vk_barrier_dep.cpp'),
   cpp_args: hr_cpp_args + hr_sys,
   include_directories: include_directories('.'),
@@ -68,9 +68,8 @@ hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, hr_draw
 
 # (what a host needs: the library, its headers as "hr/<name>.h" (the source root as the include directory), and the
 # header packages its headers include (Vulkan, VMA) as system ones)
-hr_module_dep = declare_dependency(
+hr_dep = declare_dependency(
   link_with: hr_lib,
   include_directories: include_directories('..'),
   compile_args: hr_sys,
-  dependencies: [hr_threads, nn_dep])
-hr_dep = declare_dependency(dependencies: [hr_module_dep, hr_vulkan])
+  dependencies: [hr_threads, nn_dep, hr_vulkan])

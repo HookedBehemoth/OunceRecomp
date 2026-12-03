@@ -47,39 +47,6 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stag
 
 }  // namespace
 
-void Initialize(DrawState& state) {
-    state.depthTest = 1;
-    state.depthWrite = 1;
-    state.unk02 = 0;
-    state.stencilTest = 0;
-    state.flags = 0xff;
-    for (f32& channel : state.blendColor) channel = 1.0f;
-    state.unk18 = 0;
-    state.colorMask = 0xffffffffu;
-    state.stencilRef = 0;
-    state.stencilValueMask = 0xffffffffu;
-    for (DrawStateBlend& blend : state.blend) {
-        blend.srcColor = blend.srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
-        blend.dstColor = blend.dstAlpha = static_cast<u8>(nvn::BlendFunc::OneMinusSrcAlpha);
-        blend.colorEquation = blend.alphaEquation = static_cast<u8>(nvn::BlendEquation::Add);
-    }
-    state.polygonOffsetFactor = 0.0f;
-    state.polygonOffsetUnits = 0.0f;
-    state.polygonOffsetClamp = 0.0f;
-    state.depthFunc = static_cast<u8>(nvn::DepthFunc::Lequal);
-    state.cullMode = static_cast<u8>(nvn::Face::Back);
-    state.unk66 = 5;
-    state.stencilFail = 1;
-    state.stencilDepthFail = 1;
-    state.stencilDepthPass = 1;
-    state.stencilFunc = 1;
-    state.polygonMode = static_cast<u8>(nvn::PolygonMode::Fill);
-    state.unk6c = 2;
-    state.polygonOffset = 0;
-    state.depthClamp = 0;
-    state.unk70 = 0xffffffffu;
-}
-
 void ApplyBlend(DrawHolder& holder, const DrawState& state) {
     const nvn::Procs& nvn = Nvn();
     void* pCmd = holder.pCommands;

@@ -1,6 +1,5 @@
 // The renderer (renderer.h).
 #include "renderer.h"
-#include "stand_in.h"
 #include "ss_shadow_port.h"
 
 #include <vulkan/utility/vk_format_utils.h>

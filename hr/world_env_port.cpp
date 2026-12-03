@@ -1,6 +1,5 @@
 // (see world_env_port.h)
 #include "world_env_port.h"
-#include "stand_in.h"
 
 #include <cmath>
 #include <cstdio>
@@ -644,19 +643,19 @@ void EnvSettings::Load(const sead::SafeString& settingsName, bool) {
     hr::WorldEnvCalls::load_settings(*this, n.c_str());
 }
 EnvValueSource* CreateEnvValueSource(const EnvPaletteName& name, void*) { return hr::WorldEnvCalls::source(name); }
-void DestroyEnvValueSource(EnvValueSource*) { HR_STAND_IN(); }   // (the tables are the frame's)
+void DestroyEnvValueSource(EnvValueSource*) { }   // (the tables are the frame's)
 void UpdateEnvValueSources(SceneEnvValues&, const EnvPaletteRequest& request) { hr::WorldEnvCalls::base_update(request); }
 // (the palettes' resources are not hr's: a name that is asked for is there)
-bool LoadAreaPalette(EnvPaletteHandle*, const sead::SafeString&) { HR_STAND_IN(); return true; }
-bool LoadEventPalette(EnvPaletteHandle*, const sead::SafeString&) { HR_STAND_IN(); return true; }
-bool LoadLocalPalette(EnvPaletteHandle*, const sead::SafeString&) { HR_STAND_IN(); return true; }
-void ReleasePalette(EnvPaletteHandle*) { HR_STAND_IN(); }
-const char* GetPaletteName(const EnvPaletteHandle&) { HR_STAND_IN(); return nullptr; }
-bool HasEventPaletteGroup(const EnvPaletteHandle&, s32) { HR_STAND_IN(); return false; }
+bool LoadAreaPalette(EnvPaletteHandle*, const sead::SafeString&) { return true; }
+bool LoadEventPalette(EnvPaletteHandle*, const sead::SafeString&) { return true; }
+bool LoadLocalPalette(EnvPaletteHandle*, const sead::SafeString&) { return true; }
+void ReleasePalette(EnvPaletteHandle*) { }
+const char* GetPaletteName(const EnvPaletteHandle&) { return nullptr; }
+bool HasEventPaletteGroup(const EnvPaletteHandle&, s32) { return false; }
 bool GetGameFlag(u32 hash) { return hr::WorldEnvCalls::game_flag(hash); }
-f32 GetLocalBlendSpeedScale() { HR_STAND_IN(); return 1.0f; }
+f32 GetLocalBlendSpeedScale() { return 1.0f; }
 f32 AdjustLocalBlend(f32, f32 after) { return after; }
-void UpdateEnvBaseTime(EnvBaseSource&, const EnvBaseRequest&) { HR_STAND_IN(); }
+void UpdateEnvBaseTime(EnvBaseSource&, const EnvBaseRequest&) { }
 const WmGlobalParam& GetStaticWmGlobalParam() {
     static WmGlobalParam param;
     return param;
@@ -677,16 +676,16 @@ void SetSceneExposure(RmScene& scene, f32 ev, f32 scale, f32 baseScale, bool) {
     exposure[2] = scene.exposureDb0 / scene.exposureDac;
     exposure[3] = scene.ev;
 }
-void SetDiffuseAmbientIntensity(RmScene&, f32) { HR_STAND_IN(); }
-void SetSpecularAmbientIntensity(RmScene&, f32) { HR_STAND_IN(); }
-void SetDepthShadowWords(RmScene&, f32, f32) { HR_STAND_IN(); }
-SkyObject* CastToSkyObject(void*) { HR_STAND_IN(); return nullptr; }
-s32 GetEnvInt(const EnvValues448&, s32) { HR_STAND_IN(); return 0; }
-nn::util::Float2 GetEnvVector2(const EnvValues448&, s32) { HR_STAND_IN(); return {}; }
-void DofSettings::SetSettings(const DofVignetting&, u32, s32) { HR_STAND_IN(); }
-WorldActorRef AcquireWorldActor(void*) { HR_STAND_IN(); return {}; }
-void ReleaseWorldActor(WorldActorRef&) { HR_STAND_IN(); }
-void* GetActorModel(void*) { HR_STAND_IN(); return nullptr; }
-void FindModelParts(void*, const void*, ModelPartHandle*, s32) { HR_STAND_IN(); }
-void SetModelPartTransform(const ModelPartHandle*, const void*) { HR_STAND_IN(); }
+void SetDiffuseAmbientIntensity(RmScene&, f32) { }
+void SetSpecularAmbientIntensity(RmScene&, f32) { }
+void SetDepthShadowWords(RmScene&, f32, f32) { }
+SkyObject* CastToSkyObject(void*) { return nullptr; }
+s32 GetEnvInt(const EnvValues448&, s32) { return 0; }
+nn::util::Float2 GetEnvVector2(const EnvValues448&, s32) { return {}; }
+void DofSettings::SetSettings(const DofVignetting&, u32, s32) { }
+WorldActorRef AcquireWorldActor(void*) { return {}; }
+void ReleaseWorldActor(WorldActorRef&) { }
+void* GetActorModel(void*) { return nullptr; }
+void FindModelParts(void*, const void*, ModelPartHandle*, s32) { }
+void SetModelPartTransform(const ModelPartHandle*, const void*) { }
 }  // namespace gsys

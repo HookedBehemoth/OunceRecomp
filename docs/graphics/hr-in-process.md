@@ -1,7 +1,7 @@
 # The module in the game's process
 
-`hookshot_hrhost.so` (`hrhost/`) holds the translated frame ([frame spine](seam/frame-spine.md)). It links libs and the
-renderer library `hr/`. The interface is commented in `hrhost/hr_host.h`.
+`hookshot_hrhost.so` (`hrhost/`) holds the translated frame ([frame spine](seam/frame-spine.md)). It links libs and
+nothing else of ours. The interface is commented in `hrhost/hr_host.h`.
 
 ```
 ounce build oot      # builds the module too and puts it beside the game
@@ -15,10 +15,8 @@ says so. With `hr.spine=0` nothing is loaded. hr no longer draws in the game: th
 - **A module of its own:** a game with `spine = true` in its `game.toml` gets it. It is built in the renderer's Meson build, with its C++ library and sysroot. A release ships it as `prebuilt/hookshot_hrhost.so`.
 - **Self-contained:** the C++ library is linked in, its own symbols bind first, and only names that the executable exports are
   left open (`HR_HOST_EXE_IMPORTS`, the names of `image_symbols.h`). `link.rs` `module_exports` adds them to the export list.
-- **hr is linked whole:** libs has weak versions of some engine functions, most of them empty. hr's versions always stand
-  before them, and two of one function are an error. `weak_check.py` fails the build when a weak one is used that
-  `weak_allowed.txt` does not list.
-- **No Vulkan:** `--gc-sections` drops what the frame does not reach, so hr's own drawing is not in the module.
+- **hr is not in it:** what libs asks of the game, `hrhost/spine_system.cpp` answers. A function without a body is a link
+  error, and `weak_check.py` fails the build when one of libs' weak bodies is used that `weak_allowed.txt` does not list.
 - **`hr.compare`, `hr.compare_every`** read and hash the frame's targets in the renderer (`renderer/vk_fence.cpp`) and log
   them. They need neither the module nor hr.
 

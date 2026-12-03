@@ -1,5 +1,4 @@
 #include "env_cube_port.h"
-#include "stand_in.h"
 
 #include <algorithm>
 #include <array>
@@ -371,18 +370,18 @@ using hr::EnvCubeOp;
 using hr::g_rec;
 using hr::Recorder;
 
-const gsys::EnvCubeQueryResult* gsys::EnvCubeQuery::Find(const void*) { HR_STAND_IN();
+const gsys::EnvCubeQueryResult* gsys::EnvCubeQuery::Find(const void*) {
     Recorder& r = *g_rec;
     r.note("query %#llx = %#llx%s", (unsigned long long)r.m.guest(this), (unsigned long long)r.m.guest(r.query_result),
            r.have_query ? "" : " (no engine result)");
     if (!r.have_query) r.run.why = "the gate's query ran in hr, not in the engine (no kind 1 record)";
     return r.query_result;
 }
-void agl::env::FilterCubeEntry(CubeEntry& e) { HR_STAND_IN();
+void agl::env::FilterCubeEntry(CubeEntry& e) {
     g_rec->note("filter %#llx", (unsigned long long)g_rec->m.guest(&e));
     g_rec->op(EnvCubeOp::kFilter).entry = g_rec->m.guest(&e);
 }
-void agl::env::ReleaseCubeEntry(CubeEntry& e, bool) { HR_STAND_IN();
+void agl::env::ReleaseCubeEntry(CubeEntry& e, bool) {
     g_rec->note("release %#llx", (unsigned long long)g_rec->m.guest(&e));
     g_rec->op(EnvCubeOp::kRelease).entry = g_rec->m.guest(&e);
 }
@@ -394,7 +393,7 @@ void agl::env::ClearRenderBuffer(const CubeRenderBuffer&, JobHolder&, s32, u32 f
     if (flags & 1) std::memcpy(o.colour, pColor, 16);
     g_rec->note("clear w3 %u depth %#x vp mode %d", flags, o.depth, viewport.bounds.mode);
 }
-void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& event) { HR_STAND_IN();
+void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& event) {
     Recorder& r = *g_rec;
     r.op(EnvCubeOp::kListener).a = event.phase;
     uint32_t f = *event.pFlags;
@@ -403,11 +402,11 @@ void agl::env::CubeCaptureListener::OnCapture(JobHolder&, CubeCaptureEvent& even
     r.note("listener phase %u flags %u -> %u", event.phase, *event.pFlags, f);
     *event.pFlags = f;
 }
-bool gsys::PassDrawObserver::IsEnabled() { HR_STAND_IN();
+bool gsys::PassDrawObserver::IsEnabled() {
     g_rec->note("key draw: the observer's enabled slot (not answered: 0)");
     return false;
 }
-void gsys::PassDrawObserver::Notify(const PassDrawEvent&) { HR_STAND_IN(); }
+void gsys::PassDrawObserver::Notify(const PassDrawEvent&) { }
 void gsys::DrawPassInline(RenderQueue* pQueue, agl::JobHolder*, const PassCallKey* pKey, RmViewRecord*, const u64*, s32,
                           u32*, PassInlineArg*) {
     Recorder& r = *g_rec;
@@ -418,19 +417,19 @@ void gsys::DrawPassInline(RenderQueue* pQueue, agl::JobHolder*, const PassCallKe
     o.inline_path = true;
     r.note("key %u (key %#llx, the inline path)", o.a, (unsigned long long)o.key_guest);
 }
-void agl::env::CubeFaceEndListener::OnFaceEnd(JobHolder&, const CubeFaceEndEvent& event) { HR_STAND_IN();
+void agl::env::CubeFaceEndListener::OnFaceEnd(JobHolder&, const CubeFaceEndEvent& event) {
     g_rec->note("end listener face %d", event.face);
 }
-void agl::env::EndCubeTarget(CubeTarget& t, JobHolder&, bool) { HR_STAND_IN();
+void agl::env::EndCubeTarget(CubeTarget& t, JobHolder&, bool) {
     const bool copy = (t.flags >> 5 & 1) && t.pFaceBuffer;
     g_rec->op(EnvCubeOp::kFaceEnd).a = copy;
     g_rec->note("end target%s", copy ? " (with its copy)" : "");
 }
-void gsys::FreeDta(DtaAllocator*, void*) { HR_STAND_IN(); g_rec->note("dta free"); }
-void agl::env::CubeTargetRef::SetTexture(const CubeTextureHeader* pTexture) { HR_STAND_IN();
+void gsys::FreeDta(DtaAllocator*, void*) { g_rec->note("dta free"); }
+void agl::env::CubeTargetRef::SetTexture(const CubeTextureHeader* pTexture) {
     g_rec->note("target texture %#llx", (unsigned long long)g_rec->m.guest(pTexture));
 }
-void agl::env::CreateCubeDepthTexture(CubeTextureHeader**, JobHolder&, bool isArray, const CubeDepthTextureDesc& desc) { HR_STAND_IN();
+void agl::env::CreateCubeDepthTexture(CubeTextureHeader**, JobHolder&, bool isArray, const CubeDepthTextureDesc& desc) {
     g_rec->note("depth texture %u x %u%s", desc.width, desc.height, isArray ? " (array)" : "");
 }
 void agl::env::ClearCubeTextureLayers(CubeTextureClearer*, JobHolder&, const CubeTextureHeader&, s32, s32 levels,
@@ -438,45 +437,45 @@ void agl::env::ClearCubeTextureLayers(CubeTextureClearer*, JobHolder&, const Cub
     g_rec->op(EnvCubeOp::kCubeClear).a = first;
     g_rec->note("cube clear array levels %d first %u", levels, first);
 }
-void agl::env::ClearCubeTexture(const CubeTextureHeader&, JobHolder&, u32 layer, const f32*) { HR_STAND_IN();
+void agl::env::ClearCubeTexture(const CubeTextureHeader&, JobHolder&, u32 layer, const f32*) {
     g_rec->op(EnvCubeOp::kCubeClear).a = layer;
     g_rec->note("cube clear %u", layer);
 }
-void agl::env::CubeFaceCamera::UpdateViewMatrix() { HR_STAND_IN(); g_rec->note("camera"); }
-void agl::env::AllocCubeDepthTarget(CubeTarget&, JobHolder&, bool doubleSize, bool) { HR_STAND_IN();
+void agl::env::CubeFaceCamera::UpdateViewMatrix() { g_rec->note("camera"); }
+void agl::env::AllocCubeDepthTarget(CubeTarget&, JobHolder&, bool doubleSize, bool) {
     g_rec->note("depth alloc %u", doubleSize);
 }
-void agl::env::BeginCubeArrayFace(CubeTarget& t, JobHolder&, u32 layer, s32 face, u32) { HR_STAND_IN();
+void agl::env::BeginCubeArrayFace(CubeTarget& t, JobHolder&, u32 layer, s32 face, u32) {
     g_rec->note("array element %u", layer);
     hr::face_op(t, face);
 }
-void agl::env::BeginCubeFace(CubeTarget& t, JobHolder&, s32 face, u32) { HR_STAND_IN(); hr::face_op(t, face); }
-void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRenderBuffer&) { HR_STAND_IN(); }
-void agl::DrawState::Apply(JobHolder&) const { HR_STAND_IN();
+void agl::env::BeginCubeFace(CubeTarget& t, JobHolder&, s32 face, u32) { hr::face_op(t, face); }
+void agl::env::ApplyViewportScissor(const Viewport&, JobHolder&, const CubeRenderBuffer&) { }
+void agl::DrawState::Apply(JobHolder&) const {
     if (hr::g_draw_sink) return hr::g_draw_sink->state(*this);
     g_rec->note("bake state blend %u", blend[0].dstColor);
 }
-void agl::ShaderProgram::Activate(JobHolder&) const { HR_STAND_IN();
+void agl::ShaderProgram::Activate(JobHolder&) const {
     if (hr::g_program_sink) return hr::g_program_sink->activate(*this);
     if (g_rec && g_rec->cluster_programs && this >= g_rec->cluster_programs && this < g_rec->cluster_programs + 3)
         return g_rec->cluster_program(uint32_t(this - g_rec->cluster_programs));
     g_rec->note("bake program %#llx", (unsigned long long)g_rec->m.guest(this));
 }
-void agl::ShaderProgram::SetUniformMatrix44(JobHolder&, s32, const f32 (*)[4]) const { HR_STAND_IN(); }
-void agl::ShaderProgram::SetUniformMatrix34(JobHolder&, s32, const f32 (*)[4]) const { HR_STAND_IN(); }
-void agl::ShaderProgram::SetUniformFloat(JobHolder&, s32, f32) const { HR_STAND_IN(); }
-void agl::ShaderProgram::SetUniformVec4(JobHolder&, s32, const f32*) const { HR_STAND_IN(); }
-void agl::ShaderProgram::SetUniformBlock(JobHolder&, s32, const f32*) const { HR_STAND_IN(); }
-void agl::ShaderProgram::SetUniformBool(JobHolder&, s32, bool) const { HR_STAND_IN(); }
-void agl::ShaderProgram::Flush(JobHolder&) const { HR_STAND_IN(); }
-void agl::ShaderProgramState::Update(const ShaderProgram&) { HR_STAND_IN(); }
-void agl::env::CubeBakeTextureState::Update(CubeBakeTexture&) { HR_STAND_IN(); }
-void agl::BindTexture(JobHolder&, s32, const s32*, const s16*) { HR_STAND_IN(); }
-void agl::VertexArray::Validate() { HR_STAND_IN(); }
-void agl::VertexArray::Bind(JobHolder&) const { HR_STAND_IN();
+void agl::ShaderProgram::SetUniformMatrix44(JobHolder&, s32, const f32 (*)[4]) const { }
+void agl::ShaderProgram::SetUniformMatrix34(JobHolder&, s32, const f32 (*)[4]) const { }
+void agl::ShaderProgram::SetUniformFloat(JobHolder&, s32, f32) const { }
+void agl::ShaderProgram::SetUniformVec4(JobHolder&, s32, const f32*) const { }
+void agl::ShaderProgram::SetUniformBlock(JobHolder&, s32, const f32*) const { }
+void agl::ShaderProgram::SetUniformBool(JobHolder&, s32, bool) const { }
+void agl::ShaderProgram::Flush(JobHolder&) const { }
+void agl::ShaderProgramState::Update(const ShaderProgram&) { }
+void agl::env::CubeBakeTextureState::Update(CubeBakeTexture&) { }
+void agl::BindTexture(JobHolder&, s32, const s32*, const s16*) { }
+void agl::VertexArray::Validate() { }
+void agl::VertexArray::Bind(JobHolder&) const {
     if (hr::g_draw_sink) hr::g_draw_sink->vertex_array(*this, true, true);
 }
-void agl::IndexMesh::Draw(JobHolder&, u32 indexCount, u32) const { HR_STAND_IN();
+void agl::IndexMesh::Draw(JobHolder&, u32 indexCount, u32) const {
     g_rec->op(EnvCubeOp::kBakeDraw).a = indexCount;
     g_rec->note("bake draw %u", indexCount);
 }
@@ -814,20 +813,20 @@ WordCheck check_words(const std::string& item, long long present, const std::vec
 
 // ---- SetupFrame's declared engine calls: recorded (the engine's own effects not run unless named) ----
 
-void agl::env::CubeUnitPoolMutex::Lock() { HR_STAND_IN(); }
-void agl::env::CubeUnitPoolMutex::Unlock() { HR_STAND_IN(); }
+void agl::env::CubeUnitPoolMutex::Lock() { }
+void agl::env::CubeUnitPoolMutex::Unlock() { }
 // f_8353fd00: the entry's SH counter down by one; at zero f_8353f470 (the unit's SH update) runs, which hr does not
-void agl::env::CubeEntry::UpdateSh() { HR_STAND_IN();
+void agl::env::CubeEntry::UpdateSh() {
     const s32 before = shPending;
     shPending = before - 1;
     if (hr::g_frame)
         hr::g_frame->note("sh %#llx %d%s", (unsigned long long)hr::g_frame->m.guest(this), before,
                           shPending == 0 || before < 1 ? " (f_8353f470 not run)" : "");
 }
-void agl::env::CubeViewArray::WriteSceneView() { HR_STAND_IN();
+void agl::env::CubeViewArray::WriteSceneView() {
     if (hr::g_frame) hr::g_frame->note("scene view");
 }
-void agl::env::CubeViewArray::WriteSystemTextureTable(u32) { HR_STAND_IN();
+void agl::env::CubeViewArray::WriteSystemTextureTable(u32) {
     if (hr::g_frame) hr::g_frame->note("system textures");
 }
 void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection&,
@@ -841,7 +840,7 @@ void agl::env::CubeViewArray::SetViewCamera(u32 index, const nn::util::MatrixRow
 }
 // ubo_view_pool_write 0x80354ac0's part hr's faces take: the view's cluster header into the block's m21 (+0x100,
 // 0x80354ff4..0x803552d4), the header the cluster holds now (SetupFrame's entry: the previous build's)
-void agl::env::CubeViewArray::WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) { HR_STAND_IN();
+void agl::env::CubeViewArray::WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {
     if (!hr::g_frame) return;
     hr::EnvCubeFaceCamera pool;
     hr::EnvCubeClusters* cs = hr::g_frame->clusters;
@@ -859,7 +858,7 @@ void agl::env::CubeViewArray::WriteViewPool(u32 index, ViewCamera* pView, const 
 // frustum's perspective flag (else bits 1 and 3 cleared), the frustum (its +0x08..+0x26a) copied unless bit 19, the
 // frame bit 2 set. What else it does (the light counters cleared, the depth range reset, the index list's copy flipped) is
 // the light gather's state, which hr takes from the gate's record
-void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum) { HR_STAND_IN();
+void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum) {
     hr::EnvCubeClusters* cs = hr::g_frame ? hr::g_frame->clusters : nullptr;
     const ptrdiff_t k = cs && !cs->objects.empty() ? &cluster - cs->objects.data() : -1;
     if (hr::g_frame) hr::g_frame->note("cluster %td", k);
