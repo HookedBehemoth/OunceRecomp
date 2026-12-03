@@ -961,3 +961,38 @@ void dta_frame(void) {
 #undef ALL
     last = t, last_present = present, last_inits = inits, last_dta_inits = dta_inits;
 }
+
+/* ---- nn::gfx's buffers and memory pools, and the effects' buffers in them ---- */
+PATCH_FUNC(0x80905130, word(0xd503237f), body(0x5f5a54db07bb18d8), aapcs, none, gfx_buffer_init, orig, sp, as(x0, buffer), as(x1, device), as(x2, info), as(x3, pool), as(x4, offset)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, buffer, device, info, pool, offset);
+    else api->spine_gfx_buffer_init(GP(buffer), GP(device), *(const uint32_t *)GP(info), GP(*(const uint64_t *)GP(pool)), (int64_t)offset);
+}
+PATCH_FUNC(0x8093d2e0, word(0xd503237f), body(0xc9adbdfb4a8ea0ef), aapcs, none, gfx_buffer_finalize, orig, sp, as(x0, buffer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, buffer);
+    else api->spine_gfx_buffer_finalize(GP(buffer));
+}
+PATCH_FUNC(0x8079cb90, word(0xd503237f), body(0x6a4278b27ea3bf75), aapcs, none, gfx_pool_finalize, orig, sp, as(x0, pool)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, pool);
+    else api->spine_gfx_pool_finalize(GP(pool));
+}
+PATCH_FUNC(0x812bcdf0, word(0xd503237f), body(0x9031e0a5e4deb118), aapcs, none, vfx_emitter_buffer_init, orig, sp, as(x0, buffer), as(x1, device), as(x2, mapped), as(x3, address), as(x4, extra),
+                as(x5, size), as(w6, copies), as(w7, usage)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, buffer, device, mapped, address, extra, size, copies, usage);
+    else api->spine_vfx_emitter_buffer_init(GP(buffer), GP(device), GP(mapped), address, extra, (int64_t)size, (int32_t)copies, usage);
+}
+/* (the last argument, a name for the debugger, is on the stack: the game's version runs with none) */
+PATCH_FUNC(0x812bcb50, word(0xd503237f), body(0x97a8551371a8f797), aapcs, none, vfx_buffer_init, orig, sp, as(x0, buffer), as(x1, device), as(x2, pool),
+           as(x3, type), as(x4, offset), as(x5, size), as(x6, copies), as(x7, usage)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, buffer, device, pool, type, offset, size, copies, usage);
+    else api->spine_vfx_buffer_init(GP(buffer), GP(device), GP(pool), (uint32_t)type, (int64_t)offset, size, (int32_t)copies, (uint32_t)usage);
+}
+PATCH_FUNC(0x812bcca0, word(0xd503237f), body(0xf7fd3aaddf1a51a1), aapcs, none, vfx_buffer_finalize, orig, sp, as(x0, buffer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) guest_orig(orig, buffer);
+    else api->spine_vfx_buffer_finalize(GP(buffer));
+}

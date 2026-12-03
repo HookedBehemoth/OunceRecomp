@@ -11,6 +11,9 @@
 #include "hos.h"
 #include "patches.h"
 #include "nvn_pool_role.h"
+#include "../../../hrhost/hr_host.h"
+
+const hr_host_api *frame_spine(void);   /* frame_spine.c */
 
 #define ROLE(fn, role)                        \
     nvn_pool_role_begin(role, fn);            \
@@ -30,8 +33,12 @@ PATCH_AT(0x8005e9a4, word(0x94d17fa7), after, none, pools_heap_block_end) { nvn_
 /* ---- generic wrappers: their defaults, which their callers' roles override ---- */
 /* gfx_memory_pool_init (0x80792e9c), nn::gfx's MemoryPool: in-place files' GPU sections (res_inplace_pool: BFRES vertex and
    index data, 0x24): data the CPU loads and then only reads, uploaded at the points the GPU's copy needs it */
-PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, x0, pools_gfx, orig) {
-    ROLE("gfx_memory_pool_init", NVN_POOL_ROLE_GPU_INPUT);
+PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, none, pools_gfx, orig, sp, as(x0, pool), as(x1, device), as(x2, info)) {
+    const hr_host_api *api = frame_spine();
+    nvn_pool_role_begin(NVN_POOL_ROLE_GPU_INPUT, "gfx_memory_pool_init");
+    if (!api) guest_orig(orig, pool, device, info);
+    else api->spine_gfx_pool_init(GP(pool), GP(device), GP(info));
+    nvn_pool_role_end();
 }
 /* agl's pool allocators, which f_80f6a510 makes at boot over gfx_memory_pool_init: memory_pool_allocator_heap_init's
    "MemoryPoolAllocatorMgrHeap" (0xa2, 8 MB, a NumberLineAllocator: FontWork and the like) and f_80f6a950's (0x22). The CPU

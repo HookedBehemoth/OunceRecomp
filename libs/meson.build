@@ -22,6 +22,7 @@ nn_lib = static_library('nn', files(
     'src/util/util_SinCosSample.cpp',
     'src/util/util_Trigonometric.cpp',
     'src/gfx/gfx_CommandBuffer.cpp',
+    'src/gfx/gfx_Memory.cpp',
     'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_StateInfo.cpp',
     'src/gfx/gfx_VulkanShim.cpp',

@@ -87,6 +87,15 @@ void hr_host_spine_cube_face(void *scene, const void *event);
 void hr_host_spine_stars(void *stars, void *holder, void *view);
 void hr_host_spine_scene_dispatch(void *pass, void *holder, void *config);
 void hr_host_spine_copy_texture(void *from, void *holder, void *to);
+void hr_host_spine_gfx_buffer_init(void *buffer, void *device, uint64_t size, void *pool, int64_t offset);
+void hr_host_spine_gfx_buffer_finalize(void *buffer);
+void hr_host_spine_gfx_pool_init(void *pool, void *device, const void *info);
+void hr_host_spine_gfx_pool_finalize(void *pool);
+void hr_host_spine_vfx_emitter_buffer_init(void *buffer, void *device, void *mapped, uint64_t address, uint64_t extra, int64_t size,
+                                           int32_t copies, uint32_t usage);
+void hr_host_spine_vfx_buffer_init(void *buffer, void *device, void *pool, uint32_t type, int64_t offset, uint64_t size, int32_t copies,
+                                   uint32_t usage);
+void hr_host_spine_vfx_buffer_finalize(void *buffer);
 void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
 void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
 void hr_host_spine_before_water(void *pass, void *event);
@@ -307,6 +316,13 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_copy_texture) \
     X(spine_fluid_effects) \
     X(spine_before_water) \
+    X(spine_gfx_buffer_init) \
+    X(spine_gfx_buffer_finalize) \
+    X(spine_gfx_pool_init) \
+    X(spine_gfx_pool_finalize) \
+    X(spine_vfx_emitter_buffer_init) \
+    X(spine_vfx_buffer_init) \
+    X(spine_vfx_buffer_finalize) \
     X(spine_vfx_set_write) \
     X(spine_vfx_compute) \
     X(spine_vfx_scene_method) \

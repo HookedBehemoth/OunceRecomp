@@ -5,6 +5,32 @@
 
 namespace nn::vfx {
 
+void TemporaryBuffer::Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size,
+                           s32 copyCount, u32 usage, std::string_view) {
+    m_pMemoryPool = pMemoryPool;
+    m_PoolOffset = poolOffset;
+    m_PoolType = poolType;
+    m_CopyCount = static_cast<u8>(copyCount);
+    m_Usage = usage;
+    m_Size = size;
+    m_Stride = nn::util::AlignUp(size, nn::gfx::GetBufferAlignment(pDevice, usage));
+    m_FlushSize = m_Stride * static_cast<u64>(static_cast<s64>(copyCount));
+    m_Buffer.Init(pDevice, static_cast<u32>(m_FlushSize), *static_cast<void**>(pMemoryPool), poolOffset);
+    m_IsValid = m_Buffer.IsInitialized();
+    m_BaseAddress = nn::gfx::GpuAddress(m_Buffer.GetGpuAddress(), 0);
+}
+
+void TemporaryBuffer::Finalize() {
+    if (m_Buffer.IsInitialized()) m_Buffer.Finalize();
+    m_IsValid = 0;
+    m_CopyCount = 0;
+    m_BaseAddress = {};
+    m_Usage = 0;
+    m_Size = 0;
+    m_pMemoryPool = nullptr;
+    m_PoolOffset = 0;
+}
+
 u8* TemporaryBuffer::Map(s32 copy) const {
     auto* pMap = static_cast<u8*>(m_Buffer.Map());
     if (!pMap) return nullptr;

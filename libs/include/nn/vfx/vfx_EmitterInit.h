@@ -362,7 +362,7 @@ struct EmitterGpuMemory {
 // How the emitters' buffers are used (nn::gfx::GpuAccess: constant and unordered access buffers)
 constexpr u32 EmitterBufferUsage = 0x50;
 
-/// The engine's (f_812bcaa0): the alignment a buffer of this use needs
+/// f_812bcaa0: the alignment a buffer of this use needs
 u64 GetGpuBufferAlignment(const nn::gfx::Device* pDevice, u32 usage);
 /// f_812bca30: copyCount copies, each aligned
 s64 CalcGpuBufferSize(const nn::gfx::Device* pDevice, s64 size, s32 copyCount, u32 usage);

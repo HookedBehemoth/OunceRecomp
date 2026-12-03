@@ -81,6 +81,10 @@ bool AllocateBuffer(u8** ppOut, EmitterGpuMemory& gpu, const nn::gfx::Device* pD
 
 }  // namespace
 
+u64 GetGpuBufferAlignment(const nn::gfx::Device* pDevice, u32 usage) {
+    return nn::gfx::GetBufferAlignment(pDevice, usage);
+}
+
 s64 CalcGpuBufferSize(const nn::gfx::Device* pDevice, s64 size, s32 copyCount, u32 usage) {
     const s64 alignment = static_cast<s64>(GetGpuBufferAlignment(pDevice, usage));
     return ((size + alignment - 1) & -alignment) * copyCount;

@@ -149,6 +149,12 @@
     NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \
     NVN_PROC(uint64_t, TextureGetTextureAddress, (const void* pTexture), pTexture) \
     NVN_PROC(void, TextureViewSetFormat, (void* pView, uint32_t format), pView, format) \
+    NVN_PROC(void, MemoryPoolBuilderSetDefaults, (void* pBuilder), pBuilder) \
+    NVN_PROC(void, MemoryPoolBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, MemoryPoolBuilderSetFlags, (void* pBuilder, uint32_t flags), pBuilder, flags) \
+    NVN_PROC(void, MemoryPoolBuilderSetStorage, (void* pBuilder, void* pMemory, uint64_t size), pBuilder, pMemory, size) \
+    NVN_PROC(uint32_t, MemoryPoolInitialize, (void* pPool, const void* pBuilder), pPool, pBuilder) \
+    NVN_PROC(void, MemoryPoolFinalize, (void* pPool), pPool) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
     NVN_PROC(void*, BufferMap, (const void* pBuffer), pBuffer) \

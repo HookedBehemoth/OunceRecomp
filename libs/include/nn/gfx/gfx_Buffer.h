@@ -6,6 +6,21 @@ namespace nn::gfx {
 
 class Device;
 
+/// How a buffer is used (nn::gfx::GpuAccess), as far as it changes the alignment
+enum BufferUsage : u32 {
+    BufferUsage_Constant = 1u << 4,
+    BufferUsage_UnorderedAccess = 1u << 6,
+    BufferUsage_Query = 1u << 9,
+    BufferUsage_Indirect = 1u << 11,
+    BufferUsage_ShaderCode = 1u << 15,
+    BufferUsage_ConditionalRender = 1u << 16,
+    BufferUsage_TransformFeedback = 1u << 17,
+    BufferUsage_TextureOrImage = 0x1a0,   // three uses
+};
+
+/// f_812bd260: the alignment a buffer of this use needs
+u32 GetBufferAlignment(const Device* pDevice, u32 usage);
+
 namespace detail {
 void* MapBufferHandle(void* pHandle);
 void FlushBufferHandle(void* pHandle, isize offset, usize size);
@@ -35,6 +50,12 @@ public:
 
     bool IsCpuCached() const { return (m_Flags & Flag_CpuCached) != 0; }
     void* GetHandle() const { return m_pHandle; }
+    /// f_80905130: a part of NVN's memory pool
+    void Init(const Device* pDevice, u64 size, void* pPool, s64 poolOffset);
+    /// f_8093d2e0
+    void Finalize();
+    bool IsInitialized() const { return m_IsInitialized != 0; }
+    u64 GetGpuAddress() const;
     void SetHandle(void* pHandle) { m_pHandle = pHandle; }
 
     void* Map() const { return detail::MapBufferHandle(m_pHandle); }
@@ -52,11 +73,12 @@ public:
     }
 
 private:
-    [[maybe_unused]] u8 m_Reserved00 = 0;         // +0x00
+    u8 m_IsInitialized = 0;                       // +0x00
     u8 m_Flags = 0;                               // +0x01
     [[maybe_unused]] u8 m_Reserved02[6] = {};     // +0x02
     void* m_pHandle = nullptr;                    // +0x08
-    [[maybe_unused]] u8 m_Reserved10[0x38] = {};  // +0x10
+    u8 m_Buffer[0x30] = {};                       // +0x10: NVN's
+    [[maybe_unused]] u8 m_Reserved40[8] = {};
 
     friend struct BufferLayoutAssert;
 };

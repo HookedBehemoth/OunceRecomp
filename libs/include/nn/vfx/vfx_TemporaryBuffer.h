@@ -14,11 +14,13 @@ class TemporaryBuffer {
 public:
     static constexpr u64 ViewBlockSize = 0x210;
 
-    /// f_812bcb50, the engine's (not ported): copyCount copies in a part of a memory pool
+    /// f_812bcb50: copyCount copies in a part of a memory pool. The name is not used.
     void Init(const nn::gfx::Device* pDevice, void* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
               u32 usage, std::string_view name);
+    /// f_812bcca0
+    void Finalize();
     bool IsValid() const { return m_IsValid == 1; }
-    void Release();   // vfx_ring_buffer_release, the engine's (not ported): ends a Map
+    void Release() {}   // vfx_ring_buffer_release: ends a Map
     u8* Map(s32 copy) const;
     void Flush() const;
 
@@ -37,12 +39,17 @@ public:
 
 private:
     u8 m_IsValid = 0;                             // +0x00
-    u8 m_Reserved01[7] = {};
+    u8 m_CopyCount = 0;
+    u8 m_Reserved02[2] = {};
+    u32 m_Usage = 0;
     u64 m_Stride = 0;                             // +0x08
     nn::gfx::GpuAddress m_BaseAddress{};          // +0x10
     nn::gfx::Buffer m_Buffer{};                   // +0x20
     u64 m_Size = 0;                               // +0x68
-    u8 m_Reserved70[0x18] = {};                   // +0x70
+    void* m_pMemoryPool = nullptr;                // +0x70
+    s64 m_PoolOffset = 0;
+    u32 m_PoolType = 0;                           // +0x80
+    u32 m_Reserved84 = 0;
     u64 m_FlushSize = 0;                          // +0x88
 
     friend struct TemporaryBufferLayoutAssert;
