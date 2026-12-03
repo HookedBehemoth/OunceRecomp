@@ -25,6 +25,11 @@ struct Addresses {
     void* pShadowBias = nullptr;         // the same (LocalShadowManager::DrawBiasPerShape)
     void* pDebugShapeDraw = nullptr;     // the same (the debug passes')
     void* pVfxBindFunction = nullptr;    // the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem)
+    void* pScenePrepare = nullptr;       // the code of members of the scene that the pipeline's lists call, translated here
+    void* pSceneBeforeWater = nullptr;
+    void* pScenePhase = nullptr;
+    void* pSceneEnd = nullptr;
+    void* pSceneColorCopy = nullptr;
     void* pStaticShadowBias = nullptr;   // the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
 };
 

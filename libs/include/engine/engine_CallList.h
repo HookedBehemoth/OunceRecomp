@@ -533,11 +533,6 @@
     ENGINE_ADDRESS(pEmptyDepthListener)  /* of the depth work's listener, */ \
     ENGINE_ADDRESS(pEmptySmaaOutput)     /* and of SMAA's output */ \
     ENGINE_ADDRESS(pMemberCallbackVirtuals)   /* the functions of a callback that calls a member */ \
-    ENGINE_ADDRESS(pScenePrepare)        /* members of the scene that the pipeline's lists call, translated here */ \
-    ENGINE_ADDRESS(pSceneBeforeWater) \
-    ENGINE_ADDRESS(pScenePhase) \
-    ENGINE_ADDRESS(pSceneEnd) \
-    ENGINE_ADDRESS(pSceneColorCopy) \
     ENGINE_ADDRESS(pFoliageLodBands)     /* the three LOD bands */ \
     ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \

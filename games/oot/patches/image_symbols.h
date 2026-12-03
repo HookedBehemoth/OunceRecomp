@@ -52,3 +52,8 @@ IMAGE_FN(0x831e5d50, f_draw_bias_per_shape);             /* the same, taken at 0
 IMAGE_FN(0x83613d40, f_debug_shape_draw);                /* the same, taken at 0x8027e50c */
 IMAGE_FN(0x80664580, f_vfx_gsys_bind);                   /* the effects' bind function, compared with at 0x8027ca90 */
 IMAGE_FN(0x806ae3a0, f_static_shadow_bias);              /* a pass key's delegate, taken at 0x80664000 */
+IMAGE_FN(0x802910a0, f_pass_vegetation_compute);   /* members of the scene, registered with the pipeline's lists by gfx_module_init_register */
+IMAGE_FN(0x802771e0, f_pass_water_depth_copy);
+IMAGE_FN(0x806602e0, f_pass_scene_pipeline_entry);
+IMAGE_FN(0x802740c0, f_pass_vrs_bilateral);
+IMAGE_FN(0x80697370, f_pass_copy_color_buffer);

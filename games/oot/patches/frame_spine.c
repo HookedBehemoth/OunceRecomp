@@ -560,7 +560,7 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
-struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *static_shadow_bias; };
+struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias; };
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -639,6 +639,7 @@ static void spine_start(void *arg) {
         ENGINE_ADDRESS_LIST(ADDRESS_OF_SLOT)
         ENGINE_OBJECT_LIST(ADDRESS_OF_OBJECT)
         a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
+        a.scene_prepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.scene_before_water = (void *)CODE_PTR(f_pass_water_depth_copy), a.scene_phase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.scene_end = (void *)CODE_PTR(f_pass_vrs_bilateral), a.scene_color_copy = (void *)CODE_PTR(f_pass_copy_color_buffer);
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
         if (inlined)
             hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do. hr.spine=0 runs the game's own frame", inlined);

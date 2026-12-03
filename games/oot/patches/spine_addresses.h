@@ -38,11 +38,6 @@
 #define SPINE_AT_pEmptyDepthListener 0x84babe38
 #define SPINE_AT_pEmptySmaaOutput 0x84baa3b0
 #define SPINE_AT_pMemberCallbackVirtuals 0x84babcf8
-#define SPINE_AT_pScenePrepare 0x802910a0
-#define SPINE_AT_pSceneBeforeWater 0x802771e0
-#define SPINE_AT_pScenePhase 0x806602e0
-#define SPINE_AT_pSceneEnd 0x802740c0
-#define SPINE_AT_pSceneColorCopy 0x80697370
 #define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
 #define SPINE_AT_pPrimitiveMeshes 0x84ca9c30
 #define SPINE_AT_pBlitUnkA 0x84caa560
