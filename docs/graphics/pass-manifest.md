@@ -3,7 +3,7 @@
 `tools/dump/pass_manifest.py` lists what each program reads and joins it with one captured frame. Other tools use its
 reflection index and code keys (`program_select.py`, `ptcl.py`, `sharcb.py`). The binding conventions it checked
 (uniform block at location L = c(3+L), sampler at location L = texture word c2 + 0x20 + 8L, storage buffer at location L
-= the driver bank's slot L) are in the zoo's binder (`hr/renderer.cpp`, `hr/translate.h`).
+= the driver bank's slot L) are in [shader-contract](../direct/shader-contract.md).
 
 The output is in `work/graphics/manifest/` (not in git).
 
@@ -60,10 +60,9 @@ How to read the table:
   comes from the events in `work/assets/native/engine-frame.md` section 5, not from the row order.
 - **Work.** Counts for K / D / H: `d` draws, `j` job draws, `x` dispatches, "—" not in that frame.
 - **Target.** Format and size where known.
-- **Zoo.** "step N" is step N of the header comment of `Renderer::render` in `hr/renderer.cpp`. "present" is
-  `Renderer::present`. "—" means the pass is not in the zoo.
+- **hr.** The step of the deleted old renderer that drew the pass; "—" means it did not draw it.
 
-| # | List | Pass (owner, address) | Work K / D / H | Programs | Target | Zoo |
+| # | List | Pass (owner, address) | Work K / D / H | Programs | Target | hr |
 |---|---|---|---|---|---|---|
 | 1 | W k5 | `cull_grass_cut_dispatch` 0x80582be0 | 1x / 1x / 1x | `383a5669` (K), `b6122162` | storage | — |
 | 2 | W k5 | `cull_dispatch_lists` 0x80583e70 | 2x / 2x / 2x | `44511d69`, `4247f1b4` | storage | step 2 |
@@ -144,15 +143,9 @@ capture has:
 
 A seed capture of each scene would place these groups.
 
-## The pass verifier
+## Capture a frame of the game
 
-`tools/verify/verify.py` compares the zoo with the game one step at a time, in the order of the table above. `targets`
-compares the passes' output targets; `inputs` compares what each draw reads.
-
-Capture the game at the sample's present, then run the zoo on the same scene. Make the sample from the same run
-(`tools/dump/sample_from_run.py <run>`), so the history words (wind, clocks) match. The HF sample is made from
-`verify_hf_batch15`, which also holds the instance cull dumps (`cullwalk/`, `instances.tsv`) the occlusion classes read.
-Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
+This run dumps every pass of one present (here of Hyrule Field), with what each draw reads:
 
 ```sh
 ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hf_batch15 \
@@ -161,60 +154,37 @@ ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name ve
   --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 \
   --set debug.dump=1500 --set debug.dumpw=4096 --set debug.dumpraw=1 --set debug.modelwalk=1 \
   --set 'debug.guestlog=[[84c9e740]]+2e8:2,[[84c9e740]]+1e8:8,[[[84c9e740]]+1e8]+d84:16' --set 'debug.watch=$bakew+28:4'
-build/zoo/zoo/zoo --validate --scene hyrulefield_child --goldens work/zoo/goldens --out <out> --dump-bloom --trace
-work/venv/bin/python -I tools/verify/verify.py targets verify_hf_batch15 <out> [--all]
-work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_batch15 <out> [--draws] [--pass N] [--words]
 ```
 
-The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU read, see
-"Captures and the frame's c3" in [blocks-camera](blocks-camera.md). Treat a difference in c3's per-frame words (the
-clocks, the cloud shadow projection, the light grid) between the game's targets and the zoo as possible capture timing,
-not a zoo error. To see the bytes a draw actually read, use `debug.ubopeek=<fs key>@<x>:<y>:<z>`.
-
-Use the overlay and settings the zoo's sample was captured with. For Kokiri and Deku, use the seeded samples: capture
-`verify_seed_kokiri_day` / `verify_seed_dekutree` and run the zoo with `--scene seed_kokiri_day` / `seed_dekutree`.
-
-Each present logs "job lists never called" for any render-job list with draws that no list called. In a capture frame
-the line must be absent, or the game's targets lack those draws. It is logged only in the first frames after a scene
-loads, for one key.
-
-- **Game side.** `debug.dumpraw` writes each dumped target's texels losslessly (`.f32`, `.u32` or `.s32`) next to its
-  PNG. `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and attachment.
-  The draw log and `blockdump.tsv` carry `ls` and `dn` (the draw's number in its list), which join them. A `verify exec`
-  line maps each job to the list and pass that ran it.
-- **Zoo side.** `--trace` writes the second frame's draws and dispatches: `trace.tsv` (pass, code keys, blocks,
-  handles), `trace.bin` (block bytes) and `trace_names.tsv` (image ids by asset or member name).
-- **`targets`** reads `tools/verify/targets.json`: one row per zoo target, with its pass-table row and a selector for
-  the game's dump item. Per target it prints the max and mean error and the pixels beyond the format's rounding. It
-  stops at the first target that diverges, unless `--all` is given.
-- **`inputs`** aligns the zoo's passes with the game's by size and order, keeping the alignment that shares the most
-  draws. Within a pass it matches draws by code keys and world position (c4, within 1 cm). It compares only the words
-  each stage reads: `work/shaders/cbufreads` (built by `tools/shaders/build.sh`) lists them from the shader seed, cached
-  in `work/verify/reads.txt`. It prints runs of wrong words (stage, bank, offsets, draws, game vs zoo, STOPGAP id from
-  `tools/verify/stopgaps.json`) and the textures bound differently. Words within 2^-16 relative are counted as float
-  noise and not listed.
-
-- **The cull classes** (`inputs`, when the run has `debug.modelwalk`'s `cullwalk/`). A zoo draw with no game draw at its
-  world gets a class, so that a draw the game culled is not counted as an error. hr does its own occlusion culling, so
-  drawing more is correct there. The classes follow [gsys: culling](../../libs/docs/gsys-culling.md), using the main
-  view's records: `draw bit` (+0x86 bit 0 is clear), `near`, `side plane` (both in float32 in the engine's order), and
-  `occluder` (passes all these but the game did not draw it). Without an instance at its world (within 1 cm) the class
-  says what the walk covers: `no instance at its world`, `walk model, no instance lines`, `terrain, not walked`,
-  `model not in the walk`. Only `occluder` in the main view's passes is accepted; the cascades keep their bits when the
-  occluder culls the main view. A record whose v.z equals the computed one is this cull's; a contradiction stops the
-  verifier. `[I+0x70]` is not dumped.
-- Measured on `verify_hf_batch15`: with the per-instance cull, no `near` or `side plane` draws left (before 258 and
-  726); 110 `occluder` draws (52 placements). `draw bit`: two FlagEmblem_A_01 placements
-  (`STOPGAP(preactor-slot-state)`). With the precomputed culling gate (pre-actor.md) mismatches go from 4857 of 4967 to
-  4219 of 4329, matched draws from 1773 to 1770. Two game-drawn placements are not in the walk: Land_HrlField_Torch_A_01
+- **A capture can't be made twice.** Even with `input.fixed_step` and `debug.seed`, a scene finishes loading at a
+  different present from run to run, so wind, water and effects differ. Compare only data from one run.
+- The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU read, see
+  "Captures and the frame's c3" in [blocks-camera](blocks-camera.md). To see the bytes a draw actually read, use
+  `debug.ubopeek=<fs key>@<x>:<y>:<z>`.
+- Each present logs "job lists never called" for any render-job list with draws that no list called. In a capture frame
+  the line must be absent, or the targets lack those draws. It is logged only in the first frames after a scene loads,
+  for one key.
+- `debug.dumpraw` writes each dumped target's texels losslessly (`.f32`, `.u32` or `.s32`) next to its PNG.
+  `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and attachment. The draw
+  log and `blockdump.tsv` carry `ls` and `dn` (the draw's number in its list), which join them. A `verify exec` line maps
+  each job to the list and pass that ran it.
+- `tools/shaders/cbufreads` (built by `tools/shaders/build.sh`) lists the uniform words each shader stage reads.
+- Compute outputs (SMAA, the fog volumes) are not dumped.
+- Measured on `verify_hf_batch15`: two game-drawn placements are not in the model walk: Land_HrlField_Torch_A_01
   `0xd5dabcfbe6d9f638` (back with the real-actor bypass) and Land_LakeHrl_HouseOutside_A_01 `0x719631a8f17955f3`. The
   house's game draws belong to Land_LakeHrl_HouseOutside_A_04 `0xdb26d4d3541ac4e5`, which shares its world.
 
-Limits:
+`debug.fsprobe=<fs code key hex>:<N>=<opcode>[,<N>=<opcode>[,<N>=<opcode>]]` writes up to three values of one fragment
+stage to its colour target 0, in place of its own colour: one value as (v, v, v, 1), two or three as (v0, v1, v2 or 0, 1).
+The code is `third_party/eden/shader_recompiler/ir_opt/value_probe.h`.
 
-- The zoo's dispatches are traced without their uniform bytes, so their words are not compared.
-- Compute outputs (SMAA, the fog volumes) are not dumped on the game side.
-- The zoo issues about ten times the game's draws (the game culls), so most zoo draws have no game partner.
+- Set `debug.spvdump=DIR` too: the stage's values are listed in `DIR/<key>.ir`. N is the `%N` there, and the opcode is the
+  name after `=`. A number whose opcode differs is refused. Only F32 and U32 values qualify; a `Phi` does not. Follow
+  `Identity` to its source.
+- Read the target in the pass dump right after the stage's pass. The scene colour is R11G11B10F: a negative value reads as
+  0, so probe its negation.
+- A value in a block that does not run leaves its channel unwritten. The probed colour reaches later passes and frames, so
+  a value that depends on earlier frames changes with the spec.
 
 `debug.guestlog=<expr>[:<bytes>],...` logs guest memory at the dump's present. An expression is a hex address or
 `[<expr>]` (the qword at it), followed by `+hex` / `-hex` terms. A static-image address is given in `labels.txt`'s

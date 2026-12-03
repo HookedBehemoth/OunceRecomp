@@ -1,8 +1,8 @@
-# Meshlets: the native path the zoo does not run
+# Meshlets: the game's native path
 
 896 shapes in 779 model files hold their geometry as meshlets. The game draws them with the task and mesh programs of
-`model_meshlet_taskmesh_override`. The zoo reads the mesh record (`hr/bfres.cpp`) and decodes LOD 0 of the
-blob to plain triangles on the CPU (`hr/meshlet.{h,cpp}`); the format is documented there. This page keeps
+`model_meshlet_taskmesh_override`. The deleted old renderer decoded LOD 0 of the
+blob to plain triangles on the CPU; its `hr/meshlet.h` (in commit `526ab61ce`) documents the format. This page keeps
 what running the game's own stages would need.
 
 Marks: C = read in the stage IR; I = inferred; U = unknown.

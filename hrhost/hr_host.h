@@ -30,7 +30,7 @@ typedef struct {
 typedef struct {
     uint32_t size;               /* sizeof(hr_cmp_target) */
     int64_t present;             /* the fence frame (the present the engine's frame is shown at, as debug.dump counts) */
-    const char *name;            /* the targets.json name: "sky_lut", "nld", "fog_pre_before", "scene", ... */
+    const char *name;            /* the target's name: "sky_lut", "nld", "fog_pre_before", "scene", ... */
     uint32_t step;               /* the pass's frame step (index.tsv step) */
     uint64_t program;            /* the pass's last program key (List::pass last_prog) */
     char att[4];                 /* "c0".."c7" or "d0" */

@@ -1,7 +1,7 @@
 # Open work: visible differences and capture questions
 
 Each topic page ends with its open questions, and each stand-in value has a `STOPGAP(<id>)` in
-[zoo-inputs.md](zoo-inputs.md). This page lists what has no topic page.
+[stand-in-values.md](stand-in-values.md). This page lists what has no topic page.
 
 ## Visible differences
 
@@ -13,13 +13,12 @@ Each topic page ends with its open questions, and each stand-in value has a `STO
 
 ## Model LOD
 
-The rule and the numbers are in [gsys: models](../../libs/docs/gsys-models.md). Open in the zoo: it runs the rule for
-models with a sample row only (`STOPGAP(lod-table)`) and draws LOD 0 of the rest. Not found: the start LOD
+The rule and the numbers are in [gsys: models](../../libs/docs/gsys-models.md). Not found: the start LOD
 (`[x23+0x2c]`, 0x8009e2b0), the writers of `[mgr+0xe20]` bit 22 and of +0x1514 / +0x1518, of +0x2e9 of the graphics
 system.
 
-The screen-size path, the owner and the Q words are in `gsys::EvalSceneLodRule`. `hr/scene_inputs.h` names this section
-"The screen-size path": S+0x1510 is the height H (1080), +0x1514 is 1, +0x1518 the scale per kind (5, 1.5, 1, −1).
+The screen-size path, the owner and the Q words are in `gsys::EvalSceneLodRule`.
+S+0x1510 is the height H (1080), +0x1514 is 1, +0x1518 the scale per kind (5, 1.5, 1, −1).
 
 ## RE question
 

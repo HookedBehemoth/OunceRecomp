@@ -4,7 +4,7 @@
     work/venv/bin/python -I tools/dump/flnt.py --check <romfs>        (every placement file: the grid invariants)
 
 The game uploads every .flnt file to GPU memory as is and the FoliageShader compute programs parse it there (a 64-byte
-header buffer holds the file's GPU address); the zoo does the same. This reader is for looking inside and for checks.
+header buffer holds the file's GPU address). This reader is for looking inside and for checks.
 
 Grid kinds (<banc>.<scene>.{Moss,Turf,Stone,Undergrowth4,Undergrowth8}.flnt), checked on all files by --check:
   +0x00 u32 4 (version), +0x04 u32 n (cells), +0x08 f32[6] kind parameters (the shaders read copies of them from

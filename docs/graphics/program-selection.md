@@ -1,6 +1,6 @@
 # Program selection: the call chain, what is not modelled, open questions
 
-The zoo picks a shape's program from files alone: `hr/select.{h,cpp}` and `tools/dump/program_select.py` (`select`,
+A shape's program can be picked from files alone: `tools/dump/program_select.py` (`select`,
 `check`, `drawn`). The game decides at load, once per shape; no scene, time or view state takes part (C). libs has the
 reading of the options (`gsys::SetupModelInstance`) but not the selection.
 
@@ -27,14 +27,14 @@ Marks: C = read in the listing; I = inferred.
 per info that is "1": dynamic_depth_shadow 0, its _only 1, static_depth_shadow 2, its _only 3, cube_map 4, its _only 5,
 bake 6, dynamic_projection 7, dynamic_reflection 8, override_shader 9 (names without `gsys_`).
 
-## Parts the zoo does not model
+## Parts `program_select.py` does not model
 
 - **The `_override` set (k 0)**, tried first when render state +0x90 bit 9 is set (`gsys_override_shader`).
 - **A forced set:** byte `[x0+0x2dd]` of the material's owner, when not −1 (C; the setter is not traced).
-- **`computemesh`:** bit 4 adds `<model>_meshlet_mesh_override` as k 3 (I). The zoo treats it as `mesh`.
+- **`computemesh`:** bit 4 adds `<model>_meshlet_mesh_override` as k 3 (I). The old renderer treated it as `mesh`.
 - **Meshlet options:** k 0 adds `gsys_index_stream_format` (`[[shape+0x18]+0x28]`: v + 1 when v < 3, else 0); k 1
   `gsys_meshlet_process_type` = `_passthrough`, k 3 `_use_prepass`; k 1..3 the attribute bit masks
-  `gsys_meshlet_vertex_attribute_bitmask_0/1/2` = the bytes of shape resource +0x6a0 (C). The zoo leaves them free.
+  `gsys_meshlet_vertex_attribute_bitmask_0/1/2` = the bytes of shape resource +0x6a0 (C). The old renderer left them free.
 - **The draw side** (`draw_binding_entries_init` 0x80521a70, `draw_material_bind` 0x8008fc00, C): 23 slot → entry bytes
   (+0x5d0) go to binding +0x3b, and +0x2c..+0x3a are 0..14. The slot is ctx+0x62, or `binding+0x2c[ctx+0x39]`, so slots
   15..22 come only through the override (I). The four shape-list variants pick a recorded list, not a program.

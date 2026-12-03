@@ -1,6 +1,6 @@
 # The fixed-function state audit
 
-The game's draw state in Hyrule Field was compared with hr's. This page keeps what differs, the answers we have and what
+The game's draw state in Hyrule Field was compared with that of the old renderer (hr, now deleted). This page keeps what differs, the answers we have and what
 is open. Everything not listed was equal.
 
 Evidence: `verify_hf_probe_P1` at present 1500 (2555 draws) and `verify_hf_state` (2645 draws, with depth bias, depth

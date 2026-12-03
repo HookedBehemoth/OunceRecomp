@@ -1,5 +1,5 @@
-/* Game patch: a deterministic run for captures the zoo replays (debug.seed=<u32>; off when unset). The game's own
-   randomness is fed from the seed, and the creations the zoo needs the time of are logged:
+/* Game patch: a deterministic run for captures (debug.seed=<u32>; off when unset). The game's own
+   randomness is fed from the seed, and the creations whose time matters are logged:
 
    - The boot tick: sead_random_init_tick 0x80fd7080 seeds a sead::Random from (u32)GetSystemTick (the call at
      0x80fd7094); every such seeding takes the seed instead (docs/graphics/fluid.md "Determinism and the capture patch").
@@ -7,14 +7,14 @@
      0x84e9f788, the slot of the sead::Random*); its two xorshift128 draws (0x8048cd68, 0x8048cdbc) are the only users
      of x10 until 0x8048c9bc. Here x10 is a private slot whose sead::Random state is the seed's expansion as
      sead_random_init_tick makes it (0x80fd7098..0x80fd70d4), so no other user of the global generator shifts the
-     fluid's draws. The fluid's first update and its update count (the zoo's step count n) are logged.
+     fluid's draws. The fluid's first update and its update count (the step count n) are logged.
    - The Vfx3 seeds: vfx_eset_create 0x8126f440 draws the eset's seed (+0x3b4) from the system TinyMT at 0x8126f500, and
      vfx_random_property_init 0x8127e430 draws a RandomType 0 module's seed at 0x8127e494 (docs/graphics/vfx-sim.md
      "Inputs a code-only run needs"). The system TinyMT's stream depends on every creation since boot, so each is
      replaced, after the game's draw (which still advances the stream), by MurmurHash3_x86_32 of the name with the
-     seed as its seed: "<eset>" for the eset, "<eset>/<emitter>" for a module. The zoo computes the same.
+     seed as its seed: "<eset>" for the eset, "<eset>/<emitter>" for a module.
      The names: an eset resource's +0x48 is its binary record, whose +0 is the name (vfx_eset_create's resource x23;
-     f_812721f0 reads its emitter count at [+0x48]+0x10, the record's array count, hr/vfx.cpp); an emitter
+     f_812721f0 reads its emitter count at [+0x48]+0x10, the record's array count); an emitter
      instance's +0x18 is its resource (vfx_emitter_init 0x8125ba4c), whose +0x30 is the binary record (+0x84 read at
      0x8125ba68), name at +0; the creation context's +0x18 is the eset, +0x20 the emitter instance (vfx_emitter_init's
      context at sp+0x30..0x60, 0x8125bc2c..0x8125bc54).
@@ -128,7 +128,7 @@ PATCH_AT(0x8048c7cc, word(0xf947854a), after, x10, determinism_fluid, as(x10, sl
     return fluid_slot;
 }
 
-/* the fluids' update counts at a present (debug.blockdump's present: the zoo's n at the dumped frame) */
+/* the fluids' update counts at a present (debug.blockdump's present: n at the dumped frame) */
 void determinism_present(long long present) {
     if (seed_on != 1) return;
     static long long want = -2;

@@ -159,7 +159,7 @@ particles at random divisions; type 0 emits n · rate, one per division in order
 1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n); type 0 takes i = +0x80.
 2. Draw rand11 q. angle (degrees) = RandomArc · q + start + step · i − Arc / 2. start = +0x8c when
    IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc. Convert with ·0.017453292,
-   wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos` in `hr/vfx.cpp`).
+   wrap to [−π, π] and take sin / cos with the game's polynomials.
 3. Position (`f_81464360`): draw rand11 u, then rand01 v. With s = sqrt(1 − u²) and φ = 2π·v:
    x = R.x · S.x · sin(angle) + P · s · cos φ; y = P · u; z = R.z · S.z · cos(angle) + P · s · sin φ.
    R = EmitterRadius, S = `f_81270fd0(emitter)` · EmitterShapeScale, P = EmissionPositionRandom.
@@ -203,7 +203,7 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
    0x12345678 once ([vfx.md](vfx.md) "Recipe: randomness"), so the seed depends on every Randomness module created since boot.
    - Patch: `PATCH_AT(0x8127e494, word(0xd63f0100), instead, x0, …)` returning a known seed in capture mode (for
      example a hash of the eset and emitter names). x19 = the Randomness module, x20 = the creation context (+0x18 =
-     the parent, used by RandomType 1 at 0x8127e4f0). The zoo seeds the emitter TinyMT the same way.
+     the parent, used by RandomType 1 at 0x8127e4f0).
    - `vfx_eset_create` 0x8126f440 also draws one u32 from the system TinyMT (`blr x8` at 0x8126f500, stored at eset
      +0x3b4, inherited by RandomType 1 children). Patch it the same way when an emitter uses RandomType 1.
 2. **The step and the creation frame.** Log the creation at `vfx_eset_create` or `vfx_emitter_init` 0x8125b9c0.
@@ -298,7 +298,7 @@ returns **−1.0 when there is no water** on screen. So on dry land every "rate 
 | `FixedSunHigh` (119) | the same three |
 | `Heights` (113), `Gerudo` (117), `GanonCastle` (116) | DeathMountain / Gerudo / Gannon sets (in the file) |
 
-**Which value each scene has:** the writers are not traced; the zoo's values are in [vfx.md](vfx.md)
+**Which value each scene has:** the writers are not traced; the old renderer's values are in [vfx.md](vfx.md)
 STOPGAP(vfx-camera-area). Unexplained (U): the HF adult capture has no Env_Grass_00, though the tree has no age
 condition.
 
@@ -342,7 +342,7 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
   0x80000000..0x85800000), C. U: the writer (a struct copy or a pointer computed elsewhere). Take 0.
 - The result goes to `vfx_eset_set_matrix` every frame while the eset is alive.
 
-The zoo implements Matrix 0 and 4 for the esets it creates (`zoo/main.cpp`), with the offsets from the file: the
+The old renderer made esets with Matrix 0 and 4, with the offsets from the file: the
 fog, grass and dust esets at the camera matrix (`Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00`
 −3.5), `Env_CloudSetSky_00` (Matrix 4, PositionY −500) and `Env_Basic_Cloud_Final_00` (Matrix 4, PositionY −50).
 The curve-driven params (ref type 2) are below.
@@ -431,7 +431,7 @@ The `Env_Basic_Cloud_Final_00` emitters draw blend 0 (normal), LEQUAL, no depth 
 
 - **Land_HrlField_ZoraRiverFar_A_01** (user 0x1857a0, 1 call): `Always` → **Env_Hyrule_Fog_ZoraRiver_00**, Matrix 0,
   Position (90, 67, −10), RotationY −1.3962634 (−80°). So: model world matrix · Ry(−80°) at local (90, 67, −10), one
-  eset per placed instance (the zoo creates these; where the capture's 30 come from is open).
+  eset per placed instance (where the capture's 30 come from is open).
 - **EftLoc_HyruleField_KokiriFog_00** (user 0x957b8): `Always` = Blend → **Env_KokiriForest_Fog_Hyrl_00** +
   **EftLoc_HyruleField_KokiriInsect_00**, both Matrix 0 with no offsets (the actor's matrix).
 - **EftLoc_KokiriForest_Fog_01, EftLoc_DekunoKiSama_HoleFx_00**: their users exist (0x7c788, 0x1a6e0c) but hold

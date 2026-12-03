@@ -11,7 +11,7 @@
 // links a parameter into its object; f_80cf9b80 IParameterObj; f_80723d70 ParameterList::addObj; f_80915c90
 // IParameterIO, the list named "param_root"; their users sun_shadow_view_params_init, sky_lut_set_construct and
 // f_80723e10, the "aglstar" layer), with this library's virtual table pointer at +0x0 where the engine has agl's. A parameter's value is at +0x18
-// (docs: hr/sky.h "value = param + 0x18"; sun_shadow_view_params_init's parameters 0x20 apart).
+// (sun_shadow_view_params_init's parameters are 0x20 apart).
 //
 // Names are hashed with CRC-32 (sead::HashCRC32::calcStringHash). The engine also stores, at IParameterObj +0x28 and
 // ParameterList +0x40, the entry of its debug name table for the name when that table exists; this library leaves

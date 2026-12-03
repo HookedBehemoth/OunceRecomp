@@ -130,8 +130,8 @@ of its return is 0). `[scene+0xe50]` is not named.
 2. When c5[0x324] ≠ 0 the albedo moves toward a darker copy by sat((wet − 0.45) / 0.55).
 3. env 0x378 scales s × c5[0x328]. The tunnel wall's c5 has 0x324 = 0.775, 0x328 = 1.
 
-The zoo's and the game's vertex paths of the tunnel wall differ (VS `59a6bbb603ae0214`, task and mesh
-`98a50f9353dce7ec`); their N·L inputs are not compared (U).
+The old renderer's and the game's vertex paths of the tunnel wall differ (VS `59a6bbb603ae0214`, task and mesh
+`98a50f9353dce7ec`); their N·L inputs were not compared (U).
 
 ## System texture slots
 

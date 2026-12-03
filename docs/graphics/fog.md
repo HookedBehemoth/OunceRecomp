@@ -1,7 +1,7 @@
 # Fog: what is not in libs
 
 The fog's update and block packing are code: [gsys: environment](../../libs/docs/gsys-environment.md),
-`gsys_VolumeFog.h`. This page keeps the `STOPGAP` sources, the fog passes the zoo does not draw and open questions.
+`gsys_VolumeFog.h`. This page keeps the `STOPGAP` sources, the fog passes the old renderer did not draw and open questions.
 The fluid behind the fluid fog is in [fluid.md](fluid.md), effects in [vfx.md](vfx.md).
 
 Marks: C = read in the code, the shaders or the bytes; I = inferred; U = unknown. "fog" is the object `[scene+0xc50]`;
@@ -10,19 +10,18 @@ S is its scene context.
 ## STOPGAP(fog-state): the summed run-time words
 
 Words S +0x188, +0x18c, +0x1ac, +0x1c4 and +0x1f0..+0x1f8 sum over earlier frames (`UpdateClockAndWind`, `UpdateZPower`
-in `gsys_VolumeFog.cpp`). The zoo takes them from the sample, else the first frame's values. Unknown: the 28 words per
+in `gsys_VolumeFog.cpp`). Unknown: the 28 words per
 frame of `[scene+0xb28]`, the writers of fog +0x1260, +0x1264 and +0x11a4, and the world wind's. The layer at
 S +0x1d0 / +0x1e0 is the height map's (the player's height picks it, I).
 
 ## STOPGAP(fog-history): S +0x1c8
 
-The history bit's rule is in `UpdateVolumeFog`. The zoo renders one frame from cleared volumes and writes 0 (the first
-frame's value). The game's word is 1 in every capture. Reproducing it needs several frames or the captured volumes.
+The history bit's rule is in `UpdateVolumeFog`. On a first frame it is 0. The game's word is 1 in every capture. Reproducing it needs several frames or the captured volumes.
 
 ## STOPGAP(fog-water-sets): S +0x3b0..+0x5df
 
-The five water fog sets come from fog +0xe30.., filled by `UpdateSceneEnv` (`SetFogRecords`). The zoo writes zeros and
-has no water volume, so no froxel reads them.
+The five water fog sets come from fog +0xe30.., filled by `UpdateSceneEnv` (`SetFogRecords`). With zeros and no
+water volume no froxel reads them.
 
 ## STOPGAP(worldparam-defaults): VolumeFogStart / EndDistance
 
@@ -36,7 +35,7 @@ read the WorldParam constructor.
 - STOPGAP(fog-projection): 882 t3, White2D for projection B's texture (`ubo_projection_tex_write` 0x80426710).
 - STOPGAP(fog-height-map-tex): 882 t4, Black2DArray for the GameBancParam height map (view slot 26).
 
-## Passes the zoo does not draw, or draws in part
+## Passes the old renderer did not draw, or drew in part
 
 ### The pre-pass pair: vfx DrawPass 5 and 3
 
@@ -46,7 +45,7 @@ output 0 (BeforeWater). A method 3 shader writes zeros to 0 and its colour to 1 
 one (I). `vfx_draw_by_method` 0x8027bfe0 draws only when fog +0x1a is 1, the view's flags have both bits (0x8027c014), the
 manager has the method bit (`[+0x13ec]`) and a group has emitters of it.
 
-The zoo leaves out the continuous emitters, RandomType 0 emitters and the fluid fog ([vfx.md](vfx.md)).
+The old renderer left out the continuous emitters, RandomType 0 emitters and the fluid fog ([vfx.md](vfx.md)).
 
 Emitters per scene (C, the banc files; DrawPass 5 / 3 / 22):
 
@@ -77,7 +76,7 @@ becomes the pair's colour to 0.008). So gsys binds its own blend state; code: `g
 Info bytes: 0x706 / 7, 0x106 / 1, 0x01040101 / 0x301. Enable, depth, cull and mask stay the file's. Every rt 41, 42 and
 44 draw of HF has k = 0, except draw 65 (`Obj_Sun`'s glow, k = 1). Flag 5 of the renderer follows BlendType 1 (I).
 
-In HF (`verify_hf_batch15`) the game's BeforeWater alpha has a mean of 0.873; the zoo had 1.0, which is the too-bright
+In HF (`verify_hf_batch15`) the game's BeforeWater alpha has a mean of 0.873; the old renderer had 1.0, which is the too-bright
 sky. The colour the composite removes, (0.015, 0.059, 0.161), explains 87%, 79% and 93% of the difference. Where alpha
 is 1 (67% of the frame) the pictures differ by less than 0.006.
 
@@ -86,11 +85,11 @@ is 1 (67% of the frame) the pictures differ by less than 0.006.
 Code: `gsys::CullVfxEmitterSet`. That is why HF's rt 42 holds `Env_Hyrule_Fog_DeathMountain_00` and
 `Env_Hyrule_Fog_ZoraArea_00`, which the main camera's sphere test rejects. Methods 3 and 22 are tested.
 
-### The haze draws of Hyrule Field the zoo still lacks
+### The haze draws of Hyrule Field the old renderer lacked
 
 Of the 164 draws of rt 42: draw 65 `Obj_Sun`'s glow; 73–179 the Zora River (107, continuous emitters); 180
 `Env_DeathMountain_Cloud_MidRange_00`; 193–197 ZoraArea (5) and 217–222 DeathMountain (6), both the cull; 198–199
-`Env_Cloud_DeathMountain_AdultFar_02` (4 and 10 instances). The zoo has 42. The pair's colour differs on 11% of texels,
+`Env_Cloud_DeathMountain_AdultFar_02` (4 and 10 instances). The old renderer had 42. The pair's colour differs on 11% of texels,
 all in rows 0..246. rt 44 is complete. rt 41 and `pass_fog_type3` change 4.9% of pixels, mean 0.0003: not the visible haze.
 
 ### The fluid fog (the Deku and Kokiri ground fog)

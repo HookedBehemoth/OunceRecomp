@@ -20,13 +20,12 @@ picture: [What hr must answer](answers.md).
 | [Retiring the engine's frame](retiring-the-engine-frame.md) | What the graphics node does, what game logic depends on, and how to stop it |
 | [What hr must answer](answers.md) | What game logic reads from the renderer and how hr answers it |
 | [Inputs and resources](inputs.md) | The uniform inputs as game-logic values; which loaded files game code still reads |
-| [Taking over the engine state](takeover.md) | Every data path from the game into hr, classed; the B-now packages and what the wholesale phase must own |
 | [Wiring libs into the game](wiring.md) | The systems of libs that hr does not run yet, their inputs and the order |
 | [Remaining calls](remaining-calls.md) | Which game functions libs still calls in a frame, and what each does |
 | [GPU memory](gpu-memory.md) | Which game functions read or write memory the GPU uses, and who owns each |
 | [The pass functions](pass-list.md) | The drawing passes to translate, in packages with sizes |
 
-Related: [frame passes](../frame-passes.md), [stand-in values](../zoo-inputs.md), [ownership](../responsibility.md),
+Related: [frame passes](../frame-passes.md), [stand-in values](../stand-in-values.md), [ownership](../responsibility.md),
 [run requests](../run-requests.md), [engine code libs still lacks](remaining.md).
 
 ## Conventions

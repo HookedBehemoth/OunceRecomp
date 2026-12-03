@@ -55,7 +55,7 @@ One hook per row, next to the spine's other hooks. Small and once-a-frame first,
 4. **Owner.** A function is "libs" if it is hooked, or if all its direct callers are and no pointer to it exists. Else it counts
    as the game's. "libs, not connected" was given when its code was found in libs. Every
    row that was left was also searched by address and by game name in libs' code and docs, and in the headers of libs' own
-   comparison tests (hr/port/tests).
+   comparison tests (deleted with the old renderer).
 
 ## What this method cannot see
 
@@ -176,7 +176,7 @@ item tables, so they are one row below.
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
 | `shape_block_lod_seed_write` 0x800a9540 | shape blocks: LOD values and seeds | write | every frame, per model | libs, not connected | `WriteShapeBlockLodSeed`; hook it | 2762 |
-| `ubo_material_copy_write` 0x8009b7b0 | material block's copy | write | per dirty material | libs, not connected | libs' ports of the cull copy it on hr's objects (hr/cull_shapes_port.cpp); hook it | 60 |
+| `ubo_material_copy_write` 0x8009b7b0 | material block's copy | write | per dirty material | libs, not connected | libs' ports of the cull copied it on the old renderer's objects; hook it | 60 |
 | `shape_unit_seed_write` 0x800a87a0 | a unit's seed in its shape blocks | write | on set-up | libs, not connected | `WriteShapeUnitSeed`; hook it | 123 |
 | `shape_user_param_write` 0x800a8ae0 | user rows of a shape block | write | on change | libs, not connected | `WriteShapeUserParam`; hook it | 194 |
 | `model_list_bounds_write` 0x800a8e20 | a model list's box and rows | write | on change | libs, not connected | `WriteModelListBounds`; hook it | 441 |

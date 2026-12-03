@@ -3,9 +3,7 @@
 The ported code (which depth of field runs, the second version, the bloom's gate, the light sums) is in
 [gsys: post effects](../../libs/docs/gsys-post.md).
 
-The zoo runs the post chain from the sun occlusion to the present (the fog composite and the froxel chain, the half
-colour, DOF, bloom, the tonemap, SMAA): see `hr/renderer.cpp`, which cites the game functions and
-[tools/dump/post_chain.json](../../tools/dump/post_chain.json)'s code keys. The fog's stopgaps are in
+The passes' code keys are in [tools/dump/post_chain.json](../../tools/dump/post_chain.json). The fog's stopgaps are in
 [fog.md](fog.md). This page keeps the sources behind the STOPGAP tags (stand-in values), the passes that are still engine
 code, and open questions.
 
@@ -47,12 +45,12 @@ The writer is inside `pass_dof` 0x80280270 (the gate and the set-up are ported).
 ## STOPGAP(bloom-near-far): the bloom mask's cNearFarTexSize
 
 The bloom mask's VS reads `cNearFarTexSize` +0x40 = (1 − n/f, 1/(f − n), 1/1920, 1/1080) with n 0.1, f 25000 in both
-captures (C). The zoo writes those numbers whatever the camera. The writer is in `pass_bloom_detect` 0x8026a9e0, not traced (I: the
+captures (C). The old renderer wrote those numbers whatever the camera. The writer is in `pass_bloom_detect` 0x8026a9e0, not traced (I: the
 camera's planes).
 
 ## STOPGAP(post-sampler): the post passes' samplers
 
-The zoo samples every post pass with one linear, clamp-to-edge sampler. What the captures show (C, the drawlog's
+What the captures show (C, the drawlog's
 sampler ids, `handle >> 20`; NVN enums: min 5 LINEAR_MIPMAP_LINEAR, 1 LINEAR, 0 NEAREST; wrap 7 CLAMP_TO_EDGE):
 
 - Every post sampler is clamp-to-edge.
@@ -64,7 +62,7 @@ sampler ids, `handle >> 20`; NVN enums: min 5 LINEAR_MIPMAP_LINEAR, 1 LINEAR, 0 
 
 The sampler descriptors themselves are not decoded. To close it, decode the descriptor of each id at its pass.
 
-## Passes the zoo does not draw
+## Passes the old renderer did not draw
 
 GPU order in Kokiri (µs from the frame start): translucent jobs 5420; stars 6609, sun occlusion 6645, fog 6649, copy
 6737; half colour 6792, DOF 7053-7069, fog TYPE 3 7097; bloom 7163-7277; tonemap 7285, SMAA 7335-7400, UI 7428-7457;
@@ -113,8 +111,7 @@ The frame start has a separate 256×144 occlusion-test depth (`d31709d4…`, the
   inverse +0x328, `mGeneration` +0x338 a frame counter, `mAnalyzeFetchDepthNum` +0x344 1,
   `mAnalyzeDepthFetchCoord[0]` +0x350 (0.5, 0.5) (I: the autofocus point).
 
-+0x300 `mOcclusionDivideNum` = u32 (32, 18), followed by (1/32, 1/18), as captured. The zoo writes those words
-(`hr/renderer.cpp`, the AglDepthBufferExView it builds). I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
++0x300 `mOcclusionDivideNum` = u32 (32, 18), followed by (1/32, 1/18), as captured. I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
 program block's member index and the ubo member store.
 
 ### Others
@@ -133,7 +130,7 @@ program block's member index and the ubo member store.
   `cDstBuffer` nearest and does not blend).
 - The SMAA area texture's header word `0x0302`, not traced to `nvnTextureBuilderSetPackagedTextureLayout`.
 - The fog noise: which 64³ generator of `texdata_noise_generators` 0x809eb4a0 is the fog's `#582` (I: gen 2 by creation
-  order; the zoo uses gen 2). Generators: 0 caustics `texdata_noise_caustics_ctor` 0x80cfee50 (512×512×64, the
+  order). Generators: 0 caustics `texdata_noise_caustics_ctor` 0x80cfee50 (512×512×64, the
   caustics volume `#579`), 1 cellular `texdata_noise_cellular_ctor` 0x80cff070 (64³), 2 gradient fBm
   `texdata_noise_gradient_ctor` 0x80cfe290 (64³). To settle it, texdump the 882 dispatch's c0+0x88 image (the texdump
   covers only scene-colour draws today).

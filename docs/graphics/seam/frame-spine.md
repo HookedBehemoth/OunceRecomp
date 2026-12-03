@@ -253,10 +253,8 @@ Each must run exactly once: by us or by the game, never both and never neither. 
 | `ubo_ring_16mb` 0x802a8fc0 | each use gets its own piece of the ring (48 functions) | the game | not once a frame: once per use. A pass goes over to us together with its ring writes |
 | `ubo_view_pool_write` 0x80354ac0, `ubo_view_small_block_write` 0x80075d40 | calc part | the game | yes: not replaced |
 
-**Stand-ins end the process.** hr answers about 190 of libs' engine functions with nothing or with a note
-because its own drawing does not need them. Each now starts with `HR_STAND_IN()`
-(`hr/stand_in.h`). When the calling thread is inside the translated frame, it logs `frame spine: ERROR: translated code
-called hr's stand-in ...` and aborts. hr's own threads are not affected. The translated frame reaches none of them today.
+**Stand-ins are gone.** What libs asks of the game, `hrhost/spine_system.cpp` answers. A function without a body is a link
+error, and `weak_check.py` refuses libs' weak bodies that `weak_allowed.txt` does not list.
 A translated bind of the environment block needs the real function, or a call into the game.
 
 Model draws: `gsys_RenderJob.h` (libs) is the render job and the pass drawn at once. `games/oot/patches/eng_jobs.c` (the

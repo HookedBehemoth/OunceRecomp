@@ -457,7 +457,7 @@
      "name": "m19_default_identity",
      "writer": "ubo_model_scene_view_write,f_8007b3c0",
      "fields": [],
-     "bytes": "16 zero bytes, 3x4 identity at +0x10; then (0,0,0,1) x18 (Kokiri main view, Sage Room shadow views) or, in the Sage Room main view only, a debug colour table: per-view data (I: f_8007b3c0); zoo: the default",
+     "bytes": "16 zero bytes, 3x4 identity at +0x10; then (0,0,0,1) x18 (Kokiri main view, Sage Room shadow views) or, in the Sage Room main view only, a debug colour table: per-view data (I: f_8007b3c0); the default elsewhere",
      "note": "name kept for the generated header; the bytes key has the reading"
     },
     {
@@ -709,7 +709,7 @@
        "type": "float4x4",
        "name": "static_depth_shadow_proj",
        "conf": "C",
-       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
+       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
       }
      ]
     }
@@ -992,14 +992,14 @@
        "type": "float",
        "name": "static_shadow_fade_start",
        "conf": "C",
-       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
+       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
       },
       {
        "offset": 444,
        "type": "float",
        "name": "static_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3cc: X (25) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
+       "note": "env 0x3cc: X (25) (open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
       },
       {
        "offset": 448,
@@ -1048,7 +1048,7 @@
        "type": "float2",
        "name": "static_shadow_fine_radius",
        "conf": "C",
-       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias))"
+       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (open words in shadows.md STOPGAP(static-bias))"
       },
       {
        "offset": 488,
@@ -1191,7 +1191,7 @@
        "name": "world_offset",
        "conf": "C",
        "note": "world = Generic3 + this",
-       "bytes": "world = 3x4 translation + this: matches every zoo prop placement; multiples of 10 (cell origin)"
+       "bytes": "world = 3x4 translation + this: matches every prop placement; multiples of 10 (cell origin)"
       }
      ]
     },
@@ -1342,7 +1342,7 @@
    "declared_size": 14816,
    "bound_size": 14848,
    "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
-   "doc": "docs/graphics/fog.md; hr/renderer.cpp (the froxel chain)",
+   "doc": "docs/graphics/fog.md",
    "members": [
     {
      "index": 0,
@@ -1810,7 +1810,7 @@
     "slot": 9,
     "name": "gsys_gbuffer_albedo",
     "type": "2D",
-    "neutral": "RGBA32F (50000, 50000, 0, 0) (WaterVolumeDataDummy; the zoo overrides)",
+    "neutral": "RGBA32F (50000, 50000, 0, 0) (WaterVolumeDataDummy)",
     "observed": "Sage: a 4x4 RGBA32F dummy (T, 0x125f71e00) or the RGBA8 dummy; Kokiri: a 480x270 RGBA32F render target (A). Dummy contents not dumped"
    },
    {
@@ -1838,7 +1838,7 @@
     "slot": 13,
     "name": "gsys_gbuffer_shadow",
     "type": "2D",
-    "neutral": "Black2D (0,0,0,1) (dummy C in Kokiri; the zoo overrides)",
+    "neutral": "Black2D (0,0,0,1) (dummy C in Kokiri)",
     "observed": "Kokiri only: the 4x4 RGBA8 dummy (T, 0x41cb1a00)"
    },
    {
@@ -3372,7 +3372,7 @@
    "c2+0x28": "bloom"
   },
   "formula": "c=clamp(M*(scene,1),0,10000); x=(c+bloom^p)*k; out=saturate(x(2.51x+0.03)/(x(2.43x+0.59)+0.14)); a=scene.a",
-  "zoo_pin": "M = white_balance(palette WhiteBalanceTemperature, WhiteBalanceTint) (C; work/handover/tools/wb_game.py), bloom black, p = 1, k = 1 (C)",
+  "pin": "M = white_balance(palette WhiteBalanceTemperature, WhiteBalanceTint) (C; work/handover/tools/wb_game.py), bloom black, p = 1, k = 1 (C)",
   "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)",
   "captured": {
    "source": "debug.blockdump=1500 (bridge commit 8c13f19c): work/oot/runs/blocks_sage and blocks_kokiri",
@@ -3459,10 +3459,10 @@
   },
   "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
   "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures",
-  "doc": "hr/ambient.cpp; docs/graphics/ambient-probe.md"
+  "doc": "docs/graphics/ambient-probe.md"
  },
  "reference_sage_room": {
-  "source": "debug.blockdump=1500 (bridge commit 8c13f19c), zoo_static (SageRoom), work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
+  "source": "debug.blockdump=1500 (bridge commit 8c13f19c), a static Sage Room scene, work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
   "environment_0x000_0x840": [
    0.0,
    0.0,
@@ -4830,7 +4830,7 @@
   }
  },
  "sun_direction": {
-  "source": "hr/palette.h main_light_travel; open questions in docs/graphics/palette-chain.md",
+  "source": "open questions in docs/graphics/palette-chain.md",
   "formula": "v = (sin A cos E, max(sin E, sin Emin), cos A cos E) with A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (degrees x 0.01745329424738884f); m5 = -v/|v| (float32). C: bit-exact in both captures",
   "asset": "romfs WorldMgr/WorldParam/<world>.game__wm__WorldParam.bgyml ($parent chain); MainLightAzimuth/MainLightElevation/MainLightMinElevation",
   "min_elevation_default_deg": -90.0,
@@ -4948,7 +4948,7 @@
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
   "ssao": {
-   "doc": "hr/renderer.cpp (SSAO, pass_ssao_chain)",
+   "doc": "pass_ssao_chain (docs/graphics/frame-passes.md)",
    "chain": [
     {
      "program": "ssao_compute_detect var 1",

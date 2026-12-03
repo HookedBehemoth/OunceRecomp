@@ -1,7 +1,7 @@
 # Light probes and bakes: what is not in libs
 
 The probes' GPU memory and points, the bake records' places and the material check are code:
-[gsys: lights](../../libs/docs/gsys-lights.md). Files, streaming and records are in `hr/probes.cpp` and `hr/bake.cpp`. This
+[gsys: lights](../../libs/docs/gsys-lights.md). This
 page keeps the `STOPGAP` sources, engine code and open questions. Marks: C = read; I = inferred; U = unknown.
 
 ## The interpolator: stopgap sources
@@ -22,7 +22,7 @@ the writer of the model box (+0x3b8, +0x3c4), and which components own slots (so
 
 Two 0x40-byte tables in `gpu_calc_block_create` 0x80c5c5a0 share A, B, D, E: 0x823c0580 =
 [base, +0x40, +0x140, +0x200, E] (ProbeReference, compute s2) and 0x823c0540 = [base, +0x40, +0x80, +0x200, E] (`gsys_user5`,
-model draws). The zoo binds one for both. Which frame's copy each gets is U.
+model draws). The old renderer bound one for both. Which frame's copy each gets is U.
 
 ## What an unbaked prop gets: no ambient in the Model FS
 
@@ -69,7 +69,7 @@ In HF the resource is the level-1 file `_G1_<x>_<y>.bkres` for distant objects. 
 
 ### Recipe: which bake files load, and their slots
 
-Code: `hr/bake.cpp` (`bake_scene_stream_update` 0x8083fba0, grid mode +0x2a0 == 2, up to 32 candidates, 16 wanted, fine
+`bake_scene_stream_update` 0x8083fba0 (grid mode +0x2a0 == 2, up to 32 candidates, 16 wanted, fine
 125-unit cells and level-1 1000-unit cells, hysteresis 7 units, sort key). Game facts:
 
 - Position: `[[g_84c9f3e0]]` vfunc +0x98, then +0x30(0). Which point it is, is U (I: the player; the HF run fits).
@@ -110,7 +110,7 @@ handles 0.
 
 ## Open questions
 
-- **The config's writer** of R, S, K (Kokiri: 0x1600, 16, 2). The zoo packs tightly.
+- **The config's writer** of R, S, K (Kokiri: 0x1600, 16, 2). The old renderer packed tightly.
 - **The streaming's +0x39 branch** (reach of 12 or 1 for cells 84..94, mask 0x603); what sets `probe_meta_parse`'s first
   byte. Probe streaming position I: the camera. The folder name is at streaming object +0x18.
 - **`[mgr+0x80]`** (`probe_stream_table_refill` 0x80710850) is the C buffer, not the PointsBuffer (I).

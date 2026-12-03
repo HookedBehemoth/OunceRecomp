@@ -29,7 +29,7 @@ A block is a list of members, declared one after another (`UniformBlock::AddMemb
   0x40. Type codes: 1 int, 2 uint, 3 float, 4 float2, 5 int2, 6 uint2, 7 float3, 8 float4, 0x14 raw bytes (names I).
 - A block has several copies. The high half of the index byte picks the current one.
 - To find the layout of a block in the game: look for its calls of `ubo_object_add_member` 0x80c56e10. The results are
-  in `tools/dump/block_layouts.json`, from which `hr/gen_layouts.py` makes offsets.
+  in `tools/dump/block_layouts.json`.
 
 ## Bind places
 

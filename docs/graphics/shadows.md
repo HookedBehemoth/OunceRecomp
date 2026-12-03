@@ -8,7 +8,7 @@ Marks: C = read in the code or the bytes; I = inferred; U = unknown. `[x]` is th
 
 ## STOPGAP(shadow-mode): when the sun shadow is drawn
 
-The zoo draws it after the prepass. The game has three call sites; see "When the sun shadow is drawn" in the
+The old renderer drew it after the prepass. The game has three call sites; see "When the sun shadow is drawn" in the
 [reference](../../libs/docs/gsys-shadows.md). ModelSceneConfigParam Main's `DepthShadowDrawTiming` is 2 (I: the same value).
 
 ## The rendering mode
@@ -21,9 +21,9 @@ Without cascades (the Deku Tree) the mask merge is `shadow_pre_pass_merge` varia
 FS `a6ca4fba6181d394`). It reads only c3 and, at c2 + 0x20 + 8L, the linear depth (L 0), the half one (1) and SSAO (2).
 G stays 1 (C: capture verify_seed_dekutree).
 
-## STOPGAP(rendering-mode-links): the zoo's gate and 0x4cc
+## STOPGAP(rendering-mode-links): the gate and 0x4cc
 
-The zoo takes the mode from the stage's GameBancParam. Cascades are drawn unless the mode is 1, 4 or 6. Two links are I:
+The old renderer took the mode from the stage's GameBancParam. Cascades are drawn unless the mode is 1, 4 or 6. Two links are I:
 the env object's virtual +0x180 returns this index, and the shadow module's parameters are the Main scene's `[L+0x168]`.
 Not known: who writes parameter `disableFlags` (+0x19f8).
 
@@ -60,7 +60,7 @@ and mode.
 ## STOPGAP(static-shadow-gate): whether the static depth shadow runs
 
 The gate byte is `staticDepthShadowOn` of the scene (+0x11d5). `gsys::ApplySceneBancShadowSetting` sets it from
-`SceneShadowSetting.IsEnableStaticDepthShadow`, so the zoo's reading of that flag is the game's. The other condition is
+`SceneShadowSetting.IsEnableStaticDepthShadow`, so reading that flag is enough. The other condition is
 that two bits of the scene's `envFlags` are clear; who sets them is U. Off, the words are 0 and 1e-7.
 Settings `[[g_84c9e740]+0x1e8]+0xe30` bits 0 and 1 clear the dynamic caster bits of a model (0x80514944..0x80514b04);
 their writer is U.
@@ -81,7 +81,7 @@ it is made is not read (leads: the computes `592079442d7129da` and `6214a97bec4c
 
 ## STOPGAP(shadow-sampler): the system shadow samplers
 
-The zoo uses one default sampler for these textures. The game's (C, drawlogs):
+The game's samplers for these textures (C, drawlogs):
 
 - `gsys_depth_shadow_cascade` (and the mask's c2+0x30): linear, border / border / edge, compare LEQUAL, border 1.
 - `gsys_static_depth_shadow`: linear, border / border / edge, border 1; in 3 Kokiri draws a D16 with a LEQUAL compare.
@@ -97,8 +97,8 @@ The zoo uses one default sampler for these textures. The game's (C, drawlogs):
   is_usePreCombSsao. The format is RGBA8 when full, else RG8. The size is the scaled view size, 1 level, 1 or 2 layers.
 - The draws go to an identity view. Every reader of `gsys_shadow_prepass` uses a view with swizzle (G, A, B, R) when
   full, else (G, 1, 1, R). So a sample's x is the mask's G, y its A, z its B, w its R.
-- Every env set file sets IsUseDecalAo, so every map is full. hr reads the four from the env set's `ShadowPrePassParam`.
-  The in-game host does not hand it over yet: STOPGAP(shadow-prepass-host).
+- Every env set file sets IsUseDecalAo, so every map is full. The four are the env set's `ShadowPrePassParam`:
+  STOPGAP(shadow-prepass-host).
 - The prepass reruns when its key changes ([M+0x268], the view's word, [M+0x288], M+0x4e8). The four are not in the key,
   so changing them alone keeps the old target.
 - `pass_shadow_prepass_temp` 0x8065ddf0 picks the same format for its "_temp" and "_half" targets, no swizzle (I for the
@@ -124,11 +124,11 @@ From FS `96f6b8e9adb4ffe1` (C). R, G, B and A are the mask's stored channels (th
 - The indirect terms: k = AO × lerp(R, 1, f_c), AO = 1 + (ao − 1) × env 0x444. Weights B × k and (0.8 B + 0.2) × k,
   times 1 − clamp(0.5 − 0.5 N·L').
 
-**The Kokiri tunnel (open).** In sample_kokiri_day the near left wall is too bright in the zoo: mean 27.3 against the
-game's 8.9. With `--no-static-shadow` it is 11.2; with `--bakeable-cascades` 3.3. The baked light and the merged mask are
+**The Kokiri tunnel (open).** In sample_kokiri_day the near left wall is too bright in the old renderer: mean 27.3 against the
+game's 8.9. Without the static shadow it was 11.2; with Bakeable casters in the cascades 3.3. The baked light and the merged mask are
 not the cause (mask equal to one level in every row). The probable cause is the wet term of the same shader
 ([blocks-environment](blocks-environment.md), "Recipe: the wet, cloud-fade and caustics words") (I). It does not explain
-the Deku Tree's floor, where the humidity is 0. Not checked per pass. `tools/verify` should take it from the first pass
+the Deku Tree's floor, where the humidity is 0. Not checked per pass. Take it from the first pass
 that differs. The leads are: which inputs `--no-static-shadow` changes on the wall's draw; its AO input; its indirect light.
 
 ## The depth bias
@@ -216,8 +216,8 @@ From EnvSetParam through `$parent` (C). ProjShadowA is ShadowClouds in all of th
 - The parameter defaults: `cloud_proj` ViewPos (0, 8000, 0), ViewAt (0, 0, 0.1), Fovy 5. HF's `castle_shadow` sets
   only ViewPos, ViewAt and Height, so Fovy 45, Aspect 1.
 
-Weight words c3 m6 (captured): Kokiri and Deku (0, 1), Hyrule Field (0.85, 1). 0.85 is MainField's Density (I). The zoo's m5
-and m6 equal the game's in 672 matched draws (`verify_hf_batch15`).
+Weight words c3 m6 (captured): Kokiri and Deku (0, 1), Hyrule Field (0.85, 1). 0.85 is MainField's Density (I). The old renderer's m5
+and m6 equalled the game's in 672 matched draws (`verify_hf_batch15`).
 
 Item 0's weight factor is at item +0x5c4 (`scene_env_wm_apply`, engine code): wm+0xb70 × (1 − wm+0xaec). wm+0xb70 =
 palette value 0x48 when the last WorldParam node's byte +0x16c is set, else 0; also 0 with wm+0xcf8 bit 1 or a2[2] bit 6.

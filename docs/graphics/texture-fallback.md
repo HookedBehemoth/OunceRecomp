@@ -1,7 +1,6 @@
 # Texture fallback and the default textures
 
-The zoo resolves an unshipped texture name through `UnifyTex` and binds Gray2D for a name it still cannot find: see
-`hr/assets.cpp` and `hr/model.cpp`. This page keeps the source behind STOPGAP(missing-texture), the
+The old renderer resolved an unshipped texture name through `UnifyTex` and bound Gray2D for a name it still could not find. This page keeps the source behind STOPGAP(missing-texture), the
 engine's default textures that stand in for absent system textures, and open questions.
 
 Marks: C = read in the code or the data; I = inferred.
@@ -15,7 +14,7 @@ Marks: C = read in the code or the data; I = inferred.
   `Tex/<entry+0x18>.bntx`. The requested name stays the key: the texture is an alias sharing its target's heap slot
   (`texdata_make_alias`; docs/direct/texture-streaming.md, games/oot/patches/tex_dedup.c).
 
-In the zoo census (`work/zoo/census2/sweep.tsv`) UnifyTex resolves 457 of the 458 missing names; the leftover is
+In a census of all models (`work/zoo/census2/sweep.tsv`) UnifyTex resolves 457 of the 458 missing names; the leftover is
 `Mt_Body_Item_Navigation_DestinationPoint_Rgh`.
 
 ## STOPGAP(missing-texture): a name in neither Tex nor UnifyTex

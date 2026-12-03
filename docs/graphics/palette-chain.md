@@ -1,7 +1,6 @@
 # Palette, exposure and sun: what is not in libs
 
-How values are read and the exposure is averaged is in [gsys: environment](../../libs/docs/gsys-environment.md). The
-palette files and the sun are in `hr/palette.cpp`. This page keeps the parts that are still game or engine code, values
+How values are read and the exposure is averaged is in [gsys: environment](../../libs/docs/gsys-environment.md). This page keeps the parts that are still game or engine code, values
 seen in captures and the `STOPGAP` sources. The palette's indices are in
 [seam/environment-and-lights](seam/environment-and-lights.md#the-palette-getters).
 
@@ -9,10 +8,10 @@ Marks: C = read in the code, or the formula gives the captured bytes; I = inferr
 
 ## STOPGAP(ev-adapted): EV' = EV
 
-A sample carries EV' (`exposure_value_adapted`, env 0x38c); otherwise the zoo uses EV. That is exact when
+The old renderer used a captured EV' (env 0x38c), else EV. EV is exact when
 ExposureShadowCorrect and ExposureBakeLightCorrect are 0 (the Sage Room). Kokiri night needs EV' = 6.084756 against EV = 8.
 
-The chain is code: `SceneShadingAnalyzer::Update` and `EnvWorldParams::GetExposure`. Missing for the zoo: the GPU sums.
+The chain is code: `SceneShadingAnalyzer::Update` and `EnvWorldParams::GetExposure`.
 `scene_env_wm_update` 0x803ce120 stores EV at wm+0x6b4, EV' at wm+0x6b0 and 2^−EV' at wm+0x6bc. Palette values 1..4 are
 ExposureShadowCorrect, ExposureBakeLightCorrect, ExposureBakeLightMin- and MaxLuminance (I by name). Kokiri:
 (EV' − EV) / BakeLightCorrect = 0.766 = averageB. `f_803e57d0`(wm+0x448, 0x23) is added (0 in both captures).
@@ -50,11 +49,11 @@ found (U), so the windows above are its values.
 ## STOPGAP(exposure-tint): exposure object +0x3a8
 
 `scene_env_wm_apply` stores the tint +0x3a8 from palette colour 0x52 (CubeMapAmbientColor) as (r·a, g·a, b·a, 1) (C).
-Both captures hold (1, 1, 1, 1), which the zoo uses.
+Both captures hold (1, 1, 1, 1).
 
 ## STOPGAP(tonemap-kp): HdrComposeParam.cBaseParam k and p
 
-Both captures hold 1 at c3 +0x34 and +0x38; the zoo uses them. The object (0x80 bytes, `f_80dd9900`, scene+0xb98) holds the
+Both captures hold 1 at c3 +0x34 and +0x38. The object (0x80 bytes, `f_80dd9900`, scene+0xb98) holds the
 3 × 4 colour matrix at +8 (white balance) and its program at +0x78. `pass_copy_color_buffer` updates +0x38..+0x68 from
 `[scene+0xb88]`, scene+0x1568..+0x1580 and scene+0x1570 / +0x1574 (I: p and k). The upload is not found. c3 +0x40, +0x50
 are not decoded: Sage Room (3.5, 0.65, 0.75, 0.1) and (1e-6, −1.192, −3.710, 1).
@@ -62,17 +61,16 @@ are not decoded: Sage Room (3.5, 0.65, 0.75, 0.1) and (1e-6, −1.192, −3.710,
 ## STOPGAP(m19-default): camera block m19
 
 m19 holds a debug colour table (RGB / RG / RB / GB at 1.0, again at 0.498, RGB at 0.247) only in the Sage Room's main
-view. Elsewhere it is (0, 0, 0, 1) × 18. I: `f_8007b3c0` writes it over `f_80364ee0`'s default. The zoo uses the Sage
-Room's words. To close it, read the default stores of `f_80364ee0`.
+view. Elsewhere it is (0, 0, 0, 1) × 18. I: `f_8007b3c0` writes it over `f_80364ee0`'s default. To close it, read the default stores of `f_80364ee0`.
 
 ## STOPGAP(weather): palette selection
 
-The zoo takes the palette from `BasePalette_Bluesky`'s time table, or `DefaultEnvPalette`. The Cloudy table and the weather
+The old renderer took the palette from `BasePalette_Bluesky`'s time table, or `DefaultEnvPalette`. The Cloudy table and the weather
 state are not read. U: the code that picks the table by weather.
 
 ## Recipe: the time-of-day sun (IsSolarMotion)
 
-`hr/palette.cpp` `solar_travel` is the recipe, and gives verify_hyrulefield_child's env 0x170 to the bit
+The recipe is `solar_travel` in the old renderer's `hr/palette.cpp` (commit `526ab61ce`). It gave verify_hyrulefield_child's env 0x170 to the bit
 (0x3d366935, 0xbf2c3828, 0xbf3d1149; clock 43200; ±1 second differs in the fifth digit). Game functions, for a port:
 input 0x803eb6f8 (`scene_env_wm_input_build`), day window `f_803d32a0`, day fraction `f_803cd500`, direction
 `scene_env_sun_dir_time` 0x803cd750, main light `f_803ccfd0` (0x803cf770).

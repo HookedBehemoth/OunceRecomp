@@ -87,17 +87,7 @@ sets the clock as the map loads (the intro's boot event, cut down to its clock).
 headless, with the run's own saves. Maps that work include `KokiriForest_Child`, `HyruleField_Child`,
 `HyruleField_Adult`, `KakarikoVillage_Child` and `InsideTheDekuTree`.
 
-An *actor zoo* is a scene described in `games/oot/zoo/<scene>.toml`: an existing map, a start position, which of its
-actors stay, and actors to add. `work/venv/bin/python -I tools/dump/make_zoo.py <scene>` makes its overlay in
-`work/overlay/<scene>` when it is missing or out of date, and prints the folder. A scene's `hour` sets the time of
-day (`--hour`). A zoo scene keeps the base map's collision, navigation and baked lighting.
-
-A *zoo sample* (`games/oot/zoo/samples/<name>.toml`) describes a captured game view for the zoo to render and compare:
-the map, the start, the clock, and the camera and sun the game used at the dumped present.
-`work/venv/bin/python -I tools/dump/sample_from_run.py <run> --out <toml>` writes one from a run made with a chiseled
-boot and `debug.blockdump=<present>`; the description's comment holds the capture's commands.
-
-Both tools raise the game's resource size table entry of every file they make larger. If you patch a game file by
+The tool raises the game's resource size table entry of every file it makes larger. If you patch a game file by
 another way, raise its entry too (`tools/dump/rstb.py`): the game sizes the file's heap from that table, and a
 larger file overflows it.
 

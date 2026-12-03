@@ -1,7 +1,7 @@
 # Inputs and resources
 
 Uniform inputs that files do not give, with their game-logic source, and the loaded files that game code still reads. Ids are
-those of [zoo-inputs](../zoo-inputs.md); marks are in the [seam overview](README.md#conventions).
+those of [stand-in-values](../stand-in-values.md); marks are in the [seam overview](README.md#conventions).
 
 ## The uniform inputs as game-logic values
 

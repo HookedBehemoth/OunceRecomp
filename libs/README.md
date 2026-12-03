@@ -1,7 +1,7 @@
 # Engine libraries
 
-`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It replaces the
-whole-function ports in `hr/port/` one unit at a time.
+`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It runs in
+the game through the module `hookshot_hrhost.so` (`hrhost/`).
 
 | Directory | Namespace | What |
 |---|---|---|
@@ -31,10 +31,10 @@ How each part works is in the [reference pages](docs/README.md).
 
 ## Build and test
 
-The libraries build in the zoo configuration, and `hr` links them:
+The libraries build with the renderer (Linux):
 
 ```sh
-meson setup build/zoo --native-file renderer/meson/clang.ini -Dzoo=true
+meson setup build/zoo --native-file renderer/meson/clang.ini -Dmodule_symbols=true
 meson test -C build/zoo --suite libs
 ```
 

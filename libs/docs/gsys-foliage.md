@@ -67,4 +67,4 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 - Writer of each kind's flag and count words (scene +0x880 and +0x88c + i·0x130 for kinds 4..9).
 - What `foliage_forest_draw` (0x82c01af0) needs: see `STOPGAP(forest-params)` in
   [foliage](../../docs/graphics/foliage.md).
-- `cull_dispatch_lists`' shadow rule drops Ornament groups (42 in the game against 389 in the zoo); it is not read.
+- `cull_dispatch_lists`' shadow rule drops Ornament groups (42 in the game against 389 in the old renderer); it is not read.

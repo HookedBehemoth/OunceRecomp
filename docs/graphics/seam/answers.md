@@ -192,7 +192,7 @@ T unless marked.
 "Main"), which reads the entries through `f_82c1f210` and `f_82c1f310`. The latter reads entry names and distances, so
 it is a debug listing (I).
 
-**The engine's read (C).** `actor_records_read_a` 0x82c1d750 (port: `hr/port/tests/gather_list_read`) runs for the lists b+0x80, b+0x1a8 and
+**The engine's read (C).** `actor_records_read_a` 0x82c1d750 runs for the lists b+0x80, b+0x1a8 and
 b+0x2d0, two copies each, so **two frames** late. It keeps each record with probability 128 / n, drawn from the global random
 generator `[g_84c9df08]`. Then `cull_object_b_frame` sets byte +0x1b8 of the listener when the first list is not empty (0x80587548).
 

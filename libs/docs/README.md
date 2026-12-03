@@ -2,7 +2,7 @@
 
 One short page per part of `libs/`. A page says what the part does, its main types, how the pieces run in a frame, the
 facts about the engine that the code cannot show, and what is still engine code. Fields, offsets and formulas are in
-the headers. Test notes are in the head comment of each `hr/port/tests/<test>/host_libs.cpp`.
+the headers. The tests are in `libs/tests`.
 
 | Page | Covers | State |
 |---|---|---|

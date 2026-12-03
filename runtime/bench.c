@@ -200,7 +200,7 @@ void hos_bench_message(void) {
 }
 /* The resource system's work in a frame: messages its loading threads took since the last call, past the one a frame that
    Resource Control and Resource Memory take in play. In play these are quiet but for BaseProcCreateAndDelete's few every 4 s
-   (zoo_shadows); a map's load and what it requests after the player is in play (actors, models, effects: ARes Loading,
+   (a scene of few actors); a map's load and what it requests after the player is in play (actors, models, effects: ARes Loading,
    GeneralFormatAsync, ParallelDecompThread, read from the archives in memory, so no file read shows it) take hundreds */
 static int64_t resource_work(void) {
     static const char *const names[] = {"Resource Control", "Resource Memory", "ARes Loading", "GeneralFormatAsync", "ParallelDecompThread",

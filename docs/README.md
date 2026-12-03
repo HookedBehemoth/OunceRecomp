@@ -98,7 +98,6 @@ other pages (by file name).
 - `docs/graphics/program-selection.md` (4.6 KB; refs: 3 code, 1 docs): **done**.
 - `docs/graphics/responsibility.md` (19.5 KB; refs: 6 docs): **done**.
 - `docs/graphics/run-requests.md` (20.9 KB; refs: 1 code, 1 patch, 7 docs): **done**.
-- `docs/graphics/scoreboard.md` (31.0 KB; refs: 2 code, 2 docs): generated scores. **keep**: generated file.
 - `docs/graphics/seam/README.md` (14.0 KB; refs: index only): **done**.
 - `docs/graphics/seam/answers.md` (17.1 KB; refs: 7 docs): **done**.
 - `docs/graphics/seam/camera.md` (2.8 KB; refs: 8 docs): **done**.
@@ -109,7 +108,6 @@ other pages (by file name).
 - `docs/graphics/seam/models.md` (16.9 KB; refs: 8 docs): **done**.
 - `docs/graphics/seam/presenting.md` (9.0 KB; refs: 5 docs): **done**.
 - `docs/graphics/seam/retiring-the-engine-frame.md` (12.6 KB; refs: 5 docs): **done**.
-- `docs/graphics/seam/takeover.md` (51.6 KB; refs: 3 code, 3 docs): takeover plan and status. **trim**: later: porting agents edit it.
 - `docs/graphics/shadows.md` (17.2 KB; refs: 3 code, 13 docs): shadow facts not in libs. **done (pilot)**.
 - `docs/graphics/sharcb.md` (2.1 KB; refs: 2 code, 1 docs): **done**.
 - `docs/graphics/sky.md` (5.8 KB; refs: 3 code, 2 docs): **done**.
@@ -121,8 +119,7 @@ other pages (by file name).
 - `docs/graphics/vfx-sim.md` (32.5 KB; refs: 4 code, 1 patch, 9 docs): **done**.
 - `docs/graphics/vfx.md` (15.5 KB; refs: 3 code, 1 patch, 9 docs): **done**.
 - `docs/graphics/water.md` (7.6 KB; refs: 1 code, 8 docs): **done**.
-- `docs/graphics/zoo-inputs.md` (88.8 KB; refs: 4 code, 1 patch, 11 docs): register of stand-in values. **trim**: long rows; ids must stay.
-- `docs/graphics/zoo.md` (21.7 KB; refs: 3 code, 2 docs): **done**.
+- `docs/graphics/stand-in-values.md` (88.8 KB; refs: 4 code, 1 patch, 11 docs): register of stand-in values. **trim**: long rows; ids must stay.
 - `docs/lifter-build.md` (4.0 KB; refs: 6 docs): lifter iteration. **keep**: guide.
 - `docs/lifter-costs.md` (6.8 KB; refs: 4 docs): lifter costs. **keep**: rules.
 - `docs/lifter-open-work.md` (7.0 KB; refs: 3 docs): lifter queue. **keep**: open work.
@@ -135,10 +132,6 @@ other pages (by file name).
 - `docs/switches.md` (10.3 KB; refs: 1 code, 3 docs): settings. **keep**: guide.
 - `docs/testing.md` (14.4 KB; refs: 1 code, 8 docs): testing guide. **keep**: guide.
 - `docs/windows.md` (4.5 KB; refs: 4 docs): Windows. **keep**: guide.
-- `hr/port/README.md` (89.6 KB; refs: 1 code): engine functions and their ports. **trim**: later: porting agents edit it.
-- `hr/port/foliage/README.md` (1.7 KB; refs: 2 code, 1 patch): **done**.
-- `hr/port/terrain/README.md` (0.9 KB; refs: 1 code): **done**.
-- `hr/port/tests/README.md` (151.0 KB; refs: 1 code): test notes. **trim**: later: notes go to each test.
 - `libs/README.md` (2.3 KB; refs: index only): libs rules and build. **keep**: points to libs/docs.
 - `libs/docs/README.md` (1.9 KB; refs: index only): libs reference index. **new**.
 - `libs/docs/agl.md` (3.5 KB): libs reference. **new**.

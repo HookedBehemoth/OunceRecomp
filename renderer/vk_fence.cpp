@@ -1,5 +1,5 @@
 // hr.compare (vk_fence.h): the comparison frame's targets, found in step order, copied in their own format, hashed and
-// handed to hr's comparator.
+// handed to the sink, if there is one.
 
 #define XXH_INLINE_ALL
 #include "../third_party/zstd/lib/common/xxhash.h"   // (XXH64: the tree's only xxHash is zstd's copy, built without XXH3)
@@ -24,10 +24,10 @@
 namespace hsd {
 namespace {
 
-// ---- the rows: tools/verify/targets.json's targets, in its order ----
-// A program row names the pass by its last program (the key's top 32 bits), attachment and width, as verify.py select
-// does. A slot row names the image the consumer's fragment stage samples at driver bank c2 + slot (any program when progs
-// is empty; then the image must be a layered depth image, and the row takes one layer). The slots and consumers were
+// ---- the rows: the frame's targets, in the game's pass order ----
+// A program row names the pass by its last program (the key's top 32 bits), attachment and width. A slot row
+// names the image the consumer's fragment stage samples at driver bank c2 + slot (any program when progs is empty; then
+// the image must be a layered depth image, and the row takes one layer). The slots and consumers were
 // read from the 20 verify captures' drawlogs (work/dataflow_slots.txt): each target sat at the same slot in every one.
 struct Rule {
     const char* name;

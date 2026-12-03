@@ -1769,7 +1769,7 @@ struct RmShadowQuality {
     f32 unkDc = 0.0f;             // +0xdc
     u8 reservedE0[0x20] = {};
 
-    /// sun_shadow_split_update (the engine's here; hr/port/shadow/sun_shadow_split_update.h)
+    /// sun_shadow_split_update (the engine's here)
     void UpdateSplit(u32 viewIndex, const ViewCamera* pCamera, const GridOccluder* pOccluder,
                      RmCascadeRecord* pCascade, EnvB28* pB28);
 };
@@ -2049,7 +2049,7 @@ struct RmSkyGround {
     const agl::ShaderProgram& GetProgram(s32 index) const { return *ppPrograms[index < programCount ? index : 0]; }
     agl::UniformBlock& GetDimsBlock() { return reinterpret_cast<agl::UniformBlock&>(dimsBlock); }
 
-    /// sky_atmosphere_update (gsys::UpdateSkyAtmosphere; hr/sky.h writes the blocks itself)
+    /// sky_atmosphere_update (gsys::UpdateSkyAtmosphere)
     void UpdateAtmosphere(u32 viewIndex, const EnvCameraRecord* pCamera, f32 nearDistance, f32 farDistance);
 };
 static_assert(NN_OFFSETOF(RmSkyGround, programCount) == 0x1c0);

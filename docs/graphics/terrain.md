@@ -1,8 +1,8 @@
 # Terrain: stand-ins and open questions
 
-How the game's terrain works is in [tera](../../libs/docs/tera.md). hr draws it from the game's files with the game's
-programs (`hr/terrain.{h,cpp}`, `hr/map.{h,cpp}`); `tools/dump/tera.py`, `terrain_mesh.py` and `terrain_select.py` read
-the same formats. This page keeps the sources of hr's stand-ins.
+How the game's terrain works is in [tera](../../libs/docs/tera.md). The old renderer (hr, deleted) drew it from the game's files;
+`tools/dump/tera.py`, `terrain_mesh.py` and `terrain_select.py` read
+the formats. This page keeps the sources of hr's stand-ins.
 
 Marks: C = read in the code or the bytes; I = inferred; U = unknown. Captures: `sample_kokiri_day`,
 `terrain_mesh_kokiri`, `sample_hyrulefield_child`, `sample_hyrulefield_adult`, `sample_kakariko_child`,
@@ -10,7 +10,7 @@ Marks: C = read in the code or the bytes; I = inferred; U = unknown. Captures: `
 
 ## STOPGAP(terrain-lod): ranges and tile selection
 
-`hr/terrain.cpp` computes the ranges, the `gsys_user0` rows and the tests as the game does. Not certain:
+hr computed the ranges, the `gsys_user0` rows and the tests as the game does. Not certain:
 
 1. f × f10 = 0.75 (captures). Either f10 = 0.75 and f = 1 (byte `[g_84e5e258]+0x2e9` ≠ 0), or f10 = 1.5 and f = 0.5. The
    byte's writer is not found. The scene words behind f (`[g_84c9f1e8]` +0x50..+0x58) are U.
@@ -64,12 +64,12 @@ the Deku Tree (plain first). The hash → file map is I.
 
 ## The normal map
 
-See [tera](../../libs/docs/tera.md) and `hr`'s `NormalmapCpu`. `gen_normalmap`: VS `b82e1e8f2efb9d5b`, FS
+See [tera](../../libs/docs/tera.md). `gen_normalmap`: VS `b82e1e8f2efb9d5b`, FS
 `4a0bcdc7f43821ff`; the FS reads four heights, n = (dx, dy, 2 × c3[0x48]) normalized × 0.5 + 0.5, dx = (h00 − h10) +
 (h01 − h11), dy = (h00 − h01) + (h10 − h11). Block 4 (`cTextureInfo`) is {0, N, 1 / (s × N), 0} (N = 260).
 `STOPGAP(terrain-normal-k)`.
 
-## The seams the zoo does not draw
+## The seams hr did not draw
 
 hr's walk has no seam records. The programs (from `terrain_mesh_kokiri`, `terrain_mesh.py hiatus`): 66 vertices, 190
 indices (32 quads, each but the last followed by `0xffff, 0xffff`). `hiatus_y` (`1aea2d8205bb6a0e` prepass,

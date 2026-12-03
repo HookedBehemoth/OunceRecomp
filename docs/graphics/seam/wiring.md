@@ -44,7 +44,7 @@ Skipped inside these: code that only records draws (hr keeps its own drawing), a
 |---|---|---|---|---|
 | 1 Bake files | libs picks, hr loads | Player position (patch, existing); GameBancParam and SceneLayerConfig (files) | Windows, wanted files, slots | `bake_scene_stream_update` 0x8083fba0, once nothing in the engine draws |
 | 2 Bake words | libs binds; the game's words are a check | Each model's bake key and the bake options (patches at 0x83b0e200, 0x80ab5b74, 0x80429bd4) | File, record place, words | `bake_unit_words_update` 0x82e7b430 and `f_83b0ea10` |
-| 3 Hidden boxes | libs (`hr/hidden_boxes_port.*`): the zoo hides with it; in the game a check only | Camera eye, player, judge points, event and flag state (patch); .bbox and .bcul files | Active boxes, hidden placements | `cull_precomputed` 0x82bde830 |
+| 3 Hidden boxes | libs, not connected | Camera eye, player, judge points, event and flag state (patch); .bbox and .bcul files | Active boxes, hidden placements | `cull_precomputed` 0x82bde830 |
 | 4 Shown actors | As 3 | Judge points, world mode, save flags, placement state (patch); ActorInfo rows, banc (files) | Display, presence and load judgement | `actor_display_judge` 0x8036e940, for pre-actors only: real actors are game logic |
 | 5 Pre-actor list | Takes the engine's instance records | Output of 4; placements (files); model units (13) | Groups, records, fades, seeds, bakes | `f_83b0a9e0` (list fill), `f_83b0ea10` |
 | 6 Environment | Takes palette words, c6 words and light words | See below | Palette blend, light direction, EV, fog, weather words, then the blocks | `scene_env_wm_apply` 0x803da7d0; the clock parts stay, see below |
@@ -65,7 +65,7 @@ Skipped inside these: code that only records draws (hr keeps its own drawing), a
 |---|---|---|
 | Apply to the scene | `scene_env_wm_apply` 0x803da7d0 | Ported (`WorldEnv`), no caller in hr |
 | Update | `scene_env_wm_update` 0x803ce120, with 0x834378d0 | Not ported: about 6,500 instructions |
-| Palette choice and blend | `wm_palette_select_update` 0x803d2930 | hr has its own version (`hr/palette.cpp`) |
+| Palette choice and blend | `wm_palette_select_update` 0x803d2930 | the old renderer had its own version |
 
 - **Root inputs:** time of day, weather, the palette request and its blend time, event overrides, env set name, player and
   wind. All but the time and wind must be handed over by a patch at the entry of 0x803ce120. Palettes come from files.

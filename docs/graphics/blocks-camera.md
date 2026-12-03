@@ -1,4 +1,4 @@
-# Camera and shape blocks: values the zoo does not compute
+# Camera and shape blocks: values whose source is open
 
 The blocks `gsys_context` (c3), `gsys_shape` (c4), `gsys_skeleton` and `gsys_scene_material` (c7) are laid out in
 [`tools/dump/block_layouts.json`](../../tools/dump/block_layouts.json), with each member's writer and captured words.
@@ -34,9 +34,9 @@ and m18 for views with an explicit view and projection; `ubo_shadow_cascade_writ
 `ubo_projection_tex_write` 0x80426710 m5, m6; `ubo_cube_decode_write` 0x836206d0 m12; `f_8007b3c0` m19
 (STOPGAP(m19-default), [palette-chain](palette-chain.md)); `f_8049a790` m25.
 
-## Members the zoo fills with neutral or captured values
+## Members the old renderer filled with neutral or captured values
 
-| Member | Zoo | Game |
+| Member | Old renderer | Game |
 |---|---|---|
 | m1 +0x28 | −1 (STOPGAP(cam-range-sign)) | −1 when `g_84e9f6c0` is 0, else 1 / (f − n); its writer is U |
 | m3 | the sample's phases, else 0 | the four clocks ([frame](../../libs/docs/gsys-frame.md)). Kokiri: T ≈ 1508 s; Sage Room: 1515.6 s |

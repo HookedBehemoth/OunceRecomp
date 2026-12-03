@@ -36,7 +36,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
 
 ## Facts the code does not show
 
-**The LOD choice** (`SceneLodSettings::CalcLod`). hr and the zoo use it through `STOPGAP(lod-table)`.
+**The LOD choice** (`SceneLodSettings::CalcLod`). The old renderer used it: `STOPGAP(lod-table)`.
 
 - The LOD distance of a model depends on its size (ActorInfo `ModelAabbMax` − `ModelAabbMin`, `DisplayRadius`) and its
   LOD count only. Not on the camera. C, checked on three Hyrule Field models.
@@ -61,7 +61,7 @@ and a rest. `model_world_matrix_set` 0x802ce300 (engine code) does it: offset = 
   IsBakeCaster is set on 5069 of 8363 rows.
 - Checked against captures: the Kokiri lamp plant (−30, 120, −60), the tree billboard (−20, 110, −40), the Deku web (0,
   90, 0).
-- In the zoo: `STOPGAP(world-offset-full)`.
+- A stand-in of the old renderer: `STOPGAP(world-offset-full)`.
 
 **The seed** (shape block +0x34) is murmur3 of the placement's banc Hash, written as decimal text.
 

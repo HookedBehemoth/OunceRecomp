@@ -275,30 +275,9 @@ the same per section (`frame_spine_foliage.c`, ...) keeps conflicts to one line 
 
 ## 4. What the module needs from hr, the zoo and hrhost
 
-**At `c7ce5de32`**, `hrhost/meson.build` links `hookshot_hrhost.so` against all of `hr/` (a static library, 43,500 lines), forces three hr files in with `-u`, and needs `-Dzoo=true`.
-At `1e973d767` it links hr whole, drops what is not reached, and needs no Vulkan. Its link map (read; that file was built in that worktree while it was worked on) shows what
-remains of hr: **about 21 KB of code next to libs' 715 KB**. Most of it is destructors of hr's static objects. The real functions are few:
-
-| Kind | Functions | Today in |
-|---|---|---|
-| Threads | `nn::os::LockMutex`, `UnlockMutex`, `GetTlsValue`, `GetCurrentCoreNumber` | `shadow_port.cpp` |
-| Texture views | `gsys::GetTextureViewManager`, `TextureViewManager::RegisterView` | `shadow_port.cpp` |
-| Small answers | `agl::GetViewportMode`, `agl::DrawState::DrawState`, `agl::GetGraphicsDepthMode`, `gsys::GetDeviceRotation`, `gsys::GetCoreIndexSlot` | `pass_draw_sink`, `dof_port`, `queue_jobs_port` |
-| Base class bodies | empty `nn::gfx::CommandBufferBackend::*` (16), destructors of `GPUMemBlockBase`, `StorageBlockList`, `sead::Camera`, the empty delegate | `renderer.cpp`, `foliage_gather_port`, others |
-| The guard | `hr/stand_in.h` (`TranslatedFrame`, `HR_STAND_IN`) | included by three hrhost files |
-
-`hrhost/` is the module itself and stays (better in `libs/` or `games/oot/`, with another name). `renderer/` links the shader translator (eden, sirit, zstd) itself, so it does not need hr.
-`hr/port/` holds only notes and tests now: 301 test hosts, plus the scripts. Nothing in `hr/port` is linked by the module.
-
-**Steps**
-1. Merge `wt/spine-default`.
-2. Move the functions of the table to libs as real ones (threads to `nn/os` in hrhost, the rest beside their classes). Move `stand_in.h`. About 150 `HR_STAND_IN` functions stay
-   behind: each either has a real libs function the frame uses, or is not linked. Link without hr; a missing one is now a **link error** (`--no-undefined`), no guess needed.
-3. Drop `hr_module_dep` from `hrhost/meson.build` and `subdir('hr')` from the `spine` configuration.
-4. Move `libs` and its unit tests out of the `zoo` option. Tests in `hr/port/tests` need libs only (no hr include was found); move the ones worth keeping to `libs/tests`, delete the rest.
-5. Delete `hr/`, `zoo/`, `games/oot/zoo/`, `cmp_check`, the zoo parts of `tools/verify` (`gold.sh`, `verify.py`) and `tools/dump/make_zoo.py`, `sample_from_run.py`, then the `zoo` option.
-   `hr.compare` (`renderer/vk_fence.cpp`) needs none of it, but `cmp_check` reads its files. Choose whether the frozen comparison keeps that small program (then move it and `hr/compare.*` first).
-6. Docs: `zoo.md`, `zoo-inputs.md`, `hr-in-process.md`, `takeover.md` mostly describe hr. Move what is still a fact about the game.
+Nothing from hr or the zoo: both are deleted (2026-12-03, last commit `526ab61ce`). `hrhost/` is the module itself and stays
+(better in `libs/` or `games/oot/`, with another name). `renderer/` links the shader translator (eden, sirit, zstd) itself.
+`hr.compare` (`renderer/vk_fence.cpp`) still hashes and logs the targets; nothing takes them.
 
 ## 5. What this method cannot see
 

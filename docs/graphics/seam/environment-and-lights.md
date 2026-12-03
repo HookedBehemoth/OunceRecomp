@@ -50,7 +50,7 @@ Once per frame, in the job `wm_mgr_update_job` 0x803ec2a0 (C unless marked):
 
 **Whose:** the game's are the palette values, the clock and the sun vector. Ours are EV' and everything the apply derives.
 
-**hr runs it** (`hr/world_env_port.cpp`). Block `EB_WORLD_ENV_IN` carries the update's inputs and the palettes' values. hr runs
+**The old renderer ran it.** Block `EB_WORLD_ENV_IN` carries the update's inputs and the palettes' values. hr runs
 `gsys::WorldEnv::Update` each frame and `gsys::WorldEnv::Apply` on its scene copy; the engine's results are check values. Still the
 game's: the palettes' values (the getters' results), the input build 0x803eb170 and the palette resources.
 

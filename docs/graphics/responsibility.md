@@ -9,8 +9,8 @@ Marks: C = read in the code; I = inferred; U = unknown, with what would settle i
 
 | Class | Meaning | Who implements it |
 |---|---|---|
-| **Files** | Read from the game's files (romfs). | hr loads it. |
-| **Ours** | Computed by the renderer, including history that the renderer keeps across frames. | hr computes it. |
+| **Files** | Read from the game's files (romfs). | libs loads it. |
+| **Ours** | Computed by the renderer, including history that the renderer keeps across frames. | libs computes it. |
 | **Game** | Game-logic state. | A captured sample input now; the live game supplies it later, at the entry point named. |
 
 Decided:
@@ -22,12 +22,12 @@ Decided:
 - **Game:** which models exist (create, show, hide, destroy), their world matrices, bone poses, visibility bits,
   material parameter sets and per-actor parameters; time, weather and wind requests; the player; lights switched by
   logic; filters such as the game-over filter; cut requests.
-- **Handed back to game logic:** the grass-cut event only, plus two interface points that hr answers (depth picks,
+- **Handed back to game logic:** the grass-cut event only, plus two interface points that we answer (depth picks,
   occlusion query nodes).
-- **The UI** stays the game's: it is drawn by the game's 2D layer, not by hr.
+- **The UI** stays the game's: it is drawn by the game's 2D layer, not by libs.
 
 A value in the **Files** or **Ours** class never becomes a sample input for good: a captured stand-in there is a
-STOPGAP to implement in hr. A value in the **Game** class is correctly supplied by the sample.
+STOPGAP to implement. A value in the **Game** class is correctly supplied by the sample.
 
 ## Subsystems
 
@@ -55,11 +55,11 @@ Every pass is ours except the UI. "Rows" are the rows of [pass-manifest.md](pass
 | Exposure | 35 | the exposure parameters of the palette | the sums, the moving averages (history), the adapted EV' | the palette's exposure value |
 | Post chain | 52, 56, 58-65 | post parameters | DOF, bloom, the tonemap, SMAA | the game-over filter (`[scene+0xb88]`: enable bit +0x11, three floats; C); fades (the trigger is U); white balance override (I) |
 | Present | 66 | none | the final blit | none |
-| UI | (`pass_draw_main_screen`) | | not ours | the game draws it; hr gives it a target to draw into |
+| UI | (`pass_draw_main_screen`) | | not ours | the game draws it; we give it a target to draw into |
 
 ## Stand-in values
 
-The class of each stand-in id is the Owner column of [zoo-inputs.md](zoo-inputs.md).
+The class of each stand-in id is the Owner column of [stand-in-values.md](stand-in-values.md).
 
 ## The grey zone
 
@@ -69,11 +69,11 @@ rule above. Addresses below 0x81240000 cannot be classed ([why](seam/README.md#h
 | # | Part | Where the code lives, who calls it | Owner | Would change it |
 |---|---|---|---|---|
 | 1 | Pre-actor placements and their display judge | `actor_slot_preactor_bind` 0x83b044d0, `actor_preactor_model_build` 0x83b08450 and `actor_preactor_render_update` 0x83b0a9e0 are in the engine:: module framework (the actor base); the manager is `[g_84eb1940]+8`. It builds ModelUnits and instance records itself, through the same entry points as actors (C) | **Game.** It is the actor framework's placement list and reaches us as model groups and instance records. The per-view cull of its instances is ours. | Whether hr should set its own display distances: then the display test (slot+0x98 bit 12) becomes ours and must be patched out of the framework |
-| 2 | Precomputed culling | `cull_precomputed` 0x82bde830 is in the game's range; `actor_display_judge` reads its result (0x8036e9d8..0x8036eab8). It reads the player position, the event state and a game flag (C) | **Game**, as part of item 1's judge: it hides placements before they become models. | It is occlusion data baked per map. If hr's own occlusion must replace it, the gate has to be patched out of the judge; correctness does not need that |
+| 2 | Precomputed culling | `cull_precomputed` 0x82bde830 is in the game's range; `actor_display_judge` reads its result (0x8036e9d8..0x8036eab8). It reads the player position, the event state and a game flag (C) | **Game**, as part of item 1's judge: it hides placements before they become models. | It is occlusion data baked per map. If our own occlusion must replace it, the gate has to be patched out of the judge; correctness does not need that |
 | 3 | The presence judge (real actors) | `actor_presence_judge` 0x800bca80, `actor_slot_create_update` 0x800b6c20, the deletion rule in `actor_calc_one` 0x800b3ce0: hot code, called by the actor framework (C) | **Game.** Actor creation and deletion are game logic | Forced by "which models exist" |
 | 4 | Bake file streaming | `bake_scene_stream_update` 0x8083fba0 (hot, unclassed); the bake models are built by `f_83b36330` in the engine:: module. The reference position comes from `[[g_84c9f3e0]]` vfunc +0x98 (I: the player) | **Ours**: a GPU resource and its loading. The reference position is Game | Forced by "GPU resources and their loading", unless game logic reads the bake state. No such reader is known (U) |
 | 5 | Skeletal animation | The pose setters are ModelUnit vfuncs +0x50..+0x80. Their callers are outside agl and gsys: animation components of the engine:: module, phive's bone modifiers, the player's calc (I: by strings; the trace run is pending) | **Game** for the poses. The world-matrix pass over the skeleton and the palette are ours | Forced by "bone poses" |
-| 6 | Material animation | The advance is in gsys: ModelUnit vfunc +0x2a0 `f_835b6d70` steps the object at `[mu+0x168]` by the scene's step (C). Who binds an animation and sets its frame is U | **Ours** to advance and evaluate; **Game** for which animation is bound and its frame. Open until the watch on `[mu+0x168]` | If game logic sets the frame every frame, the whole value is Game and hr only evaluates |
+| 6 | Material animation | The advance is in gsys: ModelUnit vfunc +0x2a0 `f_835b6d70` steps the object at `[mu+0x168]` by the scene's step (C). Who binds an animation and sets its frame is U | **Ours** to advance and evaluate; **Game** for which animation is bound and its frame. Open until the watch on `[mu+0x168]` | If game logic sets the frame every frame, the whole value is Game and we only evaluate |
 | 7 | Foliage placement and cut state | FoliageModule (vtable 0x84b44800) and its drawers are in the game's range but are render code: they record draws themselves (C) | **Ours**: placement, culling, the cut state on the GPU. **Game**: cut requests, the loaded unit set, wind, player | Forced for the drawing. Who owns regrowth and whether cut grass persists across loads is U: read the writer of the cut ring's reset |
 | 8 | The terrain LOD centre | `tera_scene_view_setup` 0x80a39c40 and `tera_scene_view_update` 0x80a3ba20 (hot); the event data class `game__event__TerrainCalcCenterInfo` (vtable 0x84b411e8, game) | **Ours** from the camera; an event's override of the centre is **Game** (I) | Read the consumer of TerrainCalcCenterInfo |
 | 9 | Vfx emitter simulation | Vfx3 is a library of its own (0x81240000..0x814f8000), neither agl / gsys nor game. The ELink (engine:: module) creates and moves emitter sets; the CPU emission and the GPU update run inside Vfx3 | Emitter set lifetime, transforms and parameters: **Game**. The simulation: ours in the end (the GPU update already must be), with Vfx3's CPU particle arrays as a first-stage hand-over | Whether game logic reads particle state (U: no reader known), and whether hr needs frame-exact particles |
@@ -81,7 +81,3 @@ rule above. Addresses below 0x81240000 cannot be classed ([why](seam/README.md#h
 | 11 | Light creation from data | The light classes are registered by name through `f_80fba530` (0x80fba140..0x80fba7f0, hot); the sets are `aglenv` / `aglenvset` files named per scene (I for the files) | **Ours** to load and create. **Game**: the on / off bit and a light that follows an actor's bone | Read which file a scene names ("EnvSetName") |
 | 12 | Water and fluid disturbances | The simulations are render passes (ours). What actors inject into them is not read | **Ours** for the simulation; **Game** for the disturbance requests | Read the writers of the water sim's disturbance bits (0x1c0) and of the fluid sources |
 | 13 | The env cube's capture position | `env_cube_unit_position` 0x8034d910 reads `[[scene]+0xbf0]+0x20`; its writer is U | **Ours** (I: it follows the camera) | The writer of that object |
-
-For the zoo, which runs without the game, every **Game** input is a sample input or a file-driven stand-in for the
-game's logic (the placement rules of [pre-actor.md](pre-actor.md), the palette chain). Such a stand-in keeps its
-STOPGAP tag, but it is not work for hr.

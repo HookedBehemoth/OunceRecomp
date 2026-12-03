@@ -12,13 +12,13 @@ Marks: C = read in the code, the shaders, the files or a capture; I = inferred; 
 ## STOPGAP(vfx-wind): c14 +0x1c0
 
 `vfx_system_wind_set` 0x812ac520 is called only from `f_832c4c40` (0x832c7234), with the world's wind object
-`[[[g_84c9e898]]+0x578]`: direction (vfunc +0x100) × speed (+0xf8). The zoo uses the HF capture's (−4.82764, 0, −2.53643, 0).
+`[[[g_84c9e898]]+0x578]`: direction (vfunc +0x100) × speed (+0xf8). The old renderer used the HF capture's (−4.82764, 0, −2.53643, 0).
 To close it, model the wind object.
 
 ## STOPGAP(vfx-camera-area): the Camera user's area values
 
 The Camera user's trees switch on 環境エフェクトの種類 (global) and 雲環境の種類 (local). Their writers (`f_80e3a970`,
-`f_80e90180`, `f_81002c60`, `f_80e8dee0`) are not traced. The zoo picks by the map's name (I, from captures):
+`f_80e90180`, `f_81002c60`, `f_80e8dee0`) are not traced. The old renderer picked by the map's name (I, from captures):
 
 | Scene | 環境エフェクトの種類 | 雲環境の種類 |
 |---|---|---|
@@ -30,24 +30,24 @@ It assumes clear weather (rates 0), 天候 "Bluesky" and dry land (water rate �
 
 ## STOPGAP(vfx-tie): the draw list's order on equal keys
 
-List, key and sort are `System::BuildDrawList` and `SortDrawList`. Equal keys have no fixed order (introsort). The zoo keeps
+List, key and sort are `System::BuildDrawList` and `SortDrawList`. Equal keys have no fixed order (introsort). The old renderer kept
 the HF capture's rt 44 order: the order the esets entered the system's group lists (I). Two facts are open: eset +0xa0 is
 the translation (w unused), c13 +0x60 is the view's column 2, so the term is a view depth only if the matrix is stored
-transposed (I); and eset +0x28 and +0x38's writers (`vfx_eset_create` 0x8126f440 sets 0.0 and 0). The zoo takes the eset
+transposed (I); and eset +0x28 and +0x38's writers (`vfx_eset_create` 0x8126f440 sets 0.0 and 0). The old renderer took the eset
 term as 0, which agrees with HF's order. To close it, trace the group list's insertion and the column question.
 
 ## STOPGAP(vfx-c13-30): c13 +0x30
 
 `draw_method_dispatch` sets π/2, then `vfx_view_param_finish` 0x8027cde0 takes `[[sys+0x1030]+0x22d0]`. Its writer is not
-traced. The HF capture holds 0x3fc8f5c3 (1.57), which the zoo writes.
+traced. The HF capture holds 0x3fc8f5c3 (1.57), which the old renderer wrote.
 
 ## STOPGAP(vfx-cb3): the u7 block
 
 `NnVfx3CustomShaderConstantBuffer3` (0x200 bytes); names CustomShaderConstantBuffer0..4 are bound by
 `vfx_custom_shader_slot_names` 0x801a2530. The writer is not traced. Contents look like gsys's: camera direction and eye
-+0x00 / +0x10, matrices +0xc0 / +0x100, wind +0x140 (I). The zoo binds HF's rt 44 block for every draw (`hr/vfx_stopgap.h`).
++0x00 / +0x10, matrices +0xc0 / +0x100, wind +0x140 (I). The old renderer bound HF's rt 44 block for every draw.
 
-## What the zoo does not draw
+## What the old renderer did not draw
 
 In the fog pair: the continuous emitters, RandomType 0 and 1 emitters (`HrlField_Desert_00`'s `Single_SmokeFar_*`, 7 draws of
 HF rt 44), the eset cull's method 5 exemption ([fog.md](fog.md)), the DeathMountain clouds and the sun. Outside the pair it draws
@@ -66,9 +66,9 @@ no particle. In the Kokiri capture these programs match by shader key (C, `ptcl.
 
 ### The eset cull
 
-Code: `gsys::CullVfxEmitterSet` (`hr/vfx.cpp` `vfx_eset_in_view` is the zoo's). Also before drawing: eset +0x19 and +0x1a bit
+Code: `gsys::CullVfxEmitterSet`. Also before drawing: eset +0x19 and +0x1a bit
 0 clear and |alpha| > eps, then the system callbacks. The occlusion grid test runs only with eset +0xb0 == 1 (writer not
-found). The zoo has neither it nor the clip planes (views with +0xa8 ≠ −1).
+found). The old renderer had neither it nor the clip planes (views with +0xa8 ≠ −1).
 
 ### The DrawPass values and the `_1` variation
 
@@ -82,7 +82,7 @@ and 3 tail-call `pass_water` 0x80279400, which turns colour writes off and draws
 `vfx_particle_renderer_res_init` 0x8128e0c0 reads: `IsZBufferTestEnabled`, `IsZBufferWriteEnabled`; `ZBufferTestPassType` (0
 never, 1 always, 2 equal, 3 not-equal, 4 less, 5 less-equal, 6 greater, 7 greater-equal); `IsBlendEnabled`; `BlendType` (0 normal
 SRC_ALPHA, 1−SRC_ALPHA; 1 additive; 2 subtractive, reversed; 3 multiply; 4 screen; 5 premultiplied); `DisplaySurfaceType`
-(0 none, 1 back, 2 front); `IsParticleRenderingEnabled`. `ptcl.py` has the maps. The zoo fixes BlendType 0 and
+(0 none, 1 back, 2 front); `IsParticleRenderingEnabled`. `ptcl.py` has the maps. The old renderer fixed BlendType 0 and
 LEQUAL except on the fog pair.
 
 ### Where the game reads the channels
@@ -205,9 +205,9 @@ alpha +0x1a0 / +0x1a4 1, wind +0x1c0 (0.835, 0, 0.471).
 
 ## Open questions
 
-- **The DrawPass 5 haze** over HF's far mountains is too strong in the zoo (I: missing draws in front, [fog.md](fog.md)).
+- **The DrawPass 5 haze** over HF's far mountains was too strong in the old renderer (I: missing draws in front, [fog.md](fog.md)).
 - **Flags 5 and 6** (`f_81255240`, instance +0x10): the channel that fills them.
-- **The emitter time:** the zoo passes HF's 1144.35; the game's is accumulated since creation (the frame is U).
+- **The emitter time:** the old renderer passed HF's 1144.35; the game's is accumulated since creation (the frame is U).
 - **c14 +0x15c / +0x16c** against `Time`: (1, t − 1) in both captures (I).
 - **Emission modules:** shapes other than point and circle, Spin, GpuNoise; the CPU path (`e+0x20 == 1`, `f_8125ff80`).
 - **The sparkle's texture:** the file names `Noise_Perlin_Distrotion_03_Dst`; the capture bound `Noise_Abstract_FlowMap_00_Dst`.

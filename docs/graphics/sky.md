@@ -1,7 +1,6 @@
 # Sky: what is not in libs
 
-The sky's blocks are code: [gsys: environment](../../libs/docs/gsys-environment.md), `gsys_SkyAtmosphere.h`. The sky
-drawing (table bake, `sky_analyze`, the draw) is in `hr/sky.cpp`. This page keeps the `STOPGAP` sources, captures and
+The sky's blocks are code: [gsys: environment](../../libs/docs/gsys-environment.md), `gsys_SkyAtmosphere.h`. This page keeps the `STOPGAP` sources, captures and
 open questions. Marks: C = read; I = inferred; U = unknown. `[ca0]` is the cube sky, `[c98]` the main sky.
 
 ## `ground_color`
@@ -14,7 +13,7 @@ rgb and 1 − alpha: (0, 0, 0, 1) outdoors (every capture), (0, 0, 0, 0) in a du
 
 When no palette has a field, the game takes the root struct's value. Its constructor is not found (U).
 
-| Field | Zoo default | Evidence |
+| Field | Old renderer's default | Evidence |
 |---|---|---|
 | `SfParam_far` | 15000 | volume_fog_scene (I) |
 | `SfParam_density` | 0.85 | volume_fog_scene (I) |
@@ -71,7 +70,7 @@ The seven HF cloud draws have no shadow pass. The self-shadow is baked into two 
   clamped, times LgtA or LgtB; + 5 × luminance of the sum × the ambient tint.
 - **Alpha:** sat(Texture0.a × Generic6.w × Generic9.x) × Generic9.x; discarded at 0.
 
-All uniform words of the seven draws equal the zoo's. Not compared: the ambient record, the volumes, the water result.
+All uniform words of the seven draws equal what the old renderer computed. Not compared: the ambient record, the volumes, the water result.
 
 ## Stars and the system blocks
 
@@ -84,7 +83,7 @@ All uniform words of the seven draws equal the zoo's. Not compared: the ambient 
 
 - **`[sky+0xbc0]` bits 0–2:** no writer found (0x1130060 at construction; bit 2 set for the cube sky). The Sage Room bakes
   the table but records no sky draw.
-- **wm+0xb5c** (sky +0x860): `f_83445180` over the palette's time window; not read. The zoo keeps 0 (I).
+- **wm+0xb5c** (sky +0x860): `f_83445180` over the palette's time window; not read. The old renderer kept 0 (I).
 - **wm+0xcf8 bit 0** zeroes SfParam_density. Its writer is not read.
 - **FogStart / FogEnd blend paths** (0x803daf..0x803db10c): not read; a still scene does not take them (I).
 

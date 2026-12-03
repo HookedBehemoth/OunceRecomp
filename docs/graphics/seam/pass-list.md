@@ -15,7 +15,7 @@ are a lower bound.
   manifest, so the place in the order is not known; use "called from".
 - Called from: direct calls inside the list. `–`: none found. Such a function is called through a pointer or from
   outside the list.
-- Seen in: where the address was found. `test`: in a script under `hr/port/tests`. `doc`: in `libs/docs`. This is a hint
+- Seen in: where the address was found. `test`: in a script of the deleted `hr/port/tests`. `doc`: in `libs/docs`. This is a hint
   where to look first: it does **not** say that libs has the function.
 - NVN: without the `nvnCommandBuffer` / `nvn` at the front. Calls through pointers that the tool could not name are in
   "Indirect": some of them may be NVN.

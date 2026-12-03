@@ -120,8 +120,8 @@ default that `actor_grid_slots_gather` compares against.)
    - any other type: d.x² + d.y² + d.z² ≤ R².
 
    Point 1 is not tested (0x8036eccc goes from point 0 to point 2). Points 0 and 2..5 use this test inline. Point 6
-   goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), the same test as a function. (C: the test
-   `hr/port/tests/actor_judge` runs both against libs `game::ActorJudge`.)
+   goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), the same test as a function. (C; libs
+   `game::ActorJudge`.)
 6. **The result.** The slot is displayed iff any point passes.
 
 ### The reference points

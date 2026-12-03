@@ -108,14 +108,10 @@ The user decided to drop it before all passes run translated. Gone: `model_mirro
 `zoo_placed.cpp`, the mirror's part of `hr_host.*`, four settings, `hos_code_ptr_as_guest`, `gpu_pool_texture`, `gpu_pool_sampler`.
 
 What stays, and why:
-- `hrhost/engine_blocks.h`: 16 hr files name it, and the zoo links four that include it.
 - `renderer/vk_fence.*`: `hr.compare` hashes targets for the frozen-scene comparison. Its sink (`gpu_compare_sink`,
   `gpu_compare_inputs`) has no caller now.
-- `hr/compare.*` with `cmp_check`: they compare dumped files.
-- In hr, linked into no program now, but their headers are included by files that are: `mirror`, `skeleton`, `cull_port`,
-  `local_shadow_draw`, `local_shadow_port`. `nn_os_port` is linked into none either.
-- `env_port`, `foliage_ctx_port`, `rendering_mode_port` in hr: the module links them by name.
-- Some zoo-only inputs in `zoo-inputs.md` and `takeover.md` name the deleted files; those pages describe how the values were captured.
+
+hr itself, the zoo, `cmp_check` and `hrhost/engine_blocks.h` went the same day.
 
 ## F: development aids
 
@@ -168,6 +164,5 @@ What stays, and why:
 - That deleting A rows changes nothing in the lifted code around them. They sit in hot game code, so a build and a run are needed.
 - That the settings (bloom, shadow size, field of view) look right with the spine on. The call is there; the picture was not compared.
 - Whether the churn is equal, and whether `rt_slots.c` still changes anything with the spine off only in rare scenes.
-- What hr's drawing code the zoo alone needs. It is therefore not in the E line count.
 - Sizes of functions marked "not listed".
 - Whether the six-thread timing hides an order problem (`job_sync.c` in particular).

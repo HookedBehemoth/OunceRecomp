@@ -29,7 +29,7 @@ Marks are explained in the [index](README.md#marks-and-addresses).
   out the last place first, so the first model volume is 0x40 + 31, and a freed one is used first. Hyrule Field's two
   are 95 and 94.
 - **Which volumes draw.** A model volume needs the view's bit in both of the model's view words, then its sphere test.
-  The two in Hyrule Field are the ones whose surface is also drawn. The zoo draws all 14: `STOPGAP(water-view-test)`.
+  The two in Hyrule Field are the ones whose surface is also drawn. The old renderer drew all 14: `STOPGAP(water-view-test)`.
 - **Values.** Water fog type 0, caustics ratio 1 is the default and what Hyrule Field has. An override sets fog type 1
   to 4.
 - **The simulation runs for 3 seconds after the last disturbance.** A disturbance is an effect of group 0x10000

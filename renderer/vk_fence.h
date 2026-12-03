@@ -1,22 +1,22 @@
 // hr.compare=<present> (hr.compare_every=<N>): the game's side of the frame comparison (work/handover/compare.md). In the
-// frame after that present (and every N presents after it), the passes tools/verify/targets.json names are found in the
-// frame's step order, their targets copied in their own format, and each one handed to hr after the frame's GPU work is
-// done: its texels, their XXH64 (seed 0), and its pass's draws (code keys, uniform blocks), through the sink hr's host
-// gives (gpu_compare_sink; without one each target is logged only).
+// frame after that present (and every N presents after it), the passes kRules names (vk_fence.cpp) are found in the
+// frame's step order, their targets copied in their own format, and each one handed on after the frame's GPU work is
+// done: its texels, their XXH64 (seed 0), and its pass's draws (code keys, uniform blocks), through a sink
+// (gpu_compare_sink; nothing gives one now, so each target is logged only).
 //
 // The frame's steps are numbered as debug.dump numbers them: each attachment of each pass that ends, in submission order.
 // A target is found by one of two rules (vk_fence.cpp kRules):
-// - a program row: the pass whose last program, attachment and width match (the first match, or the nth, or the last), as
-//   verify.py select reads targets.json; its attachment is copied as the pass ends;
+// - a program row: the pass whose last program, attachment and width match (the first match, or the nth, or the last);
+//   its attachment is copied as the pass ends;
 // - a slot row: the image a consumer program's fragment stage samples at a fixed driver-bank slot. It is copied as the
 //   consumer's pass ends, which leaves it as its last write before the consumer made it; that write's pass (the last step
 //   on the image before the copy) is the target's pass.
 //
-// Inputs (substitution): hr may ask, through gpu_compare_inputs, for the inputs of the passes whose last program is one
+// Inputs: a caller may ask (none does now), through gpu_compare_inputs, for the inputs of the passes whose last program is one
 // of a list. At the comparison frames from then on, each such pass's sampled images that are not prepared assets are
 // copied as it ends (level 0, every layer) and handed after the rows, one record per layer, named
 // "in <program> s<stage> c<bank>+<offset>[ layer <k>]", with the step and program of the pass that read them and att
-// "in". hr keeps them to draw that pass from the game's inputs.
+// "in".
 #pragma once
 #include <cstdint>
 #include <vector>

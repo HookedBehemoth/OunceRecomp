@@ -1,7 +1,6 @@
 # Ambient probe and environment cubes: what is not in libs
 
-Cube capture is code: [gsys: lights](../../libs/docs/gsys-lights.md), `agl_CubeMap.h`, `gsys_EnvCubeCapture.h`. The
-sky record is in `hr/ambient.cpp`. This page keeps the `STOPGAP` sources, the probe cube copy and open questions. Baked
+Cube capture is code: [gsys: lights](../../libs/docs/gsys-lights.md), `agl_CubeMap.h`, `gsys_EnvCubeCapture.h`. This page keeps the `STOPGAP` sources, the probe cube copy and open questions. Baked
 probes are in [light-probes](light-probes.md). Marks: C = read; I = inferred; U = unknown.
 
 ## STOPGAP(sky-light-w): the light block's +0x0c
@@ -13,7 +12,7 @@ and the fog blend. 1 in every capture; its writer is U.
 
 The eye is the unit's +0x278, from `[[scene]+0xbf0]+0x20` (`CubeProbeCopy::UpdateUnitPosition`). The writer is U. In six
 captures it is the camera's look-at point: along the horizontal forward by the shadow focus (Deku 3.585, Sage 3.5,
-Kokiri 3.83), y unchanged (exact). The zoo uses that point (I).
+Kokiri 3.83), y unchanged (exact). The old renderer used that point (I).
 
 ## STOPGAP(cube-near-far): the face draw's near and far
 
@@ -24,12 +23,12 @@ and HF have index 0, Deku 1.
 
 ## STOPGAP(volume-flags): env 0x440 and 0x444
 
-The zoo writes 1 and 1. The game derives them from the `Volume0..7` flags (`GraphicsVolume::ReadParams`;
+The old renderer wrote 1 and 1. The game derives them from the `Volume0..7` flags (`GraphicsVolume::ReadParams`;
 env 0x440: Volume3 ? 0 : Volume1 ? 1 : scene+0x1178 bit 5; env 0x444: Volume0 && !Volume2). What fills the hash map is U.
 The hashes: 0x77668456, 0xa111530f, 0x4e000d81, 0x552950d7, 0x8472bd33, 0xe3ca3043, 0x21a31b6a, 0x40048493. Both were 1 in all
 six captures.
 
-## Passes the zoo does not draw
+## Passes the old renderer did not draw
 
 - **Bake lights in the faces** (`8027a258`): programs `1db60f10018f042b` (flat, LIGHT_TYPE 0 and 2) and
   `b3478a1409526492` (spot: `cDir`, `cOuterCosAngle`). A 240-index sphere per light, radius 0.1 or 0.06, blend over, depth

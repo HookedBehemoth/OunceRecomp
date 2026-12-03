@@ -15,7 +15,7 @@
 // pass_local_shadow object, also the model unit's "local depth shadow"), and one light of it. Every offset in a
 // comment is the engine's; unknown spans are reservedXXXX arrays.
 //
-// Replaces (hr/port):
+// Replaces (the deleted whole-function ports):
 //   shadow/local_shadow_types.h        Vec4, LocalLightFlag, LightCamera, LightProjection, LocalShadowLight,
 //                                      LightPassListEntry, LightListEntry, ProgramOption, ResolveProgramSet,
 //                                      LocalManagerFlag, LocalShadowManager

@@ -5,8 +5,8 @@ The fluid is a 2D Eulerian fluid on a 512² (or 1024²) grid around the camera. 
 - the Deku and Kokiri ground fog, drawn as a height-field volume by mesh shaders;
 - the turf's `cFluidSimulationVelocity` input.
 
-None of it is in libs or in the zoo, except the declaration of `fluid_update` (`libs` `gsys_Env.h`). The zoo binds zero velocity to the turf and
-skips the fog draw. This page is the recipe to write it. The fog side is in [fog.md](fog.md) "The fluid fog"; the noise texture is
+None of it is in libs, except the declaration of `fluid_update` (`libs` `gsys_Env.h`). The old renderer bound zero velocity
+to the turf and skipped the fog draw. This page is the recipe to write it. The fog side is in [fog.md](fog.md) "The fluid fog"; the noise texture is
 `gsys::GradientNoiseTexture`.
 
 Marks: C = read in the listing at the cited address; I = inferred; U = unknown.
@@ -384,7 +384,7 @@ and w only. Neither sample has a phase event in its last 217 steps.
   w0 = (s ^ s >> 30)·0x6c078965 + 1; w_i = (w_{i−1} ^ w_{i−1} >> 30)·0x6c078965 + (i+1), 32-bit (0x80fd7098..0x80fd70d4).
 - **Patch point.** `games/oot/patches/determinism.c` (0x8048c7cc): the update's state is replaced with a private one in capture mode.
 - **Step count.** Every update that passes the gates adds dt to T and reaches the patch point once (the only `ret` is
-  B106). The patch's call count is the zoo's step count n.
+  B106). The patch's call count is the step count n.
 - **Other inputs to log per update**: T, the update count, cUBO 0x18, 0x250..0x25c, 0x260, the three phase pairs, the
   world wind, the main light, the camera, and the force UBOs.
 
@@ -396,5 +396,5 @@ and w only. Neither sample has a phase event in its last 217 steps.
 - The force UBO writers (footsteps and hits).
 - Which ELink2 user spawns `Env_2DVolume_KokiriForest_00` and `_InsideDekuTree_00` (the ELink file names
   `Env_2DVolume_KokiriForest` and `2DVolume_InsideDekuTree`).
-- Grid movement in the last ~400 steps before a capture (FL1); the zoo assumes a static camera at the sample eye.
+- Grid movement in the last ~400 steps before a capture (FL1); a static camera is assumed.
 - ProbeReference contents (shared with the volume fog; parked queue item).

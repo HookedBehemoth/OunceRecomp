@@ -6,6 +6,9 @@
 # when that is all it knows; '# ?' marks a doubt or notes that disagree. Mid-function sites (lr, splice points) name the
 # function that contains them.
 #
+# A note that names a file of hr/ or zoo/, or docs/graphics/zoo*.md: the deleted old renderer's, last in commit 526ab61ce
+# (zoo-inputs.md is stand-in-values.md now).
+#
 # Prefixes: actor_, agl_, async_, audio_, camera_, config_, cull_, desc_, display_, draw_, dta_, dynres_, event_,
 #   exposure_, font_, frame_, fs_, g3d_, gamedata_, gfx_, gfx_shader_, gfx_texture_, gpu_pool_, heap_, hid_, job_,
 #   layer_, libc_, lyr_hook_, map_, math_, mesh_, model_, module_, movie_, ndsr_, ndve_, net_, occl_, os_, pass_,
