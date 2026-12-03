@@ -24,3 +24,12 @@ PATCH_FUNC(0x809f1e10, word(0xf9400069), body(0x6f1fb566702fad82), aapcs, w0, te
     if (api) return api->spine_terrain_normal_map(GP(maker), GP(holder), GP(target), GP(resources));
     return guest_orig(orig, maker, holder, target, resources);
 }
+
+/* The block of a view of a terrain scene. A scene with a writer of its own (none is known) stays the game's */
+PATCH_FUNC(0x80a33ad0, word(0xd503237f), body(0xf6c766b93df75914), aapcs, none, terrain_view_block, orig, sp, as(x0, scene), as(w1, view), as(w2, all_copies)) {
+    const hr_host_api *api = frame_spine();
+    const int done = api && api->spine_terrain_view_block(GP(scene), (uint32_t)view, (uint32_t)all_copies);
+    static volatile int32_t n;
+    if (os_atomic_inc(&n) == 1) hos_log("terrain: a view block is written, by %s", done ? "libs" : "the game");
+    if (!done) guest_orig(orig, scene, view, all_copies);
+}

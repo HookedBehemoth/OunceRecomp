@@ -773,6 +773,7 @@ struct System {
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
     static System* s_pInstance;
+    static const System& GetInstance();   // the game's
 };
 static_assert(NN_OFFSETOF(System, temp_heap) == 0x20);
 static_assert(NN_OFFSETOF(System, cache_root) == 0x4d0);

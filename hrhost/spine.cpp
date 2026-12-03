@@ -266,6 +266,12 @@ extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_g
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
 }
+extern "C" __attribute__((visibility("default"))) int hr_host_spine_terrain_view_block(void* scene, uint32_t view, uint32_t all_copies) {
+    auto& s = *static_cast<tera::Scene*>(scene);
+    if (s.view_block_writer != nullptr) return 0;
+    s.ViewRefresh(view, (all_copies & 1) != 0);
+    return 1;
+}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain_normal_map(const void* maker, void* holder, const void* target,
                                                                                             const void* resources) {
     return static_cast<const tera::NormalMapResource*>(maker)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::RegisteredTextureData*>(target),
