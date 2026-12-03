@@ -125,7 +125,6 @@
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
-    ENGINE_CALL(void, blit_copy, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
     ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
@@ -174,7 +173,6 @@
     ENGINE_CALL(void, pass_visualize_opa_debug, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
-    ENGINE_CALL(void, pass_reflection, (void* pReflection, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
     ENGINE_CALL(void, gbuffer_textures_set, (void* pDeferred, void* pView)) \
@@ -285,7 +283,12 @@
     ENGINE_PLACE(PictureColor) \
     ENGINE_PLACE(PictureDepth) \
     ENGINE_PLACE(PictureSpread) \
-    ENGINE_PLACE(PictureCopy)
+    ENGINE_PLACE(PictureCopy) \
+    ENGINE_PLACE(ReflectionColor) \
+    ENGINE_PLACE(ReflectionDepth) \
+    ENGINE_PLACE(ReflectionBuffer) \
+    ENGINE_PLACE(ReflectionReduce) \
+    ENGINE_PLACE(ReflectionBlur)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

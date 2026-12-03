@@ -324,12 +324,14 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | `pass_reflection` 0x8360b600 | 680 | `pass_opaque_xlu` | – | – | `f_80355650`, `f_80c559e0`, `f_809f03f0`, `f_8113f120`; 24 shared | 2 |
 | – | `pass_reflection_channels` 0x8360c100 | 7 | – | – | – | `f_8353a260` | 0 |
 
-Translated here: `pass_deferred_lighting` (with `f_809ebf80`), `pass_skin_shading` and `pass_wet_mask`. Paths of the first that no scene has
+Translated here: `pass_deferred_lighting` (with `f_809ebf80`), `pass_skin_shading`, `pass_wet_mask`, `pass_reflection` and `pass_reflection_channels`. Paths of the first that no scene has
 reached: the kernel blur (`f_809ebf80`), the blur at the full and at a quarter of the size, and texture 7.
 Of the second: no scene has reached the mip levels of one texture, two levels, more than one blur of a level, the border, the
 other format, the view's own depth as the first depth target, and the pass switched off.
 Of the third: no scene has reached the effects, nor a volume of another kind or with its last number at 0 or above. The
 second draw ran only with its switch forced on.
+Of the fourth: the game made no reflection object in the five scenes looked at, so it ran only on made-up objects (all four
+formats, with and without reduction, 0 to 3 blurs); its models' callback ran only empty. The fifth never ran.
 
 ### 11. Scene colour steps and the pipeline switch: 15 functions, 11,103 instructions
 

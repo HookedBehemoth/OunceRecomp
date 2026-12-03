@@ -202,6 +202,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_up_targ
                               *static_cast<const agl::Viewport*>(viewport), flags, clear_flags,
                               *static_cast<const agl::RenderBufferClearValues*>(values));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_blit_copy(void* holder, const void* draw) {
+    const hr::TranslatedFrame frame;
+    agl::record::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::record::TextureDraw*>(draw));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_texture(void* holder, const void* program, const void* draw) {
     agl::record::DrawTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::ShaderProgram*>(program),
                              *static_cast<const agl::record::TextureDraw*>(draw));

@@ -486,9 +486,11 @@ static_assert(NN_OFFSETOF(ShadingSet, pRecords) == 0x18);
 
 /// A view's record of the reflection target
 struct ReflectionRecord {
-    u8 reserved000[8] = {};
-    u8 texture[0x398] = {};                       // +0x008: the reflection's sampled texture
+    void* pTexture = nullptr;                     // +0x000: a dynamic texture
+    u8 texture[0x128] = {};                       // +0x008: the reflection's sampler
+    sead::Frustum frustum;                        // +0x130
 };
+static_assert(NN_OFFSETOF(ReflectionRecord, frustum) == 0x130);
 static_assert(sizeof(ReflectionRecord) == 0x3a0);
 
 /// The reflection target (passes 0xf..0x12)
@@ -497,17 +499,37 @@ struct ReflectionTarget {
     u32 recordCount = 0;                          // +0x1c0: a view slot at or past it uses record 0
     u8 reserved1c4[4] = {};
     ReflectionRecord* pRecords = nullptr;         // +0x1c8
-    u8 reserved1d0[0x2e8 - 0x1d0] = {};
+    u32 sizeFlags = 0;                            // +0x1d0: Flag_*
+    u8 reserved1d4[0x248 - 0x1d4] = {};
+    f32 fadeEnd = 0.0f;                           // +0x248: where the reflection is gone, and where it is whole (guesses)
+    u8 reserved24c[0x268 - 0x24c] = {};
+    f32 fadeStart = 0.0f;                         // +0x268
+    u8 reserved26c[0x288 - 0x26c] = {};
+    u32 blurAxes = 0;                             // +0x288: BlurAxes_*
+    u8 reserved28c[0x2a8 - 0x28c] = {};
+    s32 blurCount = 0;                            // +0x2a8
+    u8 reserved2ac[0x2c8 - 0x2ac] = {};
+    f32 blurWidth[2] = {};                        // +0x2c8: in texels
+    u8 reserved2d0[0x2e8 - 0x2d0] = {};
     s32 formatIndex = 0;                          // +0x2e8
-    u8 reserved2ec[0x330 - 0x2ec] = {};
+    u8 reserved2ec[0x308 - 0x2ec] = {};
+    f32 clearColor[3] = {};                       // +0x308
+    u8 reserved314[0x330 - 0x314] = {};
     f32 scaleX = 0.0f;                            // +0x330: the reflection keys' scissor scale
     f32 scaleY = 0.0f;                            // +0x334
+
+    static constexpr u32 Flag_MultipleOf8 = 1u << 0;   // the target's size
+    static constexpr u32 BlurAxes_AlternateFrom = 2;   // below: y alone; this: x, y in turn; above: x alone
 };
+static_assert(NN_OFFSETOF(ReflectionTarget, fadeEnd) == 0x248);
+static_assert(NN_OFFSETOF(ReflectionTarget, blurAxes) == 0x288);
+static_assert(NN_OFFSETOF(ReflectionTarget, blurWidth) == 0x2c8);
+static_assert(NN_OFFSETOF(ReflectionTarget, clearColor) == 0x308);
 static_assert(NN_OFFSETOF(ReflectionTarget, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(ReflectionTarget, formatIndex) == 0x2e8);
 static_assert(NN_OFFSETOF(ReflectionTarget, scaleX) == 0x330);
 
-/// The reflection target's format (not ported)
+/// The reflection target's format (pass_reflection_channels)
 u32 GetReflectionTargetFormat(const ReflectionTarget& target);
 
 class RenderPipeline;

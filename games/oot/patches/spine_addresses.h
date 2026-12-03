@@ -126,4 +126,9 @@
     X(PictureColor, 0x836ccecc, 0x83d7a59e) \
     X(PictureDepth, 0x836ccf08, 0x83d6d5e9) \
     X(PictureSpread, 0x836ccf40, 0x83d7bbf6) \
-    X(PictureCopy, 0x836ccf94, 0x83cfc84b)
+    X(PictureCopy, 0x836ccf94, 0x83cfc84b) \
+    X(ReflectionColor, 0x8360b818, 0x83d2e380) \
+    X(ReflectionDepth, 0x8360b864, 0x83def86b) \
+    X(ReflectionBuffer, 0x8360ba6c, 0x83dd5655) \
+    X(ReflectionReduce, 0x8360bd30, 0x83e1742b) \
+    X(ReflectionBlur, 0x8360be78, 0x83d3aa7c)

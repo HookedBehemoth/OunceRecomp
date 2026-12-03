@@ -216,7 +216,6 @@ GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1
 GUEST_FN(0x8027f6e0, w0, reduced_target_begin, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, isQuat));
 GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
-GUEST_FN(0x8113f120, none, blit_copy, as(x0, void *, holder), as(x1, void *, arguments));
 GUEST_FN(0x835598a0, none, blit_convert, as(x0, void *, holder), as(x1, void *, sampler), as(x2, void *, viewport), as(x3, void *, unkA), as(x4, void *, unkB), as(x5, void *, rectangle));
 GUEST_FN(0x835553c0, none, blit_debug, as(x0, void *, holder), as(x1, void *, arguments));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
@@ -275,7 +274,6 @@ GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1
 GUEST_FN(0x83614030, none, pass_visualize_opa_debug, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80272ae0, none, depth_buffer_frame_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
-GUEST_FN(0x8360b600, none, pass_reflection, as(x0, void *, reflection), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
 GUEST_FN(0x8360d180, none, gbuffer_textures_set, as(x0, void *, deferred), as(x1, void *, view));
 GUEST_FN(0x835b4890, none, gbuffer_bind, as(x0, void *, format), as(x1, void *, holder), as(w2, int32_t, set));

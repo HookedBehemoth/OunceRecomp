@@ -519,8 +519,9 @@ void BindVertexStates(DrawHolder& holder, const VertexArray& array) {
     Nvn().CommandBufferBindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
 }
 
-void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages) {
-    if (target.pPool == nullptr) return;
+namespace {
+
+void RecordBarrier(DrawHolder& holder, const BarrierStages& stages) {
     u32 bits = stages.flags & BarrierStages::OrderMask;
     if (bits != 0) {
         if ((stages.flags & BarrierStages::ZCull) != 0) bits |= nvn::BarrierBits_InvalidateZcull;
@@ -528,6 +529,23 @@ void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStage
         if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
     }
     Nvn().CommandBufferBarrier(holder.pCommands, bits);
+}
+
+bool HasTarget(const RenderBuffer& buffer) {
+    for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
+        if (buffer.GetRenderTargetColor(i) != nullptr) return true;
+    }
+    return buffer.GetRenderTargetDepth() != nullptr;
+}
+
+}  // namespace
+
+void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages) {
+    if (target.pPool != nullptr) RecordBarrier(holder, stages);
+}
+
+void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages) {
+    if (HasTarget(buffer)) RecordBarrier(holder, stages);
 }
 
 }  // namespace agl::record

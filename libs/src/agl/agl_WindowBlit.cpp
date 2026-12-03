@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "agl/agl_RecordSampler.h"
+#include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
@@ -13,18 +14,6 @@ namespace {
 constexpr u32 kFormatRgba8Srgb = 0x38;   // NVN's
 constexpr u16 kTextureArray = 3;
 constexpr usize kVtableHeader = 0x10;
-
-/// What the plain copy is given
-struct CopyArguments {
-    void* pSampler = nullptr;
-    void* pViewport = nullptr;
-    const void* pUnk10 = nullptr;   // two of the game's objects (meaning unknown)
-    const void* pUnk18 = nullptr;
-    s32 flip = 0;
-    s32 width = 0;
-    s32 height = 0;
-    s32 unk2c = -1;
-};
 
 struct DebugArguments {
     u8 kind = 0;
@@ -124,14 +113,14 @@ void WindowBlit::DrawRgba8(DrawHolder& target, BlitWindow& window) const {
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
 
-    CopyArguments arguments;
-    arguments.pSampler = &sampler.Get();
-    arguments.pViewport = &viewport;
-    arguments.pUnk10 = addresses.pBlitUnkA;
-    arguments.pUnk18 = addresses.pBlitUnkB;
-    arguments.flip = isFlipped == 1 ? 1 : 0;
-    arguments.width = window.x1;
-    arguments.height = window.y1;
+    record::TextureDraw draw;
+    draw.pSampler = reinterpret_cast<TextureSamplerData*>(&sampler.Get());
+    draw.pViewport = &viewport;
+    draw.pScale = static_cast<const f32*>(addresses.pBlitUnkA);      // 1, 1
+    draw.pPosition = static_cast<const f32*>(addresses.pBlitUnkB);   // 0, 0
+    draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
+    draw.unk24 = window.x1;
+    draw.unk28 = window.y1;
     const bool isConverted = (mode & Mode_Mask) == Mode_Convert;
     if (debugKind != 0) {
         DebugArguments debug;
@@ -139,10 +128,10 @@ void WindowBlit::DrawRgba8(DrawHolder& target, BlitWindow& window) const {
         debug.isPlain = isConverted ? 0 : 1;
         calls.blit_debug(&holder, &debug);
     } else if (isConverted) {
-        calls.blit_convert(&holder, arguments.pSampler, &viewport, const_cast<void*>(arguments.pUnk10),
-                           const_cast<void*>(arguments.pUnk18), &arguments.flip);
+        calls.blit_convert(&holder, draw.pSampler, &viewport, const_cast<f32*>(draw.pScale), const_cast<f32*>(draw.pPosition),
+                           &draw.isOtherVariation);
     } else {
-        calls.blit_copy(&holder, &arguments);
+        record::CopyTexture(holder, draw);
     }
     holder.savedFlags &= static_cast<u8>(~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);

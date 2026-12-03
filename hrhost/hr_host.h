@@ -355,6 +355,9 @@ void hr_host_spine_set_up_targets(void *buffer, void *holder, const void *viewpo
 void hr_host_spine_draw_texture(void *holder, const void *program, const void *draw);
 void hr_host_spine_draw_reduced_texture(void *holder, const void *draw, uint32_t reduction, float value);
 void hr_host_spine_wet_mask(void *pass, void *holder, uint32_t view_slot, const void *input);
+void hr_host_spine_blit_copy(void *holder, const void *draw);
+void hr_host_spine_reflection(void *reflection, void *holder, uint32_t view_slot, const void *buffer);
+void hr_host_spine_reflection_channels(const void *reflection, void *channels);
 void hr_host_spine_skin_shading(void *pass, void *holder, void *view, void *config);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
 void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags);
@@ -399,6 +402,9 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \
     X(spine_wet_mask) \
+    X(spine_blit_copy) \
+    X(spine_reflection) \
+    X(spine_reflection_channels) \
     X(spine_draw_reduced_texture) \
     X(spine_program_create) \
     X(spine_program_resolve) \

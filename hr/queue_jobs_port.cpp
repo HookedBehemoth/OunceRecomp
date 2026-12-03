@@ -71,8 +71,6 @@ struct PassInputs {
     bool have_shading = false;
     gsys::ReflectionTarget rt;
     bool have_rt = false;
-    bool have_rt_format = false;
-    uint32_t rt_format = 0;              // (g_83e400e0's word by the target's format index, record tag 70)
     std::unique_ptr<agl::env::CubeManager> probes;
     std::vector<gsys::RenderPassKey> probe_keys;
     std::vector<agl::env::CubeEntry> probe_entries;
@@ -573,11 +571,6 @@ size_t pass_setup_port_run(const GuestObjects& go) {
                 }
         }
         if (r->bytes.size() >= 24 + 0xc0 + 0x100 + 16) std::memcpy(p.mask_functions, r->bytes.data() + 24 + 0xc0 + 0x100, 16);
-        if (p.have_rt) {
-            uint32_t table[0x40];
-            std::memcpy(table, r->bytes.data() + 24 + 0xc0, sizeof table);
-            if (p.rt.formatIndex >= 0 && p.rt.formatIndex < 0x40) p.rt_format = table[p.rt.formatIndex], p.have_rt_format = true;
-        }
         if (const auto a = answers.find(w[1]); a != answers.end()) g_emitter_answer[p.e.get()] = a->second;
         bind_pass_inputs(p, *pipeline, listener);
         g_setup = &p, g_unanswered.clear();
@@ -653,11 +646,6 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32) {
     if (it != hr::g_emitter_answer.end()) return it->second;
     hr::g_unanswered = "f_83613830 (E, 0x13)'s answer (record tag 72)";
     return false;
-}
-u32 GetReflectionTargetFormat(const ReflectionTarget&) {
-    if (hr::g_setup && hr::g_setup->have_rt_format) return hr::g_setup->rt_format;
-    hr::g_unanswered = "the reflection target's format (g_83e400e0 by its index)";
-    return 0;
 }
 /// w[g_84e9f6b8] (the keys' viewport mode): the running setup's (record tag 70); 0 otherwise (hr draws the shadow
 /// cascades itself and does not run their target's state)

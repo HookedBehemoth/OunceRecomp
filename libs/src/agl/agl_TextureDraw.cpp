@@ -42,6 +42,12 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
     }
 }
 
+/// agl's own programs
+struct Programs {
+    u8 unk00[0x10] = {};
+    const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
+};
+
 }  // namespace
 
 void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size) {
@@ -77,11 +83,17 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     DrawIndices(holder, indices, indices.primitive, 1);
 }
 
+void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
+    constexpr u32 kProgram = 9;
+    const ShaderProgramVariations& variations =
+        *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[kProgram]->pVariations;
+    const u32 variation = draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u;
+    const ShaderProgram& program = *variations.GetVariation(variation);
+    BindProgram(holder, program);
+    DrawTexture(holder, program, draw);
+}
+
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value) {
-    struct Programs {
-        u8 unk00[0x10] = {};
-        const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
     constexpr u32 kFirstProgram = 9;
     constexpr u32 kMaxReduction = 4;
     constexpr u32 kConstant_Value = 12;

@@ -448,6 +448,11 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     CutQueueJobs(&view, &queue, &passEntry.key);
 }
 
+u32 GetReflectionTargetFormat(const ReflectionTarget& target) {
+    constexpr u32 kFormats[] = {0x23, 0x1e, 0x1a, 0x2c};
+    return kFormats[target.formatIndex];
+}
+
 void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
     const SunShadowModule& module = shadowModule;
     const DepthShadowParam& shadowParam = *module.pParam;

@@ -132,7 +132,7 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     state.flags |= 1u;
     agl::record::Apply(holder, state);
     agl::record::TextureDraw draw = MakeDraw(source, viewport);
-    engine::GetCalls().blit_copy(&holder, &draw);
+    agl::record::CopyTexture(holder, draw);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, agl::record::GetShown(color));
 }

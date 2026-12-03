@@ -8,6 +8,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_SkinShading.h"
+#include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_WetMask.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_FrameRecording.h"
@@ -190,6 +191,13 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_sourc
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_wet_mask(void* pass, void* holder, uint32_t view_slot, const void* input) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::WetMask*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<const gsys::WetMask::Input*>(input));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection(void* reflection, void* holder, uint32_t view_slot, const void* buffer) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::Reflection*>(reflection)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<const agl::RenderBuffer*>(buffer));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_reflection_channels(const void* reflection, void* channels) {
+    *static_cast<gsys::ReflectionChannels*>(channels) = static_cast<const gsys::Reflection*>(reflection)->GetChannels();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_skin_shading(void* pass, void* holder, void* view, void* config) {
     const hr::TranslatedFrame frame;

@@ -131,5 +131,7 @@ struct BarrierTarget {
 };
 static_assert(NN_OFFSETOF(BarrierTarget, pPool) == 0x10);
 void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages);   // f_809ebc00
+/// The same for a buffer's targets: without a target there is nothing to wait for (f_809f03f0)
+void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages);
 
 }  // namespace agl::record

@@ -8,6 +8,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_SnapshotModels.h"
@@ -288,7 +289,7 @@ void OpaqueXluStep::DrawReflection() {
     if (pipeline.pReflection == nullptr || pipeline.pProbeOptions->reflectionPasses != 1) return;
     if ((view.flags54d8 & RmViewRecord::Flag54d8_Reflection) == 0) return;
     WriteTextures(kTextures_Reflection);
-    calls.pass_reflection(const_cast<ReflectionTarget*>(pipeline.pReflection), &holder, view.viewSlot, GetViewTarget());
+    reinterpret_cast<Reflection*>(const_cast<ReflectionTarget*>(pipeline.pReflection))->Draw(holder, view.viewSlot, *static_cast<const agl::RenderBuffer*>(GetViewTarget()));
     const ReflectionTarget& target = *pipeline.pReflection;
     view.SetTexture(kSlot_Reflection, GetRecord(target.pRecords, target.recordCount, view.viewSlot).texture);
 }

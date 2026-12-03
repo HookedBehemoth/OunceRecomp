@@ -13,13 +13,16 @@ struct TextureDraw {
     const Viewport* pViewport = nullptr;   // +0x08: what the rectangle's place is measured in
     const f32* pScale = nullptr;           // +0x10: x, y, of the texture's size
     const f32* pPosition = nullptr;        // +0x18: x, y
-    const void* pUnk20 = nullptr;
-    u32 unk28 = 0;
+    s32 isOtherVariation = 0;              // +0x20: 1: CopyTexture's program in its other variation
+    s32 unk24 = 0;
+    s32 unk28 = 0;
     s32 level = Level_First;               // +0x2c: whose size it is
 };
 static_assert(NN_OFFSETOF(TextureDraw, level) == 0x2c);
 
 void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw);   // agl_quad_texture_draw
+/// The texture as it is (blit_copy)
+void CopyTexture(DrawHolder& holder, const TextureDraw& draw);
 /// The texture at 1 / 2^reduction of its size, with the value for the program (f_8028fd90)
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value);
 

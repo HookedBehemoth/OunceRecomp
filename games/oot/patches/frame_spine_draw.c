@@ -749,3 +749,39 @@ PATCH_FUNC(0x80669b80, word(0xd503237f), body(0x11361c533a51cc86), aapcs, none, 
     else api->spine_wet_mask(GP(pass), GP(holder), (uint32_t)view_slot, GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x8360b600, word(0xd503237f), body(0xfd6367f077409705), aapcs, none, spine_pass_reflection, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, reflection), as(x1, holder), as(w2, view_slot), as(x3, buffer)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, reflection, holder, view_slot, buffer);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_reflection");
+    const int alternate = spine_alternate_begin("pass_reflection");
+    if (alternate == 1) guest_orig(orig, reflection, holder, view_slot, buffer);
+    else api->spine_reflection(GP(reflection), GP(holder), (uint32_t)view_slot, GP(buffer));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x8113f120, word(0xd503237f), body(0xbf6505d63c3cad63), aapcs, none, spine_blit_copy, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, holder), as(x1, draw)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, holder, draw);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "blit_copy");
+    const int alternate = spine_alternate_begin("blit_copy");
+    if (alternate == 1) guest_orig(orig, holder, draw);
+    else api->spine_blit_copy(GP(holder), GP(draw));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x8360c100, word(0xb982e809), body(0xcc285e2c73a7dbd5), aapcs, none, spine_reflection_channels, orig, as(x0, reflection), as(x8, channels)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, reflection, channels);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_reflection_channels");
+    api->spine_reflection_channels(GP(reflection), GP(channels));
+}

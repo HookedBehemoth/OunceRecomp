@@ -149,7 +149,6 @@ bool HasVfxEmitterGroup(const RmViewRecord& view, u32 group) {
     wr<uint64_t>(o + 0x30, reinterpret_cast<uint64_t>(&view));
     return ret & 1;
 }
-u32 GetReflectionTargetFormat(const ReflectionTarget& target) { return kFormatTable[target.formatIndex]; }
 // (the draw queue build's and the delegates' engine functions: not reached)
 void RenderPipeline::SetupQueues() { std::abort(); }
 void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) { std::abort(); }
