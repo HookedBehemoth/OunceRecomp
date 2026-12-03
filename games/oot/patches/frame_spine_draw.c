@@ -23,18 +23,28 @@ static void count_call(volatile int32_t *n, const char *what) {
 #define TARGET_TEXTURE_ID 0x70
 #define TARGET_VIEW 0xc8          /* the view, its dirty word, layer and level */
 #define TARGET_VIEW_SIZE 0x18
+#define TARGET_VIEW_DIRTY 0x10
 #define VIEW_BUFFER 0x520
 #define MANAGER_TEXTURE_COUNT 0x9f0
 #define MANAGER_TEXTURES 0x9f8
 #define MANAGER_FIRST_ID 0xa62
 #define TEXTURE_SIZE 0x28
 #define TEXTURE_FLAGS 4
+static uint64_t check_use_values(const hr_host_api *api, uint64_t buffer) {   /* (the GPU writes them) */
+    uint64_t sum = 0;
+    for (int i = 0; i < TARGET_COUNT; i++) {
+        const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
+        if (target) sum = sum * 3 + (api->spine_use_value(GP(target)) != 0 ? 1 : 2);
+    }
+    return sum;
+}
 static void check_keep_targets(uint64_t buffer) {
     const uint64_t manager = g_84e9fca8;
     for (int i = 0; i < TARGET_COUNT; i++) {
         const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
         if (!target) continue;
         spine_check_keep(GP(target + TARGET_VIEW), TARGET_VIEW_SIZE);
+        spine_check_keep_lock(TARGET_VIEW_DIRTY);
         const uint32_t index = G32(target + TARGET_TEXTURE_ID) - *(const uint16_t *)GP(manager + MANAGER_FIRST_ID);
         if (index < G32(manager + MANAGER_TEXTURE_COUNT))
             spine_check_keep(GP(G64(manager + MANAGER_TEXTURES) + index * (uint64_t)TEXTURE_SIZE + TEXTURE_FLAGS), 4);
@@ -275,14 +285,24 @@ PATCH_FUNC(0x80265760, word(0xd503237f), body(0xdf5073be64a4a463), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_set_render_targets");
+    uint64_t use[3] = {0};
     const int checked = spine_check_game("draw_set_render_targets", 0, holder, 0, 0);
     if (checked) {
         check_keep_targets(buffer);
+        use[0] = check_use_values(api, buffer);
         guest_orig(orig, buffer, holder, flags, keep);
         spine_check_dry();
+        use[1] = check_use_values(api, buffer);
     }
     api->spine_set_targets(GP(buffer), GP(holder), flags, keep);
-    if (checked) spine_check_end();
+    if (!checked) return;
+    use[2] = check_use_values(api, buffer);
+    const int shared = spine_check_shared();
+    if (spine_check_end()) {
+        hos_log("spine check: targets differ: use values %llx before the game's, %llx before libs', %llx after; %d kept places shared with another thread",
+                (unsigned long long)use[0], (unsigned long long)use[1], (unsigned long long)use[2], shared);
+        spine_check_print_kept();
+    }
 }
 PATCH_FUNC(0x809ebaf0, word(0xd503237f), body(0xa3b337702dccbe79), aapcs, none, spine_draw_targets_begin, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, buffer), as(x1, holder), as(x2, unused), as(w3, flags)) {
     const hr_host_api *api = frame_spine();

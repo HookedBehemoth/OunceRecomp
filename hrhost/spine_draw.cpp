@@ -23,6 +23,9 @@ agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(ho
 const agl::ShaderProgram& Program(const void* program) { return *static_cast<const agl::ShaderProgram*>(program); }
 }  // namespace
 
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_use_value(const void* target) {
+    return agl::record::ReadUseValue(*static_cast<const agl::RenderTarget*>(target));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_init_state(void* state) {
     const hr::TranslatedFrame frame;
     agl::record::Initialize(*static_cast<agl::DrawState*>(state));

@@ -24,8 +24,11 @@ int spine_check_control(void);   /* hr.spine_check: 2: a render job's two versio
 int spine_check_mode(void);   /* (of this thread) */
 int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t pass, uint64_t out);   /* 1: the check began */
 void spine_check_keep(void *memory, uint32_t size);   /* (after spine_check_game: memory that is before 2 as before 1, up to 256 bytes) */
+void spine_check_keep_lock(uint32_t offset);   /* (the memory kept last: the word at offset has a lock in its highest bit, which is never put back) */
 void spine_check_dry(void);
-void spine_check_end(void);
+int spine_check_end(void);   /* 1: the runs differ */
+int spine_check_shared(void);   /* (of the kept memory: how many places another thread had kept at the same time) */
+void spine_check_print_kept(void);
 void spine_check_result(const char *what, uint32_t libs, uint32_t game);   /* (what the two returned) */
 void spine_check_shape(const char *name);   /* (the calls that follow draw it) */
 int spine_check_skips_mutex(const void *mutex);   /* (a copied object's) */

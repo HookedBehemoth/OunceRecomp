@@ -2,6 +2,7 @@
 // the scissor, the end of a view.
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -179,7 +180,7 @@ s32 ShadowEntryObject::GetKind() const {
 
 s32 ShadowEntryObject::GetBoundKind() { return **static_cast<const s16* const*>(engine::GetAddresses().pShadowEntryKind); }
 
-void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { Game().system_texture_table_write(pView, mode); }
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { reinterpret_cast<agl::SystemTextureTable*>(pView)->Write(mode); }
 
 namespace {
 

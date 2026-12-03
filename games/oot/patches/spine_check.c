@@ -15,7 +15,8 @@ typedef struct {
     uint32_t f[3];
 } call;
 enum { CALLS_MAX = 1 << 16, HOLDER_SIZE = 0x300, KEPT_MAX = 32, KEPT_SIZE = 256 };
-typedef struct { void *memory; uint32_t size; uint8_t before[KEPT_SIZE], game[KEPT_SIZE]; } kept;
+typedef struct { void *memory; uint32_t size, lock;   /* (lock: the lock word's offset + 1, 0: none) */
+     uint8_t before[KEPT_SIZE], game[KEPT_SIZE]; } kept;
 typedef struct { uint8_t holder[HOLDER_SIZE], first_view; uint32_t out; } state;
 typedef struct {
     int mode, n[2], overflow;
@@ -27,6 +28,7 @@ typedef struct {
     call *calls[2];
 } check;
 static _Thread_local check t;
+static _Thread_local int t_shared;
 
 /* ---- what each proc's arguments are */
 #define COUNT_N(_1, _2, _3, _4, _5, _6, _7, _8, n, ...) n
@@ -130,20 +132,63 @@ int spine_check_game(const char *what, uint64_t queue, uint64_t holder, uint64_t
         if (!t.calls[i]) t.calls[i] = (call *)malloc(CALLS_MAX * sizeof(call));
     t.what = what, t.shape = NULL, t.queue = queue, t.holder = holder, t.pass = pass, t.out = out;
     t.n[0] = t.n[1] = t.overflow = t.kept_count = 0;
+    t_shared = 0;
     get_state(&t.before);
     t.mode = SPINE_CHECK_GAME;
     return 1;
 }
+/* (the memory kept by any thread now) */
+static struct { void *volatile memory; volatile int32_t threads; } s_kept[256];
+static volatile int32_t s_kept_lock;
+static void note_kept(void *memory, int add) {
+    while (__atomic_exchange_n(&s_kept_lock, 1, __ATOMIC_ACQUIRE)) {}
+    int at = -1;
+    for (int i = 0; i < 256; i++) {
+        if (s_kept[i].threads > 0 && s_kept[i].memory == memory) { at = i; break; }
+        if (at < 0 && s_kept[i].threads == 0) at = i;
+    }
+    if (at >= 0) {
+        if (add > 0 && s_kept[at].threads > 0) t_shared++;
+        s_kept[at].memory = memory, s_kept[at].threads += add;
+        if (s_kept[at].threads < 0) s_kept[at].threads = 0;
+    }
+    __atomic_store_n(&s_kept_lock, 0, __ATOMIC_RELEASE);
+}
+int spine_check_shared(void) { return t_shared; }
+void spine_check_print_kept(void) {
+    for (int i = 0; i < t.kept_count; i++) {
+        const kept *k = &t.kept[i];
+        uint32_t b[2] = {0}, g[2] = {0}, n[2] = {0};
+        const uint32_t tail = k->size > 8 ? k->size - 8 : 0, size = k->size > 8 ? 8 : k->size;
+        memcpy(b, k->before + tail, size), memcpy(g, k->game + tail, size), memcpy(n, (uint8_t *)k->memory + tail, size);
+        hos_log("spine check:   kept %p, last %u bytes: before %08x %08x, after the game %08x %08x, now %08x %08x", k->memory, size, b[0], b[1], g[0], g[1], n[0], n[1]);
+    }
+}
 void spine_check_keep(void *memory, uint32_t size) {
     if (t.mode != SPINE_CHECK_GAME || t.kept_count == KEPT_MAX || size > KEPT_SIZE) return;
     kept *k = &t.kept[t.kept_count++];
-    k->memory = memory, k->size = size;
+    k->memory = memory, k->size = size, k->lock = 0;
+    note_kept(memory, 1);
     memcpy(k->before, memory, size);
+}
+static void drop_lock(const kept *k, uint8_t *bytes) {
+    if (!k->lock || !(bytes[k->lock + 2] & 0x80)) return;   /* (the word's highest byte) */
+    bytes[k->lock + 2] &= 0x7f;
+    static volatile int32_t n;
+    const int32_t seen = os_atomic_inc(&n);
+    if (seen <= 10) hos_log("spine check: %s: another thread held the lock of %p while it was saved (time %d)", t.what, k->memory, seen);
+}
+void spine_check_keep_lock(uint32_t offset) {
+    if (t.mode != SPINE_CHECK_GAME || !t.kept_count) return;
+    kept *k = &t.kept[t.kept_count - 1];
+    k->lock = offset + 1;
+    drop_lock(k, k->before);
 }
 void spine_check_dry(void) {
     for (int i = 0; i < t.kept_count; i++) {
         kept *k = &t.kept[i];
         memcpy(k->game, k->memory, k->size);
+        drop_lock(k, k->game);
         memcpy(k->memory, k->before, k->size);
     }
     get_state(&t.game);
@@ -224,13 +269,13 @@ static void print_kinds(void) {
                 s_kinds[i].a, s_kinds[i].b, s_kinds[i].count);
     if (s_kinds_lost) hos_log("spine check kind: %d calls of kinds that had no place", s_kinds_lost);
 }
-void spine_check_end(void) {
+int spine_check_end(void) {
     static volatile int32_t runs, differ, calls, printed, moved_calls, moved_shown, skipped, skipped_shown, states;
-    if (!t.mode) return;
+    if (!t.mode) return 0;
     state libs;
     get_state(&libs);
     put_state(&t.game);
-    for (int i = 0; i < t.kept_count; i++) memcpy(t.kept[i].memory, t.kept[i].game, t.kept[i].size);
+    for (int i = 0; i < t.kept_count; i++) memcpy(t.kept[i].memory, t.kept[i].game, t.kept[i].size), note_kept(t.kept[i].memory, -1);
     t.mode = SPINE_CHECK_OFF;
     int i = 0, k = 0, moved = 0, skips = 0, value_differs = 0, first_i = -1, first_k = -1;   /* (i: libs' call, k: the game's) */
     while (i < t.n[0] && k < t.n[1]) {
@@ -289,6 +334,7 @@ void spine_check_end(void) {
     if (r % 1000 == 0)
         hos_log("spine check: %d runs, %d differ, %d calls equal, %d uniform buffers at another address, %d calls of the game alone, %d results differ", r,
                 differ, calls, moved_calls, skipped, states);
+    return wrong;
 }
 
 /* ---- memory */
@@ -324,13 +370,15 @@ void spine_check_memory_end(const char *what) {
     if (r % 500 == 1) hos_log("spine check: %s: %d writes compared, %d differ (%u bytes)", what, r, differ, m.size);
 }
 /* ---- the game's version in one frame, libs' in the next */
+extern volatile int64_t hos_present_count;
+enum { ALTERNATE_FROM = 750 };   /* (the scene of a run has been up for about 300 frames) */
 enum { ALTERNATE_LIBS = 16, ALTERNATES = 8 };   /* (a mode of its own: every call is made) */
 typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; call *calls; } alternate;
 static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
 
 int spine_alternate_begin(const char *what) {
-    if (on() != 1 || t.mode) return 0;
+    if (on() != 1 || t.mode || hos_present_count < ALTERNATE_FROM) return 0;
     alternate *a = NULL;
     for (int i = 0; i < ALTERNATES && !a; i++) {
         const char *none = NULL;
