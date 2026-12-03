@@ -355,10 +355,15 @@ static void vfx_object_find_float(void *code, void *object, const float **out, c
 }
 static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
 /* (answers kept for libs' version, by the function that is asked: the check of vfx_set_create) */
-static _Thread_local struct { int n, next; struct { uint64_t code, answer; } kept[4]; } t_answers;
-static void add_answer(uint64_t code, uint64_t answer) { t_answers.kept[t_answers.n].code = code, t_answers.kept[t_answers.n++].answer = answer; }
+static _Thread_local struct { int n, next; struct { uint64_t object, code, answer; } kept[4]; } t_answers;
+static void add_answer(uint64_t object, uint32_t slot, uint64_t answer) {
+    t_answers.kept[t_answers.n].object = object;
+    t_answers.kept[t_answers.n].code = G64(G64(object) + slot);
+    t_answers.kept[t_answers.n++].answer = answer;
+}
 static uint64_t vfx_object_query(void *code, const void *object, uint64_t a, uint64_t b, uint64_t c) {
-    if (t_answers.next < t_answers.n && t_answers.kept[t_answers.next].code == CODE(code)) return t_answers.kept[t_answers.next++].answer;
+    if (t_answers.next < t_answers.n && t_answers.kept[t_answers.next].code == CODE(code) &&
+        t_answers.kept[t_answers.next].object == (uint64_t)(uintptr_t)object) return t_answers.kept[t_answers.next++].answer;
     return p_vfx_object_query(CODE(code), object, a, b, c);
 }
 static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
@@ -984,9 +989,9 @@ PATCH_FUNC(0x8126f440, word(0xd503237f), body(0x3aa31e13389830ea), aapcs, w0, vf
             const uint64_t lists[4] = {G64(set + 0xc0), G64(set + 0xd8), G64(set + 0xf0), G64(set + 0x3f8)};
             t_answers.n = 0;
             t_answers.next = 0;
-            add_answer(G64(G64(heap) + 0x18), G64(set + 0x3e8));
-            if (VFX_FLAG(set + 0x410)) add_answer(G64(G64(gpu_heap) + 0x10), G64(set + 0x4a0));
-            if ((int32_t)G32(G64(owner + 0x48) + 0x5c) > 0) add_answer(G64(G64(gpu_heap) + 0x10), G64(set + 0x388));
+            add_answer(heap, 0x18, G64(set + 0x3e8));
+            if (VFX_FLAG(set + 0x410)) add_answer(gpu_heap, 0x10, G64(set + 0x4a0));
+            if ((int32_t)G32(G64(owner + 0x48) + 0x5c) > 0) add_answer(gpu_heap, 0x10, G64(set + 0x388));
             add_vfx_made(set);
             spine_check_state_libs();
             /* (the state as it was does not have the lists: their places are the game's) */

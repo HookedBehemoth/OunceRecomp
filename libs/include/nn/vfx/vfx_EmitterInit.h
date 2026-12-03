@@ -73,8 +73,8 @@ struct InitContext {
     const nn::gfx::Device* pDevice = nullptr;
     Random random{};                                   // +0x08 (f_81277640)
     u64 unk28 = 0;                                     // f_81277630
-    Heap* pHeap = nullptr;
-    u64 reserved38 = 0;
+    Heap* pHeap = nullptr;                             // the files and what is made from them (f_8087d9e0)
+    Heap* pSetHeap = nullptr;                          // the sets (f_80ba11b0)
     GpuHeap* pGpuHeap = nullptr;
     u8 reserved48[0x28] = {};
     TextureFallbackFunction pTextureFallback = nullptr;

@@ -72,7 +72,7 @@ bool EmitterSet::CreateMemory(const EmitterSetOwner& owner, const EmitterSetCrea
     }
     const AlignedSize total = counter.Get();
     if (total.size == 0) return true;
-    auto* pMemory = static_cast<u8*>(virtuals::Allocate(*info.pContext->pHeap, total.size, total.alignment));
+    auto* pMemory = static_cast<u8*>(virtuals::Allocate(*info.pContext->pSetHeap, total.size, total.alignment));
     if (pMemory == nullptr) return false;
     m_pMemory = pMemory;
     m_MemorySize = total.size;
