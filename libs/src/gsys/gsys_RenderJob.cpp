@@ -952,7 +952,6 @@ struct EffectModel {
     const u8* pScene;              // +0x128: its +0x1b70 the effects' views
     u8 reserved130[4];
     u8 enabled;                    // +0x134: bit 0
-    // (+0x138..+0x158: functions called around the draws. The game sets two, an empty one and the water's wait)
 };
 static_assert(NN_OFFSETOF(EffectModel, enabled) == 0x134);
 constexpr usize kSceneEffectViews = 0x1b70;
@@ -993,6 +992,7 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
 
 void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     if ((model.enabled & 1u) == 0) return;
+    reinterpret_cast<const VfxWaterDrawer&>(model).CheckCallbacks();
     auto* pViews = *reinterpret_cast<void* const*>(model.pScene + kSceneEffectViews);
     void* pHolder = reinterpret_cast<void*>(ctx.job);
     const JobPass* pPass = ctx.pPass;

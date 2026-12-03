@@ -557,9 +557,18 @@ static_assert(NN_OFFSETOF(VfxWaterScene, viewSetHolder) == 0x1b58);
 struct VfxWaterDrawer {
     u8 reserved000[0x128] = {};
     const VfxWaterScene* pScene = nullptr;        // +0x128
-    u8 reserved130[0x150 - 0x130] = {};
-    void* pPreDraw = nullptr;                     // +0x150: a function of the game, the wait (null: none)
+    u8 reserved130[8] = {};
+    // Functions of the game around the draws (null: none). libs knows those two the game sets: an empty one and a wait
+    void* pBeforeKind3 = nullptr;                 // +0x138
+    void* pAfterKind3 = nullptr;                  // +0x140
+    void* pBeforeKind4 = nullptr;                 // +0x148: the empty one
+    void* pPreDraw = nullptr;                     // +0x150: the wait
+    void* pBeforeShadow = nullptr;                // +0x158
+
+    /// Stops the game when one of them is another
+    void CheckCallbacks() const;
 };
+static_assert(NN_OFFSETOF(VfxWaterDrawer, pBeforeKind3) == 0x138);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);
 

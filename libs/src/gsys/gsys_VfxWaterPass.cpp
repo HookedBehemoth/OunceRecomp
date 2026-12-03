@@ -4,6 +4,7 @@
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_Calls.h"
@@ -35,6 +36,21 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
 }
 
 }  // namespace
+
+void VfxWaterDrawer::CheckCallbacks() const {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const auto check = [](const char* pSlot, const void* pCode, const void* pKnown) {
+        if (pCode == nullptr || pCode == pKnown) return;
+        char text[96];
+        std::snprintf(text, sizeof(text), "gsys: the effects' function %s is %p, which libs does not have", pSlot, pCode);
+        engine::GetCalls().fatal(text);
+    };
+    check("before kind 3", pBeforeKind3, nullptr);
+    check("after kind 3", pAfterKind3, nullptr);
+    check("before kind 4", pBeforeKind4, addresses.pEffectsNoCallback);
+    check("before the water", pPreDraw, addresses.pEffectsWait);
+    check("before a shadow", pBeforeShadow, nullptr);
+}
 
 void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx) {
     if (!pGfx) return;
@@ -129,8 +145,9 @@ void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
+    drawer.CheckCallbacks();
     if (drawer.pPreDraw) {
-        // (the game's only such function: the GPU waits for what the effects' compute lists made)
+        // (the wait: for what the effects' compute lists made)
         auto& scene = *reinterpret_cast<ColorCopyPass*>(scene::GetObject<const EnvPlayer>(engine::GetAddresses().pWorld).pScene);
         scene.vfxEvent.Wait(*reinterpret_cast<agl::DrawHolder*>(pGfx));
     }

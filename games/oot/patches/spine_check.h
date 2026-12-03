@@ -11,7 +11,8 @@
        if (checked) spine_check_end();
    While 1 runs frame_spine() is NULL, so what it calls is the game's too.
    For 2 the holder, the pass's first view (+0xe) and *out are as before 1; after it they are as 1 left them.
-   Not put back: what game callbacks write (frame ring memory: counted as moved buffers), the arena cursors, the key
+   Not put back: a view's "queries drawn" bit (other jobs of the view set it too): 2 has no queries if 1 drew them,
+   counted as calls of the game alone; what game callbacks write (frame ring memory: counted as moved buffers), the arena cursors, the key
    record's triangle sum, query slot flags. Once-only work of 1 missing in 2 is
    counted as calls of the game alone, named in the log.
    What is compared: each call's name, values and the arrays it points to. NOT the contents of the uniform and storage

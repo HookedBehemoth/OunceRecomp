@@ -21,6 +21,9 @@
    (docs/direct/jobs.md: earlier positions deadlock); f_8028a2a0's call site (0x8028a538) never calls a job that kept one
    (counted).
 
+   With libs' drawing (hr.spine) its own jobs keep their work in libs (agl_JobWork.h) and not here. A job that the game
+   records and libs calls, or the other way round (hr.spine_alternate, hr.spine_check=2 and 3), loses its kept work.
+
    Check that it applies: the 600-present line "direct patch job sync" (kept and placed a frame, by kind; dropped; calls of
    the procs that passed through). */
 #include "patches.h"

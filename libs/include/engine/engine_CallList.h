@@ -490,6 +490,8 @@
     ENGINE_ADDRESS(pDrawOwnerItem) \
     ENGINE_ADDRESS(pDrawEffectItem) \
     ENGINE_ADDRESS(pDrawPipelineItem) \
+    ENGINE_ADDRESS(pEffectsNoCallback)      /* what the game sets around the effects' draws: an empty function */ \
+    ENGINE_ADDRESS(pEffectsWait)            /* ... and the wait before the water's */ \
     ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
     ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
     ENGINE_ADDRESS(pDrawFoliageShape)       /* what the delegates of the foliage's shapes call */ \

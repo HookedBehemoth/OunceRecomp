@@ -141,6 +141,8 @@
 #define SPINE_AT_pDrawOwnerItem 0x84cb5d50
 #define SPINE_AT_pDrawEffectItem 0x84cb5e08
 #define SPINE_AT_pDrawPipelineItem 0x84cb5dd0
+#define SPINE_AT_pEffectsNoCallback 0x84caa498
+#define SPINE_AT_pEffectsWait 0x84caa4a0
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pCoreSlot 0x84e9f7ac
 #define SPINE_AT_pCameraNameOwner 0x84eb50a8
