@@ -15,6 +15,9 @@
 #define SPINE_AT_pAglPrograms 0x84caa4a8
 #define SPINE_AT_pClearColor 0x84ca9ce8
 #define SPINE_AT_pDynamicTextures 0x84ca9c68
+#define SPINE_AT_pDisplayRenderer 0x84ca6bc0
+#define SPINE_AT_pWindowOwnerType 0x84cb4810
+#define SPINE_AT_pWindowOwnerTypeVtable 0x84cb4820
 #define SPINE_AT_pViewportMode 0x84cb4c38
 #define SPINE_AT_pProfiler 0x84cb5c20
 #define SPINE_AT_pWorld 0x84c9e740

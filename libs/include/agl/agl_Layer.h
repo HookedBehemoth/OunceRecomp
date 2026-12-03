@@ -110,6 +110,7 @@ static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 struct LayerDisplay {
     static constexpr u32 Flag_DebugDraw = 1u << 2 | 1u << 4;
     static constexpr u32 Flag_ProfiledSteps = 1u << 5;        // the steps the profiler shows are not left out
+    static constexpr u32 Flag_OwnWindowBlit = 1u << 10;       // the picture goes to the window through windowBlit
     static constexpr u32 Flag_ListPerStep = 1u << 11;
     static constexpr u32 Flag_ListPerStepOr5 = Flag_ListPerStep | Flag_ProfiledSteps;
     static constexpr u32 Flag_FinishEachList = 1u << 12;
@@ -129,7 +130,8 @@ struct LayerDisplay {
     u8 index = 0;                        // +0x008
     u8 reserved009[7] = {};
     void* pTarget = nullptr;             // +0x010
-    u8 renderBuffer[0x780] = {};         // +0x018
+    u8 renderBuffer[0x528 - 0x18] = {};  // +0x018
+    u8 windowBlit[0x798 - 0x528] = {};   // +0x528: begins with an agl::WindowBlit
     ListRecorder* pRecorder = nullptr;   // +0x798
     u8 reserved7a0[8] = {};
     u8 viewport[0x28] = {};              // +0x7a8: an agl::Viewport
@@ -223,6 +225,7 @@ static_assert(NN_OFFSETOF(LayerRenderer, recordsLists) == 0x1d8);
 static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);
 static_assert(NN_OFFSETOF(LayerDisplay, renderBuffer) == 0x18);
+static_assert(NN_OFFSETOF(LayerDisplay, windowBlit) == 0x528);
 static_assert(NN_OFFSETOF(LayerDisplay, pRecorder) == 0x798);
 static_assert(NN_OFFSETOF(LayerDisplay, flags) == 0x7d0);
 static_assert(NN_OFFSETOF(LayerDisplay, sortedCount) == 0x828);

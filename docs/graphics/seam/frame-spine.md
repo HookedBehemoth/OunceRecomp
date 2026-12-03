@@ -188,8 +188,7 @@ Tree / Hyrule Field):
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.
-`layer_lists_caller` and `pass_final_blit` come after it and are libs' now. `pass_draw_main_screen` comes after it too and is
-still the game's.
+`layer_lists_caller`, `pass_final_blit` and `pass_draw_main_screen` come after it and are libs' now.
 
 Run of 2026-12-03: functions of pass-list.md entered with none of our code on the stack, a frame, Deku Tree / Hyrule Field
 (presents 600 to 800; 214 of the 258 functions were watched; the others have a patch at their entry already, or are

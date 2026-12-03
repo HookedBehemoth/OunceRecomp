@@ -204,8 +204,6 @@ GUEST_FN(0x80696910, none, color_copy_second_draw, as(x0, void *, object), as(x1
 GUEST_FN(0x8027f6e0, w0, reduced_target_begin, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, isQuat));
 GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
-GUEST_FN(0x835598a0, none, blit_convert, as(x0, void *, holder), as(x1, void *, sampler), as(x2, void *, viewport), as(x3, void *, unkA), as(x4, void *, unkB), as(x5, void *, rectangle));
-GUEST_FN(0x835553c0, none, blit_debug, as(x0, void *, holder), as(x1, void *, arguments));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
 GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
@@ -290,6 +288,7 @@ GUEST_FN_PTR(p_render_buffer_begin, none, as(x0, void *, buffer), as(x1, void *,
 GUEST_FN_PTR(p_lens_flare_draw, none, as(x0, void *, flare), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, buffer), as(x4, const void *, viewport),
              as(x5, const void *, flare_view), as(x6, void *, occlusion));
 GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, holder));
+GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
 GUEST_FN_PTR(p_listener_view_event, none, as(x0, void *, listener), as(w1, uint32_t, event), as(x2, void *, pipeline), as(x3, void *, view));
@@ -355,6 +354,7 @@ static void lens_flare_draw(void *code, void *flare, void *holder, uint32_t view
 }
 static uint32_t is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
+static uint64_t runtime_cast(void *code, void *object, const void *type) { return p_runtime_cast(CODE(code), object, type); }
 static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
@@ -789,10 +789,21 @@ PATCH_FUNC(0x802a3700, word(0xd503237f), body(0x045e8f34229b674e), aapcs, none, 
     }
     api->spine_half_color(GP(config), GP(holder), (uint32_t)view_slot, (uint32_t)kind);
 }
-PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x834bf510, 0x8113f120, 0x835598a0, 0x835553c0, 0x83539e90, 0x834bb6b0, 0x8007de00),
+PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pass_draw_main_screen, orig, guest(0x834c0540, 0x835397a0, 0x83539880, 0x834bb8a0, 0x83563500, 0x835632e0, 0x802abb40, 0x8006e970),
+           sp, as(x0, screen), as(x1, holder)) {
+    const hr_host_api *api = spine();
+    if (!api) return guest_orig(orig, screen, holder);
+    static volatile int32_t n;
+    count_call(&n, "pass_draw_main_screen");
+    const int alternate = spine_alternate_begin("pass_draw_main_screen");
+    const uint64_t buffer = alternate == 1 ? guest_orig(orig, screen, holder) : api->spine_main_screen(GP(screen), GP(holder));
+    if (alternate) spine_alternate_end();
+    return buffer;
+}
+PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x834bf510, 0x8113f120, 0x83539e90, 0x834bb6b0, 0x8007de00),
            sp, as(x0, blit), as(x1, holder), as(x2, window)) {
     const hr_host_api *api = spine();
-    if (!api || G32(window + 0x68) != 0x25) {
+    if (!api) {
         guest_orig(orig, blit, holder, window);
         return;
     }

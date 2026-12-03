@@ -7,7 +7,9 @@ namespace agl {
 
 /// The window's texture and where on it the picture goes (its first part)
 struct BlitWindow {
-    static constexpr u32 Format_Rgba8 = 0x25;   // NVN's
+    static constexpr u32 Format_Rgba8 = 0x25;     // NVN's
+    static constexpr u32 Format_Rgba16f = 0x29;
+    static constexpr u32 Format_Rgb10a2 = 0x3d;   // (a guess)
     static constexpr u32 TextureCount = 3;
 
     u8 reserved00[0x10] = {};
@@ -39,16 +41,19 @@ struct WindowBlit {
     u8 reserved00[0x20] = {};
     RenderTargetColor* pSource = nullptr;   // +0x20
     u8 reserved28[0x68 - 0x28] = {};
+    static constexpr u8 Mode_Wide = 1u << 2;   // the picture's colors are not taken to another gamut (a guess)
+
     u8 mode = 0;                            // +0x68: Mode_*
     u8 isFlipped = 0;                       // +0x69: 1
-    u8 reserved6a[2] = {};
+    u16 brightness = 0;                     // +0x6a: in nits (a guess)
     u8 debugKind = 0;                       // +0x6c: not 0: another program draws
 
-    /// (pass_final_blit, for a window of the format RGBA8)
-    void DrawRgba8(DrawHolder& holder, BlitWindow& window) const;
+    /// (pass_final_blit)
+    void Draw(DrawHolder& holder, BlitWindow& window) const;
 };
 static_assert(NN_OFFSETOF(WindowBlit, pSource) == 0x20);
 static_assert(NN_OFFSETOF(WindowBlit, mode) == 0x68);
+static_assert(NN_OFFSETOF(WindowBlit, brightness) == 0x6a);
 static_assert(NN_OFFSETOF(WindowBlit, debugKind) == 0x6c);
 
 }  // namespace agl

@@ -305,6 +305,7 @@ void hr_host_spine_stars(void *stars, void *holder, void *view);
 void hr_host_spine_scene_dispatch(void *pass, void *holder, void *config);
 void hr_host_spine_copy_texture(void *from, void *holder, void *to);
 void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
+uint64_t hr_host_spine_main_screen(void *screen, void *holder);
 void hr_host_spine_window_blit(void *blit, void *holder, void *window);
 void hr_host_spine_frame(int64_t present);   /* (each present: spine_calls.cpp) */
 void hr_host_spine_pass_opaque_xlu(void *pipeline, void *step, int32_t view);
@@ -486,6 +487,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_scene_source_draw) \
     X(spine_copy_texture) \
     X(spine_tone_mapping) \
+    X(spine_main_screen) \
     X(spine_window_blit) \
     X(spine_layer_lists_caller) \
     X(spine_smaa) \

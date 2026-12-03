@@ -15,13 +15,65 @@ constexpr u32 kFormatRgba8Srgb = 0x38;   // NVN's
 constexpr u16 kTextureArray = 3;
 constexpr usize kVtableHeader = 0x10;
 
-struct DebugArguments {
-    u8 kind = 0;
-    u8 isConverted = 0;
-    u8 isPlain = 0;
-    u8 reserved03 = 0;
-    u16 unk04 = 0x50;
+/// agl's own programs, and the list of the scaled draws' ones
+struct Programs {
+    u8 reserved00[0x10] = {};
+    const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
 };
+
+/// Rows of a color matrix
+struct ColorRows {
+    f32 rows[3][4];
+};
+
+constexpr s32 kProgramDebug = 8;
+constexpr s32 kProgramScrgb = 62;
+constexpr s32 kProgramConvert = 64;
+constexpr s32 kProgramHdr10 = 65;
+constexpr u32 kConstant_Matrix = 0x19;
+constexpr f32 kScrgbWhite = 80.0f;   // the brightness of 1
+
+// Rec. 709 to Rec. 2020 (Plain), and what WindowBlit::Mode_Wide takes
+constexpr ColorRows kHdr10 = {{{0.627404f, 0.329282f, 0.0433136f, 0.0f}, {0.069097f, 0.91954f, 0.0113612f, 0.0f}, {0.0163916f, 0.0880132f, 0.895595f, 0.0f}}};
+constexpr ColorRows kHdr10Wide = {{{0.753833f, 0.1985977f, 0.0475692f, 0.0f}, {0.0457448f, 0.941778f, 0.0124788f, 0.0f}, {-0.0012104f, 0.0176011f, 0.9836083f, 0.0f}}};
+constexpr ColorRows kScrgb = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}}};
+constexpr ColorRows kScrgbWide = {{{1.2249389f, -0.2249377f, -2.4e-06f, 0.0f}, {-0.0420559f, 1.0420564f, 1.3e-06f, 0.0f}, {-0.0196379f, -0.0786366f, 1.0982733f, 0.0f}}};
+
+const Programs& GetPrograms(const void* pSlot) { return **static_cast<const Programs* const*>(pSlot); }
+
+ColorRows Scale(const ColorRows& matrix, f32 scale) {
+    ColorRows scaled = matrix;
+    for (auto& row : scaled.rows) {
+        for (s32 i = 0; i < 3; ++i) row[i] *= scale;
+    }
+    return scaled;
+}
+
+/// The texture through one of the programs that change its colors
+void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, s32 index, const ColorRows* pMatrix) {
+    const ShaderProgramVariations& variations = *GetPrograms(engine::GetAddresses().pAglPrograms).ppPrograms[index]->pVariations;
+    const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
+    record::BindProgram(holder, program);
+    if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
+    record::DrawTexture(holder, program, draw);
+}
+
+struct DebugArguments {
+    s32 isHdr = 0;
+    s32 isPlain = 0;
+};
+
+void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
+    constexpr f32 kLines = 80.0f;
+    constexpr u32 kTriangles = 4;
+    const ShaderProgram& program = *GetPrograms(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[kProgramDebug];
+    const f32 step = 1.0f / kLines;
+    record::BindProgram(holder, program);
+    record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
+    record::SetConstant(holder, program, 1, &arguments.isPlain, sizeof arguments.isPlain);
+    record::SetConstant(holder, program, 2, &step, sizeof step);
+    nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, kTriangles, 0, 3);
+}
 
 /// An NVNtextureView
 struct TextureView {
@@ -84,8 +136,7 @@ void SetTarget(void* pCmd, const BlitWindow& window, bool isSrgb) {
 
 }  // namespace
 
-void WindowBlit::DrawRgba8(DrawHolder& target, BlitWindow& window) const {
-    const engine::Calls& calls = engine::GetCalls();
+void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     const engine::Addresses& addresses = engine::GetAddresses();
     window.isDrawn = 1;
     DrawHolder holder;
@@ -108,7 +159,7 @@ void WindowBlit::DrawRgba8(DrawHolder& target, BlitWindow& window) const {
 
     record::Sampler sampler(false);
     sampler.Set(GetTextureData(*pSource));
-    SetTarget(holder.pCommands, window, (mode & Mode_Mask) == Mode_SrgbView);
+    SetTarget(holder.pCommands, window, (mode & Mode_Mask) == Mode_SrgbView && window.format == BlitWindow::Format_Rgba8);
     holder.labels[0] = addresses.pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
@@ -121,23 +172,38 @@ void WindowBlit::DrawRgba8(DrawHolder& target, BlitWindow& window) const {
     draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
     draw.unk24 = window.x1;
     draw.unk28 = window.y1;
-    const bool isConverted = (mode & Mode_Mask) == Mode_Convert;
-    if (debugKind != 0) {
-        DebugArguments debug;
-        debug.kind = debugKind;
-        debug.isPlain = isConverted ? 0 : 1;
-        calls.blit_debug(&holder, &debug);
-    } else if (isConverted) {
-        calls.blit_convert(&holder, draw.pSampler, &viewport, const_cast<f32*>(draw.pScale), const_cast<f32*>(draw.pPosition),
-                           &draw.isOtherVariation);
-    } else {
-        record::CopyTexture(holder, draw);
+    const bool isWide = (mode & Mode_Wide) != 0;
+    const f32 white = static_cast<f32>(brightness);
+    switch (window.format) {
+    case BlitWindow::Format_Rgba8:
+        if (debugKind != 0) {
+            DrawDebug(holder, (mode & Mode_Mask) == Mode_Convert ? DebugArguments{0, 0} : DebugArguments{0, 1});
+        } else if ((mode & Mode_Mask) == Mode_Convert) {
+            DrawConverted(holder, draw, kProgramConvert, nullptr);
+        } else {
+            record::CopyTexture(holder, draw);
+        }
+        break;
+    case BlitWindow::Format_Rgb10a2:
+        if (debugKind != 0) {
+            DrawDebug(holder, {1, 0});
+        } else {
+            const ColorRows matrix = Scale(isWide ? kHdr10Wide : kHdr10, white);
+            DrawConverted(holder, draw, kProgramHdr10, &matrix);
+        }
+        break;
+    case BlitWindow::Format_Rgba16f: {
+        const ColorRows matrix = Scale(isWide ? kScrgbWide : kScrgb, white / kScrgbWhite);
+        DrawConverted(holder, draw, kProgramScrgb, &matrix);
+        break;
+    }
+    default: break;
     }
     holder.savedFlags &= static_cast<u8>(~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
     void* pOverlay = *static_cast<void* const*>(addresses.pBlitOverlay);
-    if (pOverlay != nullptr) calls.blit_overlay(pOverlay, &holder, &window);
+    if (pOverlay != nullptr) engine::GetCalls().blit_overlay(pOverlay, &holder, &window);
 }
 
 }  // namespace agl

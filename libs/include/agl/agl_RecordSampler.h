@@ -20,6 +20,7 @@ public:
     /// Shows the texture a texture data (or a target, from its view on) describes
     void Set(void* pSource);
     void SetNearest();
+    void SetNearestMin();   // only where the texture is made smaller
     bool Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot);
     TextureSampler& Get() { return reinterpret_cast<TextureSampler&>(m_Sampler); }
 

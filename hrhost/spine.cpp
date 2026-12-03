@@ -19,6 +19,7 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
+#include "agl/agl_MainScreen.h"
 #include "agl/agl_WindowBlit.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_GpuCull.h"
@@ -276,7 +277,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mappin
     const hr::TranslatedFrame frame;
     static_cast<const gsys::ToneMapping*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::ToneMapping::Input*>(input));
 }
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_main_screen(void* screen, void* holder) {
+    const hr::TranslatedFrame frame;
+    return reinterpret_cast<uint64_t>(static_cast<const agl::MainScreen*>(screen)->Draw(*static_cast<agl::DrawHolder*>(holder)));
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_window_blit(void* blit, void* holder, void* window) {
     const hr::TranslatedFrame frame;
-    static_cast<const agl::WindowBlit*>(blit)->DrawRgba8(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::BlitWindow*>(window));
+    static_cast<const agl::WindowBlit*>(blit)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::BlitWindow*>(window));
 }

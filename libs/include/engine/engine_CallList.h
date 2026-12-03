@@ -115,8 +115,6 @@
     ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
     ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
-    ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
-    ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
@@ -191,6 +189,7 @@
     ENGINE_CALL(void, render_target_update, (void* pCode, void* pTarget)) \
     ENGINE_CALL(void, render_buffer_begin, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, render_buffer_end, (void* pCode, void* pBuffer, void* pHolder)) \
+    ENGINE_CALL(uint64_t, runtime_cast, (void* pCode, void* pObject, const void* pType)) \
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
     ENGINE_CALL(void, listener_view_event, (void* pCode, void* pListener, uint32_t event, void* pPipeline, void* pView)) \
@@ -362,6 +361,9 @@
     ENGINE_ADDRESS(pClearColor)             /* four floats */ \
     ENGINE_ADDRESS(pDynamicTextures)        /* -> the dynamic texture allocator */ \
     ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
+    ENGINE_ADDRESS(pDisplayRenderer)        /* -> the one that draws the layers */ \
+    ENGINE_ADDRESS(pWindowOwnerType)        /* a class, for runtime_cast */ \
+    ENGINE_ADDRESS(pWindowOwnerTypeVtable)  /* its table of functions */ \
     ENGINE_ADDRESS(pViewportMode)           /* a word */ \
     ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
     ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \

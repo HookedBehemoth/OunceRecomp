@@ -122,7 +122,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | `layer_gpu_cull_graphics` 0x8007d2e0 | 456 | – | – | – | `f_800219d0`, `job_gpu_sync`, `f_834bf260`, `f_834bb6b0`, `f_835630b0`; 1 shared | 4 |
 | – | `layer_list_end_b` 0x8007da20 | 163 | `layer_list_record_post`, `layer_gpu_cull_graphics` | – | EndRecording, Finalize, GetCommandMemoryUsed, GetControlMemoryUsed, MemoryPoolFlushMappedRange, MemoryPoolGetFlags, ReportCounter | – | 0 |
 | – | `pass_key_draw` 0x8028a2a0 | 338 | `pass_visualize_debug`, `pass_depth_probes` | test | CallCommands | – | 4 |
-| – | `pass_draw_main_screen` 0x802ab6c0 | 226 | – | – | – | `f_836d0130`; 3 shared | 4 |
+| – | done (libs, `agl_MainScreen.cpp`, with the color vision filter `f_836d0130`, which neither scene uses): `pass_draw_main_screen` 0x802ab6c0 | 226 | – | – | – | `f_836d0130`; 3 shared | 4 |
 | – | done (libs, `agl_LayerDisplay.cpp`): `layer_lists_caller` 0x802aba50 | 57 | `pass_draw_main_screen` | – | – | `f_802abb40`, `f_835632e0`, `f_83563500` | 0 |
 | – | `layer_suspend_apply` 0x80528d80 | 152 | – | – | – | – | 1 |
 | – | `pass_view_passes_create` 0x80553cd0 | 474 | – | test | – | `render_pass_desc_init` | 0 |
@@ -382,7 +382,7 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 |---|---|---|---|---|---|---|---|
 | 64 | done (libs, `gsys_ToneMapping.cpp`): `pass_copy_aa` 0x802abe30 | 1145 | – | doc | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | `f_835c34e0`; 16 shared | 1 |
 | 65 | done (libs, `gsys_Smaa.cpp`): `smaa_ndsr_blend_dispatch` 0x81503720 | 273 | `pass_smaa_args` | – | Barrier, BindImages, BindProgram, BindStorageBuffers, BindTextures, BindUniformBuffer, DispatchCompute, DispatchComputeIndirect, PushComputeConstants, TextureGetFormat, TextureGetHeight, TextureGetWidth | – | 0 |
-| 66 | done (libs, `agl_WindowBlit.cpp`, the RGBA8 window; its programs are not): `pass_final_blit` 0x80285b00 | 669 | – | – | Barrier, SetDepthRange, SetRenderTargets, SetScissor, SetViewport, TextureViewSetDefaults, TextureViewSetFormat | `f_80286580`, `f_8113f120`, `f_83539e90`, `f_835553c0`, `f_83559670`, `f_835598a0`; 6 shared | 0 |
+| 66 | done (libs, `agl_WindowBlit.cpp`; 0x83539e90, drawn over it when the debug overlay exists, is still the game's): `pass_final_blit` 0x80285b00 | 669 | – | – | Barrier, SetDepthRange, SetRenderTargets, SetScissor, SetViewport, TextureViewSetDefaults, TextureViewSetFormat | `f_80286580`, `f_8113f120`, `f_83539e90`, `f_835553c0`, `f_83559670`, `f_835598a0`; 6 shared | 0 |
 | – | done (libs, `agl_LayerDisplay.cpp`): `pass_ui_layer_b` 0x802650f0 | 150 | – | – | – | 1 shared | 2 |
 | – | done (libs, `gsys_Layer3DEffects.cpp`; the passes it calls are not): `layer_step_kind9` 0x802702e0 | 263 | `layer_item_step`, `layer_3d_delegate_invoke` | – | – | `layer3d_frame_output`, `f_80270700`, `f_802731c0`, `f_8027f950`, `f_836143e0`, `f_835725b0`, `f_83572bb0`, `f_836273f0`, `f_835a5a20`, `f_8360c0a0`, `f_834c2000`; 3 shared | 4 |
 | – | done (libs, `gsys_Layer3DEffects.cpp`): `pass_aa` 0x80270b10 | 161 | `layer_step_kind9` | – | – | `f_809ef7f0`, `f_80270f20`, `f_80273630`, `f_8354c700` | 0 |
