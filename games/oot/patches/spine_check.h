@@ -44,6 +44,8 @@ void spine_check_memory_end(const char *what);
    spine_check_state_libs, libs', spine_check_state_end */
 int spine_check_state_begin(void);
 void spine_check_state_add(const char *name, uint64_t data, uint32_t size);
+/* (after the game's run: an array of pointers to objects that both versions allocate; the objects are compared, not the pointers) */
+void spine_check_state_follow(const char *name, uint64_t array, uint32_t count);
 void spine_check_state_libs(void);
 int spine_check_state_is_second(void);   /* libs' version runs, after the game's */
 void spine_check_state_end(const char *what);

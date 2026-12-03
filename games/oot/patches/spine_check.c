@@ -395,10 +395,16 @@ static _Thread_local struct {
     place places[PLACES_MAX];
     uint8_t *before, *game;
 } s;
+/* (arrays of pointers to objects that each version allocates for itself) */
+enum { FOLLOWED_MAX = 256, FOLLOWED_SIZE = 0x40 };
+static _Thread_local struct {
+    int n;
+    struct { const char *name; uint64_t array, pointer; uint32_t index; uint64_t words[FOLLOWED_SIZE / 8]; } objects[FOLLOWED_MAX];
+} f;
 int spine_check_state_begin(void) {
     if (on() != 1) return 0;
     if (!s.before) s.before = malloc(PLACES_BYTES), s.game = malloc(PLACES_BYTES);
-    s.n = 0, s.used = s.dropped = 0;
+    s.n = 0, s.used = s.dropped = 0, f.n = 0;
     return 1;
 }
 void spine_check_state_add(const char *name, uint64_t data, uint32_t size) {
@@ -419,6 +425,42 @@ void spine_check_state_libs(void) {
         if (memcmp(s.game + p->at, s.before + p->at, p->size)) memcpy(GP(p->data), s.before + p->at, p->size);
     }
 }
+void spine_check_state_follow(const char *name, uint64_t array, uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        if (f.n == FOLLOWED_MAX) {
+            s.dropped++;
+            return;
+        }
+        f.objects[f.n].name = name, f.objects[f.n].array = array, f.objects[f.n].index = i;
+        f.objects[f.n].pointer = G64(array);
+        memcpy(f.objects[f.n].words, GP(G64(G64(array) + 8 * i)), FOLLOWED_SIZE);
+        f.n++;
+    }
+}
+/* (the game's pointers take the place of libs', where the objects are equal) */
+static int compare_followed(const char *what) {
+    static volatile int32_t objects, shown;
+    int wrong = 0;
+    for (int i = 0; i < f.n; i++) {
+        const uint64_t array = G64(f.objects[i].array);
+        const uint8_t *game = (const uint8_t *)f.objects[i].words, *libs = array ? GP(G64(array + 8 * f.objects[i].index)) : NULL;
+        for (uint32_t k = 0; k < FOLLOWED_SIZE; k += 8) {
+            uint64_t g, l = 0;
+            memcpy(&g, game + k, 8);
+            if (libs) memcpy(&l, libs + k, 8);
+            if (g == l) continue;
+            wrong = 1;
+            if (os_atomic_inc(&shown) <= 40)
+                hos_log("spine check: %s: %s, object's table %#llx +%#x: game %#llx, libs %#llx", what, f.objects[i].name,
+                        (unsigned long long)(f.objects[i].words[0] - (uint64_t)(uintptr_t)hos_image_mem + hos_image_base), k, (unsigned long long)g, (unsigned long long)l);
+        }
+        const int32_t n = os_atomic_inc(&objects);
+        if (n == 1 || n % 20 == 0) hos_log("spine check: %d objects of their own compared, the last one's table %#llx", n,
+            (unsigned long long)(f.objects[i].words[0] - (uint64_t)(uintptr_t)hos_image_mem + hos_image_base));
+    }
+    for (int i = 0; i < f.n && !wrong; i++) memcpy(GP(f.objects[i].array), &f.objects[i].pointer, 8);
+    return wrong;
+}
 int spine_check_state_is_second(void) { return s.second; }
 void spine_check_state_end(const char *what) {
     s.second = 0;
@@ -430,7 +472,7 @@ void spine_check_state_end(const char *what) {
     while (c < WHATS - 1 && counts[c].what && strcmp(counts[c].what, what)) c++;
     counts[c].what = what;
     os_mutex_unlock(&lock);
-    int wrong = 0, rounded = 0, wrote = 0, shown = 0;
+    int wrong = compare_followed(what), rounded = 0, wrote = 0, shown = 0;
     for (int i = 0; i < s.n; i++) {
         const place *p = &s.places[i];
         if (memcmp(s.game + p->at, s.before + p->at, p->size)) wrote = 1, os_atomic_inc(&counts[c].written);
@@ -455,7 +497,7 @@ void spine_check_state_end(const char *what) {
     if (wrote) os_atomic_inc(&counts[c].wrote);
     if (s.dropped) os_atomic_inc(&counts[c].dropped);
     const int32_t r = os_atomic_inc(&counts[c].runs);
-    if (r == 1 || r == 100 || r % 500 == 0)
+    if (r == 1 || (r < 500 && r % 10 == 0) || r % 500 == 0)
         hos_log("spine check: %s: %d runs compared, %d differ, %d by rounding; the game wrote something in %d (%d places changed); %d with places left out", what, r,
                 counts[c].differ, counts[c].rounded, counts[c].wrote, counts[c].written, counts[c].dropped);
 }

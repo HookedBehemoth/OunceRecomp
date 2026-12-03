@@ -972,6 +972,17 @@ static void add_vfx_set(uint64_t set, uint64_t info) {
     }
     if (VFX_FLAG(set + 0x410)) spine_check_state_add("a set's GPU memory", gfx_buffer_map(set + 0x430), (uint32_t)G64(set + 0x498));
 }
+/* (the renderers' modules, which they allocate) */
+static void follow_vfx_set(uint64_t set) {
+    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
+        const uint64_t emitter = G64(G64(set + 0xc0) + 8 * i);
+        if (VFX_FLAG(emitter + 0x24) != 1) continue;
+        for (uint32_t k = 0; k < G32(emitter + 0x58); k++) {
+            const uint64_t renderer = G64(G64(emitter + 0x50) + 8 * k);
+            if (VFX_FLAG(renderer + 0x40) == 1) spine_check_state_follow("a renderer's module", renderer + 0x30, G32(renderer + 0x38));
+        }
+    }
+}
 PATCH_FUNC(0x8126f660, word(0xd503237f), body(0x4cd196115e77c5f1), aapcs, w0, vfx_set_init, orig, sp, as(x0, set), as(x1, info)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, info);
@@ -980,6 +991,7 @@ PATCH_FUNC(0x8126f660, word(0xd503237f), body(0x4cd196115e77c5f1), aapcs, w0, vf
     if (checked) {
         add_vfx_set(set, info);
         result = (uint32_t)guest_orig(orig, set, info);
+        follow_vfx_set(set);
         spine_check_state_libs();
     }
     const uint32_t libs = (uint32_t)api->spine_vfx_set_init(GP(set), GP(info));
@@ -997,6 +1009,7 @@ PATCH_FUNC(0x8126ff40, word(0xb9401c08), body(0x21596c1dffdd6914), aapcs, none, 
     if (checked) {
         add_vfx_set(set, info);
         guest_orig(orig, set, info);
+        follow_vfx_set(set);
         spine_check_state_libs();
     }
     api->spine_vfx_set_init_pending(GP(set), GP(info));

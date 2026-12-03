@@ -292,6 +292,14 @@ CurveInputKind FindInputs(LoopedParticleLifeInput& input, ValueSource& values, f
     return CurveInputKind::ParticleLifeLooped;
 }
 
+// (the reserved bytes stay as they are)
+void ResetRef(ParticleAttributeRef& ref) {
+    ref.pBuffer = nullptr;
+    ref.offset = 0;
+    ref.unk10 = 0;
+    ref.source = {};
+}
+
 // What every input starts from: nothing found
 void ResetInput(CurveInput& input) { input.pTime = nullptr; }
 void ResetInput(LoopedCurveInput& input) {
@@ -300,23 +308,23 @@ void ResetInput(LoopedCurveInput& input) {
 }
 void ResetInput(ParticleAgeInput& input) {
     input.pTime = nullptr;
-    input.birthTime = {};
+    ResetRef(input.birthTime);
 }
 void ResetInput(LoopedParticleAgeInput& input) {
     input.pTime = nullptr;
-    input.birthTime = {};
-    input.random = {};
+    ResetRef(input.birthTime);
+    ResetRef(input.random);
 }
 void ResetInput(ParticleLifeInput& input) {
     input.pTime = nullptr;
-    input.birthTime = {};
-    input.lifespan = {};
+    ResetRef(input.birthTime);
+    ResetRef(input.lifespan);
 }
 void ResetInput(LoopedParticleLifeInput& input) {
     input.pTime = nullptr;
-    input.birthTime = {};
-    input.lifespan = {};
-    input.random = {};
+    ResetRef(input.birthTime);
+    ResetRef(input.lifespan);
+    ResetRef(input.random);
 }
 
 template <typename Key, typename FileKey, typename Input>
@@ -363,7 +371,7 @@ void MakePick(ChannelAnimation& animation, const AttributeChannelDesc& channel, 
         const nn::util::Float3& value = desc.pValues[i];
         pValues[i] = {value.x, value.y, value.z, 0.0f};
     }
-    random = {};
+    ResetRef(random);
     *reinterpret_cast<AnyCurveFunction*>(pState) = virtuals::Find(info.functions, desc.functionId, desc.GetChannelKind());
     FindParticleRandom(&random, info.values);
     animation.pState = pState;
