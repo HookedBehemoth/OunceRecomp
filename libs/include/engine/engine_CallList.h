@@ -408,7 +408,8 @@
     ENGINE_PLACE(SsOcclusionBell) \
     ENGINE_PLACE(SsOcclusionBlur) \
     ENGINE_PLACE(PauseTexture) \
-    ENGINE_PLACE(SmaaOutput)
+    ENGINE_PLACE(SmaaOutput) \
+    ENGINE_PLACE(TerrainNormalMap)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

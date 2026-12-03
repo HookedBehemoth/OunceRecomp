@@ -337,6 +337,7 @@
     X(SsOcclusionBell, 0x809486f4, 0x83e09980) \
     X(SsOcclusionBlur, 0x83624eec, 0x83cd6c3c) \
     X(PauseTexture, 0x8006f470, 0x83ccad6f) \
-    X(SmaaOutput, 0x80271648, 0x83d61485)
+    X(SmaaOutput, 0x80271648, 0x83d61485) \
+    X(TerrainNormalMap, 0x809f26e4, 0x83d542a1)
 #define SPINE_AT_pVfxDefaults 0x84eb3030
 #define SPINE_AT_pVfxAllocatorVirtuals 0x8489a260

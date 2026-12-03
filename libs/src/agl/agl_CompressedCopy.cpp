@@ -17,6 +17,7 @@ namespace agl::record {
 namespace {
 
 constexpr s32 kProgram_Compress = 138;
+constexpr s32 kProgram_CompressLevels = 139;
 constexpr u32 kBlockSize = 4;
 constexpr u32 kBlockBits = 2;
 
@@ -72,8 +73,8 @@ struct LevelSize {
     u32 height;
 };
 
-/// Draws a level of a layer to the whole viewport (f_83559c60)
-void DrawSource(DrawHolder& holder, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
+/// Draws a level of a layer to the whole viewport (f_83559c60, f_8093a160)
+void DrawSource(DrawHolder& holder, s32 programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
     enum Constant : u32 { Constant_TexelSize, Constant_Level, Constant_Layer, Constant_Face };
     constexpr s32 kVariationsOfEncoding = 5;
     constexpr u32 kFaceCount = 6;
@@ -98,7 +99,7 @@ void DrawSource(DrawHolder& holder, TextureSampler& source, const Shape& shape, 
     default: break;
     }
     const ShaderProgram& program =
-        *GetSystemProgram(kProgram_Compress).pVariations->GetVariation(static_cast<u32>(std::max(variation + encoding * kVariationsOfEncoding, 0)));
+        *GetSystemProgram(programIndex).pVariations->GetVariation(static_cast<u32>(std::max(variation + encoding * kVariationsOfEncoding, 0)));
 
     BindProgram(holder, program);
     const auto set = [&](Constant constant, const auto& value) { SetConstant(holder, program, constant, &value, sizeof value); };
@@ -115,7 +116,7 @@ void DrawSource(DrawHolder& holder, TextureSampler& source, const Shape& shape, 
 }
 
 /// A layer's level (f_80939d90)
-void CompressLevel(DrawHolder& holder, const TextureSamplerData& from, TextureSampler& source, const RegisteredTextureData& to, u32 toLayer,
+void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTextureData& from, TextureSampler& source, const RegisteredTextureData& to, u32 toLayer,
                    u32 toLevel, u32 fromLayer, u32 fromLevel) {
     const BlockFormat format = GetBlockFormat(to.format);
     if (!format.isDrawn) return;
@@ -143,7 +144,7 @@ void CompressLevel(DrawHolder& holder, const TextureSamplerData& from, TextureSa
     holder.labels[0] = static_cast<const char*>(engine::GetAddresses().pEmptyString);
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
-    DrawSource(holder, source, from.shape, fromLevel, fromLayer, format.encoding);
+    DrawSource(holder, programIndex, source, from.shape, fromLevel, fromLayer, format.encoding);
     const u8 saved = holder.savedFlags;
     holder.savedFlags = static_cast<u8>(saved & ~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
@@ -151,9 +152,8 @@ void CompressLevel(DrawHolder& holder, const TextureSamplerData& from, TextureSa
     Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
-}  // namespace
-
-void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range) {
+void Compress(DrawHolder& holder, s32 programIndex, const RegisteredTextureData& from, const RegisteredTextureData& to,
+              const TextureCopyRange& range) {
     Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
     Initialize(state);
@@ -163,7 +163,7 @@ void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const R
     Apply(holder, state);
 
     Sampler sampler(false);
-    sampler.Set(const_cast<TextureSamplerData*>(&from));
+    sampler.Set(const_cast<RegisteredTextureData*>(&from));
     auto& data = reinterpret_cast<TextureSamplerData&>(sampler.Get());
     data.desc.magFilter = 0;
     data.desc.minFilter = 0;
@@ -177,10 +177,22 @@ void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const R
         for (s32 layer = 0; layer < range.layerCount; layer++) {
             const s32 toLayer = std::clamp<s32>(layer + range.toLayer, 0, std::max<s32>(GetLayerCount(to.shape) - 1, 0));
             const s32 fromLayer = std::clamp<s32>(layer + range.fromLayer, 0, std::max<s32>(GetLayerCount(from.shape) - 1, 0));
-            CompressLevel(holder, from, sampler.Get(), to, static_cast<u32>(toLayer), static_cast<u32>(toLevel), static_cast<u32>(fromLayer),
+            CompressLevel(holder, programIndex, from, sampler.Get(), to, static_cast<u32>(toLayer), static_cast<u32>(toLevel), static_cast<u32>(fromLayer),
                           static_cast<u32>(fromLevel));
         }
     }
+}
+
+}  // namespace
+
+void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range) {
+    Compress(holder, kProgram_Compress, from, to, range);
+}
+
+void CompressTextureLevels(DrawHolder& holder, const RegisteredTextureData& from, const RegisteredTextureData& to) {
+    TextureCopyRange range;
+    range.levelCount = std::min<s32>(from.shape.levels, to.shape.levels);
+    Compress(holder, kProgram_CompressLevels, from, to, range);
 }
 
 }  // namespace agl::record

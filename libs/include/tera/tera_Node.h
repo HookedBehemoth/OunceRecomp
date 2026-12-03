@@ -111,6 +111,7 @@ enum class ResourceFlag : u32 {
     kHeld = 1u << 11,          // not ready though it is loaded
     kNoFile = 1u << 14,        // no file is asked for
     kInvalidate = 1u << 12,
+    kUnk13 = 1u << 13,         // a normal map is made from it
 };
 
 enum class SceneFlag : u32 {
@@ -162,7 +163,7 @@ struct ResourceData {
     u8 unk_000[0x8];
     agl::TexData texture;        // +0x008
     u8 unk_0a0[0x2d0 - 0xa0];
-    u64 map0_offset;
+    u64 map0_offset;   // (the height texture begins here)
     u8 unk_2d8[0x8];
     agl::detail::MemoryPool* map0_pool;
     u8 unk_2e8[0x8];

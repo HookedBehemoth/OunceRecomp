@@ -42,6 +42,7 @@
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
 #include "tera/tera_GroundDraw.h"
+#include "tera/tera_NormalMap.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_GlyphTexture.h"
 #include "ui2d/ui2d_LayerDraw.h"
@@ -264,6 +265,11 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_ui_glyphs_en
 extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_glyphs_texels(const void* texture) { return static_cast<const ui2d::GlyphTexture*>(texture)->GetPlotted(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_shader_params(void* params, int32_t buffer) {
     static_cast<ui2d::ShaderParams*>(params)->Update(buffer);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain_normal_map(const void* maker, void* holder, const void* target,
+                                                                                            const void* resources) {
+    return static_cast<const tera::NormalMapResource*>(maker)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::RegisteredTextureData*>(target),
+                                                                    static_cast<const tera::Resource* const*>(resources));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {
     static_cast<tera::Drawable*>(drawable)->DrawShape(view, *static_cast<const tera::DrawArgs*>(args));

@@ -4,10 +4,13 @@
 #include <optional>
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl::record {
@@ -59,6 +62,17 @@ void Wait(DrawHolder& holder, u32 order) {
     nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? order | kTextures | kL2Cache : order | kTextures);
 }
 
+/// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
+void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
+    constexpr s32 kProgram_Texture = 9;
+    constexpr u32 kVariation_Level = 2;
+    constexpr u32 kConstant_Level = 3;
+    const ShaderProgram& program = *GetSystemProgram(kProgram_Texture).pVariations->GetVariation(kVariation_Level);
+    BindProgram(holder, program);
+    SetConstant(holder, program, kConstant_Level, &level, sizeof level);
+    DrawTexture(holder, program, draw);
+}
+
 u32 GetGroups(u32 size) { return (size + kGroupSize - 1) / kGroupSize; }
 
 }  // namespace
@@ -102,6 +116,61 @@ void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture,
                                                      static_cast<s32>(GetGroups(writtenHeight)), static_cast<s32>(GetDepth(shape)));
     }
     Wait(holder, kOrderAtEnd);
+}
+
+void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture) {
+    constexpr BarrierStages kAfterFragments = {nvn::BarrierBits_OrderFragments};
+    const DynamicTextureShape& shape = texture.shape;
+    if (shape.levels < 2) return;
+
+    LocalColorTarget target;
+    reinterpret_cast<TargetData&>(target.Get()).Show(texture, 0, 0);
+    LocalBuffer buffer;
+    buffer.buffer.SetRenderTargetColor(0, &target.Get());
+
+    Sampler sampler(false);
+    sampler.Set(const_cast<RegisteredTextureData*>(&texture));
+    auto& data = reinterpret_cast<TextureSamplerData&>(sampler.Get());
+    constexpr u32 kDirty_Filter = 4;
+    constexpr u32 kDirty_Lod = 8;
+    data.desc.mipFilter = 1;
+    data.dirty |= kDirty_Filter;
+
+    DrawState state;
+    Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    Apply(holder, state);
+
+    const auto getSize = [&shape](u32 level) {
+        return Size{static_cast<f32>(std::max<u32>(shape.width >> level, 1)),
+                    static_cast<f32>(std::max<u32>(shape.height >> level, GetLeastHeight(shape)))};
+    };
+    const Size whole = getSize(0);
+    for (u32 level = 1; level < shape.levels; level++) {
+        const Size size = getSize(level);
+        const f32 source = static_cast<f32>(level - 1);
+        data.desc.minLod = data.desc.maxLod = source;
+        data.desc.lodBias = 0.0f;
+        data.dirty |= kDirty_Lod;
+
+        buffer.SetSize(size);
+        SetViewport(holder, buffer.viewport, buffer.buffer);
+        Barrier(holder, reinterpret_cast<const BarrierTarget&>(texture), kAfterFragments);
+        target.Get().SetMipLevel(level);
+        BeginTargets(holder, buffer.buffer, 1);
+        const f32 scale[2] = {size.width / whole.width, size.height / whole.height};
+        const f32 position[2] = {};
+        TextureDraw draw;
+        draw.pSampler = &data;
+        draw.pViewport = &buffer.viewport;
+        draw.pScale = scale;
+        draw.pPosition = position;
+        DrawTextureLevel(holder, source, draw);
+        EndBuffer(holder, buffer.buffer);
+    }
+    Barrier(holder, reinterpret_cast<const BarrierTarget&>(texture), kAfterFragments);
 }
 
 }  // namespace agl::record

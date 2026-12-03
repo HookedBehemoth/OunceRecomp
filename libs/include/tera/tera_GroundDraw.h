@@ -281,9 +281,18 @@ struct DrawOverride {
 static_assert(NN_OFFSETOF(DrawOverride, mode) == 0x58);
 
 struct DrawGlobals {
+    /// The graphics system's programs
+    struct Programs {
+        u8 unk_000[0x750];
+        const agl::ShaderProgram* normal_map;   // +0x750
+    };
+    static constexpr u32 Flag_NoNormalMapLevels = 1u << 0;   // a normal map that is not compressed keeps its first level only
+
     u8 unk_000[0x68];
     const GraphicsConfig* config;       // +0x068
-    u8 unk_070[0x90 - 0x70];
+    u8 unk_070[0x8];
+    const Programs* programs;           // +0x078
+    u8 unk_080[0x90 - 0x80];
     u8 busy;                            // +0x090
     u8 unk_091[0x200 - 0x91];
     u32 draw_off;                       // +0x200

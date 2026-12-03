@@ -2,7 +2,17 @@
 
 #include <algorithm>
 
+#include "agl/agl_CompressedCopy.h"
+#include "agl/agl_DrawRecord.h"
+#include "agl/agl_LocalTargets.h"
+#include "agl/agl_RecordSampler.h"
+#include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureDraw.h"
+#include "agl/agl_TextureLevels.h"
 #include "nn/util/util_Memory.h"
+#include "nvn/nvn_Enum.h"
+#include "nvn/nvn_Procs.h"
+#include "tera/tera_GroundDraw.h"
 
 namespace tera {
 
@@ -85,6 +95,98 @@ u32 CalcMipLevels(u16 width, u16 height, u16 depth, u8 levels, nvn::TextureTarge
         pOut[count++] = {l, lw, lh, layers, static_cast<f32>(l - 1u)};
     }
     return count;
+}
+
+namespace {
+
+constexpr u8 kHeightKind = 0;
+
+bool IsCompressed(u8 format) {
+    constexpr u8 kFirst = 0x30;
+    constexpr u8 kLast = 0x59;
+    return format >= kFirst && format <= kLast;
+}
+
+agl::DynamicTexture& AllocateUncompressed(agl::DrawHolder& holder, u32 size) {
+    constexpr u32 kFormat = 0xa;
+    agl::DynamicTextureDesc desc;
+    desc.pName = "NormalMap";
+    desc.format = kFormat;
+    desc.width = desc.height = size;
+    desc.mipLevels = 0xf;
+    desc.unk30 = 4;
+    return agl::record::AllocateTexture(holder, desc, engine::TexturePlace::TerrainNormalMap);
+}
+
+void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& output, const agl::RegisteredTextureData& heights,
+                    const NormalMapBlocks& blocks) {
+    namespace record = agl::record;
+    record::LocalColorTarget target;
+    reinterpret_cast<agl::TargetData&>(target.Get()).Show(output, 0, 0);
+    record::LocalBuffer buffer;
+    buffer.buffer.SetRenderTargetColor(0, &target.Get());
+    buffer.SetSize(record::GetSize(target.Get()));
+    record::SetViewport(holder, buffer.viewport, buffer.buffer);
+    record::BeginTargets(holder, buffer.buffer, 0);
+
+    const agl::ShaderProgram& program = *DrawGlobals::GetInstance()->programs->normal_map->pVariations->pDefault;
+    record::BindProgram(holder, program);
+    record::Sampler sampler(false);
+    sampler.Set(const_cast<agl::RegisteredTextureData*>(&heights));
+    auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+    constexpr u32 kDirty_Filter = 4;
+    data.desc.magFilter = 0;
+    data.desc.minFilter = 0;
+    data.desc.mipFilter = 1;
+    data.dirty |= kDirty_Filter;
+    sampler.Bind(holder, program, 0);
+    for (u32 i : NormalMapBlockOrder) record::SetConstant(holder, program, i, blocks.block[i], sizeof blocks.block[i]);
+
+    record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
+    record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
+    const auto& indices = reinterpret_cast<const agl::IndexStream&>(record::GetShapeMeshes().screenQuad);
+    record::DrawIndices(holder, indices, indices.primitive, 1);
+    record::PopTarget(holder);
+    record::Barrier(holder, buffer.buffer, {nvn::BarrierBits_OrderFragments});
+}
+
+void WaitForFirstLevel(agl::DrawHolder& holder) {
+    u32 bits = nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_OrderFragments | nvn::BarrierBits_OrderIndirectData |
+               nvn::BarrierBits_InvalidateTexture | nvn::BarrierBits_InvalidateZcull;
+    const u32 flags = agl::GetRenderManager().barrierFlags;
+    if ((flags & agl::RenderManager::BarrierFlag_L2Cache) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
+    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits);
+}
+
+}  // namespace
+
+void DrawNormalMap(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const agl::RegisteredTextureData& heights, f32 scale) {
+    const bool isCompressed = IsCompressed(target.format);
+    void* pAllocated = nullptr;
+    if (isCompressed) pAllocated = &AllocateUncompressed(holder, std::max<u32>(target.shape.width, 1));
+    const agl::RegisteredTextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
+
+    DrawFirstLevel(holder, output, heights, CalcNormalMapBlocks(scale, target.shape.width, heights.shape.width));
+    if (!isCompressed && (DrawGlobals::GetInstance()->flags & DrawGlobals::Flag_NoNormalMapLevels) != 0) return;
+    if (target.shape.levels != 1) {
+        WaitForFirstLevel(holder);
+        agl::record::DrawTextureLevels(holder, output);
+    }
+    if (isCompressed) {
+        agl::record::CompressTextureLevels(holder, output, target);
+        agl::record::FreeTexture(pAllocated);
+    }
+}
+
+bool NormalMapResource::Draw(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const Resource* const* resources) const {
+    for (; *resources != nullptr; resources++) {
+        const Resource& resource = **resources;
+        if (resource.kind != kHeightKind) continue;
+        if ((resource.flags & static_cast<u32>(ResourceFlag::kUnk13)) == 0) return false;
+        DrawNormalMap(holder, target, reinterpret_cast<const agl::RegisteredTextureData&>(resource.data->map0_offset), m_HeightScale);
+        return true;
+    }
+    return false;
 }
 
 }  // namespace tera

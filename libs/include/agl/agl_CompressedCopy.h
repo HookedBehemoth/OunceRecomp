@@ -19,6 +19,8 @@ struct TextureCopyRange {
 namespace record {
 /// Compresses a texture into a block compressed one (f_8353c990)
 void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range);
+/// All the levels both have, of a texture without layers, with another program (texture_copy_levels)
+void CompressTextureLevels(DrawHolder& holder, const RegisteredTextureData& from, const RegisteredTextureData& to);
 }  // namespace record
 
 }  // namespace agl
