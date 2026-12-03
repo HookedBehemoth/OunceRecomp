@@ -796,8 +796,13 @@ struct EnvVolumeFog {
     static constexpr s32 AreaCountMax = 32;
     static constexpr u32 Flag_Off = 1u << 0;
     static constexpr u32 Flag_History = 1u << 1;
+    static constexpr u32 Flag_AreaStorages = 1u << 2;   // the view's two storage blocks are read, when the scene lets it
+    static constexpr u32 Flag_OcclusionData = 1u << 3;  // the occlusion depth is read, when it was drawn
+    static constexpr s32 ImageCount = 2;                // of a volume: the frame's and the last one's
 
-    u8 reserved0000[0x18] = {};
+    u8 reserved0000[8] = {};
+    const agl::ShaderProgram* pProgram = nullptr;   // +0x08
+    u8 reserved0010[8] = {};
     u8 enabled = 0;                            // +0x18
     u8 wasEnabled = 0;                         // +0x19: in the last frame
     u8 reserved001a[2] = {};
@@ -807,7 +812,19 @@ struct EnvVolumeFog {
     u8 reserved0022[2] = {};
     u32 flags = 0;                             // +0x24
     s32 imageIndex = 0;                        // +0x28: 0 and 1 in turn
-    u8 reserved002c[0xc5c] = {};
+    u8 reserved002c[4] = {};
+    agl::RegisteredTextureData volumesA[ImageCount];   // +0x30
+    agl::RegisteredTextureData volumesB[ImageCount];   // +0x1b0
+    agl::RegisteredTextureData volumesC[ImageCount];   // +0x330
+    agl::RegisteredTextureData mediumA;        // +0x4b0: of half the size
+    agl::RegisteredTextureData mediumB;        // +0x570
+    agl::RegisteredTextureData density;        // +0x630
+    agl::RegisteredTextureData filtered;       // +0x6f0
+    agl::TextureSamplerData textureA;          // +0x7b0: the shown volumes
+    agl::TextureSamplerData textureB;          // +0x8a8
+    agl::TextureSamplerData textureC;          // +0x9a0
+    agl::TextureSamplerData unkA98;            // +0xa98: the volumes are made with it
+    u8 reserved0b90[0xf8] = {};
     f32 clock = 0.0f;                          // +0xc88
     u32 frame = 0;                             // +0xc8c
     VolumeFogRecord sceneRecord;               // +0xc90
@@ -861,6 +878,11 @@ struct EnvVolumeFog {
     void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
 };
 static_assert(NN_OFFSETOF(EnvVolumeFog, fogSets) == 0xe30);
+static_assert(NN_OFFSETOF(EnvVolumeFog, enabled) == 0x18);
+static_assert(NN_OFFSETOF(EnvVolumeFog, volumesA) == 0x30);
+static_assert(NN_OFFSETOF(EnvVolumeFog, mediumA) == 0x4b0);
+static_assert(NN_OFFSETOF(EnvVolumeFog, textureA) == 0x7b0);
+static_assert(NN_OFFSETOF(EnvVolumeFog, unkA98) == 0xa98);
 static_assert(NN_OFFSETOF(EnvVolumeFog, clock) == 0xc88);
 static_assert(NN_OFFSETOF(EnvVolumeFog, addedAreas) == 0x1078);
 static_assert(NN_OFFSETOF(EnvVolumeFog, freeAreas) == 0x10e0);
@@ -2411,7 +2433,9 @@ struct RmScene {
     u8 unk11a1 = 0;                          // +0x11a1
     u8 unk11a2 = 0;                          // +0x11a2
     u8 unk11a3 = 0;                          // +0x11a3
-    u8 reserved11a4[3] = {};
+    u8 reserved11a4[1] = {};
+    u8 unk11a5 = 0;                          // +0x11a5: 1: the volume fog reads the views' storage blocks
+    u8 reserved11a6[1] = {};
     u8 defaultDofFovy = 0;                   // +0x11a7: bit 0: the depth of field keeps the default angle
     u8 blendsDofFovy = 0;                    // +0x11a8: 1: back to the camera's angle
     u8 reserved11a9[0x13] = {};
@@ -2508,6 +2532,7 @@ static_assert(NN_OFFSETOF(RmScene, cameraNearDistance) == 0x10c8);
 static_assert(NN_OFFSETOF(RmScene, cameraWorldBounds) == 0x10f0);
 static_assert(NN_OFFSETOF(RmScene, flags1178) == 0x1178);
 static_assert(NN_OFFSETOF(RmScene, unk11a0) == 0x11a0);
+static_assert(NN_OFFSETOF(RmScene, unk11a5) == 0x11a5);
 static_assert(NN_OFFSETOF(RmScene, unk11bc) == 0x11bc);
 static_assert(NN_OFFSETOF(RmScene, staticDepthShadowOn) == 0x11d5);
 static_assert(NN_OFFSETOF(RmScene, unk14f0) == 0x14f0);

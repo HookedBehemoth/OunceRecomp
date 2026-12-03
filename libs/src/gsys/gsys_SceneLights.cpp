@@ -11,6 +11,7 @@
 #include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "gsys/gsys_VolumeFogDraw.h"
 #include "gsys/gsys_SkyTables.h"
 #include "nvn/nvn_Procs.h"
 
@@ -137,8 +138,7 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
     lightEvent.Wait(compute);
     agl::DrawHolder& fogHolder = (listOptions & ListOption_Fog) != 0 ? compute : holder;
     const u32 index = view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u;
-    const void* pInput[3] = {event.pPipeline, &view, pTexturePart->pViews[index].inputB};
-    engine::GetCalls().volume_fog_chain_record(pVolumeFog, &fogHolder, pInput);
+    DrawVolumeFogVolumes(reinterpret_cast<EnvVolumeFog&>(*pVolumeFog), fogHolder, {event.pPipeline, &view, pTexturePart->pViews[index].inputB});
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
         const bool isOn = pVolumeFog->isOn == 1;
         const void* pDefault = GetSystemTextures().pFog;
