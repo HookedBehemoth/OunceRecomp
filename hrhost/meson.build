@@ -11,7 +11,7 @@ hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
 # (hr is linked whole: its versions of engine functions always stand before libs' weak ones, two of one function are an
 # error, and nothing depends on the order of the link. What is not reached is dropped)
-hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_calls.cpp'),
+hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_calls.cpp'),
   cpp_args: hrhost_cpp_args + ['-DHOS_IMAGE_IMPORT'],
   include_directories: include_directories('.', '../runtime', '../games/oot/patches'),
   implicit_include_directories: false,

@@ -373,6 +373,19 @@ void spine_check_memory_end(const char *what) {
     if (r % 500 == 1) hos_log("spine check: %s: %d writes compared, %d differ (%u bytes)", what, r, differ, m.size);
 }
 /* ---- several places */
+/* (the two words are floats that differ by less than 1/500,000 of the largest float of their 16 bytes: the game's code adds
+   to a product in one step, libs' rounds the product first) */
+static int is_rounding(const uint8_t *game, const uint8_t *libs, uint32_t at, uint32_t size) {
+    float largest = 0.0f, g, l;
+    for (uint32_t k = at & ~15u; k < (at & ~15u) + 16 && k + 4 <= size; k += 4) {
+        memcpy(&g, game + k, 4);
+        if (g == g && g > largest) largest = g;
+        if (g == g && -g > largest) largest = -g;
+    }
+    memcpy(&g, game + at, 4), memcpy(&l, libs + at, 4);
+    const float d = g - l, limit = largest * 2e-6f;
+    return largest > 1e-20f && largest < 1e20f && d <= limit && -d <= limit;   /* (other bytes read as floats are outside) */
+}
 enum { PLACES_MAX = 512, PLACES_BYTES = 0x100000 };
 typedef struct { const char *name; uint64_t data; uint32_t size, at; } place;
 static _Thread_local struct {
@@ -409,34 +422,41 @@ void spine_check_state_libs(void) {
 int spine_check_state_is_second(void) { return s.second; }
 void spine_check_state_end(const char *what) {
     s.second = 0;
-    enum { WHATS = 16 };
-    static struct { const char *what; volatile int32_t runs, differ, wrote, written, dropped; } counts[WHATS];
+    enum { WHATS = 64 };
+    static struct { const char *what; volatile int32_t runs, differ, rounded, wrote, written, dropped; } counts[WHATS];
     static os_mutex lock = OS_MUTEX_INIT;
     int c = 0;
     os_mutex_lock(&lock);
     while (c < WHATS - 1 && counts[c].what && strcmp(counts[c].what, what)) c++;
     counts[c].what = what;
     os_mutex_unlock(&lock);
-    int wrong = 0, wrote = 0, shown = 0;
+    int wrong = 0, rounded = 0, wrote = 0, shown = 0;
     for (int i = 0; i < s.n; i++) {
         const place *p = &s.places[i];
         if (memcmp(s.game + p->at, s.before + p->at, p->size)) wrote = 1, os_atomic_inc(&counts[c].written);
         if (!memcmp(s.game + p->at, GP(p->data), p->size)) continue;
-        wrong = 1;
-        for (uint32_t k = 0; k + 4 <= p->size && shown < 6; k += 4) {
+        if (p->size & 3) wrong = 1;
+        for (uint32_t k = 0; k + 4 <= p->size; k += 4) {
             uint32_t b, g, l;
             memcpy(&b, s.before + p->at + k, 4), memcpy(&g, s.game + p->at + k, 4), memcpy(&l, GP(p->data + k), 4);
-            if (g != l && counts[c].differ < 10) hos_log("spine check: %s: %s +%#x: before %#x, game %#x, libs %#x", what, p->name, k, b, g, l), shown++;
+            if (g == l) continue;
+            if (is_rounding(s.game + p->at, (const uint8_t *)GP(p->data), k, p->size)) {
+                rounded = 1;
+                continue;
+            }
+            wrong = 1;
+            if (shown < 6 && counts[c].differ < 10) hos_log("spine check: %s: %s +%#x: before %#x, game %#x, libs %#x", what, p->name, k, b, g, l), shown++;
         }
         memcpy(GP(p->data), s.game + p->at, p->size);
     }
     if (wrong) os_atomic_inc(&counts[c].differ);
+    if (rounded) os_atomic_inc(&counts[c].rounded);
     if (wrote) os_atomic_inc(&counts[c].wrote);
     if (s.dropped) os_atomic_inc(&counts[c].dropped);
     const int32_t r = os_atomic_inc(&counts[c].runs);
     if (r == 1 || r == 100 || r % 500 == 0)
-        hos_log("spine check: %s: %d runs compared, %d differ; the game wrote something in %d (%d places changed); %d with places left out", what, r,
-                counts[c].differ, counts[c].wrote, counts[c].written, counts[c].dropped);
+        hos_log("spine check: %s: %d runs compared, %d differ, %d by rounding; the game wrote something in %d (%d places changed); %d with places left out", what, r,
+                counts[c].differ, counts[c].rounded, counts[c].wrote, counts[c].written, counts[c].dropped);
 }
 
 /* ---- the game's version in one frame, libs' in the next */

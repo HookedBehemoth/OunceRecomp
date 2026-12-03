@@ -222,6 +222,14 @@ void hr_host_spine_exposure_read(void *analyzer, uint32_t flags, const void *pla
 void hr_host_spine_visibility_read(void *query);
 void hr_host_spine_depth_work_read(void *buffer, uint32_t view);
 void hr_host_spine_foliage_frame_begin(void *context, const void *views, int32_t count);
+void hr_host_spine_sun_occlusion_view(void *occlusion, uint32_t view, const void *frustum, const void *direction);
+void hr_host_spine_item_camera(void *camera, uint32_t copy, const void *view, const void *projection);
+void hr_host_spine_cull_camera(void *camera, const void *frustum);
+void hr_host_spine_ssao_blur(void *ssao);
+void hr_host_spine_grid_view(void *grid, uint32_t view, const void *frustum);
+void hr_host_spine_ssao_view(void *ssao, const void *frustum, uint32_t view);
+void hr_host_spine_white_balance(void *balance);
+void hr_host_spine_screen_space_shadow_view(void *shadow, const void *direction, const void *frustum);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
 uint64_t hr_host_spine_use_value(const void *target);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
@@ -391,6 +399,14 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_visibility_read) \
     X(spine_depth_work_read) \
     X(spine_foliage_frame_begin) \
+    X(spine_sun_occlusion_view) \
+    X(spine_item_camera) \
+    X(spine_cull_camera) \
+    X(spine_ssao_blur) \
+    X(spine_grid_view) \
+    X(spine_ssao_view) \
+    X(spine_white_balance) \
+    X(spine_screen_space_shadow_view) \
     X(spine_render_job) \
     X(spine_check_pool_make) \
     X(spine_check_pool_free) \
