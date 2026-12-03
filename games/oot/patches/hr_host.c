@@ -17,6 +17,7 @@
 
 extern const char *hos_romfs_dir;   /* (nn_fs.c) */
 extern volatile int64_t hos_present_count;   /* (display.c) */
+const hr_host_api *frame_spine_started(void);   /* (frame_spine.c) NULL: the game's own frame runs */
 
 /* (renderer/vk_fence.cpp) the renderer's compare sink */
 void gpu_compare_sink(void (*target)(const hr_cmp_target *), void (*done)(int64_t));
@@ -121,9 +122,10 @@ static int load(void) {
 /* (hooks.c game_frame, at each present) */
 void hr_host_frame(void) {
     static int on = -1, loaded;
+    const hr_host_api *spine = frame_spine_started();
+    if (spine) spine->spine_frame(hos_present_count);   /* (the calls back into the game counted) */
     if (on < 0) on = setting_bool(SET_HR_HOST);
     if (!on) return;
     if (!loaded) loaded = load() ? 1 : -1;
     if (loaded > 0 && hos_present_count % 600 == 0) m_api->status(hos_present_count);
-    if (loaded > 0 && setting_int(SET_HR_SPINE)) m_api->spine_frame(hos_present_count);
 }
