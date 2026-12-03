@@ -234,7 +234,6 @@ static_assert(sizeof(RenderPassConfigEntry) == 0x53d8);
 /// The pass config
 struct RenderPassConfig {
     static constexpr u32 Flag_HalfSecondSampler = 1u << 11;   // the half depth is drawn with the second sampler
-    static constexpr u32 Flag_NoDepthBarrier = 1u << 12;
     static constexpr u32 Flag_ReducedPasses = 1u << 2;   // passes 0x1e (and with Flag_ReducedQuat 0x1f)
     static constexpr u32 Flag_ReducedQuat = 1u << 3;
     static constexpr u32 Flag_EarlyLinearDepth = 1u << 20;   // the linear depth is drawn before the colour passes
@@ -244,13 +243,14 @@ struct RenderPassConfig {
     static constexpr u32 Flag_DepthCopyList = 1u << 21;  // the depth copy's list is a job of its own
     static constexpr u32 Flag_MotionBuffer = 1u << 13;
     static constexpr u32 Flag_QueueSet13 = 1u << 13;     // into ModelView::QueueFlag_PassConfig13; pass 0x15's flags
+    static constexpr u32 Flag1c_NoDepthBarrier = 1u << 12;
 
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
     u8 reserved0c[4] = {};
     RenderPassConfigEntry* pEntries = nullptr;    // +0x10
     u32 flags = 0;                                // +0x18
-    u8 reserved1c[4] = {};
+    u32 flags1c = 0;                              // +0x1c
     u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
     u32 channelByte8 = 0;                         // +0x24: the keys' channel 8 byte
     u32 linearDepthFormat = 0;                    // +0x28: agl's
@@ -269,6 +269,7 @@ struct RenderPassConfig {
 static_assert(NN_OFFSETOF(RenderPassConfig, entryCount) == 0x08);
 static_assert(NN_OFFSETOF(RenderPassConfig, pEntries) == 0x10);
 static_assert(NN_OFFSETOF(RenderPassConfig, flags) == 0x18);
+static_assert(NN_OFFSETOF(RenderPassConfig, flags1c) == 0x1c);
 static_assert(NN_OFFSETOF(RenderPassConfig, channelByte) == 0x20);
 static_assert(NN_OFFSETOF(RenderPassConfig, halfColorFormat) == 0x2c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);

@@ -83,7 +83,7 @@ void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
 void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot) {
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     if ((entry.flags & RenderPassConfigEntry::Flag_LinearDepth) == 0) return;
-    if ((config.flags & RenderPassConfig::Flag_NoDepthBarrier) == 0) WaitForDepth(holder);
+    if ((config.flags1c & RenderPassConfig::Flag1c_NoDepthBarrier) == 0) WaitForDepth(holder);
 
     const bool halfFirst = (entry.flags4 & RenderPassConfigEntry::Flag4_HalfFirst) != 0;
     constexpr u32 kPyramidFlags = DepthBufferDraw::Flag_PyramidHalf | DepthBufferDraw::Flag_PyramidAtHalf;
