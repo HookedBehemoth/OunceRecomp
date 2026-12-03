@@ -14,6 +14,7 @@ class RenderBuffer;
 
 namespace gsys {
 
+struct RmViewRecord;
 struct SmaaGraphicsArguments;
 struct UpscaleArguments;
 
@@ -78,6 +79,8 @@ struct UpscaleNetwork {
     Kind GetKind() const;
     void RunFixed(void* pCommands, const UpscaleArguments& arguments);      // ndsr_network_run_kind1
     void RunVariable(void* pCommands, const UpscaleArguments& arguments);   // ndsr_network_run_kind2
+    /// The host's upscaler, or the game's
+    void RunVariableLight(void* pCommands, const UpscaleArguments& arguments);
 
     u8 reserved000[0x997] = {};
     u8 kindBits = 0;   // +0x997: the kind's number, from bit 4 on
@@ -198,5 +201,27 @@ struct SmaaSettings {
 };
 static_assert(NN_OFFSETOF(SmaaSettings, pViews) == 0x1c8);
 static_assert(NN_OFFSETOF(SmaaSettings, flags) == 0x278);
+
+/// What the game's anti-aliasing object is given
+struct SmaaInput {
+    const RmViewRecord* pView = nullptr;
+    void* pColor = nullptr;
+    void* pLinearDepth = nullptr;
+    void* pReducedDepth = nullptr;
+    void* pTextureB = nullptr;
+    void* pBuffer = nullptr;
+    const agl::Viewport* pViewport = nullptr;
+    void* pHistory = nullptr;
+    void* pSecondHistory = nullptr;
+    void* pUnk120 = nullptr;
+    u8 isUnk2 = 0;
+};
+
+/// The game's own anti-aliasing with a history
+struct SmaaOutput {
+    const void* pVirtuals = nullptr;
+
+    void Draw(agl::DrawHolder& holder, SmaaInput& input);   // its class's first function
+};
 
 }  // namespace gsys

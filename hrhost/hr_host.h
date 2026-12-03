@@ -489,7 +489,10 @@ typedef struct hr_host_api {
 #define HR_HOST_EXE_IMPORTS(X)                                                                                        \
     X(void, hr_host_register, (const hr_host_api *api), (api))   /* the module's table, at its load */                \
     X(void, hr_host_log, (const char *line), (line))             /* one line to the run's log, from any thread */             \
-    X(void, hos_guest_fn, (const char *who, int own_sp, uint64_t sp, uint64_t fn, const struct HosGuestArgs *a, struct HosGuestRet *r), (who, own_sp, sp, fn, a, r))   /* a call of a game function (game_call.h) */
+    X(void, hos_guest_fn, (const char *who, int own_sp, uint64_t sp, uint64_t fn, const struct HosGuestArgs *a, struct HosGuestRet *r), (who, own_sp, sp, fn, a, r))   /* a call of a game function (game_call.h) */ \
+    X(uint32_t, hr_host_is_bloom_wanted, (void), ())             /* the player's setting */                              \
+    X(uint32_t, hr_host_is_depth_of_field_wanted, (void), ())    /* the same */                                          \
+    X(void, hr_host_upscale, (void *network, void *commands, const void *arguments), (network, commands, arguments))   /* the host's upscaler, or the game's */
 
 #ifdef __cplusplus
 }

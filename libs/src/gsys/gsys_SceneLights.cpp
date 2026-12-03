@@ -112,7 +112,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     void* pSource = pDepthSources->pViews[viewSlot < pDepthSources->viewCount ? viewSlot : 0].pSource;
     DrawReprojection(*pSampledViews, holder, viewSlot, *static_cast<agl::DepthBufferDraw*>(pSource));
     DrawSky(event);
-    if (!pDispatchSource->IsOn()) calls.volume_fog_draw(pVolumeFog, &holder, &view, 1);
+    if (!pDispatchSource->IsOn()) pVolumeFog->Draw(holder, view, true);
 
     WetMask::Input wet;
     wet.pPipeline = &pipeline;

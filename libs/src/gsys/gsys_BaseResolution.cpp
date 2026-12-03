@@ -235,7 +235,7 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
 
     scene.pResolution->SetLevels(*engine::FindOwner(sizes, &RenderSizeParam::ownModes, addresses.pRenderSizeType).pModes, mode);
     scene.flagsE2c |= kApplyScaleAndRestart;
-    engine::GetCalls().ndsr_stage_settings(&scene);
+    UpdateUpscaleSettings(scene);
 }
 
 }  // namespace gsys

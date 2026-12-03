@@ -311,6 +311,8 @@ struct ColorCopyPass {
     static_assert(NN_OFFSETOF(OptionalPart, pTextureId) == 0x1d8);
     /// The textures of the fog through the air, as the views read them
     struct VolumeFog {
+        void Draw(agl::DrawHolder& holder, RmViewRecord& view, bool flag);   // volume_fog_draw
+
         u8 reserved000[0x18] = {};
         u8 isOn = 0;                         // +0x018: 1
         u8 reserved019[0x7b0 - 0x19] = {};

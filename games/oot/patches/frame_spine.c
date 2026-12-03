@@ -140,7 +140,6 @@ GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint3
 GUEST_FN(0x834c2630, none, volume_mask_camera_set, as(s0, float, nearDistance), as(s1, float, farDistance), as(x0, void *, mask), as(w1, uint32_t, viewSlot), as(x2, const void *, projection), as(x3, const void *, viewMatrix));
 GUEST_FN(0x834c1e80, none, volume_mask_models_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x834c47d0, none, volume_mask_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, depth));
-GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
 GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
@@ -172,14 +171,12 @@ GUEST_FN(0x82e3e830, none, light_actor_restart, as(x0, void *, actor));
 GUEST_FN(0x80383bc0, w0, resource_handle_update, as(x0, void *, handle), as(x1, uint64_t, unk));
 GUEST_FN(0x80717dd0, w0, resource_handle_is_failed, as(x0, const void *, handle));
 GUEST_FN(0x801b4090, none, resource_handle_release, as(x0, void *, handle));
-GUEST_FN(0x80ea3470, none, ndsr_stage_settings, as(x0, void *, scene));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
 GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));
 GUEST_FN_PTR(p_demo_is_ending, w0, as(x0, void *, sequence));
 GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
 GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
-GUEST_FN_PTR(p_smaa_output_draw, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, input));
 GUEST_FN(0x8027aa60, none, layer3d_frame_output, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, helper), as(w4, uint32_t, result));
 GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *, holder), as(w2, uint32_t, view),
          as(x3, void *, buffer), as(x4, void *, viewport));
@@ -305,7 +302,6 @@ static void render_target_update(void *code, void *target) { p_render_target_upd
 static uint32_t demo_is_ending(void *code, void *sequence) { return p_demo_is_ending(CODE(code), sequence); }
 static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
 static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
-static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
 GUEST_FN_PTR(p_storage_block_flush, none, as(x0, const void *, block), as(x1, void *, holder), as(w2, uint32_t, unk));
 static void storage_block_flush(void *code, const void *block, void *holder, uint32_t unk) { p_storage_block_flush(CODE(code), block, holder, unk); }
 GUEST_FN_PTR(p_decal_item_begin, none, as(x0, void *, item));
@@ -336,8 +332,8 @@ static void query_bind(void *code, const void *query, void *holder, const void *
 static void query_draw(void *code, const void *query, void *holder, const void *objects, int32_t index) { p_query_draw(CODE(code), query, holder, objects, index); }
 GUEST_FN_PTR(p_storage_block_barrier, none, as(x0, void *, block), as(x1, void *, holder), as(x2, const void *, option));
 static void storage_block_barrier(void *code, void *block, void *holder, const void *option) { p_storage_block_barrier(CODE(code), block, holder, option); }
-static uint32_t is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
-static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
+uint32_t hr_host_is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
+uint32_t hr_host_is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 static uint64_t runtime_cast(void *code, void *object, const void *type) { return p_runtime_cast(CODE(code), object, type); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
@@ -512,7 +508,7 @@ static void name_layer_list(void) {
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */
-static void upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
+void hr_host_upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
 static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }

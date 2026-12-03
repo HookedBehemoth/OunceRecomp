@@ -475,28 +475,12 @@ bool EffectStep::IsToneMapped() {
     return isOn && (pipeline.pPassConfig->GetEntry(view.viewSlot).flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
 }
 
-/// What the game's anti-aliasing object is given
-struct SmaaInput {
-    const RmViewRecord* pView = nullptr;
-    void* pColor = nullptr;
-    void* pLinearDepth = nullptr;
-    void* pReducedDepth = nullptr;
-    void* pTextureB = nullptr;
-    void* pBuffer = nullptr;
-    const agl::Viewport* pViewport = nullptr;
-    void* pHistory = nullptr;
-    void* pSecondHistory = nullptr;
-    void* pUnk120 = nullptr;
-    u8 isUnk2 = 0;
-};
-
 void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     RenderViewHelper& helper = pipeline.viewHelper;
     RenderPassConfigEntry& entry = GetEntry();
     auto& settings = *static_cast<SmaaSettings*>(helper.pSmaa);
-    constexpr u32 kDraw = 0;
-    void* pOutput = helper.smaaOutput;
-    const bool isReady = !engine::HasVirtuals(pOutput, engine::GetAddresses().pEmptySmaaOutput);
+    auto& output = *reinterpret_cast<SmaaOutput*>(helper.smaaOutput);
+    const bool isReady = !engine::HasVirtuals(&output, engine::GetAddresses().pEmptySmaaOutput);
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
         agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);
@@ -518,7 +502,7 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     if ((settings.flags & SmaaSettings::Flag_SecondHistory) != 0) input.pSecondHistory = record.pSecondHistory;
     input.pUnk120 = record.pUnk120;
     input.isUnk2 = (settings.flags & SmaaSettings::Flag_Unk2) != 0 ? 1 : 0;
-    calls.smaa_output_draw(engine::GetVirtual(pOutput, kDraw), pOutput, &holder, &input);
+    output.Draw(holder, input);
 }
 
 /// The anti-aliasing (pass_aa). result: whether the game's output object draws the picture

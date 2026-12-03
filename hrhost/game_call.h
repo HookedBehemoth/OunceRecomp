@@ -6,12 +6,16 @@
 #include <cstring>
 #include <type_traits>
 
+#include "engine/engine_Calls.h"
+#include "hr_host.h"
 #include "image_symbols.h"
 #include "patch.h"
 #include "spine_calls.h"
 
 // (the executable's: weak, bound when the module is opened, hr_host.h HR_HOST_EXE_IMPORTS)
-extern "C" __attribute__((weak)) void hos_guest_fn(const char* who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs* a, HosGuestRet* r);
+#define HR_HOST_IMPORT_(ret, name, params, args) extern "C" __attribute__((weak)) ret name params;
+HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
+#undef HR_HOST_IMPORT_
 
 namespace hrhost {
 
@@ -97,6 +101,16 @@ Result GetResult(const HosGuestRet& ret) {
         return static_cast<Result>(ret.x0);
     }
 }
+template <typename Result, typename... Args>
+Result Run(const char* pName, uint64_t code, Args... values) {
+    static_assert((0 + ... + (std::is_floating_point_v<Args> ? 0 : 1)) <= 8 && (0 + ... + (std::is_floating_point_v<Args> ? 1 : 0)) <= 8,
+                  "an argument that does not fit the registers");
+    CallArgs args;
+    (args.Add(values), ...);
+    HosGuestRet ret;
+    hos_guest_fn(pName, 0, 0, code, &args.Get(), &ret);
+    return GetResult<Result>(ret);
+}
 }  // namespace detail
 
 /// Calls the function. Each call is counted (hr_host_spine_frame)
@@ -104,15 +118,20 @@ template <typename Result, typename Signature, typename... Args>
 Result CallGame(GameFunction<Signature> function, Args... values) {
     static_assert(detail::HasRegisters<Args...>(Signature::Get().registers), "the arguments are not those of GAME_FN");
     static_assert(detail::HasResult<Result>(Signature::Get().result), "the result is not that of GAME_FN");
-    static_assert((0 + ... + (std::is_floating_point_v<Args> ? 0 : 1)) <= 8 && (0 + ... + (std::is_floating_point_v<Args> ? 1 : 0)) <= 8,
-                  "an argument that does not fit the registers");
-    const auto code = reinterpret_cast<uint64_t>(function.pCode);
     CountCall(CallKind::Function, function.pName, 0);
-    detail::CallArgs args;
-    (args.Add(values), ...);
-    HosGuestRet ret;
-    hos_guest_fn(function.pName, 0, 0, code, &args.Get(), &ret);
-    return detail::GetResult<Result>(ret);
+    return detail::Run<Result>(function.pName, reinterpret_cast<uint64_t>(function.pCode), values...);
 }
+
+/// Calls function `index` of the object's virtual function table, with the object first. The object's class decides which
+/// code runs: the count tells them apart. Nothing checks the registers
+template <typename Result, typename... Args>
+Result CallVirtual(const char* pName, usize index, const void* pObject, Args... values) {
+    const auto code = reinterpret_cast<uint64_t>(engine::GetVirtual(pObject, index));
+    CountCall(CallKind::Virtual, pName, code);
+    return detail::Run<Result>(pName, code, pObject, values...);
+}
+
+/// Calls a function of the host program, not the game's (hr_host.h HR_HOST_EXE_IMPORTS): hr_host_<name>
+#define CALL_HOST(name, ...) (hrhost::CountCall(hrhost::CallKind::System, #name, 0), hr_host_##name(__VA_ARGS__))
 
 }  // namespace hrhost

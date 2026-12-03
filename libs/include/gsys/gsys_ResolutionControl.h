@@ -158,4 +158,7 @@ void RestartResolution(RmScene& scene);
 /// The scene's update before its pictures (scene_resolution_update)
 void UpdateScene(RmScene& scene, bool isPaused);
 
+/// The upscaling networks' settings for the scene's sizes (ndsr_stage_settings)
+void UpdateUpscaleSettings(RmScene& scene);
+
 }  // namespace gsys

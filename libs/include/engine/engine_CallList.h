@@ -34,8 +34,6 @@
     ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
     ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
-    ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's settings */ \
-    ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
@@ -44,7 +42,6 @@
     ENGINE_CALL(void, volume_mask_camera_set, (float nearDistance, float farDistance, void* pMask, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix)) \
     ENGINE_CALL(void, volume_mask_models_draw, (void* pMask, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, volume_mask_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pDepth)) \
-    ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
@@ -75,7 +72,6 @@
     ENGINE_CALL(uint32_t, resource_handle_update, (void* pHandle, uint64_t unk)) \
     ENGINE_CALL(uint32_t, resource_handle_is_failed, (const void* pHandle)) \
     ENGINE_CALL(void, resource_handle_release, (void* pHandle)) \
-    ENGINE_CALL(void, ndsr_stage_settings, (void* pScene)) \
     ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
     ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
     ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
@@ -138,7 +134,6 @@
     ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
     ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
     ENGINE_CALL(uint32_t, demo_is_ending, (void* pCode, void* pSequence)) \
-    ENGINE_CALL(void, smaa_output_draw, (void* pCode, void* pObject, void* pHolder, void* pInput)) \
     ENGINE_CALL(void, layer_item_draw, (void* pCode, void* pObject, void* pStep)) \
     ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size)) \
     ENGINE_CALL(void, render_target_update, (void* pCode, void* pTarget)) \
@@ -191,7 +186,6 @@
     ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, name_compute_list, (void)) \
-    ENGINE_CALL(void, upscale, (void* pNetwork, void* pCommands, const void* pArguments)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint32_t, is_mutex_held, (void* pMutex))   /* by the calling thread */ \
     ENGINE_CALL(uint32_t, park_frames, (void))             /* the settings of the transient textures' places */ \

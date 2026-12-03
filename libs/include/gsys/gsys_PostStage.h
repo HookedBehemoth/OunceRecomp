@@ -310,6 +310,7 @@ static_assert(NN_OFFSETOF(DofOther, useTiledCache) == 0x9c);
 static_assert(NN_OFFSETOF(DofOther, visualize) == 0xa0);
 
 struct DofStage {
+    static bool IsWanted();   // the player's setting
     /// Whether the first version blurs anything
     static bool IsFinalUsed(const DofContext& context);
 
@@ -669,6 +670,8 @@ static_assert(NN_OFFSETOF(PostStageOptions, enableBloomDetect) == 0x940);
 struct BloomStage {
     static constexpr u32 Flag_NoDetect = 1u << 0;
     static constexpr u32 Flag_ForceDetect = 1u << 1;
+
+    static bool IsWanted();   // the player's setting
 
     u8 reserved00[8] = {};
     const PostStageOptions* pOptions = nullptr;   // +0x08

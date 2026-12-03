@@ -81,3 +81,5 @@ GAME_FN(0x8354c2e0, none, f_bloom_debug_draw, x0, x1, w2, w3, x4);
 GAME_FN(0x8356dd10, x0, f_lens_flare_parameters, x0);
 GAME_FN(0x802b9490, none, f_sky_model_draw, x0, x1, x2, x3, w4);
 GAME_FN(0x80291850, none, f_sky_bake_on_demand_gate, x0, x1, w2);
+GAME_FN(0x831fa8f0, none, f_volume_fog_draw, x0, x1, x2, w3);
+GAME_FN(0x80ea3470, none, f_ndsr_stage_settings, x0);

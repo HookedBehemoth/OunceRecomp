@@ -589,7 +589,7 @@ bool BloomStage::IsDetectUsed() const {
 }
 
 void BloomStage::Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture) {
-    if (engine::GetCalls().is_bloom_wanted() == 0) return;
+    if (!IsWanted()) return;
     if (pOptions->enableBloom != 1 || pBloom == nullptr || pBloom->enabled != 1) return;
     if (!IsViewOn(pBloom->viewMask, view.index)) return;
 

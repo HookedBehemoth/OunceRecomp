@@ -410,13 +410,12 @@ void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& co
     arguments.colorId = picture.textureId;
     arguments.pOutput = GetTexture(output).pNvn;
     arguments.outputId = output.textureId;
-    const engine::Calls& calls = engine::GetCalls();
     auto& network = reinterpret_cast<UpscaleNetwork&>(*pNetwork);
     switch (network.GetKind()) {
         case UpscaleNetwork::Kind_VariableLight:
             arguments.words[0] = type;
             arguments.sharpening = entry.sharpening;
-            calls.upscale(pNetwork, holder.pCommands, &arguments);
+            network.RunVariableLight(holder.pCommands, arguments);
             break;
         case UpscaleNetwork::Kind_Variable:
             arguments.words[0] = config;
