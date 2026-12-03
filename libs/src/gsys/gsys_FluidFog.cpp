@@ -5,8 +5,11 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_SceneDispatch.h"
+#include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "nvn/nvn_Procs.h"
 
@@ -20,7 +23,11 @@ constexpr u32 kSlot_DepthZ = 5;
 constexpr s32 kTexture_DepthZ = 26;
 
 enum ProgramType : u32 {
+    ProgramType_Fog = 0,
+    ProgramType_FogHighQuality = 1,
     ProgramType_Depth = 2,
+    ProgramType_FogThin = 4,
+    ProgramType_FogInnerRoom = 5,
 };
 
 FluidView& GetView(const EnvFluid& fluid, u32 viewSlot) { return fluid.pViews[viewSlot < fluid.viewCount ? viewSlot : 0u]; }
@@ -41,6 +48,11 @@ const agl::ShaderProgram& GetProgram(const EnvFluid& fluid, const FluidArea& are
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+}
+
+void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const void* pTexture) {
@@ -107,6 +119,88 @@ void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord
     SetMeshMode(holder, false);
     agl::record::PopTarget(holder);
     if (texture.memory.pPool != nullptr) scene::Barrier(holder, scene::kShaderBarrier);
+}
+
+void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) {
+    constexpr u8 kBlend_Zero = 1;
+    constexpr u32 kCamera = 1;
+    constexpr u32 kBlock_Fluid = 0;
+    constexpr u32 kBlock_Camera = 8;
+    constexpr u32 kBlock_Environment = 9;
+    constexpr u32 kStorage_540 = 1;
+    constexpr u32 kStorage_538 = 2;
+    constexpr u32 kStorage_Shading = 3;
+    constexpr u32 kStorage_Scene = 4;
+    constexpr u32 kSlot_FogD = 6;
+    constexpr u32 kSlot_FogC = 7;
+    constexpr u32 kSlot_FluidDepth = 8;
+    constexpr u32 kSlot_HalfDepth = 9;
+    constexpr u32 kSlot_LightDirection = 10;
+    constexpr u32 kSlot_FogA = 11;
+    constexpr u32 kSlot_FogB = 12;
+    constexpr u32 kSlot_Part = 16;
+    if (!IsDrawn(fluid)) return;
+    // (the world's scene is the pass that calls this)
+    const RmScene* pScene = scene::GetObject<EnvPlayer>(engine::GetAddresses().pWorld).pScene;
+    if (pScene == nullptr || pScene->pShadingAnalyzer == nullptr) return;
+    const auto& pass = reinterpret_cast<const ColorCopyPass&>(*pScene);
+    if (pass.pTexturePart == nullptr) return;
+    const FluidArea& area = fluid.GetActiveArea();
+    if ((fluid.flags & EnvFluid::Flag_DrawsFog) == 0 || area.enableVolumeRender != 1) return;
+    const u32 viewSlot = view.viewSlot;
+    const auto* pSceneStorage = *static_cast<const agl::UniformBlock* const*>(engine::GetAddresses().pSceneStorage);
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 1;
+    state.depthWrite = 0;
+    state.flags |= 1u;
+    state.blend[0].srcAlpha = kBlend_Zero;
+    state.blend[1].srcAlpha = kBlend_Zero;
+    agl::record::Apply(holder, state);
+    SetMeshMode(holder, true);
+    const bool isThin = (area.drawModeThin & 1) != 0 || (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
+    const u32 type = area.innerRoomFix != 0  ? ProgramType_FogInnerRoom
+                     : area.highQuality != 0 ? ProgramType_FogHighQuality
+                     : isThin                ? ProgramType_FogThin
+                                             : ProgramType_Fog;
+    const agl::ShaderProgram& program = GetProgram(fluid, area, type);
+    agl::record::BindProgram(holder, program);
+    FluidView& fluidView = GetView(fluid, viewSlot);
+    BindUniforms(holder, program, fluidView.block, kBlock_Fluid);
+    const auto& inputs = reinterpret_cast<const JobPass&>(view);
+    JobPassView& camera = inputs.pViews[inputs.viewCount > kCamera ? kCamera : 0u];
+    camera.flags |= 1u;
+    BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.viewBlock), kBlock_Camera);
+    JobEnvBlock& env = *inputs.pEnvs;
+    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    BindUniforms(holder, program, env.block, kBlock_Environment);
+
+    const scene::SystemTextures& system = scene::GetSystemTextures();
+    BindTexture(holder, program, kSlot_Density, &fluidView.drawDensitySampler);
+    const ColorCopyPass::VolumeFog& volumeFog = *pass.pVolumeFog;
+    BindTexture(holder, program, kSlot_FogD, volumeFog.isOn == 1 ? volumeFog.textureD : system.pFog);
+    BindTexture(holder, program, kSlot_FogC, volumeFog.isOn == 1 ? volumeFog.textureC : system.pFog);
+    BindTexture(holder, program, kSlot_DepthZ, inputs.pTextures[kTexture_DepthZ]);
+    const auto& parts = *pass.pTexturePart;
+    BindTexture(holder, program, kSlot_Part, parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);
+    const bool hasDepth = (fluid.flags & EnvFluid::Flag_DrawsDepth) != 0;
+    BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(fluidView.depthSampler) : system.pLight);
+    BindTexture(holder, program, kSlot_LightDirection, inputs.pTextures[scene::kTexture_LightDirection]);
+    BindTexture(holder, program, kSlot_FogA, inputs.pTextures[scene::kTexture_FogA]);
+    BindTexture(holder, program, kSlot_FogB, inputs.pTextures[scene::kTexture_FogB]);
+    const void* pHalfDepth = system.pLight;
+    if (pass.pDispatchSource != nullptr && pass.pDispatchSource->IsOn()) {
+        const SceneDispatchSource::View& fogView = pass.pDispatchSource->GetView(viewSlot);
+        if (fogView.pTextureE != nullptr) pHalfDepth = fogView.samplerE;
+    }
+    BindTexture(holder, program, kSlot_HalfDepth, pHalfDepth);
+    BindStorage(holder, program, *inputs.pBlock540, kStorage_540);
+    BindStorage(holder, program, *inputs.pBlock538, kStorage_538);
+    BindStorage(holder, program, pScene->pShadingAnalyzer->tint, kStorage_Shading);
+    BindStorage(holder, program, *pSceneStorage, kStorage_Scene);
+    DrawVolume(holder, fluid);
+    SetMeshMode(holder, false);
 }
 
 void FreeFluidDepth(EnvFluid& fluid, u32 viewSlot) { agl::record::FreeTexture(GetView(fluid, viewSlot).pDepthTexture); }
