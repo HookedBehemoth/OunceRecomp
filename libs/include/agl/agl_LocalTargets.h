@@ -22,6 +22,17 @@ inline Size GetSize(const RenderTarget& target) {
     return {static_cast<f32>(std::max<u32>(target.GetWidth() >> level, 1)), static_cast<f32>(std::max<u32>(target.GetHeight() >> level, least))};
 }
 
+/// The buffer ends as its class says
+inline void EndBuffer(DrawHolder& holder, RenderBuffer& buffer) {
+    constexpr usize kEndSlot = 0x28 / 8;
+    void* pCode = engine::GetVirtual(&buffer, kEndSlot);
+    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
+        PopTarget(holder);
+    } else {
+        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
+    }
+}
+
 /// A buffer of targets on the stack, and its whole area as a viewport
 struct LocalBuffer {
     LocalBuffer() {

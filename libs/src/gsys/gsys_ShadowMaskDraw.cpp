@@ -32,16 +32,6 @@ agl::Viewport MakeViewport(const agl::RenderBuffer& buffer) {
     return viewport;
 }
 
-void EndBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
-    constexpr usize kEndSlot = 0x28 / 8;
-    void* pCode = engine::GetVirtual(&buffer, kEndSlot);
-    if (pCode == engine::GetAddresses().pRenderBufferEnd) {
-        agl::record::PopTarget(holder);
-    } else {
-        engine::GetCalls().render_buffer_end(pCode, &buffer, &holder);
-    }
-}
-
 }  // namespace
 
 /// The view's own copy of the depth target, and a new color target of the same size (pass_shadow_mask_temp)
@@ -171,7 +161,7 @@ void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& 
     agl::record::BeginTargets(holder, target, 0);
     agl::record::SetViewport(holder, targetViewport, target);
     DrawOntoView(holder, view);
-    EndBuffer(holder, target);
+    agl::record::EndBuffer(holder, target);
     agl::record::Barrier(holder, target, {2});
     agl::record::FreeTexture(view.pTexture);
 }

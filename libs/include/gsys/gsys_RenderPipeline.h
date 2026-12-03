@@ -940,18 +940,33 @@ struct ViewWorkEndD8 {
     };
     static_assert(sizeof(View) == 0x328);
 
+    static constexpr s32 Mode_Off = 0;
+    static constexpr s32 Mode_Matrix = 2;
+    static constexpr s32 Mode_Range = 3;     // the colors between two, over a range of values
+
     /// f_83572370
     void Update();
+    /// Shows the buffer's picture in other colors (debug_object_draw_b, pass_shadow_copy)
+    void DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
+                   const agl::RegisteredTextureData& picture) const;
 
     u8 reserved000[0x38] = {};
     s32 viewCount = 0;                       // +0x038
     u8 pad03c[4] = {};
     View* pViews = nullptr;                  // +0x040
     u8 flags = 0;                            // +0x048: Flag_*
-    u8 reserved049[0xb] = {};
+    u8 reserved049[3] = {};
+    u32 colorFlags = 0;                      // +0x04c: bit 0: the copied picture stays for the frame
+    u8 reserved050[4] = {};
     s32 kind = 0;                            // +0x054
     s32 state = 0;                           // +0x058
-    u8 reserved05c[0x64] = {};
+    u8 reserved05c[0x98 - 0x5c] = {};
+    u32 brightness = 0;                      // +0x098: how it is measured
+    u32 whitePoint = 0;                      // +0x09c
+    s32 comparison = 0;                      // +0x0a0
+    s32 mode = Mode_Off;                     // +0x0a4: Mode_*, of DrawColor
+    s32 colorOff = 0;                        // +0x0a8: DrawColor draws only when it is 0
+    u8 reserved0ac[0xc0 - 0xac] = {};
     agl::UniformBlock constants;             // +0x0c0
     u8 reserved148[4] = {};
     u32 unk14c = 0;                          // +0x14c
@@ -960,8 +975,21 @@ struct ViewWorkEndD8 {
     s32 width = 0;                           // +0x188: the grid's
     u8 reserved18c[0x1c] = {};
     s32 height = 0;                          // +0x1a8
+    u8 reserved1ac[0x1c8 - 0x1ac] = {};
+    f32 colorA[4] = {};                      // +0x1c8
+    u8 reserved1d8[0x1f0 - 0x1d8] = {};
+    f32 colorB[4] = {};                      // +0x1f0
+    u8 reserved200[0x218 - 0x200] = {};
+    f32 opacity = 0.0f;                      // +0x218
+    u8 reserved21c[0x238 - 0x21c] = {};
+    f32 rangeBegin = 0.0f;                   // +0x238
+    u8 reserved23c[0x258 - 0x23c] = {};
+    f32 rangeEnd = 0.0f;                     // +0x258
+    u8 reserved25c[0x278 - 0x25c] = {};
+    u32 channels = 0;                        // +0x278
 
 private:
+    void SetColorConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program) const;
     void ReadValues(View& view);
 };
 static_assert(NN_OFFSETOF(ViewWorkEndD8, pViews) == 0x40);
@@ -970,6 +998,12 @@ static_assert(NN_OFFSETOF(ViewWorkEndD8, constants) == 0xc0);
 static_assert(NN_OFFSETOF(ViewWorkEndD8, unk14c) == 0x14c);
 static_assert(NN_OFFSETOF(ViewWorkEndD8, width) == 0x188);
 static_assert(NN_OFFSETOF(ViewWorkEndD8, height) == 0x1a8);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, brightness) == 0x98);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, colorOff) == 0xa8);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, colorA) == 0x1c8);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, opacity) == 0x218);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, rangeEnd) == 0x258);
+static_assert(NN_OFFSETOF(ViewWorkEndD8, channels) == 0x278);
 
 /// What the GPU writes of a debug line's values (a block of GpuDebugBlock)
 struct GpuDebugLine {

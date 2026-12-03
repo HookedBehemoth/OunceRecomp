@@ -127,7 +127,6 @@ GUEST_FN(0x83579320, none, view_helper_object78_draw, as(x0, void *, object), as
 GUEST_FN(0x8356dd10, x0, lens_flare_parameters, as(x0, const void *, flare));
 GUEST_FN(0x836143e0, none, debug_values_make, as(x0, void *, values), as(x1, void *, view), as(x2, void *, config));
 GUEST_FN(0x835725b0, none, debug_object_draw_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
-GUEST_FN(0x83572bb0, none, debug_object_draw_b, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
 GUEST_FN(0x8360e020, w0, pass_tone_target_gate, as(x0, void *, deferred), as(x1, void *, view));
 GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));

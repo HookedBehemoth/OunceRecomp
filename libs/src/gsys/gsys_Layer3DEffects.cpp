@@ -67,7 +67,11 @@ static_assert(NN_OFFSETOF(VfxDrawManager, methods) == 0x13ec);
 
 /// The values the debug object's draw is given (filled by the game)
 struct DebugDrawValues {
-    u64 words[5] = {};
+    agl::RenderBuffer* pBuffer = nullptr;
+    const agl::Viewport* pViewport = nullptr;
+    const agl::RegisteredTextureData* pColor = nullptr;   // the buffer's textures
+    const agl::RegisteredTextureData* pDepth = nullptr;
+    u64 unk20 = 0;
 };
 
 /// One run of a step
@@ -420,7 +424,7 @@ void EffectStep::DrawDebugObject() {
     calls.debug_object_draw_a(pWork->pUnkD8, &holder, view.viewSlot, &values);
     if (pWork->pUnkD8 == nullptr) return;
     calls.debug_values_make(&values, &view, nullptr);
-    calls.debug_object_draw_b(pWork->pUnkD8, &holder, view.viewSlot, &values);
+    pWork->pUnkD8->DrawColor(holder, *values.pBuffer, *values.pViewport, *values.pColor);
 }
 
 bool EffectStep::IsToneMapped() {

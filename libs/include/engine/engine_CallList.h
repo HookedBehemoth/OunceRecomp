@@ -45,7 +45,6 @@
     ENGINE_CALL(uint32_t, is_depth_of_field_wanted, (void)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
-    ENGINE_CALL(void, debug_object_draw_b, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
     ENGINE_CALL(uint32_t, pass_tone_target_gate, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
@@ -373,7 +372,8 @@
     ENGINE_PLACE(BilateralGridTemporary) \
     ENGINE_PLACE(SunShadowReduce) \
     ENGINE_PLACE(ShadowMask) \
-    ENGINE_PLACE(StaticShadow)
+    ENGINE_PLACE(StaticShadow) \
+    ENGINE_PLACE(DebugColorCopy)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

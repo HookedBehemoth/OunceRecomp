@@ -264,4 +264,5 @@
     X(BilateralGridTemporary, 0x808bf76c, 0x83dba3ab) \
     X(SunShadowReduce, 0x83568428, 0x83cfc55e) \
     X(ShadowMask, 0x83626db8, 0x83d14db1) \
-    X(StaticShadow, 0x809ecab4, 0x83d08688)
+    X(StaticShadow, 0x809ecab4, 0x83d08688) \
+    X(DebugColorCopy, 0x83572c90, 0x83cf68f7)
