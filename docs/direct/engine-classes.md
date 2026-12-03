@@ -39,8 +39,7 @@ and a count that the CPU sets. A list declares up to 12 members: mesh draw recor
   wait for those signals.
 - **`actor_records_read_b`** writes object b's own indirect records on the CPU.
 
-`cull_lists.c` always gives the indirect records Vulkan's layout ([task and mesh shaders](task-mesh.md)). With
-`debug.cullgpureset` it also moves the resets onto the GPU.
+`cull_lists.c` always gives the indirect records Vulkan's layout ([task and mesh shaders](task-mesh.md)).
 
 ## agl::utl::DynamicUniformBlockAllocator
 

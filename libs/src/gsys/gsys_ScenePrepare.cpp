@@ -62,14 +62,12 @@ void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view)
     agl::DrawHolder compute;
     if (UsesCompute(ListOption_Foliage)) {
         agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
-        calls.foliage_lists_reset(&compute, 0);
         foliage.DispatchCulling(compute, view);
         foliageCullingEvent.Signal(compute);
         foliage.DispatchMeshPlacement(compute, view);
         foliagePlacementEvent.Signal(compute);
         foliage.DispatchShadowImpostors(compute, view);
     } else {
-        calls.foliage_lists_reset(&holder, 1);
         foliage.DispatchCulling(holder, view);
         foliage.DispatchMeshPlacement(holder, view);
         foliage.DispatchShadowImpostors(holder, view);

@@ -16,8 +16,7 @@
    - Native scene resolution (oscarrc91's PR #578 and i900gaming's PR #329): the graphics configuration has a scale table
      apart from the GPU-time controller, (1.0, 0.8, 2/3) for each axis in two profiles, and the game runs in mode 1, so
      even the fixed path's 100% sized the scene at 0.8 of the picture. With hos_native_scene (scene_native) mode 1's
-     0.8 becomes 1.0 and the mode compares unequal once, so the game's own notification remakes the targets. With
-     hos_fix_res (fix_res) a cached scale that differs from the one asked for sets the scale-dirty bit (8).
+     0.8 becomes 1.0 and the mode compares unequal once, so the game's own notification remakes the targets.
    - The frame's real time in place of the nominal rate, for a Frame rate cap above 60 (hos_frame_seconds_bits; 0, as at
      a cap of 60: the game's own divide). The engine's two step divides "base / nominal" (f_80706be0: the frame's step,
      base 60.0 or 30.0, added to the game clock; f_83b6ea90: the global step) become base * seconds, both or neither (one
@@ -48,7 +47,7 @@
 #include <stdint.h>
 #include <string.h>
 
-extern volatile int hos_fixed_resolution, hos_dynres_runs, hos_native_scene, hos_fix_res;
+extern volatile int hos_fixed_resolution, hos_dynres_runs, hos_native_scene;
 extern volatile uint32_t hos_fixed_scale_bits, hos_frame_seconds_bits;
 extern volatile uint64_t hos_res_module, hos_step_probe;
 uint32_t hos_output_size(int height);
@@ -134,7 +133,7 @@ PATCH_AT(0x831f3f08, word(0xf9471288), after, x8, hos_oot_scale_flags, as(x20, m
     return hos_fixed_resolution ? flags & ~0x18ULL : flags;
 }
 
-/* ---- native scene (scene_native, fix_res) */
+/* ---- native scene (scene_native) */
 
 /* f_806702e0 (config: x0), w14 the current mode: mode 1's base scale 0.8 -> 1.0 in a stock table, and the mode made to
    compare unequal once (0xff), so the game's own refresh runs; the same after a window resize (the game then sizes its
@@ -161,15 +160,6 @@ PATCH_AT(0x80670308, word(0x3955280e), after, w14, hos_oot_scene_mode, as(x0, co
         }
     }
     return mode;
-}
-
-/* f_831f3200's head (module: x0): the fixed scale marked dirty when the cached one differs (fix_res) */
-PATCH_AT(0x831f3200, word(0x39788008), after, none, hos_oot_scene_check, as(x0, module)) {   /* ldrb w8, [x0, #3616] */
-    if (!hos_fixed_resolution || !hos_fix_res) return;
-    OotSceneResolution *m = GUEST(OotSceneResolution, module);
-    const float req = fixed_scale();
-    if (m->against > 0.0f && m->reference > 0.0f && req > 0.0f && req <= 2.0f && m->scale != req * m->reference / m->against)
-        m->apply |= 8u;
 }
 
 /* ---- frame seconds, movie frames */
@@ -720,22 +710,6 @@ PATCH_AT(0x802a4824, word(0xf9400108), after, none, hos_oot_wide_save_picture, i
     if (x == (int32_t)io->w1 && y == (int32_t)io->w2 && width == (uint32_t)io->w3 && height == (uint32_t)io->w4) return;
     io->w1 = (uint32_t)x, io->w2 = (uint32_t)y, io->w3 = width, io->w4 = height;
 }
-
-/* ---- occlusion off: cLohan's community patch (zortos293/Lichii#641), as Fritchii ships it (Frizti/Fritchii 1a46ba972,
-   "Occlusion Off", ldrb w8, [x0] -> mov w8, wzr). The game decides at six places in f_811cc790 whether to make its
-   z-prepass occlusion queries and its samples-passed queries, each by a byte it loads; that byte reads 0, so the game
-   makes no occlusion queries and draws every candidate object */
-
-/* the byte that decides whether the game makes its occlusion queries, just loaded: 0 with occlusion_off */
-PATCH_AT(0x811cce68, word(0x39400008), after, w8, hos_oot_occlusion_flag, as(w8, flag)) {
-    extern volatile int hos_occlusion_off;
-    return hos_occlusion_off ? 0 : flag;
-}
-PATCH_AT_SITE(0x811d828c, word(0x39400008), after, w8, hos_oot_occlusion_flag, w8);
-PATCH_AT_SITE(0x811d82a4, word(0x39400008), after, w8, hos_oot_occlusion_flag, w8);
-PATCH_AT_SITE(0x811ccec8, word(0x39400008), after, w8, hos_oot_occlusion_flag, w8);
-PATCH_AT_SITE(0x811d82dc, word(0x39400008), after, w8, hos_oot_occlusion_flag, w8);
-PATCH_AT_SITE(0x811d82f4, word(0x39400008), after, w8, hos_oot_occlusion_flag, w8);
 
 /* ---- the actor singleton's per-core rings (singleton at 0x84c9e890; ring k at +0x20 + k * 0x30: buffer +0x10,
    capacity +0x18, head +0x1c, count +0x20). The game pushes and pops them without a lock or atomics, indexed by

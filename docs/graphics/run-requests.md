@@ -126,4 +126,4 @@ Where the damage comes from (C unless marked):
 | Id | What | Settles | Updates |
 |---|---|---|---|
 | H1 | New debug switch: protect the ModelUnit and model-set allocations for N frames; log each faulting PC with its code range and the offset | Which ModelUnit fields game code reads directly, and whether the 111 hot functions with inlined copies are game or engine code | [seam/README](seam/README.md) "Open questions" |
-| H2 | trace 0x812bd450 with `debug.vfxgpu=0`: x0 | Whether Vfx3 reads GPU particles (row 14) | [retiring](seam/retiring-the-engine-frame.md) |
+| H2 | trace 0x812bd450: x0 | Whether Vfx3 reads GPU particles (row 14) | [retiring](seam/retiring-the-engine-frame.md) |

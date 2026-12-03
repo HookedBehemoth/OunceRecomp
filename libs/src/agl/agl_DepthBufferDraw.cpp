@@ -441,7 +441,6 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     const void* pRange = levels[rangeLevel == RangeLevel_Quarter ? 2 : 1].pRange;
     const bool takesRange = hasRangeLevel && pRange != nullptr;
     Barrier(holder, kFragmentsBefore | kTexturesAfter);
-    engine::GetCalls().depth_grid_camera_copy(this, &holder);
 
     const DepthBufferEx& buffer = GetBuffer();
     const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;

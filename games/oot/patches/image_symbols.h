@@ -25,8 +25,6 @@ IMAGE_DATA(0x84e9fca8, uint64_t, g_84e9fca8);           /* the texture id manage
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* agl::TextureDataMgr (hooks.c: +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
 IMAGE_DATA(0x83f4848c, const uint32_t[0x5f], g_agl_format_table);   /* the NVN format of each agl format (rt_slots.c) */
 IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
-IMAGE_DATA(0x83e604ac, const float, g_83e604ac);         /* exposure_light_readback's sun direction: the smallest length */
-IMAGE_DATA(0x83e60efc, const float, g_83e60efc);         /* the same: an infinite length's scale */
 IMAGE_DATA(0x83dc7779, const char[12], g_str_t_option);   /* "T_Option_00" (option_rows.c) */
 IMAGE_DATA(0x83de2306, const char[10], g_str_t_text);     /* "T_Text_00" */
 IMAGE_DATA(0x83e3e351, const char[13], g_str_t_caption);  /* "T_Caption_00" */

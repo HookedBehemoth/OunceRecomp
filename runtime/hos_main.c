@@ -140,14 +140,7 @@ float hos_aspect_ratio = 0;   /* (the window's default shape: runtime/display.c)
 volatile uint64_t hos_wide_out, hos_wide_scene;
 /* (games/oot/patches/oot_probes.c) mode 1's scene base scale 1.0 instead of 0.8 (scene_native) */
 volatile int hos_native_scene;
-volatile int hos_fix_res;   /* (games/oot/patches/oot_probes.c's cached-scale refresh: fix_res; #849's fixed-scale patch does it by default) */
 volatile float hos_wide_ratio, hos_wide_squeeze, hos_wide_margin;
-/* (games/oot/patches/oot_probes.c hos_oot_occlusion_flag) read by the game's code where it decides to make occlusion queries: 1, none (the occlusion_off setting) */
-volatile int hos_occlusion_off;
-static void occlusion_switch(void) {
-    hos_occlusion_off = setting_bool(SET_OCCLUSION_OFF);
-    if (hos_occlusion_off) hos_log("occlusion off: the game makes no occlusion queries (occlusion_off)");
-}
 /* (runtime, issue 1241) The game needs about 10 GB of memory and swap together (the page file on Windows): on 8 GB of RAM
    and no swap it closed before the title with no word of why, and adding swap let it play. Below that, the log says so and
    a message says it once at boot; the game starts anyway. The text, or 0 when there is enough */
@@ -177,7 +170,6 @@ static void memory_notice(void) {
 }
 #endif
 static int game_main(int argc, char **argv) {
-    occlusion_switch();
     {   // (started from its icon the game has nowhere to log to: ounce_log.txt beside it, last run only, for players to send in)
         if (!os_stderr_shown()) {
             char path[OS_PATH_MAX + 32];
@@ -288,7 +280,6 @@ static int game_main(int argc, char **argv) {
         hos_boot_window_w = ww, hos_boot_window_h = wh;
         float want = e ? (float)setting_float(SET_ASPECT) : (float)ww / (float)wh;
         hos_native_scene = setting_bool(SET_SCENE_NATIVE);
-        hos_fix_res = setting_bool(SET_FIX_RES);
         if (hos_native_scene) hos_log("boot: scene_native: the scene's base scale 1.0 (the game's 0.8 otherwise)");
         extern volatile uint64_t hos_wide_out, hos_wide_scene;
         extern volatile float hos_wide_ratio, hos_wide_squeeze, hos_wide_margin;

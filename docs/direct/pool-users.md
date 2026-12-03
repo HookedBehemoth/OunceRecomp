@@ -3,9 +3,6 @@
 This page says what the game does with gsys's GPU memory blocks. It comes from reading the code, not from runs. How a
 pool is backed on a PC is in [memory](../graphics/memory.md).
 
-Some patches move a CPU write or reset onto the GPU's command list. They are now switches for comparing, off by default:
-`debug.cullgpureset`, `debug.depthgridgpu`, `debug.gpureaders`, `debug.vfxgpu`. Each patch file's head comment says what it does.
-
 ## gsys::GeometryCullingMgr (`gpu_result_block_a_create`)
 
 - **Memory:** made by `job_list_build_b`, at the job list's +0x3b78. Per view, an array of 8-byte GPU addresses

@@ -218,10 +218,6 @@
     ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, name_compute_list, (void)) \
-    ENGINE_CALL(void, depth_grid_camera_copy, (const void* pDepthBuffer, void* pHolder)) \
-    ENGINE_CALL(void, gpu_sum_reset, (const void* pBlock, void* pHolder, uint32_t size)) \
-    ENGINE_CALL(void, exposure_record_reset, (const void* pBlock, void* pHolder)) \
-    ENGINE_CALL(void, foliage_lists_reset, (void* pHolder, uint32_t inFrameList)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint32_t, is_mutex_held, (void* pMutex))   /* by the calling thread */ \
     ENGINE_CALL(uint32_t, park_frames, (void))             /* the settings of the transient textures' places */ \

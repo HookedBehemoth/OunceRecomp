@@ -54,10 +54,8 @@ void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32
     agl::record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
 }
 
-/// The sum starts at zero: the dispatch adds to it
-void BindSum(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::ShaderStorageBlock& sum, u32 size) {
+void BindSum(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::ShaderStorageBlock& sum) {
     agl::record::ResolveProgram(program.state.lock, program);
-    engine::GetCalls().gpu_sum_reset(&sum, &holder, size);
     agl::record::BindBlock(holder, sum, program.GetStorageBlockLocation(slot), 0);
 }
 
@@ -88,7 +86,7 @@ void LightExposure::SumA(agl::DrawHolder& holder, const InputA& input) {
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
-    BindSum(holder, program, 0, sumA, sizeof(f32));
+    BindSum(holder, program, 0, sumA);
     BindTexture(holder, program, 0, *input.pDepth);
     BindTexture(holder, program, 1, *input.pShadow);
     BindTexture(holder, program, 2, *input.pLight);
@@ -111,7 +109,7 @@ void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
     BindUniform(holder, program, 1, *input.pEnvBlock);
     BindStorage(holder, program, 0, **static_cast<const agl::UniformBlock* const*>(engine::GetAddresses().pSceneStorage));
     BindStorage(holder, program, 1, record);
-    BindSum(holder, program, 2, sumB, 4 * sizeof(f32));
+    BindSum(holder, program, 2, sumB);
     BindTexture(holder, program, 0, *input.pDepth);
     DispatchOnce(holder);
 }
@@ -128,7 +126,7 @@ void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
     values.value = FindOwner(param, &LightExposureParam::ownValueC).valueC;
     BindValues(holder, program, 1, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
-    BindSum(holder, program, 0, sumC, sizeof(f32));
+    BindSum(holder, program, 0, sumC);
     agl::record::Sampler samplers[3] = {agl::record::Sampler(true), agl::record::Sampler(true), agl::record::Sampler(true)};
     constexpr u8 kNearest = 0;
     constexpr u8 kNearestMip = 1;
@@ -144,7 +142,6 @@ void LightExposure::MakeRecord(agl::DrawHolder& holder, agl::TextureSamplerData&
     BindTexture(holder, program, 0, texture);
     BindUniform(holder, program, 0, light);
     agl::record::ResolveProgram(program.state.lock, program);
-    engine::GetCalls().exposure_record_reset(&record, &holder);
     agl::record::BindBlock(holder, record, program.GetStorageBlockLocation(0), 0);
     DispatchOnce(holder);
 }

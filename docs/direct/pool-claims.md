@@ -10,8 +10,7 @@ The claims system was deleted. Each pool now gets its class when it is made: see
   buffers at the end of sead's command memory.
 - **GPU results the CPU reads:** the exposure light sums, the light visibility counters, `dynres_timing_block_create`,
   `gpu_result_block_b_create`, the gather lists (`f_80c576b0`), the grass-cut ring, the depth grid's slots, and the save
-  picture. The game's reader zeroes most sums after reading them. With `debug.gpureaders`
-  (`games/oot/patches/gpu_readers.c`) the GPU clears them instead, right before the pass that adds to them.
+  picture. The game's reader zeroes most sums after reading them.
 - **A CPU-cached (0x24) pool that the CPU invalidates** is one whose GPU writes it reads.
 
 ## OoT: other makers

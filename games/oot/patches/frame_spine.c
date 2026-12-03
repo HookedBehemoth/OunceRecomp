@@ -510,22 +510,6 @@ static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pas
 static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }
-void depth_grid_copy_by_hand(uint64_t buffer, uint64_t holder);   /* depth_grid.c's row in the game's function */
-static void depth_grid_camera_copy(const void *buffer, void *holder) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) depth_grid_copy_by_hand(ARG(buffer), ARG(holder));
-}
-void gpu_sum_reset_by_hand(uint64_t block, uint64_t holder, uint32_t size);   /* gpu_readers.c's rows in the game's functions */
-void exposure_record_reset_by_hand(uint64_t block, uint64_t holder);
-static void gpu_sum_reset(const void *block, void *holder, uint32_t size) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_sum_reset_by_hand(ARG(block), ARG(holder), size);
-}
-static void exposure_record_reset(const void *block, void *holder) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) exposure_record_reset_by_hand(ARG(block), ARG(holder));
-}
-void cull_lists_pass_by_hand(uint64_t holder, int in_frame_list);   /* cull_lists.c's rows in the game's function */
-static void foliage_lists_reset(void *holder, uint32_t in_frame_list) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) cull_lists_pass_by_hand(ARG(holder), (int)in_frame_list);
-}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
@@ -586,9 +570,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "libs' BindInheritedStorages"},
-    {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
-    {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
-    {0x80665578, "name_compute_list"}, {0x8067d944, "depth_grid_camera_copy"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
+    {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
     {0x80669460, "sun_shadow_sizes_follow"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},

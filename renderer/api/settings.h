@@ -89,9 +89,7 @@ extern "C" {
     I(RT_QUANT, "rt.quant", DEV, 1, 0, 4096, "OoT: local shadow maps' size classes (0: the game's sizes, more: multiples of it)") \
     B(RT_SLOTS_LOG, "rt.log", DEV, 0, "OoT: the render-target slots, every 600 presents")                                     \
     B(RT_CHECK, "rt.check", DEV, 0, "OoT: render-target slots checked for overlaps")                                          \
-    B(OCCLUSION_OFF, "occlusion_off", DEV, 0, "OoT: the game makes no occlusion queries")                                    \
     B(SCENE_NATIVE, "scene_native", DEV, 0, "OoT: mode 1's scene base scale 1.0 instead of 0.8")                              \
-    B(FIX_RES, "fix_res", DEV, 0, "OoT: a cached 3D scale that differs from the one asked for is recomputed")                 \
     /* ---- threads and timing */                                                                                             \
     S(PIN, "threads.pin", DEV, "", "<thread name>=<cpu>,...: threads pinned")                                                 \
     S(PRIO, "threads.prio", DEV, "", "<thread name>=<-2..2>,...: thread priorities")                                          \
@@ -205,10 +203,6 @@ extern "C" {
     S(DBG_POOLOF, "debug.poolof", DEV, "", "<hex>: the pool of that address")                                                 \
     B(DBG_POOLNOREUSE, "debug.poolnoreuse", DEV, 0, "a finalized host-cached or mapped pool's memory never reused")           \
     B(DBG_POOLPOISON, "debug.poolpoison", DEV, 0, "a finalized host-cached or mapped pool's memory poisoned, checked at reuse") \
-    B(DBG_CULLGPURESET, "debug.cullgpureset", DEV, 0, "OoT's culling-list resets as clears on the culling pass (GPU order), not the game's CPU zeroing") \
-    B(DBG_DEPTHGRIDGPU, "debug.depthgridgpu", DEV, 0, "OoT's occlusion grid's camera copied in on the grid pass (GPU order), not written by the CPU") \
-    B(DBG_GPUREADERS, "debug.gpureaders", DEV, 0, "OoT's exposure and light visibility sums cleared on the GPU before their passes, not zeroed by the CPU") \
-    B(DBG_VFXGPU, "debug.vfxgpu", DEV, 0, "OoT's GPU particle records written by clears on the Vfx3 compute pass (GPU order), not by the CPU") \
     B(DBG_RTLOG, "debug.rtlog", DEV, 0, "render targets logged")                                                              \
     B(DBG_TMWAIT, "debug.tmwait", DEV, 0, "task-mesh waits logged")                                                           \
     B(DBG_UBOCLAMP, "debug.uboclamp", DEV, 0, "uniform ranges clamped")                                                       \
