@@ -73,7 +73,7 @@ T TexelAt(const HeightBoundsLevel& level, u32 offset) {
 }
 
 f32 ViewHeight(const ViewParams* view, f32 t) {
-    return (view->height_hi - view->height_lo) * t + view->height_lo;
+    return std::fma(view->height_hi - view->height_lo, t, view->height_lo);
 }
 
 // ---- Height Bounds Helpers ----
@@ -207,9 +207,9 @@ f32 SampleHeightLevel(const CpuImage& image, u32 levelIndex, bool isFloat, f32 u
     const f32 h01 = texel(row0, x1);
     const f32 h10 = texel(row1, x0);
     const f32 h11 = texel(row1, x1);
-    const f32 a = (h01 - h00) * c.fx + h00;
-    const f32 b = (h11 - h10) * c.fx + h10;
-    return (b - a) * c.fy + a;
+    const f32 a = std::fma(h01 - h00, c.fx, h00);
+    const f32 b = std::fma(h11 - h10, c.fx, h10);
+    return std::fma(b - a, c.fy, a);
 }
 
 f32 HeightSample(ViewParams* view, HeightSampler* sampler, f32 u, f32 v) {

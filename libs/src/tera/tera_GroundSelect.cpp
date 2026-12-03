@@ -40,8 +40,13 @@ using Vec3 = nn::util::Float3;
 Vec3 SubVec3(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 Vec3 AddScaledVec3(const Vec3& a, const Vec3& b, f32 s) { return {a.x + b.x * s, a.y + b.y * s, a.z + b.z * s}; }
 
+// (a product and its sum round once where the engine's do)
+Vec3 FusedAddScaledVec3(const Vec3& a, const Vec3& b, f32 s) {
+    return {std::fma(b.x, s, a.x), std::fma(b.y, s, a.y), std::fma(b.z, s, a.z)};
+}
+
 f32 Dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
+    return std::fma(a.z, b.z, std::fma(a.x, b.x, a.y * b.y));
 }
 
 f32 DistSq(const Vec3& a, const Vec3& b) {
@@ -119,8 +124,8 @@ HeightRange SampleNodeHeightRange(const Node* ancestor, const Resource* resource
     }
 
     const f32 span = view.height_hi - view.height_lo;
-    const f32 yA = span * normHi + view.height_lo;
-    const f32 yB = span * normLo + view.height_lo;
+    const f32 yA = std::fma(span, normHi, view.height_lo);
+    const f32 yB = std::fma(span, normLo, view.height_lo);
     return {yB < yA ? yB : yA, yB < yA ? yA : yB};
 }
 
@@ -134,18 +139,18 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const Vec3 topEdge = SubVec3(c10, c00);
         const Vec3 botEdge = SubVec3(c11, c01);
 
-        const Vec3 topQuarter = AddScaledVec3(c00, topEdge, 0.25f);
-        const Vec3 botQuarter = AddScaledVec3(c01, botEdge, 0.25f);
-        const Vec3 topThreeQuarter = AddScaledVec3(c00, topEdge, 0.75f);
-        const Vec3 botThreeQuarter = AddScaledVec3(c01, botEdge, 0.75f);
+        const Vec3 topQuarter = FusedAddScaledVec3(c00, topEdge, 0.25f);
+        const Vec3 botQuarter = FusedAddScaledVec3(c01, botEdge, 0.25f);
+        const Vec3 topThreeQuarter = FusedAddScaledVec3(c00, topEdge, 0.75f);
+        const Vec3 botThreeQuarter = FusedAddScaledVec3(c01, botEdge, 0.75f);
 
         const Vec3 leftSpan = SubVec3(botQuarter, topQuarter);
         const Vec3 rightSpan = SubVec3(botThreeQuarter, topThreeQuarter);
 
-        const Vec3 q00 = AddScaledVec3(topQuarter, leftSpan, 0.25f);
-        const Vec3 q01 = AddScaledVec3(topQuarter, leftSpan, 0.75f);
-        const Vec3 q10 = AddScaledVec3(topThreeQuarter, rightSpan, 0.25f);
-        const Vec3 q11 = AddScaledVec3(topThreeQuarter, rightSpan, 0.75f);
+        const Vec3 q00 = FusedAddScaledVec3(topQuarter, leftSpan, 0.25f);
+        const Vec3 q01 = FusedAddScaledVec3(topQuarter, leftSpan, 0.75f);
+        const Vec3 q10 = FusedAddScaledVec3(topThreeQuarter, rightSpan, 0.25f);
+        const Vec3 q11 = FusedAddScaledVec3(topThreeQuarter, rightSpan, 0.75f);
 
         const f32 d00 = DistSq(eye, q00);
         const f32 d10 = DistSq(eye, q10);
@@ -154,26 +159,26 @@ Vec3 ClosestPointOnBilinearPatch(Vec3 c00, Vec3 c10, Vec3 c01, Vec3 c11, const V
         const f32 minDist = std::min(std::min(d00, d10), std::min(d01, d11));
 
         if (minDist == d00) {
-            c01 = AddScaledVec3(c00, SubVec3(c01, c00), 0.5f);
-            c10 = AddScaledVec3(c00, topEdge, 0.5f);
-            c11 = AddScaledVec3(c00, SubVec3(c11, c00), 0.5f);
+            c01 = FusedAddScaledVec3(c00, SubVec3(c01, c00), 0.5f);
+            c10 = FusedAddScaledVec3(c00, topEdge, 0.5f);
+            c11 = FusedAddScaledVec3(c00, SubVec3(c11, c00), 0.5f);
         } else if (minDist == d10) {
-            c00 = AddScaledVec3(c10, SubVec3(c00, c10), 0.5f);
-            c01 = AddScaledVec3(c10, SubVec3(c01, c10), 0.5f);
-            c11 = AddScaledVec3(c10, SubVec3(c11, c10), 0.5f);
+            c00 = FusedAddScaledVec3(c10, SubVec3(c00, c10), 0.5f);
+            c01 = FusedAddScaledVec3(c10, SubVec3(c01, c10), 0.5f);
+            c11 = FusedAddScaledVec3(c10, SubVec3(c11, c10), 0.5f);
         } else if (minDist == d01) {
-            c00 = AddScaledVec3(c01, SubVec3(c00, c01), 0.5f);
-            c10 = AddScaledVec3(c01, SubVec3(c10, c01), 0.5f);
-            c11 = AddScaledVec3(c01, botEdge, 0.5f);
+            c00 = FusedAddScaledVec3(c01, SubVec3(c00, c01), 0.5f);
+            c10 = FusedAddScaledVec3(c01, SubVec3(c10, c01), 0.5f);
+            c11 = FusedAddScaledVec3(c01, botEdge, 0.5f);
         } else {
-            c00 = AddScaledVec3(c11, SubVec3(c00, c11), 0.5f);
-            c10 = AddScaledVec3(c11, SubVec3(c10, c11), 0.5f);
-            c01 = AddScaledVec3(c11, SubVec3(c01, c11), 0.5f);
+            c00 = FusedAddScaledVec3(c11, SubVec3(c00, c11), 0.5f);
+            c10 = FusedAddScaledVec3(c11, SubVec3(c10, c11), 0.5f);
+            c01 = FusedAddScaledVec3(c11, SubVec3(c01, c11), 0.5f);
         }
 
-        const Vec3 topMid = AddScaledVec3(c00, SubVec3(c10, c00), 0.5f);
-        const Vec3 botMid = AddScaledVec3(c01, SubVec3(c11, c01), 0.5f);
-        centre = AddScaledVec3(topMid, SubVec3(botMid, topMid), 0.5f);
+        const Vec3 topMid = FusedAddScaledVec3(c00, SubVec3(c10, c00), 0.5f);
+        const Vec3 botMid = FusedAddScaledVec3(c01, SubVec3(c11, c01), 0.5f);
+        centre = FusedAddScaledVec3(topMid, SubVec3(botMid, topMid), 0.5f);
 
         const f32 delta = std::fabs(centre.x - prevCentre.x) + std::fabs(centre.y - prevCentre.y) +
                           std::fabs(centre.z - prevCentre.z);
@@ -202,17 +207,17 @@ Vec3 ClosestPointOnTriangle(const Vec3& p, const Vec3& a, const Vec3& b, const V
     const f32 d6 = Dot(ac, cp);
     if (d6 >= 0.0f && d5 <= d6) return c;
 
-    const f32 vc = d1 * d4 - d2 * d3;
+    const f32 vc = std::fma(d1, d4, -(d2 * d3));
     if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
         return AddScaledVec3(a, ab, d1 / (d1 - d3));
     }
 
-    const f32 vb = d5 * d2 - d6 * d1;
+    const f32 vb = std::fma(d5, d2, -(d6 * d1));
     if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
         return AddScaledVec3(a, ac, d2 / (d2 - d6));
     }
 
-    const f32 va = d3 * d6 - d4 * d5;
+    const f32 va = std::fma(d3, d6, -(d4 * d5));
     const f32 e43 = d4 - d3;
     const f32 e56 = d5 - d6;
     if (va <= 0.0f && e43 >= 0.0f && e56 >= 0.0f) {
@@ -315,7 +320,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
         const f32 closestZ = std::clamp(eyeZ, minZ, maxZ);
         const f32 dx = eyeX - closestX;
         const f32 dz = eyeZ - closestZ;
-        nearDist = std::sqrt(dx * dx + dz * dz);
+        nearDist = std::sqrt(std::fma(dx, dx, dz * dz));
 
         if (size >= walk.leafSize && nearDist <= walk.lodRanges[level].end && level <= walk.maxLevel) {
             isLeaf = false;
@@ -325,7 +330,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 farZ = (std::fabs(eyeZ - minZ) < std::fabs(eyeZ - maxZ)) ? maxZ : minZ;
             const f32 fdx = eyeX - farX;
             const f32 fdz = eyeZ - farZ;
-            farDist = std::sqrt(fdx * fdx + fdz * fdz);
+            farDist = std::sqrt(std::fma(fdx, fdx, fdz * fdz));
         }
     } else {
         ResourceData* data = resource->data;
@@ -360,7 +365,7 @@ bool TestAndRecordPatch(SelectionWalk& walk, Node* node, Node* ancestor, const f
             const f32 normLo = static_cast<f32>(resource->height_lo) / kFixedHeightScale;
             const f32 span = view->height_hi - view->height_lo;
             const f32 clamped = std::clamp((eyeY - view->height_lo) / span, normLo, normHi);
-            const f32 clampedY = span * clamped + view->height_lo;
+            const f32 clampedY = std::fma(span, clamped, view->height_lo);
             for (f32& h : cornerHeights) h = clampedY;
         }
 
@@ -837,8 +842,8 @@ void StitchEdgeHeights(Record* target, const Record* neighbour, int axis, int ds
     const f32 t1 = (targetHi - neighbourLo) / neighbourSize;
     const f32 hA = neighbour->corner_heights[srcA];
     const f32 hB = neighbour->corner_heights[srcB];
-    target->corner_heights[dstA] = (hB - hA) * t0 + hA;
-    target->corner_heights[dstB] = (hB - hA) * t1 + hA;
+    target->corner_heights[dstA] = std::fma(hB - hA, t0, hA);
+    target->corner_heights[dstB] = std::fma(hB - hA, t1, hA);
 }
 
 void StitchCornerHeights(GroundStage* stage) {
