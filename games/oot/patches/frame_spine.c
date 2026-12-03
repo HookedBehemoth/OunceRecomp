@@ -621,6 +621,10 @@ static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
 void job_sync_place(uint64_t view, uint64_t drawctx);   /* job_sync.c */
+uint32_t job_sync_keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value);
+uint32_t job_sync_keep_barrier(uint64_t cmd, uint32_t bits);
+static uint32_t job_keep_wait(void *cmd, const void *event, uint32_t mode, uint32_t value) { return job_sync_keep_wait(ARG(cmd), ARG(event), mode, value); }
+static uint32_t job_keep_barrier(void *cmd, uint32_t bits) { return job_sync_keep_barrier(ARG(cmd), bits); }
 static void job_work_place(const void *record, void *holder) { job_sync_place(ARG(record), ARG(holder)); }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }

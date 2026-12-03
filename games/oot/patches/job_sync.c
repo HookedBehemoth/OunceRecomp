@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
+#include "spine_check.h"
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, uint64_t, entry), as(x1, uint64_t, drawctx), as(x2, uint64_t, a2),
          as(x3, uint64_t, a3));
 GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
@@ -129,27 +130,36 @@ PATCH_AT_SITE(0x82c03268, word(0xd63f0100), instead, none, job_sync_wait, guest(
 PATCH_AT_SITE(0x831fa588, word(0xd61f0080), instead, none, job_sync_wait, guest(computed), sp, k(0x831fa588), x4,
               x0, x1, w2, w3);
 
+static int keep_barrier(uint64_t cmd, uint32_t bits) {
+    const uint64_t view = job_view(cmd);
+    if (!view) return 0;
+    os_mutex_lock(&kept_lock);
+    Kept *k = kept_of(view);
+    if (k) k->bits |= bits;
+    os_mutex_unlock(&kept_lock);
+    if (k) os_atomic_inc(&n.barriers);
+    return k != NULL;
+}
 /* f_82c02f20, f_82c03170: the Barrier call (cmd, bits) */
 PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp,
          as(k(0x82c030c0), site), as(x8, proc), as(x0, cmd), as(w1, bits)) {
     expect(proc, P_BARRIER, site, "nvnCommandBufferBarrier");
-    const uint64_t view = job_view(cmd);
-    if (view) {
-        os_mutex_lock(&kept_lock);
-        Kept *k = kept_of(view);
-        if (k) {
-            k->bits |= bits;
-            os_mutex_unlock(&kept_lock);
-            os_atomic_inc(&n.barriers);
-            return;
-        }
-        os_mutex_unlock(&kept_lock);
-    }
+    if (keep_barrier(cmd, bits)) return;
     os_atomic_inc(&n.through);
     nvn_barrier(proc, cmd, bits);
 }
 PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp, k(0x82c03310),
               x8, x0, w1);
+
+/* libs' own waits and barriers (1: kept). While its calls are only compared, the game's have been kept already */
+uint32_t job_sync_keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value) {
+    if (spine_check_mode() == SPINE_CHECK_DRY) return job_view(cmd) != 0;
+    return keep_wait(cmd, event, mode, value) != 0;
+}
+uint32_t job_sync_keep_barrier(uint64_t cmd, uint32_t bits) {
+    if (spine_check_mode() == SPINE_CHECK_DRY) return job_view(cmd) != 0;
+    return keep_barrier(cmd, bits) != 0;
+}
 
 /* the view record's kept ops, on the list that calls its jobs, just before it calls them */
 void job_sync_place(uint64_t view, uint64_t drawctx) {

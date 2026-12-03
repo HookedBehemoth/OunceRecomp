@@ -19,6 +19,12 @@ s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
 bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
+/// What a program reads of the item besides the pass's blocks and the material's textures, of the model's first view:
+/// the material's and the model's blocks, the skeleton and the shape (program: a program slot's pProgramObject)
+void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const void* pProgramObject, u32 view);
+/// The material's textures that a program slot reads
+void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 slot);
+
 /// The vertex states and buffers of a shape's program slot
 void BindVertexInput(const ShapeResource& shape, void* pNvnCommands, s32 slot);
 /// The shape's own block, of a view and a copy

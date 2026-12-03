@@ -22,6 +22,7 @@ enum Member : s32 {
     Member_Count3 = 3,
     Member_PointCount = 4,
     Member_Count6 = 6,
+    Member_Count8 = 8,
     Member_CutItems = 13,
     Member_Actors = 12,
     Member_Points = 14,
@@ -168,7 +169,8 @@ void FoliageGatherList::ReadCounters() {
     actorCount = ReadCounter(block, Member_ActorCount);
     unk44 = ReadCounter(block, Member_Count2);
     unk48 = ReadCounter(block, Member_Count3);
-    for (s32 i = 0; i < 6; i++) unk50[i] = ReadCounter(block, Member_Count6 + i);
+    for (s32 i = 0; i < 2; i++) unk50[i] = ReadCounter(block, Member_Count6 + i);
+    for (s32 i = 0; i < 4; i++) triangleCounts[i] = ReadCounter(block, Member_Count8 + i);
 }
 
 void FoliageGatherList::ReadCutItems(const VegetationManager& manager, sead::Random& random) {

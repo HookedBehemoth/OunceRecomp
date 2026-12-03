@@ -271,6 +271,9 @@
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
     ENGINE_CALL(void, job_work_place, (const void* pKeyRecord, void* pHolder))   /* what the key's jobs left for the list that calls them */ \
+    /* a wait or barrier of a job's own list is kept for the list that calls the job (1: kept) */ \
+    ENGINE_CALL(uint32_t, job_keep_wait, (void* pNvnCommands, const void* pEvent, uint32_t mode, uint32_t value)) \
+    ENGINE_CALL(uint32_t, job_keep_barrier, (void* pNvnCommands, uint32_t bits)) \
     ENGINE_CALL(void, inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 

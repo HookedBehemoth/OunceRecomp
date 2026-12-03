@@ -137,6 +137,7 @@
     NVN_PROC(void, CommandBufferResetCounter, (void* pCmd, uint32_t type), pCmd, type) \
     NVN_PROC(void, CommandBufferSetGeometryProcessingMode, (void* pCmd, uint32_t mode), pCmd, mode) \
     NVN_PROC(void, CommandBufferDrawMeshTasks, (void* pCmd, uint32_t first, uint32_t count), pCmd, first, count) \
+    NVN_PROC(void, CommandBufferDrawMeshTasksIndirect, (void* pCmd, uint64_t arguments), pCmd, arguments) \
     NVN_PROC(void, CommandBufferSetConservativeRasterEnable, (void* pCmd, uint32_t enable), pCmd, enable) \
     NVN_PROC(void, CommandBufferSetConservativeRasterMode, (void* pCmd, uint32_t mode, uint32_t bits), pCmd, mode, bits) \
     NVN_PROC(void, CommandBufferBindImages, (void* pCmd, uint32_t stage, int32_t first, int32_t count, const uint64_t* pHandles), pCmd, stage, first, count, pHandles) \

@@ -533,9 +533,8 @@ void BindMaterialTextures(const SetupShapeItem& item, void* pCmd, const ProgramT
 }
 
 /// The item's textures and blocks, of the model's first view
-void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, const ShapeBindingEntry& entry,
+void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, const DrawProgram* pProgram,
                        const ProgramTextures* pTextures, u32 view, u32 copy, bool overridden) {
-    const auto* pProgram = static_cast<const DrawProgram*>(entry.pProgramObject);
     if (pProgram == nullptr) return;
     void* pCmd = holder.pCommands;
     const ModelUnit& unit = GetModel(item);
@@ -589,6 +588,14 @@ void BindViewShapeBlocks(const SetupShapeItem& item, void* pCmd, const DrawProgr
 }
 
 }  // namespace
+
+void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const void* pProgramObject, u32 view) {
+    BindItemResources(item, holder, static_cast<const DrawProgram*>(pProgramObject), nullptr, view, GetCopy(GetModel(item)), false);
+}
+
+void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 slot) {
+    BindMaterialTextures(item, holder.pCommands, *static_cast<const ProgramTextures*>(item.pShape->slots[slot].pTextures), false);
+}
 
 void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {
     const VertexInput& input = GetVertexInput(shape, slot);
@@ -645,7 +652,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         } else {
             BindShapeInputs(*item.pShape, pCmd, slot);
         }
-        BindItemResources(item, holder, entry, static_cast<const ProgramTextures*>(programSlot.pTextures), ctx.viewSlot, copy,
+        BindItemResources(item, holder, static_cast<const DrawProgram*>(entry.pProgramObject), static_cast<const ProgramTextures*>(programSlot.pTextures), ctx.viewSlot, copy,
                           (ctx.pPass->queueFlags & kOverriddenTextures) != 0);
     }
     if (ctx.viewSlot != 0 && item.viewParamMaskAny != 0) {

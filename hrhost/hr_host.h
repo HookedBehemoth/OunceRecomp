@@ -273,6 +273,7 @@ void hr_host_spine_grid_view(void *grid, uint32_t view, const void *frustum);
 void hr_host_spine_ssao_view(void *ssao, const void *frustum, uint32_t view);
 void hr_host_spine_white_balance(void *balance);
 void hr_host_spine_screen_space_shadow_view(void *shadow, const void *direction, const void *frustum);
+void hr_host_spine_foliage_draw_shape(void *drawer, const void *draw);
 void hr_host_spine_gbuffer_merge(void *format, void *holder);
 uint64_t hr_host_spine_use_value(const void *target);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
@@ -485,6 +486,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_ssao_view) \
     X(spine_white_balance) \
     X(spine_screen_space_shadow_view) \
+    X(spine_foliage_draw_shape) \
     X(spine_render_job) \
     X(spine_check_pool_make) \
     X(spine_check_pool_free) \

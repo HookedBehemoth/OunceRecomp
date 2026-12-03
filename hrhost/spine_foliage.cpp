@@ -2,6 +2,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_FoliageDraws.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ModelViews.h"
 #include "hr_host.h"
@@ -47,4 +48,7 @@ SPINE_ENTRY void hr_host_spine_foliage_frame_begin(void* context, const void* vi
         **static_cast<const gsys::FoliageSystem* const*>(addresses.pFoliageSystem),
         **static_cast<const gsys::FrameTimer* const*>(addresses.pFrameTimer), **static_cast<sead::Random* const*>(addresses.pRandom),
         static_cast<const gsys::ModelView*>(views), count);
+}
+SPINE_ENTRY void hr_host_spine_foliage_draw_shape(void* drawer, const void* draw) {
+    static_cast<const gsys::FoliageDrawer*>(drawer)->DrawShape(*static_cast<const gsys::FoliageShapeDraw*>(draw));
 }

@@ -180,7 +180,9 @@ struct VegetationManager {
     void UpdateFlowerParams();
     void UpdateTexSetParams();
 
-    u8 unk000[0x18] = {};
+    u8 unk000[4] = {};
+    u8 drawnMeshes = 0;                          // +0x004: which impostors are drawn: bit 0 Ornament, 1 LowTreeShootLeaf, 2 LowTree
+    u8 unk005[0x18 - 5] = {};
     agl::ShaderStorageBlock nodeTree;            // +0x018: SsboNodeTree
     agl::UniformBlock shootBranchParam;          // +0x0a8: UboShootBranchParam
     agl::UniformBlock shootLeafParam;            // +0x130: UboShootLeafParam
@@ -191,7 +193,8 @@ struct VegetationManager {
     u32 unk24c = 0;
     agl::UniformBlock shootTexParam;             // +0x250: the shoot textures' records
     agl::UniformBlock flowerParam;               // +0x2d8
-    u8 unk360[0x470 - 0x360] = {};
+    agl::UniformBlock stoneParam;                // +0x360: cStoneParam
+    agl::UniformBlock mossParam;                 // +0x3e8: of the moss and the frost
     agl::UniformBlock turfParam;                 // +0x470: cTurfParam (the turf binds it as UboShootLeafParam)
     agl::UniformBlock texSetParam;               // +0x4f8: the texture sets and their textures' records
     agl::ShaderStorageBlock behaviourOrnament;   // +0x580: SsboVegeBehaviour(_Ornament)
@@ -259,8 +262,12 @@ constexpr u64 OrnamentOff = 1u << 5;             // no Ornament impostor, no Orn
 constexpr u64 Undergrowth4LeafOff = 1u << 6;
 constexpr u64 Undergrowth8LeafOff = 1u << 7;
 constexpr u64 TurfOff = 1u << 8;                 // also no gather draws
+constexpr u64 MossOff = 1u << 9;                 // also no frost
+constexpr u64 StoneOff = 1u << 10;
+constexpr u64 ForestOff = 1u << 11;
 constexpr u64 GridLeafOff = 1u << 12;
 constexpr u64 OrnamentLeafOff = 1u << 13;
+constexpr u64 SystemWaitFlushOff = 7u << 14;     // any of them: a system wait drawer flushes nothing
 constexpr u64 LowTreeLeafOff = (1u << 4) | (1u << 13);
 constexpr u64 GatherDrawAnyPass = 1u << 14;      // the gather draw's flush-for-read skipped
 constexpr u64 GatherDrawFlush = 1u << 15;        // the gather draw flushes its list in every pass
@@ -278,7 +285,10 @@ constexpr u64 LowTreeFar = 1u << 26;
 constexpr u64 FoliageSystemFlag_LodSetting = 1u << 18;   // FoliageSystem::flags: the stage's LodSetting (else LodSetting_hh)
 
 namespace FoliageSystemFlag31 {
+constexpr u8 FrostDraw = 1u << 0;
 constexpr u8 GatherDraw = 1u << 1;
+constexpr u8 StoneDraw = 1u << 2;
+constexpr u8 ForestDraw = 1u << 3;
 }  // namespace FoliageSystemFlag31
 
 // The update's argument (0x32 bytes): words holding FoliageCtxArgUnset are not set
@@ -288,7 +298,8 @@ constexpr usize FoliageCtxArgSize = 0x32;
 struct FoliageCtxArg {
     u8 forceFarBands = 0;                        // +0x00: the LOD overrides of the system's flags 22 / 24 on
     u8 dispatchOff = 0;                          // +0x01: bit 0: the dispatches return at once
-    u8 unk02[2] = {};
+    u8 forestOff = 0;                            // +0x02: bit 0
+    u8 unk03 = 0;
     u32 globalParam14 = FoliageCtxArgUnset;      // +0x04: the global parameters' +0x14
     u32 specialMode = FoliageCtxArgUnset;         // +0x08: sets the flags word's bit 0; the global parameters' +0x15c
     u32 turfStart = FoliageCtxArgUnset;          // +0x0c: the turf band's start (TurfStart)
@@ -321,6 +332,7 @@ struct FoliageSystem {
     u8 unk000[0x30] = {};
     static constexpr u8 Flag30_NoShaderTable = 1u << 0;
     static constexpr u8 Flag30_Running = 1u << 3;
+    static constexpr u8 Flag30_MossDraw = 1u << 7;
 
     u8 flags30 = 0;                              // +0x030: Flag30_*
     u8 flags31 = 0;                              // +0x031: FoliageSystemFlag31
@@ -697,7 +709,8 @@ struct FoliageGatherList {
     u32 unk44 = 0;
     u32 unk48 = 0;
     u32 pointCount = 0;                          // +0x4c
-    u32 unk50[6] = {};
+    u32 unk50[2] = {};
+    u32 triangleCounts[4] = {};                  // +0x58: what a moss, frost, stone or forest draw adds
     FoliageRecordPool<FoliageActorRecord> actors[2];   // +0x68
     FoliageKeyTable actorKeys;                   // +0xa8: of the current actors
     u32 cutItemBuffer = 0;                       // +0xb8
@@ -843,7 +856,7 @@ struct FoliageMeshObjects {
     u32 unk1b4 = 0;                              // +0x1b4
     u8 unk1b8[0x1c0 - 0x1b8] = {};
     StorageBlockList meshPlacement4;             // +0x1c0: SsboMeshPlacement4
-    u32 placement4Count = 0;                     // +0x1e8
+    u32 placement4Count = 0;                     // +0x1e8: a turf draw's
     u32 unk1ec = 0;                              // +0x1ec
     FoliageMeshPlacementSet placements[2];       // +0x1f0: the main pass's, the depth shadow's
     StorageBlockList turfTemp;                   // +0x610: SsboMeshTemp of the turf
@@ -985,9 +998,12 @@ struct FoliageStageParam : agl::utl::ParameterObjHeader {
     f32 turfShadowAlpha = 0.0f;                  // +0x78: TurfShadowAlpha
     f32 turfStart = 0.0f;                        // +0x7c: TurfStart
     f32 undergrowth8DistCoef = 0.0f;             // +0x80: Undergrowth8DistCoef
-    u8 unk84[0x87 - 0x84] = {};
+    u8 disableBlade = 0;                         // +0x84: no blades are drawn (the name is a guess)
+    u8 unk85[0x87 - 0x85] = {};
     u8 disableVfocImpostor = 0;                  // +0x87: DisableVfocImpostor
-    u8 unk88[0x92 - 0x88] = {};
+    u8 unk88 = 0;
+    u8 disableStone = 0;                         // +0x89: no stones are drawn, at the handheld settings (a guess, as well)
+    u8 unk8a[0x92 - 0x8a] = {};
     u8 mossBoost = 0;                            // +0x92: MossBoost
     u8 stoneBoost = 0;                           // +0x93: StoneBoost
     u8 unk94[0x9c - 0x94] = {};
@@ -999,7 +1015,9 @@ struct FoliageStageParam : agl::utl::ParameterObjHeader {
     u8 ownImpostorTransRate = 0;                 // +0xa1
     u8 ownImpostorTransRateNoShdw = 0;           // +0xa2
     u8 ownGridSize = 0;                          // +0xa3
-    u8 unka4[0xaa - 0xa4] = {};
+    u8 unka4[0xa8 - 0xa4] = {};
+    u8 ownDisableBlade = 0;                      // +0xa8
+    u8 ownDisableStone = 0;                      // +0xa9
     u8 ownDisableVfocImpostor = 0;               // +0xaa
     u8 ownMossBoost = 0;                         // +0xab
     u8 ownStoneBoost = 0;                        // +0xac
@@ -1699,8 +1717,10 @@ static_assert(sizeof(MeshDrawRecord) == 0x20);
 
 // The draw's mesh settings (the drawer's +0x20)
 struct FoliageMeshDrawSettings {
+    static constexpr u8 Flag_Indirect = 1u << 0;   // the indirect mesh tasks
+
     u8 unk00[8] = {};
-    u8 flags = 0;                                // +0x08: bit 0 the indirect mesh tasks
+    u8 flags = 0;                                // +0x08: Flag_*
     u8 unk09[0x50 - 9] = {};
     const JobShapeResource* pShape = nullptr;    // +0x50: the shape the drawer draws
 };
@@ -1709,6 +1729,9 @@ static_assert(NN_OFFSETOF(FoliageMeshDrawSettings, pShape) == 0x50);
 
 // The tiled cache's settings (the engine's singleton)
 struct TiledCacheSettings {
+    static constexpr u32 Flags_Off = 3;
+    static constexpr u32 Flag_TileSize = 1u << 2;   // its own tile size
+
     u8 unk00[8] = {};
     u32 flags = 0;                               // +0x08: bits 0..1 the tiled cache off, bit 2 the global tile size
     u8 unk0c[0x14 - 0x0c] = {};

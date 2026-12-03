@@ -37,7 +37,9 @@ void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
     if ((flags & Flag_NoEvents) != 0) return;
     const Job& job = jobs[holder.jobKind];
     if (job.pQueue == nullptr || (job.flags & Job::Flag_UsesEvents) == 0) return;
-    nvn::GetProcs().CommandBufferWaitEvent(holder.pCommands, &pEvents[event < eventCount ? event : 0u], kWaitEqual, value);
+    Event& waited = pEvents[event < eventCount ? event : 0u];
+    if ((engine::GetCalls().job_keep_wait(holder.pCommands, &waited, kWaitEqual, value) & 1) != 0) return;
+    nvn::GetProcs().CommandBufferWaitEvent(holder.pCommands, &waited, kWaitEqual, value);
 }
 
 void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
