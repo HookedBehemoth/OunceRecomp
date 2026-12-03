@@ -1,1 +1,0 @@
-../anim_curve_float/curves.py

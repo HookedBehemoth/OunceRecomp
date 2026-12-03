@@ -25,13 +25,3 @@ custom_target('hookshot_hrhost',
   output: 'hookshot_hrhost.so',
   command: [python, '-I', files('weak_check.py'), '@INPUT0@', meson.current_build_dir() / 'hookshot_hrhost.map', '@INPUT1@', '@INPUT2@', '@OUTPUT@'],
   build_by_default: false)
-if get_option('zoo')
-  # cmp_check (hrhost/cmp_check.cpp): the comparator's core on files (the game's HRCMP1 targets against an hr frame's output).
-  #   meson compile -C build/zoo cmp_check
-  executable('cmp_check', files('cmp_check.cpp'),
-    cpp_args: hrhost_cpp_args,
-    implicit_include_directories: false,
-    dependencies: [hr_dep],
-    link_args: target_args + ['-fuse-ld=lld'],
-    build_by_default: false)
-endif

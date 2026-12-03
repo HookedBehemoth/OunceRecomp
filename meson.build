@@ -71,14 +71,8 @@ subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
 subdir('renderer')
-# (the translated frame: the engine libraries (libs/), the renderer library (hr/), and hookshot_hrhost.so (hrhost/), the
-# module a game's build ships; with -Dzoo=true also the zoo (zoo/), the standalone executable over the game's files:
-# meson setup --native-file renderer/meson/clang.ini -Dzoo=true build/zoo)
-if not windows or get_option('zoo')
+# (the translated frame: the engine libraries (libs/) and hookshot_hrhost.so (hrhost/), the module a game's build ships)
+if not windows
   subdir('libs')
-  subdir('hr')
-  if get_option('zoo')
-    subdir('zoo')
-  endif
   subdir('hrhost')
 endif

@@ -1,8 +1,0 @@
-# The default runs of hr/port/tests/run.sh: one line per test, tab-separated.
-#   test       the directory under hr/port/tests/
-#   emu args   the arguments after the cases file ({seed} is replaced; {cases2} names a second cases file)
-#   host args  the host's arguments ({cases}, {cases2})
-#   sources    the .cpp files compiled with the test's host.cpp (globs allowed)
-# Every host builds with: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections
-#   -fuse-ld=lld -Wl,--gc-sections -Ihr
-program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
