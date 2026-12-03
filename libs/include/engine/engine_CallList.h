@@ -123,7 +123,6 @@
     ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
     ENGINE_CALL(void, pass_shadow_after_ao, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
@@ -139,9 +138,6 @@
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
-    ENGINE_CALL(void, gbuffer_textures_set, (void* pDeferred, void* pView)) \
-    ENGINE_CALL(void, gbuffer_bind, (void* pFormat, void* pHolder, int32_t set)) \
-    ENGINE_CALL(void, pass_gbuffer_blend, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_gbuffer_vfx, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(uint32_t, pass_pre_deferred_begin, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
     ENGINE_CALL(void, pass_pre_deferred_bind, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
@@ -299,6 +295,11 @@
     ENGINE_PLACE(GBufferMaterialId) \
     ENGINE_PLACE(GBufferEmission) \
     ENGINE_PLACE(GBufferShadow) \
+    ENGINE_PLACE(GBufferDrawnAlbedo) \
+    ENGINE_PLACE(GBufferDrawnNormal) \
+    ENGINE_PLACE(GBufferDrawnMaterialId) \
+    ENGINE_PLACE(GBufferDrawnEmission) \
+    ENGINE_PLACE(GBufferDrawnShadow) \
     ENGINE_PLACE(WetMask) \
     ENGINE_PLACE(SnapshotColor) \
     ENGINE_PLACE(SnapshotDepth) \

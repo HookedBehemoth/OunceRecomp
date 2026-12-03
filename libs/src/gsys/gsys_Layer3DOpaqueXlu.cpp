@@ -9,6 +9,7 @@
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_GBufferDraw.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_Reflection.h"
@@ -31,6 +32,7 @@ namespace {
 constexpr s32 kPass_ZPrePass = 0x5;
 constexpr s32 kPass_ZPrePassBlend = 0x6;
 constexpr s32 kPass_GBuffer = 0x7;
+constexpr s32 kPass_GBufferBlend = 0x8;
 constexpr s32 kPass_PreDeferredB = 0xb;
 constexpr s32 kPass_PreDeferredC = 0xc;
 constexpr s32 kPass_DeferredShading = 0xe;
@@ -145,6 +147,7 @@ private:
     bool DrawZPrePass();
     bool DrawForward();      // true: the depth grid was made (what follows may read it)
     bool DrawGBuffer();
+    void DrawGBufferBlend();
     void DrawPreDeferred();
     void DrawLinearDepthGrid();
     void DrawShadowsAndAo();
@@ -165,6 +168,10 @@ private:
     void DrawSunShadowAfterOpaque();
     void WaitForEvent();
     void EndViewTarget();
+    void WaitForTargets() {
+        const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
+        Barrier(nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture | (takesL2 ? nvn::BarrierBits_InvalidateL2Cache : 0u));
+    }
     void Barrier(u32 bits) { nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
@@ -179,7 +186,7 @@ private:
         constexpr usize kOptions = 0x8;
         return reinterpret_cast<u8*>(&pipeline.pDeferredOptions) - kOptions;
     }
-    void* GetFormat() { return const_cast<RenderTargetFormat*>(GetEntry().pFormat); }
+    RenderTargetFormat& GetFormat() { return const_cast<RenderTargetFormat&>(*GetEntry().pFormat); }
     void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
 
     const engine::Calls& calls = engine::GetCalls();
@@ -305,12 +312,11 @@ void OpaqueXluStep::DrawDepth() {
 }
 
 bool OpaqueXluStep::BeginGBuffer() {
-    void* pFormat = GetFormat();
     if ((config.flags & RenderPassConfig::Flag_EarlyLinearDepth) != 0) {
         calls.linear_depth_steps(GetDeferred(), &holder, 0, &view);
     }
     if ((pipeline.flags2ef8 & RenderPipeline::Flag2ef8_NoGBuffer) != 0) return false;
-    return (calls.pass_gbuffer_begin(pFormat, &holder, GetEntry().targetViewport) & 1) != 0;
+    return gsys::BeginGBuffer(GetFormat(), holder, reinterpret_cast<agl::RenderBuffer&>(GetEntry().targetViewport));
 }
 
 /// The models' depth, then that of the blended ones, which read a softened copy of the first (pass_opaque). False: the depth
@@ -351,13 +357,22 @@ bool OpaqueXluStep::DrawForward() {
 
 void OpaqueXluStep::DrawLinearDepthGrid() {
     TellListener(kPoint_DepthGrid);
-    auto& format = const_cast<RenderTargetFormat&>(*GetEntry().pFormat);
-    gsys::DrawLinearDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, format, holder, view);
+    gsys::DrawLinearDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, GetFormat(), holder, view);
+}
+
+/// The jobs that blend into the G-buffer, after what was drawn into it (pass_gbuffer_blend)
+void OpaqueXluStep::DrawGBufferBlend() {
+    if (pipeline.pDeferredOptions->gbufferBlend != 1) return;
+    agl::record::PopTarget(holder);
+    WaitForTargets();
+    BindGBuffer(GetFormat(), holder);
+    WriteTextures(kPass_GBufferBlend);
+    CallJobs(kPass_GBufferBlend);
 }
 
 bool OpaqueXluStep::DrawGBuffer() {
-    calls.gbuffer_textures_set(GetDeferred(), &view);
-    void* pFormat = GetFormat();
+    RenderTargetFormat& format = GetFormat();
+    SetGBufferTextures(format, view);
     WriteTextures(kTextures_GBufferStart);
     const DeferredOptions& options = *pipeline.pDeferredOptions;
     if (options.zPrePass == 1 && (view.flags54dc & RmViewRecord::Flag54dc_ZPrePass) != 0) {
@@ -370,7 +385,7 @@ bool OpaqueXluStep::DrawGBuffer() {
     if (options.zPrePassHighlight == 1 && IsHighlighted()) {
         agl::record::PopTarget(holder);
         Barrier(kBarrierHighlight);
-        calls.gbuffer_bind(pFormat, &holder, 0);
+        BindGBuffer(format, holder);
     }
     if (pipeline.pOptions->queueBuildBit1 == 1) Barrier(kBarrierOption6a0);
     WriteTextures(kTextures_GBuffer);
@@ -378,10 +393,10 @@ bool OpaqueXluStep::DrawGBuffer() {
     if (options.gbufferHighlight == 1 && IsHighlighted()) {
         agl::record::PopTarget(holder);
         Barrier(kBarrierHighlight);
-        calls.gbuffer_bind(pFormat, &holder, 0);
+        BindGBuffer(format, holder);
     }
     TellListener(kPoint_GBuffer);
-    calls.pass_gbuffer_blend(GetDeferred(), &holder, &view);
+    DrawGBufferBlend();
     calls.pass_gbuffer_vfx(GetDeferred(), &holder, &view);
     agl::record::PopTarget(holder);
     TellListener(kPoint_AfterOpaque);

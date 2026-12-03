@@ -35,14 +35,18 @@ constexpr s32 RenderQueueCount = 6;
 
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
-    u32 value = 0;                                // +0x000
+    static constexpr u8 Flag_Clear = 1u << 0;     // its target is cleared
+
+    u32 value = 0;                                // +0x000: the format of its texture
     u8 reserved004[4] = {};
     u8 colorTarget[0x108] = {};                   // +0x008: the G-buffer's target of the channel
-    u8 reserved110[0x10] = {};
+    f32 clearColor[4] = {};                       // +0x110
     s8 slot = 0;                                  // +0x120: the key's channel byte it writes (0..9)
-    u8 reserved121[7] = {};
+    u8 flags = 0;                                 // +0x121: Flag_*
+    u8 reserved122[6] = {};
 };
 static_assert(NN_OFFSETOF(RenderTargetChannel, colorTarget) == 0x8);
+static_assert(NN_OFFSETOF(RenderTargetChannel, clearColor) == 0x110);
 static_assert(NN_OFFSETOF(RenderTargetChannel, slot) == 0x120);
 static_assert(sizeof(RenderTargetChannel) == 0x128);
 
@@ -72,6 +76,7 @@ static_assert(sizeof(GBufferSet) == 0x598);
 struct RenderTargetFormat {
     static constexpr u32 Channel3 = 3;            // its byte is the pass config's, not the channel's
     static constexpr s32 ChannelCount = 5;
+    static constexpr u32 AllChannels = (1u << ChannelCount) - 1;
 
     static constexpr s32 LinearDepthTarget = 7;   // the color target of a set's buffer that is the linear depth
 
@@ -80,7 +85,8 @@ struct RenderTargetFormat {
     GBufferSet merged;                            // +0x5a8: drawn over it later (either set: the G-buffer passes)
     RenderTargetChannel channels[ChannelCount];   // +0xb40
     agl::UniformBlock mergeBlock;                 // +0x1108: of the merge's program
-    u8 reserved1190[0x1330 - 0x1190] = {};
+    u8 reserved1190[0x1228 - 0x1190] = {};
+    u8 colorTarget[0x108] = {};                   // +0x1228: the object of the scene color's texture
     u8 depthTarget[0x140c - 0x1330] = {};         // +0x1330: the object of the depth target's texture
     u16 depthTargetLayer = 0;                     // +0x140c (meaning U)
     u8 depthTargetLevel = 0;                      // +0x140e (meaning U)
@@ -94,6 +100,7 @@ static_assert(NN_OFFSETOF(RenderTargetFormat, drawn) == 0x10);
 static_assert(NN_OFFSETOF(RenderTargetFormat, merged) == 0x5a8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, mergeBlock) == 0x1108);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
+static_assert(NN_OFFSETOF(RenderTargetFormat, colorTarget) == 0x1228);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTargetLayer) == 0x140c);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
@@ -407,7 +414,9 @@ struct DeferredOptions {
     u8 gbufferHighlight = 0;                      // +0x700: pass 7's flag bit 30 (with the view's)
     u8 reserved701[0x740 - 0x701] = {};
     u8 outlinePasses = 0;                         // +0x740: passes 0x21, 0x22
-    u8 reserved741[0x940 - 0x741] = {};
+    u8 reserved741[0x780 - 0x741] = {};
+    u8 gbufferBlend = 0;                          // +0x780: pass 8
+    u8 reserved781[0x940 - 0x781] = {};
     u8 unk940 = 0;                                // +0x940: on: unk2a91 is 0, else unk10c8's bit 0
     u8 reserved941[0x9a0 - 0x941] = {};
     u8 toneGateA = 0;                             // +0x9a0: pass 0x20's gate
