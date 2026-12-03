@@ -60,6 +60,7 @@
 #define SPINE_AT_pEnvIndexDirectionalLight 0x84ea1ad0
 #define SPINE_AT_pEnvIndexAmbientLight 0x84ea1ac0
 #define SPINE_AT_pEnvIndexHemisphereLight 0x84ea1ac8
+#define SPINE_AT_pShadowEntryKind 0x84ea2678
 #define SPINE_AT_pEnvIndexFog 0x84ea1ab8
 #define SPINE_AT_pDrawInstancedItem 0x84c32528
 #define SPINE_AT_pDrawDelegateItem 0x84c297b8

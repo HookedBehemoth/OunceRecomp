@@ -172,7 +172,15 @@ bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 
     return true;
 }
 
-void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+namespace {
+
+/// A viewport's rectangle in pixels
+struct PixelRectangle {
+    s32 x, y;
+    u32 width, height;
+};
+
+PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& buffer) {
     const ViewportBounds& bounds = viewport.bounds;
     const f32* pArea = buffer.GetPhysicalArea();
     const f32 virtualWidth = buffer.GetVirtualWidth();
@@ -213,15 +221,27 @@ void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffe
     const f32 bottom = std::fma(pArea[1], -2.0f, pArea[3]) - areaHeight * top / virtualHeight;
     const f32 y = bottom - height * areaHeight / virtualHeight;
 
-    s32 pixelX = static_cast<s32>(x);
-    s32 pixelY = static_cast<s32>(y);
-    u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
-    u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
+    const s32 pixelX = static_cast<s32>(x);
+    const s32 pixelY = static_cast<s32>(y);
+    const u32 pixelWidth = ToUnsigned((x - std::trunc(x)) + width * areaWidth / virtualWidth);
+    const u32 pixelHeight = ToUnsigned(bottom - std::trunc(y));
+    return {pixelX, pixelY, pixelWidth, pixelHeight};
+}
+
+}  // namespace
+
+void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+    const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
+    Nvn().CommandBufferSetScissor(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
+}
+
+void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
+    auto [pixelX, pixelY, pixelWidth, pixelHeight] = CalcPixelRectangle(viewport, buffer);
     Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
     // (the wide-screen save picture)
     engine::GetCalls().adjust_viewport(&pixelX, &pixelY, &pixelWidth, &pixelHeight);
     Nvn().CommandBufferSetViewport(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
-    Nvn().CommandBufferSetDepthRange(holder.pCommands, bounds.depthNear, bounds.depthFar);
+    Nvn().CommandBufferSetDepthRange(holder.pCommands, viewport.bounds.depthNear, viewport.bounds.depthFar);
 }
 
 void PopTarget(DrawHolder& holder) {

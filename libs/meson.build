@@ -266,6 +266,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_ShaderVariation.cpp',
     'src/gsys/gsys_ProjectionShadow.cpp',
     'src/gsys/gsys_ScreenSpaceShadow.cpp',
+    'src/gsys/gsys_SunShadowDraw.cpp',
     'src/gsys/gsys_SunShadowInit.cpp',
     'src/gsys/gsys_SunShadowCameras.cpp',
     'src/gsys/gsys_SunShadowView.cpp',

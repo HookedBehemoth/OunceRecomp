@@ -35,6 +35,11 @@ void TextureViewManager::ReleaseView(s32 id) {
 }
 
 void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
+    ApplyView(source);
+    dirty |= Dirty_Texture;
+}
+
+void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
     view.word00 = source.depthView.word00;
     view.word08 = source.depthView.word08;
     view.word10 = source.depthView.word10;
@@ -71,7 +76,6 @@ void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
     }
     viewFlags = source.viewFlags;
     viewFlagsBA = source.viewFlagsBA;
-    dirty |= Dirty_Texture;
 }
 
 void SunShadowTarget::SyncSampledView() {

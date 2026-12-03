@@ -74,16 +74,9 @@ namespace gsys {
 void SunShadowTarget::RefreshDescription() { HR_STAND_IN(); }
 // (SunShadowTarget::BeginCascade, pass_sun_shadow_cascade 0x8028f980: hr draws the cascades itself and does not run
 // the target's draw state: its engine functions are inert here)
-void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) { HR_STAND_IN(); }
-void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) { HR_STAND_IN(); }
-void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) { HR_STAND_IN(); }
-void FreeShadowBlock(void*) { HR_STAND_IN(); }
-s32 SunShadowTarget::GetNeededLayerCount() { HR_STAND_IN(); return 0; }
-void SunShadowTarget::Release() { HR_STAND_IN(); }
 // The local shadow's frustum bounds (no hr caller yet: inert)
 void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) { HR_STAND_IN(); }
 // The local shadow pass's engine functions (no hr caller yet: inert)
-void WritePassSystemTextureTable(RmViewRecord*, u32) { HR_STAND_IN(); }
 LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { HR_STAND_IN(); return {}; }
 void SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) { HR_STAND_IN(); }
 void PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
@@ -108,9 +101,6 @@ LocalShadowBlock* AllocLocalShadowBlock() { HR_STAND_IN(); return nullptr; }
 void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) { HR_STAND_IN(); }
 void EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
 // The cascade loop's engine functions (no hr caller yet: inert)
-void PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) { HR_STAND_IN(); }
-u32 GetGraphicsSystemFlags() { HR_STAND_IN(); return 0; }
-void ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const { HR_STAND_IN(); }
 // The VSM pass' draw functions (no hr caller yet: inert)
 ShadowShaderVariations& GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
@@ -169,8 +159,12 @@ static void run_view_update(gsys::SunShadowModule& module, const gsys::RmViewRec
 
 namespace nn::os {
 /// (the texture view manager's mutex: hr's is unshared)
-void LockMutex(MutexType*) { HR_STAND_IN(); }
-void UnlockMutex(MutexType*) { HR_STAND_IN(); }
+void LockMutex(MutexType* pMutex) {
+    if (hr::t_translated_frame) engine::GetCalls().lock_mutex(pMutex);
+}
+void UnlockMutex(MutexType* pMutex) {
+    if (hr::t_translated_frame) engine::GetCalls().unlock_mutex(pMutex);
+}
 }  // namespace nn::os
 
 namespace gsys {
@@ -179,7 +173,6 @@ SunLight* GetSunLight(ShadowLightSource*) { return &hr::view_update_ctx().light;
 /// L's virtual +0x88: its directions are the light block's already
 void UpdateSunLightView(SunLight*, SunLightViewArgs*, u32) { HR_STAND_IN(); }
 /// pass_sun_shadow_alloc 0x80669460 (the override path): hr allocates its own target
-void AllocateSunShadowTarget(SunShadowTarget*, const void*, s32, u32) { HR_STAND_IN(); }
 // (gsys::SunShadowTarget::SyncViews, f_807319e0, runs on the view update's target; hr does not run the shadow target:
 // its outputs are the bind block's, and the graphics system it syncs with is inert here: an empty view source, no
 // default view, a manager without slots)
@@ -677,8 +670,16 @@ void UpdateObject3108(void*) { HR_STAND_IN(); }
 }  // namespace gsys
 namespace nn::os {
 void YieldThread() { HR_STAND_IN(); }
-u64 GetTlsValue(TlsSlot) { HR_STAND_IN(); return 0; }
-s32 GetCurrentCoreNumber() { HR_STAND_IN(); return 0; }
+/// (the worker's slot has no value here: GetCurrentCoreNumber answers with the worker)
+u64 GetTlsValue(TlsSlot slot) {
+    if (slot.innerValue == gsys::GetCoreIndexSlot().innerValue) return 0;
+    HR_STAND_IN();
+    return 0;
+}
+s32 GetCurrentCoreNumber() {
+    if (hr::t_translated_frame) return static_cast<s32>(engine::GetCalls().worker_index());
+    return 0;
+}
 }  // namespace nn::os
 
 // sead's heap allocation (the libs delegates' clone; not reached)

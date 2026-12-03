@@ -304,7 +304,7 @@ void EffectStep::DrawDebug() {
 /// The view's shadows, probes and reflection are not read after this
 void EffectStep::EndShadows(RmViewRecord& shown) {
     if ((shown.flags54dc & RmViewRecord::Flag54dc_Unk3) == 0) return;
-    calls.sun_shadow_view_end(&pipeline.shadowModule, &holder, &shown, 1);
+    pipeline.shadowModule.EndView(&holder.GetJobHolder(), shown, true);
     if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
         calls.object3100_view_end(pipeline.pObject3100, shown.viewSlot);
     }

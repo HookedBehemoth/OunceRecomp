@@ -44,7 +44,7 @@ void SunShadowTarget::EndCascade(agl::JobHolder* pHolder, s32 cascade) {
 
     if (barrierWord != 0) {
         const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kBarrierBitsExtended : kBarrierBits;
-        pHolder->commandBuffer.Barrier(bits);
+        ShadowBarrier(pHolder, bits);
     }
     if (cascade == static_cast<s32>(layerCount) - 1) pSampledView = &depthView;
 }

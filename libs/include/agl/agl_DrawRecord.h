@@ -27,6 +27,9 @@ bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 
 /// The viewport's rectangle as scissor and viewport, and its depth range (draw_viewport_scissor)
 void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
 
+/// The rectangle as scissor alone (f_8098dc60)
+void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer);
+
 /// The target becomes the holder's; the one before ends (draw_target_push)
 void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
 /// The holder's target ends, and the one under it begins again (draw_target_end)

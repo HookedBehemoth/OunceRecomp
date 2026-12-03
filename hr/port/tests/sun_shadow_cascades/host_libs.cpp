@@ -127,3 +127,5 @@ int main(int argc, char** argv) {
     libs_compare::summary(n, bad, 0);
     return bad != 0;
 }
+
+void gsys::ShadowBarrier(agl::JobHolder* pHolder, u32 bits) { pHolder->commandBuffer.Barrier(bits); }

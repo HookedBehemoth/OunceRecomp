@@ -6,6 +6,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_FrameRecording.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
@@ -118,6 +119,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
                           *static_cast<agl::lyr::ListRecorder*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),
                           static_cast<gsys::PassInlineArg*>(inline_arg));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_pass(void* shadow, void* holder, void* view) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::SunShadowModule*>(shadow)->DrawPass(static_cast<agl::JobHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline(void* queue, void* holder, const void* key, void* pass,
                                                                                 const void* range, uint32_t flags, void* out, void* inline_arg) {

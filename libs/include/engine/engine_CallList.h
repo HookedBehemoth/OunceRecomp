@@ -35,7 +35,11 @@
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
     ENGINE_CALL(void, pass_xlu_zprepass, (void* pGroups, void* pHolder, void* pView, uint32_t key, uint32_t unk4, void* pArg, uint32_t unk6)) \
     ENGINE_CALL(void, pass_visualize_debug, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, sun_shadow_view_end, (void* pShadow, void* pHolder, void* pView, uint32_t unk)) \
+    ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
+    ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
+    ENGINE_CALL(void, shadow_cascade_debug_draw, (void* pRecord, void* pHolder, void* pFit, const void* pCamera, const void* pProjection)) \
+    ENGINE_CALL(void, shadow_target_debug_draw, (void* pTarget, void* pHolder, uint32_t cascade, const void* pMatrix, const void* pCamera, const void* pProjection)) \
+    ENGINE_CALL(void, pass_shadow_reduce_depth, (void* pTarget, void* pHolder)) \
     ENGINE_CALL(void, object3100_view_end, (void* pObject, uint32_t viewSlot)) \
     ENGINE_CALL(void, reflection_view_end, (void* pReflection, uint32_t viewSlot)) \
     ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
@@ -152,6 +156,8 @@
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
     ENGINE_CALL(void, shape_item_draw, (void* pCode, const void* pItem, void* pContext, uint32_t lod, uint32_t flags)) \
+    ENGINE_CALL(void, depth_target_changed, (void* pCode, void* pTarget)) \
+    ENGINE_CALL(uint32_t, shadow_entry_kind, (void* pCode, const void* pObject)) \
     ENGINE_CALL(void, shape_item_prepare, (void* pCode, const void* pItem)) \
     ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
     ENGINE_CALL(void, vfx_item_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
@@ -163,6 +169,8 @@
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
+    ENGINE_CALL(void, sun_shadow_sizes_follow, (void)) \
+    ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, yield_thread, (void)) \
@@ -173,6 +181,7 @@
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
     ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
+    ENGINE_CALL(void*, sun_shadow_texture_alloc, (void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(uint32_t, table_texture_is_current, (const void* pSampler, const void* pView)) \
     ENGINE_CALL(void, table_texture_registered, (const void* pSampler, const void* pView)) \
@@ -253,6 +262,7 @@
     ENGINE_ADDRESS(pEnvIndexAmbientLight) \
     ENGINE_ADDRESS(pEnvIndexHemisphereLight) \
     ENGINE_ADDRESS(pEnvIndexFog) \
+    ENGINE_ADDRESS(pShadowEntryKind)     /* -> the kind of shadow whose maps the views take */ \
     ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
     ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
     ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \

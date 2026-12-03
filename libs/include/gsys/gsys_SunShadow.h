@@ -217,6 +217,7 @@ void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, vo
 void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport,
                              u32 clearDepth, u32 clearStencil, const f32 clearValues[33]);
 void FreeShadowBlock(void* pBlock);
+void ShadowBarrier(agl::JobHolder* pHolder, u32 bits);
 
 /// A uniform slot of a shader program (0x10 bytes): its location (-1: the program does not use it).
 struct ShadowShaderUniform {
@@ -565,6 +566,8 @@ struct ShadowTextureSampler {
 
     /// Samples the source's texture: its view copied, the old registered view released and the source's taken.
     void ApplyTextureData(const ShadowViewSource& source);
+    /// The same, but the sampler is not marked
+    void ApplyView(const ShadowViewSource& source);
     /// The same of a texture data (which starts as a view source)
     void ApplyTextureData(const agl::TextureData& data) {
         ApplyTextureData(reinterpret_cast<const ShadowViewSource&>(data));
@@ -828,7 +831,8 @@ struct SunShadow {
     ShadowCascadeFitState fitState = {};            // +0x152c: the light's view and projection
     ShadowCascadeCallback* pCascadeCallback = nullptr;  // +0x15a0: &cascadeCallback
     ShadowCascadeCallback cascadeCallback = {};     // +0x15a8
-    u8 reserved15C8[8] = {};                        // +0x15c8
+    u32 debugCascades = 0;                          // +0x15c8: bit k: cascade k is shown, from recordCount on its map
+    u8 reserved15CC[4] = {};
 
     /// Allocates the shadow's splits, margins and records for the cascades (engine function, not ported).
     void AllocateCascades(const s32& cascadeCount, sead::Heap* pHeap);
@@ -1642,6 +1646,10 @@ struct SunShadowModule {
     /// view's shadow (or the override's: then only its depth map is bound): the core's pass slot set to the view, the
     /// target allocated once, the cascades drawn, the depth map (and the bound second and third textures) bound.
     void DrawPass(agl::JobHolder* pHolder, RmViewRecord& view);
+    /// Whether DrawPass draws the view's shadows with libs' code alone (no variance shadow map)
+    bool IsPassTranslated(const RmViewRecord& view) const;
+    /// After the last pass that reads the view's shadows: their textures are given back (sun_shadow_view_end).
+    void EndView(agl::JobHolder* pHolder, const RmViewRecord& view, bool releasesAll);
     /// The cascade callback's member function: cascade arg.cascade's jobs (pass 1 + k of the view in the core's pass
     /// slot) when cascadeEnable has it.
     void CallCascadeJobs(ShadowCascadeArg* pArg);

@@ -147,6 +147,7 @@ private:
     void FreeSsOcclusion();
 
     void TellListener(u32 point);
+    void DrawSunShadowPass();
     void DrawSunShadow(s32 point);
     void DrawSunShadowAfterOpaque();
     void WaitForEvent();
@@ -184,16 +185,25 @@ void OpaqueXluStep::TellListener(u32 point) {
                         &GetIndexedView());
 }
 
+void OpaqueXluStep::DrawSunShadowPass() {
+    RmViewRecord& shown = GetIndexedView();
+    if (shadow.IsPassTranslated(shown) && calls.is_checking() == 0) {
+        shadow.DrawPass(&holder.GetJobHolder(), shown);
+    } else {
+        calls.pass_sun_shadow(&shadow, &holder, &shown);
+    }
+}
+
 void OpaqueXluStep::DrawSunShadow(s32 point) {
     const RenderOptions& options = *pipeline.pOptions;
     if ((options.sunShadowAfterOpaque & 1) != 0 || options.sunShadowPoint != point) return;
-    calls.pass_sun_shadow(&shadow, &holder, &GetIndexedView());
+    DrawSunShadowPass();
 }
 
 void OpaqueXluStep::DrawSunShadowAfterOpaque() {
     const RenderOptions& options = *pipeline.pOptions;
     if ((options.sunShadowAfterOpaque & 1) == 0 && options.sunShadowPoint != RenderOptions::SunShadowPoint_AfterOpaque) return;
-    calls.pass_sun_shadow(&shadow, &holder, &GetIndexedView());
+    DrawSunShadowPass();
 }
 
 /// The list waits for the compute work of the view (the view's event is taken by whoever asks first)

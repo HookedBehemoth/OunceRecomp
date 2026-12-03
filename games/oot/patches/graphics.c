@@ -88,10 +88,11 @@ PATCH_AT(0x80ea2508, word(0xd2a83408), before, none, oot_sun_shadow_sizes, as(x1
 }
 /* pass_sun_shadow_alloc's entry (the cascades' array of this frame): a changed choice reaches the table (the game reads
    it once a frame on the same thread, so the next frame's array has the new size) */
-PATCH_AT(0x80669460, word(0xd503237f), before, none, oot_sun_shadow_follow) {
+void graphics_sun_shadow_follow(void) {
     const int choice = resolution_choice(SET_SHADOW_RESOLUTION);
     if (shadow_quality && choice != shadow_applied) shadow_table_apply(choice);
 }
+PATCH_AT(0x80669460, word(0xd503237f), before, none, oot_sun_shadow_follow) { graphics_sun_shadow_follow(); }
 
 /* ---- the local lights' shadows (rt_slots.c's size classes take the scale) */
 float oot_local_shadow_scale(void) { return resolution_scale(SET_LOCAL_SHADOW_RESOLUTION); }
