@@ -230,7 +230,8 @@ struct DepthBufferEx {
     u8 reserved1220[0x1338 - 0x1220] = {};
     u8 reducedTextureC[0x1550 - 0x1338] = {};    // +0x1338
     u8 quarterLinearDepth[0x1850 - 0x1550] = {}; // +0x1550: a texture sampler (the name is a guess)
-    u8 unk1850[0x2a98 - 0x1850] = {};
+    u8 unk1850[0x1f68 - 0x1850] = {};
+    u8 unk1f68[0x2a98 - 0x1f68] = {};            // +0x1f68: a texture sampler the occlusion's blur reads (meaning U)
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData
@@ -286,6 +287,7 @@ static_assert(NN_OFFSETOF(DepthBufferEx, textureC) == 0x920);
 static_assert(NN_OFFSETOF(DepthBufferEx, reducedLinearDepth) == 0xb38);
 static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureB) == 0xe38);
 static_assert(NN_OFFSETOF(DepthBufferEx, reducedTextureC) == 0x1338);
+static_assert(NN_OFFSETOF(DepthBufferEx, unk1f68) == 0x1f68);
 static_assert(NN_OFFSETOF(DepthBufferEx, viewBlock) == 0x2a98);
 static_assert(NN_OFFSETOF(DepthBufferEx, workBlock) == 0x2b20);
 static_assert(NN_OFFSETOF(DepthBufferEx, occlusionData) == 0x2bb0);

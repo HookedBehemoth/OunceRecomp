@@ -125,7 +125,6 @@
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
-    ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_shadow_after_ao, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_view_items, (void* pItemRenderer, void* pHolder, void* pView, void* pConfig, void* pShadow)) \
     ENGINE_CALL(void, pass_view_items_light, (void* pItemRenderer, void* pHolder, int32_t view, void* pConfig, void* pReceiver, void* pLight)) \
@@ -381,7 +380,14 @@
     ENGINE_PLACE(StaticShadow) \
     ENGINE_PLACE(DebugColorCopy) \
     ENGINE_PLACE(SunShadowVariance) \
-    ENGINE_PLACE(SunShadowVarianceBlur)
+    ENGINE_PLACE(SunShadowVarianceBlur) \
+    ENGINE_PLACE(SsOcclusion) \
+    ENGINE_PLACE(SsOcclusionSearched) \
+    ENGINE_PLACE(SsOcclusionDepth) \
+    ENGINE_PLACE(SsOcclusionReducedDepth) \
+    ENGINE_PLACE(SsOcclusionMask) \
+    ENGINE_PLACE(SsOcclusionBell) \
+    ENGINE_PLACE(SsOcclusionBlur)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

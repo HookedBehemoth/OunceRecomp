@@ -130,6 +130,7 @@ struct RenderPassConfigEntry {
     static constexpr u16 Flag4_LateHalfColor = 1u << 15;      // the half color is made after the water, before the indirect passes
     static constexpr u32 Flag8_Full = 1u << 0;                // what was made in the frame
     static constexpr u32 Flag8_Adjust = 3u << 11;
+    static constexpr u32 Flag8_OcclusionGuide = 1u << 12;     // (DepthBufferEx::unk1f68 was made; the name is a guess)
     static constexpr u8 Flag6_HalfColor = 1u << 0;        // the half color is made at the start of step 5
     static constexpr u8 Flag6_ReducedPass1e = 1u << 1;
     static constexpr u8 Flag6_ReducedPass1f = 1u << 2;

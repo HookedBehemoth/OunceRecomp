@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <new>
 
+#include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace gsys {

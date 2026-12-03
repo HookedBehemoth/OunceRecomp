@@ -220,7 +220,6 @@ GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void
 GUEST_FN(0x8067d890, none, pass_occlusion_grid_gather, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
 GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
-GUEST_FN(0x80947090, none, pass_ao_bilateral, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
 GUEST_FN(0x80656e30, none, pass_shadow_after_ao, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
 GUEST_FN(0x836189c0, none, pass_view_items, as(x0, void *, itemRenderer), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(x4, void *, shadow));
 GUEST_FN(0x83618cb0, none, pass_view_items_light, as(x0, void *, itemRenderer), as(x1, void *, holder), as(w2, int32_t, view), as(x3, void *, config), as(x4, void *, receiver), as(x5, void *, light));
@@ -1034,7 +1033,6 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x8067d890,
                0x836144b0,
                0x806dc370,
-               0x80947090,
                0x809ec950,
                0x809ef7f0,
                0x81002bd0,
@@ -1137,7 +1135,6 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8067d890,
                0x836144b0,
                0x806dc370,
-               0x80947090,
                0x809ec950,
                0x809ef7f0,
                0x81002bd0,
@@ -1242,7 +1239,6 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
                0x8067c9a0,
                0x8067d890,
                0x836144b0,
-               0x80947090,
                0x834bd0e0,
                0x834c1e80,
                0x834c2630,
@@ -1502,7 +1498,6 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x8067d890,
                0x836144b0,
                0x806dc370,
-               0x80947090,
                0x809ec950,
                0x809ef7f0,
                0x81002bd0,

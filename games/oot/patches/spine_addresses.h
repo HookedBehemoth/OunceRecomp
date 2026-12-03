@@ -268,4 +268,11 @@
     X(StaticShadow, 0x809ecab4, 0x83d08688) \
     X(DebugColorCopy, 0x83572c90, 0x83cf68f7) \
     X(SunShadowVariance, 0x8353fd68, 0x83d14788) \
-    X(SunShadowVarianceBlur, 0x835689d0, 0x83cbd4d4)
+    X(SunShadowVarianceBlur, 0x835689d0, 0x83cbd4d4) \
+    X(SsOcclusion, 0x80947508, 0x83dd579e) \
+    X(SsOcclusionSearched, 0x80947550, 0x83cbd9ad) \
+    X(SsOcclusionDepth, 0x80949a5c, 0x83da1bba) \
+    X(SsOcclusionReducedDepth, 0x8362426c, 0x83da1bba) \
+    X(SsOcclusionMask, 0x83624610, 0x83caedc3) \
+    X(SsOcclusionBell, 0x809486f4, 0x83e09980) \
+    X(SsOcclusionBlur, 0x83624eec, 0x83cd6c3c)

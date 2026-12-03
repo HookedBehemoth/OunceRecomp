@@ -1033,9 +1033,12 @@ struct DepthShadowParam {
     f32 lispsmFarScale = 0.0f;                     // +0x1e78
     u8 reserved1E7C[0xbc] = {};                    // +0x1e7c
     s32 projectionShadowNum = 0;                   // +0x1f38
-    u8 reserved1F3C[0x4] = {};                     // +0x1f3c
+    u8 reserved1F3C[0x3c] = {};                    // +0x1f3c
+    u8 ssOcclusionFullDepth = 0;                   // +0x1f78: 0: the occlusion is made from the reduced depth
+    u8 reserved1F79[0x7] = {};                     // +0x1f79
 };
-static_assert(sizeof(DepthShadowParam) == 0x1f40);
+static_assert(sizeof(DepthShadowParam) == 0x1f80);
+static_assert(NN_OFFSETOF(DepthShadowParam, ssOcclusionFullDepth) == 0x1f78);
 static_assert(NN_OFFSETOF(DepthShadowParam, createMaskedLight) == 0xa60);
 static_assert(NN_OFFSETOF(DepthShadowParam, createStaticDepthShadow) == 0xa80);
 static_assert(NN_OFFSETOF(DepthShadowParam, createLightPrePass) == 0xb40);
@@ -1341,29 +1344,7 @@ struct ProjectionShadowTextures {
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, views) == 0x3b8);
 static_assert(NN_OFFSETOF(ProjectionShadowTextures, pTextures) == 0x538);
 
-/// A view's record of the screen space occlusion
-struct ScreenSpaceOcclusionRecord {
-    void* pTexture = nullptr;     // +0x000: a dynamic texture (null: none)
-    u8 reserved008[0x6f8] = {};
-};
-static_assert(sizeof(ScreenSpaceOcclusionRecord) == 0x700);
-
-/// The screen space occlusion's object
-struct ScreenSpaceOcclusion : agl::utl::ParameterList {
-    ScreenSpaceOcclusion();   // (engine function, not ported)
-    void Init(u32 viewCount, sead::Heap* pHeap);   // (engine function, not ported)
-
-    u8 reserved048[0x178] = {};
-    u32 recordCount = 0;                                         // +0x1c0: a view past it: record 0
-    u8 reserved1C4[4] = {};
-    ScreenSpaceOcclusionRecord* pRecords = nullptr;              // +0x1c8: one per view
-    u8 reserved1D0[0x2a0] = {};
-    agl::utl::IParameterObj params;                              // +0x470: "ssao_parameter"
-    u8 reserved4A8[0x348] = {};
-};
-static_assert(sizeof(ScreenSpaceOcclusion) == 0x7f0);
-static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, pRecords) == 0x1c8);
-static_assert(NN_OFFSETOF(ScreenSpaceOcclusion, params) == 0x470);
+struct ScreenSpaceOcclusion;   // gsys_ScreenSpaceOcclusion.h
 
 struct ShadowMaskView;
 

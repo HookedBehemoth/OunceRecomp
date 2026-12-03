@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
@@ -10,6 +12,7 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_SceneDepth.h"
 #include "gsys/gsys_SnapshotModels.h"
@@ -404,7 +407,7 @@ bool OpaqueXluStep::DrawGBuffer() {
 void OpaqueXluStep::DrawPreDeferred() {
     TellListener(kPoint_PreDeferred);
     gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
-    calls.pass_ao_bilateral(&shadow, &holder, &view, &config);
+    DrawSsOcclusion(holder, view, config, shadow);
     TellListener(kPoint_PreDeferredAo);
     void* pShading = const_cast<ShadingSet*>(pipeline.pShading);
     calls.pass_pre_deferred_bind(GetDeferred(), &holder, &view, pipeline.probeCapture);
@@ -433,7 +436,7 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     if ((view.flags54d8 & kFlag54d8_KeepTargetsB) == 0) {
         calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterProbesB);
     }
-    if (!noVolumeMask) calls.pass_ao_bilateral(&shadow, &holder, &view, &config);
+    if (!noVolumeMask) DrawSsOcclusion(holder, view, config, shadow);
     calls.pass_shadow_after_ao(&shadow, &holder, &view, &config);
     DrawViewItems();
     TellListener(kPoint_AfterAo);
