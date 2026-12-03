@@ -72,6 +72,7 @@ void hr_host_spine_layer_lists_sort_and_call(void *display, void *holder, uint32
 void hr_host_spine_layer_lists_caller(void *renderer, void *holder, uint32_t display);
 void hr_host_spine_vfx_system_bind(const void *camera);
 uint32_t hr_host_spine_vfx_particle_draw(void *renderer, void *command, void *info);
+void hr_host_spine_vfx_particle_bind(void *resource, void *command, void *renderer, void *info);
 uint32_t hr_host_spine_vfx_renderer_setup(void *renderer, void *command, void *info);
 void hr_host_spine_smaa_upscaled(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t output_size, uint64_t view_size);
 void hr_host_spine_smaa(void *smaa, void *holder, void *color, uint64_t size, void *output, uint64_t offset, uint32_t flags);
@@ -316,6 +317,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_vfx_system_bind) \
     X(spine_vfx_particle_draw) \
     X(spine_vfx_renderer_setup) \
+    X(spine_vfx_particle_bind) \
     X(spine_smaa_upscaled) \
     X(spine_layer_target_begin) \
     X(spine_texture_handle_take) \

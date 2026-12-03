@@ -150,7 +150,13 @@
     NVN_PROC(uint64_t, TextureGetTextureAddress, (const void* pTexture), pTexture) \
     NVN_PROC(void, TextureViewSetFormat, (void* pView, uint32_t format), pView, format) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
-    NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size)
+    NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
+    NVN_PROC(void*, BufferMap, (const void* pBuffer), pBuffer) \
+    NVN_PROC(void, BufferFlushMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
+    NVN_PROC(void, BufferInvalidateMappedRange, (const void* pBuffer, int64_t offset, uint64_t size), pBuffer, offset, size) \
+    NVN_PROC(void, CommandBufferBindMultisampleState, (void* pCmd, const void* pState), pCmd, pState) \
+    NVN_PROC(void, CommandBufferSetSampleMask, (void* pCmd, uint32_t mask), pCmd, mask) \
+    NVN_PROC(void, CommandBufferSetRasterizerDiscard, (void* pCmd, uint32_t enable), pCmd, enable)
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \
@@ -162,6 +168,7 @@
     NVN_PROC(CommandBufferSetDepthRange, (void* pCmd, float nearValue, float farValue), pCmd, nearValue, farValue) \
     NVN_PROC(CommandBufferSetPolygonOffsetClamp, (void* pCmd, float factor, float units, float clamp), pCmd, factor, units, clamp)
 
-// The same with one float and integers: NVN_PROC(name after "nvn", parameters, command buffer, float, integers)
+// The same with floats and integers: NVN_PROC(name after "nvn", parameters, command buffer, (floats), integers)
 #define NVN_MIXED_PROC_LIST(NVN_PROC) \
-    NVN_PROC(CommandBufferClearDepthStencil, (void* pCmd, float depth, uint32_t depthMask, int32_t stencil, int32_t stencilMask), pCmd, depth, depthMask, stencil, stencilMask)
+    NVN_PROC(CommandBufferClearDepthStencil, (void* pCmd, float depth, uint32_t depthMask, int32_t stencil, int32_t stencilMask), pCmd, (depth), depthMask, stencil, stencilMask) \
+    NVN_PROC(CommandBufferSetDepthBounds, (void* pCmd, uint32_t enable, float nearValue, float farValue), pCmd, (nearValue, farValue), enable)

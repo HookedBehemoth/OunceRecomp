@@ -168,6 +168,7 @@
     ENGINE_CALL(void, vfx_object_call_pass, (void* pCode, void* pObject, void* pCommand, void* pRenderer, int32_t drawPass, uint64_t mask, void* pArguments)) \
     ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
     ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
+    ENGINE_CALL(void, vfx_primitive_bind, (void* pCode, void* pPrimitive, void* pCommand, int32_t index, void* pInfo)) \
     ENGINE_CALL(void, vfx_primitive_draw, (void* pCode, void* pPrimitive, void* pCommand, int32_t instanceCount, int32_t baseInstance, void* pInfo)) \
     ENGINE_CALL(void, vfx_pass_draw, (void* pCode, void* pCommand, void* pArguments)) \
     ENGINE_CALL(void, vfx_particle_sort, (void* pCode, void* pEntries, int32_t* pCount, void* pArguments)) \

@@ -606,8 +606,14 @@ void BindSystemTextures(nn::gfx::CommandBuffer* pCmd, RenderInfo& info, const s8
 void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const TextureListEntry* pEntries, s32 count,
                           const s8* const* ppSlotTable);
 
+/// All but the program, the mesh and what the modules and the callbacks bind. false: no room for the view's block
+bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+
 void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
                           RenderInfo& info);
+
+/// The same for a resource the engine made (vfx_particle_renderer_draw)
+void BindEngineParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
 
 struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(Renderer, m_pParticleRotate) == 0x1a0);

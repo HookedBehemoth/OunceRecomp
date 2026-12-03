@@ -1,5 +1,6 @@
 // The draw of renderers that the engine made: their functions, and those of their modules, resources, primitives and
 // the callbacks, are the engine's.
+#include "../gfx/gfx_NvnBackend.h"
 #include "engine/engine_Calls.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_System.h"
@@ -18,6 +19,7 @@ constexpr usize kRenderer_PrimitiveOverride = 166;
 constexpr usize kRenderer_InstanceCount = 167;
 constexpr usize kResource_IsReady = 100;
 constexpr usize kResource_Bind = 107;
+constexpr usize kPrimitive_BindVertexBuffer = 15;
 constexpr usize kPrimitive_DrawInstanced = 16;
 constexpr usize kCallback_RendererBind = 38;
 constexpr usize kCallback_RendererBindPass = 39;
@@ -35,6 +37,12 @@ void CallPass(void* pCallback, usize function, nn::gfx::CommandBuffer* pCmd, Ren
 
 void* FindResource(Renderer* pRenderer) {
     return engine::GetCalls().vfx_object_find(engine::GetVirtual(pRenderer, kRenderer_GetResource), pRenderer, nullptr);
+}
+
+/// The primitive that a module has in place of the renderer's
+Primitive* FindOverride(Renderer* pRenderer, RenderInfo& info) {
+    return static_cast<Primitive*>(
+        engine::GetCalls().vfx_object_find(engine::GetVirtual(pRenderer, kRenderer_PrimitiveOverride), pRenderer, &info));
 }
 
 void CallSort(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs) {
@@ -95,13 +103,42 @@ bool Renderer::SetupEngineDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     return true;
 }
 
+void BindEngineParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
+    constexpr u32 kAllStages = 0x1ff;
+    const s8 variationIndex = resource.variationIndex[info.variation];
+    if (variationIndex < 0) return;
+    const VariationRecord& variation = resource.variations.pItems[variationIndex];
+
+    // (No module and no callback of the game does anything when a program is bound)
+    nn::gfx::NvnCommandBuffer command(*pCmd);
+    command.SetShader(variation.pShader, kAllStages);
+    if (!BindParticleState(&resource, variationIndex, &command, info)) return;
+
+    Primitive* pOverride = FindOverride(pRenderer, info);
+    if ((pOverride == nullptr && resource.pPrimitive == nullptr) || variation.vertexAttributes.isSetUp != 1) return;
+    PrimitiveDrawInfo primitiveInfo;
+    SetupPrimitiveDrawInfo(&primitiveInfo, info);
+    for (s32 i = 0; i < variation.vertexAttributes.count; ++i) {
+        const nn::gfx::VertexAttributeStateInfo& attribute = variation.vertexAttributes.pItems[i];
+        if (attribute.location < 0) continue;
+        const s32 buffer = attribute.bufferIndex;
+        if (pOverride != nullptr) {
+            engine::GetCalls().vfx_primitive_bind(engine::GetVirtual(pOverride, kPrimitive_BindVertexBuffer), pOverride, pCmd, buffer,
+                                                  &primitiveInfo);
+        } else {
+            // (A resource's own primitive is always a mesh)
+            static_cast<MeshPrimitive*>(resource.pPrimitive)->MeshPrimitive::BindVertexBuffer(&command, buffer, primitiveInfo);
+        }
+    }
+}
+
 bool ParticleRenderer::DrawEngine(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     const Emitter& emitter = *info.pEmitter;
     const s32 live = emitter.GetLiveCount();
     if (live == 0 || !SetupEngineDraw(pCmd, info)) return false;
 
     const engine::Calls& calls = engine::GetCalls();
-    auto* pPrimitive = static_cast<Primitive*>(calls.vfx_object_find(engine::GetVirtual(this, kRenderer_PrimitiveOverride), this, &info));
+    Primitive* pPrimitive = FindOverride(this, info);
     if (pPrimitive == nullptr) pPrimitive = GetPrimitive();
     void* pInstanceCount = engine::GetVirtual(this, kRenderer_InstanceCount);
 

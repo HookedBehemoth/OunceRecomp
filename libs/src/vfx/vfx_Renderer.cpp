@@ -258,14 +258,9 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<Text
     }
 }
 
-void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
-                          RenderInfo& info) {
-    const s8 variationIdx = pRes->variationIndex[info.variation];
-    if (variationIdx < 0) return;
-
-    const VariationRecord& rec = pRes->variations.pItems[variationIdx];
-    BindRendererProgram(pCmd, pRenderer, rec.pShader, info);
-    if (!BindViewBlock(pCmd, info, rec.viewSlots, pRes->viewBlockAlignment)) return;
+bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    const VariationRecord& rec = pRes->variations.pItems[variationIndex];
+    if (!BindViewBlock(pCmd, info, rec.viewSlots, pRes->viewBlockAlignment)) return false;
 
     BindRenderState(pCmd, &pRes->blendState, &pRes->depthStencilState, &pRes->rasterizerState);
     BindSystemTextures(pCmd, info, rec.frameBufferSlots, rec.depthBufferSlots, rec.curlNoiseSlots);
@@ -277,7 +272,7 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
                                              isCpu ? info.drawPass : 0);
 
     const EmitterBuffer* pParticles = info.pEmitter->GetParticleBuffer();
-    const VertexBufferSlot& pb = pRes->particleBlocks.pItems[variationIdx];
+    const VertexBufferSlot& pb = pRes->particleBlocks.pItems[variationIndex];
     if (pb.kind == BufferKind_Storage) {
         if (pb.vertexSlot >= 0) {
             pParticles->BindStorageBuffer(pCmd, pb.vertexSlot, nn::gfx::ShaderStage_Vertex, info.drawPass);
@@ -291,6 +286,17 @@ void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* 
     if (rec.vertexState.IsPresent()) {
         pCmd->SetVertexState(&rec.vertexState);
     }
+    return true;
+}
+
+void BindParticleResource(const ParticleResource* pRes, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer,
+                          RenderInfo& info) {
+    const s8 variationIdx = pRes->variationIndex[info.variation];
+    if (variationIdx < 0) return;
+
+    const VariationRecord& rec = pRes->variations.pItems[variationIdx];
+    BindRendererProgram(pCmd, pRenderer, rec.pShader, info);
+    if (!BindParticleState(pRes, variationIdx, pCmd, info)) return;
 
     Primitive* pPrim = pRenderer->FindPrimitiveOverride(info);
     if (!pPrim) pPrim = pRes->pPrimitive;

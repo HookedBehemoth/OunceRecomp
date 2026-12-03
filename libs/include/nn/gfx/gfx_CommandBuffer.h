@@ -101,6 +101,8 @@ public:
     void SetBackend(CommandBufferBackend* pBackend) { m_pBackend = pBackend; }
     void SetNativeCommandBuffer(void* pNative) { m_pNativeCommandBuffer = pNative; }
     void* GetNativeCommandBuffer() const { return m_pNativeCommandBuffer; }
+    void* GetDevice() const { return m_pDevice; }
+    void SetDevice(void* pDevice) { m_pDevice = pDevice; }
     u8 GetStateFlags() const { return m_StateFlags; }
     void SetStateFlags(u8 flags) { m_StateFlags = flags; }
 

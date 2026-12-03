@@ -38,7 +38,7 @@ static const struct { const char *name; int count, floats; } s_procs[] = {
     NVN_PROC_LIST(ROW)
 #define FLOAT_ROW(name, parameters, cmd, ...) {"nvn" #name, 1, COUNT(__VA_ARGS__)},
     NVN_FLOAT_PROC_LIST(FLOAT_ROW)
-#define MIXED_ROW(name, parameters, cmd, value, ...) {"nvn" #name, 1 + COUNT(__VA_ARGS__), 1},
+#define MIXED_ROW(name, parameters, cmd, floats, ...) {"nvn" #name, 1 + COUNT(__VA_ARGS__), COUNT floats},
     NVN_MIXED_PROC_LIST(MIXED_ROW)
 };
 static int ends(const char *s, const char *end) {
