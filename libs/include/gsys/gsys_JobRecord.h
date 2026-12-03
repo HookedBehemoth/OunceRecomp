@@ -24,6 +24,8 @@ static_assert(sizeof(ArenaSlot) == 0x18);
 static_assert(NN_OFFSETOF(ArenaSlot, cursor) == 0x10);
 
 struct JobPassView {
+    static constexpr u8 Flag_Used = 1u << 0;   // a draw reads the block
+
     u8 unk000[0x2d0] = {};            // +0x000
     const GridOccluder* pOccluder = nullptr;  // +0x2d0
     u8 unk2d8[0x10] = {};             // +0x2d8

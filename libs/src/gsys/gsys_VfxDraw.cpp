@@ -1,4 +1,5 @@
 #include "gsys/gsys_VfxDraw.h"
+#include "gsys/gsys_VfxSystemBind.h"
 
 #include <algorithm>
 #include <cmath>
@@ -141,7 +142,7 @@ void VfxManager::DrawEngineMethod(VfxGfxContext* pGfx, const s32* pGroups, s32 g
     if (pBindFunction) {
         void* pBind = reinterpret_cast<void*>(pBindFunction);
         if (pBind == engine::GetAddresses().pVfxBindFunction) {
-            calls.sysbind_system(&cb);
+            BindVfxSystemResources(cb);
             ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
                 nvn::GetProcs().CommandBufferSetGeometryProcessingMode(gfx.commandBuffer.GetNativeCommandBuffer(), 0);
             });

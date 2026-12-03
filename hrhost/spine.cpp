@@ -34,6 +34,7 @@
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_Stars.h"
 #include "gsys/gsys_SceneDispatch.h"
+#include "gsys/gsys_VfxSystemBind.h"
 #include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
@@ -207,6 +208,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* 
     const auto pair = [](uint64_t v) { return gsys::SmaaRenderer::Size{static_cast<s32>(v), static_cast<s32>(v >> 32)}; };
     static_cast<gsys::SmaaRenderer*>(smaa)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::DynamicTexture*>(color), pair(size),
                                                  *static_cast<agl::DynamicTexture*>(output), pair(offset), flags);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_bind(const void* camera) {
+    const hr::TranslatedFrame frame;
+    gsys::BindVfxSystemResources(*static_cast<const nn::vfx::CameraBlock*>(camera));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_upscaled(void* smaa, void* holder, void* color, uint64_t size,
                                                                                   void* output, uint64_t output_size, uint64_t view_size) {

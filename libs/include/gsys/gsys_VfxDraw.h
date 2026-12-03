@@ -90,7 +90,8 @@ struct VfxPassContext {
     const VfxPassTargets* pTargets = nullptr;     // +0x18
     u8 reserved20[0x08] = {};
     VfxGfxContext* pGfx = nullptr;                // +0x28
-    u8 reserved30[0x3b - 0x30] = {};
+    const agl::UniformBlock* pCameraBlock = nullptr;   // +0x30
+    u8 reserved38[0x3b - 0x38] = {};
     u8 geometryModeDirty = 0;                     // +0x3b
     u8 reserved3c[0x5c - 0x3c] = {};
     u32 flags = 0;                                // +0x5c
@@ -506,8 +507,8 @@ void CalcVfxGroup(nn::vfx::System& system, s32 group, s32 drawPass);
 
 s32 GetVfxCoreNumber();
 u64 GetVfxSystemTick();
-// The engine's (not ported): sysbind_system f_80101ec0, the system's binds for the camera block's view (its uniform
-// blocks and named textures)
+// The caller's own: the system's binds for the camera block's view (with the engine's data:
+// BindVfxSystemResources, gsys_VfxSystemBind.h)
 void BindVfxSystemShaderResources(nn::vfx::CameraBlock& cb);
 // f_80664580: gsys's bind function (DrawMethodDispatch's call of +0x1380 inlines it when the pointer is this one)
 void BindVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);

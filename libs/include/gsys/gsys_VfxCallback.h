@@ -92,10 +92,12 @@ struct VfxGroupSet {
     s32 groups[32] = {};                       // +0x78
     s32 count = 0;                             // +0xf8
     u8 padFc[4] = {};                          // +0xfc
+    const u32* pViewNumber = nullptr;          // +0x100: which of the view's cameras a pass takes
 };
 static_assert(NN_OFFSETOF(VfxGroupSet, pCullView) == 0x08);
 static_assert(NN_OFFSETOF(VfxGroupSet, groups) == 0x78);
 static_assert(NN_OFFSETOF(VfxGroupSet, count) == 0xf8);
+static_assert(NN_OFFSETOF(VfxGroupSet, pViewNumber) == 0x100);
 
 struct VfxEmitterTranslation {
     u8 reserved00[0x558] = {};   // +0x000

@@ -111,6 +111,7 @@
 #define SPINE_AT_pDrawEffectItem 0x84cb5e08
 #define SPINE_AT_pGraphicsDepthMode 0x84e9f6c0
 #define SPINE_AT_pEventCounter 0x84ca6db8
+#define SPINE_AT_pVfxGsys 0x84c9e870
 #define SPINE_AT_pVfxManager 0x84ea2ea8
 #define SPINE_AT_pComputeListNames 0x84c1b000
 #define SPINE_AT_pScaledDrawPrograms 0x84ea1dc0

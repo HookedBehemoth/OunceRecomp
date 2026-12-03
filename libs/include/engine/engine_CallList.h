@@ -135,7 +135,6 @@
     ENGINE_CALL(uint32_t, vfx_compute_program_bind, (const void* pOwner, void* pCommand, void* pEmitter, void* pInfo)) \
     ENGINE_CALL(void, vfx_callbacks_compute_bind, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
     ENGINE_CALL(void, vfx_callbacks_compute_post, (void* pSystem, void* pCommand, void* pEmitter, void* pInfo)) \
-    ENGINE_CALL(void, sysbind_system, (const void* pCamera)) \
     ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
     ENGINE_CALL(void, vfx_object_compute, (void* pCode, void* pObject, void* pCommand, void* pInfo)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
@@ -400,6 +399,7 @@
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pVfxGsys)             /* -> the effects' state of the scene */ \
     ENGINE_ADDRESS(pGraphicsDevice)         /* -> the graphics device */ \
     ENGINE_ADDRESS(pRenderManager)          /* -> the manager of the recorders and fences */ \
     ENGINE_ADDRESS(pRecordOptions)          /* -> an object whose +0x8 bit 5 sets the memory callback */ \

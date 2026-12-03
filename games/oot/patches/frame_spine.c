@@ -109,7 +109,6 @@ GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint3
 GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
-GUEST_FN(0x80101ec0, none, sysbind_system, as(x0, const void *, camera));
 GUEST_FN(0x812b9c10, none, vfx_draw_list_add, as(x0, void *, list), as(x1, const void *, entry));
 GUEST_FN(0x8027c330, none, vfx_draw_scene_method, as(x0, void *, view), as(x1, void *, holder), as(x2, void *, config), as(w3, uint32_t, method), as(w4, uint32_t, unk4), as(w5, uint32_t, unk5), as(x6, void *, unk6), as(w7, uint32_t, unk7));
 GUEST_FN(0x8360de60, none, pass_extra_depth, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, unk));
@@ -577,7 +576,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8065ddf0, 226, "pass_shadow_prepass_temp"},
     {0x8065e180, 519, "pass_shadow_prepass"},
     {0x8067e030, 200, "depth_buffer_effects_end"},
-    {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
+    {0x80101ec0, 3015, "sysbind_system"}, {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
     {0x81261320, 165, "vfx_emitter_draw"},
     {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
 };
@@ -586,7 +585,7 @@ static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80665578, "name_compute_list"}, {0x806675d8, "the barriers"}, {0x802a4824, "adjust_viewport"},
     {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
     {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
+    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -683,6 +682,20 @@ PATCH_FUNC(0x80271be0, word(0xd503237f), body(0x5124aa39cbfb3e45), aapcs, none, 
     else api->spine_smaa(GP(smaa), GP(holder), GP(color), size, GP(output), offset, (uint32_t)flags);
     if (alternate) spine_alternate_end();
 }
+/* (libs' own draws bind without it: for the game's callers) */
+PATCH_FUNC(0x80101ec0, word(0xd503237f), body(0xdc8f8fc8c6320e7d), aapcs, none, sysbind_system, orig, sp, as(x0, camera)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, camera);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "sysbind_system");
+    const int alternate = spine_alternate_begin("sysbind_system");
+    if (alternate == 1) guest_orig(orig, camera);
+    else api->spine_vfx_system_bind(GP(camera));
+    if (alternate) spine_alternate_end();
+}
 PATCH_FUNC(0x802715b0, word(0xd503237f), body(0x3e361ef98bdb6590), aapcs, none, pass_smaa_output, orig, guest(0x815020a0, 0x80271a60, 0x81502210, 0x815022c0, 0x8093dc50, 0x80c49380, 0x83558ab0),
            sp, as(x0, smaa), as(x1, holder), as(x2, color), as(x3, size), as(x4, output), as(x5, outputSize), as(x6, viewSize)) {
     const hr_host_api *api = spine();
@@ -770,7 +783,7 @@ PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, 
     else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x80101ec0, 0x812b9c10),
+PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, guest(0x812b9c10),
            sp, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -800,7 +813,7 @@ PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, 
     api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
 }
 PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
-           guest(0x80101ec0, 0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
+           guest(0x812b9c10, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0, 0x8005ed00, 0x802737a0, 0x802731c0, 0x802a54e0, 0x8028a2a0),
            sp, as(x0, pass), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t *ev = GP(event);
@@ -814,7 +827,7 @@ PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pa
     if (alternate) spine_alternate_end();
     return 1;
 }
-PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x80101ec0, 0x812b9c10),
+PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, guest(0x812b9c10),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -828,7 +841,7 @@ PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, 
     else api->spine_fluid_effects(GP(fluid), GP(holder), slot, GP(view), 1);
     if (alternate) spine_alternate_end();
 }
-PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, guest(0x80101ec0, 0x812b9c10),
+PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, guest(0x812b9c10),
            sp, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -871,7 +884,7 @@ PATCH_FUNC(0x80364080, word(0x394ca008), body(0x7af5bc9a7e54a51c), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
-           guest(0x80101ec0, 0x812b9c10, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
+           guest(0x812b9c10, 0x802b9490, 0x801b1a30), sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
@@ -909,7 +922,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x80101ec0, 0x812b9c10, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x80658660, 0x8025b910, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028ca00, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x812b9c10, 0x83af0640, 0x807e5bb0, 0x802b8d70, 0x80067160, 0x831f4490, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
