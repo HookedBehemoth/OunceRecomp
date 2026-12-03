@@ -21,7 +21,6 @@ T& Pointed(void* pVariable) {
 const engine::Addresses& Addresses() { return engine::GetAddresses(); }
 const engine::Calls& Calls() { return engine::GetCalls(); }
 
-constexpr usize kTextureCountOffset = 0xd20;   // in the texture view manager
 constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHashSeed = 12;
 
 }  // namespace
@@ -62,31 +61,7 @@ const void* GetPrimitiveTexture(s32 index) {   // (the set's textures begin at +
     return (*static_cast<const void* const* const*>(Addresses().pSystemTextures))[1 + index];
 }
 
-// ---- The texture objects of the texture view manager ----
-
 TextureViewManager& GetTextureViewManager() { return Pointed<TextureViewManager>(Addresses().pRenderManager); }
-s32& GetTextureCount() {
-    return *reinterpret_cast<s32*>(reinterpret_cast<u8*>(&GetTextureViewManager()) + kTextureCountOffset);
-}
-TextureViewHandle* TextureViewManager::TakeHandle(const s32& id) {
-    return reinterpret_cast<TextureViewHandle*>(Calls().desc_texture_slot_b(this, &id));
-}
-s32 TextureViewManager::RegisterTexture(TextureViewObject* pTexture, const void* pArg, const char* pName, u32 flags) {
-    return static_cast<s32>(Calls().desc_register_texture(this, pTexture, pArg, pName, flags));
-}
-void SetUpTextureBuilder(const void* pTextureData, TextureViewBuilder* pBuilder) {
-    Calls().desc_texture_slot_c(pTextureData, pBuilder);
-}
-void SetTextureBuilderStorage(TextureViewBuilder* pBuilder, const void* pMemoryPool, u64 offset) {
-    nvn::GetProcs().TextureBuilderSetStorage(pBuilder, const_cast<void*>(pMemoryPool), static_cast<s64>(offset));
-}
-u64 GetTextureBuilderStorageSize(const TextureViewBuilder* pBuilder) {
-    return nvn::GetProcs().TextureBuilderGetStorageSize(pBuilder);
-}
-void InitializeTexture(TextureViewObject* pTexture, const TextureViewBuilder* pBuilder) {
-    nvn::GetProcs().TextureInitialize(pTexture->nvnTexture, pBuilder);
-}
-void FinalizeTexture(TextureViewObject* pTexture) { nvn::GetProcs().TextureFinalize(pTexture->nvnTexture); }
 
 // ---- The environment ----
 

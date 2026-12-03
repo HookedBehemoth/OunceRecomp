@@ -220,9 +220,6 @@ GUEST_FN(0x806dc370, none, debug_view_flip, as(x0, void *, object), as(x1, void 
 GUEST_FN(0x834bb6b0, none, draw_holder_finish, as(x0, void *, holder));
 GUEST_FN(0x80c4f3f0, none, local_shadow_memory_remake, as(x0, void *, manager), as(x1, void *, map), as(x2, void *, memory), as(w3, uint32_t, size));
 GUEST_FN(0x831e6360, none, local_shadow_handle_write, as(x0, void *, map));
-GUEST_FN(0x800656b0, x0, desc_texture_slot_b, as(x0, void *, manager), as(x1, const int32_t *, id));
-GUEST_FN(0x80065880, none, desc_texture_slot_c, as(x0, const void *, texture), as(x1, void *, builder));
-GUEST_FN(0x80064920, w0, desc_register_texture, as(x0, void *, manager), as(x1, void *, texture), as(x2, const void *, owner), as(x3, const char *, name), as(w4, uint32_t, flags));
 GUEST_FN(0x80689bf0, x0, util_hash_murmur64a_cstr, as(x0, const char *, name), as(x1, uint64_t, second));
 GUEST_FN(0x83562810, none, layer_debug_draw, as(x0, void *, layer), as(x1, void *, step));
 GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, unk),

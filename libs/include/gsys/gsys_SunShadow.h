@@ -288,45 +288,13 @@ static_assert(NN_OFFSETOF(ShadowViewSource, viewExtra) == 0x90);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags) == 0xb8);
 static_assert(NN_OFFSETOF(ShadowViewSource, viewFlagsBA) == 0xba);
 
-/// A texture object of the texture view manager
-struct TextureViewObject {
-    u8 nvnTexture[0x80] = {};                  // +0x00: the NVNtexture
-    s32 refCount = 0;                          // +0x80
-    u16 counterIndex = 0;                      // +0x84
-};
-static_assert(NN_OFFSETOF(TextureViewObject, refCount) == 0x80);
-static_assert(NN_OFFSETOF(TextureViewObject, counterIndex) == 0x84);
-
-/// A view's reference of its texture object
-struct TextureViewHandle {
-    TextureViewObject* pTexture = nullptr;
-};
-
 /// A slot of the texture view manager: the view's reference count.
 struct TextureViewSlot {
-    static constexpr u32 Flag_Counted = 1u << 0;
-
     s32 refCount = 0;                          // +0x00
     u32 flags = 0;                             // +0x04
-    u8 reserved08[0x10] = {};                  // +0x08
-    TextureViewHandle* pHandle = nullptr;      // +0x18
-    u8 reserved20[8] = {};                     // +0x20
+    u8 reserved08[0x20] = {};                  // +0x08
 };
-static_assert(NN_OFFSETOF(TextureViewSlot, pHandle) == 0x18);
 static_assert(sizeof(TextureViewSlot) == 0x28);
-
-/// The words the GPU counts a texture's uses in
-struct TextureViewCounter {
-    u64 unk00 = 0;
-    u64 unk08 = 0;
-    u8 reserved10[0x10] = {};
-};
-static_assert(sizeof(TextureViewCounter) == 0x20);
-
-/// An NVNtextureBuilder
-struct TextureViewBuilder {
-    u8 storage[0x80];
-};
 
 /// A free list of the texture view manager: the released slots.
 struct TextureViewFreeList {
@@ -335,19 +303,6 @@ struct TextureViewFreeList {
     TextureViewSlot** ppItems = nullptr;       // +0x08
 };
 static_assert(sizeof(TextureViewFreeList) == 0x10);
-
-/// A list of unused objects
-template <typename T>
-struct TextureViewObjectList {
-    s32 count = 0;                             // +0x00
-    s32 capacity = 0;                          // +0x04
-    T** ppItems = nullptr;                     // +0x08
-
-    /// (dropped when the list is full)
-    void Add(T* pItem) {
-        if (count < capacity) ppItems[count++] = pItem;
-    }
-};
 
 /// The graphics system's texture view manager (engine layout over the fields the shadow target uses): views by id,
 /// reference counted; a view is registered on its first reference and its slot freed on its last release.
@@ -358,17 +313,12 @@ struct TextureViewManager {
     u8 reserved9F4[4] = {};                    // +0x9f4
     TextureViewSlot* pSlots = nullptr;         // +0x9f8
     TextureViewFreeList freeLists[2];          // +0xa00
-    u8 reservedA20[0x10] = {};                 // +0xa20
-    TextureViewObjectList<TextureViewHandle> handles;    // +0xa30
-    u8 reservedA40[0x10] = {};                 // +0xa40
-    TextureViewObjectList<TextureViewObject> textures;   // +0xa50
+    u8 reservedA20[0x40] = {};                 // +0xa20
     u8 freeListIndex = 0;                      // +0xa60: 2 and up: list 0
     u8 reservedA61 = 0;                        // +0xa61
     u16 idBase = 0;                            // +0xa62: the id of slot 0
     u8 reservedA64[4] = {};                    // +0xa64
     s32 liveCount = 0;                         // +0xa68: the slots in use
-    u8 reservedA6C[0x234] = {};                // +0xa6c
-    agl::GPUMemBlockBase counters;             // +0xca0: TextureViewCounter
 
     /// The slot of a view id (an id past the slots: slot 0).
     TextureViewSlot& GetSlot(s32 id) const;
@@ -376,22 +326,10 @@ struct TextureViewManager {
     s32 ReferenceView(s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra);
     /// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
     void ReleaseView(s32 id);
-    /// Makes a texture object over the view's memory and registers it (desc_register_view): its id, -1: none
+    /// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
     s32 RegisterView(const ShadowViewDescriptor& descriptor, const void* pExtra, const void* pArg, const char* pName,
                      u32 flags);
-
-private:
-    void ReleaseHandle(TextureViewHandle& handle);
-    void ResetCounter(const TextureViewObject& texture);
-    /// An unused handle with a texture object: the view id's, a new one for -1; null: none (desc_texture_slot_b, not
-    /// ported)
-    TextureViewHandle* TakeHandle(const s32& id);
-    /// Registers a texture object: its id, -1: no room (desc_register_texture, not ported)
-    s32 RegisterTexture(TextureViewObject* pTexture, const void* pArg, const char* pName, u32 flags);
 };
-static_assert(NN_OFFSETOF(TextureViewManager, handles) == 0xa30);
-static_assert(NN_OFFSETOF(TextureViewManager, textures) == 0xa50);
-static_assert(NN_OFFSETOF(TextureViewManager, counters) == 0xca0);
 static_assert(NN_OFFSETOF(TextureViewManager, mutex) == 0x9d0);
 static_assert(NN_OFFSETOF(TextureViewManager, slotCount) == 0x9f0);
 static_assert(NN_OFFSETOF(TextureViewManager, pSlots) == 0x9f8);
@@ -399,15 +337,6 @@ static_assert(NN_OFFSETOF(TextureViewManager, freeLists) == 0xa00);
 static_assert(NN_OFFSETOF(TextureViewManager, freeListIndex) == 0xa60);
 static_assert(NN_OFFSETOF(TextureViewManager, idBase) == 0xa62);
 static_assert(NN_OFFSETOF(TextureViewManager, liveCount) == 0xa68);
-
-/// The NVN calls of a texture object, and the description a builder takes from a texture's data (not ported)
-void SetUpTextureBuilder(const void* pTextureData, TextureViewBuilder* pBuilder);
-void SetTextureBuilderStorage(TextureViewBuilder* pBuilder, const void* pMemoryPool, u64 offset);
-u64 GetTextureBuilderStorageSize(const TextureViewBuilder* pBuilder);
-void InitializeTexture(TextureViewObject* pTexture, const TextureViewBuilder* pBuilder);
-void FinalizeTexture(TextureViewObject* pTexture);
-/// The number of texture objects that exist (the graphics system's)
-s32& GetTextureCount();
 
 /// The engine's: a sampler's id by its state (sampler_desc_register), the release of an id, and a new registration of a
 /// sampler's texture, through a view with the swizzle or (null) as it is (desc_reregister)
