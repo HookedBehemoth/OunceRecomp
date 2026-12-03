@@ -107,6 +107,7 @@ static_assert(NN_OFFSETOF(RenderChannelObject, keyByte) == 0xc0);
 
 /// A view's pass configuration (0x53d8 bytes): the scissors and viewports the keys copy
 struct RenderPassConfigEntry {
+    static constexpr u32 Flag_GammaCopy = 1u << 0;            // the colour drawn before is copied with a gamma
     static constexpr u32 Flag_DepthTargetChanged = 1u << 3;   // the depth target goes back to the format's
     static constexpr u32 Flag_NoSceneDepth = 1u << 4;
     static constexpr u32 Flag_ToneMappedTarget = 1u << 1;   // pass 0x20 takes the main blocks (with its gate)
@@ -141,7 +142,9 @@ struct RenderPassConfigEntry {
     u8 preToneTarget[0x10] = {};                  // +0x0040: an RmViewViewport
     f32 preToneScissor[4] = {};                   // +0x0050
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
-    u8 preToneColorTarget[0x118] = {};            // +0x00a8: a color target
+    u8 preToneColorTarget[0x108] = {};            // +0x00a8: a color target
+    f32 preToneScale[2] = {};                     // +0x01b0: the target's size over the scene's
+    u8 reserved01b8[8] = {};
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
     u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
     f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
@@ -205,6 +208,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScale) == 0x1b0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthBuffer) == 0x1c0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissor) == 0x3a10);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, channels) == 0x3a20);
@@ -242,6 +246,8 @@ struct RenderPassConfig {
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
     u8 reserved40[4] = {};
     u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
+    u8 reserved48[0x9c - 0x48] = {};
+    u32 clearStencil = 0;                         // +0x9c
 
     RenderPassConfigEntry& GetEntry(u32 viewSlot) const { return pEntries[viewSlot < entryCount ? viewSlot : 0]; }
 };
@@ -253,6 +259,7 @@ static_assert(NN_OFFSETOF(RenderPassConfig, halfColorFormat) == 0x2c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedQuatChannelByte8) == 0x3c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
+static_assert(NN_OFFSETOF(RenderPassConfig, clearStencil) == 0x9c);
 
 /// A value of the options (0x20 bytes)
 struct RenderOptionValue {
@@ -1016,6 +1023,7 @@ struct ViewWorkEnd {
     static constexpr u32 Flag_Unk1 = 1u << 1;
     static constexpr u32 Flag_Unk2 = 1u << 2;
     static constexpr u32 Flag_NoFrameOverride = 1u << 8;
+    static constexpr u32 Flag_ClearsColor = 1u << 3;   // the targets are cleared to its color
     static constexpr u32 Flag_Unk4 = 1u << 4;      // the views' depth bias pairs: zero
     static constexpr u32 Flag_Unk5 = 1u << 5;
     static constexpr u32 Flag_Unk6 = 1u << 6;

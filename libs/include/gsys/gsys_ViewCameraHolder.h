@@ -29,6 +29,8 @@ struct ViewCameraHolder {
     static constexpr u16 Flag_Unk0 = 1u << 0;
     static constexpr u16 Flag_Unk1 = 1u << 1;
     static constexpr u16 Flag_Unk5 = 1u << 5;
+    static constexpr u8 Flag92_ClearsColor = 3u;            // (either bit)
+    static constexpr u16 Flag884_KeepsColor = 1u << 1;      // the view starts with the colour drawn before
     static constexpr u16 Flag884_Unk4 = 1u << 4;            // with unk228: the view does not draw
     static constexpr u8 Flag8e9_LowestPriority = 1u << 0;   // below every priority
     static constexpr u8 Flag8e9_Unk4 = 1u << 4;             // into the view's Flag_Unk3
@@ -50,9 +52,12 @@ struct ViewCameraHolder {
     u16 flags = 0;                                        // +0x08a: Flag_*
     u8 reserved08c[5] = {};
     u8 isDrawn = 0;                                       // +0x091: 0: the view does not draw
-    u8 reserved092[2] = {};
+    u8 flags92 = 0;                                       // +0x092: Flag92_*
+    u8 reserved093 = 0;
     s32 priority = 0;                                     // +0x094
-    u8 reserved098[0x1f0 - 0x98] = {};
+    u8 reserved098[4] = {};
+    f32 clearColor[4] = {};                               // +0x09c
+    u8 reserved0ac[0x1f0 - 0xac] = {};
     const ViewCameraAttachment* pAttachment = nullptr;    // +0x1f0
     u8 reserved1f8[0x228 - 0x1f8] = {};
     const void* pUnk228 = nullptr;                        // +0x228
@@ -71,7 +76,9 @@ struct ViewCameraHolder {
 static_assert(sizeof(ViewCameraHolder) == 0x8f0);
 static_assert(NN_OFFSETOF(ViewCameraHolder, pCamera) == 0x78);
 static_assert(NN_OFFSETOF(ViewCameraHolder, flags) == 0x8a);
+static_assert(NN_OFFSETOF(ViewCameraHolder, flags92) == 0x92);
 static_assert(NN_OFFSETOF(ViewCameraHolder, priority) == 0x94);
+static_assert(NN_OFFSETOF(ViewCameraHolder, clearColor) == 0x9c);
 static_assert(NN_OFFSETOF(ViewCameraHolder, pAttachment) == 0x1f0);
 static_assert(NN_OFFSETOF(ViewCameraHolder, flags8e9) == 0x8e9);
 

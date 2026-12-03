@@ -2,6 +2,7 @@
 #include "agl/agl_DepthBufferDraw.h"
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_GBufferMerge.h"
+#include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_ViewClusters.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_XluZPrePass.h"
@@ -63,4 +64,12 @@ SPINE_ENTRY void hr_host_spine_view_clusters(void* pipeline, void* holder, int32
 SPINE_ENTRY void hr_host_spine_gbuffer_merge(void* format, void* holder) {
     const hr::TranslatedFrame frame;
     gsys::MergeGBuffer(*static_cast<gsys::RenderTargetFormat*>(format), Holder(holder));
+}
+SPINE_ENTRY void hr_host_spine_scene_clear(void* config, void* holder, void* view, const void* debug) {
+    const hr::TranslatedFrame frame;
+    gsys::ClearScene(Config(config), Holder(holder), *static_cast<gsys::RmViewRecord*>(view), static_cast<const gsys::ViewWorkEnd*>(debug));
+}
+SPINE_ENTRY void hr_host_spine_depth_write_constants(void* buffer) {
+    const hr::TranslatedFrame frame;
+    Depth(buffer).WriteConstants();
 }

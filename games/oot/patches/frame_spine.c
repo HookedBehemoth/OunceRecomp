@@ -255,7 +255,8 @@ GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, voi
 GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
 GUEST_FN(0x806790d0, none, pass_scene_depth_helper, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, kind), as(x4, void *, frustum));
 GUEST_FN(0x80668fc0, none, pass_sun_shadow, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x8067fe20, none, pass_compute_12x1_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, debug));
+GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
+static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
 GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
 GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void *, holder), as(x2, void *, viewport));
 GUEST_FN(0x80666d20, none, pass_soft_edge_depth, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, unk3), as(w4, uint32_t, unk4));
@@ -815,7 +816,7 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
-               0x8067fe20,
+               0x836144b0,
                0x806dc370,
                0x80947090,
                0x809ec950,
@@ -931,7 +932,7 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
-               0x8067fe20,
+               0x836144b0,
                0x806dc370,
                0x80947090,
                0x809ec950,
@@ -1047,7 +1048,7 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
                0x806790d0,
                0x8067c9a0,
                0x8067d890,
-               0x8067fe20,
+               0x836144b0,
                0x80947090,
                0x834bd0e0,
                0x834c1e80,
@@ -1346,7 +1347,7 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x8067c9a0,
                0x8067d890,
                0x8067e030,
-               0x8067fe20,
+               0x836144b0,
                0x806dc370,
                0x80947090,
                0x809ec950,
@@ -1658,4 +1659,37 @@ PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, 
     if (alternate == 1) guest_orig(orig, format, holder);
     else api->spine_gbuffer_merge(GP(format), GP(holder));
     if (alternate) spine_alternate_end();
+}
+/* ---- the view's targets cleared */
+PATCH_FUNC(0x8067fe20, word(0xf9429048), body(0x83b967ed49aa3f08), aapcs, none, scene_clear, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0, 0x836144b0),
+           sp, as(x0, deferred), as(x1, holder), as(x2, view), as(x3, debug)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, deferred, holder, view, debug);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_compute_12x1");
+    const int alternate = spine_alternate_begin("pass_compute_12x1");
+    if (alternate == 1) guest_orig(orig, deferred, holder, view, debug);
+    else api->spine_scene_clear(GP(G64(deferred + 0x18)), GP(holder), GP(view), debug ? GP(debug) : NULL);
+    if (alternate) spine_alternate_end();
+}
+/* (its depth grid's constants: 0x390 bytes of the view block's current copy) */
+PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, depth_grid_constants, orig, guest(0x834bf510),
+           sp, as(x0, buffer)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, buffer);
+        return;
+    }
+    if (!spine_check_memory_game(G64(buffer + 0x2ab0), 0x348)) {
+        api->spine_depth_write_constants(GP(buffer));
+        return;
+    }
+    guest_orig(orig, buffer);
+    spine_check_memory_libs();
+    G32(buffer + 0x18) -= 1;   /* (its frame count) */
+    api->spine_depth_write_constants(GP(buffer));
+    spine_check_memory_end("depth grid constants");
 }

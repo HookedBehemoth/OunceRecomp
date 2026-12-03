@@ -189,10 +189,22 @@ static_assert(NN_OFFSETOF(OcclusionDepthData, frame) == 0x1540);
 static_assert(NN_OFFSETOF(OcclusionDepthData, occluderGrid) == 0x1550);
 static_assert(sizeof(OcclusionDepthData) == 0x3970);
 
+/// What the grid's block is told of a range (meaning U)
+struct DepthGridRange {
+    f32 unk00[2] = {};
+    u8 unk08 = 0;
+    u8 unk09[3] = {};
+};
+static_assert(sizeof(DepthGridRange) == 0xc);
+
 // The occlusion depth buffer (DepthBufferEx): the occluders' depth grid and the occlusion data the views read
 struct DepthBufferEx {
     static constexpr u32 Flag08_Orthographic = 1u << 0;
     static constexpr u32 Flag08_ReadDepthGrid = 1u << 3;
+    static constexpr u32 Flag08_FarOverNear = 1u << 1;   // the levels' scales are told times far / near - 1
+    static constexpr u32 Flag08_OwnNear = 1u << 5;
+    static constexpr u32 Flag08_OwnRange = 1u << 6;
+    static constexpr s32 MaxRanges = 4;
     static constexpr u32 Flag08_Cut = 1u << 8;           // the camera jumped
     static constexpr u8 Flag0c_AlwaysCut = 1u << 2;
     static constexpr u8 Flag0c_Unk5 = 1u << 5;           // the depth grid is off
@@ -249,10 +261,15 @@ struct DepthBufferEx {
     f32 turned = 0.0f;                           // +0x3470
     f32 fovyChanged = 0.0f;                      // +0x3474
     f32 limitScale = 0.0f;                       // +0x3478
-    u8 unk347c[0x37bc - 0x347c] = {};
+    u8 unk347c[0x3530 - 0x347c] = {};
+    DepthGridRange ranges[MaxRanges] = {};       // +0x3530
+    u8 rangeCount = 0;                           // +0x3560
+    u8 unk3561[0x37b4 - 0x3561] = {};
+    f32 ownRange = 0.0f;                         // +0x37b4: with Flag08_OwnRange
+    f32 ownNear = 0.0f;                          // +0x37b8: with Flag08_OwnNear
     u32 gridX = 0;                               // +0x37bc
     u32 gridY = 0;                               // +0x37c0
-    u8 unk37c4[8] = {};
+    u32 unk37c4[2] = {};                         // +0x37c4: a size, its inverse is told too
     nn::util::MatrixRowMajor4x3f frameView = {};         // +0x37cc: the frame's camera
     nn::util::MatrixRowMajor4x4f frameProjection = {};   // +0x37fc
 
@@ -290,6 +307,8 @@ static_assert(NN_OFFSETOF(DepthBufferEx, camera) == 0x2f50);
 static_assert(NN_OFFSETOF(DepthBufferEx, flags0d) == 0x0d);
 static_assert(NN_OFFSETOF(DepthBufferEx, lastInverseViews) == 0x3400);
 static_assert(NN_OFFSETOF(DepthBufferEx, moveLimit) == 0x3460);
+static_assert(NN_OFFSETOF(DepthBufferEx, ranges) == 0x3530);
+static_assert(NN_OFFSETOF(DepthBufferEx, ownRange) == 0x37b4);
 static_assert(NN_OFFSETOF(DepthBufferEx, gridX) == 0x37bc);
 static_assert(NN_OFFSETOF(DepthBufferEx, frameView) == 0x37cc);
 

@@ -23,6 +23,11 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
 /// The texture at 1 / 2^reduction of its size, with the value for the program (f_8028fd90)
 void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reduction, f32 value);
 
+/// The texture as it is (blit_copy's)
+void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw);
+/// The texture with a gamma; 1 is the engine's plain copy and is not for this (f_83559770)
+void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma);
+
 /// A constant of the program, when it has it
 void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size);
 

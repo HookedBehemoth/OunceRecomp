@@ -9,6 +9,7 @@
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SceneClear.h"
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
@@ -293,7 +294,7 @@ void OpaqueXluStep::DrawReflection() {
 }
 
 void OpaqueXluStep::DrawDepth() {
-    calls.pass_compute_12x1_gate(GetDeferred(), &holder, &view, pipeline.pObject32f0);
+    ClearScene(config, holder, view, pipeline.pObject32f0);
     SetViewport();
     calls.grid_occluder_draw(&view.occluder, &holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
     EndViewTarget();

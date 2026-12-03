@@ -239,7 +239,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 23 | `pass_compute_12x1` 0x8067ffb0 | 479 | – | – | DispatchCompute | `depth_grid_constants_write`, `f_802712b0`, `agl_quad_texture_draw`, `f_83559770`; 7 shared | 1 |
+| 23 | done (libs, `gsys_SceneClear.cpp`): `pass_compute_12x1` 0x8067ffb0 | 479 | – | – | DispatchCompute | `depth_grid_constants_write`, `f_802712b0`, `agl_quad_texture_draw`, `f_83559770`; 7 shared | 1 |
 | 24 | done (libs, `agl_DepthBufferDraw.cpp`): `job_occlusion_grid_dispatch` 0x8067c310 | 147 | `pass_opaque`, `pass_opaque_xlu` | doc | DispatchCompute | `f_8067c560`; 5 shared | 0 |
 | 25 | done (libs, `gsys_Layer3DOpaqueXlu.cpp`): `pass_opaque` 0x806685b0 | 137 | `pass_opaque_xlu` | – | – | 2 shared | 1 |
 | 26 | done (libs, `gsys_DepthPasses.cpp`): `pass_sun_occlusion_clear` 0x80660190 | 82 | `pass_scene_pipeline` | – | DispatchCompute | 4 shared | 0 |

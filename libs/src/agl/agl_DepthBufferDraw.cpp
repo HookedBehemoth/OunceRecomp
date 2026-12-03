@@ -399,6 +399,13 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass) {
     gridFlags |= isZPrePass ? GridFlag_NearestZ : GridFlag_Nearest;
 }
 
+void DepthBufferDraw::ClearGrid(DrawHolder& holder) {
+    const ShaderProgram& program = *GetPrograms().pGrid->pVariations->pDefault;
+    record::BindProgram(holder, program);
+    BindGrid(holder, program, NoSlot);
+    DispatchCells(holder, static_cast<s32>(gridX * gridY));
+}
+
 void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     if ((flags & Flag_Grid) == 0) return;
     const bool hasNearest = (gridFlags & GridFlag_Nearest) != 0;

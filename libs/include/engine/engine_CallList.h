@@ -156,7 +156,7 @@
     ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
     ENGINE_CALL(void, pass_scene_depth_helper, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t kind, void* pFrustum)) \
     ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_compute_12x1_gate, (void* pDeferred, void* pHolder, void* pView, void* pDebug)) \
+    ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(void, pass_soft_edge_depth, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk3, uint32_t unk4)) \

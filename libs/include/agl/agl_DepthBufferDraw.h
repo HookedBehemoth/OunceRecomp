@@ -42,7 +42,7 @@ struct DepthLevel {
     u8 colorTarget[0x108] = {};  // +0x7f8: shows the linear depth
     u8 depthTarget[0x108] = {};  // +0x900: shows the raw depth
     void* pRange = nullptr;      // +0xa08: the nearest and farthest linear depth, a dynamic texture
-    u32 unka10 = 0;
+    f32 scale = 0.0f;            // +0xa10: (meaning U)
     u8 flags = 0;                // +0xa14: Flag_*
     u8 unka15[3] = {};
 
@@ -102,6 +102,7 @@ struct DepthBufferDraw {
     static constexpr u16 GridFlag_Nearest = 1u << 3;       // the nearest depths are still to be made
     static constexpr u16 GridFlag_NearestZ = 1u << 4;
     static constexpr u16 GridFlag_Done = 1u << 5;
+    static constexpr u8 RangeLevel_Full = 2;
     static constexpr u8 RangeLevel_Half = 3;               // of rangeLevel
     static constexpr u8 RangeLevel_Quarter = 4;
 
@@ -155,6 +156,8 @@ struct DepthBufferDraw {
 
     void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // depth_grid_pass_bind
     bool IsGatherTranslated() const { return gridOnCompute != 1; }
+    void WriteConstants();                                                 // depth_grid_constants_write
+    void ClearGrid(DrawHolder& holder);                                    // (the first program of the grid, for every cell)
     void GatherGrid(DrawHolder& holder);                                   // pass_occlusion_grid_gather
     void DispatchNearest(DrawHolder& holder, bool isZPrePass);             // job_occlusion_grid_dispatch
 

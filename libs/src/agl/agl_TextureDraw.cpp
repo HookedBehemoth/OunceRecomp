@@ -98,4 +98,34 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
     DrawTexture(holder, program, scaled);
 }
 
+void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
+    struct Programs {
+        struct List {
+            u8 unk00[0x48] = {};
+            const ShaderProgram* pPlain = nullptr;   // +0x48
+        };
+        u8 unk00[0x10] = {};
+        const List* pList = nullptr;   // +0x10
+    };
+    const ShaderProgram& program = *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).pList->pPlain->pVariations->pDefault;
+    BindProgram(holder, program);
+    DrawTexture(holder, program, draw);
+}
+
+void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
+    struct Programs {
+        struct List {
+            u8 unk000[0x1f8] = {};
+            const ShaderProgram* pGamma = nullptr;   // +0x1f8
+        };
+        u8 unk00[0x10] = {};
+        const List* pList = nullptr;   // +0x10
+    };
+    constexpr u32 kConstant_Gamma = 0x1a;
+    const ShaderProgram& program = *GetObject<Programs>(engine::GetAddresses().pAglPrograms).pList->pGamma->pVariations->pDefault;
+    BindProgram(holder, program);
+    SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
+    DrawTexture(holder, program, draw);
+}
+
 }  // namespace agl::record
