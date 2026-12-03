@@ -17,19 +17,6 @@ u32 Crc32(u32 crc, const u8* pData, usize size) {
     return crc;
 }
 
-const PassKeyRecord* FindKeyRecord(const RenderQueue& queue, const PassCallKey& key) {
-    if (queue.keyRecordCount < 1) return nullptr;
-    const u32 checksum = CalcPassKeyChecksum(key);
-    for (s32 i = 0; i < queue.keyRecordCount; ++i) {
-        const u32 index = static_cast<u32>(i) < queue.keyRecordCapacity ? static_cast<u32>(i) : 0u;
-        const PassKeyRecord& record = queue.pKeyRecords[index];
-        if (record.checksum != checksum) continue;
-        if (std::memcmp(record.key, &key, kMatchedKeyBytes) != 0) continue;
-        return &record;
-    }
-    return nullptr;
-}
-
 void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key, s32 kind) {
     if (!pass.observer.IsEnabled()) return;
     PassDrawEvent event;
@@ -43,6 +30,19 @@ void NotifyObserver(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKe
 
 }  // namespace
 
+const PassKeyRecord* FindPassKeyRecord(const RenderQueue& queue, const RenderPassKey& key) {
+    if (queue.keyRecordCount < 1) return nullptr;
+    const u32 checksum = CalcPassKeyChecksum(key);
+    for (s32 i = 0; i < queue.keyRecordCount; ++i) {
+        const u32 index = static_cast<u32>(i) < queue.keyRecordCapacity ? static_cast<u32>(i) : 0u;
+        const PassKeyRecord& record = queue.pKeyRecords[index];
+        if (record.checksum != checksum) continue;
+        if (std::memcmp(record.key, &key, kMatchedKeyBytes) != 0) continue;
+        return &record;
+    }
+    return nullptr;
+}
+
 u32 CalcPassKeyChecksum(const PassCallKey& key) { return CalcPassKeyChecksum(key.key); }
 
 u32 CalcPassKeyChecksum(const RenderPassKey& key) {
@@ -54,7 +54,7 @@ void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey
     if (pQueue->recordCount < 1 || (pQueue->presentMask & key.key.itemMask) == 0) return;
     if ((pass.flags & RmViewRecord::Flag_NoJobs) != 0) return;
 
-    if (const PassKeyRecord* pRecord = FindKeyRecord(*pQueue, key)) {
+    if (const PassKeyRecord* pRecord = FindPassKeyRecord(*pQueue, key.key)) {
         if (pRecord->jobCount < 1) return;
         PassKeyJob** ppJobs = pRecord->ppJobs;
         std::stable_sort(ppJobs, ppJobs + pRecord->jobCount,

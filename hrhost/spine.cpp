@@ -22,6 +22,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_MaterialBind.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderJob.h"
 #include "agl/agl_MainScreen.h"
 #include "agl/agl_WindowBlit.h"
@@ -141,6 +142,14 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sun_shadow_pass(void* shadow, void* holder, void* view) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::SunShadowModule*>(shadow)->DrawPass(static_cast<agl::JobHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_pass_jobs(void* view, void* holder, uint32_t pass) {
+    const hr::TranslatedFrame frame;
+    return gsys::CallPassJobs(*static_cast<gsys::RmViewRecord*>(view), *static_cast<agl::DrawHolder*>(holder), pass);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_key(void* view, void* holder, const void* key) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawPassKey(*static_cast<gsys::RmViewRecord*>(view), *static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::PassCallKey*>(key));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline(void* queue, void* holder, const void* key, void* pass,
                                                                                 const void* range, uint32_t flags, void* out, void* inline_arg) {

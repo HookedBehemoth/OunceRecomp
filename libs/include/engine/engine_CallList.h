@@ -240,6 +240,8 @@
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
+    ENGINE_CALL(void, job_work_place, (void* pView, void* pHolder))   /* what the view's jobs left for the list that calls them */ \
+    ENGINE_CALL(void, inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
 // The places where the game's code and the translated code allocate the same dynamic textures

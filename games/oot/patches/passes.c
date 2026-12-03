@@ -126,6 +126,13 @@ PATCH_AT(0x8028a584, word(0xaa1303e1), after, none, passes_inline_key, as(x2, ke
     inline_pass(1, keys_by_bytes(key_copy, ks, 8), ks, drawctx);
 }
 
+/* the same from libs' code of the two */
+void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass) {
+    uint64_t ks[8];
+    if (is_view_pass) inline_pass(0, key_known(key), &key, drawctx);
+    else inline_pass(1, keys_by_bytes(key, ks, 8), ks, drawctx);
+}
+
 void passes_log(double frames) {
     static int64_t last[8];
     const int64_t now[8] = {n.asked, n.early, n.inl[0], n.inl[1], n.inl_no_jobs[0], n.inl_no_jobs[1], n.inl_no_list, nkeys};

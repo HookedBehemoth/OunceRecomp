@@ -54,6 +54,9 @@ static_assert(sizeof(PassCallKey) == 0xe0);
 void DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCallKey* pKey, RmViewRecord* pPass,
                     const u64* pRange, s32 arg5, u32* pOut, PassInlineArg* pInlineArg);
 
+/// The queue's record of the key, null when no job was recorded for it
+const PassKeyRecord* FindPassKeyRecord(const RenderQueue& queue, const RenderPassKey& key);
+
 u32 CalcPassKeyChecksum(const PassCallKey& key);
 u32 CalcPassKeyChecksum(const RenderPassKey& key);
 

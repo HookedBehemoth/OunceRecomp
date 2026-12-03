@@ -148,11 +148,9 @@ PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(co
 PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp, k(0x82c03310),
               x8, x0, w1);
 
-/* the job-call site, f_806688c0's CallCommands (cmd, count, handles) with the view record (x21) and the list's draw
-   context ([sp + 0x10]): the view record's kept ops around it */
-PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), sp, as(x8, proc),
-         as(x0, cmd), as(w1, count), as(x2, handles), as(x21, view), as(ld(sp, 0x10), drawctx)) {
-    expect(proc, P_CALL, 0x80668c80, "nvnCommandBufferCallCommands");
+/* the view record's kept ops, on the list that calls its jobs, just before it calls them */
+void job_sync_place(uint64_t view, uint64_t drawctx) {
+    const uint64_t cmd = G64(drawctx + 216);
     Kept k;
     int have = 0;
     os_mutex_lock(&kept_lock);
@@ -165,10 +163,7 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
         }
     os_mutex_unlock(&kept_lock);
     os_atomic_inc(&n.calls);
-    if (!have) {
-        nvn_call_commands(proc, cmd, count, handles);
-        return;
-    }
+    if (!have) return;
     os_atomic_inc(&n.calls_kept);
     /* The kept grid dispatches go before the job's commands. Inside the job they sat between its items, before most
        of its draws (the frozen back end runs them there: its corner table holds the depth drawn so far, 0.95-1.0); after
@@ -180,10 +175,18 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
     for (int i = 0; i < k.nw; i++) nvn_wait_event(P_WAIT, cmd, k.w[i].ev, k.w[i].mode, k.w[i].value);
     if (k.bits) nvn_barrier(P_BARRIER, cmd, k.bits);
     for (int i = 0; i < k.nd; i++) job_occlusion_grid_dispatch(k.d[i].entry, drawctx, k.d[i].x2, k.d[i].x3);
-    nvn_call_commands(proc, cmd, count, handles);
     os_atomic_add(&n.placed_waits, k.nw);
     os_atomic_add(&n.placed_barriers, k.bits ? 1 : 0);
     os_atomic_add(&n.placed_dispatches, k.nd);
+}
+
+/* the job-call site, f_806688c0's CallCommands (cmd, count, handles) with the view record (x21) and the list's draw
+   context ([sp + 0x10]). libs calls job_sync_place itself */
+PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), sp, as(x8, proc),
+         as(x0, cmd), as(w1, count), as(x2, handles), as(x21, view), as(ld(sp, 0x10), drawctx)) {
+    expect(proc, P_CALL, 0x80668c80, "nvnCommandBufferCallCommands");
+    job_sync_place(view, drawctx);
+    nvn_call_commands(proc, cmd, count, handles);
 }
 
 /* the occlusion grid's dispatch (grid entry, drawctx, flag, flag): kept for the view's job (its x0 left as it came), or

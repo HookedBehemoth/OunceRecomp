@@ -152,6 +152,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_VfxDraw.cpp',
     'src/gsys/gsys_VfxManager.cpp',
     'src/gsys/gsys_VfxWaterPass.cpp',
+    'src/gsys/gsys_PassJobs.cpp',
     'src/gsys/gsys_PassKeyDraw.cpp',
     'src/gsys/gsys_EnvCubeCapture.cpp',
     'src/gsys/gsys_EnvCubeDraw.cpp',

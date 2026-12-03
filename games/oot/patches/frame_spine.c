@@ -503,6 +503,10 @@ static void dta_free(void *dta, void *texture) { frame_spine_any()->spine_dta_fr
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
+void job_sync_place(uint64_t view, uint64_t drawctx);   /* job_sync.c */
+static void job_work_place(void *view, void *holder) { job_sync_place(ARG(view), ARG(holder)); }
+void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
+static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }
@@ -550,7 +554,7 @@ struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(A
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
     {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
     {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
-    {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
+    {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x806688c0, 445, "pass_job_caller"}, {0x8028a2a0, 338, "pass_key_draw"}, {0x8008fc00, 5733, "draw_material_bind"},
     {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
     {0x80293f10, 491, "exposure_pass_sum_a"}, {0x80294720, 567, "exposure_pass_sum_b"}, {0x802b69c0, 940, "exposure_pass_sum_c"},
     {0x80288be0, 75, "pass_env_cube_capture_gate"}, {0x80288d10, 79, "pass_env_cube_capture"}, {0x80288e50, 248, "pass_env_cube_capture_face"}, {0x80664d00, 244, "pass_compute_242"}, {0x80295f30, 388, "view_frustum_cluster_dispatch"}, {0x8025fee0, 1804, "pass_env_cubemap"}, {0x80291ab0, 106, "exposure_record_pass"}, {0x802952b0, 231, "env_cube_exposure_pass"}, {0x80295060, 147, "pass_env_cube_compute"},
@@ -1604,6 +1608,25 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
     if (checked) spine_check_end();
 }
 
+PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs, orig, guest(0x8067c310, 0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp,
+           as(x0, view), as(x1, holder), as(w2, pass)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return (uint32_t)guest_orig(orig, view, holder, pass);
+    static volatile int32_t n;
+    count_call(&n, "pass_job_caller");
+    return api->spine_pass_jobs(GP(view), GP(holder), (uint32_t)pass);
+}
+PATCH_FUNC(0x8028a2a0, word(0xd503237f), body(0xcc7972a5aa0183c0), aapcs, none, pass_key, orig, guest(0x801060f0, 0x80100210, 0x802798a0, 0x80078fc0), sp,
+           as(x0, view), as(x1, holder), as(x2, key)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, view, holder, key);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_key_draw");
+    api->spine_pass_key(GP(view), GP(holder), GP(key));
+}
 PATCH_FUNC(0x8008fc00, word(0x3941880b), body(0x233eb0a0ed714e67), aapcs, w0, draw_material_bind, orig,
            sp, as(x0, context), as(x1, item), as(x30, lr)) {
     const hr_host_api *api = spine();

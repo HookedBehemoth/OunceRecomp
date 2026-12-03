@@ -425,6 +425,8 @@ void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void 
                               void *inline_arg, uint32_t dry);
 uint32_t hr_host_spine_material_bind(void *context, const void *item);
 void hr_host_spine_env_block_write(void *pass, int32_t index);
+uint32_t hr_host_spine_pass_jobs(void *view, void *holder, uint32_t pass);
+void hr_host_spine_pass_key(void *view, void *holder, const void *key);
 void hr_host_spine_pass_inline(void *queue, void *holder, const void *key, void *pass, const void *range, uint32_t flags,
                                void *out, void *inline_arg);
 void hr_host_player_wind(const float *words);
@@ -566,6 +568,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_check_pool_make) \
     X(spine_check_pool_free) \
     X(spine_pass_inline) \
+    X(spine_pass_jobs) \
+    X(spine_pass_key) \
     X(spine_layer_lists_call) \
     X(spine_layer_list_record_post) \
     X(spine_layer_item_step) \
