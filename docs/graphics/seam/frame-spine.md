@@ -192,6 +192,8 @@ Tree / Hyrule Field):
   parts are in it too
 - 2026-12-03, the scene's and the water's effect draws: 195 / 230 functions, 594 / 757 virtual ones. Merges of other parts
   are in it too
+- 2026-12-03, the reduced prepass of the fog effects: 194 / 229 functions, 594 / 757 virtual ones. Merges of other parts are
+  in it too
 
 Of the functions that ran alone (list below): `layer_jobs_build`, `layer_jobs_collect`, `layer_suspend_apply`,
 `layer_display_update` and the `pass_key_*` functions run before the hand-over point and stay the game's.

@@ -239,4 +239,5 @@
     X(LightPrepass, 0x8065e288, 0x83d3a76b) \
     X(LightPrepassTemporary, 0x8065df5c, 0x83def50d) \
     X(LightPrepassHalfA, 0x8065e038, 0x83d147a6) \
-    X(LightPrepassHalfB, 0x8065e0b4, 0x83d147a6)
+    X(LightPrepassHalfB, 0x8065e0b4, 0x83d147a6) \
+    X(ReducePrepass, 0x8027a45c, 0x83d943af)

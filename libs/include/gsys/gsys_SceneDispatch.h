@@ -18,7 +18,9 @@ struct SceneDispatchSource {
         u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
         u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
         u8 samplerC[0xf8] = {};                 // +0x218: a texture sampler
-        u8 samplerD[0xb90 - 0x310] = {};        // +0x310: a texture sampler
+        u8 samplerD[0x890 - 0x310] = {};        // +0x310: a texture sampler
+        u8 buffer[0x68] = {};                   // +0x890: the reduced prepass's render buffer
+        u8 target[0xb90 - 0x8f8] = {};          // +0x8f8: its color target
     };
     struct Program {
         u8 reserved00[8] = {};
@@ -29,6 +31,8 @@ struct SceneDispatchSource {
     static_assert(NN_OFFSETOF(View, samplerC) == 0x218);
     static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);
     static_assert(NN_OFFSETOF(View, sampler) == 0x28);
+    static_assert(NN_OFFSETOF(View, buffer) == 0x890);
+    static_assert(NN_OFFSETOF(View, target) == 0x8f8);
     static_assert(sizeof(View) == 0xb90);
 
     u8 reserved00[8] = {};
@@ -38,11 +42,13 @@ struct SceneDispatchSource {
     u8 isOn = 0;             // +0x18: 1
     u8 reserved19[7] = {};
     const Program* pProgram = nullptr;   // +0x20
-    u8 reserved28[0x38 - 0x28] = {};
+    f32 clearColor[4] = {};              // +0x28: of the reduced prepass
     u8 flags = 0;            // +0x38: bit 0: off
 
     bool IsOn() const { return isOn == 1 && (flags & 1) == 0; }
     View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    /// The fog effects of the small size, into samplerD's texture (pass_reduce_prepass)
+    void DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config);
     /// Its textures drawn over the picture, and given back (f_802a7380)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
     /// The fog effects of the small size, drawn over the picture (pass_fog_type3)

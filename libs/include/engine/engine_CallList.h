@@ -67,7 +67,6 @@
     ENGINE_CALL(void, pass_fog_prepass_depth, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_skin_shading, (void* pObject, void* pHolder, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_fog_half_depth, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, pass_reduce_prepass, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_fog_water, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
@@ -360,7 +359,8 @@
     ENGINE_PLACE(LightPrepass) \
     ENGINE_PLACE(LightPrepassTemporary) \
     ENGINE_PLACE(LightPrepassHalfA) \
-    ENGINE_PLACE(LightPrepassHalfB)
+    ENGINE_PLACE(LightPrepassHalfB) \
+    ENGINE_PLACE(ReducePrepass)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

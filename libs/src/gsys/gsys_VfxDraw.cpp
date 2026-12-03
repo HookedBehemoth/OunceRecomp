@@ -130,19 +130,25 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     }
 
     const VfxViewRecord& viewRec = views.GetRecord(index);
-    pSystem->SetCoreSlot(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[0].coreSlot)));
+    const engine::Calls& calls = engine::GetCalls();
+    const s32 core = static_cast<s32>(calls.worker_index());
+    pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[0].coreSlot)));
 
     u32 tableIndex = 0x1e;
     if (method == VfxDrawMethod_FogPrePass) {
         const VfxFogRecord& fogRec = fog.GetRecord(index);
-        pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(fogRec.pTarget->textureSlot)));
+        pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(fogRec.pTarget->textureSlot)));
         tableIndex = 0x1d;
     } else {
-        pSystem->SetCoreTexture(GetVfxCoreNumber(), nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.altTargets[0].colorTextureSlot)));
+        pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.altTargets[0].colorTextureSlot)));
     }
 
     nn::vfx::CameraBlock cb{};
     view.pCameras[1].CopyToCameraBlock(cb);
+    const auto& m = cb.view;
+    for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
+        cb.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
+    }
     cb.width = static_cast<f32>(width);
     cb.height = static_cast<f32>(height);
     cb.cullPlaneSetIndex = -1;
@@ -159,7 +165,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     cb.pGroups = view.pGroups;
     cb.pPassContext = nullptr;
 
-    DrawMethodDispatch(pGfx, view.pGroups->groups, view.pGroups->count, mask, cb, true);
+    calls.draw_method_dispatch(this, pGfx, view.pGroups->groups, view.pGroups->count, mask, &cb, 1);
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
