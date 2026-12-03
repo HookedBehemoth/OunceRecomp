@@ -1,5 +1,6 @@
 // The translated frame's entry points (docs/graphics/seam/frame-spine.md)
 #include <bit>
+#include "agl/agl_JobWork.h"
 #include "hr_host.h"
 #include "spine_calls.h"
 
@@ -131,6 +132,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_job_r
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass,
                                                                                const void* range, void* inline_arg, uint32_t dry) {
     if (dry != 0) {
+        const agl::JobWork::DropScope drop;
         gsys::RenderJobCheck check(*static_cast<const agl::lyr::ListRecorder*>(pool));
         gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder), check.GetPool(),
                               *static_cast<const gsys::RenderPassKey*>(key), *static_cast<gsys::JobPass*>(pass),

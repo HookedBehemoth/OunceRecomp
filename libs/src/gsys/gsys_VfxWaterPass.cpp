@@ -5,7 +5,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include "agl/agl_GpuEvent.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 
 namespace gsys {
@@ -126,7 +130,9 @@ void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const VfxPrimitiveTextures& prims) {
     if (drawer.pPreDraw) {
-        engine::GetCalls().vfx_item_before(drawer.pPreDraw, pGfx, const_cast<VfxViewSet*>(&views), &view, index, pPassCtx);
+        // (the game's only such function: the GPU waits for what the effects' compute lists made)
+        auto& scene = *reinterpret_cast<ColorCopyPass*>(scene::GetObject<const EnvPlayer>(engine::GetAddresses().pWorld).pScene);
+        scene.vfxEvent.Wait(*reinterpret_cast<agl::DrawHolder*>(pGfx));
     }
 
     const VfxWaterObject* pWater = views.GetRecord(index).pWater;

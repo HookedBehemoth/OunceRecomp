@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
 
@@ -38,7 +39,7 @@ void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
     const Job& job = jobs[holder.jobKind];
     if (job.pQueue == nullptr || (job.flags & Job::Flag_UsesEvents) == 0) return;
     Event& waited = pEvents[event < eventCount ? event : 0u];
-    if ((engine::GetCalls().job_keep_wait(holder.pCommands, &waited, kWaitEqual, value) & 1) != 0) return;
+    if (JobWork::KeepWait(holder.pCommands, &waited, kWaitEqual, value)) return;
     nvn::GetProcs().CommandBufferWaitEvent(holder.pCommands, &waited, kWaitEqual, value);
 }
 

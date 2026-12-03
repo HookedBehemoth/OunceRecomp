@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -47,7 +48,7 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     if (count == 0) return;
     void* pCmd = holder.GetCommands();
     MarkCallsLists(pCmd);
-    if (isViewPass) engine::GetCalls().job_work_place(&record, &holder);
+    if (isViewPass) agl::JobWork::Place(&record, holder);
     nvn::GetProcs().CommandBufferCallCommands(pCmd, count, commandLists);
 }
 

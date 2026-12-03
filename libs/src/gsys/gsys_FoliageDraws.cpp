@@ -1,5 +1,6 @@
 // The draws of the foliage's drawers: each draws the meshes of one kind that the GPU placed, when a render job reaches the
 // kind's shape
+#include "agl/agl_JobWork.h"
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
@@ -327,7 +328,7 @@ private:
         const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
         if (block.IsGpuWritten()) {
             const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
-            if ((engine::GetCalls().job_keep_barrier(m_Holder.pCommands, static_cast<u32>(bits)) & 1) != 0) return;
+            if (agl::JobWork::KeepBarrier(m_Holder.pCommands, static_cast<u32>(bits))) return;
         }
         agl::record::FlushForRead(m_Holder, block);
     }

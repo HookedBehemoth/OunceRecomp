@@ -558,7 +558,7 @@ struct VfxWaterDrawer {
     u8 reserved000[0x128] = {};
     const VfxWaterScene* pScene = nullptr;        // +0x128
     u8 reserved130[0x150 - 0x130] = {};
-    void* pPreDraw = nullptr;                     // +0x150: a function of the game, or null
+    void* pPreDraw = nullptr;                     // +0x150: a function of the game, the wait (null: none)
 };
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pPreDraw) == 0x150);

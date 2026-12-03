@@ -293,9 +293,7 @@ GUEST_FN_PTR(p_depth_target_changed, none, as(x0, void *, target));
 GUEST_FN_PTR(p_shadow_entry_kind, w0, as(x0, const void *, object));
 GUEST_FN_PTR(p_shape_item_prepare, none, as(x0, const void *, item));
 GUEST_FN_PTR(p_model_item_draw, none, as(x0, void *, model), as(w1, uint32_t, kind), as(x2, void *, context));
-GUEST_FN_PTR(p_vfx_shadow_before, none, as(x0, void *, holder), as(x1, void *, views), as(x2, const void *, pass), as(w3, uint32_t, view), as(x4, void *, context), as(w5, uint32_t, cascade), as(x6, const void *, shadows));
 GUEST_FN_PTR(p_xlu_decal_draw, none, as(x0, void *, decal), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, target), as(x4, void *, depth), as(w5, uint32_t, level), as(w6, uint32_t, handle), as(x7, uint64_t, handles));
-GUEST_FN_PTR(p_vfx_item_before, none, as(x0, void *, holder), as(x1, void *, views), as(x2, const void *, pass), as(w3, uint32_t, view), as(x4, void *, context));
 GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_unit_shape_count, w0, as(x0, const void *, unit));
 GUEST_FN_PTR(p_projection_value, s0, as(x0, const void *, projection));
@@ -445,14 +443,8 @@ static uint64_t window_frame_size(void) { return oot_window_frame_size(); }
 static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void shape_item_prepare(void *code, const void *item) { p_shape_item_prepare(CODE(code), item); }
 static void model_item_draw(void *code, void *model, uint32_t kind, void *context) { p_model_item_draw(CODE(code), model, kind, context); }
-static void vfx_shadow_before(void *code, void *holder, void *views, const void *pass, uint32_t view, void *context, uint32_t cascade, const void *shadows) {
-    p_vfx_shadow_before(CODE(code), holder, views, pass, view, context, cascade, shadows);
-}
 static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view, void *target, void *depth, uint32_t level, int32_t handle, uint64_t handles) {
     p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
-}
-static void vfx_item_before(void *code, void *holder, void *views, const void *pass, uint32_t view, void *context) {
-    p_vfx_item_before(CODE(code), holder, views, pass, view, context);
 }
 static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
 static uint32_t unit_shape_count(void *code, const void *unit) { return p_unit_shape_count(CODE(code), unit); }
@@ -602,14 +594,6 @@ static float local_shadow_scale(void) { return oot_local_shadow_scale(); }
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
-void job_sync_place(uint64_t view, uint64_t drawctx);   /* job_sync.c */
-uint32_t job_sync_keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value);
-uint32_t job_sync_keep_barrier(uint64_t cmd, uint32_t bits);
-uint32_t job_sync_keep_grid(uint64_t cmd, uint64_t entry, uint32_t z_prepass, uint32_t reads_table);
-static uint32_t job_keep_wait(void *cmd, const void *event, uint32_t mode, uint32_t value) { return job_sync_keep_wait(ARG(cmd), ARG(event), mode, value); }
-static uint32_t job_keep_barrier(void *cmd, uint32_t bits) { return job_sync_keep_barrier(ARG(cmd), bits); }
-static uint32_t job_keep_grid(void *cmd, void *depth, uint32_t z_prepass, uint32_t reads_table) { return job_sync_keep_grid(ARG(cmd), ARG(depth), z_prepass, reads_table); }
-static void job_work_place(const void *record, void *holder) { job_sync_place(ARG(record), ARG(holder)); }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */

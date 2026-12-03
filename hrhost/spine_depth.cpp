@@ -50,9 +50,6 @@ SPINE_ENTRY void hr_host_spine_depth_set_texture(void* buffer, uint32_t level, u
 SPINE_ENTRY void hr_host_spine_depth_gather_grid(void* buffer, void* holder) {
     Depth(buffer).GatherGrid(Holder(holder));
 }
-SPINE_ENTRY void hr_host_spine_depth_dispatch_nearest(void* buffer, void* holder, uint32_t z_prepass, uint32_t reads_table) {
-    Depth(buffer).DispatchNearest(Holder(holder), z_prepass != 0, reads_table != 0);
-}
 SPINE_ENTRY uint32_t hr_host_spine_depth_gather_is_translated(void* buffer) { return Depth(buffer).IsGatherTranslated() ? 1 : 0; }
 SPINE_ENTRY void hr_host_spine_sun_occlusion_clear(void* occlusion, void* holder) {
     static_cast<const gsys::SunOcclusion*>(occlusion)->Clear(Holder(holder));

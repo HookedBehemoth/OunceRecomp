@@ -225,7 +225,6 @@ void hr_host_spine_depth_allocate_linear(void *buffer, void *holder, uint32_t le
 void hr_host_spine_depth_draw(void *buffer, void *holder, uint32_t level, uint32_t flags);
 void hr_host_spine_depth_set_texture(void *buffer, uint32_t level, uint32_t kind, void *texture);
 void hr_host_spine_depth_gather_grid(void *buffer, void *holder);
-void hr_host_spine_depth_dispatch_nearest(void *buffer, void *holder, uint32_t z_prepass, uint32_t reads_table);
 void hr_host_spine_sun_occlusion_clear(void *occlusion, void *holder);
 uint32_t hr_host_spine_depth_gather_is_translated(void *buffer);
 void hr_host_spine_xlu_zprepass(void *groups, void *holder, void *view, uint32_t item_mask, uint32_t quiet, void *arg, uint32_t camera);
@@ -443,7 +442,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_depth_draw) \
     X(spine_depth_set_texture) \
     X(spine_depth_gather_grid) \
-    X(spine_depth_dispatch_nearest) \
     X(spine_sun_occlusion_clear) \
     X(spine_depth_gather_is_translated) \
     X(spine_xlu_zprepass) \

@@ -185,8 +185,6 @@
     ENGINE_CALL(uint32_t, shadow_entry_kind, (void* pCode, const void* pObject)) \
     ENGINE_CALL(void, shape_item_prepare, (void* pCode, const void* pItem)) \
     ENGINE_CALL(void, model_item_draw, (void* pCode, void* pModel, uint32_t kind, void* pContext)) \
-    ENGINE_CALL(void, vfx_item_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
-    ENGINE_CALL(void, vfx_shadow_before, (void* pCode, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext, uint32_t cascade, const void* pShadows)) \
     ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
     ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
     ENGINE_CALL(uint32_t, unit_shape_count, (void* pCode, const void* pUnit)) \
@@ -253,11 +251,6 @@
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
-    ENGINE_CALL(void, job_work_place, (const void* pKeyRecord, void* pHolder))   /* what the key's jobs left for the list that calls them */ \
-    /* a wait or barrier of a job's own list is kept for the list that calls the job (1: kept) */ \
-    ENGINE_CALL(uint32_t, job_keep_wait, (void* pNvnCommands, const void* pEvent, uint32_t mode, uint32_t value)) \
-    ENGINE_CALL(uint32_t, job_keep_barrier, (void* pNvnCommands, uint32_t bits)) \
-    ENGINE_CALL(uint32_t, job_keep_grid, (void* pNvnCommands, void* pDepthBuffer, uint32_t isZPrePass, uint32_t readsTable)) \
     ENGINE_CALL(void, inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 

@@ -1,6 +1,7 @@
 #include "gsys/gsys_PipelineItems.h"
 
 #include "agl/agl_DepthBufferDraw.h"
+#include "agl/agl_JobWork.h"
 #include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
@@ -41,7 +42,7 @@ void DispatchDepthGrid(RenderPipeline& pipeline, const JobContext& ctx) {
     agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(entry.depthBuffer);
     const bool readsTable = (ctx.flags & kJobFlag_TextureHandles) != 0;
     // A render job cannot dispatch: the list that calls it does
-    if ((engine::GetCalls().job_keep_grid(holder.pCommands, &depth, !isDepthOnly ? 1u : 0u, readsTable ? 1u : 0u) & 1) != 0) return;
+    if (agl::JobWork::KeepGridDispatch(holder.pCommands, depth, !isDepthOnly, readsTable)) return;
     depth.DispatchNearest(holder, !isDepthOnly, readsTable);
 }
 

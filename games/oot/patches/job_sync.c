@@ -27,8 +27,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "spine_check.h"
-#include "../../../hrhost/hr_host.h"
 GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, uint64_t, entry), as(x1, uint64_t, drawctx), as(x2, uint64_t, a2),
          as(x3, uint64_t, a3));
 GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
@@ -36,7 +34,6 @@ GUEST_FN_PTR(nvn_barrier, none, as(x0, uint64_t, cmd), as(w1, uint32_t, bits));
 GUEST_FN_PTR(nvn_call_commands, none, as(x0, uint64_t, cmd), as(w1, uint32_t, count), as(x2, uint64_t, handles));
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
-const hr_host_api *frame_spine(void);   /* frame_spine.c */
 uint64_t eng_jobs_current(uint64_t *view);   /* eng_jobs.c */
 extern volatile int64_t hos_present_count;
 
@@ -153,16 +150,6 @@ PATCH_AT(0x82c030c0, word(0xd63f0100), instead, none, job_sync_barrier, guest(co
 PATCH_AT_SITE(0x82c03310, word(0xd63f0100), instead, none, job_sync_barrier, guest(computed), sp, k(0x82c03310),
               x8, x0, w1);
 
-/* libs' own waits and barriers (1: kept). While its calls are only compared, the game's have been kept already */
-uint32_t job_sync_keep_wait(uint64_t cmd, uint64_t event, uint32_t mode, uint32_t value) {
-    if (spine_check_mode() == SPINE_CHECK_DRY) return job_view(cmd) != 0;
-    return keep_wait(cmd, event, mode, value) != 0;
-}
-uint32_t job_sync_keep_barrier(uint64_t cmd, uint32_t bits) {
-    if (spine_check_mode() == SPINE_CHECK_DRY) return job_view(cmd) != 0;
-    return keep_barrier(cmd, bits) != 0;
-}
-
 static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {
     os_mutex_lock(&kept_lock);
     Kept *k = kept_of(view);
@@ -172,14 +159,9 @@ static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {
     if (room) os_atomic_inc(&n.dispatches);
     return room;
 }
-uint32_t job_sync_keep_grid(uint64_t cmd, uint64_t entry, uint32_t z_prepass, uint32_t reads_table) {
-    const uint64_t view = job_view(cmd);
-    if (!view || spine_check_mode() == SPINE_CHECK_DRY) return view != 0;
-    return (uint32_t)keep_grid(view, entry, reads_table, z_prepass);
-}
 
 /* the view record's kept ops, on the list that calls its jobs, just before it calls them */
-void job_sync_place(uint64_t view, uint64_t drawctx) {
+static void job_sync_place(uint64_t view, uint64_t drawctx) {
     const uint64_t cmd = G64(drawctx + 216);
     Kept k;
     int have = 0;
@@ -211,7 +193,7 @@ void job_sync_place(uint64_t view, uint64_t drawctx) {
 }
 
 /* the job-call site, f_806688c0's CallCommands (cmd, count, handles) with the view record (x21) and the list's draw
-   context ([sp + 0x10]). libs calls job_sync_place itself */
+   context ([sp + 0x10]). (libs keeps its own jobs' work, agl_JobWork.h) */
 PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), sp, as(x8, proc),
          as(x0, cmd), as(w1, count), as(x2, handles), as(x21, view), as(ld(sp, 0x10), drawctx)) {
     expect(proc, P_CALL, 0x80668c80, "nvnCommandBufferCallCommands");
@@ -224,11 +206,6 @@ PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(compu
 PATCH_FUNC(0x8067c310, word(0xb9400808), body(0xf7211f1c433e65c6), aapcs, x0, job_sync_grid_dispatch,
            orig, as(x0, entry), as(x1, drawctx), x2, x3) {
     const uint64_t view = hos_guest_range(drawctx + 216, 8) ? job_view(G64(drawctx + 216)) : 0;
-    const hr_host_api *api = frame_spine();
-    if (!view && api && spine_check_mode() != SPINE_CHECK_GAME) {
-        api->spine_depth_dispatch_nearest(GP(entry), GP(drawctx), x3 & 1, x2 & 1);
-        return entry;
-    }
     if (!view) return guest_orig(orig);
     return keep_grid(view, entry, x2, x3) ? entry : guest_orig(orig);
 }

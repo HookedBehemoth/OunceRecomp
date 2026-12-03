@@ -10,6 +10,7 @@
 
 #include "engine/engine_Calls.h"
 #include "agl/agl_BlockBind.h"
+#include "agl/agl_JobWork.h"
 #include "gsys/gsys_FoliageDraws.h"
 #include "gsys/gsys_InstanceDraw.h"
 #include "gsys/gsys_MaterialBind.h"
@@ -951,16 +952,9 @@ struct EffectModel {
     const u8* pScene;              // +0x128: its +0x1b70 the effects' views
     u8 reserved130[4];
     u8 enabled;                    // +0x134: bit 0
-    u8 reserved135[3];
-    void* pBeforeKind3;            // +0x138: functions of the game, or null
-    void* pAfterKind3;             // +0x140
-    void* pBeforeKind4;            // +0x148
-    u8 reserved150[8];
-    void* pBeforeShadow;           // +0x158
+    // (+0x138..+0x158: functions called around the draws. The game sets two, an empty one and the water's wait)
 };
 static_assert(NN_OFFSETOF(EffectModel, enabled) == 0x134);
-static_assert(NN_OFFSETOF(EffectModel, pBeforeKind4) == 0x148);
-static_assert(NN_OFFSETOF(EffectModel, pBeforeShadow) == 0x158);
 constexpr usize kSceneEffectViews = 0x1b70;
 
 /// OwnerItem::kind, and the draw pass of the effects (the engine's numbers) the plain ones take
@@ -976,16 +970,13 @@ constexpr u32 Pass7 = 0x13;
 }  // namespace EffectItem
 
 /// The effects of a cascade of the sun's shadow
-void DrawShadowEffects(const EffectModel& model, void* pViews, JobContext& ctx) {
+void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
     constexpr u32 kFirstCascadePass = 9;
     constexpr u32 kCascades = 3;
     const u32 cascade = ctx.passKind - kFirstCascadePass;
     if (cascade >= kCascades) return;
     const SunShadowModule& shadows = reinterpret_cast<const RenderPipeline*>(model.pScene)->shadowModule;
     if ((shadows.flags & SunShadowModule::Flag_NoEffects) != 0) return;
-    if (model.pBeforeShadow != nullptr) {
-        Game().vfx_shadow_before(model.pBeforeShadow, reinterpret_cast<void*>(ctx.job), pViews, ctx.pPass, ctx.viewSlot, &ctx, cascade, &shadows);
-    }
     const SunShadow& shadow = shadows.pShadows[ctx.viewSlot < shadows.shadowCount ? ctx.viewSlot : 0u];
     auto* pManager = *static_cast<VfxManager* const*>(engine::GetAddresses().pVfxManager);
     const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
@@ -1009,19 +1000,9 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
         DrawVfxSceneMethod(reinterpret_cast<const RmViewRecord&>(*pPass), *static_cast<agl::DrawHolder*>(pHolder),
                            *static_cast<const RenderPassConfig*>(pViews), pass, &ctx);
     };
-    const auto callGame = [&](void* pCode) {
-        if (pCode != nullptr) Game().vfx_item_before(pCode, pHolder, pViews, pPass, ctx.viewSlot, &ctx);
-    };
     switch (kind) {
-    case EffectItem::Kind3:
-        callGame(model.pBeforeKind3);
-        drawPass(EffectItem::Pass3);
-        callGame(model.pAfterKind3);
-        break;
-    case EffectItem::Kind4:
-        callGame(model.pBeforeKind4);
-        drawPass(EffectItem::Pass4);
-        break;
+    case EffectItem::Kind3: drawPass(EffectItem::Pass3); break;
+    case EffectItem::Kind4: drawPass(EffectItem::Pass4); break;
     case EffectItem::Water: {
         auto* pManager = *static_cast<VfxManager* const*>(engine::GetAddresses().pVfxManager);
         const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
@@ -1030,7 +1011,7 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
                               ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);
         break;
     }
-    case EffectItem::Shadow: DrawShadowEffects(model, pViews, ctx); break;
+    case EffectItem::Shadow: DrawShadowEffects(model, ctx); break;
     case EffectItem::Kind7: drawPass(EffectItem::Pass7); break;
     default:
         if (kind < EffectItem::Kind3) drawPass(kind);
@@ -1262,7 +1243,10 @@ void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::List
     BindInheritedStorages(pass, holder);
 
     JobContext ctx;
-    DrawRecords(ctx, queue, holder, recordKey, pass, range, true, pInlineArg);
+    {
+        const agl::JobWork::Scope job(&keyRecord, holder.pCommands);
+        DrawRecords(ctx, queue, holder, recordKey, pass, range, true, pInlineArg);
+    }
     EndRecords(ctx);
     __atomic_fetch_add(&keyRecord.outValue, static_cast<u32>(ctx.triangleCount), __ATOMIC_RELAXED);
 
