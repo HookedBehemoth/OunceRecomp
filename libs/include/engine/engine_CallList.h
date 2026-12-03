@@ -87,7 +87,6 @@
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
-    ENGINE_CALL(void, draw_method_dispatch, (void* pVfx, void* pHolder, const void* pGroups, int32_t count, uint32_t methodMask, void* pCamera, uint32_t includesLast)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
     ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
     ENGINE_CALL(void, texture_copy_levels, (void* pFrom, void* pHolder, void* pTo)) \

@@ -178,7 +178,6 @@ GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x802867f0, none, pass_depth_probes, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
-GUEST_FN(0x8027c9e0, none, draw_method_dispatch, as(x0, void *, vfx), as(x1, void *, holder), as(x2, const void *, groups), as(w3, int32_t, count), as(w4, uint32_t, methodMask), as(x5, void *, camera), as(w6, uint32_t, includesLast));
 GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
 GUEST_FN(0x807e5bb0, none, model_list_point_calc, as(x0, void *, list), as(x1, void *, sphere));
 GUEST_FN(0x80939bd0, none, texture_copy_levels, as(x0, void *, from), as(x1, void *, holder), as(x2, void *, to));
