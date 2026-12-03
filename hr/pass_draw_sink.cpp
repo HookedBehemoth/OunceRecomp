@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "agl/agl_OcclusionQuery.h"
+#include "stand_in.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "nvn/nvn_Buffer.h"
 #include "pass_draw_sink.h"
@@ -25,78 +26,78 @@ agl::DrawState::DrawState() {
     depthClamp = 0;
 }
 
-agl::DynamicTextureAllocator* agl::GetDynamicTextureAllocator() {
+agl::DynamicTextureAllocator* agl::GetDynamicTextureAllocator() { HR_STAND_IN();
     return nullptr;
 }
-agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, JobHolder&, const DynamicTextureDesc& desc, u32) {
+agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, JobHolder&, const DynamicTextureDesc& desc, u32) { HR_STAND_IN();
     return g_draw_sink ? g_draw_sink->alloc_texture(desc) : nullptr;
 }
-void agl::FreeDynamicTexture(DynamicTextureAllocator*, TextureData* pData) {
+void agl::FreeDynamicTexture(DynamicTextureAllocator*, TextureData* pData) { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->free_texture(pData);
 }
-void agl::RenderTargetColor::ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer) {
+void agl::RenderTargetColor::ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer) { HR_STAND_IN();
     m_TextureId = -1;
     m_MipLevel = static_cast<u8>(mipLevel);
     m_Layer = static_cast<u16>(layer);
     if (g_draw_sink && pData) g_draw_sink->texture_info(pData, m_Width, m_Height, m_TextureId);
 }
-void agl::RenderTargetDepth::ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer) {
+void agl::RenderTargetDepth::ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer) { HR_STAND_IN();
     m_TextureId = -1;
     m_MipLevel = static_cast<u8>(mipLevel);
     m_Layer = static_cast<u16>(layer);
     if (g_draw_sink && pData) g_draw_sink->texture_info(pData, m_Width, m_Height, m_TextureId);
 }
 // (the sampler keeps the texture data's address in its first word)
-void agl::TextureSampler::ApplyTextureData(const TextureData& data) {
+void agl::TextureSampler::ApplyTextureData(const TextureData& data) { HR_STAND_IN();
     const TextureData* pData = &data;
     std::memcpy(m_Reserved00, &pData, sizeof pData);
 }
-s32 agl::GetViewportMode() {
+s32 agl::GetViewportMode() { HR_STAND_IN();
     return g_draw_sink ? g_draw_sink->viewport_mode() : 0;
 }
-u32 gsys::GetGraphicsBarrierFlags() {
+u32 gsys::GetGraphicsBarrierFlags() { HR_STAND_IN();
     return g_draw_sink ? g_draw_sink->graphics_barrier_flags() : 0u;
 }
-void agl::ApplyViewportScissor(const Viewport& viewport, JobHolder&, const RenderBuffer& renderBuffer) {
+void agl::ApplyViewportScissor(const Viewport& viewport, JobHolder&, const RenderBuffer& renderBuffer) { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->viewport(viewport, renderBuffer);
 }
 void agl::SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder&, const Viewport&, u32, u32 clearFlags,
                             const RenderBufferClearValues& clearValues) {
     if (g_draw_sink) g_draw_sink->setup(renderBuffer, clearFlags, clearValues);
 }
-void agl::PushRenderBuffer(JobHolder&, const RenderBuffer& renderBuffer, const char* pName) {
+void agl::PushRenderBuffer(JobHolder&, const RenderBuffer& renderBuffer, const char* pName) { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->push(renderBuffer, pName);
 }
-void agl::RenderBuffer::Bind(JobHolder&, u32, u32) const {
+void agl::RenderBuffer::Bind(JobHolder&, u32, u32) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->bind(*this);
 }
-void agl::RenderBuffer::End(JobHolder&) const {
+void agl::RenderBuffer::End(JobHolder&) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->end(*this);
 }
-void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg& arg) {
+void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg& arg) { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->occlusion_callback(arg);
 }
-const agl::PrimitiveShapeMeshes& agl::GetPrimitiveShapeMeshes() {
+const agl::PrimitiveShapeMeshes& agl::GetPrimitiveShapeMeshes() { HR_STAND_IN();
     static const PrimitiveShapeMeshes none{};
     return g_draw_sink ? g_draw_sink->primitive_meshes() : none;
 }
-const agl::PrimitiveShapeVertexArrays& agl::GetPrimitiveShapeVertexArrays() {
+const agl::PrimitiveShapeVertexArrays& agl::GetPrimitiveShapeVertexArrays() { HR_STAND_IN();
     static const PrimitiveShapeVertexArrays none{};
     return g_draw_sink ? g_draw_sink->primitive_vertex_arrays() : none;
 }
-void agl::VertexArray::BindAttributes(JobHolder&) const {
+void agl::VertexArray::BindAttributes(JobHolder&) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->vertex_array(*this, true, false);
 }
-void agl::VertexArray::BindBuffers(JobHolder&) const {
+void agl::VertexArray::BindBuffers(JobHolder&) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->vertex_array(*this, false, true);
 }
-void agl::IndexStream::Draw(JobHolder&) const {
+void agl::IndexStream::Draw(JobHolder&) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->draw(*this, 0, 1);
 }
-void agl::IndexStream::DrawInstanced(JobHolder&, s32, s32 baseInstance, u32 instanceCount) const {
+void agl::IndexStream::DrawInstanced(JobHolder&, s32, s32 baseInstance, u32 instanceCount) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->draw(*this, static_cast<uint32_t>(baseInstance), instanceCount);
 }
-void agl::IndexStream::DrawInstances(JobHolder&, u32 firstInstance, u32 instanceCount) const {
+void agl::IndexStream::DrawInstances(JobHolder&, u32 firstInstance, u32 instanceCount) const { HR_STAND_IN();
     if (g_draw_sink) g_draw_sink->draw(*this, firstInstance, instanceCount);
 }
 // (hr keeps a buffer's GPU address in its first word)

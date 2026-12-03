@@ -1,5 +1,6 @@
 // The terrain on the verified ports (terrain_port.h)
 #include "terrain_port.h"
+#include "stand_in.h"
 
 #include <algorithm>
 #include <bit>
@@ -20,9 +21,9 @@
 
 // hr streams nothing: the tscb's nodes are all loaded, and it writes the view blocks itself.
 namespace tera {
-bool Scene::RequestLevels(u32, bool) { return false; }
-void Scene::StreamRefresh(bool, bool) {}
-void Scene::ViewRefresh(u32, bool) {}
+bool Scene::RequestLevels(u32, bool) { HR_STAND_IN(); return false; }
+void Scene::StreamRefresh(bool, bool) { HR_STAND_IN(); }
+void Scene::ViewRefresh(u32, bool) { HR_STAND_IN(); }
 }  // namespace tera
 
 namespace hr {

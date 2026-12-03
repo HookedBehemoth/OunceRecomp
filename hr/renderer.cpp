@@ -1,5 +1,6 @@
 // The renderer (renderer.h).
 #include "renderer.h"
+#include "stand_in.h"
 #include "ss_shadow_port.h"
 
 #include <vulkan/utility/vk_format_utils.h>
@@ -9396,6 +9397,6 @@ void Renderer::trace_end() {
 
 }  // namespace hr
 
-const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) {
+const agl::ShaderProgram* agl::GetSystemShaderProgram(s32 index) { HR_STAND_IN();
     return index >= 0 && index < 256 ? hr::g_system_programs[index] : nullptr;
 }

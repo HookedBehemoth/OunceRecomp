@@ -1,5 +1,6 @@
 // The sun shadow's cascade records on libs (shadow_port.h).
 #include "shadow_port.h"
+#include "stand_in.h"
 
 #include <cmath>
 #include <cstring>
@@ -69,69 +70,69 @@ u32 SunShadow::TestSphereAll(const nn::util::Float4&, u32, u32) const { HR_NOT_P
 namespace gsys {
 /// f_80494020 (F+0x398): the shadow target's descriptor refresh. Its outputs (the target's description) are read by the
 /// target allocation, which hr does not run: nothing here
-void SunShadowTarget::RefreshDescription() {}
+void SunShadowTarget::RefreshDescription() { HR_STAND_IN(); }
 // (SunShadowTarget::BeginCascade, pass_sun_shadow_cascade 0x8028f980: hr draws the cascades itself and does not run
 // the target's draw state: its engine functions are inert here)
-void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
-void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
-void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
-void FreeShadowBlock(void*) {}
-s32 SunShadowTarget::GetNeededLayerCount() { return 0; }
-void SunShadowTarget::Release() {}
+void SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) { HR_STAND_IN(); }
+void SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) { HR_STAND_IN(); }
+void SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) { HR_STAND_IN(); }
+void FreeShadowBlock(void*) { HR_STAND_IN(); }
+s32 SunShadowTarget::GetNeededLayerCount() { HR_STAND_IN(); return 0; }
+void SunShadowTarget::Release() { HR_STAND_IN(); }
 // The local shadow's frustum bounds (no hr caller yet: inert)
-void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
+void CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) { HR_STAND_IN(); }
 // The local shadow pass's engine functions (no hr caller yet: inert)
-void WritePassSystemTextureTable(RmViewRecord*, u32) {}
-LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
-void SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
-void SetLocalShadowRenderTargets(LocalShadowTargets*, agl::JobHolder*) {}
-bool IsLocalShadowVfxPending() { return false; }
-void DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
-void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
-void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) {}
-void ReleaseLocalShadowTargets(LocalShadowTargets*) {}
-void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
-void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
-void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer&, f32, f32) {}
-void BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) {}
-void PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) {}
-void PublishLocalShadowMapHandle(LocalShadowLight*) {}
-ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { return {}; }
-void SetLocalShadowBlendState(const ResolveBlendState&, agl::JobHolder*, f32) {}
-void BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) {}
-void BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) {}
-LocalShadowBlock* AllocLocalShadowBlock() { return nullptr; }
-void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) {}
-void EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) {}
+void WritePassSystemTextureTable(RmViewRecord*, u32) { HR_STAND_IN(); }
+LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { HR_STAND_IN(); return {}; }
+void SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) { HR_STAND_IN(); }
+void PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
+void SetLocalShadowRenderTargets(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
+bool IsLocalShadowVfxPending() { HR_STAND_IN(); return false; }
+void DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) { HR_STAND_IN(); }
+void PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
+void DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) { HR_STAND_IN(); }
+void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw&) { HR_STAND_IN(); }
+void ReleaseLocalShadowTargets(LocalShadowTargets*) { HR_STAND_IN(); }
+void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) { HR_STAND_IN(); }
+void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) { HR_STAND_IN(); }
+void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer&, f32, f32) { HR_STAND_IN(); }
+void BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) { HR_STAND_IN(); }
+void PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) { HR_STAND_IN(); }
+void PublishLocalShadowMapHandle(LocalShadowLight*) { HR_STAND_IN(); }
+ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); return {}; }
+void SetLocalShadowBlendState(const ResolveBlendState&, agl::JobHolder*, f32) { HR_STAND_IN(); }
+void BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) { HR_STAND_IN(); }
+void BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) { HR_STAND_IN(); }
+LocalShadowBlock* AllocLocalShadowBlock() { HR_STAND_IN(); return nullptr; }
+void DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) { HR_STAND_IN(); }
+void EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { HR_STAND_IN(); }
 // The cascade loop's engine functions (no hr caller yet: inert)
-void PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
-u32 GetGraphicsSystemFlags() { return 0; }
-void ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
+void PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) { HR_STAND_IN(); }
+u32 GetGraphicsSystemFlags() { HR_STAND_IN(); return 0; }
+void ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const { HR_STAND_IN(); }
 // The VSM pass' draw functions (no hr caller yet: inert)
 ShadowShaderVariations& GetVsmShaderVariations() {
     static ShadowShaderVariations variations;
     return variations;
 }
-s32 GetShadowTextureLayerCount(const ShadowDepthArray&) { return 0; }
-void AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) {}
-void CreateShadowTextureView(void*, void*) {}
-void* AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { return nullptr; }
-void FreeShadowTemporary(void*) {}
-void SetVsmDrawState(agl::JobHolder*) {}
-void SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) {}
-void BindFullscreenQuad(agl::JobHolder*) {}
-void BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
-void SetupShaderProgram(ShadowShaderProgram&) {}
-void SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) {}
-void CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) {}
-void BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) {}
-void BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) {}
-void DrawFullscreenQuad(agl::JobHolder*) {}
-void EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) {}
-void ShadowTextureBarrier(const void*, agl::JobHolder*, u64) {}
-void SunShadowTarget::FinishVarianceShadowMap() {}
+s32 GetShadowTextureLayerCount(const ShadowDepthArray&) { HR_STAND_IN(); return 0; }
+void AllocateShadowTexture(void**, agl::JobHolder*, u8, const ShadowTextureDesc&) { HR_STAND_IN(); }
+void CreateShadowTextureView(void*, void*) { HR_STAND_IN(); }
+void* AllocateShadowTemporary(agl::JobHolder*, const ShadowTextureDesc&, u32) { HR_STAND_IN(); return nullptr; }
+void FreeShadowTemporary(void*) { HR_STAND_IN(); }
+void SetVsmDrawState(agl::JobHolder*) { HR_STAND_IN(); }
+void SetShadowViewportScissor(const ShadowViewport&, agl::JobHolder*, const ShadowFramebufferSize&) { HR_STAND_IN(); }
+void BindFullscreenQuad(agl::JobHolder*) { HR_STAND_IN(); }
+void BindShaderProgram(ShadowShaderProgram&, agl::JobHolder*) { HR_STAND_IN(); }
+void SetupShaderProgram(ShadowShaderProgram&) { HR_STAND_IN(); }
+void SetShaderUniform(const ShadowShaderUniform&, agl::JobHolder*, u32, const f32*) { HR_STAND_IN(); }
+void CommitShaderProgram(ShadowShaderProgram&, agl::JobHolder*) { HR_STAND_IN(); }
+void BindShaderTexture(ShadowShaderProgram&, agl::JobHolder*, u32, const ShadowSamplerTexture&) { HR_STAND_IN(); }
+void BeginShadowColorTarget(ShadowColorTargetView&, agl::JobHolder*, const ShadowFramebufferSize&, const ShadowViewport&) { HR_STAND_IN(); }
+void DrawFullscreenQuad(agl::JobHolder*) { HR_STAND_IN(); }
+void EndShadowColorTarget(const ShadowFramebufferSize&, agl::JobHolder*) { HR_STAND_IN(); }
+void ShadowTextureBarrier(const void*, agl::JobHolder*, u64) { HR_STAND_IN(); }
+void SunShadowTarget::FinishVarianceShadowMap() { HR_STAND_IN(); }
 }  // namespace gsys
 
 namespace hr {
@@ -167,17 +168,17 @@ static void run_view_update(gsys::SunShadowModule& module, const gsys::RmViewRec
 
 namespace nn::os {
 /// (the texture view manager's mutex: hr's is unshared)
-void LockMutex(MutexType*) {}
-void UnlockMutex(MutexType*) {}
+void LockMutex(MutexType*) { HR_STAND_IN(); }
+void UnlockMutex(MutexType*) { HR_STAND_IN(); }
 }  // namespace nn::os
 
 namespace gsys {
 /// The light source's sun light: the light block's directions (hr's model of L after its virtual +0x88)
 SunLight* GetSunLight(ShadowLightSource*) { return &hr::view_update_ctx().light; }
 /// L's virtual +0x88: its directions are the light block's already
-void UpdateSunLightView(SunLight*, SunLightViewArgs*, u32) {}
+void UpdateSunLightView(SunLight*, SunLightViewArgs*, u32) { HR_STAND_IN(); }
 /// pass_sun_shadow_alloc 0x80669460 (the override path): hr allocates its own target
-void AllocateSunShadowTarget(SunShadowTarget*, const void*, s32, u32) {}
+void AllocateSunShadowTarget(SunShadowTarget*, const void*, s32, u32) { HR_STAND_IN(); }
 // (gsys::SunShadowTarget::SyncViews, f_807319e0, runs on the view update's target; hr does not run the shadow target:
 // its outputs are the bind block's, and the graphics system it syncs with is inert here: an empty view source, no
 // default view, a manager without slots)
@@ -190,9 +191,9 @@ const ShadowViewSource& GetShadowViewSource() {
     return source;
 }
 const ShadowViewSource& GetSampledViewSource() { return GetShadowViewSource(); }
-const void* GetDefaultShadowView() { return nullptr; }
-void RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
-s32 TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
+const void* GetDefaultShadowView() { HR_STAND_IN(); return nullptr; }
+void RefreshDepthView(ShadowDepthViewInfo*, const void*) { HR_STAND_IN(); }
+s32 TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { HR_STAND_IN(); return -1; }
 /// [g_84cb5840] / [g_84cb5848]: the default camera and projection objects
 const sead::Camera& GetDefaultCamera() { return *hr::view_update_ctx().camera; }
 sead::Projection& GetDefaultProjection() { return *hr::view_update_ctx().projection; }
@@ -656,26 +657,26 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
 // setups at the compared present: hr/queue_jobs_port.cpp, which answers the setup's engine functions and the device
 // rotation; the queues' setup and the views' update write nothing the build reads; the view phases are not run)
 namespace gsys {
-void RenderPipeline::SetupQueues() {}
-void RenderPipeline::UpdateViews(RenderViewUpdateArg&) {}
-void RenderPipelineManager::WaitForPipelines() {}
-void RenderPipeline::UpdateViewFlags(RmViewRecord&) {}
-void RenderPipeline::UpdateViewSlot(u8) {}
-void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) {}
-void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) {}
-void SunShadowModule::BindViewSlots(RmViewRecord&) {}
-void SunShadowModule::UpdateViewShadow(RmViewRecord&) {}
-void ViewItemRenderer::UpdateView(RmViewRecord&) {}
-void RenderViewHelper::UpdateView(RmViewRecord&, u32) {}
-void UpdateViewItem(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) {}
-void UpdateObject3100(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) {}
-void UpdateObject3b70(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&) {}
-void UpdateObject3108(void*) {}
+void RenderPipeline::SetupQueues() { HR_STAND_IN(); }
+void RenderPipeline::UpdateViews(RenderViewUpdateArg&) { HR_STAND_IN(); }
+void RenderPipelineManager::WaitForPipelines() { HR_STAND_IN(); }
+void RenderPipeline::UpdateViewFlags(RmViewRecord&) { HR_STAND_IN(); }
+void RenderPipeline::UpdateViewSlot(u8) { HR_STAND_IN(); }
+void RenderPipelineListener::NotifyViewJob(u32, RenderPipeline&, RmViewRecord&, u32) { HR_STAND_IN(); }
+void RenderPipelineListener::NotifyFrameJob(u32, RenderPipeline&, s32) { HR_STAND_IN(); }
+void SunShadowModule::BindViewSlots(RmViewRecord&) { HR_STAND_IN(); }
+void SunShadowModule::UpdateViewShadow(RmViewRecord&) { HR_STAND_IN(); }
+void ViewItemRenderer::UpdateView(RmViewRecord&) { HR_STAND_IN(); }
+void RenderViewHelper::UpdateView(RmViewRecord&, u32) { HR_STAND_IN(); }
+void UpdateViewItem(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) { HR_STAND_IN(); }
+void UpdateObject3100(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&, const nn::util::Float2&, f32, f32, f32, f32) { HR_STAND_IN(); }
+void UpdateObject3b70(void*, u8, const RenderViewCamera*, const nn::util::MatrixRowMajor4x4f&) { HR_STAND_IN(); }
+void UpdateObject3108(void*) { HR_STAND_IN(); }
 }  // namespace gsys
 namespace nn::os {
-void YieldThread() {}
-u64 GetTlsValue(TlsSlot) { return 0; }
-s32 GetCurrentCoreNumber() { return 0; }
+void YieldThread() { HR_STAND_IN(); }
+u64 GetTlsValue(TlsSlot) { HR_STAND_IN(); return 0; }
+s32 GetCurrentCoreNumber() { HR_STAND_IN(); return 0; }
 }  // namespace nn::os
 
 // sead's heap allocation (the libs delegates' clone; not reached)

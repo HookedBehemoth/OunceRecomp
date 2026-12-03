@@ -1,4 +1,5 @@
 #include "dof_port.h"
+#include "stand_in.h"
 
 #include <algorithm>
 #include <cstring>
@@ -20,8 +21,8 @@ u32 GetGraphicsDepthMode() { return t_depth_mode; }
 
 namespace gsys {
 // The game's choice of shader programs: hr draws with its own. The indirect texture's matrix: hr does not draw it
-void DofContext::UpdatePrograms() {}
-void DofContext::UpdateIndirectMatrix() {}
+void DofContext::UpdatePrograms() { HR_STAND_IN(); }
+void DofContext::UpdateIndirectMatrix() { HR_STAND_IN(); }
 }  // namespace gsys
 
 namespace hr {

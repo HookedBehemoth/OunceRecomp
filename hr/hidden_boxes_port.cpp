@@ -1,5 +1,6 @@
 // The precomputed culling on libs (hidden_boxes_port.h).
 #include "hidden_boxes_port.h"
+#include "stand_in.h"
 
 #include <cstdlib>
 #include <map>
@@ -13,7 +14,7 @@ namespace game {
 void FreePrecomputedCullingTable(u64* pTable, sead::Heap*) { std::free(pTable); }
 }  // namespace game
 namespace gsys {
-void CloseResourceLoad(ResourceLoadHandle&) {}
+void CloseResourceLoad(ResourceLoadHandle&) { HR_STAND_IN(); }
 }  // namespace gsys
 
 namespace hr {

@@ -1,4 +1,5 @@
 #include "skeleton.h"
+#include "stand_in.h"
 
 #include <cmath>
 
@@ -134,5 +135,5 @@ namespace hr::port::render {
 /// (the ports' buffer map for hr: a GfxBuffer's nvn handle is the host pointer of the block it writes; the CPU-cached
 /// flush has nothing to do)
 uint8_t* nvn_buffer_map(uint64_t nvn_buffer) { return reinterpret_cast<uint8_t*>(nvn_buffer); }
-void nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {}
+void nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) { HR_STAND_IN(); }
 }  // namespace hr::port::render

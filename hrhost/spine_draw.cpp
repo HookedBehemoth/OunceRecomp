@@ -1,5 +1,6 @@
 // The drawing helpers' entry points (docs/graphics/seam/frame-spine.md)
 #include "hr_host.h"
+#include "hr/stand_in.h"
 
 #include <chrono>
 #include <thread>
@@ -20,41 +21,54 @@ const agl::ShaderProgram& Program(const void* program) { return *static_cast<con
 }  // namespace
 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_init_state(void* state) {
+    const hr::TranslatedFrame frame;
     agl::record::Initialize(*static_cast<agl::DrawState*>(state));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_apply_state(const void* state, void* holder) {
+    const hr::TranslatedFrame frame;
     agl::record::Apply(Holder(holder), *static_cast<const agl::DrawState*>(state));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_bind_program(const void* program, void* holder) {
+    const hr::TranslatedFrame frame;
     agl::record::BindProgram(Holder(holder), Program(program));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_resolve_program(uint32_t* dirty, const void* program) {
+    const hr::TranslatedFrame frame;
     return agl::record::ResolveProgram(*dirty, Program(program));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_bind_texture(const void* program, void* holder, uint32_t slot, void* sampler) {
+    const hr::TranslatedFrame frame;
     return agl::record::BindTexture(Holder(holder), Program(program), slot, *static_cast<agl::TextureSampler*>(sampler));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_bind_block(const void* block, void* holder, uint32_t location, int32_t element) {
+    const hr::TranslatedFrame frame;
     return agl::record::BindBlock(Holder(holder), *static_cast<const agl::UniformBlock*>(block), location, element);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_viewport(const void* viewport, void* holder, const void* buffer) {
+    const hr::TranslatedFrame frame;
     agl::record::SetViewport(Holder(holder), *static_cast<const agl::Viewport*>(viewport), *static_cast<const agl::RenderBuffer*>(buffer));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_push_target(void* holder, void* target, const char* name) {
+    const hr::TranslatedFrame frame;
     agl::record::PushTarget(Holder(holder), *static_cast<agl::RenderBuffer*>(target), name);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_pop_target(void*, void* holder) {
+    const hr::TranslatedFrame frame;
     agl::record::PopTarget(Holder(holder));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_indices(const void* indices, void* holder, uint32_t primitive, uint32_t instances) {
+    const hr::TranslatedFrame frame;
     agl::record::DrawIndices(Holder(holder), *static_cast<const agl::IndexStream*>(indices), primitive, instances);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_bind_vertex_buffers(const void* array, void* holder) {
+    const hr::TranslatedFrame frame;
     agl::record::BindVertexBuffers(Holder(holder), *static_cast<const agl::VertexArray*>(array));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_bind_vertex_states(const void* array, void* holder) {
+    const hr::TranslatedFrame frame;
     agl::record::BindVertexStates(Holder(holder), *static_cast<const agl::VertexArray*>(array));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_barrier(const void* target, void* holder, const uint32_t* stages) {
+    const hr::TranslatedFrame frame;
     agl::record::Barrier(Holder(holder), *static_cast<const agl::record::BarrierTarget*>(target), {*stages});
 }

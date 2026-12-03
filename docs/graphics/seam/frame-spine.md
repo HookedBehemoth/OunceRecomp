@@ -149,6 +149,33 @@ Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0x
 | `job_sync.c` (waits and barriers inside jobs) | unchanged |
 | `model_mirror.c` 0x80082d28 (the main view's block, bit 0xb) | unchanged |
 
+### Calls back into the game
+
+`hrhost/spine_calls.cpp` counts them over presents 600 to 800 and logs them once a run (`frame spine: call back: ...`).
+The codes of the virtual calls are host addresses: the game's program has the symbols, less `hos_image_mem` of the log's
+`boot: image` line. Measured a frame in the Deku Tree / in Hyrule Field:
+
+| Call | a frame |
+|---|---|
+| `render_job_record` (through the job patch) | 77 / 101 |
+| the storage block's alignment, f_80365940 | 68 / 94 |
+| `layer_step_test`: f_83613ab0, f_83613cd0, f_831e0f50, f_831e0f40 | 60 / 60 |
+| `texture_sampler_update` | 44 / 47 |
+| the listener's draw, f_80076cd0 | 10 / 10 |
+| `layer_step_event`: f_8006ec60, f_831e0fb0 | 10 / 10 |
+| layer draws: f_8028f3b0 (5), f_8047c620 (1) | 6 / 6 |
+| `layer_gpu_cull_graphics` (a job of kind 1) | 5 / 5 |
+| `pass_job_caller` | 5 / 5 |
+| `draw_viewport` | 4 / 4 |
+| `render_buffer_begin`, f_8025dae0 | 3 / 3.75 |
+| f_80083580 (a job of kind 2) | 1 / 1 |
+| the others, each 0.5 to 4 times | |
+| **all the game's functions and virtual functions** | **346 / 399** |
+| operating system (lock, yield, worker index) and the renderer's notes | 267 / 321 |
+
+`layer_list_begin_unused` (kind 3) does not run. The step 4 passes `pass_opaque`, `pass_gbuffer_begin` and
+`pass_deferred_shading_begin` run once a frame: step 4 takes the G-buffer path in both scenes.
+
 ### Uniform writes after the hand-over: who does each
 
 Each must run exactly once: by us or by the game, never both and never neither. Column "Who" is with hr.spine on.
@@ -162,7 +189,8 @@ Each must run exactly once: by us or by the game, never both and never neither. 
 | `ubo_ring_16mb` 0x802a8fc0 | each use gets its own piece of the ring (48 functions) | the game | not once a frame: once per use. A pass goes over to us together with its ring writes |
 | `ubo_view_pool_write` 0x80354ac0, `ubo_view_small_block_write` 0x80075d40 | calc part | the game | yes: not replaced |
 
-**Danger:** in the hrhost module `RmViewRecord::WriteEnvBlock` is an empty function (`hr/foliage_port.cpp`). Translated
-code that claims a block's first bind and then calls it leaves the block unwritten, and the game does not write it
-either. Every translated bind (`LightProbePoints`, `Foliage`, `draw_material_bind`, `sysbind_system`) needs the real
-function, or a call into the game, before it runs in place of the game's.
+**Stand-ins end the process.** hr answers about 190 of libs' engine functions with nothing or with a note
+(`RmViewRecord::WriteEnvBlock` is one), because its own drawing does not need them. Each now starts with `HR_STAND_IN()`
+(`hr/stand_in.h`). When the calling thread is inside the translated frame, it logs `frame spine: ERROR: translated code
+called hr's stand-in ...` and aborts. hr's own threads are not affected. The translated frame reaches none of them today.
+A translated bind of the environment block needs the real function, or a call into the game.

@@ -1,6 +1,7 @@
 // cull_cpu_shapes (0x8009bb80) run on libs/gsys (gsys_ShapeCull, gsys_ModelViews, gsys_InstanceDraw, gsys_JobRecord)
 // from the handed-over guest objects (hr/guest_objects.h).
 #include "cull_shapes_port.h"
+#include "stand_in.h"
 
 #include <algorithm>
 #include <array>
@@ -27,8 +28,8 @@
 #include "view_occluder.h"
 
 // (the query block's report buffer: hr keeps no GPU object behind it)
-void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
-void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const agl::detail::MemoryPool*, uint64_t, uint32_t) {}
+void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) { HR_STAND_IN(); }
+void gsys::InitializeQueryBuffer(gsys::QueryBlock&, uint64_t, const agl::detail::MemoryPool*, uint64_t, uint32_t) { HR_STAND_IN(); }
 
 namespace hr {
 

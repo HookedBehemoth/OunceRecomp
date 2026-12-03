@@ -125,4 +125,5 @@ void hr_host_frame(void) {
     if (!on) return;
     if (!loaded) loaded = load() ? 1 : -1;
     if (loaded > 0 && hos_present_count % 600 == 0) m_api->status(hos_present_count);
+    if (loaded > 0 && setting_int(SET_HR_SPINE)) m_api->spine_frame(hos_present_count);
 }

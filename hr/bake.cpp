@@ -1,5 +1,6 @@
 // A map's baked lighting (bake.h).
 #include "bake.h"
+#include "stand_in.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,9 +28,9 @@ bool BakeFileQueue::Push(BakeFileRequest& request) {
     if (g_requests) g_requests->push_back(&request);
     return g_requests != nullptr;
 }
-void BakeFileHandle::Release() {}
-void BakeFileOwner::Destroy(void*) {}
-void ReleaseResourceLoad(ResourceLoadHandle&) {}
+void BakeFileHandle::Release() { HR_STAND_IN(); }
+void BakeFileOwner::Destroy(void*) { HR_STAND_IN(); }
+void ReleaseResourceLoad(ResourceLoadHandle&) { HR_STAND_IN(); }
 }  // namespace gsys
 
 namespace hr {

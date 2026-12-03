@@ -1,5 +1,6 @@
 // The water-volume list through gsys::BuildWaterVolumeViewList: water_port.h.
 #include "water_port.h"
+#include "stand_in.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -36,7 +37,7 @@ void PhysicsShape::CalcBox(sead::BoundBox3f* pBox) const {
 }
 
 // (the volumes' bodies are found by the game's rays, whose results are handed over: hr casts none)
-PhysicsBody* PhysicsWorld::CastWaterRay(const nn::util::Float3&, const nn::util::Float3&, WaterRay) { return nullptr; }
+PhysicsBody* PhysicsWorld::CastWaterRay(const nn::util::Float3&, const nn::util::Float3&, WaterRay) { HR_STAND_IN(); return nullptr; }
 s32 PhysicsBodyPool::MakeHandle(PhysicsBody&) { return NoHandle; }
 
 }  // namespace gsys

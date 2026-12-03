@@ -1,5 +1,6 @@
 // The foliage UboCtx through libs (foliage_ctx_port.h).
 #include "foliage_ctx_port.h"
+#include "stand_in.h"
 
 #include <cstring>
 #include <map>
@@ -392,9 +393,9 @@ bool foliage_ctx_port_run(const std::vector<uint8_t>& block, FoliageCtxPort& out
 }  // namespace hr
 
 // The engine's singletons UpdateCtxBlocks reads: the world of the run in progress
-const gsys::NamedFlagTable& gsys::GetNamedFlagTable() { return hr::g_world->flagTable; }
-const gsys::FoliageLodSwitch& gsys::GetFoliageLodSwitch() { return hr::g_world->lodSwitch; }
-const gsys::FoliageLodBands& gsys::GetFoliageLodBands() { return hr::g_world->bands; }
-const gsys::FoliageGameScene& gsys::GetFoliageGameScene() { return hr::g_world->gameScene; }
-const gsys::FoliageWindManager* gsys::GetFoliageWindManager() { return &hr::g_world->windManager; }
-const gsys::FoliageEnvValues* gsys::GetFoliageEnvValues() { return &hr::g_world->envValues; }
+const gsys::NamedFlagTable& gsys::GetNamedFlagTable() { HR_STAND_IN(); return hr::g_world->flagTable; }
+const gsys::FoliageLodSwitch& gsys::GetFoliageLodSwitch() { HR_STAND_IN(); return hr::g_world->lodSwitch; }
+const gsys::FoliageLodBands& gsys::GetFoliageLodBands() { HR_STAND_IN(); return hr::g_world->bands; }
+const gsys::FoliageGameScene& gsys::GetFoliageGameScene() { HR_STAND_IN(); return hr::g_world->gameScene; }
+const gsys::FoliageWindManager* gsys::GetFoliageWindManager() { HR_STAND_IN(); return &hr::g_world->windManager; }
+const gsys::FoliageEnvValues* gsys::GetFoliageEnvValues() { HR_STAND_IN(); return &hr::g_world->envValues; }

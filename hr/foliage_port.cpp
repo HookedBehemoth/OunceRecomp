@@ -1,5 +1,6 @@
 // The foliage dispatches through libs (foliage_port.h).
 #include "foliage_port.h"
+#include "stand_in.h"
 
 #include <cstdio>
 #include <cstring>
@@ -14,7 +15,7 @@
 
 // hr fills the Env block itself: its view record's block counts as claimed, and the engine's write (which would read the
 // record's empty environment) is not linked.
-void gsys::RmViewRecord::WriteEnvBlock(s32) {}
+void gsys::RmViewRecord::WriteEnvBlock(s32) { HR_STAND_IN(); }
 
 namespace hr {
 
@@ -390,11 +391,11 @@ bool foliage_plan(const SceneInputs::FoliageStateInputs& s, const Sharcb& sharcb
 }  // namespace hr
 
 // The engine functions libs' foliage code calls (gsys_Foliage.h): the singletons, the binds into the plan's recorder
-const gsys::FoliageSystem& gsys::GetFoliageSystem() { return *hr::g_foliage_singletons.system; }
-const gsys::FoliageFluidTexture& gsys::GetFoliageFluidTexture() { return *hr::g_foliage_singletons.fluid; }
-const gsys::FoliageDefaultTextures& gsys::GetFoliageDefaultTextures() { return *hr::g_foliage_singletons.defaults; }
-const gsys::SceneDepthResources& gsys::GetSceneDepthResources() { return *hr::g_foliage_singletons.depth; }
-const gsys::TiledCacheSettings& gsys::GetTiledCacheSettings() { return *hr::g_foliage_singletons.tiled; }
+const gsys::FoliageSystem& gsys::GetFoliageSystem() { HR_STAND_IN(); return *hr::g_foliage_singletons.system; }
+const gsys::FoliageFluidTexture& gsys::GetFoliageFluidTexture() { HR_STAND_IN(); return *hr::g_foliage_singletons.fluid; }
+const gsys::FoliageDefaultTextures& gsys::GetFoliageDefaultTextures() { HR_STAND_IN(); return *hr::g_foliage_singletons.defaults; }
+const gsys::SceneDepthResources& gsys::GetSceneDepthResources() { HR_STAND_IN(); return *hr::g_foliage_singletons.depth; }
+const gsys::TiledCacheSettings& gsys::GetTiledCacheSettings() { HR_STAND_IN(); return *hr::g_foliage_singletons.tiled; }
 
 void gsys::BindUniformBlockByName(agl::JobHolder&, const agl::ShaderProgram&, const char* pName, s32, const agl::UniformBlock& block,
                                   s32) {
@@ -410,7 +411,7 @@ void gsys::BindStorageBlockListByName(agl::JobHolder&, const agl::ShaderProgram&
     if (std::strcmp(pName, "SsboGatherQuery") == 0) return hr::g_recorder->gather_query();
     hr::g_recorder->bind(hr::FoliagePlan::Bind::Kind::Storage, pName, 0, &list);
 }
-void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureSampler& sampler) const {
+void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureSampler& sampler) const { HR_STAND_IN();
     if (hr::g_draw_sink) {
         const TextureData* pData = nullptr;   // (hr/pass_draw_sink.cpp's sampler: the texture data's address first)
         std::memcpy(&pData, &sampler, sizeof pData);
@@ -418,10 +419,10 @@ void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32 slot, const TextureS
     }
     if (hr::g_recorder) hr::g_recorder->texture((uint32_t)slot, &sampler);
 }
-bool gsys::FoliageGatherQueryQueue::PushBack(FoliageGatherQuery*) {
+bool gsys::FoliageGatherQueryQueue::PushBack(FoliageGatherQuery*) { HR_STAND_IN();
     return true;   // (the readback of the queries is not run here)
 }
-gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() {
+gsys::FoliageGatherQuery* gsys::FoliageGatherQueryQueue::Pop() { HR_STAND_IN();
     // (the plan's state: whether a gather query is waiting)
     return hr::g_recorder && hr::g_recorder->world->haveQuery ? const_cast<FoliageGatherQuery*>(&hr::g_recorder->world->query) : nullptr;
 }
