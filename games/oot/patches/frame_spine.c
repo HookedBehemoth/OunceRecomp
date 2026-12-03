@@ -762,7 +762,19 @@ PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, sc
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
     count_call(&n, "scene_listener_draw");
-    const int alternate = spine_alternate_begin("scene_listener_draw");
+    /* (a check of its own for each phase and face of the two cubes that take turns) */
+#define FACES(cube, phase) {"cube listener " cube " " phase " 0", "cube listener " cube " " phase " 1", "cube listener " cube " " phase " 2", \
+                            "cube listener " cube " " phase " 3", "cube listener " cube " " phase " 4", "cube listener " cube " " phase " 5"}
+#define PHASES(cube) {FACES(cube, "0"), FACES(cube, "1"), FACES(cube, "2")}
+    static const char *const names[2][3][6] = {PHASES("a"), PHASES("b")};
+#undef PHASES
+#undef FACES
+    const char *capture = (const char *)GP(*(const uint64_t *)GP(event + 8));   /* (agl::env::CubeCaptureEvent's) */
+    const char *entry = (const char *)GP(*(const uint64_t *)(capture + 0x18));
+    const char *unit = (const char *)GP(*(const uint64_t *)(entry + 0x160));
+    const uint32_t face = *(const uint32_t *)(capture + 0x28), phase = *(const uint32_t *)(capture + 0x30), cube = *(const uint32_t *)(unit + 0x12c);
+    const int isScene = *(const uint32_t *)GP(event + 0x10) == 0;
+    const int alternate = isScene && cube < 2 && phase < 3 && face < 6 ? spine_alternate_begin(names[cube][phase][face]) : 0;
     if (alternate == 1) guest_orig(orig, scene, event);
     else api->spine_cube_face(GP(scene), GP(event));
     if (alternate) spine_alternate_end();

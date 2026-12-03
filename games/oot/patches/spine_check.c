@@ -374,7 +374,7 @@ void spine_check_memory_end(const char *what) {
 /* ---- the game's version in one frame, libs' in the next */
 extern volatile int64_t hos_present_count;
 enum { ALTERNATE_FROM = 750 };   /* (the scene of a run has been up for about 300 frames) */
-enum { ALTERNATE_LIBS = 16, ALTERNATES = 40 };   /* (a mode of its own: every call is made) */
+enum { ALTERNATE_LIBS = 16, ALTERNATES = 96 };   /* (a mode of its own: every call is made) */
 typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; call *calls; } alternate;
 static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
@@ -446,5 +446,5 @@ void spine_alternate_end(void) {
         if (i < n) print_call("* libs", &now[i]);
         if (i < a->n) print_call("* game", &a->calls[i]);
     }
-    if (a->runs % (100 / frames_between(a->what)) == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
+    if (a->runs % (strstr(a->what, "cube listener") ? 5 : 100 / frames_between(a->what)) == 0) hos_log("spine check: alternate %s: %d frame pairs, %d differ, %d calls equal", a->what, a->runs, a->differ, a->equal);
 }
