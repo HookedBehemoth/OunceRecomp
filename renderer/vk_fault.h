@@ -1,4 +1,4 @@
-// A lost device's evidence (a debug aid, on with the environment variable HOOKSHOT_GPU_FAULT=1).
+// A lost device's evidence (a debug aid, on with debug.fault).
 //
 // With VK_EXT_device_address_binding_report the driver reports every bind and unbind of a GPU virtual address range
 // (images, buffers, memory, sparse binds) through a debug messenger; each report goes into an in-memory ring (no per-event
@@ -29,7 +29,7 @@ void fault_note(uint32_t object_type, uint64_t handle, uint64_t base, uint64_t s
 /// (when on) What a present's command buffer reads: the blit's source image (0: none) and its size; the last 32 are kept and
 /// logged at a lost device with the ring's newest bind and unbind of that image
 void fault_present_note(uint64_t number, uint64_t image, uint32_t w, uint32_t h, uint64_t dst);
-/// HOOKSHOT_GPU_FAULT is on (the checks below cost nothing when off)
+/// debug.fault is on (the checks below cost nothing when off)
 bool fault_on();
 /// (when on) A queue submission: what sent it, its timeline values, chunks and command buffers (the first); the last 16 are
 /// logged at a lost device with the timeline value the GPU reached

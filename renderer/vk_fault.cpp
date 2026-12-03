@@ -134,21 +134,19 @@ void on_abort(int sig) {
 }  // namespace
 
 void fault_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail) {
-    const char* e = std::getenv("HOOKSHOT_GPU_FAULT");
-    if (!(on = e && *e && *e != '0')) return;
+    if (!(on = dbg(SET_DBG_FAULT))) return;
     for (const auto& x : exts) {
         if (!std::strcmp(x.extensionName, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) have_binding = true;
         if (!std::strcmp(x.extensionName, VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) have_fault = true;
     }
     if (have_binding) want.push_back(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME), *tail = &f_binding, tail = (void**)&f_binding.pNext;
     if (have_fault) want.push_back(VK_EXT_DEVICE_FAULT_EXTENSION_NAME), *tail = &f_fault, tail = (void**)&f_fault.pNext;
-    logf("direct: fault: on (HOOKSHOT_GPU_FAULT): %s %s, %s %s", VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME, have_binding ? "present" : "MISSING",
+    logf("direct: fault: on (debug.fault): %s %s, %s %s", VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME, have_binding ? "present" : "MISSING",
          VK_EXT_DEVICE_FAULT_EXTENSION_NAME, have_fault ? "present" : "MISSING");
 }
 
 void fault_instance_made(VkInstance instance) {
-    const char* e = std::getenv("HOOKSHOT_GPU_FAULT");
-    if (!(e && *e && *e != '0')) return;
+    if (!dbg(SET_DBG_FAULT)) return;
     auto make = (PFN_vkCreateDebugUtilsMessengerEXT)get_instance_proc(instance, "vkCreateDebugUtilsMessengerEXT");
     VkDebugUtilsMessengerCreateInfoEXT ci{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
     ci.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT;
@@ -224,7 +222,7 @@ void fault_report(const char* why) {
         }
     }
     mem_fault_snapshot();
-    if (const char* a = std::getenv("HOOKSHOT_GPU_FAULT_AT"))   // (an address from the kernel's log, to look up as well)
+    if (const char* a = dbg_value(SET_DBG_FAULTAT); a && *a)   // (an address from the kernel's log, to look up as well)
         ranges_at(std::strtoull(a, nullptr, 0), "the given address");
     write_ring();
 }

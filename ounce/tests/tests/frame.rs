@@ -268,8 +268,9 @@ fn oot_wide_save_picture() {
     assert!(rows.len() == 1 && rows[0].pc == 0x802a4824 && rows[0].word == 0xf9400108, "{rows:?}");
     assert_eq!(rows[0].io, ["w1", "w2", "w3", "w4"]);
     let src = read("games/oot/patches/oot_probes.c");
-    let s = find(&src, "PATCH_AT(0x802a4824, word(0xf9400108), after, none, hos_oot_wide_save_picture, io(w1, w2, w3, w4))");
-    let site = &src[s..s + find(&src[s..], "\n}\n") + 3];
+    let s = find(&src, "void hos_oot_save_picture_viewport(");   // (up to the end of the patch, which follows it)
+    let at = find(&src, "PATCH_AT(0x802a4824,");
+    let site = &src[s..at + find(&src[at..], "\n}\n") + 3];
     let t = Tmp::new("oot-wide-save-picture");
     let exe = build(&t, "fixture.c", &fixture("oot_wide_save_picture.c").replace("@SITE@", site), &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime")]);
     run(&mut clean(&exe));

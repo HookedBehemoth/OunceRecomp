@@ -124,7 +124,6 @@ void agl::RenderTargetColor::ApplyTextureData(const TextureData*, u32, u32) {}
 void agl::ApplyViewportScissor(const Viewport&, agl::JobHolder&, const RenderBuffer&) {}
 void agl::SetupRenderBuffer(const RenderBuffer&, agl::JobHolder&, const Viewport&, u32, u32, const RenderBufferClearValues&) {}
 void agl::RenderBuffer::End(agl::JobHolder&) const {}
-void agl::OcclusionDepthCallback::Invoke(const OcclusionDepthCallbackArg&) {}
 agl::DrawState::DrawState() {}
 void agl::DrawState::Apply(agl::JobHolder&) const {}
 void agl::VertexArray::Bind(agl::JobHolder&) const {}

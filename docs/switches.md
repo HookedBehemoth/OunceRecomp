@@ -80,6 +80,7 @@ branch while off. These are the ones you reach for first:
 | Setting | What it does |
 |---|---|
 | `debug.validation=1` | The Khronos validation layer, with synchronization validation |
+| `debug.fault=1` | A lost device writes down which GPU addresses were bound and unbound (`gpu_fault_ring.tsv`); `debug.faultat=<address>` is looked up as well |
 | `debug.strict=<present>` | Any validation warning or error from that present on ends the run |
 | `debug.logall=1`, `debug.log<part>=1` | Brings back the detailed per-block log lines (`logmesh`, `logpass`, `logdraw`, `loglists`, `logcompute`, `logpatch`, `lognvn`, `logvi`) |
 | `debug.dump=<present>[+<frames>]` | Saves every pass's targets of the frame after that present as PNGs |

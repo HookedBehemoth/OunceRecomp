@@ -118,7 +118,7 @@ hr itself, the zoo, `cmp_check` and `hrhost/engine_blocks.h` went the same day.
 | File | What it does | Patches | Lines | Verdict and reason |
 |---|---|---|---|---|
 | `diag_trace.c` | Logs entries of chosen game functions (`debug.trace`, `modelwalk`, `cullplanes`) | 49 | 1,563 | **Drop** with the mirror: its large parts feed mirror questions. Three rows are lost with the spine on. Off by default |
-| `state_snap.c` | Copies memory at a function, to test ports offline (`HOOKSHOT_SNAP`) | 44 | 539 | **Drop** when no more ports need it. No new port tests are wanted. Four rows a target, off by default |
+| `state_snap.c` | Copies memory at a function, to test ports offline (`debug.snap`) | 44 | 539 | **Drop** when no more ports need it. No new port tests are wanted. Four rows a target, off by default |
 | `spine_check.c` | Compares NVN calls of the game and libs | 0 | 457 | **Keep** until the game's versions go, then drop. It blocks B |
 | `determinism.c` | Fixed random numbers and two start aids (`debug.seed`, `start_tunic`, `start_noheat`) | 6 | 189 | **Keep**: frozen-scene comparison needs a fixed start. Off by default |
 | `diag_env.c` | Logs exposure inputs; read-back check (`debug.envlog`, `debug.capture`) | 2 | 76 | **Drop**: both are for finished questions |

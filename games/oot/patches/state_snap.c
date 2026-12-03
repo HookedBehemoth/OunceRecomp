@@ -2,7 +2,7 @@
    present, the guest's registers and a copy of its memory, written to <dump dir>/snap/<name>_<n>/ for a replay of the
    engine's function (and the port) from that state (work/handover/tools/snap_load.py loads one into unicorn).
 
-   Armed by the environment: HOOKSHOT_SNAP="name[:count][@P | @>P][,...]" or "all" (each target's default count); a
+   Armed by debug.snap="name[:count][@P | @>P][,...]" or "all" (each target's default count); a
    target is taken on its first `count` calls of the compared present (dump_present: debug.dump, debug.drawlog, else
    hr.compare), of present P (@P), or from present P on (@>P). Nothing runs otherwise (the hooks return at once).
 
@@ -47,6 +47,7 @@
 #include "hos.h"
 #include "os.h"
 #include "rx_nvn.h"
+#include "settings.h"
 #include "patches.h"
 
 extern volatile int64_t hos_present_count;   /* (hos_main.c) */
@@ -86,7 +87,7 @@ static long long ss_present(void) {
     return at;
 }
 static void ss_arm(void) {
-    const char *e = getenv("HOOKSHOT_SNAP");
+    const char *e = setting_str(SET_DBG_SNAP);
     if (e && *e) {
         char buf[512];
         snprintf(buf, sizeof buf, "%s", e);

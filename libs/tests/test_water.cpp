@@ -37,6 +37,7 @@ u64 g_LastFlushSize = 0;
 
 namespace agl::detail {
 
+void InvalidateMappedRange(MemoryPool*, s64, s64) {}
 void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
     ++g_FlushCalls;
     g_LastFlushOffset = static_cast<u64>(offset);
@@ -53,6 +54,10 @@ void agl::ViewFrustumCluster::WriteBlock() {}
 void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
                                             const nn::util::MatrixRowMajor4x3f&, const u64*) {}
 void agl::env::CubeViewArray::WriteViewPool(u32, ViewCamera*, const nn::util::MatrixRowMajor4x4f&, const sead::Frustum&, u32, u32) {}
+bool gsys::ResourceReleaseFilter::Accepts(const GameBancParamResource*) const { return false; }
+u64 gsys::GameBancParam::GetNameHashSeed() const { return 0; }
+u64 gsys::CalcMurmurHash64A(const char*, u64) { return 0; }
+s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 gsys::TextureViewManager& gsys::GetTextureViewManager() {
     static TextureViewManager manager;

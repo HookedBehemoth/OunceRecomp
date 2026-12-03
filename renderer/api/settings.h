@@ -174,6 +174,9 @@ extern "C" {
     B(DBG_FRAMES, "debug.frames", DEV, 0, "frames.csv: a row per present")                                                    \
     B(DBG_GPUTIME, "debug.gputime", DEV, 0, "the GPU's busy and idle time per present")                                       \
     B(DBG_MARKS, "debug.marks", DEV, 0, "GPU breadcrumbs for a lost device")                                                  \
+    B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
+    S(DBG_FAULTAT, "debug.faultat", DEV, "", "with debug.fault: <address> looked up as well")                                 \
+    S(DBG_SNAP, "debug.snap", DEV, "", "<name>[:<count>][@<present>],...: memory copied at a function")                       \
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
     B(DBG_CAPTURE, "debug.capture", DEV, 0, "a capture's passes kept apart")                                                  \
     S(DBG_CAPID, "debug.capid", DEV, "", "the capture's pass id")                                                             \
