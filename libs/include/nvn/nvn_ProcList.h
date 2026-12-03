@@ -128,6 +128,7 @@
     NVN_PROC(void, CommandBufferPushComputeConstants, (void* pCmd, uint32_t unk, int32_t offset, uint32_t size, const void* pData), pCmd, unk, offset, size, pData) \
     NVN_PROC(void, CommandBufferDispatchCompute, (void* pCmd, int32_t x, int32_t y, int32_t z), pCmd, x, y, z) \
     NVN_PROC(void, CommandBufferDispatchComputeIndirect, (void* pCmd, uint64_t address), pCmd, address) \
+    NVN_PROC(void, CommandBufferCopyTextureToTexture, (void* pCmd, const void* pFrom, const void* pFromView, const void* pFromRegion, const void* pTo, const void* pToView, const void* pToRegion, uint32_t flags), pCmd, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags) \
     NVN_PROC(int32_t, TextureGetWidth, (const void* pTexture), pTexture) \
     NVN_PROC(int32_t, TextureGetHeight, (const void* pTexture), pTexture) \
     NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \

@@ -6,6 +6,7 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_SunShadow.h"
 
 // The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end
@@ -15,11 +16,14 @@ namespace gsys {
 namespace {
 
 // The passes whose jobs the steps call, and the passes the system textures are written for
+constexpr s32 kPass_ReducedA = 0x18;
+constexpr s32 kPass_ReducedB = 0x19;
 constexpr s32 kPass_XluLate = 0x1a;
 constexpr s32 kPass_IndirectA = 0x1b;
 constexpr s32 kPass_IndirectB = 0x1c;
 constexpr s32 kPass_IndirectC = 0x1d;
 constexpr s32 kPass_AfterToneMapping = 0x20;
+constexpr s32 kTextures_Reduced = 0x13;
 constexpr s32 kTextures_XluLateA = 0x14;
 constexpr s32 kTextures_XluLateB = 0x18;
 constexpr s32 kTextures_Indirect = 0x15;
@@ -77,6 +81,7 @@ public:
 
 private:
     void MakeHalfColor(bool isFlagSet);
+    void DrawReducedLayers();
     void DrawXluLate();
     void DrawIndirect();
     void DrawShadowMaskTemp();
@@ -144,8 +149,34 @@ private:
 };
 
 void EffectStep::MakeHalfColor(bool isFlagSet) {
-    calls.pass_half_color(pipeline.pPassConfig, &holder, view.viewSlot, isFlagSet ? 0u : 1u);
+    DrawHalfColor(*pipeline.pPassConfig, holder, view.viewSlot, isFlagSet ? 0u : 1u);
     view.SetTexture(kSlot_HalfColor, pipeline.pPassConfig->GetEntry(view.viewSlot).halfColor);
+}
+
+/// The layers drawn into the reduced target, or without one into the view's (pass_scene_layers_b)
+void EffectStep::DrawReducedLayers() {
+    const DeferredOptions& options = *pipeline.pDeferredOptions;
+    RenderPassConfigEntry& entry = GetEntry();
+    if (options.reducedTarget != 1) {
+        SetViewport();
+        WriteTextures(kTextures_Reduced);
+        CallJobs(kPass_ReducedA);
+        CallJobs(kPass_ReducedB);
+        EndViewTarget();
+        constexpr s32 kPointAfterLayers = 5;
+        if ((options.depthAfterLayers & 1) != 0) calls.linear_depth_steps(GetDeferred(), &holder, kPointAfterLayers, &view);
+        return;
+    }
+    calls.reduced_target_begin(&config, &holder, view.viewSlot, 0);
+    WriteTextures(kTextures_Reduced);
+    CallJobs(kPass_ReducedA);
+    CallJobs(kPass_ReducedB);
+    calls.reduced_target_end(&config, &holder, view.viewSlot);
+    constexpr u32 kModeReduced = 2;
+    if (entry.depthBuffer.pReducedLevelPool != nullptr) calls.pass_nld_level(&config, &holder, view.viewSlot, kModeReduced, 0, 0, 0);
+    const u32 depthA = options.depthReducedA;
+    const u32 depthB = options.depthReducedB;
+    if ((depthA & 1) != 0 || depthB != 0) calls.reduced_depth_draw(&entry.depthBuffer, &holder, depthA, (depthB | ~depthA) & 1);
 }
 
 void EffectStep::DrawXluLate() {
@@ -203,7 +234,7 @@ void EffectStep::DrawSceneLayers() {
     }
     TellListener(0);
     if ((GetIndexedEntry().flags6 & RenderPassConfigEntry::Flag6_HalfColor) != 0) {
-        calls.pass_scene_layers_b(GetDeferred(), &holder, &view);
+        DrawReducedLayers();
     }
     TellListener(1);
     DrawXluLate();
@@ -464,9 +495,9 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
     }
     if (helper.pOptions->smaa == 1 && helper.pSmaa != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoSmaa) == 0) {
         if (isToneMapped) {
-            calls.pass_aa_color(&config, &holder, view.viewSlot);
+            BeginAntiAliasingColor(config, holder, view.viewSlot);
             DrawSmaa(GetViewTarget(), view.pViewport528);
-            calls.aa_color_end(&config, view.viewSlot);
+            EndAntiAliasingColor(config, view.viewSlot);
         } else {
             RenderPassConfigEntry& entry = GetEntry();
             DrawSmaa(entry.preToneTarget, &entry.preToneViewport);

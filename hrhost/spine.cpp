@@ -13,6 +13,8 @@
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_RenderJob.h"
 #include "agl/agl_WindowBlit.h"
+#include "gsys/gsys_SceneColor.h"
+#include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_Smaa.h"
 #include "gsys/gsys_ToneMapping.h"
 #include "nvn/nvn_Procs.h"
@@ -170,6 +172,18 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa(void* 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_target_begin(void* step) {
     const hr::TranslatedFrame frame;
     static_cast<agl::lyr::TargetBegin*>(step)->Begin();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_half_color(void* config, void* holder, uint32_t view_slot, uint32_t kind) {
+    const hr::TranslatedFrame frame;
+    gsys::DrawHalfColor(*static_cast<gsys::RenderPassConfig*>(config), *static_cast<agl::DrawHolder*>(holder), view_slot, kind);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_dispatch(void* pass, void* holder, void* config) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::SceneDispatch*>(pass)->Dispatch(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::RenderPassConfig*>(config));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_copy_texture(void* from, void* holder, void* to) {
+    const hr::TranslatedFrame frame;
+    gsys::CopyTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::DynamicTexture*>(from), *static_cast<const agl::DynamicTexture*>(to));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
     const hr::TranslatedFrame frame;

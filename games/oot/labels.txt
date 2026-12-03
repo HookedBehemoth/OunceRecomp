@@ -2551,3 +2551,6 @@
 835598a0 blit_convert  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 835553c0 blit_debug  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 83539e90 blit_overlay  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
+8027f6e0 reduced_target_begin  # named by its place in libs (gsys_Layer3DEffects.cpp)
+836c4ab0 reduced_target_end  # named by its place in libs (gsys_Layer3DEffects.cpp)
+8351d360 reduced_depth_draw  # named by its place in libs (gsys_Layer3DEffects.cpp)

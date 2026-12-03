@@ -225,7 +225,9 @@ struct DepthBufferEx {
     u8 textureB[0x920 - 0x420] = {};             // +0x0420: a texture sampler (meaning U)
     u8 textureC[0xb38 - 0x920] = {};             // +0x0920
     u8 reducedLinearDepth[0xe38 - 0xb38] = {};   // +0x0b38: the same three of the reduced depth
-    u8 reducedTextureB[0x1338 - 0xe38] = {};     // +0x0e38
+    u8 reducedTextureB[0x1218 - 0xe38] = {};     // +0x0e38
+    const void* pReducedLevelPool = nullptr;     // +0x1218: null: there is no such level (meaning U)
+    u8 reserved1220[0x1338 - 0x1220] = {};
     u8 reducedTextureC[0x1550 - 0x1338] = {};    // +0x1338
     u8 unk1550[0x2a98 - 0x1550] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView

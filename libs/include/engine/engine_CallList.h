@@ -19,8 +19,6 @@
     ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
     ENGINE_CALL(void, layer_lists_submit, (uint32_t kind, void* pLists, int32_t count, uint32_t isSplit, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
-    ENGINE_CALL(void, pass_half_color, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk)) \
-    ENGINE_CALL(void, pass_scene_layers_b, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, post_pass_at, (void* pDeferred, void* pHolder, void* pView, int32_t point)) \
     ENGINE_CALL(void, pass_shadow_mask_temp_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pTextureC, void* pTextureB)) \
     ENGINE_CALL(void, pass_view_helper_begin, (void* pHelper, void* pHolder, void* pView, void* pTexture)) \
@@ -57,14 +55,17 @@
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
     ENGINE_CALL(void, sampler_pool_check, (void* pManager)) \
     ENGINE_CALL(void, texture_sampler_show_default, (void* pSampler)) \
+    ENGINE_CALL(uint32_t, desc_register_view, (void* pManager, void* pDescriptor, void* pShape, void* pArg, const char* pName, uint32_t flags)) \
+    ENGINE_CALL(uint32_t, reduced_target_begin, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t isQuat)) \
+    ENGINE_CALL(void, reduced_target_end, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
+    ENGINE_CALL(void, pass_nld_level, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t mode, uint32_t a, uint32_t b, uint32_t c)) \
     ENGINE_CALL(void, texture_sampler_set, (void* pSampler, void* pSource)) \
     ENGINE_CALL(void, blit_copy, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_convert, (void* pHolder, void* pSampler, void* pViewport, void* pUnkA, void* pUnkB, void* pRectangle)) \
     ENGINE_CALL(void, blit_debug, (void* pHolder, void* pArguments)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, ubo_ring_16mb, (void* pResult, const void* pData, uint64_t size)) \
-    ENGINE_CALL(void, pass_aa_color, (void* pConfig, void* pHolder, uint32_t viewSlot)) \
-    ENGINE_CALL(void, aa_color_end, (void* pConfig, uint32_t viewSlot)) \
     ENGINE_CALL(void, smaa_draw, (void* pSmaa, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pViewport, void* pColor)) \
     ENGINE_CALL(void, smaa_graphics, (void* pNetwork, void* pCommands, void* pArguments)) \
     ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
@@ -243,6 +244,7 @@
     ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
+    ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
     ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
 
 // The same for data at an address of its own

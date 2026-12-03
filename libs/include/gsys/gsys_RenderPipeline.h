@@ -102,29 +102,38 @@ struct RenderPassConfigEntry {
     u8 preToneTarget[0x10] = {};                  // +0x0040: an RmViewViewport
     f32 preToneScissor[4] = {};                   // +0x0050
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
-    u8 reserved00a8[0x1c0 - 0xa8] = {};
+    u8 preToneColorTarget[0x118] = {};            // +0x00a8: a color target
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
     u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
     f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
     const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
-    u8 reserved3a68[0x3b78 - 0x3a68] = {};
+    u8 colorTarget[0x108] = {};                   // +0x3a68: a color target
+    void* pColorTexture = nullptr;                // +0x3b70: a dynamic texture
     u8 blurTextureA[0x100] = {};                  // +0x3b78: what the motion and radial blur read (meaning U)
     u8 blurTextureB[0x200] = {};                  // +0x3c78
     agl::Viewport viewport;                       // +0x3e78
-    u8 reserved3ea0[0x10] = {};
+    u8 halfColorBuffer[0x10] = {};                // +0x3ea0: a render buffer, its rectangle the scissor B
     f32 scissorB[4] = {};                         // +0x3eb0
-    u8 reserved3ec0[0x4018 - 0x3ec0] = {};
+    u8 reserved3ec0[0x3f00 - 0x3ec0] = {};
+    void* pHalfColorDepthTarget = nullptr;        // +0x3f00
+    u8 halfColorTarget[0x108] = {};               // +0x3f08: a color target
+    void* pHalfColorTexture = nullptr;            // +0x4010: a dynamic texture
     u8 halfColor[0x300] = {};                     // +0x4018: the half color, a texture sampler
     agl::Viewport viewportB;                      // +0x4318
     u8 reserved4340[0x10] = {};
     f32 scissorC[4] = {};                         // +0x4350
     u8 reserved4360[0x47b8 - 0x4360] = {};
     agl::Viewport viewportC;                      // +0x47b8
-    u8 reserved47e0[0x5120 - 0x47e0] = {};
+    u8 reducedBuffer[0x68] = {};                  // +0x47e0: the reduced target's render buffer
+    u8 reserved4848[0x4958 - 0x4848] = {};
+    u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
+    u8 reserved4c58[0x5120 - 0x4c58] = {};
     void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
-    u8 reserved5128[0x5338 - 0x5128] = {};
+    u8 reserved5128[0x5260 - 0x5128] = {};
+    void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
+    u8 reserved5268[0x5338 - 0x5268] = {};
     const RenderTargetFormat* pFormat = nullptr;  // +0x5338
-    u8 reserved5340[0x53d8 - 0x5340] = {};
+    u8 halfColorBlock[0x53d8 - 0x5340] = {};      // +0x5340: a uniform block
 
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
@@ -136,6 +145,16 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureA) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureB) == 0x3c78);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColor) == 0x4018);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pDepthCopy) == 0x5120);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, colorTarget) == 0x3a68);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pColorTexture) == 0x3b70);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBuffer) == 0x3ea0);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pHalfColorDepthTarget) == 0x3f00);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorTarget) == 0x3f08);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pHalfColorTexture) == 0x4010);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedBuffer) == 0x47e0);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedTexture) == 0x4958);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pAntiAliasingTexture) == 0x5260);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBlock) == 0x5340);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
@@ -168,7 +187,8 @@ struct RenderPassConfig {
     u8 reserved1c[4] = {};
     u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
     u32 channelByte8 = 0;                         // +0x24: the keys' channel 8 byte
-    u8 reserved28[8] = {};
+    u8 reserved28[4] = {};
+    u32 halfColorFormat = 0;                      // +0x2c: agl's
     u32 reducedChannelByte8 = 0;                  // +0x30: the water and reduced keys' channel 8 byte
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
@@ -181,6 +201,7 @@ static_assert(NN_OFFSETOF(RenderPassConfig, entryCount) == 0x08);
 static_assert(NN_OFFSETOF(RenderPassConfig, pEntries) == 0x10);
 static_assert(NN_OFFSETOF(RenderPassConfig, flags) == 0x18);
 static_assert(NN_OFFSETOF(RenderPassConfig, channelByte) == 0x20);
+static_assert(NN_OFFSETOF(RenderPassConfig, halfColorFormat) == 0x2c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte8) == 0x30);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedQuatChannelByte8) == 0x3c);
 static_assert(NN_OFFSETOF(RenderPassConfig, reducedChannelByte) == 0x44);
@@ -323,6 +344,14 @@ struct DeferredOptions {
                                                   // into the occlusion grid too (unless unk11a8)
     u8 reserved1189[0x11a8 - 0x1189] = {};
     u8 noZPrePassGrid = 0;                        // +0x11a8: bit 0
+    u8 reserved11a9[0x1568 - 0x11a9] = {};
+    u8 depthAfterLayers = 0;                      // +0x1568: bit 0
+    u8 reserved1569[0x1588 - 0x1569] = {};
+    u8 reducedTarget = 0;                         // +0x1588
+    u8 reserved1589[0x15a8 - 0x1589] = {};
+    u8 depthReducedA = 0;                         // +0x15a8
+    u8 reserved15a9[0x15c8 - 0x15a9] = {};
+    u8 depthReducedB = 0;                         // +0x15c8
 };
 static_assert(NN_OFFSETOF(DeferredOptions, zPrePass) == 0x580);
 static_assert(NN_OFFSETOF(DeferredOptions, zPrePassHighlight) == 0x5c0);
@@ -336,6 +365,9 @@ static_assert(NN_OFFSETOF(DeferredOptions, unk10c8) == 0x10c8);
 static_assert(NN_OFFSETOF(DeferredOptions, depthCopy) == 0x620);
 static_assert(NN_OFFSETOF(DeferredOptions, selectableZPrePass) == 0x1188);
 static_assert(NN_OFFSETOF(DeferredOptions, noZPrePassGrid) == 0x11a8);
+static_assert(NN_OFFSETOF(DeferredOptions, depthAfterLayers) == 0x1568);
+static_assert(NN_OFFSETOF(DeferredOptions, reducedTarget) == 0x1588);
+static_assert(NN_OFFSETOF(DeferredOptions, depthReducedB) == 0x15c8);
 
 /// The probe options (1 on)
 struct ProbeOptions {

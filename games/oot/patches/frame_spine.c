@@ -109,8 +109,6 @@ GUEST_FN(0x834c0540, none, holder_submit, as(x0, void *, jobs), as(x1, void *, h
 GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
 GUEST_FN(0x83539880, none, layer_lists_submit, as(w0, uint32_t, kind), as(x1, void *, lists), as(w2, int32_t, count), as(w3, uint32_t, isSplit), as(w4, uint32_t, unk));
 GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
-GUEST_FN(0x802a3700, none, pass_half_color, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, unk));
-GUEST_FN(0x80668370, none, pass_scene_layers_b, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8027f2b0, none, post_pass_at, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(w3, int32_t, point));
 GUEST_FN(0x83626e70, none, pass_shadow_mask_temp_draw, as(x0, void *, mask), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, textureC), as(x5, void *, textureB));
 GUEST_FN(0x8027f4c0, none, pass_view_helper_begin, as(x0, void *, helper), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, texture));
@@ -147,14 +145,17 @@ GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, vo
 GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot), as(w2, uint32_t, unk));
 GUEST_FN(0x834bf510, none, sampler_pool_check, as(x0, void *, manager));
 GUEST_FN(0x802b6720, none, texture_sampler_show_default, as(x0, void *, sampler));
+GUEST_FN(0x834bf750, w0, desc_register_view, as(x0, void *, manager), as(x1, void *, descriptor), as(x2, void *, shape), as(x3, void *, arg), as(x4, const char *, name), as(w5, uint32_t, flags));
+GUEST_FN(0x8027f6e0, w0, reduced_target_begin, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, isQuat));
+GUEST_FN(0x836c4ab0, none, reduced_target_end, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
+GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
+GUEST_FN(0x8067a850, none, pass_nld_level, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, mode), as(w4, uint32_t, a), as(w5, uint32_t, b), as(w6, uint32_t, c));
 GUEST_FN(0x809e8270, none, texture_sampler_set, as(x0, void *, sampler), as(x1, void *, source));
 GUEST_FN(0x8113f120, none, blit_copy, as(x0, void *, holder), as(x1, void *, arguments));
 GUEST_FN(0x835598a0, none, blit_convert, as(x0, void *, holder), as(x1, void *, sampler), as(x2, void *, viewport), as(x3, void *, unkA), as(x4, void *, unkB), as(x5, void *, rectangle));
 GUEST_FN(0x835553c0, none, blit_debug, as(x0, void *, holder), as(x1, void *, arguments));
 GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
 GUEST_FN(0x802a8fc0, none, ubo_ring_16mb, as(x0, void *, result), as(x1, const void *, data), as(x2, uint64_t, size));
-GUEST_FN(0x802707b0, none, pass_aa_color, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
-GUEST_FN(0x80270f20, none, aa_color_end, as(x0, void *, config), as(w1, uint32_t, viewSlot));
 GUEST_FN(0x83621ef0, none, smaa_draw, as(x0, void *, smaa), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, viewport), as(x5, void *, color));
 GUEST_FN(0x815020a0, none, smaa_graphics, as(x0, void *, network), as(x1, void *, commands), as(x2, void *, arguments));
 GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
@@ -528,6 +529,43 @@ PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, 
     else api->spine_tone_mapping(GP(pass), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, pass_scene_dispatch, orig, guest(0x80654d70),
+           sp, as(x0, pass), as(x1, holder), as(x2, config)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, pass, holder, config);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_scene_dispatch");
+    const int alternate = spine_alternate_begin("pass_scene_dispatch");
+    if (alternate == 1) guest_orig(orig, pass, holder, config);
+    else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target, orig,
+           sp, as(x0, from), as(x1, holder), as(x2, to)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, from, holder, to);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_copy_target");
+    const int alternate = spine_alternate_begin("pass_copy_target");
+    if (alternate == 1) guest_orig(orig, from, holder, to);
+    else api->spine_copy_texture(GP(from), GP(holder), GP(to));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x802a3700, word(0xd503237f), body(0x045e8f34229b674e), aapcs, none, pass_half_color, orig, guest(0x834bf750, 0x80654d70, 0x802a6d70, 0x8025dae0),
+           sp, as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, kind)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, config, holder, view_slot, kind);
+        return;
+    }
+    api->spine_half_color(GP(config), GP(holder), (uint32_t)view_slot, (uint32_t)kind);
+}
 PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig, guest(0x834bf510, 0x802b6720, 0x809e8270, 0x8113f120, 0x835598a0, 0x835553c0, 0x83539e90, 0x834bb6b0, 0x8007de00),
            sp, as(x0, blit), as(x1, holder), as(x2, window)) {
     const hr_host_api *api = spine();
@@ -565,7 +603,7 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                  0x8028c510, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
                  0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
                  0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
-                 0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x8028f500, 0x802737a0),
+                 0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x8028f500, 0x802737a0),
            sp, as(x0, display), as(x1, layer), as(w2, sort_key)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -582,7 +620,7 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                  0x8028c510, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
                  0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
                  0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
-                 0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x802737a0),
+                 0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x802737a0),
            sp, as(x0, layer), as(x1, step)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -637,7 +675,7 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
 }
 
 PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, layer_scene_layers, orig,
-           guest(0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
+           guest(0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
                  0x80664d00, 0x8028f500, 0x802731c0, 0x8067d7a0, 0x8028c510, 0x806685b0, 0x802737a0, 0x836273f0),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
@@ -648,7 +686,7 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
     api->spine_layer_scene_layers(GP(pipeline), GP(step), (int32_t)view);
 }
 PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, layer_post_effects, orig,
-           guest(0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
+           guest(0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
                  0x80664d00, 0x8028f500, 0x802731c0, 0x8067d7a0, 0x8028c510, 0x806685b0, 0x802737a0, 0x836273f0),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
@@ -659,7 +697,7 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
     api->spine_layer_post_effects(GP(pipeline), GP(step), (int32_t)view);
 }
 PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, layer_step_kind9, orig,
-           guest(0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
+           guest(0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700,
                  0x80664d00, 0x8028f500, 0x802731c0, 0x8067d7a0, 0x8028c510, 0x806685b0, 0x802737a0, 0x836273f0),
            sp, as(x0, pipeline), as(x1, step), as(w2, view)) {
     const hr_host_api *api = spine();
@@ -707,7 +745,7 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                  0x8028c510, 0x8067acb0, 0x809ecae0, 0x8360dcd0, 0x8360d9b0, 0x83614030, 0x80272ae0, 0x80664210,
                  0x8360b600, 0x8067c9a0, 0x8360d180, 0x835b4890, 0x8360d380, 0x8360d430, 0x8360d6e0, 0x8360d7b0, 0x836c3670,
                  0x8360a1b0, 0x8360da30, 0x836c36f0, 0x8360d820, 0x8067c310,
-                 0x802a3700, 0x80668370, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x802707b0, 0x80270f20, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x8028f500, 0x802737a0),
+                 0x834bf750, 0x8027f6e0, 0x836c4ab0, 0x8351d360, 0x8067a850, 0x8027f2b0, 0x83626e70, 0x8027f4c0, 0x8361b770, 0x8361aee0, 0x8361b890, 0x8361b1a0, 0x8357aa80, 0x8027be40, 0x8007f690, 0x8027c330, 0x8360de60, 0x80680b80, 0x8027e440, 0x8351dd30, 0x8351dda0, 0x835666b0, 0x835698a0, 0x83568010, 0x835a5a20, 0x8360c0a0, 0x834c2000, 0x80273120, 0x83579320, 0x8027e6c0, 0x8027f3a0, 0x8067e030, 0x836143e0, 0x835725b0, 0x83572bb0, 0x8360e020, 0x809ef7f0, 0x8354c700, 0x80273630, 0x83621ef0, 0x815020a0, 0x8027aa60, 0x80270700, 0x8028f500, 0x802737a0),
            sp, as(x0, job)) {
     const hr_host_api *api = spine();
     if (!api) {
