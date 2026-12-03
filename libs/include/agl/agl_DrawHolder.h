@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
 // The draw holder as the recording code uses it: the command list it records into, made on a thread's stack for a layer.
@@ -24,19 +25,124 @@ static_assert(NN_OFFSETOF(GraphicsDevice, pImmediateCommands) == 0x40);
 static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
 
 /// The render manager's fields the recording uses
+/// A texture object of the manager's
+struct TextureObject {
+    u8 nvnTexture[0x80] = {};   // +0x00: the NVNtexture
+    s32 references = 0;         // +0x80
+    u16 useIndex = 0;           // +0x84: of its UseRecord
+};
+static_assert(NN_OFFSETOF(TextureObject, references) == 0x80);
+static_assert(NN_OFFSETOF(TextureObject, useIndex) == 0x84);
+
+/// A registered texture's reference of its object
+struct TextureHandle {
+    TextureObject* pObject = nullptr;
+};
+
+/// The manager's texture of a texture id
+struct RegisteredTexture {
+    static constexpr u32 Flag_ClearAtUse = 1u << 0;   // cleared the first time it is a target
+    static constexpr u32 Flag_Used = 1u << 1;
+
+    s32 references = 0;
+    u32 flags = 0;                             // +0x04: Flag_*
+    u8 unk08[0x10] = {};
+    TextureHandle* pHandle = nullptr;          // +0x18
+    const void* pNvnTexture = nullptr;         // +0x20
+};
+static_assert(NN_OFFSETOF(RegisteredTexture, pHandle) == 0x18);
+static_assert(sizeof(RegisteredTexture) == 0x28);
+
+/// A list of unused objects
+template <typename T>
+struct UnusedList {
+    s32 count = 0;        // +0x00
+    s32 capacity = 0;     // +0x04
+    T** ppItems = nullptr;   // +0x08
+
+    /// (dropped when the list is full)
+    void Add(T* pItem) {
+        if (count < capacity) ppItems[count++] = pItem;
+    }
+};
+
+/// Whether the GPU has used a texture's memory since it was given out
+struct UseRecord {
+    u64 value = 0;
+    u64 unk08 = 0;
+    u8 unk10[0x10] = {};
+};
+static_assert(sizeof(UseRecord) == 0x20);
+
+/// How a use is recorded
+enum class UseReport : u8 {
+    None = 0,
+    ClearBuffer = 1,
+    Value = 2,
+    Counter0 = 3,
+    Counter16 = 4,
+};
+
 struct RenderManager {
+    static constexpr u8 ClearFlag_AtUse = 1u << 5;           // textures are cleared at their first use
+    static constexpr u8 UseFlag_Conditional = 1u << 4;       // only when the GPU finds the record not used
+    static constexpr u8 UseFlag_EnableEach = 1u << 5;        // rendering goes on after each clear, else after the last
+    static constexpr u8 UseFlag_ReportFirst = 1u << 6;       // the use is recorded before the clear, else after
     static constexpr u8 Flag_ConservativeRaster = 1u << 4;
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
     u8 jobs[0x9cc - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
     u8 barrierFlags = 0;          // +0x9cc: BarrierFlag_*
-    u8 reserved9cd[0xc97 - 0x9cd] = {};
+    u8 reserved9cd[3] = {};
+    nn::os::MutexType textureMutex;   // +0x9d0: for the lists of unused objects
+    u32 textureCount = 0;         // +0x9f0: of the registered textures
+    u8 reserved9f4[4] = {};
+    RegisteredTexture* pTextures = nullptr;   // +0x9f8
+    UnusedList<RegisteredTexture> releasedTextures[2];   // +0xa00
+    u8 reserveda20[0x10] = {};
+    UnusedList<TextureHandle> unusedHandles;   // +0xa30
+    u8 reserveda40[0x10] = {};
+    UnusedList<TextureObject> unusedObjects;   // +0xa50
+    u8 releasedList = 0;          // +0xa60: the list releases go to; past the end: the first
+    u8 reserveda61 = 0;
+    u16 firstTextureId = 0;       // +0xa62
+    u8 reserveda64[4] = {};
+    s32 registeredCount = 0;      // +0xa68
+    u8 reserveda6c[0xc94 - 0xa6c] = {};
+    u8 clearFlags = 0;            // +0xc94: ClearFlag_*
+    u8 reservedc95 = 0;
+    u8 useFlags = 0;              // +0xc96: UseFlag_*
     u8 flags = 0;                 // +0xc97: Flag_*
-    u8 reserved098[0xd1c - 0xc98] = {};
+    u8 reservedc98[4] = {};
+    UseReport useReport = UseReport::None;   // +0xc9c
+    u8 reservedc9d[0xca8 - 0xc9d] = {};
+    const u8* pUseMemory = nullptr;          // +0xca8: the uses' records, a UseRecord each
+    detail::MemoryPool* pUsePool = nullptr;  // +0xcb0: the pool they are in
+    u8 reservedcb8[0xd10 - 0xcb8] = {};
+    u64 useAddress = 0;           // +0xd10: their GPU address
+    u8 reservedd18[0xd1c - 0xd18] = {};
     s32 openCommandBuffers = 0;   // +0xd1c
+    s32 textureObjectCount = 0;   // +0xd20
+
+    /// The texture of an id (the first one's past the count)
+    RegisteredTexture& GetTexture(s32 id) {
+        const u32 index = static_cast<u32>(id) - firstTextureId;
+        return pTextures[index < textureCount ? index : 0u];
+    }
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, textureMutex) == 0x9d0);
+static_assert(NN_OFFSETOF(RenderManager, unusedHandles) == 0xa30);
+static_assert(NN_OFFSETOF(RenderManager, unusedObjects) == 0xa50);
+static_assert(NN_OFFSETOF(RenderManager, registeredCount) == 0xa68);
+static_assert(NN_OFFSETOF(RenderManager, textureObjectCount) == 0xd20);
+static_assert(NN_OFFSETOF(RenderManager, textureCount) == 0x9f0);
+static_assert(NN_OFFSETOF(RenderManager, firstTextureId) == 0xa62);
+static_assert(NN_OFFSETOF(RenderManager, clearFlags) == 0xc94);
+static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
+static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
+static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);
 static_assert(NN_OFFSETOF(RenderManager, flags) == 0xc97);
 static_assert(NN_OFFSETOF(RenderManager, openCommandBuffers) == 0xd1c);
 

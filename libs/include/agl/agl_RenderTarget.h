@@ -52,6 +52,8 @@ public:
     void* GetNvnTextureView() { return m_NvnTextureView; }
     /// The target's texture (starts as a texture view source)
     const void* GetTexture() const { return m_Reserved08; }
+    /// Its view is made again when it is not 0 (agl_DirtyWord.h)
+    u32& GetViewUpdate() { return m_ViewUpdate; }
     u16 GetLayer() const { return m_Layer; }
     u8 GetMipLevel() const { return m_MipLevel; }
     u16 GetWidth() const { return m_Width; }

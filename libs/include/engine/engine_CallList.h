@@ -87,6 +87,7 @@
     ENGINE_CALL(void, layer_item_event, (void* pCode, void* pLayer, void* pStep, void* pItem)) \
     ENGINE_CALL(void, layer_item_draw, (void* pCode, void* pObject, void* pStep)) \
     ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size)) \
+    ENGINE_CALL(void, render_target_update, (void* pCode, void* pTarget)) \
     ENGINE_CALL(void, render_buffer_begin, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, render_buffer_end, (void* pCode, void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
@@ -139,6 +140,8 @@
     ENGINE_ADDRESS(pSystemConstants)        /* -> the constants a program may ask for */ \
     ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBindStage) \
+    ENGINE_ADDRESS(pColorTargetUpdate)      /* agl::RenderTargetColor's view update, and the depth target's */ \
+    ENGINE_ADDRESS(pDepthTargetUpdate) \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
     ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */

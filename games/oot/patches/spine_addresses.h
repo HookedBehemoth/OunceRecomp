@@ -25,6 +25,8 @@
 #define SPINE_AT_pSystemConstants 0x84cb4fd0
 #define SPINE_AT_pUniformBlockBindStage 0x84cb56e8
 #define SPINE_AT_pStorageBlockBindStage 0x84cb4fb8
+#define SPINE_AT_pColorTargetUpdate 0x84cb56c0
+#define SPINE_AT_pDepthTargetUpdate 0x84cb56d0
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8

@@ -295,6 +295,155 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
     push(&target);
 }
 
+namespace {
+
+constexpr usize kVirtual_UpdateView = 0x18 / 8;
+
+/// The target's NVN view of its texture's level and layer, made again when it is out of date
+void UpdateView(RenderTarget& target, void* pEngineUpdate, s32 levels) {
+    UpdateDirty(target.GetViewUpdate(), [&](u32) {
+        void* pCode = engine::GetVirtual(&target, kVirtual_UpdateView);
+        if (pCode != pEngineUpdate) {
+            engine::GetCalls().render_target_update(pCode, &target);
+            return;
+        }
+        void* pView = target.GetNvnTextureView();
+        Nvn().TextureViewSetDefaults(pView);
+        Nvn().TextureViewSetLevels(pView, target.GetMipLevel(), levels);
+        Nvn().TextureViewSetLayers(pView, target.GetLayer(), 1);
+    });
+}
+
+void ReportUse(void* pCmd, UseReport report, u64 address) {
+    switch (report) {
+    case UseReport::None:
+        break;
+    case UseReport::ClearBuffer:
+        Nvn().CommandBufferClearBuffer(pCmd, address, sizeof(u32), 0);
+        break;
+    case UseReport::Value:
+        Nvn().CommandBufferReportValue(pCmd, 0, address);
+        break;
+    case UseReport::Counter0:
+        Nvn().CommandBufferReportCounter(pCmd, 0, address);
+        break;
+    case UseReport::Counter16:
+        Nvn().CommandBufferReportCounter(pCmd, 0x10, address);
+        break;
+    }
+}
+
+u64 GetUseValue(const RenderManager& manager, u32 index) {
+    const detail::MemoryPool& pool = *manager.pUsePool;
+    u64 offset = index * sizeof(UseRecord);
+    const detail::MemoryPoolHeap* pHeap = pool.GetHeap();
+    if (pHeap != nullptr) offset += static_cast<u64>(manager.pUseMemory - static_cast<const u8*>(pHeap->GetStorage()));
+    return reinterpret_cast<const UseRecord*>(static_cast<const u8*>(pool.GetCpuAddress()) + offset)->value;
+}
+
+/// clear(), when the texture is cleared at its first use as a target and this is it. True when it was
+template <typename F>
+bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& clear) {
+    RenderManager& manager = GetRenderManager();
+    RegisteredTexture& texture = manager.GetTexture(target.GetTextureId());
+    if (keep) {
+        if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) != 0) texture.flags |= RegisteredTexture::Flag_Used;
+        return false;
+    }
+    if ((manager.clearFlags & RenderManager::ClearFlag_AtUse) == 0) return false;
+    if ((texture.flags & RegisteredTexture::Flag_ClearAtUse) == 0) return false;
+    if ((texture.flags & RegisteredTexture::Flag_Used) != 0) return false;
+
+    const u32 useIndex = texture.pHandle->pObject->useIndex;
+    const bool isConditional = (manager.useFlags & RenderManager::UseFlag_Conditional) != 0;
+    if (!isConditional) {
+        texture.flags |= RegisteredTexture::Flag_Used;
+    } else if (GetUseValue(manager, useIndex) == 0) {
+        texture.flags |= RegisteredTexture::Flag_Used;
+        return false;
+    }
+
+    void* pCmd = holder.pCommands;
+    const u64 address = manager.useAddress + useIndex * sizeof(UseRecord);
+    const bool reportsFirst = (manager.useFlags & RenderManager::UseFlag_ReportFirst) != 0;
+    if (isConditional) {
+        Nvn().CommandBufferSetRenderEnableConditional(pCmd, 1, address);
+        if (reportsFirst) ReportUse(pCmd, manager.useReport, address);
+    }
+    clear(pCmd);
+    if (isConditional) {
+        if (!reportsFirst) ReportUse(pCmd, manager.useReport, address);
+        if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) Nvn().CommandBufferSetRenderEnable(pCmd, 1);
+    }
+    return true;
+}
+
+}  // namespace
+
+void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
+    constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
+    const engine::Addresses& addresses = engine::GetAddresses();
+    RenderManager& manager = GetRenderManager();
+
+    const void* colorTextures[ColorCount] = {};
+    const void* colorViews[ColorCount] = {};
+    s32 count = 0;
+    for (s32 i = 0; i < ColorCount; i++) {
+        RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
+        if (pTarget == nullptr || !pTarget->HasTexture()) continue;
+        colorTextures[i] = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
+        UpdateView(*pTarget, addresses.pColorTargetUpdate, 1);
+        colorViews[i] = pTarget->GetNvnTextureView();
+        count = i + 1;
+    }
+    const void* pDepthTexture = nullptr;
+    const void* pDepthView = nullptr;
+    RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
+    if (pDepth != nullptr && pDepth->HasTexture()) {
+        pDepthTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
+        UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
+        pDepthView = pDepth->GetNvnTextureView();
+    }
+    Nvn().CommandBufferSetRenderTargets(holder.pCommands, count, colorTextures, colorViews, pDepthTexture, pDepthView);
+
+    bool isCleared = false;
+    for (s32 i = 0; i < ColorCount; i++) {
+        const RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
+        if (pTarget == nullptr) continue;
+        isCleared |= ClearAtUse(holder, *pTarget, (keep >> i & 1u) != 0, [&](void* pCmd) {
+            static constexpr f32 Black[4] = {};
+            Nvn().CommandBufferClearColor(pCmd, i, Black, nvn::ClearColorMask_Rgba);
+        });
+    }
+    if (pDepth != nullptr) {
+        isCleared |= ClearAtUse(holder, *pDepth, (keep & KeepFlag::Depth) != 0, [&](void* pCmd) {
+            constexpr u8 FirstStencilFormat = 0x5d;
+            constexpr u8 StencilFormatCount = 2;
+            const f32 depth = (flags & TargetFlag::ClearDepthToZero) != 0 ? 0.0f : 1.0f;
+            const bool hasStencil = static_cast<u8>(pDepth->GetFormat() - FirstStencilFormat) < StencilFormatCount;
+            Nvn().CommandBufferClearDepthStencil(pCmd, depth, 1, 0, hasStencil ? 0xff : 0);
+        });
+    }
+    if (!isCleared) return;
+    if ((manager.useFlags & RenderManager::UseFlag_Conditional) == 0) return;
+    if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) return;
+    Nvn().CommandBufferSetRenderEnable(holder.pCommands, 1);
+}
+
+void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
+    bool isEmpty = buffer.GetRenderTargetDepth() == nullptr;
+    for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) isEmpty &= buffer.GetRenderTargetColor(i) == nullptr;
+    PushTarget(holder, buffer, isEmpty ? "Empty" : static_cast<const char*>(engine::GetAddresses().pEmptyString));
+    SetTargets(holder, buffer, flags, 0);
+}
+
+void BeginView(DrawHolder& holder, const ViewTargets& view) {
+    if (view.pBuffer == nullptr) return;
+    const bool clearsToZero = (view.pOptions->flags & ViewTargets::Options::Flag_ClearDepthToZero) != 0;
+    SetViewport(holder, *view.pViewport, *view.pBuffer);
+    BeginTargets(holder, *view.pBuffer, clearsToZero ? TargetFlag::ClearDepthToZero : 0u);
+}
+
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances) {
     if (indices.indexCount == 0) return;
     const u64 address = Nvn().BufferGetAddress(&indices.buffer);

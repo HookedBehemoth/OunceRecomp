@@ -32,6 +32,35 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName);
 /// The holder's target ends, and the one under it begins again (draw_target_end)
 void PopTarget(DrawHolder& holder);
 
+namespace TargetFlag {
+constexpr u32 ClearDepthToZero = 1u << 10;   // a depth target's first clear: to 0, not 1
+}  // namespace TargetFlag
+namespace KeepFlag {
+constexpr u32 Depth = 3u << 8;   // (bit t: color target t is not cleared at its first use, only marked used)
+}  // namespace KeepFlag
+/// The buffer's targets are the ones drawn to; those used for the first time are cleared (draw_set_render_targets)
+void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep);
+/// The buffer pushed and its targets set (f_809ebaf0)
+void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags);
+/// What drawing a view needs of it: its viewport and its targets
+struct ViewTargets {
+    struct Options {
+        u8 unk000[0x46a] = {};
+        u8 flags = 0;   // +0x46a
+        static constexpr u8 Flag_ClearDepthToZero = 1u << 2;
+    };
+    static_assert(NN_OFFSETOF(Options, flags) == 0x46a);
+
+    u8 unk000[0x18] = {};
+    const Options* pOptions = nullptr;     // +0x018
+    u8 unk020[0x500] = {};
+    RenderBuffer* pBuffer = nullptr;       // +0x520: null: nothing to do
+    const Viewport* pViewport = nullptr;   // +0x528
+};
+static_assert(NN_OFFSETOF(ViewTargets, pOptions) == 0x18);
+static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
+void BeginView(DrawHolder& holder, const ViewTargets& view);   // draw_viewport
+
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances);   // agl_index_mesh_draw
 void BindVertexBuffers(DrawHolder& holder, const VertexArray& array);   // agl_vertex_array_buffers_bind
 void BindVertexStates(DrawHolder& holder, const VertexArray& array);    // f_809f1180

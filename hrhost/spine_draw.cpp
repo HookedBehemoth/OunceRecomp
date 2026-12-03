@@ -72,3 +72,12 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_barrier(con
     const hr::TranslatedFrame frame;
     agl::record::Barrier(Holder(holder), *static_cast<const agl::record::BarrierTarget*>(target), {*stages});
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_targets(const void* buffer, void* holder, uint32_t flags, uint32_t keep) {
+    agl::record::SetTargets(Holder(holder), *static_cast<const agl::RenderBuffer*>(buffer), flags, keep);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_targets(void* buffer, void* holder, uint32_t flags) {
+    agl::record::BeginTargets(Holder(holder), *static_cast<agl::RenderBuffer*>(buffer), flags);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_view(const void* view, void* holder) {
+    agl::record::BeginView(Holder(holder), *static_cast<const agl::record::ViewTargets*>(view));
+}

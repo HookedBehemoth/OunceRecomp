@@ -195,6 +195,7 @@ GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
 static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
+GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
 static uint32_t layer_step_test(void *code, void *layer, int32_t step) { return p_layer_step_test(CODE(code), layer, step); }
 static uint32_t layer_keeps_target(void *code, void *layer) { return p_layer_keeps_target(CODE(code), layer); }
 static void layer_step_event(void *code, void *layer, void *step) { p_layer_step_event(CODE(code), layer, step); }
@@ -221,6 +222,7 @@ static void listener_draw_end(void *code, void *l, void *holder, uint32_t point,
 }
 static void listener_camera_written(void *code, void *l, void *view, void *pipeline) { p_listener_camera_written(CODE(code), l, view, pipeline); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
+static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 
 /* ---- the operating system, and the renderer */
 static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }

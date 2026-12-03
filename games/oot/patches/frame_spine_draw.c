@@ -143,3 +143,33 @@ PATCH_FUNC(0x809ebc00, word(0xf9400808), body(0x16b04eac745a27ad), aapcs, none, 
     count_call(&n, "draw_barrier");
     api->spine_barrier(GP(target), GP(holder), GP(stages));
 }
+PATCH_FUNC(0x80265760, word(0xd503237f), body(0xdf5073be64a4a463), aapcs, none, spine_draw_set_render_targets, orig, guest(0x8353a290, 0x8025d9f0), sp, as(x0, buffer), as(x1, holder), as(w2, flags), as(w3, keep)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder, flags, keep);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "draw_set_render_targets");
+    api->spine_set_targets(GP(buffer), GP(holder), flags, keep);
+}
+PATCH_FUNC(0x809ebaf0, word(0xd503237f), body(0xa3b337702dccbe79), aapcs, none, spine_draw_targets_begin, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, buffer), as(x1, holder), as(x2, unused), as(w3, flags)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, buffer, holder, unused, flags);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "draw_targets_begin");
+    api->spine_begin_targets(GP(buffer), GP(holder), flags);
+}
+PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, spine_draw_viewport, orig, guest(0x8025dae0, 0x802801f0), sp, as(x0, view), as(x1, holder)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, view, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "draw_viewport");
+    api->spine_begin_view(GP(view), GP(holder));
+}
