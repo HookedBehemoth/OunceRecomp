@@ -210,7 +210,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
 | 14 | `water_surface_vfx_draw` 0x80278650 | 550 | `pass_scene_pipeline` | doc | Barrier | `sead_look_at_camera_update`, `f_8027aef0`; 7 shared | 2 |
-| 15 | `pass_depth_probes` 0x802867f0 | 2299 | `pass_scene_pipeline` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 10 shared | 12 |
+| 15 | done (libs, `gsys_DepthProbes.cpp`; drawn in Hyrule Field, never in the Deku Tree): `pass_depth_probes` 0x802867f0 | 2299 | `pass_scene_pipeline` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 10 shared | 12 |
 | 16 | `pass_sky_a` 0x802b8eb0 | 373 | – | – | Barrier | `f_8027b1b0`; 4 shared | 2 |
 | 17 | `vfx_compute_2x1` 0x81260fc0 | 215 | – | test | – | `vfx_compute_program_bind`, `f_8002d420`, `f_8126a110`, `vfx_ring_buffer_bind_uniform`, `vfx_ring_buffer_bind_storage`, `f_8126a120`, `vfx_emitter_buffer_bind_uniform`, `vfx_emitter_buffer_bind_storage`, `f_8126a130`, `vfx_emitter_ubo_write`, `gfx_bind_storage`, `f_8126a140`, `f_812ac840`, `vfx_callbacks_compute_bind`, `f_812ac830`, `f_8126a150`, `vfx_dispatch_compute`, `f_812ac850`, `vfx_callbacks_compute_post` | 3 |
 | 18 | `pass_mip_chain_compute` 0x800672e0 | 4629 | – | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, DeviceGetTextureHandle, DispatchCompute | `uniform_block_bind`; 12 shared | 41 |
@@ -220,7 +220,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | `pass_water` 0x80279400 | 110 | `pass_water_caller` | test | – | `vfx_draw_methods_14_15`, `vfx_draw_methods_11_12`, `gfx_bind_colour_write_mask`, `vfx_draw_view_kind_method` | 1 |
 | – | `pass_water_caller` 0x80279b30 | 76 | – | – | – | – | 0 |
 | – | `pass_sky_b` 0x802b8790 | 373 | – | – | Barrier | `f_8027b1b0`; 4 shared | 2 |
-| – | `pass_weather_copy` 0x81199f00 | 76 | – | – | – | – | 0 |
+| – | nothing to translate (it only checks an object's type, no NVN call): `pass_weather_copy` 0x81199f00 | 76 | – | – | – | – | 0 |
 
 ### 4. Fluid and fog: 8 functions, 12,672 instructions
 

@@ -189,6 +189,11 @@
     X(DofTilesVertical, 0x835160d0, 0x83caebf1) \
     X(DofTilesHorizontal, 0x83516150, 0x83caebf1) \
     X(PickColor, 0x83614290, 0x83d955c6) \
+    X(ProbeInnerDepth, 0x802868fc, 0x83e15fc6) \
+    X(ProbeOuterDepth, 0x80286950, 0x83e3d998) \
+    X(ProbeInner, 0x802871e8, 0x83da0887) \
+    X(ProbeOuter, 0x80287228, 0x83ce26b4) \
+    X(ProbeMask, 0x80287858, 0x83caddb9) \
     X(BloomReduce, 0x8026f290, 0x83cfc482) \
     X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
     X(CubeFaceColor, 0x8025ec88, 0x83caec7f) \

@@ -32,8 +32,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
     calls.map_frame_hook(pMapFrame, &holder);
-    const void* pProbeInput[2] = {event.pPipeline, &view};
-    calls.pass_depth_probes(pTexturePart, &holder, viewSlot, pProbeInput);
+    pTexturePart->DrawDepthProbes(holder, viewSlot, view);
     depthProbesEvent.Signal(holder);
 
     const void* pBlock = view.pBlocks538[1];

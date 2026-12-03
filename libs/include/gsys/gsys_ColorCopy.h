@@ -43,11 +43,13 @@ struct ColorCopyPass {
     struct TexturePart {
         struct View {
             u8 input[0xf8] = {};             // +0x000: a texture sampler
-            u8 inputB[0x100] = {};           // +0x0f8: a texture sampler
+            u8 inputB[0xf8] = {};            // +0x0f8: a texture sampler
+            void* pMask = nullptr;           // +0x1f0: a dynamic texture
             void* pTextureA = nullptr;       // +0x1f8: dynamic textures
             void* pTextureB = nullptr;       // +0x200
             u8 output[0x318 - 0x208] = {};   // +0x208: a texture sampler
         };
+        static_assert(NN_OFFSETOF(View, pMask) == 0x1f0);
         static_assert(NN_OFFSETOF(View, pTextureA) == 0x1f8);
         static_assert(sizeof(View) == 0x318);
 
@@ -55,9 +57,25 @@ struct ColorCopyPass {
         u32 viewCount = 0;                   // +0x08
         u8 reserved0c[4] = {};
         View* pViews = nullptr;              // +0x10
-        u8 reserved18[0x18] = {};
+        const agl::ShaderProgram* pMaskProgram = nullptr;   // +0x18
+        u8 reserved20[0x10] = {};
         u8 flags = 0;                        // +0x30: bit 0: on
+        u8 reserved31[0x68 - 0x31] = {};
+        u32 width = 0;                       // +0x68: of the depth textures
+        u32 height = 0;
+        u32 itemMask = 0;                    // +0x70: of the models drawn into the depth textures
+        u32 probeItemMask = 0;               // +0x74: of those drawn into the probes
+        u32 keyCount = 0;                    // +0x78
+        u8 reserved7c[4] = {};
+        const RenderPassKey* pKeys = nullptr;   // +0x80: Key_*
+
+        /// The inside and the outside of the scene's shadow boxes as depths, and a mask from both (pass_depth_probes)
+        void DrawDepthProbes(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view);
     };
+    static_assert(NN_OFFSETOF(TexturePart, pMaskProgram) == 0x18);
+    static_assert(NN_OFFSETOF(TexturePart, width) == 0x68);
+    static_assert(NN_OFFSETOF(TexturePart, keyCount) == 0x78);
+    static_assert(NN_OFFSETOF(TexturePart, pKeys) == 0x80);
     static_assert(NN_OFFSETOF(TexturePart, flags) == 0x30);
     struct TexturePairs {
         struct Pair {

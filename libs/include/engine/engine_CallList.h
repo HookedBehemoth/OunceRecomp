@@ -73,7 +73,6 @@
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(void, pass_depth_probes, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, bloom_debug_draw, (const void* pBloom, void* pHolder, uint32_t view, uint32_t kind, const void* pBuffer)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
@@ -321,6 +320,11 @@
     ENGINE_PLACE(DofTilesVertical) \
     ENGINE_PLACE(DofTilesHorizontal) \
     ENGINE_PLACE(PickColor) \
+    ENGINE_PLACE(ProbeInnerDepth) \
+    ENGINE_PLACE(ProbeOuterDepth) \
+    ENGINE_PLACE(ProbeInner) \
+    ENGINE_PLACE(ProbeOuter) \
+    ENGINE_PLACE(ProbeMask) \
     ENGINE_PLACE(BloomReduce) \
     ENGINE_PLACE(BloomBlur) \
     ENGINE_PLACE(CubeFaceColor) \
