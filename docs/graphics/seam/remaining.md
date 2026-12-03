@@ -66,6 +66,7 @@ done).
 - `pass_scene_depth_helper`: the motion buffer, with its texture place, and the second camera kind are untested.
 - `pass_depth_buffer`: the drawing of the last frame's textures (f_8351d020) is untested, only the clears ran.
 - `f_802a81e0`: the rectangles (their values, the texture and the mesh draw) are untested. No scene was seen to ask for one.
+- `pass_smaa_edge`: it has a compute and a graphics version, with three texture places each. Which one the scenes run was not looked up, so one may be untested.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)
