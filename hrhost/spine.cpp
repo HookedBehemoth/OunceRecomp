@@ -365,20 +365,8 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_dof(void* s
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gpu_cull(void* cull, void* holder, void* input) {
     static_cast<gsys::GpuCull*>(cull)->Dispatch(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::GpuCull::Input*>(input));
 }
-extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_color_copy_capturing(const void* pass) {
-    return static_cast<const gsys::ColorCopyPass*>(pass)->IsCapturing() ? 1 : 0;
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_color_copy(void* pass, const void* event) {
-    static_cast<gsys::ColorCopyPass*>(pass)->Handle(*static_cast<const gsys::ColorCopyEvent*>(event));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_phase(void* scene, const void* event) {
-    static_cast<gsys::ColorCopyPass*>(scene)->DrawPhase(*static_cast<const gsys::ColorCopyEvent*>(event));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_cube_face(void* scene, const void* event) {
     static_cast<gsys::ColorCopyPass*>(scene)->DrawCubeFace(*static_cast<const gsys::CubeFaceDrawEvent*>(event));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_end(void* scene, const void* event) {
-    static_cast<gsys::ColorCopyPass*>(scene)->DrawEnd(*static_cast<const gsys::ColorCopyEvent*>(event));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_stars(void* stars, void* holder, void* view) {
     static_cast<gsys::Stars*>(stars)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::RmViewRecord*>(view));
@@ -429,9 +417,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_wri
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
     static_cast<nn::vfx::Emitter*>(emitter)->DispatchCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_before_water(void* pass, void* event) {
-    gsys::DrawBeforeWater(*static_cast<gsys::ColorCopyPass*>(pass), *static_cast<const gsys::BeforeWaterEvent*>(event));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_fluid_effects(void* fluid, void* holder, uint32_t slot, void* view, int32_t is_fog) {
     const auto draw = is_fog != 0 ? gsys::DrawFluidFogEffects : gsys::DrawFluidVelocityEffects;

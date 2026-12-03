@@ -112,15 +112,8 @@ SPINE_ENTRY void hr_host_spine_occlusion_depth(void* buffer, void* holder, const
 SPINE_ENTRY uint32_t hr_host_spine_occlusion_queries(void* set, void* holder, uint32_t view, uint32_t report) {
     return static_cast<agl::OcclusionQuerySet*>(set)->Draw(Holder(holder), view, (report & 1) != 0);
 }
-SPINE_ENTRY void hr_host_spine_pipeline_hook(void* hooks, uint32_t call, void* holder, int32_t point, void* pipeline, void* view) {
-    static_cast<gsys::PipelineListener*>(hooks)->Send(static_cast<gsys::PipelineListener::Call>(call), Holder(holder), point,
-                                                   *static_cast<gsys::RenderPipeline*>(pipeline), *static_cast<gsys::RmViewRecord*>(view));
-}
 SPINE_ENTRY void hr_host_spine_camera_alpha(void* renderer, void* holder, uint32_t view) {
     static_cast<gsys::CameraAlphaRenderer*>(renderer)->Draw(Holder(holder), view);
-}
-SPINE_ENTRY void hr_host_spine_vegetation_compute(void* pass, const void* event) {
-    static_cast<gsys::ColorCopyPass*>(pass)->Prepare(*static_cast<const gsys::ColorCopyEvent*>(event));
 }
 SPINE_ENTRY void hr_host_spine_sky_tables(void* sky, void* holder, uint32_t view) {
     gsys::DrawSkyTables(*static_cast<gsys::RmSkyGround*>(sky), Holder(holder), view);

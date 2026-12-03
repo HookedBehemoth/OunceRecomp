@@ -14,6 +14,7 @@
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_OutlineDepth.h"
+#include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
@@ -77,8 +78,6 @@ constexpr u32 kVfxComputeMask = 3u << 10;       // of VfxManagerHead::flags: whe
 constexpr u32 kVfxComputeEarly = 1u << 10;
 constexpr u32 kVfxComputeAtGBuffer = 2;
 
-constexpr u32 kListenerDraw = 0x58 / 8;
-constexpr u32 kListenerDrawEnd = 0x78 / 8;
 
 // Where the listener is asked to draw
 constexpr u32 kPoint_Start = 0;
@@ -198,9 +197,9 @@ private:
 };
 
 void OpaqueXluStep::TellListener(u32 point) {
-    if (pipeline.pListener == nullptr) return;
-    calls.listener_draw(engine::GetVirtual(pipeline.pListener, kListenerDraw), pipeline.pListener, &holder, point, &pipeline,
-                        &GetIndexedView());
+    PipelineListener* pListener = GetPipelineListener(pipeline);
+    if (pListener == nullptr) return;
+    pListener->Send(PipelineListener::Call_Draw, holder, static_cast<s32>(point), pipeline, GetIndexedView());
 }
 
 void OpaqueXluStep::DrawSunShadowPass() {
@@ -563,9 +562,8 @@ void OpaqueXluStep::FreeDepthCopy() {
 
 void OpaqueXluStep::End() {
     if (pipeline.pObject32f0 != nullptr) pipeline.pObject32f0->DrawOpaque(holder, view);
-    if (pipeline.pListener != nullptr) {
-        calls.listener_draw_end(engine::GetVirtual(pipeline.pListener, kListenerDrawEnd), pipeline.pListener, &holder, 0,
-                                &pipeline, &GetIndexedView());
+    if (PipelineListener* pListener = GetPipelineListener(pipeline)) {
+        pListener->Send(PipelineListener::Call_DrawEnd, holder, 0, pipeline, GetIndexedView());
     }
     EndViewTarget();
     agl::DepthBufferDraw::Get(GetEntry().depthBuffer).FinishGrid(holder);

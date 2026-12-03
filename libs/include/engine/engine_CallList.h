@@ -169,11 +169,6 @@
     ENGINE_CALL(uint64_t, runtime_cast, (void* pCode, void* pObject, const void* pType)) \
     ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
     ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
-    ENGINE_CALL(void, listener_view_event, (void* pCode, void* pListener, uint32_t event, void* pPipeline, void* pView)) \
-    ENGINE_CALL(void, listener_step, (void* pCode, void* pListener, void* pHolder, uint32_t phase, void* pPipeline, void* pView)) \
-    ENGINE_CALL(void, listener_draw, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
-    ENGINE_CALL(void, listener_draw_end, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
-    ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
     ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
     ENGINE_CALL(void, shape_item_draw, (void* pCode, const void* pItem, void* pContext, uint32_t lod, uint32_t flags)) \
     ENGINE_CALL(void, depth_target_changed, (void* pCode, void* pTarget)) \
@@ -557,7 +552,13 @@
     ENGINE_ADDRESS(pLightGather) \
     ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
     ENGINE_ADDRESS(pEmptyViewProjection) \
-    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, five */ \
+    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, nine */ \
+    ENGINE_ADDRESS(pMemberCallbackVirtuals)   /* the functions of a callback that calls a member */ \
+    ENGINE_ADDRESS(pScenePrepare)        /* members of the scene that the pipeline's lists call, translated here */ \
+    ENGINE_ADDRESS(pSceneBeforeWater) \
+    ENGINE_ADDRESS(pScenePhase) \
+    ENGINE_ADDRESS(pSceneEnd) \
+    ENGINE_ADDRESS(pSceneColorCopy) \
     ENGINE_ADDRESS(pFoliageLodBands)     /* the three LOD bands */ \
     ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \

@@ -106,9 +106,6 @@ void hr_host_spine_half_color(void *config, void *holder, uint32_t view_slot, ui
 void hr_host_spine_scene_source_draw(void *source, void *holder, uint32_t view_slot, void *view);
 void hr_host_spine_fog_reduced(void *source, void *holder, uint32_t view_slot, void *view);
 void hr_host_spine_gpu_cull(void *cull, void *holder, void *input);
-uint32_t hr_host_spine_color_copy_capturing(const void *pass);
-void hr_host_spine_color_copy(void *pass, const void *event);
-void hr_host_spine_scene_phase(void *scene, const void *event);
 void hr_host_spine_cube_face(void *scene, const void *event);
 void hr_host_spine_stars(void *stars, void *holder, void *view);
 void hr_host_spine_scene_dispatch(void *pass, void *holder, void *config);
@@ -127,7 +124,6 @@ int32_t hr_host_spine_vfx_set_init(void *set, void *info);
 void hr_host_spine_vfx_set_init_pending(void *set, void *info);
 void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
 void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
-void hr_host_spine_before_water(void *pass, void *event);
 void hr_host_spine_fluid_effects(void *fluid, void *holder, uint32_t slot, void *view, int32_t is_fog);
 void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
 void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
@@ -176,7 +172,6 @@ void hr_host_spine_image_show(void *image, const void *texture, uint32_t level, 
 void hr_host_spine_target_show(void *target, const void *texture, uint32_t level, uint32_t layer);
 void hr_host_spine_target_init(void *target, const void *texture, uint32_t level, uint32_t layer, uint32_t is_depth);
 void hr_host_spine_compute_list_begin(void *holder, void *parent, uint32_t kind, uint32_t options, int32_t sort_key);
-void hr_host_spine_scene_end(void *scene, const void *event);
 void hr_host_spine_depth_grid_end(void *buffer, void *holder, uint32_t has_xlu);
 void hr_host_spine_depth_grid_bind(const void *grid, void *holder, const void *program, int32_t view);
 void hr_host_spine_clear_target(const void *buffer, void *holder, int32_t index, uint32_t flags, const void *color, int32_t stencil, const void *viewport, float depth);
@@ -244,9 +239,7 @@ void hr_host_spine_foliage_mesh_placement(void *system, void *holder, void *view
 void hr_host_spine_foliage_shadow_impostors(void *system, void *holder, void *view);
 void hr_host_spine_occlusion_depth(void *buffer, void *holder, const void *callback, const void *view);
 uint32_t hr_host_spine_occlusion_queries(void *set, void *holder, uint32_t view, uint32_t report);
-void hr_host_spine_pipeline_hook(void *hooks, uint32_t hook, void *holder, int32_t point, void *pipeline, void *view);
 void hr_host_spine_camera_alpha(void *renderer, void *holder, uint32_t view);
-void hr_host_spine_vegetation_compute(void *pass, const void *event);
 void hr_host_spine_sky_tables(void *sky, void *holder, uint32_t view);
 void hr_host_spine_sampled_view(void *views, void *holder, uint32_t view, void *texture);
 void hr_host_spine_decal_ao(void *decals, void *holder);
@@ -365,21 +358,16 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_compute_list_begin) \
     X(spine_depth_grid_bind) \
     X(spine_depth_grid_end) \
-    X(spine_scene_end) \
     X(spine_setup) \
     X(spine_half_color) \
     X(spine_scene_dispatch) \
-    X(spine_color_copy) \
-    X(spine_color_copy_capturing) \
     X(spine_gpu_cull) \
     X(spine_cube_face) \
     X(spine_stars) \
-    X(spine_scene_phase) \
     X(spine_scene_source_draw) \
     X(spine_fog_reduced) \
     X(spine_copy_texture) \
     X(spine_fluid_effects) \
-    X(spine_before_water) \
     X(spine_gfx_buffer_init) \
     X(spine_gfx_buffer_finalize) \
     X(spine_gfx_pool_init) \
@@ -463,7 +451,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_scene_clear) \
     X(spine_scene_depth_prepare) \
     X(spine_reprojection) \
-    X(spine_vegetation_compute) \
     X(spine_sky_tables) \
     X(spine_sampled_view) \
     X(spine_decal_ao) \
@@ -472,7 +459,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_foliage_shadow_impostors) \
     X(spine_occlusion_depth) \
     X(spine_occlusion_queries) \
-    X(spine_pipeline_hook) \
     X(spine_camera_alpha) \
     X(spine_shading_rate_image) \
     X(spine_soft_edge_depth) \

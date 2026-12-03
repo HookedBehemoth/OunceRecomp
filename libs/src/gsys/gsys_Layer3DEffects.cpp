@@ -13,6 +13,7 @@
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneColor.h"
@@ -55,9 +56,6 @@ constexpr u32 kXluKey = 0x80000000;
 constexpr s32 kXluQueue = 3;
 constexpr u32 kXluExtraDepth = 2;
 
-constexpr u32 kListenerSceneLayers = 0x60 / 8;
-constexpr u32 kListenerEffects = 0x68 / 8;
-constexpr u32 kListenerLast = 0x70 / 8;
 
 /// The effects' manager (its first part)
 struct VfxDrawManager {
@@ -81,7 +79,7 @@ struct DebugDrawValues {
 /// One run of a step
 class EffectStep {
 public:
-    EffectStep(RenderPipeline& pipeline_, agl::DrawHolder& holder_, RmViewRecord& view_, s32 viewIndex_, u32 listenerCall_)
+    EffectStep(RenderPipeline& pipeline_, agl::DrawHolder& holder_, RmViewRecord& view_, s32 viewIndex_, PipelineListener::Call listenerCall_)
         : pipeline(pipeline_), config(*pipeline_.pPassConfig), holder(holder_), view(view_), viewIndex(viewIndex_),
           listenerCall(listenerCall_) {}
 
@@ -115,9 +113,8 @@ private:
     void DrawAfterToneMapping(bool isToneMapped);
 
     void TellListener(u32 phase, u32 index) {
-        if (pipeline.pListener == nullptr) return;
-        calls.listener_draw(engine::GetVirtual(pipeline.pListener, listenerCall), pipeline.pListener, &holder, phase, &pipeline,
-                            &GetView(index));
+        PipelineListener* pListener = GetPipelineListener(pipeline);
+        if (pListener != nullptr) pListener->Send(listenerCall, holder, static_cast<s32>(phase), pipeline, GetView(index));
     }
     void TellListener(u32 phase) { TellListener(phase, static_cast<u32>(viewIndex)); }
     void EndTarget(void* pTarget) {
@@ -153,7 +150,7 @@ private:
     agl::DrawHolder& holder;
     RmViewRecord& view;
     s32 viewIndex;
-    u32 listenerCall;
+    PipelineListener::Call listenerCall;
 };
 
 void EffectStep::MakeHalfColor(bool isFlagSet) {
@@ -625,17 +622,17 @@ RmViewRecord* GetActiveView(RenderPipeline& pipeline, s32 viewIndex, s32 step) {
 
 void DrawLayer3DSceneLayers(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::SceneLayers);
-    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerSceneLayers).DrawSceneLayers();
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_SceneLayers).DrawSceneLayers();
 }
 
 void DrawLayer3DEffects(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::PostEffects);
-    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerEffects).DrawEffects();
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_Effects).DrawEffects();
 }
 
 void DrawLayer3DLast(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::Last);
-    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, kListenerLast).DrawLast();
+    if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_Last).DrawLast();
 }
 
 }  // namespace gsys

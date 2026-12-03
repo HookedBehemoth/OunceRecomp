@@ -70,6 +70,7 @@ static_assert(NN_OFFSETOF(VisibilityQuery, slots) == 0x22);
 
 // A query set (0xb8 bytes)
 struct OcclusionQuerySet {
+    static constexpr u32 Flag_Camera = 1u << 0;   // the views' cameras are kept up to date
     static constexpr u32 Flag_Enabled = 3u;          // both bits: the queries are drawn
     static constexpr u32 Flag_Shown = 1u << 0 | 1u << 2;   // both bits: the queries' shapes are drawn over the picture
     static constexpr u32 Flag_ColorTarget = 1u << 5;   // the depth pass has a color target (written per pass)
@@ -80,7 +81,8 @@ struct OcclusionQuerySet {
     UniformBlock objectsBlock;                   // +0x18: uniform, an element a query
     sead::Buffer<OcclusionQueryView> views{};    // +0xa0
     f32 pointSize = 0.0f;                        // +0xb0
-    u32 unkb4 = 0;
+    u8 blockCopy = 0;                            // +0xb4: of the views' blocks
+    u8 unkb5[3] = {};
 
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
     bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
@@ -91,6 +93,7 @@ static_assert(NN_OFFSETOF(OcclusionQuerySet, queries) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, objectsBlock) == 0x18);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, views) == 0xa0);
 static_assert(NN_OFFSETOF(OcclusionQuerySet, pointSize) == 0xb0);
+static_assert(NN_OFFSETOF(OcclusionQuerySet, blockCopy) == 0xb4);
 static_assert(sizeof(OcclusionQuerySet) == 0xb8);
 
 // The depth pass's view element as the queries read it

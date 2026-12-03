@@ -274,14 +274,6 @@ GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, h
 GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
-GUEST_FN_PTR(p_listener_view_event, none, as(x0, void *, listener), as(w1, uint32_t, event), as(x2, void *, pipeline), as(x3, void *, view));
-GUEST_FN_PTR(p_listener_step, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, phase), as(x3, void *, pipeline),
-             as(x4, void *, view));
-GUEST_FN_PTR(p_listener_draw, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, point), as(x3, void *, pipeline),
-             as(x4, void *, view));
-GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, point), as(x3, void *, pipeline),
-             as(x4, void *, view));
-GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
 GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
 GUEST_FN_PTR(p_shape_item_draw, none, as(x0, const void *, item), as(x1, void *, context), as(w2, uint32_t, lod), as(w3, uint32_t, flags));
 GUEST_FN_PTR(p_depth_target_changed, none, as(x0, void *, target));
@@ -396,19 +388,6 @@ static uint64_t runtime_cast(void *code, void *object, const void *type) { retur
 static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
-static void listener_view_event(void *code, void *l, uint32_t event, void *pipeline, void *view) {
-    p_listener_view_event(CODE(code), l, event, pipeline, view);
-}
-static void listener_step(void *code, void *l, void *holder, uint32_t phase, void *pipeline, void *view) {
-    p_listener_step(CODE(code), l, holder, phase, pipeline, view);
-}
-static void listener_draw(void *code, void *l, void *holder, uint32_t point, void *pipeline, void *view) {
-    p_listener_draw(CODE(code), l, holder, point, pipeline, view);
-}
-static void listener_draw_end(void *code, void *l, void *holder, uint32_t point, void *pipeline, void *view) {
-    p_listener_draw_end(CODE(code), l, holder, point, pipeline, view);
-}
-static void listener_camera_written(void *code, void *l, void *view, void *pipeline) { p_listener_camera_written(CODE(code), l, view, pipeline); }
 static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
 static void shape_item_draw(void *code, const void *item, void *context, uint32_t lod, uint32_t flags) {
     p_shape_item_draw(CODE(code), item, context, lod, flags);
@@ -1044,20 +1023,6 @@ PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, 
     api->spine_vfx_set_write(GP(set), copy, GP(info));
     if (checked) spine_check_state_end("effect set's copies");
 }
-PATCH_FUNC(0x802771e0, word(0xd503237f), body(0x6971fa34c437e371), aapcs, x0, pass_water_depth_copy, orig,
-           as(x0, pass), as(x1, event)) {
-    const hr_host_api *api = spine();
-    const uint32_t *ev = GP(event);
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, pass, event);
-    static volatile int32_t n;
-    count_call(&n, "pass_water_depth_copy");
-    static const char *const names[2][2] = {{"before_water", "before_water_free"}, {"after_water", "after_water_free"}};
-    const int alternate = ev[7] <= 1 && ev[6] <= 1 ? spine_alternate_begin(names[ev[7]][ev[6]]) : 0;
-    if (alternate == 1) guest_orig(orig, pass, event);
-    else api->spine_before_water(GP(pass), GP(event));
-    if (alternate) spine_alternate_end();
-    return 1;
-}
 PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
     const hr_host_api *api = spine();
     if (!api) {
@@ -1148,56 +1113,6 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate == 1) guest_orig(orig, stars, holder, view);
     else api->spine_stars(GP(stars), GP(holder), GP(view));
     if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           as(x0, scene), as(x1, event)) {
-    const hr_host_api *api = spine();
-    const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
-    if (!api) {
-        guest_orig(orig, scene, event);
-        return;
-    }
-    static const char *const names[] = {"pass_scene_pipeline 0", "pass_scene_pipeline 8", "pass_scene_pipeline 9", "pass_scene_pipeline 0x10",
-                                        "pass_scene_pipeline 0xc"};
-    const int which = phase == 0 ? 0 : phase == 8 ? 1 : phase == 9 ? 2 : phase == 0x10 ? 3 : phase == 0xc ? 4 : -1;
-    static volatile int32_t n[5];
-    if (which >= 0) count_call(&n[which], names[which]);
-    const int alternate = which >= 0 ? spine_alternate_begin(names[which]) : 0;
-    if (alternate == 1) guest_orig(orig, scene, event);
-    else api->spine_scene_phase(GP(scene), GP(event));
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x802740c0, word(0xd503237f), body(0xe8461870fd9b4123), aapcs, w0, pass_vrs_bilateral, orig,
-           as(x0, scene), as(x1, event)) {
-    const hr_host_api *api = spine();
-    if (!api) return guest_orig(orig, scene, event);
-    static const char *const names[2][4] = {{"pass_vrs_bilateral 0", "pass_vrs_bilateral 1", "pass_vrs_bilateral 2", "pass_vrs_bilateral 3"},
-                                            {"pass_vrs_bilateral second 0", "pass_vrs_bilateral second 1", "pass_vrs_bilateral second 2", "pass_vrs_bilateral second 3"}};
-    static volatile int32_t n[2][4];
-    const uint32_t *point = (const uint32_t *)((const char *)GP(event) + 0x18);   /* the phase and the kind */
-    const int known = point[0] < 4 && point[1] < 2;
-    if (known) count_call(&n[point[1]][point[0]], names[point[1]][point[0]]);
-    const int alternate = known ? spine_alternate_begin(names[point[1]][point[0]]) : 0;
-    if (alternate == 1) guest_orig(orig, scene, event);
-    else api->spine_scene_end(GP(scene), GP(event));
-    if (alternate) spine_alternate_end();
-    return 1;
-}
-PATCH_FUNC(0x80697370, word(0xd503237f), body(0xd6b46ba6ed789985), aapcs, w0, pass_copy_color_buffer, orig,
-           as(x0, pass), as(x1, event)) {
-    const hr_host_api *api = spine();
-    if (!api || api->spine_color_copy_capturing(GP(pass))) return guest_orig(orig, pass, event);
-    static volatile int32_t n;
-    count_call(&n, "pass_copy_color_buffer");
-    /* (entered at each phase of a frame: each has a check of its own) */
-    static const char *const names[2][3] = {{"pass_copy_color_buffer 0", "pass_copy_color_buffer 1", "pass_copy_color_buffer 2"},
-                                            {"pass_copy_color_buffer second 0", "pass_copy_color_buffer second 1", "pass_copy_color_buffer second 2"}};
-    const uint32_t *point = (const uint32_t *)((const char *)GP(event) + 0x18);   /* the phase and the kind */
-    const int alternate = point[0] < 3 && point[1] < 2 ? spine_alternate_begin(names[point[1]][point[0]]) : 0;
-    if (alternate == 1) guest_orig(orig, pass, event);
-    else api->spine_color_copy(GP(pass), GP(event));
-    if (alternate) spine_alternate_end();
-    return 1;
 }
 PATCH_FUNC(0x802a3700, word(0xd503237f), body(0x045e8f34229b674e), aapcs, none, pass_half_color, orig,
            as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, kind)) {
@@ -2081,47 +1996,6 @@ PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, oc
                                           : api->spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
     if (alternate) spine_alternate_end();
     return drawn;
-}
-/* the pipeline's listener (gsys::PipelineListener). No check of its own: what the hooks draw is checked inside */
-#define PIPELINE_HOOK(name, hook) \
-    const hr_host_api *api = spine(); \
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) { \
-        guest_orig(orig, self, holder, point, pipeline, view); \
-        return; \
-    } \
-    static volatile int32_t n; \
-    count_call(&n, name); \
-    api->spine_pipeline_hook(GP(self), hook, GP(holder), (int32_t)point, GP(pipeline), GP(view));
-PATCH_FUNC(0x80076640, word(0x3941c008), body(0x280e33c99be1e59b), aapcs, none, hook_prepare, orig, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
-    PIPELINE_HOOK("pipeline hook prepare", 0)
-}
-PATCH_FUNC(0x80076cd0, word(0x3941c008), body(0xe5d71e2a6eb95b51), aapcs, none, hook_draw, orig, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
-    PIPELINE_HOOK("pipeline hook draw", 1)
-}
-PATCH_FUNC(0x80076c10, word(0x3941c008), body(0x05f079fa87834470), aapcs, none, hook_scene_layers, orig, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
-    PIPELINE_HOOK("pipeline hook scene_layers", 2)
-}
-PATCH_FUNC(0x80076580, word(0x3941c008), body(0xd47a53e3c46409d4), aapcs, none, hook_effects, orig, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
-    PIPELINE_HOOK("pipeline hook effects", 3)
-}
-PATCH_FUNC(0x80077ae0, word(0x3941c008), body(0x72e53f0b935d9c50), aapcs, none, hook_last, orig, as(x0, self), as(x1, holder), as(w2, point), as(x3, pipeline), as(x4, view)) {
-    PIPELINE_HOOK("pipeline hook last", 4)
-}
-#undef PIPELINE_HOOK
-PATCH_FUNC(0x802910a0, word(0xb9401c28), body(0xdfda3398699c4a3c), aapcs, x0, vegetation_compute, orig, as(x0, pass), as(x1, event)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, pass, event);
-    static const char *const names[] = {"pass_vegetation_compute 0", "pass_vegetation_compute 1", "pass_vegetation_compute (another)"};
-    const int32_t phase = *(const int32_t *)GP(event + 0x18), kind = *(const int32_t *)GP(event + 0x1c);   /* (gsys::ColorCopyEvent's) */
-    const int which = kind || phase < 0 || phase > 1 ? 2 : phase;
-    static volatile int32_t n[3];
-    count_call(&n[which], names[which]);
-    const int alternate = spine_alternate_begin(names[which]);
-    uint64_t result = 1;
-    if (alternate == 1) result = guest_orig(orig, pass, event);
-    else api->spine_vegetation_compute(GP(pass), GP(event));
-    if (alternate) spine_alternate_end();
-    return result;
 }
 PATCH_FUNC(0x802a1ab0, word(0xb94bc008), body(0x5da1ecb1b3b1321d), aapcs, none, sky_tables, orig, as(x0, sky), as(x1, holder), as(w2, view)) {
     const hr_host_api *api = spine();

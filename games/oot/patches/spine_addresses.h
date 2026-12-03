@@ -32,7 +32,13 @@
 #define SPINE_AT_pWorld 0x84c9e740
 #define SPINE_AT_pLayerSystem 0x84ca2780
 #define SPINE_AT_pPipelineList 0x84c9e880
-#define SPINE_AT_pPipelineListeners 0x84eb53d8
+#define SPINE_AT_pPipelineListeners 0x84eb52e8
+#define SPINE_AT_pMemberCallbackVirtuals 0x84babcf8
+#define SPINE_AT_pScenePrepare 0x802910a0
+#define SPINE_AT_pSceneBeforeWater 0x802771e0
+#define SPINE_AT_pScenePhase 0x806602e0
+#define SPINE_AT_pSceneEnd 0x802740c0
+#define SPINE_AT_pSceneColorCopy 0x80697370
 #define SPINE_AT_pPrimitiveVertexArrays 0x84ca9c38
 #define SPINE_AT_pPrimitiveMeshes 0x84ca9c30
 #define SPINE_AT_pBlitUnkA 0x84caa560

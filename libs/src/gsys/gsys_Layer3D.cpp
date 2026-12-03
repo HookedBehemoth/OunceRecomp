@@ -7,6 +7,7 @@
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
+#include "gsys/gsys_PipelineListener.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCameraHolder.h"
 #include "gsys/gsys_ViewClusters.h"
@@ -23,9 +24,6 @@ constexpr u32 kPhaseBegin = 0;
 constexpr u32 kPhaseEnd = 1;
 constexpr u32 kPipelineCameraCut = 1u << 2;
 constexpr u32 kEventTargetSet = 4;
-constexpr u32 kListenerViewEvent = 0x48 / 8;
-constexpr u32 kListenerStep = 0x50 / 8;
-constexpr u32 kListenerCameraWritten = 0x88 / 8;
 constexpr u32 kWorkItemCamera = 0x48 / 8;
 
 RmViewRecord& GetView(RenderPipeline& pipeline, s32 view) {
@@ -61,9 +59,9 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
 
 /// The listener told that a part of a layer's drawing begins or ends
 void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase, s32 viewIndex) {
-    if (pipeline.pListener == nullptr) return;
-    engine::GetCalls().listener_step(engine::GetVirtual(pipeline.pListener, kListenerStep), pipeline.pListener, pHolder,
-                                     phase, &pipeline, &GetView(pipeline, viewIndex));
+    PipelineListener* pListener = GetPipelineListener(pipeline);
+    if (pListener == nullptr) return;
+    pListener->Send(PipelineListener::Call_Prepare, *pHolder, static_cast<s32>(phase), pipeline, GetView(pipeline, viewIndex));
 }
 
 /// The sun shadow's static depth shadow of the view (f_8006fbc0 in the game)
@@ -121,10 +119,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
         view.pViewport528 = &entry.viewport;
     }
     if (pipeline.pObject32f0 != nullptr) calls.debug_view_write(pipeline.pObject32f0, &view, GetPassConfigHolder(pipeline));
-    if (pipeline.pListener != nullptr) {
-        calls.listener_view_event(engine::GetVirtual(pipeline.pListener, kListenerViewEvent), pipeline.pListener,
-                                  kEventTargetSet, &pipeline, &view);
-    }
+    if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendViewEvent(kEventTargetSet, pipeline, view);
 }
 
 void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
@@ -163,10 +158,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     if (pipeline.pObject32f0 != nullptr) calls.debug_view_flip(pipeline.pObject32f0, &view);
     const u32 depthMode = *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);
     view.WriteCameras((pipeline.flags3b14 & kPipelineCameraCut) != 0, depthMode != 0);
-    if (pipeline.pListener != nullptr) {
-        calls.listener_camera_written(engine::GetVirtual(pipeline.pListener, kListenerCameraWritten), pipeline.pListener,
-                                      &view, &pipeline);
-    }
+    if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendCameraWritten(view, pipeline);
 }
 
 }  // namespace gsys
