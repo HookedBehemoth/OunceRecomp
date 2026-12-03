@@ -38,32 +38,4 @@ void DofStage::Draw(agl::JobHolder& holder, u32 view, const agl::RenderBuffer& b
     }
 }
 
-const void* BloomStage::GetLightShaftTarget(u32 view) const {
-    if (pLightShaft == nullptr || pOptions->enableLightShaft != 1) return nullptr;
-    const u32 shaftContext = ClampIndex(pLightShaft->contextMask & view, pLightShaft->contextCount);
-    if (pLightShaft->ppContexts[shaftContext]->enabled != 1) return nullptr;
-    const u32 bloomContext = ClampIndex(pBloom->contextMask & view, pBloom->contextCount);
-    if (pBloom->ppContexts[bloomContext]->useLightShaft != 1) return nullptr;
-    return pLightShaft->pViews[ClampIndex(view, pLightShaft->viewCount)].GetCurrentTarget();
-}
-
-bool BloomStage::IsDetectUsed() const {
-    const bool allowed = pOptions->enableBloomDetect == 1 && pDetect != nullptr && (flags & Flag_NoDetect) == 0;
-    return (allowed && (detectReady & 1) != 0) || (flags & Flag_ForceDetect) != 0;
-}
-
-void BloomStage::Draw(agl::JobHolder& holder, const BloomView& view, const PostTexture* pTexture) {
-    if (pOptions->enableBloom != 1 || pBloom == nullptr || pBloom->enabled != 1) return;
-    if (!IsViewOn(pBloom->viewMask, view.index)) return;
-
-    BloomDrawArg arg;
-    arg.pBuffer = view.pBuffer;
-    arg.pViewport = view.pViewport;
-    arg.pTexture = pTexture;
-    arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
-    arg.pBufferInfo = view.pBuffer->GetRenderTargetColor(0)->GetTexture();
-    arg.pLightShaft = GetLightShaftTarget(view.index);
-    pBloom->DrawPass(reinterpret_cast<agl::DrawHolder&>(holder), view.index, arg, IsDetectUsed() ? 1 : 0);
-}
-
 }  // namespace gsys

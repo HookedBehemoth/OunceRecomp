@@ -728,6 +728,34 @@ PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, 
     else api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x809ed4d0, word(0x39423408), body(0xd1625b0859568871), aapcs, none, spine_lens_flare_occlusion, orig, guest(0x8353a610, 0x8025dae0),
+           sp, as(x0, occlusion), as(x1, holder), as(w2, view), as(x3, depth)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, occlusion, holder, view, depth);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "lens_flare_occlusion");
+    const int alternate = spine_alternate_begin("lens_flare_occlusion");
+    if (alternate == 1) guest_orig(orig, occlusion, holder, view, depth);
+    else api->spine_lens_flare_occlusion(GP(occlusion), GP(holder), view, GP(depth));
+    if (alternate) spine_alternate_end();
+}
+PATCH_FUNC(0x809d0690, word(0xd503237f), body(0x9462bfc0d27f479b), aapcs, none, spine_lens_flare, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x8356dd10),
+           sp, as(x0, flare), as(x1, holder), as(w2, view), as(x3, buffer), as(x4, viewport), as(x5, flare_view), as(x6, occlusion)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, flare, holder, view, buffer, viewport, flare_view, occlusion);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "lens_flare");
+    const int alternate = spine_alternate_begin("lens_flare");
+    if (alternate == 1) guest_orig(orig, flare, holder, view, buffer, viewport, flare_view, occlusion);
+    else api->spine_lens_flare(GP(flare), GP(holder), view, GP(buffer), GP(viewport), GP(occlusion));
+    if (alternate) spine_alternate_end();
+}
 PATCH_FUNC(0x8026a9e0, word(0xd503237f), body(0xab432c14da866584), aapcs, none, spine_pass_bloom_detect, orig,
            guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x8354c2e0), sp, as(x0, bloom), as(x1, holder), as(w2, view), as(x3, argument), as(w4, is_kept)) {
     const hr_host_api *api = frame_spine();

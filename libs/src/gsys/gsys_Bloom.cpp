@@ -165,6 +165,11 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
     DrawQuad(holder);
 }
 
+/// Entry `index`, or the first when it is past the count
+u32 ClampIndex(u32 index, u32 count) { return index < count ? index : 0; }
+
+bool IsViewOn(u32 viewMask, u32 view) { return (viewMask >> (view & 31) & 1) != 0; }
+
 constexpr f32 kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 }  // namespace
@@ -585,6 +590,35 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     for (Set& set : view.sets) {
         for (agl::DynamicTexture*& pTexture : set.levels) Free(pTexture);
     }
+}
+
+const void* BloomStage::GetLightShaftTarget(u32 view) const {
+    if (pLightShaft == nullptr || pOptions->enableLightShaft != 1) return nullptr;
+    const u32 shaftContext = ClampIndex(pLightShaft->contextMask & view, pLightShaft->contextCount);
+    if (pLightShaft->ppContexts[shaftContext]->enabled != 1) return nullptr;
+    const u32 bloomContext = ClampIndex(pBloom->contextMask & view, pBloom->contextCount);
+    if (pBloom->ppContexts[bloomContext]->useLightShaft != 1) return nullptr;
+    return pLightShaft->pViews[ClampIndex(view, pLightShaft->viewCount)].GetCurrentTarget();
+}
+
+bool BloomStage::IsDetectUsed() const {
+    const bool allowed = pOptions->enableBloomDetect == 1 && pDetect != nullptr && (flags & Flag_NoDetect) == 0;
+    return (allowed && (detectReady & 1) != 0) || (flags & Flag_ForceDetect) != 0;
+}
+
+void BloomStage::Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture) {
+    if (engine::GetCalls().is_bloom_wanted() == 0) return;
+    if (pOptions->enableBloom != 1 || pBloom == nullptr || pBloom->enabled != 1) return;
+    if (!IsViewOn(pBloom->viewMask, view.index)) return;
+
+    BloomDrawArg arg;
+    arg.pBuffer = view.pBuffer;
+    arg.pViewport = view.pViewport;
+    arg.pTexture = pTexture;
+    arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
+    arg.pBufferInfo = view.pBuffer->GetRenderTargetColor(0)->GetTexture();
+    arg.pLightShaft = GetLightShaftTarget(view.index);
+    pBloom->DrawPass(holder, view.index, arg, IsDetectUsed() ? 1 : 0);
 }
 
 }  // namespace gsys

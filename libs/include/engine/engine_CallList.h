@@ -39,8 +39,9 @@
     ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
     ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
-    ENGINE_CALL(void, pass_bloom_stage, (void* pHelper, void* pHolder, void* pView, void* pDepth)) \
-    ENGINE_CALL(void, view_items_after_bloom, (void* pItems, void* pHolder, void* pView)) \
+    ENGINE_CALL(uint64_t, lens_flare_parameters, (const void* pFlare)) \
+    ENGINE_CALL(void, lens_flare_draw, (void* pCode, void* pFlare, void* pHolder, uint32_t view, void* pBuffer, const void* pViewport, const void* pFlareView, void* pOcclusion)) \
+    ENGINE_CALL(uint32_t, is_bloom_wanted, (void))          /* the player's setting */ \
     ENGINE_CALL(void, depth_buffer_effects_end, (void* pDepthBuffer, void* pHolder, uint32_t hasXlu)) \
     ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
@@ -370,6 +371,7 @@
     ENGINE_ADDRESS(pUniformRing)            /* -> the ring of uniform memory */ \
     ENGINE_ADDRESS(pDepthTargetUpdate) \
     ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
+    ENGINE_ADDRESS(pDefaultClearValues) \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
     ENGINE_ADDRESS(pDrawInstancedItem)      /* the other shape items' draws, translated here, and the effects' */ \

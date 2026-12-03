@@ -130,8 +130,7 @@ GUEST_FN(0x8360c0a0, none, reflection_view_end, as(x0, void *, reflection), as(w
 GUEST_FN(0x834c2000, none, view_item_object90_end, as(x0, void *, object), as(w1, int32_t, view));
 GUEST_FN(0x80273120, none, view_targets_free_at_effects, as(x0, void *, deferred), as(x1, void *, view));
 GUEST_FN(0x83579320, none, view_helper_object78_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, unk));
-GUEST_FN(0x8027e6c0, none, pass_bloom_stage, as(x0, void *, helper), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, depth));
-GUEST_FN(0x8027f3a0, none, view_items_after_bloom, as(x0, void *, items), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8356dd10, x0, lens_flare_parameters, as(x0, const void *, flare));
 GUEST_FN(0x8067e030, none, depth_buffer_effects_end, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, hasXlu));
 GUEST_FN(0x836143e0, none, debug_values_make, as(x0, void *, values), as(x1, void *, view), as(x2, void *, config));
 GUEST_FN(0x835725b0, none, debug_object_draw_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
@@ -300,6 +299,8 @@ GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void 
              as(x4, uint64_t, address), as(x5, uint64_t, size));
 GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
 GUEST_FN_PTR(p_render_buffer_begin, none, as(x0, void *, buffer), as(x1, void *, holder));
+GUEST_FN_PTR(p_lens_flare_draw, none, as(x0, void *, flare), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, buffer), as(x4, const void *, viewport),
+             as(x5, const void *, flare_view), as(x6, void *, occlusion));
 GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
 GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
@@ -342,6 +343,10 @@ static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_o
 static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
 GUEST_FN_PTR(p_storage_block_barrier, none, as(x0, void *, block), as(x1, void *, holder), as(x2, const void *, option));
 static void storage_block_barrier(void *code, void *block, void *holder, const void *option) { p_storage_block_barrier(CODE(code), block, holder, option); }
+static void lens_flare_draw(void *code, void *flare, void *holder, uint32_t view, void *buffer, const void *viewport, const void *flare_view, void *occlusion) {
+    p_lens_flare_draw(CODE(code), flare, holder, view, buffer, viewport, flare_view, occlusion);
+}
+static uint32_t is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
 static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
@@ -788,9 +793,8 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x80288be0,
@@ -897,9 +901,8 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x80288be0,
@@ -1080,9 +1083,8 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
@@ -1136,9 +1138,8 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
@@ -1192,9 +1193,8 @@ PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x8028c510,
@@ -1285,9 +1285,8 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x8027be40,
                0x8027c330,
                0x8027e440,
-               0x8027e6c0,
+               0x8356dd10,
                0x8027f2b0,
-               0x8027f3a0,
                0x8027f4c0,
                0x8027f6e0,
                0x80288be0,

@@ -402,7 +402,7 @@ struct BloomView {
     u8 reserved000[8] = {};
     u8 index = 0;                        // +0x008
     u8 reserved009[0x517] = {};
-    const agl::RenderBuffer* pBuffer = nullptr;   // +0x520
+    agl::RenderBuffer* pBuffer = nullptr;   // +0x520
     const agl::Viewport* pViewport = nullptr;     // +0x528
 };
 static_assert(NN_OFFSETOF(BloomView, pBuffer) == 0x520);
@@ -663,7 +663,7 @@ struct BloomStage {
     const void* pDetect = nullptr;       // +0x88
 
     /// Draws the view's bloom, when it is on for it, over the light shaft's target when that is on too.
-    void Draw(agl::JobHolder& holder, const BloomView& view, const PostTexture* pTexture);
+    void Draw(agl::DrawHolder& holder, const BloomView& view, const PostTexture* pTexture);
 
 private:
     const void* GetLightShaftTarget(u32 view) const;

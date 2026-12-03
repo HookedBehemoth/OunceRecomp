@@ -7,7 +7,9 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_PostStage.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_SunShadow.h"
@@ -379,8 +381,9 @@ void EffectStep::DrawEffects() {
         calls.view_helper_object78_draw(helper.pObject78, &holder, view.viewSlot, GetViewTarget(), nullptr);
     }
     if (hasEffects) {
-        calls.pass_bloom_stage(&pipeline.viewHelper, &holder, &view, pBloomDepth);
-        calls.view_items_after_bloom(&pipeline.itemRenderer, &holder, &view);
+        auto& bloomView = reinterpret_cast<BloomView&>(view);
+        reinterpret_cast<BloomStage&>(pipeline.viewHelper).Draw(holder, bloomView, static_cast<const PostTexture*>(pBloomDepth));
+        DrawLensFlares(holder, pipeline.itemRenderer, bloomView.index, *bloomView.pBuffer, *bloomView.pViewport);
     }
     TellListener(3);
     const bool hasXlu = pipeline.pOptions->xluZPrePass == 1 && HasXlu(GetQueueSet(GetView(static_cast<u32>(viewIndex))));

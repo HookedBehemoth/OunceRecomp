@@ -50,6 +50,7 @@
 #define SPINE_AT_pFormatInfos 0x83f47b44
 #define SPINE_AT_pSampleClassOffsets 0x83f49570
 #define SPINE_AT_pFormatSwizzles 0x83f47554
+#define SPINE_AT_pDefaultClearValues 0x84cb56a8
 #define SPINE_AT_pRenderBufferEnd 0x84ca9cd0
 #define SPINE_AT_pDrawShapeItem 0x84cb5dc0
 #define SPINE_AT_pUnitShapeCount 0x84ca30f8
