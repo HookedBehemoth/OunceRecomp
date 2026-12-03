@@ -1,24 +1,49 @@
 # Who reads and writes GPU memory
 
 The goal: our code does every read and write of memory that the GPU uses. This page lists the game functions that do it
-today. It was made by reading code only; nothing was run. It describes commit 19d256074 plus the hook of `pass_smaa_output`.
+today. It was made by reading code only; nothing was run. It describes 19d256074 plus the hook of `pass_smaa_output`; what d5aa1276c deleted (old switches and their patches) was taken out of the text.
 
 ## Result
 
-| Owner now | Rows | Instructions in the named functions |
-|---|---|---|
-| game: the game's function runs | 161 | 104,678 |
-| libs, not connected: libs has the code, the game's still runs | 36 | 37,962 |
-| not proven: no answer from reading alone | 18 | 15,226 |
-| game, with a patch: the game's runs, a patch changes a part | 17 | 5,156 |
-| libs: our code runs with hr.spine on | 12 | 12,645 |
+| Owner now | Meaning | Rows | Instructions |
+|---|---|---|---|
+| game | the game's function runs, and no libs code was found | 123 | 87,167 |
+| libs, not connected | libs has the code, the game's still runs | 83 | 62,392 |
+| game, with a patch | the game's function runs, a patch changes a part | 17 | 5,156 |
+| libs | our code runs with hr.spine on | 12 | 12,645 |
+| not proven | reading alone gives no answer | 9 | 8,307 |
+| all | | 244 | 175,667 |
 
 - **Counts are per row.** A row can stand for a family; the size is the first function's. So the sizes are a lower bound, and
   big functions do much more than memory access (`cull_cpu_shapes` alone is 12,451).
 - **The drawing passes are done, the data is not.** Most blocks a pass reads are still filled by the game's frame update.
-- **Easiest first:** the 36 "libs, not connected" rows. The code exists; each needs a hook and its inputs.
+- **Easiest first:** the 83 "libs, not connected" rows. The code exists; each needs a hook and its inputs. The order is below.
 - **Pools:** the game makes every memory pool. Patches only say what kind of memory each is.
-- **The reads that game logic waits for** (grass cut, AI visibility, depth picks, save picture) are all the game's.
+- **Reads that game logic waits for:** the AI visibility query, depth picks and the save picture have no libs code. The grass cut has, but is not connected.
+
+## In which order to connect the "libs, not connected" rows
+
+One hook per row, next to the spine's other hooks. Small and once-a-frame first, shared parts before their users.
+
+1. **The view's blocks.** Everything drawn reads them, and their writes are many small functions: `ubo_view_copy_flip`,
+   `ubo_model_scene_view_write`, `ubo_view_pool_write`, `ubo_view_small_block_write`, then the per view steps from `screen_space_shadow_view_update`
+   to `scene_white_balance_update`.
+2. **The environment's blocks.** `env_light_gather`, `f_803521d0`, sky, fluid, water, fog, `f_80493950`, `f_80499dd0`, `f_8048fee0`,
+   `proj_shadow_items_update`. The weak functions in libs (`EnvFluid::Update` and others) must be given their real bodies here.
+3. **The reads of GPU results.** `exposure_light_readback`, `render_light_visibility_readback`, `report_reader_a`, `f_807ce630` with `f_83572370`.
+   Each has a game side that must get the same answer.
+4. **Foliage, as one group.** `cull_gpu_lists_reset` with its two helpers, `cull_object_b_frame`, `actor_records_read_a` and `_b`, the gather query,
+   `cull_veg_task_records_write`, `vegetation_ctx_update`. cull_lists.c patches after `cull_gpu_lists_reset` and in `actor_records_read_b`, so they change owner together.
+5. **The CPU cull, as one group.** `cull_cpu_shapes`, `model_world_matrix_set_full`, shape, palette and material writes, the
+   instance entries. 12,451 instructions in one function; the largest step. `f_835b8550` and the pre-actors go with it.
+6. **Effects.** `vfx_particle_stream_write` with the set's frame step, `f_8124dd90`, then the set-ups (`vfx_emitter_init`, `vfx_eset_init`,
+   `vfx_attr_buffer_copy_dirty`, `vfx_resource_load`).
+7. **Terrain.** `tera_ground_node_test` with `tera_ground_select`, `tera_scene_view_refresh`, `terrain_tile_load`.
+8. **Set-up of a scene or a model.** The rows "once a scene", "once per unit" and "on change". They run rarely, so they cost
+   little while waiting, but they create the blocks, so they come before the pools.
+9. **Memory.** The pools themselves have no libs code (heap pools, nn::gfx pools, queue, shaders): port after the above.
+
+`layer_list_record_b` and `layer_list_end_b` are the views agent's.
 
 ## How it was made
 
@@ -28,7 +53,9 @@ today. It was made by reading code only; nothing was run. It describes commit 19
    followed one step up, to their callers.
 3. Functions that change a block's current copy themselves were searched (a byte store at +0x4a).
 4. **Owner.** A function is "libs" if it is hooked, or if all its direct callers are and no pointer to it exists. Else it counts
-   as the game's. "libs, not connected" was given when a function body was found in libs/src.
+   as the game's. "libs, not connected" was given when its code was found in libs. Every
+   row that was left was also searched by address and by game name in libs' code and docs, and in the headers of libs' own
+   comparison tests (hr/port/tests).
 
 ## What this method cannot see
 
@@ -40,6 +67,7 @@ today. It was made by reading code only; nothing was run. It describes commit 19
 - **Reads of uncached memory.** They need no invalidate, so they are found only when they use a helper.
 - **How often** was taken from callers, labels and older notes; "not traced" means nobody looked. "(guess)" marks guesses.
 - **Whether libs' code gives the same values.** This page did not compare anything.
+- **Code in libs with no address or game name in a comment or test.** The search finds only what is named.
 - **Two-step helpers.** Callers of callers were not followed.
 - The leads (pool-users.md, the notes under work/assets/native) describe older builds. Their addresses were looked up again, but their
   counts of bytes and calls were not.
@@ -51,29 +79,29 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `exposure_light_readback` 0x80357060 | exposure sums: one float of each of three 0x1010 blocks, then set to 0; writes the exposure block | read, write | every frame | libs, not connected | `SceneShadingAnalyzer::Update` is written; hook the function and take its player and settings input. gpu_readers.c replaces it only with debug.gpureaders | 910 |
-| `render_light_visibility_readback` 0x80354060 | lights' visibility counters (0x40 bytes per light), read and set to 0 | read, write | every frame | game | port (small); gpu_readers.c replaces it only with debug.gpureaders | 203 |
-| `report_reader_a` 0x80365f00 | depth grid: the slot stamped one or two frames ago | read | every frame | libs, not connected | `DepthBufferEx::ReadDepthGrid` is written; hook it. depth_grid.c replaces it only with debug.depthgridgpu | 446 |
+| `exposure_light_readback` 0x80357060 | exposure sums: one float of each of three 0x1010 blocks, then set to 0; writes the exposure block | read, write | every frame | libs, not connected | `SceneShadingAnalyzer::Update` is written; hook the function and take its player and settings input | 910 |
+| `render_light_visibility_readback` 0x80354060 | lights' visibility counters (0x40 bytes per light), read and set to 0 | read, write | every frame | libs, not connected | `LocalShadowManager::ReadLightVisibility`; hook it | 203 |
+| `report_reader_a` 0x80365f00 | depth grid: the slot stamped one or two frames ago | read | every frame | libs, not connected | `DepthBufferEx::ReadDepthGrid` is written; hook it | 446 |
 | `depth_grid_result_read` 0x80652a80 | depth grid's 0x5b40 result buffer (depth picks, focus) | read | every frame (guess) | game | port; who reads the result is in answers.md | 138 |
-| `report_reader_b` 0x80362ff0 | the six GPU cull lists' headers (0x40 bytes), then set to 0 | read, write | 6 a frame | game | port with cull_gpu_lists_reset | 435 |
-| `actor_records_read_a` 0x82c1d750 | object b's gather counts, then set to 0 | read, write | every frame | not proven | the records' part is in libs (remaining.md row 56); hook it, cull_lists.c has patches inside | 998 |
-| `actor_records_read_b` 0x82c1d340 | object b's list counters | read, write | every frame | libs, not connected | the list type in gsys_Foliage.h has the read; port the loop and hook it | 156 |
-| `cull_object_b_frame` 0x80586fd0 | the grass cut ring: count and up to 0x80 records, then count 0 and a new request | read, write | every frame | game | port; game logic gets events from it (answers.md) | 639 |
-| `cull_gather_query_readback` 0x82c1efd0 | gather query answer | read | one popped query (cull_frame_begin) | game | port with cull_object_b_frame | 20 |
+| `report_reader_b` 0x80362ff0 | the six GPU cull lists' headers (0x40 bytes), then set to 0 | read, write | 6 a frame | libs, not connected | part of `ResetLists` (`FoliageMeshPlacement::ReadBack`) | 435 |
+| `actor_records_read_a` 0x82c1d750 | object b's gather counts, then set to 0 | read, write | every frame | libs, not connected | `FoliageGatherList::ReadBack`; hook it | 998 |
+| `actor_records_read_b` 0x82c1d340 | object b's list counters | read, write | every frame | libs, not connected | the counter list in gsys_FoliageGatherQuery.cpp; hook it | 156 |
+| `cull_object_b_frame` 0x80586fd0 | the grass cut ring: count and up to 0x80 records, then count 0 and a new request | read, write | every frame | libs, not connected | `FoliageScene::BeginFrame`; hook it. Game logic gets events from it | 639 |
+| `cull_gather_query_readback` 0x82c1efd0 | gather query answer | read | one popped query (cull_frame_begin) | libs, not connected | `FoliageGatherQueryQueue` (gsys_FoliageGatherQuery.cpp); hook it | 20 |
 | `f_82c201c0` | a result read under a lock (from f_82c1f950); which one is not traced | read | not traced | game | trace it first | 177 |
 | `occl_query_result_read` 0x80825460 | the AI's occlusion query, a ring of three | read | a job, while a query is open | game | port; game logic waits for the answer | 169 |
-| `cull_query_result_read` 0x8356ae30 | an instance's occlusion report (64 bits) | read | per instance and view | game | port with its two callers cull_query_rotate and cull_query_rotate_pair | 42 |
-| `cull_cpu_occlusion_reader` 0x812342c0 | occlusion reports, shape blocks, report slots | read, write | every frame, per shape and view | not proven | `gsys_InstanceDraw`/`gsys_ShapeCull` have the parts; connect with the CPU cull | 1896 |
-| `cull_instances_view_e111` 0x83647b20 | the same for the instances of another kind | read, write | every frame | not proven | compare with the libs template, then connect with the CPU cull | 1987 |
+| `cull_query_result_read` 0x8356ae30 | an instance's occlusion report (64 bits) | read | per instance and view | libs, not connected | `ReadQueryResult`; goes with the cull functions that call it | 42 |
+| `cull_cpu_occlusion_reader` 0x812342c0 | occlusion reports, shape blocks, report slots | read, write | every frame, per shape and view | libs, not connected | `CallModelInstancesView` (entry 79); hook with the CPU cull | 1896 |
+| `cull_instances_view_e111` 0x83647b20 | the same for the instances of another kind | read, write | every frame | libs, not connected | `CallModelInstancesView` (entry 111); hook with the CPU cull | 1987 |
 | `gpu_result_block_b_read` 0x807068e0 | small result blocks (0x40 bytes), one item | read | every frame (guess) | game | port (small) | 175 |
 | `dynres_gpu_timing_read` 0x8034f440 | dynamic resolution's GPU times | read, write | every frame with timing on | game | port; or turn the timing off if ours decides the resolution | 285 |
 | `f_8007a8f0` | GPU time stamps of the frame | read | every frame | game | port (small), or drop: no game logic reads it (retiring page) | 271 |
-| `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | game | port | 480 |
-| `f_83572370` | the debug object's result, flips its block | read, write | from 807ce630 | not proven | an `Update` in gsys_GpuDebug.cpp may be it (guess) | 133 |
+| `f_807ce630` | a view table from the GPU, flips and writes a block | read, write | from view_bias_table_update, often not traced | libs, not connected | `ViewWorkEnd::BeginView`; hook it | 480 |
+| `f_83572370` | the debug object's result, flips its block | read, write | from 807ce630 | libs, not connected | `ViewWorkEndD8::Update`; hook it | 133 |
 | `f_806dc370` | the debug view's block: flip, then read | read | every frame, when the object is there | game | libs calls it as the game's; port (104 instructions) | 104 |
 | `f_8353f4c0` | a cube target's light sums | read | when a cube is finished (guess) | game | libs has the draw (`GatherSums`), not the read; port (small) | 166 |
-| `tera_ground_node_test` 0x807fb000 | terrain heights out of textures' memory | read | many a frame | game | texels the CPU wrote, not GPU results; stays a CPU read of its own data if we own the tiles | 1095 |
-| `f_8353c2d0` | terrain texels for heights and materials (callers tera_ground_height, tera_ground_material, f_83ab8380, f_83a6bb70, the screen shot f_83560df0) | read | per height query | game | as above; the screen shot is a GPU result | 49 |
+| `tera_ground_node_test` 0x807fb000 | terrain heights out of textures' memory | read | many a frame | libs, not connected | part of `tera_ground_select` in libs; hook it. Texels are the CPU's own | 1095 |
+| `f_8353c2d0` | terrain texels for heights and materials (callers tera_ground_height, tera_ground_material, f_83ab8380, f_83a6bb70, the screen shot f_83560df0) | read | per height query | libs, not connected | in tera_GroundHeight.cpp and the material look-up for two of five callers; the rest are the game's | 49 |
 | `f_809f43c0` | a span set up as readable, with inline block updates (full_texture draws) | read, write | not traced | game | trace it | 466 |
 | `terrain_read_texels` 0x83a6d540 | texels of a terrain tile, copied out by the GPU and waited for | read | terrain polish only | game | port, or leave: a debug tool by its name (guess) | 235 |
 | `texdata_copy_to_buffer` 0x80bd22b0 | texture copied to a buffer, waited for (save picture, captures) | read | once per capture | game | port; game logic needs the picture | 248 |
@@ -85,26 +113,26 @@ item tables, so they are one row below.
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
 | `ubo_view_small_block_write` 0x80075d40 | light cluster block of a view | write | every frame | libs, not connected | `ViewFrustumCluster::WriteBlock`; hook it | 259 |
-| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | not proven | `gsys_ViewBlocksWrite` has the camera writes; that it covers all of this function is not proven | 661 |
-| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | not proven | as above | 214 |
-| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | game | the name is mentioned only as a call in agl_CubeMap.h and gsys_View.h; the cube capture's hook may cover its callers: not proven | 559 |
-| `env_light_gather` 0x80366e00 | environment lights | write | every frame | game | libs has an empty weak function only | 291 |
+| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | libs, not connected | `RmViewRecord::WriteSceneView`; hook it | 661 |
+| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | libs, not connected | `LocalShadowManager::BeginFrame`; hook it | 214 |
+| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | libs, not connected | `RmViewRecord::WriteViewPool`; hook it | 559 |
+| `env_light_gather` 0x80366e00 | environment lights | write | every frame | libs, not connected | `EnvLightScene::Gather`; hook it (the weak `GatherEnvLights` must then go) | 291 |
 | `water_volume_view_list_build` 0x8034cea0 | water volume blocks (0x70 bytes each) | write | every frame, per view | libs, not connected | `BuildWaterVolumeViewList`; hook it | 499 |
-| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | game | port | 272 |
-| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | game | trace it, port | 236 |
-| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | game | trace it, port | 246 |
-| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | game | trace it, port | 213 |
-| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | game | trace it, port | 139 |
-| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | game | trace it, port | 191 |
-| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | game | trace it, port | 121 |
+| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | libs, not connected | `ScreenSpaceShadow::UpdateView`; hook it | 272 |
+| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | libs, not connected | `SunOcclusion::UpdateView`; hook it | 236 |
+| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | libs, not connected | `ShapeBlock::Update`; hook it. Some shapes have their own functions | 246 |
+| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | libs, not connected | `EnvItemCamera::Update`; hook it | 213 |
+| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | libs, not connected | `GpuCullCamera::Update`; hook it | 139 |
+| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | libs, not connected | `Ssao::UpdateBlur`; hook it | 191 |
+| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | libs, not connected | `EnvAf8::UpdateView`; hook it | 121 |
 | `f_803521d0` | local shadows' lights | write | every frame, per view | libs, not connected | `EnvBa0::WriteLights`; hook it | 84 |
-| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | game | trace it, port | 227 |
-| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | game | port | 515 |
+| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | libs, not connected | `Ssao::UpdateView`; hook it | 227 |
+| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | libs, not connected | `EnvWhiteBalance::Update`; hook it | 515 |
 | `fluid_update` 0x8048b8a0 | fluid grid block | write | every frame | libs, not connected | `UpdateFluid`; hook it | 1682 |
 | `water_surface_sim_update` 0x8048d9a0 | water surface simulation's block | write | every frame | libs, not connected | `UpdateWaterSurface`; hook it | 999 |
 | `volume_fog_update` 0x80491580 | volume fog's block and areas | write | every frame | libs, not connected | `UpdateVolumeFog`; hook it | 889 |
 | `f_80493950` | exposure and tone curve blocks | write | every frame | libs, not connected | `UpdateToneCurve`: it is whole in gsys_EnvObjects.cpp; `EnvCa8::Update` must call it (an empty weak function now) | 269 |
-| `f_80499dd0` | a phase 4 block of the scene | write | every frame | not proven | declared `Update(viewIndex)`; the body was not checked | 122 |
+| `f_80499dd0` | a phase 4 block of the scene | write | every frame | libs, not connected | `EnvC10::Update`; hook it | 122 |
 | `sky_atmosphere_block_write` 0x8049a0c0 | sky's atmosphere block | write | every frame | libs, not connected | `WriteSkyAtmosphereBlock`; hook it | 410 |
 | `sky_dims_block_write` 0x808462f0 | sky's dimensions block | write | at set-up and on changes (guess) | libs, not connected | `WriteSkyDimsBlock`; hook it | 194 |
 | `f_8049bac0` | an environment block filled by a job (f_8049bac0) | write | every frame (guess) | game | trace it | 464 |
@@ -112,16 +140,16 @@ item tables, so they are one row below.
 | `ubo_view_camera_write` 0x806dc520 | view's camera block | write | every frame | libs | – | 1532 |
 | `ubo_env_block_write` 0x808a3050 | environment block | write | first bind each frame | libs | – | 1205 |
 | `depth_grid_constants_write` 0x80680730 | depth grid's constants (0x390) | write | every frame | libs | – | 276 |
-| `depth_grid_camera_write` 0x80365b70 | depth grid's camera data in the slot | write | every frame | game | port (93 instructions); depth_grid.c replaces it with debug.depthgridgpu | 93 |
+| `depth_grid_camera_write` 0x80365b70 | depth grid's camera data in the slot | write | every frame | not proven | `StageDepthGrid` is close; that it is this function is not proven | 93 |
 | `f_80366930` | a virtual of the depth grid's family, 60 instructions | write | not traced | game | trace it | 60 |
 | `cull_veg_task_records_write` 0x80365950 | grass tasks of object b: count and 0x40-byte records | write | every frame | libs, not connected | `WriteTasks` (gsys_Foliage.h:515); hook it | 135 |
 | `vegetation_ctx_update` 0x80587c80 | foliage view blocks (UboCtx copies, UboBindless) | write | every frame | libs, not connected | `FoliageCullContext::UpdateCtxBlocks`; hr runs it on copies, the game still writes its own. Hook it | 4790 |
-| `cull_gpu_lists_reset` 0x80361c80 | resets of the GPU cull lists, whole-pool flushes | write | every frame | game | port; cull_lists.c already reshapes the records after it | 1241 |
-| `cull_gpu_list_reset_one` 0x80361a00 | one list's reset | read, write | per list | game | port with cull_gpu_lists_reset | 154 |
+| `cull_gpu_lists_reset` 0x80361c80 | resets of the GPU cull lists, whole-pool flushes | write | every frame | libs, not connected | `FoliageMeshObjects::ResetLists`; hook it, and carry over what cull_lists.c changes | 1241 |
+| `cull_gpu_list_reset_one` 0x80361a00 | one list's reset | read, write | per list | libs, not connected | part of `ResetLists` | 154 |
 | `f_807d1720` | a 1567-instruction scene set-up with blocks and a texture | write | once a scene | game | port | 1567 |
 | `f_80802990` | caller of f_83579030, which writes a block with exponentials | write | not traced | game | trace it | 210 |
 | `f_8007e200` | shadow projection items' block | write | every frame | game | port (bit 6 of the graphics node) | 549 |
-| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | game | port | 292 |
+| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | libs, not connected | `SunShadowModule::UpdateFrame`; hook it | 292 |
 | `f_800700a0` | a block in layer step 0 | write | every frame | game | libs calls it as the game's; port (170) | 170 |
 | `f_83625e60` | a block with f_83626740 (f_83625e60, f_83626230) | write | not traced | game | trace it | 241 |
 | `f_83b402f0` | blocks named "Neutral" (with f_83b40c20, f_83b41d80, f_83b41e50, f_83b41ff0) | write | not traced | game | trace it (color correction by its string, guess) | 493 |
@@ -134,12 +162,12 @@ item tables, so they are one row below.
 | `f_8068e390` | terrain frame step: views' blocks (with f_8068eee0) | write | every frame | game | port; by pointer | 628 |
 | `f_80c9b090` | a block copy flip in a 1014-instruction function | write | not traced | game | trace it | 1014 |
 | `f_8035fc80` | a block copy flip (f_8035fc80, 884) | write | not traced | game | trace it | 884 |
-| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | game | trace it | 818 |
+| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | libs, not connected | `VfxGsysState::UpdateViewBlock`; hook it | 818 |
 | `f_80464e60` | a block copy flip (f_80464e60, 642) | write | not traced | game | trace it | 642 |
 | `ubo_object_set_copy` 0x80c55070 | the shared flip of a block's copy (23 callers) | write | per caller | game | goes with its callers | 53 |
 | `ubo_object_flush` 0x80c583d0 | the shared flush of a block's copy (58 callers) | flush | per caller | game | goes with its callers | 89 |
 | `f_80cdf2f0` | texdata_model_procedural's blocks | write | once, and f_80dd91f0 | game | port | 787 |
-| `f_82c1f020` | game module (f_8324a1b0 and two more) flushes a block | write | not traced | game | trace it | 123 |
+| `f_82c1f020` | game module (f_8324a1b0 and two more) flushes a block | write | not traced | libs, not connected | the same file (the reset); hook it | 123 |
 | `f_809eb8b0` | map frame's block | write | every frame with the map open | game | port | 100 |
 | `f_839f4b50` | a virtual, 61 instructions | write | not traced | game | trace it | 61 |
 
@@ -147,27 +175,27 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `shape_block_lod_seed_write` 0x800a9540 | shape blocks: LOD values and seeds | write | every frame, per model | game | libs' cull has parts (not proven); connect with the CPU cull | 2762 |
+| `shape_block_lod_seed_write` 0x800a9540 | shape blocks: LOD values and seeds | write | every frame, per model | libs, not connected | `WriteShapeBlockLodSeed`; hook it | 2762 |
 | `ubo_material_copy_write` 0x8009b7b0 | material block's copy | write | per dirty material | libs, not connected | libs' ports of the cull copy it on hr's objects (hr/cull_shapes_port.cpp); hook it | 60 |
-| `shape_unit_seed_write` 0x800a87a0 | a unit's seed in its shape blocks | write | on set-up | game | port (123) | 123 |
+| `shape_unit_seed_write` 0x800a87a0 | a unit's seed in its shape blocks | write | on set-up | libs, not connected | `WriteShapeUnitSeed`; hook it | 123 |
 | `shape_user_param_write` 0x800a8ae0 | user rows of a shape block | write | on change | libs, not connected | `WriteShapeUserParam`; hook it | 194 |
 | `model_list_bounds_write` 0x800a8e20 | a model list's box and rows | write | on change | libs, not connected | `WriteModelListBounds`; hook it | 441 |
 | `model_list_params_write` 0x8050ee60 | a model list's row 5 | write | on change | libs, not connected | `WriteModelListParams`; hook it | 229 |
-| `f_800a89a0` | shape blocks at unit set-up | write | once per unit | game | port with model_unit_init | 73 |
+| `f_800a89a0` | shape blocks at unit set-up | write | once per unit | libs, not connected | `WriteShapeBlockDefaults`; goes with `InitModelUnit` | 73 |
 | `model_unit_init` 0x8051c740 | model unit: makes its blocks, first contents | write | once per unit | libs, not connected | `InitModelUnit`; hook it (large: all its callers) | 887 |
-| `ubo_shape_block_write` 0x81500200 | shape block (world matrix) | write | per dirty shape | not proven | libs' `ShapeObj` has writes of the block; that it is this function is not proven | 215 |
-| `shape_world_block_write` 0x814e86b0 | shape block (world) | write | per dirty shape | not proven | `ShapeObj` world block in g3d_ShapeObj.cpp (guess: same job); check, hook | 57 |
-| `shape_weights_write` 0x814e7dc0 | key shape weights, vertex data | read, write | per dirty shape | game | port | 166 |
+| `ubo_shape_block_write` 0x81500200 | shape block (world matrix) | write | per dirty shape | libs, not connected | `SkeletonObj::CalculateMtxBlock`; hook it | 215 |
+| `shape_world_block_write` 0x814e86b0 | shape block (world) | write | per dirty shape | libs, not connected | `ShapeObj::CalculateShape`; hook it | 57 |
+| `shape_weights_write` 0x814e7dc0 | key shape weights, vertex data | read, write | per dirty shape | libs, not connected | `ShapeObj::CalculateBlendShape`; hook it | 166 |
 | `f_814e7a20` | shape buffers (with f_814e7ba0, f_814f0f80) | write | set-up or change | game | port | 95 |
 | `f_80451ba0` | material's first values | write | once per unit | game | port | 109 |
 | `f_800ac5d0` | every copy of a material block | write | once (guess: set-up) | game | port; the only writer of all copies | 66 |
 | `shape_resource_init_from_fshp` 0x8044d6c0 | shape resource from the file | write | on load | game | port | 294 |
 | `f_835b8550` | unit update: skeleton palettes, worlds | write | every frame, per unit | libs, not connected | `UpdateModelUnits` (remaining.md, row 41); hook it | 1149 |
 | `f_835b6f90` | unit's block update (with 835b9b00, f_835ba320) | write | every frame, per unit | game | port; by pointer | 1106 |
-| `model_world_matrix_set_full` 0x80828170 | instances' world matrices | write | every frame or on change | game | port | 1274 |
-| `instance_array_init` 0x80827830 | instances' blocks | write | once per instance set (with 80827cd0) | libs, not connected | `gsys_ModelInstanceInit.cpp` has the elements' part; hook it | 293 |
+| `model_world_matrix_set_full` 0x80828170 | instances' world matrices | write | every frame or on change | libs, not connected | `SetModelWorldMatrixFull`; hook it | 1274 |
+| `instance_array_init` 0x80827830 | instances' blocks | write | once per instance set (with 80827cd0) | libs, not connected | `InitModelInstances`; hook it | 293 |
 | `f_80369d90` | instances' matrices and flags (f_80369d90) | write | not traced | game | port | 1110 |
-| `f_80a3dfc0` | instance values copied (f_80a3dfc0, with f_835b2450) | write | from the cull | game | port with the cull | 164 |
+| `f_80a3dfc0` | instance values copied (f_80a3dfc0, with f_835b2450) | write | from the cull | libs, not connected | ring writer used by `SetModelWorldMatrixFull` and the cull; goes with them | 164 |
 | `cull_instance_lod_flush` 0x835b21f0 | one instance's LOD word (62 callers: the cull's variants by pointer) | write | per instance | libs, not connected | libs' template has the cull's variants; hook with the cull | 148 |
 | `actor_preactor_render_update` 0x83b0a9e0 | pre-actors' instances (with f_83b09ff0, f_83b0d8c0, f_83b0dcd0, f_800ac330) | write | every frame | libs, not connected | `game_PreActorRenderer.cpp`; hook it | 1566 |
 | `actor_model_calc` 0x800cdbe0 | actor model calc: a block's copy (with f_800cc4b0, f_800dcfb0, f_800db970, f_831e1200) | write | every frame, per actor | game | game logic mixed with the write: split the write off | 6234 |
@@ -179,28 +207,28 @@ item tables, so they are one row below.
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
 | `terrain_streams_create` 0x80902560 | terrain's vertex and index streams | write | once | game | libs has the grid loop only (remaining.md); port the rest | 2553 |
-| `agl_primitive_shapes_init` 0x80905430 | agl's primitive shapes (with f_80906090..f_80910e90, 23 callers of f_80906bd0, 19 of agl_index_buffer_setup) | write | once | game | port; `agl_PrimitiveShape` makes some shapes' data for hr | 402 |
+| `agl_primitive_shapes_init` 0x80905430 | agl's primitive shapes (with f_80906090..f_80910e90, 23 callers of f_80906bd0, 19 of agl_index_buffer_setup) | write | once | not proven | `agl_PrimitiveShape` makes the box, cylinder and two vertex arrays; the rest is not checked | 402 |
 | `f_808feea0` | two more streams (808feea0, 808ffb90) | write | once | game | port | 827 |
 | `shape_list_build_material` 0x80445020 | per material precompiled lists: command memory and blocks | write | on load and change | game | port, 7564 instructions; the hottest list maker | 7564 |
 | `shape_list_build_instance` 0x806002e0 | per instance precompiled lists | write | in the calc job | game | not found in libs; port | 2181 |
 | `shape_list_build_scratch` 0x80293190 | scratch lists of shapes (with 80293890, 8044e020, 8044e8e0, 80457e60) | write | on load and change | game | port | 446 |
 | `f_83607900` | data of stored lists (f_83607900) | write | with the lists | game | port | 199 |
 | `f_81236160` | effects' start: buffers, noise | write | once | game | port | 1249 |
-| `vfx_resource_load` 0x81272760 | effect file loaded: its pools, f_812a9700's buffers | write | on load | game | port | 1320 |
+| `vfx_resource_load` 0x81272760 | effect file loaded: its pools, f_812a9700's buffers | write | on load | libs, not connected | `Resource` load (vfx_ResourceFile.cpp); textures and meshes inside are not ported | 1320 |
 
 ## Effects (Vfx3)
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `vfx_particle_stream_write` 0x81260600 | particles of CPU emitters into the stream | write | every frame, per emitter | game | port: not found in libs | 620 |
-| `vfx_attr_buffer_copy_dirty` 0x81267bc0 | changed attributes of an emitter (stride copies) | write | every frame, per emitter | game | the label is in vfx_System.h for an owner's set-up; the copy itself was not found. Port | 691 |
+| `vfx_particle_stream_write` 0x81260600 | particles of CPU emitters into the stream | write | every frame, per emitter | libs, not connected | gsys effects: in vfx_EmitterGpuData.cpp; hook with the set's frame step (vfx_calc_job) | 620 |
+| `vfx_attr_buffer_copy_dirty` 0x81267bc0 | an effect owner's set-up: channels, values, buffers (the label names one piece of it) | write | once per emitter set resource | libs, not connected | `EmitterOwner` set-up (vfx_EmitterOwner.cpp); hook it | 691 |
 | `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs, not connected | `Emitter::Init`; hook it | 2685 |
 | `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs, not connected | `EmitterSet::Init`; hook it | 565 |
-| `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | not proven | reached through libs' draw (094258745's port): `renderers` not all seen, so not proven. Check | 49 |
-| `f_8124dd90` | GPU emitters' block | write | per compute | game | libs' `vfx_compute` calls vfx_compute_program_bind as the game's; port it | 79 |
+| `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | libs, not connected | `TemporaryBuffer::UploadBlock`; reached through the effects draw that libs has. Which game callers are left is not traced | 49 |
+| `f_8124dd90` | GPU emitters' block | write | per compute | libs, not connected | part of `EmitterOwner::BindComputeProgram`; libs' `vfx_compute` still calls the game's | 79 |
 | `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | game | trace it | 827 |
 | `f_81298aa0` | renderers' buffers (81299720, 812a1020, 812a3dc0, 812a6bc0, 812a87c0) | write | per emitter, by pointer | game | port with the renderers | 415 |
-| `vfx_particle_set_f32` 0x812f0eb0 | GPU particles' fields set by the CPU (812f0eb0..812f1030, five setters) | write | per new particle | game | port; vfx_particles.c replaces them only with debug.vfxgpu | 17 |
+| `vfx_particle_set_f32` 0x812f0eb0 | GPU particles' fields set by the CPU (812f0eb0..812f1030, five setters) | write | per new particle | libs, not connected | particle setters in vfx_Particle.cpp; they go with the effect simulation | 17 |
 | `f_83577c80` | a debug or tool mesh (f_83577c80) | write | not traced | game | trace it | 117 |
 
 ## 2D user interface and text
@@ -249,7 +277,7 @@ item tables, so they are one row below.
 | `probe_calc_fields_write` 0x806ace20 | probe block's fields | write | every frame (guess) | game | port | 187 |
 | `probe_storage_records_write` 0x80c4e880 | a storage's bake records | write | per load | game | port | 88 |
 | `probe_storage_init` 0x80b16530 | probe storage zeroed | write | once a scene | game | port | 255 |
-| `gpu_calc_block_create` 0x80c5c5a0 | 150 MB probe block made and filled | write | once a scene | not proven | agent-viewdata's "probe storage" (remaining.md): not proven that it is in libs | 1082 |
+| `gpu_calc_block_create` 0x80c5c5a0 | 150 MB probe block made and filled | write | once a scene | libs, not connected | `LightProbeStorage::Create`; hook it | 1082 |
 | `cull_task_block_fill` 0x80cb2a40 | foliage task blocks | write | once a scene | libs, not connected | `Fill` (gsys_Foliage.h:523); hook it | 414 |
 | `cull_task_block_create` 0x80c5da90 | the same blocks made | write | once a scene | libs, not connected | `CreateTaskBlocks`; hook it | 743 |
 | `foliage_grid_block_fill` 0x80c63e70 | foliage grid record (with f_80c642c0) | write | per file | game | libs describes the record only; port | 274 |
@@ -339,7 +367,7 @@ item tables, so they are one row below.
 | `occlusion_query_alloc` 0x805224d0 | occlusion report memory | create, write | once per query set | libs, not connected | `QueryBlock::Allocate`; hook it | 270 |
 | `tera_scene_init` 0x80a38800 | terrain scene's blocks | write | once a scene | game | port (remaining.md) | 1065 |
 | `job_list_build_b` 0x80c7bd00 | job list's blocks | write | once a scene | game | port | 2420 |
-| `ubo_view_env_blocks_create` 0x80c5b2b0 | environment blocks made | write | once a scene | game | port | 1126 |
+| `ubo_view_env_blocks_create` 0x80c5b2b0 | environment blocks made | write | once a scene | libs, not connected | `CreateViewBlocks`; hook it | 1126 |
 | `view_frustum_cluster_init` 0x80c5ea90 | light cluster's memory | write | once a view | libs, not connected | `ViewFrustumCluster::Create`; hook it | 378 |
 | `cull_gpu_results_create` 0x80c612a0 | GPU cull result lists made | write | once a scene | game | port | 473 |
 | `gpu_result_block_b_create` 0x80ece560 | small result blocks made | write | once | game | port | 156 |
