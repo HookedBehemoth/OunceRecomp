@@ -7,6 +7,10 @@ or built. "Our code" is libs; it runs with `hr.spine=1`, which is **off by defau
 **What stays.** The NVN side (`runtime/nvn_*.c`, `renderer/`). Both paths use it. Texture loading, memory pools and
 list names feed that side, so they stay too, even though they are game patches.
 
+**Done since:** verdict A was deleted on 2026-12-03 (66 patches). The tables below are the count before that, at `19d256074`.
+At `f835de465` libs also calls the passes' recorded jobs itself (`gsys_PassJobs.cpp`, reached from the hooks of 0x806688c0
+and 0x8028a2a0). Rows about `job_sync.c`, `passes.c` and `pass-list.md` are as of that commit.
+
 ## Verdicts
 
 | | Meaning | Patches | Lines (about) | Files with at least one row |
@@ -69,8 +73,8 @@ on purpose, so it has to go first, or some rows must stay for it.
 
 | File, group | What it does | Function to port, instructions | Patches | Lines | Kind | Spine on | On a list? |
 |---|---|---|---|---|---|---|---|
-| `job_sync.c`, all | Moves waits, barriers and dispatches out of a job into the list that calls it | `pass_job_caller` 0x806688c0 (445; `pass-list.md`, package V) and the callbacks 0x82c02f20, 0x82c03170, 0x831fa4a0, 0x8067c110 (no size listed). `job_occlusion_grid_dispatch` 0x8067c310 (147) is in libs | 7 | 219 | workaround | **runs**: libs calls `pass_job_caller` and the callbacks as game code. libs' own `DispatchNearest` is used only from the layer step; in a job the callback still reaches the game's 0x8067c310 (**unproven**) | caller: yes; callbacks: no |
-| `passes.c`, all | A job whose target formats are unknown is drawn inline for one frame | `pass_job_caller` (445), `pass_key_draw` 0x8028a2a0 (338) | 2 | 138 | workaround | **runs**; `passes_recorder` is also called first by `eng_jobs.c`, whichever recorder runs | both yes. The need itself is the renderer's: with libs, the formats could be given up front |
+| `job_sync.c`, all | Moves waits, barriers and dispatches out of a job into the list that calls it | the callbacks 0x82c02f20, 0x82c03170, 0x831fa4a0, 0x8067c110 (no size listed). `job_occlusion_grid_dispatch` 0x8067c310 (147) is in libs | 7 | 219 | workaround | 0x80668c80 is **lost**: libs' `CallJobs` calls `job_sync_place` (`job_work_place`) itself. The callback rows still run: the callbacks are game code (pointer calls **unproven**). A job's grid dispatch comes from 0x8067c110, so through the patched 0x8067c310 | callbacks: no |
+| `passes.c`, all | A job whose target formats are unknown is drawn inline for one frame | nothing to port in the game; the need is the renderer's. With libs, the formats could be given up front | 2 | 138 | workaround | both rows are **lost**: libs calls `passes_inline_note` (`inline_pass_note`) itself. `passes_recorder` still runs first in `eng_jobs.c` | – |
 | `mesh_binds.c`, all | Binds two buffers for three mesh drawers | 0x801a43e0, 0x801a46a0, 0x801a6720 (no size listed) | 3 | 62 | workaround | runs (not in the lost list; pointer calls **unproven**) | **no** |
 | `cull_lists.c`, 2 of 41 | Puts the GPU cull records in Vulkan's layout | `cull_gpu_lists_reset` 0x80361c80 (1,241; `remaining.md` chunk C7), `actor_records_read_b` 0x82c1d4c8 | 2 | 150 | workaround | runs (game code before the hand-over) | first yes; second not checked |
 | `ndsr.c`, 5 of 8 | Picks the upscaler; allows a 3D size above the output | 0x80271448, 0x83518ad8, 0x8027176c (`pass_smaa_output` 0x802715b0, 294), 0x80674f60, 0x831f3fec | 5 | 60 | player setting | runs: libs calls the game's draw as a virtual function (`gsys_Layer3DEffects.cpp:512`) | settings package (resolution); 294 in `pass-list.md` |
@@ -143,8 +147,8 @@ The spine's count of calls back into the game (`hr_host_frame` → `spine_frame`
 5. **B**: `rt_slots.c` first (largest; **churn** test), then `mesh_system.c`, `depth_copy.c`, then single rows. Blocked by 4.
 6. **E**: the mirror, then `diag_trace.c` and `state_snap.c`. Blocked by one rule: mirror draw goes when all passes run
    translated. It does not wait for B. The module must first be split so the spine does not need hr's drawing.
-7. **C**: `pass_job_caller` and `pass_key_draw` first. They unblock `job_sync.c` and `passes.c`, in part.
-   Then the callbacks, mesh drawers, the cull records, the settings package.
+7. **C**: the callbacks of `job_sync.c`, the mesh drawers, the cull records, the settings package. `passes.c` needs only
+   that libs tells the renderer the formats.
 
 ## What must be true before our code is on by default
 
@@ -156,13 +160,11 @@ The spine's count of calls back into the game (`hr_host_frame` → `spine_frame`
 3. **The game functions called by address are counted.** 134 `GUEST_FN` declarations (7 of them are hooked as well) and
    58 through pointers. The last count is 214 direct calls a frame in the Deku Tree, 356 in Hyrule Field (and 594 / 758
    virtual). They need not be 0; each must be safe to call.
-4. **Open rows of `pass-list.md`.** 112 rows carry no mark. 52 of those functions are hooked or replaced: the page is
-   out of date. The other 60 are not hooked or replaced by address, but some may be in libs under another name: mostly
-   set-up and layer code. Those that work every frame: `layer_display_update` (1,430), `pass_pause_texture` (786),
-   `layer_gpu_cull_graphics` (456, replaced by `Layer::RecordProfiledSteps`), `pass_job_caller` (445),
-   `pass_key_draw` (338), `pass_smaa_output` (294), `layer_jobs_collect` (160), `layer_jobs_build` (84).
-   Before the hand-over point the game stays in charge.
-5. **14 rows are marked untested** in some part; about half of those are debug passes or effects. Not seen in any scene:
+4. **Open rows of `pass-list.md`.** All 258 rows were rechecked at `f835de465`. One draws and is open: `pass_smaa_output`
+   0x802715b0 (294). One is open but draws nothing: `f_834bf510`. 32 stay the game's (set-up, before the hand-over point).
+   One has nothing to translate. The other 223 are in libs; some are marked untested or were only run with forced settings.
+   My earlier count (112 rows without a mark) was of the page before that.
+5. **Some rows are marked untested or not run** in both scenes; about half of those are debug passes or effects. Not seen in any scene:
    snapshot actors, the bilateral grid, the G-buffer path. The last commit (`19d256074`) has the effects' draws, all **untested**.
 6. **Known difference without an explanation:** `BindTexture` of textures 0x10 and 0x11 in a few jobs of some runs. libs
    against libs shows it too, so it may be the check. Inherited blocks of the cube's jobs are not proven on the console.
