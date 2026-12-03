@@ -331,6 +331,8 @@ uint32_t hr_host_spine_texture_sampler_refresh(uint32_t *state, void *sampler);
 int32_t hr_host_spine_sampler_register(void *manager, const void *desc, const char *name);
 int32_t hr_host_spine_sampler_register_at(void *manager, uint32_t index, const void *desc, uint32_t hash, const char *name);
 void hr_host_spine_sampler_release(int16_t *id);
+void hr_host_spine_program_create(void *program);
+void hr_host_spine_program_resolve(void *program, uint32_t dirty);
 void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags);
 void hr_host_spine_dta_free(void *dta, void *texture);
 void hr_host_spine_begin_view(const void *view, void *holder);
@@ -353,7 +355,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    linker binds when the module is opened, to the executable's exports of those names (ounce/builder link.rs); the
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
-    X(spine_texture_reregister) X(spine_texture_view_register) X(spine_image_bind) X(spine_system_textures_write) X(spine_texture_sampler_update) X(spine_texture_sampler_refresh) X(spine_sampler_register) X(spine_sampler_register_at) X(spine_sampler_release) X(spine_init_state) X(spine_apply_state) X(spine_bind_program) X(spine_resolve_program) X(spine_bind_texture) X(spine_bind_block) X(spine_set_viewport) X(spine_push_target) X(spine_pop_target) X(spine_draw_indices) X(spine_bind_vertex_buffers) X(spine_bind_vertex_states) X(spine_barrier) X(spine_set_targets) X(spine_begin_targets) X(spine_begin_view) X(spine_dta_alloc) X(spine_dta_free) \
+    X(spine_program_create) X(spine_program_resolve) X(spine_texture_reregister) X(spine_texture_view_register) X(spine_image_bind) X(spine_system_textures_write) X(spine_texture_sampler_update) X(spine_texture_sampler_refresh) X(spine_sampler_register) X(spine_sampler_register_at) X(spine_sampler_release) X(spine_init_state) X(spine_apply_state) X(spine_bind_program) X(spine_resolve_program) X(spine_bind_texture) X(spine_bind_block) X(spine_set_viewport) X(spine_push_target) X(spine_pop_target) X(spine_draw_indices) X(spine_bind_vertex_buffers) X(spine_bind_vertex_states) X(spine_barrier) X(spine_set_targets) X(spine_begin_targets) X(spine_begin_view) X(spine_dta_alloc) X(spine_dta_free) \
     X(spine_setup) X(spine_tone_mapping) X(spine_window_blit) X(spine_layer_lists_caller) X(spine_smaa) X(spine_layer_target_begin) X(spine_texture_handle_take) X(spine_texture_builder_set) X(spine_texture_register) X(spine_textures_drain) X(spine_texture_measure) X(spine_texture_reset_swizzle) X(spine_texture_set_memory) X(spine_layer_lists_sort_and_call) X(spine_layer_scene_layers) X(spine_layer_post_effects) X(spine_layer_step_kind9) X(spine_material_bind) X(spine_env_block_write) X(spine_render_job) X(spine_check_pool_make) X(spine_check_pool_free) X(spine_pass_inline) X(spine_layer_lists_call) X(spine_layer_list_record_post) X(spine_layer_item_step) X(spine_layer_step_kind0) X(spine_layer_decals_static_shadow) X(spine_record_frame) X(spine_frame) X(spine_layer_job_run) X(spine_pass_opaque_xlu) X(spine_layer_step_kind1) X(init) X(mirror_log) X(model_created) X(model_destroyed) X(model_grouped) X(group_shown) X(group_destroyed) \
     X(group_cleared) X(shown_groups) X(model_call) X(check_begin) X(check_bone) X(check_visibility) X(instance) \
     X(instances_commit) X(camera_view) X(camera_projection) X(check_camera) X(camera_bind) X(env_set) X(env_palette) \

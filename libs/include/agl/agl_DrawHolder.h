@@ -150,7 +150,9 @@ struct RenderManager {
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0x9a8 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 jobs[0x4c0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
+    u8 reserved4e0[0x9a8 - 0x4e0] = {};
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
     const TextureStorageClasses* pStorageClasses = nullptr;   // +0x9b0
@@ -204,6 +206,7 @@ struct RenderManager {
     }
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassCount) == 0x9a8);
 static_assert(NN_OFFSETOF(RenderManager, pStorageClasses) == 0x9b0);
 static_assert(NN_OFFSETOF(RenderManager, textureCursor) == 0xa64);

@@ -80,7 +80,7 @@
     ENGINE_CALL(void, vfx_item_draw_3, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, vfx_item_draw_6, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
     ENGINE_CALL(void, pass_water_caller, (const void* pModel, void* pHolder, void* pViews, const void* pPass, uint32_t view, void* pContext)) \
-    ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
+    ENGINE_CALL(void, program_shaders_select, (void* pProgram)) \
     ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
     ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
@@ -214,6 +214,7 @@
     ENGINE_ADDRESS(pLayerPostDraw) \
     ENGINE_ADDRESS(pItemInvoke)             /* the 3D layer's draw item: its call, and the method it calls */ \
     ENGINE_ADDRESS(pItemDrawLayer3d) \
+    ENGINE_ADDRESS(pConstantsBlockName)     /* the name of the block of those in the shaders */    \
     ENGINE_ADDRESS(pSystemConstants)        /* -> the constants a program may ask for */ \
     ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBindStage) \

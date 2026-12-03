@@ -146,3 +146,9 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_sampler_
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_release(int16_t* id) {
     agl::ReleaseSampler(*id);
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_program_create(void* program) {
+    static_cast<agl::ShaderProgram*>(program)->Create();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_program_resolve(void* program, uint32_t dirty) {
+    static_cast<agl::ShaderProgram*>(program)->Resolve(dirty);
+}

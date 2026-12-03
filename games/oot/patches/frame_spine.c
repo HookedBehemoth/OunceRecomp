@@ -181,7 +181,7 @@ GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x836d3430, none, vfx_item_draw_3, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
 GUEST_FN(0x80279c60, none, vfx_item_draw_6, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
 GUEST_FN(0x80279b30, none, pass_water_caller, as(x0, const void *, model), as(x1, void *, holder), as(x2, void *, views), as(x3, const void *, pass), as(w4, uint32_t, view), as(x5, void *, context));
-GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
+GUEST_FN(0x8353a610, none, program_shaders_select, as(x0, void *, program));
 GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
          as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
 GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
@@ -499,7 +499,7 @@ PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, 
     api->spine_layer_target_begin(GP(step));
     if (checked) spine_check_end();
 }
-PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig, guest(0x834bf510, 0x802b6720, 0x809e8270, 0x802a8fc0, 0x80654d70, 0x802a6d70, 0x8025dae0, 0x802801f0),
+PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig, guest(0x834bf510, 0x802b6720, 0x809e8270, 0x802a8fc0, 0x8353a610, 0x802a6d70, 0x8025dae0, 0x802801f0),
            sp, as(x0, pass), as(x1, holder), as(x2, input)) {
     const hr_host_api *api = spine();
     if (!api) {

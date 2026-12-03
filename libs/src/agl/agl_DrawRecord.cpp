@@ -26,7 +26,7 @@ u32 ToUnsigned(f32 value) {
 }
 
 void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
-    UpdateDirty(dirty, [&](u32 bits) { engine::GetCalls().program_resolve(const_cast<ShaderProgram*>(&program), bits); });
+    UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
 constexpr usize kVirtual_RenderBufferBegin = 0x20 / 8;
@@ -145,7 +145,7 @@ void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
 }
 
 bool ResolveProgram(u32& dirty, const ShaderProgram& program) {
-    return UpdateDirty(dirty, [&](u32 bits) { engine::GetCalls().program_resolve(const_cast<ShaderProgram*>(&program), bits); });
+    return UpdateDirty(dirty, [&](u32 bits) { const_cast<ShaderProgram&>(program).Resolve(bits); });
 }
 
 bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& textureSampler) {

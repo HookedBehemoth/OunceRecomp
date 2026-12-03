@@ -80,7 +80,7 @@ PATCH_FUNC(0x802a2fc0, word(0xd503237f), body(0x3df4ea84416d2faa), aapcs, none, 
     api->spine_apply_state(GP(state), GP(holder));
     if (checked) spine_check_end();
 }
-PATCH_FUNC(0x802a1760, word(0xd503237f), body(0x1dbbab54ad95f22b), aapcs, none, spine_shader_program_bind, orig, guest(0x80654d70), sp, as(x0, program), as(x1, holder)) {
+PATCH_FUNC(0x802a1760, word(0xd503237f), body(0x1dbbab54ad95f22b), aapcs, none, spine_shader_program_bind, orig, guest(0x8353a610), sp, as(x0, program), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
         guest_orig(orig, program, holder);
@@ -96,14 +96,14 @@ PATCH_FUNC(0x802a1760, word(0xd503237f), body(0x1dbbab54ad95f22b), aapcs, none, 
     api->spine_bind_program(GP(program), GP(holder));
     if (checked) spine_check_end();
 }
-PATCH_FUNC(0x80654cc0, word(0xb8bfc008), body(0x0a8fc1861fb10e22), aapcs, w0, spine_program_resolve_dirty, orig, guest(0x80654d70), sp, as(x0, dirty), as(x1, program)) {
+PATCH_FUNC(0x80654cc0, word(0xb8bfc008), body(0x0a8fc1861fb10e22), aapcs, w0, spine_program_resolve_dirty, orig, guest(0x8353a610), sp, as(x0, dirty), as(x1, program)) {
     const hr_host_api *api = frame_spine();
     if (!api) return (uint32_t)guest_orig(orig, dirty, program);
     static volatile int32_t n;
     count_call(&n, "program_resolve_dirty");
     return api->spine_resolve_program(GP(dirty), GP(program));
 }
-PATCH_FUNC(0x802a67c0, word(0xd503237f), body(0x2f4d8d6152ccfe14), aapcs, w0, spine_shader_program_texture_bind, orig, guest(0x80654d70), sp, as(x0, program), as(x1, holder), as(w2, slot), as(x3, sampler)) {
+PATCH_FUNC(0x802a67c0, word(0xd503237f), body(0x2f4d8d6152ccfe14), aapcs, w0, spine_shader_program_texture_bind, orig, guest(0x8353a610), sp, as(x0, program), as(x1, holder), as(w2, slot), as(x3, sampler)) {
     const hr_host_api *api = frame_spine();
     if (!api) return (uint32_t)guest_orig(orig, program, holder, slot, sampler);
     static volatile int32_t n;
@@ -470,4 +470,24 @@ PATCH_FUNC(0x802a6cc0, word(0x79c00008), body(0x88280809e37988cf), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "sampler_release");
     api->spine_sampler_release(GP(id));
+}
+PATCH_FUNC(0x806569a0, word(0xd503237f), body(0x76ef9c2f02c56f62), aapcs, none, spine_shader_program_create, orig, guest(0x8353a610), sp, as(x0, program)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, program);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "shader_program_create");
+    api->spine_program_create(GP(program));
+}
+PATCH_FUNC(0x80654d70, word(0xd503237f), body(0x0556f8c21a70ba2d), aapcs, none, spine_program_resolve, orig, guest(0x8353a610), sp, as(x0, program), as(w1, dirty)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, program, dirty);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "program_resolve");
+    api->spine_program_resolve(GP(program), dirty);
 }
