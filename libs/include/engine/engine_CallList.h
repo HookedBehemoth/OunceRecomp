@@ -7,7 +7,8 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, pass_compute_242, (void* pPipeline, void* pHolder, int32_t view, uint32_t arg)) \
+    ENGINE_CALL(void, view_frustum_cluster_dispatch, (void* pCluster, void* pHolder)) \
+    ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
@@ -31,7 +32,6 @@
     ENGINE_CALL(uint32_t, vfx_system_last_group, (void* pSystem)) \
     ENGINE_CALL(void, vfx_draw_scene_method, (void* pView, void* pHolder, void* pConfig, uint32_t method, uint32_t unk4, uint32_t unk5, void* pUnk6, uint32_t unk7)) \
     ENGINE_CALL(void, pass_extra_depth, (void* pDeferred, void* pHolder, void* pView, uint32_t unk)) \
-    ENGINE_CALL(void, pass_xlu_zprepass, (void* pGroups, void* pHolder, void* pView, uint32_t key, uint32_t unk4, void* pArg, uint32_t unk6)) \
     ENGINE_CALL(void, pass_visualize_debug, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
     ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
@@ -229,6 +229,7 @@
     ENGINE_ADDRESS(pHolderVtable)           /* the draw holder's */ \
     ENGINE_ADDRESS(pHolderBaseVtable) \
     ENGINE_ADDRESS(pViewportVtable) \
+    ENGINE_ADDRESS(pEmptyShapeDelegateVtable) \
     ENGINE_ADDRESS(pRenderBufferVtable) \
     ENGINE_ADDRESS(pColorTargetVtable) \
     ENGINE_ADDRESS(pAglPrograms)            /* -> agl's own programs */ \

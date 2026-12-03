@@ -9,6 +9,7 @@ namespace agl {
 
 /// The render manager's events
 struct GpuEventManager {
+    static constexpr u16 Flag_NoSignals = 1u << 1;
     static constexpr u16 Flag_NoEvents = 1u << 4;
     static constexpr s32 JobCount = 6;
 
@@ -20,6 +21,7 @@ struct GpuEventManager {
 
     /// A kind of work the GPU runs beside the graphics lists
     struct Job {
+        static constexpr u16 Flag_Signals = 1u << 7;
         static constexpr u16 Flag_UsesEvents = 1u << 8;
 
         void* pQueue = nullptr;   // null: the kind has none
@@ -46,6 +48,8 @@ struct GpuEventManager {
     s32 TakeEvent();
     /// The list waits for the value (nothing when the holder's kind of work uses no events)
     void Wait(DrawHolder& holder, u16 event, u32 value) const;
+    /// The list signals the event with the value (nothing when the holder's kind of work signals none)
+    void Signal(DrawHolder& holder, u16 event, u32 value) const;
 };
 static_assert(NN_OFFSETOF(GpuEventManager, jobs) == 0x30);
 static_assert(NN_OFFSETOF(GpuEventManager, flags) == 0x272);

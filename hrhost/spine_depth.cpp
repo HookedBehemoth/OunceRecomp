@@ -1,7 +1,9 @@
 // The entries of the view's depths (hr_host.h)
 #include "agl/agl_DepthBufferDraw.h"
 #include "gsys/gsys_DepthPasses.h"
+#include "gsys/gsys_ViewClusters.h"
 #include "gsys/gsys_ViewSteps.h"
+#include "gsys/gsys_XluZPrePass.h"
 #include "hr_host.h"
 #include "hr/stand_in.h"
 
@@ -46,4 +48,14 @@ SPINE_ENTRY uint32_t hr_host_spine_depth_gather_is_translated(void* buffer) { re
 SPINE_ENTRY void hr_host_spine_sun_occlusion_clear(void* occlusion, void* holder) {
     const hr::TranslatedFrame frame;
     static_cast<const gsys::SunOcclusion*>(occlusion)->Clear(Holder(holder));
+}
+SPINE_ENTRY void hr_host_spine_xlu_zprepass(void* groups, void* holder, void* view, uint32_t item_mask, uint32_t quiet, void* arg, uint32_t camera) {
+    const hr::TranslatedFrame frame;
+    const auto second = camera == 1 || camera == 2 ? static_cast<gsys::XluZPrePassCamera>(camera) : gsys::XluZPrePassCamera::First;
+    gsys::DrawXluZPrePass(*static_cast<const gsys::XluZPrePassGroups*>(groups), Holder(holder), *static_cast<gsys::RmViewRecord*>(view), item_mask,
+                          (quiet & 1) != 0, static_cast<gsys::PassInlineArg*>(arg), second);
+}
+SPINE_ENTRY void hr_host_spine_view_clusters(void* pipeline, void* holder, int32_t view, uint32_t waits) {
+    const hr::TranslatedFrame frame;
+    gsys::DispatchViewClusters(*static_cast<gsys::RenderPipeline*>(pipeline), Holder(holder), view, (waits & 1) != 0);
 }

@@ -5,6 +5,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCameraHolder.h"
+#include "gsys/gsys_ViewClusters.h"
 
 namespace gsys {
 
@@ -130,7 +131,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     agl::DrawHolder* pHolder = step.pHolder;
     const bool onlyThisStep = (view.pCameraHolder->flags8e9 & agl::lyr::Layer::Flag8e9_OnlyStep2) != 0;
     if (!onlyThisStep && pipeline.lateCompute == 0) {
-        calls.pass_compute_242(&pipeline, pHolder, viewIndex, (pipeline.flags3b20 & kPipelineEarlyCompute) != 0 ? 1u : 0u);
+        DispatchViewClusters(pipeline, *pHolder, viewIndex, (pipeline.flags3b20 & kPipelineEarlyCompute) != 0);
     }
     TellListener(pipeline, pHolder, kPhaseBegin, viewIndex);
     if (pipeline.pObject3108 != nullptr && pipeline.pProbeOptions->object3108Update == 1) {
@@ -142,7 +143,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     calls.pass_env_cube_capture_gate(pipeline.probeCapture, pHolder, &view);
     if (!onlyThisStep && pipeline.lateCompute == 1) {
         const bool hasProbes = (view.flags54dc & kProbeView) != 0 && pipeline.pProbes != nullptr;
-        calls.pass_compute_242(&pipeline, pHolder, viewIndex, hasProbes ? pipeline.pProbeOptions->probeJobs & 1u : 0u);
+        DispatchViewClusters(pipeline, *pHolder, viewIndex, hasProbes && (pipeline.pProbeOptions->probeJobs & 1) != 0);
     }
     TellListener(pipeline, pHolder, kPhaseEnd, viewIndex);
 }

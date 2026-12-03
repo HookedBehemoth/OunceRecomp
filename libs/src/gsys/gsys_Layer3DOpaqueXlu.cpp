@@ -10,6 +10,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
+#include "gsys/gsys_ViewClusters.h"
 
 // The 3D layer's step 4. Two ways lead to the same end: with a G-buffer (DrawGBuffer) or without (DrawForward)
 
@@ -296,8 +297,7 @@ void OpaqueXluStep::DrawDepth() {
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {
-        calls.pass_compute_242(&pipeline, &holder, viewIndex,
-                               (pipeline.flags3b20 & RenderPipeline::Flag3b20_EarlyCompute) != 0 ? 1u : 0u);
+        DispatchViewClusters(pipeline, holder, viewIndex, (pipeline.flags3b20 & RenderPipeline::Flag3b20_EarlyCompute) != 0);
     }
 }
 

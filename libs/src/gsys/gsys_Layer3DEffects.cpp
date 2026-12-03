@@ -9,6 +9,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneColor.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_XluZPrePass.h"
 
 // The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end
 
@@ -321,7 +322,8 @@ bool EffectStep::DrawXluZPrePass() {
     }
     SetViewport();
     WriteTextures(kTextures_XluZPrePass);
-    calls.pass_xlu_zprepass(&set.materialGroups, &holder, &view, kXluKey, 0, view.pInlineArg, 0);
+    gsys::DrawXluZPrePass(reinterpret_cast<const XluZPrePassGroups&>(set.materialGroups), holder, view, kXluKey, false, view.pInlineArg,
+                    XluZPrePassCamera::First);
     EndViewTarget();
     return true;
 }

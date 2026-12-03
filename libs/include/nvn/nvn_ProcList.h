@@ -33,6 +33,7 @@
     NVN_PROC(void, CommandBufferSetScissor, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferSetViewport, (void* pCmd, int32_t x, int32_t y, uint32_t width, uint32_t height), pCmd, x, y, width, height) \
     NVN_PROC(void, CommandBufferBarrier, (void* pCmd, uint32_t bits), pCmd, bits) \
+    NVN_PROC(void, CommandBufferSignalEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t stages, uint32_t flags, uint32_t value), pCmd, pEvent, mode, stages, flags, value) \
     NVN_PROC(void, CommandBufferWaitEvent, (void* pCmd, void* pEvent, uint32_t mode, uint32_t value), pCmd, pEvent, mode, value) \
     NVN_PROC(void, BufferBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
     NVN_PROC(void, BufferBuilderSetDefaults, (void* pBuilder), pBuilder) \

@@ -9,6 +9,7 @@
 #define SPINE_AT_pHolderVtable 0x84cb4f58
 #define SPINE_AT_pHolderBaseVtable 0x84cb4918
 #define SPINE_AT_pViewportVtable 0x84ca9cf0
+#define SPINE_AT_pEmptyShapeDelegateVtable 0x84cb5db0
 #define SPINE_AT_pRenderBufferVtable 0x84ca9c70
 #define SPINE_AT_pColorTargetVtable 0x84ca9c78
 #define SPINE_AT_pAglPrograms 0x84caa4a8

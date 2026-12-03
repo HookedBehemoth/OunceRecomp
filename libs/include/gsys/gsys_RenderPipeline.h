@@ -1073,6 +1073,7 @@ public:
     static constexpr u32 Flag3b24_OpaItemBit9 = 1u << 17;     // pass 0x15's item mask bit 9
     static constexpr u8 Flag3b14_ViewHelper = 1u << 5;        // the view phase 9's flag
     static constexpr u8 Flag3b16_VfxCompute = 1u << 5;        // the effects' compute runs in the 3D layer's step 4
+    static constexpr u8 Flag3b20_ClusterList = 1u << 3;       // the light clusters are made by a list of their own
     static constexpr u8 Flag3b20_EarlyCompute = 1u << 4;
     static constexpr u8 Flag2ef8_NoGBuffer = 1u << 7;
     static constexpr u8 LateCompute_InStep4 = 2;              // of lateCompute
