@@ -76,6 +76,8 @@ done).
 - `CubeTarget` (`agl_CubeTarget.cpp`): faces drawn at double size or with a depth texture are untested; only the capture draws those.
 - The light clusters: the snapshot's were not compared. Whether the scenes use the occlusion data was not looked up.
 - The cubes' capture (`gsys_EnvCubeDraw.cpp`): clearing a block compressed cube (f_8353c990) is not translated; libs stops there.
+- The cubes' capture, untested: bake lights in the faces, cube arrays, faces drawn at double size, `ClearFaces`.
+- The cubes' filter (`agl_CubeFilter.cpp`, `Filter` in `gsys_EnvCubeDraw.cpp`): Deku Tree and Hyrule Field child use only the filter object, in the cube itself. Every other case is still the game's `pass_cubemap_filter_caller`: no filter object (`pass_cubemap_gaussian_caller`, `f_80275cc0`, `f_80261b40`), a copy of its own or a block compressed cube (`f_8353fda0`, `f_8353fde0`, `f_8353c990`), the dispatch (`f_8353f450`) and the listener. Untested in the translated part: cube arrays and a roughness curve that is on. When too few samples lie above the surface, the game's loop in `MakeSamples` seems not to end; libs stops.
 - The exposure sums: Hyrule Field makes all three, the Deku Tree one (which one was not looked up). Whether a parent's value is ever used (`GetParent`) was not looked up.
 - `pass_vegetation_compute`: the foliage in the frame's own list, and the view that skips it, were not looked for.
 - `pass_camera_alpha`: in Hyrule Field only its compute runs; in the Deku Tree it draws, but which shapes is not known.

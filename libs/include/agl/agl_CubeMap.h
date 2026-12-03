@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_CubeFilter.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewCamera.h"
@@ -190,7 +191,9 @@ struct CubeUnitPool {
     u8* pTargets2 = nullptr;
     u8 unk278[0x2dc - 0x278] = {};
     u32 unk2dc = 0;                 // +0x2dc (a depth texture's +0x08)
-    u8 unk2e0[0x440 - 0x2e0] = {};
+    u8 unk2e0[8] = {};
+    u32 filterLevelCount = 0;       // +0x2e8 (a filter's)
+    u8 unk2ec[0x440 - 0x2ec] = {};
     u32 depthKind = 0;              // +0x440 (the entries' depth texture kind: 3 with one face a frame, else 0)
     u32 unk444 = 0;
     f32 unk448 = 0.0f;
@@ -198,7 +201,7 @@ struct CubeUnitPool {
     f32 defaultEye[3] = {};         // +0x450
     u32 unk45c = 0;
     CubeFaceEndListener* pFaceEndListener = nullptr;   // +0x460
-    u8 unk468[8] = {};
+    void* pFilterListener = nullptr;   // +0x468
     u32 mode = 0;                   // +0x470 (CubeMode)
     u8 unk474[0x660 - 0x474] = {};
     CubeUnitPoolMutex mutex{};      // +0x660
@@ -218,6 +221,8 @@ static_assert(NN_OFFSETOF(CubeUnitPool, requestNodeOffset) == 0x254);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets) == 0x260);
 static_assert(NN_OFFSETOF(CubeUnitPool, pTargets2) == 0x270);
 static_assert(NN_OFFSETOF(CubeUnitPool, unk2dc) == 0x2dc);
+static_assert(NN_OFFSETOF(CubeUnitPool, filterLevelCount) == 0x2e8);
+static_assert(NN_OFFSETOF(CubeUnitPool, pFilterListener) == 0x468);
 static_assert(NN_OFFSETOF(CubeUnitPool, depthKind) == 0x440);
 static_assert(NN_OFFSETOF(CubeUnitPool, pFaceEndListener) == 0x460);
 static_assert(NN_OFFSETOF(CubeUnitPool, defaultEye) == 0x450);
@@ -333,7 +338,9 @@ struct CubeTarget {
     u8 unk418[8] = {};
     TargetData colorTarget;                   // +0x420
     TargetData depthTarget;                   // +0x528
-    u8 unk630[0x7a8 - 0x630] = {};
+    u8 unk630[0x710 - 0x630] = {};
+    s32 computeId = NoFace;                   // +0x710: not NoFace: the filter begins a dispatch for the cube
+    u8 unk714[0x7a8 - 0x714] = {};
     u8 flags = 0;                             // +0x7a8
 
     RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
@@ -353,6 +360,7 @@ static_assert(NN_OFFSETOF(CubeTarget, depthTarget) == 0x528);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer) == 0x1f8);
 static_assert(NN_OFFSETOF(CubeTarget, pFaceBuffer2) == 0x2c0);
 static_assert(NN_OFFSETOF(CubeTarget, renderBuffer) == 0x3b8);
+static_assert(NN_OFFSETOF(CubeTarget, computeId) == 0x710);
 static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
 struct CubeTargetRef {
@@ -384,7 +392,7 @@ struct CubeEntry {
     CubeFaceCamera camera;                    // +0x0c0 (the face's view)
     Viewport viewport{};                      // +0x128
     CubeTargetRef* pTarget = nullptr;         // +0x150
-    const u8* pTarget2 = nullptr;             // +0x158
+    CubeTargetRef* pTarget2 = nullptr;        // +0x158: what the filter writes
     CubeUnit* pUnit = nullptr;                // +0x160
     u32 depthKind = 0;                        // +0x168
     u32 unk16c = 0;
@@ -401,7 +409,7 @@ struct CubeEntry {
     u8 cancelled = 0;                         // +0x1a0 (1: the unit went away; released)
     u8 unk1a1[7] = {};
     CubeUnitPool* pPool = nullptr;            // +0x1a8
-    u64 unk1b0 = 0;
+    CubeFilter* pFilter = nullptr;            // +0x1b0: null: a Gaussian blur
     s8 faceBegin = 0;                         // +0x1b8
     s8 faceEnd = 0;                           // +0x1b9
     u8 unk1ba[6] = {};
@@ -423,7 +431,7 @@ static_assert(NN_OFFSETOF(CubeEntry, filterWhenDone) == 0x198);
 static_assert(NN_OFFSETOF(CubeEntry, shPending) == 0x19c);
 static_assert(NN_OFFSETOF(CubeEntry, cancelled) == 0x1a0);
 static_assert(NN_OFFSETOF(CubeEntry, pPool) == 0x1a8);
-static_assert(NN_OFFSETOF(CubeEntry, unk1b0) == 0x1b0);
+static_assert(NN_OFFSETOF(CubeEntry, pFilter) == 0x1b0);
 static_assert(NN_OFFSETOF(CubeEntry, faceBegin) == 0x1b8);
 static_assert(sizeof(CubeEntry) == 0x1c0);
 
@@ -502,7 +510,7 @@ struct CubeManager {
     s32 entryCount = 0;
     u32 unkEec = 0;
     CubeEntry* pEntries = nullptr;
-    u64 unkEf8 = 0;
+    CubeFilter* pFilter = nullptr;   // +0xef8: the entries'
     u32 listLimit = 0;               // +0xf00: a list entry at or past it goes to entry 0
     u32 unkF04 = 0;
     s32* pList = nullptr;            // +0xf08: the frame's face indices
@@ -555,6 +563,7 @@ constexpr u16 kActive = 1u << 2;
 
 namespace CubeMode {
 constexpr u32 kDoubleSize = 1u << 0;
+constexpr u32 kClearsName = 1u << 29;      // a filtered unit's string is emptied
 constexpr u32 kArray = 1u << 16;          // the units are layers of one array cube
 constexpr s32 kDepthSwapBit = 17;
 constexpr u32 kDepthSwap = 1u << kDepthSwapBit;

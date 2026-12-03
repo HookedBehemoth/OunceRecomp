@@ -14,6 +14,8 @@
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_cubemap_filter_caller, (void* pEntry, void* pHolder)) \
+    ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
+    ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
     ENGINE_CALL(void, env_cube_entry_release, (void* pEntry, uint32_t keeps)) \
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
@@ -455,6 +457,7 @@
     ENGINE_ADDRESS(pQueryBind)           /* an occlusion query's bind, translated here */ \
     ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
     ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
+    ENGINE_ADDRESS(pCubeFilterVirtuals)  /* the cube filter's functions, translated here */ \
     ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
     ENGINE_ADDRESS(pFormatInfos) \
     ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \

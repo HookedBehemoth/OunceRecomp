@@ -111,7 +111,7 @@ void CubeUnitPool::RequestUnit(CubeEntry& entry, s32 face, u32 index) {
         if (face == -1) face = entry.face;
 
         entry.pTarget = reinterpret_cast<CubeTargetRef*>(pSel1);
-        entry.pTarget2 = pSel2;
+        entry.pTarget2 = reinterpret_cast<CubeTargetRef*>(pSel2);
         entry.pPool = this;
         entry.pUnit = pUnit;
         entry.face = face;
@@ -271,7 +271,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
             entry.filterWhenDone = 0;
             entry.faceBegin = 0;
             entry.faceEnd = 0;
-            entry.unk1b0 = unkEf8;
+            entry.pFilter = pFilter;
         }
         if (entry.pUnit != nullptr) {
             const s32 begin = entry.faceBegin;

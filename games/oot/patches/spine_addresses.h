@@ -50,6 +50,7 @@
 #define SPINE_AT_pUniformRing 0x84cb4fc8
 #define SPINE_AT_pDepthTargetUpdate 0x84cb56d0
 #define SPINE_AT_pFrameCounter 0x84ca6db8
+#define SPINE_AT_pCubeFilterVirtuals 0x84c1b298
 #define SPINE_AT_pNvnFormats 0x83f4848c
 #define SPINE_AT_pFormatInfos 0x83f47b44
 #define SPINE_AT_pSampleClassOffsets 0x83f49570

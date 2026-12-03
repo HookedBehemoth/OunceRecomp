@@ -769,7 +769,7 @@ std::vector<uint32_t> entry_words(const CubeEntry& e, uint64_t (*to)(const SegMi
     for (f32 v : e.eye) push_bits(w, v);
     push_bits(w, e.nearZ), push_bits(w, e.farZ), push_bits(w, e.face), push_bits(w, e.cameraFace);
     push_bits(w, uint32_t(e.filterWhenDone)), push_bits(w, e.shPending), push_bits(w, uint32_t(e.cancelled));
-    push64(w, e.unk1b0);
+    push64(w, reinterpret_cast<u64>(e.pFilter));
     push_bits(w, int32_t(e.faceBegin)), push_bits(w, int32_t(e.faceEnd));
     push_bits(w, e.viewport.bounds.x0), push_bits(w, e.viewport.bounds.y0), push_bits(w, e.viewport.bounds.x1), push_bits(w, e.viewport.bounds.y1);
     return w;

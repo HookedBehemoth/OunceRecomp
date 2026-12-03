@@ -201,6 +201,8 @@ GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
 GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
 GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));
 GUEST_FN_PTR(p_smaa_output_is_ready, w0, as(x0, void *, object));
+GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
+GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
 GUEST_FN_PTR(p_smaa_output_draw, none, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, input));
 GUEST_FN(0x8027aa60, none, layer3d_frame_output, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, helper), as(w4, uint32_t, result));
 GUEST_FN(0x80270700, none, depth_buffer_last_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
@@ -321,6 +323,8 @@ static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t 
 static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
 static uint32_t smaa_output_is_ready(void *code, void *object) { return p_smaa_output_is_ready(CODE(code), object); }
+static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
+static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
 static void smaa_output_draw(void *code, void *object, void *holder, void *input) { p_smaa_output_draw(CODE(code), object, holder, input); }
 GUEST_FN_PTR(p_storage_block_flush, none, as(x0, const void *, block), as(x1, void *, holder), as(w2, uint32_t, unk));
 static void storage_block_flush(void *code, const void *block, void *holder, uint32_t unk) { p_storage_block_flush(CODE(code), block, holder, unk); }
