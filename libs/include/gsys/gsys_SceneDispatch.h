@@ -2,16 +2,29 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
 
-/// What the scene's small compute pass reads: a texture a view (its first part)
+/// The textures of a view that the scene's small compute pass reads and a pass draws over the picture (its first part)
 struct SceneDispatchSource {
     struct View {
-        u8 reserved000[0x28] = {};
-        u8 sampler[0xb90 - 0x28] = {};   // +0x028: a texture sampler
+        void* pTextureA = nullptr;              // +0x000: a dynamic texture
+        u8 reserved008[0x18] = {};
+        void* pTextureB = nullptr;              // +0x020: a dynamic texture
+        u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
+        u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
+        u8 samplerC[0xb90 - 0x218] = {};        // +0x218: a texture sampler
     };
+    struct Program {
+        u8 reserved00[8] = {};
+        const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
+    };
+    static_assert(NN_OFFSETOF(View, pTextureB) == 0x20);
+    static_assert(NN_OFFSETOF(View, samplerB) == 0x120);
+    static_assert(NN_OFFSETOF(View, samplerC) == 0x218);
+    static_assert(NN_OFFSETOF(Program, pVariations) == 0x08);
     static_assert(NN_OFFSETOF(View, sampler) == 0x28);
     static_assert(sizeof(View) == 0xb90);
 
@@ -20,9 +33,17 @@ struct SceneDispatchSource {
     u8 reserved0c[4] = {};
     View* pViews = nullptr;  // +0x10
     u8 isOn = 0;             // +0x18: 1
-    u8 reserved19[0x38 - 0x19] = {};
+    u8 reserved19[7] = {};
+    const Program* pProgram = nullptr;   // +0x20
+    u8 reserved28[0x38 - 0x28] = {};
     u8 flags = 0;            // +0x38: bit 0: off
+
+    bool IsOn() const { return isOn == 1 && (flags & 1) == 0; }
+    View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    /// Its textures drawn over the picture, and given back (f_802a7380)
+    void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
 };
+static_assert(NN_OFFSETOF(SceneDispatchSource, pProgram) == 0x20);
 static_assert(NN_OFFSETOF(SceneDispatchSource, pViews) == 0x10);
 static_assert(NN_OFFSETOF(SceneDispatchSource, isOn) == 0x18);
 static_assert(NN_OFFSETOF(SceneDispatchSource, flags) == 0x38);

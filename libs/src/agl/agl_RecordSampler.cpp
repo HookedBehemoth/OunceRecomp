@@ -1,4 +1,5 @@
 #include "agl/agl_RecordSampler.h"
+#include "agl/agl_RecordTexture.h"
 
 #include "engine/engine_Calls.h"
 
@@ -22,6 +23,15 @@ void ReleaseSampler(RenderManager& manager, s16& id) {
     if (isWrong) calls.sampler_pool_check(&manager);
     calls.unlock_mutex(&manager.samplerMutex);
     id = kNone;
+}
+
+void ReferenceSampler(RenderManager& manager, s16 id) {
+    const engine::Calls& calls = engine::GetCalls();
+    calls.lock_mutex(&manager.samplerMutex);
+    const u32 index = static_cast<u32>(id - manager.firstSamplerId);
+    RegisteredSampler& sampler = manager.pSamplers[index < manager.samplerCount ? index : 0];
+    if (sampler.references++ == 0) calls.sampler_pool_check(&manager);
+    calls.unlock_mutex(&manager.samplerMutex);
 }
 
 void ReleaseView(RenderManager& manager, s32 id) {
@@ -54,6 +64,19 @@ Sampler::Sampler(bool showsDefault) {
     m_Sampler.dirty = 0xff;
     m_Sampler.samplerId = kNone;
     if (showsDefault) engine::GetCalls().texture_sampler_show_default(&m_Sampler);
+}
+
+Sampler::Sampler(const TextureSamplerData& other) {
+    constexpr u32 kAllDirty = 0x7fffffff;
+    m_Sampler.viewId = kNone;
+    auto& sampler = reinterpret_cast<TextureSamplerData&>(m_Sampler);
+    SetShown(GetShown(&sampler), GetShown(const_cast<TextureSamplerData*>(&other)));
+    sampler.desc = other.desc;
+    for (s32 i = 0; i < 4; ++i) sampler.viewSwizzle[i] = other.viewSwizzle[i];
+    sampler.dirty = kAllDirty;
+    sampler.flags = other.flags;
+    sampler.samplerId = other.samplerId;
+    if (sampler.samplerId != kNone) ReferenceSampler(GetRenderManager(), sampler.samplerId);
 }
 
 Sampler::~Sampler() {

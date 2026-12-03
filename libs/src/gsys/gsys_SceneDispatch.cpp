@@ -2,22 +2,68 @@
 
 #include <algorithm>
 
+#include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_JobRecord.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
 
 namespace {
 
-/// The system's texture that stands for a missing one
-agl::TextureSampler& GetNoTexture() {
-    struct Textures {
-        u8 reserved00[0x18] = {};
-        agl::TextureSampler* pBlack = nullptr;   // +0x18
+template <typename T>
+T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
+
+/// The system's textures that stand for missing ones (their first part)
+struct SystemTextures {
+    u8 reserved00[0x18] = {};
+    agl::TextureSampler* pBlack = nullptr;          // +0x18
+    u8 reserved20[0x20] = {};
+    agl::TextureSampler* pNoSourceTexture = nullptr;   // +0x40
+};
+static_assert(NN_OFFSETOF(SystemTextures, pBlack) == 0x18);
+static_assert(NN_OFFSETOF(SystemTextures, pNoSourceTexture) == 0x40);
+
+SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures); }
+agl::TextureSampler& GetNoTexture() { return *GetSystemTextures().pBlack; }
+
+/// The cameras of a view, each with its uniform block (the view's first part)
+struct ViewCameras {
+    static constexpr u8 Flag_Used = 1u << 0;
+
+    struct Entry {
+        u8 reserved000[0x3e0] = {};
+        u8 block[0x46a - 0x3e0] = {};   // +0x3e0: a uniform block
+        u8 flags = 0;                   // +0x46a
+        u8 reserved46b[0x480 - 0x46b] = {};
     };
-    static_assert(NN_OFFSETOF(Textures, pBlack) == 0x18);
-    return *(**static_cast<Textures* const*>(engine::GetAddresses().pSystemTextures)).pBlack;
+    static_assert(NN_OFFSETOF(Entry, flags) == 0x46a);
+    static_assert(sizeof(Entry) == 0x480);
+
+    u8 reserved00[0x10] = {};
+    u32 count = 0;               // +0x10
+    u8 reserved14[4] = {};
+    Entry* pEntries = nullptr;   // +0x18
+
+    Entry& Get(u32 index) const { return pEntries[index < count ? index : 0u]; }
+};
+static_assert(NN_OFFSETOF(ViewCameras, pEntries) == 0x18);
+
+/// A view's system texture
+agl::TextureSampler& GetViewTexture(const RmViewRecord& view, s32 slot) {
+    return reinterpret_cast<agl::TextureSampler&>(*reinterpret_cast<const agl::SystemTextureTable&>(view).pSamplers[slot]);
+}
+
+void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
+}
+
+void BindEnvironment(agl::DrawHolder& holder, const agl::ShaderProgram& program, RmViewRecord& view, u32 slot) {
+    JobEnvBlock& env = *reinterpret_cast<JobPass&>(view).pEnvs;
+    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    BindUniforms(holder, program, env.block, slot);
 }
 
 void WaitForTargets(agl::DrawHolder& holder) {
@@ -36,8 +82,8 @@ agl::TextureSampler& GetTexture(const SceneDispatchSource* pSource, agl::DrawHol
         if (hasTarget) WaitForTargets(holder);
         return reinterpret_cast<agl::TextureSampler&>(entry.reducedTexture);
     }
-    if (pSource->isOn != 1 || (pSource->flags & 1) != 0) return GetNoTexture();
-    return reinterpret_cast<agl::TextureSampler&>(pSource->pViews[view < pSource->viewCount ? view : 0u].sampler);
+    if (!pSource->IsOn()) return GetNoTexture();
+    return reinterpret_cast<agl::TextureSampler&>(pSource->GetView(view).sampler);
 }
 
 /// An NVNcopyRegion
@@ -92,6 +138,68 @@ void SceneDispatch::Dispatch(agl::DrawHolder& holder, const RenderPassConfig& co
         agl::record::BindBlock(holder, reinterpret_cast<const agl::UniformBlock&>(view.storage), program.pStorageLocations[0].location, 0);
         nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
     }
+}
+
+void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const {
+    // The view's system textures the program reads, and the program's slots
+    constexpr s32 kTexture_Color = 20;
+    constexpr s32 kTexture_Depth = 18;
+    constexpr u32 kSlot_Color = 6;
+    constexpr u32 kSlot_Depth = 10;
+    constexpr u32 kSlot_Source = 9;
+    constexpr u32 kSlot_SourceB = 8;
+    constexpr u32 kSlot_SourceC = 3;
+    constexpr u32 kBlock_Camera = 0;
+    constexpr u32 kBlock_Environment = 1;
+    constexpr u32 kCamera = 1;
+    constexpr u32 kProgram = 1;
+    if (!IsOn()) return;
+    View& source = GetView(viewSlot);
+    const auto copy = [](agl::TextureSampler& sampler) -> const agl::TextureSamplerData& {
+        return reinterpret_cast<const agl::TextureSamplerData&>(sampler);
+    };
+    agl::record::Sampler color(copy(GetViewTexture(view, kTexture_Color)));
+    agl::TextureSampler& sourceC = reinterpret_cast<agl::TextureSampler&>(source.samplerC);
+    agl::record::Sampler third(copy(source.pTextureB != nullptr ? sourceC : *GetSystemTextures().pNoSourceTexture));
+    agl::record::Sampler depth(copy(GetViewTexture(view, kTexture_Depth)));
+    color.SetNearest();
+    third.SetNearest();
+    depth.SetNearest();
+
+    agl::DrawState state;
+    agl::record::Initialize(state);
+    state.depthTest = 0;
+    state.depthWrite = 0;
+    state.flags &= ~1u;
+    agl::record::Apply(holder, state);
+    const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
+    const agl::ShaderProgram& program = variations.pPrograms[variations.count > kProgram ? kProgram : 0u];
+    agl::record::BindProgram(holder, program);
+    ViewCameras::Entry& camera = reinterpret_cast<ViewCameras&>(view).Get(kCamera);
+    camera.flags |= ViewCameras::Flag_Used;
+    BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.block), kBlock_Camera);
+    BindEnvironment(holder, program, view, kBlock_Environment);
+
+    agl::record::BindTexture(holder, program, kSlot_Color, color.Get());
+    agl::record::BindTexture(holder, program, 7, GetViewTexture(view, 21));
+    agl::record::BindTexture(holder, program, 0, GetViewTexture(view, 11));
+    agl::record::BindTexture(holder, program, 1, GetViewTexture(view, 2));
+    agl::record::BindTexture(holder, program, kSlot_Source, reinterpret_cast<agl::TextureSampler&>(source.sampler));
+    agl::record::BindTexture(holder, program, kSlot_SourceB, reinterpret_cast<agl::TextureSampler&>(source.samplerB));
+    agl::record::BindTexture(holder, program, kSlot_SourceC, third.Get());
+    agl::record::BindTexture(holder, program, 4, GetViewTexture(view, 9));
+    agl::record::BindTexture(holder, program, 5, GetViewTexture(view, 24));
+    agl::record::BindTexture(holder, program, 2, GetViewTexture(view, 27));
+    agl::record::BindTexture(holder, program, kSlot_Depth, depth.Get());
+
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    agl::record::BindVertexStates(holder, arrays);
+    agl::record::BindVertexBuffers(holder, arrays);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    agl::record::DrawIndices(holder, quad, quad.primitive, 1);
+    agl::record::FreeTexture(source.pTextureA);
+    agl::record::FreeTexture(source.pTextureB);
 }
 
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to) {

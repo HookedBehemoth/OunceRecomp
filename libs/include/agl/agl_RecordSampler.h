@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace agl::record {
@@ -10,6 +11,8 @@ class Sampler {
 public:
     /// (showsDefault: it shows the system's default texture until it is set)
     explicit Sampler(bool showsDefault);
+    /// The same texture and settings as another
+    explicit Sampler(const TextureSamplerData& other);
     ~Sampler();
     Sampler(const Sampler&) = delete;
     Sampler& operator=(const Sampler&) = delete;

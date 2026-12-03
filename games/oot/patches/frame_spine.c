@@ -528,6 +528,20 @@ PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, 
     else api->spine_tone_mapping(GP(pass), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x802a7380, word(0x39406008), body(0x37a1c636e3b6e267), aapcs, none, pass_scene_source_draw, orig, guest(0x8353a610, 0x809e8270, 0x802b6720),
+           sp, as(x0, source), as(x1, holder), as(w2, view_slot), as(x3, view)) {
+    const hr_host_api *api = spine();
+    if (!api) {
+        guest_orig(orig, source, holder, view_slot, view);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "f_802a7380");
+    const int alternate = spine_alternate_begin("f_802a7380");
+    if (alternate == 1) guest_orig(orig, source, holder, view_slot, view);
+    else api->spine_scene_source_draw(GP(source), GP(holder), (uint32_t)view_slot, GP(view));
+    if (alternate) spine_alternate_end();
+}
 PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, pass_scene_dispatch, orig, guest(0x8353a610),
            sp, as(x0, pass), as(x1, holder), as(x2, config)) {
     const hr_host_api *api = spine();

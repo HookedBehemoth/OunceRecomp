@@ -372,7 +372,7 @@ void spine_check_memory_end(const char *what) {
 /* ---- the game's version in one frame, libs' in the next */
 extern volatile int64_t hos_present_count;
 enum { ALTERNATE_FROM = 750 };   /* (the scene of a run has been up for about 300 frames) */
-enum { ALTERNATE_LIBS = 16, ALTERNATES = 8 };   /* (a mode of its own: every call is made) */
+enum { ALTERNATE_LIBS = 16, ALTERNATES = 16 };   /* (a mode of its own: every call is made) */
 typedef struct { const char *what; int32_t turn, runs, differ, equal, shown, n; call *calls; } alternate;
 static alternate s_alternates[ALTERNATES];
 static _Thread_local alternate *t_alternate;
