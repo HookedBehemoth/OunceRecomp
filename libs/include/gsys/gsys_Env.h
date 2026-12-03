@@ -465,8 +465,11 @@ struct EnvFluid {
     static constexpr u32 Flag_Highest = 1u << 0;         // the area's quality is taken
     static constexpr u32 Flag_Stopped = 1u << 1;         // no step
     static constexpr u32 Flag_Run = 1u << 3;             // the simulation runs this frame
+    static constexpr u32 Flag_DrawsFog = 1u << 6;
+    static constexpr u32 Flag_DrawsDepth = 1u << 7;      // the volume's depth, for the fog
     static constexpr u32 Flag_HasHeightMap = 1u << 9;
     static constexpr u32 Flag_FogEnabled = 1u << 10;
+    static constexpr u32 Flag_DrawsVolume = 1u << 12;    // (meaning U: needed for the two above)
     static constexpr u32 Flag_OcarinaEvent = 1u << 13;   // the "Dm_SY_Ocarina" event runs
     static constexpr u32 Flag_Resting = 1u << 14;        // the grid is left where it is
     static constexpr u32 Flag_NoStep = 1u << 15;
@@ -482,7 +485,9 @@ struct EnvFluid {
     u32 flags = 0;                   // +0x8
     u8 reserved0c[0x24] = {};
     u8 enabled = 0;                  // +0x30
-    u8 reserved31[0x1b] = {};
+    u8 reserved31[0xf] = {};
+    const agl::ShaderProgram* pVolumeProgram = nullptr;   // +0x40: what draws the volume
+    u8 reserved48[4] = {};
     f32 unk4c = 0.0f;                // +0x4c
     f32 unk50 = 0.0f;                // +0x50
     f32 unk54 = 0.0f;                // +0x54
@@ -529,6 +534,7 @@ struct EnvFluid {
 };
 static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
 static_assert(NN_OFFSETOF(EnvFluid, areas) == 0xa0);
+static_assert(NN_OFFSETOF(EnvFluid, pVolumeProgram) == 0x40);
 static_assert(NN_OFFSETOF(EnvFluid, gridWords) == 0x2860);
 static_assert(NN_OFFSETOF(EnvFluid, layerBottom) == 0x28a4);
 static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);

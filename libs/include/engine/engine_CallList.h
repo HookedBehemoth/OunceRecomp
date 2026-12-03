@@ -336,6 +336,7 @@
     ENGINE_PLACE(CubeCopyLevel) \
     ENGINE_PLACE(FogWaterDepth) \
     ENGINE_PLACE(FogHalfDepth) \
+    ENGINE_PLACE(FluidDepth) \
     ENGINE_PLACE(LocalShadowDepth) \
     ENGINE_PLACE(BloomStreakTarget) \
     ENGINE_PLACE(BloomStreak) \

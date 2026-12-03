@@ -46,9 +46,10 @@ struct FluidView {
     ShadowTextureSampler fogStateSampler;   // +0x1060
     ShadowTextureSampler densitySampler;    // +0x1158
     ShadowTextureSampler drawDensitySampler;   // +0x1250
-    u8 reserved1348[0x1f0] = {};
+    u8 reserved1348[0xf8] = {};
+    u8 depthSampler[0xf8] = {};             // +0x1440: a texture sampler of pDepthTexture
     agl::UniformBlock block;                // +0x1538: FluidBlock
-    u8 reserved15c0[8] = {};
+    void* pDepthTexture = nullptr;          // +0x15c0: the volume's depth, a dynamic texture
     FluidCell cell;                         // +0x15c8: the grid centre's
     nn::util::Float3 centre{};              // +0x15d4: the grid's
     s32 originX = 0;                        // +0x15e0: the grid's first cell
@@ -63,7 +64,9 @@ static_assert(NN_OFFSETOF(FluidView, density) == 0xc68);
 static_assert(NN_OFFSETOF(FluidView, velocitySampler) == 0xe70);
 static_assert(NN_OFFSETOF(FluidView, fogStateSampler) == 0x1060);
 static_assert(NN_OFFSETOF(FluidView, drawDensitySampler) == 0x1250);
+static_assert(NN_OFFSETOF(FluidView, depthSampler) == 0x1440);
 static_assert(NN_OFFSETOF(FluidView, block) == 0x1538);
+static_assert(NN_OFFSETOF(FluidView, pDepthTexture) == 0x15c0);
 static_assert(NN_OFFSETOF(FluidView, centre) == 0x15d4);
 static_assert(NN_OFFSETOF(FluidView, time) == 0x15e8);
 static_assert(sizeof(FluidView) == 0x1600);

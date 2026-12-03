@@ -217,6 +217,7 @@
     X(CubeCopyLevel, 0x8353fefc, 0x83d08100) \
     X(FogWaterDepth, 0x8028a8dc, 0x83caddca) \
     X(FogHalfDepth, 0x80289688, 0x83dd4119) \
+    X(FluidDepth, 0x802ad108, 0x83cfb42a) \
     X(LocalShadowDepth, 0x80264130, 0x83e15fea) \
     X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
     X(BloomStreak, 0x8026e700, 0x83d8898d) \
