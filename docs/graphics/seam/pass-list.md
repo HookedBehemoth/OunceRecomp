@@ -367,12 +367,12 @@ formats, with and without reduction, 0 to 3 blurs); its models' callback ran onl
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
 | 61 | done (libs, `gsys_Layer3DEffects.cpp`; the passes it calls are not): `layer_post_effects` 0x8027e840 | 668 | `layer_item_step`, `layer_3d_delegate_invoke` | doc | – | `f_8027f4c0`, `f_8027f2b0`, `f_8025d950`, `f_8027f950`, `f_80273120`, `f_802731c0`, `f_8361b770`, `f_8361aee0`, `f_8361b890`, `f_83579320`, `f_835a5a20`, `f_8360c0a0`, `f_834c2000`, `f_8360de60`; 4 shared | 7 |
-| 62 | `pass_bloom_blur` 0x80267200 | 3575 | `pass_bloom_detect` | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, BufferGetAddress, DeviceGetTextureHandle, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | 9 shared | 19 |
-| 62 | `pass_bloom_detect` 0x8026a9e0 | 5265 | `pass_bloom_stage` | test | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | `f_80298d10`, `shader_uniform_block_bind`, `f_8093d1f0`, `f_8354c2e0`; 20 shared | 15 |
+| 62 | done (libs, `gsys_Bloom.cpp`): `pass_bloom_blur` 0x80267200 | 3575 | `pass_bloom_detect` | doc | Barrier, BindProgram, BindTexture, BindUniformBuffer, BufferGetAddress, DeviceGetTextureHandle, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | 9 shared | 19 |
+| 62 | done (libs, `gsys_Bloom.cpp`; the debug pictures are still the game's): `pass_bloom_detect` 0x8026a9e0 | 5265 | `pass_bloom_stage` | test | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements, SetDepthRange, SetScissor, SetViewport, UpdateUniformBuffer | `f_80298d10`, `shader_uniform_block_bind`, `f_8093d1f0`, `f_8354c2e0`; 20 shared | 15 |
 | 63 | `f_809d0690` 0x809d0690 | 360 | – | – | – | `f_834a52d0`, `f_8356dd10`; 13 shared | 2 |
 | 63 | `f_809ed4d0` 0x809ed4d0 | 416 | `f_8027f3a0` | – | Barrier, BindVertexAttribState, BindVertexBuffer, BindVertexStreamState, BufferGetAddress, DrawElements | 8 shared | 2 |
 | – | `pass_visualize_debug` 0x8027e440 | 159 | `layer_post_effects` | – | – | 2 shared | 0 |
-| – | `pass_bloom_stage` 0x8027e6c0 | 93 | `layer_post_effects` | test | – | `f_8354c2d0` | 0 |
+| – | the on/off check, still the game's (the bloom setting hooks into it): `pass_bloom_stage` 0x8027e6c0 | 93 | `layer_post_effects` | test | – | `f_8354c2d0` | 0 |
 | – | `pass_visualize_opa_debug` 0x83614030 | 60 | `pass_opaque_xlu` | – | – | 2 shared | 0 |
 | – | `pass_pick_debug` 0x83614120 | 173 | `pass_visualize_debug`, `pass_scene_pipeline` | – | – | `f_834bb910`, `f_80c559e0`; 11 shared | 2 |
 

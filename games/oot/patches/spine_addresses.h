@@ -142,4 +142,18 @@
     X(RadialBlurHalf, 0x8361b338, 0x83cfc9a5) \
     X(MotionBlur, 0x8357ab24, 0x83def61f) \
     X(Reprojection, 0x8065cc54, 0x83de1a6e) \
-    X(ReprojectionDepth, 0x8065d078, 0x83d072c3)
+    X(ReprojectionDepth, 0x8065d078, 0x83d072c3) \
+    X(BloomLevel0, 0x8026aea8, 0x83de2924) \
+    X(BloomLevel1, 0x8026af00, 0x83de2924) \
+    X(BloomLevel2, 0x8026af58, 0x83de2924) \
+    X(BloomLevel3, 0x8026afa8, 0x83de2924) \
+    X(BloomLevel4, 0x8026b000, 0x83de2924) \
+    X(BloomStreakLevel0, 0x8026aea8, 0x83d14744) \
+    X(BloomStreakLevel1, 0x8026af00, 0x83d14744) \
+    X(BloomStreakLevel2, 0x8026af58, 0x83d14744) \
+    X(BloomStreakLevel3, 0x8026afa8, 0x83d14744) \
+    X(BloomStreakLevel4, 0x8026b000, 0x83d14744) \
+    X(BloomReduce, 0x8026f290, 0x83cfc482) \
+    X(BloomBlur, 0x80267cd4, 0x83dc7cff) \
+    X(BloomStreakTarget, 0x8026e500, 0x83dae086) \
+    X(BloomStreak, 0x8026e700, 0x83d8898d)

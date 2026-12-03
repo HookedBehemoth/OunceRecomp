@@ -438,3 +438,8 @@ Data questions that decide a lot (answer by scanning the game's files, not by re
 - Callees deeper than two levels (the pipeline build and the effect file load spread out fast: 22,000 and 48,000).
 - Virtual call targets: the counts name direct calls only.
 - Shader code, dkb, and whether hr's own passes match the engine's.
+
+## Tests that no longer build
+
+- `hr/port/tests/dof_final`, `dof_stage` and `post_stage`. Their `host_libs.cpp` still passes `agl::JobHolder`; libs' functions
+  now record through `agl::record`. Not built again after that change; fixing them is more than a few lines.

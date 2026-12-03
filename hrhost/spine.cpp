@@ -215,6 +215,10 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_deferred_li
     static_cast<const gsys::DeferredLighting*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder),
                                                            *static_cast<const gsys::DeferredLighting::Input*>(input));
 }
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_bloom(void* bloom, void* holder, uint32_t view, const void* argument, uint32_t is_kept) {
+    const hr::TranslatedFrame frame;
+    static_cast<gsys::Bloom*>(bloom)->DrawPass(*static_cast<agl::DrawHolder*>(holder), view, *static_cast<const gsys::BloomDrawArg*>(argument), is_kept);
+}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_dof(void* stage, void* holder, void* draw) {
     const hr::TranslatedFrame frame;
     static_cast<gsys::DofStage*>(stage)->DrawFinal(*static_cast<agl::DrawHolder*>(holder), *static_cast<gsys::DofDraw*>(draw));

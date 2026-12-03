@@ -58,12 +58,12 @@ void BloomStage::Draw(agl::JobHolder& holder, const BloomView& view, const PostT
 
     BloomDrawArg arg;
     arg.pBuffer = view.pBuffer;
-    arg.unk08 = view.unk528;
+    arg.pViewport = view.pViewport;
     arg.pTexture = pTexture;
     arg.isOtherFormat = pTexture != nullptr && !(pTexture->format >= 0x5a && pTexture->format <= 0x5e);
     arg.pBufferInfo = view.pBuffer->GetRenderTargetColor(0)->GetTexture();
     arg.pLightShaft = GetLightShaftTarget(view.index);
-    pBloom->DrawPass(holder, view.index, arg, IsDetectUsed() ? 1 : 0);
+    pBloom->DrawPass(reinterpret_cast<agl::DrawHolder&>(holder), view.index, arg, IsDetectUsed() ? 1 : 0);
 }
 
 }  // namespace gsys

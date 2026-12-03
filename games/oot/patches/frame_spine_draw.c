@@ -728,6 +728,20 @@ PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, 
     else api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
     if (alternate) spine_alternate_end();
 }
+PATCH_FUNC(0x8026a9e0, word(0xd503237f), body(0xab432c14da866584), aapcs, none, spine_pass_bloom_detect, orig,
+           guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x8354c2e0), sp, as(x0, bloom), as(x1, holder), as(w2, view), as(x3, argument), as(w4, is_kept)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, bloom, holder, view, argument, is_kept);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_bloom_detect");
+    const int alternate = spine_alternate_begin("pass_bloom_detect");
+    if (alternate == 1) guest_orig(orig, bloom, holder, view, argument, is_kept);
+    else api->spine_bloom(GP(bloom), GP(holder), view, GP(argument), is_kept);
+    if (alternate) spine_alternate_end();
+}
 PATCH_FUNC(0x80280270, word(0xd503237f), body(0x107f8a362fbba03a), aapcs, none, spine_pass_dof, orig,
            guest(0x8353a610, 0x8025dae0, 0x802801f0, 0x802851c0, 0x80c73380, 0x83550fc0, 0x83551120, 0x809f0790, 0x805c0d50, 0x834a5670, 0x834a5500), sp, as(x0, stage), as(x1, holder), as(x2, draw)) {
     const hr_host_api *api = frame_spine();

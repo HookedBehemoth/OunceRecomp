@@ -360,6 +360,7 @@ void hr_host_spine_reflection(void *reflection, void *holder, uint32_t view_slot
 void hr_host_spine_reflection_channels(const void *reflection, void *channels);
 void hr_host_spine_light_visibility(void *shadows, void *holder, const void *input);
 void hr_host_spine_skin_shading(void *pass, void *holder, void *view, void *config);
+void hr_host_spine_bloom(void *bloom, void *holder, uint32_t view, const void *argument, uint32_t is_kept);
 void hr_host_spine_dof(void *stage, void *holder, void *draw);
 void hr_host_spine_deferred_lighting(const void *pass, void *holder, const void *input);
 void *hr_host_spine_dta_alloc(void *dta, void *holder, const void *desc, uint32_t flags);
@@ -405,6 +406,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
    module links with --no-undefined, so nothing else may be undefined */
 #define HR_HOST_API(X) \
     X(spine_draw_texture) \
+    X(spine_bloom) \
     X(spine_dof) \
     X(spine_deferred_lighting) \
     X(spine_skin_shading) \

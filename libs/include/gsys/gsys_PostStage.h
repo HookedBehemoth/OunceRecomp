@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_ParameterIO.h"
 #include "gsys/gsys_SunShadow.h"
@@ -386,13 +387,13 @@ static_assert(NN_OFFSETOF(DofStage, other) == 0x1278);
 /// What the bloom's draws take (0x38 bytes)
 struct BloomDrawArg {
     const agl::RenderBuffer* pBuffer = nullptr;   // +0x00
-    u64 unk08 = 0;                       // +0x08: the view's +0x528
-    u64 unk10 = 0;                       // +0x10
-    const PostTexture* pTexture = nullptr;       // +0x18
+    const agl::Viewport* pViewport = nullptr;     // +0x08: the view's
+    const agl::RegisteredTextureData* pPicture = nullptr;   // +0x10: null: the buffer's color target
+    const PostTexture* pTexture = nullptr;       // +0x18: the depth
     u8 isOtherFormat = 0;                // +0x20: 1 with a texture whose format is not one of 0x5a..0x5e
     u8 reserved21[7] = {};
     const void* pBufferInfo = nullptr;   // +0x28: the buffer's color target's texture
-    const void* pLightShaft = nullptr;   // +0x30: the light shaft's target; null: not drawn over it
+    const void* pLightShaft = nullptr;   // +0x30: the light shaft's sampler; null: not drawn over it
 };
 static_assert(sizeof(BloomDrawArg) == 0x38);
 
@@ -402,35 +403,203 @@ struct BloomView {
     u8 index = 0;                        // +0x008
     u8 reserved009[0x517] = {};
     const agl::RenderBuffer* pBuffer = nullptr;   // +0x520
-    u64 unk528 = 0;                      // +0x528
+    const agl::Viewport* pViewport = nullptr;     // +0x528
 };
 static_assert(NN_OFFSETOF(BloomView, pBuffer) == 0x520);
-static_assert(NN_OFFSETOF(BloomView, unk528) == 0x528);
+static_assert(NN_OFFSETOF(BloomView, pViewport) == 0x528);
 
+/// How the bloom looks. What many of the numbers mean is a guess
 struct BloomContext {
-    u8 reserved000[0x590] = {};
-    u8 useLightShaft = 0;                // +0x590: 1
+    static constexpr s32 Streak_Wide = 1;
+    static constexpr s32 Streak_High = 2;
+
+    u8 reserved000[0x18] = {};
+    f32 start = 0.0f;   // where the first detection begins (+0x018)
+    u8 reserved01c[0x1c] = {};
+    f32 range = 0.0f;   // +0x038
+    u8 reserved03c[0x1c] = {};
+    f32 limit = 0.0f;   // +0x058
+    u8 reserved05c[0x1c] = {};
+    f32 color[4] = {};   // +0x078: its last component multiplies the others
+    u8 reserved088[0x18] = {};
+    f32 spread = 0.0f;   // +0x0a0: how far the levels' weights reach
+    u8 reserved0a4[0x1c] = {};
+    f32 start2 = 0.0f;   // the same for the second detection (+0x0c0)
+    u8 reserved0c4[0x1c] = {};
+    f32 range2 = 0.0f;   // +0x0e0
+    u8 reserved0e4[0x1c] = {};
+    f32 limit2 = 0.0f;   // +0x100
+    u8 reserved104[0x1c] = {};
+    f32 streakColor[4] = {};   // +0x120
+    u8 reserved130[0x38] = {};
+    u8 hasNear = 0;   // +0x168: 1: by the distance, between two of them
+    u8 reserved169[0x1f] = {};
+    f32 nearFrom = 0.0f;   // +0x188
+    u8 reserved18c[0x1c] = {};
+    f32 nearTo = 0.0f;   // +0x1a8
+    u8 reserved1ac[0x1c] = {};
+    f32 nearAmount = 0.0f;   // +0x1c8
+    u8 reserved1cc[0x1c] = {};
+    f32 nearValue = 0.0f;   // +0x1e8
+    u8 reserved1ec[0x1c] = {};
+    u8 hasFar = 0;   // +0x208
+    u8 reserved209[0x1f] = {};
+    f32 farFrom = 0.0f;   // +0x228
+    u8 reserved22c[0x1c] = {};
+    f32 farTo = 0.0f;   // +0x248
+    u8 reserved24c[0x1c] = {};
+    f32 farAmount = 0.0f;   // +0x268
+    u8 reserved26c[0x3c] = {};
+    u8 hasThird = 0;   // +0x2a8
+    u8 reserved2a9[0x1f] = {};
+    f32 thirdFrom = 0.0f;   // +0x2c8
+    u8 reserved2cc[0x1c] = {};
+    f32 thirdTo = 0.0f;   // +0x2e8
+    u8 reserved2ec[0x1c] = {};
+    f32 thirdValue = 0.0f;   // +0x308
+    u8 reserved30c[0x1c] = {};
+    f32 thirdAmount = 0.0f;   // +0x328
+    u8 reserved32c[0x1c] = {};
+    f32 levelColor0[4] = {};   // +0x348: the levels' own colors
+    u8 reserved358[0x18] = {};
+    f32 levelColor1[4] = {};   // +0x370
+    u8 reserved380[0x18] = {};
+    f32 levelColor2[4] = {};   // +0x398
+    u8 reserved3a8[0x18] = {};
+    f32 levelColor3[4] = {};   // +0x3c0
+    u8 reserved3d0[0x38] = {};
+    s32 isAdded = 0;   // +0x408: 1: the picture is added to
+    u8 reserved40c[0x44] = {};
+    s32 streak = 0;   // +0x450: Streak_*
+    u8 reserved454[0x1c] = {};
+    s32 streakCount = 0;   // +0x470
+    u8 reserved474[0x1c] = {};
+    u8 unk490 = 0;   // +0x490: the program's first option
+    u8 reserved491[0xff] = {};
+    u8 useLightShaft = 0;   // +0x590: 1
+    u8 reserved591[0x1f] = {};
+    f32 lightShaft = 0.0f;   // +0x5b0: how strong
 };
 
 /// The bloom's object
 struct Bloom {
-    u8 reserved000[8] = {};
-    u32 viewMask = 0;                    // +0x008: bit v: on for view v
+    static constexpr u32 AllViews = 0xffffffff;
+    static constexpr u32 LevelCount = 5;
+    static constexpr s32 LevelMode_Own = 0;      // each level's own color
+    static constexpr s32 LevelMode_Spread = 1;   // weights by the spread
+    static constexpr u16 Flag_NotDrawn = 1u << 0;
+    static constexpr u16 Flag_NoDepth = 1u << 1;
+    static constexpr u16 Flag_NotAdded = 1u << 2;
+    static constexpr u16 Flag_NoBlur = 1u << 3;
+    static constexpr u16 Flag_NotCombined = 1u << 4;
+    static constexpr u16 Flag_NotLast = 1u << 5;
+    static constexpr u16 Flags_Debug = 7u << 4;
+    static constexpr u16 SizeFlag_Reduce = 1u << 0;
+
+    /// A chain of textures, each half the size of the one before
+    struct Set {
+        agl::DynamicTexture* levels[LevelCount] = {};
+        ShadowTextureSampler sampler;    // +0x028
+        agl::RenderTargetColor target;   // +0x120
+        u8 reserved210[0x228 - 0x120 - sizeof(agl::RenderTargetColor)] = {};
+    };
+    static_assert(sizeof(Set) == 0x228);
+
+    struct View {
+        ShadowTextureSampler sampler;    // +0x000: shows the result
+        agl::RenderBuffer buffer;        // +0x0f8
+        Set sets[2];                     // +0x160: the bloom, the streaks
+        const agl::RegisteredTextureData* pExtra = nullptr;   // +0x5b0: the result is added to it
+        f32 scale = 0.0f;                // +0x5b8
+        f32 scale2 = 0.0f;               // +0x5bc
+        u8 reserved5c0[0xc] = {};
+        f32 exposure = 0.0f;             // +0x5cc
+        f32 nearZ = 0.0f;                // +0x5d0
+        f32 farZ = 0.0f;                 // +0x5d4
+
+        void SetSize(u32 width, u32 height);
+    };
+    static_assert(sizeof(View) == 0x5d8);
+    static_assert(NN_OFFSETOF(View, buffer) == 0xf8);
+    static_assert(NN_OFFSETOF(View, sets) == 0x160);
+    static_assert(NN_OFFSETOF(View, pExtra) == 0x5b0);
+    static_assert(NN_OFFSETOF(View, exposure) == 0x5cc);
+
+    /// (pass_bloom_detect) isKept: the result is not drawn and stays for others
+    void DrawPass(agl::DrawHolder& holder, u32 view, const BloomDrawArg& arg, u32 isKept);
+
+    u8 reserved000[0x8] = {};
+    u32 viewMask = 0;   // +0x008: bit v: on for view v
     u8 reserved00c[0xc] = {};
-    u32 contextMask = 0;                 // +0x018
-    u8 reserved01c[0x5f4] = {};
-    u32 contextCount = 0;                // +0x610: a context at or past it takes the first
-    u8 reserved614[4] = {};
+    u32 contextMask = 0;   // +0x018
+    u8 reserved01c[0x3fc] = {};
+    s32 levelMode = 0;   // +0x418: LevelMode_*
+    u8 reserved41c[0xc4] = {};
+    u8 option6 = 0;   // +0x4e0: the detection program's options 6 and 7
+    u8 reserved4e1[0x1f] = {};
+    u8 option7 = 0;   // +0x500
+    u8 reserved501[0x1f] = {};
+    u8 drawsLevelColors = 0;   // +0x520
+    u8 reserved521[0x1f] = {};
+    f32 unk540 = 0.0f;   // +0x540
+    u8 reserved544[0x1c] = {};
+    f32 unk560 = 0.0f;   // +0x560
+    u8 reserved564[0x1c] = {};
+    u8 drawsOption1 = 0;   // +0x580: the last program's second option
+    u8 reserved581[0x1f] = {};
+    f32 strength = 0.0f;   // +0x5a0
+    u8 reserved5a4[0x4c] = {};
+    f32 weights[3] = {};   // +0x5f0: of red, green and blue
+    u8 reserved5fc[0x4] = {};
+    u32 viewCount = 0;   // +0x600: a view at or past it takes the first
+    u8 reserved604[0x4] = {};
+    View* pViews = nullptr;   // +0x608
+    u32 contextCount = 0;   // +0x610: a context at or past it takes the first
+    u8 reserved614[0x4] = {};
     const BloomContext* const* ppContexts = nullptr;   // +0x618
     u8 reserved620[0x1e8] = {};
-    u8 enabled = 0;                      // +0x808: 1
+    u8 enabled = 0;   // +0x808: 1
+    u8 reserved809[0x7] = {};
+    u16 flags = 0;   // +0x810: Flag_*
+    u16 sizeFlags = 0;   // +0x812: SizeFlag_*
+    u32 format = 0;   // +0x814: of its textures
 
-    /// The draw, with the detection or without (engine function, not ported)
-    void DrawPass(agl::JobHolder& holder, u32 view, const BloomDrawArg& arg, u32 detect);
+private:
+    View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    const BloomContext& GetContext(u32 view) const;
+    void Detect(agl::DrawHolder& holder, u32 view, const BloomDrawArg& arg, u32 width, u32 height);
+    const agl::ShaderProgram& GetDetectProgram(const BloomContext& context, const View& view, bool isOtherFormat) const;
+    void SetDetectConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context, const View& view) const;
+    void SetDepthConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context, const View& view,
+                           const agl::RegisteredTextureData& picture) const;
+    /// The level halved to the next one and blurred there (pass_bloom_blur)
+    void Blur(agl::DrawHolder& holder, View& view, u32 level) const;
+    void Combine(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const;
+    void DrawStreaks(agl::DrawHolder& holder, View& view, const BloomContext& context) const;
+    void DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomContext& context, f32 width, f32 height,
+                        agl::DynamicTexture*& pStreak) const;
+    void AddExtra(agl::DrawHolder& holder, View& view) const;
+    void DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const;
 };
+static_assert(NN_OFFSETOF(BloomContext, color) == 0x78);
+static_assert(NN_OFFSETOF(BloomContext, streakColor) == 0x120);
+static_assert(NN_OFFSETOF(BloomContext, hasNear) == 0x168);
+static_assert(NN_OFFSETOF(BloomContext, hasFar) == 0x208);
+static_assert(NN_OFFSETOF(BloomContext, hasThird) == 0x2a8);
+static_assert(NN_OFFSETOF(BloomContext, levelColor0) == 0x348);
+static_assert(NN_OFFSETOF(BloomContext, levelColor3) == 0x3c0);
+static_assert(NN_OFFSETOF(BloomContext, isAdded) == 0x408);
+static_assert(NN_OFFSETOF(BloomContext, unk490) == 0x490);
 static_assert(NN_OFFSETOF(BloomContext, useLightShaft) == 0x590);
-static_assert(NN_OFFSETOF(Bloom, contextCount) == 0x610);
+static_assert(NN_OFFSETOF(BloomContext, lightShaft) == 0x5b0);
+static_assert(NN_OFFSETOF(Bloom, contextMask) == 0x18);
+static_assert(NN_OFFSETOF(Bloom, levelMode) == 0x418);
+static_assert(NN_OFFSETOF(Bloom, drawsLevelColors) == 0x520);
+static_assert(NN_OFFSETOF(Bloom, weights) == 0x5f0);
+static_assert(NN_OFFSETOF(Bloom, pViews) == 0x608);
+static_assert(NN_OFFSETOF(Bloom, ppContexts) == 0x618);
 static_assert(NN_OFFSETOF(Bloom, enabled) == 0x808);
+static_assert(NN_OFFSETOF(Bloom, format) == 0x814);
 
 /// The light shaft's object
 struct LightShaftContext {

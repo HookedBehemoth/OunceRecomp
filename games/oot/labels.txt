@@ -2591,3 +2591,4 @@
 805c0d50 draw_state_depth  # named by its place in libs (gsys_DofFinal.cpp)
 834a5670 draw_state_blend_only  # named by its place in libs (gsys_DofFinal.cpp)
 834a5500 draw_state_color_mask  # named by its place in libs (gsys_DofFinal.cpp)
+8354c2e0 bloom_debug_draw  # named by its place in libs (gsys_Bloom.cpp)

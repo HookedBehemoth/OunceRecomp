@@ -177,6 +177,7 @@ GUEST_FN(0x809f0790, none, full_texture_draw, as(x0, void *, holder), as(x1, voi
 GUEST_FN(0x805c0d50, none, draw_state_depth, as(x0, const void *, state), as(x1, void *, holder));
 GUEST_FN(0x834a5670, none, draw_state_blend_only, as(x0, const void *, state), as(x1, void *, holder));
 GUEST_FN(0x834a5500, none, draw_state_color_mask, as(x0, const void *, state), as(x1, void *, holder));
+GUEST_FN(0x8354c2e0, none, bloom_debug_draw, as(x0, const void *, bloom), as(x1, void *, holder), as(w2, uint32_t, view), as(w3, uint32_t, kind), as(x4, const void *, buffer));
 GUEST_FN(0x83613830, w0, vfx_view_has_method, as(x0, const void *, view), as(w1, uint32_t, method));
 GUEST_FN(0x83af0640, x0, actor_model_list, as(x0, void *, actor));
 GUEST_FN(0x807e5bb0, none, model_list_point_calc, as(x0, void *, list), as(x1, void *, sphere));

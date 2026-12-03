@@ -86,6 +86,7 @@
     ENGINE_CALL(void, draw_state_depth, (const void* pState, void* pHolder)) \
     ENGINE_CALL(void, draw_state_blend_only, (const void* pState, void* pHolder)) \
     ENGINE_CALL(void, draw_state_color_mask, (const void* pState, void* pHolder)) \
+    ENGINE_CALL(void, bloom_debug_draw, (const void* pBloom, void* pHolder, uint32_t view, uint32_t kind, const void* pBuffer)) \
     ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
     ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
     ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
@@ -297,7 +298,21 @@
     ENGINE_PLACE(RadialBlurHalf) \
     ENGINE_PLACE(MotionBlur) \
     ENGINE_PLACE(Reprojection) \
-    ENGINE_PLACE(ReprojectionDepth)
+    ENGINE_PLACE(ReprojectionDepth) \
+    ENGINE_PLACE(BloomLevel0) \
+    ENGINE_PLACE(BloomLevel1) \
+    ENGINE_PLACE(BloomLevel2) \
+    ENGINE_PLACE(BloomLevel3) \
+    ENGINE_PLACE(BloomLevel4) \
+    ENGINE_PLACE(BloomStreakLevel0) \
+    ENGINE_PLACE(BloomStreakLevel1) \
+    ENGINE_PLACE(BloomStreakLevel2) \
+    ENGINE_PLACE(BloomStreakLevel3) \
+    ENGINE_PLACE(BloomStreakLevel4) \
+    ENGINE_PLACE(BloomReduce) \
+    ENGINE_PLACE(BloomBlur) \
+    ENGINE_PLACE(BloomStreakTarget) \
+    ENGINE_PLACE(BloomStreak)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
