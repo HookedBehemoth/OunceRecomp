@@ -1,5 +1,8 @@
 #include "gsys/gsys_SurfaceVfx.h"
 
+#include "agl/agl_DirtyWord.h"
+#include "gsys/gsys_NoiseTexture.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -159,6 +162,18 @@ void DrawFluidFogEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot,
 void DrawFluidVelocityEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view) {
     constexpr u32 kMethod = 4;
     DrawFluidEffects(fluid, holder, viewSlot, view, &FluidView::velocity, kMethod);
+}
+
+void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord& view) {
+    if (fluid.enabled != 1) return;
+    if ((fluid.flags & EnvFluid::Flag_NoStep) != 0) {
+        fluid.flags &= ~EnvFluid::Flag_NoStep;
+        return;
+    }
+    auto* pNoise = reinterpret_cast<NoiseTexture*>(const_cast<u8*>(fluid.pNoise));
+    agl::UpdateDirty(pNoise->dirty, [&](u32) { engine::GetCalls().noise_gradient_render(pNoise, &holder); });
+    DrawFluidFogEffects(fluid, holder, view.viewSlot, view);
+    DrawFluidVelocityEffects(fluid, holder, view.viewSlot, view);
 }
 
 }  // namespace gsys

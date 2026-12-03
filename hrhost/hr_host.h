@@ -121,7 +121,6 @@ int32_t hr_host_spine_vfx_set_init(void *set, void *info);
 void hr_host_spine_vfx_set_init_pending(void *set, void *info);
 void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
 void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
-void hr_host_spine_fluid_effects(void *fluid, void *holder, uint32_t slot, void *view, int32_t is_fog);
 void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
 void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
 uint64_t hr_host_spine_main_screen(void *screen, void *holder);
@@ -355,7 +354,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_scene_source_draw) \
     X(spine_fog_reduced) \
     X(spine_copy_texture) \
-    X(spine_fluid_effects) \
     X(spine_gfx_buffer_init) \
     X(spine_gfx_buffer_finalize) \
     X(spine_gfx_pool_init) \

@@ -47,7 +47,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
 
     pWater->DrawEffects(holder, viewSlot, view);
     waterEvent.Signal(holder);
-    calls.fluid_view_draw(pFluid, &holder, &view);
+    DrawFluidEffects(reinterpret_cast<EnvFluid&>(*pFluid), holder, view);
     fluidEvent.Signal(holder);
     {
         agl::DrawHolder compute;

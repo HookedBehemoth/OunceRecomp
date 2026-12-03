@@ -81,5 +81,7 @@ static_assert(NN_OFFSETOF(WaterSim::View, sampler) == 0x718);
 /// Into the fluid's fog state (pass_sky_a) and its velocity (pass_sky_b)
 void DrawFluidFogEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view);
 void DrawFluidVelocityEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view);
+/// Both, and the fluid's noise when it is out of date (fluid_view_draw)
+void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord& view);
 
 }  // namespace gsys

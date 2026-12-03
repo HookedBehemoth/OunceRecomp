@@ -402,10 +402,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_wri
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
     static_cast<nn::vfx::Emitter*>(emitter)->DispatchCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_fluid_effects(void* fluid, void* holder, uint32_t slot, void* view, int32_t is_fog) {
-    const auto draw = is_fog != 0 ? gsys::DrawFluidFogEffects : gsys::DrawFluidVelocityEffects;
-    draw(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<agl::DrawHolder*>(holder), slot, *static_cast<const gsys::RmViewRecord*>(view));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {
     auto* pManager = *static_cast<gsys::VfxManager* const*>(engine::GetAddresses().pVfxManager);

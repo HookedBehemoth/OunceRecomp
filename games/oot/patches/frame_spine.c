@@ -151,12 +151,12 @@ GUEST_FN(0x807e5bb0, none, model_list_point_calc, as(x0, void *, list), as(x1, v
 GUEST_FN(0x80939bd0, none, texture_copy_levels, as(x0, void *, from), as(x1, void *, holder), as(x2, void *, to));
 GUEST_FN(0x836cd3e0, none, snapshot_request_repeat, as(x0, void *, request));
 GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, void *, node));
-GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, void *, holder));
 GUEST_FN(0x80291950, none, pass_end_view_images, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, pipeline), as(x4, void *, inputs), as(x5, void *, unk));
 GUEST_FN(0x80291850, none, sky_bake_on_demand_gate, as(x0, void *, sky), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
+GUEST_FN(0x80653910, none, noise_gradient_render, as(x0, void *, noise), as(x1, void *, holder));
 GUEST_FN(0x80291c60, none, noise_gen_holder_render, as(x0, void *, object), as(x1, void *, holder));
 GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
 GUEST_FN(0x80696dd0, none, color_copy_end_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, size));
@@ -990,32 +990,6 @@ PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, 
     }
     api->spine_vfx_set_write(GP(set), copy, GP(info));
     if (checked) spine_check_state_end("effect set's copies");
-}
-PATCH_FUNC(0x802b8eb0, word(0xd503237f), body(0x724e62f83681a277), aapcs, none, pass_sky_a, orig, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, fluid, holder, slot, view);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "pass_sky_a");
-    const int alternate = spine_alternate_begin("pass_sky_a");
-    if (alternate == 1) guest_orig(orig, fluid, holder, slot, view);
-    else api->spine_fluid_effects(GP(fluid), GP(holder), slot, GP(view), 1);
-    if (alternate) spine_alternate_end();
-}
-PATCH_FUNC(0x802b8790, word(0xd503237f), body(0x3cb7bea45323569f), aapcs, none, pass_sky_b, orig, as(x0, fluid), as(x1, holder), as(w2, slot), as(x3, view)) {
-    const hr_host_api *api = spine();
-    if (!api) {
-        guest_orig(orig, fluid, holder, slot, view);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "pass_sky_b");
-    const int alternate = spine_alternate_begin("pass_sky_b");
-    if (alternate == 1) guest_orig(orig, fluid, holder, slot, view);
-    else api->spine_fluid_effects(GP(fluid), GP(holder), slot, GP(view), 0);
-    if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target, orig,
            as(x0, from), as(x1, holder), as(x2, to)) {

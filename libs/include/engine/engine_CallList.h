@@ -55,11 +55,11 @@
     ENGINE_CALL(void, texture_copy_levels, (void* pFrom, void* pHolder, void* pTo)) \
     ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
     ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
-    ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
     ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
     ENGINE_CALL(void, sky_bake_on_demand_gate, (void* pSky, void* pHolder, uint32_t viewSlot)) \
+    ENGINE_CALL(void, noise_gradient_render, (void* pNoise, void* pHolder)) \
     ENGINE_CALL(void, noise_gen_holder_render, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
