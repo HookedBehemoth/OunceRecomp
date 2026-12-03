@@ -95,7 +95,7 @@ void SetPassKeySquare(RenderPassKey& key, s32 width, s32 height) {
 void SetPassKeyTargetChannels(RenderPassKey& key, const RenderTargetFormat& format, const RenderPassConfig& config) {
     std::fill(std::begin(key.channels), std::end(key.channels), 0);
     for (s32 c = 0; c < RenderTargetFormat::ChannelCount; c++) {
-        if ((format.channelMask & (1u << c)) == 0) continue;
+        if ((format.drawn.channelMask & (1u << c)) == 0) continue;
         const RenderTargetChannel& channel = format.channels[c];
         const u32 value = c == RenderTargetFormat::Channel3 ? config.channelByte : channel.value;
         if (channel.slot >= 0 && channel.slot < 10) key.channels[channel.slot] = static_cast<u8>(value);
@@ -104,7 +104,7 @@ void SetPassKeyTargetChannels(RenderPassKey& key, const RenderTargetFormat& form
 }
 
 bool HasTargetChannels(const RenderTargetFormat& format) {
-    return ((format.channelMask | format.channelMaskB) & 0x1f) != 0;
+    return ((format.drawn.channelMask | format.merged.channelMask) & 0x1f) != 0;
 }
 
 u64 MakeU64(const u32 words[2]) { return words[0] | static_cast<u64>(words[1]) << 32; }

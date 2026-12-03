@@ -387,7 +387,7 @@ void decode_pass_inputs(const GuestObjects& go, PassInputs& p, gsys::RenderPipel
         gsys::RenderTargetFormat& f = p.formats.emplace_back();
         it->second = &f;
         const char* fw = "a target format [N+0x5338] (0x15c0)";
-        f.channelMask = vp<uint32_t>(go, X + 0x510, fw), f.channelMaskB = vp<uint32_t>(go, X + 0xaa8, fw);
+        f.drawn.channelMask = vp<uint32_t>(go, X + 0x510, fw), f.merged.channelMask = vp<uint32_t>(go, X + 0xaa8, fw);
         for (int c = 0; c < gsys::RenderTargetFormat::ChannelCount; c++) {
             const uint64_t CH = X + 0xb40 + 0x128ull * c;
             if (c != (int)gsys::RenderTargetFormat::Channel3) f.channels[c].value = vp<uint32_t>(go, CH, fw);

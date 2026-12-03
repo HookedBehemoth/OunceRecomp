@@ -230,6 +230,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_CameraViews.cpp', 'src/gsys/gsys_Cull.cpp',
     'src/gsys/gsys_DepthGrid.cpp',
     'src/gsys/gsys_DepthPasses.cpp',
+    'src/gsys/gsys_GBufferMerge.cpp',
     'src/gsys/gsys_ViewClusters.cpp',
     'src/gsys/gsys_XluZPrePass.cpp',
     'src/agl/agl_DepthBufferDraw.cpp',

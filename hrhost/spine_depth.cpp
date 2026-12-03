@@ -1,6 +1,7 @@
 // The entries of the view's depths (hr_host.h)
 #include "agl/agl_DepthBufferDraw.h"
 #include "gsys/gsys_DepthPasses.h"
+#include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_ViewClusters.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_XluZPrePass.h"
@@ -58,4 +59,8 @@ SPINE_ENTRY void hr_host_spine_xlu_zprepass(void* groups, void* holder, void* vi
 SPINE_ENTRY void hr_host_spine_view_clusters(void* pipeline, void* holder, int32_t view, uint32_t waits) {
     const hr::TranslatedFrame frame;
     gsys::DispatchViewClusters(*static_cast<gsys::RenderPipeline*>(pipeline), Holder(holder), view, (waits & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_gbuffer_merge(void* format, void* holder) {
+    const hr::TranslatedFrame frame;
+    gsys::MergeGBuffer(*static_cast<gsys::RenderTargetFormat*>(format), Holder(holder));
 }

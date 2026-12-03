@@ -155,7 +155,6 @@
     ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(uint32_t, pass_gbuffer_begin, (void* pFormat, void* pHolder, void* pViewport)) \
     ENGINE_CALL(void, pass_soft_edge_depth, (void* pConfig, void* pHolder, uint32_t viewSlot, uint32_t unk3, uint32_t unk4)) \
-    ENGINE_CALL(void, pass_linear_depth_grid, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
     ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
     ENGINE_CALL(void, pass_ao_bilateral, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
@@ -171,6 +170,7 @@
     ENGINE_CALL(void, depth_buffer_frame_end, (void* pDepthBuffer, void* pHolder)) \
     ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
     ENGINE_CALL(void, pass_reflection, (void* pReflection, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
+    ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
     ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
     ENGINE_CALL(void, gbuffer_textures_set, (void* pDeferred, void* pView)) \
     ENGINE_CALL(void, gbuffer_bind, (void* pFormat, void* pHolder, int32_t set)) \
@@ -265,7 +265,12 @@
     ENGINE_PLACE(SkinBlur0) \
     ENGINE_PLACE(SkinBlur1) \
     ENGINE_PLACE(SkinReduce) \
-    ENGINE_PLACE(SkinShading)
+    ENGINE_PLACE(SkinShading) \
+    ENGINE_PLACE(GBufferAlbedo) \
+    ENGINE_PLACE(GBufferNormal) \
+    ENGINE_PLACE(GBufferMaterialId) \
+    ENGINE_PLACE(GBufferEmission) \
+    ENGINE_PLACE(GBufferShadow)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

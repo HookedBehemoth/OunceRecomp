@@ -29,7 +29,7 @@ void DrawFull(RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfi
     depth.levels[0].kinds[DepthLevel::Linear].format = config.linearDepthFormat;
     depth.AllocateLinear(holder, 0);
     entry.flags8 |= RenderPassConfigEntry::Flag8_Full;
-    GetFormat(entry).pLinearDepthTarget = &depth.levels[0].GetColorTarget();
+    GetFormat(entry).drawn.buffer.SetRenderTargetColor(RenderTargetFormat::LinearDepthTarget, &depth.levels[0].GetColorTarget());
     if (adjusts) {
         depth.AllocateAdjust(holder);
         entry.flags8 |= RenderPassConfigEntry::Flag8_Adjust;
@@ -75,7 +75,9 @@ void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
     if (usesSecondSampler) drawFlags |= DepthBufferDraw::Draw_SamplerB;
     if (fromLinear) drawFlags |= DepthBufferDraw::Draw_FromLinear;
     depth.Draw(holder, level, drawFlags);
-    if (!isQuarter) GetFormat(entry).pHalfLinearDepthTarget = &size.GetColorTarget();
+    if (!isQuarter) {
+            GetFormat(entry).merged.buffer.SetRenderTargetColor(RenderTargetFormat::LinearDepthTarget, &size.GetColorTarget());
+        }
 }
 
 void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot) {

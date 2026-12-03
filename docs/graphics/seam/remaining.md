@@ -60,6 +60,7 @@ done).
   `sun_shadow_view_end`. Left in the game: the variance shadow map (the whole pass is the game's then), the reduced
   depth, the debug display, `pass_static_shadow_depth`, `pass_shadow_copy`, `pass_shadow_mask_temp` with its draw, and
   `pass_sun_shadow_quality_init`. The shadows of other lights drawn by this pass are untested.
+- The G-buffer's merge, in `pass_linear_depth_grid`: its drawing is untested. No scene was seen to have a channel to merge.
 - **Four foliage functions are on no list:** the cull frame start, the GPU list reset, object b's frame step and
   `report_reader_b`. `patches/cull_lists.c` replaces some of them today.
 - **The environment update has a bigger parent.** `scene_env_wm_apply` (5,272) reads what `scene_env_wm_update` (4,120)

@@ -111,4 +111,9 @@
     X(SkinBlur0, 0x8028cbb0, 0x83dfb61b) \
     X(SkinBlur1, 0x8028cbf8, 0x83d7a598) \
     X(SkinReduce, 0x8028cc44, 0x83d39701) \
-    X(SkinShading, 0x8028ccb8, 0x83d46499)
+    X(SkinShading, 0x8028ccb8, 0x83d46499) \
+    X(GBufferAlbedo, 0x8067d180, 0x83cbd819) \
+    X(GBufferNormal, 0x8067d180, 0x83e324aa) \
+    X(GBufferMaterialId, 0x8067d180, 0x83d14b76) \
+    X(GBufferEmission, 0x8067d180, 0x83d2e331) \
+    X(GBufferShadow, 0x8067d180, 0x83d7b9ba)

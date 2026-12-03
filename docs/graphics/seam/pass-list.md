@@ -255,7 +255,7 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 | – | done (libs, `gsys_DepthPasses.cpp`): `pass_nld_levels` 0x8067a5f0 | 150 | – | – | Barrier | `f_8351d260`; 1 shared | 0 |
 | – | done (libs, `gsys_DepthPasses.cpp`): `pass_nld_level` 0x8067a850 | 116 | `pass_scene_layers_b`, `pass_nld_levels` | – | – | `f_80038030`, `f_8351d190` | 0 |
 | – | done (libs, `agl_DepthBufferDraw.cpp`): `pass_raw_depth_chain` 0x8067aa20 | 163 | `pass_scene_depth_helper`, `pass_nld_level` | – | – | `f_8067acb0`, `f_8067b9b0`, `f_8351dd30`, `f_8351dda0`; 3 shared | 0 |
-| – | `pass_linear_depth_grid` 0x8067d7a0 | 58 | `pass_opaque_xlu` | – | – | `f_8067cfc0`, `f_8067d460`, `f_8067c9a0` | 0 |
+| – | done (libs, `gsys_GBufferMerge.cpp`): `pass_linear_depth_grid` 0x8067d7a0 | 58 | `pass_opaque_xlu` | – | – | `f_8067cfc0`, `f_8067d460`, `f_8067c9a0` | 0 |
 | – | `pass_xlu_zprepass` 0x80680b80 | 404 | `pass_water_depth_copy`, `layer_post_effects` | – | – | `f_806811d0` | 0 |
 
 ### 6. Screen-space shadow, ambient occlusion, VRS: 15 functions, 7,102 instructions

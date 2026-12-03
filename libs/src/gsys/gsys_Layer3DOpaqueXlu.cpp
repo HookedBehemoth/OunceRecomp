@@ -6,6 +6,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
@@ -348,7 +349,8 @@ bool OpaqueXluStep::DrawForward() {
 
 void OpaqueXluStep::DrawLinearDepthGrid() {
     TellListener(kPoint_DepthGrid);
-    calls.pass_linear_depth_grid(GetDeferred(), &holder, &view);
+    auto& format = const_cast<RenderTargetFormat&>(*GetEntry().pFormat);
+    gsys::DrawLinearDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, format, holder, view);
 }
 
 bool OpaqueXluStep::DrawGBuffer() {

@@ -253,7 +253,7 @@ GUEST_FN(0x8067fe20, none, pass_compute_12x1_gate, as(x0, void *, deferred), as(
 GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
 GUEST_FN(0x835b3870, w0, pass_gbuffer_begin, as(x0, void *, format), as(x1, void *, holder), as(x2, void *, viewport));
 GUEST_FN(0x80666d20, none, pass_soft_edge_depth, as(x0, void *, config), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, unk3), as(w4, uint32_t, unk4));
-GUEST_FN(0x8067d7a0, none, pass_linear_depth_grid, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8067d890, none, pass_occlusion_grid_gather, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
 GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
 GUEST_FN(0x80947090, none, pass_ao_bilateral, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
@@ -807,7 +807,7 @@ PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, 
                0x80668fc0,
                0x806790d0,
                0x8067c9a0,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x8067fe20,
                0x806dc370,
@@ -920,7 +920,7 @@ PATCH_FUNC(0x8006e160, word(0xd503237f), body(0xbccec00ed2761b58), aapcs, none, 
                0x80668fc0,
                0x806790d0,
                0x8067c9a0,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x8067fe20,
                0x806dc370,
@@ -1034,7 +1034,7 @@ PATCH_FUNC(0x80a47660, word(0xd503237f), body(0x9d45b946d1273725), aapcs, none, 
                0x80668fc0,
                0x806790d0,
                0x8067c9a0,
-               0x8067d7a0,
+               0x8067d890,
                0x8067fe20,
                0x80947090,
                0x834bd0e0,
@@ -1099,7 +1099,7 @@ PATCH_FUNC(0x80070350, word(0xd503237f), body(0x71488a2964e1c857), aapcs, none, 
                0x80295f30,
                0x806668b0,
                0x80666d20,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x809ef7f0,
                0x815020a0,
@@ -1161,7 +1161,7 @@ PATCH_FUNC(0x8027e840, word(0xd503237f), body(0x69e0001890e2d608), aapcs, none, 
                0x80295f30,
                0x806668b0,
                0x80666d20,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x809ef7f0,
                0x815020a0,
@@ -1223,7 +1223,7 @@ PATCH_FUNC(0x802702e0, word(0xd503237f), body(0xfd3b94d1567dffb6), aapcs, none, 
                0x80295f30,
                0x806668b0,
                0x80666d20,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x809ef7f0,
                0x815020a0,
@@ -1329,7 +1329,7 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
                0x80668fc0,
                0x806790d0,
                0x8067c9a0,
-               0x8067d7a0,
+               0x8067d890,
                0x8067e030,
                0x8067fe20,
                0x806dc370,
@@ -1557,7 +1557,7 @@ PATCH_FUNC(0x8067acb0, word(0xd503237f), body(0xf7f93aa7788abbe8), aapcs, none, 
     count_call(&n, "depth_buffer_set_depth");
     api->spine_depth_set_texture(GP(buffer), (uint32_t)level, (uint32_t)kind, GP(texture));
 }
-PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, pass_occlusion_grid_gather, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, depth_grid_gather, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
            sp, as(x0, buffer), as(x1, holder)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME || !api->spine_depth_gather_is_translated(GP(buffer))) {
@@ -1623,5 +1623,21 @@ PATCH_FUNC(0x80664d00, word(0xd503237f), body(0x220b20f431946c48), aapcs, none, 
     const int alternate = spine_alternate_begin("pass_compute_242");
     if (alternate == 1) guest_orig(orig, pipeline, holder, view, waits);
     else api->spine_view_clusters(GP(pipeline), GP(holder), (int32_t)view, (uint32_t)waits);
+    if (alternate) spine_alternate_end();
+}
+/* ---- the G-buffer's merge (pass_linear_depth_grid's, pass_pre_deferred_depth's) */
+PATCH_FUNC(0x8067cfc0, word(0xb94aa808), body(0x99a435071b3aaf68), aapcs, none, gbuffer_merge, orig, guest(0x834bf510, 0x8353a610, 0x8351dda0),
+           sp, as(x0, format), as(x1, holder)) {
+    const hr_host_api *api = spine();
+    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+        guest_orig(orig, format, holder);
+        return;
+    }
+    static volatile int32_t n, none;
+    if (G32(format + 0xaa8)) count_call(&n, "gbuffer_merge");
+    else count_call(&none, "gbuffer_merge (no channels)");
+    const int alternate = spine_alternate_begin("gbuffer_merge");
+    if (alternate == 1) guest_orig(orig, format, holder);
+    else api->spine_gbuffer_merge(GP(format), GP(holder));
     if (alternate) spine_alternate_end();
 }

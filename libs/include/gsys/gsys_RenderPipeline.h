@@ -2,6 +2,8 @@
 
 #include <atomic>
 
+#include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_DynamicResolution.h"
 #include "gsys/gsys_Env.h"
@@ -32,29 +34,51 @@ constexpr s32 RenderQueueCount = 6;
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
     u32 value = 0;                                // +0x000
-    u8 reserved004[0x120 - 0x4] = {};
+    u8 reserved004[4] = {};
+    u8 colorTarget[0x108] = {};                   // +0x008: the G-buffer's target of the channel
+    u8 reserved110[0x10] = {};
     s8 slot = 0;                                  // +0x120: the key's channel byte it writes (0..9)
     u8 reserved121[7] = {};
 };
+static_assert(NN_OFFSETOF(RenderTargetChannel, colorTarget) == 0x8);
 static_assert(NN_OFFSETOF(RenderTargetChannel, slot) == 0x120);
 static_assert(sizeof(RenderTargetChannel) == 0x128);
+
+/// A texture of the G-buffer
+struct GBufferTexture {
+    void* pTexture = nullptr;                     // +0x00: the dynamic texture
+    agl::TextureSamplerData sampler;              // +0x08
+};
+static_assert(sizeof(GBufferTexture) == 0x100);
+
+/// The G-buffer's textures and the buffer that draws into them (0x598 bytes)
+struct GBufferSet {
+    static constexpr s32 TextureCount = 5;
+
+    GBufferTexture textures[TextureCount];        // +0x000: by the channel
+    u32 channelMask = 0;                          // +0x500: bit c: channel c written
+    u32 reserved504 = 0;
+    agl::RenderBuffer buffer;                     // +0x508
+    agl::Viewport viewport;                       // +0x570
+};
+static_assert(NN_OFFSETOF(GBufferSet, channelMask) == 0x500);
+static_assert(NN_OFFSETOF(GBufferSet, buffer) == 0x508);
+static_assert(NN_OFFSETOF(GBufferSet, viewport) == 0x570);
+static_assert(sizeof(GBufferSet) == 0x598);
 
 /// A view's render target format (0x15c0 bytes): the channels the pass keys take
 struct RenderTargetFormat {
     static constexpr u32 Channel3 = 3;            // its byte is the pass config's, not the channel's
     static constexpr s32 ChannelCount = 5;
 
-    u8 reserved000[0x510] = {};
-    u32 channelMask = 0;                          // +0x510: bit c: channel c written
-    u8 reserved514[0x570 - 0x514] = {};
-    void* pLinearDepthTarget = nullptr;           // +0x570: the view's color target of the linear depth
-    u8 reserved578[0xaa8 - 0x578] = {};
-    u32 channelMaskB = 0;                         // +0xaa8: the second set's (either set: the G-buffer passes)
-    u8 reservedAac[0xb08 - 0xaac] = {};
-    void* pHalfLinearDepthTarget = nullptr;       // +0xb08
-    u8 reservedb10[0xb40 - 0xb10] = {};
+    static constexpr s32 LinearDepthTarget = 7;   // the color target of a set's buffer that is the linear depth
+
+    u8 reserved000[0x10] = {};
+    GBufferSet drawn;                             // +0x010: what the models draw
+    GBufferSet merged;                            // +0x5a8: drawn over it later (either set: the G-buffer passes)
     RenderTargetChannel channels[ChannelCount];   // +0xb40
-    u8 reserved1108[0x1330 - 0x1108] = {};
+    agl::UniformBlock mergeBlock;                 // +0x1108: of the merge's program
+    u8 reserved1190[0x1330 - 0x1190] = {};
     u8 depthTarget[0x140c - 0x1330] = {};         // +0x1330: the object of the depth target's texture
     u16 depthTargetLayer = 0;                     // +0x140c (meaning U)
     u8 depthTargetLevel = 0;                      // +0x140e (meaning U)
@@ -64,10 +88,9 @@ struct RenderTargetFormat {
     u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
     u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
 };
-static_assert(NN_OFFSETOF(RenderTargetFormat, channelMask) == 0x510);
-static_assert(NN_OFFSETOF(RenderTargetFormat, pLinearDepthTarget) == 0x570);
-static_assert(NN_OFFSETOF(RenderTargetFormat, channelMaskB) == 0xaa8);
-static_assert(NN_OFFSETOF(RenderTargetFormat, pHalfLinearDepthTarget) == 0xb08);
+static_assert(NN_OFFSETOF(RenderTargetFormat, drawn) == 0x10);
+static_assert(NN_OFFSETOF(RenderTargetFormat, merged) == 0x5a8);
+static_assert(NN_OFFSETOF(RenderTargetFormat, mergeBlock) == 0x1108);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTargetLayer) == 0x140c);
@@ -366,7 +389,9 @@ struct DeferredOptions {
     u8 toneGateB = 0;                             // +0x9c0: pass 0x20's gate
     u8 reserved9c1[0x10c8 - 0x9c1] = {};
     u8 unk10c8 = 0;                               // +0x10c8
-    u8 reserved10c9[0x1188 - 0x10c9] = {};
+    u8 reserved10c9[0x10e8 - 0x10c9] = {};
+    u8 depthGridAfterOpaque = 0;                  // +0x10e8: 1: the linear depth and the depth grid are made here
+    u8 reserved10e9[0x1188 - 0x10e9] = {};
     u8 selectableZPrePass = 0;                    // +0x1188: bit 0: pass 5 is "Model(ZPrePass/Selectable)"; 1: it draws
                                                   // into the occlusion grid too (unless unk11a8)
     u8 reserved1189[0x11a8 - 0x1189] = {};
