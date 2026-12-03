@@ -60,8 +60,10 @@ done).
   `sun_shadow_view_end`. Left in the game: the debug display and `pass_sun_shadow_quality_init`, which draws nothing. The shadows of other lights drawn by this pass are untested.
 - The water volumes' pass (`gsys_WaterVolumeDraw.cpp`): calls, textures and sampler settings compared in both scenes. Untested:
   cylinders, volumes that are one of a model's instances, and a frame that draws the pass without a volume in its list.
-- The rest of package 8 is libs' code, but neither scene reaches it, so it is untested: the reduced depth, the shadow mask,
-  the static shadow, the debug draw that changes the picture's colors (`pass_shadow_copy`) and the variance shadow map.
+- The rest of package 8: neither scene reaches it. With its settings forced in Hyrule Field, the calls of the game's frame and libs'
+  next frame were equal for the variance shadow map, the reduced depth, the shadow mask and the static shadow's target. Not run:
+  the debug draw that changes the picture's colors (`pass_shadow_copy`), the other filters of the reduced depth, the shadow mask at half
+  size, the static shadow in its own memory. Both places that end a view's shadow release everything, so the game never reduces.
 - The G-buffer's merge, in `pass_linear_depth_grid`: its drawing and its five texture places are untested. No scene was seen to have a channel to merge.
 - `pass_compute_12x1`: the copy of the colour drawn before (both of its draws), the debug colour and the block's ranges are untested.
 - `pass_soft_edge_depth`: the copy within the list (the game does it only with a setting no scene was seen to have) is untested.
