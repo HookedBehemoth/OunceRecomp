@@ -103,7 +103,7 @@ u16 UnitToU16(f32 v) {
 // ---- View Mask Helpers ----
 
 f32 CameraPlaneDistance(const MaskPlane& pl, const f32 p[3]) {
-    return pl.normal[1] * p[1] + pl.normal[0] * p[0] + pl.normal[2] * p[2];
+    return std::fma(p[2], pl.normal[2], std::fma(p[0], pl.normal[0], p[1] * pl.normal[1]));
 }
 
 void PutPlane(MaskVolume& q, const MaskCamera& c, s32 from, const f32 p[3]) {
@@ -117,11 +117,21 @@ f32 BoxPlaneDot(const MaskPlane& pl, const f32 lo[3], const f32 hi[3]) {
     const f32 px = pl.normal[0] > 0.0f ? lo[0] : hi[0];
     const f32 py = pl.normal[1] > 0.0f ? lo[1] : hi[1];
     const f32 pz = pl.normal[2] > 0.0f ? lo[2] : hi[2];
-    return px * pl.normal[0] + py * pl.normal[1] + pz * pl.normal[2];
+    return std::fma(pz, pl.normal[2], std::fma(py, pl.normal[1], px * pl.normal[0]));
 }
 
 const Cascade& CascadeAt(const CascadeView& v, u32 c) {
     return v.cascades[static_cast<u32>(v.cascades.size()) > c ? static_cast<s32>(c) : 0];
+}
+
+/// 1 / x to 8 bits, as the console's processor estimates it (the engine does not refine it here)
+f32 EstimateReciprocal(f32 x) {
+    const u32 bits = std::bit_cast<u32>(x);
+    const u32 exponent = (bits >> 23) & 0xffu;
+    if (exponent == 0 || exponent > 252) return 1.0f / x;
+    const u32 scaled = (0x100u | ((bits >> 15) & 0xffu)) * 2u + 1u;
+    const u32 estimate = ((1u << 19) / scaled + 1u) / 2u;
+    return std::bit_cast<f32>((bits & 0x80000000u) | ((253u - exponent) << 23) | ((estimate & 0xffu) << 15));
 }
 
 u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r, f32 h, f32 hy, f32 near) {
@@ -130,16 +140,16 @@ u32 InlineBoxTest(const gsys::GridOccluder& o, f32 vx, f32 vy, f32 depth, f32 r,
     const f32 nearest = o.currentProj.nearZ > t ? o.currentProj.nearZ : t;
     const f32 rx = nn::util::Abs(m[0][0] * h) + nn::util::Abs(m[0][1] * hy) + nn::util::Abs(m[0][2] * h);
     const f32 ry = nn::util::Abs(m[1][0] * h) + nn::util::Abs(m[1][1] * hy) + nn::util::Abs(m[1][2] * h);
-    const f32 farScale = 1.0f / (r - depth);
-    const f32 nearScale = 1.0f / nearest;
+    const f32 farScale = EstimateReciprocal(r - depth);
+    const f32 nearScale = EstimateReciprocal(nearest);
     const f32 xmin = std::min(farScale * (vx - rx), nearScale * (vx - rx));
     const f32 ymin = std::min(farScale * (vy - ry), nearScale * (vy - ry));
     const f32 ymax = std::max(farScale * (vy + ry), nearScale * (vy + ry));
     const f32 xmax = std::max(farScale * (vx + rx), nearScale * (vx + rx));
-    const s32 x0 = ClampToS32(xmin * o.currentProj.scaleX + o.currentProj.offsetX);
-    const s32 y0 = ClampToS32(ymin * o.currentProj.scaleY + o.currentProj.offsetY);
-    const s32 x1 = ClampToS32(xmax * o.currentProj.scaleX + o.currentProj.offsetX);
-    const s32 y1 = ClampToS32(ymax * o.currentProj.scaleY + o.currentProj.offsetY);
+    const s32 x0 = ClampToS32(std::fma(xmin, o.currentProj.scaleX, o.currentProj.offsetX));
+    const s32 y0 = ClampToS32(std::fma(ymin, o.currentProj.scaleY, o.currentProj.offsetY));
+    const s32 x1 = ClampToS32(std::fma(xmax, o.currentProj.scaleX, o.currentProj.offsetX));
+    const s32 y1 = ClampToS32(std::fma(ymax, o.currentProj.scaleY, o.currentProj.offsetY));
     const s32 w = o.currentProj.nxMinus1;
     const s32 h1 = o.currentProj.nyMinus1;
     // (rows count down from the top; the subtractions wrap as the engine's do)
@@ -500,7 +510,7 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
         // The side planes through the eye, the near and far planes through the points on the view axis (the view
         // points through the whole matrix: an infinite or NaN entry gives NaN distances, as in the engine).
         const auto toWorld = [a](f32 out[3], f32 z) {
-            for (s32 k = 0; k < 3; k++) out[k] = a[k][1] * 0.0f + a[k][0] * 0.0f + a[k][2] * z + a[k][3];
+            for (s32 k = 0; k < 3; k++) out[k] = a[k][3] + std::fma(a[k][2], z, std::fma(a[k][0], 0.0f, a[k][1] * 0.0f));
         };
         f32 eye[3];
         toWorld(eye, 0.0f);
@@ -529,8 +539,8 @@ void ViewMaskCameraPlanes(MaskVolume& q, const MaskCamera& c, f32 far) {
     f32 p[3];
     f32 p2[3];
     for (s32 k = 0; k < 3; k++) {
-        p[k] = a[k][1] * s4 + a[k][0] * s1 + a[k][2] * s6 + a[k][3];
-        p2[k] = a[k][1] * s7 + a[k][0] * s2 + a[k][2] * s16 + a[k][3];
+        p[k] = a[k][3] + std::fma(a[k][2], s6, std::fma(a[k][0], s1, a[k][1] * s4));
+        p2[k] = a[k][3] + std::fma(a[k][2], s16, std::fma(a[k][0], s2, a[k][1] * s7));
     }
     PutPlane(q, c, 0, p);
     PutPlane(q, c, 1, p2);
@@ -655,12 +665,12 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
             const f32 z = r->centre.y;
             const f32 cy = (rhi[1] + rlo[1]) * 0.5f;
             const f32 hy = (rhi[1] - rlo[1]) * 0.5f;
-            const f32 depth = m[2][3] + m[2][0] * x + m[2][1] * cy + m[2][2] * z;
+            const f32 depth = std::fma(m[2][2], z, std::fma(m[2][1], cy, std::fma(m[2][0], x, m[2][3])));
             const f32 rad = nn::util::Abs(m[2][0] * h) + nn::util::Abs(m[2][1] * hy) + nn::util::Abs(m[2][2] * h);
             const f32 near = -(depth + rad);
             if (!(mo.minDepth > near)) {
-                const f32 vx = m[0][3] + m[0][0] * x + m[0][1] * cy + m[0][2] * z;
-                const f32 vy = m[1][3] + m[1][0] * x + m[1][1] * cy + m[1][2] * z;
+                const f32 vx = std::fma(m[0][2], z, std::fma(m[0][1], cy, std::fma(m[0][0], x, m[0][3])));
+                const f32 vy = std::fma(m[1][2], z, std::fma(m[1][1], cy, std::fma(m[1][0], x, m[1][3])));
                 u32 res;
                 if (mo.cornerPoints == 1) {
                     const f32 c3[3] = {vx, vy, depth};
