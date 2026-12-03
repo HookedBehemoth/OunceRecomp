@@ -57,13 +57,11 @@ done).
   objects' casts, and callbacks. The drawers have no test; `hr.spine_check` compares the NVN calls they make in two
   scenes, and the env block byte by byte. The paths those scenes do not take are untested.
 - **The sun shadow's pass is translated** (package 8): `pass_sun_shadow`, its cascades, the allocation of its texture and
-  `sun_shadow_view_end`. Left in the game: the variance shadow map (the whole pass is the game's then), the reduced
-  depth, the debug display, `pass_static_shadow_depth`, `pass_shadow_copy`, `pass_shadow_mask_temp` with its draw, and
-  `pass_sun_shadow_quality_init`. The shadows of other lights drawn by this pass are untested.
+  `sun_shadow_view_end`. Left in the game: the debug display and `pass_sun_shadow_quality_init`, which draws nothing. The shadows of other lights drawn by this pass are untested.
 - The water volumes' pass (`gsys_WaterVolumeDraw.cpp`): calls, textures and sampler settings compared in both scenes. Untested:
   cylinders, volumes that are one of a model's instances, and a frame that draws the pass without a volume in its list.
-- The rest of package 8: neither scene reaches the reduced depth, the shadow mask, the static shadow, the debug draw that copies
-  the shadow or the variance shadow map.
+- The rest of package 8 is libs' code, but neither scene reaches it, so it is untested: the reduced depth, the shadow mask,
+  the static shadow, the debug draw that changes the picture's colors (`pass_shadow_copy`) and the variance shadow map.
 - The G-buffer's merge, in `pass_linear_depth_grid`: its drawing and its five texture places are untested. No scene was seen to have a channel to merge.
 - `pass_compute_12x1`: the copy of the colour drawn before (both of its draws), the debug colour and the block's ranges are untested.
 - `pass_soft_edge_depth`: the copy within the list (the game does it only with a setting no scene was seen to have) is untested.
@@ -472,5 +470,6 @@ Data questions that decide a lot (answer by scanning the game's files, not by re
   now record through `agl::record`. Not built again after that change; fixing them is more than a few lines.
 - `camera_alpha`, `cull_dispatch`, `foliage_bind`, `mesh_placement`, `occlusion_depth` and `occlusion_queries`, for the same
   reason.
+- `hr/port/tests/sun_shadow_vsm_pass`: its `host_libs.cpp` defines the variance map's old helpers, which are gone.
 - `hr/port/tests/vfx_pass_water` (the libs variant). Its `host_libs.cpp` uses the type `VfxWaterPreDrawFunction`, which is gone:
   the function that runs before the water pass is now a function of the game (`VfxWaterDrawer::pPreDraw`).
