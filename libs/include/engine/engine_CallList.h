@@ -119,7 +119,6 @@
     ENGINE_CALL(void, draw_holder_finish, (void* pHolder)) \
     ENGINE_CALL(void, local_shadow_memory_remake, (void* pManager, void* pMap, void* pMemory, uint32_t size)) \
     ENGINE_CALL(void, local_shadow_handle_write, (void* pMap)) \
-    ENGINE_CALL(uint64_t, util_hash_murmur64a_cstr, (const char* pName, uint64_t second)) \
     ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
     ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \

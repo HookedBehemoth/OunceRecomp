@@ -220,7 +220,6 @@ GUEST_FN(0x806dc370, none, debug_view_flip, as(x0, void *, object), as(x1, void 
 GUEST_FN(0x834bb6b0, none, draw_holder_finish, as(x0, void *, holder));
 GUEST_FN(0x80c4f3f0, none, local_shadow_memory_remake, as(x0, void *, manager), as(x1, void *, map), as(x2, void *, memory), as(w3, uint32_t, size));
 GUEST_FN(0x831e6360, none, local_shadow_handle_write, as(x0, void *, map));
-GUEST_FN(0x80689bf0, x0, util_hash_murmur64a_cstr, as(x0, const char *, name), as(x1, uint64_t, second));
 GUEST_FN(0x83562810, none, layer_debug_draw, as(x0, void *, layer), as(x1, void *, step));
 GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, unk),
          as(x3, void *, buffer), as(x4, void *, viewport));

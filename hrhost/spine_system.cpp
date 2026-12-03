@@ -6,6 +6,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ResourceName.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "nvn/nvn_Procs.h"
@@ -65,7 +66,8 @@ TextureViewManager& GetTextureViewManager() { return Pointed<TextureViewManager>
 
 // ---- The environment ----
 
-u64 CalcMurmurHash64A(const char* str, u64 seed) { return Calls().util_hash_murmur64a_cstr(str, seed); }
+// (the second word is the name of the resource's type)
+u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(str, reinterpret_cast<const char*>(seed)); }
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
     return Calls().release_filter_accepts(engine::GetVirtual(this, kVirtual_Accepts), this, pResource) != 0;
 }
