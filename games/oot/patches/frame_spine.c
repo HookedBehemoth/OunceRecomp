@@ -224,7 +224,6 @@ GUEST_FN(0x83618cb0, none, pass_view_items_light, as(x0, void *, itemRenderer), 
 GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8028c510, w0, pass_depth_copy_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
 GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
 GUEST_FN(0x8360d430, none, pass_gbuffer_vfx, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
@@ -1722,20 +1721,6 @@ PATCH_FUNC(0x8067acb0, word(0xd503237f), body(0xf7f93aa7788abbe8), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "depth_buffer_set_depth");
     api->spine_depth_set_texture(GP(buffer), (uint32_t)level, (uint32_t)kind, GP(texture));
-}
-PATCH_FUNC(0x8067d890, word(0xb9400808), body(0x22437f53ab517ffd), aapcs, none, depth_grid_gather, orig,
-           as(x0, buffer), as(x1, holder)) {
-    const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME || !api->spine_depth_gather_is_translated(GP(buffer))) {
-        guest_orig(orig, buffer, holder);
-        return;
-    }
-    static volatile int32_t n;
-    count_call(&n, "pass_occlusion_grid_gather");
-    const int alternate = spine_alternate_begin("pass_occlusion_grid_gather");
-    if (alternate == 1) guest_orig(orig, buffer, holder);
-    else api->spine_depth_gather_grid(GP(buffer), GP(holder));
-    if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660190, word(0xb9400808), body(0x0d6628293f631d43), aapcs, none, pass_sun_occlusion_clear, orig,
            as(x0, occlusion), as(x1, holder)) {

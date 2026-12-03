@@ -14,4 +14,8 @@ void MergeGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder);
 void DrawLinearDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, RenderTargetFormat& format,
                          agl::DrawHolder& holder, RmViewRecord& view);
 
+/// The linear depth and the depth grid, after the opaque models (pass_depth_grid_late)
+void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, agl::DrawHolder& holder,
+                       RmViewRecord& view);
+
 }  // namespace gsys

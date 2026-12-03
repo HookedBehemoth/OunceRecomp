@@ -1,5 +1,6 @@
 #include "gsys/gsys_GBufferMerge.h"
 
+#include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
@@ -146,14 +147,24 @@ void MergeGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder) {
 
 void DrawLinearDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, RenderTargetFormat& format,
                          agl::DrawHolder& holder, RmViewRecord& view) {
-    constexpr s32 kPointDepthGrid = 4;
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
+    DrawLateDepthGrid(pDeferred, options, config, holder, view);
+}
+
+void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPassConfig& config, agl::DrawHolder& holder,
+                       RmViewRecord& view) {
+    constexpr s32 kPointDepthGrid = 4;
     if (options.depthGridAfterOpaque != 1) return;
     const engine::Calls& calls = engine::GetCalls();
     calls.linear_depth_steps(pDeferred, &holder, kPointDepthGrid, &view);
-    // (the engine's: the grid may be made by the compute queue, which GatherGrid is not for)
-    calls.pass_occlusion_grid_gather(&config.GetEntry(view.viewSlot).depthBuffer, &holder);
+    agl::DepthBufferEx& depthBuffer = config.GetEntry(view.viewSlot).depthBuffer;
+    auto& draw = agl::DepthBufferDraw::Get(depthBuffer);
+    if (draw.IsGatherTranslated()) {
+        draw.GatherGrid(holder);
+    } else {
+        calls.pass_occlusion_grid_gather(&depthBuffer, &holder);
+    }
 }
 
 }  // namespace gsys

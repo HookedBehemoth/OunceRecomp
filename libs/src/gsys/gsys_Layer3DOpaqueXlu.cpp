@@ -530,7 +530,7 @@ void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
     CallJobs(kPass_XluDepth);
     if (!hasDepthGrid) {
         EndViewTarget();
-        calls.pass_depth_grid_late(GetDeferred(), &holder, &view);
+        DrawLateDepthGrid(GetDeferred(), *pipeline.pDeferredOptions, config, holder, view);
         SetViewport();
     }
     WriteTextures(kTextures_Xlu);
