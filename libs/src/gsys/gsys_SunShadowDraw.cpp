@@ -39,7 +39,7 @@ agl::Viewport MakeViewport(const ShadowViewport& from) {
 
 void FreeTexture(void* pTexture) {
     if (pTexture == nullptr) return;
-    Game().dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), pTexture);
+    agl::record::FreeTexture(pTexture);
 }
 
 void* GetReduced(SunShadowTarget& target) { return reinterpret_cast<u8*>(&target) + kReducedOffset; }

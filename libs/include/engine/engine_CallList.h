@@ -8,7 +8,6 @@
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
     ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
-    ENGINE_CALL(void, cull_geometry_draw_view, (void* pGeometry, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_cubemap_filter_caller, (void* pEntry, void* pHolder)) \
     ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
     ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
@@ -131,7 +130,6 @@
     ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(uint32_t, pass_depth_copy_gate, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_silhouette, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, pass_depth_grid_late, (void* pDeferred, void* pHolder, void* pView)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
     ENGINE_CALL(void, vfx_draw_list_add, (void* pList, const void* pEntry)) \
@@ -260,7 +258,6 @@
     ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
     ENGINE_CALL(uint32_t, local_shadow_rounding, (void))    /* 0: the maps' own sizes, 1: the size classes, more: multiples of it */ \
     ENGINE_CALL(float, local_shadow_scale, (void))          /* the player's setting */ \
-    ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, check_shape, (const char* pName)) \
     ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
@@ -300,6 +297,7 @@
     ENGINE_PLACE(GBufferDrawnMaterialId) \
     ENGINE_PLACE(GBufferDrawnEmission) \
     ENGINE_PLACE(GBufferDrawnShadow) \
+    ENGINE_PLACE(OutlineDepth) \
     ENGINE_PLACE(WetMask) \
     ENGINE_PLACE(SnapshotColor) \
     ENGINE_PLACE(SnapshotDepth) \

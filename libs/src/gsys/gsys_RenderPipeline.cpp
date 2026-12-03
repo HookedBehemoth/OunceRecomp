@@ -510,7 +510,7 @@ void RenderPipeline::CreateViewPasses(RmViewRecord& view, u64 viewportVtable) {
         InitPass(view, PassIndex::Opa, viewportVtable);
         InitPass(view, PassIndex::AfterDepthSilhouette, viewportVtable);
     }
-    if (outlineSource != 0 && deferred.outlinePasses == 1) {
+    if (pOutlineDepth != nullptr && deferred.outlinePasses == 1) {
         InitPass(view, PassIndex::OutlineZOnly, viewportVtable);
         InitPass(view, PassIndex::OutlineOpa, viewportVtable);
     }

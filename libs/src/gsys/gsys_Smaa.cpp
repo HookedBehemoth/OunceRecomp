@@ -204,7 +204,8 @@ agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, Textur
 }
 
 void Free(agl::DynamicTexture& texture) {
-    engine::GetCalls().dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), &texture);
+    void* pTexture = &texture;
+    agl::record::FreeTexture(pTexture);
 }
 
 /// The texture registered again, as 32-bit words

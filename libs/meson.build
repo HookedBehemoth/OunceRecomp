@@ -252,6 +252,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_DepthPasses.cpp',
     'src/gsys/gsys_GBufferDraw.cpp',
     'src/gsys/gsys_GBufferMerge.cpp',
+    'src/gsys/gsys_OutlineDepth.cpp',
     'src/gsys/gsys_SceneDepth.cpp',
     'src/gsys/gsys_Reprojection.cpp',
     'src/gsys/gsys_DecalAo.cpp',

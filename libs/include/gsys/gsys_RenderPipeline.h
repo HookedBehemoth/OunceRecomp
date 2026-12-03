@@ -33,6 +33,8 @@ namespace gsys {
 
 constexpr s32 RenderQueueCount = 6;
 
+struct OutlineDepth;
+
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
     static constexpr u8 Flag_Clear = 1u << 0;     // its target is cleared
@@ -1326,7 +1328,7 @@ public:
     u8 unk2a91 = 0;                               // +0x2a91
     u8 reserved2a92[0x2ea8 - 0x2a92] = {};
     ToneSettings savedTone;                       // +0x2ea8: the settings before the config forced its own
-    u64 outlineSource = 0;                        // +0x2ed0: != 0: passes 0x21, 0x22
+    OutlineDepth* pOutlineDepth = nullptr;        // +0x2ed0: not null: passes 0x21, 0x22
     const ShadingSet* pShading = nullptr;         // +0x2ed8
     u8 flags2ee0 = 0;                             // +0x2ee0: Flag2ee0_*
     u8 flags2ee1 = 0;                             // +0x2ee1: Flag2ee1_*
@@ -1623,7 +1625,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, pPassConfig) == 0x1b70);
 static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);
 static_assert(NN_OFFSETOF(RenderPipeline, toneGateC) == 0x27c0);
 static_assert(NN_OFFSETOF(RenderPipeline, toneGateValue) == 0x29f8);
-static_assert(NN_OFFSETOF(RenderPipeline, outlineSource) == 0x2ed0);
+static_assert(NN_OFFSETOF(RenderPipeline, pOutlineDepth) == 0x2ed0);
 static_assert(NN_OFFSETOF(RenderPipeline, pShading) == 0x2ed8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags2ee1) == 0x2ee1);
 static_assert(NN_OFFSETOF(RenderPipeline, preDeferredCount) == 0x2ee8);

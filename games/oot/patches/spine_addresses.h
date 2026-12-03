@@ -200,6 +200,7 @@
     X(GBufferDrawnMaterialId, 0x835b400c, 0x83d14b76) \
     X(GBufferDrawnEmission, 0x835b400c, 0x83d2e331) \
     X(GBufferDrawnShadow, 0x835b400c, 0x83d7b9ba) \
+    X(OutlineDepth, 0x836ba5a4, 0x83def9d1) \
     X(WetMask, 0x80669d24, 0x83d7a504) \
     X(SnapshotColor, 0x8065b284, 0x83d7a59e) \
     X(SnapshotDepth, 0x8065b2dc, 0x83d6d5e9) \

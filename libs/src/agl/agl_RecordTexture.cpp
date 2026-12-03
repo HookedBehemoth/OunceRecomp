@@ -7,7 +7,7 @@ namespace agl::record {
 
 namespace {
 
-void* GetAllocator() { return *static_cast<void**>(engine::GetAddresses().pDynamicTextures); }
+DynamicTextureAllocator& GetAllocator() { return **static_cast<DynamicTextureAllocator**>(engine::GetAddresses().pDynamicTextures); }
 
 }  // namespace
 
@@ -24,11 +24,11 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
 
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {
     return *static_cast<DynamicTexture*>(
-        engine::GetCalls().dta_alloc_at(static_cast<u32>(place), GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
+        engine::GetCalls().dta_alloc_at(static_cast<u32>(place), &GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
 }
 
 void FreeTexture(void*& pTexture) {
-    if (pTexture != nullptr) engine::GetCalls().dta_free(GetAllocator(), pTexture);
+    if (pTexture != nullptr) GetAllocator().Free(*static_cast<DynamicTexture*>(pTexture));
     pTexture = nullptr;
 }
 

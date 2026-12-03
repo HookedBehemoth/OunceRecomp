@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include "agl/agl_RecordTexture.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
@@ -12,6 +13,7 @@
 #include "gsys/gsys_GBufferDraw.h"
 #include "gsys/gsys_GBufferMerge.h"
 #include "gsys/gsys_Layer3D.h"
+#include "gsys/gsys_OutlineDepth.h"
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
@@ -41,6 +43,8 @@ constexpr s32 kPass_SilhouetteB = 0x14;
 constexpr s32 kPass_Opaque = 0x15;
 constexpr s32 kPass_XluDepth = 0x16;
 constexpr s32 kPass_Xlu = 0x17;
+constexpr s32 kPass_OutlineDepth = 0x21;
+constexpr s32 kPass_Outline = 0x22;
 constexpr s32 kTextures_Reflection = 0x3;
 constexpr s32 kTextures_ZPrePass = 0x4;
 constexpr s32 kTextures_GBufferStart = 0x5;
@@ -49,6 +53,7 @@ constexpr s32 kTextures_PreDeferredB = 0xb;
 constexpr s32 kTextures_PreDeferredC = 0xc;
 constexpr s32 kTextures_DeferredShading = 0xe;
 constexpr s32 kTextures_Opaque = 0xf;
+constexpr s32 kTextures_Outline = 0x10;
 constexpr s32 kTextures_Xlu = 0x12;
 
 // The view's texture slots the step sets
@@ -113,14 +118,6 @@ const void* GetDefaultSsOcclusion() {
     return pTextures->pTextures[kDefaultTexture_SsOcclusion];
 }
 
-/// A dynamic texture given back
-void FreeTexture(void*& pTexture) {
-    if (pTexture != nullptr) {
-        engine::GetCalls().dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), pTexture);
-    }
-    pTexture = nullptr;
-}
-
 /// The record of a view in an array that takes the first for a view past its end
 template <typename T>
 T& GetRecord(T* pRecords, u32 count, u32 index) {
@@ -156,6 +153,7 @@ private:
     void DrawViewItems();
     void DrawDeferredShading();
     void DrawColor(bool hasDepthGrid);
+    void DrawOutlines();
     void ReturnDepth();
     void FreeDepthCopy();
     void End();
@@ -303,7 +301,7 @@ void OpaqueXluStep::DrawReflection() {
 void OpaqueXluStep::DrawDepth() {
     ClearScene(config, holder, view, pipeline.pObject32f0);
     SetViewport();
-    calls.grid_occluder_draw(&view.occluder, &holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
+    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) calls.grid_occluder_draw(&view.occluder, &holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {
@@ -470,7 +468,7 @@ void OpaqueXluStep::FreeShadowTexture() {
     if (param.createDepthShadow != 1 || param.enableSunShadow != 1 || (param.disableFlags & 1) != 0) return;
     if ((shadow.viewEnable & 1u << (static_cast<u32>(viewIndex) & 31u)) == 0) return;
     SunShadow& sun = GetRecord(shadow.pShadows, shadow.shadowCount, static_cast<u32>(viewIndex));
-    FreeTexture(sun.target.pBlock4E0);
+    agl::record::FreeTexture(sun.target.pBlock4E0);
 }
 
 void OpaqueXluStep::DrawViewItems() {
@@ -492,6 +490,29 @@ void OpaqueXluStep::DrawDeferredShading() {
     calls.pass_deferred_shading_end(GetDeferred(), &holder, &view);
 }
 
+/// The outlined models' depth, then their outlines, which read it (pass_silhouette)
+void OpaqueXluStep::DrawOutlines() {
+    if ((view.passes[kPass_Outline].flags & RenderPassEntry::Flag_On) == 0 || pipeline.pOutlineDepth->isOn != 1) return;
+    EndViewTarget();
+    const f32* pArea = reinterpret_cast<const agl::RenderBuffer&>(GetEntry().targetViewport).GetPhysicalArea();
+    OutlineDepth::View& outline = *pipeline.pOutlineDepth->ppViews[view.viewSlot];
+    outline.SetSize(static_cast<s32>(pArea[2] - pArea[0]), static_cast<s32>(pArea[3] - pArea[1]));
+    outline.Begin(holder);
+    CallJobs(kPass_OutlineDepth);
+    outline.End(holder);
+    SetViewport();
+
+    RmViewTextureState& state = view.textureStates[kSlot_Depth];
+    if (state.pSaved == nullptr) {
+        state.pSaved = view.pTextures[kSlot_Depth];
+        view.SetTexture(kSlot_Depth, &outline.sampler);
+    }
+    WriteTextures(kTextures_Outline);
+    CallJobs(kPass_Outline);
+    agl::record::FreeTexture(outline.pTexture);
+    view.RestoreTexture(kSlot_Depth);
+}
+
 void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
     const bool usesDepthCopy = (calls.pass_depth_copy_gate(GetDeferred(), &holder, &view) & 1) != 0;
     TellListener(kPoint_BeforeColor);
@@ -503,7 +524,7 @@ void OpaqueXluStep::DrawColor(bool hasDepthGrid) {
         ReturnDepth();
         SetViewport();
     }
-    calls.pass_silhouette(GetDeferred(), &holder, &view);
+    DrawOutlines();
     CallJobs(kPass_SilhouetteA);
     CallJobs(kPass_SilhouetteB);
     FreeDepthCopy();
@@ -536,7 +557,7 @@ void OpaqueXluStep::FreeDepthCopy() {
     if (pipeline.pDeferredOptions->depthCopy != 1) return;
     RenderPassConfigEntry& entry = GetEntry();
     if (entry.pDepthCopy == nullptr) return;
-    FreeTexture(entry.pDepthCopy);
+    agl::record::FreeTexture(entry.pDepthCopy);
     view.RestoreTexture(kSlot_Depth);
 }
 
@@ -563,7 +584,7 @@ void OpaqueXluStep::FreeLightTexture() {
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = GetRecord(receiver.pRecords, receiver.recordCount, view.viewSlot);
     if (record.pTexture != nullptr) {
-        FreeTexture(record.pTexture);
+        agl::record::FreeTexture(record.pTexture);
         record.isFreed = 1;
     }
     record.isDrawn = 0;
@@ -573,7 +594,7 @@ void OpaqueXluStep::FreeSsOcclusion() {
     const DepthShadowParam& param = *shadow.pParam;
     if (param.createSsOcclusion != 1 || param.freeSsOcclusion != 1 || shadow.pSsOcclusion == nullptr) return;
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
-    FreeTexture(GetRecord(occlusion.pRecords, occlusion.recordCount, view.viewSlot).pTexture);
+    agl::record::FreeTexture(GetRecord(occlusion.pRecords, occlusion.recordCount, view.viewSlot).pTexture);
     view.pTextures[kSlot_SsOcclusion] = GetDefaultSsOcclusion();
     view.textureStates[kSlot_SsOcclusion].flags |= RmViewTextureState::Flag_Stale;
 }

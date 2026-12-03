@@ -223,8 +223,7 @@ void EffectStep::FreeLightTexture() {
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = receiver.pRecords[view.viewSlot < receiver.recordCount ? view.viewSlot : 0u];
     if (record.pTexture != nullptr) {
-        calls.dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), record.pTexture);
-        record.pTexture = nullptr;
+        agl::record::FreeTexture(record.pTexture);
         record.isFreed = 1;
     }
     record.isDrawn = 0;

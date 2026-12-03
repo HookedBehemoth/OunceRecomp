@@ -1,6 +1,7 @@
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_Layer3D.h"
 
+#include "agl/agl_RecordTexture.h"
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DecalAo.h"
@@ -53,9 +54,8 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
                              const_cast<agl::Viewport*>(view.pViewport528));
         return;
     }
-    if (turn.pPrevious != nullptr) {
-        calls.dta_free(*static_cast<void**>(engine::GetAddresses().pDynamicTextures), const_cast<void*>(turn.pPrevious));
-    }
+    void* pPrevious = const_cast<void*>(turn.pPrevious);
+    agl::record::FreeTexture(pPrevious);
     turn.pPrevious = nullptr;
 }
 
@@ -143,7 +143,6 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     }
     DrawStaticShadow(pipeline.shadowModule, pHolder, view);
     DrawDecalAo(pipeline.itemRenderer, pHolder);
-    calls.cull_geometry_draw_view(const_cast<PipelineObject3b78*>(pipeline.pObject3b78), pHolder, &view);
     DrawEnvCubeCaptures(reinterpret_cast<const EnvCubeScene&>(pipeline.probeCapture), *pHolder, view);
     if (!onlyThisStep && pipeline.lateCompute == 1) {
         const bool hasProbes = (view.flags54dc & kProbeView) != 0 && pipeline.pProbes != nullptr;

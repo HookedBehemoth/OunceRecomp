@@ -100,6 +100,7 @@ constexpr u32 kDebugRects = 1u << 9;
 constexpr s32 kFillBit = 11;
 constexpr s32 kMarkShift = 12;
 constexpr u32 kDepthFloor = 1u << 14;
+constexpr u32 kDebugDraw = 1u << 15;   // the cells are shown
 constexpr u32 kDebugRectsB = 1u << 19;
 }  // namespace GridOccluderFlag
 
