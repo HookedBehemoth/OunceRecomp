@@ -65,7 +65,9 @@ struct DynamicTextureDesc {
     u32 height = 0;                 // +0x14
     u32 depth = 1;                  // +0x18
     u32 mipLevels = 1;              // +0x1c
-    u32 unk20[4] = {};              // +0x20
+    GPUMemAddress* pExtra = nullptr;   // +0x20: gets the memory of the texture's extra part
+    u32 unk28 = 0;                  // +0x28
+    u32 unk2c = 0;                  // +0x2c
     u32 unk30 = 0;                  // +0x30
     u32 unk34 = 0;                  // +0x34
 };

@@ -1,0 +1,306 @@
+#pragma once
+
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_OcclusionDepth.h"
+#include "nn/os/os_Mutex.h"
+#include "sead/sead_OffsetList.h"
+
+// agl::utl::DynamicTextureAllocator: the frame's temporary textures. A pool record's arenas, one per worker, all cover the
+// same memory; a texture is a block of its worker's arena
+
+namespace agl {
+
+/// The engine's count of frames
+struct FrameCounter {
+    u8 unk00[0xc] = {};
+    u32 frame = 0;
+};
+
+/// What a texture needs of memory
+struct TextureStorage {
+    u32 unk00 = 0;
+    s16 storageClass = 0;    // +0x04: which virtual pool
+    u16 kind = 0;            // +0x06
+    s32 alignment = 0;       // +0x08
+    u64 size = 0;            // +0x10
+    u64 secondSize = 0;      // +0x18: a second part (its alignment is the first's); 0: none
+    u64 extraSize = 0;       // +0x20: a part the caller gets; 0: none
+    s32 extraAlignment = 0;  // +0x28
+    u64 totalSize = 0;       // +0x30
+};
+static_assert(sizeof(TextureStorage) == 0x38);
+static_assert(NN_OFFSETOF(TextureStorage, secondSize) == 0x18);
+static_assert(NN_OFFSETOF(TextureStorage, totalSize) == 0x30);
+
+/// A stretch of an arena: free or a texture's
+struct DynamicTextureBlock {
+    sead::ListNode node{};          // +0x00
+    GPUMemAddress address{};        // +0x10: the arena's own count
+    u64 size = 0;                   // +0x30
+    GPUMemAddress memory{};         // +0x38: the texture's
+    GPUMemAddress secondMemory{};   // +0x58
+    GPUMemAddress ownMemory{};      // +0x78: not the arena's; released with the block
+    s16 storageClass = 0;           // +0x98
+    u16 kind = 0;                   // +0x9a
+    u32 unk9c = 0;
+    u8 isReusedOtherwise = 0;       // +0xa0: the memory was a texture of another class
+    u8 isReusedAsOtherKind = 0;     // +0xa1
+    const char* pName = nullptr;    // +0xa8
+};
+static_assert(NN_OFFSETOF(DynamicTextureBlock, memory) == 0x38);
+static_assert(NN_OFFSETOF(DynamicTextureBlock, ownMemory) == 0x78);
+static_assert(NN_OFFSETOF(DynamicTextureBlock, pName) == 0xa8);
+static_assert(sizeof(DynamicTextureBlock) == 0xb0);
+
+/// What an arena's range was last used as
+struct DynamicTextureUse {
+    sead::ListNode node{};
+    u64 begin = 0;           // +0x10
+    u64 end = 0;             // +0x18
+    s16 storageClass = 0;    // +0x20
+    u16 kind = 0;            // +0x22
+    u32 unk24 = 0;
+};
+static_assert(sizeof(DynamicTextureUse) == 0x28);
+
+/// A virtual pool over a record's memory, for the textures of a storage class
+struct DynamicTexturePool {
+    void* pVtable = nullptr;
+    u8* pMemory = nullptr;                // +0x08
+    detail::MemoryPool* pPool = nullptr;  // +0x10
+    u8 unk18[0x18] = {};
+    u64 size = 0;                         // +0x30: 0: not made
+
+    u64 GetOffset() const;
+};
+static_assert(NN_OFFSETOF(DynamicTexturePool, size) == 0x30);
+
+struct DynamicTextureArena {
+    struct ClassPool {
+        DynamicTexturePool* pPool = nullptr;
+        s16 storageClass = 0;
+    };
+    struct ClassPools {
+        s32 count = 0;
+        ClassPool* pItems = nullptr;
+    };
+    static constexpr u8 Flag_LargePages = 1u << 0;   // sizes are multiples of 64 KB
+
+    u8 unk00[0x18] = {};
+    detail::MemoryPool* pPool = nullptr;             // +0x18: null: not made
+    u8 unk20[0x10] = {};
+    u64 usedSize = 0;                                // +0x30
+    u64 peakSize = 0;                                // +0x38
+    const ClassPools* pClassPools = nullptr;         // +0x40
+    u8 unk48[0x10] = {};
+    sead::OffsetList<DynamicTextureBlock> used;      // +0x58
+    sead::OffsetList<DynamicTextureBlock> free;      // +0x70: by address
+    sead::OffsetList<DynamicTextureBlock> spare;     // +0x88
+    u8 unka0[0x10] = {};
+    sead::OffsetList<DynamicTextureUse> uses;        // +0xb0: by address
+    sead::OffsetList<DynamicTextureUse> spareUses;   // +0xc8
+    u8 flags = 0;                                    // +0xe0
+
+    /// The texture's block at the beginning of the first free one that is large enough
+    DynamicTextureBlock* Allocate(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra);
+    /// The same from the end of the last one
+    DynamicTextureBlock* AllocateFromEnd(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra);
+    void Free(DynamicTextureBlock& block);
+
+    /// The memory past the last block from the beginning, and before the first one from the end
+    u64 GetLastFreeOffset() const;
+    u64 GetFirstFreeEnd() const;
+
+private:
+    bool Take(DynamicTextureBlock& block, const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra, bool isFromEnd);
+    void PlaceTexture(DynamicTextureBlock& block, const TextureStorage& storage, GPUMemAddress* pExtra, bool isFromEnd);
+    void FindReuse(DynamicTextureBlock& block) const;
+    void RecordUse(const DynamicTextureBlock& block);
+    void RemoveFree(DynamicTextureBlock& block);
+    void RemoveUse(DynamicTextureUse& use);
+};
+static_assert(NN_OFFSETOF(DynamicTextureArena, usedSize) == 0x30);
+static_assert(NN_OFFSETOF(DynamicTextureArena, used) == 0x58);
+static_assert(NN_OFFSETOF(DynamicTextureArena, uses) == 0xb0);
+static_assert(NN_OFFSETOF(DynamicTextureArena, flags) == 0xe0);
+static_assert(sizeof(DynamicTextureArena) == 0xe8);
+
+struct DynamicTextureRecord {
+    static constexpr u32 PersistentArena = 6;
+
+    u8 unk00[0x40] = {};
+    u32 lastUse = 0;                         // +0x40: the frame
+    u32 unk44 = 0;
+    u32 arenaCount = 0;                      // +0x48
+    DynamicTextureArena* pArenas = nullptr;  // +0x50
+
+    DynamicTextureArena& GetArena(u32 index) { return pArenas[index < arenaCount ? index : 0u]; }
+};
+static_assert(NN_OFFSETOF(DynamicTextureRecord, lastUse) == 0x40);
+static_assert(sizeof(DynamicTextureRecord) == 0x58);
+
+/// A texture's size and format, as it is registered
+struct DynamicTextureShape {
+    u16 width = 0;
+    u16 height = 0;
+    u16 depth = 0;
+    u16 nvnFormat = 0;
+    u8 unk08[2] = {};
+    u16 type = 0;
+    u8 unk0c[4] = {};
+    u64 unk10[2] = {};
+    u8 swizzle[4] = {};   // +0x20
+    u8 flags = 0;         // +0x24
+    u8 unk25 = 0;
+    u16 stride = 0;       // +0x26
+
+    static constexpr u8 Flag_Compressible = 1u << 1;
+    bool IsSame(const DynamicTextureShape& other) const;
+};
+static_assert(NN_OFFSETOF(DynamicTextureShape, swizzle) == 0x20);
+static_assert(sizeof(DynamicTextureShape) == 0x28);
+
+/// What textures are found again by
+struct DynamicTextureKey {
+    u32 format = 0;
+    u32 type = 0;
+    u32 width = 0;
+    u32 height = 0;
+    u32 unk10 = 0;
+    u16 depth = 0;
+    u16 mipLevels = 0;
+    u32 flags = 0;
+    u32 hash = 0;
+
+    static constexpr u32 Flag_Compressible = 1u << 0;
+    static constexpr u32 Flag_Extra = 1u << 1;
+    static constexpr u32 Flag_Virtual = 1u << 2;
+    static constexpr u32 Flag_Unk3 = 1u << 3;
+    static constexpr u32 Flag_Unk4 = 1u << 4;
+    static constexpr u32 Flag_Unk5 = 1u << 5;
+
+    bool IsSame(const DynamicTextureKey& other) const;
+};
+static_assert(sizeof(DynamicTextureKey) == 0x20);
+
+struct DynamicTextureLane {
+    u8 unk000[0x281] = {};
+    u8 arenaIndex = 0;
+    u8 unk282[6] = {};
+};
+static_assert(sizeof(DynamicTextureLane) == 0x288);
+
+/// A texture the allocator gives out: agl::TextureData with the allocator's fields
+struct DynamicTexture {
+    static constexpr s32 NoTexture = -1;
+    static constexpr u8 StateFlags_All = 3;
+    static constexpr u8 StateFlag_Transient = 1u << 0;
+
+    GPUMemAddress memory{};              // +0x00
+    GPUMemAddress secondMemory{};        // +0x20
+    DynamicTextureShape shape{};         // +0x40
+    s32 textureId = NoTexture;           // +0x68
+    u32 unk6c = 0;
+    GPUMemAddress registeredMemory{};    // +0x70: what it was registered with
+    DynamicTextureShape registeredShape{};   // +0x90
+    u8 format = 0;                       // +0xb8: agl's
+    u8 unkb9 = 0;
+    u8 state = 0;                        // +0xba
+    u8 unkbb[5] = {};
+    DynamicTextureBlock* pBlock = nullptr;   // +0xc0
+    TextureStorage storage{};            // +0xc8
+    u8 unk100[8] = {};
+    DynamicTextureLane* pLane = nullptr; // +0x108
+    u8 unk110[0x139 - 0x110] = {};
+    u8 unk139 = 0;
+    u8 recordIndex = 0;                  // +0x13a
+    u8 unk13b = 0;
+    u8 unk13c[2] = {};
+    u8 references = 0;                   // +0x13e
+    u8 unk13f = 0;
+    DynamicTextureKey key{};             // +0x140
+    u8 unk160[0x20] = {};
+
+    static constexpr u8 Flag13b_Unregister = 1u << 0;
+
+    /// The format's own component order again
+    void ResetSwizzle();
+    /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
+    /// the format may be compressed
+    void SetMemory(const GPUMemAddress& newMemory, bool isForced);
+
+private:
+    void Register(const GPUMemAddress& newMemory);
+    void Unregister();
+    bool IsRegistered(const GPUMemAddress& withMemory) const;
+};
+static_assert(NN_OFFSETOF(DynamicTexture, registeredMemory) == 0x70);
+static_assert(NN_OFFSETOF(DynamicTexture, format) == 0xb8);
+static_assert(NN_OFFSETOF(DynamicTexture, pBlock) == 0xc0);
+static_assert(NN_OFFSETOF(DynamicTexture, pLane) == 0x108);
+static_assert(NN_OFFSETOF(DynamicTexture, recordIndex) == 0x13a);
+static_assert(NN_OFFSETOF(DynamicTexture, references) == 0x13e);
+static_assert(NN_OFFSETOF(DynamicTexture, key) == 0x140);
+static_assert(sizeof(DynamicTexture) == 0x180);
+
+struct DynamicTextureAllocator {
+    static constexpr u32 LaneCount = 7;
+    static constexpr u32 BucketCount = 256;
+    static constexpr u32 Flag_Compressible = 1u << 4;
+    static constexpr u32 Flag_KeepFreed = 1u << 6;
+    static constexpr u32 Flag_VirtualPools = 1u << 7;
+    static constexpr u32 Flag_Key3 = 1u << 8;
+    static constexpr u32 Flag_BarrierOnReuse = 1u << 9;
+    static constexpr u32 Flag_RegisterOnReuse = 1u << 10;
+    static constexpr u32 Flag_ReuseAlways = 1u << 13;
+    static constexpr u32 Flag_ReuseNever = 1u << 14;
+    static constexpr u32 Flag_UnregisterOnTake = 1u << 15;
+    static constexpr u32 Flag_NoSearch = 1u << 17;
+    static constexpr u32 AllocFlag_Transient = 1u << 0;
+
+    u64 unk0000 = 0;
+    DynamicTextureLane lanes[LaneCount];                   // +0x0008
+    u32 textureCount = 0;                                  // +0x11c0
+    u32 unk11c4 = 0;
+    DynamicTexture* pTextures = nullptr;                   // +0x11c8
+    sead::OffsetList<DynamicTexture> buckets[BucketCount]; // +0x11d0: the kept ones by their key's hash
+    sead::OffsetList<DynamicTexture> freeTextures;         // +0x29d0: the first is free the longest
+    nn::os::MutexType textureMutex;                        // +0x29e8
+    nn::os::MutexType memoryMutex;                         // +0x2a08
+    u32 flags = 0;                                         // +0x2a28
+    u8 unk2a2c[0xc] = {};
+    void* pGrowHeap = nullptr;                             // +0x2a38
+    u64 growSize = 0;                                      // +0x2a40: 0: no new records
+    u32 recordCount = 0;                                   // +0x2a48
+    u32 unk2a4c = 0;
+    DynamicTextureRecord** ppRecords = nullptr;            // +0x2a50
+    u16 peakTextures = 0;                                  // +0x2a58
+
+    /// A texture of the description; the holder may be null
+    DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags);
+    void Free(DynamicTexture& texture);
+
+private:
+    sead::OffsetList<DynamicTexture>& GetBucket(u32 hash) { return buckets[hash % BucketCount]; }
+    DynamicTextureRecord*& GetRecord(u32 index) { return ppRecords[index < recordCount ? index : 0u]; }
+    DynamicTextureKey MakeKey(const DynamicTextureDesc& desc) const;
+    DynamicTexture* FindKept(const DynamicTextureKey& key);
+    DynamicTexture* FindKeptOver(DynamicTexture& first, const DynamicTextureKey& key, const DynamicTextureBlock& block);
+    DynamicTexture& TakeFree();
+    void RemoveFromBucket(DynamicTexture& texture);
+    bool Collides(u32 arenaIndex) const;
+    DynamicTextureBlock* AllocateBlock(const DynamicTextureLane& lane, bool isTransient, const TextureStorage& storage,
+                                       const char* pName, GPUMemAddress* pExtra, u32* pRecordIndex);
+    DynamicTextureRecord* AddRecord(u32 index, u64 size);
+    /// Whether the texture still needs its memory set: false when it is registered over the block already
+    bool ChooseTexture(DynamicTexture*& pTexture, const DynamicTextureKey& key, const DynamicTextureBlock& block);
+};
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, textureCount) == 0x11c0);
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, buckets) == 0x11d0);
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, freeTextures) == 0x29d0);
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, flags) == 0x2a28);
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, recordCount) == 0x2a48);
+static_assert(NN_OFFSETOF(DynamicTextureAllocator, peakTextures) == 0x2a58);
+
+}  // namespace agl

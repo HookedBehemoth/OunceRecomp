@@ -55,6 +55,8 @@
 #include <string.h>
 #include "os.h"
 #include "image_symbols.h"
+#include "../../../hrhost/hr_host.h"
+const hr_host_api *frame_spine(void);   /* frame_spine.c */
 GUEST_FN(0x802737a0, none, dta_free, as(x0, uint64_t, dta), as(x1, uint64_t, entry));
 
 #define DTA_NRECS 0x2a48        /* u32 pool records */
@@ -453,14 +455,26 @@ static void check_arenas(const char *what, uint64_t lr, uint64_t dta, uint64_t e
     call_mutex(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, dta + 0x2a08, lr);
 }
 static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, uint64_t *entry);
+uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
+void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t entry);
 static _Thread_local uint64_t shadow_obj;   /* (f_802640a0's shadow object, for the alloc it makes) */
 static uint32_t shadow_size(uint64_t obj, uint32_t w);
 static void alloc_gave(uint64_t entry);
 /* DTA::alloc(dta, ctx, desc, flags): the alloc's body (orig) runs from here, so the entry it gives is seen (alloc_gave) */
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, rt_slots_alloc,
-           orig, guest(0x802737a0), as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
+           orig, guest(0x802737a0, 0x80057580, 0x8093dc50, 0x80c49380, 0x800656b0, 0x80065880, 0x80064920, 0x80064bf0, 0x834bf140), as(x0, dta), as(x1, holder), as(x2, desc), as(x3, flags), as(x30, lr), sp) {
     uint64_t e = 0;
+    const hr_host_api *api = frame_spine();
+    if (api) return rt_slots_alloc_for(lr, dta, holder, desc, flags);
     if (!alloc_pre(lr, dta, desc, flags, &e)) e = guest_orig(orig);
+    alloc_gave(e);
+    return e;
+}
+/* the same by libs' code (agl_DynamicTextureAllocator.cpp), for a caller at an address of the game's */
+uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
+    uint64_t e = 0;
+    if (!alloc_pre(caller, dta, desc, flags, &e))
+        e = (uint64_t)(uintptr_t)frame_spine()->spine_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags);
     alloc_gave(e);
     return e;
 }
@@ -737,8 +751,16 @@ static int pool_ok(uint64_t pool) {   /* a virtual pool that holds the slot rang
    alignment at [sp + SP_ALIGN] (sp kept for the rt.log lines). Returns x10: the slot's offset. The next lifted
    line adds the TextureData's base to x10; everything after (entry +0, the registration compare, SetStorage, views
    made later from the entry) reads the offset from x10 or block +0x38. */
+static uint64_t place_texture(uint64_t pool, uint64_t game, uint64_t block, uint64_t align_slot);
 PATCH_AT(0x8005fb74, word(0xf9001eea), after, x10, rt_slots_offset, as(x8, pool), as(x10, game), as(x23, block), sp, as(ld(sp, 192), align_slot)) {
     alloc_sp = sp, alloc_block = block;   /* (M6f: persistent allocations too: the entry's texture, below) */
+    return place_texture(pool, game, block, align_slot);
+}
+/* (libs' alloc, where the two lines of the game's would be; no rt.log line of its stack frame) */
+uint64_t rt_slots_place(uint64_t pool, uint64_t game, uint64_t block, int64_t alignment) {
+    return place_texture(pool, game, block, (uint64_t)alignment);
+}
+static uint64_t place_texture(uint64_t pool, uint64_t game, uint64_t block, uint64_t align_slot) {
     if (!cur.valid) {
         __atomic_add_fetch(&n.unspliced, 1, __ATOMIC_RELAXED);
         return game;
@@ -883,8 +905,12 @@ static uint32_t shadow_size(uint64_t obj, uint32_t w) {
 static int free_pre(uint64_t lr, uint64_t dta, uint64_t e);
 /* DTA::free(dta, entry): the game's free (orig) unless the entry is parked or has no block */
 PATCH_FUNC(0x802737a0, word(0xd503237f), body(0x2ec356fee2c2fb11), aapcs, none, rt_slots_free,
-           orig, guest(0x802737a0), as(x0, dta), as(x1, e), as(x30, lr), sp) {
-    if (!free_pre(lr, dta, e)) guest_orig(orig);
+           orig, guest(0x802737a0, 0x8093dc50), as(x0, dta), as(x1, e), as(x30, lr), sp) {
+    if (frame_spine()) rt_slots_free_for(lr, dta, e);
+    else if (!free_pre(lr, dta, e)) guest_orig(orig);
+}
+void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t e) {
+    if (!free_pre(caller, dta, e)) frame_spine()->spine_dta_free(GP(dta), GP(e));
 }
 static int free_pre(uint64_t lr, uint64_t dta, uint64_t e) {
     if (!hos_guest_range(e, 0x180)) return 0;

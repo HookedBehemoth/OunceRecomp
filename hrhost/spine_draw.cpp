@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "nn/os/os_Tick.h"
 
 // The system's clock and sleep, for a thread that waits for another's update of a program or a sampler
@@ -80,4 +81,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_targe
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_view(const void* view, void* holder) {
     agl::record::BeginView(Holder(holder), *static_cast<const agl::record::ViewTargets*>(view));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_dta_alloc(void* dta, void* holder, const void* desc, uint32_t flags) {
+    return static_cast<agl::DynamicTextureAllocator*>(dta)->Allocate(static_cast<agl::DrawHolder*>(holder),
+                                                                     *static_cast<const agl::DynamicTextureDesc*>(desc), flags);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_dta_free(void* dta, void* texture) {
+    static_cast<agl::DynamicTextureAllocator*>(dta)->Free(*static_cast<agl::DynamicTexture*>(texture));
 }

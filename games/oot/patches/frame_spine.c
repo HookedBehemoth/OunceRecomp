@@ -107,7 +107,6 @@ GUEST_FN(0x8028f500, none, pass_rt_setup, as(x0, void *, buffer), as(x1, void *,
          as(w3, uint32_t, unk), as(w4, uint32_t, flags), as(x5, void *, values));
 GUEST_FN(0x8007de00, none, job_gpu_sync, as(x0, void *, jobs), as(x1, void *, holder), as(w2, uint32_t, kind),
          as(w3, int32_t, list), as(w4, uint32_t, waited));
-GUEST_FN(0x802737a0, none, dta_free, as(x0, void *, allocator), as(x1, void *, texture));
 GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *, holder), as(w2, uint32_t, view),
          as(x3, void *, buffer), as(x4, void *, viewport));
 GUEST_FN(0x800700a0, none, debug_view_write, as(x0, void *, object), as(x1, void *, view), as(x2, void *, config));
@@ -118,6 +117,16 @@ GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, voi
          as(x3, void *, buffer), as(x4, void *, viewport));
 GUEST_FN(0x835a00b0, none, layer_capture_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, buffer),
          as(x3, void *, viewport));
+GUEST_FN(0x80057580, none, texdata_init_from_desc, as(x0, void *, texture), as(x1, const void *, key));
+GUEST_FN(0x8093dc50, none, gpu_memory_release, as(x0, void *, address));
+GUEST_FN(0x80c49380, none, dta_pool_record_create, as(x0, void *, record), as(w1, uint32_t, unk), as(w2, uint32_t, index), as(w3, uint32_t, arenas),
+         as(w4, uint32_t, textures), as(x5, uint64_t, size), as(w6, uint32_t, flags), as(x7, void *, heap));
+GUEST_FN(0x800656b0, x0, desc_texture_slot_b, as(x0, void *, manager), as(x1, int32_t *, id));
+GUEST_FN(0x80065880, none, desc_texture_slot_c, as(x0, const void *, shape), as(x1, void *, builder));
+GUEST_FN(0x80064920, w0, desc_register_texture, as(x0, void *, manager), as(x1, void *, object), as(x2, const void *, unk),
+         as(x3, const char *, name), as(w4, uint32_t, flags));
+GUEST_FN(0x80064bf0, none, texture_object_finalize, as(x0, void *, manager), as(x1, void *, object));
+GUEST_FN(0x834bf140, none, texture_clear, as(x0, void *, manager), as(x1, void *, holder), as(x2, void *, texture), as(x3, const float *, color));
 GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
 GUEST_FN(0x80654d70, none, program_resolve, as(x0, void *, program), as(w1, uint32_t, dirty));
 GUEST_FN(0x802a6d70, none, texture_sampler_update, as(x0, void *, sampler), as(w1, uint32_t, dirty));
@@ -178,6 +187,7 @@ GUEST_FN_PTR(p_layer_item_event, none, as(x0, void *, layer), as(x1, void *, ste
 GUEST_FN_PTR(p_layer_item_draw, none, as(x0, void *, object), as(x1, void *, step));
 GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void *, cmd), as(w2, uint32_t, stage), as(w3, int32_t, slot),
              as(x4, uint64_t, address), as(x5, uint64_t, size));
+GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
 GUEST_FN_PTR(p_render_buffer_begin, none, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN_PTR(p_render_buffer_end, none, as(x0, void *, buffer), as(x1, void *, holder));
 GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
@@ -190,12 +200,12 @@ GUEST_FN_PTR(p_listener_draw, none, as(x0, void *, listener), as(x1, void *, hol
 GUEST_FN_PTR(p_listener_draw_end, none, as(x0, void *, listener), as(x1, void *, holder), as(w2, uint32_t, point), as(x3, void *, pipeline),
              as(x4, void *, view));
 GUEST_FN_PTR(p_listener_camera_written, none, as(x0, void *, listener), as(x1, void *, view), as(x2, void *, pipeline));
+GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
 GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
 static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
 static uint32_t layer_step_count(void *code, void *layer) { return p_layer_step_count(CODE(code), layer); }
 static uint64_t layer_step_name(void *code, void *layer, int32_t step) { return p_layer_step_name(CODE(code), layer, step); }
-GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
 static uint32_t layer_step_test(void *code, void *layer, int32_t step) { return p_layer_step_test(CODE(code), layer, step); }
 static uint32_t layer_keeps_target(void *code, void *layer) { return p_layer_keeps_target(CODE(code), layer); }
 static void layer_step_event(void *code, void *layer, void *step) { p_layer_step_event(CODE(code), layer, step); }
@@ -204,6 +214,7 @@ static void layer_item_draw(void *code, void *object, void *step) { p_layer_item
 static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) {
     p_block_bind_stage(CODE(code), block, cmd, stage, slot, address, size);
 }
+static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 static void render_buffer_begin(void *code, void *buffer, void *holder) { p_render_buffer_begin(CODE(code), buffer, holder); }
 static void render_buffer_end(void *code, void *buffer, void *holder) { p_render_buffer_end(CODE(code), buffer, holder); }
 static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
@@ -221,8 +232,8 @@ static void listener_draw_end(void *code, void *l, void *holder, uint32_t point,
     p_listener_draw_end(CODE(code), l, holder, point, pipeline, view);
 }
 static void listener_camera_written(void *code, void *l, void *view, void *pipeline) { p_listener_camera_written(CODE(code), l, view, pipeline); }
+static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
-static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
 
 /* ---- the operating system, and the renderer */
 static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
@@ -241,6 +252,17 @@ static void *take_early_layer_job(void) {
     return item ? GP(item) : NULL;
 }
 static void early_layer_job_done(void) { layer_ahead_done(); }
+/* (rt_slots.c: the texture's place, and the allocator's functions with the parked textures around them) */
+uint64_t rt_slots_place(uint64_t pool, uint64_t game, uint64_t block, int64_t alignment);
+uint64_t rt_slots_alloc_for(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags);
+void rt_slots_free_for(uint64_t caller, uint64_t dta, uint64_t entry);
+static uint64_t place_dynamic_texture(const void *pool, void *block, uint64_t offset, int32_t alignment) {
+    return rt_slots_place(ARG(pool), offset, ARG(block), alignment);
+}
+static void *dta_alloc(uint64_t caller, void *dta, void *holder, const void *desc, uint32_t flags) {
+    return GP(rt_slots_alloc_for(caller, ARG(dta), ARG(holder), ARG(desc), flags));
+}
+static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), ARG(texture)); }
 static void name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);

@@ -179,7 +179,9 @@ agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator* pAllocator, 
     std::strncpy(reinterpret_cast<char*>(name), desc.pName, 47);
     for (int i = 0; i < 6; i++) { uint64_t x; std::memcpy(&x, name + 8 * i, 8); v.push_back(x); }
     for (uint32_t x : {desc.format, desc.type, desc.width, desc.height, desc.depth, desc.mipLevels}) v.push_back(x);
-    for (uint32_t x : desc.unk20) v.push_back(x);
+    v.push_back(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(desc.pExtra)));
+    v.push_back(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(desc.pExtra) >> 32));
+    v.push_back(desc.unk28), v.push_back(desc.unk2c);
     v.push_back(desc.unk30);
     v.push_back(count);
     log(10, v);

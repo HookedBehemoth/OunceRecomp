@@ -20,7 +20,6 @@
     ENGINE_CALL(void, layer_step_kind9, (void* pPipeline, void* pStep, int32_t view)) \
     ENGINE_CALL(void, pass_rt_setup, (void* pBuffer, void* pHolder, void* pViewport, uint32_t unk, uint32_t flags, void* pValues)) \
     ENGINE_CALL(void, job_gpu_sync, (void* pJobs, void* pHolder, uint32_t kind, int32_t list, uint32_t isWaited)) \
-    ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \
     ENGINE_CALL(void, debug_view_flip, (void* pObject, void* pView)) \
@@ -30,6 +29,14 @@
     ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
     ENGINE_CALL(void, program_resolve, (void* pProgram, uint32_t dirty)) \
     ENGINE_CALL(void, texture_sampler_update, (void* pSampler, uint32_t dirty)) \
+    ENGINE_CALL(void, texdata_init_from_desc, (void* pTexture, const void* pKey)) \
+    ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
+    ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
+    ENGINE_CALL(uint64_t, desc_texture_slot_b, (void* pManager, int32_t* pId)) \
+    ENGINE_CALL(void, desc_texture_slot_c, (const void* pShape, void* pBuilder)) \
+    ENGINE_CALL(uint32_t, desc_register_texture, (void* pManager, void* pObject, const void* pUnk, const char* pName, uint32_t flags)) \
+    ENGINE_CALL(void, texture_object_finalize, (void* pManager, void* pObject)) \
+    ENGINE_CALL(void, texture_clear, (void* pManager, void* pHolder, void* pTexture, const float* pColor)) \
     ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
     ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
     ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
@@ -97,6 +104,7 @@
     ENGINE_CALL(void, listener_draw, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_draw_end, (void* pCode, void* pListener, void* pHolder, uint32_t point, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, listener_camera_written, (void* pCode, void* pListener, void* pView, void* pPipeline)) \
+    ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
     ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
 
 // The operating system's calls, and what the renderer wants to be told
@@ -109,6 +117,9 @@
     ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
+    ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
+    ENGINE_CALL(void*, dta_alloc, (uint64_t caller, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
+    ENGINE_CALL(void, dta_free, (void* pAllocator, void* pTexture)) \
     ENGINE_CALL(void, count_step, (int32_t step)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
@@ -142,12 +153,14 @@
     ENGINE_ADDRESS(pStorageBlockBindStage) \
     ENGINE_ADDRESS(pColorTargetUpdate)      /* agl::RenderTargetColor's view update, and the depth target's */ \
     ENGINE_ADDRESS(pDepthTargetUpdate) \
+    ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
     ENGINE_ADDRESS(pRenderBufferEnd)        /* agl::RenderBuffer's */ \
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
     ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pFormatSwizzles)      /* the components of agl's texture formats */ \
     ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
     ENGINE_ADDRESS(pLayerVirtuals)       /* agl::lyr::Layer's virtual functions */ \
     ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's */ \
