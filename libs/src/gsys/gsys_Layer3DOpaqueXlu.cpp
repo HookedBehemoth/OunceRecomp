@@ -5,6 +5,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_GpuEvent.h"
 #include "agl/agl_Layer.h"
+#include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PassJobs.h"
@@ -24,7 +25,9 @@
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nvn/nvn_Procs.h"
+#include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "gsys/gsys_XluZPrePass.h"
 #include "gsys/gsys_ViewClusters.h"
 
 // The 3D layer's step 4. Two ways lead to the same end: with a G-buffer (DrawGBuffer) or without (DrawForward)
@@ -39,6 +42,7 @@ constexpr s32 kPass_ZPrePassBlend = 0x6;
 constexpr s32 kPass_GBuffer = 0x7;
 constexpr s32 kPass_GBufferBlend = 0x8;
 constexpr s32 kPass_GBufferXlu = 0x9;
+constexpr s32 kPass_PreDeferredXlu = 0xa;
 constexpr s32 kPass_PreDeferredB = 0xb;
 constexpr s32 kPass_PreDeferredC = 0xc;
 constexpr s32 kPass_DeferredShading = 0xe;
@@ -54,6 +58,7 @@ constexpr s32 kTextures_ZPrePass = 0x4;
 constexpr s32 kTextures_GBufferStart = 0x5;
 constexpr s32 kTextures_GBuffer = 0x7;
 constexpr s32 kTextures_GBufferXlu = 0x9;
+constexpr s32 kTextures_PreDeferredXlu = 0xa;
 constexpr s32 kTextures_PreDeferredB = 0xb;
 constexpr s32 kTextures_PreDeferredC = 0xc;
 constexpr s32 kTextures_DeferredShading = 0xe;
@@ -174,6 +179,7 @@ private:
     bool MakeSoftEdgeDepth();
     bool HasGBufferVfxCompute() const;
     void DrawGBufferVfx();
+    void DrawPreDeferredXlu();
     void WaitForEvent();
     void EndViewTarget();
     void WaitForTargets() {
@@ -491,7 +497,7 @@ void OpaqueXluStep::DrawPreDeferred() {
     WriteTextures(kTextures_PreDeferredB);
     CallJobs(kPass_PreDeferredB);
     agl::record::PopTarget(holder);
-    calls.pass_pre_deferred_xlu(&pipeline, &holder, &view);
+    DrawPreDeferredXlu();
     DrawPreDeferredDepth();
     calls.shading_set_bind_cleared(pShading, &holder, viewIndex);
     WriteTextures(kTextures_PreDeferredC);
@@ -499,6 +505,42 @@ void OpaqueXluStep::DrawPreDeferred() {
     agl::record::PopTarget(holder);
     FreeSsOcclusion();
     TellListener(kPoint_PreDeferredEnd);
+}
+
+/// The depth of the blended models and pass 10, into the shading's own target; then what comes before the blended models
+/// (pass_pre_deferred_xlu)
+void OpaqueXluStep::DrawPreDeferredXlu() {
+    constexpr u32 kXlu = 1u << 31;
+    const auto hasXlu = [&](const RenderQueue& queue) { return queue.recordCount >= 1 && (queue.presentMask & kXlu) != 0; };
+    ModelView& set = GetRecord(pipeline.pQueueSets, pipeline.queueSetCount, view.viewSlot);
+    const bool drawsModels = pipeline.pOptions->xluZPrePass == 1 && (hasXlu(*set.materialGroups.pFirst) || hasXlu(*set.materialGroups.pSecond));
+    const bool drawsPass = (view.passes[kPass_PreDeferredXlu].flags & RenderPassEntry::Flag_On) != 0;
+    const ShadingSet& shading = *pipeline.pShading;
+    const ShadingRecord& record = GetRecord(shading.pRecords, shading.recordCount, view.viewSlot);
+    if ((drawsModels || drawsPass) && (record.flags0 & ShadingRecord::Flag0_XluTarget) != 0) {
+        agl::record::LocalColorTarget color;
+        agl::record::LocalDepthTarget depth;
+        color.SetTexture(record.xluTexture);
+        depth.SetTexture(agl::DepthBufferDraw::Get(GetEntry().depthBuffer).levels[1].GetDepthTarget().GetTexture());
+        agl::record::LocalBuffer local;
+        local.SetSize(agl::record::GetSize(color.Get()));
+        local.buffer.SetRenderTargetColor(0, &color.Get());
+        local.buffer.SetRenderTargetDepth(&depth.Get());
+        agl::record::SetViewport(holder, local.viewport, local.buffer);
+        agl::record::BeginTargets(holder, local.buffer, 0);
+        if (drawsModels) {
+            DrawXluZPrePass(reinterpret_cast<const XluZPrePassGroups&>(set.materialGroups), holder, view, kXlu, false, view.pInlineArg,
+                            XluZPrePassCamera::First);
+        }
+        if (drawsPass) {
+            WriteTextures(kTextures_PreDeferredXlu);
+            CallJobs(kPass_PreDeferredXlu);
+        }
+        agl::record::PopTarget(holder);
+    }
+    TellListener(kPoint_NoPreDeferred);
+    calls.pass_before_xlu(GetDeferred(), &holder, &view);
+    TellListener(kPoint_DepthGrid);
 }
 
 /// (pass_pre_deferred_depth)

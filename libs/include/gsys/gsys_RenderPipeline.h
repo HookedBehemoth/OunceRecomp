@@ -510,16 +510,19 @@ static_assert(NN_OFFSETOF(ToneMappingGate, viewMask) == 0x4);
 /// A view's record of the shading set (0xec8 bytes)
 struct ShadingRecord {
     static constexpr u8 Flag_NoVolumeMask = 1u << 0;   // the volume mask and the ambient occlusion are not drawn
+    static constexpr u8 Flag0_XluTarget = 1u << 2;     // the blended models have a target of their own before the shading
 
-    u8 reserved000 = 0;
+    u8 flags0 = 0;                                // +0x000: Flag0_*
     u8 flags = 0;                                 // +0x001: Flag_*
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
     u8 reserved00c[0x294 - 0xc] = {};
     u32 queueWord = 0;                            // +0x294: the pre-deferred keys' queueIndex (with bit 32)
-    u8 reserved298[0xec8 - 0x298] = {};
+    u8 reserved298[0x6b0 - 0x298] = {};
+    u8 xluTexture[0xec8 - 0x6b0] = {};            // +0x6b0: the target's texture
 };
 static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
 static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
+static_assert(NN_OFFSETOF(ShadingRecord, xluTexture) == 0x6b0);
 static_assert(sizeof(ShadingRecord) == 0xec8);
 
 /// The shading set

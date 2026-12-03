@@ -124,7 +124,6 @@
     ENGINE_CALL(uint32_t, pass_pre_deferred_begin, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
     ENGINE_CALL(void, pass_pre_deferred_bind, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
     ENGINE_CALL(void, shading_set_bind, (void* pShading, void* pHolder, int32_t view)) \
-    ENGINE_CALL(void, pass_pre_deferred_xlu, (void* pPipeline, void* pHolder, void* pView)) \
     ENGINE_CALL(void, shading_set_bind_cleared, (void* pShading, void* pHolder, int32_t view)) \
     ENGINE_CALL(void, pass_before_xlu, (void* pDeferred, void* pHolder, void* pView))
 

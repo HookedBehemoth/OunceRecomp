@@ -229,7 +229,6 @@ GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, 
 GUEST_FN(0x8360d6e0, w0, pass_pre_deferred_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x8360d7b0, none, pass_pre_deferred_bind, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
 GUEST_FN(0x836c3670, none, shading_set_bind, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
-GUEST_FN(0x8360a1b0, none, pass_pre_deferred_xlu, as(x0, void *, pipeline), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
 GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 
