@@ -1,6 +1,8 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
@@ -43,7 +45,12 @@ static_assert(sizeof(ScreenSpaceShadowSize) == 0x24);
 struct ScreenSpaceShadow {
     static constexpr u8 Flag_Enabled = 1u << 0;
 
-    u8 reserved000[0x280] = {};
+    u8 reserved000[8] = {};
+    const agl::ShaderProgram* pProgram = nullptr;   // +0x008
+    void* pTexture = nullptr;               // +0x010: a dynamic texture
+    agl::TextureSamplerData sampler;        // +0x018: of it
+    agl::RenderBuffer buffer;               // +0x110
+    agl::TargetData target;                 // +0x178: of the buffer
     agl::UniformBlock contextBlock;         // +0x280
     nn::util::Float2 lightScreen = {};      // +0x308: the light's place, 0 .. 1 on the screen
     f32 lightDepth = 0.0f;                  // +0x310: its depth, 0 .. 1
@@ -60,6 +67,10 @@ struct ScreenSpaceShadow {
     /// Writes the view's context block (its other copy becomes the current one) and the light's place on the screen.
     /// `lightDirection` is the way the light travels.
     void UpdateView(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
+    /// The frame's texture of the shadow, on the sampler and the buffer (pass_screen_space_shadow)
+    void AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height);
+    /// Writes it from a depth texture (screen_space_shadow_dispatch)
+    void Dispatch(agl::DrawHolder& holder, void* pDepth);
     /// The size block for an image of width x height.
     ScreenSpaceShadowSize GetSizeBlock(u32 width, u32 height) const;
 
@@ -67,6 +78,8 @@ private:
     void WriteContext(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
     void UpdateLightScreen(const nn::util::Float3& lightDirection, const sead::Frustum& camera);
 };
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, buffer) == 0x110);
+static_assert(NN_OFFSETOF(ScreenSpaceShadow, target) == 0x178);
 static_assert(NN_OFFSETOF(ScreenSpaceShadow, contextBlock) == 0x280);
 static_assert(NN_OFFSETOF(ScreenSpaceShadow, lightScreen) == 0x308);
 static_assert(NN_OFFSETOF(ScreenSpaceShadow, flags) == 0x318);

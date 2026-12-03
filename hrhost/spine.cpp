@@ -9,6 +9,7 @@
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_PostStage.h"
+#include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkinShading.h"
 #include "gsys/gsys_Reflection.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -284,4 +285,9 @@ extern "C" __attribute__((visibility("default"))) uint64_t hr_host_spine_main_sc
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_window_blit(void* blit, void* holder, void* window) {
     const hr::TranslatedFrame frame;
     static_cast<const agl::WindowBlit*>(blit)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<agl::BlitWindow*>(window));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_spine_light_prepass_textures(void* receiver, void* holder, uint32_t viewSlot,
+                                                                                           uint32_t width, uint32_t height) {
+    const hr::TranslatedFrame frame;
+    return static_cast<gsys::scene::ReceiverWithMode*>(receiver)->AllocateTextures(*static_cast<agl::DrawHolder*>(holder), viewSlot, width, height);
 }

@@ -259,7 +259,7 @@ job) and `frame_spine.c` (the pass) run it.
 
 ### Patches inside replaced functions
 
-Found by a script over the patch addresses, the function ranges and the call graph, and by counting each patch's runs with
+Found by `tools/re/lost_patches.py` over the patch addresses, the function ranges and the call graph, and by counting each patch's runs with
 `hr.spine` on and off (Hyrule Field, Deku Tree). Only these matter to the game; each is done by hand unless noted.
 
 | Patch | Inside | What it does | By hand |

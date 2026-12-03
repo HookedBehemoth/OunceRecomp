@@ -2595,3 +2595,4 @@
 8356dd10 lens_flare_parameters  # named by its place in libs (gsys_LensFlare.cpp)
 809ed4d0 lens_flare_occlusion_draw  # libs: LensFlareOcclusion::Draw
 809d0690 lens_flare_draw  # libs: LensFlare::Draw
+8353cbc0 texture_levels_make  # libs: engine_CallList.h: makes a texture's lower levels (pass_ssao_chain)

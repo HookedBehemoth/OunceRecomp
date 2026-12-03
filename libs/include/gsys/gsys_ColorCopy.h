@@ -5,6 +5,8 @@
 #include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_GpuCull.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_ScreenSpaceShadow.h"
+#include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_Stars.h"
 #include "gsys/gsys_ViewSteps.h"
@@ -158,7 +160,8 @@ struct ColorCopyPass {
 
             void* pTexture = nullptr;        // a dynamic texture
             agl::RenderBuffer buffer;        // +0x0008
-            u8 reserved0070[0x270 - 0x70] = {};
+            agl::TargetData target;          // +0x0070: of the buffer
+            agl::TextureSamplerData sampler; // +0x0178
             Rectangle rectangles[MaxRectangles];   // +0x0270
             u32 rectangleCount = 0;          // +0x1670: of the next draw
             u32 drawnCount = 0;              // +0x1674
@@ -319,38 +322,6 @@ struct ColorCopyPass {
         u8 reserved0c[4] = {};
         Input* pInputs = nullptr;            // +0x10
     };
-    struct ScreenSpaceShadow {
-        u8 reserved000[0x10] = {};
-        void* pTexture = nullptr;            // +0x010: a dynamic texture
-        u8 sampler[0x300] = {};              // +0x018: a texture sampler
-        u8 flags = 0;                        // +0x318: bit 0: on
-        u8 reserved319[0x13] = {};
-        f32 value = 0.0f;                    // +0x32c
-    };
-    static_assert(NN_OFFSETOF(ScreenSpaceShadow, flags) == 0x318);
-    static_assert(NN_OFFSETOF(ScreenSpaceShadow, value) == 0x32c);
-    struct Ssao {
-        struct View {
-            void* pTexture = nullptr;        // +0x000: dynamic textures
-            u8 sampler[0x180] = {};          // +0x008: a texture sampler
-            void* pTextureB = nullptr;       // +0x188
-            void* pTextureC = nullptr;       // +0x190
-            void* pTextureD = nullptr;       // +0x198
-            u8 reserved1a0[0x368 - 0x1a0] = {};
-        };
-        static_assert(NN_OFFSETOF(View, pTextureB) == 0x188);
-        static_assert(sizeof(View) == 0x368);
-
-        u8 reserved000[0x1c0] = {};
-        u32 viewCount = 0;                   // +0x1c0
-        u8 reserved1c4[4] = {};
-        View* pViews = nullptr;              // +0x1c8
-        u8 reserved1d0[0x18] = {};
-        u8 isOn = 0;                         // +0x1e8: 1
-
-        View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
-    };
-    static_assert(NN_OFFSETOF(Ssao, isOn) == 0x1e8);
     struct ClosestSurfaces {
         u8 reserved000[0x198] = {};
         u8 texture[0xf8] = {};               // +0x198: a texture sampler

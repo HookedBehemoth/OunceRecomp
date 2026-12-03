@@ -890,3 +890,12 @@ PATCH_FUNC(0x806ae3a0, word(0xb9401428), body(0x67bcc6fc32b0f374), aapcs, none, 
     count_call(&n, "f_806ae3a0");
     api->spine_static_shadow_bias(GP(shadows), GP(draw));
 }
+PATCH_FUNC(0x8065dca0, word(0x39492008), body(0x4dade391f0636538), aapcs, x0, spine_light_prepass_textures, orig, sp, as(x0, receiver), as(x1, holder), as(w2, slot), as(w3, width), as(w4, height)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        return guest_orig(orig, receiver, holder, slot, width, height);
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_shadow_prepass_light");
+    return (uint64_t)(uintptr_t)api->spine_light_prepass_textures(GP(receiver), GP(holder), slot, width, height);
+}

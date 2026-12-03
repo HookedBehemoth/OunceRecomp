@@ -89,6 +89,20 @@ void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.mipFilter); }
 
 bool Sampler::Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot) { return BindTexture(holder, program, slot, Get()); }
 
+Image::Image(const RegisteredTextureData& texture, u32 level, u32 layer) {
+    constexpr u32 kAllDirty = 0xff;
+    m_Image.maxLevels = 1;
+    m_Image.dirty = kAllDirty;
+    m_Image.Show(texture, level, layer);
+}
+
+Image::~Image() { ReleaseView(GetRenderManager(), m_Image.textureId); }
+
+void BindImage(DrawHolder& holder, const ShaderProgram& program, TextureImage& image) {
+    ResolveProgram(program.state.lock, program);
+    agl::BindImage(holder, image, program.pSlots50[0].location, 0);
+}
+
 void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other) {
     constexpr u32 kAllDirty = 0x7fffffff;
     sampler.RegisteredTextureData::Show(other);

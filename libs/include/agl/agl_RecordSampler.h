@@ -28,6 +28,23 @@ private:
     gsys::ShadowTextureSampler m_Sampler;
 };
 
+/// An image a shader writes, on the stack. Its reference is given back at its end
+class Image {
+public:
+    explicit Image(const RegisteredTextureData& texture, u32 level = 0, u32 layer = 0);
+    ~Image();
+    Image(const Image&) = delete;
+    Image& operator=(const Image&) = delete;
+
+    TextureImage& Get() { return m_Image; }
+
+private:
+    TextureImage m_Image;
+};
+
+/// Binds an image at the program's first image slot
+void BindImage(DrawHolder& holder, const ShaderProgram& program, TextureImage& image);
+
 /// The sampler, which holds one already, becomes as the other
 void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other);
 

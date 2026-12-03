@@ -7,6 +7,7 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
+    ENGINE_CALL(void, texture_levels_make, (void* pTexture, void* pHolder, const uint32_t* pOption)) \
     ENGINE_CALL(void, frame_list_end_submit, (void* pHolder)) \
     ENGINE_CALL(void, pass_static_shadow_depth, (void* pShadow, void* pHolder)) \
     ENGINE_CALL(void, pass_job_caller, (void* pView, void* pHolder, int32_t pass)) \
@@ -59,7 +60,6 @@
     ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, volume_fog_chain_record, (void* pObject, void* pHolder, const void* pInput)) \
-    ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
     ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
     ENGINE_CALL(void, volume_fog_draw, (void* pObject, void* pHolder, void* pView, uint32_t flag)) \
@@ -69,7 +69,6 @@
     ENGINE_CALL(void, pass_fog_half_depth, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_reduce_prepass, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
     ENGINE_CALL(void, pass_fog_water, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, pass_shading_rate_image, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_finish, (void* pObject, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, shading_rate_set, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t flag)) \
     ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
@@ -86,11 +85,6 @@
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, fluid_sim_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, pass_fluid_sim, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_screen_space_shadow, (void* pObject, void* pHolder, uint32_t width, uint32_t height)) \
-    ENGINE_CALL(void, screen_space_shadow_dispatch, (void* pObject, void* pHolder, void* pDepth)) \
-    ENGINE_CALL(void, pass_ssao, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
-    ENGINE_CALL(void, pass_ssao_work, (void* pObject, void* pHolder, uint32_t width, uint32_t height, uint32_t viewSlot)) \
-    ENGINE_CALL(void, pass_ssao_chain, (void* pObject, void* pHolder, void* pDepth, uint32_t viewSlot)) \
     ENGINE_CALL(void, pass_closest_surface, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(void, pass_key_draw, (void* pView, void* pHolder, void* pKey)) \
@@ -351,7 +345,17 @@
     ENGINE_PLACE(CameraAlphaDepth) \
     ENGINE_PLACE(DecalDepth) \
     ENGINE_PLACE(DecalTemporaryA) \
-    ENGINE_PLACE(DecalTemporaryB)
+    ENGINE_PLACE(DecalTemporaryB) \
+    ENGINE_PLACE(ScreenSpaceShadow) \
+    ENGINE_PLACE(Ssao) \
+    ENGINE_PLACE(SsaoWorkA) \
+    ENGINE_PLACE(SsaoWorkB) \
+    ENGINE_PLACE(SsaoWorkDepth) \
+    ENGINE_PLACE(ShadingRateImage) \
+    ENGINE_PLACE(LightPrepass) \
+    ENGINE_PLACE(LightPrepassTemporary) \
+    ENGINE_PLACE(LightPrepassHalfA) \
+    ENGINE_PLACE(LightPrepassHalfB)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

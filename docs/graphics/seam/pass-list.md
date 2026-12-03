@@ -262,19 +262,19 @@ The most used NVN functions: Barrier (52), BufferGetAddress (24), DispatchComput
 
 | Row | Function | Size | Called from | Seen in | NVN | Other game functions | Indirect |
 |---|---|---|---|---|---|---|---|
-| 30 | `screen_space_shadow_dispatch` 0x8065e9a0 | 506 | `pass_scene_pipeline` | doc | DispatchCompute | 11 shared | 0 |
-| 31 | `pass_ssao_chain` 0x802a0590 | 1136 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | `f_8353cbc0`; 12 shared | 0 |
+| 30 | done (libs, `gsys_ScreenSpaceShadow.cpp`): `screen_space_shadow_dispatch` 0x8065e9a0 | 506 | `pass_scene_pipeline` | doc | DispatchCompute | 11 shared | 0 |
+| 31 | done (libs, `gsys_SsaoDraw.cpp`; the maker of the depth's levels, 0x8353cbc0, is still the game's): `pass_ssao_chain` 0x802a0590 | 1136 | `pass_scene_pipeline` | – | Barrier, DispatchCompute | `f_8353cbc0`; 12 shared | 0 |
 | 58 | `pass_vrs_bilateral` 0x802740c0 | 715 | – | – | Barrier, BindShadingRateImage, ShadingRateImagePalette, SignalEvent, WaitEvent | `f_80276210`, `f_80274bf0`, `f_80274e40`, `f_802750a0`, `f_831f4600`, `f_831e2b50`, `f_809f1170`, `f_8025d950`; 11 shared | 3 |
 | 58 | `f_802757d0` 0x802757d0 | 219 | `pass_vrs_bilateral` | – | DrawArrays | 9 shared | 0 |
 | 58 | `f_8067e030` 0x8067e030 | 200 | `pass_vrs_bilateral`, `layer_post_effects` | – | Barrier, DispatchCompute | `f_80d33650`, `f_834bbd20`, `f_834bbd40`, `f_834bbe40`, `f_80b5ba80`; 4 shared | 0 |
 | – | `pass_bilateral_grid` 0x802754d0 | 190 | `pass_vrs_bilateral` | – | – | 3 shared | 0 |
-| – | `pass_shadow_prepass_light` 0x8065dca0 | 82 | `pass_scene_pipeline` | – | – | – | 0 |
-| – | `pass_shadow_prepass_temp` 0x8065ddf0 | 226 | `pass_shadow_prepass_light` | – | – | 4 shared | 0 |
-| – | `pass_shadow_prepass` 0x8065e180 | 519 | `pass_shadow_prepass_light` | doc | – | `f_83569b20`; 3 shared | 1 |
-| – | `pass_shading_rate_image` 0x8065f190 | 317 | `pass_scene_pipeline` | – | – | 2 shared | 1 |
-| – | `pass_ssao_work` 0x80660010 | 96 | `pass_scene_pipeline` | – | – | 1 shared | 0 |
-| – | `pass_ssao` 0x80663c20 | 183 | `pass_scene_pipeline` | – | – | 2 shared | 0 |
-| – | `pass_screen_space_shadow` 0x80664830 | 306 | `pass_scene_pipeline` | doc | – | 2 shared | 1 |
+| – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass_light` 0x8065dca0 | 82 | `pass_scene_pipeline` | – | – | – | 0 |
+| – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass_temp` 0x8065ddf0 | 226 | `pass_shadow_prepass_light` | – | – | 4 shared | 0 |
+| – | done (libs, `gsys_LightPrepass.cpp`): `pass_shadow_prepass` 0x8065e180 | 519 | `pass_shadow_prepass_light` | doc | – | `f_83569b20`; 3 shared | 1 |
+| – | done (libs, `gsys_ShadingRateImage.cpp`): `pass_shading_rate_image` 0x8065f190 | 317 | `pass_scene_pipeline` | – | – | 2 shared | 1 |
+| – | done (libs, `gsys_SsaoDraw.cpp`): `pass_ssao_work` 0x80660010 | 96 | `pass_scene_pipeline` | – | – | 1 shared | 0 |
+| – | done (libs, `gsys_SsaoDraw.cpp`): `pass_ssao` 0x80663c20 | 183 | `pass_scene_pipeline` | – | – | 2 shared | 0 |
+| – | done (libs, `gsys_ScreenSpaceShadow.cpp`): `pass_screen_space_shadow` 0x80664830 | 306 | `pass_scene_pipeline` | doc | – | 2 shared | 1 |
 | – | `pass_bilateral_grid_compute` 0x808bf670 | 2220 | `pass_vrs_bilateral` | – | Barrier, DispatchCompute | `f_80ec8de0`; 18 shared | 0 |
 | – | `pass_ao_bilateral` 0x80947090 | 187 | `pass_opaque_xlu` | – | – | `f_80947380` | 0 |
 

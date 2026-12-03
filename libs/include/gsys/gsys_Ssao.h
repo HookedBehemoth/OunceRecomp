@@ -3,6 +3,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ParameterIO.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -47,11 +48,18 @@ static_assert(NN_OFFSETOF(SsaoDetectUniform, view) == 0x40);
 static_assert(sizeof(SsaoDetectUniform) == 0x290);
 
 struct SsaoView {
-    u8 reserved000[0x100] = {};
+    void* pTexture = nullptr;                     // +0x000: the result, a dynamic texture
+    agl::TextureSamplerData sampler;              // +0x008: of it
     agl::UniformBlock detectBlock;                // +0x100
-    u8 reserved188[0x368 - 0x188] = {};
+    void* pWorkA = nullptr;                       // +0x188: dynamic textures
+    void* pWorkB = nullptr;                       // +0x190
+    void* pWorkDepth = nullptr;                   // +0x198: the depth with its levels
+    agl::TextureSamplerData input;                // +0x1a0: what the next dispatch reads
+    agl::TextureImage output;                     // +0x298: what it writes
 };
 static_assert(NN_OFFSETOF(SsaoView, detectBlock) == 0x100);
+static_assert(NN_OFFSETOF(SsaoView, pWorkA) == 0x188);
+static_assert(NN_OFFSETOF(SsaoView, output) == 0x298);
 static_assert(sizeof(SsaoView) == 0x368);
 
 /// The screen-space ambient occlusion (the scene's +0xc28)
@@ -60,6 +68,12 @@ struct Ssao {
     void UpdateBlur();
     /// The next copy of a view's search block
     void UpdateView(const sead::Frustum& frustum, u32 viewIndex);
+    /// The frame's texture of the result (pass_ssao)
+    void AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height, u32 viewIndex);
+    /// The textures in between (pass_ssao_work)
+    void AllocateWork(agl::DrawHolder& holder, u32 width, u32 height, u32 viewIndex);
+    /// The search and the blur, from a depth texture (pass_ssao_chain)
+    void Dispatch(agl::DrawHolder& holder, const agl::RegisteredTextureData& depth, u32 viewIndex);
 
     u8 reserved000[0x1c0] = {};
     u32 viewCount = 0;                            // +0x1c0
@@ -67,7 +81,8 @@ struct Ssao {
     SsaoView* pViews = nullptr;                   // +0x1c8
     u8 reserved1d0[0x18] = {};
     u8 isOn = 0;                                  // +0x1e8: 1
-    u8 reserved1e9[0x27] = {};
+    u8 reserved1e9[7] = {};
+    agl::utl::Parameter<u32> unk1f0;              // +0x1f0
     agl::utl::Parameter<f32> unk210;              // +0x210
     agl::utl::Parameter<f32> radius;              // +0x230
     agl::utl::Parameter<f32> unk250;              // +0x250
@@ -75,16 +90,30 @@ struct Ssao {
     agl::utl::Parameter<f32> unk290;              // +0x290
     agl::utl::Parameter<f32> unk2b0;              // +0x2b0
     agl::utl::Parameter<s32> sampleCount;         // +0x2d0
-    u8 reserved2f0[0x20] = {};
+    agl::utl::Parameter<u32> blurKind;            // +0x2f0: BlurKind_*
     agl::utl::Parameter<f32> blurUnk84;           // +0x310
     agl::utl::Parameter<s32> blurSize;            // +0x330: the weights are two more
-    u8 reserved350[0x20] = {};
+    agl::utl::Parameter<bool> hasDepthLevels;     // +0x350: the search reads the depth's levels
     agl::utl::Parameter<u32> unk370;              // +0x370
     agl::utl::Parameter<u32> unk390;              // +0x390
-    u8 reserved3b0[0x20] = {};
+    agl::utl::Parameter<bool> unk3b0;             // +0x3b0: an option of the search's program
     agl::utl::Parameter<f32> unk3d0;              // +0x3d0
-    u8 reserved3f0[0x98] = {};
+    agl::utl::Parameter<s32> repeatCount;         // +0x3f0: of the first kind of blur
+    agl::utl::Parameter<u32> hasLevels;           // +0x410: the result has a second level
+    u8 reserved430[0x58] = {};
     agl::UniformBlock blurBlock;                  // +0x488
+    const agl::ShaderProgram* pDetectProgram = nullptr;   // +0x510: programs with variations
+    const agl::ShaderProgram* pRepeatProgram = nullptr;   // +0x518
+    const agl::ShaderProgram* pBlurProgram = nullptr;     // +0x520
+    const agl::ShaderProgram* pCopyProgram = nullptr;     // +0x528
+
+    SsaoView& GetView(u32 viewIndex) const { return pViews[viewIndex < viewCount ? viewIndex : 0]; }
+
+    static constexpr u32 BlurKind_Repeat = 0;
+    static constexpr u32 BlurKind_Bell = 1;
+
+private:
+    class Recorder;
 };
 static_assert(NN_OFFSETOF(Ssao, viewCount) == 0x1c0);
 static_assert(NN_OFFSETOF(Ssao, radius) == 0x230);
@@ -92,6 +121,9 @@ static_assert(NN_OFFSETOF(Ssao, unk3d0) == 0x3d0);
 static_assert(NN_OFFSETOF(Ssao, isOn) == 0x1e8);
 static_assert(NN_OFFSETOF(Ssao, blurUnk84) == 0x310);
 static_assert(NN_OFFSETOF(Ssao, blurSize) == 0x330);
+static_assert(NN_OFFSETOF(Ssao, unk1f0) == 0x1f0);
+static_assert(NN_OFFSETOF(Ssao, repeatCount) == 0x3f0);
 static_assert(NN_OFFSETOF(Ssao, blurBlock) == 0x488);
+static_assert(NN_OFFSETOF(Ssao, pCopyProgram) == 0x528);
 
 }  // namespace gsys

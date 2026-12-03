@@ -32,3 +32,6 @@ string as its argument whose result is stored to a fixed address, as in nvnDevic
 `work/re/<game>/procs.tsv`.
 
 The exefs is `--exefs`, else the game's dump in the user's config (`ounce config set <game>.dump <folder>`).
+
+`lost_patches.py` finds the patches inside functions that libs replaced, which do not run any more. `list` names them;
+`count` and `compare <run on> <run off>` count each patch's runs with `hr.spine` on and off.

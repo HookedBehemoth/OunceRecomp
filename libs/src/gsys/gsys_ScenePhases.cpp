@@ -147,17 +147,17 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
 
     u8* pTexture = GetDepthKind(*event.pPipeline) == kReducedDepth ? depth.reducedLinearDepth : depth.linearDepth;
     const agl::record::ShownTexture& shown = AsShown(pTexture);
-    calls.pass_screen_space_shadow(pScreenSpaceShadow, &holder, shown.GetWidth(), shown.GetHeight());
-    calls.screen_space_shadow_dispatch(pScreenSpaceShadow, shadowInCompute ? &compute : &holder, pTexture);
+    pScreenSpaceShadow->AllocateTexture(holder, shown.GetWidth(), shown.GetHeight());
+    pScreenSpaceShadow->Dispatch(shadowInCompute ? compute : holder, pTexture);
 
     if (pSsao != nullptr) {
         agl::DrawHolder& ssaoHolder = ssaoInCompute ? compute : holder;
         u8* pReduced = depth.reducedTextureB + kReducedB;
         const agl::record::ShownTexture& reduced = AsShown(pReduced);
-        calls.pass_ssao(pSsao, &holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
-        calls.pass_ssao_work(pSsao, &holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
+        pSsao->AllocateTexture(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
+        pSsao->AllocateWork(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
         u8* pSource = (switches & kQuarterDepth) != 0 ? depth.unk1850 + kQuarter : pReduced;
-        calls.pass_ssao_chain(pSsao, &ssaoHolder, pSource, viewSlot);
+        pSsao->Dispatch(ssaoHolder, AsShown(pSource), viewSlot);
         ssaoEvent.Signal(ssaoHolder);
     }
     calls.frame_list_end_submit(&compute);

@@ -144,7 +144,6 @@ GUEST_FN(0x806699a0, none, star_context_make, as(x0, void *, context), as(x1, co
 GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x802b22a0, none, volume_fog_chain_record, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, input));
-GUEST_FN(0x8065dca0, none, pass_shadow_prepass_light, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, width), as(w4, uint32_t, height));
 GUEST_FN(0x802a5e20, none, sky_draw, as(s0, float, nearDistance), as(s1, float, farDistance), as(s2, float, scale), as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, projection), as(x4, const void *, viewMatrix), as(w5, uint32_t, kind));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
 GUEST_FN(0x831fa8f0, none, volume_fog_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view), as(w3, uint32_t, flag));
@@ -154,7 +153,6 @@ GUEST_FN(0x8028ca00, none, pass_skin_shading, as(x0, void *, object), as(x1, voi
 GUEST_FN(0x80289590, none, pass_fog_half_depth, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config));
 GUEST_FN(0x8027a310, none, pass_reduce_prepass, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config));
 GUEST_FN(0x8028b110, none, pass_fog_water, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view), as(x4, void *, config));
-GUEST_FN(0x8065f190, none, pass_shading_rate_image, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
 GUEST_FN(0x806638b0, none, shading_rate_finish, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x8065f690, none, shading_rate_set, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, flag));
 GUEST_FN(0x8048d2f0, none, map_frame_hook, as(x0, void *, object), as(x1, void *, holder));
@@ -171,11 +169,6 @@ GUEST_FN(0x80067160, none, water_surface_sim_gate, as(x0, void *, object), as(x1
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x831f44f0, none, fluid_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x802adf20, none, pass_fluid_sim, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80664830, none, pass_screen_space_shadow, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height));
-GUEST_FN(0x8065e9a0, none, screen_space_shadow_dispatch, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth));
-GUEST_FN(0x80663c20, none, pass_ssao, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
-GUEST_FN(0x80660010, none, pass_ssao_work, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, width), as(w3, uint32_t, height), as(w4, uint32_t, viewSlot));
-GUEST_FN(0x802a0590, none, pass_ssao_chain, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, depth), as(w3, uint32_t, viewSlot));
 GUEST_FN(0x80299510, none, pass_closest_surface, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
@@ -251,6 +244,7 @@ GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), 
 GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8028c510, w0, pass_depth_copy_gate, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x8360dcd0, none, pass_silhouette, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
+GUEST_FN(0x8353cbc0, none, texture_levels_make, as(x0, void *, texture), as(x1, void *, holder), as(x2, const uint32_t *, option));
 GUEST_FN(0x8360d9b0, none, pass_depth_grid_late, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80272ae0, none, depth_buffer_frame_end, as(x0, void *, depthBuffer), as(x1, void *, holder));
 GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
@@ -528,6 +522,15 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
+    {0x80664830, 306, "pass_screen_space_shadow"},
+    {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
+    {0x80663c20, 183, "pass_ssao"},
+    {0x80660010, 96, "pass_ssao_work"},
+    {0x802a0590, 1136, "pass_ssao_chain"},
+    {0x8065f190, 317, "pass_shading_rate_image"},
+    {0x8065dca0, 82, "pass_shadow_prepass_light"},
+    {0x8065ddf0, 226, "pass_shadow_prepass_temp"},
+    {0x8065e180, 519, "pass_shadow_prepass"},
 };
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
@@ -735,7 +738,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x80658660, 0x8065dca0, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80278650, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x80658660, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80278650, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x8353cbc0, 0x806668b0, 0x80299510, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);

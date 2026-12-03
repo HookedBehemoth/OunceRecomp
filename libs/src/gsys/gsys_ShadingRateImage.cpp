@@ -173,6 +173,27 @@ void DrawRectangles(Part& part, agl::DrawHolder& holder, const Part::View& view)
 
 }  // namespace
 
+void AllocateShadingRateImage(Part& part, agl::DrawHolder& holder, u32 width, u32 height, u32 viewSlot) {
+    constexpr u32 kFormat = 2;
+    constexpr u32 kTileShift = 4;
+    constexpr u32 kTile = 1u << kTileShift;
+    if (part.hasShadingRates != 1) return;
+    Part::View& view = part.pViews[viewSlot < part.viewCount ? viewSlot : 0];
+    agl::DynamicTextureDesc desc;
+    desc.pName = "shading_rate_image";
+    desc.format = kFormat;
+    desc.width = (width + kTile - 1) >> kTileShift;
+    desc.height = (height + kTile - 1) >> kTileShift;
+    agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::ShadingRateImage);
+    view.pTexture = &texture;
+    const auto tilesX = static_cast<f32>(desc.width);
+    const auto tilesY = static_cast<f32>(desc.height);
+    view.buffer.SetVirtualSize(tilesX, tilesY);
+    view.buffer.SetPhysicalArea(0.0f, 0.0f, tilesX, tilesY);
+    view.target.Show(texture, view.target.level, view.target.layer);
+    view.sampler.Show(texture);
+}
+
 void DrawShadingRateImage(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfig& config, const void* pTextureB,
                           const void* pTextureD, bool hasSurface) {
     if (part.hasShadingRates != 1) return;

@@ -4,6 +4,9 @@
 
 namespace gsys {
 
+/// Its texture: one point for 16 x 16 of the picture (pass_shading_rate_image)
+void AllocateShadingRateImage(ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, u32 width, u32 height, u32 viewSlot);
+
 /// The image of how finely the parts of the picture are shaded: by the depth and the fog, then the rectangles that were
 /// asked for (shading_rate_draw)
 void DrawShadingRateImage(ColorCopyPass::OptionalPart& part, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfig& config,

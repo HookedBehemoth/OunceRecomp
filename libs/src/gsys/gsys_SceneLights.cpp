@@ -218,7 +218,7 @@ void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
     agl::DepthBufferEx& depth = GetDepth(event);
     u8* pTarget = receiver.depthKind == kReducedDepth ? depth.reducedTextureC : depth.textureC;
     const agl::record::ShownTexture& shown = AsShown(pTarget + kTargetTexture);
-    engine::GetCalls().pass_shadow_prepass_light(&receiver, &holder, viewSlot, shown.GetWidth(), shown.GetHeight());
+    receiver.AllocateTextures(holder, viewSlot, shown.GetWidth(), shown.GetHeight());
 
     void* pTexture = GetDirectionTexture(receiver, viewSlot);
     agl::record::LocalColorTarget target;
@@ -308,11 +308,11 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
 
     DeferredLighting::Input input;
     if ((pScreenSpaceShadow->flags & 1) != 0) {
-        input.pTexture5 = AsSampler(pScreenSpaceShadow->sampler);
-        input.valueA = pScreenSpaceShadow->value;
+        input.pTexture5 = &pScreenSpaceShadow->sampler;
+        input.valueA = pScreenSpaceShadow->nearDistance;
         input.valueB = GetShadowValue();
     }
-    if (pSsao != nullptr && pSsao->isOn == 1) input.pTexture6 = AsSampler(pSsao->GetView(viewSlot).sampler);
+    if (pSsao != nullptr && pSsao->isOn == 1) input.pTexture6 = &pSsao->GetView(viewSlot).sampler;
     if ((entry.flags8 & kFlags8_Texture7) != 0) input.pTexture7 = AsSampler(depth.unk1850 + kTexture7);
     if (isDebug && pLightSwitch->isOff != 1) input.pLight = AsSampler(GetShadowTexture(pipeline, viewSlot));
     if (isDebug && (captureFlags & kOwnLights) != 0) {
@@ -331,10 +331,10 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
     pLighting->Draw(holder, input);
 
     if (pSsao != nullptr) {
-        Ssao::View& textures = pSsao->GetView(viewSlot);
-        agl::record::FreeTexture(textures.pTextureD);
-        agl::record::FreeTexture(textures.pTextureB);
-        agl::record::FreeTexture(textures.pTextureC);
+        SsaoView& textures = pSsao->GetView(viewSlot);
+        agl::record::FreeTexture(textures.pWorkDepth);
+        agl::record::FreeTexture(textures.pWorkA);
+        agl::record::FreeTexture(textures.pWorkB);
     }
     agl::record::FreeTexture(pScreenSpaceShadow->pTexture);
     if (pSsao != nullptr) agl::record::FreeTexture(pSsao->GetView(viewSlot).pTexture);
@@ -384,7 +384,7 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
     const agl::record::ShownTexture& shown = AsShown(GetDepth(event).linearDepth);
-    calls.pass_shading_rate_image(pOptional, &holder, shown.GetWidth(), shown.GetHeight(), viewSlot);
+    AllocateShadingRateImage(*pOptional, holder, shown.GetWidth(), shown.GetHeight(), viewSlot);
     const void* pDefault = GetSystemTextures().pFluid;
     const void* pTextureB = pDefault;
     const void* pTextureD = pDefault;

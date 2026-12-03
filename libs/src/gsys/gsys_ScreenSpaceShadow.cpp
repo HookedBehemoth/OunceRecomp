@@ -2,9 +2,18 @@
 
 #include <algorithm>
 
+#include "agl/agl_RecordSampler.h"
+#include "agl/agl_RecordTexture.h"
+#include "agl/agl_UniformRing.h"
+#include "engine/engine_Calls.h"
+#include "nvn/nvn_Procs.h"
+
 namespace gsys {
 
 namespace {
+
+constexpr u32 kOcclusionFormat = 1;
+constexpr u32 kOcclusionTextureOption = 2;
 
 /// A light w this close to 0 is taken as it: the place on the screen is then this far out
 constexpr f32 kMinLightW = 2.0e-6f;
@@ -94,6 +103,64 @@ ScreenSpaceShadowSize ScreenSpaceShadow::GetSizeBlock(u32 width, u32 height) con
     size.lightSign = lightSign;
     size.stepLength = rayLength * heightF / static_cast<f32>(stepCount);
     return size;
+}
+
+void ScreenSpaceShadow::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height) {
+    if ((flags & Flag_Enabled) == 0) return;
+    agl::DynamicTextureDesc desc;
+    desc.pName = "ScreenSpaceShadow";
+    desc.format = kOcclusionFormat;
+    desc.width = width;
+    desc.height = height;
+    desc.unk30 = kOcclusionTextureOption;
+    agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::ScreenSpaceShadow);
+    pTexture = &texture;
+    sampler.Show(texture);
+    target.Show(texture, target.level, target.layer);
+    const auto widthF = static_cast<f32>(width);
+    const auto heightF = static_cast<f32>(height);
+    buffer.SetVirtualSize(widthF, heightF);
+    buffer.SetPhysicalArea(0.0f, 0.0f, widthF, heightF);
+    buffer.SetRenderTargetColor(0, &reinterpret_cast<agl::RenderTargetColor&>(target));
+}
+
+void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
+    constexpr u8 kNearest = 0;
+    constexpr u8 kClampToBorder = 5;
+    constexpr u32 kGroupWidth = 16, kGroupHeight = 8;
+    /// (the rest of the piece of the ring is unused)
+    struct SizePiece {
+        ScreenSpaceShadowSize size;
+        u32 unused[3] = {};
+    };
+    static_assert(sizeof(SizePiece) == 0x30);
+    if ((flags & Flag_Enabled) == 0) return;
+    const agl::DynamicTexture& texture = *static_cast<const agl::DynamicTexture*>(pTexture);
+    const u32 width = texture.GetWidth();
+    const u32 height = texture.GetHeight();
+    const agl::ShaderProgram& program = *pProgram;
+    agl::record::BindProgram(holder, program);
+    {
+        agl::record::Sampler depth(true);
+        agl::SamplerDesc& desc = reinterpret_cast<agl::TextureSamplerData&>(depth.Get()).desc;
+        desc.magFilter = desc.minFilter = desc.mipFilter = kNearest;
+        for (u8& wrap : desc.wrap) wrap = kClampToBorder;
+        for (f32& channel : desc.borderColor) channel = 1.0f;
+        depth.Set(pDepth);
+        depth.Bind(holder, program, 0);
+    }
+    {
+        agl::record::Image image(texture);
+        agl::record::BindImage(holder, program, image.Get());
+    }
+    const SizePiece piece{GetSizeBlock(width, height)};
+    agl::UniformBlock& sizeBlock = agl::GetUniformRing().Allocate(&piece, sizeof(piece));
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlock(holder, sizeBlock, program.GetUniformBlockLocation(1), 0);
+    agl::record::ResolveProgram(program.state.lock, program);
+    agl::record::BindBlock(holder, contextBlock, program.pUniformLocations[0].location, 0);
+    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>((width + kGroupWidth - 1) / kGroupWidth),
+                                                 static_cast<s32>((height + kGroupHeight - 1) / kGroupHeight), 1);
 }
 
 }  // namespace gsys

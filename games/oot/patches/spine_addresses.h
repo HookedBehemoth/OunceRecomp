@@ -220,4 +220,14 @@
     X(CameraAlphaDepth, 0x8029214c, 0x83cfb3fa) \
     X(DecalDepth, 0x8361f088, 0x83e24b03) \
     X(DecalTemporaryA, 0x8361f794, 0x83cbd976) \
-    X(DecalTemporaryB, 0x8361f7c8, 0x83cd6bc3)
+    X(DecalTemporaryB, 0x8361f7c8, 0x83cd6bc3) \
+    X(ScreenSpaceShadow, 0x806648a8, 0x83cef133) \
+    X(Ssao, 0x80663cb4, 0x83dad1eb) \
+    X(SsaoWorkA, 0x806600c8, 0x83e160b7) \
+    X(SsaoWorkB, 0x80660118, 0x83e160b7) \
+    X(SsaoWorkDepth, 0x80660188, 0x83d7a5ec) \
+    X(ShadingRateImage, 0x8065f224, 0x83dd4150) \
+    X(LightPrepass, 0x8065e288, 0x83d3a76b) \
+    X(LightPrepassTemporary, 0x8065df5c, 0x83def50d) \
+    X(LightPrepassHalfA, 0x8065e038, 0x83d147a6) \
+    X(LightPrepassHalfB, 0x8065e0b4, 0x83d147a6)
