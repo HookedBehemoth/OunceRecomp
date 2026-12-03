@@ -7,8 +7,11 @@
 #include "gsys/gsys_Reprojection.h"
 #include "gsys/gsys_ShadingRateImage.h"
 #include "gsys/gsys_JobRecord.h"
+#include "agl/agl_CubeMap.h"
+#include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
+#include "nvn/nvn_Procs.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
 
@@ -24,7 +27,7 @@ constexpr u32 kDebugFog = 1u << 27;
 /// The world and its environment (their first parts)
 struct Environment {
     u8 reserved000[0xc00] = {};
-    void* pExposureSum = nullptr;   // +0xc00
+    LightExposure* pExposureSum = nullptr;   // +0xc00
 };
 static_assert(NN_OFFSETOF(Environment, pExposureSum) == 0xc00);
 struct World {
@@ -33,26 +36,6 @@ struct World {
 };
 static_assert(NN_OFFSETOF(World, pEnvironment) == 0x1e8);
 
-/// What the exposure sums read of a view
-struct SumCInput {
-    const void* pDepth = nullptr;
-    const void* pTextureA = nullptr;
-    const void* pTextureB = nullptr;
-    const void* pViewBlock = nullptr;
-};
-struct SumBInput {
-    const void* pDepth = nullptr;
-    const void* pViewBlock = nullptr;
-    const void* pEnvBlock = nullptr;
-};
-struct SumAInput {
-    const void* pDepth = nullptr;
-    const void* pShadow = nullptr;
-    const void* pLight = nullptr;
-    const void* pProjection = nullptr;
-    const void* pViewBlock = nullptr;
-    const void* pEnvBlock = nullptr;
-};
 struct WetMaskInput {
     const void* pPipeline = nullptr;
     const void* pView = nullptr;
@@ -189,14 +172,15 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     const RenderQueue* pQueue = view.pQueues;
     if (pQueue != nullptr && pQueue->recordCount > 0 && (pQueue->presentMask & kItemSumC) != 0 && (pTexturePart->flags & 1) != 0) {
         const TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
-        const SumCInput input = {depth.quarterLinearDepth, textures.pTextureA, textures.pTextureB, &GetViewBlock(view)};
-        void* pSum = GetObject<World>(engine::GetAddresses().pWorld).pEnvironment->pExposureSum;
-        calls.exposure_pass_sum_c(pSum, UsesCompute(ListOption_SumC) ? &compute : &holder, viewSlot, &input);
+        const auto shown = [](const void* pTexture) { return static_cast<const agl::RegisteredTextureData*>(pTexture); };
+        const LightExposure::InputC input = {{shown(depth.quarterLinearDepth), shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
+        LightExposure& sum = *GetObject<World>(engine::GetAddresses().pWorld).pEnvironment->pExposureSum;
+        sum.SumC(UsesCompute(ListOption_SumC) ? compute : holder, input);
     }
     {
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const SumBInput input = {depth.textureB + kTextureB, &viewBlock, &GetEnvBlock(view)};
-        calls.exposure_pass_sum_b(pExposure, UsesCompute(ListOption_SumB) ? &compute : &holder, viewSlot, &input);
+        const LightExposure::InputB input = {AsSampler(depth.textureB + kTextureB), &viewBlock, &GetEnvBlock(view)};
+        pExposure->SumB(UsesCompute(ListOption_SumB) ? compute : holder, input);
     }
     lightEvent.Wait(compute);
 
@@ -205,13 +189,14 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     {
         constexpr u32 kOwnLight = 1u << 0;
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const SumAInput input = {depth.textureB + kTextureB,
-                                 GetShadowTexture(pipeline, viewSlot),
-                                 (captureFlags & kOwnLight) != 0 ? pLight : GetSystemTextures().pLight,
-                                 GetProjectionTexture(pipeline),
-                                 &viewBlock,
-                                 &GetEnvBlock(view)};
-        calls.exposure_pass_sum_a(pExposure, &lightHolder, viewSlot, &input);
+        const void* pSunLight = (captureFlags & kOwnLight) != 0 ? pLight : GetSystemTextures().pLight;
+        const LightExposure::InputA input = {AsSampler(depth.textureB + kTextureB),
+                                             AsSampler(GetShadowTexture(pipeline, viewSlot)),
+                                             AsSampler(const_cast<void*>(pSunLight)),
+                                             AsSampler(const_cast<void*>(GetProjectionTexture(pipeline))),
+                                             &viewBlock,
+                                             &GetEnvBlock(view)};
+        pExposure->SumA(lightHolder, input);
     }
     const agl::UniformBlock& viewBlock = GetViewBlock(view);
     const auto sampler = [](const void* pTexture) { return static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTexture)); };
@@ -411,6 +396,33 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     DrawShadingRateImage(*pOptional, holder, view, *event.pPipeline->pPassConfig, pTextureB, pTextureD, (pMiddle->flags >> kSurfaceBit & 1) != 0);
     calls.shading_rate_finish(pOptional, &holder, viewSlot);
     calls.shading_rate_set(pOptional, &holder, viewSlot, 1);
+}
+
+void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolder& compute) {
+    constexpr u32 kMode_Graphics = 0;
+    constexpr u32 kMode_Compute = 1;
+    agl::DrawHolder& holder = *event.pHolder;
+    agl::DrawHolder& target = (listOptions & ListOption_CubeExposure) != 0 ? compute : holder;
+    const auto setMode = [&](u32 mode) {
+        if (target.jobKind != 0) return;
+        nvn::GetProcs().CommandBufferSetRecordingMode(holder.GetCommands(), mode);
+        holder.recordingMode = static_cast<u8>(mode);
+    };
+    setMode(kMode_Compute);
+    event1328.Wait(target);
+    LightExposure::InputB input;
+    const auto& cube = *static_cast<const agl::env::CubeProbeCopy*>(pCubeMaps);
+    if ((cube.flags & agl::env::CubeCopyFlag::kEnabled) != 0) {
+        input.pDepth = AsSampler(const_cast<void*>(static_cast<const void*>(cube.pTexture)));
+    } else if (const agl::env::CubeManager* pManager = event.pPipeline->pProbes) {
+        const SystemTextures& textures = GetSystemTextures();
+        const bool isSecond = (pManager->pool.mode & agl::env::CubeUnitPool::Mode_SecondSlot22) != 0;
+        input.pDepth = AsSampler(const_cast<void*>(isSecond ? textures.pCubeB : textures.pCubeA));
+    }
+    input.pViewBlock = &GetViewBlock(*event.pView);
+    input.pEnvBlock = &GetEnvBlock(*event.pView);
+    pExposure->AddCube(target, input);
+    setMode(kMode_Graphics);
 }
 
 }  // namespace gsys

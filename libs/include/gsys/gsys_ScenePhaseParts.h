@@ -46,7 +46,8 @@ struct SystemTextures {
     const void* pFluid = nullptr;   // +0x18: texture samplers
     u8 reserved20[8] = {};
     const void* pFog = nullptr;     // +0x28
-    u8 reserved30[0x10] = {};
+    const void* pCubeA = nullptr;   // +0x30
+    const void* pCubeB = nullptr;   // +0x38
     const void* pLight = nullptr;   // +0x40
 };
 static_assert(NN_OFFSETOF(SystemTextures, pFluid) == 0x18);

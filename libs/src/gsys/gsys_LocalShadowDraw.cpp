@@ -47,6 +47,7 @@ void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
     agl::record::ResolveProgram(program.state.lock, program);
+    engine::GetCalls().gpu_sum_reset(&light.GetVisibilityBlock(), &holder, sizeof(f32));   // (the dispatch adds to it)
     agl::record::BindBlock(holder, light.GetVisibilityBlock(), program.GetStorageBlockLocation(0), 0);
     BindTexture(holder, program, 0, *input.pShadow);
     BindTexture(holder, program, 1, *input.pLight);

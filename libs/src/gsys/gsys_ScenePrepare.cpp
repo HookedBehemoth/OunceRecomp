@@ -5,6 +5,7 @@
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Foliage.h"
+#include "gsys/gsys_LightExposure.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkyTables.h"
 #include "nvn/nvn_Procs.h"
@@ -118,8 +119,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         }
         calls.noise_gen_holder_render(pWetInputs, &holder);
     }
-    const void* pTable = &pSky->pFogSettings[viewSlot < pSky->viewCount ? viewSlot : 0].table;
-    calls.exposure_record_pass(pExposure, &holder, viewSlot, &pTable);
+    pExposure->MakeRecord(holder, pSky->pFogSettings[viewSlot < pSky->viewCount ? viewSlot : 0].table);
 }
 
 }  // namespace gsys

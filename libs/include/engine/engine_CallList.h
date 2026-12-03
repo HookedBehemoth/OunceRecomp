@@ -57,9 +57,6 @@
     ENGINE_CALL(void, star_field_draw, (void* pUnused, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, vfx_star_ctx, (void* pStars, void* pHolder, const void* pContext, const void* pData)) \
     ENGINE_CALL(void, volume_fog_chain_record, (void* pObject, void* pHolder, const void* pInput)) \
-    ENGINE_CALL(void, exposure_pass_sum_c, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, exposure_pass_sum_b, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, exposure_pass_sum_a, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, pass_shadow_prepass_light, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t width, uint32_t height)) \
     ENGINE_CALL(void, sky_draw, (float nearDistance, float farDistance, float scale, void* pObject, void* pHolder, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix, uint32_t kind)) \
     ENGINE_CALL(void, sky_model_draw, (void* pObject, void* pHolder, const void* pMatrix, void* pModel, uint32_t kind)) \
@@ -93,7 +90,6 @@
     ENGINE_CALL(void, water_surface_vfx_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
     ENGINE_CALL(void, fluid_view_draw, (void* pObject, void* pHolder, void* pView)) \
     ENGINE_CALL(void, water_surface_sim_gate, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_env_cube_compute, (void* pObject, void* pHolder, void* pCompute, void* pPipeline, void* pView)) \
     ENGINE_CALL(void, scene_cull_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, fluid_sim_gate, (void* pObject, void* pHolder, void* pCompute, void* pView)) \
     ENGINE_CALL(void, pass_fluid_sim, (void* pObject, void* pHolder, void* pView)) \
@@ -111,7 +107,6 @@
     ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
     ENGINE_CALL(void, sky_bake_on_demand_gate, (void* pSky, void* pHolder, uint32_t viewSlot)) \
     ENGINE_CALL(void, noise_gen_holder_render, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(void, exposure_record_pass, (void* pExposure, void* pHolder, uint32_t viewSlot, const void* pInput)) \
     ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
     ENGINE_CALL(void, color_copy_middle_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
@@ -248,6 +243,8 @@
     ENGINE_CALL(void*, take_early_layer_job, (void)) \
     ENGINE_CALL(void, early_layer_job_done, (void)) \
     ENGINE_CALL(void, name_layer_list, (void)) \
+    ENGINE_CALL(void, gpu_sum_reset, (const void* pBlock, void* pHolder, uint32_t size)) \
+    ENGINE_CALL(void, exposure_record_reset, (const void* pBlock, void* pHolder)) \
     ENGINE_CALL(void, foliage_lists_reset, (void* pHolder, uint32_t inFrameList)) \
     ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
     ENGINE_CALL(uint64_t, place_dynamic_texture, (const void* pPool, void* pBlock, uint64_t offset, int32_t alignment)) \
@@ -418,6 +415,7 @@
     ENGINE_ADDRESS(pBlockBindStorage) \
     ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
     ENGINE_ADDRESS(pNoShapeDraw)        /* the class of a pass key's empty delegate */ \
+    ENGINE_ADDRESS(pLightExposureType)      /* the type object of the light sums' settings */ \
     ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
     ENGINE_ADDRESS(pSettingsTypeVtable) \
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \

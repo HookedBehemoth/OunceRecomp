@@ -344,7 +344,8 @@ static uint64_t clear_proc(void) {
     if (!clear) __atomic_store_n(&p_clear_buffer, clear = nvn_native_proc("nvnCommandBufferClearBuffer"), __ATOMIC_RELAXED);
     return clear;
 }
-PATCH_AT(0x8029410c, word(0x94000ac9), before, none, gpu_sum_reset, guest(computed), sp, as(x0, buf), as(x1, ctx), as(k(4), size)) {
+/* (by hand for the passes drawn by libs, frame_spine.c) */
+void gpu_sum_reset_by_hand(uint64_t buf, uint64_t ctx, uint32_t size) {
     if (!gpu_on()) return;
     os_atomic_inc(&n.resets);
     const uint64_t addr = first(at(buf, sizeof(UniformBlock)));
@@ -353,15 +354,18 @@ PATCH_AT(0x8029410c, word(0x94000ac9), before, none, gpu_sum_reset, guest(comput
     nvn_clear_buffer(clear_proc(), G64(ctx + 0xd8), gpu, size, 0);
     __atomic_fetch_add(&sums[sum_slot(addr, 1)].passes, 1, __ATOMIC_RELEASE);
 }
-PATCH_AT_SITE(0x80294978, word(0x940008ae), before, none, gpu_sum_reset, guest(computed), sp, x0, x1, k(16));
-PATCH_AT_SITE(0x802b6b38, word(0x97ff803e), before, none, gpu_sum_reset, guest(computed), sp, x0, x1, k(4));
-PATCH_AT_SITE(0x80658d44, word(0x97f0f7bb), before, none, gpu_sum_reset, guest(computed), sp, x0, x1, k(4));
+PATCH_AT(0x8029410c, word(0x94000ac9), before, none, gpu_sum_reset_row, guest(computed), sp, as(x0, buf), as(x1, ctx), as(k(4), size)) {
+    gpu_sum_reset_by_hand(buf, ctx, (uint32_t)size);
+}
+PATCH_AT_SITE(0x80294978, word(0x940008ae), before, none, gpu_sum_reset_row, guest(computed), sp, x0, x1, k(16));
+PATCH_AT_SITE(0x802b6b38, word(0x97ff803e), before, none, gpu_sum_reset_row, guest(computed), sp, x0, x1, k(4));
+PATCH_AT_SITE(0x80658d44, word(0x97f0f7bb), before, none, gpu_sum_reset_row, guest(computed), sp, x0, x1, k(4));
 /* the exposure record, written on the GPU only: its words +0x30..+0x70 by GPU work, first by exposure_record_pass
    (f_80291ab0, from pass_vegetation_compute: it binds the light block and the record, x0 the block, x1 the pass context,
    then one 1x1x1 dispatch), then by env_cube_exposure_pass (f_802952b0); exposure_pass_sum_b reads the tint. Before the
    first, +0..+0x10 and +0x30..+0x90 are cleared and the tint is written at +0x10 and +0x20, a 4-byte clear for each
    float's bits */
-PATCH_AT(0x80291b30, word(0x94001440), before, none, exposure_record_reset, guest(computed), sp, as(x0, buf), as(x1, ctx)) {
+void exposure_record_reset_by_hand(uint64_t buf, uint64_t ctx) {
     if (!gpu_on()) return;
     os_atomic_inc(&n.records);
     const uint64_t rec = first(at(buf, sizeof(UniformBlock))), cmd = G64(ctx + 0xd8);
@@ -373,6 +377,7 @@ PATCH_AT(0x80291b30, word(0x94001440), before, none, exposure_record_reset, gues
     if (!tint_get(bits)) return;
     for (int i = 0; i < 8; i++) nvn_clear_buffer(clear_proc(), cmd, gpu + 0x10 + 4ull * i, 4, bits[i & 3]);
 }
+PATCH_AT(0x80291b30, word(0x94001440), before, none, exposure_record_row, guest(computed), sp, as(x0, buf), as(x1, ctx)) { exposure_record_reset_by_hand(buf, ctx); }
 
 
 void gpu_readers_log(double frames) {

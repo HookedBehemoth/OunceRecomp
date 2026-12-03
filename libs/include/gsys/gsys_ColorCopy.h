@@ -30,6 +30,7 @@ static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
 struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
+struct LightExposure;         // gsys_LightExposure.h
 struct SnapshotPass;   // gsys_Snapshot.h
 
 /// The queries of what the scene's occluders hide
@@ -438,7 +439,7 @@ struct ColorCopyPass {
     u8 reserved0be8[8] = {};
     void* pCubeMaps = nullptr;                         // +0x0bf0
     u8 reserved0bf8[8] = {};
-    void* pExposure = nullptr;                         // +0x0c00
+    LightExposure* pExposure = nullptr;                // +0x0c00
     ScreenSpaceShadow* pScreenSpaceShadow = nullptr;                // +0x0c08
     OptionalPart* pOptional = nullptr;                 // +0x0c10: null: none
     SnapshotPass* pLast = nullptr;                           // +0x0c18: drawn last; the snapshots
@@ -512,6 +513,7 @@ struct ColorCopyPass {
     static constexpr u32 ListOption_Foliage = 1u << 1;
     static constexpr u32 ListOption_Fog = 1u << 2;
     static constexpr u32 ListOption_SumB = 1u << 4;
+    static constexpr u32 ListOption_CubeExposure = 1u << 9;
     static constexpr u32 ListOption_SumA = 1u << 10;
     static constexpr u32 ListOption_SumC = 1u << 12;
     static constexpr u32 ListOption_OtherQueue = 1u << 15;   // the exposure's list is of the second kind
@@ -552,6 +554,7 @@ private:
     void DrawLights(const ColorCopyEvent& event);
     void DrawVolumeFog(const ColorCopyEvent& event);
     void DrawExposure(const ColorCopyEvent& event);
+    void DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolder& compute);   // pass_env_cube_compute
     void DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolder& compute);
     void DrawLightPrepass(const ColorCopyEvent& event);
     void DrawLocalShadows(const ColorCopyEvent& event);

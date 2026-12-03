@@ -146,9 +146,6 @@ GUEST_FN(0x806699a0, none, star_context_make, as(x0, void *, context), as(x1, co
 GUEST_FN(0x834c0e00, none, star_field_draw, as(x0, void *, unused), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x806559e0, none, vfx_star_ctx, as(x0, void *, stars), as(x1, void *, holder), as(x2, const void *, context), as(x3, const void *, data));
 GUEST_FN(0x802b22a0, none, volume_fog_chain_record, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, input));
-GUEST_FN(0x802b69c0, none, exposure_pass_sum_c, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x80294720, none, exposure_pass_sum_b, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
-GUEST_FN(0x80293f10, none, exposure_pass_sum_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x8065dca0, none, pass_shadow_prepass_light, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(w3, uint32_t, width), as(w4, uint32_t, height));
 GUEST_FN(0x802a5e20, none, sky_draw, as(s0, float, nearDistance), as(s1, float, farDistance), as(s2, float, scale), as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, projection), as(x4, const void *, viewMatrix), as(w5, uint32_t, kind));
 GUEST_FN(0x802b9490, none, sky_model_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, const void *, matrix), as(x3, void *, model), as(w4, uint32_t, kind));
@@ -182,7 +179,6 @@ GUEST_FN(0x836ccd80, none, snapshot_request_move, as(x0, void *, list), as(x1, v
 GUEST_FN(0x80278650, none, water_surface_vfx_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
 GUEST_FN(0x802b8d70, none, fluid_view_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x80067160, none, water_surface_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x80295060, none, pass_env_cube_compute, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, pipeline), as(x4, void *, view));
 GUEST_FN(0x831f4490, none, scene_cull_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x831f44f0, none, fluid_sim_gate, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, compute), as(x3, void *, view));
 GUEST_FN(0x802adf20, none, pass_fluid_sim, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, view));
@@ -201,7 +197,6 @@ GUEST_FN(0x80290cc0, none, prepare_requests, as(x0, void *, requests), as(x1, vo
 GUEST_FN(0x80291950, none, pass_end_view_images, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, pipeline), as(x4, void *, inputs), as(x5, void *, unk));
 GUEST_FN(0x80291850, none, sky_bake_on_demand_gate, as(x0, void *, sky), as(x1, void *, holder), as(w2, uint32_t, viewSlot));
 GUEST_FN(0x80291c60, none, noise_gen_holder_render, as(x0, void *, object), as(x1, void *, holder));
-GUEST_FN(0x80291ab0, none, exposure_record_pass, as(x0, void *, exposure), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, input));
 GUEST_FN(0x806986e0, none, color_copy_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, kind), as(x3, const void *, target), as(x4, const void *, viewport));
 GUEST_FN(0x80696dd0, none, color_copy_end_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, const void *, size));
 GUEST_FN(0x80697fd0, none, color_copy_middle_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, view));
@@ -468,6 +463,14 @@ static void dta_free(void *dta, void *texture) { rt_slots_free_for(0, ARG(dta), 
 static void name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
+void gpu_sum_reset_by_hand(uint64_t block, uint64_t holder, uint32_t size);   /* gpu_readers.c's rows in the game's functions */
+void exposure_record_reset_by_hand(uint64_t block, uint64_t holder);
+static void gpu_sum_reset(const void *block, void *holder, uint32_t size) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_sum_reset_by_hand(ARG(block), ARG(holder), size);
+}
+static void exposure_record_reset(const void *block, void *holder) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) exposure_record_reset_by_hand(ARG(block), ARG(holder));
+}
 void cull_lists_pass_by_hand(uint64_t holder, int in_frame_list);   /* cull_lists.c's rows in the game's function */
 static void foliage_lists_reset(void *holder, uint32_t in_frame_list) {
     if (spine_check_mode() != SPINE_CHECK_DRY) cull_lists_pass_by_hand(ARG(holder), (int)in_frame_list);
@@ -511,6 +514,9 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},         {0x80084de0, 6516, "render_job_record"},
     {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x8008fc00, 5733, "draw_material_bind"},
     {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
+    {0x80293f10, 491, "exposure_pass_sum_a"}, {0x80294720, 567, "exposure_pass_sum_b"}, {0x802b69c0, 940, "exposure_pass_sum_c"},
+    {0x80291ab0, 106, "exposure_record_pass"}, {0x802952b0, 231, "env_cube_exposure_pass"}, {0x80295060, 147, "pass_env_cube_compute"},
+    {0x80658660, 2655, "light_visibility_pass"},
     {0x80290f20, 91, "cull_pass_calls_a"}, {0x82c21140, 41, "cull_pass_calls_a_scene"}, {0x808832f0, 60, "cull_pass_vegetation"}, {0x80583d90, 55, "cull_pass_calls_c"},
     {0x80582be0, 354, "cull_grass_cut_dispatch"}, {0x80583e70, 663, "cull_dispatch_lists"}, {0x808833e0, 1418, "vegetation_mesh_placement"},
     {0x82c222a0, 350, "vegetation_draw_list_dispatch"}, {0x82c22820, 177, "vegetation_grid_draw_list_dispatch"}, {0x80583170, 774, "cull_ubo_bind_named"},
@@ -522,6 +528,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
 static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
     {0x80085334, "name_job_list"}, {0x8006d250, "name_layer_list"}, {0x800855a8, "job_viewport_set"},
     {0x80291310, "foliage_lists_reset"}, {0x802917c0, "foliage_lists_reset"},
+    {0x8029410c, "gpu_sum_reset"}, {0x80294978, "gpu_sum_reset"}, {0x802b6b38, "gpu_sum_reset"}, {0x80658d44, "gpu_sum_reset"}, {0x80291b30, "exposure_record_reset"},
 };
 extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
 static void log_lost_patches(void) {
@@ -720,7 +727,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     if (alternate) spine_alternate_end();
 }
 PATCH_FUNC(0x80660320, word(0xd503237f), body(0xe7d7c0e57dc380a1), aapcs, none, pass_scene_pipeline, orig,
-           guest(0x802b22a0, 0x802b69c0, 0x80294720, 0x80293f10, 0x80658660, 0x8065dca0, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x80295060, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
+           guest(0x802b22a0, 0x80658660, 0x8065dca0, 0x8025b910, 0x802a5e20, 0x802b9490, 0x831fa8f0, 0x80669b80, 0x8028a7f0, 0x8028ca00, 0x80289590, 0x8027a310, 0x8028b110, 0x8065f190, 0x806638b0, 0x8065f690, 0x8048d2f0, 0x802867f0, 0x83613830, 0x8027c9e0, 0x83af0640, 0x807e5bb0, 0x80295f30, 0x80278650, 0x802b8d70, 0x80067160, 0x831f4490, 0x831f44f0, 0x802adf20, 0x80664830, 0x8065e9a0, 0x80663c20, 0x80660010, 0x802a0590, 0x806668b0, 0x80299510, 0x83614120, 0x8028a2a0, 0x80664210, 0x80667d20, 0x80265350),
            sp, as(x0, scene), as(x1, event)) {
     const hr_host_api *api = spine();
     const uint32_t phase = *(const uint32_t *)((const char *)GP(event) + 0x18);
@@ -1779,7 +1786,7 @@ PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, oc
     if (alternate) spine_alternate_end();
     return drawn;
 }
-PATCH_FUNC(0x802910a0, word(0xb9401c28), body(0xdfda3398699c4a3c), aapcs, x0, vegetation_compute, orig, guest(0x8025fee0, 0x80290cc0, 0x80291850, 0x80291950, 0x80291ab0, 0x80291c60, 0x8353a610, 0x80587b30, 0x806668b0, 0x82c235c0, 0x8351dda0), sp, as(x0, pass), as(x1, event)) {
+PATCH_FUNC(0x802910a0, word(0xb9401c28), body(0xdfda3398699c4a3c), aapcs, x0, vegetation_compute, orig, guest(0x8025fee0, 0x80290cc0, 0x80291850, 0x80291950, 0x80291c60, 0x8353a610, 0x80587b30, 0x806668b0, 0x82c235c0, 0x8351dda0), sp, as(x0, pass), as(x1, event)) {
     const hr_host_api *api = spine();
     if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, pass, event);
     static const char *const names[] = {"pass_vegetation_compute 0", "pass_vegetation_compute 1", "pass_vegetation_compute (another)"};

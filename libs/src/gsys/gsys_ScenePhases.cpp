@@ -68,7 +68,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
         vfxEvent.Signal(compute);
         waterEvent.Wait(compute);
         calls.water_surface_sim_gate(pWater, &compute, &view);
-        calls.pass_env_cube_compute(this, &holder, &compute, event.pPipeline, &view);
+        DrawCubeExposure(event, compute);
         calls.scene_cull_gate(this, &holder, &compute, &view);
         calls.fluid_sim_gate(this, &holder, &compute, &view);
         return;
@@ -79,7 +79,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     vfxEvent.Signal(compute);
     waterEvent.Wait(compute);
     calls.water_surface_sim_gate(pWater, &compute, &view);
-    calls.pass_env_cube_compute(this, &holder, &compute, event.pPipeline, &view);
+    DrawCubeExposure(event, compute);
 
     TexturePart::View& textures = pTexturePart->pViews[view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u];
     GpuCull::Input input;
