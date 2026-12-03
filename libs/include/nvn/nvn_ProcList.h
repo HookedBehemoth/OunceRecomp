@@ -90,8 +90,21 @@
     NVN_PROC(uint64_t, TextureBuilderGetStorageSize, (const void* pBuilder), pBuilder) \
     NVN_PROC(uint32_t, TextureInitialize, (void* pTexture, const void* pBuilder), pTexture, pBuilder) \
     NVN_PROC(void, MemoryPoolInvalidateMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size) \
+    NVN_PROC(uint64_t, DeviceGetImageHandle, (const void* pDevice, int32_t texture), pDevice, texture) \
+    NVN_PROC(void, CommandBufferBindImage, (void* pCmd, uint32_t stage, int32_t slot, uint64_t handle), pCmd, stage, slot, handle) \
+    NVN_PROC(void, TextureViewSetTarget, (void* pView, uint32_t target), pView, target) \
+    NVN_PROC(void, TextureViewSetSwizzle, (void* pView, uint32_t r, uint32_t g, uint32_t b, uint32_t a), pView, r, g, b, a) \
+    NVN_PROC(void, SamplerBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, SamplerBuilderSetDefaults, (void* pBuilder), pBuilder) \
+    NVN_PROC(void, SamplerBuilderSetMinMagFilter, (void* pBuilder, uint32_t min, uint32_t mag), pBuilder, min, mag) \
+    NVN_PROC(void, SamplerBuilderSetWrapMode, (void* pBuilder, uint32_t s, uint32_t t, uint32_t r), pBuilder, s, t, r) \
+    NVN_PROC(void, SamplerBuilderSetCompare, (void* pBuilder, uint32_t mode, uint32_t func), pBuilder, mode, func) \
+    NVN_PROC(void, SamplerBuilderSetBorderColor, (void* pBuilder, const float* pColor), pBuilder, pColor) \
+    NVN_PROC(void, SamplerBuilderSetReductionFilter, (void* pBuilder, uint32_t filter), pBuilder, filter) \
+    NVN_PROC(uint32_t, SamplerInitialize, (void* pSampler, const void* pBuilder), pSampler, pBuilder) \
+    NVN_PROC(void, SamplerFinalize, (void* pSampler), pSampler) \
+    NVN_PROC(void, SamplerPoolRegisterSampler, (void* pPool, int32_t id, const void* pSampler), pPool, id, pSampler) \
     NVN_PROC(void, TextureViewSetDefaults, (void* pView), pView) \
-    NVN_PROC(void, TextureViewSetSwizzle, (void* pView, uint32_t red, uint32_t green, uint32_t blue, uint32_t alpha), pView, red, green, blue, alpha) \
     NVN_PROC(void, TextureViewSetLevels, (void* pView, int32_t base, int32_t count), pView, base, count) \
     NVN_PROC(void, TextureViewSetLayers, (void* pView, int32_t first, int32_t count), pView, first, count) \
     NVN_PROC(void, CommandBufferSetRenderTargets, (void* pCmd, int32_t count, const void* const* ppTextures, const void* const* ppViews, const void* pDepthTexture, const void* pDepthView), pCmd, count, ppTextures, ppViews, pDepthTexture, pDepthView) \
@@ -116,13 +129,15 @@
     NVN_PROC(int32_t, TextureGetHeight, (const void* pTexture), pTexture) \
     NVN_PROC(uint32_t, TextureGetFormat, (const void* pTexture), pTexture) \
     NVN_PROC(uint64_t, TextureGetTextureAddress, (const void* pTexture), pTexture) \
-    NVN_PROC(uint64_t, DeviceGetImageHandle, (const void* pDevice, int32_t texture), pDevice, texture) \
     NVN_PROC(void, TextureViewSetFormat, (void* pView, uint32_t format), pView, format) \
     NVN_PROC(uint32_t, MemoryPoolGetFlags, (void* pPool), pPool) \
     NVN_PROC(void, MemoryPoolFlushMappedRange, (void* pPool, int64_t offset, uint64_t size), pPool, offset, size)
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \
+    NVN_PROC(SamplerBuilderSetLodClamp, (void* pBuilder, float min, float max), pBuilder, min, max) \
+    NVN_PROC(SamplerBuilderSetLodBias, (void* pBuilder, float bias), pBuilder, bias) \
+    NVN_PROC(SamplerBuilderSetMaxAnisotropy, (void* pBuilder, float max), pBuilder, max) \
     NVN_PROC(CommandBufferSetLineWidth, (void* pCmd, float width), pCmd, width) \
     NVN_PROC(CommandBufferSetPointSize, (void* pCmd, float size), pCmd, size) \
     NVN_PROC(CommandBufferSetDepthRange, (void* pCmd, float nearValue, float farValue), pCmd, nearValue, farValue) \
