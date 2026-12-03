@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
 #include "nvn/nvn_Procs.h"
@@ -27,7 +28,6 @@ constexpr u32 kFragmentsBeforeAllAfter = 0x11;
 constexpr u32 kL2Cache = 0x100;
 constexpr u32 kStorageBarrier = 0x21;
 constexpr s32 kCellsPerGroup = 32;
-constexpr usize kVtableHeader = 0x10;
 
 // What the passes' programs are told, as the options of their variations
 constexpr u32 kLinearOption_Base = 0;
@@ -91,73 +91,6 @@ void Barrier(DrawHolder& holder, u32 bits) {
 void DispatchCells(DrawHolder& holder, s32 cells) {
     Nvn().CommandBufferDispatchCompute(holder.pCommands, (cells - 1) / kCellsPerGroup + 1, 1, 1);
 }
-
-struct Size {
-    f32 width = 1.0f;
-    f32 height = 1.0f;
-};
-
-Size GetSize(const RenderTarget& target) {
-    constexpr u16 k2dArray = 3;
-    const u32 level = target.GetMipLevel() & 31u;
-    const u32 least = target.GetImageDimension() == k2dArray ? target.GetHeight() : 1u;
-    return {static_cast<f32>(std::max<u32>(target.GetWidth() >> level, 1)), static_cast<f32>(std::max<u32>(target.GetHeight() >> level, least))};
-}
-
-/// A buffer of targets on the stack, and its whole area as a viewport
-struct LocalBuffer {
-    LocalBuffer() {
-        *reinterpret_cast<u64*>(&buffer) = reinterpret_cast<u64>(engine::GetAddresses().pRenderBufferVtable) + kVtableHeader;
-        buffer.SetVirtualSize(1.0f, 1.0f);
-        buffer.SetPhysicalArea(0.0f, 0.0f, 1.0f, 1.0f);
-    }
-    void SetSize(Size size) {
-        buffer.SetVirtualSize(size.width, size.height);
-        buffer.SetPhysicalArea(0.0f, 0.0f, size.width, size.height);
-        viewport.vtable = reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVtableHeader;
-        viewport.bounds = CalcViewportBounds(size.width, size.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
-    }
-    /// The targets bound and, as the flags ask, cleared
-    void Begin(DrawHolder& holder, u32 used, u32 cleared, const RenderBufferClearValues& values) {
-        record::SetViewport(holder, viewport, buffer);
-        record::SetUpTargets(holder, buffer, viewport, used, cleared, values);
-    }
-
-    RenderBuffer buffer;
-    Viewport viewport;
-};
-
-/// A color target on the stack; the reference to its texture is given back at its end
-class LocalColorTarget {
-public:
-    LocalColorTarget() { m_Storage.pVirtuals = static_cast<u8*>(const_cast<void*>(engine::GetAddresses().pColorTargetVtable)) + kVtableHeader; }
-    ~LocalColorTarget() { record::SetShown(m_Storage.texture, record::ShownTexture{}); }
-    LocalColorTarget(const LocalColorTarget&) = delete;
-    LocalColorTarget& operator=(const LocalColorTarget&) = delete;
-
-    void SetTexture(const void* pTexture) {
-        record::SetTargetTexture(Get(), record::GetShown(*static_cast<const DynamicTexture*>(pTexture)));
-    }
-    RenderTargetColor& Get() { return reinterpret_cast<RenderTargetColor&>(m_Storage); }
-
-private:
-    struct Storage {
-        Storage() { texture.maxLevels = 1; }
-
-        void* pVirtuals = nullptr;
-        record::ShownTexture texture;   // +0x08
-        u8 view[0x10] = {};             // +0xc8
-        u32 viewUpdate = 0xff;          // +0xd8
-        u16 layer = 0;
-        u8 level = 0;
-        u8 unkdf = 0;
-        u8 unke0[0x28] = {0, 0, 0, 0, 0, 8};
-    };
-    static_assert(NN_OFFSETOF(Storage, viewUpdate) == 0xd8);
-    static_assert(sizeof(Storage) == 0x108);
-
-    Storage m_Storage;
-};
 
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
@@ -313,9 +246,9 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     if ((flags & Flag_Orthographic) != 0) variation += variations.GetOptionStride(kLinearOption_Orthographic);
     if (makesPyramid) variation += variations.GetOptionStride(kLinearOption_Pyramid);
 
-    LocalColorTarget edgeTarget;
-    LocalColorTarget blurTarget;
-    LocalBuffer targets;
+    record::LocalColorTarget edgeTarget;
+    record::LocalColorTarget blurTarget;
+    record::LocalBuffer targets;
     targets.buffer.SetRenderTargetColor(0, &size.GetColorTarget());
     if (adjusts) {
         variation += variations.GetOptionStride(kLinearOption_Adjust);
@@ -323,7 +256,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
         blurTarget.SetTexture(pBlurAdjust);
         targets.buffer.SetRenderTargetColor(1, &edgeTarget.Get());
     }
-    targets.SetSize(GetSize(size.GetColorTarget()));
+    targets.SetSize(record::GetSize(size.GetColorTarget()));
     RenderBufferClearValues values = MakeClearValues(1.0f, 0.0f);
     targets.Begin(holder, 1, drawFlags & Draw_Clear, values);
 
@@ -342,7 +275,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     if (clearsBlurAdjust) {
         targets.buffer.SetRenderTargetColor(0, &edgeTarget.Get());
         targets.buffer.SetRenderTargetColor(1, nullptr);
-        targets.SetSize(GetSize(edgeTarget.Get()));
+        targets.SetSize(record::GetSize(edgeTarget.Get()));
         RenderBufferClearValues blurValues = MakeClearValues(1.0f, 0.0f);
         targets.Begin(holder, 1, 0, blurValues);
         DrawState noDepth;
@@ -385,16 +318,16 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     const ShaderProgramVariations& variations = *GetPrograms().pReduced->pVariations;
     u32 variation = GetReducedVariation(variations, isHalf, fromLinear, makesPyramid);
     DrawState state;
-    LocalColorTarget rangeTarget;
-    LocalBuffer targets;
-    Size area;
+    record::LocalColorTarget rangeTarget;
+    record::LocalBuffer targets;
+    record::Size area;
     record::Initialize(state);
     state.flags = 0;
     state.colorMask = 0;
     u32 rangeMask = kColor2;
     if (drawsLinear) {
         targets.buffer.SetRenderTargetColor(0, &size.GetColorTarget());
-        area = GetSize(size.GetColorTarget());
+        area = record::GetSize(size.GetColorTarget());
         state.colorMask = kColor0;
         rangeMask |= kColor0;
         variation += variations.GetOptionStride(kReducedOption_Linear);
@@ -403,7 +336,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     state.depthWrite = drawsRaw ? 1 : 0;
     if (drawsRaw) {
         targets.buffer.SetRenderTargetDepth(&size.GetDepthTarget());
-        area = GetSize(size.GetDepthTarget());
+        area = record::GetSize(size.GetDepthTarget());
         state.depthFunc = kDepthFuncAlways;
         variation += variations.GetOptionStride(kReducedOption_Raw);
     }

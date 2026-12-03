@@ -214,7 +214,10 @@
     ENGINE_PLACE(LinearDepthQuarter) \
     ENGINE_PLACE(EdgeAdjust) \
     ENGINE_PLACE(BlurAdjust) \
-    ENGINE_PLACE(DepthRange)
+    ENGINE_PLACE(DepthRange) \
+    ENGINE_PLACE(LightingBlur0) \
+    ENGINE_PLACE(LightingBlur1) \
+    ENGINE_PLACE(LightingReduce)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \

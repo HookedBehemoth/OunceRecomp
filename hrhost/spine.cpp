@@ -6,6 +6,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_DeferredLighting.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_FrameRecording.h"
 #include "gsys/gsys_Env.h"
@@ -183,6 +184,11 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_half_color(
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_scene_source_draw(void* source, void* holder, uint32_t view_slot, void* view) {
     const hr::TranslatedFrame frame;
     static_cast<const gsys::SceneDispatchSource*>(source)->Draw(*static_cast<agl::DrawHolder*>(holder), view_slot, *static_cast<gsys::RmViewRecord*>(view));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_deferred_lighting(const void* pass, void* holder, const void* input) {
+    const hr::TranslatedFrame frame;
+    static_cast<const gsys::DeferredLighting*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder),
+                                                           *static_cast<const gsys::DeferredLighting::Input*>(input));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_gpu_cull(void* cull, void* holder, void* input) {
     const hr::TranslatedFrame frame;

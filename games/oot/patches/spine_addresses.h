@@ -97,4 +97,7 @@
     X(LinearDepthQuarter, 0x80679bf4, 0x83dc7cba) \
     X(EdgeAdjust, 0x8351d2dc, 0x83d146ed) \
     X(BlurAdjust, 0x8351d320, 0x83ce35f2) \
-    X(DepthRange, 0x802a50c8, 0x83d20fef)
+    X(DepthRange, 0x802a50c8, 0x83d20fef) \
+    X(LightingBlur0, 0x8066ca8c, 0x83dfb61b) \
+    X(LightingBlur1, 0x8066cae0, 0x83d7a598) \
+    X(LightingReduce, 0x8066cb34, 0x83d39701)

@@ -710,3 +710,16 @@ PATCH_FUNC(0x8028fd90, word(0xd503237f), body(0x88c3fd5f991e7bbe), aapcs, none, 
     api->spine_draw_reduced_texture(GP(holder), GP(draw), reduction, value);
     if (checked) spine_check_end();
 }
+PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, spine_pass_deferred_lighting, orig, guest(0x8353a610, 0x8025dae0, 0x802801f0), sp, as(x0, pass), as(x1, holder), as(x2, unused), as(x3, input)) {
+    const hr_host_api *api = frame_spine();
+    if (!api) {
+        guest_orig(orig, pass, holder, unused, input);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "pass_deferred_lighting");
+    const int alternate = spine_alternate_begin("pass_deferred_lighting");
+    if (alternate == 1) guest_orig(orig, pass, holder, unused, input);
+    else api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
+    if (alternate) spine_alternate_end();
+}
