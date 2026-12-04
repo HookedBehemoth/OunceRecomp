@@ -416,7 +416,7 @@ nn_dep = declare_dependency(
 
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation']
   test('test_' + t,
-    executable('libs_test_' + t, 'tests/test_' + t + '.cpp',
+    executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp'],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args + ['-Wl,--gc-sections'],
       dependencies: nn_dep,

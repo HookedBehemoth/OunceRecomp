@@ -55,12 +55,8 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RunLayerJob(LayerJob& job) {
-    void* pCode = engine::GetVirtual(&job, kJobRun);
-    if (pCode == engine::GetAddresses().pLayerJobRun) {
-        job.Run();
-    } else {
-        engine::GetCalls().layer_job_run(pCode, &job);
-    }
+    if (engine::GetVirtual(&job, kJobRun) != engine::GetAddresses().pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
+    job.Run();
 }
 
 }  // namespace

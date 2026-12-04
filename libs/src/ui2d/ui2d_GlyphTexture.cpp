@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_NvnBackend.h"
 #include "nvn/nvn_Procs.h"
 
@@ -42,7 +43,6 @@ struct GlyphTexture::Texels {
 
 void GlyphTexture::Make(const MakeInfo& info) {
     const nvn::Procs& nvn = Nvn();
-    const engine::Calls& calls = engine::GetCalls();
     void* pDevice = nn::gfx::GetNvnDevice(info.pDevice);
     pTexels = nullptr;
     width = info.width;
@@ -65,9 +65,7 @@ void GlyphTexture::Make(const MakeInfo& info) {
         pPool = info.pPool;
     } else {
         const u64 size = (static_cast<u64>(static_cast<s64>(width) * height) + kMemoryAlignment - 1) & ~(kMemoryAlignment - 1);
-        poolOffset = calls.ui_memory_allocate(engine::GetVirtual(info.memory.pAllocator, kVirtual_Allocate), info.memory.pAllocator,
-                                              &pPool, kMemoryKind, size, nvn.TextureBuilderGetStorageAlignment(builder.data),
-                                              info.memory.arguments[0], info.memory.arguments[1]);
+        poolOffset = engine::CallVirtual<s64>("ui_memory_allocate", kVirtual_Allocate, info.memory.pAllocator, &pPool, kMemoryKind, static_cast<u64>(size), static_cast<u64>(nvn.TextureBuilderGetStorageAlignment(builder.data)), static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
         if (poolOffset < 0) return;
     }
     nvn.TextureBuilderSetStorage(builder.data, *static_cast<void**>(pPool), poolOffset);
@@ -83,27 +81,25 @@ void GlyphTexture::Make(const MakeInfo& info) {
     nvn.TextureViewSetTarget(view.GetStorage(), kTarget_2D);
     view.SetInitialized(texture.GetNvnTexture());
 
-    calls.ui_texture_register(engine::GetVirtual(info.memory.pRegistrar, kVirtual_Register), info.memory.pRegistrar, &slot, &view);
+    engine::CallVirtual<void>("ui_texture_register", kVirtual_Register, info.memory.pRegistrar, &slot, &view);
     x = info.x;
     y = info.y;
     rowHeight = info.rowHeight;
 }
 
 void GlyphTexture::End(const EndInfo& info) {
-    const engine::Calls& calls = engine::GetCalls();
     delete pTexels;
     pTexels = nullptr;
     width = 0;
     height = 0;
-    calls.ui_texture_register(engine::GetVirtual(info.memory.pRegistrar, kVirtual_Unregister), info.memory.pRegistrar, &slot, &view);
+    engine::CallVirtual<void>("ui_texture_register", kVirtual_Unregister, info.memory.pRegistrar, &slot, &view);
     view.Finalize();
     if (texture.IsInitialized()) {
         Nvn().TextureFinalize(texture.GetNvnTexture());
         texture.SetFinalized();
     }
     if (pPool == nullptr) return;
-    calls.ui_memory_free(engine::GetVirtual(info.memory.pAllocator, kVirtual_Free), info.memory.pAllocator, pPool, poolOffset,
-                         kMemoryKind, info.memory.arguments[0], info.memory.arguments[1]);
+    engine::CallVirtual<void>("ui_memory_free", kVirtual_Free, info.memory.pAllocator, pPool, static_cast<s64>(poolOffset), kMemoryKind, static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
     pPool = nullptr;
     poolOffset = -1;
 }

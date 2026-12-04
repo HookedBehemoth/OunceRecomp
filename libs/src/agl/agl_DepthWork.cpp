@@ -2,6 +2,8 @@
 
 #include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 
 namespace agl {
 namespace {
@@ -34,7 +36,7 @@ void DepthBufferEx::ReadDepthWork(u32 view) {
     void* pListener = workListener;
     if (!engine::HasVirtuals(pListener, engine::GetAddresses().pEmptyDepthListener)) {
         DepthWorkEvent event{this, view, 0, &data.nearDepth};
-        engine::GetCalls().depth_listener_tell(engine::GetVirtual(pListener, kVirtual_Invoke), pListener, &event);
+        if (engine::IsCheckRepeat() == 0) engine::CallVirtual<void>("depth_listener_tell", kVirtual_Invoke, pListener, &event);
     }
     workBlock.InvalidateCurrentCopy();
 }

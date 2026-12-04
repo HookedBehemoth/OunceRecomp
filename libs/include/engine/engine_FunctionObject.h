@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/types.h"
 
 namespace engine {
@@ -35,7 +36,7 @@ inline void Invoke(const void* pFunctionObject, const void* pArgument) {
     for (const void* pCode : {addresses.pObserverNothing, addresses.pVfxNothingA, addresses.pVfxNothingB}) {
         if (function.Calls(pCode)) return;
     }
-    GetCalls().delegate_invoke(GetVirtual(pFunctionObject, kVirtual_Invoke), pFunctionObject, pArgument);
+    engine::CallVirtual<void>("delegate_invoke", kVirtual_Invoke, pFunctionObject, pArgument);
 }
 
 }  // namespace engine

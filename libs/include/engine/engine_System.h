@@ -45,6 +45,8 @@ void CountStep(s32 step);
 void CheckShape(const char* pName);
 void NameJobList(const void* pKeyRecord);
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
+u32 IsCheckRepeat();   // 1: a check runs this code the second time: what it tells the game's objects was told already
+u32 TakeKeptAnswer(const void* pCode, const void* pObject, u64* pAnswer);   // 1: the answer that a check kept
 void Fatal(const char* pMessage);
 
 }  // namespace engine

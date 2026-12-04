@@ -4,6 +4,7 @@
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_HeightMap.h"
@@ -63,7 +64,7 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
     // (a type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(pType) = static_cast<u8*>(pVtable) + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pObject);
-    return Calls().settings_cast(engine::GetVirtual(pTarget, 0), pTarget, pType);
+    return engine::CallVirtual<void*>("settings_cast", 0, pTarget, pType);
 }
 }  // namespace utl
 
@@ -94,11 +95,11 @@ CameraNameTable* GetCameraNameTable() {
 u64 CalcMurmurHash64A(const char* str, u64 seed) { return CalcResourceNameHash(str, reinterpret_cast<const char*>(seed)); }
 
 bool ResourceReleaseFilter::Accepts(const GameBancParamResource* pResource) const {
-    return Calls().release_filter_accepts(engine::GetVirtual(this, kVirtual_Accepts), this, pResource) != 0;
+    return engine::CallVirtual<u32>("release_filter_accepts", kVirtual_Accepts, this, pResource) != 0;
 }
-u64 GameBancParam::GetNameHashSeed() const { return Calls().stage_name_seed(engine::GetVirtual(this, kVirtual_NameHashSeed), this); }
+u64 GameBancParam::GetNameHashSeed() const { return engine::CallVirtual<u64>("stage_name_seed", kVirtual_NameHashSeed, this); }
 s32 NamedFlagObject::GetReadyCount() const {
-    return Calls().flag_object_count(engine::GetVirtual(this, kVirtual_ReadyCount), this);
+    return engine::CallVirtual<s32>("flag_object_count", kVirtual_ReadyCount, this);
 }
 
 // ---- The foliage ----

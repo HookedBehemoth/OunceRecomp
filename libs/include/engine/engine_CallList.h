@@ -7,70 +7,16 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
-    ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
     ENGINE_CALL(uint32_t, game_data_bool, (const void* pTable, uint8_t* pOut, uint32_t hash)) \
     ENGINE_CALL(const void*, wm_global_param, (void)) \
     ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
-    ENGINE_CALL(int32_t, flag_object_count, (void* pCode, const void* pObject)) \
-    ENGINE_CALL(void, foliage_object_update, (void* pCode, void* pObject, uint32_t view)) \
-    ENGINE_CALL(const void*, wind_source_wind, (void* pCode, const void* pSource, int32_t index)) \
-    ENGINE_CALL(void, depth_listener_tell, (void* pCode, void* pListener, void* pEvent)) \
-    ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
-    ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
-    ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, ui_pane_constants, (void* pCode, void* pContent, const void* pInfo)) \
-    ENGINE_CALL(void*, font_sheet, (void* pCode, const void* pFont, int32_t index)) \
-    ENGINE_CALL(int32_t, font_sheet_count, (void* pCode, const void* pFont)) \
-    ENGINE_CALL(void*, font_sheet_block, (void* pCode, const void* pSheet, const void* pResource)) \
-    ENGINE_CALL(int64_t, ui_memory_allocate, (void* pCode, void* pAllocator, void* pOutPool, int32_t kind, uint64_t size, uint64_t alignment, uint64_t argument0, uint64_t argument1)) \
-    ENGINE_CALL(void, ui_memory_free, (void* pCode, void* pAllocator, void* pPool, int64_t offset, int32_t kind, uint64_t argument0, uint64_t argument1)) \
-    ENGINE_CALL(void, ui_texture_register, (void* pCode, void* pRegistrar, void* pSlot, const void* pView)) \
-    ENGINE_CALL(int32_t, font_sheet_unit, (void* pCode, const void* pSheet)) \
-    ENGINE_CALL(void*, vfx_object_find, (void* pCode, void* pObject, void* pInfo)) \
-    ENGINE_CALL(uint64_t, vfx_object_query, (void* pCode, const void* pObject, uint64_t a, uint64_t b, uint64_t c)) \
-    ENGINE_CALL(int32_t, vfx_renderer_count, (void* pCode, void* pRenderer, int32_t count, void* pInfo)) \
-    ENGINE_CALL(void, vfx_pass_draw, (void* pCode, void* pCommand, void* pArguments)) \
-    ENGINE_CALL(void, vfx_particle_sort, (void* pCode, void* pEntries, int32_t* pCount, void* pArguments)) \
-    ENGINE_CALL(float, vfx_draw_key, (void* pCode, void* pSet, const void* pArguments)) \
-    ENGINE_CALL(void, vfx_bind, (void* pCode, void* pSystem, void* pCamera)) \
-    ENGINE_CALL(void, layer_job_run, (void* pCode, void* pJob)) \
-    ENGINE_CALL(uint32_t, demo_is_ending, (void* pCode, void* pSequence)) \
-    ENGINE_CALL(void, layer_item_draw, (void* pCode, void* pObject, void* pStep)) \
-    ENGINE_CALL(void, block_bind_stage, (void* pCode, const void* pBlock, void* pCmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size)) \
-    ENGINE_CALL(void, render_target_update, (void* pCode, void* pTarget)) \
-    ENGINE_CALL(uint64_t, runtime_cast, (void* pCode, void* pObject, const void* pType)) \
-    ENGINE_CALL(void, profiler_end, (void* pCode, void* pProfiler, uint32_t core)) \
-    ENGINE_CALL(void, work_item_camera, (void* pCode, void* pItem, void* pView)) \
-    ENGINE_CALL(uint64_t, heap_allocate, (void* pCode, void* pHeap, uint64_t size, int32_t alignment)) \
-    ENGINE_CALL(void, depth_target_changed, (void* pCode, void* pTarget)) \
-    ENGINE_CALL(uint32_t, shadow_entry_kind, (void* pCode, const void* pObject)) \
-    ENGINE_CALL(void, xlu_decal_draw, (void* pCode, void* pDecal, void* pHolder, uint32_t view, void* pDepthTarget, void* pDepth, uint32_t level, int32_t handle, uint64_t handles)) \
-    ENGINE_CALL(void*, env_object_cast, (void* pCode, const void* pObject, const void* pType)) \
-    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument)) \
-    ENGINE_CALL(uint32_t, query_test, (void* pCode, const void* pQuery, const void* pViewArg)) \
-    ENGINE_CALL(const void*, query_program, (void* pCode, const void* pQuery)) \
-    ENGINE_CALL(void, query_bind, (void* pCode, const void* pQuery, void* pHolder, const void* pViewBlock)) \
-    ENGINE_CALL(void, query_draw, (void* pCode, const void* pQuery, void* pHolder, const void* pObjects, int32_t index)) \
-    ENGINE_CALL(void, decal_item_begin, (void* pCode, void* pItem)) \
-    ENGINE_CALL(void, decal_item_draw, (void* pCode, void* pItem, void* pHolder, void* pBuffer, const void* pViewport)) \
-    ENGINE_CALL(int32_t, env_object_block_data, (void* pCode, void* pObject, void* pData)) \
-    ENGINE_CALL(uint32_t, scene_light_is_gathered, (void* pCode, const void* pLight)) \
-    ENGINE_CALL(void, scene_light_for_each, (void* pCode, void* pList, const void* pCallback)) \
-    ENGINE_CALL(uint32_t, release_filter_accepts, (void* pCode, const void* pFilter, const void* pResource)) \
-    ENGINE_CALL(uint64_t, stage_name_seed, (void* pCode, const void* pParam)) \
-    ENGINE_CALL(void, block_shape_write, (void* pCode, const void* pShape, const void* pBlock, uint32_t element)) \
-    ENGINE_CALL(void, water_model_world_matrix, (void* pCode, const void* pModel, void* pMatrix, const void* pPost)) \
-    ENGINE_CALL(void, storage_block_flush, (void* pCode, const void* pBlock, void* pHolder, uint32_t unk)) \
-    ENGINE_CALL(void, storage_block_barrier, (void* pCode, void* pBlock, void* pHolder, const void* pOption)) \
-    ENGINE_CALL(void*, settings_cast, (void* pCode, void* pTarget, const void* pType)) \
-    ENGINE_CALL(uint32_t, block_alignment, (void* pCode, const void* pBlock))
+    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument))
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \

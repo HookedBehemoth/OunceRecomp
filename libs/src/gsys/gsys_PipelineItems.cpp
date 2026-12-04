@@ -5,6 +5,7 @@
 #include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -93,8 +94,7 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
         if (pTexture != nullptr) record.depth.Show(*pTexture);
         void* pItem = decals.ppItems[i];
         if (pItem == nullptr) continue;
-        engine::GetCalls().xlu_decal_draw(engine::GetVirtual(pItem, kVirtual_Draw), pItem, &holder, view, &level.GetDepthTarget(),
-                                          &record.depth, pDecalRenderer->level, handle, handles);
+        engine::CallVirtual<void>("xlu_decal_draw", kVirtual_Draw, pItem, &holder, view, &level.GetDepthTarget(), &record.depth, pDecalRenderer->level, handle, static_cast<u64>(handles));
     }
 }
 

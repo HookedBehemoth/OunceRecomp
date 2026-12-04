@@ -1,6 +1,7 @@
 #include "gsys/gsys_ShapeBlock.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -26,7 +27,7 @@ void BlockShape::WriteElement(const agl::UniformBlock& block, u32 element) const
 void BlockShape::AskWriteElement(const agl::UniformBlock& block, u32 element) const {
     constexpr usize Virtual_WriteElement = 4;
     if (engine::IsEngineObject(this)) {
-        engine::GetCalls().block_shape_write(engine::GetVirtual(this, Virtual_WriteElement), this, &block, element);
+        engine::CallVirtual<void>("block_shape_write", Virtual_WriteElement, this, &block, element);
     } else {
         WriteElement(block, element);
     }

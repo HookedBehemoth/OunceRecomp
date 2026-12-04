@@ -3,6 +3,7 @@
 #include "nn/vfx/vfx_Renderer.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxMeshRenderer.h"
 #include "nn/gfx/gfx_NvnBackend.h"
@@ -53,7 +54,7 @@ void BindCallbackTexturePair(TextureBindCallback fn, nn::gfx::CommandBuffer* pCm
 
 // The particle sort of the game, when it has set one
 void CallSort(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs) {
-    engine::GetCalls().vfx_particle_sort(reinterpret_cast<void*>(pFunction), pEntries, pCount, pArgs);
+    engine::CallCode<void>("vfx_particle_sort", reinterpret_cast<void*>(pFunction), pEntries, pCount, pArgs);
 }
 
 }  // namespace
@@ -283,7 +284,6 @@ s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) const {
 
 bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!TestBit64(info.methodMask, info.rendererPass)) return false;
-    const engine::Calls& calls = engine::GetCalls();
     if (info.pEmitterSet->IsOwnerGated() && (m_pResource == nullptr || !IsResourceReady(*m_pResource))) return false;
     BindResource(pCmd, *this, info);
 
@@ -295,7 +295,7 @@ bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
         };
         for (const PassDrawCallback& callback : system.PassDrawCallbacksRef()) {
             if (callback.pFunction && TestBit64(callback.passMask, info.rendererPass)) {
-                calls.vfx_pass_draw(reinterpret_cast<void*>(callback.pFunction), pCmd, &args);
+                engine::CallCode<void>("vfx_pass_draw", reinterpret_cast<void*>(callback.pFunction), pCmd, &args);
             }
         }
     }

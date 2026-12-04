@@ -9,6 +9,7 @@
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "nn/util/util_Hash.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
@@ -488,14 +489,12 @@ bool DynamicTextureAllocator::Collides(u32 arenaIndex) const {
 }
 
 DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
-    const engine::Calls& calls = engine::GetCalls();
     constexpr u64 kMaxSize = ~(kLargePage - 1);
     u64 recordSize = size > growSize ? size : growSize;
     if ((recordSize & (kLargePage - 1)) != 0) recordSize = recordSize > kMaxSize ? kMaxSize : (recordSize & kMaxSize) + kLargePage;
     u32 recordFlags = kRecordFlags;
     if ((flags & Flag_VirtualPools) != 0) recordFlags |= kRecordFlag_VirtualPools;
-    auto* pRecord = reinterpret_cast<DynamicTextureRecord*>(calls.heap_allocate(
-        engine::GetVirtual(pGrowHeap, kVirtual_HeapAllocate), pGrowHeap, sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));
+    auto* pRecord = reinterpret_cast<DynamicTextureRecord*>(engine::CallVirtual<u64>("heap_allocate", kVirtual_HeapAllocate, pGrowHeap, static_cast<u64>(sizeof(DynamicTextureRecord)), alignof(DynamicTextureRecord)));
     CreateTexturePoolRecord(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
     GetRecord(index) = pRecord;
     return pRecord;

@@ -6,6 +6,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
@@ -122,7 +123,6 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     constexpr u32 kDepthBit = 1u << 8;
     constexpr usize kVirtual_Begin = 0x18 / 8;
     constexpr usize kVirtual_Draw = 0x20 / 8;
-    const engine::Calls& calls = engine::GetCalls();
     void* pDepth = &AllocateTexture(holder, MakeDesc("decalAoTmp", kFormat, kSize), TexturePlace::DecalDepth);
     const agl::record::ShownTexture& texture = agl::record::GetShown(pDepth);
     depthTarget.Show(texture, depthTarget.level, depthTarget.layer);
@@ -141,8 +141,8 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     values.depth = 1.0f;
     agl::record::SetUpTargets(holder, buffer, viewport, kDepthBit, kDepthBit, values);
     agl::record::SetViewport(holder, viewport, buffer);
-    calls.decal_item_begin(engine::GetVirtual(&item, kVirtual_Begin), &item);
-    calls.decal_item_draw(engine::GetVirtual(&item, kVirtual_Draw), &item, &holder, &buffer, &viewport);
+    engine::CallVirtual<void>("decal_item_begin", kVirtual_Begin, &item);
+    engine::CallVirtual<void>("decal_item_draw", kVirtual_Draw, &item, &holder, &buffer, &viewport);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, depthTarget.texture);
     return pDepth;

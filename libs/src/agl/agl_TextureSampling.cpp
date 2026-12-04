@@ -307,6 +307,10 @@ void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32
         level = static_cast<u8>(newLevel);
     }
 
+    TellTextureChanged();
+}
+
+void TargetData::TellTextureChanged() {
     constexpr usize kVirtual_TextureChanged = 0x10 / 8;
     void* pCode = engine::GetVirtual(this, kVirtual_TextureChanged);
     if (pCode == engine::GetAddresses().pColorTextureChanged) {
@@ -321,7 +325,7 @@ void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32
         SetUpBuilder(builder, texture.shape);
         zcullSize = static_cast<u32>(Nvn().TextureBuilderGetZCullStorageSize(&builder));
     } else {
-        engine::GetCalls().render_target_update(pCode, this);
+        engine::Fatal("a render target of an unknown class");
     }
 }
 

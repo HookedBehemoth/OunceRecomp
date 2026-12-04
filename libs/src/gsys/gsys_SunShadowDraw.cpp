@@ -7,6 +7,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_Env.h"
@@ -19,7 +20,6 @@ namespace gsys {
 
 namespace {
 
-constexpr usize kTargetInitializeSlot = 0x10 / 8;   // of a render target
 constexpr usize kEntryKindSlot = 0xd8 / 8;
 
 constexpr u32 kFormatStencil = 0x5a;
@@ -81,7 +81,7 @@ void SetTexture(DepthTarget& target, const ShadowViewSource& source) {
         target.dirty |= DepthTarget::Dirty_Level;
         target.level = 0;
     }
-    Game().depth_target_changed(engine::GetVirtual(&target, kTargetInitializeSlot), &target);
+    reinterpret_cast<agl::TargetData&>(target).TellTextureChanged();
 }
 
 }  // namespace
@@ -191,7 +191,7 @@ void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
 }
 
 s32 ShadowEntryObject::GetKind() const {
-    return static_cast<s32>(Game().shadow_entry_kind(engine::GetVirtual(this, kEntryKindSlot), this));
+    return static_cast<s32>(engine::CallVirtual<u32>("shadow_entry_kind", kEntryKindSlot, this));
 }
 
 s32 ShadowEntryObject::GetBoundKind() { return **static_cast<const s16* const*>(engine::GetAddresses().pShadowEntryKind); }

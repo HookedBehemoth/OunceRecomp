@@ -531,6 +531,8 @@ typedef struct hr_host_api {
     X(void, hr_host_check_shape, (const char* pName), (pName)) \
     X(void, hr_host_name_job_list, (const void* pKeyRecord), (pKeyRecord)) \
     X(void, hr_host_inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass), (pKey, pHolder, isViewPass)) \
+    X(uint32_t, hr_host_is_check_repeat, (void), ()) \
+    X(uint32_t, hr_host_take_kept_answer, (const void *code, const void *object, uint64_t *answer), (code, object, answer)) \
     X(void, hr_host_fatal, (const char* pMessage), (pMessage))
 
 #ifdef __cplusplus

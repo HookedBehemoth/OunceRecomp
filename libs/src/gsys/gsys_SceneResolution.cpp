@@ -8,6 +8,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_BakeStream.h"
@@ -152,7 +153,7 @@ void* Cast(void* pObject, void* pType, void* pTypeVtable, usize virtualIndex) {
     if (pObject == nullptr) return nullptr;
     // (a type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(pType) = static_cast<u8*>(pTypeVtable) + agl::kVirtualTableHeader;
-    return engine::GetCalls().settings_cast(engine::GetVirtual(pObject, virtualIndex), pObject, pType);
+    return engine::CallVirtual<void*>("settings_cast", virtualIndex, pObject, pType);
 }
 
 ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
@@ -196,7 +197,7 @@ ItemCameras GetEmptyCameras() {
     constexpr usize kVirtual_UpdateMatrix = 4;
     const engine::Addresses& addresses = engine::GetAddresses();
     auto* pCamera = static_cast<u8*>(addresses.pEmptyViewCamera);
-    engine::GetCalls().camera_matrix_update(engine::GetVirtual(pCamera, kVirtual_UpdateMatrix), pCamera, pCamera + sizeof(void*));
+    engine::CallVirtual<void>("camera_matrix_update", kVirtual_UpdateMatrix, pCamera, pCamera + sizeof(void*));
     return {nullptr, pCamera, addresses.pEmptyViewProjection};
 }
 
@@ -278,7 +279,7 @@ bool IsDemoEnding() {
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
     const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];
     if (pDemo == nullptr || pDemo->kind != kKind_WithSequence) return false;
-    return (engine::GetCalls().demo_is_ending(engine::GetVirtual(pDemo->pSequence, kVirtual_IsEnding), pDemo->pSequence) & 1) != 0;
+    return engine::CallVirtual<bool>("demo_is_ending", kVirtual_IsEnding, pDemo->pSequence);
 }
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {

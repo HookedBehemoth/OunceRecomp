@@ -1,5 +1,6 @@
 // What the environment block's write asks the game: an environment object's class, the classes' indices in an object set.
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
 
@@ -10,7 +11,7 @@ namespace {
 constexpr usize kCastSlot = 0x58 / 8;
 
 EnvObject* Cast(EnvObject* pObject, const void* pType) {
-    return static_cast<EnvObject*>(engine::GetCalls().env_object_cast(engine::GetVirtual(pObject, kCastSlot), pObject, pType));
+    return static_cast<EnvObject*>(engine::CallVirtual<void*>("env_object_cast", kCastSlot, pObject, pType));
 }
 s16 GetTypeIndex(const void* pIndex) { return **static_cast<const s16* const*>(pIndex); }
 

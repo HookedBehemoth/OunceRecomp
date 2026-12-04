@@ -3,6 +3,7 @@
 #include "agl/agl_Parameter.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 
 namespace engine {
 
@@ -18,7 +19,7 @@ const T& FindOwner(const T& param, u8 T::*pOwn, void* pType) {
         *static_cast<void**>(pType) = static_cast<u8*>(GetAddresses().pSettingsTypeVtable) + agl::kVirtualTableHeader;
         constexpr usize kVirtual_Cast = 0;
         void* pTarget = const_cast<void*>(pLink->pObject);
-        const void* pParent = GetCalls().settings_cast(GetVirtual(pTarget, kVirtual_Cast), pTarget, pType);
+        const void* pParent = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, pType);
         if (pParent == nullptr) break;
         pOwner = static_cast<const T*>(pParent);
     }

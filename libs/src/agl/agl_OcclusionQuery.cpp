@@ -3,6 +3,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -37,20 +38,20 @@ void ApplyQueryState(DrawHolder& holder, u32 blendTargets, u32 colorMask) {
 bool OcclusionQuery::Test(const void* pViewArg) const {
     void* pCode = engine::GetVirtual(this, kVirtual_Test);
     if (pCode == engine::GetAddresses().pQueryTest) return false;
-    return (engine::GetCalls().query_test(pCode, this, pViewArg) & 1) != 0;
+    return engine::CallCode<bool>("query_test", pCode, this, pViewArg);
 }
 
 const ShaderProgram* OcclusionQuery::GetProgram() const {
     constexpr u32 kShapeProgram = 1;
     void* pCode = engine::GetVirtual(this, kVirtual_GetProgram);
     if (pCode == engine::GetAddresses().pQueryProgram) return &GetQueryProgram(kShapeProgram);
-    return static_cast<const ShaderProgram*>(engine::GetCalls().query_program(pCode, this));
+    return static_cast<const ShaderProgram*>(engine::CallCode<const void*>("query_program", pCode, this));
 }
 
 void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
     void* pCode = engine::GetVirtual(this, kVirtual_Bind);
     if (pCode != engine::GetAddresses().pQueryBind) {
-        engine::GetCalls().query_bind(pCode, this, &holder, &viewBlock);
+        engine::CallCode<void>("query_bind", pCode, this, &holder, &viewBlock);
         return;
     }
     const ShaderProgram& program = *GetProgram();
@@ -66,7 +67,7 @@ void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, 
     constexpr u32 kObjectsSlot = 3;
     void* pCode = engine::GetVirtual(this, kVirtual_Draw);
     if (pCode != engine::GetAddresses().pQueryDraw) {
-        engine::GetCalls().query_draw(pCode, this, &holder, &objectsBlock, index);
+        engine::CallCode<void>("query_draw", pCode, this, &holder, &objectsBlock, index);
         return;
     }
     const ShaderProgram& program = *GetProgram();

@@ -2,6 +2,7 @@
 
 #include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
@@ -302,7 +303,8 @@ public:
         void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
         if (pCode == engine::GetAddresses().pBlockAlignment) return kUniformBlockAlignment;
         if (pCode == engine::GetAddresses().pStorageBlockAlignment) return AskStorageAlignment();
-        return engine::GetCalls().block_alignment(pCode, this);
+        engine::Fatal("a block of an unknown class");
+        return 0;
     }
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
     static constexpr usize EngineVirtual_GetAlignment = 0x28 / 8;

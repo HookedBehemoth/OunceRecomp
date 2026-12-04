@@ -2,6 +2,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SurfaceVfx.h"
@@ -56,7 +57,7 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
         // (the class's type object is made at its first use; it is only its table of virtual functions)
         *static_cast<void**>(addresses.pWaterSurfaceType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + kVtableHeader;
         void* pObject = const_cast<void*>(static_cast<const void*>(pParam->pParentLink->pObject));
-        const void* pNext = engine::GetCalls().settings_cast(engine::GetVirtual(pObject, 0), pObject, addresses.pWaterSurfaceType);
+        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, addresses.pWaterSurfaceType);
         if (pNext == nullptr) break;
         pParam = static_cast<const WaterSurfaceParam*>(pNext);
     }

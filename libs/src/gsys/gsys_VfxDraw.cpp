@@ -6,6 +6,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
 #include "nvn/nvn_Procs.h"
 
@@ -86,7 +87,6 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
                                   bool includeLastGroup) {
     if ((flags & Flag_NoDraw) != 0) return;
 
-    const engine::Calls& calls = engine::GetCalls();
     const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {
         profileSlot[profileCore] = 2;
@@ -102,7 +102,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
                 nvn::GetProcs().CommandBufferSetGeometryProcessingMode(gfx.commandBuffer.GetNativeCommandBuffer(), 0);
             });
         } else {
-            calls.vfx_bind(pBind, pSystem, &cb);
+            engine::CallCode<void>("vfx_bind", pBind, pSystem, &cb);
         }
     }
 

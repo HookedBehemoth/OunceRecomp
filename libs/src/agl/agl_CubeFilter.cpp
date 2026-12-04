@@ -8,6 +8,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
 
@@ -264,8 +265,8 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
         const u32 count = static_cast<u32>(std::clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
         record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(cube));
         f32 roughness = std::min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
-        if ((engine::GetCalls().cube_filter_curve_is_on(engine::GetVirtual(&curve, kVirtual_IsOn), &curve) & 1) != 0) {
-            engine::GetCalls().cube_filter_curve(engine::GetVirtual(&curve, kVirtual_Apply), roughness, &curve, &roughness);
+        if (engine::CallVirtual<bool>("cube_filter_curve_is_on", kVirtual_IsOn, &curve)) {
+            engine::CallVirtual<void>("cube_filter_curve", kVirtual_Apply, &curve, static_cast<f32>(roughness), &roughness);
         }
         SamplesBlock samples;
         MakeSamples(samples, roughness, count, std::max<u32>(cube.shape.width, 1));

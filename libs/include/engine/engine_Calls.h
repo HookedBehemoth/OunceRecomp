@@ -36,6 +36,7 @@ struct Addresses {
     void* pObserverNothing = nullptr;   // function objects' functions that do nothing
     void* pVfxNothingA = nullptr;
     void* pVfxNothingB = nullptr;
+    void* pDirectCameraUpdate = nullptr;   // the code of a camera whose matrix is given
     void* pNotBoundA = nullptr;   // the empty function object classes' test
     void* pNotBoundB = nullptr;
     void* pNotBoundC = nullptr;

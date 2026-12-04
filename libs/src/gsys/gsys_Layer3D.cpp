@@ -7,6 +7,7 @@
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
@@ -145,13 +146,12 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
 }
 
 void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
-    const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
     engine::CountStep(Layer3DStep::Camera);
     for (s32 i = 0; i < pipeline.workItemCount; ++i) {
         ViewWorkItem* pItem = pipeline.ppWorkItems[i];
-        calls.work_item_camera(engine::GetVirtual(pItem, kWorkItemCamera), pItem, &view);
+        engine::CallVirtual<void>("work_item_camera", kWorkItemCamera, pItem, &view);
     }
     if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
     const u32 depthMode = *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);

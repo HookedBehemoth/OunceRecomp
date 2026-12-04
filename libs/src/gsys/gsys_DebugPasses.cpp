@@ -6,6 +6,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -42,7 +43,7 @@ agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
     // The type's object is made at its first use
     auto** pType = static_cast<void**>(addresses.pRenderBufferType);
     if (*pType == nullptr) *pType = static_cast<u8*>(addresses.pRenderBufferTypeVtable) + agl::kVirtualTableHeader;
-    return reinterpret_cast<agl::RenderBuffer*>(engine::GetCalls().runtime_cast(engine::GetVirtual(pTarget, 0), pTarget, pType));
+    return reinterpret_cast<agl::RenderBuffer*>(engine::CallVirtual<u64>("runtime_cast", 0, pTarget, pType));
 }
 
 /// The key of a debug pass. Each shape's draw calls the game's function, which binds the shape's debug values

@@ -6,6 +6,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Procs.h"
 
 namespace gsys {
@@ -30,7 +31,7 @@ const LightExposureParam* GetParent(const LightExposureParam& param) {
     *static_cast<void**>(addresses.pLightExposureType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pLink->pObject);
     return static_cast<const LightExposureParam*>(
-        engine::GetCalls().settings_cast(engine::GetVirtual(pTarget, kVirtual_Cast), pTarget, addresses.pLightExposureType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, addresses.pLightExposureType));
 }
 
 /// The first of the object and its parents that has the value itself, else the last

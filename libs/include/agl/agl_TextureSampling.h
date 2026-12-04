@@ -63,6 +63,8 @@ struct TargetData {
     void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
     /// Draws into the texture's level and layer
     void Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer);
+    /// What the target's class keeps of the texture, after it has changed
+    void TellTextureChanged();
     /// A depth target's memory for what the GPU skips
     void SetZcullMemory(const GPUMemAddress& newMemory);
 

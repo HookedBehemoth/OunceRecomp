@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Enum.h"
 
 #include "nn/util/util_Arithmetic.h"
@@ -92,7 +93,7 @@ void CalcScaledInstanceMatrix(nn::util::MatrixRowMajor4x3f* pOut, const ModelIns
 void WaterVolumeModel::AskWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut) const {
     constexpr usize Virtual_GetWorldMatrix = 0x78 / 8;
     if (engine::IsEngineObject(this)) {
-        engine::GetCalls().water_model_world_matrix(engine::GetVirtual(this, Virtual_GetWorldMatrix), this, pOut, nullptr);
+        engine::CallVirtual<void>("water_model_world_matrix", Virtual_GetWorldMatrix, this, pOut, nullptr);
     } else {
         GetWorldMatrix(pOut, nullptr);
     }

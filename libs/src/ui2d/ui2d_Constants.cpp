@@ -8,6 +8,7 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_NvnBackend.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nvn/nvn_Procs.h"
@@ -115,7 +116,7 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
     constexpr u32 kPoolFlags = 0x22;   // CPU uncached, GPU cached
     const auto allocate = [&](u64 size, s32 alignment) {
         return reinterpret_cast<void*>(
-            engine::GetCalls().heap_allocate(engine::GetVirtual(pHeap, kVirtual_HeapAllocate), pHeap, size, alignment));
+            engine::CallVirtual<u64>("heap_allocate", kVirtual_HeapAllocate, pHeap, static_cast<u64>(size), alignment));
     };
     const auto* pDevice = static_cast<const nn::gfx::Device*>(agl::GetGraphicsDevice().pGfxDevice);
     scratch = {allocate(sizes.scratch, kScratchAlignment), sizes.scratch, 0};

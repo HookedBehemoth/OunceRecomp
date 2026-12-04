@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/util/util_Hash.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_TextBox.h"
@@ -196,7 +197,7 @@ void LayoutDrawer::WriteConstants(const Pane& pane) const {
         const Arguments* pArguments;
     };
     const Info info{&pane, pane.pLayout, &arguments};
-    engine::GetCalls().ui_pane_constants(engine::GetVirtual(pane.pContent, kVirtual_WriteConstants), pane.pContent, &info);
+    engine::CallVirtual<void>("ui_pane_constants", kVirtual_WriteConstants, pane.pContent, &info);
 }
 
 void LayoutDrawer::DrawWalkedPane(Walk& walk, const Pane& pane) {

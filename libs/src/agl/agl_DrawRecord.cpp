@@ -40,7 +40,7 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stag
     } else if (pCode == engine::GetAddresses().pStorageBlockBindStage) {
         Nvn().CommandBufferBindStorageBuffer(pCmd, nvnStage, slot, address, size);
     } else {
-        engine::GetCalls().block_bind_stage(pCode, &block, pCmd, nvnStage, slot, address, size);
+        engine::Fatal("a block of an unknown class");
     }
 }
 
@@ -304,11 +304,7 @@ constexpr usize kVirtual_UpdateView = 0x18 / 8;
 /// The target's NVN view of its texture's level and layer, made again when it is out of date
 void UpdateView(RenderTarget& target, void* pEngineUpdate, s32 levels) {
     UpdateDirty(target.GetViewUpdate(), [&](u32) {
-        void* pCode = engine::GetVirtual(&target, kVirtual_UpdateView);
-        if (pCode != pEngineUpdate) {
-            engine::GetCalls().render_target_update(pCode, &target);
-            return;
-        }
+        if (engine::GetVirtual(&target, kVirtual_UpdateView) != pEngineUpdate) engine::Fatal("a render target of an unknown class");
         void* pView = target.GetNvnTextureView();
         Nvn().TextureViewSetDefaults(pView);
         Nvn().TextureViewSetLevels(pView, target.GetMipLevel(), levels);
@@ -591,20 +587,16 @@ const ShaderProgram& GetSystemProgram(s32 index) {
 
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
     constexpr usize kVirtual_Barrier = 0x58 / 8;
-    void* pCode = engine::GetVirtual(&block, kVirtual_Barrier);
-    if (pCode != engine::GetAddresses().pStorageBlockBarrier) {
-        engine::GetCalls().storage_block_barrier(pCode, const_cast<ShaderStorageBlock*>(&block), &holder, &option);
-        return;
+    if (engine::GetVirtual(&block, kVirtual_Barrier) != engine::GetAddresses().pStorageBlockBarrier) {
+        engine::Fatal("a storage block of an unknown class");
     }
     if (block.IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, ShaderStorageBlock::GetBarrierBits(option));
 }
 
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
     constexpr usize kVirtual_FlushForRead = 0x10 / 8;
-    void* pCode = engine::GetVirtual(&block, kVirtual_FlushForRead);
-    if (pCode != engine::GetAddresses().pStorageBlockFlush) {
-        engine::GetCalls().storage_block_flush(pCode, &block, &holder, 0);
-        return;
+    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != engine::GetAddresses().pStorageBlockFlush) {
+        engine::Fatal("a storage block of an unknown class");
     }
     Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});
 }

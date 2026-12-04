@@ -12,6 +12,7 @@
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
 
@@ -68,8 +69,7 @@ void EndProfiler() {
     if (pProfiler->state == LayerProfiler::State_Stopped) return;
     void* pListener = (pProfiler->flags & LayerProfiler::Flag_Own) != 0 ? pProfiler : pProfiler->pListener;
     if (pListener == nullptr) return;
-    const engine::Calls& calls = engine::GetCalls();
-    calls.profiler_end(engine::GetVirtual(pListener, kProfilerEnd), pListener, engine::WorkerIndex());
+    engine::CallVirtual<void>("profiler_end", kProfilerEnd, pListener, engine::WorkerIndex());
 }
 
 /// Where the step's viewport lies in the target, turned as the viewport says
@@ -143,11 +143,10 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
 }  // namespace
 
 void LayerItem::Draw(LayerStep& step) {
-    const engine::Calls& calls = engine::GetCalls();
     const engine::Addresses& addresses = engine::GetAddresses();
     void* pInvoke = pCallTable[0];
     if (pInvoke != addresses.pItemInvoke) {
-        calls.layer_item_draw(pInvoke, &pCallTable, &step);
+        engine::CallCode<void>("layer_item_draw", pInvoke, &pCallTable, &step);
         return;
     }
     const bool isVirtual = (adjustment & 1) != 0;
@@ -158,7 +157,7 @@ void LayerItem::Draw(LayerStep& step) {
     if (pCode == addresses.pItemDrawLayer3d) {
         gsys::DrawLayer3D(*reinterpret_cast<Layer*>(pTarget), step);
     } else {
-        calls.layer_item_draw(pCode, pTarget, &step);
+        engine::CallCode<void>("layer_item_draw", pCode, pTarget, &step);
     }
 }
 

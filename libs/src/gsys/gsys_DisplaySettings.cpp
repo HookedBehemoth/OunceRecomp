@@ -8,6 +8,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "engine/engine_FunctionObject.h"
 
 namespace gsys {
@@ -141,7 +142,7 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     // (a type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(addresses.pWindowOwnerType) = static_cast<u8*>(addresses.pWindowOwnerTypeVtable) + agl::kVirtualTableHeader;
     DisplayTarget& target = *static_cast<DisplayTarget*>(
-        engine::GetCalls().settings_cast(engine::GetVirtual(pTarget, kVirtual_Cast), pTarget, addresses.pWindowOwnerType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, addresses.pWindowOwnerType));
     const Profile& current = profiles[profile];
     const u32 outputFlags = current.outputs[0].flags;
     const u32 isUnk0 = outputFlags & Output::Flag_Unk0;

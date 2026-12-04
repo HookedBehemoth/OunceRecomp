@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -16,7 +17,7 @@ namespace {
 constexpr f32 kAlphaEpsilon = 0x1p-23f;
 
 f32 GetDrawKey(DrawKeyFunction pFunction, EmitterSet* pSet, const DrawKeyArgs& args) {
-    return engine::GetCalls().vfx_draw_key(reinterpret_cast<void*>(pFunction), pSet, &args);
+    return engine::CallCode<f32>("vfx_draw_key", reinterpret_cast<void*>(pFunction), pSet, &args);
 }
 
 // The game has one callback object, gsys'. Of a draw's callbacks it has these, and those of a renderer's set-up

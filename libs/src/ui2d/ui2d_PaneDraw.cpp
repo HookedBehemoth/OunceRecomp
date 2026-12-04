@@ -1,4 +1,5 @@
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nvn/nvn_Procs.h"
 #include "ui2d/ui2d_LayoutDrawer.h"
 #include "ui2d/ui2d_Picture.h"
@@ -20,22 +21,22 @@ public:
     const GraphicsBuffer& GetBlock(const GraphicsResource& resource) const {
         constexpr usize kVirtual = 0xb8 / 8;
         return *static_cast<const GraphicsBuffer*>(
-            engine::GetCalls().font_sheet_block(engine::GetVirtual(this, kVirtual), this, &resource));
+            engine::CallVirtual<void*>("font_sheet_block", kVirtual, this, &resource));
     }
     s32 GetTextureUnit() const {
         constexpr usize kVirtual = 0xc0 / 8;
-        return engine::GetCalls().font_sheet_unit(engine::GetVirtual(this, kVirtual), this);
+        return engine::CallVirtual<s32>("font_sheet_unit", kVirtual, this);
     }
 };
 
 const FontSheet& GetSheet(const Font& font, s32 index) {
     constexpr usize kVirtual = 0xa8 / 8;
-    return *static_cast<const FontSheet*>(engine::GetCalls().font_sheet(engine::GetVirtual(&font, kVirtual), &font, index));
+    return *static_cast<const FontSheet*>(engine::CallVirtual<void*>("font_sheet", kVirtual, &font, index));
 }
 
 s32 GetSheetCount(const Font& font) {
     constexpr usize kVirtual = 0xe0 / 8;
-    return engine::GetCalls().font_sheet_count(engine::GetVirtual(&font, kVirtual), &font);
+    return engine::CallVirtual<s32>("font_sheet_count", kVirtual, &font);
 }
 
 void SetUpMaterial(const PaneContent& content, const PaneDrawInfo& info) {

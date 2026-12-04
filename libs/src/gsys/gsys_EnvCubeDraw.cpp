@@ -7,6 +7,8 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_PassJobs.h"
@@ -45,7 +47,7 @@ void SetVirtuals(agl::Viewport& viewport) {
 void Notify(void* pListener, agl::DrawHolder& holder, void* pEvent) {
     constexpr usize kVirtual_Notify = 0;
     if (pListener == nullptr) return;
-    engine::GetCalls().cube_listener_call(engine::GetVirtual(pListener, kVirtual_Notify), pListener, &holder, pEvent);
+    engine::CallVirtual<void>("cube_listener_call", kVirtual_Notify, pListener, &holder, pEvent);
 }
 
 void DrawFaceKey(CubeManager& manager, agl::DrawHolder& holder, u32 index, RenderQueue& queue) {
@@ -149,7 +151,7 @@ void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
         pOwn = &agl::record::AllocateTexture(holder, desc, static_cast<engine::TexturePlace>(place), isTransient);
         pTexture = pOwn;
     }
-    engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget, kVirtual_SetTexture), entry.pTarget, pTexture);
+    engine::CallVirtual<void>("cube_target_set", kVirtual_SetTexture, entry.pTarget, pTexture);
 }
 
 void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
@@ -190,7 +192,11 @@ void SetFaceCamera(CubeEntry& entry) {
         for (s32 j = 0; j < 3; ++j) row[j] = pBasis[j];
         row[3] = std::fma(-pBasis[2], entry.eye[2], -std::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
     }
-    engine::GetCalls().camera_matrix_update(engine::GetVirtual(&entry.camera, kVirtual_UpdateMatrix), &entry.camera, &entry.camera.view);
+    // (a camera whose matrix is given)
+    if (engine::GetVirtual(&entry.camera, kVirtual_UpdateMatrix) != addresses.pDirectCameraUpdate) {
+        engine::Fatal("a cube face's camera of an unknown class");
+    }
+    entry.camera.view = entry.camera.directMatrix;
     entry.cameraFace = entry.face;
 }
 
@@ -263,7 +269,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
         pOwn = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFilter);
     }
     const void* pTexture = needsOwn ? pOwn : static_cast<const void*>(unit.pTexture);
-    engine::GetCalls().cube_target_set(engine::GetVirtual(entry.pTarget2, kVirtual_SetTexture), entry.pTarget2, pTexture);
+    engine::CallVirtual<void>("cube_target_set", kVirtual_SetTexture, entry.pTarget2, pTexture);
     CubeTarget& target = *entry.pTarget2->pTarget;
     if (needsOwn || entry.pDepthTexture != nullptr) target.CopyBlurred(holder, entry.pTarget->pTarget->sampler, unit.unk2998);
     MakeLevels(entry, holder, entry.pDepthTexture == nullptr && isArray ? unit.arrayIndex : 0u);
@@ -402,7 +408,7 @@ void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, con
     if (hasHolder) pQuery = &sceneView.pQueryHolder->query;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(addresses.pCubeQueryType) = static_cast<u8*>(addresses.pCubeQueryTypeVtable) + agl::kVirtualTableHeader;
-    const void* pFound = engine::GetCalls().settings_cast(engine::GetVirtual(pQuery, kVirtual_Cast), pQuery, addresses.pCubeQueryType);
+    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, addresses.pCubeQueryType);
     Capture(*scene.pCubeManager, holder, static_cast<const EnvCubeQueryResult*>(pFound));
 }
 

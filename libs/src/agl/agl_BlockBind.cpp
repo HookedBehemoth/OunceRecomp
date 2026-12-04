@@ -1,6 +1,7 @@
 #include "agl/agl_BlockBind.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -48,7 +49,7 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
         } else if (pCode == addresses.pBlockBindStorage) {
             nvn.CommandBufferBindStorageBuffer(pNvnCommands, stageNumber, slot, address, size);
         } else {
-            engine::GetCalls().block_bind_stage(pCode, &block, pNvnCommands, stageNumber, slot, address, size);
+            engine::Fatal("a block of an unknown class");
         }
     });
     return true;

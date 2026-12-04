@@ -118,68 +118,14 @@ static void grass_cut_owner_tell(void *owner) {
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
-GUEST_FN_PTR(p_demo_is_ending, w0, as(x0, void *, sequence));
-GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
-GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
 static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
-GUEST_FN_PTR(p_layer_job_run, none, as(x0, void *, job));
-GUEST_FN_PTR(p_ui_pane_constants, none, as(x0, void *, content), as(x1, const void *, info));
-GUEST_FN_PTR(p_font_sheet, x0, as(x0, const void *, font), as(w1, int32_t, index));
-GUEST_FN_PTR(p_font_sheet_count, w0, as(x0, const void *, font));
-GUEST_FN_PTR(p_font_sheet_block, x0, as(x0, const void *, sheet), as(x1, const void *, resource));
-GUEST_FN_PTR(p_ui_memory_allocate, x0, as(x0, void *, allocator), as(x1, void *, pool), as(w2, int32_t, kind), as(x3, uint64_t, size), as(x4, uint64_t, alignment), as(x5, uint64_t, argument0), as(x6, uint64_t, argument1));
-GUEST_FN_PTR(p_ui_memory_free, none, as(x0, void *, allocator), as(x1, void *, pool), as(x2, int64_t, offset), as(w3, int32_t, kind), as(x4, uint64_t, argument0), as(x5, uint64_t, argument1));
-GUEST_FN_PTR(p_ui_texture_register, none, as(x0, void *, registrar), as(x1, void *, slot), as(x2, const void *, view));
-GUEST_FN_PTR(p_font_sheet_unit, w0, as(x0, const void *, sheet));
-GUEST_FN_PTR(p_vfx_object_find, x0, as(x0, void *, object), as(x1, void *, info));
 GUEST_FN(0x800a8df0, x0, gfx_buffer_map, as(x0, uint64_t, buffer));
-GUEST_FN_PTR(p_vfx_object_query, x0, as(x0, const void *, object), as(x1, uint64_t, a), as(x2, uint64_t, b), as(x3, uint64_t, c));
-GUEST_FN_PTR(p_vfx_renderer_count, w0, as(x0, void *, renderer), as(w1, int32_t, count), as(x2, void *, info));
-GUEST_FN_PTR(p_vfx_pass_draw, none, as(x0, void *, command), as(x1, void *, arguments));
-GUEST_FN_PTR(p_vfx_particle_sort, none, as(x0, void *, entries), as(x1, int32_t *, count), as(x2, void *, arguments));
-GUEST_FN_PTR(p_vfx_draw_key, s0, as(x0, void *, set), as(x1, const void *, arguments));
-GUEST_FN_PTR(p_vfx_bind, none, as(x0, void *, system), as(x1, void *, camera));
-GUEST_FN_PTR(p_layer_item_draw, none, as(x0, void *, object), as(x1, void *, step));
-GUEST_FN_PTR(p_block_bind_stage, none, as(x0, const void *, block), as(x1, void *, cmd), as(w2, uint32_t, stage), as(w3, int32_t, slot),
-             as(x4, uint64_t, address), as(x5, uint64_t, size));
-GUEST_FN_PTR(p_render_target_update, none, as(x0, void *, target));
-GUEST_FN_PTR(p_runtime_cast, x0, as(x0, void *, object), as(x1, const void *, type));
-GUEST_FN_PTR(p_profiler_end, none, as(x0, void *, profiler), as(w1, uint32_t, core));
-GUEST_FN_PTR(p_work_item_camera, none, as(x0, void *, item), as(x1, void *, view));
-GUEST_FN_PTR(p_heap_allocate, x0, as(x0, void *, heap), as(x1, uint64_t, size), as(w2, int32_t, alignment));
-GUEST_FN_PTR(p_depth_target_changed, none, as(x0, void *, target));
-GUEST_FN_PTR(p_shadow_entry_kind, w0, as(x0, const void *, object));
-GUEST_FN_PTR(p_xlu_decal_draw, none, as(x0, void *, decal), as(x1, void *, holder), as(w2, uint32_t, view), as(x3, void *, target), as(x4, void *, depth), as(w5, uint32_t, level), as(w6, uint32_t, handle), as(x7, uint64_t, handles));
-GUEST_FN_PTR(p_env_object_cast, x0, as(x0, const void *, object), as(x1, const void *, type));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
-GUEST_FN_PTR(p_flag_object_count, w0, as(x0, const void *, object));
-GUEST_FN_PTR(p_foliage_object_update, none, as(x0, void *, object), as(w1, uint32_t, view));
-GUEST_FN_PTR(p_wind_source_wind, x0, as(x0, const void *, source), as(w1, int32_t, index));
-GUEST_FN_PTR(p_depth_listener_tell, none, as(x0, void *, listener), as(x1, void *, event));
-GUEST_FN_PTR(p_cube_listener_call, none, as(x0, void *, listener), as(x1, void *, holder), as(x2, void *, event));
-GUEST_FN_PTR(p_cube_target_set, none, as(x0, void *, target), as(x1, const void *, texture));
-GUEST_FN_PTR(p_camera_matrix_update, none, as(x0, void *, camera), as(x1, void *, matrix));
-GUEST_FN_PTR(p_settings_cast, x0, as(x0, void *, target), as(x1, const void *, type));
-GUEST_FN_PTR(p_block_alignment, w0, as(x0, const void *, block));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
-static void layer_job_run(void *code, void *job) { p_layer_job_run(CODE(code), job); }
-static void ui_pane_constants(void *code, void *content, const void *info) { p_ui_pane_constants(CODE(code), content, info); }
-static void *font_sheet(void *code, const void *font, int32_t index) { return GP(p_font_sheet(CODE(code), font, index)); }
-static int32_t font_sheet_count(void *code, const void *font) { return (int32_t)p_font_sheet_count(CODE(code), font); }
-static void *font_sheet_block(void *code, const void *sheet, const void *resource) { return GP(p_font_sheet_block(CODE(code), sheet, resource)); }
-static int64_t ui_memory_allocate(void *code, void *allocator, void *pool, int32_t kind, uint64_t size, uint64_t alignment, uint64_t argument0, uint64_t argument1) {
-    return (int64_t)p_ui_memory_allocate(CODE(code), allocator, pool, kind, size, alignment, argument0, argument1);
-}
-static void ui_memory_free(void *code, void *allocator, void *pool, int64_t offset, int32_t kind, uint64_t argument0, uint64_t argument1) {
-    p_ui_memory_free(CODE(code), allocator, pool, offset, kind, argument0, argument1);
-}
-static void ui_texture_register(void *code, void *registrar, void *slot, const void *view) { p_ui_texture_register(CODE(code), registrar, slot, view); }
-static int32_t font_sheet_unit(void *code, const void *sheet) { return (int32_t)p_font_sheet_unit(CODE(code), sheet); }
-static void *vfx_object_find(void *code, void *object, void *info) { return GP(p_vfx_object_find(CODE(code), object, info)); }
 /* (answers kept for libs' version, by the function that is asked: the check of vfx_set_create) */
 static _Thread_local struct { int n, next; struct { uint64_t object, code, answer; } kept[4]; } t_answers;
 static void add_answer(uint64_t object, uint32_t slot, uint64_t answer) {
@@ -187,62 +133,8 @@ static void add_answer(uint64_t object, uint32_t slot, uint64_t answer) {
     t_answers.kept[t_answers.n].code = G64(G64(object) + slot);
     t_answers.kept[t_answers.n++].answer = answer;
 }
-static uint64_t vfx_object_query(void *code, const void *object, uint64_t a, uint64_t b, uint64_t c) {
-    if (t_answers.next < t_answers.n && t_answers.kept[t_answers.next].code == CODE(code) &&
-        t_answers.kept[t_answers.next].object == (uint64_t)(uintptr_t)object) return t_answers.kept[t_answers.next++].answer;
-    return p_vfx_object_query(CODE(code), object, a, b, c);
-}
-static int32_t vfx_renderer_count(void *code, void *renderer, int32_t count, void *info) { return (int32_t)p_vfx_renderer_count(CODE(code), renderer, count, info); }
-static void vfx_pass_draw(void *code, void *command, void *arguments) { p_vfx_pass_draw(CODE(code), command, arguments); }
-static void vfx_particle_sort(void *code, void *entries, int32_t *count, void *arguments) { p_vfx_particle_sort(CODE(code), entries, count, arguments); }
-static float vfx_draw_key(void *code, void *set, const void *arguments) { return p_vfx_draw_key(CODE(code), set, arguments); }
-static void vfx_bind(void *code, void *system, void *camera) { p_vfx_bind(CODE(code), system, camera); }
-static void layer_item_draw(void *code, void *object, void *step) { p_layer_item_draw(CODE(code), object, step); }
-static void block_bind_stage(void *code, const void *block, void *cmd, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) {
-    p_block_bind_stage(CODE(code), block, cmd, stage, slot, address, size);
-}
-static void render_target_update(void *code, void *target) { p_render_target_update(CODE(code), target); }
-static uint32_t demo_is_ending(void *code, void *sequence) { return p_demo_is_ending(CODE(code), sequence); }
-static uint32_t cube_filter_curve_is_on(void *code, const void *curve) { return p_cube_filter_curve_is_on(CODE(code), curve); }
-static void cube_filter_curve(void *code, float value, const void *curve, float *result) { p_cube_filter_curve(CODE(code), value, curve, result); }
-GUEST_FN_PTR(p_storage_block_flush, none, as(x0, const void *, block), as(x1, void *, holder), as(w2, uint32_t, unk));
-static void storage_block_flush(void *code, const void *block, void *holder, uint32_t unk) { p_storage_block_flush(CODE(code), block, holder, unk); }
-GUEST_FN_PTR(p_decal_item_begin, none, as(x0, void *, item));
-GUEST_FN_PTR(p_decal_item_draw, none, as(x0, void *, item), as(x1, void *, holder), as(x2, void *, buffer), as(x3, const void *, viewport));
-static void decal_item_begin(void *code, void *item) { p_decal_item_begin(CODE(code), item); }
-static void decal_item_draw(void *code, void *item, void *holder, void *buffer, const void *viewport) { p_decal_item_draw(CODE(code), item, holder, buffer, viewport); }
-GUEST_FN_PTR(p_block_shape_write, none, as(x0, const void *, shape), as(x1, const void *, block), as(w2, uint32_t, element));
-GUEST_FN_PTR(p_water_model_world_matrix, none, as(x0, const void *, model), as(x1, void *, matrix), as(x2, const void *, post));
-GUEST_FN_PTR(p_env_object_block_data, w0, as(x0, void *, object), as(x1, void *, data));
-GUEST_FN_PTR(p_scene_light_is_gathered, w0, as(x0, const void *, light));
-GUEST_FN_PTR(p_scene_light_for_each, none, as(x0, void *, list), as(x1, const void *, callback));
-GUEST_FN_PTR(p_release_filter_accepts, w0, as(x0, const void *, filter), as(x1, const void *, resource));
-GUEST_FN_PTR(p_stage_name_seed, x0, as(x0, const void *, param));
-static uint32_t scene_light_is_gathered(void *code, const void *light) { return p_scene_light_is_gathered(CODE(code), light); }
-static void scene_light_for_each(void *code, void *list, const void *callback) { p_scene_light_for_each(CODE(code), list, callback); }
-static int32_t env_object_block_data(void *code, void *object, void *data) { return (int32_t)p_env_object_block_data(CODE(code), object, data); }
-static uint32_t release_filter_accepts(void *code, const void *filter, const void *resource) { return p_release_filter_accepts(CODE(code), filter, resource) & 1; }
-static uint64_t stage_name_seed(void *code, const void *param) { return p_stage_name_seed(CODE(code), param); }
-static void block_shape_write(void *code, const void *shape, const void *block, uint32_t element) { p_block_shape_write(CODE(code), shape, block, element); }
-static void water_model_world_matrix(void *code, const void *model, void *matrix, const void *post) { p_water_model_world_matrix(CODE(code), model, matrix, post); }
-GUEST_FN_PTR(p_query_test, w0, as(x0, const void *, query), as(x1, const void *, view));
-GUEST_FN_PTR(p_query_program, x0, as(x0, const void *, query));
-GUEST_FN_PTR(p_query_bind, none, as(x0, const void *, query), as(x1, void *, holder), as(x2, const void *, view));
-GUEST_FN_PTR(p_query_draw, none, as(x0, const void *, query), as(x1, void *, holder), as(x2, const void *, objects), as(w3, int32_t, index));
-static uint32_t query_test(void *code, const void *query, const void *view) { return p_query_test(CODE(code), query, view); }
-static const void *query_program(void *code, const void *query) { return (const void *)p_query_program(CODE(code), query); }
-static void query_bind(void *code, const void *query, void *holder, const void *view) { p_query_bind(CODE(code), query, holder, view); }
-static void query_draw(void *code, const void *query, void *holder, const void *objects, int32_t index) { p_query_draw(CODE(code), query, holder, objects, index); }
-GUEST_FN_PTR(p_storage_block_barrier, none, as(x0, void *, block), as(x1, void *, holder), as(x2, const void *, option));
-static void storage_block_barrier(void *code, void *block, void *holder, const void *option) { p_storage_block_barrier(CODE(code), block, holder, option); }
 uint32_t hr_host_is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 uint32_t hr_host_is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
-static uint64_t runtime_cast(void *code, void *object, const void *type) { return p_runtime_cast(CODE(code), object, type); }
-static void profiler_end(void *code, void *profiler, uint32_t core) { p_profiler_end(CODE(code), profiler, core); }
-static void work_item_camera(void *code, void *item, void *view) { p_work_item_camera(CODE(code), item, view); }
-static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t alignment) { return p_heap_allocate(CODE(code), heap, size, alignment); }
-static void depth_target_changed(void *code, void *target) { p_depth_target_changed(CODE(code), target); }
-static uint32_t shadow_entry_kind(void *code, const void *object) { return p_shadow_entry_kind(CODE(code), object); }
 float oot_sun_shadow_scale(void);   /* graphics.c */
 uint32_t hr_host_is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
@@ -261,26 +153,9 @@ int oot_frame_refresh(int set);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
-static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view, void *target, void *depth, uint32_t level, int32_t handle, uint64_t handles) {
-    p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
-}
-static void *env_object_cast(void *code, const void *object, const void *type) { return GP(p_env_object_cast(CODE(code), object, type)); }
 static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
-static int32_t flag_object_count(void *code, const void *object) { return (int32_t)p_flag_object_count(CODE(code), object); }
 /* (while libs' version is compared, the game's has updated the object already) */
-static void foliage_object_update(void *code, void *object, uint32_t view) {
-    if (!spine_check_state_is_second()) p_foliage_object_update(CODE(code), object, view);
-}
-static const void *wind_source_wind(void *code, const void *source, int32_t index) { return GP(p_wind_source_wind(CODE(code), source, index)); }
 /* (while libs' version is compared, the game's has told the listener already) */
-static void depth_listener_tell(void *code, void *listener, void *event) {
-    if (!spine_check_state_is_second()) p_depth_listener_tell(CODE(code), listener, event);
-}
-static void cube_listener_call(void *code, void *listener, void *holder, void *event) { p_cube_listener_call(CODE(code), listener, holder, event); }
-static void cube_target_set(void *code, void *target, const void *texture) { p_cube_target_set(CODE(code), target, texture); }
-static void camera_matrix_update(void *code, void *camera, void *matrix) { p_camera_matrix_update(CODE(code), camera, matrix); }
-static void *settings_cast(void *code, void *target, const void *type) { return (void *)p_settings_cast(CODE(code), target, type); }
-static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
 
 /* ---- the operating system, and the renderer */
 void hr_host_check_shape(const char *name) { spine_check_shape(name); }
@@ -439,10 +314,19 @@ void hr_host_lock_mutex(void *m) { lock_mutex(m); }
 void hr_host_unlock_mutex(void *m) { unlock_mutex(m); }
 void hr_host_fatal(const char *message) { fatal(message); }
 uint32_t hr_host_worker_index(void) { return worker_index(); }
+/* (1: a check runs this code the second time, and what it tells the game's objects was told already) */
+uint32_t hr_host_is_check_repeat(void) { return spine_check_state_is_second() ? 1 : 0; }
+/* (1: the answer the game's code got from this function of the object, which the check kept) */
+uint32_t hr_host_take_kept_answer(const void *code, const void *object, uint64_t *answer) {
+    if (t_answers.next >= t_answers.n || t_answers.kept[t_answers.next].code != ARG(code) ||
+        t_answers.kept[t_answers.next].object != ARG(object)) return 0;
+    *answer = t_answers.kept[t_answers.next++].answer;
+    return 1;
+}
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
-struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
+struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
 
 /* ---- the patches inside functions that libs replaces: they do not run with hr.spine (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -526,6 +410,7 @@ static void spine_start(void *arg) {
         a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
         a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
         a.pVfxNothingB = (void *)CODE_PTR(f_vfx_nothing_b);
+        a.pDirectCameraUpdate = (void *)CODE_PTR(f_cascade_camera_update);
         a.pNotBoundA = (void *)CODE_PTR(f_not_bound_a);
         a.pNotBoundB = (void *)CODE_PTR(f_not_bound_b);
         a.pNotBoundC = (void *)CODE_PTR(f_not_bound_c);

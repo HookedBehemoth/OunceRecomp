@@ -6,6 +6,8 @@
 #include <type_traits>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
+#include "engine/engine_Virtual.h"
 #include "nn/vfx/vfx_Curve.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 
@@ -21,7 +23,9 @@ u64 Call(const Object& object, usize index, Arguments... arguments) {
     u64 words[3] = {};
     usize count = 0;
     ((words[count++] = toWord(arguments)), ...);
-    return engine::GetCalls().vfx_object_query(engine::GetVirtual(&object, index), &object, words[0], words[1], words[2]);
+    u64 kept = 0;
+    if (engine::TakeKeptAnswer(engine::GetVirtual(&object, index), &object, &kept) != 0) return kept;
+    return engine::CallVirtual<u64>("vfx_object_query", index, &object, words[0], words[1], words[2]);
 }
 
 // A bool in the result's word: the bytes after it are not set

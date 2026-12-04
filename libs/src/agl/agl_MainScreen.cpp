@@ -8,6 +8,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 
 namespace agl {
 
@@ -136,7 +137,7 @@ public:
     ~ProfilerSection() {
         constexpr u32 kEnd = 0x18 / 8;
         void* pListener = GetListener();
-        if (pListener != nullptr) engine::GetCalls().profiler_end(engine::GetVirtual(pListener, kEnd), pListener, 0);
+        if (pListener != nullptr) engine::CallVirtual<void>("profiler_end", kEnd, pListener, 0);
     }
     ProfilerSection(const ProfilerSection&) = delete;
     ProfilerSection& operator=(const ProfilerSection&) = delete;
@@ -160,7 +161,7 @@ MainScreen::WindowOwner* CastToWindowOwner(void* pObject) {
     auto** pType = static_cast<void**>(addresses.pWindowOwnerType);
     if (*pType == nullptr) *pType = static_cast<u8*>(addresses.pWindowOwnerTypeVtable) + kVirtualTableHeader;
     return reinterpret_cast<MainScreen::WindowOwner*>(
-        engine::GetCalls().runtime_cast(engine::GetVirtual(pObject, 0), pObject, pType));
+        engine::CallVirtual<u64>("runtime_cast", 0, pObject, pType));
 }
 
 }  // namespace
