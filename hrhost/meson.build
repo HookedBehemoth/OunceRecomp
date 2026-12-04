@@ -10,7 +10,7 @@
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',
                                  '-fvisibility=hidden', '-ffunction-sections', '-fdata-sections']
-hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_system.cpp'),
+hrhost_linked = shared_module('hookshot_hrhost_linked', files('hr_host.cpp', 'spine.cpp', 'spine_draw.cpp', 'spine_depth.cpp', 'spine_foliage.cpp', 'spine_blocks.cpp', 'spine_submit.cpp', 'spine_system.cpp', 'spine_calls.cpp', 'game_post_effects.cpp', 'game_scene.cpp', 'game_system.cpp'),
   cpp_args: hrhost_cpp_args + ['-DHOS_IMAGE_IMPORT'],
   include_directories: include_directories('.', '../runtime', '../games/oot/patches'),
   implicit_include_directories: false,

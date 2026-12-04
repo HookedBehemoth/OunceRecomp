@@ -3,6 +3,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_FluidSim.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_SurfaceVfx.h"
@@ -31,11 +32,10 @@ void ColorCopyPass::DrawPhase(const ColorCopyEvent& event) {
 }
 
 void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    calls.map_frame_hook(pMapFrame, &holder);
+    UpdateMapFrame(pMapFrame, holder);
     pTexturePart->DrawDepthProbes(holder, viewSlot, view);
     depthProbesEvent.Signal(holder);
 
@@ -141,7 +141,6 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
     constexpr u64 kQuarterDepth = 1u << 27;
     constexpr usize kReducedB = 0xf8;     // the second of the textures at reducedTextureB
     constexpr usize kQuarter = 0xf8;
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     const u32 viewSlot = event.pView->viewSlot;
     agl::DepthBufferEx& depth = event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer;

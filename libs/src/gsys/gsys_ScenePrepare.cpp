@@ -3,6 +3,7 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_OcclusionQuery.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Foliage.h"
@@ -47,18 +48,16 @@ void ColorCopyPass::Prepare(const ColorCopyEvent& event) {
 }
 
 void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     event1328.Signal(holder);
     const bool isProbeView = (event.pView->flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0;
     if (isProbeView && event.pPipeline->clockStep > 0.0f) static_cast<agl::env::CubeProbeCopy*>(pCubeMaps)->Draw(holder);
-    calls.prepare_requests(pRequests, &holder);
+    PrepareRequests(pRequests, holder);
 }
 
 /// The foliage's work into a list of its own, or into the frame's; what follows it waits on the events either way
 void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view) {
     auto& foliage = GetObject<FoliageSystem>(engine::GetAddresses().pFoliageSystem);
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder compute;
     if (UsesCompute(ListOption_Foliage)) {
         agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);
@@ -80,7 +79,6 @@ void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view)
 }
 
 void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
@@ -95,7 +93,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         nvn::GetProcs().CommandBufferBarrier(holder.pCommands, nvn::BarrierBits_OrderIndirectData);
     }
     pCameraAlphaRenderer->Draw(holder, viewSlot);
-    calls.pass_end_view_images(pEnd, &holder, viewSlot, event.pPipeline, pWetInputs, pUnk0be0);
+    DrawEndViewImages(pEnd, holder, viewSlot, event.pPipeline, pWetInputs, pUnk0be0);
 
     const auto drawSky = [&](Sky& sky) {
         BakeSkyOnDemand(sky, holder, viewSlot);
@@ -116,7 +114,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
                 switches |= kSwitch_Started;
             }
         }
-        calls.noise_gen_holder_render(pWetInputs, &holder);
+        DrawGeneratedNoise(pWetInputs, holder);
     }
     pExposure->MakeRecord(holder, pSky->pFogSettings[viewSlot < pSky->viewCount ? viewSlot : 0].table);
 }

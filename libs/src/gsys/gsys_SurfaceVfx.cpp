@@ -1,6 +1,7 @@
 #include "gsys/gsys_SurfaceVfx.h"
 
 #include "agl/agl_DirtyWord.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_NoiseTexture.h"
 
 #include <algorithm>
@@ -45,7 +46,6 @@ static_assert(NN_OFFSETOF(VfxPass, pUnk100) == 0x100);
 VfxManager& GetManager() { return *static_cast<VfxManager*>(scene::GetVfxManager()); }
 
 bool HasEmitters(u32 method) {
-    const engine::Calls& calls = engine::GetCalls();
     const VfxManager& manager = GetManager();
     const u32 mask = 1u << method;
     if ((manager.methodEnable & mask) == 0) return false;
@@ -171,7 +171,7 @@ void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewReco
         return;
     }
     auto* pNoise = reinterpret_cast<NoiseTexture*>(const_cast<u8*>(fluid.pNoise));
-    agl::UpdateDirty(pNoise->dirty, [&](u32) { engine::GetCalls().noise_gradient_render(pNoise, &holder); });
+    agl::UpdateDirty(pNoise->dirty, [&](u32) { DrawGradientNoise(pNoise, holder); });
     DrawFluidFogEffects(fluid, holder, view.viewSlot, view);
     DrawFluidVelocityEffects(fluid, holder, view.viewSlot, view);
 }

@@ -5,6 +5,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_MotionBlur.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RadialBlur.h"
@@ -461,7 +462,7 @@ bool EffectStep::HasToneTarget() {
     constexpr s32 kPassAfterToneMapping = 0x20;
     if ((pipeline.flags2ef9 & RenderPipeline::Flag2ef9_ToneTarget) != 0) return true;
     if ((pipeline.flags2ee1 & RenderPipeline::Flag2ee1_ToneTarget) != 0) return true;
-    const bool isAsked = (calls.vfx_view_has_method(&view, kMethod) & 1) != 0 ||
+    const bool isAsked = HasVfxMethod(&view, kMethod) ||
                          (view.passes[kPassAfterToneMapping].flags & RenderPassEntry::Flag_On) != 0;
     return isAsked && (pipeline.pPassConfig->flags & RenderPassConfig::Flag_ToneTarget) != 0;
 }

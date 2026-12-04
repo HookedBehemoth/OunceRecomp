@@ -1,4 +1,5 @@
 #include "gsys/gsys_EnvCubeCapture.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Layer3D.h"
 
 #include "agl/agl_RecordTexture.h"
@@ -124,7 +125,6 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
 }
 
 void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
-    const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
     engine::CountStep(Layer3DStep::DecalsStaticShadow);
@@ -135,7 +135,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     }
     TellListener(pipeline, pHolder, kPhaseBegin, viewIndex);
     if (pipeline.pObject3108 != nullptr && pipeline.pProbeOptions->object3108Update == 1) {
-        calls.probe_objects_draw(pipeline.pObject3108, pHolder, view.viewSlot, (view.flags54dc & kProbeView) != 0 ? 1u : 0u);
+        DrawProbeObjects(pipeline.pObject3108, *pHolder, view.viewSlot, (view.flags54dc & kProbeView) != 0 ? 1u : 0u);
     }
     DrawStaticShadow(pipeline.shadowModule, pHolder, view);
     DrawDecalAo(pipeline.itemRenderer, pHolder);

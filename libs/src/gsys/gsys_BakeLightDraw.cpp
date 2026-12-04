@@ -8,6 +8,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
 
 // The lights of a bake light file drawn as spheres and rectangles
@@ -235,7 +236,7 @@ f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags)
 void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIndex, f32 scale, bool isSameBrightness) const {
     const RmScene* pScene = (*static_cast<const EnvPlayer* const*>(engine::GetAddresses().pWorld))->pScene;
     if (pScene == nullptr) return;
-    const auto* pLists = reinterpret_cast<const BakeLightLists*>(engine::GetCalls().bake_light_lists(pScene->pBakeLights));
+    const auto* pLists = reinterpret_cast<const BakeLightLists*>(GetBakeLightLists(pScene->pBakeLights));
     if (pLists == nullptr) return;
     const Drawing drawing(holder, *this, views.pViews[viewIndex], scale, isSameBrightness);
     agl::DrawState state;

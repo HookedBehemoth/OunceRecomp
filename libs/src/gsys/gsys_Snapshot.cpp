@@ -1,4 +1,5 @@
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_Snapshot.h"
 
@@ -146,13 +147,12 @@ static_assert(NN_OFFSETOF(ModelListWithSphere, pSphere) == 0x70);
 f32 CalcSize(const RmViewRecord& view, s32 cameraIndex, const Snapshot& snapshot) {
     constexpr s32 kKindA = 1;
     constexpr s32 kKindB = 6;
-    const engine::Calls& calls = engine::GetCalls();
     Sphere sphere;
-    auto* pModels = reinterpret_cast<ModelListWithSphere*>(calls.actor_model_list(snapshot.pActor));
+    auto* pModels = reinterpret_cast<ModelListWithSphere*>(GetActorModels(snapshot.pActor));
     if (pModels->pSphere != nullptr) {
         sphere = *pModels->pSphere;
     } else {
-        calls.model_list_point_calc(pModels, &sphere);
+        CalcModelListSphere(pModels, &sphere);
     }
     const sead::Frustum& frustum = view.pCameras[cameraIndex].frustum;
     const auto& row = frustum.view.m[2];
@@ -296,8 +296,7 @@ void SnapshotPass::DrawScene(agl::DrawHolder& holder, RenderPipeline& pipeline, 
 
 void SnapshotPass::DrawVfx(agl::DrawHolder& holder, RmViewRecord& view, s32 camera, const agl::RenderBuffer& buffer) {
     constexpr u32 kMethod = 0x1e;
-    const engine::Calls& calls = engine::GetCalls();
-    if ((calls.vfx_view_has_method(&view, kMethod) & 1) == 0) return;
+    if (!HasVfxMethod(&view, kMethod)) return;
 
     /// What the effects' callbacks read of the pass
     struct VfxPass {

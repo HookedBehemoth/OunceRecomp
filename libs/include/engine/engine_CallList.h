@@ -22,7 +22,6 @@
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
     ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \
-    ENGINE_CALL(void, probe_objects_draw, (void* pObject, void* pHolder, uint32_t viewSlot, uint32_t isProbeView)) \
     ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
     ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
     ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
@@ -39,33 +38,7 @@
     ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
     ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
     ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
-    ENGINE_CALL(void, volume_mask_camera_set, (float nearDistance, float farDistance, void* pMask, uint32_t viewSlot, const void* pProjection, const void* pViewMatrix)) \
-    ENGINE_CALL(void, volume_mask_models_draw, (void* pMask, void* pHolder, uint32_t viewSlot)) \
-    ENGINE_CALL(void, volume_mask_draw, (void* pMask, void* pHolder, uint32_t viewSlot, void* pDepth)) \
-    ENGINE_CALL(void, map_frame_hook, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(uint32_t, vfx_view_has_method, (const void* pView, uint32_t method)) \
-    ENGINE_CALL(uint64_t, actor_model_list, (void* pActor)) \
-    ENGINE_CALL(void, model_list_point_calc, (void* pList, void* pSphere)) \
-    ENGINE_CALL(void, texture_copy_levels, (void* pFrom, void* pHolder, void* pTo)) \
-    ENGINE_CALL(void, snapshot_request_repeat, (void* pRequest)) \
-    ENGINE_CALL(void, snapshot_request_move, (void* pList, void* pNode)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
-    ENGINE_CALL(void, prepare_requests, (void* pRequests, void* pHolder)) \
-    ENGINE_CALL(void, pass_end_view_images, (void* pObject, void* pHolder, uint32_t viewSlot, void* pPipeline, void* pInputs, void* pUnk)) \
-    ENGINE_CALL(void, noise_gradient_render, (void* pNoise, void* pHolder)) \
-    ENGINE_CALL(void, noise_gen_holder_render, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(void, color_copy_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pTarget, const void* pViewport)) \
-    ENGINE_CALL(void, color_copy_end_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pSize)) \
-    ENGINE_CALL(void, color_copy_middle_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
-    ENGINE_CALL(void, color_copy_texture_part_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
-    ENGINE_CALL(void, color_copy_optional_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pView)) \
-    ENGINE_CALL(void, color_copy_first_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, color_copy_layers_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, color_copy_last_draw, (void* pObject, void* pHolder, void* pView)) \
-    ENGINE_CALL(uint64_t, bake_light_lists, (void* pManager)) \
-    ENGINE_CALL(void, color_copy_textures_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pConfig)) \
-    ENGINE_CALL(void, color_copy_result_draw, (void* pObject, void* pHolder, uint32_t viewSlot, const void* pInput)) \
-    ENGINE_CALL(void, color_copy_second_draw, (void* pObject, void* pHolder, uint32_t kind, const void* pArgument, const void* pTarget, const void* pViewport)) \
     ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
     ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
     ENGINE_CALL(void, light_actor_restart, (void* pActor)) \

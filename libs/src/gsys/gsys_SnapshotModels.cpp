@@ -3,6 +3,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 
@@ -180,8 +181,7 @@ void SnapshotModels::Reduce(agl::DrawHolder& holder, const agl::DynamicTexture& 
 }
 
 void SnapshotModels::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
-    const engine::Calls& calls = engine::GetCalls();
-    if (drawsProbeObjects == 1) calls.probe_objects_draw(probeObjects, &holder, 0, 1);
+    if (drawsProbeObjects == 1) DrawProbeObjects(probeObjects, holder, 0, 1);
     if (pRequest == nullptr) return;
     agl::DynamicTexture& target = *pRequest->pTarget;
     const u32 width = target.GetWidth();
@@ -198,16 +198,16 @@ void SnapshotModels::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     Free(expanded);
     Reduce(holder, color, pCopied != nullptr ? *pCopied : target);
     if (pCopied != nullptr) {
-        calls.texture_copy_levels(pCopied, &holder, &target);
+        CopyTextureLevels(pCopied, holder, &target);
         Free(*pCopied);
     }
     Free(color);
     Free(depth);
     pRequest->pShown->SetMemory(target.memory, false);
     if (pRequest->isRepeated == 1) {
-        calls.snapshot_request_repeat(pRequest);
+        RepeatSnapshotRequest(pRequest);
     } else {
-        calls.snapshot_request_move(doneList, pRequest->listNode);
+        MoveSnapshotRequest(doneList, pRequest->listNode);
     }
     pRequest->isDrawn = 1;
     pRequest->isPending = 0;

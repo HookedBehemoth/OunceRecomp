@@ -5,6 +5,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
 
 namespace gsys {
@@ -94,11 +95,10 @@ void DrawVolumeMask(const ViewItemRenderer& items, agl::DrawHolder& holder, RmVi
     mask.width = agl::record::GetShown(target).GetWidth();
     mask.height = agl::record::GetShown(target).GetHeight();
     const Camera& camera = *reinterpret_cast<const Camera* const&>(reinterpret_cast<const agl::record::ViewTargets&>(view).pOptions);
-    const engine::Calls& calls = engine::GetCalls();
-    calls.volume_mask_camera_set(camera.nearDistance, camera.farDistance, pObject, slot, &camera.projection, &camera.viewMatrix);
+    SetVolumeMaskCamera(camera.nearDistance, camera.farDistance, pObject, slot, &camera.projection, &camera.viewMatrix);
     SetShadow(mask, shadows.pShadows[slot < shadows.shadowCount ? slot : 0u]);
-    calls.volume_mask_models_draw(pObject, &holder, slot);
-    calls.volume_mask_draw(pObject, &holder, slot, GetDepth(entry));
+    DrawVolumeMaskModels(pObject, holder, slot);
+    DrawVolumeMaskTarget(pObject, holder, slot, GetDepth(entry));
 }
 
 }  // namespace gsys
