@@ -20,7 +20,6 @@ void DrawColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void*
 void DrawSecondColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void* pArgument, const void* pTarget, const void* pViewport) { CallGame<void>(GAME_FUNCTION(color_copy_second_draw), pObject, &holder, kind, pArgument, pTarget, pViewport); }
 void PrepareRequests(void* pRequests, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(prepare_requests), pRequests, &holder); }
 void DrawEndViewImages(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pPipeline, void* pInputs, void* pUnk) { CallGame<void>(GAME_FUNCTION(pass_end_view_images), pObject, &holder, viewSlot, pPipeline, pInputs, pUnk); }
-void UpdateMapFrame(void* pObject, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(map_frame_hook), pObject, &holder); }
 void DrawProbeObjects(void* pObject, agl::DrawHolder& holder, u32 viewSlot, u32 isProbeView) { CallGame<void>(GAME_FUNCTION(probe_objects_draw), pObject, &holder, viewSlot, isProbeView); }
 void* GetBakeLightLists(void* pManager) { return CallGame<void*>(GAME_FUNCTION(bake_light_lists), pManager); }
 void SetVolumeMaskCamera(f32 nearDistance, f32 farDistance, void* pMask, u32 viewSlot, const void* pProjection, const void* pViewMatrix) { CallGame<void>(GAME_FUNCTION(volume_mask_camera_set), nearDistance, farDistance, pMask, viewSlot, pProjection, pViewMatrix); }

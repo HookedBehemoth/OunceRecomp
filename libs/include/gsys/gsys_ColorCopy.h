@@ -35,6 +35,7 @@ struct ColorCopyEvent {
 static_assert(NN_OFFSETOF(ColorCopyEvent, pView) == 0x10);
 static_assert(NN_OFFSETOF(ColorCopyEvent, kind) == 0x1c);
 
+struct MapFrame;              // gsys_MapFrame.h
 struct CubeFaceDrawEvent;     // gsys_CubeFaceDraw.h
 struct BakeLightDraw;         // gsys_BakeLightDraw.h
 struct CameraAlphaRenderer;   // gsys_CameraAlpha.h
@@ -513,7 +514,7 @@ struct ColorCopyPass {
     EndTargets* pEndTargets = nullptr;                 // +0x0b58
     TexturePart* pTexturePart = nullptr;               // +0x0b60
     Fluid* pFluid = nullptr;                           // +0x0b68
-    void* pMapFrame = nullptr;                         // +0x0b70
+    MapFrame* pMapFrame = nullptr;                     // +0x0b70
     StatePart* pState = nullptr;                      // +0x0b78: a state is set before the draws
     SceneDispatchSource* pDispatchSource = nullptr;    // +0x0b80
     Values* pValues = nullptr;                         // +0x0b88

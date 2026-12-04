@@ -10,6 +10,7 @@
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_Water.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_MapFrame.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Snapshot.h"
 #include "gsys/gsys_SunShadow.h"
@@ -36,7 +37,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    UpdateMapFrame(pMapFrame, holder);
+    pMapFrame->Update(holder);
     pTexturePart->DrawDepthProbes(holder, viewSlot, view);
     depthProbesEvent.Signal(holder);
 

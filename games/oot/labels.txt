@@ -1594,7 +1594,7 @@
 8361b1a0 pass_radial_blur                 # docs/graphics/frame-passes.md P2: via f_8361b290 "radial_blur_HalfBuffer"
 80270b10 pass_aa                          # layer_step_kind9: pass_smaa + pass_aa_color
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
-8048d2f0 map_frame_hook                   # docs/graphics/frame-passes.md M2: stage 0: "HyruleField_Adult", "KakarikoVillage" branches # ?
+8048d2f0 map_frame_hook                   # libs/src/gsys/gsys_MapFrame.cpp: writes new heights into a copy of the scene's height map where the game's flags ask for it (HyruleField_Adult, KakarikoVillage, stages 4 and 7)
 802a0590 pass_ssao_chain                  # stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
 8067a5f0 pass_nld_levels                  # pass_nld_chain, "Nld(Full)" pass_linear_depth (mode 2, flags bit 0), then f_8067a850 for the half / quarter levels
 8067a850 pass_nld_level                   # one reduced linear-depth level (x5 0 half, 1 quarter) via pass_half_nld_max; ? the flag bits that pick it

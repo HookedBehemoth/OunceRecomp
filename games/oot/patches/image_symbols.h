@@ -96,7 +96,6 @@ GAME_FN(0x806986e0, none, f_color_copy_draw, x0, x1, w2, x3, x4);
 GAME_FN(0x80696910, none, f_color_copy_second_draw, x0, x1, w2, x3, x4, x5);
 GAME_FN(0x80290cc0, none, f_prepare_requests, x0, x1);
 GAME_FN(0x80291950, none, f_pass_end_view_images, x0, x1, w2, x3, x4, x5);
-GAME_FN(0x8048d2f0, none, f_map_frame_hook, x0, x1);
 GAME_FN(0x835bc620, none, f_probe_objects_draw, x0, x1, w2, w3);
 GAME_FN(0x801b1a30, x0, f_bake_light_lists, x0);
 GAME_FN(0x834c2630, none, f_volume_mask_camera_set, s0, s1, x0, w1, x2, x3);

@@ -9,7 +9,6 @@
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
-#include "gsys/gsys_MapFrame.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "gsys/gsys_BeforeWater.h"
@@ -171,10 +170,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_pass_inline
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_material_bind(void* context, const void* item) {
     return gsys::BindMaterial(*static_cast<gsys::JobContext*>(context), *static_cast<const gsys::SetupShapeItem*>(item));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_map_frame_fill(const void* map, void* holder, const void* program, const void* values) {
-    static_cast<const gsys::MapFrame*>(map)->Fill(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::ShaderProgram*>(program),
-                                                  *static_cast<const gsys::MapFrame::Values*>(values));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_smaa_layer(void* layer, void* holder, const void* target) {
     static_cast<gsys::SmaaLayer*>(layer)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::SmaaLayer::Target*>(target));

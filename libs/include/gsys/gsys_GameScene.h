@@ -21,7 +21,6 @@ void DrawColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void*
 void DrawSecondColorCopy(void* pObject, agl::DrawHolder& holder, u32 kind, const void* pArgument, const void* pTarget, const void* pViewport);   // color_copy_second_draw
 void PrepareRequests(void* pRequests, agl::DrawHolder& holder);   // prepare_requests
 void DrawEndViewImages(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pPipeline, void* pInputs, void* pUnk);   // pass_end_view_images
-void UpdateMapFrame(void* pObject, agl::DrawHolder& holder);   // map_frame_hook
 void DrawProbeObjects(void* pObject, agl::DrawHolder& holder, u32 viewSlot, u32 isProbeView);   // probe_objects_draw
 void* GetBakeLightLists(void* pManager);   // bake_light_lists
 void SetVolumeMaskCamera(f32 nearDistance, f32 farDistance, void* pMask, u32 viewSlot, const void* pProjection, const void* pViewMatrix);   // volume_mask_camera_set
