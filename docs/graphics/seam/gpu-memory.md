@@ -10,7 +10,7 @@ today. It was made by reading code only; nothing was run. It describes 19d256074
 | game | the game's function runs, and no libs code was found | 123 | 87,167 |
 | libs, not connected | libs has the code, the game's still runs | 83 | 62,392 |
 | game, with a patch | the game's function runs, a patch changes a part | 17 | 5,156 |
-| libs | our code runs with hr.spine on | 12 | 12,645 |
+| libs | our code runs | 12 | 12,645 |
 | not proven | reading alone gives no answer | 9 | 8,307 |
 | all | | 244 | 175,667 |
 
@@ -112,31 +112,31 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `ubo_view_small_block_write` 0x80075d40 | light cluster block of a view | write | every frame | libs, under `hr.spine` | `ViewFrustumCluster::WriteBlock` | 259 |
-| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | libs, under `hr.spine` | `RmViewRecord::WriteSceneView` | 661 |
-| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | libs, under `hr.spine` | `LocalShadowManager::BeginFrame` | 214 |
-| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | libs, under `hr.spine` | `RmViewRecord::WriteViewPool` | 559 |
-| `env_light_gather` 0x80366e00 | environment lights | write | every frame | libs, under `hr.spine` | `EnvLightScene::Gather` | 291 |
-| `water_volume_view_list_build` 0x8034cea0 | water volume blocks (0x70 bytes each) | write | every frame, per view | libs, under `hr.spine` | `BuildWaterVolumeViewList` | 499 |
-| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | libs, under `hr.spine` | `ScreenSpaceShadow::UpdateView` | 272 |
-| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | libs, under `hr.spine` | `SunOcclusion::UpdateView` | 236 |
-| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | libs, under `hr.spine` | `ShapeBlock::Update` | 246 |
-| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | libs, under `hr.spine` | `EnvItemCamera::Update` | 213 |
-| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | libs, under `hr.spine` | `GpuCullCamera::Update` | 139 |
-| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | libs, under `hr.spine` | `Ssao::UpdateBlur` | 191 |
-| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | libs, under `hr.spine` | `EnvAf8::UpdateView` | 121 |
-| `f_803521d0` | local shadows' lights | write | every frame, per view | libs, under `hr.spine` | `EnvBa0::WriteLights` | 84 |
-| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | libs, under `hr.spine` | `Ssao::UpdateView` | 227 |
-| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | libs, under `hr.spine` | `EnvWhiteBalance::Update` | 515 |
-| `fluid_update` 0x8048b8a0 | fluid grid block | write | every frame | libs, under `hr.spine` | `UpdateFluid` | 1682 |
-| `water_surface_sim_update` 0x8048d9a0 | water surface simulation's block | write | every frame | libs, under `hr.spine` | `UpdateWaterSurface` | 999 |
-| `volume_fog_update` 0x80491580 | volume fog's block and areas | write | every frame | libs, under `hr.spine` | `UpdateVolumeFog` | 889 |
-| `f_80493950` | exposure and tone curve blocks | write | every frame | libs, under `hr.spine` | `UpdateToneCurve` | 269 |
-| `f_80499dd0` | a phase 4 block of the scene | write | every frame | libs, under `hr.spine` | `EnvC10::Update` | 122 |
-| `sky_atmosphere_block_write` 0x8049a0c0 | sky's atmosphere block | write | every frame | libs, under `hr.spine` | `WriteSkyAtmosphereBlock` | 410 |
-| `sky_dims_block_write` 0x808462f0 | sky's dimensions block | write | at set-up and on changes (guess) | libs, under `hr.spine` | `WriteSkyDimsBlock` | 194 |
-| `f_8049bac0` | the pushes on the water | write | every frame | libs, under `hr.spine` | `WaterPushes::Write` | 464 |
-| `f_8049ce90` | the pushes on the fluid | write | every frame | libs, under `hr.spine` | `WriteFluidPushes` | 588 |
+| `ubo_view_small_block_write` 0x80075d40 | light cluster block of a view | write | every frame | libs | `ViewFrustumCluster::WriteBlock` | 259 |
+| `ubo_model_scene_view_write` 0x80364ee0 | view block: model scene members | write | every frame, per view | libs | `RmViewRecord::WriteSceneView` | 661 |
+| `ubo_view_copy_flip` 0x80364ac0 | flips the view blocks' copies | write | every frame | libs | `LocalShadowManager::BeginFrame` | 214 |
+| `ubo_view_pool_write` 0x80354ac0 | small views' camera block (cube faces) | write | every frame | libs | `RmViewRecord::WriteViewPool` | 559 |
+| `env_light_gather` 0x80366e00 | environment lights | write | every frame | libs | `EnvLightScene::Gather` | 291 |
+| `water_volume_view_list_build` 0x8034cea0 | water volume blocks (0x70 bytes each) | write | every frame, per view | libs | `BuildWaterVolumeViewList` | 499 |
+| `screen_space_shadow_view_update` 0x8034eff0 | screen space shadow's context block | write | every frame, per view | libs | `ScreenSpaceShadow::UpdateView` | 272 |
+| `f_8034f8c0` | a per view block (f_8034f8c0) | write | every frame, per view | libs | `SunOcclusion::UpdateView` | 236 |
+| `f_8034fc80` | a per view block (f_8034fc80) | write | every frame, per view | libs | `ShapeBlock::Update` | 246 |
+| `f_80350060` | a per view block (f_80350060) | write | every frame, per view | libs | `EnvItemCamera::Update` | 213 |
+| `f_80350610` | a per view block (f_80350610) | write | every frame, per view | libs | `GpuCullCamera::Update` | 139 |
+| `f_80350840` | a per view block with exponentials (f_80350840) | write | every frame, per view | libs | `Ssao::UpdateBlur` | 191 |
+| `f_80351bb0` | a per view block (f_80351bb0) | write | every frame, per view | libs | `EnvAf8::UpdateView` | 121 |
+| `f_803521d0` | local shadows' lights | write | every frame, per view | libs | `EnvBa0::WriteLights` | 84 |
+| `f_80355990` | a per view block (f_80355990) | write | every frame, per view | libs | `Ssao::UpdateView` | 227 |
+| `scene_white_balance_update` 0x80355d20 | white balance block | write | every frame, per view | libs | `EnvWhiteBalance::Update` | 515 |
+| `fluid_update` 0x8048b8a0 | fluid grid block | write | every frame | libs | `UpdateFluid` | 1682 |
+| `water_surface_sim_update` 0x8048d9a0 | water surface simulation's block | write | every frame | libs | `UpdateWaterSurface` | 999 |
+| `volume_fog_update` 0x80491580 | volume fog's block and areas | write | every frame | libs | `UpdateVolumeFog` | 889 |
+| `f_80493950` | exposure and tone curve blocks | write | every frame | libs | `UpdateToneCurve` | 269 |
+| `f_80499dd0` | a phase 4 block of the scene | write | every frame | libs | `EnvC10::Update` | 122 |
+| `sky_atmosphere_block_write` 0x8049a0c0 | sky's atmosphere block | write | every frame | libs | `WriteSkyAtmosphereBlock` | 410 |
+| `sky_dims_block_write` 0x808462f0 | sky's dimensions block | write | at set-up and on changes (guess) | libs | `WriteSkyDimsBlock` | 194 |
+| `f_8049bac0` | the pushes on the water | write | every frame | libs | `WaterPushes::Write` | 464 |
+| `f_8049ce90` | the pushes on the fluid | write | every frame | libs | `WriteFluidPushes` | 588 |
 | `ubo_view_camera_write` 0x806dc520 | view's camera block | write | every frame | libs | – | 1532 |
 | `ubo_env_block_write` 0x808a3050 | environment block | write | first bind each frame | libs | – | 1205 |
 | `depth_grid_constants_write` 0x80680730 | depth grid's constants (0x390) | write | every frame | libs | – | 276 |
@@ -149,7 +149,7 @@ item tables, so they are one row below.
 | `f_807d1720` | a 1567-instruction scene set-up with blocks and a texture | write | once a scene | game | port | 1567 |
 | `f_80802990` | caller of f_83579030, which writes a block with exponentials | write | not traced | game | trace it | 210 |
 | `f_8007e200` | shadow projection items' block | write | every frame | game | port (bit 6 of the graphics node) | 549 |
-| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | libs, under `hr.spine` | `SunShadowModule::UpdateFrame` | 292 |
+| `proj_shadow_items_update` 0x805283d0 | shadow projection rows, texture ids | write | every frame | libs | `SunShadowModule::UpdateFrame` | 292 |
 | `f_800700a0` | a block in layer step 0 | write | every frame | game | libs calls it as the game's; port (170) | 170 |
 | `f_83625e60` | a block with f_83626740 (f_83625e60, f_83626230) | write | not traced | game | trace it | 241 |
 | `f_83b402f0` | blocks named "Neutral" (with f_83b40c20, f_83b41d80, f_83b41e50, f_83b41ff0) | write | not traced | game | trace it (color correction by its string, guess) | 493 |
@@ -162,7 +162,7 @@ item tables, so they are one row below.
 | `f_8068e390` | terrain frame step: views' blocks (with f_8068eee0) | write | every frame | game | port; by pointer | 628 |
 | `f_80c9b090` | a block copy flip in a 1014-instruction function | write | not traced | game | trace it | 1014 |
 | `f_8035fc80` | a block copy flip (f_8035fc80, 884) | write | not traced | game | trace it | 884 |
-| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | libs, under `hr.spine` | `VfxGsysState::UpdateViewBlock` | 818 |
+| `f_8048fee0` | a block copy flip (f_8048fee0, 818) | write | not traced | libs | `VfxGsysState::UpdateViewBlock` | 818 |
 | `f_80464e60` | a block copy flip (f_80464e60, 642) | write | not traced | game | trace it | 642 |
 | `ubo_object_set_copy` 0x80c55070 | the shared flip of a block's copy (23 callers) | write | per caller | game | goes with its callers | 53 |
 | `ubo_object_flush` 0x80c583d0 | the shared flush of a block's copy (58 callers) | flush | per caller | game | goes with its callers | 89 |
@@ -220,14 +220,14 @@ item tables, so they are one row below.
 
 | Function | What memory | Access | How often | Owner now | Needed to connect it | Size |
 |---|---|---|---|---|---|---|
-| `vfx_particle_stream_write` 0x81260600 | an emitter's values, particles, live list and block; the stripes' vertices | write | every frame, per emitter | libs, under `hr.spine` | hook 0x81270c20 (`EmitterSet::WriteEngineGpuData`); no run reached the stripes | 620 |
+| `vfx_particle_stream_write` 0x81260600 | an emitter's values, particles, live list and block; the stripes' vertices | write | every frame, per emitter | libs | hook 0x81270c20 (`EmitterSet::WriteEngineGpuData`); no run reached the stripes | 620 |
 | `vfx_attr_buffer_copy_dirty` 0x81267bc0 | an effect owner's set-up: channels, values, buffers (the label names one piece of it) | write | once per emitter set resource | libs, not connected | `EmitterOwner` set-up (vfx_EmitterOwner.cpp); hook it | 691 |
-| `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs, under `hr.spine` | inside the two set-ups below (`Emitter::Init`); the emitter's set-up no longer runs in the game | 2685 |
-| `vfx_eset_create` 0x8126f440 (with f_8126eb80) | an effect set's memory, GPU buffers and emitters | write | per set | libs, under `hr.spine` | hook 0x8126f440 (`EmitterSet::Create`); the emitter's constructor 0x8125af80 and the heaps are called in the game | 600 |
-| `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs, under `hr.spine` | hooks 0x8126f660 (`EmitterSet::Init`) and 0x8126ff40 (`EmitterSet::InitPendingEmitters`); modules, renderers and gsys' callbacks are called in the game; the set-ups of the GPU memory an emitter makes itself and of the stripes: read only | 565 |
+| `vfx_emitter_init` 0x8125b9c0 | emitter's buffers | write | per emitter | libs | inside the two set-ups below (`Emitter::Init`); the emitter's set-up no longer runs in the game | 2685 |
+| `vfx_eset_create` 0x8126f440 (with f_8126eb80) | an effect set's memory, GPU buffers and emitters | write | per set | libs | hook 0x8126f440 (`EmitterSet::Create`); the emitter's constructor 0x8125af80 and the heaps are called in the game | 600 |
+| `vfx_eset_init` 0x8126f660 | effect set's buffers (with f_8126ff40) | write | per set | libs | hooks 0x8126f660 (`EmitterSet::Init`) and 0x8126ff40 (`EmitterSet::InitPendingEmitters`); modules, renderers and gsys' callbacks are called in the game; the set-ups of the GPU memory an emitter makes itself and of the stripes: read only | 565 |
 | `vfx_view_block_upload` 0x8124dcc0 | view block in the core ring | write | per draw | libs, not connected | `TemporaryBuffer::UploadBlock`; reached through the effects draw that libs has. Which game callers are left is not traced | 49 |
-| `f_8124dd90` | GPU emitters' block | write | per compute | libs, under `hr.spine` | part of `EmitterOwner::BindComputeProgram` | 79 |
-| `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | libs, under `hr.spine` | `BindVfxRenderer` | 827 |
+| `f_8124dd90` | GPU emitters' block | write | per compute | libs | part of `EmitterOwner::BindComputeProgram` | 79 |
+| `f_80105170` | dynamic vertex buffer of a custom draw (with f_80107680) | write | by pointer, not traced | libs | `BindVfxRenderer` | 827 |
 | `f_81298aa0` | renderers' buffers (812a1020, 812a6bc0; the frame's writes 81299720, 812a3dc0, 812a87c0 are libs', vfx_StripeRenderer.cpp) | write | per emitter, by pointer | game | port with the renderers | 415 |
 | `vfx_particle_set_f32` 0x812f0eb0 | GPU particles' fields set by the CPU (812f0eb0..812f1030, five setters) | write | per new particle | libs, not connected | particle setters in vfx_Particle.cpp; they go with the effect simulation | 17 |
 | `f_83577c80` | a debug or tool mesh (f_83577c80) | write | not traced | game | trace it | 117 |

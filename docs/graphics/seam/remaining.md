@@ -50,14 +50,14 @@ done).
 - **One group of about 23 small per-view functions blocks three roots.** The two scene job handlers `0x831f25a0` and
   `0x80ad5850` and `dynres_a` call the same functions. Port them once (C13, C14). With their two callers they are about 9,000 instructions;
   two levels of calls reach 13,300. 16 of them and the two handlers are in libs now (`gsys_SceneJobs.h`); the rows below are left.
-- **The record draws are translated** (`gsys_RenderJob.h`; no test; run in the Deku Tree with `hr.spine`): `render_job_record` 0x80084de0, its 256 record
+- **The record draws are translated** (`gsys_RenderJob.h`; no test; run in the Deku Tree): `render_job_record` 0x80084de0, its 256 record
   loops (one template), `pass_draw_inline` 0x80681320, the state binds 0x80078b10 and 0x80077d60, the item draw 0x80078fc0,
   and in `gsys_MaterialBind.h` `draw_material_bind` 0x8008fc00 with what it calls (0x83604500, 0x802a03f0, 0x835c2690,
   0x83606290) and `occl_gating_a/b/c`; untested: no scene was seen to draw an index stream or blended vertex buffers.
-  `hr.spine` runs them. The items' own draws (instanced, delegate, owner and effect
+  The items' own draws (instanced, delegate, owner and effect
   items), the sampler update, a linked shape's draw and the env block's write run as libs' code too. They still call the
   game for the registration of samplers, the effects' and water's draws, other models' own draws, the environment
-  objects' casts, and callbacks. The drawers have no test; `hr.spine_check` compares the NVN calls they make in two
+  objects' casts, and callbacks. The drawers have no test; a check, gone since, compared the NVN calls they make in two
   scenes, and the env block byte by byte. The paths those scenes do not take are untested.
 - **The sun shadow's pass is translated** (package 8): `pass_sun_shadow`, its cascades, the allocation of its texture and
   `sun_shadow_view_end`. Left in the game: the debug display and `pass_sun_shadow_quality_init`, which draws nothing. The shadows of other lights drawn by this pass are untested.

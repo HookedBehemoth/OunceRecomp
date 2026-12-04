@@ -37,11 +37,9 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
   the game relies on it.
 - **GPU-culled mesh draws read task and mesh storage buffers they did not bind.** Two things make each job bind them:
   - libs' recorder (`BindInheritedStorages` in `gsys_RenderJob.cpp`) binds storage slots 0-3 of every stage first: the
-    job's own view's two blocks, the probes' addresses and the scene's tint. With `hr.spine` off
-    `games/oot/patches/mesh_system.c` does, from the view the system binder saw last.
-    The two differ in one view: the environment cube's 128x128 faces have the default block at slots 0 and 1, where the
-    patch binds the main view's lights and clusters. So a check (`hr.spine_check`) makes the patch bind the job's own view too.
-    Which block the console has there in those jobs is not proven, and the check cannot see a wrong view at slots 0 and 1.
+    job's own view's two blocks, the probes' addresses and the scene's tint.
+    The environment cube's 128x128 faces have the default block at slots 0 and 1. Which block the console has there in
+    those jobs is not proven.
   - `games/oot/patches/mesh_binds.c` makes three culled-mesh drawers bind the two buffers that the culled-instance drawer
     binds for itself. A binder binds nothing when the program has no slot for the name, so other programs don't change.
 
@@ -76,7 +74,7 @@ faults).
 
 ## Check that the job patches apply
 
-Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh system" (`hr.spine` off), "mesh
+Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh
 binds", "job sync"). In steady play, the "passes" line shows no inline passes of keys a recorder asked
 for, except on a key's first frame.
 

@@ -237,7 +237,7 @@ extern "C" {
     B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
     S(HR_HOST_LIB, "hr.host_lib", DEV, "", "the module with the translated frame (empty: hookshot_hrhost.so beside the game's executable, else the checkout's build/zoo/hrhost)") \
-    I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 3, "(2: the game's render jobs against the game's; 3: libs' against libs') OoT: with hr.spine, each checked function runs as libs' code without effect and then as the game's, and the log has the first NVN call that differs (games/oot/patches/spine_check.h)") \
+    I(HR_SPINE_CHECK, "hr.spine_check", DEV, 0, 0, 2, "OoT: 1: the hooks that are not confirmed run as the game's code and as libs', and the log has what differs (games/oot/patches/spine_check.h); 2: the game's code in both, for the checks over two frames") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
     S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")

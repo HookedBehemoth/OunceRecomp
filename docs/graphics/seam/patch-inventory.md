@@ -1,7 +1,7 @@
 # Which game patches go, and when
 
 All 41 files in `games/oot/patches` (839 patches, 20,948 lines of C). Read at `19d256074`, 2026-12-03. Nothing was run
-or built. "Our code" is libs; it runs with `hr.spine=1`, the default since `wt/spine-default`.
+or built. "Our code" is libs; it always runs.
 
 **What goes.** The game's own recording of its picture, the patches that only serve it, and the mirror draw.
 **What stays.** The NVN side (`runtime/nvn_*.c`, `renderer/`). Both paths use it. Texture loading, memory pools and
@@ -54,8 +54,7 @@ Delete with them: the six settings in `renderer/api/settings.h`, their lines in 
 
 ## B: delete once our code is on by default
 
-"On by default" must also mean that the game's version can no longer be picked. `hr.spine_check` runs the game's version
-on purpose, so it has to go first, or some rows must stay for it.
+Deleted, with the switch `hr.spine`. The check stays for ten hooks (`tools/dropoff/keep.txt`).
 
 | File, group | What it does | Game function | Patches | Lines | Kind | Spine on: what happens | libs does it by |
 |---|---|---|---|---|---|---|---|
@@ -132,8 +131,8 @@ hr itself, the zoo, `cmp_check` and `hrhost/engine_blocks.h` went the same day.
 1. **A.** Nothing blocks it. Build, then run Hyrule Field and the Deku Tree with the spine off and on. Delete NOP and row in one commit.
 2. **F, the drops** (`diag_env`, `diag_nodata`, 0x80083960). Nothing blocks them.
 3. **Turn our code on by default.** See below.
-4. **Remove `hr.spine_check` and the off mode.** Blocked by 3 and by a wait to see no need to go back.
-5. **B**: `rt_slots.c` first (largest; **churn** test), then `mesh_system.c`, `depth_copy.c`, then single rows. Blocked by 4.
+4. **The off mode** is gone; `hr.spine_check` is left for ten hooks.
+5. **B**: `rt_slots.c`, `mesh_system.c` and the single rows are deleted; `depth_copy.c` is left.
 6. **E** is done. `diag_trace.c` and `state_snap.c` can go next.
 7. **C**: the callbacks of `job_sync.c`, the mesh drawers, the cull records, the settings package. `passes.c` needs only
    that libs tells the renderer the formats.

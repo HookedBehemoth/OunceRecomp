@@ -13,7 +13,7 @@ code (libs) then owns all memory the GPU uses, every upload, and every read of G
 
 996 game functions call NVN (458,973 instructions). They use 286 of the 735 NVN functions the game loads.
 
-| Owner now (with hr.spine on) | Functions | Instructions |
+| Owner now | Functions | Instructions |
 |---|---|---|
 | **Ours, and reached** | **477** | **246,909** |
 | – we hook the function itself | 86 | 84,557 |
@@ -270,7 +270,7 @@ the same per section (`frame_spine_foliage.c`, ...) keeps conflicts to one line 
 | `wt/agent-views3` (b30072d20) | base sizes, levels, restart of the 3D scale | part of C | C whole, then A + B |
 | `wt/readbacks` (8148e9d23) | depth grid, light visibility, exposure sums, cull lists and grass cut, AI visibility, depth analysis: 7 hooks; 11 functions of the table (5,486 instructions) become ours | D and E, and one game answer | E whole; then the last readers: gather query `f_82c201c0`, `gpu_result_block_b_read`, GPU timings, terrain texels |
 | `wt/agent-cull-2` (e42ba96ac) | particles' draw and renderers' set-up | G; no row of the table moves, because NVN is behind wrappers | G whole: `vfx_compute_program_bind`, volumes, streams, set-up |
-| `wt/spine-default` (1e973d767) | hr.spine on by default, the module is built and shipped by `ounce build oot` | enables every "patch removed" above | hr's removal, section 4 |
+| `wt/spine-default` (1e973d767) | the translated frame on by default, the module is built and shipped by `ounce build oot` | enables every "patch removed" above | hr's removal, section 4 |
 | `wt/drop-check` | drop the comparison | no such branch exists yet | it lets section B of patch-inventory.md go. Do it after the first batch: the check is the best test of D |
 
 ## 4. What the module needs from hr, the zoo and hrhost

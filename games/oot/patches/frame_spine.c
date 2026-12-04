@@ -136,7 +136,6 @@ void hr_host_dynamic_resolution_ran(void) { hos_dynres_runs++; }
 uint64_t oot_picture_size(void), oot_window_frame_size(void);   /* oot_probes.c */
 uint64_t hr_host_picture_size(void) { return oot_picture_size(); }
 uint32_t oot_display_refresh(uint64_t config);
-int oot_frame_refresh(int set);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }

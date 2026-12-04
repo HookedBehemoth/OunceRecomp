@@ -58,7 +58,7 @@ The main thread calls the lists later, in the draw phase: `layer_lists_call_call
 ## How translated code calls NVN and the game
 
 - A `PATCH_FUNC` in `games/oot/patches/frame_spine.c` runs the translated function in place of the game's, on the game's
-  own objects and threads. Addresses are the same on both sides, so nothing is copied. The setting is `hr.spine`.
+  own objects and threads. Addresses are the same on both sides, so nothing is copied.
 - **NVN:** `libs/include/nvn/nvn_ProcList.h`, one line per entry. Each entry fills a register block and calls the
   renderer's function. No game code is in between.
 - **The game:** `libs/include/engine/engine_CallList.h` is the list of what still runs in the game: functions, virtual
@@ -131,12 +131,12 @@ The game sorts the pointers but takes jobs from the entries' own array (0x800814
 
 ### Which schedulers run
 
-Seen in both scenes (the Deku Tree and Hyrule Field, hr.spine on, from the log's first use on each thread):
+Seen in both scenes (the Deku Tree and Hyrule Field, from the log's first use on each thread):
 
 | Function | Runs? | On which threads |
 |---|---|---|
 | `job_scheduler` 0x8007fe60 | yes | all six: the main thread and ModuleSystemWorker1 to 5 |
-| `job_scheduler_sibling` 0x80083580 | yes, as a layer job's own run. With hr.spine on, libs does all of it, and a patch does the same for the game's third list | all six, in both scenes |
+| `job_scheduler_sibling` 0x80083580 | yes, as a layer job's own run. libs does all of it, and a patch does the same for the game's third list | all six, in both scenes |
 | `job_scheduler_virtual` 0x80083960 | never called; its inlined copy in `job_scheduler` does run | – |
 
 Over a run, a thread gets nearly every bit of 0x3ffff (bits 0 to 17). Bits 9, 0xa and 0xf came up on all six threads.
@@ -236,13 +236,13 @@ not `gbuffer_textures_set` or the other G-buffer passes: its G-buffer path (`Dra
 
 ### Comparing a pass over two frames
 
-For a pass that cannot run twice in a frame, `spine_alternate_begin` (`spine_check.h`, on with `hr.spine_check=1`) runs the
+Only for the hooks that are not confirmed yet. For a pass that cannot run twice in a frame, `spine_alternate_begin` (`spine_check.h`, on with `hr.spine_check=1`) runs the
 game's version in one frame and libs' in the next. Compared: the names and order of the command buffer and state calls, and
 their small numbers. Not compared: addresses, handles, the contents of uniform blocks and push constants.
 
 ### Uniform writes after the hand-over: who does each
 
-Each must run exactly once: by us or by the game, never both and never neither. Column "Who" is with hr.spine on.
+Each must run exactly once: by us or by the game, never both and never neither.
 
 | Write | Where | Who | Once? |
 |---|---|---|---|
@@ -268,7 +268,7 @@ job) and `frame_spine.c` (the pass) run it.
 ### Patches inside replaced functions
 
 Found by `tools/re/lost_patches.py` over the patch addresses, the function ranges and the call graph, and by counting each patch's runs with
-`hr.spine` on and off (Hyrule Field, Deku Tree). Only these matter to the game; each is done by hand unless noted.
+libs' frame and with the game's (Hyrule Field, Deku Tree). Only these matter to the game; each is done by hand unless noted. The patches themselves are deleted where libs does it.
 
 | Patch | Inside | What it does | By hand |
 |---|---|---|---|
@@ -276,7 +276,7 @@ Found by `tools/re/lost_patches.py` over the patch addresses, the function range
 | `eng_jobs.c` 0x80085334 | `render_job_record` | the job's view | `name_job_list` |
 | `mesh_system.c` 0x800855a8 | `render_job_record` | binds for mesh shapes | libs' `BindInheritedStorages` |
 | `depth_copy.c` 0x806675d8 | `pass_soft_edge_depth` | barriers around a depth copy | in `gsys_SceneDepth.cpp` |
-| `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | libs' own (`agl_DynamicTexturePlaces.h`; the sizes: `gsys_LocalShadowMap.cpp`), the patch acts only with `hr.spine` off |
+| `rt_slots.c`, 6 places | `dta_alloc`, `dta_free`, `pass_local_shadow_depth` | places textures, sizes shadow maps | libs' own (`agl_DynamicTexturePlaces.h`; the sizes: `gsys_LocalShadowMap.cpp`) |
 | `pools.c` 0x8005f724 | `dta_alloc` | the pool's role | `dta_pool_record_create` is the game's, with its own role patch |
 | `graphics.c` 0x80669460, 0x8027e6dc, 0x8027f578 | sun shadow, bloom, depth of field | user settings | `sun_shadow_sizes_follow`, `is_bloom_wanted`, `is_depth_of_field_wanted` |
 | `oot_probes.c` 0x802a4824 | `draw_viewport_scissor` | the save picture's shape | `adjust_viewport` |
@@ -285,12 +285,6 @@ The other lost patches (`diag_trace.c`) only record.
 
 ## Comparing the NVN calls: hr.spine_check
 
-`--set hr.spine=1 --set hr.spine_check=1`: every render job and inline pass runs twice, first as the game's function, then
-as libs'. Both lists of NVN calls are written down and compared. Only the game's reach the GPU, so the picture is the
-game's. The log has a line every 1000 runs (`spine check: ...`) and the first differing call with its shape.
-How to check another function: `games/oot/patches/spine_check.h`.
-
-- Not compared: where command memory is, time stamps' addresses, state objects' addresses (their contents are).
-- `BindTexture` of the pass's textures 0x10 and 0x11 differs in a few jobs of some runs: the texture's number changes while
-  the job is recorded twice. libs compared with itself showed it too.
-- `job_sync.c` keeps 8 waits a job: recording a job more than twice lets some through as calls.
+`--set hr.spine_check=1`: the hooks that are not confirmed yet run the game's function too, and the log has what differs
+(`spine check: ...`). How it works, and how a hook is checked: `games/oot/patches/spine_check.h`. The confirmed hooks have
+no check any more: libs' function is the only one, and there is no switch back to the game's frame.
