@@ -1,5 +1,6 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_LocalShadow.h"
 
@@ -51,7 +52,7 @@ bool LocalShadowLight::UpdateResolve(const LocalShadowManager& manager) {
 
 void LocalShadowLight::WriteTextureHandle() {
     constexpr usize kMapOffset = 0x100;
-    engine::GetCalls().local_shadow_handle_write(reinterpret_cast<u8*>(this) + kMapOffset);
+    WriteLocalShadowHandle(reinterpret_cast<u8*>(this) + kMapOffset);
 }
 
 s32 LocalShadowLight::GetBlockData(EnvObjectBlockData& data) {

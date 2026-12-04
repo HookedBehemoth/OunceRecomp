@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
@@ -149,7 +150,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     agl::record::BarrierTarget barrier;
     barrier.pPool = this;   // (there is something to wait for)
     agl::record::Barrier(holder, barrier, {kFragments});
-    engine::GetCalls().layer_capture_begin(pCapture, &holder, drawn.pDynamicTexture);
+    agl::BeginLayerCapture(pCapture, holder, drawn.pDynamicTexture);
     agl::DrawState drawState;
     agl::record::Initialize(drawState);
     drawState.depthTest = 0;

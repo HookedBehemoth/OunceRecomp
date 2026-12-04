@@ -1,10 +1,12 @@
 #include "agl/agl_DepthBufferDraw.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_MotionBlur.h"
 #include "gsys/gsys_PassJobs.h"
@@ -146,7 +148,6 @@ private:
     }
     void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
 
-    const engine::Calls& calls = engine::GetCalls();
     RenderPipeline& pipeline;
     RenderPassConfig& config;
     agl::DrawHolder& holder;
@@ -199,7 +200,7 @@ void EffectStep::DrawReducedLayers() {
         CallJobs(kPass_ReducedB);
         EndViewTarget();
         constexpr s32 kPointAfterLayers = 5;
-        if ((options.depthAfterLayers & 1) != 0) calls.linear_depth_steps(GetDeferred(), &holder, kPointAfterLayers, &view);
+        if ((options.depthAfterLayers & 1) != 0) DrawLinearDepthSteps(GetDeferred(), holder, kPointAfterLayers, &view);
         return;
     }
     BeginReducedTarget(config, holder, view.viewSlot, false);
@@ -211,7 +212,7 @@ void EffectStep::DrawReducedLayers() {
     if (entry.depthBuffer.pReducedLevelPool != nullptr) DrawReducedDepth(config, holder, view.viewSlot, kModeReduced, false, false, false);
     const u32 depthA = options.depthReducedA;
     const u32 depthB = options.depthReducedB;
-    if ((depthA & 1) != 0 || depthB != 0) calls.reduced_depth_draw(&entry.depthBuffer, &holder, depthA, (depthB | ~depthA) & 1);
+    if ((depthA & 1) != 0 || depthB != 0) DrawReducedDepthInGame(&entry.depthBuffer, holder, depthA, (depthB | ~depthA) & 1);
 }
 
 void EffectStep::DrawXluLate() {
@@ -396,15 +397,15 @@ void EffectStep::EndShadows(RmViewRecord& shown) {
     if ((shown.flags54dc & RmViewRecord::Flag54dc_Unk3) == 0) return;
     pipeline.shadowModule.EndView(&holder.GetJobHolder(), shown, true);
     if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
-        calls.object3100_view_end(pipeline.pObject3100, shown.viewSlot);
+        EndViewObject3100(pipeline.pObject3100, shown.viewSlot);
     }
     if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflectionPasses == 1 &&
         (shown.flags54d8 & RmViewRecord::Flag54d8_Reflection) != 0) {
-        calls.reflection_view_end(const_cast<ReflectionTarget*>(pipeline.pReflection), shown.viewSlot);
+        EndReflectionView(const_cast<ReflectionTarget*>(pipeline.pReflection), shown.viewSlot);
     }
     ViewItemRenderer& items = pipeline.itemRenderer;
     if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {
-        calls.view_item_object90_end(items.pObject90, viewIndex);
+        EndViewObject90(items.pObject90, viewIndex);
     }
     shown.flags54dc &= static_cast<u16>(~RmViewRecord::Flag54dc_Unk3);
 }
@@ -428,10 +429,10 @@ void EffectStep::DrawEffects() {
     DrawVfxMethod(kVfxMethodB);
     DrawDebug();
     EndShadows(GetView(static_cast<u32>(viewIndex)));
-    calls.view_targets_free_at_effects(GetDeferred(), &view);
+    FreeViewTargetsAtEffects(GetDeferred(), &view);
     const RenderViewHelper& helper = pipeline.viewHelper;
     if (helper.pObject78 != nullptr && helper.pOptions->object78 == 1) {
-        calls.view_helper_object78_draw(helper.pObject78, &holder, view.viewSlot, GetViewTarget(), nullptr);
+        DrawViewObject78(helper.pObject78, holder, view.viewSlot, GetViewTarget(), nullptr);
     }
     if (hasEffects) {
         auto& bloomView = reinterpret_cast<BloomView&>(view);
@@ -441,7 +442,7 @@ void EffectStep::DrawEffects() {
     TellListener(3);
     const bool hasXlu = pipeline.pOptions->xluZPrePass == 1 && HasXlu(GetQueueSet(GetView(static_cast<u32>(viewIndex))));
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).DispatchEnd(holder, hasXlu);
-    calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterEffects);
+    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterEffects);
 }
 
 /// The debug object's two draws
@@ -449,10 +450,10 @@ void EffectStep::DrawDebugObject() {
     ViewWorkEnd* pWork = pipeline.pObject32f0;
     if (pWork == nullptr || pWork->pUnkD8 == nullptr) return;
     DebugDrawValues values;
-    calls.debug_values_make(&values, &view, nullptr);
-    calls.debug_object_draw_a(pWork->pUnkD8, &holder, view.viewSlot, &values);
+    MakeDebugValues(&values, &view, nullptr);
+    gsys::DrawDebugObject(pWork->pUnkD8, holder, view.viewSlot, &values);
     if (pWork->pUnkD8 == nullptr) return;
-    calls.debug_values_make(&values, &view, nullptr);
+    MakeDebugValues(&values, &view, nullptr);
     pWork->pUnkD8->DrawColor(holder, *values.pBuffer, *values.pViewport, *values.pColor);
 }
 
@@ -515,7 +516,7 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
     if (result == 1) {
         hasOutput = true;
         if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
-            calls.output_object_begin(helper.pOutput, &holder);
+            agl::BeginOutputObject(helper.pOutput, holder);
             result &= helper.pOutput->isOn;
             hasOutput = result != 0;
         }
@@ -533,10 +534,10 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
         result = 0;
     }
     if (helper.pPost60 != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoPost60) == 0) {
-        calls.post60_view_end(helper.pPost60, view.viewSlot, view.viewSlot);
+        EndPost60View(helper.pPost60, view.viewSlot, view.viewSlot);
         hasOutput = result == 1;
     }
-    if (hasOutput) calls.output_object_draw(helper.pOutput, &holder, view.viewSlot, GetViewTarget());
+    if (hasOutput) agl::DrawOutputObject(helper.pOutput, holder, view.viewSlot, GetViewTarget());
 }
 
 void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
@@ -560,11 +561,11 @@ void EffectStep::DrawLast() {
     DrawAntiAliasing(isToneMapped, result);
     DrawAfterToneMapping(isToneMapped);
     TellListener(1);
-    calls.layer3d_frame_output(GetDeferred(), &holder, &view, &pipeline.viewHelper, result);
+    OutputLayer3DFrame(GetDeferred(), holder, &view, &pipeline.viewHelper, result);
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).FinishEnd(holder);
-    calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_All);
+    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_All);
     TellListener(2);
-    if (pipeline.pObject32f8 != nullptr && view.pInlineArg != nullptr) calls.render_job_report(pipeline.pObject32f8, view.pInlineArg);
+    if (pipeline.pObject32f8 != nullptr && view.pInlineArg != nullptr) ReportRenderJob(pipeline.pObject32f8, view.pInlineArg);
 }
 
 /// The view, null: the step has nothing to do

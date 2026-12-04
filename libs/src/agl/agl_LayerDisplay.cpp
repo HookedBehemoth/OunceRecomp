@@ -1,4 +1,5 @@
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "agl/agl_ComputeList.h"
@@ -62,17 +63,16 @@ void LayerDisplay::CopySorted() {
 }
 
 void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
-    const engine::Calls& calls = engine::GetCalls();
     const bool isSplit = (flags & Flag_SplitLists) != 0;
     for (s32 i = 0, count = calledCount; i < count; ++i) {
         LayerList* pList = ppCalled[i];
         if ((pList->flags & LayerList::Flag_Kind) != 0) {
             const bool isLast = isSplit && (split == calledCount || split == i);
-            calls.layer_list_submit(pList, holder.jobKind, isLast ? 1u : 0u, 0);
+            SubmitLayerList(pList, holder.jobKind, isLast ? 1u : 0u, 0);
         } else {
             CallLayerLists(holder.GetJobHolder(), &pList, 1);
         }
-        if ((flags & Flag_FinishEachList) != 0) calls.draw_holder_wait(&holder);
+        if ((flags & Flag_FinishEachList) != 0) WaitForHolder(&holder);
     }
 }
 
@@ -93,7 +93,6 @@ void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
 }
 
 void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
-    const engine::Calls& calls = engine::GetCalls();
     if (sorts) CopySorted();
     constexpr u32 kSubmit = Flag_ListKind | Flag_SubmitBefore;
     if ((flags & kSubmit) == kSubmit || (flags & Flag_SubmitAlways) != 0) {
@@ -112,7 +111,7 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     } else {
         CallEachList(holder, split);
     }
-    if ((flags & Flag_FinishLists) != 0) calls.draw_holder_wait(&holder);
+    if ((flags & Flag_FinishLists) != 0) WaitForHolder(&holder);
     commandBytes = 0;
     for (s32 i = 0; i < calledCount; ++i) commandBytes += ppCalled[i]->commandUsed;
     if (commandBytes > maxCommandBytes) maxCommandBytes = commandBytes;
@@ -127,17 +126,16 @@ void TargetBegin::Begin() {
 void LayerRenderer::CallLists(DrawHolder& holder, u32 display) {
     const bool isCalled = frameInterval == 0 ? frame == 0 : frame % frameInterval == 0;
     if (!isCalled) return;
-    const engine::Calls& calls = engine::GetCalls();
     if (recordsLists == 1) {
         if ((flags & Flag_Restart) != 0) {
             flags &= ~Flag_Restart;
-            calls.layer_display_restart(&GetDisplay(display));
+            RestartLayerDisplay(&GetDisplay(display));
         }
         GetDisplay(display).CallLists(holder, (flags & Flag_SortLists) != 0);
     } else {
-        calls.layer_display_draw(&GetDisplay(display), &holder);
+        DrawLayerDisplay(&GetDisplay(display), holder);
     }
-    calls.layer_display_lists_end(&GetDisplay(display));
+    EndLayerDisplayLists(&GetDisplay(display));
     flags &= ~Flag_Unk7;
 }
 

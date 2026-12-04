@@ -1,12 +1,14 @@
 // What the sun shadow's pass does with the game's textures and command buffers: the cascades' depth array, the targets,
 // the scissor, the end of a view.
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "engine/engine_FunctionObject.h"
+#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -137,7 +139,7 @@ void SunShadowTarget::Release() {
 }
 
 void SunShadowTarget::ReleaseReduced() {
-    if ((flags750 & Flag_Reduced) != 0) Game().shadow_reduced_release(GetReduced(*this));
+    if ((flags750 & Flag_Reduced) != 0) agl::ReleaseReducedShadow(GetReduced(*this));
 }
 
 void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 cascadeCount, u32 allocArg) {
@@ -172,7 +174,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
     SetTexture(reinterpret_cast<DepthTarget&>(target.reserved5E0), source);
     target.depthView.ApplyTextureData(source);
     if ((target.flags750 & Flag_Reduced) != 0) {
-        Game().shadow_reduced_allocate(GetReduced(target), const_cast<void*>(pHolder), pTexture, 1);
+        agl::AllocateReducedShadow(GetReduced(target), *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder)), pTexture, 1);
     }
 }
 
@@ -214,11 +216,10 @@ void DrawDebug(SunShadow& shadow, agl::JobHolder* pHolder, const RmViewRecord& v
         const u32 bits = shadow.debugCascades;
         pRecord[kDebugRecordFlagOffset] = static_cast<u8>((bits >> (k & 31)) & 1u);
         if (((bits >> (k & 31)) & 1u) != 0) {
-            Game().shadow_cascade_debug_draw(pRecord, pHolder, &shadow.fitState, pCamera, pProjection);
+            DrawCascadeDebug(pRecord, reinterpret_cast<agl::DrawHolder&>(*pHolder), &shadow.fitState, pCamera, pProjection);
         }
         if (((shadow.debugCascades >> ((k + shadow.recordCount) & 31)) & 1u) != 0) {
-            Game().shadow_target_debug_draw(&shadow.target, pHolder, k, pRecord + kDebugRecordMatrixOffset, pCamera,
-                                            pProjection);
+            DrawShadowTargetDebug(&shadow.target, reinterpret_cast<agl::DrawHolder&>(*pHolder), k, pRecord + kDebugRecordMatrixOffset, pCamera, pProjection);
         }
     }
 }

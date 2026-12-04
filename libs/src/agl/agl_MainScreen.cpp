@@ -1,5 +1,6 @@
 #include "agl/agl_MainScreen.h"
 
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "agl/agl_OcclusionDepth.h"
@@ -130,7 +131,7 @@ public:
     ProfilerSection() {
         constexpr u32 kColor = 3;
         const char* pName = "Draw(drawMainScreen_)";
-        if (GetListener() != nullptr) engine::GetCalls().profiler_begin(GetProfiler(), &pName, kColor);
+        if (GetListener() != nullptr) BeginProfiler(GetProfiler(), &pName, kColor);
     }
     ~ProfilerSection() {
         constexpr u32 kEnd = 0x18 / 8;

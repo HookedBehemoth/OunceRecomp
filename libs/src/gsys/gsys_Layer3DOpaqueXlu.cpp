@@ -9,6 +9,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
@@ -204,7 +205,6 @@ private:
     RenderTargetFormat& GetFormat() { return const_cast<RenderTargetFormat&>(*GetEntry().pFormat); }
     void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
 
-    const engine::Calls& calls = engine::GetCalls();
     RenderPipeline& pipeline;
     SunShadowModule& shadow;
     RenderPassConfig& config;
@@ -225,7 +225,7 @@ void OpaqueXluStep::DrawSunShadowPass() {
     if (engine::IsChecking() == 0) {
         shadow.DrawPass(&holder.GetJobHolder(), shown);
     } else {
-        calls.pass_sun_shadow(&shadow, &holder, &shown);
+        DrawSunShadowInGame(&shadow, holder, &shown);
     }
 }
 
@@ -303,7 +303,7 @@ void OpaqueXluStep::BeginVfxCompute() {
     if ((pipeline.flags3b16 & RenderPipeline::Flag3b16_VfxCompute) == 0) return;
     vfxCompute = true;
     VfxManagerHead* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == kVfxComputeEarly) calls.gsys_vfx_compute(pVfx, &holder, &view, &config, 1);
+    if ((pVfx->flags & kVfxComputeMask) == kVfxComputeEarly) DispatchVfx(pVfx, holder, &view, &config, 1);
 }
 
 void OpaqueXluStep::DrawReflection() {
@@ -318,7 +318,7 @@ void OpaqueXluStep::DrawReflection() {
 void OpaqueXluStep::DrawDepth() {
     ClearScene(config, holder, view, pipeline.pObject32f0);
     SetViewport();
-    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) calls.grid_occluder_draw(&view.occluder, &holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
+    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) DrawGridOccluder(&view.occluder, holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {
@@ -328,7 +328,7 @@ void OpaqueXluStep::DrawDepth() {
 
 bool OpaqueXluStep::BeginGBuffer() {
     if ((config.flags & RenderPassConfig::Flag_EarlyLinearDepth) != 0) {
-        calls.linear_depth_steps(GetDeferred(), &holder, 0, &view);
+        DrawLinearDepthSteps(GetDeferred(), holder, 0, &view);
     }
     if ((pipeline.flags2ef8 & RenderPipeline::Flag2ef8_NoGBuffer) != 0) return false;
     return gsys::BeginGBuffer(GetFormat(), holder, reinterpret_cast<agl::RenderBuffer&>(GetEntry().targetViewport));
@@ -424,13 +424,13 @@ bool OpaqueXluStep::DrawGBuffer() {
     agl::record::PopTarget(holder);
     TellListener(kPoint_AfterOpaque);
     DrawSunShadowAfterOpaque();
-    if (vfxCompute) calls.gsys_vfx_compute(GetVfxManager(), &holder, &view, pipeline.pPassConfig, kVfxComputeAtGBuffer);
-    if ((calls.pass_pre_deferred_begin(GetDeferred(), &holder, &view, pipeline.probeCapture) & 1) != 0) {
+    if (vfxCompute) DispatchVfx(GetVfxManager(), holder, &view, pipeline.pPassConfig, kVfxComputeAtGBuffer);
+    if (BeginPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture)) {
         DrawPreDeferred();
         WaitForEvent();
     } else {
         TellListener(kPoint_NoPreDeferred);
-        calls.pass_before_xlu(GetDeferred(), &holder, &view);
+        DrawBeforeXlu(GetDeferred(), holder, &view);
         WaitForEvent();
         DrawLinearDepthGrid();
     }
@@ -457,8 +457,8 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const bool hasCompute = HasGBufferVfxCompute();
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        calls.gsys_vfx_compute(GetVfxManager(), &holder, &view, &config, kPointVfxFirst);
-        calls.vfx_compute_after(GetVfxManager(), &holder, &view, &config, kPointVfxFirst);
+        DispatchVfx(GetVfxManager(), holder, &view, &config, kPointVfxFirst);
+        DispatchVfxAfter(GetVfxManager(), holder, &view, &config, kPointVfxFirst);
         BindGBuffer(GetFormat(), holder);
     }
     auto* pManager = reinterpret_cast<VfxManager*>(GetVfxManager());
@@ -471,17 +471,17 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const bool hasBlend = (view.passes[kPass_GBufferXlu].flags & RenderPassEntry::Flag_On) != 0;
     if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
         agl::record::PopTarget(holder);
-        calls.linear_depth_steps(GetDeferred(), &holder, kPointGBuffer, &view);
+        DrawLinearDepthSteps(GetDeferred(), holder, kPointGBuffer, &view);
         const bool hasSoftEdge = MakeSoftEdgeDepth();
         agl::record::Barrier(holder, kFragments);
         BindGBuffer(GetFormat(), holder);
         WriteTextures(kTextures_GBufferXlu);
         CallJobs(kPass_GBufferXlu);
-        if (hasSoftEdge) calls.view_targets_free(&config, view.viewSlot, kTargets_SoftEdge);
+        if (hasSoftEdge) FreeViewTargets(&config, view.viewSlot, kTargets_SoftEdge);
     }
     if (hasCompute) {
         agl::record::PopTarget(holder);
-        calls.gsys_vfx_compute(GetVfxManager(), &holder, &view, &config, kPointVfxLast);
+        DispatchVfx(GetVfxManager(), holder, &view, &config, kPointVfxLast);
         BindGBuffer(GetFormat(), holder);
     }
     DrawVfxSceneMethod(view, holder, config, kMethod_GBuffer, nullptr);
@@ -493,14 +493,14 @@ void OpaqueXluStep::DrawPreDeferred() {
     DrawSsOcclusion(holder, view, config, shadow);
     TellListener(kPoint_PreDeferredAo);
     void* pShading = const_cast<ShadingSet*>(pipeline.pShading);
-    calls.pass_pre_deferred_bind(GetDeferred(), &holder, &view, pipeline.probeCapture);
-    calls.shading_set_bind(pShading, &holder, viewIndex);
+    BindPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture);
+    BindShadingSet(pShading, holder, viewIndex);
     WriteTextures(kTextures_PreDeferredB);
     CallJobs(kPass_PreDeferredB);
     agl::record::PopTarget(holder);
     DrawPreDeferredXlu();
     DrawPreDeferredDepth();
-    calls.shading_set_bind_cleared(pShading, &holder, viewIndex);
+    BindClearedShadingSet(pShading, holder, viewIndex);
     WriteTextures(kTextures_PreDeferredC);
     CallJobs(kPass_PreDeferredC);
     agl::record::PopTarget(holder);
@@ -540,7 +540,7 @@ void OpaqueXluStep::DrawPreDeferredXlu() {
         agl::record::PopTarget(holder);
     }
     TellListener(kPoint_NoPreDeferred);
-    calls.pass_before_xlu(GetDeferred(), &holder, &view);
+    DrawBeforeXlu(GetDeferred(), holder, &view);
     TellListener(kPoint_DepthGrid);
 }
 
@@ -552,8 +552,8 @@ void OpaqueXluStep::DrawPreDeferredDepth() {
     auto& format = const_cast<RenderTargetFormat&>(*GetEntry().pFormat);
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
-    calls.linear_depth_steps(GetDeferred(), &holder, kPointPreDeferred, &view);
-    calls.gbuffer_depth_resolve(&format, &holder, kMergedSet, kSelectedChannel);
+    DrawLinearDepthSteps(GetDeferred(), holder, kPointPreDeferred, &view);
+    ResolveGBufferDepth(&format, holder, kMergedSet, kSelectedChannel);
 }
 
 void OpaqueXluStep::DrawShadowsAndAo() {
@@ -561,17 +561,17 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     const bool noVolumeMask = !DrawVolumeMask();
     FreeShadowTexture();
     TellListener(kPoint_AfterShadows);
-    calls.probe_capture_step4(pipeline.probeCapture, &holder, &view, &config, noVolumeMask ? 1u : 0u);
-    calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterProbes);
+    DrawProbeCaptureStep4(pipeline.probeCapture, holder, &view, &config, noVolumeMask ? 1u : 0u);
+    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbes);
     TellListener(kPoint_BeforeAo);
     if ((view.flags54d8 & kFlag54d8_KeepTargetsB) == 0) {
-        calls.view_targets_free(&config, static_cast<u32>(viewIndex), kTargets_AfterProbesB);
+        FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbesB);
     }
     if (!noVolumeMask) DrawSsOcclusion(holder, view, config, shadow);
-    calls.pass_shadow_after_ao(&shadow, &holder, &view, &config);
+    DrawShadowAfterAo(&shadow, holder, &view, &config);
     DrawViewItems();
     TellListener(kPoint_AfterAo);
-    if ((calls.pass_deferred_shading_begin(GetDeferred(), &holder, &view) & 1) != 0) DrawDeferredShading();
+    if (BeginDeferredShading(GetDeferred(), holder, &view)) DrawDeferredShading();
 }
 
 /// False: the view's shading has the volume mask and the ambient occlusion off
@@ -597,12 +597,11 @@ void OpaqueXluStep::FreeShadowTexture() {
 void OpaqueXluStep::DrawViewItems() {
     if (pipeline.pOptions->viewItems != 1) return;
     ViewItemRenderer& items = pipeline.itemRenderer;
-    calls.pass_view_items(&items, &holder, &view, &config, &shadow);
+    gsys::DrawViewItems(&items, holder, &view, &config, &shadow);
     if (items.pOptions->lightReceiver != 1) return;
     LightDirectionReceiver& receiver = *shadow.pLightReceiver;
     LightDirectionRecord& record = GetRecord(receiver.pRecords, receiver.recordCount, static_cast<u32>(viewIndex));
-    calls.pass_view_items_light(&items, &holder, viewIndex, &config, &receiver,
-                                reinterpret_cast<u8*>(&record) + kLightReceiverItems);
+    DrawViewItemsLight(&items, holder, viewIndex, &config, &receiver, reinterpret_cast<u8*>(&record) + kLightReceiverItems);
 }
 
 void OpaqueXluStep::DrawDeferredShading() {
@@ -610,7 +609,7 @@ void OpaqueXluStep::DrawDeferredShading() {
     WriteTextures(kTextures_DeferredShading);
     CallJobs(kPass_DeferredShading);
     TellListener(kPoint_DeferredShadingEnd);
-    calls.pass_deferred_shading_end(GetDeferred(), &holder, &view);
+    EndDeferredShading(GetDeferred(), holder, &view);
 }
 
 /// The outlined models' depth, then their outlines, which read it (pass_silhouette)
@@ -709,13 +708,13 @@ void OpaqueXluStep::End() {
     }
     EndViewTarget();
     agl::DepthBufferDraw::Get(GetEntry().depthBuffer).FinishGrid(holder);
-    calls.view_targets_free(pipeline.pPassConfig, view.viewSlot, pipeline.unusedTargets);
+    FreeViewTargets(pipeline.pPassConfig, view.viewSlot, pipeline.unusedTargets);
     FreeLightTexture();
     FreeSsOcclusion();
     TellListener(kPoint_End);
     if (!vfxCompute) return;
     VfxManagerHead* pVfx = GetVfxManager();
-    if ((pVfx->flags & kVfxComputeMask) == 0) calls.gsys_vfx_compute(pVfx, &holder, &view, &config, 1);
+    if ((pVfx->flags & kVfxComputeMask) == 0) DispatchVfx(pVfx, holder, &view, &config, 1);
 }
 
 void OpaqueXluStep::FreeLightTexture() {

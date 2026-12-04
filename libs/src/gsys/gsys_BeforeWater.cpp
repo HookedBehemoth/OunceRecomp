@@ -1,5 +1,6 @@
 #include "gsys/gsys_BeforeWater.h"
 
+#include "gsys/gsys_GameLayer3D.h"
 #include <algorithm>
 #include <cmath>
 
@@ -285,7 +286,7 @@ void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     if (event.step == BeforeWaterEvent::Step_Free) {
         constexpr u32 kTargets = 1u << 17;
         DrawNavigation(*pass.pPairs, *event.pHolder, view, config);
-        engine::GetCalls().view_targets_free(&config, viewSlot, kTargets);
+        FreeViewTargets(&config, viewSlot, kTargets);
         return;
     }
     if (event.step != BeforeWaterEvent::Step_Draw) return;

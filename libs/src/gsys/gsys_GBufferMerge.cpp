@@ -1,5 +1,6 @@
 #include "gsys/gsys_GBufferMerge.h"
 
+#include "gsys/gsys_GameLayer3D.h"
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
@@ -156,14 +157,13 @@ void DrawLateDepthGrid(void* pDeferred, const DeferredOptions& options, RenderPa
                        RmViewRecord& view) {
     constexpr s32 kPointDepthGrid = 4;
     if (options.depthGridAfterOpaque != 1) return;
-    const engine::Calls& calls = engine::GetCalls();
-    calls.linear_depth_steps(pDeferred, &holder, kPointDepthGrid, &view);
+    DrawLinearDepthSteps(pDeferred, holder, kPointDepthGrid, &view);
     agl::DepthBufferEx& depthBuffer = config.GetEntry(view.viewSlot).depthBuffer;
     auto& draw = agl::DepthBufferDraw::Get(depthBuffer);
     if (draw.IsGatherTranslated()) {
         draw.GatherGrid(holder);
     } else {
-        calls.pass_occlusion_grid_gather(&depthBuffer, &holder);
+        GatherOcclusionGrid(&depthBuffer, holder);
     }
 }
 

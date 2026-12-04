@@ -3,6 +3,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_LocalShadowScene.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -58,7 +59,7 @@ void LocalShadowTree::Clear() {
 }
 
 void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size) {
-    engine::GetCalls().local_shadow_memory_remake(this, &map, &memory, size);
+    RemakeLocalShadowMemory(this, &map, &memory, size);
 }
 
 void LocalShadowManager::ChooseBias() {

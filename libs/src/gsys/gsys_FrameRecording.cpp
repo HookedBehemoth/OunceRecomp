@@ -1,5 +1,6 @@
 #include "gsys/gsys_FrameRecording.h"
 
+#include "gsys/gsys_GameLayer3D.h"
 #include <algorithm>
 #include <atomic>
 
@@ -40,15 +41,14 @@ void SortRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RecordRenderJobs(RenderPipeline& pipeline) {
-    const engine::Calls& calls = engine::GetCalls();
     s32 index = Take(pipeline.runCounter);
     while (index < pipeline.jobCount) {
         const u32 entryIndex = static_cast<u32>(index);
         RenderJobEntry& entry = pipeline.pEntries[entryIndex < pipeline.entryLimit ? entryIndex : 0u];
         PassInlineArg arg = {};
         agl::DrawHolder holder;
-        calls.render_job_record(entry.pQueue, &holder, pipeline.jobList, entry.pKey, entry.pPass, &entry.range, &arg);
-        if (pipeline.pObject32f8 != nullptr) calls.render_job_report(pipeline.pObject32f8, &arg);
+        RecordRenderJobInGame(entry.pQueue, holder, pipeline.jobList, entry.pKey, entry.pPass, &entry.range, &arg);
+        if (pipeline.pObject32f8 != nullptr) ReportRenderJob(pipeline.pObject32f8, &arg);
         index = Take(pipeline.runCounter);
         engine::YieldThread();
     }

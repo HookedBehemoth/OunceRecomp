@@ -1,4 +1,5 @@
 #include "gsys/gsys_EnvCubeCapture.h"
+#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Layer3D.h"
 
@@ -45,13 +46,11 @@ void* GetPassConfigHolder(RenderPipeline& pipeline) {
 
 /// A skipped view shows what its last turn left, any other gives that back
 void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewRecord& view) {
-    const engine::Calls& calls = engine::GetCalls();
     ViewTurn& turn = GetTurn(pipeline, view.viewSlot);
     if (turn.state == ViewTurn::State_Skipped) {
         auto& layer = *reinterpret_cast<agl::lyr::Layer*>(const_cast<ViewCameraHolder*>(view.pCameraHolder));
         void* pTarget = layer.hasOwnTarget != 0 ? layer.ownTarget : step.GetTarget();
-        calls.view_turn_copy(pipeline.turns, step.pHolder, view.viewSlot, pTarget,
-                             const_cast<agl::Viewport*>(view.pViewport528));
+        CopyTurnedView(pipeline.turns, *step.pHolder, view.viewSlot, pTarget, const_cast<agl::Viewport*>(view.pViewport528));
         return;
     }
     void* pPrevious = const_cast<void*>(turn.pPrevious);
@@ -68,7 +67,6 @@ void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase,
 
 /// The sun shadow's static depth shadow of the view (f_8006fbc0 in the game)
 void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewRecord& view) {
-    const engine::Calls& calls = engine::GetCalls();
     if ((view.flags54dc & kProbeView) == 0 || (shadow.flags & 1) == 0) return;
     if (shadow.pParam->enableStaticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
     for (s32 i = 0; i < 3; ++i) {
@@ -79,7 +77,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
     reinterpret_cast<StaticShadowDraw&>(shadow.staticShadowDraw)
         .Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel), static_cast<u32>(shadow.staticShadowSize));
     CallPassJobs(view, *pHolder, kStaticShadowPass);
-    calls.pass_static_shadow_end(shadow.staticShadowDraw, pHolder);
+    EndStaticShadow(shadow.staticShadowDraw, *pHolder);
 }
 
 void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {
@@ -109,7 +107,6 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
 }
 
 void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
-    const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewSetupStep) == 0) return;
     engine::CountStep(Layer3DStep::Setup);
@@ -120,7 +117,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
         view.pViewport = entry.GetTargetViewport();
         view.pViewport528 = &entry.viewport;
     }
-    if (pipeline.pObject32f0 != nullptr) calls.debug_view_write(pipeline.pObject32f0, &view, GetPassConfigHolder(pipeline));
+    if (pipeline.pObject32f0 != nullptr) WriteDebugView(pipeline.pObject32f0, &view, GetPassConfigHolder(pipeline));
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendViewEvent(kEventTargetSet, pipeline, view);
 }
 
@@ -156,7 +153,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
         ViewWorkItem* pItem = pipeline.ppWorkItems[i];
         calls.work_item_camera(engine::GetVirtual(pItem, kWorkItemCamera), pItem, &view);
     }
-    if (pipeline.pObject32f0 != nullptr) calls.debug_view_flip(pipeline.pObject32f0, &view);
+    if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
     const u32 depthMode = *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);
     view.WriteCameras((pipeline.flags3b14 & kPipelineCameraCut) != 0, depthMode != 0);
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendCameraWritten(view, pipeline);

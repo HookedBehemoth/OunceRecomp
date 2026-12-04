@@ -1,5 +1,6 @@
 // How a program is made and its locations are found
 #include "agl/agl_DirtyWord.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_ShaderReflection.h"
 #include "engine/engine_Calls.h"
@@ -77,10 +78,9 @@ void ShaderProgram::Create() {
     const bool wasReady = (flags & Flag_Ready) != 0;
     flags |= Flag_Tried;
     if (wasReady) {
-        const engine::Calls& calls = engine::GetCalls();
         nn::os::MutexType& mutex = GetRenderManager().programMutex;
         engine::LockMutex(&mutex);
-        calls.program_shaders_select(this);
+        SelectProgramShaders(this);
         engine::UnlockMutex(&mutex);
     }
     if (kind == ShaderProgramKind::kStage8 && stages[0].pReflection != nullptr) {

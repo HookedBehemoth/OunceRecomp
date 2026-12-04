@@ -1,5 +1,6 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 
+#include "agl/agl_GameLayer.h"
 #include <algorithm>
 #include <atomic>
 #include <cstring>
@@ -254,7 +255,7 @@ void DynamicTextureArena::RemoveFree(DynamicTextureBlock& block) {
 void DynamicTextureArena::Free(DynamicTextureBlock& block) {
     usedSize -= block.size;
     if (block.ownMemory.pPool != nullptr) {
-        engine::GetCalls().gpu_memory_release(&block.ownMemory);
+        ReleaseGpuMemory(&block.ownMemory);
     } else {
         RecordUse(block);
     }
@@ -495,7 +496,7 @@ DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     if ((flags & Flag_VirtualPools) != 0) recordFlags |= kRecordFlag_VirtualPools;
     auto* pRecord = reinterpret_cast<DynamicTextureRecord*>(calls.heap_allocate(
         engine::GetVirtual(pGrowHeap, kVirtual_HeapAllocate), pGrowHeap, sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));
-    calls.dta_pool_record_create(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
+    CreateTexturePoolRecord(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
     GetRecord(index) = pRecord;
     return pRecord;
 }

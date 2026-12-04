@@ -1,5 +1,6 @@
 #include "agl/agl_DepthBufferDraw.h"
 
+#include "agl/agl_GameLayer.h"
 #include <algorithm>
 
 #include "agl/agl_ComputeList.h"
@@ -183,7 +184,7 @@ void DepthBufferDraw::AllocateRaw(DrawHolder& holder, u32 level, bool gridOption
     const u32 pyramidLevel = (flags & Flag_Half) != 0 ? (flags & Flag_PyramidHalf) / Flag_PyramidHalf : 0u;
     if ((flags & Flag_Pyramid) == 0 || pyramidLevel != level) return;
     pyramid.Release();
-    engine::GetCalls().shadow_reduced_allocate(&pyramid, &holder, const_cast<DynamicTexture*>(&texture), level == 0 ? 1u : 0u);
+    AllocateReducedShadow(&pyramid, holder, const_cast<DynamicTexture*>(&texture), level == 0 ? 1u : 0u);
 }
 
 /// The whole depth's texture for the grid's first step, which takes it from a table

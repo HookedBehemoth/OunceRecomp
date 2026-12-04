@@ -34,5 +34,13 @@ void CopyTextureLevels(void* pFrom, agl::DrawHolder& holder, void* pTo) { CallGa
 void RepeatSnapshotRequest(void* pRequest) { CallGame<void>(GAME_FUNCTION(snapshot_request_repeat), pRequest); }
 void MoveSnapshotRequest(void* pList, void* pNode) { CallGame<void>(GAME_FUNCTION(snapshot_request_move), pList, pNode); }
 bool HasVfxMethod(const void* pView, u32 method) { return (CallGame<u32>(GAME_FUNCTION(vfx_view_has_method), pView, method) & 1) != 0; }
+void FilterCubeMap(void* pEntry, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(pass_cubemap_filter_caller), pEntry, &holder); }
+void ReleaseEnvCubeEntry(void* pEntry, u32 keeps) { CallGame<void>(GAME_FUNCTION(env_cube_entry_release), pEntry, keeps); }
+void RestartLightActor(void* pActor) { CallGame<void>(GAME_FUNCTION(light_actor_restart), pActor); }
+bool UpdateResourceHandle(void* pHandle, u64 unk) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_update), pHandle, unk) & 1) != 0; }
+bool IsResourceFailed(const void* pHandle) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_is_failed), pHandle) & 1) != 0; }
+void ReleaseResourceHandle(void* pHandle) { CallGame<void>(GAME_FUNCTION(resource_handle_release), pHandle); }
+void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size) { CallGame<void>(GAME_FUNCTION(local_shadow_memory_remake), pManager, pMap, pMemory, size); }
+void WriteLocalShadowHandle(void* pMap) { CallGame<void>(GAME_FUNCTION(local_shadow_handle_write), pMap); }
 
 }  // namespace gsys

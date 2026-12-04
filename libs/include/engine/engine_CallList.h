@@ -7,11 +7,8 @@
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, pass_static_shadow_end, (void* pShadow, void* pHolder)) \
-    ENGINE_CALL(void, pass_cubemap_filter_caller, (void* pEntry, void* pHolder)) \
     ENGINE_CALL(uint32_t, cube_filter_curve_is_on, (void* pCode, const void* pCurve)) \
     ENGINE_CALL(void, cube_filter_curve, (void* pCode, float value, const void* pCurve, float* pResult)) \
-    ENGINE_CALL(void, env_cube_entry_release, (void* pEntry, uint32_t keeps)) \
     ENGINE_CALL(uint32_t, game_data_bool, (const void* pTable, uint8_t* pOut, uint32_t hash)) \
     ENGINE_CALL(const void*, wm_global_param, (void)) \
     ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
@@ -22,71 +19,9 @@
     ENGINE_CALL(void, cube_listener_call, (void* pCode, void* pListener, void* pHolder, void* pEvent)) \
     ENGINE_CALL(void, cube_target_set, (void* pCode, void* pTarget, const void* pTexture)) \
     ENGINE_CALL(void, camera_matrix_update, (void* pCode, void* pCamera, void* pMatrix)) \
-    ENGINE_CALL(void, layer_list_submit, (void* pList, uint32_t kind, uint32_t isLast, uint32_t unk)) \
-    ENGINE_CALL(void, draw_holder_wait, (void* pHolder)) \
-    ENGINE_CALL(void, shadow_reduced_release, (void* pReduced)) \
-    ENGINE_CALL(void, shadow_reduced_allocate, (void* pReduced, void* pHolder, void* pTexture, uint32_t unk)) \
-    ENGINE_CALL(void, shadow_cascade_debug_draw, (void* pRecord, void* pHolder, void* pFit, const void* pCamera, const void* pProjection)) \
-    ENGINE_CALL(void, shadow_target_debug_draw, (void* pTarget, void* pHolder, uint32_t cascade, const void* pMatrix, const void* pCamera, const void* pProjection)) \
-    ENGINE_CALL(void, object3100_view_end, (void* pObject, uint32_t viewSlot)) \
-    ENGINE_CALL(void, reflection_view_end, (void* pReflection, uint32_t viewSlot)) \
-    ENGINE_CALL(void, view_item_object90_end, (void* pObject, int32_t view)) \
-    ENGINE_CALL(void, view_targets_free_at_effects, (void* pDeferred, void* pView)) \
-    ENGINE_CALL(void, view_helper_object78_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer, void* pUnk)) \
-    ENGINE_CALL(void, debug_values_make, (void* pValues, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, debug_object_draw_a, (void* pObject, void* pHolder, uint32_t viewSlot, void* pValues)) \
-    ENGINE_CALL(void, output_object_begin, (void* pObject, void* pHolder)) \
-    ENGINE_CALL(void, output_object_draw, (void* pObject, void* pHolder, uint32_t viewSlot, void* pBuffer)) \
-    ENGINE_CALL(void, post60_view_end, (void* pObject, uint32_t viewSlot, uint32_t unk)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
-    ENGINE_CALL(void, reduced_depth_draw, (void* pDepthBuffer, void* pHolder, uint32_t flagsA, uint32_t flagsB)) \
-    ENGINE_CALL(void, blit_overlay, (void* pOverlay, void* pHolder, void* pWindow)) \
-    ENGINE_CALL(void, light_actor_restart, (void* pActor)) \
-    ENGINE_CALL(uint32_t, resource_handle_update, (void* pHandle, uint64_t unk)) \
-    ENGINE_CALL(uint32_t, resource_handle_is_failed, (const void* pHandle)) \
-    ENGINE_CALL(void, resource_handle_release, (void* pHandle)) \
-    ENGINE_CALL(void, layer_display_restart, (void* pDisplay)) \
-    ENGINE_CALL(void, layer_display_draw, (void* pDisplay, void* pHolder)) \
-    ENGINE_CALL(void, layer_display_lists_end, (void* pDisplay)) \
-    ENGINE_CALL(void, layer3d_frame_output, (void* pDeferred, void* pHolder, void* pView, void* pHelper, uint32_t result)) \
-    ENGINE_CALL(void, view_turn_copy, (void* pTurns, void* pHolder, uint32_t view, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(void, debug_view_write, (void* pObject, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, debug_view_flip, (void* pObject, void* pView)) \
-    ENGINE_CALL(void, draw_holder_finish, (void* pHolder)) \
-    ENGINE_CALL(void, local_shadow_memory_remake, (void* pManager, void* pMap, void* pMemory, uint32_t size)) \
-    ENGINE_CALL(void, local_shadow_handle_write, (void* pMap)) \
-    ENGINE_CALL(void, layer_debug_draw, (void* pLayer, void* pStep)) \
-    ENGINE_CALL(void, layer_dither_draw, (void* pObject, void* pHolder, uint32_t unk, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(void, layer_capture_draw, (void* pObject, void* pHolder, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(void, layer_capture_begin, (void* pObject, void* pHolder, const void* pTexture)) \
-    ENGINE_CALL(void, program_shaders_select, (void* pProgram)) \
-    ENGINE_CALL(void, gpu_memory_release, (void* pAddress)) \
-    ENGINE_CALL(void, dta_pool_record_create, (void* pRecord, uint32_t unk, uint32_t index, uint32_t arenas, uint32_t textures, uint64_t size, uint32_t flags, void* pHeap)) \
-    ENGINE_CALL(void, dta_check_leaks, (void* pAllocator)) \
-    ENGINE_CALL(void, render_job_record, (void* pQueue, void* pHolder, uint64_t pool, const void* pKey, const void* pPass, const void* pRange, void* pArg)) \
-    ENGINE_CALL(void, render_job_report, (void* pObject, void* pArg)) \
-    ENGINE_CALL(void, profiler_begin, (void* pProfiler, void* pName, uint32_t color)) \
-    ENGINE_CALL(void, pass_sun_shadow, (void* pShadow, void* pHolder, void* pView)) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
-    ENGINE_CALL(void, grid_occluder_draw, (void* pOccluder, void* pHolder, void* pBuffer, void* pViewport)) \
-    ENGINE_CALL(void, probe_capture_step4, (void* pProbeCapture, void* pHolder, void* pView, void* pConfig, uint32_t noVolumeMask)) \
-    ENGINE_CALL(void, view_targets_free, (void* pConfig, uint32_t viewSlot, uint32_t targets)) \
-    ENGINE_CALL(void, pass_shadow_after_ao, (void* pShadow, void* pHolder, void* pView, void* pConfig)) \
-    ENGINE_CALL(void, pass_view_items, (void* pItemRenderer, void* pHolder, void* pView, void* pConfig, void* pShadow)) \
-    ENGINE_CALL(void, pass_view_items_light, (void* pItemRenderer, void* pHolder, int32_t view, void* pConfig, void* pReceiver, void* pLight)) \
-    ENGINE_CALL(uint32_t, pass_deferred_shading_begin, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, pass_deferred_shading_end, (void* pDeferred, void* pHolder, void* pView)) \
-    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
-    ENGINE_CALL(void, vfx_compute_after, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
-    ENGINE_CALL(void, gsys_vfx_compute, (void* pVfx, void* pHolder, void* pView, void* pConfig, uint32_t point)) \
-    ENGINE_CALL(void, pass_occlusion_grid_gather, (void* pBuffer, void* pHolder)) \
-    ENGINE_CALL(void, gbuffer_depth_resolve, (void* pFormat, void* pHolder, int32_t set, uint32_t kind)) \
-    ENGINE_CALL(void, linear_depth_steps, (void* pDeferred, void* pHolder, int32_t point, void* pView)) \
-    ENGINE_CALL(uint32_t, pass_pre_deferred_begin, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
-    ENGINE_CALL(void, pass_pre_deferred_bind, (void* pDeferred, void* pHolder, void* pView, void* pProbeCapture)) \
-    ENGINE_CALL(void, shading_set_bind, (void* pShading, void* pHolder, int32_t view)) \
-    ENGINE_CALL(void, shading_set_bind_cleared, (void* pShading, void* pHolder, int32_t view)) \
-    ENGINE_CALL(void, pass_before_xlu, (void* pDeferred, void* pHolder, void* pView))
+    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \

@@ -3,6 +3,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_FluidSim.h"
 #include "gsys/gsys_PassJobs.h"
@@ -63,7 +64,6 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     constexpr u8 kVfxOn = 3;
     constexpr u32 kVfxFirst = 2;
     constexpr u32 kVfxSecond = 1;
-    const engine::Calls& calls = engine::GetCalls();
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const bool hasVfx = (view.vfxFlags & kVfxOn) == kVfxOn && (view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0;
@@ -79,7 +79,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     }
     agl::DrawHolder& vfxHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
-    calls.gsys_vfx_compute(GetVfxManager(), &vfxHolder, &view, &config, kVfxFirst);
+    DispatchVfx(GetVfxManager(), vfxHolder, &view, &config, kVfxFirst);
     vfxEvent.Signal(compute);
     waterEvent.Wait(compute);
     pWater->Update(compute, view);
@@ -89,7 +89,7 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
     DrawFluid(holder, compute, view);
     SetFluidTexture(view);
     agl::DrawHolder& lastHolder = UsesCompute(ListOption_Vfx) ? compute : holder;
-    calls.gsys_vfx_compute(GetVfxManager(), &lastHolder, &view, &config, kVfxSecond);
+    DispatchVfx(GetVfxManager(), lastHolder, &view, &config, kVfxSecond);
 }
 
 void ColorCopyPass::Cull(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {

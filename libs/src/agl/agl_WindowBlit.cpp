@@ -1,5 +1,6 @@
 #include "agl/agl_WindowBlit.h"
 
+#include "agl/agl_GameLayer.h"
 #include <algorithm>
 
 #include "agl/agl_RecordSampler.h"
@@ -202,7 +203,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
     void* pOverlay = *static_cast<void* const*>(addresses.pBlitOverlay);
-    if (pOverlay != nullptr) engine::GetCalls().blit_overlay(pOverlay, &holder, &window);
+    if (pOverlay != nullptr) DrawBlitOverlay(pOverlay, holder, &window);
 }
 
 }  // namespace agl

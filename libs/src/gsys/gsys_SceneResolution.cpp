@@ -9,6 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "engine/engine_SettingsParam.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_Env.h"
@@ -246,7 +247,7 @@ void DoRestarts(RmScene& scene) {
             scene.pCubeProbe->flags |= agl::env::CubeCopyFlag::kRestart;
             scene.pCubeProbe->burstFrames = -1;
             scene.pQuality->pViews[0].flags |= 1;
-            for (u32 i = 0; i < scene.lightActorCount; ++i) engine::GetCalls().light_actor_restart(scene.ppLightActors[i]);
+            for (u32 i = 0; i < scene.lightActorCount; ++i) RestartLightActor(scene.ppLightActors[i]);
         }
         scene.restartsView = 0;
         scene.restartsViewAlways = 0;
@@ -454,12 +455,11 @@ void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings&
 void UpdateBakeLights(BakeLightResourceManager& bake) {
     constexpr s32 kState_Loading = 1;
     constexpr s32 kState_Loaded = 2;
-    const engine::Calls& calls = engine::GetCalls();
     engine::LockMutex(&bake.mutex);
-    const bool isReady = bake.state == kState_Loading && (calls.resource_handle_update(bake.handle, 0) & 1) != 0;
-    const bool isFailed = isReady && (calls.resource_handle_is_failed(bake.handle) & 1) != 0;
+    const bool isReady = bake.state == kState_Loading && UpdateResourceHandle(bake.handle, 0);
+    const bool isFailed = isReady && IsResourceFailed(bake.handle);
     if (bake.state == BakeLightResourceManager::State_Release || isFailed) {
-        calls.resource_handle_release(bake.handle);
+        ReleaseResourceHandle(bake.handle);
         bake.state = 0;
     } else if (isReady) {
         bake.state = kState_Loaded;

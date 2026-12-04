@@ -2,6 +2,7 @@
 #include <cmath>
 
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
@@ -663,7 +664,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
             SetWholeViewport(holder, buffer);
             ApplyBlurState(holder);
             if (unit.output.isOn == 1) {
-                engine::GetCalls().output_object_begin(&unit.output, &holder);
+                BeginOutputObject(&unit.output, holder);
                 unit.output.Draw(holder, 0, buffer, drawn);
             } else {
                 const ShaderProgram& program = record::GetSystemProgram(kProgram_Plain);

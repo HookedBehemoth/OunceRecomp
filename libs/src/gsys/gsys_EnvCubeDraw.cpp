@@ -7,6 +7,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
+#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
@@ -286,7 +287,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
 void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
     if ((entry.pUnit->unk180 | entry.pUnit->unk188) == 0) return;
     if (!IsFilterTranslated(entry)) {
-        engine::GetCalls().pass_cubemap_filter_caller(&entry, &holder);
+        FilterCubeMap(&entry, holder);
         return;
     }
     agl::env::CubeFilterEvent event;
@@ -379,7 +380,7 @@ void Capture(CubeManager& manager, agl::DrawHolder& holder, const EnvCubeQueryRe
         const s32 end = std::min<s32>(entry.faceEnd, kFaceCount);
         for (s32 face = entry.faceBegin; face < end; ++face) CaptureFace(manager, holder, entry, index++, face);
         if (entry.faceEnd > kFaceCount && (entry.cancelled & 1) == 0) Filter(entry, holder);
-        if (entry.cancelled == 1 && entry.shPending < 1) engine::GetCalls().env_cube_entry_release(&entry, 0);
+        if (entry.cancelled == 1 && entry.shPending < 1) ReleaseEnvCubeEntry(&entry, 0);
         entry.faceBegin = entry.faceEnd;
     }
 }

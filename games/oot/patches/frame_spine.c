@@ -100,9 +100,6 @@ struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD)
 static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY) NVN_MIXED_PROC_LIST(NVN_FLOAT_ENTRY)};
 
 /* ---- the game's functions that are not translated yet */
-GUEST_FN(0x8093aea0, none, layer_capture_begin, as(x0, void *, capture), as(x1, void *, holder), as(x2, const void *, texture));
-GUEST_FN(0x81002bd0, none, pass_static_shadow_end, as(x0, void *, shadow), as(x1, void *, holder));
-GUEST_FN(0x8086e790, none, pass_cubemap_filter_caller, as(x0, void *, entry), as(x1, void *, holder));
 GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
 GUEST_FN(0x803e2a60, x0, f_803e2a60);
 GUEST_FN(0x802d4280, x0, f_802d4280, as(x0, const uint64_t *, name));
@@ -118,81 +115,14 @@ GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
 static void grass_cut_owner_tell(void *owner) {
     if (!spine_check_state_is_second()) grass_cut_owner_event(owner);
 }
-GUEST_FN(0x808a9970, none, env_cube_entry_release, as(x0, void *, entry), as(w1, uint32_t, keeps));
-GUEST_FN(0x835397a0, none, layer_list_submit, as(x0, void *, list), as(w1, uint32_t, kind), as(w2, uint32_t, isLast), as(w3, uint32_t, unk));
-GUEST_FN(0x834bb8a0, none, draw_holder_wait, as(x0, void *, holder));
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
-GUEST_FN(0x8351dd30, none, shadow_reduced_release, as(x0, void *, reduced));
-GUEST_FN(0x8351dda0, none, shadow_reduced_allocate, as(x0, void *, reduced), as(x1, void *, holder), as(x2, void *, texture), as(w3, uint32_t, unk));
-GUEST_FN(0x835666b0, none, shadow_cascade_debug_draw, as(x0, void *, record), as(x1, void *, holder), as(x2, void *, fit), as(x3, const void *, camera), as(x4, const void *, projection));
-GUEST_FN(0x835698a0, none, shadow_target_debug_draw, as(x0, void *, target), as(x1, void *, holder), as(w2, uint32_t, cascade), as(x3, const void *, matrix), as(x4, const void *, camera), as(x5, const void *, projection));
-GUEST_FN(0x835a5a20, none, object3100_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot));
-GUEST_FN(0x8360c0a0, none, reflection_view_end, as(x0, void *, reflection), as(w1, uint32_t, viewSlot));
-GUEST_FN(0x834c2000, none, view_item_object90_end, as(x0, void *, object), as(w1, int32_t, view));
-GUEST_FN(0x80273120, none, view_targets_free_at_effects, as(x0, void *, deferred), as(x1, void *, view));
-GUEST_FN(0x83579320, none, view_helper_object78_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer), as(x4, void *, unk));
-GUEST_FN(0x836143e0, none, debug_values_make, as(x0, void *, values), as(x1, void *, view), as(x2, void *, config));
-GUEST_FN(0x835725b0, none, debug_object_draw_a, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, values));
-GUEST_FN(0x809ef7f0, none, output_object_begin, as(x0, void *, object), as(x1, void *, holder));
-GUEST_FN(0x8354c700, none, output_object_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, viewSlot), as(x3, void *, buffer));
-GUEST_FN(0x80273630, none, post60_view_end, as(x0, void *, object), as(w1, uint32_t, viewSlot), as(w2, uint32_t, unk));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
-GUEST_FN(0x8351d360, none, reduced_depth_draw, as(x0, void *, depthBuffer), as(x1, void *, holder), as(w2, uint32_t, flagsA), as(w3, uint32_t, flagsB));
-GUEST_FN(0x83539e90, none, blit_overlay, as(x0, void *, overlay), as(x1, void *, holder), as(x2, void *, window));
-GUEST_FN(0x82e3e830, none, light_actor_restart, as(x0, void *, actor));
-GUEST_FN(0x80383bc0, w0, resource_handle_update, as(x0, void *, handle), as(x1, uint64_t, unk));
-GUEST_FN(0x80717dd0, w0, resource_handle_is_failed, as(x0, const void *, handle));
-GUEST_FN(0x801b4090, none, resource_handle_release, as(x0, void *, handle));
-GUEST_FN(0x83563500, none, layer_display_restart, as(x0, void *, display));
-GUEST_FN(0x835632e0, none, layer_display_draw, as(x0, void *, display), as(x1, void *, holder));
-GUEST_FN(0x802abb40, none, layer_display_lists_end, as(x0, void *, display));
 GUEST_FN_PTR(p_demo_is_ending, w0, as(x0, void *, sequence));
 GUEST_FN_PTR(p_cube_filter_curve_is_on, w0, as(x0, const void *, curve));
 GUEST_FN_PTR(p_cube_filter_curve, none, as(s0, float, value), as(x0, const void *, curve), as(x1, void *, result));
-GUEST_FN(0x8027aa60, none, layer3d_frame_output, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, helper), as(w4, uint32_t, result));
-GUEST_FN(0x8006ff50, none, view_turn_copy, as(x0, void *, turns), as(x1, void *, holder), as(w2, uint32_t, view),
-         as(x3, void *, buffer), as(x4, void *, viewport));
-GUEST_FN(0x800700a0, none, debug_view_write, as(x0, void *, object), as(x1, void *, view), as(x2, void *, config));
-GUEST_FN(0x806dc370, none, debug_view_flip, as(x0, void *, object), as(x1, void *, view));
-GUEST_FN(0x834bb6b0, none, draw_holder_finish, as(x0, void *, holder));
-GUEST_FN(0x80c4f3f0, none, local_shadow_memory_remake, as(x0, void *, manager), as(x1, void *, map), as(x2, void *, memory), as(w3, uint32_t, size));
-GUEST_FN(0x831e6360, none, local_shadow_handle_write, as(x0, void *, map));
-GUEST_FN(0x83562810, none, layer_debug_draw, as(x0, void *, layer), as(x1, void *, step));
-GUEST_FN(0x835a2090, none, layer_dither_draw, as(x0, void *, object), as(x1, void *, holder), as(w2, uint32_t, unk),
-         as(x3, void *, buffer), as(x4, void *, viewport));
-GUEST_FN(0x835a00b0, none, layer_capture_draw, as(x0, void *, object), as(x1, void *, holder), as(x2, void *, buffer),
-         as(x3, void *, viewport));
-GUEST_FN(0x8093dc50, none, gpu_memory_release, as(x0, void *, address));
-GUEST_FN(0x80c49380, none, dta_pool_record_create, as(x0, void *, record), as(w1, uint32_t, unk), as(w2, uint32_t, index), as(w3, uint32_t, arenas),
-         as(w4, uint32_t, textures), as(x5, uint64_t, size), as(w6, uint32_t, flags), as(x7, void *, heap));
-GUEST_FN(0x83558ab0, none, dta_check_leaks, as(x0, void *, allocator));
-GUEST_FN(0x8353a610, none, program_shaders_select, as(x0, void *, program));
-GUEST_FN(0x80084de0, none, render_job_record, as(x0, void *, queue), as(x1, void *, holder), as(x2, uint64_t, pool), as(x3, const void *, key),
-         as(x4, const void *, pass), as(x5, const void *, range), as(x6, void *, arg));
-GUEST_FN(0x836273f0, none, render_job_report, as(x0, void *, object), as(x1, void *, arg));
-GUEST_FN(0x8006e970, none, profiler_begin, as(x0, void *, profiler), as(x1, void *, name), as(w2, uint32_t, color));
-GUEST_FN(0x80668fc0, none, pass_sun_shadow, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view));
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
 static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
-GUEST_FN(0x834bd0e0, none, grid_occluder_draw, as(x0, void *, occluder), as(x1, void *, holder), as(x2, void *, buffer), as(x3, void *, viewport));
-GUEST_FN(0x8067d890, none, pass_occlusion_grid_gather, as(x0, void *, buffer), as(x1, void *, holder));
-GUEST_FN(0x83620810, none, probe_capture_step4, as(x0, void *, probeCapture), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, noVolumeMask));
-GUEST_FN(0x802731c0, none, view_targets_free, as(x0, void *, config), as(w1, uint32_t, viewSlot), as(w2, uint32_t, targets));
-GUEST_FN(0x80656e30, none, pass_shadow_after_ao, as(x0, void *, shadow), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config));
-GUEST_FN(0x836189c0, none, pass_view_items, as(x0, void *, itemRenderer), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(x4, void *, shadow));
-GUEST_FN(0x83618cb0, none, pass_view_items_light, as(x0, void *, itemRenderer), as(x1, void *, holder), as(w2, int32_t, view), as(x3, void *, config), as(x4, void *, receiver), as(x5, void *, light));
-GUEST_FN(0x8360daf0, w0, pass_deferred_shading_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x8360dbe0, none, pass_deferred_shading_end, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
-GUEST_FN(0x836d39c0, none, vfx_compute_after, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
-GUEST_FN(0x80664210, none, gsys_vfx_compute, as(x0, void *, vfx), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, config), as(w4, uint32_t, point));
-GUEST_FN(0x835b4280, none, gbuffer_depth_resolve, as(x0, void *, format), as(x1, void *, holder), as(w2, int32_t, set), as(w3, uint32_t, kind));
-GUEST_FN(0x8067c9a0, none, linear_depth_steps, as(x0, void *, deferred), as(x1, void *, holder), as(w2, int32_t, point), as(x3, void *, view));
-GUEST_FN(0x8360d6e0, w0, pass_pre_deferred_begin, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
-GUEST_FN(0x8360d7b0, none, pass_pre_deferred_bind, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view), as(x3, void *, probeCapture));
-GUEST_FN(0x836c3670, none, shading_set_bind, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
-GUEST_FN(0x836c36f0, none, shading_set_bind_cleared, as(x0, void *, shading), as(x1, void *, holder), as(w2, int32_t, view));
-GUEST_FN(0x8360d820, none, pass_before_xlu, as(x0, void *, deferred), as(x1, void *, holder), as(x2, void *, view));
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */

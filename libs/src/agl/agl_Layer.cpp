@@ -1,5 +1,6 @@
 #include "agl/agl_Layer.h"
 
+#include "agl/agl_GameLayer.h"
 #include <algorithm>
 #include <utility>
 
@@ -276,7 +277,7 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
 void Layer::BeginStep(LayerStep& step) {
     if (IsStepProfiled(step.step) && GetProfiler() != nullptr) {
         const char* pStepName = GetStepName(step.step);
-        engine::GetCalls().profiler_begin(GetProfiler(), &pStepName, kProfilerColor);
+        BeginProfiler(GetProfiler(), &pStepName, kProfilerColor);
     }
     // (the engine then asks whether the step is skipped and for its name, and uses neither)
 }
@@ -354,7 +355,7 @@ u32 Layer::CountDynamicTextures() const {
 
 void Layer::CheckDynamicTextures() {
     if (CountDynamicTextures() == dynamicTextureCount) return;
-    engine::GetCalls().dta_check_leaks(*static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures));
+    CheckTextureLeaks(*static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures));
 }
 
 void Layer::CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area) {
@@ -398,7 +399,7 @@ void Layer::PreDraw(LayerStep& step) {
     const auto& stepViewport = *static_cast<const Viewport*>(step.pViewport);
     if (LayerProfiler* pProfiler = GetProfiler()) {
         pName[nameSize - 1] = 0;
-        calls.profiler_begin(pProfiler, &pName, kProfilerColor);
+        BeginProfiler(pProfiler, &pName, kProfilerColor);
     }
     dynamicTextureCount = CountDynamicTextures();
 
@@ -424,7 +425,7 @@ void Layer::PreDraw(LayerStep& step) {
     if ((flags884 & Flag884_MakePauseTexture) == Flag884_MakePauseTexture) {
         MakePauseTexture(step, &record::GetShown(*pFirstColor), area);
     }
-    if (pDither != nullptr) calls.layer_dither_draw(pDither, &holder, 0, step.GetTarget(), step.pViewport);
+    if (pDither != nullptr) DrawLayerDither(pDither, holder, 0, step.GetTarget(), step.pViewport);
     if ((flags884 & Flag884_StartTexture) != 0 && pStartTexture != nullptr) {
         ApplyCopyState(holder);
         auto& sampler = reinterpret_cast<TextureSamplerData&>(startSampler);
@@ -435,7 +436,7 @@ void Layer::PreDraw(LayerStep& step) {
         CopyToTarget(step, sampler, area);
     }
     if (const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {
-        calls.layer_capture_begin(pCapture, &holder, &record::GetShown(*pFirstColor));
+        BeginLayerCapture(pCapture, holder, &record::GetShown(*pFirstColor));
     }
     flags884 &= static_cast<u16>(~Flag884_PauseOnce);
     if (*static_cast<void* const*>(engine::GetAddresses().pLayerSystem) != nullptr) {
@@ -444,7 +445,6 @@ void Layer::PreDraw(LayerStep& step) {
 }
 
 void Layer::PostDraw(LayerStep& step) {
-    const engine::Calls& calls = engine::GetCalls();
     const engine::Addresses& addresses = engine::GetAddresses();
     Layer* pOwner = hasOwnTarget != 0 && pUnk210 == nullptr ? this : pTargetLayer;
     if (pOwner != nullptr && pOwner->hasOwnTarget != 0) {
@@ -460,18 +460,17 @@ void Layer::PostDraw(LayerStep& step) {
             area = *static_cast<const Viewport*>(step.pViewport);
         }
         area.vtable = reinterpret_cast<u64>(addresses.pViewportVtable) + kVtableHeader;
-        calls.layer_dither_draw(pDither, step.pHolder, 1, pBuffer, &area);
+        DrawLayerDither(pDither, *step.pHolder, 1, pBuffer, &area);
     }
     const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture);
     if (pCaptured != nullptr && pCaptured->isOn == 1 && pCaptured->isReady == 1) {
-        calls.layer_capture_draw(pCapture, step.pHolder, step.GetTarget(), step.pViewport);
+        DrawLayerCapture(pCapture, *step.pHolder, step.GetTarget(), step.pViewport);
     }
     CheckDynamicTextures();
     EndProfiler();
 }
 
 void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
-    const engine::Calls& calls = engine::GetCalls();
     const engine::Addresses& addresses = engine::GetAddresses();
     DrawHolder holder;
     const u32 flagsAtStart = display.flags;
@@ -491,7 +490,7 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
         list = display.pRecorder->Begin(holder, {.pName = addresses.pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .kind = kind});
     }
     LayerStep after = layer.MakeStep(display, holder, LayerStep::Step_None);
-    if ((display.flags & LayerDisplay::Flag_DebugDraw) == LayerDisplay::Flag_DebugDraw) calls.layer_debug_draw(&layer, &after);
+    if ((display.flags & LayerDisplay::Flag_DebugDraw) == LayerDisplay::Flag_DebugDraw) DrawLayerDebug(&layer, &after);
     layer.PostDraw(after);
     if (list != kNoList) display.AddList(display.pRecorder->End(holder, list), layer);
 }

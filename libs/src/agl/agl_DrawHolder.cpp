@@ -1,5 +1,6 @@
 #include "agl/agl_DrawHolder.h"
 
+#include "agl/agl_GameLayer.h"
 #include "agl/agl_ComputeList.h"
 
 #include "engine/engine_Calls.h"
@@ -35,7 +36,6 @@ DrawHolder::DrawHolder() {
 }
 
 DrawHolder::~DrawHolder() {
-    const engine::Calls& calls = engine::GetCalls();
     const engine::Addresses& addresses = engine::GetAddresses();
     pVtable = GetVtable(addresses.pHolderVtable);
     if (rasterMode != 0 || rasterBits != Raster_Off) {
@@ -45,7 +45,7 @@ DrawHolder::~DrawHolder() {
         rasterMode = 0;
         rasterBits = Raster_Off;
     }
-    if ((flags187 & Flag187_Finish) != 0) calls.draw_holder_finish(this);
+    if ((flags187 & Flag187_Finish) != 0) FinishHolder(this);
     if ((flags187 & Flag187_Submit) != 0) EndComputeList(*this);
     stateKind = 0;
     pVtable = GetVtable(addresses.pHolderBaseVtable);
