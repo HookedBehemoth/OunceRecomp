@@ -18,7 +18,6 @@ void DrawLayerDebug(void* pLayer, void* pStep);   // layer_debug_draw
 void DrawLayerDither(void* pObject, agl::DrawHolder& holder, u32 unk, void* pBuffer, void* pViewport);   // layer_dither_draw
 void DrawLayerCapture(void* pObject, agl::DrawHolder& holder, void* pBuffer, void* pViewport);   // layer_capture_draw
 void BeginLayerCapture(void* pObject, agl::DrawHolder& holder, const void* pTexture);   // layer_capture_begin
-void BeginOutputObject(void* pObject, agl::DrawHolder& holder);   // output_object_begin
 void DrawOutputObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pBuffer);   // output_object_draw
 void DrawBlitOverlay(void* pOverlay, agl::DrawHolder& holder, void* pWindow);   // blit_overlay
 void SelectProgramShaders(void* pProgram);   // program_shaders_select

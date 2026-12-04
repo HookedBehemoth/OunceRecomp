@@ -517,7 +517,7 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
     if (result == 1) {
         hasOutput = true;
         if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
-            agl::BeginOutputObject(helper.pOutput, holder);
+            helper.pOutput->DrawTable(holder);
             result &= helper.pOutput->isOn;
             hasOutput = result != 0;
         }

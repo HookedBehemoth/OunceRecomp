@@ -117,7 +117,6 @@ GAME_FN(0x83562810, none, f_layer_debug_draw, x0, x1);
 GAME_FN(0x835a2090, none, f_layer_dither_draw, x0, x1, w2, x3, x4);
 GAME_FN(0x835a00b0, none, f_layer_capture_draw, x0, x1, x2, x3);
 GAME_FN(0x8093aea0, none, f_layer_capture_begin, x0, x1, x2);
-GAME_FN(0x809ef7f0, none, f_output_object_begin, x0, x1);
 GAME_FN(0x8354c700, none, f_output_object_draw, x0, x1, w2, x3);
 GAME_FN(0x83539e90, none, f_blit_overlay, x0, x1, x2);
 GAME_FN(0x8353a610, none, f_program_shaders_select, x0);

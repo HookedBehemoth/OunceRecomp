@@ -2,6 +2,7 @@
 
 #include <atomic>
 
+#include "agl/agl_OutputObject.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_GpuEvent.h"
@@ -888,11 +889,7 @@ struct RenderViewHelper {
     MotionBlur* pMotionBlur = nullptr;      // +0x68: null: none
     EnvA58* pPost70 = nullptr;        // +0x70: null: none
     void* pObject78 = nullptr;        // +0x78: null: none
-    struct OutputObject {
-        u8 reserved00[0x230] = {};
-        u8 isOn = 0;                  // +0x230
-    };
-    OutputObject* pOutput = nullptr;  // +0x80: null: none
+    agl::OutputObject* pOutput = nullptr;   // +0x80: null: none
     void* pSmaa = nullptr;            // +0x88: null: none
     void* smaaOutput[4] = {};         // +0x90: an object of the game's, its functions first
 

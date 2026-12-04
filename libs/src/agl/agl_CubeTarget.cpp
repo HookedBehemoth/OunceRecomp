@@ -664,7 +664,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
             SetWholeViewport(holder, buffer);
             ApplyBlurState(holder);
             if (unit.output.isOn == 1) {
-                BeginOutputObject(&unit.output, holder);
+                unit.output.DrawTable(holder);
                 unit.output.Draw(holder, 0, buffer, drawn);
             } else {
                 const ShaderProgram& program = record::GetSystemProgram(kProgram_Plain);

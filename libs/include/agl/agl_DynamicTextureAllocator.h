@@ -215,11 +215,15 @@ struct DynamicTextureKey {
 static_assert(sizeof(DynamicTextureKey) == 0x20);
 
 struct DynamicTextureLane {
-    u8 unk000[0x281] = {};
+    static constexpr u8 Flag_Plan = 1u << 0;   // textures are only planned: nothing is drawn into them
+
+    u8 unk000[0x280] = {};
+    u8 flags = 0;          // +0x280: Flag_*
     u8 arenaIndex = 0;
     u8 unk282[6] = {};
 };
 static_assert(sizeof(DynamicTextureLane) == 0x288);
+static_assert(NN_OFFSETOF(DynamicTextureLane, flags) == 0x280);
 
 /// What agl::TextureData and the samplers begin with: a texture's memory and shape, and its registration
 struct RegisteredTextureData {

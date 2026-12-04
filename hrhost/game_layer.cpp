@@ -17,7 +17,6 @@ void DrawLayerDebug(void* pLayer, void* pStep) { CallGame<void>(GAME_FUNCTION(la
 void DrawLayerDither(void* pObject, agl::DrawHolder& holder, u32 unk, void* pBuffer, void* pViewport) { CallGame<void>(GAME_FUNCTION(layer_dither_draw), pObject, &holder, unk, pBuffer, pViewport); }
 void DrawLayerCapture(void* pObject, agl::DrawHolder& holder, void* pBuffer, void* pViewport) { CallGame<void>(GAME_FUNCTION(layer_capture_draw), pObject, &holder, pBuffer, pViewport); }
 void BeginLayerCapture(void* pObject, agl::DrawHolder& holder, const void* pTexture) { CallGame<void>(GAME_FUNCTION(layer_capture_begin), pObject, &holder, pTexture); }
-void BeginOutputObject(void* pObject, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(output_object_begin), pObject, &holder); }
 void DrawOutputObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pBuffer) { CallGame<void>(GAME_FUNCTION(output_object_draw), pObject, &holder, viewSlot, pBuffer); }
 void DrawBlitOverlay(void* pOverlay, agl::DrawHolder& holder, void* pWindow) { CallGame<void>(GAME_FUNCTION(blit_overlay), pOverlay, &holder, pWindow); }
 void SelectProgramShaders(void* pProgram) { CallGame<void>(GAME_FUNCTION(program_shaders_select), pProgram); }
