@@ -25,6 +25,8 @@ void BindProgram(DrawHolder& holder, const ShaderProgram& program);
 bool ResolveProgram(u32& dirty, const ShaderProgram& program);
 /// The texture at a program's texture slot; false when the program or the sampler has none (shader_program_texture_bind)
 bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSampler& sampler);
+/// The same at a location
+bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler);
 /// An element of a block's current copy at a location; false for no location (ubo_object_bind_uniform, ubo_object_bind)
 bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 element);
 
