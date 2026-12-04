@@ -47,10 +47,6 @@ void UpdateUpscaleSettings(RmScene& scene) { CallGame<void>(GAME_FUNCTION(ndsr_s
 bool BloomStage::IsWanted() { return CALL_HOST(is_bloom_wanted) != 0; }
 bool DofStage::IsWanted() { return CALL_HOST(is_depth_of_field_wanted) != 0; }
 
-void Bloom::DrawDebug(agl::DrawHolder& holder, u32 view, u32 kind, const agl::RenderBuffer& buffer) const {
-    CallGame<void>(GAME_FUNCTION(bloom_debug_draw), this, &holder, view, kind, &buffer);
-}
-
 const LensFlare::Parameters& LensFlare::GetParameters() const {
     return *CallGame<const Parameters*>(GAME_FUNCTION(lens_flare_parameters), this);
 }

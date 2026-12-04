@@ -6,6 +6,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_PostStage.h"
 
 namespace gsys {
@@ -558,16 +559,8 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     WaitForTexture(holder, AsData(view.sampler));
     const bool isDropped = (isKept & 1) == 0;
     if (isDropped && (flags & Flag_NotDrawn) == 0) DrawResult(holder, view, context, arg);
-    if ((flags & Flags_Debug) != 0) {
-        auto& buffer = const_cast<agl::RenderBuffer&>(*arg.pBuffer);
-        agl::record::BeginTargets(holder, buffer, 0);
-        agl::record::SetViewport(holder, *arg.pViewport, buffer);
-        constexpr u32 kFirstDebug = 4;
-        for (u32 kind = 0; kind < 3; ++kind) {
-            if ((flags >> (kFirstDebug + kind) & 1) != 0) DrawDebug(holder, viewIndex, kind, buffer);
-        }
-        agl::record::PopTarget(holder);
-    }
+    // (a picture of its steps: nothing in the game turns it on)
+    if ((flags & Flags_Debug) != 0) engine::Fatal("the bloom's debug picture is on, which libs does not draw");
     if (!isDropped) return;
     for (Set& set : view.sets) {
         for (agl::DynamicTexture*& pTexture : set.levels) Free(pTexture);
