@@ -129,10 +129,10 @@
 #define SPINE_AT_pFirstLevelBorder 0x84ca82e0
 #define SPINE_AT_pSystemTextures 0x84ca2d50
 #define SPINE_AT_pSharedLocations 0x84ea2848
-#define SPINE_AT_pEnvTypeDirectionalLight 0x84e5ec40
-#define SPINE_AT_pEnvTypeAmbientLight 0x84ea1af0
-#define SPINE_AT_pEnvTypeHemisphereLight 0x84e5ec50
-#define SPINE_AT_pEnvTypeFog 0x84e5ec30
+#define SPINE_AT_pEnvDirectionalLightVtable 0x84c20f90
+#define SPINE_AT_pEnvAmbientLightVtable 0x84c20d20
+#define SPINE_AT_pEnvHemisphereLightVtable 0x84c20e58
+#define SPINE_AT_pEnvFogVtable 0x84c20b48
 #define SPINE_AT_pEnvIndexDirectionalLight 0x84ea1ad0
 #define SPINE_AT_pEnvIndexAmbientLight 0x84ea1ac0
 #define SPINE_AT_pEnvIndexHemisphereLight 0x84ea1ac8

@@ -56,8 +56,8 @@ static_assert(NN_OFFSETOF(EnvObjectElementBlock, elements) == 0x10);
 
 /// An environment object (an engine class)
 struct EnvObject {
-    /// The object as a directional light, a projector or a light with a local depth shadow (its virtual cast), its name
-    /// (its virtual function) and the classes' type indices in an object set (engine globals). None is ported.
+    /// The object as a class, its name (its virtual function) and the classes' type indices in an object set (the
+    /// game's globals). The projector, the light with a local depth shadow and the name are not ported.
     EnvObject* AsDirectionalLight();
     EnvObject* AsAmbientLight();
     EnvObject* AsHemisphereLight();

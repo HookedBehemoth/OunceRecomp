@@ -350,10 +350,10 @@
     ENGINE_ADDRESS(pPerspectiveVirtuals)    /* and the projections' (the fourth class: the orthographic) */ \
     ENGINE_ADDRESS(pFrustumProjectionVirtuals) \
     ENGINE_ADDRESS(pDirectProjectionVirtuals) \
-    ENGINE_ADDRESS(pEnvTypeDirectionalLight)    /* the classes of environment objects, and their indices in an object set */ \
-    ENGINE_ADDRESS(pEnvTypeAmbientLight) \
-    ENGINE_ADDRESS(pEnvTypeHemisphereLight) \
-    ENGINE_ADDRESS(pEnvTypeFog) \
+    ENGINE_ADDRESS(pEnvDirectionalLightVtable)    /* the classes of environment objects, and their indices in an object set */ \
+    ENGINE_ADDRESS(pEnvAmbientLightVtable) \
+    ENGINE_ADDRESS(pEnvHemisphereLightVtable) \
+    ENGINE_ADDRESS(pEnvFogVtable) \
     ENGINE_ADDRESS(pEnvIndexDirectionalLight) \
     ENGINE_ADDRESS(pEnvIndexAmbientLight) \
     ENGINE_ADDRESS(pEnvIndexHemisphereLight) \
