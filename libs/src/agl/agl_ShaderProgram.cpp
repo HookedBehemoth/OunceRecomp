@@ -1,4 +1,4 @@
-// A program's block and texture locations by name
+// A program's block locations by name
 #include <algorithm>
 #include <cstring>
 
@@ -40,12 +40,6 @@ u32 ShaderProgram::FindUniformBlockLocation(const char* pName) const {
 u32 ShaderProgram::FindStorageBlockLocation(const char* pName) const {
     return FindLocation(*this, [&](const ShaderStageReflection& reflection) {
         return FindSlot(reflection.pStorageBlocks, reflection.storageBlockCount, pName);
-    });
-}
-
-u32 ShaderProgram::FindTextureLocation(const char* pName) const {
-    return FindLocation(*this, [&](const ShaderStageReflection& reflection) {
-        return FindSlot(reflection.pTextures, reflection.textureCount, pName);
     });
 }
 

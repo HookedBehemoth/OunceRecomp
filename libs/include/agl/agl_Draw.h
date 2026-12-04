@@ -251,7 +251,6 @@ struct ShaderProgram {
     // index ("Name[2]") also finds the array.
     u32 FindUniformBlockLocation(const char* pName) const;   // program_uniform_locations_resolve
     u32 FindStorageBlockLocation(const char* pName) const;
-    u32 FindTextureLocation(const char* pName) const;   // program_sampler_locations_resolve
 
     /// Makes the NVN program of the variation's shaders (shader_program_create)
     void Create();
