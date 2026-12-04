@@ -14,6 +14,7 @@
 #include "gsys/gsys_DepthPasses.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ReducedTarget.h"
+#include "gsys/gsys_FrameOutput.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_ModelViews.h"
@@ -561,7 +562,12 @@ void EffectStep::DrawLast() {
     DrawAntiAliasing(isToneMapped, result);
     DrawAfterToneMapping(isToneMapped);
     TellListener(1);
-    OutputLayer3DFrame(GetDeferred(), holder, &view, &pipeline.viewHelper, result);
+    const RenderViewHelper& helper = pipeline.viewHelper;
+    FrameOutputState state;
+    state.isSmaaDrawn = helper.pOptions->smaa == 1 && helper.pSmaa != nullptr && (helper.flags58 & RenderViewHelper::Flag58_NoSmaa) == 0;
+    state.hasToneTarget = state.isSmaaDrawn && HasToneTarget();
+    state.needsBarrier = (result & 1) != 0;
+    DrawFrameOutput(pipeline, holder, view, state);
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).FinishEnd(holder);
     FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_All);
     TellListener(2);

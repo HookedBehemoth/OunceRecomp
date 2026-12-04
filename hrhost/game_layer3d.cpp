@@ -18,7 +18,7 @@ void MakeDebugValues(void* pValues, void* pView, void* pConfig) { CallGame<void>
 void DrawDebugObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pValues) { CallGame<void>(GAME_FUNCTION(debug_object_draw_a), pObject, &holder, viewSlot, pValues); }
 void EndPost60View(void* pObject, u32 viewSlot, u32 unk) { CallGame<void>(GAME_FUNCTION(post60_view_end), pObject, viewSlot, unk); }
 void DrawReducedDepthInGame(void* pDepthBuffer, agl::DrawHolder& holder, u32 flagsA, u32 flagsB) { CallGame<void>(GAME_FUNCTION(reduced_depth_draw), pDepthBuffer, &holder, flagsA, flagsB); }
-void OutputLayer3DFrame(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pHelper, u32 result) { CallGame<void>(GAME_FUNCTION(layer3d_frame_output), pDeferred, &holder, pView, pHelper, result); }
+void DrawFrameFilter(void* pFilter, agl::DrawHolder& holder, u32 viewSlot, void* pArguments) { CallGame<void>(GAME_FUNCTION(frame_filter_draw), pFilter, &holder, viewSlot, pArguments); }
 void CopyTurnedView(void* pTurns, agl::DrawHolder& holder, u32 view, void* pBuffer, void* pViewport) { CallGame<void>(GAME_FUNCTION(view_turn_copy), pTurns, &holder, view, pBuffer, pViewport); }
 void WriteDebugView(void* pObject, void* pView, void* pConfig) { CallGame<void>(GAME_FUNCTION(debug_view_write), pObject, pView, pConfig); }
 void FlipDebugView(void* pObject, void* pView) { CallGame<void>(GAME_FUNCTION(debug_view_flip), pObject, pView); }

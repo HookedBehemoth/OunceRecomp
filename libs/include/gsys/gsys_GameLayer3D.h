@@ -19,7 +19,7 @@ void MakeDebugValues(void* pValues, void* pView, void* pConfig);   // debug_valu
 void DrawDebugObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pValues);   // debug_object_draw_a
 void EndPost60View(void* pObject, u32 viewSlot, u32 unk);   // post60_view_end
 void DrawReducedDepthInGame(void* pDepthBuffer, agl::DrawHolder& holder, u32 flagsA, u32 flagsB);   // reduced_depth_draw
-void OutputLayer3DFrame(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pHelper, u32 result);   // layer3d_frame_output
+void DrawFrameFilter(void* pFilter, agl::DrawHolder& holder, u32 viewSlot, void* pArguments);   // frame_filter_draw
 void CopyTurnedView(void* pTurns, agl::DrawHolder& holder, u32 view, void* pBuffer, void* pViewport);   // view_turn_copy
 void WriteDebugView(void* pObject, void* pView, void* pConfig);   // debug_view_write
 void FlipDebugView(void* pObject, void* pView);   // debug_view_flip

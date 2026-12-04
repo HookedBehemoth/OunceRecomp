@@ -138,7 +138,7 @@ GAME_FN(0x836143e0, none, f_debug_values_make, x0, x1, x2);
 GAME_FN(0x835725b0, none, f_debug_object_draw_a, x0, x1, w2, x3);
 GAME_FN(0x80273630, none, f_post60_view_end, x0, w1, w2);
 GAME_FN(0x8351d360, none, f_reduced_depth_draw, x0, x1, w2, w3);
-GAME_FN(0x8027aa60, none, f_layer3d_frame_output, x0, x1, x2, x3, w4);
+GAME_FN(0x80a252c0, none, f_frame_filter_draw, x0, x1, w2, x3);
 GAME_FN(0x8006ff50, none, f_view_turn_copy, x0, x1, w2, x3, x4);
 GAME_FN(0x800700a0, none, f_debug_view_write, x0, x1, x2);
 GAME_FN(0x806dc370, none, f_debug_view_flip, x0, x1);

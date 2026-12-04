@@ -209,6 +209,7 @@
     X(OutlineDepth, 0x836ba5a4, 0x83def9d1) \
     X(ReducedColor, 0x8027f838, 0x83d086fb) \
     X(ReducedQuarterColor, 0x836c4810, 0x83de2e90) \
+    X(FrameCopy, 0x80278fdc, 0x83cf68f7) \
     X(WetMask, 0x80669d24, 0x83d7a504) \
     X(SnapshotColor, 0x8065b284, 0x83d7a59e) \
     X(SnapshotDepth, 0x8065b2dc, 0x83d6d5e9) \

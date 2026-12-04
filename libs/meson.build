@@ -296,7 +296,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Shadow.cpp',
     'src/gsys/gsys_Ssao.cpp',
     'src/gsys/gsys_SsaoDraw.cpp',
-    'src/gsys/gsys_LightPrepass.cpp', 'src/gsys/gsys_ShadowPrepassDraw.cpp',
+    'src/gsys/gsys_LightPrepass.cpp', 'src/gsys/gsys_FrameOutput.cpp', 'src/gsys/gsys_ShadowPrepassDraw.cpp',
     'src/gsys/gsys_SunShadow.cpp',
     'src/gsys/gsys_CloudScroll.cpp',
     'src/gsys/gsys_PostStage.cpp',

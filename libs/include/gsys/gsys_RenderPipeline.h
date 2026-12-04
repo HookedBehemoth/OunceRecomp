@@ -182,7 +182,9 @@ struct RenderPassConfigEntry {
     agl::Viewport viewportB;                      // +0x4318
     u8 reserved4340[0x10] = {};
     f32 scissorC[4] = {};                         // +0x4350
-    u8 reserved4360[0x47b8 - 0x4360] = {};
+    u8 reserved4360[0x44b0 - 0x4360] = {};
+    void* pTexture44b0 = nullptr;                 // +0x44b0: a dynamic texture
+    u8 reserved44b8[0x47b8 - 0x44b8] = {};
     agl::Viewport viewportC;                      // +0x47b8
     u8 reducedBuffer[0x68] = {};                  // +0x47e0: the reduced target's render buffer
     u8 reducedTarget[0x108] = {};                 // +0x4848: its color target
@@ -212,6 +214,7 @@ struct RenderPassConfigEntry {
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEvent) == 0x5220);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, pTexture44b0) == 0x44b0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedTarget) == 0x4848);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedViewport) == 0x4c58);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, quarterSampler) == 0x4df8);
@@ -988,12 +991,15 @@ struct ViewTurn {
     static constexpr u8 State_Skipped = 1;
     static constexpr u8 State_Turn = 2;           // its turn, or it has nothing from an earlier turn
 
-    const void* pPrevious = nullptr;              // +0x000: what an earlier turn left (null: nothing)
-    u8 reserved008[0x270 - 0x008] = {};
+    void* pPrevious = nullptr;                    // +0x000: what an earlier turn left, a dynamic texture (null: nothing)
+    agl::TextureSamplerData sampler;              // +0x008
+    agl::RenderBuffer buffer;                     // +0x100
+    agl::TargetData target;                       // +0x168: its color target
     u8 state = 0;                                 // +0x270: State_*
     s8 phase = 0;                                 // +0x271: the turn's frame in the period (NoPhase: every frame)
     u8 reserved272[6] = {};
 };
+static_assert(NN_OFFSETOF(ViewTurn, buffer) == 0x100);
 static_assert(NN_OFFSETOF(ViewTurn, state) == 0x270);
 static_assert(NN_OFFSETOF(ViewTurn, phase) == 0x271);
 static_assert(sizeof(ViewTurn) == 0x278);
@@ -1374,9 +1380,10 @@ public:
     ViewTurn* pViewTurns = nullptr;               // +0x1b88
     u8 viewTurnFrame = 0;                         // +0x1b90: counted up each frame
     u8 viewTurnPeriod = 0;                        // +0x1b91: 0, 1: every view every frame
-    u8 reserved1b92[0x2050 - 0x1b92] = {};
+    u8 reserved1b92[0x1d58 - 0x1b92] = {};
+    u8 smaaLayer[0x2050 - 0x1d58] = {};           // +0x1d58: a SmaaLayer
     const ToneMappingGate* pToneGate = nullptr;   // +0x2050
-    u8 reserved2058[0x27c0 - 0x2058] = {};
+    u8 frameFilter[0x27c0 - 0x2058] = {};         // +0x2058: the object of a filter of the output (the game's)
     u8 toneGateC = 0;                             // +0x27c0: pass 0x20's gate (1)
     u8 reserved27c1[0x27e0 - 0x27c1] = {};
     u32 toneMode = 0;                             // +0x27e0: the tone settings (ToneSettings)
@@ -1698,7 +1705,9 @@ static_assert(NN_OFFSETOF(RenderPipeline, pOptions) == 0x168);
 static_assert(NN_OFFSETOF(RenderPipeline, shadowModule) == 0xae0);
 static_assert(NN_OFFSETOF(RenderPipeline, pDeferredOptions) == 0x1b60);
 static_assert(NN_OFFSETOF(RenderPipeline, pPassConfig) == 0x1b70);
+static_assert(NN_OFFSETOF(RenderPipeline, smaaLayer) == 0x1d58);
 static_assert(NN_OFFSETOF(RenderPipeline, pToneGate) == 0x2050);
+static_assert(NN_OFFSETOF(RenderPipeline, frameFilter) == 0x2058);
 static_assert(NN_OFFSETOF(RenderPipeline, toneGateC) == 0x27c0);
 static_assert(NN_OFFSETOF(RenderPipeline, toneGateValue) == 0x29f8);
 static_assert(NN_OFFSETOF(RenderPipeline, pOutlineDepth) == 0x2ed0);

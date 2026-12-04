@@ -54,9 +54,7 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
         CopyTurnedView(pipeline.turns, *step.pHolder, view.viewSlot, pTarget, const_cast<agl::Viewport*>(view.pViewport528));
         return;
     }
-    void* pPrevious = const_cast<void*>(turn.pPrevious);
-    agl::record::FreeTexture(pPrevious);
-    turn.pPrevious = nullptr;
+    agl::record::FreeTexture(turn.pPrevious);
 }
 
 /// The listener told that a part of a layer's drawing begins or ends

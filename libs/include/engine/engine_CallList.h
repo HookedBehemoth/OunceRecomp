@@ -57,6 +57,7 @@
     ENGINE_PLACE(OutlineDepth) \
     ENGINE_PLACE(ReducedColor) \
     ENGINE_PLACE(ReducedQuarterColor) \
+    ENGINE_PLACE(FrameCopy) \
     ENGINE_PLACE(WetMask) \
     ENGINE_PLACE(SnapshotColor) \
     ENGINE_PLACE(SnapshotDepth) \
