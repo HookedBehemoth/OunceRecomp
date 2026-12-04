@@ -1080,14 +1080,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     for (s32 i = 0; i < view.ctxBlockCount; ++i) SwapCurrentCopy(view.pCtxBlocks[i]);
     SwapCurrentCopy(bindlessBlock);
 
-    // the update list's objects (both flag bits) that are ready
-    for (u32 i = 0; i < objectCount; ++i) {
-        FoliageCtxObject* pObject = ppObjects[i];
-        if ((~pObject->flags & 3u) != 0) continue;
-        if (!pObject->IsReady()) continue;
-        pObject->Update(view.index);
-    }
-
     // the stage's parameters and LOD setting (the default one without a stage)
     const FoliageSystem& system = GetFoliageSystem();
     const bool useLodSetting =
@@ -1648,10 +1640,6 @@ __attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u3
     *pOut = false;
     return false;
 }
-__attribute__((weak)) bool FoliageCtxObject::IsReady() const {
-    return true;
-}
-__attribute__((weak)) void FoliageCtxObject::Update(u32) {}
 __attribute__((weak)) const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
     return GetOwnWind(index);
 }

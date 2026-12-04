@@ -365,6 +365,4 @@ void FoliageDrawer::DrawShape(const FoliageShapeDraw& record) const {
     Draw(*this, record, static_cast<u32>(view.viewIndex)).Run();
 }
 
-bool FoliageCtxObject::IsReady() const { return HasAnythingToDraw(reinterpret_cast<const FoliageDrawer&>(*this)); }
-
 }  // namespace gsys

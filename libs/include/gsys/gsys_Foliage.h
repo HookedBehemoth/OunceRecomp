@@ -1188,17 +1188,12 @@ void BindStorageBlockListByName(agl::DrawHolder& holder, const agl::ShaderProgra
 static_assert(NN_OFFSETOF(FoliageCtxArg, globalParam7c) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 
-// An object of the culling context's update list (its update is the engine's)
+// An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes)
 class FoliageCtxObject {
 public:
-    /// Whether there is anything of its kind to draw (all the objects are FoliageDrawers)
-    bool IsReady() const;
-    // The object's virtual (+0x50; the engine's)
-    void Update(u32 viewIndex);
-
     const void* pVtable = nullptr;               // +0x00
     u32 unk08 = 0;
-    u32 flags = 0;                               // +0x0c: both bits 0 and 1 to be updated
+    u32 flags = 0;                               // +0x0c: both bits 0 and 1: in use
 };
 static_assert(NN_OFFSETOF(FoliageCtxObject, flags) == 0x0c);
 
@@ -1598,7 +1593,7 @@ struct FoliageCullContext {
     u8 unk013c[0x278 - 0x13c] = {};
     u32 objectCount = 0;                         // +0x0278
     u32 unk027c = 0;
-    FoliageCtxObject** ppObjects = nullptr;      // +0x0280: updated with the view each frame
+    FoliageCtxObject** ppObjects = nullptr;      // +0x0280: the drawers
     s32 drawViewCount = 0;                       // +0x0288
     u32 unk028c = 0;
     const FoliageDrawView* pDrawViews = nullptr; // +0x0290: by the draw context's view slot

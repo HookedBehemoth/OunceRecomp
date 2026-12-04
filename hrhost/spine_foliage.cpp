@@ -12,15 +12,11 @@
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
 
 namespace {
-constexpr usize kVirtual_Update = 10;
 constexpr usize kVirtual_Wind = 41;
 }  // namespace
 
 namespace gsys {
 
-void FoliageCtxObject::Update(u32 viewIndex) {
-    if (engine::IsCheckRepeat() == 0) engine::CallVirtual<void>("foliage_object_update", kVirtual_Update, this, viewIndex);
-}
 const nn::util::Float4& FoliageWindSource::GetWind(s32 index) const {
     return *static_cast<const nn::util::Float4*>(engine::CallVirtual<const void*>("wind_source_wind", kVirtual_Wind, this, index));
 }
