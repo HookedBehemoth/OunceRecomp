@@ -27,7 +27,6 @@ void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, cons
 void ReportRenderJob(void* pObject, void* pArg);   // render_job_report
 void DrawSunShadowInGame(void* pShadow, agl::DrawHolder& holder, void* pView);   // pass_sun_shadow
 void DrawGridOccluder(void* pOccluder, agl::DrawHolder& holder, void* pBuffer, void* pViewport);   // grid_occluder_draw
-void DrawProbeCaptureStep4(void* pProbeCapture, agl::DrawHolder& holder, void* pView, void* pConfig, u32 noVolumeMask);   // probe_capture_step4
 void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);   // pass_view_items
 void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);   // pass_view_items_light
 bool BeginDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView);   // pass_deferred_shading_begin

@@ -26,7 +26,6 @@ void RecordRenderJobInGame(void* pQueue, agl::DrawHolder& holder, u64 pool, cons
 void ReportRenderJob(void* pObject, void* pArg) { CallGame<void>(GAME_FUNCTION(render_job_report), pObject, pArg); }
 void DrawSunShadowInGame(void* pShadow, agl::DrawHolder& holder, void* pView) { CallGame<void>(GAME_FUNCTION(pass_sun_shadow), pShadow, &holder, pView); }
 void DrawGridOccluder(void* pOccluder, agl::DrawHolder& holder, void* pBuffer, void* pViewport) { CallGame<void>(GAME_FUNCTION(grid_occluder_draw), pOccluder, &holder, pBuffer, pViewport); }
-void DrawProbeCaptureStep4(void* pProbeCapture, agl::DrawHolder& holder, void* pView, void* pConfig, u32 noVolumeMask) { CallGame<void>(GAME_FUNCTION(probe_capture_step4), pProbeCapture, &holder, pView, pConfig, noVolumeMask); }
 void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow) { CallGame<void>(GAME_FUNCTION(pass_view_items), pItemRenderer, &holder, pView, pConfig, pShadow); }
 void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight) { CallGame<void>(GAME_FUNCTION(pass_view_items_light), pItemRenderer, &holder, view, pConfig, pReceiver, pLight); }
 bool BeginDeferredShading(void* pDeferred, agl::DrawHolder& holder, void* pView) { return (CallGame<u32>(GAME_FUNCTION(pass_deferred_shading_begin), pDeferred, &holder, pView) & 1) != 0; }

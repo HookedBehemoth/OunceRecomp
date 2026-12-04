@@ -2490,7 +2490,7 @@
 8067fe20 pass_compute_12x1_gate  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: calls pass_compute_12x1
 834bd0e0 grid_occluder_draw  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the view's GridOccluder (+0x608)
 835b3870 pass_gbuffer_begin  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: dta_alloc of the targets, draw_viewport_scissor; w0 bit 0: the view has a G-buffer # ? the name
-83620810 probe_capture_step4  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = L+0x2f00 (what the probe part does here: U)
+83620810 probe_capture_step4  # draws the light pre-pass (the pipeline's +0x3100 object, f_835a4e60); the object is made with CreateLightPrePass, False in both ModelSceneConfigParam files: never drawn
 802731c0 view_targets_free  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: 16 x dta_free by the mask w2
 80656e30 pass_shadow_after_ao  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the shadow module L+0xae0, after pass_ao_bilateral (what it draws: U)
 836189c0 pass_view_items  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the item renderer L+0x1a98 # ? the name

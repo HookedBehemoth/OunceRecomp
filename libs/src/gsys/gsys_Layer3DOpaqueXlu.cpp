@@ -562,7 +562,11 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     const bool noVolumeMask = !DrawVolumeMask();
     FreeShadowTexture();
     TellListener(kPoint_AfterShadows);
-    DrawProbeCaptureStep4(pipeline.probeCapture, holder, &view, &config, noVolumeMask ? 1u : 0u);
+    // (probe_capture_step4: draws the lights before the shading. The object is made with DepthShadowParam::createLightPrePass,
+    // which both of the game's ModelSceneConfigParam files turn off)
+    if (pipeline.pObject3100 != nullptr && pipeline.pProbeOptions->object3100Update == 1) {
+        engine::Fatal("the light pre-pass is on, which libs does not draw");
+    }
     FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbes);
     TellListener(kPoint_BeforeAo);
     if ((view.flags54d8 & kFlag54d8_KeepTargetsB) == 0) {
