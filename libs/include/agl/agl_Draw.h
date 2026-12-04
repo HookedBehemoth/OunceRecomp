@@ -370,6 +370,14 @@ static_assert(NN_OFFSETOF(IndexStream, indexCount) == 0x30);
 static_assert(NN_OFFSETOF(IndexStream, buffer) == 0x38);
 static_assert(sizeof(IndexStream) == 0x68);
 
+// A sphere's meshes at one level of detail
+struct SphereMeshes {
+    IndexStream triangles{};                  // +0x00
+    IndexStream lines{};                      // +0x68
+    IndexStream unkd0{};                      // +0xd0: what an occlusion query draws
+};
+static_assert(sizeof(SphereMeshes) == 0x138);
+
 // The primitive shapes' meshes and vertex arrays (the engine's singletons)
 struct PrimitiveShapeMeshes {
     u8 unk000[0x1f0] = {};
@@ -381,12 +389,9 @@ struct PrimitiveShapeMeshes {
     IndexStream boxLines{};                   // +0x7c8
     u8 unk830[0xe90 - 0x830] = {};
     IndexStream unke90{};                     // +0xe90
-    u8 unkef8[0x1718 - 0xef8] = {};
-    IndexStream unk1718{};                    // +0x1718: a ball's triangles (the shadow mask's spheres)
-    u8 unk1780[0x1850 - 0x1780] = {};
-    IndexStream unk1850{};                    // +0x1850: a shape's triangles
-    IndexStream unk18b8{};                    // +0x18b8: its lines
-    u8 unk1920[0x23c0 - 0x1920] = {};
+    u8 unkef8[0x15e0 - 0xef8] = {};
+    SphereMeshes spheres[3]{};                // +0x15e0: levels 0..2
+    u8 unk1988[0x23c0 - 0x1988] = {};
     IndexStream cylinders[3]{};               // +0x23c0: the unit cylinder's triangles, levels 0..2
     IndexStream cylinderLines[3]{};           // +0x24f8: its lines
     u8 unk2630[0x2e70 - 0x2630] = {};
@@ -396,8 +401,7 @@ struct PrimitiveShapeMeshes {
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, sphere) == 0x1f0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, boxTriangles) == 0x760);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unke90) == 0xe90);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1718) == 0x1718);
-static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk1850) == 0x1850);
+static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, spheres) == 0x15e0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinders) == 0x23c0);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, cylinderLines) == 0x24f8);
 static_assert(NN_OFFSETOF(PrimitiveShapeMeshes, unk2e70) == 0x2e70);

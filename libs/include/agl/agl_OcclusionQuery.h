@@ -5,6 +5,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionQueryReports.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 #include "nvn/nvn_Buffer.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
@@ -16,25 +17,26 @@ namespace agl {
 // A view of the query set (0xa0 bytes)
 struct OcclusionQueryView {
     u8 unk00[8] = {};
-    u8 unk08[0x10] = {};          // +0x08: what a query's test reads
+    nn::util::Float3 position;    // +0x08: the camera's
+    u8 unk14[4] = {};
     UniformBlock block;           // +0x18: uniform "View"
 };
+static_assert(NN_OFFSETOF(OcclusionQueryView, position) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQueryView, block) == 0x18);
 static_assert(sizeof(OcclusionQueryView) == 0xa0);
 
-// A query object (0x80 bytes)
+// A query object (0x80 bytes, and then its shape's data). The game makes three kinds and the draw asks for the kind
 class OcclusionQuery : public cull::OcclusionQueryReports {
 public:
     virtual ~OcclusionQuery() = default;
 
-    // (asked of the object's own virtual functions; the defaults are translated)
-    // True when the query draws the box instead (default: false)
-    bool Test(const void* pViewArg) const;
-    // The program the query draws with (default: program 134's second variation, f_80684990)
+    // True when the camera is inside the shape: the query draws a box over the view instead
+    bool IsInside(const nn::util::Float3& camera) const;
+    // A variation of program 134
     const ShaderProgram* GetProgram() const;
-    // The program, the view block and the unit cylinder's vertex array (default: f_80684790)
+    // The program, the view block and the shape's vertex array (cylinder f_80684790, box f_8356aff0, sphere f_8356b2a0)
     void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
-    // The object's element of the objects block and its unit mesh (default: f_8356b640)
+    // The object's element of the objects block and the shape (cylinder f_8356b640, box f_8356b0b0, sphere f_8356b360)
     void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
     // The box, with program 134's third variation
     static void DrawBox(DrawHolder& holder);
@@ -42,6 +44,28 @@ public:
     nvn::Buffer reportBuffer{};        // +0x50: the reports (32 bytes a slot)
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);
+
+class CylinderQuery : public OcclusionQuery {
+public:
+    nn::util::Float3 unk80;       // +0x80
+    f32 unk8c;                    // +0x8c
+    f32 unk90;                    // +0x90
+};
+static_assert(sizeof(CylinderQuery) == 0x98);
+
+class BoxQuery : public OcclusionQuery {
+public:
+    nn::util::Float3 min;         // +0x80
+    nn::util::Float3 max;         // +0x8c
+};
+static_assert(sizeof(BoxQuery) == 0x98);
+
+class SphereQuery : public OcclusionQuery {
+public:
+    nn::util::Float3 center;      // +0x80
+    f32 radius;                   // +0x8c
+};
+static_assert(sizeof(SphereQuery) == 0x90);
 
 /// A visibility query of game logic: a query and its last three reports, each on its way for some frames
 struct VisibilityQuery {

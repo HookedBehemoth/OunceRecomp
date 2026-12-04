@@ -268,10 +268,9 @@
     ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
     ENGINE_ADDRESS(pStorageBlockBarrier)    /* ... its barrier, and its barrier before it is read as arguments */ \
     ENGINE_ADDRESS(pStorageBlockFlush) \
-    ENGINE_ADDRESS(pQueryTest)              /* an occlusion query's own functions, translated here */ \
-    ENGINE_ADDRESS(pQueryProgram) \
-    ENGINE_ADDRESS(pQueryDraw) \
-    ENGINE_ADDRESS(pQueryBind) \
+    ENGINE_ADDRESS(pCylinderQueryVtable)    /* the classes of the occlusion queries */ \
+    ENGINE_ADDRESS(pBoxQueryVtable) \
+    ENGINE_ADDRESS(pSphereQueryVtable) \
     ENGINE_ADDRESS(pFoliageObjectDispatch)  /* a foliage object's own function that does nothing */ \
     ENGINE_ADDRESS(pFoliageSystem) \
     ENGINE_ADDRESS(pFoliageStageType)       /* the type object of a stage's parameters (its class is the settings') */ \

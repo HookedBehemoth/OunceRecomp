@@ -79,10 +79,9 @@
 #define SPINE_AT_pBlockAlignment 0x84cb56e0
 #define SPINE_AT_pStorageBlockBarrier 0x84cb4f98
 #define SPINE_AT_pStorageBlockFlush 0x84cb4fa0
-#define SPINE_AT_pQueryTest 0x84cb5938
-#define SPINE_AT_pQueryProgram 0x84cb5940
-#define SPINE_AT_pQueryDraw 0x84cb5948
-#define SPINE_AT_pQueryBind 0x84c22c20
+#define SPINE_AT_pCylinderQueryVtable 0x84cb5960
+#define SPINE_AT_pBoxQueryVtable 0x84cb5968
+#define SPINE_AT_pSphereQueryVtable 0x84cb5970
 #define SPINE_AT_pFoliageSystem 0x84c9f2c8
 #define SPINE_AT_pFoliageStageType 0x84ca3288
 #define SPINE_AT_pStorageBlockAlignment 0x84cb4fa8

@@ -1,9 +1,12 @@
 #include "agl/agl_OcclusionQuery.h"
 
+#include <cmath>
+
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
+#include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_Virtual.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -11,14 +14,27 @@ namespace agl {
 namespace {
 
 constexpr u32 kReportSlotShift = 5;   // 32 bytes a report
-constexpr usize kVirtual_Test = 0x28 / 8;
-constexpr usize kVirtual_GetProgram = 0x30 / 8;
-constexpr usize kVirtual_Bind = 0x38 / 8;
-constexpr usize kVirtual_Draw = 0x40 / 8;
+
+enum class QueryShape : u8 { Cylinder, Box, Sphere };
+
+/// The query's class, told by its table of virtual functions
+QueryShape GetShape(const OcclusionQuery& query) {
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const auto* pTable = *reinterpret_cast<u8* const*>(&query) - kVirtualTableHeader;
+    if (pTable == addresses.pCylinderQueryVtable) return QueryShape::Cylinder;
+    if (pTable == addresses.pBoxQueryVtable) return QueryShape::Box;
+    if (pTable == addresses.pSphereQueryVtable) return QueryShape::Sphere;
+    engine::Fatal("an occlusion query of an unknown class");
+    return QueryShape::Cylinder;
+}
+
+const ShaderProgramVariations& GetQueryPrograms() {
+    return *record::GetSystemProgram(SystemShaderProgram::kOcclusionQuery).pVariations;
+}
 
 /// A variation of the queries' program
 const ShaderProgram& GetQueryProgram(u32 index) {
-    const ShaderProgramVariations& programs = *record::GetSystemProgram(SystemShaderProgram::kOcclusionQuery).pVariations;
+    const ShaderProgramVariations& programs = GetQueryPrograms();
     return programs.pPrograms[index < programs.count ? index : 0];
 }
 
@@ -35,46 +51,78 @@ void ApplyQueryState(DrawHolder& holder, u32 blendTargets, u32 colorMask) {
 
 }  // namespace
 
-bool OcclusionQuery::Test(const void* pViewArg) const {
-    void* pCode = engine::GetVirtual(this, kVirtual_Test);
-    if (pCode == engine::GetAddresses().pQueryTest) return false;
-    return engine::CallCode<bool>("query_test", pCode, this, pViewArg);
+bool OcclusionQuery::IsInside(const nn::util::Float3& camera) const {
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder:
+        return false;
+    case QueryShape::Box: {
+        const auto& box = static_cast<const BoxQuery&>(*this);
+        return box.min.x <= camera.x && camera.x <= box.max.x && box.min.y <= camera.y && camera.y <= box.max.y &&
+               box.min.z <= camera.z && camera.z <= box.max.z;
+    }
+    case QueryShape::Sphere: {
+        const auto& sphere = static_cast<const SphereQuery&>(*this);
+        const f32 x = camera.x - sphere.center.x;
+        const f32 y = camera.y - sphere.center.y;
+        const f32 z = camera.z - sphere.center.z;
+        return std::fma(z, z, std::fma(x, x, y * y)) < sphere.radius * sphere.radius;
+    }
+    }
+    return false;
 }
 
 const ShaderProgram* OcclusionQuery::GetProgram() const {
-    constexpr u32 kShapeProgram = 1;
-    void* pCode = engine::GetVirtual(this, kVirtual_GetProgram);
-    if (pCode == engine::GetAddresses().pQueryProgram) return &GetQueryProgram(kShapeProgram);
-    return static_cast<const ShaderProgram*>(engine::CallCode<const void*>("query_program", pCode, this));
+    constexpr u32 kCylinderProgram = 1;
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder: return &GetQueryProgram(kCylinderProgram);
+    case QueryShape::Box: return GetQueryPrograms().pDefault;
+    case QueryShape::Sphere: return GetQueryPrograms().pPrograms;
+    }
+    return nullptr;
 }
 
 void OcclusionQuery::Bind(DrawHolder& holder, const UniformBlock& viewBlock) const {
-    void* pCode = engine::GetVirtual(this, kVirtual_Bind);
-    if (pCode != engine::GetAddresses().pQueryBind) {
-        engine::CallCode<void>("query_bind", pCode, this, &holder, &viewBlock);
-        return;
+    const PrimitiveShapeVertexArrays& arrays = record::GetShapeVertexArrays();
+    const VertexArray* pArray = nullptr;
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder: pArray = &arrays.cylinder; break;
+    case QueryShape::Box: pArray = &arrays.box; break;
+    case QueryShape::Sphere: pArray = &arrays.unk968; break;
     }
     const ShaderProgram& program = *GetProgram();
     record::BindProgram(holder, program);
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, viewBlock, program.GetUniformBlockLocation(0), 0);
-    const VertexArray& cylinder = record::GetShapeVertexArrays().cylinder;
-    record::BindVertexStates(holder, cylinder);
-    record::BindVertexBuffers(holder, cylinder);
+    record::BindVertexStates(holder, *pArray);
+    record::BindVertexBuffers(holder, *pArray);
 }
 
 void OcclusionQuery::Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const {
-    constexpr u32 kObjectsSlot = 3;
-    void* pCode = engine::GetVirtual(this, kVirtual_Draw);
-    if (pCode != engine::GetAddresses().pQueryDraw) {
-        engine::CallCode<void>("query_draw", pCode, this, &holder, &objectsBlock, index);
-        return;
+    constexpr u32 kBoxesSlot = 1;
+    constexpr u32 kSpheresSlot = 2;
+    constexpr u32 kCylindersSlot = 3;
+    const PrimitiveShapeMeshes& meshes = record::GetShapeMeshes();
+    const u32 level = meshKind < 3u ? meshKind : 0u;
+    u32 objectsSlot = 0;
+    const IndexStream* pMesh = nullptr;
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder:
+        objectsSlot = kCylindersSlot;
+        pMesh = &meshes.cylinders[level];
+        break;
+    case QueryShape::Box:
+        objectsSlot = kBoxesSlot;
+        pMesh = &meshes.boxTriangles;
+        break;
+    case QueryShape::Sphere:
+        objectsSlot = kSpheresSlot;
+        pMesh = &meshes.spheres[level].unkd0;
+        break;
     }
     const ShaderProgram& program = *GetProgram();
     record::ResolveProgram(program.state.lock, program);
-    record::BindBlock(holder, objectsBlock, program.GetUniformBlockLocation(kObjectsSlot), index);
-    const IndexStream& mesh = record::GetShapeMeshes().cylinders[meshKind < 3u ? meshKind : 0];
-    record::DrawIndices(holder, mesh, mesh.primitive, 1);
+    record::BindBlock(holder, objectsBlock, program.GetUniformBlockLocation(objectsSlot), index);
+    record::DrawIndices(holder, *pMesh, pMesh->primitive, 1);
 }
 
 void OcclusionQuery::DrawBox(DrawHolder& holder) {
@@ -107,7 +155,7 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
         if ((query.nearViews & viewBit) == 0) continue;
         if (report) nvn.CommandBufferResetCounter(holder.pCommands, kSamplesPassed);
 
-        if (query.Test(view.unk08)) {
+        if (query.IsInside(view.position)) {
             OcclusionQuery::DrawBox(holder);
             pBoundProgram = nullptr;
         } else {

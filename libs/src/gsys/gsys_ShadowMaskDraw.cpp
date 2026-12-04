@@ -99,7 +99,7 @@ void ShadowMask::DrawShapes(agl::DrawHolder& holder, ShadowMaskView& view) {
         BindBlock(holder, program, view.block, kSlot_View);
         BindBlock(holder, program, isSphere ? view.pSpheres[i < view.sphereCapacity ? i : 0u] : view.pCapsules[i < view.capsuleCapacity ? i : 0u],
                   isSphere ? kSlot_Sphere : kSlot_Capsule);
-        const agl::IndexStream& indices = isSphere ? meshes.unk1718 : meshes.cylinders[1];
+        const agl::IndexStream& indices = isSphere ? meshes.spheres[1].triangles : meshes.cylinders[1];
         agl::record::DrawIndices(holder, indices, indices.primitive, 1);
     }
 }

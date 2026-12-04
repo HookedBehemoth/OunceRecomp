@@ -193,7 +193,7 @@ private:
         const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
         const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
         const agl::VertexArray& array = isSphere ? arrays.unk968 : arrays.unkf08;
-        const auto& indices = isSphere ? meshes.unk1850 : reinterpret_cast<const agl::IndexStream&>(meshes.sphere);
+        const auto& indices = isSphere ? meshes.spheres[2].triangles : reinterpret_cast<const agl::IndexStream&>(meshes.sphere);
         agl::record::BindVertexStates(m_Holder, array);
         agl::record::BindVertexBuffers(m_Holder, array);
         agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);

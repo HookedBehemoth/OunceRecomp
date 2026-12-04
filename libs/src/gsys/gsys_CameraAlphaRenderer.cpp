@@ -50,8 +50,8 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
         break;
     case CameraAlphaShape::kShape1:
         pVertexArray = &vertexArrays.unk968;
-        pTriangles = &meshes.unk1850;
-        pLines = &meshes.unk18b8;
+        pTriangles = &meshes.spheres[2].triangles;
+        pLines = &meshes.spheres[2].lines;
         break;
     case CameraAlphaShape::kShape2:
         pVertexArray = &vertexArrays.unk3c8;
