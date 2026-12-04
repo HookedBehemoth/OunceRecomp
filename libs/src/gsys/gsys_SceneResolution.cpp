@@ -192,12 +192,11 @@ ItemCameras FindCameras(ViewCameraHolder* pHolder) {
     return cameras;
 }
 
-/// The cameras of a view without a layer of its own
+/// The cameras of a view without a layer of its own (the camera is a look-at camera, like a light's)
 ItemCameras GetEmptyCameras() {
-    constexpr usize kVirtual_UpdateMatrix = 4;
     const engine::Addresses& addresses = engine::GetAddresses();
-    auto* pCamera = static_cast<u8*>(addresses.pEmptyViewCamera);
-    engine::CallVirtual<void>("camera_matrix_update", kVirtual_UpdateMatrix, pCamera, pCamera + sizeof(void*));
+    auto* pCamera = static_cast<LightCamera*>(addresses.pEmptyViewCamera);
+    pCamera->UpdateMatrix();
     return {nullptr, pCamera, addresses.pEmptyViewProjection};
 }
 
