@@ -5,6 +5,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
@@ -182,7 +183,7 @@ void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
     }
     const auto& module = *static_cast<const SunShadowModule*>(pModule);
     if ((module.cascadeEnable >> (pArg->cascade & 31) & 1) == 0) return;
-    const u32 worker = Game().worker_index();
+    const u32 worker = engine::WorkerIndex();
     const ShadowPassSlot& slot = module.pPassSlots[worker < module.passSlotCount ? worker : 0u];
     CallPassJobs(*slot.pView, *reinterpret_cast<agl::DrawHolder*>(pArg->pHolder), static_cast<u32>(pArg->cascade + 1));
 }

@@ -7,6 +7,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_PostStage.h"
 #include "nvn/nvn_Procs.h"
 
@@ -389,7 +390,7 @@ UpscaleNetwork::Kind UpscaleNetwork::GetKind() const {
     constexpr Kind kKinds[KindCount] = {Kind_Fixed, Kind_VariableLight, Kind_Variable};
     constexpr u32 kShift = 4;
     const u32 index = kindBits >> kShift;
-    if (index >= KindCount) engine::GetCalls().fatal("an upscaling network of an unknown kind");
+    if (index >= KindCount) engine::Fatal("an upscaling network of an unknown kind");
     return kKinds[index < KindCount ? index : 0u];
 }
 

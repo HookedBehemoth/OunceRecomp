@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_SunShadow.h"
 
 namespace gsys {
@@ -32,7 +33,7 @@ void ApplySizeSetting(SunShadowQuality& quality, f32 scale) {
 
 void SunShadowQuality::FollowSizeSetting() {
     if (s_pQuality == nullptr) return;
-    const f32 scale = engine::GetCalls().sun_shadow_scale();
+    const f32 scale = engine::SunShadowScale();
     if (scale != s_appliedScale) ApplySizeSetting(*s_pQuality, scale);
 }
 
@@ -63,7 +64,7 @@ void SunShadowQuality::Init(ShadowCalcContext& context, void* pHeap) {
     if (context.viewCount > 0) {
         const u64 size = sizeof(SunShadowFocusView) * static_cast<u64>(context.viewCount);
         const engine::Calls& calls = engine::GetCalls();
-        if (pHeap == nullptr) calls.fatal("gsys: the sun shadow's quality object without a heap");
+        if (pHeap == nullptr) engine::Fatal("gsys: the sun shadow's quality object without a heap");
         const u64 memory = calls.heap_allocate(engine::GetVirtual(pHeap, kVirtual_HeapAllocate), pHeap, size, kAlignment);
         if (auto* pNew = reinterpret_cast<SunShadowFocusView*>(memory)) {
             for (s32 view = 0; view < context.viewCount; ++view) {
@@ -84,7 +85,7 @@ void SunShadowQuality::Init(ShadowCalcContext& context, void* pHeap) {
     farMargin = 20.0f;
     unkC4 = 40.0f;
     unkCC = 50.0f;
-    ApplySizeSetting(*this, engine::GetCalls().sun_shadow_scale());
+    ApplySizeSetting(*this, engine::SunShadowScale());
     s_pQuality = this;
 }
 

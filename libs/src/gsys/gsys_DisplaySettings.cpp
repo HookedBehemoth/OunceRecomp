@@ -7,6 +7,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_FunctionObject.h"
 
 namespace gsys {
@@ -100,7 +101,7 @@ DisplaySize DisplaySettings::GetLargestFrame() const {
     if (profile == 1) index = 4 - (mode < 2 ? 0 : static_cast<s32>(profiles[1].outputs[0].flags & Output::Flag_Unk1));
     const DisplaySize size = kLargest[index];
     // (of 16:9: as wide as the settings' picture is at that height)
-    const DisplaySize picture = Unpack(engine::GetCalls().picture_size());
+    const DisplaySize picture = Unpack(engine::PictureSize());
     if (picture.height == 0) return size;
     const u64 wide = static_cast<u64>(picture.width) * static_cast<u64>(size.height);
     if (wide <= static_cast<u64>(size.width) * static_cast<u64>(picture.height)) return size;
@@ -121,7 +122,7 @@ void DisplaySettings::SetFrameSize() {
     const DisplaySize largest = GetLargestFrame();
     DisplaySize size = {std::min(static_cast<s32>(modeScale.x * static_cast<f32>(wanted.width)), largest.width),
                         std::min(static_cast<s32>(modeScale.y * static_cast<f32>(wanted.height)), largest.height)};
-    const u64 windowSize = engine::GetCalls().window_frame_size();
+    const u64 windowSize = engine::WindowFrameSize();
     if (windowSize != 0) size = Unpack(windowSize);
     if (!(frameSize == size)) {
         state |= State_FrameSized;
@@ -174,7 +175,7 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
 }
 
 void DisplaySettings::Update(void* pTarget) {
-    const bool isRefreshed = engine::GetCalls().display_refresh_wanted(this) != 0;   // (a resized window: all is sized again)
+    const bool isRefreshed = engine::DisplayRefreshWanted(this) != 0;   // (a resized window: all is sized again)
     const s8 newProfile = (flags & Select_SecondProfile) != 0 ? secondProfile : firstProfile;
     const s8 newOutput = (flags & Select_SecondOutput) != 0 ? secondOutput : firstOutput;
     const s8 newMode = (flags & Select_SecondMode) != 0 ? secondMode : firstMode;

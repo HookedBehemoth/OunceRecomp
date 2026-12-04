@@ -341,23 +341,23 @@ static uint64_t heap_allocate(void *code, void *heap, uint64_t size, int32_t ali
 static void depth_target_changed(void *code, void *target) { p_depth_target_changed(CODE(code), target); }
 static uint32_t shadow_entry_kind(void *code, const void *object) { return p_shadow_entry_kind(CODE(code), object); }
 float oot_sun_shadow_scale(void);   /* graphics.c */
-static uint32_t is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
+uint32_t hr_host_is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
 extern volatile uint32_t hos_fixed_scale_bits;
-static float fixed_render_scale(void) {
+float hr_host_fixed_render_scale(void) {
     float f;
     const uint32_t u = hos_fixed_scale_bits;
     memcpy(&f, &u, 4);
     return hos_fixed_resolution ? f : 0.0f;
 }
-static void dynamic_resolution_ran(void) { hos_dynres_runs++; }
+void hr_host_dynamic_resolution_ran(void) { hos_dynres_runs++; }
 uint64_t oot_picture_size(void), oot_window_frame_size(void);   /* oot_probes.c */
-static uint64_t picture_size(void) { return oot_picture_size(); }
+uint64_t hr_host_picture_size(void) { return oot_picture_size(); }
 uint32_t oot_display_refresh(uint64_t config);
 int oot_frame_refresh(int set);
-static uint32_t display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
-static uint64_t window_frame_size(void) { return oot_window_frame_size(); }
-static float sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
+uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
+uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
+float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
 static void xlu_decal_draw(void *code, void *decal, void *holder, uint32_t view, void *target, void *depth, uint32_t level, int32_t handle, uint64_t handles) {
     p_xlu_decal_draw(CODE(code), decal, holder, view, target, depth, level, (uint32_t)handle, handles);
 }
@@ -380,11 +380,11 @@ static void *settings_cast(void *code, void *target, const void *type) { return 
 static uint32_t block_alignment(void *code, const void *block) { return p_block_alignment(CODE(code), block); }
 
 /* ---- the operating system, and the renderer */
-static void check_shape(const char *name) { spine_check_shape(name); }
+void hr_host_check_shape(const char *name) { spine_check_shape(name); }
 static void lock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return;
     call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
-static uint32_t try_lock_mutex(void *m) {
+uint32_t hr_host_try_lock_mutex(void *m) {
     if (spine_check_skips_mutex(m)) return 1;
     return (uint32_t)call_host(imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) & 1;
 }
@@ -395,23 +395,23 @@ static void unlock_mutex(void *m) {
 GUEST_FN(0x85786980, x0, std_libcpp_atomic_monitor, as(x0, const void *, value));
 GUEST_FN(0x857869d0, none, std_libcpp_atomic_wait, as(x0, const void *, value), as(x1, uint64_t, monitor));
 GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value));
-static uint64_t atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
-static void atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
-static void atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
-static void yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
-static void *thread_value(uint32_t slot) {
+uint64_t hr_host_atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
+void hr_host_atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
+void hr_host_atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
+void hr_host_yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
+void *hr_host_thread_value(uint32_t slot) {
     const uint64_t v = hos_tls_value(slot);
     return v ? GP(v) : NULL;
 }
 uint32_t hos_frame_whole_of(uint64_t at, float amount);   /* frame_counters.c */
-static uint32_t whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
-static uint64_t system_tick(void) { return hos_ticks(); }
+uint32_t hr_host_whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
+uint64_t hr_host_system_tick(void) { return hos_ticks(); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
-static void adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
+void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
 const hr_host_api *frame_spine_any(void);
 /* The transient textures. Who places and parks them is fixed for the whole run:
    - hr.spine on: libs (agl_DynamicTexturePlaces.h), also for the game's code, whose calls the patches of dta_alloc and
@@ -419,50 +419,50 @@ const hr_host_api *frame_spine_any(void);
    - hr.spine off: rt_slots.c, through target_patch (patches.h). With libs' none of its functions does anything. */
 void imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE(Ctx *c);   /* nn_os_sync.c */
 uint64_t nvn_virtual_pool_tail(void);                                         /* nvn_native.c */
-static uint32_t is_mutex_held(void *m) {
+uint32_t hr_host_is_mutex_held(void *m) {
     return call_host(imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) != 0;
 }
-static uint32_t park_frames(void) {
+uint32_t hr_host_park_frames(void) {
     const int v = (int)setting_int(SET_RT_PARK_FRAMES);
     return v > 0 ? (uint32_t)v : 1;
 }
-static uint32_t park_fill(void) {
+uint32_t hr_host_park_fill(void) {
     const int v = (int)setting_int(SET_RT_PARK_FILL);
     return v > 0 ? (uint32_t)v : 100;
 }
 /* (twice the game's pool, whose textures share memory where the slots do not, and at least 512 MB; nothing else lies in the
    pool's tail) */
-static uint64_t transient_range_size(uint64_t pool_size) {
+uint64_t hr_host_transient_range_size(uint64_t pool_size) {
     const uint64_t setting = (uint64_t)setting_int(SET_RT_SLOTS_MB) << 20, least = 512ull << 20, tail = nvn_virtual_pool_tail();
     const uint64_t size = setting ? setting : pool_size * 2 > least ? pool_size * 2 : least;
     return size < tail ? size : tail;
 }
-static uint64_t virtual_pool_range(const void *pool, uint64_t *size) {
+uint64_t hr_host_virtual_pool_range(const void *pool, uint64_t *size) {
     const nvn_pool *p = pool;
     if (p->magic != NVN_MAGIC('P', 'O', 'O', 'L') || p->mem) return 0;
     *size = p->size;
     return p->gpu;
 }
-static uint32_t transient_pool(uint64_t begin, uint64_t end) {
+uint32_t hr_host_transient_pool(uint64_t begin, uint64_t end) {
     const int made = rx_direct()->transient_pool(begin, end);
     hos_log("transient textures: libs places them at %#llx..%#llx%s", (unsigned long long)begin, (unsigned long long)end,
             made ? "" : ": the back end made no pool, they stay in the game's");
     return made != 0;
 }
-static uint64_t transient_image_need(uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth,
+uint64_t hr_host_transient_image_need(uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth,
                                      uint32_t levels, uint64_t *alignment) {
     nvn_texdesc d = {0};
     d.target = (int)target, d.format = (int)format, d.samples = samples ? (int)samples : 1;
     d.width = width, d.height = height, d.depth = depth, d.levels = levels;
     return rx_direct()->image_need(&d, alignment);
 }
-static void transient_slot(uint64_t address, uint64_t size) { rx_direct()->transient_slot(address, size); }
-static void transient_outside(const char *name, uint32_t width, uint32_t height, uint64_t size) {
+void hr_host_transient_slot(uint64_t address, uint64_t size) { rx_direct()->transient_slot(address, size); }
+void hr_host_transient_outside(const char *name, uint32_t width, uint32_t height, uint64_t size) {
     char w[160];
     snprintf(w, sizeof w, "%.60s %ux%u, %llu KB", name ? name : "?", width, height, (unsigned long long)(size >> 10));
     rx_direct()->host_event("a transient target placed outside the slots", w);
 }
-static void target_given(const void *texture, uint64_t address) {
+void hr_host_target_given(const void *texture, uint64_t address) {
     const nvn_tex *t = texture;
     if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) rx_direct()->target_given(t);
 }
@@ -494,34 +494,34 @@ enum {
 #define TEXTURE_PLACE(id) _Static_assert((int)SPINE_PLACE_##id == (int)ENGINE_PLACE_##id, #id);
 ENGINE_TEXTURE_PLACE_LIST(TEXTURE_PLACE)
 #undef TEXTURE_PLACE
-static void *dta_alloc_at(uint32_t place, void *dta, void *holder, const void *desc, uint32_t flags) {
+void *hr_host_dta_alloc_at(uint32_t place, void *dta, void *holder, const void *desc, uint32_t flags) {
     uint64_t named[7];   /* (the descriptor: its first word is the name) */
     memcpy(named, desc, sizeof named);
     named[0] = hos_img_addr(s_texture_places[place].name);   /* (the image is relocated; the return address is not) */
     return GP(dta_alloc_libs(frame_spine_any(), s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
 }
-static uint32_t local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
-static float local_shadow_scale(void) { return oot_local_shadow_scale(); }
-static void name_layer_list(void) {
+uint32_t hr_host_local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
+float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
+void hr_host_name_layer_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
 }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
-static void inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
+void hr_host_inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */
 void hr_host_upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
-static void name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
+void hr_host_name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
-static void count_step(int32_t step) {
+void hr_host_count_step(int32_t step) {
     static volatile int32_t n[10];
     static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
     if (step >= 0 && step < 10) count_call(&n[step], names[step]);
 }
-static void name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
+void hr_host_name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
     if (spine_check_mode() == SPINE_CHECK_DRY) return;
     gpu_name_next_list(GPU_LIST_JOB, 0);
     eng_jobs_set_view(CODE(record));
@@ -531,6 +531,11 @@ static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", mess
 #define CALL_FIELD(result, name, parameters) result(*name) parameters;
 struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_FIELD) ENGINE_SYSTEM_LIST(CALL_FIELD) };
 #define CALL_ENTRY(result, name, parameters) .name = name,
+/* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
+void hr_host_lock_mutex(void *m) { lock_mutex(m); }
+void hr_host_unlock_mutex(void *m) { unlock_mutex(m); }
+void hr_host_fatal(const char *message) { fatal(message); }
+uint32_t hr_host_worker_index(void) { return worker_index(); }
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;

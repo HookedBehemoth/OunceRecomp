@@ -492,7 +492,46 @@ typedef struct hr_host_api {
     X(void, hos_guest_fn, (const char *who, int own_sp, uint64_t sp, uint64_t fn, const struct HosGuestArgs *a, struct HosGuestRet *r), (who, own_sp, sp, fn, a, r))   /* a call of a game function (game_call.h) */ \
     X(uint32_t, hr_host_is_bloom_wanted, (void), ())             /* the player's setting */                              \
     X(uint32_t, hr_host_is_depth_of_field_wanted, (void), ())    /* the same */                                          \
-    X(void, hr_host_upscale, (void *network, void *commands, const void *arguments), (network, commands, arguments))   /* the host's upscaler, or the game's */
+    X(void, hr_host_upscale, (void *network, void *commands, const void *arguments), (network, commands, arguments))   /* the host's upscaler, or the game's */ \
+    X(float, hr_host_fixed_render_scale, (void), ()) \
+    X(void, hr_host_dynamic_resolution_ran, (void), ()) \
+    X(uint64_t, hr_host_picture_size, (void), ()) \
+    X(uint32_t, hr_host_display_refresh_wanted, (void* pSettings), (pSettings)) \
+    X(uint64_t, hr_host_window_frame_size, (void), ()) \
+    X(float, hr_host_sun_shadow_scale, (void), ()) \
+    X(uint32_t, hr_host_is_checking, (void), ()) \
+    X(void, hr_host_lock_mutex, (void* pMutex), (pMutex)) \
+    X(void, hr_host_unlock_mutex, (void* pMutex), (pMutex)) \
+    X(uint32_t, hr_host_try_lock_mutex, (void* pMutex), (pMutex)) \
+    X(void, hr_host_yield_thread, (void), ()) \
+    X(uint64_t, hr_host_atomic_monitor, (const void* pValue), (pValue)) \
+    X(void, hr_host_atomic_wait, (const void* pValue, uint64_t monitor), (pValue, monitor)) \
+    X(void, hr_host_atomic_notify_all, (const void* pValue), (pValue)) \
+    X(uint32_t, hr_host_worker_index, (void), ()) \
+    X(uint64_t, hr_host_system_tick, (void), ()) \
+    X(void*, hr_host_thread_value, (uint32_t slot), (slot)) \
+    X(uint32_t, hr_host_whole_frames, (const void* pCounter, float frames), (pCounter, frames)) \
+    X(void, hr_host_name_layer_list, (void), ()) \
+    X(void, hr_host_name_compute_list, (void), ()) \
+    X(void, hr_host_adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight), (pX, pY, pWidth, pHeight)) \
+    X(uint32_t, hr_host_is_mutex_held, (void* pMutex), (pMutex)) \
+    X(uint32_t, hr_host_park_frames, (void), ()) \
+    X(uint32_t, hr_host_park_fill, (void), ()) \
+    X(uint64_t, hr_host_transient_range_size, (uint64_t poolSize), (poolSize)) \
+    X(uint64_t, hr_host_virtual_pool_range, (const void* pNvnPool, uint64_t* pSize), (pNvnPool, pSize)) \
+    X(uint32_t, hr_host_transient_pool, (uint64_t begin, uint64_t end), (begin, end)) \
+    X(uint64_t, hr_host_transient_image_need, (uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth, uint32_t levels, uint64_t* pAlignment), (target, format, samples, width, height, depth, levels, pAlignment)) \
+    X(void, hr_host_transient_slot, (uint64_t address, uint64_t size), (address, size)) \
+    X(void, hr_host_transient_outside, (const char* pName, uint32_t width, uint32_t height, uint64_t size), (pName, width, height, size)) \
+    X(void, hr_host_target_given, (const void* pNvnTexture, uint64_t address), (pNvnTexture, address)) \
+    X(void*, hr_host_dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags), (place, pAllocator, pHolder, pDesc, flags)) \
+    X(uint32_t, hr_host_local_shadow_rounding, (void), ()) \
+    X(float, hr_host_local_shadow_scale, (void), ()) \
+    X(void, hr_host_count_step, (int32_t step), (step)) \
+    X(void, hr_host_check_shape, (const char* pName), (pName)) \
+    X(void, hr_host_name_job_list, (const void* pKeyRecord), (pKeyRecord)) \
+    X(void, hr_host_inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass), (pKey, pHolder, isViewPass)) \
+    X(void, hr_host_fatal, (const char* pMessage), (pMessage))
 
 #ifdef __cplusplus
 }

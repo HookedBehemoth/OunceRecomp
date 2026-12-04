@@ -3,6 +3,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_ShaderReflection.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -78,9 +79,9 @@ void ShaderProgram::Create() {
     if (wasReady) {
         const engine::Calls& calls = engine::GetCalls();
         nn::os::MutexType& mutex = GetRenderManager().programMutex;
-        calls.lock_mutex(&mutex);
+        engine::LockMutex(&mutex);
         calls.program_shaders_select(this);
-        calls.unlock_mutex(&mutex);
+        engine::UnlockMutex(&mutex);
     }
     if (kind == ShaderProgramKind::kStage8 && stages[0].pReflection != nullptr) {
         constexpr s32 Stage8 = 6;

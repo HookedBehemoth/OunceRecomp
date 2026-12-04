@@ -5,6 +5,7 @@
 #include "agl/agl_BlockBind.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderJob.h"
@@ -19,7 +20,6 @@ namespace gsys {
 namespace {
 
 const nvn::Procs& Nvn() { return nvn::GetProcs(); }
-const engine::Calls& Game() { return engine::GetCalls(); }
 
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
     return *reinterpret_cast<agl::DrawHolder*>(ctx.job);
@@ -625,7 +625,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
                                          : item.GetEntry(entryIndex);
     if (entry.pProgram == nullptr) return false;
 
-    Game().check_shape(item.pShape->pName);
+    engine::CheckShape(item.pShape->pName);
     BindMaterialState(ctx, item);
     BindProgram(ctx, *static_cast<const DrawProgram*>(entry.pProgramObject));
     BindPassBlocks(ctx, item);

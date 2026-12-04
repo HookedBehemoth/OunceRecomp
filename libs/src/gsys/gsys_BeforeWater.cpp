@@ -6,6 +6,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -51,12 +52,11 @@ void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& viewRecord, Render
     const auto& view = reinterpret_cast<const VfxDrawView&>(viewRecord);
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
     if (!view.IsVfxEnabled() || pManager == nullptr) return;
-    const engine::Calls& calls = engine::GetCalls();
     const VfxViewRecord& entry = reinterpret_cast<const VfxViewSet&>(config).GetRecord(view.index);
     const u32 set = size.isHalf ? 1u : 0u;
     const bool hasSets = (pManager->flags & VfxManager::Flag_AltTargets) != 0;
     const VfxRenderTarget& depth = hasSets ? entry.altTargets[set].target : entry.defaultTarget;
-    const s32 core = static_cast<s32>(calls.worker_index());
+    const s32 core = static_cast<s32>(engine::WorkerIndex());
     pManager->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(coreTextureId)));
     pManager->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(depth.textureSlot)));
 

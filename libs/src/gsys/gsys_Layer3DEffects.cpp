@@ -4,6 +4,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_MotionBlur.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RadialBlur.h"
@@ -570,7 +571,7 @@ RmViewRecord* GetActiveView(RenderPipeline& pipeline, s32 viewIndex, s32 step) {
     const u32 index = static_cast<u32>(viewIndex);
     RmViewRecord& view = pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
     if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) return nullptr;
-    engine::GetCalls().count_step(step);
+    engine::CountStep(step);
     return &view;
 }
 

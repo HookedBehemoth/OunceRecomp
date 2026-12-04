@@ -1,6 +1,6 @@
 // What the CPU submits to the NVN queues
 #include "agl/agl_ComputeList.h"
-#include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -18,7 +18,7 @@ struct Handles {
 
     void Add(const lyr::LayerList& list) {
         if ((list.flags & lyr::LayerList::Flag_HasCommands) == 0) return;
-        if (count == kMaxHandles) engine::GetCalls().fatal("agl::GpuJobs: more lists than the engine's array holds");
+        if (count == kMaxHandles) engine::Fatal("agl::GpuJobs: more lists than the engine's array holds");
         values[count++] = list.commandHandle;
     }
 };
@@ -40,9 +40,8 @@ SubmitCounts g_SubmitCounts;
 GpuJobs& GetGpuJobs() { return reinterpret_cast<GpuJobs&>(GetRenderManager().jobs); }
 
 void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const {
-    const engine::Calls& calls = engine::GetCalls();
     const nvn::Procs& nvn = nvn::GetProcs();
-    calls.lock_mutex(pMutex);
+    engine::LockMutex(pMutex);
     nvn.QueueSubmitCommands(pQueue, handleCount, pHandles);
     if (finishes) {
         Count(g_SubmitCounts.finishes);
@@ -51,7 +50,7 @@ void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, b
         Count(g_SubmitCounts.flushes);
         nvn.QueueFlush(pQueue);
     }
-    calls.unlock_mutex(pMutex);
+    engine::UnlockMutex(pMutex);
 }
 
 void GpuJobs::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 kind) {
@@ -97,9 +96,8 @@ void GpuJobs::Submit(DrawHolder& holder, bool flushes, bool finishes) {
 }
 
 void GpuJobs::SubmitWaiting() {
-    const engine::Calls& calls = engine::GetCalls();
     // (the engine goes on without the lock when another thread has it)
-    const bool isLocked = calls.try_lock_mutex(&submitMutex) != 0;
+    const bool isLocked = engine::TryLockMutex(&submitMutex) != 0;
     if (!isLocked) Count(g_SubmitCounts.lockMisses);
     for (Kind& kind : kinds) {
         WaitingLists& waiting = kind.waiting[submitBank];
@@ -116,7 +114,7 @@ void GpuJobs::SubmitWaiting() {
         }
         waiting.count = 0;
     }
-    if (isLocked) calls.unlock_mutex(&submitMutex);
+    if (isLocked) engine::UnlockMutex(&submitMutex);
 }
 
 void GpuJobs::SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {

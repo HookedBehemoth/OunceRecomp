@@ -5,6 +5,7 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
 
@@ -49,7 +50,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
         calls.render_job_record(entry.pQueue, &holder, pipeline.jobList, entry.pKey, entry.pPass, &entry.range, &arg);
         if (pipeline.pObject32f8 != nullptr) calls.render_job_report(pipeline.pObject32f8, &arg);
         index = Take(pipeline.runCounter);
-        calls.yield_thread();
+        engine::YieldThread();
     }
 }
 
@@ -90,7 +91,7 @@ void LayerJobs::RunSecond() {
 }
 
 void LayerJobs::Run() {
-    if (worker != static_cast<s32>(engine::GetCalls().worker_index())) RunFirst();
+    if (worker != static_cast<s32>(engine::WorkerIndex())) RunFirst();
     RunSecond();
     RunFirst();
 }

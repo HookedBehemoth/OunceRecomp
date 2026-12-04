@@ -5,6 +5,7 @@
 
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -40,7 +41,7 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     s32 count = 0;
     for (s32 i = 0; i < jobCount; ++i) {
         if ((ppJobs[i]->flags & PassKeyJob::Flag_Recorded) == 0) continue;
-        if (count == kMaxJobs) engine::GetCalls().fatal("gsys: a pass has more jobs than the engine's array holds");
+        if (count == kMaxJobs) engine::Fatal("gsys: a pass has more jobs than the engine's array holds");
         commandLists[count++] = ppJobs[i]->commandList;
     }
     if (count == 0) return;
@@ -62,7 +63,7 @@ void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& 
     }
 
     NotifyObserver(view, holder, key.passKind, kEvent_Begin);
-    engine::GetCalls().inline_pass_note(&key, &holder, isViewPass ? 1 : 0);
+    engine::InlinePassNote(&key, &holder, isViewPass ? 1 : 0);
     RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), {.start = 0, .count = RenderJobRange::ToEnd}, 0, pOut,
                      view.pInlineArg);
     NotifyObserver(view, holder, key.passKind, kEvent_End);

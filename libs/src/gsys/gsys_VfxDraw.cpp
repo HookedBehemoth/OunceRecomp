@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/util/util_Memory.h"
 #include "nvn/nvn_Procs.h"
 
@@ -86,13 +87,13 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     if ((flags & Flag_NoDraw) != 0) return;
 
     const engine::Calls& calls = engine::GetCalls();
-    const s32 profileCore = static_cast<s32>(calls.worker_index());
+    const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {
         profileSlot[profileCore] = 2;
-        profileStart[profileCore] = calls.system_tick();
+        profileStart[profileCore] = engine::SystemTick();
     }
 
-    const s32 core = static_cast<s32>(calls.worker_index());
+    const s32 core = static_cast<s32>(engine::WorkerIndex());
     if (pBindFunction) {
         void* pBind = reinterpret_cast<void*>(pBindFunction);
         if (pBind == engine::GetAddresses().pVfxBindFunction) {
@@ -122,9 +123,9 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     pSystem->DrawMethod(&pGfx->commandBuffer, pSystem->GetDrawPass(), mask64, ctx, core);
     pSystem->ResetDrawList(core);
 
-    const s32 endCore = static_cast<s32>(calls.worker_index());
+    const s32 endCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[endCore] & 1u) == 0) {
-        const u64 elapsed = calls.system_tick() - profileStart[endCore];
+        const u64 elapsed = engine::SystemTick() - profileStart[endCore];
         const s32 slot = profileSlot[endCore];
         profileTicks[slot] += elapsed;
         profileSlot[endCore] = -1;
@@ -142,8 +143,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     }
 
     const VfxViewRecord& viewRec = views.GetRecord(index);
-    const engine::Calls& calls = engine::GetCalls();
-    const s32 core = static_cast<s32>(calls.worker_index());
+    const s32 core = static_cast<s32>(engine::WorkerIndex());
     pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[0].coreSlot)));
 
     u32 tableIndex = 0x1e;
@@ -216,8 +216,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
         pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.flags)].target;
     }
 
-    const engine::Calls& calls = engine::GetCalls();
-    const s32 core = static_cast<s32>(calls.worker_index());
+    const s32 core = static_cast<s32>(engine::WorkerIndex());
     pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(viewRec.viewportSlots[1].coreSlot)));
     pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(pTarget->textureSlot)));
 

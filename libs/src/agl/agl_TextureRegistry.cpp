@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -34,8 +35,8 @@ constexpr u32 Unk10 = 1u << 10;
 const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 struct Lock {
-    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::GetCalls().lock_mutex(&mutex); }
-    ~Lock() { engine::GetCalls().unlock_mutex(&mutex); }
+    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
+    ~Lock() { engine::UnlockMutex(&mutex); }
     Lock(const Lock&) = delete;
     nn::os::MutexType& mutex;
 };

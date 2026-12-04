@@ -4,6 +4,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_Layer.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_DecalAo.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassJobs.h"
@@ -110,7 +111,7 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewSetupStep) == 0) return;
-    calls.count_step(Layer3DStep::Setup);
+    engine::CountStep(Layer3DStep::Setup);
     UseLastTurn(pipeline, step, view);
     if (GetTurn(pipeline, view.viewSlot).state != ViewTurn::State_Skipped) {
         const RenderPassConfig& config = *pipeline.pPassConfig;
@@ -126,7 +127,7 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
-    calls.count_step(Layer3DStep::DecalsStaticShadow);
+    engine::CountStep(Layer3DStep::DecalsStaticShadow);
     agl::DrawHolder* pHolder = step.pHolder;
     const bool onlyThisStep = (view.pCameraHolder->flags8e9 & agl::lyr::Layer::Flag8e9_OnlyStep2) != 0;
     if (!onlyThisStep && pipeline.lateCompute == 0) {
@@ -150,7 +151,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     const engine::Calls& calls = engine::GetCalls();
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
-    calls.count_step(Layer3DStep::Camera);
+    engine::CountStep(Layer3DStep::Camera);
     for (s32 i = 0; i < pipeline.workItemCount; ++i) {
         ViewWorkItem* pItem = pipeline.ppWorkItems[i];
         calls.work_item_camera(engine::GetVirtual(pItem, kWorkItemCamera), pItem, &view);

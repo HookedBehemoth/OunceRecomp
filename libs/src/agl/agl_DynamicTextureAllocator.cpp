@@ -7,6 +7,7 @@
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/util/util_Hash.h"
 #include "nvn/nvn_Enum.h"
 #include "nvn/nvn_Procs.h"
@@ -34,8 +35,8 @@ u64 AlignUp(u64 value, s32 alignment) {
 }
 
 struct Lock {
-    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::GetCalls().lock_mutex(&mutex); }
-    ~Lock() { engine::GetCalls().unlock_mutex(&mutex); }
+    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
+    ~Lock() { engine::UnlockMutex(&mutex); }
     Lock(const Lock&) = delete;
     nn::os::MutexType& mutex;
 };
@@ -129,7 +130,7 @@ bool DynamicTextureArena::Take(DynamicTextureBlock& block, const TextureStorage&
     if (size > block.size) return false;
     if (size < block.size) {
         DynamicTextureBlock* pRest = PopBack(spare);
-        if (pRest == nullptr) engine::GetCalls().fatal("agl::DynamicTextureArena: no spare block");
+        if (pRest == nullptr) engine::Fatal("agl::DynamicTextureArena: no spare block");
         pRest->size = block.size - size;
         pRest->address = block.address;
         if (isFromEnd) {
@@ -467,7 +468,7 @@ DynamicTexture& DynamicTextureAllocator::TakeFree() {
             break;
         }
     }
-    if (pFound == nullptr) engine::GetCalls().fatal("agl::DynamicTextureAllocator: all textures are in use");
+    if (pFound == nullptr) engine::Fatal("agl::DynamicTextureAllocator: all textures are in use");
     freeTextures.erase(pFound);
     const s32 usedCount = static_cast<s32>(textureCount - freeTextures.count);
     if (usedCount > peakTextures) peakTextures = static_cast<u16>(usedCount);
@@ -581,10 +582,9 @@ DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const Dyn
 }
 
 DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const DynamicTextureRequest& request) {
-    const engine::Calls& calls = engine::GetCalls();
     const DynamicTextureDesc& desc = request.desc;
     const bool isTransient = (request.allocFlags & AllocFlag_Transient) != 0;
-    const u32 worker = pHolder != nullptr ? pHolder->worker : calls.worker_index();
+    const u32 worker = pHolder != nullptr ? pHolder->worker : engine::WorkerIndex();
     DynamicTextureLane& lane = lanes[isTransient ? worker : DynamicTextureRecord::PersistentArena];
     const DynamicTextureKey key = MakeKey(desc);
 
@@ -608,7 +608,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
     {
         const Lock lock(memoryMutex);
         pBlock = AllocateBlock(lane, isTransient, storage, desc.pName, desc.pExtra, &recordIndex);
-        if (pBlock == nullptr) calls.fatal("agl::DynamicTextureAllocator: no memory");
+        if (pBlock == nullptr) engine::Fatal("agl::DynamicTextureAllocator: no memory");
         GetDynamicTexturePlaces().Place(*pBlock, request, pTexture->shape);
         GetRecord(recordIndex)->lastUse = (*static_cast<FrameCounter**>(engine::GetAddresses().pFrameCounter))->frame;
         if ((flags & Flag_ReuseAlways) != 0) {
@@ -646,8 +646,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
 }
 
 bool DynamicTextureAllocator::IsLockedByThread() {
-    const engine::Calls& calls = engine::GetCalls();
-    return calls.is_mutex_held(&textureMutex) != 0 || calls.is_mutex_held(&memoryMutex) != 0;
+    return engine::IsMutexHeld(&textureMutex) != 0 || engine::IsMutexHeld(&memoryMutex) != 0;
 }
 
 void DynamicTextureAllocator::Free(DynamicTexture& texture) {

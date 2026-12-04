@@ -8,6 +8,7 @@
 #include "agl/agl_StageSlots.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/util/util_Hash.h"
 #include "nvn/nvn_Procs.h"
 
@@ -21,8 +22,8 @@ constexpr u32 kTarget_2dArray = 4;
 const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 struct Lock {
-    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::GetCalls().lock_mutex(&mutex); }
-    ~Lock() { engine::GetCalls().unlock_mutex(&mutex); }
+    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
+    ~Lock() { engine::UnlockMutex(&mutex); }
     Lock(const Lock&) = delete;
     nn::os::MutexType& mutex;
 };

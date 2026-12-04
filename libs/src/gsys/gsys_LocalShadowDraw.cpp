@@ -3,7 +3,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_UniformRing.h"
-#include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "nvn/nvn_Procs.h"
 
@@ -64,13 +64,12 @@ void LocalShadowManager::CountLightVisibility(agl::DrawHolder& holder, const Loc
     const u32 variation = input.pProjection != nullptr ? variations.pOptions[0].stride : 0u;
     const agl::ShaderProgram& program = *variations.GetVariation(variation);
     agl::record::BindProgram(holder, program);
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&mutex);
+    engine::LockMutex(&mutex);
     for (s32 i = 0; i < activeLightCount; i++) {
         LocalShadowLight& light = *ppActiveLights[i]->pLight;
         if ((light.flags & kSeen) == kSeen) CountVisibility(light, holder, program, input);
     }
-    calls.unlock_mutex(&mutex);
+    engine::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

@@ -166,44 +166,9 @@
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
-    ENGINE_CALL(float, fixed_render_scale, (void))          /* the player's setting, 0: the game still chooses */ \
-    ENGINE_CALL(void, dynamic_resolution_ran, (void)) \
-    ENGINE_CALL(uint64_t, picture_size, (void))             /* the settings' picture: the width, and the height above it */ \
-    ENGINE_CALL(uint32_t, display_refresh_wanted, (void* pSettings))   /* the mode counts as changed (and what the HUD needs is done) */ \
-    ENGINE_CALL(uint64_t, window_frame_size, (void))        /* the same of the frame that follows the window, 0: it does not */ \
-    ENGINE_CALL(float, sun_shadow_scale, (void))            /* the player's setting */ \
-    ENGINE_CALL(uint32_t, is_checking, (void))   /* 1: the pass is called in the game, which compares it with the one here */ \
     ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
     ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
-    ENGINE_CALL(uint32_t, try_lock_mutex, (void* pMutex)) \
-    ENGINE_CALL(void, yield_thread, (void)) \
-    ENGINE_CALL(uint64_t, atomic_monitor, (const void* pValue))   /* a wait's state, read before the value */ \
-    ENGINE_CALL(void, atomic_wait, (const void* pValue, uint64_t monitor)) \
-    ENGINE_CALL(void, atomic_notify_all, (const void* pValue)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
-    ENGINE_CALL(uint64_t, system_tick, (void)) \
-    ENGINE_CALL(void*, thread_value, (uint32_t slot))   /* what the calling thread keeps in the slot */ \
-    ENGINE_CALL(uint32_t, whole_frames, (const void* pCounter, float frames))   /* whole ones; a counter keeps what is left over */ \
-    ENGINE_CALL(void, name_layer_list, (void)) \
-    ENGINE_CALL(void, name_compute_list, (void)) \
-    ENGINE_CALL(void, adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight)) \
-    ENGINE_CALL(uint32_t, is_mutex_held, (void* pMutex))   /* by the calling thread */ \
-    ENGINE_CALL(uint32_t, park_frames, (void))             /* the settings of the transient textures' places */ \
-    ENGINE_CALL(uint32_t, park_fill, (void))               /* in percent */ \
-    ENGINE_CALL(uint64_t, transient_range_size, (uint64_t poolSize)) \
-    ENGINE_CALL(uint64_t, virtual_pool_range, (const void* pNvnPool, uint64_t* pSize))   /* its GPU address, 0: not a virtual pool */ \
-    ENGINE_CALL(uint32_t, transient_pool, (uint64_t begin, uint64_t end))                /* the renderer's (vk_list_api.h); 0: not made */ \
-    ENGINE_CALL(uint64_t, transient_image_need, (uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth, uint32_t levels, uint64_t* pAlignment)) \
-    ENGINE_CALL(void, transient_slot, (uint64_t address, uint64_t size))                 /* size 0: no slot any more */ \
-    ENGINE_CALL(void, transient_outside, (const char* pName, uint32_t width, uint32_t height, uint64_t size)) \
-    ENGINE_CALL(void, target_given, (const void* pNvnTexture, uint64_t address))         /* nothing when the texture is elsewhere */ \
-    ENGINE_CALL(void*, dta_alloc_at, (uint32_t place, void* pAllocator, void* pHolder, const void* pDesc, uint32_t flags)) \
-    ENGINE_CALL(uint32_t, local_shadow_rounding, (void))    /* 0: the maps' own sizes, 1: the size classes, more: multiples of it */ \
-    ENGINE_CALL(float, local_shadow_scale, (void))          /* the player's setting */ \
-    ENGINE_CALL(void, count_step, (int32_t step)) \
-    ENGINE_CALL(void, check_shape, (const char* pName)) \
-    ENGINE_CALL(void, name_job_list, (const void* pKeyRecord)) \
-    ENGINE_CALL(void, inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 
 // The places where the game's code and the translated code allocate the same dynamic textures

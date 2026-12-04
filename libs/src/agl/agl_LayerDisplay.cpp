@@ -3,6 +3,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_ComputeList.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 // The end of the frame's recording: the lists of all layers in their order
 
@@ -76,11 +77,10 @@ void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
 }
 
 void LayerDisplay::CallTogether(DrawHolder& holder, s32 split) {
-    const engine::Calls& calls = engine::GetCalls();
     const s32 count = calledCount;
     if (count == 0) return;
     LayerList* pLists[kMaxListsTogether];
-    if (count > kMaxListsTogether) calls.fatal("agl::lyr::LayerDisplay::CallTogether: more lists than the engine's array holds");
+    if (count > kMaxListsTogether) engine::Fatal("agl::lyr::LayerDisplay::CallTogether: more lists than the engine's array holds");
     for (s32 i = 0; i < count; ++i) pLists[i] = ppCalled[i];
     if ((ppCalled[0]->flags & LayerList::Flag_Kind) == 0) {
         CallLayerLists(holder.GetJobHolder(), pLists, count);

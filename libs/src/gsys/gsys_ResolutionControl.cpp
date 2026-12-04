@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 namespace gsys {
 
@@ -320,7 +321,6 @@ ResolutionChoice ResolutionControl::UpdateDynamic(f32 gpuTime) {
 }
 
 ResolutionChoice ResolutionControl::Update(const ResolutionFrame& now) {
-    const engine::Calls& calls = engine::GetCalls();
     frameBefore = lastFrame;
     lastFrame = frame;
     frame = now;
@@ -329,13 +329,13 @@ ResolutionChoice ResolutionControl::Update(const ResolutionFrame& now) {
     frame.gpuTime = gpuTime;
 
     ResolutionChoice choice;
-    const f32 playersScale = calls.fixed_render_scale();   // (0: not yet)
+    const f32 playersScale = engine::FixedRenderScale();   // (0: not yet)
     if (playersScale > 0.0f || (flags & Flag_Dynamic) == 0) {
         constexpr u32 kMostLevel = 0xfffffffd;
         choice.scale = playersScale > 0.0f ? playersScale : 1.0f;
         choice.state = static_cast<u32>(lastLevel) > kMostLevel ? ResolutionChoice::State_Same : ResolutionChoice::State_Fixed;
     } else {
-        calls.dynamic_resolution_ran();
+        engine::DynamicResolutionRan();
         choice = UpdateDynamic(gpuTime);
     }
     sampleWait = CountDown(sampleWait);

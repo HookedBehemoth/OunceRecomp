@@ -4,6 +4,7 @@
 
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -62,13 +63,12 @@ void ListEvent::Begin() {
 bool ListEvent::IsOfThisFrame() const { return frame == GetFrame(); }
 
 void ListEvent::Take() {
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&mutex);
+    engine::LockMutex(&mutex);
     if (index == NoEvent) {
         value = static_cast<u32>(GpuEventManager::TakeValue());
         index = static_cast<s16>(GpuEventManager::Get().TakeEvent());
     }
-    calls.unlock_mutex(&mutex);
+    engine::UnlockMutex(&mutex);
 }
 
 void ListEvent::Signal(DrawHolder& holder) {

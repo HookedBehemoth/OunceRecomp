@@ -1,6 +1,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SurfaceVfx.h"
@@ -36,12 +37,12 @@ const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
     const auto& system = *Load<ThreadSystem>(addresses.pThreadSystem);
     if (system.pJobThreads == nullptr) return nullptr;
     const u32 slot = *reinterpret_cast<const u32*>(&Load<ThreadRegistry>(addresses.pThreadRegistry)->threadSlot);
-    const auto* pThread = static_cast<const ThreadObject*>(engine::GetCalls().thread_value(slot));
+    const auto* pThread = static_cast<const ThreadObject*>(engine::ThreadValue(slot));
     if (pThread == nullptr || pThread->kind != ThreadObject::Kind_Unk10) return nullptr;
     const JobThreadIds& jobs = *system.pJobThreads;
     const bool isJob = std::find(std::begin(jobs.coreThreadIds), std::end(jobs.coreThreadIds), pThread->id) != std::end(jobs.coreThreadIds);
     if (pThread->id != system.mainThreadId && !isJob && pThread->id != jobs.extraThreadId) return nullptr;
-    const u32 core = engine::GetCalls().worker_index();
+    const u32 core = engine::WorkerIndex();
     return &timer.cores[core < FrameTimer::CoreCount ? core : 0];
 }
 
@@ -112,7 +113,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
     const auto& timer = *Load<FrameTimer>(engine::GetAddresses().pFrameTimer);
     const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
     const s32 subStep = GetSubStep(*pSettings->pParam);
-    const s32 steps = subStep * static_cast<s32>(engine::GetCalls().whole_frames(this, pTime != nullptr ? pTime->step : timer.step));
+    const s32 steps = subStep * static_cast<s32>(engine::WholeFrames(this, pTime != nullptr ? pTime->step : timer.step));
     for (s32 i = 0; i < steps; i++) {
         u32 variation = i == 0 ? kVariation_FirstStep : kVariation_Step;
         if ((flags & Flag_SecondSet) != 0) variation += kVariation_SecondSet;

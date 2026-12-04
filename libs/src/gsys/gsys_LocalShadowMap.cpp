@@ -7,6 +7,7 @@
 
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderJob.h"
@@ -143,14 +144,14 @@ MapSizes s_MapSizes;
 
 /// The size of a map's texture for the size the game gives it
 u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
-    const u32 rounding = engine::GetCalls().local_shadow_rounding();
+    const u32 rounding = engine::LocalShadowRounding();
     if (rounding == 0 || size > kMaxSize) return size;
     if (rounding > 1) {
         constexpr u32 kMinRounded = 512;
         return size < kMinRounded ? size : (size + rounding - 1) / rounding * rounding;
     }
     if (size < kMinSize) return size;
-    const f32 scaled = static_cast<f32>(size) * engine::GetCalls().local_shadow_scale();
+    const f32 scaled = static_cast<f32>(size) * engine::LocalShadowScale();
     return s_MapSizes.Choose(map, static_cast<u32>(std::clamp(scaled, f32(kMinSize), f32(kMaxSize))));
 }
 

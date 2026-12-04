@@ -8,6 +8,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_Env.h"
@@ -221,7 +222,7 @@ void OpaqueXluStep::TellListener(u32 point) {
 
 void OpaqueXluStep::DrawSunShadowPass() {
     RmViewRecord& shown = GetIndexedView();
-    if (calls.is_checking() == 0) {
+    if (engine::IsChecking() == 0) {
         shadow.DrawPass(&holder.GetJobHolder(), shown);
     } else {
         calls.pass_sun_shadow(&shadow, &holder, &shown);
@@ -243,12 +244,12 @@ void OpaqueXluStep::DrawSunShadowAfterOpaque() {
 /// The list waits for the compute work of the view (the view's event is taken by whoever asks first)
 void OpaqueXluStep::WaitForEvent() {
     agl::GpuEventManager& manager = agl::GpuEventManager::Get();
-    calls.lock_mutex(&view.eventMutex);
+    engine::LockMutex(&view.eventMutex);
     if (view.eventIndex == RmViewRecord::NoEvent) {
         view.eventValue = static_cast<u32>(agl::GpuEventManager::TakeValue());
         view.eventIndex = static_cast<u16>(manager.TakeEvent());
     }
-    calls.unlock_mutex(&view.eventMutex);
+    engine::UnlockMutex(&view.eventMutex);
     manager.Wait(holder, view.eventIndex, view.eventValue);
 }
 
@@ -754,7 +755,7 @@ void DrawLayer3DOpaqueXlu(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s
     const u32 index = static_cast<u32>(viewIndex);
     RmViewRecord& view = pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
     if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) return;
-    engine::GetCalls().count_step(Layer3DStep::OpaqueXlu);
+    engine::CountStep(Layer3DStep::OpaqueXlu);
     OpaqueXluStep(pipeline, *step.pHolder, view, viewIndex).Run();
 }
 

@@ -5,6 +5,7 @@
 
 #include "agl/agl_DirtyWord.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "agl/agl_StageSlots.h"
 #include "agl/agl_TextureSampling.h"
 #include "nvn/nvn_Enum.h"
@@ -251,7 +252,7 @@ void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffe
     auto [pixelX, pixelY, pixelWidth, pixelHeight] = CalcPixelRectangle(viewport, buffer);
     Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
     // (the wide-screen save picture)
-    engine::GetCalls().adjust_viewport(&pixelX, &pixelY, &pixelWidth, &pixelHeight);
+    engine::AdjustViewport(&pixelX, &pixelY, &pixelWidth, &pixelHeight);
     Nvn().CommandBufferSetViewport(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
     Nvn().CommandBufferSetDepthRange(holder.pCommands, viewport.bounds.depthNear, viewport.bounds.depthFar);
 }

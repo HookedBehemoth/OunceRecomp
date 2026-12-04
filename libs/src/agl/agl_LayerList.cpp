@@ -5,6 +5,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl::lyr {
@@ -77,11 +78,11 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     nvn.CommandBufferAddCommandMemory(pCmd, list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     if (info.pJobKey != nullptr) {
-        engine::GetCalls().name_job_list(info.pJobKey);
+        engine::NameJobList(info.pJobKey);
     } else if (info.isCompute) {
-        engine::GetCalls().name_compute_list();
+        engine::NameComputeList();
     } else {
-        engine::GetCalls().name_layer_list();
+        engine::NameLayerList();
     }
     nvn.CommandBufferBeginRecording(pCmd);
     const engine::Addresses& addresses = engine::GetAddresses();
@@ -140,11 +141,10 @@ u32 ListRecorder::FindMostFreeMemory() const {
 
 s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     const nvn::Procs& nvn = nvn::GetProcs();
-    const engine::Calls& calls = engine::GetCalls();
     const s32 index = static_cast<s32>(NextOf(nextList));
     LayerList& list = GetList(index);
 
-    calls.lock_mutex(&mutex);
+    engine::LockMutex(&mutex);
     list.memoryIndex = static_cast<u8>((flags & Flag_MostFreeMemory) != 0 ? FindMostFreeMemory() : holder.worker);
     list.commandBank = commandBank;
     list.controlBank = controlBank;
@@ -155,7 +155,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     const s32 controlUsed = control.used;
     commands.free = 0;
     control.free = 0;
-    calls.unlock_mutex(&mutex);
+    engine::UnlockMutex(&mutex);
 
     TakeMemory(list, memory, commands, commandUsed, control, controlUsed);
     list.pName = info.pName;
@@ -190,7 +190,6 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
 }
 
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
-    const engine::Calls& calls = engine::GetCalls();
     LayerList& list = GetList(index);
     if ((options & Option_NoReports) == 0 && list.pReports[2] != nullptr) {
         nvn::GetProcs().CommandBufferReportCounter(holder.pCommands, kCounterTimestampEnd, *list.pReports[2]);
@@ -203,12 +202,12 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     ListMemory& memory = At(pMemories, static_cast<u32>(memoryCount), list.memoryIndex);
     ListMemory::CommandBank& commands = At(memory.pCommandBanks, memory.commandBankCount, list.commandBank);
     ListMemory::ControlBank& control = At(memory.pControlBanks, memory.controlBankCount, list.controlBank);
-    calls.lock_mutex(&mutex);
+    engine::LockMutex(&mutex);
     commands.used = static_cast<s32>((static_cast<u32>(commands.used) + list.commandUsed + 3u) & ~3u);
     commands.free = memory.commandSize - static_cast<u32>(commands.used);
     control.used = static_cast<s32>((static_cast<u32>(control.used) + list.controlUsed + 7u) & ~7u);
     control.free = memory.controlSize - static_cast<u32>(control.used);
-    calls.unlock_mutex(&mutex);
+    engine::UnlockMutex(&mutex);
 
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
     holder.Detach();
@@ -239,7 +238,7 @@ void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 coun
     for (s32 i = 0; i < count; ++i) {
         if ((ppLists[i]->flags & LayerList::Flag_HasCommands) == 0) continue;
         if (handleCount == kMaxLists) {
-            engine::GetCalls().fatal("agl::lyr::CallLayerLists: more lists than the engine's array holds");
+            engine::Fatal("agl::lyr::CallLayerLists: more lists than the engine's array holds");
         }
         handles[handleCount++] = ppLists[i]->commandHandle;
     }

@@ -3,6 +3,7 @@
 #include "agl/agl_ComputeList.h"
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nvn/nvn_Procs.h"
 
 namespace agl {
@@ -29,7 +30,7 @@ DrawHolder::DrawHolder() {
     for (const void*& label : labels) label = addresses.pEmptyString;
     rasterBits = Raster_Off;
     flags187 = 1u << 2;
-    worker = static_cast<u8>(engine::GetCalls().worker_index());
+    worker = static_cast<u8>(engine::WorkerIndex());
     Detach();
 }
 

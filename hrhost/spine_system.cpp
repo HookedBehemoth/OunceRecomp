@@ -3,6 +3,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_HeightMap.h"
@@ -33,10 +34,10 @@ constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHash
 
 namespace nn::os {
 
-void LockMutex(MutexType* pMutex) { Calls().lock_mutex(pMutex); }
-void UnlockMutex(MutexType* pMutex) { Calls().unlock_mutex(pMutex); }
-u64 GetTlsValue(TlsSlot slot) { return reinterpret_cast<u64>(Calls().thread_value(slot.innerValue)); }
-s32 GetCurrentCoreNumber() { return static_cast<s32>(Calls().worker_index()); }
+void LockMutex(MutexType* pMutex) { engine::LockMutex(pMutex); }
+void UnlockMutex(MutexType* pMutex) { engine::UnlockMutex(pMutex); }
+u64 GetTlsValue(TlsSlot slot) { return reinterpret_cast<u64>(engine::ThreadValue(slot.innerValue)); }
+s32 GetCurrentCoreNumber() { return static_cast<s32>(engine::WorkerIndex()); }
 
 }  // namespace nn::os
 
@@ -58,7 +59,7 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
     } else if (&type == &gsys::WaterSurfaceParamTypeId) {
         pType = addresses.pWaterSurfaceParamType;
     }
-    if (pType == nullptr) Calls().fatal("CastParameterObject: a type without its engine type object");
+    if (pType == nullptr) engine::Fatal("CastParameterObject: a type without its engine type object");
     // (a type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(pType) = static_cast<u8*>(pVtable) + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pObject);

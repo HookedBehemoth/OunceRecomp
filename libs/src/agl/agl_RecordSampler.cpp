@@ -2,7 +2,7 @@
 #include "agl/agl_RecordTexture.h"
 
 #include "agl/agl_TextureSampling.h"
-#include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 namespace agl::record {
 
@@ -13,24 +13,22 @@ constexpr s32 kNone = -1;
 // (A wrong count makes the game write a list of its samplers that nothing reads.)
 void ReleaseSampler(RenderManager& manager, s16& id) {
     if (id == kNone) return;
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&manager.samplerMutex);
+    engine::LockMutex(&manager.samplerMutex);
     const s32 index = id - manager.firstSamplerId;
     if (index >= 0) {
         RegisteredSampler& sampler = manager.pSamplers[static_cast<u32>(index) < manager.samplerCount ? index : 0];
         if (sampler.references != 0 && --sampler.references == 0) --manager.usedSamplerCount;
     }
-    calls.unlock_mutex(&manager.samplerMutex);
+    engine::UnlockMutex(&manager.samplerMutex);
     id = kNone;
 }
 
 void ReferenceSampler(RenderManager& manager, s16 id) {
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&manager.samplerMutex);
+    engine::LockMutex(&manager.samplerMutex);
     const u32 index = static_cast<u32>(id - manager.firstSamplerId);
     RegisteredSampler& sampler = manager.pSamplers[index < manager.samplerCount ? index : 0];
     sampler.references++;
-    calls.unlock_mutex(&manager.samplerMutex);
+    engine::UnlockMutex(&manager.samplerMutex);
 }
 
 void ReleaseView(RenderManager& manager, s32 id) {
@@ -38,10 +36,9 @@ void ReleaseView(RenderManager& manager, s32 id) {
     RegisteredTexture& texture = manager.GetTexture(id);
     if (__atomic_fetch_sub(&texture.references, 1, __ATOMIC_ACQ_REL) != 1) return;
     __atomic_fetch_sub(&manager.registeredCount, 1, __ATOMIC_ACQ_REL);
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&manager.textureMutex);
+    engine::LockMutex(&manager.textureMutex);
     manager.releasedTextures[manager.releasedList < 2 ? manager.releasedList : 0].Add(&texture);
-    calls.unlock_mutex(&manager.textureMutex);
+    engine::UnlockMutex(&manager.textureMutex);
 }
 
 }  // namespace

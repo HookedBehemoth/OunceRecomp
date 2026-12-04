@@ -7,6 +7,7 @@
 #include "agl/agl_Layer.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_DofSettings.h"
@@ -389,7 +390,7 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMod
     constexpr u32 kHoldsLevel = 1u << 5;
     constexpr u32 kCubeFlags = 3u << 6;
     constexpr u32 kCubeDraws = 1u << 6;
-    const f32 playersScale = engine::GetCalls().fixed_render_scale();
+    const f32 playersScale = engine::FixedRenderScale();
 
     ResolutionFrame frame;
     const RmItem& item = scene.pItems[0];
@@ -454,7 +455,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
     constexpr s32 kState_Loading = 1;
     constexpr s32 kState_Loaded = 2;
     const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&bake.mutex);
+    engine::LockMutex(&bake.mutex);
     const bool isReady = bake.state == kState_Loading && (calls.resource_handle_update(bake.handle, 0) & 1) != 0;
     const bool isFailed = isReady && (calls.resource_handle_is_failed(bake.handle) & 1) != 0;
     if (bake.state == BakeLightResourceManager::State_Release || isFailed) {
@@ -463,7 +464,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
     } else if (isReady) {
         bake.state = kState_Loaded;
     }
-    calls.unlock_mutex(&bake.mutex);
+    engine::UnlockMutex(&bake.mutex);
 }
 
 }  // namespace

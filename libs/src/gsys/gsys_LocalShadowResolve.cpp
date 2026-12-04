@@ -8,6 +8,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -315,10 +316,9 @@ private:
     /// The effects' emitters that draw into the mask
     void DrawEffects() {
         constexpr u32 kTextureTable = 30;
-        const engine::Calls& calls = engine::GetCalls();
         VfxManager& vfx = GetVfx();
         const s64 depthId = GetDepth().textureId;
-        vfx.pSystem->SetCoreTexture(static_cast<s32>(calls.worker_index()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
+        vfx.pSystem->SetCoreTexture(static_cast<s32>(engine::WorkerIndex()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
         const auto& view = reinterpret_cast<const VfxDrawView&>(m_View);
         nn::vfx::CameraBlock block{};
         view.pCameras[m_IsHalf ? 1 : 0].CopyToCameraBlock(block);
@@ -437,10 +437,9 @@ void LocalShadowManager::Draw(agl::DrawHolder& holder, RmViewRecord& view, Rende
         scene::SetTexture(*pView, kTexture_Shared, view.pTextures[kTexture_Shared]);
         WritePassSystemTextureTable(pView, 0);
     }
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&mutex);
+    engine::LockMutex(&mutex);
     Renderer(*this, holder, view, pipeline, camera).Draw(hasPostPass);
-    calls.unlock_mutex(&mutex);
+    engine::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

@@ -2,6 +2,7 @@
 
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 namespace agl::record {
 
@@ -24,7 +25,7 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
 
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {
     return *static_cast<DynamicTexture*>(
-        engine::GetCalls().dta_alloc_at(static_cast<u32>(place), &GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
+        engine::DtaAllocAt(static_cast<u32>(place), &GetAllocator(), &holder, &desc, isTransient ? 1u : 0u));
 }
 
 void FreeTexture(void*& pTexture) {

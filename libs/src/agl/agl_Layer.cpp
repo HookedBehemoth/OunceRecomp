@@ -10,6 +10,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
 
@@ -67,7 +68,7 @@ void EndProfiler() {
     void* pListener = (pProfiler->flags & LayerProfiler::Flag_Own) != 0 ? pProfiler : pProfiler->pListener;
     if (pListener == nullptr) return;
     const engine::Calls& calls = engine::GetCalls();
-    calls.profiler_end(engine::GetVirtual(pListener, kProfilerEnd), pListener, calls.worker_index());
+    calls.profiler_end(engine::GetVirtual(pListener, kProfilerEnd), pListener, engine::WorkerIndex());
 }
 
 /// Where the step's viewport lies in the target, turned as the viewport says
@@ -283,7 +284,7 @@ void Layer::BeginStep(LayerStep& step) {
 void Layer::EndStep(LayerStep& step) {
     // (the engine first asks whether the step is skipped, and does not use it)
     if (IsStepProfiled(step.step)) EndProfiler();
-    engine::GetCalls().yield_thread();
+    engine::YieldThread();
 }
 
 void Layer::DrawStep(LayerStep& step) {
@@ -342,7 +343,7 @@ void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s3
 
 u32 Layer::CountDynamicTextures() const {
     auto* pTextures = *static_cast<DynamicTextures**>(engine::GetAddresses().pDynamicTextures);
-    const u32 worker = engine::GetCalls().worker_index();
+    const u32 worker = engine::WorkerIndex();
     s64 held = 0;
     for (s32 i = 0; i < pTextures->partCount; ++i) {
         const DynamicTextures::Part* pPart = pTextures->ppParts[i];

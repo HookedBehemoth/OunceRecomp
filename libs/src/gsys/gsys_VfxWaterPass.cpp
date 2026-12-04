@@ -8,6 +8,7 @@
 
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -43,7 +44,7 @@ void VfxWaterDrawer::CheckCallbacks() const {
         if (pCode == nullptr || pCode == pKnown) return;
         char text[96];
         std::snprintf(text, sizeof(text), "gsys: the effects' function %s is %p, which libs does not have", pSlot, pCode);
-        engine::GetCalls().fatal(text);
+        engine::Fatal(text);
     };
     check("before kind 3", pBeforeKind3, nullptr);
     check("after kind 3", pAfterKind3, nullptr);
@@ -65,8 +66,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     if ((pMgr->methodEnable & mask) == 0) return;
     if (!ViewHasEmitters(*pMgr, *view.pGroups, mask)) return;
 
-    const engine::Calls& calls = engine::GetCalls();
-    const s32 core = static_cast<s32>(calls.worker_index());
+    const s32 core = static_cast<s32>(engine::WorkerIndex());
     pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
     pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
 

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 
 namespace agl {
 
@@ -36,7 +37,7 @@ DynamicTextureArena& GetArena(const DynamicTextureAllocator& allocator, const Dy
 
 /// A parked texture keeps the block of the worker that first asked for it, so one worker's arena could fill up
 bool IsTight(const DynamicTextureArena& arena) {
-    return arena.usedSize * 100 > arena.end * engine::GetCalls().park_fill() || arena.spare.count < kMinSpareBlocks;
+    return arena.usedSize * 100 > arena.end * engine::ParkFill() || arena.spare.count < kMinSpareBlocks;
 }
 
 }  // namespace
@@ -113,7 +114,7 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
     m_LastExpiry = m_Present;
     std::vector<Parked> expired = std::move(m_Stolen);
     m_Stolen.clear();
-    const u64 parkedPresents = engine::GetCalls().park_frames();
+    const u64 parkedPresents = engine::ParkFrames();
     const auto kept = std::stable_partition(m_Parked.begin(), m_Parked.end(),
                                             [&](const Parked& parked) { return parked.present + parkedPresents > m_Present; });
     expired.insert(expired.end(), kept, m_Parked.end());
@@ -125,22 +126,21 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
 bool DynamicTexturePlaces::MakeRange(const detail::MemoryPool& pool) {
     if (m_State != State::NotMade) return m_State == State::Made && m_pPool == &pool;
     u64 poolSize = 0;
-    const u64 address = engine::GetCalls().virtual_pool_range(&pool, &poolSize);
+    const u64 address = engine::VirtualPoolRange(&pool, &poolSize);
     if (address == 0) return false;
     m_pPool = &pool;
     m_PoolAddress = address;
     m_Begin = poolSize;
-    m_End = poolSize + engine::GetCalls().transient_range_size(poolSize);
+    m_End = poolSize + engine::TransientRangeSize(poolSize);
     m_Counts.rangeSize = m_End - m_Begin;
-    m_State = engine::GetCalls().transient_pool(address + m_Begin, address + m_End) != 0 ? State::Made : State::Failed;
+    m_State = engine::TransientPool(address + m_Begin, address + m_End) != 0 ? State::Made : State::Failed;
     return m_State == State::Made;
 }
 
 void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextureRequest& request, const DynamicTextureShape& shape) {
     if (!request.IsPlaceable() || block.memory.pPool == nullptr) return;
-    const engine::Calls& calls = engine::GetCalls();
     u64 alignment = 0;
-    const u64 imageSize = calls.transient_image_need(shape.type, shape.nvnFormat, shape.samples, shape.width, shape.height, shape.depth,
+    const u64 imageSize = engine::TransientImageNeed(shape.type, shape.nvnFormat, shape.samples, shape.width, shape.height, shape.depth,
                                                      shape.levels, &alignment);
     const u64 textureAlignment = static_cast<u64>(static_cast<s64>(shape.alignment));
     const bool isAligned = (textureAlignment & (textureAlignment - 1)) == 0 && textureAlignment <= kMaxAlignment && alignment <= kSlotAlignment;
@@ -153,7 +153,7 @@ void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextur
     }
     if (offset == kNoOffset) {
         m_Counts.outside++;
-        calls.transient_outside(request.desc.pName, shape.width, shape.height, block.size);
+        engine::TransientOutside(request.desc.pName, shape.width, shape.height, block.size);
         return;
     }
     if (block.secondMemory.pPool != nullptr) block.secondMemory.offset += offset - block.memory.offset;
@@ -177,7 +177,7 @@ u64 DynamicTexturePlaces::GetPlace(const DynamicTextureBlock& block, const Dynam
     pSlot->request = request;
     pSlot->number = usedCount;
     pSlot->lastPresent = m_Present;
-    engine::GetCalls().transient_slot(m_PoolAddress + pSlot->offset, pSlot->size);
+    engine::TransientSlot(m_PoolAddress + pSlot->offset, pSlot->size);
     return pSlot->offset;
 }
 
@@ -255,7 +255,7 @@ bool DynamicTexturePlaces::EvictOldest(u64 idlePresents) {
         if (oldest == m_Slots.end() || it->lastPresent < oldest->lastPresent) oldest = it;
     }
     if (oldest == m_Slots.end()) return false;
-    engine::GetCalls().transient_slot(m_PoolAddress + oldest->offset, 0);
+    engine::TransientSlot(m_PoolAddress + oldest->offset, 0);
     m_Counts.slotSize -= oldest->size;
     m_Counts.evicted++;
     m_Slots.erase(oldest);
@@ -324,7 +324,7 @@ void DynamicTexturePlaces::Give(const DynamicTexture& texture) {
         if (m_State != State::Made || texture.pBlock->memory.pPool != m_pPool) return;
         address = m_PoolAddress + texture.pBlock->memory.offset;
     }
-    engine::GetCalls().target_given(registered.pHandle->pObject->nvnTexture, address);
+    engine::TargetGiven(registered.pHandle->pObject->nvnTexture, address);
 }
 
 void DynamicTexturePlaces::BeginPresent() {

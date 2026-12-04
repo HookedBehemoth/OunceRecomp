@@ -8,6 +8,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -275,12 +276,11 @@ private:
 
     /// The effects' emitters that draw into the mask
     void DrawEffects(const agl::record::Size& size) {
-        const engine::Calls& calls = engine::GetCalls();
         VfxManager& vfx = GetVfx();
         auto& depths = reinterpret_cast<agl::DepthBufferDraw&>(m_Entry.depthBuffer);
         const auto& sampler = depths.levels[kQuarterSize].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A];
         const s64 depthId = agl::record::GetShown(const_cast<agl::TextureSamplerData*>(&sampler)).textureId;
-        vfx.pSystem->SetCoreTexture(static_cast<s32>(calls.worker_index()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
+        vfx.pSystem->SetCoreTexture(static_cast<s32>(engine::WorkerIndex()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
 
         const Camera& camera = m_View.GetEffectsCamera();
         nn::vfx::CameraBlock block{};

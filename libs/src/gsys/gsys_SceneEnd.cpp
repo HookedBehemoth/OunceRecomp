@@ -11,6 +11,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ScenePhaseParts.h"
@@ -72,15 +73,14 @@ void PutBack(RmViewRecord& view, s32 slot) {
 }
 
 void FreeDrawnLights(LocalShadowManager& shadows) {
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&shadows.mutex);
+    engine::LockMutex(&shadows.mutex);
     for (s32 i = 0; i < shadows.activeLightCount; ++i) {
         LocalShadowLight& light = *shadows.ppActiveLights[i]->pLight;
         if ((light.flags & LocalLightFlag::kDrawn) == 0) continue;
         if ((light.state & 1) != 0) agl::record::FreeTexture(light.depthTarget.pTexture);
         std::atomic_ref<u32>(light.flags).fetch_and(~LocalLightFlag::kDrawn);
     }
-    calls.unlock_mutex(&shadows.mutex);
+    engine::UnlockMutex(&shadows.mutex);
 }
 
 void DrawQuad(agl::DrawHolder& holder) {

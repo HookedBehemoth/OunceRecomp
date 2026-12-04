@@ -6,6 +6,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "gsys/gsys_JobRecord.h"
 #include "nvn/nvn_Procs.h"
 
@@ -81,7 +82,6 @@ void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, con
 
 /// The number of groups in the list
 u32 GpuCull::WriteList() {
-    const engine::Calls& calls = engine::GetCalls();
     agl::ShaderStorageBlock& block = GetStorage(list);
     block.SetCurrentCopy(block.GetNextCopy());
     const s64 thisFrame = __atomic_fetch_add(&frame, 1, __ATOMIC_RELAXED);
@@ -96,7 +96,7 @@ u32 GpuCull::WriteList() {
             isFull = true;
         }
         Group& group = pGroups[static_cast<u32>(index) < static_cast<u32>(groupCount) ? index : 0];
-        calls.lock_mutex(&group.mutex);
+        engine::LockMutex(&group.mutex);
         const bool isDrawn = group.lastFrame == thisFrame;
         if (group.instanceCount >= 1 && (isDrawn || !isFull)) {
             if (!isDrawn) ++extra;
@@ -104,7 +104,7 @@ u32 GpuCull::WriteList() {
             std::memcpy(block.GetMemberData(0) + written * sizeof(ListEntry), &entry, sizeof(entry));
             ++written;
         }
-        calls.unlock_mutex(&group.mutex);
+        engine::UnlockMutex(&group.mutex);
     }
     return written;
 }
