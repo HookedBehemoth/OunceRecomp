@@ -472,6 +472,12 @@ PATCH_FUNC(0x802aba50, word(0x39540408), body(0x871bd514276c3178), aapcs, none, 
     count_call(&n, "layer_lists_caller");
     api->spine_layer_lists_caller(GP(renderer), GP(holder), (uint32_t)display);
 }
+PATCH_FUNC(0x809eb8b0, word(0xd503237f), body(0xc52b3caf3e7c0bf8), aapcs, none, map_frame_fill, orig,
+           sp, as(x0, map), as(x1, holder), as(x2, program), as(x3, values)) {
+    const hr_host_api *api = spine();
+    if (!api) guest_orig(orig, map, holder, program, values);
+    else api->spine_map_frame_fill(GP(map), GP(holder), GP(program), GP(values));
+}
 PATCH_FUNC(0x802711b0, word(0xd503237f), body(0xe208644bfd807afe), aapcs, none, ndsr_layer_draw, orig,
            as(x0, layer), as(x1, holder), as(x2, target)) {
     const hr_host_api *api = spine();

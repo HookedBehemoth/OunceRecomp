@@ -93,6 +93,7 @@ int hr_host_spine_terrain_view_block(void *scene, uint32_t view, uint32_t all_co
 uint32_t hr_host_spine_terrain_normal_map(const void *maker, void *holder, const void *target, const void *resources);
 void hr_host_spine_terrain_draw(void *drawable, uint32_t view, const void *args);
 void hr_host_spine_ui_layout_draw(const void *drawer, const void *info, void *commands);
+void hr_host_spine_map_frame_fill(const void *map, void *holder, const void *program, const void *values);
 void hr_host_spine_smaa_layer(void *layer, void *holder, const void *target);
 void hr_host_spine_layer_3d_draw(void *layer, void *step);
 void hr_host_spine_layer_item_invoke(void *delegate, void *step);
@@ -284,6 +285,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
 #define HR_HOST_API(X) \
     X(spine_draw_texture) \
     X(spine_bloom) \
+    X(spine_map_frame_fill) \
     X(spine_smaa_layer) \
     X(spine_layer_3d_draw) \
     X(spine_layer_item_invoke) \
