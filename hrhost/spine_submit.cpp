@@ -2,6 +2,7 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DisplayFrame.h"
 #include "agl/agl_GpuEvent.h"
+#include "gsys/gsys_RenderPipeline.h"
 #include "hr_host.h"
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
@@ -46,4 +47,22 @@ SPINE_ENTRY void hr_host_spine_event_signal(void* event, void* holder) {
 }
 SPINE_ENTRY void hr_host_spine_event_wait(void* event, void* holder) {
     static_cast<agl::ListEvent*>(event)->Wait(Holder(holder));
+}
+SPINE_ENTRY void hr_host_spine_submit_waiting_and_handle(void* queue, const uint64_t* handle) {
+    agl::GetGpuJobs().SubmitWaitingAndHandle(queue, handle);
+}
+SPINE_ENTRY void hr_host_spine_conservative_raster(const void* manager, void* holder, uint32_t mode, uint32_t bits) {
+    static_cast<const agl::RenderManager*>(manager)->SetConservativeRaster(Holder(holder), mode, bits);
+}
+SPINE_ENTRY void hr_host_spine_set_recording_mode(void* holder, uint32_t mode) {
+    Holder(holder).SetRecordingMode(static_cast<uint8_t>(mode));
+}
+SPINE_ENTRY void hr_host_spine_wait_view_depth(const void* config, void* holder, uint32_t view_index) {
+    static_cast<const gsys::RenderPassConfig*>(config)->WaitDepthEvent(Holder(holder), view_index);
+}
+SPINE_ENTRY uint32_t hr_host_spine_list_end_commands(void* list) {
+    return static_cast<agl::lyr::LayerList*>(list)->EndRecordedCommands();
+}
+SPINE_ENTRY void* hr_host_spine_list_end(void* recorder, void* holder, int32_t index) {
+    return &static_cast<agl::lyr::ListRecorder*>(recorder)->End(Holder(holder), index);
 }

@@ -9,6 +9,8 @@
 
 namespace agl {
 
+struct DrawHolder;
+
 namespace lyr {
 struct LayerList;
 }
@@ -263,6 +265,7 @@ struct RenderManager {
         const u32 index = static_cast<u32>(id) - firstTextureId;
         return pTextures[index < textureCount ? index : 0u];
     }
+    void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;   // f_834bf260
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
@@ -320,6 +323,7 @@ struct DrawHolder {
     void* GetCommands() { return nvnCommands; }
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
+    void SetRecordingMode(u8 mode);   // cull_pass_mark
 
     void* pVtable = nullptr;              // +0x000
     u8 stateKind = 0;                     // +0x008: 2: live

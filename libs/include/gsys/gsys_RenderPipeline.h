@@ -288,6 +288,8 @@ struct RenderPassConfig {
     u32 reducedChannelByte8 = 0;                  // +0x30: the water and reduced keys' channel 8 byte
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
+
+    void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;   // f_8028c690
     u8 reserved40[4] = {};
     u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
     u8 reserved48[0x84 - 0x48] = {};

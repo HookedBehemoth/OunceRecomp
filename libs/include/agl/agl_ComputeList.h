@@ -67,6 +67,8 @@ struct GpuJobs {
     void Submit(DrawHolder& holder, bool flushes, bool finishes);
     /// All kinds' waiting lists, by their sort keys (frame_submit_queues)
     void SubmitWaiting();
+    /// Flushes waiting lists, then submits one handle to the queue (f_80527e90)
+    void SubmitWaitingAndHandle(void* pQueue, const u64* pHandle);
     /// The lists that have commands (layer_lists_submit)
     void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
 

@@ -23,6 +23,8 @@ struct LayerList {
 
     /// What another list recorded (the display's copy of it)
     void CopyRecorded(const LayerList& list);
+    /// Ends recording on its holder's command buffer, flushes if cached, and returns bytes used (f_80c4df80)
+    u32 EndRecordedCommands();
 
     u64 unk00 = 0;
     u64 commandOffset = 0;         // +0x08: in the pool

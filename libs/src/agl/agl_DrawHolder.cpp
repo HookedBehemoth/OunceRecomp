@@ -57,4 +57,20 @@ void DrawHolder::Detach() {
     listIndex = -1;
 }
 
+void DrawHolder::SetRecordingMode(u8 mode) {
+    if (mode <= 2) nn::gfx::CommandBuffer(nvnCommands).SetRecordingMode(mode);
+    recordingMode = mode;
+}
+
+void RenderManager::SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const {
+    if ((flags & Flag_ConservativeRaster) == 0) return;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    if (mode == 0) {
+        cmd.SetConservativeRasterEnable(false);
+        return;
+    }
+    cmd.SetConservativeRasterEnable(true);
+    cmd.SetConservativeRasterMode(mode, bits);
+}
+
 }  // namespace agl

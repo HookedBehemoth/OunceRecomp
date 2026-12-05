@@ -200,10 +200,7 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     if ((options & Option_NoReports) == 0 && list.pReports[2] != nullptr) {
         nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
     }
-    RestoreState(*list.pHolder);
-    EndCommands(list);
-    SetFlag(list.flags, LayerList::Flag_Recording, false);
-    list.flags |= LayerList::Flag_Ended;
+    list.EndRecordedCommands();
 
     ListMemory& memory = At(pMemories, static_cast<u32>(memoryCount), list.memoryIndex);
     ListMemory::CommandBank& commands = At(memory.pCommandBanks, memory.commandBankCount, list.commandBank);
@@ -218,6 +215,14 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
     holder.Detach();
     return list;
+}
+
+u32 LayerList::EndRecordedCommands() {
+    RestoreState(*pHolder);
+    EndCommands(*this);
+    SetFlag(flags, Flag_Recording, false);
+    flags |= Flag_Ended;
+    return commandUsed;
 }
 
 void LayerList::CopyRecorded(const LayerList& list) {

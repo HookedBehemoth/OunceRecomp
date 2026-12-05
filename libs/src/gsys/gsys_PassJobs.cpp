@@ -13,6 +13,12 @@
 
 namespace gsys {
 
+void RenderPassConfig::WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const {
+    if (pEntries == nullptr || entryCount == 0) return;
+    agl::ListEvent& event = pEntries[viewIndex < entryCount ? viewIndex : 0u].depthEvent;
+    if (event.IsOfThisFrame()) event.Wait(holder);
+}
+
 namespace {
 
 constexpr s32 kMaxJobs = 0xff;

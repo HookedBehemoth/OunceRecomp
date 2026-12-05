@@ -214,6 +214,12 @@ void hr_host_spine_window_interval(void *window, uint32_t interval);
 void hr_host_spine_window_active_textures(void *window, uint32_t count);
 void hr_host_spine_event_signal(void *event, void *holder);
 void hr_host_spine_event_wait(void *event, void *holder);
+void hr_host_spine_submit_waiting_and_handle(void *queue, const uint64_t *handle);
+void hr_host_spine_conservative_raster(const void *manager, void *holder, uint32_t mode, uint32_t bits);
+void hr_host_spine_set_recording_mode(void *holder, uint32_t mode);
+void hr_host_spine_wait_view_depth(const void *config, void *holder, uint32_t view_index);
+uint32_t hr_host_spine_list_end_commands(void *list);
+void *hr_host_spine_list_end(void *recorder, void *holder, int32_t index);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
@@ -422,6 +428,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_display_update) X(spine_submit_end_list) X(spine_submit_end_compute_list) X(spine_submit_holder) X(spine_submit_lists) X(spine_submit_waiting) X(spine_submit_counts) \
     X(spine_submit_list) X(spine_primary_gate) X(spine_primary_signal) X(spine_frame_present) X(spine_frame_timestamps) \
     X(spine_window_recreate) X(spine_window_interval) X(spine_window_active_textures) X(spine_event_signal) X(spine_event_wait) \
+    X(spine_submit_waiting_and_handle) X(spine_conservative_raster) X(spine_set_recording_mode) X(spine_wait_view_depth) \
+    X(spine_list_end_commands) X(spine_list_end) \
     X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \

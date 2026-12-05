@@ -118,6 +118,11 @@ void GpuJobs::SubmitWaiting() {
     if (isLocked) engine::UnlockMutex(&submitMutex);
 }
 
+void GpuJobs::SubmitWaitingAndHandle(void* pQueue, const u64* pHandle) {
+    SubmitWaiting();
+    nn::gfx::Queue::SubmitCommands(pQueue, 1, pHandle);
+}
+
 void GpuJobs::SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {
     if (count <= 0 || !kinds[kind].CanSubmit()) return;
     Handles handles;

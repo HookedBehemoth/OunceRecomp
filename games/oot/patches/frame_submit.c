@@ -267,3 +267,58 @@ PATCH_FUNC(0x834bbe40, word(0xd503237f), body(0xb729cf6a9f2fc02c), aapcs, none, 
     count_call(&n, "list_event_wait");
     api->spine_event_wait(GP(event), GP(holder));
 }
+PATCH_FUNC(0x80527e90, word(0xd503237f), body(0x0e4a7af55da7c70e), aapcs, none, submit_waiting_and_handle, orig, as(x0, queue), as(x1, handle)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, queue, handle);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "submit_waiting_and_handle");
+    api->spine_submit_waiting_and_handle(GP(queue), (const uint64_t *)GP(handle));
+}
+PATCH_FUNC(0x834bf260, word(0xd503237f), body(0x6fba1a13f4bd8b36), aapcs, none, conservative_raster, orig, as(x0, manager), as(x1, holder), as(w2, mode), as(w3, bits)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, manager, holder, mode, bits);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "conservative_raster");
+    api->spine_conservative_raster(GP(manager), GP(holder), mode, bits);
+}
+PATCH_FUNC(0x834bb770, word(0xd503237f), body(0x7fb65a823e0fb1c0), aapcs, none, cull_pass_mark, orig, as(x0, holder), as(w1, mode)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, holder, mode);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "cull_pass_mark");
+    api->spine_set_recording_mode(GP(holder), mode);
+}
+PATCH_FUNC(0x8028c690, word(0xd503237f), body(0x8761e501f83aa874), aapcs, none, wait_view_depth, orig, as(x0, config), as(x1, holder), as(w2, view_index)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, config, holder, view_index);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "wait_view_depth");
+    api->spine_wait_view_depth(GP(config), GP(holder), view_index);
+}
+PATCH_FUNC(0x80c4df80, word(0xd503237f), body(0x15b065550fb7c5af), aapcs, w0, list_end_commands, orig, as(x0, list)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) return (uint32_t)guest_orig(orig, list);
+    static volatile int32_t n;
+    count_call(&n, "list_end_commands");
+    return api->spine_list_end_commands(GP(list));
+}
+PATCH_FUNC(0x8007da20, word(0xd503237f), body(0x62a9537a55cf03ae), aapcs, x0, list_end_b, orig, as(x0, recorder), as(x1, holder), as(w2, index)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) return guest_orig(orig, recorder, holder, index);
+    static volatile int32_t n;
+    count_call(&n, "layer_list_end_b");
+    const uint64_t r = (uint64_t)(uintptr_t)api->spine_list_end(GP(recorder), GP(holder), (int32_t)index);
+    return r;
+}
