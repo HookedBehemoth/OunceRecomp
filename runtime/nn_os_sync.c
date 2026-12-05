@@ -1,11 +1,9 @@
 /* nn::os synchronization: mutexes, condition variables, events (light, normal, system, timer), semaphores,
    message queues, reader/writer locks, multi-wait.
 
-   Every guest object is a host monitor (os.h mutex + condition variable + state) found by the guest address of its
-   nn::os struct; the guest struct itself is left alone, except a mutex's lock word (the uncontended path never looks
-   the monitor up: "mutex state in the guest's MutexType"). An object the game never initialized (nn::os has static
-   initializers) is created on first use. Mutexes are always recursive: relocking a non-recursive nn::os mutex
-   would be a game bug on hardware anyway. */
+   All primitives store their state directly in the guest's nn::os struct (mutexes, condition variables, events,
+   semaphores, message queues, reader/writer locks, and timer events via libs/src/os; multi-wait and its holders
+   in-struct below). */
 #include "hos.h"
 #include "crit.h"
 #include <stdlib.h>
@@ -13,256 +11,6 @@
 #include <string.h>
 #include "os.h"
 #include "nn/os/os_SyncApi.h"
-
-enum { K_MUTEX = 1, K_COND, K_EVENT, K_SEMA, K_QUEUE, K_RWLOCK, K_MULTIWAIT, K_HOLDER, K_TIMER };
-
-typedef struct Obj {
-    uint64_t key;
-    int kind;
-    os_mutex lk;
-    os_cond cv;
-    /* rwlock: its write owner; mutex: count is the recursion past the word's field (see mx_relock), rwlock: its own */
-    HosThread *owner;
-    int count, readers;
-    int mwait;   /* mutex: threads asleep on it (or about to be): unlock wakes only then */
-    /* event / timer */
-    int signaled, autoclear;
-    int64_t due_ns, period_ns;
-    /* semaphore */
-    int sem, sem_max;
-    /* queue */
-    uint64_t *q;
-    int qcap, qhead, qlen;
-    /* condvar */
-    uint64_t gen;
-    /* (EvilOOT) Horizon's handoff: mutex: condition variable waiters a signal has woken that the mutex is owed to;
-       condvar: its waiters, those a signal has given the mutex to and not yet out, the mutex they wait with
-       (cv_mixed: waiters with more than one: no handoff) */
-    int reserved;
-    int cv_waiting, cv_owed, cv_mixed;
-    struct Obj *cv_mutex, *cv_owed_mutex[8];
-    /* multi-wait holder: its event; multi-wait: linked holders */
-    uint64_t event;
-    struct Obj **links;
-    int nlinks, caplinks;
-    struct Obj *mw;    /* holder -> the multi-wait it is linked to */
-    int spin_misses, spin_waits;
-    int64_t sig_ns;      /* (log.wake_latency: when it was last signaled / sent to) */
-    struct Obj *spare;   /* (on the spare list: see spares) */
-} Obj;
-
-static int wake_lat_on(void);   /* (log.wake_latency, below) */
-
-/* ---- the object table: open addressing on the guest address --------------------------------------------- */
-static os_mutex table_lock = OS_MUTEX_INIT;
-static Obj **table;
-static uint64_t *table_keys;   /* each slot's object's key, beside it: a probe compares keys without visiting objects */
-static uint64_t cap, used;
-typedef struct Table {   /* (the slots, then the keys: cap of each) */
-    uint64_t cap;
-    Obj *slot[];
-} Table;
-static uint64_t *table_keys_of(const Table *t) { return (uint64_t *)(void *)(t->slot + t->cap); }
-static Table *live;
-
-static uint64_t slot_of(uint64_t key, uint64_t c) { return (key * 0x9E3779B97F4A7C15ULL >> 20) & (c - 1); }
-
-static Obj *find_locked(uint64_t key) {
-    if (!table) return NULL;
-    for (uint64_t i = slot_of(key, cap);; i = (i + 1) & (cap - 1)) {
-        if (!table[i]) return NULL;
-        if (table_keys[i] == key && table[i]->kind) return table[i];
-    }
-}
-
-/* An object finalized (or initialized again) is a tombstone (kind 0). The same address initialized again reuses it in
-   place (obj): the game initializes and finalizes ~25 short-lived mutexes and events a frame, and a new object each
-   time leaked 13 MB a minute in the browser build. A tombstone whose slot another address takes (or that a rehash
-   drops) is freed 30 s later, unless it still links or is linked by a multi-wait (links, mw): freeing one still
-   linked (after 10 s, 2026-10-16) hung most boots. */
-static Obj **graves;
-static int64_t *grave_times;
-static size_t grave_head, grave_count, grave_cap;
-
-/* Objects are not given back to the heap: a freed one goes to this list (under table_lock) and a new object takes it,
-   so a pointer obj()'s per-thread caches hold always points to an object, which they check by its key and kind. (A
-   global count of frees that invalidated every cache missed nearly always: the game's ~25 short-lived objects a frame
-   are freed 30 s later, each its own invalidation.) */
-static Obj *spares;
-
-static void bury_locked(Obj *o) {
-    const int64_t now = hos_now_ns();
-    while (grave_count && now - grave_times[grave_head] > 30000000000LL) {
-        Obj *d = graves[grave_head];
-        grave_head = (grave_head + 1) % grave_cap;
-        grave_count--;
-        if (!d->kind && !d->mw && !d->nlinks) {
-            free(d->q);
-            free(d->links);
-            d->q = NULL;
-            d->links = NULL;
-            d->spare = spares;
-            spares = d;
-        }
-    }
-    if (grave_count == grave_cap) {
-        const size_t ncap = grave_cap ? grave_cap * 2 : 1024;
-        Obj **ng = (Obj **)malloc(ncap * sizeof *ng);
-        int64_t *nt = (int64_t *)malloc(ncap * sizeof *nt);
-        if (!ng || !nt) {
-            free(ng);
-            free(nt);
-            return;
-        }
-        for (size_t i = 0; i < grave_count; i++) {
-            ng[i] = graves[(grave_head + i) % grave_cap];
-            nt[i] = grave_times[(grave_head + i) % grave_cap];
-        }
-        free(graves);
-        free(grave_times);
-        graves = ng;
-        grave_times = nt;
-        grave_cap = ncap;
-        grave_head = 0;
-    }
-    graves[(grave_head + grave_count) % grave_cap] = o;
-    grave_times[(grave_head + grave_count) % grave_cap] = now;
-    grave_count++;
-}
-
-/* the tombstone of this address, if it still has its slot */
-static Obj *find_dead_locked(uint64_t key) {
-    if (!table) return NULL;
-    for (uint64_t i = slot_of(key, cap);; i = (i + 1) & (cap - 1)) {
-        if (!table[i]) return NULL;
-        if (table_keys[i] == key && !table[i]->kind) return table[i];
-    }
-}
-
-static void insert_locked(Obj *o) {
-    if (!table || used * 2 >= cap) {
-        uint64_t ncap = cap ? cap * 2 : 1 << 16;
-        Table *t = (Table *)calloc(1, sizeof(Table) + ncap * (sizeof(Obj *) + sizeof(uint64_t)));
-        Obj **nt = t->slot;
-        t->cap = ncap;
-        uint64_t *nk = table_keys_of(t);
-        for (uint64_t i = 0; i < cap; i++)
-            if (table[i] && table[i]->kind) {
-                uint64_t j = slot_of(table[i]->key, ncap);
-                while (nt[j]) j = (j + 1) & (ncap - 1);
-                nt[j] = table[i];
-                nk[j] = table[i]->key;
-            } else if (table[i]) {
-                bury_locked(table[i]);
-            }
-        table = nt;
-        table_keys = nk;
-        cap = ncap;
-        used = 0;
-        for (uint64_t i = 0; i < cap; i++) used += table[i] != NULL;
-        __atomic_store_n(&live, t, __ATOMIC_RELEASE);
-    }
-    uint64_t i = slot_of(o->key, cap);
-    while (table[i] && table[i]->kind) i = (i + 1) & (cap - 1);
-    if (!table[i]) used++;
-    else bury_locked(table[i]);   /* (a tombstone of another address) */
-    __atomic_store_n(&table_keys[i], o->key, __ATOMIC_RELAXED);   /* (before the object: see find_unlocked) */
-    __atomic_store_n(&table[i], o, __ATOMIC_RELEASE);
-}
-
-static Obj *find_unlocked(uint64_t key, int kind) {
-    const Table *t = __atomic_load_n(&live, __ATOMIC_ACQUIRE);
-    if (!t) return NULL;
-    const uint64_t *keys = table_keys_of(t);
-    for (uint64_t i = slot_of(key, t->cap), n = 0; n < t->cap; i = (i + 1) & (t->cap - 1), n++) {
-        Obj *o = __atomic_load_n(&t->slot[i], __ATOMIC_ACQUIRE);
-        if (!o) return NULL;
-        /* (the key beside the slot first; a slot changing meanwhile gives a miss, and the locked lookup answers) */
-        if (__atomic_load_n(&keys[i], __ATOMIC_RELAXED) == key && o->key == key &&
-            __atomic_load_n(&o->kind, __ATOMIC_ACQUIRE) == kind)
-            return o;
-    }
-    return NULL;
-}
-
-static Obj *obj_lookup(uint64_t key, int kind);
-/* Every nn::os call looks its object up by the guest address (~1.6% of the game threads' time at the castle: a probe
-   of the shared table and a cache miss on a scattered object). Game threads use a few objects over and over: a small
-   direct-mapped cache per thread answers those. An entry holds while its object is still that address's and of the
-   kind asked for (objects are reused, never freed: spares). */
-static Obj *obj_nockpt(uint64_t key, int kind);
-static Obj *obj(uint64_t key, int kind) { return obj_nockpt(key, kind); }
-/* (the lookup itself; obj was once the scheduling point of every nn::os call, which a lookup under a host lock had to
-   avoid: wait_any's scan under mw_lock looks up with this) */
-static Obj *obj_nockpt(uint64_t key, int kind) {
-    /* (runtime: 128 still missed: obj_lookup was the busiest leaf in dense Kokiri, 3.2% of all samples, 4.3% of the instants when one
-       thread alone ran; each actor has its own mutexes) */
-    static _Thread_local struct { uint64_t key; Obj *o; } cache[1024];
-    const unsigned i = (unsigned)((key * 0x9E3779B97F4A7C15ULL) >> 54);
-    Obj *o = cache[i].o;
-    if (cache[i].key == key && o && __atomic_load_n(&o->key, __ATOMIC_RELAXED) == key &&
-        __atomic_load_n(&o->kind, __ATOMIC_ACQUIRE) == kind)
-        return o;
-    o = obj_lookup(key, kind);
-    cache[i].key = key, cache[i].o = o;
-    return o;
-}
-
-static Obj *obj_lookup(uint64_t key, int kind) {
-    Obj *o;
-    if ((o = find_unlocked(key, kind))) return o;
-    os_mutex_lock(&table_lock);
-    o = find_locked(key);
-    if (o && o->kind != kind) { __atomic_store_n(&o->kind, 0, __ATOMIC_RELEASE); o = NULL; }   /* memory reused for another kind of object */
-    if (!o && (o = find_dead_locked(key))) {
-        /* the same address initialized again (an object on a stack, every frame): its own tombstone, as new (the
-           lock and condition variable stay as they are: nothing holds them now) */
-        free(o->q);
-        free(o->links);
-        memset(&o->owner, 0, sizeof *o - offsetof(Obj, owner));
-        __atomic_store_n(&o->kind, kind, __ATOMIC_RELEASE);
-    }
-    if (!o) {
-        if ((o = spares)) {   /* (its old address's caches see the new key: see spares) */
-            spares = o->spare;
-            memset(&o->owner, 0, sizeof *o - offsetof(Obj, owner));
-            __atomic_store_n(&o->kind, 0, __ATOMIC_RELAXED);
-        } else {
-            o = (Obj *)calloc(1, sizeof *o);
-        }
-        memset(&o->lk, 0, sizeof o->lk);
-        memset(&o->cv, 0, sizeof o->cv);
-        __atomic_store_n(&o->key, key, __ATOMIC_RELAXED);
-        __atomic_store_n(&o->kind, kind, __ATOMIC_RELEASE);
-        insert_locked(o);
-    }
-    os_mutex_unlock(&table_lock);
-    return o;
-}
-
-static Obj *fresh(uint64_t key, int kind) {
-    os_mutex_lock(&table_lock);
-    Obj *o = find_locked(key);
-    if (o) __atomic_store_n(&o->kind, 0, __ATOMIC_RELEASE);   /* re-initialized: forget the old one */
-    os_mutex_unlock(&table_lock);
-    return obj(key, kind);
-}
-
-static void drop(uint64_t key) {
-    os_mutex_lock(&table_lock);
-    Obj *o = find_locked(key);
-    if (o) __atomic_store_n(&o->kind, 0, __ATOMIC_RELEASE);   /* tombstone (see bury_locked) */
-    os_mutex_unlock(&table_lock);
-}
-
-/* Wait on o->cv until `deadline` (ns, 0 = forever). Returns 0 on timeout. */
-static int wait_until(Obj *o, int64_t deadline) {
-    if (!deadline) return hos_cv_sleep(&o->cv, &o->lk, OS_FOREVER), 1;
-    int64_t left = deadline - hos_now_ns();
-    if (left <= 0) return 0;
-    hos_cv_sleep(&o->cv, &o->lk, left);
-    return 1;
-}
 
 /* ---- multi-wait wake-ups: any event change pokes waiting WaitAny calls --------------------------------- */
 static os_mutex mw_lock = OS_MUTEX_INIT;
@@ -308,10 +56,7 @@ static void poke_multiwait_key(uint64_t key) {
     os_mutex_unlock(&mw_lock);
     if (wake) os_cond_broadcast(&mw_cv);
 }
-static void poke_multiwait(Obj *o) { poke_multiwait_key(o ? o->key : 0); }
 
-#if (defined(__x86_64__) || defined(_M_X64)) && !defined(__EMSCRIPTEN__)
-#include <emmintrin.h>
 /* how long a wait spins before it sleeps, in ns: threads.spin_us (default 5 us; 0: no spin). The default was 20 us; one
    market bench per setting at ea6b61d8 gave CPU over 600 frames 16.02 s at 20 us, 14.75 s at 5, 14.77 s at 0, frame
    mean and median unchanged, p99 10.06 / 10.07 / 10.46 ms. Also the arbitration mutex's spin (hos_svc.c) */
@@ -322,37 +67,6 @@ int64_t hos_spin_ns(void) {
     }
     return ns;
 }
-static int64_t spin_ns(void) { return hos_spin_ns(); }
-static int spin_begin(Obj *o, int *misses) {
-    if (spin_ns() <= 0) return 0;
-    *misses = __atomic_load_n(&o->spin_misses, __ATOMIC_RELAXED);
-    return !(*misses >= 4 && (__atomic_add_fetch(&o->spin_waits, 1, __ATOMIC_RELAXED) & 31));
-}
-static void spin_end(Obj *o, int misses, int ok) {
-    if (ok) __atomic_store_n(&o->spin_misses, 0, __ATOMIC_RELAXED);
-    else if (misses < 4) __atomic_store_n(&o->spin_misses, misses + 1, __ATOMIC_RELAXED);
-}
-static void spin_until_set(Obj *o, volatile int *flag) {
-    int misses;
-    if (*flag > 0 || !spin_begin(o, &misses)) return;
-    const int64_t end = hos_now_ns() + spin_ns();
-    for (;;) {
-        for (int i = 0; i < 16; i++) {
-            if (*flag > 0) {
-                spin_end(o, misses, 1);
-                return;
-            }
-            _mm_pause();
-        }
-        if (hos_now_ns() >= end) {
-            spin_end(o, misses, 0);
-            return;
-        }
-    }
-}
-#else
-static void spin_until_set(Obj *o, volatile int *flag) { (void)o; (void)flag; }
-#endif
 
 /* ---- mutex: in-struct futex in libs/src/os/os_Mutex.cpp -------------------------------------------------- */
 static uint64_t watch_mutex(void) {
@@ -379,8 +93,6 @@ static int watched_cv(uint64_t cv) {
 
 static inline void mx_lock(uint64_t key) { nn_os_mutex_lock(GP(key)); }
 static inline void mx_unlock(uint64_t key) { nn_os_mutex_unlock(GP(key)); }
-static int mx_release_all(uint64_t key) { return nn_os_mutex_release_all(GP(key)); }
-static void mx_relock(uint64_t key, int count) { nn_os_mutex_relock(GP(key), count); }
 
 HLE(_ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi) {
     nn_os_mutex_init(GP(ARG(0)), (ARG(1) & 1) != 0, (int32_t)ARG(2));
@@ -408,28 +120,19 @@ HLE(_ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE) {
     RET(nn_os_mutex_is_locked_by_current_thread(GP(ARG(0))) ? 1 : 0);
 }
 
-/* ---- condition variable ---------------------------------------------------------------------------------- */
-HLE(_ZN2nn2os27InitializeConditionVariableEPNS0_21ConditionVariableTypeE) { fresh(ARG(0), K_COND); }
-HLE(_ZN2nn2os25FinalizeConditionVariableEPNS0_21ConditionVariableTypeE) { drop(ARG(0)); }
+/* ---- condition variable: in-struct futex in libs/src/os/os_ConditionVariable.cpp -------------------------- */
+HLE(_ZN2nn2os27InitializeConditionVariableEPNS0_21ConditionVariableTypeE) { nn_os_cond_init(GP(ARG(0))); }
+HLE(_ZN2nn2os25FinalizeConditionVariableEPNS0_21ConditionVariableTypeE) { nn_os_cond_fini(GP(ARG(0))); }
 HLE(_ZN2nn2os23SignalConditionVariableEPNS0_21ConditionVariableTypeE) {
-    Obj *cv = obj(ARG(0), K_COND);
     if (watched_cv(ARG(0))) watch_log("signal", watch_mutex(), ARG(0), c);
-    os_mutex_lock(&cv->lk);
-    cv->gen++;
-    os_mutex_unlock(&cv->lk);
-    crit_wake(&cv->cv), os_cond_signal(&cv->cv);
+    nn_os_cond_signal(GP(ARG(0)));
 }
 /* every waiter */
 HLE(_ZN2nn2os26BroadcastConditionVariableEPNS0_21ConditionVariableTypeE) {
-    Obj *cv = obj(ARG(0), K_COND);
     if (watched_cv(ARG(0))) watch_log("broadcast", watch_mutex(), ARG(0), c);
-    os_mutex_lock(&cv->lk);
-    cv->gen++;
-    os_mutex_unlock(&cv->lk);
-    crit_wake(&cv->cv), os_cond_broadcast(&cv->cv);
+    nn_os_cond_broadcast(GP(ARG(0)));
 }
 HLE(_ZN2nn2os21WaitConditionVariableEPNS0_21ConditionVariableTypeEPNS0_9MutexTypeE) {
-    Obj *cv = obj(ARG(0), K_COND);
     const int w = watched(ARG(1));
     if (w) {
         int i = 0;
@@ -437,13 +140,7 @@ HLE(_ZN2nn2os21WaitConditionVariableEPNS0_21ConditionVariableTypeEPNS0_9MutexTyp
         if (i < 8) watch_cvs[i] = ARG(0);
         watch_log("cv wait", ARG(1), ARG(0), c);
     }
-    os_mutex_lock(&cv->lk);
-    uint64_t gen = cv->gen;
-    const int count = mx_release_all(ARG(1));
-    while (cv->gen == gen) hos_cv_sleep(&cv->cv, &cv->lk, OS_FOREVER);
-    os_mutex_unlock(&cv->lk);
-    if (w) watch_log("cv woken", ARG(1), ARG(0), c);
-    mx_relock(ARG(1), count);
+    nn_os_cond_wait(GP(ARG(0)), GP(ARG(1)));
     if (w) watch_log("cv relocked", ARG(1), ARG(0), c);
 }
 
@@ -628,171 +325,101 @@ HLE(_ZN2nn2os16ClearSystemEventEPNS0_15SystemEventTypeE) { event_clear(ARG(0)); 
 HLE(_ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE) { logged_wait(c, ARG(0), 0, 0, "system"); }
 HLE(_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE) { RET(event_wait(ARG(0), 0, 1)); }
 
-/* ---- timer events ------------------------------------------------------------------------------------------ */
+/* ---- timer events: in-struct futex in libs/src/os/os_TimerEvent.cpp ---------------------------------------- */
 HLE(_ZN2nn2os20InitializeTimerEventEPNS0_14TimerEventTypeENS0_14EventClearModeE) {
-    Obj *t = fresh(ARG(0), K_TIMER);
-    t->autoclear = (int)ARG(1) == 1;
+    nn_os_timer_init(GP(ARG(0)), (int)ARG(1));
 }
-HLE(_ZN2nn2os18FinalizeTimerEventEPNS0_14TimerEventTypeE) { drop(ARG(0)); }
+HLE(_ZN2nn2os18FinalizeTimerEventEPNS0_14TimerEventTypeE) { nn_os_timer_fini(GP(ARG(0))); }
 /* StartPeriodicTimerEvent(TimerEventType*, TimeSpan first, TimeSpan interval) */
 HLE(_ZN2nn2os23StartPeriodicTimerEventEPNS0_14TimerEventTypeENS_8TimeSpanES3_) {
-    Obj *t = obj(ARG(0), K_TIMER);
-    os_mutex_lock(&t->lk);
-    t->due_ns = hos_now_ns() + (int64_t)ARG(1);
-    t->period_ns = (int64_t)ARG(2);
-    t->signaled = 0;
-    os_mutex_unlock(&t->lk);
-    crit_wake(&t->cv), os_cond_broadcast(&t->cv);   /* (a first wait that beat this start sleeps on the cv) */
-    poke_multiwait(t);
+    nn_os_timer_start_periodic(GP(ARG(0)), (int64_t)ARG(1), (int64_t)ARG(2));
+    poke_multiwait_key(ARG(0));
 }
-HLE(_ZN2nn2os14WaitTimerEventEPNS0_14TimerEventTypeE) {
-    Obj *t = obj(ARG(0), K_TIMER);
-    os_mutex_lock(&t->lk);
-    while (!t->due_ns) hos_cv_sleep(&t->cv, &t->lk, OS_FOREVER);   /* (the rumble thread can wait before the start, a pad connected at boot) */
-    int64_t due = t->due_ns;
-    os_mutex_unlock(&t->lk);
-    /* (chrispository, PR 55: a first wait before the start blocks until it, as on Horizon) */
-    hos_sleep_ns(due - hos_now_ns());
-    os_mutex_lock(&t->lk);
-    if (t->period_ns > 0) {
-        int64_t now = hos_now_ns();
-        while (t->due_ns <= now) t->due_ns += t->period_ns;   /* skip missed periods, as a hardware timer would */
-    }
-    os_mutex_unlock(&t->lk);
-}
+HLE(_ZN2nn2os14WaitTimerEventEPNS0_14TimerEventTypeE) { nn_os_timer_wait(GP(ARG(0))); }
 
-/* ---- semaphores (normal and light) ------------------------------------------------------------------------ */
-static void sema_init(uint64_t key, int initial, int max) {
-    Obj *s = fresh(key, K_SEMA);
-    s->sem = initial;
-    s->sem_max = max;
-}
-static void sema_acquire(Obj *s) {
-    spin_until_set(s, &s->sem);
-    os_mutex_lock(&s->lk);
-    while (s->sem <= 0) hos_cv_sleep(&s->cv, &s->lk, OS_FOREVER);
-    s->sem--;
-    os_mutex_unlock(&s->lk);
-}
-static void sema_release(Obj *s, int n) {
-    os_mutex_lock(&s->lk);
-    s->sem += n;
-    if (s->sem_max && s->sem > s->sem_max) s->sem = s->sem_max;
-    os_mutex_unlock(&s->lk);
-    crit_wake(&s->cv), os_cond_broadcast(&s->cv);
-    poke_multiwait(s);
+/* ---- semaphores (normal and light): in-struct futex in libs/src/os/os_Semaphore.cpp --------------------- */
+static void sema_init(uint64_t key, int initial, int max) { nn_os_sema_init(GP(key), initial, max); }
+static void sema_fini(uint64_t key) { nn_os_sema_fini(GP(key)); }
+static void sema_acquire(uint64_t key) { nn_os_sema_acquire(GP(key)); }
+static void sema_release(uint64_t key, int n) {
+    nn_os_sema_release(GP(key), n);
+    poke_multiwait_key(key);
 }
 HLE(_ZN2nn2os19InitializeSemaphoreEPNS0_13SemaphoreTypeEii) { sema_init(ARG(0), (int)ARG(1), (int)ARG(2)); }
-HLE(_ZN2nn2os17FinalizeSemaphoreEPNS0_13SemaphoreTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os16AcquireSemaphoreEPNS0_13SemaphoreTypeE) { sema_acquire(obj(ARG(0), K_SEMA)); }
-HLE(_ZN2nn2os16ReleaseSemaphoreEPNS0_13SemaphoreTypeEi) { sema_release(obj(ARG(0), K_SEMA), (int)ARG(1)); }
+HLE(_ZN2nn2os17FinalizeSemaphoreEPNS0_13SemaphoreTypeE) { sema_fini(ARG(0)); }
+HLE(_ZN2nn2os16AcquireSemaphoreEPNS0_13SemaphoreTypeE) { sema_acquire(ARG(0)); }
+HLE(_ZN2nn2os16ReleaseSemaphoreEPNS0_13SemaphoreTypeEi) { sema_release(ARG(0), (int)ARG(1)); }
 HLE(_ZN2nn2os24InitializeLightSemaphoreEPNS0_18LightSemaphoreTypeEii) { sema_init(ARG(0), (int)ARG(1), (int)ARG(2)); }
-HLE(_ZN2nn2os22FinalizeLightSemaphoreEPNS0_18LightSemaphoreTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os21AcquireLightSemaphoreEPNS0_18LightSemaphoreTypeE) { sema_acquire(obj(ARG(0), K_SEMA)); }
-HLE(_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeE) { sema_release(obj(ARG(0), K_SEMA), 1); }
+HLE(_ZN2nn2os22FinalizeLightSemaphoreEPNS0_18LightSemaphoreTypeE) { sema_fini(ARG(0)); }
+HLE(_ZN2nn2os21AcquireLightSemaphoreEPNS0_18LightSemaphoreTypeE) { sema_acquire(ARG(0)); }
+HLE(_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeE) { sema_release(ARG(0), 1); }
 /* (runtime) the count overload, which OoT imports: left to the guest SDK it would bypass the host's state */
-HLE(_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeEi) { sema_release(obj(ARG(0), K_SEMA), (int)ARG(1)); }
+HLE(_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeEi) { sema_release(ARG(0), (int)ARG(1)); }
 
-/* ---- message queues (normal and light): the guest's buffer size is the capacity ------------------------------ */
-static void queue_init(uint64_t key, int capacity) {
-    Obj *q = fresh(key, K_QUEUE);
-    q->qcap = capacity > 0 ? capacity : 1;
-    q->q = (uint64_t *)calloc(q->qcap, 8);
-    if (!q->q) hos_fatal(NULL, "os: message queue of %d entries", q->qcap);   /* (runtime: was written through NULL) */
-}
+/* ---- message queues (normal and light): in-struct futex in libs/src/os/os_MessageQueue.cpp --------------- */
+static void queue_init(uint64_t key, int capacity) { nn_os_queue_init(GP(key), capacity); }
+static void queue_fini(uint64_t key) { nn_os_queue_fini(GP(key)); }
 /* (mkw-recomp) log.queues: the first 400 puts (thread, queue, value) */
-static void queue_trace(Obj *q, uint64_t v, const char *what) {
+static void queue_trace(uint64_t key, uint64_t v, const char *what) {
     static int on = -1;
     static volatile int32_t n;
     if (on < 0) on = setting_bool(SET_LOG_QUEUES);
     if (on && os_atomic_inc(&n) <= 400)
-        hos_log("queue: %s %s %#llx value %#llx (len %d)", hos_thread_name(hos_self()), what, (unsigned long long)q->key,
-                (unsigned long long)v, q->qlen);
+        hos_log("queue: %s %s %#llx value %#llx", hos_thread_name(hos_self()), what, (unsigned long long)key,
+                (unsigned long long)v);
 }
 /* mode: 0 send (back), 1 jam (front). try: do not block. Returns 1 if done. */
-static int queue_put(Obj *q, uint64_t v, int jam, int try_only) {
-    queue_trace(q, v, jam ? "jam" : "send");
-    os_mutex_lock(&q->lk);
-    while (q->qlen == q->qcap) {
-        if (try_only) { os_mutex_unlock(&q->lk); return 0; }
-        hos_cv_sleep(&q->cv, &q->lk, OS_FOREVER);
-    }
-    if (jam) {
-        q->qhead = (q->qhead + q->qcap - 1) % q->qcap;
-        q->q[q->qhead] = v;
-    } else {
-        q->q[(q->qhead + q->qlen) % q->qcap] = v;
-    }
-    q->qlen++;
-    if (wake_lat_on()) q->sig_ns = hos_now_ns();
-    os_mutex_unlock(&q->lk);
-    crit_wake(&q->cv), os_cond_broadcast(&q->cv);
-    poke_multiwait(q);
+static int queue_put(uint64_t key, uint64_t v, int jam, int try_only) {
+    queue_trace(key, v, jam ? "jam" : "send");
+    if (!nn_os_queue_put(GP(key), v, jam != 0, try_only != 0)) return 0;
+    poke_multiwait_key(key);
     return 1;
 }
 /* take: remove it; timeout_ns: < 0 forever, 0 try, > 0 timed. Returns 1 if a value was read. */
-static int queue_get(Obj *q, uint64_t *out, int take, int64_t timeout_ns) {
-    int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
-    const int was_set = q->qlen > 0;
-    if (timeout_ns != 0) spin_until_set(q, &q->qlen);
-    int slept = 0;
-    os_mutex_lock(&q->lk);
-    const int spun = !was_set && q->qlen;
-    while (!q->qlen) {
-        if (timeout_ns == 0 || (timeout_ns > 0 && !wait_until(q, deadline))) { os_mutex_unlock(&q->lk); return 0; }
-        if (timeout_ns < 0) hos_cv_sleep(&q->cv, &q->lk, OS_FOREVER);
-        slept = 1;
-    }
-    if (timeout_ns != 0 && wake_lat_on()) wake_lat_note(slept ? 2 : spun ? 1 : 0, slept ? hos_now_ns() - q->sig_ns : 0);
-    *out = q->q[q->qhead];
-    if (take) {
-        q->qhead = (q->qhead + 1) % q->qcap;
-        q->qlen--;
-    }
-    os_mutex_unlock(&q->lk);
-    if (take) {
-        crit_wake(&q->cv), os_cond_broadcast(&q->cv);
-        poke_multiwait(q);
-    }
+static int queue_get(uint64_t key, uint64_t *out, int take, int64_t timeout_ns) {
+    const int64_t t0 = timeout_ns != 0 && wake_lat_on() ? hos_now_ns() : 0;
+    if (!nn_os_queue_get(GP(key), out, take != 0, timeout_ns)) return 0;
+    if (t0) wake_lat_note(2, hos_now_ns() - t0);
+    if (take) poke_multiwait_key(key);
     return 1;
 }
 
 HLE(_ZN2nn2os22InitializeMessageQueueEPNS0_16MessageQueueTypeEPmm) { queue_init(ARG(0), (int)ARG(2)); }
-HLE(_ZN2nn2os20FinalizeMessageQueueEPNS0_16MessageQueueTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os16SendMessageQueueEPNS0_16MessageQueueTypeEm) { queue_put(obj(ARG(0), K_QUEUE), ARG(1), 0, 0); }
+HLE(_ZN2nn2os20FinalizeMessageQueueEPNS0_16MessageQueueTypeE) { queue_fini(ARG(0)); }
+HLE(_ZN2nn2os16SendMessageQueueEPNS0_16MessageQueueTypeEm) { queue_put(ARG(0), ARG(1), 0, 0); }
 HLE(_ZN2nn2os19ReceiveMessageQueueEPmPNS0_16MessageQueueTypeE) {
     uint64_t v;
-    queue_get(obj(ARG(1), K_QUEUE), &v, 1, -1);
+    queue_get(ARG(1), &v, 1, -1);
     G64(ARG(0)) = v;
 }
 
 HLE(_ZN2nn2os27InitializeLightMessageQueueEPNS0_21LightMessageQueueTypeEPmm) { queue_init(ARG(0), (int)ARG(2)); }
-HLE(_ZN2nn2os25FinalizeLightMessageQueueEPNS0_21LightMessageQueueTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os21SendLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { queue_put(obj(ARG(0), K_QUEUE), ARG(1), 0, 0); }
-HLE(_ZN2nn2os24TrySendLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { RET(queue_put(obj(ARG(0), K_QUEUE), ARG(1), 0, 1)); }
-HLE(_ZN2nn2os20JamLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { queue_put(obj(ARG(0), K_QUEUE), ARG(1), 1, 0); }
-HLE(_ZN2nn2os23TryJamLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { RET(queue_put(obj(ARG(0), K_QUEUE), ARG(1), 1, 1)); }
+HLE(_ZN2nn2os25FinalizeLightMessageQueueEPNS0_21LightMessageQueueTypeE) { queue_fini(ARG(0)); }
+HLE(_ZN2nn2os21SendLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { queue_put(ARG(0), ARG(1), 0, 0); }
+HLE(_ZN2nn2os24TrySendLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { RET(queue_put(ARG(0), ARG(1), 0, 1)); }
+HLE(_ZN2nn2os20JamLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { queue_put(ARG(0), ARG(1), 1, 0); }
+HLE(_ZN2nn2os23TryJamLightMessageQueueEPNS0_21LightMessageQueueTypeEm) { RET(queue_put(ARG(0), ARG(1), 1, 1)); }
 HLE(_ZN2nn2os24ReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE) {
     uint64_t v;
-    queue_get(obj(ARG(1), K_QUEUE), &v, 1, -1);
+    queue_get(ARG(1), &v, 1, -1);
     G64(ARG(0)) = v;
 }
 HLE(_ZN2nn2os27TryReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE) {
     uint64_t v;
-    int ok = queue_get(obj(ARG(1), K_QUEUE), &v, 1, 0);
+    int ok = queue_get(ARG(1), &v, 1, 0);
     if (ok) G64(ARG(0)) = v;
     RET(ok);
 }
 HLE(_ZN2nn2os24TryPeekLightMessageQueueEPmPKNS0_21LightMessageQueueTypeE) {
     uint64_t v;
-    int ok = queue_get(obj(ARG(1), K_QUEUE), &v, 0, 0);
+    int ok = queue_get(ARG(1), &v, 0, 0);
     if (ok) G64(ARG(0)) = v;
     RET(ok);
 }
 HLE(_ZN2nn2os26TimedPeekLightMessageQueueEPmPKNS0_21LightMessageQueueTypeENS_8TimeSpanE) {
     uint64_t v;
     int64_t t = (int64_t)ARG(2);
-    int ok = queue_get(obj(ARG(1), K_QUEUE), &v, 0, t > 0 ? t : 0);
+    int ok = queue_get(ARG(1), &v, 0, t > 0 ? t : 0);
     if (ok) G64(ARG(0)) = v;
     RET(ok);
 }
@@ -824,31 +451,51 @@ HLE(_ZN2nn2os30IsWriteLockHeldByCurrentThreadEPKNS0_20ReaderWriterLockTypeE) { R
 
 /* ---- multi-wait: holders over events, timers, threads, semaphores, queues; WaitAny returns the first ready one -- */
 enum { H_EVENT, H_TIMER, H_THREAD, H_SEMA, H_QUEUE_NOT_EMPTY, H_QUEUE_NOT_FULL, H_NATIVE };
+typedef struct GuestMultiWaitHolder GuestMultiWaitHolder;
+typedef struct GuestMultiWait {
+    GuestMultiWaitHolder **links;
+    int nlinks, caplinks;
+} GuestMultiWait;
+struct GuestMultiWaitHolder {
+    uint64_t key;       /* guest address of this holder (returned by WaitAny) */
+    uint64_t event;     /* guest address of the watched object */
+    uint64_t user_data;
+    GuestMultiWait *mw;
+    int kind;
+};
+static inline GuestMultiWait *gmw_of(uint64_t key) { return (GuestMultiWait *)GP(key); }
+static inline GuestMultiWaitHolder *gmwh_of(uint64_t key) { return (GuestMultiWaitHolder *)GP(key); }
+
 static void holder(Ctx *c, int what) {
-    Obj *h = fresh(ARG(0), K_HOLDER);
+    GuestMultiWaitHolder *h = gmwh_of(ARG(0));
+    memset(h, 0, sizeof *h);
+    h->key = ARG(0);
     h->event = ARG(1);
-    h->sem_max = what;   /* the kind of object watched (Obj fields reused: a holder has no semaphore) */
+    h->kind = what;
 }
 /* Ready now? Consumes an auto-clear event's signal, as the kernel does when a wait is satisfied by it. */
-/* (under mw_lock: lookups with obj_nockpt) */
-static int holder_ready(Obj *h) {
-    switch (h->sem_max) {
+static int holder_ready(GuestMultiWaitHolder *h) {
+    switch (h->kind) {
     case H_EVENT: return event_peek(h->event);
-    case H_TIMER: { Obj *t = obj_nockpt(h->event, K_TIMER); return t->due_ns && hos_now_ns() >= t->due_ns; }
+    case H_TIMER: return nn_os_timer_is_ready(GP(h->event)) ? 1 : 0;
     case H_THREAD: return 0;   /* thread exit is not tracked as an object yet */
-    case H_SEMA: { Obj *s = obj_nockpt(h->event, K_SEMA); return s->sem > 0; }
-    case H_QUEUE_NOT_EMPTY: { Obj *q = obj_nockpt(h->event, K_QUEUE); return q->qlen > 0; }
-    case H_QUEUE_NOT_FULL: { Obj *q = obj_nockpt(h->event, K_QUEUE); return q->qlen < q->qcap; }
+    case H_SEMA: return nn_os_sema_is_available(GP(h->event)) ? 1 : 0;
+    case H_QUEUE_NOT_EMPTY: return !nn_os_queue_is_empty(GP(h->event)) ? 1 : 0;
+    case H_QUEUE_NOT_FULL: return !nn_os_queue_is_full(GP(h->event)) ? 1 : 0;
     default: return 0;         /* native handles: never, without a kernel behind them */
     }
 }
-/* The guest address a holder watches, whose changes poke WaitAny (poke_multiwait); 0: threads and native handles, never
+/* The guest address a holder watches, whose changes poke WaitAny (poke_multiwait_key); 0: threads and native handles, never
    ready. The address alone: no object lookup (Unlink runs at teardown, often after the object was finalized) */
-static uint64_t holder_watch(const Obj *h) {
-    return h->sem_max == H_THREAD || h->sem_max == H_NATIVE ? 0 : h->event;
+static uint64_t holder_watch(const GuestMultiWaitHolder *h) {
+    return h->kind == H_THREAD || h->kind == H_NATIVE ? 0 : h->event;
 }
-HLE(_ZN2nn2os19InitializeMultiWaitEPNS0_13MultiWaitTypeE) { fresh(ARG(0), K_MULTIWAIT); }
-HLE(_ZN2nn2os17FinalizeMultiWaitEPNS0_13MultiWaitTypeE) { drop(ARG(0)); }
+HLE(_ZN2nn2os19InitializeMultiWaitEPNS0_13MultiWaitTypeE) { memset(gmw_of(ARG(0)), 0, sizeof(GuestMultiWait)); }
+HLE(_ZN2nn2os17FinalizeMultiWaitEPNS0_13MultiWaitTypeE) {
+    GuestMultiWait *mw = gmw_of(ARG(0));
+    free(mw->links);
+    memset(mw, 0, sizeof *mw);
+}
 HLE(_ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEPNS0_9EventTypeE) { holder(c, H_EVENT); }
 HLE(_ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEPNS0_15SystemEventTypeE) { holder(c, H_EVENT); }
 HLE(_ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEPNS0_14TimerEventTypeE) { holder(c, H_TIMER); }
@@ -858,15 +505,16 @@ HLE(_ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEPNS0_16Messa
     holder(c, (int)ARG(2) == 0 ? H_QUEUE_NOT_FULL : H_QUEUE_NOT_EMPTY);   /* MessageQueueWaitType: ForNotFull = 0 (assumed) */
 }
 HLE(_ZN2nn2os25InitializeMultiWaitHolderEPNS0_19MultiWaitHolderTypeEj) { holder(c, H_NATIVE); }
-HLE(_ZN2nn2os26SetMultiWaitHolderUserDataEPNS0_19MultiWaitHolderTypeEm) { obj(ARG(0), K_HOLDER)->period_ns = (int64_t)ARG(1); }
-HLE(_ZN2nn2os26GetMultiWaitHolderUserDataEPKNS0_19MultiWaitHolderTypeE) { RET(obj(ARG(0), K_HOLDER)->period_ns); }
-HLE(_ZN2nn2os23FinalizeMultiWaitHolderEPNS0_19MultiWaitHolderTypeE) { drop(ARG(0)); }
+HLE(_ZN2nn2os26SetMultiWaitHolderUserDataEPNS0_19MultiWaitHolderTypeEm) { gmwh_of(ARG(0))->user_data = ARG(1); }
+HLE(_ZN2nn2os26GetMultiWaitHolderUserDataEPKNS0_19MultiWaitHolderTypeE) { RET(gmwh_of(ARG(0))->user_data); }
+HLE(_ZN2nn2os23FinalizeMultiWaitHolderEPNS0_19MultiWaitHolderTypeE) { memset(gmwh_of(ARG(0)), 0, sizeof(GuestMultiWaitHolder)); }
 HLE(_ZN2nn2os19LinkMultiWaitHolderEPNS0_13MultiWaitTypeEPNS0_19MultiWaitHolderTypeE) {
-    Obj *mw = obj(ARG(0), K_MULTIWAIT), *h = obj(ARG(1), K_HOLDER);
+    GuestMultiWait *mw = gmw_of(ARG(0));
+    GuestMultiWaitHolder *h = gmwh_of(ARG(1));
     os_mutex_lock(&mw_lock);
     if (mw->nlinks == mw->caplinks) {
         mw->caplinks = mw->caplinks ? mw->caplinks * 2 : 8;
-        mw->links = (Obj **)realloc(mw->links, mw->caplinks * sizeof *mw->links);
+        mw->links = (GuestMultiWaitHolder **)realloc(mw->links, mw->caplinks * sizeof *mw->links);
     }
     mw->links[mw->nlinks++] = h;
     h->mw = mw;
@@ -875,7 +523,8 @@ HLE(_ZN2nn2os19LinkMultiWaitHolderEPNS0_13MultiWaitTypeEPNS0_19MultiWaitHolderTy
     os_cond_broadcast(&mw_cv);   /* (a WaitAny asleep on this multi-wait looks at the new holder, which may be ready) */
 }
 HLE(_ZN2nn2os21UnlinkMultiWaitHolderEPNS0_19MultiWaitHolderTypeE) {
-    Obj *h = obj(ARG(0), K_HOLDER), *mw = h->mw;
+    GuestMultiWaitHolder *h = gmwh_of(ARG(0));
+    GuestMultiWait *mw = h->mw;
     os_mutex_lock(&mw_lock);
     if (mw) {
         for (int i = 0; i < mw->nlinks; i++)
@@ -889,7 +538,7 @@ HLE(_ZN2nn2os21UnlinkMultiWaitHolderEPNS0_19MultiWaitHolderTypeE) {
    Every change that can make a holder ready pokes mw_cv (event_signal, the semaphore, the queues, the timers' starts,
    a Link); a timer's due time ends the sleep by itself. Threads and native handles are never ready. */
 static uint64_t wait_any(uint64_t multiwait, int64_t timeout_ns) {
-    Obj *mw = obj(multiwait, K_MULTIWAIT);
+    GuestMultiWait *mw = gmw_of(multiwait);
     int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
     os_mutex_lock(&mw_lock);
     os_atomic_inc(&mw_waiting);
@@ -898,8 +547,8 @@ static uint64_t wait_any(uint64_t multiwait, int64_t timeout_ns) {
         int64_t wake = deadline ? deadline : INT64_MAX;
         for (int i = 0; i < mw->nlinks && !found; i++) {
             if (holder_ready(mw->links[i])) found = mw->links[i]->key;
-            else if (mw->links[i]->sem_max == H_TIMER) {
-                const int64_t due = obj_nockpt(mw->links[i]->event, K_TIMER)->due_ns;
+            else if (mw->links[i]->kind == H_TIMER) {
+                const int64_t due = nn_os_timer_due_ns(GP(mw->links[i]->event));
                 if (due && due < wake) wake = due;
             }
         }
@@ -917,7 +566,7 @@ HLE(_ZN2nn2os7WaitAnyEPNS0_13MultiWaitTypeE) { RET(wait_any(ARG(0), -1)); }
 HLE(_ZN2nn2os12TimedWaitAnyEPNS0_13MultiWaitTypeENS_8TimeSpanE) { RET(wait_any(ARG(0), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 0)); }
 HLE(_ZN2nn2os10TryWaitAnyEPNS0_13MultiWaitTypeE) { RET(wait_any(ARG(0), 0)); }
 HLE(_ZN2nn2os24UnlinkAllMultiWaitHolderEPNS0_13MultiWaitTypeE) {
-    Obj *mw = obj(ARG(0), K_MULTIWAIT);
+    GuestMultiWait *mw = gmw_of(ARG(0));
     os_mutex_lock(&mw_lock);
     for (int i = 0; i < mw->nlinks; i++) {
         if (holder_watch(mw->links[i])) mw_watch_remove_locked(holder_watch(mw->links[i]));
@@ -927,12 +576,12 @@ HLE(_ZN2nn2os24UnlinkAllMultiWaitHolderEPNS0_13MultiWaitTypeE) {
     os_mutex_unlock(&mw_lock);
 }
 HLE(_ZN2nn2os22MoveAllMultiWaitHolderEPNS0_13MultiWaitTypeES2_) {
-    Obj *to = obj(ARG(0), K_MULTIWAIT), *from = obj(ARG(1), K_MULTIWAIT);
+    GuestMultiWait *to = gmw_of(ARG(0)), *from = gmw_of(ARG(1));
     os_mutex_lock(&mw_lock);
     for (int i = 0; i < from->nlinks; i++) {
         if (to->nlinks == to->caplinks) {
             to->caplinks = to->caplinks ? to->caplinks * 2 : 8;
-            to->links = (Obj **)realloc(to->links, to->caplinks * sizeof *to->links);
+            to->links = (GuestMultiWaitHolder **)realloc(to->links, to->caplinks * sizeof *to->links);
         }
         to->links[to->nlinks++] = from->links[i];
         from->links[i]->mw = to;
@@ -964,63 +613,31 @@ HLE(_ZN2nn2os14TimedWaitEventEPNS0_9EventTypeENS_8TimeSpanE) {
     RET(event_wait(ARG(0), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));
 }
 HLE(_ZN2nn2os17TryWaitLightEventEPNS0_14LightEventTypeE) { RET(event_wait(ARG(0), 0, 1)); }
-HLE(_ZN2nn2os17TryWaitTimerEventEPNS0_14TimerEventTypeE) {
-    Obj *t = obj(ARG(0), K_TIMER);
-    int64_t now = hos_now_ns();
-    os_mutex_lock(&t->lk);
-    int ready = t->due_ns && now >= t->due_ns;
-    if (ready && t->period_ns > 0) while (t->due_ns <= now) t->due_ns += t->period_ns;
-    os_mutex_unlock(&t->lk);
-    RET(ready);
-}
+HLE(_ZN2nn2os17TryWaitTimerEventEPNS0_14TimerEventTypeE) { RET(nn_os_timer_try_wait(GP(ARG(0))) ? 1 : 0); }
 /* TimedWaitConditionVariable(cv, mutex, TimeSpan) -> ConditionVariableStatus (0 timeout, 1 no timeout) */
 HLE(_ZN2nn2os26TimedWaitConditionVariableEPNS0_21ConditionVariableTypeEPNS0_9MutexTypeENS_8TimeSpanE) {
-    Obj *cv = obj(ARG(0), K_COND);
-    int64_t deadline = hos_now_ns() + ((int64_t)ARG(2) > 0 ? (int64_t)ARG(2) : 0);
-    os_mutex_lock(&cv->lk);
-    uint64_t gen = cv->gen;
-    const int count = mx_release_all(ARG(1));
-    int signaled = 1;
-    while (cv->gen == gen) {
-        if (!wait_until(cv, deadline) || hos_now_ns() >= deadline) { signaled = cv->gen != gen; break; }
-    }
-    os_mutex_unlock(&cv->lk);
-    mx_relock(ARG(1), count);
-    RET(signaled);
+    RET(nn_os_cond_timed_wait(GP(ARG(0)), GP(ARG(1)), (int64_t)ARG(2)) ? 1 : 0);
 }
 
 /* ---- (mkw-recomp) MKW's SDK: the variants TOTK never called. Every call on an object the HLE made must reach the
    HLE: one left to the lifted SDK writes the SDK's own structure and never wakes an HLE waiter (the loader threads
    slept forever on ReceiveMessageQueue while the game posted their work with TrySendMessageQueue). ---------------- */
-HLE(_ZN2nn2os19TrySendMessageQueueEPNS0_16MessageQueueTypeEm) { RET(queue_put(obj(ARG(0), K_QUEUE), ARG(1), 0, 1)); }
-HLE(_ZN2nn2os15JamMessageQueueEPNS0_16MessageQueueTypeEm) { queue_put(obj(ARG(0), K_QUEUE), ARG(1), 1, 0); }
-HLE(_ZN2nn2os18TryJamMessageQueueEPNS0_16MessageQueueTypeEm) { RET(queue_put(obj(ARG(0), K_QUEUE), ARG(1), 1, 1)); }
+HLE(_ZN2nn2os19TrySendMessageQueueEPNS0_16MessageQueueTypeEm) { RET(queue_put(ARG(0), ARG(1), 0, 1)); }
+HLE(_ZN2nn2os15JamMessageQueueEPNS0_16MessageQueueTypeEm) { queue_put(ARG(0), ARG(1), 1, 0); }
+HLE(_ZN2nn2os18TryJamMessageQueueEPNS0_16MessageQueueTypeEm) { RET(queue_put(ARG(0), ARG(1), 1, 1)); }
 HLE(_ZN2nn2os22TryReceiveMessageQueueEPmPNS0_16MessageQueueTypeE) {
     uint64_t v;
-    const int ok = queue_get(obj(ARG(1), K_QUEUE), &v, 1, 0);
+    const int ok = queue_get(ARG(1), &v, 1, 0);
     if (ok) G64(ARG(0)) = v;
     RET(ok);
 }
 /* ReleaseSemaphore(SemaphoreType*): the Switch 2 SDK's form without a count */
-HLE(_ZN2nn2os16ReleaseSemaphoreEPNS0_13SemaphoreTypeE) { sema_release(obj(ARG(0), K_SEMA), 1); }
-HLE(_ZN2nn2os19TryAcquireSemaphoreEPNS0_13SemaphoreTypeE) {
-    Obj *s = obj(ARG(0), K_SEMA);
-    os_mutex_lock(&s->lk);
-    const int ok = s->sem > 0;
-    if (ok) s->sem--;
-    os_mutex_unlock(&s->lk);
-    RET(ok);
-}
+HLE(_ZN2nn2os16ReleaseSemaphoreEPNS0_13SemaphoreTypeE) { sema_release(ARG(0), 1); }
+HLE(_ZN2nn2os19TryAcquireSemaphoreEPNS0_13SemaphoreTypeE) { RET(nn_os_sema_try_acquire(GP(ARG(0))) ? 1 : 0); }
 /* StartOneShotTimerEvent(TimerEventType*, TimeSpan): a periodic timer without a period */
 HLE(_ZN2nn2os22StartOneShotTimerEventEPNS0_14TimerEventTypeENS_8TimeSpanE) {
-    Obj *t = obj(ARG(0), K_TIMER);
-    os_mutex_lock(&t->lk);
-    t->due_ns = hos_now_ns() + (int64_t)ARG(1);
-    t->period_ns = 0;
-    t->signaled = 0;
-    os_mutex_unlock(&t->lk);
-    crit_wake(&t->cv), os_cond_broadcast(&t->cv);
-    poke_multiwait(t);
+    nn_os_timer_start_periodic(GP(ARG(0)), (int64_t)ARG(1), 0);
+    poke_multiwait_key(ARG(0));
 }
 /* GenerateRandomBytes(void*, size_t) */
 HLE(_ZN2nn2os19GenerateRandomBytesEPvm) {

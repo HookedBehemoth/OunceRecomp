@@ -1,5 +1,6 @@
 #include "os_Futex.h"
 
+#include <cerrno>
 #include <climits>
 #include <ctime>
 #include <linux/futex.h>
@@ -18,6 +19,15 @@ s64 NowNs() {
     struct timespec ts {};
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return static_cast<s64>(ts.tv_sec) * 1000000000LL + static_cast<s64>(ts.tv_nsec);
+}
+
+void SleepNs(s64 ns) {
+    if (ns <= 0) return;
+    struct timespec req {
+        static_cast<time_t>(ns / 1000000000LL),
+        static_cast<long>(ns % 1000000000LL),
+    };
+    while (clock_nanosleep(CLOCK_MONOTONIC, 0, &req, &req) == EINTR) {}
 }
 
 void FutexWait(std::atomic<u32>* pWord, u32 expected) {

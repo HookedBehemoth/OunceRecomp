@@ -33,6 +33,35 @@ bool nn_os_rwlock_try_acquire_write(void* lock);
 void nn_os_rwlock_release_write(void* lock);
 bool nn_os_rwlock_is_write_lock_held_by_current_thread(const void* lock);
 
+void nn_os_cond_init(void* cond);
+void nn_os_cond_fini(void* cond);
+void nn_os_cond_signal(void* cond);
+void nn_os_cond_broadcast(void* cond);
+void nn_os_cond_wait(void* cond, void* mutex);
+bool nn_os_cond_timed_wait(void* cond, void* mutex, int64_t timeout_ns);
+
+void nn_os_timer_init(void* timer, int clear_mode);
+void nn_os_timer_fini(void* timer);
+void nn_os_timer_start_periodic(void* timer, int64_t first_ns, int64_t interval_ns);
+void nn_os_timer_wait(void* timer);
+bool nn_os_timer_try_wait(void* timer);
+bool nn_os_timer_is_ready(const void* timer);
+int64_t nn_os_timer_due_ns(const void* timer);
+
+void nn_os_sema_init(void* sema, int initial, int max_count);
+void nn_os_sema_fini(void* sema);
+void nn_os_sema_acquire(void* sema);
+bool nn_os_sema_try_acquire(void* sema);
+void nn_os_sema_release(void* sema, int count);
+bool nn_os_sema_is_available(const void* sema);
+
+void nn_os_queue_init(void* queue, int capacity);
+void nn_os_queue_fini(void* queue);
+bool nn_os_queue_put(void* queue, uint64_t data, bool jam, bool try_only);
+bool nn_os_queue_get(void* queue, uint64_t* out_data, bool take, int64_t timeout_ns);
+bool nn_os_queue_is_empty(const void* queue);
+bool nn_os_queue_is_full(const void* queue);
+
 #ifdef __cplusplus
 }
 #endif
