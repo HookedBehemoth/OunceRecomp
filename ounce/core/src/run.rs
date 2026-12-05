@@ -113,16 +113,12 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     if !exe.is_file() {
         return Err(format!("no build of {} ({} is missing): run `ounce build {}`", game.name, exe.display(), game.name));
     }
-    // (the renderer is a needed library of the executable, found beside it: without it the loader stops the game
-    // before main with only a line on standard error, so the launch says it first)
-    let renderer = folder.join(if cfg!(windows) { "ounce_renderer.dll" } else { "ounce_renderer.so" });
-    if !renderer.is_file() {
-        return Err(format!("the build of {} is incomplete: {} is missing beside the executable", game.name, renderer.display()));
-    }
-    // (Windows has no build of the module yet: the game itself says so, games/oot/patches/hr_host.c)
-    let module = folder.join("hookshot_hrhost.so");
-    if game.spine && !cfg!(windows) && !module.is_file() {
-        return Err(format!("the build of {} is incomplete: {} (the translated frame) is missing beside the executable", game.name, module.display()));
+    // (on Windows the renderer is a DLL beside the executable; on Linux it and hrhost are statically linked)
+    if cfg!(windows) {
+        let renderer = folder.join("ounce_renderer.dll");
+        if !renderer.is_file() {
+            return Err(format!("the build of {} is incomplete: {} is missing beside the executable", game.name, renderer.display()));
+        }
     }
     if let Some(w) = stale_warning(layout, &folder.join("build.txt")) {
         eprintln!("{w}");

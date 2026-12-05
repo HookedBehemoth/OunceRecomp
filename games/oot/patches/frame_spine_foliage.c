@@ -6,7 +6,7 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-const hr_host_api *frame_spine(void);   /* frame_spine.c */
+void frame_spine(void);   /* frame_spine.c */
 
 /* (gsys::StorageBlockList: +0xc the copies, +0x10 the current one, +0x20 the blocks: the one that will be current) */
 static uint64_t next_block(uint64_t list) {
@@ -17,12 +17,12 @@ static uint64_t next_block(uint64_t list) {
 /* ---- the foliage's frame start (gsys::FoliageCullContext): the scene, the GPU lists, the views' constants, the gather
    query's result */
 PATCH_FUNC(0x805879e0, word(0xd503237f), body(0x5ed4ff0e5a85294b), aapcs, none, spine_foliage_frame_begin, as(x0, context), as(x1, views), as(w2, count)) {
-    const hr_host_api *api = frame_spine();
+    frame_spine();
     static volatile int32_t n, cuts;
     const int32_t k = os_atomic_inc(&n);
     if (k % 10000 == 1) hos_log("frame spine: cull_frame_begin: %d calls by libs", k);
     const uint64_t cut = next_block(G64(context + 0x338) + 0x58);
     const uint32_t cut_count = G32(G64(cut + 0x18) + G32(G64(G64(cut + 0x10)) + 4 * 12 + 4));
-    api->spine_foliage_frame_begin(GP(context), views ? GP(views) : NULL, (int32_t)count);
+    hr_host_spine_foliage_frame_begin(GP(context), views ? GP(views) : NULL, (int32_t)count);
     if (cut_count && os_atomic_inc(&cuts) <= 20) hos_log("frame spine: the grass cut record: %u cuts read back", cut_count);
 }
