@@ -9,6 +9,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
+#include "nn/gfx/gfx_NvnBackend.h"
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureDraw.h"
@@ -100,7 +101,8 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texture_ha
     return agl::TakeTextureHandle(*static_cast<agl::RenderManager*>(manager), *id);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_builder_set(const void* shape, void* builder) {
-    agl::SetUpBuilder(*static_cast<agl::TextureBuilder*>(builder), *static_cast<const agl::DynamicTextureShape*>(shape));
+    const nn::gfx::TextureDesc desc = agl::MakeTextureDesc(*static_cast<const agl::DynamicTextureShape*>(shape));
+    nn::gfx::FillNvnTextureBuilder(builder, agl::GetGraphicsDevice().pGfxDevice, desc);
 }
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_texture_register(void* manager, const void* texture, const void* view, const char* name) {
     return agl::RegisterTexture(*static_cast<agl::RenderManager*>(manager), texture, view, name);

@@ -509,24 +509,7 @@ public:
 
 private:
     static void FillTextureBuilder(void* pBuilder, const void* pDevice, const TextureDesc& desc) {
-        const nvn::Procs& nvn = Nvn();
-        nvn.TextureBuilderSetDevice(pBuilder, GetNvnDevice(pDevice));
-        nvn.TextureBuilderSetDefaults(pBuilder);
-        nvn.TextureBuilderSetTarget(pBuilder, desc.target);
-        nvn.TextureBuilderSetWidth(pBuilder, desc.width);
-        nvn.TextureBuilderSetHeight(pBuilder, desc.height);
-        if (desc.depth > 1 || desc.target == 2 || desc.target == 4 || desc.target == 6 || desc.target == 9) {
-            nvn.TextureBuilderSetDepth(pBuilder, desc.depth);
-        }
-        nvn.TextureBuilderSetLevels(pBuilder, desc.levels);
-        nvn.TextureBuilderSetFormat(pBuilder, desc.format);
-        if (desc.samples > 0) nvn.TextureBuilderSetSamples(pBuilder, desc.samples);
-        if (desc.depthStencilMode != 0) nvn.TextureBuilderSetDepthStencilMode(pBuilder, desc.depthStencilMode);
-        if (desc.flags != 0) nvn.TextureBuilderSetFlags(pBuilder, desc.flags);
-        if (desc.stride != 0) nvn.TextureBuilderSetStride(pBuilder, desc.stride);
-        if (desc.hasSwizzle) {
-            nvn.TextureBuilderSetSwizzle(pBuilder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
-        }
+        FillNvnTextureBuilder(pBuilder, pDevice, desc);
     }
 };
 
@@ -536,6 +519,27 @@ NvnResourceBackend g_NvnResourceBackend;
 ResourceBackend* g_pResourceBackend = &g_NvnResourceBackend;
 
 }  // namespace
+
+void FillNvnTextureBuilder(void* pBuilder, const void* pDevice, const TextureDesc& desc) {
+    const nvn::Procs& nvn = Nvn();
+    nvn.TextureBuilderSetDevice(pBuilder, GetNvnDevice(pDevice));
+    nvn.TextureBuilderSetDefaults(pBuilder);
+    nvn.TextureBuilderSetTarget(pBuilder, desc.target);
+    nvn.TextureBuilderSetWidth(pBuilder, desc.width);
+    nvn.TextureBuilderSetHeight(pBuilder, desc.height);
+    if (desc.depth > 1 || desc.target == 2 || desc.target == 4 || desc.target == 6 || desc.target == 9) {
+        nvn.TextureBuilderSetDepth(pBuilder, desc.depth);
+    }
+    nvn.TextureBuilderSetLevels(pBuilder, desc.levels);
+    nvn.TextureBuilderSetFormat(pBuilder, desc.format);
+    if (desc.samples > 0) nvn.TextureBuilderSetSamples(pBuilder, desc.samples);
+    if (desc.depthStencilMode != 0) nvn.TextureBuilderSetDepthStencilMode(pBuilder, desc.depthStencilMode);
+    if (desc.flags != 0) nvn.TextureBuilderSetFlags(pBuilder, desc.flags);
+    if (desc.stride != 0) nvn.TextureBuilderSetStride(pBuilder, desc.stride);
+    if (desc.hasSwizzle) {
+        nvn.TextureBuilderSetSwizzle(pBuilder, desc.swizzle[0], desc.swizzle[1], desc.swizzle[2], desc.swizzle[3]);
+    }
+}
 
 CommandBufferBackend& GetNvnBackend() { return g_NvnBackend; }
 CommandBufferBackend& GetDefaultCommandBackend() { return *g_pCommandBackend; }
