@@ -223,11 +223,7 @@ void OpaqueXluStep::TellListener(u32 point) {
 
 void OpaqueXluStep::DrawSunShadowPass() {
     RmViewRecord& shown = GetIndexedView();
-    if (engine::IsChecking() == 0) {
-        shadow.DrawPass(&holder.GetJobHolder(), shown);
-    } else {
-        DrawSunShadowInGame(&shadow, holder, &shown);
-    }
+    shadow.DrawPass(&holder.GetJobHolder(), shown);
 }
 
 void OpaqueXluStep::DrawSunShadow(s32 point) {

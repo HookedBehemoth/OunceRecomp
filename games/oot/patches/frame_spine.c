@@ -10,7 +10,6 @@
 #include "renderer.h"
 #include "settings.h"
 #include "spine_addresses.h"
-#include "spine_check.h"
 #include "../../../hrhost/hr_host.h"
 #include "../../../libs/include/engine/engine_CallList.h"
 #include "../../../libs/include/nvn/nvn_ProcList.h"
@@ -115,10 +114,7 @@ static const void *wm_global_param(void) {
     return found ? GP(found) : NULL;
 }
 GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
-/* (an event of game logic: while libs' version is compared, the game's has sent it already) */
-static void grass_cut_owner_tell(void *owner) {
-    if (!spine_check_state_is_second()) grass_cut_owner_event(owner);
-}
+static void grass_cut_owner_tell(void *owner) { grass_cut_owner_event(owner); }
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
@@ -134,17 +130,9 @@ static void *heap_alloc(uint64_t size, void *heap, int32_t align) { return (void
 GUEST_FN(0x800a8df0, x0, gfx_buffer_map, as(x0, uint64_t, buffer));
 GUEST_FN_PTR(p_delegate_invoke, none, as(x0, const void *, delegate), as(x1, const void *, argument));
 #define CODE(p) ((uint64_t)(uintptr_t)(p))
-/* (answers kept for libs' version, by the function that is asked: the check of vfx_set_create) */
-static _Thread_local struct { int n, next; struct { uint64_t object, code, answer; } kept[4]; } t_answers;
-static void add_answer(uint64_t object, uint32_t slot, uint64_t answer) {
-    t_answers.kept[t_answers.n].object = object;
-    t_answers.kept[t_answers.n].code = G64(G64(object) + slot);
-    t_answers.kept[t_answers.n++].answer = answer;
-}
 uint32_t hr_host_is_depth_of_field_wanted(void) { return setting_bool(SET_DEPTH_OF_FIELD) ? 1 : 0; }
 uint32_t hr_host_is_bloom_wanted(void) { return setting_bool(SET_BLOOM) ? 1 : 0; }
 float oot_sun_shadow_scale(void);   /* graphics.c */
-uint32_t hr_host_is_checking(void) { return spine_check_control() == 1 && spine_check_mode() == SPINE_CHECK_OFF; }
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
 extern volatile uint32_t hos_fixed_scale_bits;
 float hr_host_fixed_render_scale(void) {
@@ -166,17 +154,11 @@ static void delegate_invoke(void *code, const void *delegate, const void *argume
 /* (while libs' version is compared, the game's has told the listener already) */
 
 /* ---- the operating system, and the renderer */
-void hr_host_check_shape(const char *name) { spine_check_shape(name); }
-static void lock_mutex(void *m) {
-    if (spine_check_skips_mutex(m)) return;
-    call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
 uint32_t hr_host_try_lock_mutex(void *m) {
-    if (spine_check_skips_mutex(m)) return 1;
     return (uint32_t)call_host(imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) & 1;
 }
-static void unlock_mutex(void *m) {
-    if (spine_check_skips_mutex(m)) return;
-    call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
+static void unlock_mutex(void *m) { call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
 /* (the SDK's waits for a value: the game's threads wait with the same) */
 GUEST_FN(0x85786980, x0, std_libcpp_atomic_monitor, as(x0, const void *, value));
 GUEST_FN(0x857869d0, none, std_libcpp_atomic_wait, as(x0, const void *, value), as(x1, uint64_t, monitor));
@@ -288,22 +270,14 @@ void *hr_host_dta_alloc_at(uint32_t place, void *dta, void *holder, const void *
 }
 uint32_t hr_host_local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
 float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
-void hr_host_name_layer_list(void) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_LAYER, 0);
-}
+void hr_host_name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
 void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
 void hr_host_inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
 void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */
 void hr_host_upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
-void hr_host_name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
-    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
-}
-void hr_host_name_gate_list(void) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_GATE, 0);
-}
-void hr_host_name_head_list(void) {
-    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_HEAD, 0);
-}
+void hr_host_name_compute_list(void) { gpu_name_next_list(GPU_LIST_COMPUTE, 0); }
+void hr_host_name_gate_list(void) { gpu_name_next_list(GPU_LIST_GATE, 0); }
+void hr_host_name_head_list(void) { gpu_name_next_list(GPU_LIST_HEAD, 0); }
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
@@ -314,7 +288,6 @@ void hr_host_count_step(int32_t step) {
     if (step >= 0 && step < 10) count_call(&n[step], names[step]);
 }
 void hr_host_name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
-    if (spine_check_mode() == SPINE_CHECK_DRY) return;
     gpu_name_next_list(GPU_LIST_JOB, 0);
     eng_jobs_set_view(CODE(record));
 }
@@ -360,15 +333,6 @@ void hr_host_wait_system_event(void *e) {
 }
 void hr_host_fatal(const char *message) { fatal(message); }
 uint32_t hr_host_worker_index(void) { return worker_index(); }
-/* (1: a check runs this code the second time, and what it tells the game's objects was told already) */
-uint32_t hr_host_is_check_repeat(void) { return spine_check_state_is_second() ? 1 : 0; }
-/* (1: the answer the game's code got from this function of the object, which the check kept) */
-uint32_t hr_host_take_kept_answer(const void *code, const void *object, uint64_t *answer) {
-    if (t_answers.next >= t_answers.n || t_answers.kept[t_answers.next].code != ARG(code) ||
-        t_answers.kept[t_answers.next].object != ARG(object)) return 0;
-    *answer = t_answers.kept[t_answers.next++].answer;
-    return 1;
-}
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
 
 #define ADDRESS_FIELD(name) void *name;
@@ -476,18 +440,13 @@ static void spine_start(void *arg) {
     hos_log("frame spine: %s", api ? "on" : "off");
 }
 static const hr_host_api *spine(void) {
-    if (spine_check_control() == 2 ? spine_check_mode() != SPINE_CHECK_OFF : spine_check_control() != 3 && spine_check_mode() == SPINE_CHECK_GAME) return NULL;   /* (the game's version of a checked function runs whole) */
     static os_once once;
     os_once_run(&once, spine_start, NULL);
     return m_spine;
 }
 const hr_host_api *frame_spine(void) { return spine(); }
-const hr_host_api *frame_spine_any(void) {   /* (also inside the game's version of a checked function) */
-    spine();
-    return m_spine;
-}
+const hr_host_api *frame_spine_any(void) { return spine(); }
 const hr_host_api *frame_spine_started(void) { return m_spine; }   /* (without starting it) */
-   /* (frame_spine_draw.c) */
 
 /* (the functions the patches below may run through the calls; each game body has an indirect call, so any other is covered) */
 PATCH_FUNC(0x807ccda0, word(0xd503237f), body(0x9e10d0677784fcca), aapcs, none, layer_lists_call_caller, orig,
@@ -498,14 +457,8 @@ PATCH_FUNC(0x807ccda0, word(0xd503237f), body(0x9e10d0677784fcca), aapcs, none, 
         return;
     }
     static volatile int32_t n;
-    const int checked = spine_check_game("lists' call", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, display, holder, sorts);
-        spine_check_dry();
-    }
     count_call(&n, "layer_lists_call_caller");
     api->spine_layer_lists_sort_and_call(GP(display), GP(holder), (uint32_t)sorts);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802aba50, word(0x39540408), body(0x871bd514276c3178), aapcs, none, layer_lists_caller, orig,
            as(x0, renderer), as(x1, holder), as(w2, display)) {
@@ -527,21 +480,18 @@ PATCH_FUNC(0x802711b0, word(0xd503237f), body(0xe208644bfd807afe), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "ndsr_layer_draw");
-    const int alternate = spine_alternate_begin("ndsr_layer_draw");
-    if (alternate == 1) guest_orig(orig, layer, holder, target);
-    else api->spine_smaa_layer(GP(layer), GP(holder), GP(target));
-    if (alternate) spine_alternate_end();
+    api->spine_smaa_layer(GP(layer), GP(holder), GP(target));
 }
 PATCH_FUNC(0x81291e00, word(0xd503237f), body(0xa41a370c7a199691), aapcs, w0, vfx_particle_draw, orig, as(x0, renderer), as(x1, command), as(x2, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, renderer, command, info);
+    if (!api) return guest_orig(orig, renderer, command, info);
     static volatile int32_t n;
     count_call(&n, "vfx_particle_draw");
     return api->spine_vfx_particle_draw(GP(renderer), GP(command), GP(info));
 }
 PATCH_FUNC(0x805e5a30, word(0xb940a848), body(0x15669928f27c9d15), aapcs, w0, vfx_renderer_setup, orig, as(x0, command), as(x1, renderer), as(x2, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, command, renderer, info);
+    if (!api) return guest_orig(orig, command, renderer, info);
     static volatile int32_t n;
     count_call(&n, "vfx_renderer_setup");
     return api->spine_vfx_renderer_setup(GP(renderer), GP(command), GP(info));
@@ -549,16 +499,13 @@ PATCH_FUNC(0x805e5a30, word(0xb940a848), body(0x15669928f27c9d15), aapcs, w0, vf
 /* (libs' own draws bind without it: for the game's callers) */
 PATCH_FUNC(0x80101ec0, word(0xd503237f), body(0xdc8f8fc8c6320e7d), aapcs, none, sysbind_system, orig, as(x0, camera)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, camera);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "sysbind_system");
-    const int alternate = spine_alternate_begin("sysbind_system");
-    if (alternate == 1) guest_orig(orig, camera);
-    else api->spine_vfx_system_bind(GP(camera));
-    if (alternate) spine_alternate_end();
+    api->spine_vfx_system_bind(GP(camera));
 }
 PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, pass_ui_layer_b, orig, as(x0, step)) {
     const hr_host_api *api = spine();
@@ -567,16 +514,8 @@ PATCH_FUNC(0x802650f0, word(0x39406008), body(0x93afb9986c068097), aapcs, none, 
         return;
     }
     static volatile int32_t n;
-    const int checked = spine_check_game("layer target", 0, G64(step + 8), 0, 0);
-    const uint8_t begun = *(const uint8_t *)GP(step + 0x18);
-    if (checked) {
-        guest_orig(orig, step);
-        *(uint8_t *)GP(step + 0x18) = begun;
-        spine_check_dry();
-    }
     count_call(&n, "pass_ui_layer_b");
     api->spine_layer_target_begin(GP(step));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, pass_copy_aa, orig,
            as(x0, pass), as(x1, holder), as(x2, input)) {
@@ -587,10 +526,7 @@ PATCH_FUNC(0x802abe30, word(0x3941b408), body(0xf34211161d4277bf), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_copy_aa");
-    const int alternate = spine_alternate_begin("pass_copy_aa");
-    if (alternate == 1) guest_orig(orig, pass, holder, input);
-    else api->spine_tone_mapping(GP(pass), GP(holder), GP(input));
-    if (alternate) spine_alternate_end();
+    api->spine_tone_mapping(GP(pass), GP(holder), GP(input));
 }
 PATCH_FUNC(0x802a7380, word(0x39406008), body(0x37a1c636e3b6e267), aapcs, none, pass_scene_source_draw, orig,
            as(x0, source), as(x1, holder), as(w2, view_slot), as(x3, view)) {
@@ -601,10 +537,7 @@ PATCH_FUNC(0x802a7380, word(0x39406008), body(0x37a1c636e3b6e267), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "f_802a7380");
-    const int alternate = spine_alternate_begin("f_802a7380");
-    if (alternate == 1) guest_orig(orig, source, holder, view_slot, view);
-    else api->spine_scene_source_draw(GP(source), GP(holder), (uint32_t)view_slot, GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_scene_source_draw(GP(source), GP(holder), (uint32_t)view_slot, GP(view));
 }
 PATCH_FUNC(0x802a54e0, word(0x39406008), body(0xa24fcf6ba2b76e6a), aapcs, none, pass_fog_type3, orig, as(x0, source), as(x1, holder), as(w2, view_slot), as(x3, view)) {
     const hr_host_api *api = spine();
@@ -614,10 +547,7 @@ PATCH_FUNC(0x802a54e0, word(0x39406008), body(0xa24fcf6ba2b76e6a), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_fog_type3");
-    const int alternate = spine_alternate_begin("pass_fog_type3");
-    if (alternate == 1) guest_orig(orig, source, holder, view_slot, view);
-    else api->spine_fog_reduced(GP(source), GP(holder), (uint32_t)view_slot, GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_fog_reduced(GP(source), GP(holder), (uint32_t)view_slot, GP(view));
 }
 PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, pass_scene_dispatch, orig,
            as(x0, pass), as(x1, holder), as(x2, config)) {
@@ -628,10 +558,7 @@ PATCH_FUNC(0x8065fa70, word(0xb9400808), body(0x9d75198ce01abbd9), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_scene_dispatch");
-    const int alternate = spine_alternate_begin("pass_scene_dispatch");
-    if (alternate == 1) guest_orig(orig, pass, holder, config);
-    else api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
-    if (alternate) spine_alternate_end();
+    api->spine_scene_dispatch(GP(pass), GP(holder), GP(config));
 }
 PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, vfx_scene_method, orig, as(x0, view), as(x1, holder), as(x2, views), as(w3, method), as(w4, variation), as(x5, unk5), as(x6, context), as(w7, kind)) {
     const hr_host_api *api = spine();
@@ -646,9 +573,7 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
 /* (the effects' particles on the GPU: the emitters of the same scene differ from frame to frame, with the game's code too) */
 PATCH_FUNC(0x80664210, word(0xd503237f), body(0x27917edbc2e52edd), aapcs, none, vfx_compute_unrecorded, orig, as(x0, vfx), as(x1, holder), as(x2, view), as(x3, config),
            as(w4, point)) {
-    const int paused = spine_alternate_pause("pass_scene_pipeline 0");
     guest_orig(orig, vfx, holder, view, config, point);
-    if (paused) spine_alternate_resume();
 }
 PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, vfx_compute_2x1, orig, as(x0, emitter),
            as(x1, command), as(x2, info)) {
@@ -661,147 +586,36 @@ PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, 
     count_call(&n, "vfx_compute_2x1");
     api->spine_vfx_compute(GP(emitter), GP(command), GP(info));
 }
-/* (an emitter's copy in an EmitterBuffer: the stride, the mapped address and the size of a copy) */
-#define VFX_FLAG(a) (*(const uint8_t *)GP(a))
-static void add_vfx_buffer(const char *name, uint64_t buffer, int32_t copy) {
-    if (VFX_FLAG(buffer)) spine_check_state_add(name, G64(buffer + 0x20) + G64(buffer + 0x8) * copy, (uint32_t)G64(buffer + 0x30));
-}
-static void add_vfx_set_copies(uint64_t set, int32_t copy) {
-    spine_check_state_add("the drawn emitters' count", set + 0x20, 4);
-    spine_check_state_add("the drawn emitters", G64(set + 0xf0), 8 * G32(set + 0x24));
-    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
-        const uint64_t emitter = G64(G64(set + 0xc0) + 8 * i);
-        if (VFX_FLAG(emitter + 0x24) != 1) continue;
-        spine_check_state_add("an emitter's dirty ranges", emitter + 0x110, 0x18);
-        spine_check_state_add("an emitter's time", G64(emitter + 0x108), 4);
-        add_vfx_buffer("an emitter's values", emitter + 0x1b8, copy);
-        if (G32(emitter + 0x20) == 1) add_vfx_buffer("an emitter's particles", emitter + 0x288, copy);
-        add_vfx_buffer("an emitter's live list", emitter + 0x2e0, copy);
-        if (VFX_FLAG(emitter + 0x4f0)) spine_check_state_add("an emitter's block", G64(emitter + 0x508) + G64(emitter + 0x520) * copy, 0x1d0);
-    }
-}
-/* (what is made: the set, the lists and slots in its memory, the random numbers. libs gets the memory that the game's version
-   got: the two heaps' answers are kept) */
 extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
-static void add_vfx_made(uint64_t set) {
-    const uint32_t count = G32(set + 0xc8);
-    spine_check_state_add("a set's emitters", G64(set + 0xc0), 8 * count);
-    spine_check_state_add("a set's draw order", G64(set + 0xd8), 8 * count);
-    spine_check_state_add("a set's drawn emitters", G64(set + 0xf0), 8 * count);
-    for (uint32_t i = 0; i < count; i++) {   /* (the slot's last word is not written) */
-        spine_check_state_add("a set's slot", G64(set + 0x3f8) + 0x30 * i, 0x2c);
-        spine_check_state_add("a new emitter", G64(G64(set + 0xc0) + 8 * i), 0xb50);
-    }
-}
-static void clear_vfx_made(const uint64_t lists[4], uint32_t count) {
-    for (int i = 0; i < 3; i++) memset(GP(lists[i]), 0xcd, 8 * count);
-    for (uint32_t i = 0; i < count; i++) memset(GP(lists[3] + 0x30 * i), 0xcd, 0x2c);
-}
 PATCH_FUNC(0x8126f440, word(0xd503237f), body(0x3aa31e13389830ea), aapcs, w0, vfx_set_create, orig, as(x0, set), as(x1, owner), as(w2, number), as(x3, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, owner, number, info);
-    const int checked = spine_check_state_begin();
-    uint32_t result = 0;
-    if (checked) {
-        const uint64_t context = G64(info), heap = G64(context + 0x38) + 8, gpu_heap = G64(context + 0x40);
-        spine_check_state_add("a set", set, 0x4d0);
-        spine_check_state_add("the random numbers", context + 0x8, 0x20);
-        result = (uint32_t)guest_orig(orig, set, owner, number, info);
-        if (result & 1) {
-            const uint64_t lists[4] = {G64(set + 0xc0), G64(set + 0xd8), G64(set + 0xf0), G64(set + 0x3f8)};
-            t_answers.n = 0;
-            t_answers.next = 0;
-            add_answer(heap, 0x18, G64(set + 0x3e8));
-            if (VFX_FLAG(set + 0x410)) add_answer(gpu_heap, 0x10, G64(set + 0x4a0));
-            if ((int32_t)G32(G64(owner + 0x48) + 0x5c) > 0) add_answer(gpu_heap, 0x10, G64(set + 0x388));
-            add_vfx_made(set);
-            spine_check_state_libs();
-            /* (the state as it was does not have the lists: their places are the game's) */
-            clear_vfx_made(lists, G32(G64(owner + 0x48) + 0x10));
-        } else spine_check_state_libs();
-    }
+    if (!api) return guest_orig(orig, set, owner, number, info);
     const uint32_t libs = (uint32_t)api->spine_vfx_set_create(GP(set), GP(owner), number, GP(info)) & 1;
     if (libs) G32(set + 0x3b4) = determinism_eset_seed(set, owner, G32(set + 0x3b4));
-    if (checked) {
-        if (t_answers.next != t_answers.n) hos_log("spine check: effect set's making: %d of %d answers of the heaps used", t_answers.next, t_answers.n);
-        t_answers.n = t_answers.next = 0;
-        spine_check_state_end(libs == (result & 1) ? "effect set's making" : "effect set's making, another result");
-    }
     return libs;
-}
-/* (a set's set-up: the set, its memory, its emitters with theirs, their part of the GPU's memory, the random numbers. The
-   check runs the game's version first, so what is made elsewhere is made twice: buffers, and the objects of one module) */
-static void add_vfx_set(uint64_t set, uint64_t info) {
-    spine_check_state_add("a set", set, 0x4c8);
-    spine_check_state_add("a set's info", info, 0x30);
-    spine_check_state_add("a set's memory", G64(set + 0x4a8), (uint32_t)G64(set + 0x4b0));
-    spine_check_state_add("a set's drawn emitters", G64(set + 0xd8), 8 * G32(set + 0xc8));
-    spine_check_state_add("a set's slots", G64(set + 0x3f8), 0x30 * G32(set + 0xc8));
-    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
-        const uint64_t slot = G64(set + 0x3f8) + 0x30 * i, emitter = G64(G64(set + 0xc0) + 8 * i);
-        spine_check_state_add("an emitter's memory", G64(slot), (uint32_t)G64(slot + 0x8));
-        spine_check_state_add("an emitter's random numbers", G64(emitter + 0x68), 0x20);
-    }
-    if (VFX_FLAG(set + 0x410)) spine_check_state_add("a set's GPU memory", gfx_buffer_map(set + 0x430), (uint32_t)G64(set + 0x498));
-}
-/* (the renderers' modules, which they allocate) */
-static void follow_vfx_set(uint64_t set) {
-    for (uint32_t i = 0; i < G32(set + 0xc8); i++) {
-        const uint64_t emitter = G64(G64(set + 0xc0) + 8 * i);
-        if (VFX_FLAG(emitter + 0x24) != 1) continue;
-        for (uint32_t k = 0; k < G32(emitter + 0x58); k++) {
-            const uint64_t renderer = G64(G64(emitter + 0x50) + 8 * k);
-            if (VFX_FLAG(renderer + 0x40) == 1) spine_check_state_follow("a renderer's module", renderer + 0x30, G32(renderer + 0x38));
-        }
-    }
 }
 PATCH_FUNC(0x8126f660, word(0xd503237f), body(0x4cd196115e77c5f1), aapcs, w0, vfx_set_init, orig, as(x0, set), as(x1, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, info);
-    const int checked = spine_check_state_begin();
-    uint32_t result = 0;
-    if (checked) {
-        add_vfx_set(set, info);
-        result = (uint32_t)guest_orig(orig, set, info);
-        follow_vfx_set(set);
-        spine_check_state_libs();
-    }
-    const uint32_t libs = (uint32_t)api->spine_vfx_set_init(GP(set), GP(info));
-    if (checked) spine_check_state_end((libs & 1) == (result & 1) ? "effect set's set-up" : "effect set's set-up, another result");
-    return libs;
+    if (!api) return guest_orig(orig, set, info);
+    return (uint32_t)api->spine_vfx_set_init(GP(set), GP(info));
 }
 /* (the emitters that start later) */
 PATCH_FUNC(0x8126ff40, word(0xb9401c08), body(0x21596c1dffdd6914), aapcs, none, vfx_set_init_pending, orig, as(x0, set), as(x1, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, set, info);
         return;
     }
-    const int checked = (int32_t)G32(set + 0x1c) > 0 && spine_check_state_begin();
-    if (checked) {
-        add_vfx_set(set, info);
-        guest_orig(orig, set, info);
-        follow_vfx_set(set);
-        spine_check_state_libs();
-    }
     api->spine_vfx_set_init_pending(GP(set), GP(info));
-    if (checked) spine_check_state_end("effect set's later set-up");
 }
 /* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
 PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, orig, as(x0, set), as(w1, copy), as(x2, info)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, set, copy, info);
         return;
     }
-    const int checked = spine_check_state_begin();
-    if (checked) {
-        add_vfx_set_copies(set, (int32_t)copy);
-        guest_orig(orig, set, copy, info);
-        spine_check_state_libs();
-    }
     api->spine_vfx_set_write(GP(set), copy, GP(info));
-    if (checked) spine_check_state_end("effect set's copies");
 }
 PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target, orig,
            as(x0, from), as(x1, holder), as(x2, to)) {
@@ -812,10 +626,7 @@ PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_copy_target");
-    const int alternate = spine_alternate_begin("pass_copy_target");
-    if (alternate == 1) guest_orig(orig, from, holder, to);
-    else api->spine_copy_texture(GP(from), GP(holder), GP(to));
-    if (alternate) spine_alternate_end();
+    api->spine_copy_texture(GP(from), GP(holder), GP(to));
 }
 PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, scene_listener_draw, orig,
            as(x0, scene), as(x1, event)) {
@@ -823,22 +634,7 @@ PATCH_FUNC(0x80279e10, word(0xd503237f), body(0xb0c0e39b27e118d2), aapcs, w0, sc
     if (!api) return guest_orig(orig, scene, event);
     static volatile int32_t n;
     count_call(&n, "scene_listener_draw");
-    /* (a check of its own for each phase and face of the two cubes that take turns) */
-#define FACES(cube, phase) {"cube listener " cube " " phase " 0", "cube listener " cube " " phase " 1", "cube listener " cube " " phase " 2", \
-                            "cube listener " cube " " phase " 3", "cube listener " cube " " phase " 4", "cube listener " cube " " phase " 5"}
-#define PHASES(cube) {FACES(cube, "0"), FACES(cube, "1"), FACES(cube, "2")}
-    static const char *const names[2][3][6] = {PHASES("a"), PHASES("b")};
-#undef PHASES
-#undef FACES
-    const char *capture = (const char *)GP(*(const uint64_t *)GP(event + 8));   /* (agl::env::CubeCaptureEvent's) */
-    const char *entry = (const char *)GP(*(const uint64_t *)(capture + 0x18));
-    const char *unit = (const char *)GP(*(const uint64_t *)(entry + 0x160));
-    const uint32_t face = *(const uint32_t *)(capture + 0x28), phase = *(const uint32_t *)(capture + 0x30), cube = *(const uint32_t *)(unit + 0x12c);
-    const int isScene = *(const uint32_t *)GP(event + 0x10) == 0;
-    const int alternate = isScene && cube < 2 && phase < 3 && face < 6 ? spine_alternate_begin(names[cube][phase][face]) : 0;
-    if (alternate == 1) guest_orig(orig, scene, event);
-    else api->spine_cube_face(GP(scene), GP(event));
-    if (alternate) spine_alternate_end();
+    api->spine_cube_face(GP(scene), GP(event));
     return 1;
 }
 PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, pass_stars, orig, as(x0, stars), as(x1, holder), as(x2, view)) {
@@ -849,10 +645,7 @@ PATCH_FUNC(0x80663980, word(0x395c0008), body(0x59792c4d23d29662), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_stars");
-    const int alternate = spine_alternate_begin("pass_stars");
-    if (alternate == 1) guest_orig(orig, stars, holder, view);
-    else api->spine_stars(GP(stars), GP(holder), GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_stars(GP(stars), GP(holder), GP(view));
 }
 PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pass_draw_main_screen, orig,
            as(x0, screen), as(x1, holder)) {
@@ -860,9 +653,7 @@ PATCH_FUNC(0x802ab6c0, word(0xd503237f), body(0x261cf3f5acec056c), aapcs, x0, pa
     if (!api) return guest_orig(orig, screen, holder);
     static volatile int32_t n;
     count_call(&n, "pass_draw_main_screen");
-    const int alternate = spine_alternate_begin("pass_draw_main_screen");
-    const uint64_t buffer = alternate == 1 ? guest_orig(orig, screen, holder) : api->spine_main_screen(GP(screen), GP(holder));
-    if (alternate) spine_alternate_end();
+    const uint64_t buffer = api->spine_main_screen(GP(screen), GP(holder));
     return buffer;
 }
 PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, pass_final_blit, orig,
@@ -874,10 +665,7 @@ PATCH_FUNC(0x80285b00, word(0xd503237f), body(0x0b080d6dddd1f3e9), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_final_blit");
-    const int alternate = spine_alternate_begin("pass_final_blit");
-    if (alternate == 1) guest_orig(orig, blit, holder, window);
-    else api->spine_window_blit(GP(blit), GP(holder), GP(window));
-    if (alternate) spine_alternate_end();
+    api->spine_window_blit(GP(blit), GP(holder), GP(window));
 }
 PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, layer_lists_call, orig, as(x0, holder), as(x1, lists), as(w2, count)) {
     const hr_host_api *api = spine();
@@ -886,14 +674,8 @@ PATCH_FUNC(0x807cd380, word(0x7100045f), body(0x5d617c4f7e78cafb), aapcs, none, 
         return;
     }
     static volatile int32_t n;
-    const int checked = spine_check_game("lists", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, holder, lists, count);
-        spine_check_dry();
-    }
     count_call(&n, "layer_lists_call");
     api->spine_layer_lists_call(GP(holder), GP(lists), (int32_t)count);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8006cd60, word(0xd503237f), body(0xa2d4d563fdbda77b), aapcs, none, layer_list_record_post, orig,
            as(x0, display), as(x1, layer), as(w2, sort_key)) {
@@ -981,25 +763,16 @@ PATCH_FUNC(0x80083580, word(0xf9400c01), body(0xdc4477d8dfeb6a1a), aapcs, none, 
     api->spine_layer_job_run(GP(job));
 }
 
-/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job; 2: a check began: the game's recorder runs, then spine_check_dry, this again and spine_check_end) */
+/* render_job_record 0x80084de0, from eng_jobs.c's patch of it (1: libs recorded the job) */
 int spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t key, uint64_t pass, uint64_t range,
                      uint64_t arg) {
     const hr_host_api *api = spine();
     if (!api) return 0;
     static volatile int32_t n;
-    if (spine_check_game("render job", queue, holder, pass, 0)) return 2;
     count_call(&n, "render_job_record");
-    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg), spine_check_mode() == SPINE_CHECK_DRY);
+    api->spine_render_job(GP(queue), GP(holder), GP(pool), GP(key), GP(pass), GP(range), GP(arg));
     return 1;
 }
-/* (hr.spine_check=2: the command list pool the game's second recording takes from) */
-static void *check_pool(uint64_t pool) {
-    void *copy = m_spine->spine_check_pool_make(GP(pool));
-    call_host(imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi, (uint64_t[]){ARG(copy) + 8, 0, 0}, 3);
-    return copy;
-}
-uint64_t spine_check_pool(uint64_t pool) { return (uint64_t)(uintptr_t)check_pool(pool); }
-void spine_check_pool_done(uint64_t copy) { m_spine->spine_check_pool_free(GP(copy)); }
 PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, pass_draw_inline, orig,
            as(x0, queue), as(x1, holder), as(x2, key), as(x3, pass), as(x4, range), as(x5, flags), as(x6, out), as(x7, arg)) {
     const hr_host_api *api = spine();
@@ -1008,20 +781,14 @@ PATCH_FUNC(0x80681320, word(0xd503237f), body(0x986772dbb59ae789), aapcs, none, 
         return;
     }
     static volatile int32_t n;
-    const int checked = spine_check_game("inline pass", queue, holder, pass, out);
-    if (checked) {
-        guest_orig(orig, queue, holder, key, pass, range, flags, out, arg);
-        spine_check_dry();
-    }
     count_call(&n, "pass_draw_inline");
     api->spine_pass_inline(GP(queue), GP(holder), GP(key), GP(pass), GP(range), (uint32_t)flags, GP(out), GP(arg));
-    if (checked) spine_check_end();
 }
 
 PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pass_jobs, orig,
            as(x0, view), as(x1, holder), as(w2, pass)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return (uint32_t)guest_orig(orig, view, holder, pass);
+    if (!api) return (uint32_t)guest_orig(orig, view, holder, pass);
     static volatile int32_t n;
     count_call(&n, "pass_job_caller");
     return api->spine_pass_jobs(GP(view), GP(holder), (uint32_t)pass);
@@ -1029,7 +796,7 @@ PATCH_FUNC(0x806688c0, word(0xd503237f), body(0x1e20a7a1df2bc31a), aapcs, w0, pa
 PATCH_FUNC(0x8028a2a0, word(0xd503237f), body(0xcc7972a5aa0183c0), aapcs, none, pass_key, orig,
            as(x0, view), as(x1, holder), as(x2, key)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, view, holder, key);
         return;
     }
@@ -1061,104 +828,24 @@ PATCH_FUNC(0x808a3050, word(0xd503237f), body(0x428704bed4686102), aapcs, none, 
         guest_orig(orig, pass, index);
         return;
     }
-    const uint32_t set = index < G32(pass + 0x590) ? index : 0;
-    const uint64_t block = G64(pass + 0x598) + 200 * set;   /* (a uniform block: its current copy's data +0x18, its size +0x40) */
-    if (!spine_check_memory_game(G64(block + 0x18), G32(block + 0x40))) {
-        static volatile int32_t n;
-        count_call(&n, "ubo_env_block_write");
-        api->spine_env_block_write(GP(pass), (int32_t)index);
-        return;
-    }
-    guest_orig(orig, pass, index);
-    spine_check_memory_libs();
+    static volatile int32_t n;
+    count_call(&n, "ubo_env_block_write");
     api->spine_env_block_write(GP(pass), (int32_t)index);
-    spine_check_memory_end("environment block");
 }
 
-/* The choice of the 3D's scale. With hr.spine_check the game's version runs first, then libs' from the same state: the
-   result, the object and its samples are compared */
 PATCH_FUNC(0x80825aa0, word(0xd503237f), body(0x9d50b626cf21c98a), aapcs, x0, resolution_update, orig, as(x0, resolution), as(x1, frame)) {
     const hr_host_api *api = frame_spine_any();
     if (!api) return guest_orig(orig, resolution, frame);
-    if (spine_check_control() != 1) return api->spine_resolution_update(GP(resolution), GP(frame));
-    enum { OBJECT = 0x1cc, SAMPLES = 2000 * 8 };
-    static uint8_t object[2][OBJECT], samples[2][SAMPLES];
-    const uint32_t n = G32(resolution + 0x28) * 8u <= SAMPLES ? G32(resolution + 0x28) * 8u : SAMPLES;
-    const uint64_t at = G64(resolution + 0x30);
-    const int runs = hos_dynres_runs;
-    memcpy(object[0], GP(resolution), OBJECT), memcpy(samples[0], GP(at), n);
-    const uint64_t game = guest_orig(orig, resolution, frame);
-    memcpy(object[1], GP(resolution), OBJECT), memcpy(samples[1], GP(at), n);
-    memcpy(GP(resolution), object[0], OBJECT), memcpy(GP(at), samples[0], n);
-    hos_dynres_runs = runs;
-    const uint64_t libs = api->spine_resolution_update(GP(resolution), GP(frame));
-    static int32_t checks, differ;
-    static int32_t dynamic;
-    dynamic += hos_dynres_runs != runs;
-    const int wrong = (game & 0xffffffffffull) != libs || memcmp(object[1], GP(resolution), OBJECT) || memcmp(samples[1], GP(at), n);
-    if (wrong && differ++ < 5) {
-        hos_log("spine check: resolution: DIFFERS: result game %#llx, libs %#llx; samples %s", (unsigned long long)game, (unsigned long long)libs,
-                memcmp(samples[1], GP(at), n) ? "differ" : "equal");
-        for (int i = 0, shown = 0; i < OBJECT && shown < 8; i += 4)
-            if (memcmp(object[1] + i, GP(resolution + i), 4))
-                hos_log("spine check: resolution: +%#x: game %#x, libs %#x", i, *(const uint32_t *)(object[1] + i), G32(resolution + i)), shown++;
-    }
-    if (++checks % 100 == 1)
-        hos_log("spine check: resolution: %d updates (%d of them the game's own choice), %d differ; last %#llx", checks, dynamic, differ, (unsigned long long)libs);
-    return libs;
+    return api->spine_resolution_update(GP(resolution), GP(frame));
 }
 
-/* The sizes the 3D's scale is taken from, and the start of its choice. With hr.spine_check the game's version runs first,
-   then libs' from the same state: what they write is compared, the levels in their order */
-typedef struct { uint32_t scene[8], control[8], levels[2 * 32]; uint32_t count; } ResolutionBase;
-static void resolution_base_read(ResolutionBase *b, uint64_t scene) {
-    memset(b, 0, sizeof *b);
-    const uint64_t control = G64(scene + 0xb48);
-    const uint32_t s[] = {G32(scene + 0xe2c), G32(scene + 0xe50), G32(scene + 0xe54), G32(scene + 0xe58), G32(scene + 0xd84)};
-    const uint32_t c[] = {G32(control + 0xc), G32(control + 0x10), G32(control + 0x174), G32(control + 0x178), G32(control + 0x180) & 0xffff,
-                          G32(control + 0x1c0), G32(control + 0x1c4), G32(control + 0x1c8)};
-    memcpy(b->scene, s, sizeof s), memcpy(b->control, c, sizeof c);
-    for (uint64_t n = G64(control + 0x198); n != control + 0x190 && b->count < 32; n = G64(n + 8)) {
-        b->levels[2 * b->count] = G32(n - 8), b->levels[2 * b->count + 1] = G32(n - 4);
-        b->count++;
-    }
-    if (b->count != G32(control + 0x1a0)) b->count = 0xff;
-}
-static void resolution_base_compare(const char *what, const ResolutionBase *game, uint64_t scene) {
-    ResolutionBase libs;
-    resolution_base_read(&libs, scene);
-    float f[3];
-    memcpy(f, &libs.scene[1], sizeof f);
-    hos_log("spine check: %s: %s; %u levels, against %.0f, base %.0f x %.0f, flags %#x", what, memcmp(game, &libs, sizeof libs) ? "DIFFERS" : "equal",
-            libs.count, (double)f[0], (double)f[1], (double)f[2], libs.scene[0]);
-    for (size_t i = 0, shown = 0; i < sizeof libs / 4 && shown < 6; i++)
-        if (((const uint32_t *)game)[i] != ((const uint32_t *)&libs)[i])
-            hos_log("spine check: %s: word %zu: game %#x, libs %#x", what, i, ((const uint32_t *)game)[i], ((const uint32_t *)&libs)[i]), shown++;
-}
-static void resolution_base_spoil(uint64_t scene, uint32_t flags) {
-    const uint64_t control = G64(scene + 0xb48);
-    G32(scene + 0xe2c) = flags;
-    G32(scene + 0xe50) = G32(scene + 0xe54) = G32(scene + 0xe58) = 0;
-    G32(control + 0x10) = 0;
-}
 PATCH_FUNC(0x80ea2f30, word(0xd503237f), body(0xe701b545072fcbe9), aapcs, none, base_resolution, orig, as(x0, scene), as(w1, mode)) {
     const hr_host_api *api = frame_spine_any();
     if (!api) {
         guest_orig(orig, scene, mode);
         return;
     }
-    if (spine_check_control() != 1) {
-        api->spine_base_resolution(GP(scene), (int32_t)mode);
-        return;
-    }
-    const uint32_t flags = G32(scene + 0xe2c);
-    ResolutionBase game;
-    resolution_base_spoil(scene, flags);
-    guest_orig(orig, scene, mode);
-    resolution_base_read(&game, scene);
-    resolution_base_spoil(scene, flags);
     api->spine_base_resolution(GP(scene), (int32_t)mode);
-    resolution_base_compare("base resolution", &game, scene);
 }
 PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, resolution_restart, orig, as(x0, scene)) {
     const hr_host_api *api = frame_spine_any();
@@ -1166,83 +853,9 @@ PATCH_FUNC(0x831f41d0, word(0xd503237f), body(0xd54971cad313a89f), aapcs, none, 
         guest_orig(orig, scene);
         return;
     }
-    if (spine_check_control() != 1) {
-        api->spine_resolution_restart(GP(scene));
-        return;
-    }
-    const uint64_t control = G64(scene + 0xb48);
-    const uint32_t flags = G32(scene + 0xe2c);
-    ResolutionBase game;
-    guest_orig(orig, scene);
-    resolution_base_read(&game, scene);
-    /* (other values first, so that one that is not written shows) */
-    G32(scene + 0xe2c) = flags, G32(scene + 0xd84) = 0x7f800000, G32(control + 0x174) = 1, G32(control + 0x178) = 1;
-    *(uint16_t *)GP(control + 0x180) = 0x101;
     api->spine_resolution_restart(GP(scene));
-    resolution_base_compare("resolution restart", &game, scene);
 }
 
-/* (only what the function writes is put back: there are locks of other threads between the fields)
-   The scene's update before its pictures. With hr.spine_check the game's version runs first, then libs' from the same
-   state, and all that the two write is compared. Not when something starts over or loads (a second run would do it twice) */
-enum { SCENE_REGIONS = 1024, SCENE_BYTES = 0x60000 };
-typedef struct { uint64_t at; uint32_t size, offset; const char *name; } SceneRegion;
-static SceneRegion s_scene_regions[SCENE_REGIONS];
-static int s_scene_region_count, s_scene_full;   /* (full: not all can be put back) */
-static uint32_t s_scene_bytes;
-static uint8_t s_scene_before[SCENE_BYTES], s_scene_game[SCENE_BYTES];
-static void scene_region(const char *name, uint64_t at, uint32_t size) {
-    if (!at) return;
-    if (s_scene_region_count == SCENE_REGIONS || s_scene_bytes + size > SCENE_BYTES) {
-        s_scene_full = 1;
-        return;
-    }
-    s_scene_regions[s_scene_region_count++] = (SceneRegion){at, size, s_scene_bytes, name};
-    s_scene_bytes += (size + 7) & ~7u;
-}
-static void scene_regions(uint64_t scene) {
-    s_scene_region_count = s_scene_full = 0, s_scene_bytes = 0;
-    const uint64_t list = G64(G64(ARG(IMG_PTR(0x84c9e880))));
-    const uint64_t slots = G64(list + 0x58), pipeline = G64(slots), control = G64(scene + 0xb48), grid = G64(scene + 0xaf8);
-    scene_region("scene", scene, 0xcf8);   /* (a lock is next) */
-    scene_region("scene's second part", scene + 0xd18, 0x1600 - 0xd18);
-    /* (a frame's last word but one is an unused gap in which the game leaves stack bytes; the object holds three frames) */
-    static const uint32_t choice[][2] = {{0, 0xa4}, {0xa8, 0x108}, {0x10c, 0x16c}, {0x170, 0x1cc}};
-    for (size_t i = 0; i < sizeof choice / sizeof *choice; i++) scene_region("choice", control + choice[i][0], choice[i][1] - choice[i][0]);
-    scene_region("samples", G64(control + 0x30), G32(control + 0x28) * 8 <= 16000 ? G32(control + 0x28) * 8 : 16000);
-    scene_region("pipeline time", pipeline + 0x3b3c, 4);
-    scene_region("pipeline flags", pipeline + 0x3b14, 4);
-    if (G64(pipeline + 0x30f0)) scene_region("probe texture a", G64(pipeline + 0x30f0) + 0x1168, 8), scene_region("probe texture b", G64(pipeline + 0x30f0) + 0x1218, 8);
-    for (uint32_t i = 0; i < G32(scene + 0x988) && i < 4; i++) {
-        scene_region("item", G64(scene + 0x990) + 0x8d0 * i, 0x18);
-        const uint64_t holder = G64(G64(scene + 0x990) + 0x8d0 * i);
-        if (holder) {
-            scene_region("holder's camera", holder + 0x78, 16), scene_region("holder's flags", holder + 0x90, 4);
-            scene_region("holder's color", holder + 0x9c, 16), scene_region("holder's last flags", holder + 0x8e8, 4);
-        }
-    }
-    for (uint32_t i = 0; i < G32(scene + 0x998) && i < 4; i++) scene_region("second item", G64(scene + 0x9a0) + 0x648 * i, 0x18);
-    scene_region("grid's lists", grid + 0x40, 0x38);
-    scene_region("grid's count", grid + 0x120, 4);
-    scene_region("grid's others", G64(grid + 0x60), G32(grid + 0x5c) * 8);
-    scene_region("grid's main", G64(grid + 0x70), G32(grid + 0x6c) * 8);
-    for (uint64_t n = G64(grid + 0x48); n != grid + 0x40; n = G64(n + 8)) scene_region("grid's node", n, 16);
-    scene_region("focus", G64(scene + 0xb78), 0x28);
-    scene_region("focus views", G64(G64(scene + 0xb78) + 0x10), G32(G64(scene + 0xb78) + 8) * 0x28);
-    scene_region("depth of field", G64(G64(scene + 0xb38) + 0x10), G32(G64(scene + 0xb38) + 8) * 0x2e0);
-    scene_region("sun shadow", G64(scene + 0xb30) + 0x24, 4);
-    scene_region("sun shadow's view", G64(G64(scene + 0xb30) + 0x18), 0x10);
-    scene_region("probe copy", G64(scene + 0xbf0), 0x50);
-    scene_region("fog", G64(scene + 0xc50) + 0x18, 8);
-    scene_region("local shadow flags", G64(scene + 0xba8) + 0xc0c, 4);
-    const uint64_t config = G64(pipeline + 0x1b70);
-    for (uint32_t i = 0; i < G32(config + 8) && i < 4; i++) scene_region("view scale", G64(config + 0x10) + 0x53d8 * i + 0x5328, 8);
-    scene_region("picture settings", G64(G64(ARG(IMG_PTR(0x84ca9c20)))) + 8, 2);
-    scene_region("anti-aliasing", G64(G64(ARG(IMG_PTR(0x84ca9c20)))) + 0xb0, 1);
-    scene_region("bake state", G64(scene + 0xc70) + 0x28, 4);
-}
-static void scene_copy_out(uint8_t *to) { for (int i = 0; i < s_scene_region_count; i++) memcpy(to + s_scene_regions[i].offset, GP(s_scene_regions[i].at), s_scene_regions[i].size); }
-static void scene_copy_in(const uint8_t *from) { for (int i = 0; i < s_scene_region_count; i++) memcpy(GP(s_scene_regions[i].at), from + s_scene_regions[i].offset, s_scene_regions[i].size); }
 extern volatile uint64_t hos_res_module;   /* (runtime/nn_vi.c logs the 3D's scale from it) */
 PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, scene_update, orig, as(x0, scene), as(w1, paused)) {
     const hr_host_api *api = frame_spine_any();
@@ -1251,94 +864,18 @@ PATCH_FUNC(0x831f3200, word(0x39788008), body(0x8276292566fdd672), aapcs, none, 
         return;
     }
     hos_res_module = scene;
-    static int32_t compared, plain, differ;
-    const int quiet = spine_check_control() != 1 || !(G32(scene + 0xe20) & 2) || (G32(scene + 0xe40) & 0xffffff) || G32(G64(scene + 0xc70) + 0x28) == 1 || G32(G64(scene + 0xc70) + 0x28) == 3 || (G32(scene + 0xe20) & 0x40) || (G64(scene + 0xe20) & (1u << 10));
-    if (quiet) {
-        api->spine_scene_update(GP(scene), paused);
-        plain++;
-        return;
-    }
-    const int runs = hos_dynres_runs;
-    scene_regions(scene);
-    if (s_scene_full) {
-        api->spine_scene_update(GP(scene), paused);
-        plain++;
-        return;
-    }
-    scene_copy_out(s_scene_before);
-    guest_orig(orig, scene, paused);
-    scene_copy_out(s_scene_game);
-    scene_copy_in(s_scene_before);
-    hos_dynres_runs = runs;
     api->spine_scene_update(GP(scene), paused);
-    int bad = 0;
-    for (int i = 0; i < s_scene_region_count; i++) {
-        const SceneRegion *r = &s_scene_regions[i];
-        if (!memcmp(s_scene_game + r->offset, GP(r->at), r->size)) continue;
-        bad = 1;
-        if (differ < 8)
-            for (uint32_t k = 0, shown = 0; k + 4 <= r->size && shown < 4; k += 4)
-                if (*(uint32_t *)(s_scene_game + r->offset + k) != G32(r->at + k))
-                    hos_log("spine check: scene update: %s +%#x: game %#x, libs %#x", r->name, k, *(uint32_t *)(s_scene_game + r->offset + k), G32(r->at + k)), shown++;
-    }
-    differ += bad;
-    if (++compared % 100 == 1) hos_log("spine check: scene update: %d compared, %d differ, %d not compared; %d regions, %u bytes", compared, differ, plain, s_scene_region_count, s_scene_bytes);
 }
 
-/* The display's size and mode. With hr.spine_check the game's version runs first, then libs' from the same state: what they
-   write in the settings, the target, the display and the window is compared. The listeners are called by both */
-static void display_regions(uint64_t settings, uint64_t target) {
-    s_scene_region_count = s_scene_full = 0, s_scene_bytes = 0;
-    scene_region("settings", settings + 8, 0x550 - 8);
-    scene_region("settings' last byte", settings + 0x5a4, 1);
-    const uint64_t display = G64(G64(G64(G64(ARG(IMG_PTR(0x84ca6bc0)))) + 0x18));
-    scene_region("output's flags", display + 0x590, 5), scene_region("output's size", display + 0x780, 8), scene_region("output's changes", display + 0x7d0, 4);
-    scene_region("window's crop", G64(G64(G64(ARG(IMG_PTR(0x84cacc98)))) + 0x80) + 0xab, 0x11);
-    if (target) scene_region("target", target + 0x233, 0x15);
-}
-GUEST_FN_PTR(p_display_cast, x0, as(x0, uint64_t, object), as(x1, uint64_t, type));
 PATCH_FUNC(0x806702e0, word(0xd503237f), body(0xa9089638bcebe7ee), aapcs, none, display_update, orig, as(x0, settings), as(x1, target)) {
     const hr_host_api *api = frame_spine_any();
     if (!api) {
         guest_orig(orig, settings, target);
         return;
     }
-    if (spine_check_control() != 1) {
-        api->spine_display_update(GP(settings), GP(target));
-        return;
-    }
-    static int32_t compared, differ, changed;
-    const int refresh = oot_frame_refresh(0);
-    const uint32_t frame = G32(settings + 0x10) ^ G32(settings + 0x14) << 16;
-    const uint64_t type = G64(ARG(IMG_PTR(0x84cb4810)));
-    const uint64_t owner = G64(type) ? p_display_cast(CODE(*(void **)GP(G64(target))), target, type) : 0;
-    display_regions(settings, owner);
-    scene_copy_out(s_scene_before);
-    guest_orig(orig, settings, target);
-    scene_copy_out(s_scene_game);
-    scene_copy_in(s_scene_before);
-    if (refresh) oot_frame_refresh(1);
     api->spine_display_update(GP(settings), GP(target));
-    int bad = 0;
-    for (int i = 0; i < s_scene_region_count; i++) {
-        const SceneRegion *r = &s_scene_regions[i];
-        for (uint32_t k = 0; k < r->size; k++)
-            if (s_scene_game[r->offset + k] != *(uint8_t *)GP(r->at + k)) {
-                if (differ < 8) hos_log("spine check: display: %s +%#x: game %#x, libs %#x", r->name, k, s_scene_game[r->offset + k], *(uint8_t *)GP(r->at + k));
-                bad = 1;
-                break;
-            }
-    }
-    differ += bad;
-    const int is_changed = refresh || frame != (G32(settings + 0x10) ^ G32(settings + 0x14) << 16);
-    changed += is_changed;
-    if (++compared % 100 == 1 || is_changed)
-        hos_log("spine check: display: %d compared, %d differ, %d with a new frame size or a refresh; frame %u x %u, mode %u, profile %u, target %s", compared, differ, changed, G32(settings + 0x10),
-                G32(settings + 0x14), *(uint8_t *)GP(settings + 0x54a), *(uint8_t *)GP(settings + 0x547), owner ? "compared" : "not compared");
 }
 
-/* The sun shadow's quality object (its sizes: our setting). With hr.spine_check the game's version runs first and all that the
-   two write in the object and in its views is compared */
 PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, sun_shadow_quality_init, orig, as(x0, quality), as(x1, context),
            as(x2, heap)) {
     const hr_host_api *api = frame_spine_any();
@@ -1346,64 +883,27 @@ PATCH_FUNC(0x80ea2450, word(0xd503237f), body(0x31f0ddf245d011d4), aapcs, none, 
         guest_orig(orig, quality, context, heap);
         return;
     }
-    if (!spine_check_control()) {
-        api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
-    } else {
-        uint8_t before[0x108], game[0x108], libs[0x108];
-        memcpy(before, GP(quality), sizeof before);
-        /* (outside the object: the module's flags, and a byte and a word of the first view's shadow. Set to other values
-           before each of the two, so that one that is not written shows) */
-        uint16_t *flags = (uint16_t *)GP(context + 0xd14);
-        uint8_t *shadow = (uint8_t *)GP(G64(context + 0xd60));
-        const uint16_t old_flags = *flags;
-        uint32_t outside[2][3];
-        *flags = old_flags & (uint16_t)~0x2002, shadow[0x4c8] = 1, *(uint32_t *)(shadow + 0x2b0) = 0;
-        guest_orig(orig, quality, context, heap);
-        outside[0][0] = *flags, outside[0][1] = shadow[0x4c8], outside[0][2] = *(uint32_t *)(shadow + 0x2b0);
-        memcpy(game, GP(quality), sizeof game);
-        memcpy(GP(quality), before, sizeof before);
-        *flags = old_flags & (uint16_t)~0x2002, shadow[0x4c8] = 1, *(uint32_t *)(shadow + 0x2b0) = 0;
-        api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
-        memcpy(libs, GP(quality), sizeof libs);
-        outside[1][0] = *flags, outside[1][1] = shadow[0x4c8], outside[1][2] = *(uint32_t *)(shadow + 0x2b0);
-        hos_log("spine check: sun shadow quality, outside its object: game %#x %u %u, libs %#x %u %u: %s", outside[0][0], outside[0][1], outside[0][2],
-                outside[1][0], outside[1][1], outside[1][2], memcmp(outside[0], outside[1], sizeof outside[0]) ? "DIFFER" : "equal");
-        uint64_t a, b;
-        memcpy(&a, game + 0x18, 8), memcpy(&b, libs + 0x18, 8);
-        const uint32_t views = *(const uint32_t *)(game + 0x10);
-        const int views_differ = !a || !b || memcmp(GP(a), GP(b), views * 16ull) != 0;
-        memcpy(game + 0x18, libs + 0x18, 8);   /* (each its own array) */
-        int differ = 0;
-        for (int i = 0; i < 0x108; i += 4)
-            if (memcmp(game + i, libs + i, 4) && differ++ < 8)
-                hos_log("spine check: sun shadow quality +%#x: libs %#x, game %#x", i, *(const uint32_t *)(libs + i), *(const uint32_t *)(game + i));
-        hos_log("spine check: sun shadow quality: %d words of 66 differ, %u views %s", differ, views, views_differ ? "DIFFER" : "equal");
-    }
+    api->spine_sun_shadow_quality_init(GP(quality), GP(context), GP(heap));
     const uint16_t *s = (const uint16_t *)GP(quality + 0x78);
     hos_log("frame spine: sun shadow sizes by libs: %u %u %u %u %u %u %u %u %u", s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]);
 }
 
-/* The sun shadow's pass, with hr.spine_check only (libs' step calls it here then, else its own): one frame the game's, the
-   next one libs' */
-/* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses). Inside a checked game pass the game's own run */
+/* ---- the view's depths (libs agl_DepthBufferDraw, gsys_DepthPasses) */
 PATCH_FUNC(0x8067a5f0, word(0xd503237f), body(0x054c5dce71c147cc), aapcs, none, pass_nld_levels, orig,
            as(x0, config), as(x1, holder), as(w2, view_slot)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, config, holder, view_slot);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_nld_levels");
-    const int alternate = spine_alternate_begin("pass_nld_levels");
-    if (alternate == 1) guest_orig(orig, config, holder, view_slot);
-    else api->spine_linear_depths(GP(config), GP(holder), (uint32_t)view_slot);
-    if (alternate) spine_alternate_end();
+    api->spine_linear_depths(GP(config), GP(holder), (uint32_t)view_slot);
 }
 PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, pass_nld_level, orig,
            as(x0, config), as(x1, holder), as(w2, view_slot), as(w3, mask), as(w4, second), as(w5, quarter), as(w6, from_linear)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, config, holder, view_slot, mask, second, quarter, from_linear);
         return;
     }
@@ -1414,7 +914,7 @@ PATCH_FUNC(0x8067a850, word(0xd503237f), body(0x91bfd9281322366e), aapcs, none, 
 PATCH_FUNC(0x8067aa20, word(0xd503237f), body(0x441b60b3abcba1de), aapcs, none, pass_raw_depth_chain, orig,
            as(x0, buffer), as(x1, holder), as(w2, level), as(w3, option)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, buffer, holder, level, option);
         return;
     }
@@ -1425,7 +925,7 @@ PATCH_FUNC(0x8067aa20, word(0xd503237f), body(0x441b60b3abcba1de), aapcs, none, 
 PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, pass_nld_chain, orig,
            as(x0, buffer), as(x1, holder), as(w2, level)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, buffer, holder, level);
         return;
     }
@@ -1436,7 +936,7 @@ PATCH_FUNC(0x80679b70, word(0xd503237f), body(0x97095ff04c8d515c), aapcs, none, 
 PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, depth_level_draw, orig,
            as(x0, buffer), as(x1, holder), as(w2, level), as(w3, flags)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, buffer, holder, level, flags);
         return;
     }
@@ -1447,57 +947,41 @@ PATCH_FUNC(0x80038030, word(0xd503237f), body(0x6b86c6bdbb695355), aapcs, none, 
 PATCH_FUNC(0x80660190, word(0xb9400808), body(0x0d6628293f631d43), aapcs, none, pass_sun_occlusion_clear, orig,
            as(x0, occlusion), as(x1, holder)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, occlusion, holder);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_sun_occlusion_clear");
-    const int alternate = spine_alternate_begin("pass_sun_occlusion_clear");
-    if (alternate == 1) guest_orig(orig, occlusion, holder);
-    else api->spine_sun_occlusion_clear(GP(occlusion), GP(holder));
-    if (alternate) spine_alternate_end();
+    api->spine_sun_occlusion_clear(GP(occlusion), GP(holder));
 }
 PATCH_FUNC(0x80668fc0, word(0xd503237f), body(0xc40b67e4c2a10381), aapcs, none, spine_sun_shadow_pass, orig,
            as(x0, shadow), as(x1, holder), as(x2, view)) {
-    const hr_host_api *api = spine();
-    const int alternate = api ? spine_alternate_begin("sun shadow pass") : 0;
-    if (alternate == 2) {
-        api->spine_sun_shadow_pass(GP(shadow), GP(holder), GP(view));
-    } else {
-        guest_orig(orig, shadow, holder, view);
-    }
-    if (alternate) spine_alternate_end();
+    guest_orig(orig, shadow, holder, view);
 }
 /* ---- the see-through models' depth, the light clusters */
 PATCH_FUNC(0x80680b80, word(0xd503237f), body(0x4abf964b8683bf9a), aapcs, none, pass_xlu_zprepass, orig,
            as(x0, groups), as(x1, holder), as(x2, view), as(w3, item_mask), as(w4, quiet), as(x5, arg), as(w6, camera)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, groups, holder, view, item_mask, quiet, arg, camera);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_xlu_zprepass");
-    const int alternate = spine_alternate_begin("pass_xlu_zprepass");
-    if (alternate == 1) guest_orig(orig, groups, holder, view, item_mask, quiet, arg, camera);
-    else api->spine_xlu_zprepass(GP(groups), GP(holder), GP(view), (uint32_t)item_mask, (uint32_t)quiet, GP(arg), (uint32_t)camera);
-    if (alternate) spine_alternate_end();
+    api->spine_xlu_zprepass(GP(groups), GP(holder), GP(view), (uint32_t)item_mask, (uint32_t)quiet, GP(arg), (uint32_t)camera);
 }
 /* ---- the view's targets cleared */
 PATCH_FUNC(0x8067fe20, word(0xf9429048), body(0x83b967ed49aa3f08), aapcs, none, scene_clear, orig,
            as(x0, deferred), as(x1, holder), as(x2, view), as(x3, debug)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, deferred, holder, view, debug);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_compute_12x1");
-    const int alternate = spine_alternate_begin("pass_compute_12x1");
-    if (alternate == 1) guest_orig(orig, deferred, holder, view, debug);
-    else api->spine_scene_clear(GP(G64(deferred + 0x18)), GP(holder), GP(view), debug ? GP(debug) : NULL);
-    if (alternate) spine_alternate_end();
+    api->spine_scene_clear(GP(G64(deferred + 0x18)), GP(holder), GP(view), debug ? GP(debug) : NULL);
 }
 /* (its depth grid's constants: 0x390 bytes of the view block's current copy) */
 PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, depth_grid_constants, orig, as(x0, buffer)) {
@@ -1506,173 +990,129 @@ PATCH_FUNC(0x80680730, word(0xd503237f), body(0x4da6e0b0c6676458), aapcs, none, 
         guest_orig(orig, buffer);
         return;
     }
-    if (!spine_check_memory_game(G64(buffer + 0x2ab0), 0x348)) {
-        api->spine_depth_write_constants(GP(buffer));
-        return;
-    }
-    guest_orig(orig, buffer);
-    spine_check_memory_libs();
-    G32(buffer + 0x18) -= 1;   /* (its frame count) */
     api->spine_depth_write_constants(GP(buffer));
-    spine_check_memory_end("depth grid constants");
 }
 /* ---- the view's depth prepared, and its copy for the soft edges */
 PATCH_FUNC(0x806790d0, word(0xd503237f), body(0x19bf7ac94c1b080b), aapcs, none, scene_depth_prepare, orig,
            as(x0, config), as(x1, holder), as(w2, view), as(w3, options), as(x4, frustum)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, config, holder, view, options, frustum);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_scene_depth_helper");
-    const int alternate = spine_alternate_begin("pass_scene_depth_helper");
-    if (alternate == 1) guest_orig(orig, config, holder, view, options, frustum);
-    else api->spine_scene_depth_prepare(GP(config), GP(holder), (uint32_t)view, (uint32_t)options, GP(frustum));
-    if (alternate) spine_alternate_end();
+    api->spine_scene_depth_prepare(GP(config), GP(holder), (uint32_t)view, (uint32_t)options, GP(frustum));
 }
 /* ---- the foliage's dispatches, the occlusion depth and the camera alpha (called by pass_vegetation_compute) */
 PATCH_FUNC(0x80290f20, word(0xd503237f), body(0x71f159742d1a9ae6), aapcs, none, foliage_culling, orig, as(x0, context), as(x1, holder), as(x2, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, context, holder, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "foliage_culling");
-    const int alternate = spine_alternate_begin("foliage_culling");
-    if (alternate == 1) guest_orig(orig, context, holder, view);
-    else api->spine_foliage_culling(GP(context), GP(holder), GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_foliage_culling(GP(context), GP(holder), GP(view));
 }
 PATCH_FUNC(0x808832f0, word(0xb9403008), body(0xe98219578a41dfb1), aapcs, none, foliage_mesh_placement, orig, as(x0, system), as(x1, holder), as(x2, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, system, holder, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "foliage_mesh_placement");
-    const int alternate = spine_alternate_begin("foliage_mesh_placement");
-    if (alternate == 1) guest_orig(orig, system, holder, view);
-    else api->spine_foliage_mesh_placement(GP(system), GP(holder), GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_foliage_mesh_placement(GP(system), GP(holder), GP(view));
 }
 PATCH_FUNC(0x80583d90, word(0xb9403008), body(0x0a85f2cac27b8aed), aapcs, none, foliage_shadow_impostors, orig, as(x0, system), as(x1, holder), as(x2, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, system, holder, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "foliage_shadow_impostors");
-    const int alternate = spine_alternate_begin("foliage_shadow_impostors");
-    if (alternate == 1) guest_orig(orig, system, holder, view);
-    else api->spine_foliage_shadow_impostors(GP(system), GP(holder), GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_foliage_shadow_impostors(GP(system), GP(holder), GP(view));
 }
 PATCH_FUNC(0x802ad740, word(0xd503237f), body(0x70de81a06fd26b47), aapcs, none, occlusion_depth, orig, as(x0, buffer), as(x1, holder), as(x2, callback), as(x3, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, buffer, holder, callback, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "occlusion_depth");
-    const int alternate = spine_alternate_begin("occlusion_depth");
-    if (alternate == 1) guest_orig(orig, buffer, holder, callback, view);
-    else api->spine_occlusion_depth(GP(buffer), GP(holder), GP(callback), GP(view));
-    if (alternate) spine_alternate_end();
+    api->spine_occlusion_depth(GP(buffer), GP(holder), GP(callback), GP(view));
 }
 PATCH_FUNC(0x80291fc0, word(0xd503237f), body(0x0b0c99b4ddf7d97d), aapcs, none, camera_alpha, orig, as(x0, renderer), as(x1, holder), as(w2, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, renderer, holder, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "camera_alpha");
-    const int alternate = spine_alternate_begin("camera_alpha");
-    if (alternate == 1) guest_orig(orig, renderer, holder, view);
-    else api->spine_camera_alpha(GP(renderer), GP(holder), (uint32_t)view);
-    if (alternate) spine_alternate_end();
+    api->spine_camera_alpha(GP(renderer), GP(holder), (uint32_t)view);
 }
 PATCH_FUNC(0x80684b20, word(0xd503237f), body(0xe971bc6e88170660), aapcs, w0, occlusion_queries, orig, as(x0, set), as(x1, holder), as(w2, view), as(w3, report)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) return guest_orig(orig, set, holder, view, report);
+    if (!api) return guest_orig(orig, set, holder, view, report);
     static volatile int32_t n;
     count_call(&n, "occlusion_queries");
-    const int alternate = spine_alternate_begin("occlusion_queries");
-    const uint64_t drawn = alternate == 1 ? guest_orig(orig, set, holder, view, report)
-                                          : api->spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
-    if (alternate) spine_alternate_end();
+    const uint64_t drawn = api->spine_occlusion_queries(GP(set), GP(holder), (uint32_t)view, (uint32_t)report);
     return drawn;
 }
 PATCH_FUNC(0x802a1ab0, word(0xb94bc008), body(0x5da1ecb1b3b1321d), aapcs, none, sky_tables, orig, as(x0, sky), as(x1, holder), as(w2, view)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, sky, holder, view);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "sky_tables");
-    const int alternate = spine_alternate_begin("sky_tables");
-    if (alternate == 1) guest_orig(orig, sky, holder, view);
-    else api->spine_sky_tables(GP(sky), GP(holder), (uint32_t)view);
-    if (alternate) spine_alternate_end();
+    api->spine_sky_tables(GP(sky), GP(holder), (uint32_t)view);
 }
 PATCH_FUNC(0x802ab030, word(0x39406008), body(0xd7d83d5d72468350), aapcs, none, sampled_view, orig, as(x0, views), as(x1, holder), as(w2, view), as(x3, texture)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, views, holder, view, texture);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "sampled_view");
-    const int alternate = spine_alternate_begin("sampled_view");
-    if (alternate == 1) guest_orig(orig, views, holder, view, texture);
-    else api->spine_sampled_view(GP(views), GP(holder), (uint32_t)view, GP(texture));
-    if (alternate) spine_alternate_end();
+    api->spine_sampled_view(GP(views), GP(holder), (uint32_t)view, GP(texture));
 }
 PATCH_FUNC(0x8361ef90, word(0x39470008), body(0xa5e0643d8b8499ae), aapcs, none, decal_ao, orig, as(x0, decals), as(x1, holder)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, decals, holder);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "decal_ao");
-    const int alternate = spine_alternate_begin("decal_ao");
-    if (alternate == 1) guest_orig(orig, decals, holder);
-    else api->spine_decal_ao(GP(decals), GP(holder));
-    if (alternate) spine_alternate_end();
+    api->spine_decal_ao(GP(decals), GP(holder));
 }
 /* ---- the last frame's textures moved, and the shading rates' image */
 PATCH_FUNC(0x8065c660, word(0xd503237f), body(0xcb14820f5972187e), aapcs, none, reprojection_draw, orig,
            as(x0, views), as(x1, holder), as(w2, view), as(x3, depth)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, views, holder, view, depth);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "pass_depth_buffer");
-    const int alternate = spine_alternate_begin("pass_depth_buffer");
-    if (alternate == 1) guest_orig(orig, views, holder, view, depth);
-    else api->spine_reprojection(GP(views), GP(holder), (uint32_t)view, GP(depth));
-    if (alternate) spine_alternate_end();
+    api->spine_reprojection(GP(views), GP(holder), (uint32_t)view, GP(depth));
 }
 PATCH_FUNC(0x802a81e0, word(0xd503237f), body(0x8616e5acd2e255ce), aapcs, none, shading_rate_image_draw, orig,
            as(x0, part), as(x1, holder), as(w2, slot), as(x3, view), as(x4, config), as(x5, texture_b), as(x6, texture_d), as(w7, has_surface)) {
     const hr_host_api *api = spine();
-    if (!api || spine_check_mode() == SPINE_CHECK_GAME) {
+    if (!api) {
         guest_orig(orig, part, holder, slot, view, config, texture_b, texture_d, has_surface);
         return;
     }
     static volatile int32_t n;
     count_call(&n, "shading_rate_draw");
-    const int alternate = spine_alternate_begin("shading_rate_draw");
-    if (alternate == 1) guest_orig(orig, part, holder, slot, view, config, texture_b, texture_d, has_surface);
-    else api->spine_shading_rate_image(GP(part), GP(holder), GP(view), GP(config), GP(texture_b), GP(texture_d), (uint32_t)has_surface);
-    if (alternate) spine_alternate_end();
+    api->spine_shading_rate_image(GP(part), GP(holder), GP(view), GP(config), GP(texture_b), GP(texture_d), (uint32_t)has_surface);
 }

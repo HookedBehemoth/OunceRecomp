@@ -50,54 +50,6 @@
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
 
-#include <memory>
-#include <vector>
-
-namespace gsys {
-/// A copy of a pool that a job without effect (hr.spine_check) takes its list and memory from
-class RenderJobCheck {
-public:
-    explicit RenderJobCheck(const agl::lyr::ListRecorder& pool)
-        : m_pPool(std::make_unique<agl::lyr::ListRecorder>(pool)),
-          m_pList(std::make_unique<agl::lyr::LayerList>()),
-          m_Arenas(pool.pMemories, pool.pMemories + pool.memoryCount),
-          m_Commands(pool.memoryCount),
-          m_Controls(pool.memoryCount) {
-        for (size_t i = 0; i < m_Arenas.size(); ++i) {
-            agl::lyr::ListMemory& arena = m_Arenas[i];
-            m_Commands[i].assign(arena.pCommandBanks, arena.pCommandBanks + arena.commandBankCount);
-            m_Controls[i].assign(arena.pControlBanks, arena.pControlBanks + arena.controlBankCount);
-            arena.pCommandBanks = m_Commands[i].data();
-            arena.pControlBanks = m_Controls[i].data();
-        }
-        m_pPool->pMemories = m_Arenas.data();
-        m_pPool->pLists = m_pList.get();
-        m_pPool->listCount = 1;   // (an index past the count is list 0)
-        if (pool.pReports != nullptr) {
-            m_pReports = std::make_unique<agl::lyr::ListReports>(*pool.pReports);
-            m_pPool->pReports = m_pReports.get();
-        }
-    }
-    agl::lyr::ListRecorder& GetPool() { return *m_pPool; }
-
-private:
-    std::unique_ptr<agl::lyr::ListRecorder> m_pPool;
-    std::unique_ptr<agl::lyr::LayerList> m_pList;
-    std::unique_ptr<agl::lyr::ListReports> m_pReports;
-    std::vector<agl::lyr::ListMemory> m_Arenas;
-    std::vector<std::vector<agl::lyr::ListMemory::CommandBank>> m_Commands;
-    std::vector<std::vector<agl::lyr::ListMemory::ControlBank>> m_Controls;
-};
-}  // namespace gsys
-
-namespace {
-thread_local std::unique_ptr<gsys::RenderJobCheck> t_pCheckPool;
-}
-extern "C" __attribute__((visibility("default"))) void* hr_host_spine_check_pool_make(const void* pool) {
-    t_pCheckPool = std::make_unique<gsys::RenderJobCheck>(*static_cast<const agl::lyr::ListRecorder*>(pool));
-    return &t_pCheckPool->GetPool();
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_check_pool_free(void*) { t_pCheckPool.reset(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_nvn* procs, const spine_calls* calls, const spine_addresses* addresses) {
     nvn::SetProcs(*procs);
     engine::SetUp(hrhost::counted_calls(*calls), *addresses);
@@ -118,15 +70,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_job_r
     static_cast<gsys::LayerJob*>(job)->Run();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_render_job(void* queue, void* holder, void* pool, const void* key, void* pass,
-                                                                               const void* range, void* inline_arg, uint32_t dry) {
-    if (dry != 0) {
-        const agl::JobWork::DropScope drop;
-        gsys::RenderJobCheck check(*static_cast<const agl::lyr::ListRecorder*>(pool));
-        gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder), check.GetPool(),
-                              *static_cast<const gsys::RenderPassKey*>(key), *static_cast<gsys::JobPass*>(pass),
-                              *static_cast<const gsys::RenderJobRange*>(range), static_cast<gsys::PassInlineArg*>(inline_arg));
-        return;
-    }
+                                                                               const void* range, void* inline_arg) {
     gsys::RecordRenderJob(*static_cast<gsys::RenderQueue*>(queue), *static_cast<agl::DrawHolder*>(holder),
                           *static_cast<agl::lyr::ListRecorder*>(pool), *static_cast<const gsys::RenderPassKey*>(key),
                           *static_cast<gsys::JobPass*>(pass), *static_cast<const gsys::RenderJobRange*>(range),

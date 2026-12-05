@@ -23,8 +23,6 @@ u64 Call(const Object& object, usize index, Arguments... arguments) {
     u64 words[3] = {};
     usize count = 0;
     ((words[count++] = toWord(arguments)), ...);
-    u64 kept = 0;
-    if (engine::TakeKeptAnswer(engine::GetVirtual(&object, index), &object, &kept) != 0) return kept;
     return engine::CallVirtual<u64>("vfx_object_query", index, &object, words[0], words[1], words[2]);
 }
 

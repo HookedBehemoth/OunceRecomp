@@ -12,7 +12,6 @@ u64 PictureSize() { return CALL_HOST(picture_size); }
 u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(display_refresh_wanted, pSettings); }
 u64 WindowFrameSize() { return CALL_HOST(window_frame_size); }
 f32 SunShadowScale() { return CALL_HOST(sun_shadow_scale); }
-u32 IsChecking() { return CALL_HOST(is_checking); }
 void LockMutex(void* pMutex) { CALL_HOST(lock_mutex, pMutex); }
 void UnlockMutex(void* pMutex) { CALL_HOST(unlock_mutex, pMutex); }
 u32 TryLockMutex(void* pMutex) { return CALL_HOST(try_lock_mutex, pMutex); }
@@ -48,11 +47,8 @@ void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u
 u32 LocalShadowRounding() { return CALL_HOST(local_shadow_rounding); }
 f32 LocalShadowScale() { return CALL_HOST(local_shadow_scale); }
 void CountStep(s32 step) { CALL_HOST(count_step, step); }
-void CheckShape(const char* pName) { CALL_HOST(check_shape, pName); }
 void NameJobList(const void* pKeyRecord) { CALL_HOST(name_job_list, pKeyRecord); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { CALL_HOST(inline_pass_note, pKey, pHolder, isViewPass); }
-u32 IsCheckRepeat() { return hr_host_is_check_repeat(); }
-u32 TakeKeptAnswer(const void* pCode, const void* pObject, u64* pAnswer) { return hr_host_take_kept_answer(pCode, pObject, pAnswer); }
 void Fatal(const char* pMessage) { CALL_HOST(fatal, pMessage); }
 
 void WaitForChange(std::atomic_ref<u64> value, u64& place, u64 seen) {

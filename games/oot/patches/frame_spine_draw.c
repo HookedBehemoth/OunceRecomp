@@ -6,7 +6,6 @@
 #include <string.h>
 #include "image_symbols.h"
 #include "renderer.h"
-#include "spine_check.h"
 #include "../../../hrhost/hr_host.h"
 
 const hr_host_api *frame_spine(void);   /* frame_spine.c */
@@ -17,40 +16,6 @@ static void count_call(volatile int32_t *n, const char *what) {
     if (k % 100000 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
 
-/* (hr.spine_check: what SetTargets does once for a target: its view is made, its texture is marked as used) */
-#define TARGET_COUNT 9            /* eight color targets and the depth target */
-#define BUFFER_TARGETS 0x20
-#define TARGET_TEXTURE_ID 0x70
-#define TARGET_VIEW 0xc8          /* the view, its dirty word, layer and level */
-#define TARGET_VIEW_SIZE 0x18
-#define TARGET_VIEW_DIRTY 0x10
-#define VIEW_BUFFER 0x520
-#define MANAGER_TEXTURE_COUNT 0x9f0
-#define MANAGER_TEXTURES 0x9f8
-#define MANAGER_FIRST_ID 0xa62
-#define TEXTURE_SIZE 0x28
-#define TEXTURE_FLAGS 4
-static uint64_t check_use_values(const hr_host_api *api, uint64_t buffer) {   /* (the GPU writes them) */
-    uint64_t sum = 0;
-    for (int i = 0; i < TARGET_COUNT; i++) {
-        const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
-        if (target) sum = sum * 3 + (api->spine_use_value(GP(target)) != 0 ? 1 : 2);
-    }
-    return sum;
-}
-static void check_keep_targets(uint64_t buffer) {
-    const uint64_t manager = g_84e9fca8;
-    for (int i = 0; i < TARGET_COUNT; i++) {
-        const uint64_t target = G64(buffer + BUFFER_TARGETS + 8 * (uint64_t)i);
-        if (!target) continue;
-        spine_check_keep(GP(target + TARGET_VIEW), TARGET_VIEW_SIZE);
-        spine_check_keep_lock(TARGET_VIEW_DIRTY);
-        const uint32_t index = G32(target + TARGET_TEXTURE_ID) - *(const uint16_t *)GP(manager + MANAGER_FIRST_ID);
-        if (index < G32(manager + MANAGER_TEXTURE_COUNT))
-            spine_check_keep(GP(G64(manager + MANAGER_TEXTURES) + index * (uint64_t)TEXTURE_SIZE + TEXTURE_FLAGS), 4);
-    }
-}
-#define DRAW_STATE_SIZE 0x74
 PATCH_FUNC(0x802a2bf0, word(0xb2091be9), body(0x42c61cdd973edb1b), aapcs, none, spine_draw_state_init, orig, as(x0, state)) {
     const hr_host_api *api = frame_spine();
     if (!api) {
@@ -59,20 +24,7 @@ PATCH_FUNC(0x802a2bf0, word(0xb2091be9), body(0x42c61cdd973edb1b), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_state_init");
-    const int checked = spine_check_game("draw_state_init", 0, 0, 0, 0);
-    uint8_t game[DRAW_STATE_SIZE];
-    if (checked) {   /* (no NVN calls: the states written are compared) */
-        spine_check_keep(GP(state), DRAW_STATE_SIZE);
-        guest_orig(orig, state);
-        memcpy(game, GP(state), DRAW_STATE_SIZE);
-        spine_check_dry();
-    }
     api->spine_init_state(GP(state));
-    if (checked) {
-        const int differs = memcmp(game, GP(state), DRAW_STATE_SIZE) != 0;
-        spine_check_end();
-        spine_check_result("draw_state_init", (uint32_t)differs, 0);
-    }
 }
 PATCH_FUNC(0x802a2fc0, word(0xd503237f), body(0x3df4ea84416d2faa), aapcs, none, spine_draw_state_blend, orig, as(x0, state), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -82,13 +34,7 @@ PATCH_FUNC(0x802a2fc0, word(0xd503237f), body(0x3df4ea84416d2faa), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_state_blend");
-    const int checked = spine_check_game("draw_state_blend", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, state, holder);
-        spine_check_dry();
-    }
     api->spine_apply_state(GP(state), GP(holder));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802a1760, word(0xd503237f), body(0x1dbbab54ad95f22b), aapcs, none, spine_shader_program_bind, orig, as(x0, program), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -98,13 +44,7 @@ PATCH_FUNC(0x802a1760, word(0xd503237f), body(0x1dbbab54ad95f22b), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "shader_program_bind");
-    const int checked = spine_check_game("shader_program_bind", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, program, holder);
-        spine_check_dry();
-    }
     api->spine_bind_program(GP(program), GP(holder));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x80654cc0, word(0xb8bfc008), body(0x0a8fc1861fb10e22), aapcs, w0, spine_program_resolve_dirty, orig, as(x0, dirty), as(x1, program)) {
     const hr_host_api *api = frame_spine();
@@ -118,19 +58,7 @@ PATCH_FUNC(0x802a67c0, word(0xd503237f), body(0x2f4d8d6152ccfe14), aapcs, w0, sp
     if (!api) return (uint32_t)guest_orig(orig, program, holder, slot, sampler);
     static volatile int32_t n;
     count_call(&n, "shader_program_texture_bind");
-    const int checked = spine_check_game("shader_program_texture_bind", 0, holder, 0, 0);
-    uint32_t game = 0;
-    if (checked) {
-        game = (uint32_t)guest_orig(orig, program, holder, slot, sampler);
-        spine_check_dry();
-    }
-    const uint32_t result = api->spine_bind_texture(GP(program), GP(holder), slot, GP(sampler));
-    if (checked) {
-        spine_check_end();
-        spine_check_result("shader_program_texture_bind", result, game);
-        return game;
-    }
-    return result;
+    return api->spine_bind_texture(GP(program), GP(holder), slot, GP(sampler));
 }
 PATCH_FUNC(0x8029f590, word(0xd503237f), body(0x55242cb5a0c61df1), aapcs, w0, spine_ubo_object_bind_uniform, orig, as(x0, block), as(x1, holder), as(x2, location), as(w3, element)) {
     const hr_host_api *api = frame_spine();
@@ -138,38 +66,14 @@ PATCH_FUNC(0x8029f590, word(0xd503237f), body(0x55242cb5a0c61df1), aapcs, w0, sp
     /* (the location by pointer; ubo_object_bind takes the word itself) */
     static volatile int32_t n;
     count_call(&n, "ubo_object_bind_uniform");
-    const int checked = spine_check_game("ubo_object_bind_uniform", 0, holder, 0, 0);
-    uint32_t game = 0;
-    if (checked) {
-        game = (uint32_t)guest_orig(orig, block, holder, location, element);
-        spine_check_dry();
-    }
-    const uint32_t result = api->spine_bind_block(GP(block), GP(holder), *(const uint32_t *)GP(location), (int32_t)element);
-    if (checked) {
-        spine_check_end();
-        spine_check_result("ubo_object_bind_uniform", result, game);
-        return game;
-    }
-    return result;
+    return api->spine_bind_block(GP(block), GP(holder), *(const uint32_t *)GP(location), (int32_t)element);
 }
 PATCH_FUNC(0x80296c30, word(0xd503237f), body(0x840e73d84268e710), aapcs, w0, spine_ubo_object_bind, orig, as(x0, block), as(x1, holder), as(w2, location), as(w3, element)) {
     const hr_host_api *api = frame_spine();
     if (!api) return (uint32_t)guest_orig(orig, block, holder, location, element);
     static volatile int32_t n;
     count_call(&n, "ubo_object_bind");
-    const int checked = spine_check_game("ubo_object_bind", 0, holder, 0, 0);
-    uint32_t game = 0;
-    if (checked) {
-        game = (uint32_t)guest_orig(orig, block, holder, location, element);
-        spine_check_dry();
-    }
-    const uint32_t result = api->spine_bind_block(GP(block), GP(holder), location, (int32_t)element);
-    if (checked) {
-        spine_check_end();
-        spine_check_result("ubo_object_bind", result, game);
-        return game;
-    }
-    return result;
+    return api->spine_bind_block(GP(block), GP(holder), location, (int32_t)element);
 }
 PATCH_FUNC(0x802a46e0, word(0xd503237f), body(0xaf9f538d67ae596a), aapcs, none, spine_draw_viewport_scissor, orig, as(x0, viewport), as(x1, holder), as(x2, buffer)) {
     const hr_host_api *api = frame_spine();
@@ -179,13 +83,7 @@ PATCH_FUNC(0x802a46e0, word(0xd503237f), body(0xaf9f538d67ae596a), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_viewport_scissor");
-    const int checked = spine_check_game("draw_viewport_scissor", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, viewport, holder, buffer);
-        spine_check_dry();
-    }
     api->spine_set_viewport(GP(viewport), GP(holder), GP(buffer));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802aa8f0, word(0xd503237f), body(0x363998e39985beee), aapcs, none, spine_draw_target_push, orig, as(x0, holder), as(x1, target), as(x2, name)) {
     const hr_host_api *api = frame_spine();
@@ -195,13 +93,7 @@ PATCH_FUNC(0x802aa8f0, word(0xd503237f), body(0x363998e39985beee), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_target_push");
-    const int checked = spine_check_game("draw_target_push", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, holder, target, name);
-        spine_check_dry();
-    }
     api->spine_push_target(GP(holder), GP(target), GP(name));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x802801f0, word(0xb9411828), body(0xf3868ce6a80f7c19), aapcs, none, spine_draw_target_end, orig, as(x0, target), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -221,13 +113,7 @@ PATCH_FUNC(0x809f0900, word(0xd503237f), body(0xe4a2e921246d60b8), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "agl_index_mesh_draw");
-    const int checked = spine_check_game("agl_index_mesh_draw", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, indices, holder, primitive, instances);
-        spine_check_dry();
-    }
     api->spine_draw_indices(GP(indices), GP(holder), primitive, instances);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x809f0a20, word(0xb9810808), body(0x768fff4160073b86), aapcs, none, spine_agl_vertex_array_buffers_bind, orig, as(x0, array), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -237,13 +123,7 @@ PATCH_FUNC(0x809f0a20, word(0xb9810808), body(0x768fff4160073b86), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "agl_vertex_array_buffers_bind");
-    const int checked = spine_check_game("agl_vertex_array_buffers_bind", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, array, holder);
-        spine_check_dry();
-    }
     api->spine_bind_vertex_buffers(GP(array), GP(holder));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x809f1180, word(0xd503237f), body(0x703f249a9028ba51), aapcs, none, spine_vertex_states_bind, orig, as(x0, array), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -253,13 +133,7 @@ PATCH_FUNC(0x809f1180, word(0xd503237f), body(0x703f249a9028ba51), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "vertex_states_bind");
-    const int checked = spine_check_game("vertex_states_bind", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, array, holder);
-        spine_check_dry();
-    }
     api->spine_bind_vertex_states(GP(array), GP(holder));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x809ebc00, word(0xf9400808), body(0x16b04eac745a27ad), aapcs, none, spine_draw_barrier, orig, as(x0, target), as(x1, holder), as(x2, stages)) {
     const hr_host_api *api = frame_spine();
@@ -269,13 +143,7 @@ PATCH_FUNC(0x809ebc00, word(0xf9400808), body(0x16b04eac745a27ad), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_barrier");
-    const int checked = spine_check_game("draw_barrier", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, target, holder, stages);
-        spine_check_dry();
-    }
     api->spine_barrier(GP(target), GP(holder), GP(stages));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x80265760, word(0xd503237f), body(0xdf5073be64a4a463), aapcs, none, spine_draw_set_render_targets, orig, as(x0, buffer), as(x1, holder), as(w2, flags), as(w3, keep)) {
     const hr_host_api *api = frame_spine();
@@ -285,24 +153,7 @@ PATCH_FUNC(0x80265760, word(0xd503237f), body(0xdf5073be64a4a463), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_set_render_targets");
-    uint64_t use[3] = {0};
-    const int checked = spine_check_game("draw_set_render_targets", 0, holder, 0, 0);
-    if (checked) {
-        check_keep_targets(buffer);
-        use[0] = check_use_values(api, buffer);
-        guest_orig(orig, buffer, holder, flags, keep);
-        spine_check_dry();
-        use[1] = check_use_values(api, buffer);
-    }
     api->spine_set_targets(GP(buffer), GP(holder), flags, keep);
-    if (!checked) return;
-    use[2] = check_use_values(api, buffer);
-    const int shared = spine_check_shared();
-    if (spine_check_end()) {
-        hos_log("spine check: targets differ: use values %llx before the game's, %llx before libs', %llx after; %d kept places shared with another thread",
-                (unsigned long long)use[0], (unsigned long long)use[1], (unsigned long long)use[2], shared);
-        spine_check_print_kept();
-    }
 }
 PATCH_FUNC(0x809ebaf0, word(0xd503237f), body(0xa3b337702dccbe79), aapcs, none, spine_draw_targets_begin, orig, as(x0, buffer), as(x1, holder), as(x2, unused), as(w3, flags)) {
     const hr_host_api *api = frame_spine();
@@ -312,14 +163,7 @@ PATCH_FUNC(0x809ebaf0, word(0xd503237f), body(0xa3b337702dccbe79), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_targets_begin");
-    const int checked = spine_check_game("draw_targets_begin", 0, holder, 0, 0);
-    if (checked) {
-        check_keep_targets(buffer);
-        guest_orig(orig, buffer, holder, unused, flags);
-        spine_check_dry();
-    }
     api->spine_begin_targets(GP(buffer), GP(holder), flags);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, spine_draw_viewport, orig, as(x0, view), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -329,14 +173,7 @@ PATCH_FUNC(0x80265350, word(0xf9429009), body(0xb60937f393befbc4), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "draw_viewport");
-    const int checked = spine_check_game("draw_viewport", 0, holder, 0, 0);
-    if (checked) {
-        if (G64(view + VIEW_BUFFER)) check_keep_targets(G64(view + VIEW_BUFFER));
-        guest_orig(orig, view, holder);
-        spine_check_dry();
-    }
     api->spine_begin_view(GP(view), GP(holder));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x800656b0, word(0xd503237f), body(0x28ec7115e1c0529d), aapcs, x0, spine_desc_texture_slot_b, orig, as(x0, manager), as(x1, id)) {
     const hr_host_api *api = frame_spine();
@@ -619,10 +456,7 @@ PATCH_FUNC(0x8067e030, word(0xb9400808), body(0xb91581b5c027ff7f), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "depth_buffer_effects_end");
-    const int alternate = spine_alternate_begin("depth_buffer_effects_end");
-    if (alternate == 1) guest_orig(orig, buffer, holder, has_xlu);
-    else api->spine_depth_grid_end(GP(buffer), GP(holder), (uint32_t)has_xlu);
-    if (alternate) spine_alternate_end();
+    api->spine_depth_grid_end(GP(buffer), GP(holder), (uint32_t)has_xlu);
 }
 PATCH_FUNC(0x8067e350, word(0xd503237f), body(0x9c6c2578a5c731ce), aapcs, none, spine_depth_grid_pass_bind, orig, as(x0, grid), as(x1, holder), as(x2, program), as(w3, view)) {
     const hr_host_api *api = frame_spine();
@@ -632,13 +466,7 @@ PATCH_FUNC(0x8067e350, word(0xd503237f), body(0x9c6c2578a5c731ce), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "depth_grid_pass_bind");
-    const int checked = spine_check_game("depth_grid_pass_bind", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, grid, holder, program, view);
-        spine_check_dry();
-    }
     api->spine_depth_grid_bind(GP(grid), GP(holder), GP(program), (int32_t)view);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8025dae0, word(0xd503237f), body(0xefcfdb5bbaadd24f), aapcs, none, spine_pass_set_rt_b, orig, as(x0, buffer), as(x1, holder)) {
     const hr_host_api *api = frame_spine();
@@ -648,14 +476,7 @@ PATCH_FUNC(0x8025dae0, word(0xd503237f), body(0xefcfdb5bbaadd24f), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_set_rt_b");
-    const int checked = spine_check_game("pass_set_rt_b", 0, holder, 0, 0);
-    if (checked) {
-        check_keep_targets(buffer);
-        guest_orig(orig, buffer, holder);
-        spine_check_dry();
-    }
     api->spine_begin_targets(GP(buffer), GP(holder), 0);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x80263b60, word(0xd503237f), body(0x7ee00549dedf4e86), aapcs, none, spine_pass_clear_helper, orig, as(x0, buffer), as(x1, holder), as(w2, index), as(w3, flags), as(x4, color), as(w5, stencil), as(x6, viewport), as(w7, unused), as(s0, depth)) {
     const hr_host_api *api = frame_spine();
@@ -665,14 +486,7 @@ PATCH_FUNC(0x80263b60, word(0xd503237f), body(0x7ee00549dedf4e86), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_clear_helper");
-    const int checked = spine_check_game("pass_clear_helper", 0, holder, 0, 0);
-    if (checked) {
-        check_keep_targets(buffer);
-        guest_orig(orig, buffer, holder, index, flags, color, stencil, viewport, unused, depth);
-        spine_check_dry();
-    }
     api->spine_clear_target(GP(buffer), GP(holder), (int32_t)index, flags, GP(color), (int32_t)stencil, GP(viewport), depth);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, spine_pass_rt_setup, orig, as(x0, buffer), as(x1, holder), as(x2, viewport), as(w3, flags), as(w4, clear_flags), as(x5, values)) {
     const hr_host_api *api = frame_spine();
@@ -682,19 +496,7 @@ PATCH_FUNC(0x8028f500, word(0xd503237f), body(0x6074f3fb9c8cec5a), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_rt_setup");
-    uint64_t use[2] = {0};
-    const int checked = spine_check_game("pass_rt_setup", 0, holder, 0, 0);
-    if (checked) {
-        check_keep_targets(buffer);
-        use[0] = check_use_values(api, buffer);
-        guest_orig(orig, buffer, holder, viewport, flags, clear_flags, values);
-        spine_check_dry();
-        use[1] = check_use_values(api, buffer);
-    }
     api->spine_set_up_targets(GP(buffer), GP(holder), GP(viewport), flags, clear_flags, GP(values));
-    if (checked && spine_check_end())
-        hos_log("spine check: pass_rt_setup: use values %llx before the game's, %llx before libs', %llx after", (unsigned long long)use[0],
-                (unsigned long long)use[1], (unsigned long long)check_use_values(api, buffer));
 }
 PATCH_FUNC(0x8028ffc0, word(0xd503237f), body(0xa052b55ef3ef1e80), aapcs, none, spine_agl_quad_texture_draw, orig, as(x0, holder), as(x1, program), as(x2, draw)) {
     const hr_host_api *api = frame_spine();
@@ -704,13 +506,7 @@ PATCH_FUNC(0x8028ffc0, word(0xd503237f), body(0xa052b55ef3ef1e80), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "agl_quad_texture_draw");
-    const int checked = spine_check_game("agl_quad_texture_draw", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, holder, program, draw);
-        spine_check_dry();
-    }
     api->spine_draw_texture(GP(holder), GP(program), GP(draw));
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8028fd90, word(0xd503237f), body(0x88c3fd5f991e7bbe), aapcs, none, spine_reduced_texture_draw, orig, as(x0, holder), as(x1, draw), as(w2, reduction), as(s0, value)) {
     const hr_host_api *api = frame_spine();
@@ -720,13 +516,7 @@ PATCH_FUNC(0x8028fd90, word(0xd503237f), body(0x88c3fd5f991e7bbe), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "f_8028fd90");
-    const int checked = spine_check_game("f_8028fd90", 0, holder, 0, 0);
-    if (checked) {
-        guest_orig(orig, holder, draw, reduction, value);
-        spine_check_dry();
-    }
     api->spine_draw_reduced_texture(GP(holder), GP(draw), reduction, value);
-    if (checked) spine_check_end();
 }
 PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, spine_pass_deferred_lighting, orig, as(x0, pass), as(x1, holder), as(x2, unused), as(x3, input)) {
     const hr_host_api *api = frame_spine();
@@ -736,10 +526,7 @@ PATCH_FUNC(0x8066bec0, word(0xd503237f), body(0x0c8a0649990f1eec), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_deferred_lighting");
-    const int alternate = spine_alternate_begin("pass_deferred_lighting");
-    if (alternate == 1) guest_orig(orig, pass, holder, unused, input);
-    else api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
-    if (alternate) spine_alternate_end();
+    api->spine_deferred_lighting(GP(pass), GP(holder), GP(input));
 }
 PATCH_FUNC(0x8026a9e0, word(0xd503237f), body(0xab432c14da866584), aapcs, none, spine_pass_bloom_detect, orig,
            as(x0, bloom), as(x1, holder), as(w2, view), as(x3, argument), as(w4, is_kept)) {
@@ -750,10 +537,7 @@ PATCH_FUNC(0x8026a9e0, word(0xd503237f), body(0xab432c14da866584), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_bloom_detect");
-    const int alternate = spine_alternate_begin("pass_bloom_detect");
-    if (alternate == 1) guest_orig(orig, bloom, holder, view, argument, is_kept);
-    else api->spine_bloom(GP(bloom), GP(holder), view, GP(argument), is_kept);
-    if (alternate) spine_alternate_end();
+    api->spine_bloom(GP(bloom), GP(holder), view, GP(argument), is_kept);
 }
 PATCH_FUNC(0x80280270, word(0xd503237f), body(0x107f8a362fbba03a), aapcs, none, spine_pass_dof, orig,
            as(x0, stage), as(x1, holder), as(x2, draw)) {
@@ -764,10 +548,7 @@ PATCH_FUNC(0x80280270, word(0xd503237f), body(0x107f8a362fbba03a), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_dof");
-    const int alternate = spine_alternate_begin("pass_dof");
-    if (alternate == 1) guest_orig(orig, stage, holder, draw);
-    else api->spine_dof(GP(stage), GP(holder), GP(draw));
-    if (alternate) spine_alternate_end();
+    api->spine_dof(GP(stage), GP(holder), GP(draw));
 }
 PATCH_FUNC(0x8028ca00, word(0xd503237f), body(0x6d0bb761a2c371fe), aapcs, none, spine_pass_skin_shading, orig, as(x0, pass), as(x1, holder), as(x2, view), as(x3, config)) {
     const hr_host_api *api = frame_spine();
@@ -777,10 +558,7 @@ PATCH_FUNC(0x8028ca00, word(0xd503237f), body(0x6d0bb761a2c371fe), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_skin_shading");
-    const int alternate = spine_alternate_begin("pass_skin_shading");
-    if (alternate == 1) guest_orig(orig, pass, holder, view, config);
-    else api->spine_skin_shading(GP(pass), GP(holder), GP(view), GP(config));
-    if (alternate) spine_alternate_end();
+    api->spine_skin_shading(GP(pass), GP(holder), GP(view), GP(config));
 }
 PATCH_FUNC(0x80669b80, word(0xd503237f), body(0x11361c533a51cc86), aapcs, none, spine_pass_wet_mask, orig, as(x0, pass), as(x1, holder), as(w2, view_slot), as(x3, input)) {
     const hr_host_api *api = frame_spine();
@@ -790,10 +568,7 @@ PATCH_FUNC(0x80669b80, word(0xd503237f), body(0x11361c533a51cc86), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_wet_mask");
-    const int alternate = spine_alternate_begin("pass_wet_mask");
-    if (alternate == 1) guest_orig(orig, pass, holder, view_slot, input);
-    else api->spine_wet_mask(GP(pass), GP(holder), (uint32_t)view_slot, GP(input));
-    if (alternate) spine_alternate_end();
+    api->spine_wet_mask(GP(pass), GP(holder), (uint32_t)view_slot, GP(input));
 }
 PATCH_FUNC(0x8360b600, word(0xd503237f), body(0xfd6367f077409705), aapcs, none, spine_pass_reflection, orig, as(x0, reflection), as(x1, holder), as(w2, view_slot), as(x3, buffer)) {
     const hr_host_api *api = frame_spine();
@@ -803,10 +578,7 @@ PATCH_FUNC(0x8360b600, word(0xd503237f), body(0xfd6367f077409705), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "pass_reflection");
-    const int alternate = spine_alternate_begin("pass_reflection");
-    if (alternate == 1) guest_orig(orig, reflection, holder, view_slot, buffer);
-    else api->spine_reflection(GP(reflection), GP(holder), (uint32_t)view_slot, GP(buffer));
-    if (alternate) spine_alternate_end();
+    api->spine_reflection(GP(reflection), GP(holder), (uint32_t)view_slot, GP(buffer));
 }
 PATCH_FUNC(0x8113f120, word(0xd503237f), body(0xbf6505d63c3cad63), aapcs, none, spine_blit_copy, orig, as(x0, holder), as(x1, draw)) {
     const hr_host_api *api = frame_spine();
@@ -816,10 +588,7 @@ PATCH_FUNC(0x8113f120, word(0xd503237f), body(0xbf6505d63c3cad63), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "blit_copy");
-    const int alternate = spine_alternate_begin("blit_copy");
-    if (alternate == 1) guest_orig(orig, holder, draw);
-    else api->spine_blit_copy(GP(holder), GP(draw));
-    if (alternate) spine_alternate_end();
+    api->spine_blit_copy(GP(holder), GP(draw));
 }
 PATCH_FUNC(0x8360c100, word(0xb982e809), body(0xcc285e2c73a7dbd5), aapcs, none, spine_reflection_channels, orig, as(x0, reflection), as(x8, channels)) {
     const hr_host_api *api = frame_spine();
@@ -839,10 +608,7 @@ PATCH_FUNC(0x80658660, word(0x39703008), body(0x3a7bfc473f909ed9), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "light_visibility_pass");
-    const int alternate = spine_alternate_begin("light_visibility_pass");
-    if (alternate == 1) guest_orig(orig, shadows, holder, input);
-    else api->spine_light_visibility(GP(shadows), GP(holder), GP(input));
-    if (alternate) spine_alternate_end();
+    api->spine_light_visibility(GP(shadows), GP(holder), GP(input));
 }
 const hr_host_api *frame_spine_any(void);   /* frame_spine.c */
 /* (also in the game's version of a checked function: the maps' sizes are libs') */

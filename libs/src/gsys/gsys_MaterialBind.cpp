@@ -627,7 +627,6 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
                                          : item.GetEntry(entryIndex);
     if (entry.pProgram == nullptr) return false;
 
-    engine::CheckShape(item.pShape->pName);
     BindMaterialState(ctx, item);
     BindProgram(ctx, *static_cast<const DrawProgram*>(entry.pProgramObject));
     BindPassBlocks(ctx, item);

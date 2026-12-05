@@ -192,8 +192,6 @@ void hr_host_spine_texture_places(hr_texture_places *out);
 void hr_host_spine_dta_free(void *dta, void *texture);
 void hr_host_spine_begin_view(const void *view, void *holder);
 void hr_host_spine_barrier(const void *target, void *holder, const uint32_t *stages);
-void *hr_host_spine_check_pool_make(const void *pool);   /* (a copy that a render job can be recorded from without effect) */
-void hr_host_spine_check_pool_free(void *copy);
 uint64_t hr_host_spine_resolution_update(void *resolution, const void *frame);
 void hr_host_spine_base_resolution(void *scene, int32_t mode);
 void hr_host_spine_resolution_restart(void *scene);
@@ -290,7 +288,7 @@ void hr_host_spine_white_balance(void *balance);
 void hr_host_spine_screen_space_shadow_view(void *shadow, const void *direction, const void *frustum);
 uint64_t hr_host_spine_use_value(const void *target);
 void hr_host_spine_render_job(void *queue, void *holder, void *pool, const void *key, void *pass, const void *range,
-                              void *inline_arg, uint32_t dry);
+                              void *inline_arg);
 uint32_t hr_host_spine_material_bind(void *context, const void *item);
 void hr_host_spine_env_block_write(void *pass, int32_t index);
 uint32_t hr_host_spine_pass_jobs(void *view, void *holder, uint32_t pass);
@@ -500,8 +498,6 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_white_balance) \
     X(spine_screen_space_shadow_view) \
     X(spine_render_job) \
-    X(spine_check_pool_make) \
-    X(spine_check_pool_free) \
     X(spine_pass_inline) \
     X(spine_pass_jobs) \
     X(spine_pass_key) \
@@ -530,7 +526,6 @@ typedef struct hr_host_api {
     X(uint32_t, hr_host_display_refresh_wanted, (void* pSettings), (pSettings)) \
     X(uint64_t, hr_host_window_frame_size, (void), ()) \
     X(float, hr_host_sun_shadow_scale, (void), ()) \
-    X(uint32_t, hr_host_is_checking, (void), ()) \
     X(void, hr_host_lock_mutex, (void* pMutex), (pMutex)) \
     X(void, hr_host_unlock_mutex, (void* pMutex), (pMutex)) \
     X(uint32_t, hr_host_try_lock_mutex, (void* pMutex), (pMutex)) \
@@ -566,11 +561,8 @@ typedef struct hr_host_api {
     X(uint32_t, hr_host_local_shadow_rounding, (void), ()) \
     X(float, hr_host_local_shadow_scale, (void), ()) \
     X(void, hr_host_count_step, (int32_t step), (step)) \
-    X(void, hr_host_check_shape, (const char* pName), (pName)) \
     X(void, hr_host_name_job_list, (const void* pKeyRecord), (pKeyRecord)) \
     X(void, hr_host_inline_pass_note, (const void* pKey, void* pHolder, uint32_t isViewPass), (pKey, pHolder, isViewPass)) \
-    X(uint32_t, hr_host_is_check_repeat, (void), ()) \
-    X(uint32_t, hr_host_take_kept_answer, (const void *code, const void *object, uint64_t *answer), (code, object, answer)) \
     X(void, hr_host_fatal, (const char* pMessage), (pMessage))
 
 #ifdef __cplusplus

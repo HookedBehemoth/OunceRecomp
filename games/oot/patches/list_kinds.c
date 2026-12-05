@@ -10,11 +10,9 @@
    callers, the save picture's copy f_80bd22b0, the immediate context's begin f_834bb830 and f_83a6d390's second
    command buffer; f_812bd720, the begin of the effect noise upload: vfx_curl_noise_staging submits and finishes it).
    f_804581b0 is shared, so its callers name the kind at their call, not a row inside it. */
-#include "spine_check.h"
 #include "patches.h"
 
 PATCH_AT(0x80458044, word(0x9400005b), before, none, list_kind, as(k(1), kind)) {
-    if (spine_check_mode() == SPINE_CHECK_DRY) return;
     if (kind >= 1 && kind <= 6) {
         gpu_name_next_list(GPU_LIST_LOAD, kind);
         return;

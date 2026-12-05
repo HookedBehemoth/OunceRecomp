@@ -13,7 +13,6 @@
 #include "os.h"
 #include "rx_nvn.h"
 #include "image_symbols.h"
-#include "spine_check.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;   /* a declared member */
@@ -146,25 +145,6 @@ static void give_vulkan_records(uint64_t obj) {
         for (int m = 0; m < 12; m++)
             if (o->records & M(m)) mesh_record(record(b, m));
         if (o->dispatch) dispatch_record(record(b, 0));
-    }
-}
-
-/* what cull_gpu_lists_reset writes: the object and the start of the copies it makes current */
-void cull_lists_check_places(uint64_t obj) {
-    enum { OBJECT = 0x638, START = 0x100 };
-    spine_check_state_add("the lists", obj, OBJECT);
-    for (size_t i = 0; i < NOPS; i++) {
-        if (ops[i].kind == HEADER) {
-            const Header *h = at(obj + ops[i].at, sizeof(Header));
-            const uint64_t base = header_copy(h, 1 - header_cur(h));
-            spine_check_state_add("a placement's first record", header_record(h, base, 0), sizeof(Record));
-            spine_check_state_add("a placement's three records", header_record(h, base, 1), 3 * sizeof(Record));
-            continue;
-        }
-        const List *l = at(obj + ops[i].at, sizeof(List));
-        const uint32_t next = l->copies > 1 ? 1 - l->cur : l->cur;
-        const Block *b = at(block_at(l, next < l->ring_n ? next : 0), sizeof(Block));
-        spine_check_state_add("a list's start", b->cpu, b->size < START ? b->size : START);
     }
 }
 

@@ -4,7 +4,6 @@
 #include "os.h"
 #include "patches.h"
 #include "image_symbols.h"
-#include "spine_check.h"
 #include <string.h>
 #include "../../../hrhost/hr_host.h"
 
@@ -48,12 +47,7 @@ PATCH_FUNC(0x806668b0, word(0xd503237f), body(0xa327128f2da66741), aapcs, none, 
     static volatile int32_t n;
     count_call(&n, "frame_list_end_submit");
     log_counts(api);
-    const int alternate = spine_alternate_begin_for("frame_list_end_submit", *(uint8_t *)GP(holder + 0x182) + 0x100u * (G64(holder + 0x178) != 0));
-    if (alternate == 1)
-        guest_orig(orig, holder);
-    else
-        api->spine_submit_end_compute_list(GP(holder));
-    if (alternate) spine_alternate_end();
+    api->spine_submit_end_compute_list(GP(holder));
 }
 
 /* ---- submits */
@@ -65,12 +59,7 @@ PATCH_FUNC(0x834c0540, word(0xd503237f), body(0x9d29e8ed8ec8a25d), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "holder_submit");
-    const int alternate = spine_alternate_begin("holder_submit");
-    if (alternate == 1)
-        guest_orig(orig, jobs, holder, flushes, finishes);
-    else
-        api->spine_submit_holder(GP(jobs), GP(holder), flushes, finishes);
-    if (alternate) spine_alternate_end();
+    api->spine_submit_holder(GP(jobs), GP(holder), flushes, finishes);
 }
 PATCH_FUNC(0x83539880, word(0x34000862), body(0xd50d0adde48d1525), aapcs, none, submit_lists, orig, as(w0, kind), as(x1, lists), as(w2, count), as(w3, flushes), as(w4, finishes)) {
     const hr_host_api *api = frame_spine_any();
@@ -140,10 +129,7 @@ PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, 
     }
     static volatile int32_t n;
     count_call(&n, "frame_submit_queues");
-    const int checked = spine_check_control() == 1 && copy_jobs(jobs);
-    if (checked) guest_orig(orig, ARG_OF(s_copy.jobs));
     api->spine_submit_waiting(GP(jobs));
-    if (checked) compare_order(jobs);
 }
 
 /* ---- primary gate, single list submit, events, window & present (sections A & B) */

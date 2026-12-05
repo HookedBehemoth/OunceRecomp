@@ -13,7 +13,6 @@ u64 PictureSize();   // the settings' picture: the width, and the height above i
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
 f32 SunShadowScale();   // the player's setting
-u32 IsChecking();   // 1: the pass is called in the game, which compares it with the one here
 void LockMutex(void* pMutex);
 void UnlockMutex(void* pMutex);
 u32 TryLockMutex(void* pMutex);
@@ -49,11 +48,8 @@ void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u
 u32 LocalShadowRounding();   // 0: the maps' own sizes, 1: the size classes, more: multiples of it
 f32 LocalShadowScale();   // the player's setting
 void CountStep(s32 step);
-void CheckShape(const char* pName);
 void NameJobList(const void* pKeyRecord);
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
-u32 IsCheckRepeat();   // 1: a check runs this code the second time: what it tells the game's objects was told already
-u32 TakeKeptAnswer(const void* pCode, const void* pObject, u64* pAnswer);   // 1: the answer that a check kept
 void Fatal(const char* pMessage);
 
 }  // namespace engine
