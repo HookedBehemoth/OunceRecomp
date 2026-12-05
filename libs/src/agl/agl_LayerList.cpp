@@ -6,7 +6,8 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl::lyr {
 
@@ -69,13 +70,13 @@ void TakeReports(LayerList& list, ListReports* pReports) {
 }
 
 void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
-    const nvn::Procs& nvn = nvn::GetProcs();
     void* pCmd = list.pHolder->GetCommands();
     list.pHolder->pCommands = pCmd;
-    nvn.CommandBufferInitialize(pCmd, GetGraphicsDevice().pNvnDevice);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
     __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    nvn.CommandBufferAddControlMemory(pCmd, list.pControlMemory, list.controlSize);
-    nvn.CommandBufferAddCommandMemory(pCmd, list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
+    cmd.AddControlMemory(list.pControlMemory, list.controlSize);
+    cmd.AddCommandMemory(list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     if (info.pJobKey != nullptr) {
         engine::NameJobList(info.pJobKey);
@@ -84,13 +85,13 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     } else {
         engine::NameLayerList();
     }
-    nvn.CommandBufferBeginRecording(pCmd);
+    cmd.BeginRecording();
     const engine::Addresses& addresses = engine::GetAddresses();
     const auto& options = **static_cast<const RecordOptions* const*>(addresses.pRecordOptions);
     if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
-        nvn.CommandBufferSetMemoryCallback(pCmd, addresses.pMemoryCallback);
-        nvn.CommandBufferSetMemoryCallbackData(pCmd, &list);
-        if ((list.flags & LayerList::Flag_NoCommandCallback) != 0) nvn.CommandBufferSetCommandMemoryCallbackEnabled(pCmd, 0);
+        cmd.SetMemoryCallback(addresses.pMemoryCallback);
+        cmd.SetMemoryCallbackData(&list);
+        if ((list.flags & LayerList::Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
     }
 }
 
@@ -110,19 +111,18 @@ void RestoreState(DrawHolder& holder) {
 }
 
 void EndCommands(LayerList& list) {
-    const nvn::Procs& nvn = nvn::GetProcs();
-    void* pCmd = list.pHolder->pCommands;
-    list.commandHandle = nvn.CommandBufferEndRecording(pCmd);
-    list.controlUsed = static_cast<u32>(nvn.CommandBufferGetControlMemoryUsed(pCmd));
-    const u64 commandUsed = nvn.CommandBufferGetCommandMemoryUsed(pCmd);
+    nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
+    list.commandHandle = cmd.EndRecording();
+    list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
+    const u64 commandUsed = cmd.GetCommandMemoryUsed();
     list.commandUsed = static_cast<u32>(commandUsed);
     SetFlag(list.flags, LayerList::Flag_HasCommands, commandUsed != 0 || list.controlUsed != 0);
-    nvn.CommandBufferFinalize(pCmd);
+    cmd.FinalizeNative();
     __atomic_fetch_sub(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
-    if (list.pCommandPool == nullptr || (nvn.MemoryPoolGetFlags(list.pCommandPool) & kPoolCpuCached) == 0) return;
+    if (list.pCommandPool == nullptr || (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) == 0) return;
     const u64 first = list.commandOffset & ~(kCacheLine - 1);
     const u64 end = (list.commandOffset + list.commandUsed + kCacheLine - 1) & ~(kCacheLine - 1);
-    nvn.MemoryPoolFlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
 }
 
 }  // namespace
@@ -140,7 +140,6 @@ u32 ListRecorder::FindMostFreeMemory() const {
 }
 
 s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
-    const nvn::Procs& nvn = nvn::GetProcs();
     const s32 index = static_cast<s32>(NextOf(nextList));
     LayerList& list = GetList(index);
 
@@ -176,15 +175,22 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     if (info.setsLabel) SetLabel(list);
     list.flags |= LayerList::Flag_Recording;
 
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     if ((options & Option_KeepRecordingMode) == 0) {
         u32 mode = info.kind == 2 ? 1u : info.kind == 3 ? 2u : 0u;
         if (info.isCompute) mode = info.kind >= 1 && info.kind <= 3 ? 1u : 2u;
-        nvn.CommandBufferSetRecordingMode(holder.GetCommands(), mode);
+        if (mode != 0) {
+            nn::gfx::SecondaryInheritanceInfo sec;
+            sec.recordingMode = mode;
+            cmd.BeginSecondary(sec);
+        } else {
+            cmd.SetRecordingMode(mode);
+        }
         holder.recordingMode = static_cast<u8>(mode);
     }
     if ((options & Option_NoReports) == 0) {
-        if (list.pReports[0] != nullptr) nvn.CommandBufferReportCounter(holder.pCommands, kCounterTimestamp, *list.pReports[0]);
-        if (list.pReports[1] != nullptr) nvn.CommandBufferReportCounter(holder.pCommands, kCounterTimestampEnd, *list.pReports[1]);
+        if (list.pReports[0] != nullptr) cmd.ReportCounter(kCounterTimestamp, *list.pReports[0]);
+        if (list.pReports[1] != nullptr) cmd.ReportCounter(kCounterTimestampEnd, *list.pReports[1]);
     }
     return index;
 }
@@ -192,7 +198,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
 LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     LayerList& list = GetList(index);
     if ((options & Option_NoReports) == 0 && list.pReports[2] != nullptr) {
-        nvn::GetProcs().CommandBufferReportCounter(holder.pCommands, kCounterTimestampEnd, *list.pReports[2]);
+        nn::gfx::CommandBuffer(holder.pCommands).ReportCounter(kCounterTimestampEnd, *list.pReports[2]);
     }
     RestoreState(*list.pHolder);
     EndCommands(list);
@@ -247,7 +253,7 @@ void CallLayerLists(JobHolder& holder, const LayerList* const* ppLists, s32 coun
     MarkCallsLists(pCmd);
     // (the engine's other branch writes the call into the command memory itself: an inlined copy of the NVN function, for
     // the console's driver)
-    nvn::GetProcs().CommandBufferCallCommands(pCmd, handleCount, handles);
+    nn::gfx::CommandBuffer(pCmd).CallCommands(handleCount, handles);
 }
 
 }  // namespace agl::lyr

@@ -5,8 +5,8 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -112,7 +112,7 @@ void CameraAlphaRenderer::Draw(agl::DrawHolder& holder, u32 viewIndex) {
     const CameraAlphaView& view = views.get(static_cast<s32>(viewIndex));
     const agl::ShaderProgram& computeProgram = *pComputeProgram->pVariations->pDefault;
     BindView(holder, *this, view, computeProgram);
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
 
     if ((flags & Flag_Draw) == 0) return;
     if (depthItems.size() == 0) return;
@@ -173,7 +173,7 @@ void CameraAlphaRenderer::DrawDepthItemsInto(agl::DrawHolder& holder, u32 viewIn
     // The colour items: depth test only, no culling, green / blue / alpha written, over the depth
     constexpr u32 kTargetWrites = 2;
     agl::record::Barrier(holder, buffer.buffer, {kTargetWrites});
-    state.colorMask = nvn::ChannelMask_G | nvn::ChannelMask_B | nvn::ChannelMask_A;
+    state.colorMask = nn::gfx::ChannelMask_G | nn::gfx::ChannelMask_B | nn::gfx::ChannelMask_A;
     state.cullMode = 0;
     state.depthTest = 1;
     state.depthWrite = 0;

@@ -8,7 +8,7 @@
 #include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 namespace {
@@ -99,7 +99,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
         if (pBind == engine::GetAddresses().pVfxBindFunction) {
             BindVfxSystemResources(cb);
             ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
-                nvn::GetProcs().CommandBufferSetGeometryProcessingMode(gfx.commandBuffer.GetNativeCommandBuffer(), 0);
+                nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);
             });
         } else {
             engine::CallCode<void>("vfx_bind", pBind, pSystem, &cb);

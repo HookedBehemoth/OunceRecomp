@@ -1,6 +1,6 @@
 #include "nn/gfx/gfx_VulkanShim.h"
 
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace nn::gfx::vk {
 
@@ -183,7 +183,7 @@ void VulkanCommandBufferBackend::DrawElementsInstanced(void* pCmd, u32 topology,
 namespace nn::gfx::detail {
 
 void* MapBufferHandle(void* pHandle) {
-    if (const auto pMap = nvn::GetProcs().BufferMap) return pMap(pHandle);
+    if (void* pMapped = GetResourceBackend().BufferMap(pHandle)) return pMapped;
     const auto* pDispatch = vk::GetActiveVulkanDispatch();
     if (pDispatch && pDispatch->mapBuffer) {
         return pDispatch->mapBuffer(static_cast<vk::VulkanBufferHandle*>(pHandle));
@@ -193,7 +193,7 @@ void* MapBufferHandle(void* pHandle) {
 }
 
 void FlushBufferHandle(void* pHandle, isize offset, usize size) {
-    if (const auto pFlush = nvn::GetProcs().BufferFlushMappedRange) return pFlush(pHandle, offset, size);
+    GetResourceBackend().BufferFlushMappedRange(pHandle, offset, size);
     const auto* pDispatch = vk::GetActiveVulkanDispatch();
     if (pDispatch && pDispatch->flushBuffer) {
         pDispatch->flushBuffer(static_cast<vk::VulkanBufferHandle*>(pHandle), offset, size);
@@ -201,7 +201,7 @@ void FlushBufferHandle(void* pHandle, isize offset, usize size) {
 }
 
 void InvalidateBufferHandle(void* pHandle, isize offset, usize size) {
-    if (const auto pInvalidate = nvn::GetProcs().BufferInvalidateMappedRange) return pInvalidate(pHandle, offset, size);
+    GetResourceBackend().BufferInvalidateMappedRange(pHandle, offset, size);
     // Host-visible Vulkan memory here is coherent: nothing to invalidate.
 }
 

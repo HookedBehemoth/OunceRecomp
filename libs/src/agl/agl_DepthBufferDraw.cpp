@@ -9,7 +9,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_StageSlots.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -89,15 +89,13 @@ static_assert(NN_OFFSETOF(AglPrograms, pList) == 0x10);
 
 const AglPrograms::List& GetPrograms() { return *GetObject<AglPrograms>(engine::GetAddresses().pAglPrograms).pList; }
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
-
 void Barrier(DrawHolder& holder, u32 bits) {
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    Nvn().CommandBufferBarrier(holder.pCommands, takesL2 ? bits | kL2Cache : bits);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? bits | kL2Cache : bits);
 }
 
 void DispatchCells(DrawHolder& holder, s32 cells) {
-    Nvn().CommandBufferDispatchCompute(holder.pCommands, (cells - 1) / kCellsPerGroup + 1, 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch((cells - 1) / kCellsPerGroup + 1, 1, 1);
 }
 
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
@@ -470,8 +468,8 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
     if (readsTable) {
         const u64* pTable = pHandleTables[GetBuffer().viewBlock.GetCurrentCopy()];
         record::ResolveProgram(program.state.lock, program);
-        ForEachStage(program.pTextureLocations[0].location, [&](nvn::ShaderStage stage, s32 slot) {
-            Nvn().CommandBufferBindTexturesDeferred(holder.pCommands, static_cast<u32>(stage), slot, 1, pTable);
+        ForEachStage(program.pTextureLocations[0].location, [&](agl::ShaderStage stage, s32 slot) {
+            nn::gfx::CommandBuffer(holder.pCommands).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pTable);
         });
     } else {
         BindTexture(holder, program, 0, levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A]);
@@ -506,7 +504,7 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
         BindGrid(holder, program, currentSlot);
         BindTexture(holder, program, 0, raw);
         DispatchCells(holder, static_cast<s32>((gridX + 1) * (gridY + 1)));
-        if (buffer.workBlock.IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, kStorageBarrier);
+        if (buffer.workBlock.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kStorageBarrier);
     }
 
     u32 cellStep = takesRange ? kGridStep_FromRange : kGridStep_FromReduced;
@@ -528,12 +526,12 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
         }
         DispatchCells(holder, static_cast<s32>(gridX * gridY));
     }
-    if (buffer.occlusionData[currentSlot].IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, kStorageBarrier);
+    if (buffer.occlusionData[currentSlot].IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kStorageBarrier);
 
     const ShaderProgram& program = *variations.GetVariation(step * kGridStep_End + GetGridOption(variations));
     record::BindProgram(holder, program);
     BindGrid(holder, program, currentSlot);
-    Nvn().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     gridFlags |= GridFlag_Done;
 }
 
@@ -579,7 +577,7 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
         record::BindProgram(list, program);
         BindGrid(list, program, NoSlot);
         BindTexture(list, program, 0, depth);
-        Nvn().CommandBufferDispatchCompute(list.pCommands, static_cast<s32>(endGroups[0]), static_cast<s32>(endGroups[1]), 1);
+        nn::gfx::CommandBuffer(list.pCommands).Dispatch(static_cast<s32>(endGroups[0]), static_cast<s32>(endGroups[1]), 1);
     }
     if (depth.memory.pPool != nullptr) Barrier(list, kFragmentsBeforeAllAfter);
     const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(kEndOption_Second) + variation);
@@ -587,7 +585,7 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
     BindGrid(list, program, NoSlot);
     BindTexture(list, program, 0, depth);
     BindTexture(list, program, 1, levels[0].kinds[DepthLevel::Linear].samplers[DepthLevel::Sampler_A]);
-    Nvn().CommandBufferDispatchCompute(list.pCommands, 1, 1, 1);
+    nn::gfx::CommandBuffer(list.pCommands).Dispatch(1, 1, 1);
 }
 
 void DepthBufferDraw::FinishList(DrawHolder& holder, u16 gridFlag) {

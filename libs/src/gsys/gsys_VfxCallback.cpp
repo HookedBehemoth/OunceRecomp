@@ -14,12 +14,11 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_VfxSystemBind.h"
-#include "nn/gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
-#include "nvn/nvn_State.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -259,21 +258,21 @@ const VfxGroupSet& GetGroups(const nn::vfx::CameraBlock& camera) { return *stati
 void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlock& camera) {
     constexpr s32 kFirstCascade = 4;
     constexpr u32 kOffsetFill = 4;
-    constexpr nvn::Face kCullFaces[] = {nvn::Face::None, nvn::Face::Back, nvn::Face::Front};
+    constexpr nn::gfx::Face kCullFaces[] = {nn::gfx::Face::None, nn::gfx::Face::Back, nn::gfx::Face::Front};
     const auto& pass = *reinterpret_cast<const JobPass*>(GetGroups(camera).pCullView);
     const nn::vfx::ParticleResource* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
     const s32 surface = pResource != nullptr ? pResource->displaySurfaceType : 0;
 
-    const nvn::Procs& procs = nvn::GetProcs();
     void* pCmd = GetContext(camera).commandBuffer.GetNativeCommandBuffer();
-    nvn::PolygonState state{};
-    if (static_cast<u32>(surface) < std::size(kCullFaces)) procs.PolygonStateSetCullFace(&state, static_cast<u32>(kCullFaces[surface]));
-    procs.PolygonStateSetFrontFace(&state, static_cast<u32>(nvn::FrontFace::Ccw));
-    procs.PolygonStateSetPolygonMode(&state, static_cast<u32>(nvn::PolygonMode::Fill));
-    procs.PolygonStateSetPolygonOffsetEnables(&state, kOffsetFill);
-    procs.CommandBufferBindPolygonState(pCmd, &state);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    nn::gfx::PolygonDesc polygon;
+    if (static_cast<u32>(surface) < std::size(kCullFaces)) polygon.cullMode = static_cast<u8>(kCullFaces[surface]);
+    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Ccw);
+    polygon.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
+    polygon.offsetEnables = kOffsetFill;
+    cmd.BindPolygonDesc(polygon);
     const u32* pOffset = pass.polygonOffsets[kFirstCascade + camera.cullPlaneSetIndex];
-    procs.CommandBufferSetPolygonOffsetClamp(pCmd, std::bit_cast<f32>(pOffset[1]), std::bit_cast<f32>(pOffset[0]), 0.0f);
+    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, std::bit_cast<f32>(pOffset[1]), std::bit_cast<f32>(pOffset[0]), 0.0f);
 }
 
 /// The states of the draw methods that have their own
@@ -286,7 +285,7 @@ void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlo
     switch (camera.method) {
         case VfxDrawMethod_SceneOpaque:
         case VfxDrawMethod_SceneMask:
-            if (camera.variation == 0) nn::gfx::NvnCommandBuffer(command).SetDepthStencilState(&GetState().opaqueDepthState);
+            if (camera.variation == 0) nn::gfx::CommandBuffer(command).SetDepthStencilState(&GetState().opaqueDepthState);
             break;
         case 0x19:
             SetVfxColorWriteMask(pColors, kRed);
@@ -301,7 +300,9 @@ void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlo
             SetVfxColorWriteMask(pColors, renderer.TestFlag(kFlag_SecondChannel) ? kGreen : kRed);
             break;
         case VfxDrawMethod_SkyCloud:
-            if (GetGroups(camera).pCullScene == nullptr) nvn::GetProcs().CommandBufferSetDepthClamp(pColors->GetNativeCommandBuffer(), 1);
+            if (GetGroups(camera).pCullScene == nullptr) {
+                nn::gfx::CommandBuffer::Wrap(*pColors).GetBackend()->SetDepthClamp(pColors->GetNativeCommandBuffer(), true);
+            }
             break;
         default:
             break;
@@ -373,7 +374,7 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
     const nn::vfx::SlotPair& slots = pResource->variations.pItems[variation].customConstantBufferSlots[kCustomBlock];
     const nn::gfx::GpuAddress address(ring.GetBaseAddress().GetValue() + ring.GetStride() * static_cast<u64>(static_cast<s64>(copy)) + offset,
                                       ring.GetBaseAddress().GetExtra());
-    nn::gfx::NvnCommandBuffer nvnCommand(command);
+    nn::gfx::CommandBuffer nvnCommand = nn::gfx::CommandBuffer::Wrap(command);
     if (slots.vertex != kNoSlot) nvnCommand.SetConstantBuffer(slots.vertex, nn::gfx::ShaderStage_Vertex, address, sizeof(block));
     if (slots.pixel != kNoSlot) nvnCommand.SetConstantBuffer(slots.pixel, nn::gfx::ShaderStage_Pixel, address, sizeof(block));
 }
@@ -381,7 +382,7 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
 void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args) {
     const auto& fog = GetState().fogBlendStates;
     const nn::gfx::BlendState* const states[5] = {&fog[0], &fog[1], nullptr, nullptr, &fog[2]};
-    nn::gfx::NvnCommandBuffer command(GetContext(*args.pCamera).commandBuffer);
+    nn::gfx::CommandBuffer command(GetContext(*args.pCamera).commandBuffer);
     ApplyVfxBlendOverride(&renderer, passBit, args, &command, states);
 }
 

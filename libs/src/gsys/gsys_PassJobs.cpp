@@ -9,7 +9,7 @@
 #include "engine/engine_FunctionObject.h"
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -48,7 +48,7 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
     void* pCmd = holder.GetCommands();
     MarkCallsLists(pCmd);
     if (isViewPass) agl::JobWork::Place(&record, holder);
-    nvn::GetProcs().CommandBufferCallCommands(pCmd, count, commandLists);
+    nn::gfx::CommandBuffer(pCmd).CallCommands(count, commandLists);
 }
 
 void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& key, RenderQueue& queue, u32* pOut, bool isViewPass) {

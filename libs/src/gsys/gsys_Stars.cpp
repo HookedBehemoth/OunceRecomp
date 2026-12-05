@@ -10,8 +10,8 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Matrix.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -82,14 +82,14 @@ void ApplyState(agl::DrawHolder& holder) {
     state.depthTest = 1;
     state.depthWrite = 0;
     state.unk02 = 0;
-    state.depthFunc = static_cast<u8>(nvn::DepthFunc::Equal);
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
     state.depthClamp = 0;
     state.flags |= 1u;
     state.colorMask |= 0xfu;
-    state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
-    state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(nvn::BlendFunc::One);
-    state.blend[0].colorEquation = static_cast<u8>(nvn::BlendEquation::Add);
-    state.blend[0].alphaEquation = static_cast<u8>(nvn::BlendEquation::Max);
+    state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
+    state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(nn::gfx::BlendFunc::One);
+    state.blend[0].colorEquation = static_cast<u8>(nn::gfx::BlendEquation::Add);
+    state.blend[0].alphaEquation = static_cast<u8>(nn::gfx::BlendEquation::Max);
     agl::record::Apply(holder, state);
 }
 
@@ -181,7 +181,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
     std::copy(std::begin(context.rotation), std::end(context.rotation), block.rotation);
     agl::record::BindBlock(holder, agl::GetUniformRing().Allocate(&block, sizeof(block)),
                            program.FindUniformBlockLocation("StarFieldCtx"), 0);
-    nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, static_cast<u32>(nvn::DrawPrimitive::Triangles), 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), 0, 3);
 }
 
 void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) const {
@@ -217,7 +217,7 @@ void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) cons
     if (hasData) agl::record::BindBlock(holder, starData, program.FindStorageBlockLocation("StarData"), 0);
     BindOccluder(holder, program);
     if (count >= 1) {
-        nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, static_cast<u32>(nvn::DrawPrimitive::Points), 0, count);
+        nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(static_cast<u32>(nn::gfx::DrawPrimitive::Points), 0, count);
     }
 }
 

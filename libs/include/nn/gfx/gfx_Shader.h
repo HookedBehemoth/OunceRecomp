@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -34,6 +35,17 @@ struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_Flags) == 0x01);
     static_assert(NN_OFFSETOF(Shader, m_StageBits) == 0x04);
     static_assert(NN_OFFSETOF(Shader, m_pProgram) == 0x08);
+};
+
+class ShaderProgram {
+public:
+    static bool Init(void* pNativeProgram, const void* pDevice) {
+        return GetResourceBackend().ProgramInit(pNativeProgram, pDevice);
+    }
+    static void Finalize(void* pNativeProgram) { GetResourceBackend().ProgramFinalize(pNativeProgram); }
+    static bool SetShaders(void* pNativeProgram, s32 count, const void* pShaders) {
+        return GetResourceBackend().ProgramSetShaders(pNativeProgram, count, pShaders);
+    }
 };
 
 }  // namespace nn::gfx

@@ -39,7 +39,7 @@ void BakeRecordBuffer::Allocate(sead::Heap* pHeap, s32 recordCount) {
 
 void BakeRecordBuffer::Flush(u64 size) const {
     auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
-    if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 offset = block.GetMemoryPoolOffset();
     const u64 first = offset & ~kCacheLineMask;
     const u64 end = (offset + size + kCacheLineMask) & ~kCacheLineMask;

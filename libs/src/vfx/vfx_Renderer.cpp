@@ -6,13 +6,12 @@
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxMeshRenderer.h"
-#include "nn/gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_GameModule.h"
 #include "nn/vfx/vfx_ModulePrimitive.h"
 #include "nn/vfx/vfx_System.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vfx_PrimitiveDrawInfo.h"
 #include "vfx_RendererResources.h"
 #include "vfx_StripeRenderer.h"
@@ -214,7 +213,7 @@ namespace {
 /// Binds what the renderer's resource has (the kinds not here have nothing)
 void BindResource(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info) {
     const RendererResource& resource = *renderer.GetResource();
-    nn::gfx::NvnCommandBuffer command(*pCmd);
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
     switch (GetRendererKind(resource)) {
         case RendererKind::Particle:
             BindParticleResource(static_cast<const ParticleResource&>(resource), pCmd, &renderer, info);
@@ -262,9 +261,7 @@ void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const ModulePrimitive* pOverrid
         static_cast<const MeshPrimitive*>(pPrimitive)->MeshPrimitive::DrawInstanced(pCmd, instanceCount, baseInstance, primitiveInfo);
     } else {
         constexpr s32 kQuadVertexCount = 4;
-        nvn::GetProcs().CommandBufferDrawArraysInstanced(pCmd->GetNativeCommandBuffer(),
-                                                         static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0, kQuadVertexCount,
-                                                         baseInstance, instanceCount);
+        pCmd->Draw(nn::gfx::PrimitiveTopology_TriangleStrip, kQuadVertexCount, 0, instanceCount, baseInstance);
     }
 }
 
@@ -314,7 +311,7 @@ void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuff
     const VariationRecord& variation = resource.variations.pItems[variationIndex];
 
     // (No module and no callback of the game does anything when a program is bound)
-    nn::gfx::NvnCommandBuffer command(*pCmd);
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
     command.SetShader(variation.pShader, kAllStages);
     if (!BindParticleState(&resource, variationIndex, &command, info)) return;
 
@@ -330,7 +327,7 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
     const ModulePrimitive* pModulePrimitive = FindModulePrimitive(info);
     const ModulePrimitive* pOverride = IsMeshReady() ? pModulePrimitive : nullptr;
     const Primitive* pPrimitive = IsMeshReady() ? GetPrimitive() : nullptr;
-    nn::gfx::NvnCommandBuffer command(*pCmd);
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
 
     if (IsSorted()) {
         const s32 instanceCount = ModifyInstanceCount(1, info);
@@ -366,7 +363,7 @@ void Renderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
         case RendererKind::StripeB: reinterpret_cast<const StripeBRenderer&>(*this).Draw(pNvnCommands, info); break;
         case RendererKind::StripeC: reinterpret_cast<const StripeCRenderer&>(*this).Draw(pNvnCommands, info); break;
         case RendererKind::RadialBlur: {
-            nn::gfx::NvnCommandBuffer command(*pCmd);
+            nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
             gsys::DrawVfxRadialBlur(*this, &command, info);
             break;
         }

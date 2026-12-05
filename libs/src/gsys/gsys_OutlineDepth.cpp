@@ -4,7 +4,7 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -34,12 +34,12 @@ void OutlineDepth::View::Begin(agl::DrawHolder& holder) {
 
     agl::record::BeginTargets(holder, buffer, kTargetFlags);
     agl::record::SetViewport(holder, agl::record::MakeViewport(buffer), buffer);
-    nvn::GetProcs().CommandBufferClearDepthStencil(holder.pCommands, kFar, 1, 0, 0);
+    nn::gfx::CommandBuffer(holder.pCommands).ClearDepthStencil(kFar, 1, 0, 0);
 }
 
 void OutlineDepth::View::End(agl::DrawHolder& holder) {
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(target.texture), {nvn::BarrierBits_OrderFragments});
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(target.texture), {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace gsys

@@ -11,7 +11,7 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Water.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -140,7 +140,7 @@ private:
         agl::record::ResolveProgram(program.state.lock, program);
         agl::BindImage(m_Holder, image.Get(), program.pSlots50[slot < program.slots50Count ? slot : 0u].location, 0);
     }
-    void Dispatch(s32 x, s32 y, s32 z) { nvn::GetProcs().CommandBufferDispatchCompute(m_Holder.pCommands, x, y, z); }
+    void Dispatch(s32 x, s32 y, s32 z) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(x, y, z); }
     void WaitForWrite(agl::record::Image& image) {
         if (image.Get().memory.pPool != nullptr) scene::Barrier(m_Holder, scene::kShaderBarrier);
     }

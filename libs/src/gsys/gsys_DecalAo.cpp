@@ -7,7 +7,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -188,9 +188,9 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     agl::record::FreeTexture(pA);
     agl::record::FreeTexture(pB);
     holder.boundState = 0;
-    constexpr u32 kPrimitivesThenTextures = nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateTexture;
+    constexpr u32 kPrimitivesThenTextures = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateTexture;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kPrimitivesThenTextures | nvn::BarrierBits_InvalidateL2Cache
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kPrimitivesThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache
                                                                    : kPrimitivesThenTextures);
 }
 

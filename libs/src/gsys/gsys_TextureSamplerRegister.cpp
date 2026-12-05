@@ -1,7 +1,7 @@
 // The registrations of a texture sampler: agl's
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace gsys {
 
@@ -18,8 +18,8 @@ void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle) {
         return;
     }
     u32 view[4] = {};
-    nvn::GetProcs().TextureViewSetDefaults(view);
-    nvn::GetProcs().TextureViewSetSwizzle(view, pSwizzle[0], pSwizzle[1], pSwizzle[2], pSwizzle[3]);
+    nn::gfx::TextureView::SetDefaults(view);
+    nn::gfx::TextureView::SetSwizzle(view, pSwizzle[0], pSwizzle[1], pSwizzle[2], pSwizzle[3]);
     texture.Reregister(view, false);
 }
 

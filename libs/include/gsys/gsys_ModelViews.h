@@ -9,7 +9,7 @@
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderQueue.h"
 #include "nn/types.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Frustum.h"
 
@@ -138,7 +138,7 @@ void FlushMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size)
 void InvalidateMappedRange(const agl::detail::MemoryPool& pool, u64 offset, u64 size);
 
 inline bool IsCpuCached(const agl::detail::MemoryPool& pool) {
-    return (GetMemoryPoolFlags(pool) & nvn::MemoryPoolFlags_CpuCached) != 0;
+    return (GetMemoryPoolFlags(pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0;
 }
 
 /// An element's size in the block, its size rounded up to the block's alignment (asked twice, as the engine does)

@@ -16,7 +16,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -396,7 +396,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     const bool isReversed = view.isDepthReversed == 1;
     state.depthTest = 1;
     state.depthWrite = 0;
-    state.depthFunc = static_cast<u8>(isReversed ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
     agl::record::Apply(holder, state);
     view.buffer.SetRenderTargetDepth(view.pDepthTarget);
     agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
@@ -406,7 +406,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     agl::record::SetConstant(holder, program, kConstant_Depth, &depth, sizeof depth);
     Set(program, kConstant_Color, {1.0f, 1.0f, 1.0f, 1.0f});
     DrawQuad();
-    state.depthFunc = static_cast<u8>(isReversed ? nvn::DepthFunc::Less : nvn::DepthFunc::Greater);
+    state.depthFunc = static_cast<u8>(isReversed ? nn::gfx::DepthFunc::Less : nn::gfx::DepthFunc::Greater);
 }
 
 /// What both searches are told first

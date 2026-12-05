@@ -7,7 +7,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_Water.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 #include <algorithm>
 #include <iterator>
@@ -74,7 +74,7 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
 }
 
-void Dispatch(agl::DrawHolder& holder) { nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, kGroups, kGroups, 1); }
+void Dispatch(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pCommands).Dispatch(kGroups, kGroups, 1); }
 
 void WaitForWrite(agl::DrawHolder& holder, const agl::TextureImage& image) {
     agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(image), {1});

@@ -3,7 +3,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -42,7 +42,7 @@ void WaitForTargets(agl::DrawHolder& holder) {
     constexpr u32 kTargetsThenTextures = 0x12;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetsThenTextures | kL2Cache : kTargetsThenTextures);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | kL2Cache : kTargetsThenTextures);
 }
 
 }  // namespace

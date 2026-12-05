@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "sead/sead_Projection.h"
 
 namespace agl::record {
@@ -55,8 +55,8 @@ void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, co
     const u32 offset = program.GetConstantOffset(index);
     if (offset == LocationWord::kNone) return;
     const auto& constants = GetObject<SystemConstants>(engine::GetAddresses().pSystemConstants);
-    nvn::GetProcs().CommandBufferUpdateUniformBuffer(holder.pCommands, constants.address, constants.size,
-                                                     static_cast<s32>(offset), size, pData);
+    nn::gfx::CommandBuffer(holder.pCommands).UpdateUniformBuffer(constants.address, constants.size,
+                                                                    static_cast<s32>(offset), size, pData);
 }
 
 void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const TextureDraw& draw) {

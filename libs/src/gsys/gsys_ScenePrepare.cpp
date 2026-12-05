@@ -11,7 +11,7 @@
 #include "gsys/gsys_NoiseTexture.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SkyTables.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -91,7 +91,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
     event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer.DrawOcclusionDepth(
         holder, queries, reinterpret_cast<const agl::OcclusionDepthView&>(view));
     if (queries.pQuerySet != nullptr && (queries.status & agl::OcclusionQueryContext::Status_Ran) != 0) {
-        nvn::GetProcs().CommandBufferBarrier(holder.pCommands, nvn::BarrierBits_OrderIndirectData);
+        nn::gfx::CommandBuffer(holder.pCommands).Barrier(nn::gfx::BarrierBit_OrderIndirectData);
     }
     pCameraAlphaRenderer->Draw(holder, viewSlot);
     DrawEndViewImages(pEnd, holder, viewSlot, event.pPipeline, pNoises, pUnk0be0);

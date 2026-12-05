@@ -6,7 +6,7 @@
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_SceneDispatch.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -144,9 +144,9 @@ void CopyBesideList(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     manager.Signal(holder, event, value);
     manager.Wait(job, event, value);
     // The console copies in order after it draws. Vulkan needs both barriers (as games/oot/patches/depth_copy.c put them)
-    nvn::GetProcs().CommandBufferBarrier(job.pCommands, kDrawnThenRead);
+    nn::gfx::CommandBuffer(job.pCommands).Barrier(kDrawnThenRead);
     CopyTexture(job, source, copy, 0, 0);
-    nvn::GetProcs().CommandBufferBarrier(job.pCommands, kDrawnThenRead);
+    nn::gfx::CommandBuffer(job.pCommands).Barrier(kDrawnThenRead);
     entry.depthEvent.Signal(job);
     agl::EndComputeList(job);
     agl::record::PopTarget(holder);
@@ -166,7 +166,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
     agl::record::PopTarget(holder);
     if (agl::record::GetShown(level.GetDepthTarget()).memory.pPool != nullptr) {
         const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-        nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
+        nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
     }
     if (!movesFormat) return;
     entry.flags |= RenderPassConfigEntry::Flag_DepthTargetChanged;

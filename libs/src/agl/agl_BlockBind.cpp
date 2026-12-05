@@ -2,7 +2,8 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace agl {
 
@@ -39,15 +40,15 @@ u64 GetBlockCopyAddress(const UniformBlock& block, s32 copy) {
 
 bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u64 address, u64 size) {
     if (location == LocationWord::kNone) return false;
-    const nvn::Procs& nvn = nvn::GetProcs();
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
     const engine::Addresses& addresses = engine::GetAddresses();
     void* pCode = engine::GetVirtual(&block, kBindStageSlot);
-    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-        const u32 stageNumber = static_cast<u32>(stage);
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         if (pCode == addresses.pBlockBindUniform) {
-            nvn.CommandBufferBindUniformBuffer(Marked(pNvnCommands), stageNumber, slot, address, size);
+            markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else if (pCode == addresses.pBlockBindStorage) {
-            nvn.CommandBufferBindStorageBuffer(pNvnCommands, stageNumber, slot, address, size);
+            cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
             engine::Fatal("a block of an unknown class");
         }
@@ -57,25 +58,28 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
 
 void BindUniformRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
     if (size == 0) return;
-    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-        nvn::GetProcs().CommandBufferBindUniformBuffer(Marked(pNvnCommands), static_cast<u32>(stage), slot, address, size);
+    nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
     });
 }
 
 void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
     if (size == 0) return;
-    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-        nvn::GetProcs().CommandBufferBindStorageBuffer(pNvnCommands, static_cast<u32>(stage), slot, address, size);
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
     });
 }
 
 void BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
     if (textureId == kNoTexture || samplerId == kNoSampler) return;
-    const nvn::Procs& nvn = nvn::GetProcs();
-    const auto* pDevice = *static_cast<const GraphicsDevice* const*>(engine::GetAddresses().pGraphicsDevice);
-    const u64 handle = nvn.DeviceGetTextureHandle(pDevice->pNvnDevice, textureId, samplerId);
-    ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-        nvn.CommandBufferBindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);
+    const auto* pGfxDevice = *static_cast<void* const*>(engine::GetAddresses().pGraphicsDevice);
+    const auto* pDevice = static_cast<const GraphicsDevice*>(pGfxDevice);
+    const u64 handle = nn::gfx::GetTextureHandle(&pDevice->pNvnDevice, textureId, samplerId);
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        cmd.GetBackend()->BindTexture(pNvnCommands, static_cast<u32>(stage), slot, handle);
     });
 }
 

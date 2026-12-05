@@ -10,7 +10,8 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/util/util_Hash.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace agl {
 
@@ -18,8 +19,6 @@ namespace {
 
 constexpr s32 kNoSampler = -1;
 constexpr u32 kTarget_2dArray = 4;
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
@@ -66,25 +65,27 @@ s32 ShareSampler(RenderManager& manager, const SamplerDesc& desc, u16 hash) {
 }
 
 void MakeSampler(RenderManager& manager, RegisteredSampler& sampler, s32 id) {
-    const nvn::Procs& nvn = Nvn();
     GraphicsDevice& device = GetGraphicsDevice();
-    const SamplerDesc& desc = sampler.desc;
-    u8 builder[0x80] = {};
-    nvn.SamplerBuilderSetDevice(builder, device.pNvnDevice);
-    nvn.SamplerBuilderSetDefaults(builder);
-    nvn.SamplerBuilderSetMinMagFilter(builder, desc.minFilter + desc.mipFilter * 2u, desc.magFilter);
-    nvn.SamplerBuilderSetWrapMode(builder, desc.wrap[0], desc.wrap[1], desc.wrap[2]);
-    nvn.SamplerBuilderSetLodClamp(builder, desc.minLod, desc.maxLod);
-    nvn.SamplerBuilderSetLodBias(builder, desc.lodBias);
-    nvn.SamplerBuilderSetCompare(builder, desc.flags & SamplerDesc::Flag_Compare, desc.compareFunc);
-    nvn.SamplerBuilderSetBorderColor(builder, desc.borderColor);
-    nvn.SamplerBuilderSetMaxAnisotropy(builder, static_cast<f32>(desc.maxAnisotropy));
-    nvn.SamplerBuilderSetReductionFilter(builder, desc.reductionFilter);
+    const SamplerDesc& src = sampler.desc;
+    nn::gfx::SamplerDesc desc;
+    desc.minFilter = src.minFilter + src.mipFilter * 2u;
+    desc.magFilter = src.magFilter;
+    desc.wrapS = src.wrap[0];
+    desc.wrapT = src.wrap[1];
+    desc.wrapR = src.wrap[2];
+    desc.minLod = src.minLod;
+    desc.maxLod = src.maxLod;
+    desc.lodBias = src.lodBias;
+    desc.compareMode = src.flags & SamplerDesc::Flag_Compare;
+    desc.compareFunc = src.compareFunc;
+    for (s32 i = 0; i < 4; ++i) desc.borderColor[i] = src.borderColor[i];
+    desc.maxAnisotropy = static_cast<f32>(src.maxAnisotropy);
+    desc.reductionFilter = src.reductionFilter;
     std::memset(sampler.nvnSampler, 0, sizeof(sampler.nvnSampler));
-    nvn.SamplerInitialize(sampler.nvnSampler, builder);
+    nn::gfx::Sampler::Init(sampler.nvnSampler, device.pGfxDevice, desc);
     std::atomic_ref<s32>(manager.samplerObjectCount).fetch_add(1);
     const Lock lock(device.samplerPoolMutex);
-    nvn.SamplerPoolRegisterSampler(device.samplerPool, id, sampler.nvnSampler);
+    nn::gfx::RegisterSampler(device.samplerPool, id, sampler.nvnSampler);
 }
 
 void SortByHash(UnusedList<RegisteredSampler>& samplers) {
@@ -107,7 +108,7 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
     sampler.pName = pName;
     sampler.lastFrame = GetFrame();
     if ((sampler.flags & RegisteredSampler::Flag_Made) != 0) {
-        Nvn().SamplerFinalize(sampler.nvnSampler);
+        nn::gfx::Sampler::Finalize(sampler.nvnSampler);
         std::atomic_ref<s32>(manager.samplerObjectCount).fetch_sub(1);
     }
     MakeSampler(manager, sampler, id);
@@ -184,8 +185,8 @@ void TextureSamplerData::Update(u32 bits) {
     if ((bits & Dirty_Texture) == 0) return;
     if ((flags & Flag_Swizzle) != 0) {
         TextureView view;
-        Nvn().TextureViewSetDefaults(&view);
-        Nvn().TextureViewSetSwizzle(&view, viewSwizzle[0], viewSwizzle[1], viewSwizzle[2], viewSwizzle[3]);
+        nn::gfx::TextureView::SetDefaults(&view);
+        nn::gfx::TextureView::SetSwizzle(&view, viewSwizzle[0], viewSwizzle[1], viewSwizzle[2], viewSwizzle[3]);
         Reregister(&view, false);
         flags |= Flag_SwizzleRegistered;
     } else if ((flags & Flag_SwizzleRegistered) != 0) {
@@ -199,7 +200,7 @@ bool TextureSamplerData::Refresh() {
 }
 
 u64 TextureSamplerData::GetHandle() const {
-    return Nvn().DeviceGetTextureHandle(GetGraphicsDevice().pNvnDevice, textureId, samplerId);
+    return nn::gfx::GetTextureHandle(GetGraphicsDevice().pGfxDevice, textureId, samplerId);
 }
 
 void TextureSamplerData::InitializeState() {
@@ -318,12 +319,11 @@ void TargetData::TellTextureChanged() {
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
     } else if (pCode == engine::GetAddresses().pDepthTextureChanged) {
         constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
-        s32 alignment = 0;
-        Nvn().DeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_ZcullAlignment, &alignment);
-        zcullAlignment = static_cast<u32>(alignment);
-        TextureBuilder builder;
-        SetUpBuilder(builder, texture.shape);
-        zcullSize = static_cast<u32>(Nvn().TextureBuilderGetZCullStorageSize(&builder));
+        zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);
+        const nn::gfx::TextureDesc desc = MakeTextureDesc(texture.shape);
+        u64 zcull = 0;
+        nn::gfx::Texture::CalcSizes(GetGraphicsDevice().pGfxDevice, desc, nullptr, nullptr, &zcull);
+        zcullSize = static_cast<u32>(zcull);
     } else {
         engine::Fatal("a render target of an unknown class");
     }
@@ -337,19 +337,20 @@ bool BindImage(DrawHolder& holder, TextureImage& image, u32 location, s32 firstS
         const bool isLayered = isCube || shape.type == DynamicTextureShape::Type_2dArray ||
                                shape.type == DynamicTextureShape::Type_2dMultisampleArray;
         TextureView view;
-        Nvn().TextureViewSetDefaults(&view);
-        if (isCube) Nvn().TextureViewSetTarget(&view, kTarget_2dArray);
-        Nvn().TextureViewSetLevels(&view, image.level, 1);
+        nn::gfx::TextureView::SetDefaults(&view);
+        if (isCube) nn::gfx::TextureView::SetTarget(&view, kTarget_2dArray);
+        nn::gfx::TextureView::SetLevels(&view, image.level, 1);
         if (shape.type != DynamicTextureShape::Type_3d) {
-            Nvn().TextureViewSetLayers(&view, image.layer, isLayered ? shape.depth : std::max<s32>(shape.depth, 1));
+            nn::gfx::TextureView::SetLayers(&view, image.layer, isLayered ? shape.depth : std::max<s32>(shape.depth, 1));
         }
         image.Reregister(&view, false);
         image.imageId = image.textureId;
     });
     if (image.textureId == RegisteredTextureData::NoTexture) return false;
-    const u64 handle = Nvn().DeviceGetImageHandle(GetGraphicsDevice().pNvnDevice, image.imageId);
-    ForEachStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-        Nvn().CommandBufferBindImage(holder.pCommands, static_cast<u32>(stage), firstSlot + slot, handle);
+    const u64 handle = nn::gfx::GetImageHandle(GetGraphicsDevice().pGfxDevice, image.imageId);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {
+        cmd.BindImage(static_cast<u32>(stage), firstSlot + slot, handle);
     });
     return true;
 }

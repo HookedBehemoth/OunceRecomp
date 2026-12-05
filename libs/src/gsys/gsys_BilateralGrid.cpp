@@ -7,7 +7,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 // The bilateral grid: the picture in a small 3D texture (pass_bilateral_grid and pass_bilateral_grid_compute)
 
@@ -85,7 +85,7 @@ void Step(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl:
         agl::record::Image image(to);
         agl::record::BindImage(holder, program, image.Get());
     }
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, size.shape.width / kGroupSize, size.shape.height / kGroupSize,
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(size.shape.width / kGroupSize, size.shape.height / kGroupSize,
                                                  static_cast<s32>(GetDepth(size)));
 }
 
@@ -155,7 +155,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::RegisteredTexture
         agl::record::Image image(temporary);
         agl::record::BindImage(holder, maker, image.Get());
     }
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(size.GetWidth()), static_cast<s32>(size.GetHeight()), 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(size.GetWidth()), static_cast<s32>(size.GetHeight()), 1);
     WaitForWrite(holder, temporary);
 
     const agl::ShaderProgramVariations& blurs = GetPrograms(kProgram_Blur);

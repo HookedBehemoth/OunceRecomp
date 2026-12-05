@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "agl/agl_DepthBufferDraw.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl::JobWork {
 
@@ -85,9 +85,9 @@ void Place(const void* pOwner, DrawHolder& holder) {
         work = std::move(entry->second);
         s_Works.erase(entry);
     }
-    const nvn::Procs& nvn = nvn::GetProcs();
-    for (const Wait& wait : work.waits) nvn.CommandBufferWaitEvent(holder.pCommands, wait.pEvent, wait.mode, wait.value);
-    if (work.barrierBits != 0) nvn.CommandBufferBarrier(holder.pCommands, work.barrierBits);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    for (const Wait& wait : work.waits) cmd.WaitEvent(wait.pEvent, wait.mode, wait.value);
+    if (work.barrierBits != 0) cmd.Barrier(work.barrierBits);
     // Before the job, not after: the dispatch is to see the depth without the job's draws (after them it finds no change
     // and the CPU's culling is given a grid that hides almost nothing)
     for (const GridDispatch& dispatch : work.dispatches) dispatch.pDepth->DispatchNearest(holder, dispatch.isZPrePass, dispatch.readsTable);

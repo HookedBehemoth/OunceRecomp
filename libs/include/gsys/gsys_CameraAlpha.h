@@ -9,7 +9,7 @@
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
 #include "nn/types.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl::record {
 struct LocalBuffer;

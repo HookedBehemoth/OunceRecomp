@@ -1,7 +1,8 @@
 // What the CPU submits to the NVN queues
 #include "agl/agl_ComputeList.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Queue.h"
 
 namespace agl {
 
@@ -40,15 +41,15 @@ SubmitCounts g_SubmitCounts;
 GpuJobs& GetGpuJobs() { return reinterpret_cast<GpuJobs&>(GetRenderManager().jobs); }
 
 void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const {
-    const nvn::Procs& nvn = nvn::GetProcs();
+    nn::gfx::Queue queue(pQueue);
     engine::LockMutex(pMutex);
-    nvn.QueueSubmitCommands(pQueue, handleCount, pHandles);
+    queue.SubmitCommands(handleCount, pHandles);
     if (finishes) {
         Count(g_SubmitCounts.finishes);
-        nvn.QueueFinish(pQueue);
+        queue.Finish();
     } else if (flushes) {
         Count(g_SubmitCounts.flushes);
-        nvn.QueueFlush(pQueue);
+        queue.Flush();
     }
     engine::UnlockMutex(pMutex);
 }
@@ -63,14 +64,14 @@ void GpuJobs::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u3
     if ((overlapFlags & SubmitFlag_NoFence) != 0) return;
     const Kind& fenced = kinds[holder.jobKind];
     if (fenced.pQueue == nullptr || (fenced.flags & Kind::Flag_Fences) == 0) return;
-    const nvn::Procs& nvn = nvn::GetProcs();
     void* pFence = fences[holder.jobKind];
     Count(g_SubmitCounts.fenced);
-    nvn.QueueFenceSync(fenced.pQueue, pFence, kFenceAllCommands, (fenced.flags & Kind::Flag_FenceOption) != 0 ? 1u : 0u);
-    nvn.QueueFlush(fenced.pQueue);
+    nn::gfx::Queue queue(fenced.pQueue);
+    queue.FenceSync(pFence, kFenceAllCommands, (fenced.flags & Kind::Flag_FenceOption) != 0 ? 1u : 0u);
+    queue.Flush();
     if ((overlapFlags & SubmitFlag_WaitFence) == 0) return;
     Count(g_SubmitCounts.fenceWaits);
-    nvn.SyncWait(pFence, kForever);
+    nn::gfx::Sync::Wait(pFence, kForever);
 }
 
 void GpuJobs::EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow) {
@@ -87,12 +88,12 @@ void GpuJobs::EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsN
 }
 
 void GpuJobs::Submit(DrawHolder& holder, bool flushes, bool finishes) {
-    const nvn::Procs& nvn = nvn::GetProcs();
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     Count(g_SubmitCounts.holderSubmits);
-    const u64 handle = nvn.CommandBufferEndRecording(holder.pCommands);
+    const u64 handle = cmd.EndRecording();
     kinds[holder.jobKind].Submit(1, &handle, flushes, finishes);
     static_cast<u8*>(holder.pCommands)[0x10] = 1;   // (the word the engine sets in an NVN command buffer before it calls lists)
-    nvn.CommandBufferBeginRecording(holder.pCommands);
+    cmd.BeginRecording();
 }
 
 void GpuJobs::SubmitWaiting() {

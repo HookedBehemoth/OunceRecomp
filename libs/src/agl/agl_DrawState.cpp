@@ -1,6 +1,6 @@
 #include "agl/agl_DrawRecord.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
@@ -18,21 +18,21 @@ void record::Initialize(DrawState& state) {
     state.stencilRef = 0;
     state.stencilValueMask = 0xffffffffu;
     for (DrawStateBlend& blend : state.blend) {
-        blend.srcColor = blend.srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
-        blend.dstColor = blend.dstAlpha = static_cast<u8>(nvn::BlendFunc::OneMinusSrcAlpha);
-        blend.colorEquation = blend.alphaEquation = static_cast<u8>(nvn::BlendEquation::Add);
+        blend.srcColor = blend.srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
+        blend.dstColor = blend.dstAlpha = static_cast<u8>(nn::gfx::BlendFunc::OneMinusSrcAlpha);
+        blend.colorEquation = blend.alphaEquation = static_cast<u8>(nn::gfx::BlendEquation::Add);
     }
     state.polygonOffsetFactor = 0.0f;
     state.polygonOffsetUnits = 0.0f;
     state.polygonOffsetClamp = 0.0f;
-    state.depthFunc = static_cast<u8>(nvn::DepthFunc::Lequal);
-    state.cullMode = static_cast<u8>(nvn::Face::Back);
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Lequal);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::Back);
     state.unk66 = 5;
     state.stencilFail = 1;
     state.stencilDepthFail = 1;
     state.stencilDepthPass = 1;
     state.stencilFunc = 1;
-    state.polygonMode = static_cast<u8>(nvn::PolygonMode::Fill);
+    state.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
     state.unk6c = 2;
     state.polygonOffset = 0;
     state.depthClamp = 0;

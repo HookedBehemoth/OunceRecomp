@@ -14,7 +14,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_Snapshot.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 // The scene's passes at the points of the 3D layer's step 1 (pass_scene_pipeline; Phase_Lights: gsys_SceneLights.cpp)
 
@@ -182,10 +182,10 @@ void ColorCopyPass::FreeViewTextures(u32 viewSlot) {
 /// Whole rates for every viewport, then the ones of the part
 void ColorCopyPass::SetShadingRates(agl::DrawHolder& holder) {
     if (pOptional == nullptr || pOptional->hasShadingRates != 1) return;
-    const auto& procs = nvn::GetProcs();
-    procs.CommandBufferBindShadingRateImage(holder.pCommands, nullptr, 0);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.BindShadingRateImage(nullptr, 0);
     for (s32 i = 0; i < pOptional->rateCount; ++i) {
-        procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), 0, nullptr);
+        cmd.ShadingRateImagePalette(static_cast<u32>(i), 0, nullptr);
     }
     SetShadingRatePalettes(holder);
 }
@@ -193,8 +193,9 @@ void ColorCopyPass::SetShadingRates(agl::DrawHolder& holder) {
 void ColorCopyPass::SetShadingRatePalettes(agl::DrawHolder& holder) {
     constexpr u32 kRateCount = 0x10;
     if (pOptional == nullptr || pOptional->hasShadingRates != 1) return;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     for (s32 i = 0; i < pOptional->rateCount; ++i) {
-        nvn::GetProcs().CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), kRateCount, &pOptional->pRates[i]);
+        cmd.ShadingRateImagePalette(static_cast<u32>(i), kRateCount, &pOptional->pRates[i]);
     }
 }
 

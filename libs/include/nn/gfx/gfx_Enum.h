@@ -11,6 +11,9 @@ enum ShaderStage : u32 {
     ShaderStage_Geometry = 3,
     ShaderStage_Pixel = 4,
     ShaderStage_Compute = 5,
+    ShaderStage_Stage8 = 6,
+    ShaderStage_Task = 7,
+    ShaderStage_Mesh = 8,
 };
 
 enum ShaderStageBit : u32 {
@@ -20,6 +23,7 @@ enum ShaderStageBit : u32 {
     ShaderStageBit_Geometry = 1u << ShaderStage_Geometry,
     ShaderStageBit_Pixel = 1u << ShaderStage_Pixel,
     ShaderStageBit_Compute = 1u << ShaderStage_Compute,
+    ShaderStageBit_AllGraphics = 0x1fu,
 };
 
 enum PrimitiveTopology : u32 {
@@ -208,6 +212,310 @@ enum MemoryPoolProperty : u32 {
     MemoryPoolProperty_GpuCached = 1u << 5,
     MemoryPoolProperty_ShaderCode = 1u << 6,
     MemoryPoolProperty_Compressible = 1u << 7,
+};
+
+enum LoadOp : u32 {
+    LoadOp_Load = 0,
+    LoadOp_Clear = 1,
+    LoadOp_DontCare = 2,
+};
+
+enum StoreOp : u32 {
+    StoreOp_Store = 0,
+    StoreOp_DontCare = 1,
+};
+
+enum BarrierBit : u32 {
+    BarrierBit_OrderPrimitives = 1u << 0,
+    BarrierBit_OrderFragments = 1u << 1,
+    BarrierBit_OrderFragmentsTiled = 1u << 2,
+    BarrierBit_OrderIndirectData = 1u << 3,
+    BarrierBit_InvalidateTexture = 1u << 4,
+    BarrierBit_InvalidateShader = 1u << 5,
+    BarrierBit_InvalidateTextureDescriptor = 1u << 6,
+    BarrierBit_InvalidateZcull = 1u << 7,
+    BarrierBit_InvalidateL2Cache = 1u << 8,
+};
+
+enum ClearColorMask : u32 {
+    ClearColorMask_R = 1u << 0,
+    ClearColorMask_G = 1u << 1,
+    ClearColorMask_B = 1u << 2,
+    ClearColorMask_A = 1u << 3,
+    ClearColorMask_Rgba = 0xfu,
+};
+
+struct CopyRegion {
+    s32 xoffset = 0;
+    s32 yoffset = 0;
+    s32 zoffset = 0;
+    s32 width = 0;
+    s32 height = 0;
+    s32 depth = 0;
+};
+static_assert(sizeof(CopyRegion) == 0x18);
+
+struct BufferRange {
+    u64 address = 0;
+    u64 size = 0;
+};
+static_assert(sizeof(BufferRange) == 0x10);
+
+struct RenderingAttachmentInfo {
+    const void* pTexture = nullptr;
+    const void* pView = nullptr;
+    u32 format = 0;
+    LoadOp loadOp = LoadOp_Load;
+    StoreOp storeOp = StoreOp_Store;
+    f32 clearColor[4] = {};
+};
+
+struct RenderingDepthAttachmentInfo {
+    const void* pTexture = nullptr;
+    const void* pView = nullptr;
+    u32 format = 0;
+    LoadOp depthLoadOp = LoadOp_Load;
+    StoreOp depthStoreOp = StoreOp_Store;
+    LoadOp stencilLoadOp = LoadOp_Load;
+    StoreOp stencilStoreOp = StoreOp_Store;
+    f32 clearDepth = 1.0f;
+    u32 clearStencil = 0;
+};
+
+struct RenderingInfo {
+    static constexpr s32 MaxColorAttachments = 8;
+    s32 colorAttachmentCount = 0;
+    RenderingAttachmentInfo colorAttachments[MaxColorAttachments] = {};
+    RenderingDepthAttachmentInfo depthAttachment = {};
+    s32 renderAreaX = 0;
+    s32 renderAreaY = 0;
+    s32 renderAreaWidth = 0;
+    s32 renderAreaHeight = 0;
+    u32 flags = 0;
+};
+
+struct SecondaryInheritanceInfo {
+    u32 recordingMode = 0;
+    s32 colorAttachmentCount = 0;
+    u32 colorFormats[RenderingInfo::MaxColorAttachments] = {};
+    u32 depthFormat = 0;
+    u32 flags = 0;
+};
+
+struct TextureDesc {
+    u32 target = 1;  // 2d
+    u32 width = 1;
+    u32 height = 1;
+    u32 depth = 1;
+    u32 levels = 1;
+    u32 format = 0;
+    u32 samples = 0;
+    u32 depthStencilMode = 0;
+    u32 flags = 0;
+    s64 stride = 0;
+    u32 swizzle[4] = {0, 0, 0, 0};
+    bool hasSwizzle = false;
+};
+
+struct SamplerDesc {
+    u32 minFilter = 0;
+    u32 magFilter = 0;
+    u32 wrapS = 0;
+    u32 wrapT = 0;
+    u32 wrapR = 0;
+    f32 minLod = 0.0f;
+    f32 maxLod = 1000.0f;
+    f32 lodBias = 0.0f;
+    u32 compareMode = 0;
+    u32 compareFunc = 0;
+    f32 borderColor[4] = {};
+    f32 maxAnisotropy = 1.0f;
+    u32 reductionFilter = 0;
+};
+
+struct BlendTargetDesc {
+    u8 srcColor = 0;
+    u8 dstColor = 0;
+    u8 srcAlpha = 0;
+    u8 dstAlpha = 0;
+    u8 colorEquation = 0;
+    u8 alphaEquation = 0;
+};
+
+struct BlendDesc {
+    static constexpr s32 MaxTargets = 8;
+    u32 blendEnableMask = 0;
+    u32 logicOp = 3;  // Copy
+    BlendTargetDesc targets[MaxTargets] = {};
+};
+
+struct DepthStencilDesc {
+    u8 depthTest = 0;
+    u8 depthWrite = 0;
+    u8 depthFunc = 0;
+    u8 stencilTest = 0;
+    u8 stencilFunc = 0;
+    u8 stencilFail = 0;
+    u8 stencilDepthFail = 0;
+    u8 stencilDepthPass = 0;
+};
+
+struct PolygonDesc {
+    u8 cullMode = 0;
+    u8 frontFace = 1;  // Ccw
+    u8 polygonMode = 2;  // Fill
+    u32 offsetEnables = 0;
+};
+
+enum class BlendFunc : u32 {
+    Zero = 1,
+    One = 2,
+    SrcColor = 3,
+    OneMinusSrcColor = 4,
+    SrcAlpha = 5,
+    OneMinusSrcAlpha = 6,
+    DstAlpha = 7,
+    OneMinusDstAlpha = 8,
+    DstColor = 9,
+    OneMinusDstColor = 10,
+    SrcAlphaSaturate = 11,
+    Src1Color = 0x10,
+    OneMinusSrc1Color = 0x11,
+    Src1Alpha = 0x12,
+    OneMinusSrc1Alpha = 0x13,
+    ConstantColor = 0x61,
+    OneMinusConstantColor = 0x62,
+    ConstantAlpha = 0x63,
+    OneMinusConstantAlpha = 0x64,
+};
+
+enum class BlendEquation : u32 {
+    Add = 1,
+    Sub = 2,
+    ReverseSub = 3,
+    Min = 4,
+    Max = 5,
+};
+
+enum class DepthFunc : u32 {
+    Never = 1,
+    Less = 2,
+    Equal = 3,
+    Lequal = 4,
+    Greater = 5,
+    Notequal = 6,
+    Gequal = 7,
+    Always = 8,
+};
+
+enum class StencilFunc : u32 {
+    Never = 1,
+    Less = 2,
+    Equal = 3,
+    Lequal = 4,
+    Greater = 5,
+    Notequal = 6,
+    Gequal = 7,
+    Always = 8,
+};
+
+enum class StencilOp : u32 {
+    Keep = 1,
+    Zero = 2,
+    Replace = 3,
+    Incr = 4,
+    Decr = 5,
+    Invert = 6,
+    IncrWrap = 7,
+    DecrWrap = 8,
+};
+
+enum class Face : u32 {
+    None = 0,
+    Front = 1,
+    Back = 2,
+    FrontAndBack = 3,
+};
+
+enum class FrontFace : u32 {
+    Cw = 0,
+    Ccw = 1,
+};
+
+enum class PolygonMode : u32 {
+    Point = 0,
+    Line = 1,
+    Fill = 2,
+};
+
+enum class LogicOp : u32 {
+    Clear = 0,
+    And = 1,
+    AndReverse = 2,
+    Copy = 3,
+    AndInverted = 4,
+    Noop = 5,
+    Xor = 6,
+    Or = 7,
+    Nor = 8,
+    Equiv = 9,
+    Invert = 10,
+    OrReverse = 11,
+    CopyInverted = 12,
+    OrInverted = 13,
+    Nand = 14,
+    Set = 15,
+};
+
+enum ChannelMask : u32 {
+    ChannelMask_R = 1u << 0,
+    ChannelMask_G = 1u << 1,
+    ChannelMask_B = 1u << 2,
+    ChannelMask_A = 1u << 3,
+    ChannelMask_Rgba = 0xfu,
+};
+
+enum class DrawPrimitive : u32 {
+    Points = 0,
+    Lines = 1,
+    LineLoop = 2,
+    LineStrip = 3,
+    Triangles = 4,
+    TriangleStrip = 5,
+    TriangleFan = 6,
+    Quads = 7,
+    QuadStrip = 8,
+    Polygon = 9,
+    LinesAdjacency = 10,
+    LineStripAdjacency = 11,
+    TrianglesAdjacency = 12,
+    TriangleStripAdjacency = 13,
+    Patches = 14,
+};
+
+enum class CounterType : u32 {
+    Timestamp = 0,
+    SamplesPassed = 1,
+    InputVertices = 2,
+    InputPrimitives = 3,
+    VertexShaderInvocations = 4,
+    TessControlShaderInvocations = 5,
+    TessEvaluationShaderInvocations = 6,
+    GeometryShaderInvocations = 7,
+    FragmentShaderInvocations = 8,
+    TessEvaluationShaderPrimitives = 9,
+    GeometryShaderPrimitives = 10,
+    ClipperInputPrimitives = 11,
+    ClipperOutputPrimitives = 12,
+    PrimitivesGenerated = 13,
+    TransformFeedbackPrimitivesWritten = 14,
+    ZcullStats = 15,
+    TimestampTop = 16,
+};
+
+enum class ConditionalRenderMode : u32 {
+    RenderIfEqual = 0,
+    RenderIfNotEqual = 1,
 };
 
 inline u32 ToNvnPrimitive(PrimitiveTopology topology) {

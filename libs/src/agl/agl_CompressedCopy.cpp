@@ -8,7 +8,8 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 // Block compressed textures, drawn as textures whose pixels are the blocks
 
@@ -22,8 +23,6 @@ constexpr u32 kBlockSize = 4;
 constexpr u32 kBlockBits = 2;
 
 using Shape = DynamicTextureShape;
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 struct TextureView {
     u32 words[4] = {};
@@ -128,13 +127,19 @@ void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTexture
 
     const void* pTexture = GetRenderManager().GetTexture(to.textureId).pNvnTexture;
     TextureView view;
-    Nvn().TextureViewSetDefaults(&view);
-    Nvn().TextureViewSetTarget(&view, to.shape.type);
-    Nvn().TextureViewSetFormat(&view, format.nvnFormat);
-    Nvn().TextureViewSetLevels(&view, static_cast<s32>(toLevel), 1);
-    Nvn().TextureViewSetLayers(&view, static_cast<s32>(toLayer), 1);
-    const void* pView = &view;
-    Nvn().CommandBufferSetRenderTargets(holder.pCommands, 1, &pTexture, &pView, nullptr, nullptr);
+    nn::gfx::TextureView::SetDefaults(&view);
+    nn::gfx::TextureView::SetTarget(&view, to.shape.type);
+    nn::gfx::TextureView::SetFormat(&view, format.nvnFormat);
+    nn::gfx::TextureView::SetLevels(&view, static_cast<s32>(toLevel), 1);
+    nn::gfx::TextureView::SetLayers(&view, static_cast<s32>(toLayer), 1);
+
+    nn::gfx::RenderingInfo rendering;
+    rendering.colorAttachmentCount = 1;
+    rendering.colorAttachments[0].pTexture = pTexture;
+    rendering.colorAttachments[0].pView = &view;
+    rendering.colorAttachments[0].format = format.nvnFormat;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.BeginRendering(rendering);
 
     // The level's pixels, in whole blocks
     const LevelSize size(to.shape, toLevel);
@@ -150,6 +155,7 @@ void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTexture
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
     DrawSource(holder, programIndex, source, from.shape, fromLevel, fromLayer, format.encoding);
+    cmd.EndRendering();
     const u8 saved = holder.savedFlags;
     holder.savedFlags = static_cast<u8>(saved & ~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);

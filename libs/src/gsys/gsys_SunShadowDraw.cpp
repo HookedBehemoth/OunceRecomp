@@ -14,7 +14,7 @@
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -115,7 +115,7 @@ void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder) 
 }
 
 void ShadowBarrier(agl::JobHolder* pHolder, u32 bits) {
-    nvn::GetProcs().CommandBufferBarrier(Draw(pHolder).pCommands, bits);
+    nn::gfx::CommandBuffer(Draw(pHolder).pCommands).Barrier(bits);
 }
 
 s32 SunShadowTarget::GetNeededLayerCount() {

@@ -9,9 +9,9 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nn/gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Trigonometric.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
 #include "ui2d/ui2d_Effects.h"
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
@@ -67,7 +67,7 @@ ConstantRing::Block ConstantRing::Allocate(usize blockSize, usize alignment) {
     } while (!end.compare_exchange_weak(before, offset + blockSize, std::memory_order_relaxed));
     Block block;
     if (offset + blockSize >= size) return block;
-    block.pData = static_cast<u8*>(nvn::GetProcs().BufferMap(pBuffer->GetHandle())) + offset;
+    block.pData = static_cast<u8*>(nn::gfx::Buffer::Map(pBuffer->GetHandle())) + offset;
     block.address = address;
     block.address.Offset(static_cast<isize>(offset));
     return block;

@@ -14,7 +14,7 @@
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_PassKeyDraw.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 // The capture of the environment's cubes: the scene drawn into the faces of a cube (pass_env_cube_capture_gate)
 
@@ -76,10 +76,10 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
     state.flags |= 1u;
     state.depthTest = 1;
     state.depthWrite = 0;
-    state.cullMode = static_cast<u8>(nvn::Face::None);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     const bool isPerspective = projection.m[3][2] < -0.5f;
     const f32 depthTerm = isPerspective ? projection.m[2][3] : projection.m[2][2];
-    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
 
     const agl::ShaderProgram* pBound = nullptr;
     s32 blend = kNoBlend;
@@ -88,8 +88,8 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
         if (blend != static_cast<s32>(light.blendMode)) {
             blend = static_cast<s32>(light.blendMode);
             if (light.blendMode == Blend_Add || light.blendMode == Blend_Mix) {
-                const auto target = light.blendMode == Blend_Add ? nvn::BlendFunc::One : nvn::BlendFunc::OneMinusSrcAlpha;
-                state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nvn::BlendFunc::SrcAlpha);
+                const auto target = light.blendMode == Blend_Add ? nn::gfx::BlendFunc::One : nn::gfx::BlendFunc::OneMinusSrcAlpha;
+                state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::SrcAlpha);
                 state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(target);
             }
             agl::record::Apply(holder, state);

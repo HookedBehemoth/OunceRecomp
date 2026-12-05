@@ -8,7 +8,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Matrix.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -161,7 +161,7 @@ void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
     agl::record::BindBlock(holder, sizeBlock, program.GetUniformBlockLocation(1), 0);
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, contextBlock, program.pUniformLocations[0].location, 0);
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>((width + kGroupWidth - 1) / kGroupWidth),
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>((width + kGroupWidth - 1) / kGroupWidth),
                                                  static_cast<s32>((height + kGroupHeight - 1) / kGroupHeight), 1);
 }
 

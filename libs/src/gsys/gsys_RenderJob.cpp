@@ -23,8 +23,9 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_SceneVfx.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -68,8 +69,6 @@ void CallShapeDraw(const void* pShapeDraw, const PassShapeDraw& event) {
 
 // ---- NVN ----------------------------------------------------------------------
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
-
 /// The word the engine's inlined NVN code sets in a command buffer before a counter, a list or a conditional draw
 /// (meaning unknown)
 void* Marked(void* pCmd) {
@@ -82,56 +81,11 @@ void* CommandBufferOf(const JobContext& ctx) {
 }
 
 void SetRenderEnable(const JobContext& ctx) {
-    Nvn().CommandBufferSetRenderEnable(Marked(CommandBufferOf(ctx)), true);
+    nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnable(true);
 }
 
-/// nn::gfx's command buffer over the NVN functions: the indexed draws of the submesh code
-class ProcsBackend final : public nn::gfx::CommandBufferBackend {
-public:
-    void DrawElementsInstanced(void* pCmd, u32 nvnPrimitive, u32 nvnIndexType, u64 indexBufferAddress, s32 indexCount,
-                               s32 baseVertex, s32 instanceCount, s32 baseInstance) override {
-        Nvn().CommandBufferDrawElementsInstanced(pCmd, nvnPrimitive, nvnIndexType, indexCount, indexBufferAddress,
-                                                 baseVertex, baseInstance, instanceCount);
-    }
-
-    void BindBlendState(void*, const nn::gfx::BlendTargetState*) override { Unused(); }
-    void BindChannelMaskState(void*, const void*) override { Unused(); }
-    void BindColorState(void*, const void*) override { Unused(); }
-    void SetBlendColor(void*, const f32*) override { Unused(); }
-    void BindDepthStencilState(void*, const void*) override { Unused(); }
-    void SetStencilValueMask(void*, u32, u32) override { Unused(); }
-    void SetStencilMask(void*, u32, u32) override { Unused(); }
-    void SetStencilRef(void*, u32, u32) override { Unused(); }
-    void SetDepthBounds(void*, bool, f32, f32) override { Unused(); }
-    void BindPolygonState(void*, const void*) override { Unused(); }
-    void SetPolygonOffsetClamp(void*, f32, f32, f32) override { Unused(); }
-    void BindMultisampleState(void*, const void*) override { Unused(); }
-    void SetSampleMask(void*, u32) override { Unused(); }
-    void SetDepthClamp(void*, bool) override { Unused(); }
-    void SetRasterizerDiscard(void*, bool) override { Unused(); }
-    void SetConservativeRasterEnable(void*, bool) override { Unused(); }
-    void BindProgram(void*, const void*, u32) override { Unused(); }
-    void BindVertexAttribState(void*, s32, const void*) override { Unused(); }
-    void BindVertexStreamState(void*, s32, const void*) override { Unused(); }
-    void BindVertexBuffer(void*, s32, u64, usize) override { Unused(); }
-    void BindUniformBuffer(void*, u32, s32, u64, usize) override { Unused(); }
-    void BindStorageBuffer(void*, u32, s32, u64, usize) override { Unused(); }
-    u64 GetTextureHandle(void*, u32, u32) override { Unused(); }
-    void BindTexture(void*, u32, s32, u64) override { Unused(); }
-
-private:
-    [[noreturn]] static void Unused() {
-        std::fputs("gsys::ProcsBackend: a call the submesh draws do not make\n", stderr);
-        std::abort();
-    }
-};
-
 nn::gfx::CommandBuffer MakeDrawCommandBuffer(void* pNvnCommands) {
-    static ProcsBackend backend;
-    nn::gfx::CommandBuffer cmd;
-    cmd.SetBackend(&backend);
-    cmd.SetNativeCommandBuffer(pNvnCommands);
-    return cmd;
+    return nn::gfx::CommandBuffer(pNvnCommands);
 }
 nn::gfx::CommandBuffer MakeDrawCommandBuffer(const JobContext& ctx) { return MakeDrawCommandBuffer(CommandBufferOf(ctx)); }
 
@@ -142,12 +96,12 @@ struct GfxBuffer {
 };
 
 nn::gfx::GpuAddress GetIndexAddress(const LodMesh& mesh) {
-    return nn::gfx::GpuAddress{Nvn().BufferGetAddress(static_cast<const GfxBuffer*>(mesh.pIndexBuffer)->pNvnBuffer)};
+    return nn::gfx::GpuAddress{nn::gfx::Buffer::GetAddress(static_cast<const GfxBuffer*>(mesh.pIndexBuffer)->pNvnBuffer)};
 }
 
 u64 GetReportAddress(const QueryBlock& block, u32 slot) {
     const u32 index = static_cast<u32>(block.slotsPerRow) * block.row + slot;
-    return Nvn().BufferGetAddress(&block.buffer) + static_cast<u64>(index) * kReportBytes;
+    return nn::gfx::Buffer::GetAddress(&block.buffer) + static_cast<u64>(index) * kReportBytes;
 }
 
 // ---- The pass's draw observer ---------------------------------------------------
@@ -235,59 +189,47 @@ void EndConditionalRender(JobContext& ctx) {
 
 void WriteDrawState(const JobContext& ctx) {
     void* pCmd = CommandBufferOf(ctx);
-    const nvn::Procs& nvn = Nvn();
+    nn::gfx::CommandBuffer cmd(pCmd);
 
-    u64 blend = 0;
-    u32 color = 0;
-    nvn.BlendStateSetDefaults(&blend);
-    nvn.ColorStateSetDefaults(&color);
+    nn::gfx::BlendDesc blend;
+    blend.blendEnableMask = ctx.blendTargets;
+    blend.logicOp = Value(nn::gfx::LogicOp::Copy);
     for (s32 i = 0; i < 8; ++i) {
-        if (((ctx.blendTargets >> i) & 1u) == 0) continue;
         const u8* pTarget = ctx.blend[i];
-        nvn.ColorStateSetBlendEnable(&color, i, true);
-        nvn.BlendStateSetBlendTarget(&blend, i);
-        nvn.BlendStateSetBlendFunc(&blend, pTarget[0], pTarget[2], pTarget[1], pTarget[3]);
-        nvn.BlendStateSetBlendEquation(&blend, pTarget[4], pTarget[5]);
-        nvn.CommandBufferBindBlendState(pCmd, &blend);
+        blend.targets[i] = {pTarget[0], pTarget[2], pTarget[1], pTarget[3], pTarget[4], pTarget[5]};
     }
-    nvn.ColorStateSetLogicOp(&color, Value(nvn::LogicOp::Copy));
-    nvn.CommandBufferBindColorState(pCmd, &color);
-    nvn.CommandBufferSetBlendColor(pCmd, reinterpret_cast<const f32*>(ctx.blendColor));
+    cmd.BindBlendDesc(blend);
+    cmd.GetBackend()->SetBlendColor(pCmd, reinterpret_cast<const f32*>(ctx.blendColor));
+    cmd.BindChannelMasks(static_cast<u32>(ctx.boundChannelMask));
 
-    u32 channels = 0;
-    for (s32 i = 0; i < 8; ++i) {
-        const u32 mask = static_cast<u32>(ctx.boundChannelMask) >> (4 * i);
-        nvn.ChannelMaskStateSetChannelMask(&channels, i, (mask & 1u) != 0, (mask & 2u) != 0, (mask & 4u) != 0,
-                                           (mask & 8u) != 0);
-    }
-    nvn.CommandBufferBindChannelMaskState(pCmd, &channels);
-
-    u64 depth = 0;
-    const u32 bothFaces = Value(nvn::Face::FrontAndBack);
-    nvn.DepthStencilStateSetDepthTestEnable(&depth, ctx.depthTest != 0);
-    nvn.DepthStencilStateSetDepthWriteEnable(&depth, ctx.depthWrite != 0);
-    nvn.DepthStencilStateSetDepthFunc(&depth, ctx.depthFunc);
-    nvn.DepthStencilStateSetStencilTestEnable(&depth, ctx.stencilTest != 0);
-    nvn.DepthStencilStateSetStencilFunc(&depth, bothFaces, ctx.stencil[3]);
-    nvn.DepthStencilStateSetStencilOp(&depth, bothFaces, ctx.stencil[0], ctx.stencil[1], ctx.stencil[2]);
-    nvn.CommandBufferBindDepthStencilState(pCmd, &depth);
+    nn::gfx::DepthStencilDesc depth;
+    depth.depthTest = ctx.depthTest;
+    depth.depthWrite = ctx.depthWrite;
+    depth.depthFunc = ctx.depthFunc;
+    depth.stencilTest = ctx.stencilTest;
+    depth.stencilFunc = ctx.stencil[3];
+    depth.stencilFail = ctx.stencil[0];
+    depth.stencilDepthFail = ctx.stencil[1];
+    depth.stencilDepthPass = ctx.stencil[2];
+    cmd.BindDepthStencilDesc(depth);
     if (ctx.stencilTest == 1) {
-        nvn.CommandBufferSetStencilValueMask(pCmd, bothFaces, static_cast<u32>(ctx.stencilValueMask));
-        nvn.CommandBufferSetStencilMask(pCmd, bothFaces, 0xff);
-        nvn.CommandBufferSetStencilRef(pCmd, bothFaces, ctx.stencilRef);
+        const u32 bothFaces = Value(nn::gfx::Face::FrontAndBack);
+        cmd.GetBackend()->SetStencilValueMask(pCmd, bothFaces, static_cast<u32>(ctx.stencilValueMask));
+        cmd.GetBackend()->SetStencilMask(pCmd, bothFaces, 0xff);
+        cmd.GetBackend()->SetStencilRef(pCmd, bothFaces, static_cast<u32>(ctx.stencilRef));
     }
 
-    u32 polygon = 0;
-    nvn.PolygonStateSetCullFace(&polygon, ctx.cullFace);
-    nvn.PolygonStateSetFrontFace(&polygon, Value(nvn::FrontFace::Ccw));
-    nvn.PolygonStateSetPolygonMode(&polygon, ctx.polygonMode);
-    nvn.PolygonStateSetPolygonOffsetEnables(&polygon, (ctx.polygonOffsetEnables & 1u) != 0 ? 7u : 0u);
-    nvn.CommandBufferBindPolygonState(pCmd, &polygon);
+    nn::gfx::PolygonDesc polygon;
+    polygon.cullMode = ctx.cullFace;
+    polygon.frontFace = Value(nn::gfx::FrontFace::Ccw);
+    polygon.polygonMode = ctx.polygonMode;
+    polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
+    cmd.BindPolygonDesc(polygon);
     f32 offset[3];
     const u32 offsetWords[3] = {ctx.offsetFactor, ctx.offsetUnits, ctx.offsetClamp};
     std::memcpy(offset, offsetWords, sizeof(offset));
-    nvn.CommandBufferSetPolygonOffsetClamp(pCmd, offset[0], offset[1], offset[2]);
-    nvn.CommandBufferSetDepthClamp(pCmd, ctx.depthClamp != 0);
+    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, offset[0], offset[1], offset[2]);
+    cmd.GetBackend()->SetDepthClamp(pCmd, ctx.depthClamp != 0);
 }
 
 namespace {
@@ -328,7 +270,7 @@ void BeginConditionalRender(JobContext& ctx, const QueryBlock* pBlock, s32 slot)
     s32 index = -1;
     if (pBlock != nullptr) {
         const u64 address = GetReportAddress(*pBlock, static_cast<u32>(slot));
-        Nvn().CommandBufferSetRenderEnableConditional(Marked(CommandBufferOf(ctx)), kRenderEnableNotEqual, address);
+        nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnableConditional(kRenderEnableNotEqual, address);
         index = slot;
     }
     ctx.renderDisabled = reinterpret_cast<u64>(pBlock);
@@ -342,8 +284,8 @@ void BeginUnitConditionalRender(JobContext& ctx, const QueryBlock* pBlock) {
     s32 index = -1;
     if (pBlock != nullptr) {
         if (((pBlock->nearViews >> ctx.viewSlot) & 1u) == 0) return;
-        Nvn().CommandBufferSetRenderEnableConditional(Marked(CommandBufferOf(ctx)), kRenderEnableNotEqual,
-                                                      GetReportAddress(*pBlock, 0));
+        nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).SetRenderEnableConditional(
+            kRenderEnableNotEqual, GetReportAddress(*pBlock, 0));
         index = 0;
     }
     ctx.renderDisabled = reinterpret_cast<u64>(pBlock);
@@ -355,11 +297,11 @@ void ReportSamples(const JobContext& ctx, QueryBlock& block, u32 slot) {
     if (index >= block.flagCount) index = 0;
     block.pSlotFlags[static_cast<s32>(index)] |= kQuerySlotIssued;
     void* pCmd = CommandBufferOf(ctx);
-    Nvn().CommandBufferReportCounter(Marked(pCmd), kCounterSamplesPassed, GetReportAddress(block, slot));
+    nn::gfx::CommandBuffer(Marked(pCmd)).ReportCounter(kCounterSamplesPassed, GetReportAddress(block, slot));
 }
 
 void ResetSamples(const JobContext& ctx) {
-    Nvn().CommandBufferResetCounter(Marked(CommandBufferOf(ctx)), kCounterSamplesPassed);
+    nn::gfx::CommandBuffer(Marked(CommandBufferOf(ctx))).ResetCounter(kCounterSamplesPassed);
 }
 
 /// The item's own draw
@@ -502,8 +444,9 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
         if (static_cast<s32>(ctx.viewIndex) == pass.mainViewIndex) draw.drawFlags |= SubmeshPathFlag::kViewList;
     }
     void* pCmd = CommandBufferOf(ctx);
-    Nvn().CommandBufferSetLineWidth(pCmd, pass.lineWidth);
-    Nvn().CommandBufferSetPointSize(pCmd, pass.pointSize);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    cmd.SetLineWidth(pass.lineWidth);
+    cmd.SetPointSize(pass.pointSize);
 
     if ((word & Word::GateA) != 0) {
         draw.drawFlags |= SubmeshPathFlag::kGateA;
@@ -566,7 +509,7 @@ void EndRecords(JobContext& ctx) {
     EndConditionalRender(ctx);
     if (ctx.geometryMode != 0) {
         ctx.geometryMode = 0;
-        Nvn().CommandBufferSetGeometryProcessingMode(CommandBufferOf(ctx), 0);
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(0);
     }
 }
 
@@ -576,7 +519,7 @@ void SetGeometryMode(JobContext& ctx, const agl::ShapeResource& shape) {
     const u8 mode = shape.geometryMode;
     if (mode == ctx.geometryMode) return;
     ctx.geometryMode = mode;
-    Nvn().CommandBufferSetGeometryProcessingMode(CommandBufferOf(ctx), mode);
+    nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(mode);
     if (mode == GeometryMode::kMode1) {
         ctx.flags |= ContextBits::MeshShaders;
     } else {
@@ -594,7 +537,7 @@ s32 DrawWholeShape(const SetupShapeItem& item, const agl::ShapeResource& shape, 
     const s32 instances = std::max<s32>(item.instanceCount, 1);
     if (item.instanceCount < 2 && (commands.flags & ShapeLodCommands::Flag_Valid) != 0 &&
         (ctx.flags & ContextBits::PrecompiledLists) != 0) {
-        Nvn().CommandBufferCallCommands(Marked(pCmd), 1, &commands.handle);
+        nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &commands.handle);
     } else {
         DrawShapeLod(shape, pCmd, static_cast<s32>(lod), instances);
     }
@@ -731,9 +674,10 @@ void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     const s32 top32 = static_cast<s32>(top);
     const s32 width32 = ToU32((left - static_cast<f32>(left32)) + spanX * targetWidth / width);
     const s32 height32 = ToU32(bottom - static_cast<f32>(top32));
-    Nvn().CommandBufferSetScissor(pCmd, left32, top32, width32, height32);
-    Nvn().CommandBufferSetViewport(pCmd, left32, top32, width32, height32);
-    Nvn().CommandBufferSetDepthRange(pCmd, bounds.depthNear, bounds.depthFar);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    cmd.SetScissor(left32, top32, width32, height32);
+    cmd.SetViewport(left32, top32, width32, height32);
+    cmd.SetDepthRange(bounds.depthNear, bounds.depthFar);
 }
 
 }  // namespace
@@ -747,17 +691,17 @@ bool SetGroupBits(JobContext& ctx, u32 bits) {
         ctx.polygonOffsetEnables = static_cast<u8>((enables & 0xfeu) | (offset ? 1u : 0u));
     }
 
-    nvn::Face cull = nvn::Face::None;
+    nn::gfx::Face cull = nn::gfx::Face::None;
     const bool flip = (bits & GroupBits::FlipCull) != 0;
     switch (bits & GroupBits::Cull) {
         case 0:
-            cull = nvn::Face::FrontAndBack;
+            cull = nn::gfx::Face::FrontAndBack;
             break;
         case 1:
-            cull = flip ? nvn::Face::Front : nvn::Face::Back;
+            cull = flip ? nn::gfx::Face::Front : nn::gfx::Face::Back;
             break;
         case 2:
-            cull = flip ? nvn::Face::Back : nvn::Face::Front;
+            cull = flip ? nn::gfx::Face::Back : nn::gfx::Face::Front;
             break;
         default:
             break;
@@ -806,22 +750,22 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     if ((word & (Word::DepthWrite | Word::NoDepthWrite)) == 0) ctx.flags |= ContextBits::DefaultDepthWrite;
 
     const bool reverse = (word & Word::ReverseDepth) != 0;
-    const nvn::DepthFunc orEqual = reverse ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal;
-    const nvn::DepthFunc strict = reverse ? nvn::DepthFunc::Greater : nvn::DepthFunc::Less;
-    nvn::DepthFunc func = equalDepth ? nvn::DepthFunc::Equal : orEqual;
+    const nn::gfx::DepthFunc orEqual = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
+    const nn::gfx::DepthFunc strict = reverse ? nn::gfx::DepthFunc::Greater : nn::gfx::DepthFunc::Less;
+    nn::gfx::DepthFunc func = equalDepth ? nn::gfx::DepthFunc::Equal : orEqual;
     bool write = !blendClass && !equalDepth;
     if (ctx.passByte == kPassByteDepthOnly) {
         func = ctx.channelMask != 0 ? orEqual : strict;
         write = true;
     } else {
         if (ctx.passByte == kPassByteEqualOnly) {
-            func = nvn::DepthFunc::Notequal;
+            func = nn::gfx::DepthFunc::Notequal;
             write = false;
         }
         if (ctx.channelMask == 0) func = strict;
     }
     const bool test = (word & Word::NoDepthTest) == 0;
-    if (!test) func = nvn::DepthFunc::Always;
+    if (!test) func = nn::gfx::DepthFunc::Always;
     write = (test && write) || (word & Word::DepthWrite) != 0;
     if ((word & Word::NoDepthWrite) != 0) write = false;
 
@@ -895,9 +839,9 @@ void DrawShapeLod(const agl::ShapeResource& shape, void* pNvnCommands, s32 lod, 
         nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(pNvnCommands);
         DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
     } else if (shape.meshKind == kMeshKindTaskGroups) {
-        Nvn().CommandBufferDrawMeshTasks(pNvnCommands, 0, (shape.meshTaskCount + 0x1fu) >> 5);
+        nn::gfx::CommandBuffer(pNvnCommands).DrawMeshTasks(0, (shape.meshTaskCount + 0x1fu) >> 5);
     } else if (shape.meshKind == kMeshKindTasks) {
-        Nvn().CommandBufferDrawMeshTasks(pNvnCommands, 0, shape.meshTaskCount);
+        nn::gfx::CommandBuffer(pNvnCommands).DrawMeshTasks(0, shape.meshTaskCount);
     }
 }
 
@@ -1067,7 +1011,7 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
     const auto& item = reinterpret_cast<const OwnerItem&>(shapeItem);
     if (ctx.geometryMode != 0) {
         ctx.geometryMode = 0;
-        Nvn().CommandBufferSetGeometryProcessingMode(CommandBufferOf(ctx), 0);
+        nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(0);
         ctx.flags &= ~ContextBits::MeshShaders;
     }
     void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
@@ -1147,7 +1091,7 @@ private:
     const agl::ShapeResource& GetShape() const { return *reinterpret_cast<const agl::ShapeResource*>(m_Item.pShape); }
     void SetRestart(bool on) const {
         const u32 index = on ? m_Item.pOcclusionQuery->restartIndex : 0;
-        Nvn().CommandBufferSetPrimitiveRestart(m_pCmd, index != 0, index);
+        nn::gfx::CommandBuffer(m_pCmd).SetPrimitiveRestart(index != 0, index);
     }
 
     /// What the instances share; false: the shape has no program in the pass
@@ -1233,7 +1177,7 @@ private:
 
         const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[entry.lod];
         if (m_Drawing.lodList) {
-            Nvn().CommandBufferCallCommands(Marked(m_pCmd), 1, &commands.handle);
+            nn::gfx::CommandBuffer(Marked(m_pCmd)).CallCommands(1, &commands.handle);
         } else {
             DrawShapeLod(shape, m_pCmd, entry.lod, 1);
         }

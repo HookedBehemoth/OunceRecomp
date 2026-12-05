@@ -27,7 +27,7 @@
 #include "gsys/gsys_ShadowPrepass.h"
 #include "gsys/gsys_SnapshotModels.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_XluZPrePass.h"
@@ -187,9 +187,9 @@ private:
     void EndViewTarget();
     void WaitForTargets() {
         const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-        Barrier(nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture | (takesL2 ? nvn::BarrierBits_InvalidateL2Cache : 0u));
+        Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture | (takesL2 ? nn::gfx::BarrierBit_InvalidateL2Cache : 0u));
     }
-    void Barrier(u32 bits) { nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits); }
+    void Barrier(u32 bits) { nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits); }
     void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
     void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }

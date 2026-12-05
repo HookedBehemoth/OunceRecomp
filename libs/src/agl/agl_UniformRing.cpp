@@ -5,16 +5,15 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
 namespace {
 
 constexpr u64 kPieceAlignment = 0x100;
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 u64 AlignPiece(u64 value) { return (value + kPieceAlignment - 1) & ~(kPieceAlignment - 1); }
 
@@ -69,7 +68,6 @@ UniformBlock& UniformRing::Allocate(const void* pData, u64 size) {
 }
 
 void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
-    const nvn::Procs& nvn = Nvn();
     m_pMemoryPool = address.pPool;
     m_pMemBlock = address.pBlock;
     m_Size = size;
@@ -84,25 +82,22 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
     if (pPool != nullptr) {
         std::atomic_ref<s32> buffers(GetRenderManager().bufferObjectCount);
         if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {
-            nvn.BufferFinalize(m_Buffer);
+            nn::gfx::Buffer::Finalize(m_Buffer);
             buffers.fetch_sub(1);
         }
-        u8 builder[0x40] = {};
-        nvn.BufferBuilderSetDevice(builder, GetGraphicsDevice().pNvnDevice);
-        nvn.BufferBuilderSetDefaults(builder);
-        nvn.BufferBuilderSetStorage(builder, pPool, static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
-        nvn.BufferInitialize(m_Buffer, builder);
+        nn::gfx::GetResourceBackend().BufferInit(m_Buffer, GetGraphicsDevice().pGfxDevice, pPool,
+                                                 static_cast<s64>(m_MemoryPoolOffset), m_BufferSize);
         buffers.fetch_add(1);
-        m_BaseAddress = nvn.BufferGetAddress(m_Buffer);
+        m_BaseAddress = nn::gfx::Buffer::GetAddress(m_Buffer);
         m_LayoutFlags |= LayoutFlag_HasBuffer;
     }
     m_Copies &= 0xf;
     m_pCpuAddress = GetElementAddress(0, 0);
 
-    if (pPool == nullptr || (nvn.MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 first = m_MemoryPoolOffset & ~CacheLineMask;
     const u64 end = (m_MemoryPoolOffset + m_Size + CacheLineMask) & ~CacheLineMask;
-    nvn.MemoryPoolFlushMappedRange(pPool, static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 
 }  // namespace agl

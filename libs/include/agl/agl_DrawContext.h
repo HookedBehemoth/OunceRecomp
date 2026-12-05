@@ -10,7 +10,6 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_Memory.h"
-#include "nvn/nvn_Enum.h"
 #include "sead/sead_Hash.h"
 #include "sead/sead_SafeString.h"
 
@@ -144,7 +143,19 @@ static_assert(sizeof(DrawContext) == 0x178);
 
 bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape);
 
-nn::gfx::ShaderStage ToGfxShaderStage(nvn::ShaderStage stage);
+enum class ShaderStage : u32 {
+    Vertex = 0,
+    Fragment = 1,
+    Geometry = 2,
+    TessControl = 3,
+    TessEvaluation = 4,
+    Compute = 5,
+    Task = 6,
+    Mesh = 7,
+    Stage8 = 8,
+};
+
+nn::gfx::ShaderStage ToGfxShaderStage(ShaderStage stage);
 
 namespace LocationWord {
 constexpr u32 kNone = 0xffffffffu;
@@ -203,7 +214,7 @@ public:
     static constexpr s32 kCurrentCopyShift = 4;
 
     virtual u32 GetAlignment() const { return kUniformBlockAlignment; }
-    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const;
+    virtual void BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const;
     /// Before the CPU reads a copy the GPU wrote (slot +0x40, the storage block's does nothing)
     virtual void BeginCpuRead(u32 size) const {}
     virtual const char* GetTypeName() const { return "agl::UniformBlock"; }
@@ -332,14 +343,14 @@ public:
     /// Flushes the current copy's first element when its memory pool is CPU-cached
     void FlushCurrentCopy() const {
         auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 first = GetCurrentCacheLines();
         detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(GetCurrentCacheLinesEnd() - first));
     }
     /// The same for an element of the current copy
     void FlushElement(u32 element) const {
         auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
         const u64 first = offset & ~CacheLineMask;
         const u64 end = (offset + m_Size + CacheLineMask) & ~CacheLineMask;
@@ -348,7 +359,7 @@ public:
     /// Drops the CPU cache's lines of the current copy's first element when its memory pool is CPU-cached
     void InvalidateCurrentCopy() const {
         auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 first = GetCurrentCacheLines();
         detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
                                       static_cast<s64>(GetCurrentCacheLinesEnd() - first));
@@ -356,7 +367,7 @@ public:
     /// The same for an element of the current copy
     void InvalidateElement(u32 element) const {
         auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
-        if (pPool == nullptr || (pPool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+        if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
         const u64 first = offset & ~CacheLineMask;
         const u64 end = (offset + m_Size + CacheLineMask) & ~CacheLineMask;
@@ -444,7 +455,7 @@ public:
     static u32 GetBarrierBits(const BarrierOption& option);
 
     u32 GetAlignment() const override { return m_Alignment; }
-    void BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const override;
+    void BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const override;
     // After a dispatch that wrote the block: the barrier its use needs, when the GPU writes it
     virtual void Barrier(JobHolder& holder, const BarrierOption& option) const;
     // Before a dispatch or draw reads the block as indirect arguments: the indirect-data barrier
@@ -464,12 +475,12 @@ static_assert(sizeof(ShaderStorageBlock) == 0x90);
 inline u32 UniformBlock::AskStorageAlignment() const { return static_cast<const ShaderStorageBlock*>(this)->GetStorageAlignment(); }
 
 // (the virtuals defined inline: no key function, so a subclass in an RTTI-enabled unit gets its typeinfo)
-inline void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, usize size) const {
+inline void UniformBlock::BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address, usize size) const {
     if (!pCmd) return;
     pCmd->SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
 }
 
-inline void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, nvn::ShaderStage stage, s32 slot, u64 address,
+inline void ShaderStorageBlock::BindStage(nn::gfx::CommandBuffer* pCmd, ShaderStage stage, s32 slot, u64 address,
                                    usize size) const {
     if (!pCmd) return;
     pCmd->SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
@@ -482,10 +493,10 @@ inline void ShaderStorageBlock::Barrier(JobHolder& holder, const BarrierOption& 
 inline u32 ShaderStorageBlock::GetBarrierBits(const BarrierOption& option) {
     const bool shader = (option.flags & BarrierFlag_Shader) != 0;
     if ((option.flags & BarrierFlag_Indirect) != 0) {
-        const u32 bits = nvn::BarrierBits_OrderIndirectData | nvn::BarrierBits_InvalidateShader;
-        return shader ? bits | nvn::BarrierBits_OrderPrimitives : bits;
+        const u32 bits = nn::gfx::BarrierBit_OrderIndirectData | nn::gfx::BarrierBit_InvalidateShader;
+        return shader ? bits | nn::gfx::BarrierBit_OrderPrimitives : bits;
     }
-    return shader ? nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_InvalidateShader : 0u;
+    return shader ? nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateShader : 0u;
 }
 
 inline void ShaderStorageBlock::FlushForRead(JobHolder& holder, s32 unk) const {

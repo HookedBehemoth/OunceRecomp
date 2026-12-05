@@ -12,7 +12,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ShadowPrepass.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 // What the scene's phases share (gsys_ScenePhases.cpp, gsys_SceneLights.cpp)
 
@@ -70,7 +70,7 @@ inline const agl::record::ShownTexture& AsShown(const u8* pSampler) {
 
 inline void Barrier(agl::DrawHolder& holder, u32 bits) {
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? bits | kL2Cache : bits);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? bits | kL2Cache : bits);
 }
 
 inline void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) {

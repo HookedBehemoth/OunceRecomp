@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -13,6 +14,34 @@ class Texture {
 public:
     bool IsInitialized() const { return m_State != 0; }
     void* GetNvnTexture() const { return m_pNvnTexture; }
+
+    u32 GetTarget() const { return GetResourceBackend().TextureGetTarget(m_pNvnTexture); }
+    s32 GetWidth() const { return GetResourceBackend().TextureGetWidth(m_pNvnTexture); }
+    s32 GetHeight() const { return GetResourceBackend().TextureGetHeight(m_pNvnTexture); }
+    s32 GetDepth() const { return GetResourceBackend().TextureGetDepth(m_pNvnTexture); }
+    u32 GetFormat() const { return GetResourceBackend().TextureGetFormat(m_pNvnTexture); }
+    u32 GetFlags() const { return GetResourceBackend().TextureGetFlags(m_pNvnTexture); }
+    u64 GetAddress() const { return GetResourceBackend().TextureGetAddress(m_pNvnTexture); }
+
+    static void CalcSizes(const void* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
+                          u64* pZCullSize = nullptr, u32* pFlags = nullptr) {
+        GetResourceBackend().TextureCalcSizes(pDevice, desc, pSize, pAlign, pZCullSize, pFlags);
+    }
+    static bool Init(void* pNativeTexture, const void* pDevice, const TextureDesc& desc, void* pPool, s64 offset) {
+        return GetResourceBackend().TextureInit(pNativeTexture, pDevice, desc, pPool, offset);
+    }
+    static void Finalize(void* pNativeTexture) { GetResourceBackend().TextureFinalize(pNativeTexture); }
+    static u32 GetTarget(const void* pNativeTexture) { return GetResourceBackend().TextureGetTarget(pNativeTexture); }
+    static s32 GetWidth(const void* pNativeTexture) { return GetResourceBackend().TextureGetWidth(pNativeTexture); }
+    static s32 GetHeight(const void* pNativeTexture) { return GetResourceBackend().TextureGetHeight(pNativeTexture); }
+    static s32 GetDepth(const void* pNativeTexture) { return GetResourceBackend().TextureGetDepth(pNativeTexture); }
+    static u32 GetFormat(const void* pNativeTexture) { return GetResourceBackend().TextureGetFormat(pNativeTexture); }
+    static u32 GetFlags(const void* pNativeTexture) { return GetResourceBackend().TextureGetFlags(pNativeTexture); }
+    static u64 GetAddress(const void* pNativeTexture) { return GetResourceBackend().TextureGetAddress(pNativeTexture); }
+    static void WriteTexels(const void* pNativeTexture, const void* pView, const CopyRegion* pRegion,
+                            const void* pTexels) {
+        GetResourceBackend().TextureWriteTexels(pNativeTexture, pView, pRegion, pTexels);
+    }
 
 protected:
     u8 m_State = 0;                 // +0x00: 1 once initialized
@@ -30,6 +59,31 @@ public:
     bool IsInitialized() const { return m_State != 0; }
     const void* GetNvnTexture() const { return m_pNvnTexture; }
     void* GetNvnTextureView() const { return m_pNvnTextureView; }
+
+    static void SetDefaults(void* pView) { GetResourceBackend().TextureViewSetDefaults(pView); }
+    static void SetTarget(void* pView, u32 target) { GetResourceBackend().TextureViewSetTarget(pView, target); }
+    static void SetFormat(void* pView, u32 format) { GetResourceBackend().TextureViewSetFormat(pView, format); }
+    static void SetLevels(void* pView, s32 base, s32 count) {
+        GetResourceBackend().TextureViewSetLevels(pView, base, count);
+    }
+    static void SetLayers(void* pView, s32 first, s32 count) {
+        GetResourceBackend().TextureViewSetLayers(pView, first, count);
+    }
+    static void SetSwizzle(void* pView, u32 r, u32 g, u32 b, u32 a) {
+        GetResourceBackend().TextureViewSetSwizzle(pView, r, g, b, a);
+    }
+    static void SetDepthStencilMode(void* pView, u32 mode) {
+        GetResourceBackend().TextureViewSetDepthStencilMode(pView, mode);
+    }
+    static bool GetLevels(const void* pView, s32* pBase, s32* pCount) {
+        return GetResourceBackend().TextureViewGetLevels(pView, pBase, pCount);
+    }
+    static bool GetLayers(const void* pView, s32* pFirst, s32* pCount) {
+        return GetResourceBackend().TextureViewGetLayers(pView, pFirst, pCount);
+    }
+    static bool GetTarget(const void* pView, u32* pTarget) {
+        return GetResourceBackend().TextureViewGetTarget(pView, pTarget);
+    }
 
 protected:
     u8 m_State = 0;                       // +0x00
@@ -81,8 +135,28 @@ private:
 };
 static_assert(sizeof(TextureViewObject) == 0x48);
 
-/// nn::gfx::Sampler: known only by address here (samplers are registered by description, not read).
-class Sampler;
+/// nn::gfx::Sampler: known only by address or via static native-handle helpers.
+class Sampler {
+public:
+    static bool Init(void* pNativeSampler, const void* pDevice, const SamplerDesc& desc) {
+        return GetResourceBackend().SamplerInit(pNativeSampler, pDevice, desc);
+    }
+    static void Finalize(void* pNativeSampler) { GetResourceBackend().SamplerFinalize(pNativeSampler); }
+};
+
+/// Bindless descriptor pool & handle helpers.
+inline void RegisterTexture(void* pTexturePool, s32 id, const void* pTexture, const void* pView) {
+    GetResourceBackend().RegisterTexture(pTexturePool, id, pTexture, pView);
+}
+inline void RegisterSampler(void* pSamplerPool, s32 id, const void* pSampler) {
+    GetResourceBackend().RegisterSampler(pSamplerPool, id, pSampler);
+}
+inline u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) {
+    return GetResourceBackend().GetTextureHandle(pDevice, textureId, samplerId);
+}
+inline u64 GetImageHandle(const void* pDevice, s32 textureId) {
+    return GetResourceBackend().GetImageHandle(pDevice, textureId);
+}
 
 struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_Flags) == 0x01);

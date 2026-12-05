@@ -11,6 +11,11 @@ RULES = [
 ]
 
 RAW_ADDR_RE = re.compile(r"\b0x8[0-9a-fA-F]{7}\b")
+NVN_PROCS_RE = re.compile(r'#include\s+"nvn/nvn_Procs\.h"|\bnvn::GetProcs\s*\(')
+NVN_PROCS_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"}
+NVN_BACKEND_RE = re.compile(r'#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b')
+NVN_BACKEND_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"}
+NVN_ANY_RE = re.compile(r'#include\s+"nvn/|\bnvn::')
 
 
 def lint_sources(root: pathlib.Path) -> list[str]:
@@ -30,6 +35,13 @@ def lint_sources(root: pathlib.Path) -> list[str]:
                 for m in RAW_ADDR_RE.finditer(line):
                     if m.group(0).lower() != "0x80000000":
                         errors.append(f"{rel}:{lineno}: [no-raw-addr] raw guest address {m.group(0)}")
+                if rel.as_posix() not in NVN_PROCS_ALLOWED and NVN_PROCS_RE.search(line):
+                    errors.append(f"{rel}:{lineno}: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h")
+                if rel.as_posix() not in NVN_BACKEND_ALLOWED and NVN_BACKEND_RE.search(line):
+                    errors.append(f"{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer")
+                in_gfx_or_nvn = rel.parts[1] in ("gfx", "nvn") or rel.parts[:3] == ("include", "nn", "gfx")
+                if not in_gfx_or_nvn and NVN_ANY_RE.search(line):
+                    errors.append(f"{rel}:{lineno}: [no-nvn-outside-gfx] use nn::gfx instead of nvn")
     return errors
 
 

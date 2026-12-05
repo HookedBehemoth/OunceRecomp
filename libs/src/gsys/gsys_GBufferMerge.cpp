@@ -5,7 +5,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -60,7 +60,7 @@ void WaitForSet(const RenderTargetFormat& format, agl::DrawHolder& holder, const
     }
     if (!isDrawn) return;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetsThenTextures | kL2Cache : kTargetsThenTextures);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | kL2Cache : kTargetsThenTextures);
 }
 
 void ClearTargets(agl::RenderBuffer& buffer) {

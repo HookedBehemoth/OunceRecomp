@@ -101,9 +101,9 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
 void DrawMesh(agl::DrawHolder& holder) {
     constexpr u32 kMode_Vertices = 0;
     constexpr u32 kMode_Mesh = 1;
-    nvn::GetProcs().CommandBufferSetGeometryProcessingMode(holder.pCommands, kMode_Mesh);
-    nvn::GetProcs().CommandBufferDrawMeshTasks(holder.pCommands, 0, 1);
-    nvn::GetProcs().CommandBufferSetGeometryProcessingMode(holder.pCommands, kMode_Vertices);
+    nn::gfx::CommandBuffer(holder.pCommands).SetGeometryMode(kMode_Mesh);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawMeshTasks(0, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).SetGeometryMode(kMode_Vertices);
 }
 
 /// What the programs of the strokes read

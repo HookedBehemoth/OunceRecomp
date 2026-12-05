@@ -7,8 +7,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nn/gfx/gfx_NvnBackend.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace ui2d {
 
@@ -28,12 +27,6 @@ constexpr usize kVirtual_Register = 0x10 / 8;
 constexpr usize kVirtual_Unregister = 0x18 / 8;
 constexpr u8 kFull = 0xff;
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
-
-struct Builder {
-    alignas(8) u8 data[0x80] = {};
-};
-
 }  // namespace
 
 struct GlyphTexture::Texels {
@@ -42,43 +35,40 @@ struct GlyphTexture::Texels {
 };
 
 void GlyphTexture::Make(const MakeInfo& info) {
-    const nvn::Procs& nvn = Nvn();
-    void* pDevice = nn::gfx::GetNvnDevice(info.pDevice);
     pTexels = nullptr;
     width = info.width;
     height = info.height;
 
-    Builder builder;
-    nvn.TextureBuilderSetDevice(builder.data, pDevice);
-    nvn.TextureBuilderSetDefaults(builder.data);
-    nvn.TextureBuilderSetWidth(builder.data, static_cast<u32>(width));
-    nvn.TextureBuilderSetHeight(builder.data, static_cast<u32>(height));
-    nvn.TextureBuilderSetDepth(builder.data, 1);
-    nvn.TextureBuilderSetLevels(builder.data, 1);
-    nvn.TextureBuilderSetTarget(builder.data, kTarget_2D);
-    nvn.TextureBuilderSetFormat(builder.data, kFormat_R8);
-    nvn.TextureBuilderSetStride(builder.data, (width + kStrideAlignment - 1) & ~(kStrideAlignment - 1));
-    nvn.TextureBuilderSetFlags(builder.data, kTextureFlags);
+    nn::gfx::TextureDesc desc;
+    desc.target = kTarget_2D;
+    desc.width = static_cast<u32>(width);
+    desc.height = static_cast<u32>(height);
+    desc.depth = 1;
+    desc.levels = 1;
+    desc.format = kFormat_R8;
+    desc.stride = (width + kStrideAlignment - 1) & ~(kStrideAlignment - 1);
+    desc.flags = kTextureFlags;
 
     if (info.pPool != nullptr && info.poolOffset >= 0) {
         poolOffset = info.poolOffset;
         pPool = info.pPool;
     } else {
+        u64 align = 0;
+        nn::gfx::Texture::CalcSizes(info.pDevice, desc, nullptr, &align);
         const u64 size = (static_cast<u64>(static_cast<s64>(width) * height) + kMemoryAlignment - 1) & ~(kMemoryAlignment - 1);
-        poolOffset = engine::CallVirtual<s64>("ui_memory_allocate", kVirtual_Allocate, info.memory.pAllocator, &pPool, kMemoryKind, static_cast<u64>(size), static_cast<u64>(nvn.TextureBuilderGetStorageAlignment(builder.data)), static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
+        poolOffset = engine::CallVirtual<s64>("ui_memory_allocate", kVirtual_Allocate, info.memory.pAllocator, &pPool, kMemoryKind, static_cast<u64>(size), align, static_cast<u64>(info.memory.arguments[0]), static_cast<u64>(info.memory.arguments[1]));
         if (poolOffset < 0) return;
     }
-    nvn.TextureBuilderSetStorage(builder.data, *static_cast<void**>(pPool), poolOffset);
-    nvn.TextureInitialize(texture.GetStorage(), builder.data);
+    nn::gfx::Texture::Init(texture.GetStorage(), info.pDevice, desc, *static_cast<void**>(pPool), poolOffset);
     texture.SetInitialized();
 
-    nvn.TextureViewSetDefaults(view.GetStorage());
-    nvn.TextureViewSetLevels(view.GetStorage(), 0, 1);
-    nvn.TextureViewSetLayers(view.GetStorage(), 0, 1);
-    nvn.TextureViewSetFormat(view.GetStorage(), kFormat_R8);
-    nvn.TextureViewSetSwizzle(view.GetStorage(), kSwizzle_One, kSwizzle_One, kSwizzle_One, kSwizzle_Red);
-    nvn.TextureViewSetDepthStencilMode(view.GetStorage(), 0);
-    nvn.TextureViewSetTarget(view.GetStorage(), kTarget_2D);
+    nn::gfx::TextureView::SetDefaults(view.GetStorage());
+    nn::gfx::TextureView::SetLevels(view.GetStorage(), 0, 1);
+    nn::gfx::TextureView::SetLayers(view.GetStorage(), 0, 1);
+    nn::gfx::TextureView::SetFormat(view.GetStorage(), kFormat_R8);
+    nn::gfx::TextureView::SetSwizzle(view.GetStorage(), kSwizzle_One, kSwizzle_One, kSwizzle_One, kSwizzle_Red);
+    nn::gfx::TextureView::SetDepthStencilMode(view.GetStorage(), 0);
+    nn::gfx::TextureView::SetTarget(view.GetStorage(), kTarget_2D);
     view.SetInitialized(texture.GetNvnTexture());
 
     engine::CallVirtual<void>("ui_texture_register", kVirtual_Register, info.memory.pRegistrar, &slot, &view);
@@ -95,7 +85,7 @@ void GlyphTexture::End(const EndInfo& info) {
     engine::CallVirtual<void>("ui_texture_register", kVirtual_Unregister, info.memory.pRegistrar, &slot, &view);
     view.Finalize();
     if (texture.IsInitialized()) {
-        Nvn().TextureFinalize(texture.GetNvnTexture());
+        nn::gfx::Texture::Finalize(texture.GetNvnTexture());
         texture.SetFinalized();
     }
     if (pPool == nullptr) return;
@@ -192,7 +182,8 @@ bool GlyphTexture::EndPlots() {
     if (rows <= 0 || static_cast<std::ptrdiff_t>(plotted.size()) < size) return false;
     if (uploaded.size() >= static_cast<usize>(size) && std::equal(plotted.begin(), plotted.begin() + size, uploaded.begin())) return false;
     const s32 region[6] = {0, 0, 0, width, rows, 1};
-    Nvn().TextureWriteTexels(texture.GetNvnTexture(), nullptr, region, plotted.data());
+    nn::gfx::Texture::WriteTexels(texture.GetNvnTexture(), nullptr, reinterpret_cast<const nn::gfx::CopyRegion*>(region),
+                                  plotted.data());
     if (uploaded.size() < static_cast<usize>(size)) uploaded.resize(static_cast<usize>(size));
     std::copy(plotted.begin(), plotted.begin() + size, uploaded.begin());
     return true;

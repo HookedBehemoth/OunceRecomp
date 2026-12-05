@@ -6,7 +6,7 @@
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "tera/tera_Height.h"
 
 namespace tera {

@@ -1,7 +1,7 @@
 // The foliage's compute work of a frame: every culling context in turn
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Foliage.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -19,7 +19,7 @@ public:
 private:
     void Set(u32 mode) {
         if ((m_Context.flags & FoliageCullFlag::ComputeMode) == 0) return;
-        nvn::GetProcs().CommandBufferSetRecordingMode(m_Holder.GetCommands(), mode);
+        nn::gfx::CommandBuffer(m_Holder.GetCommands()).SetRecordingMode(mode);
         m_Holder.recordingMode = static_cast<u8>(mode);
     }
 

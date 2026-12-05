@@ -5,7 +5,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -52,7 +52,7 @@ void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl
     BindTexture(holder, program, 1, *input.pLight);
     if (input.pProjection != nullptr) BindTexture(holder, program, 2, *input.pProjection);
     const u32 groupCount = (sampleCount + kSamplesOfGroup - 1) / kSamplesOfGroup;
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, groupCount, 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(groupCount, 1, 1);
 }
 
 }  // namespace

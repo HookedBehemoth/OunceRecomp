@@ -7,7 +7,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
@@ -150,7 +150,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
         record::DrawIndices(holder, indices, indices.primitive, 1);
         record::PopTarget(holder);
     }
-    record::Barrier(holder, buffer, {nvn::BarrierBits_OrderFragments});
+    record::Barrier(holder, buffer, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const RegisteredTextureData& picture) {

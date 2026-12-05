@@ -387,7 +387,7 @@ void GroundWorkDestroy(WorkParts work) {
 namespace {
 
 void InvalidatePoolRange(agl::detail::MemoryPool* pool, u64 offset, u64 size) {
-    if (pool == nullptr || (pool->GetNvnFlags() & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    if (pool == nullptr || (pool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 alignedLo = offset & ~0x3full;
     const u64 alignedHi = (offset + size + 0x3full) & ~0x3full;
     agl::detail::InvalidateMappedRange(pool, static_cast<s64>(alignedLo), static_cast<s64>(alignedHi - alignedLo));

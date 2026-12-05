@@ -6,8 +6,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_LocalTargets.h"
 #include "engine/engine_Calls.h"
-#include "nn/gfx/gfx_NvnBackend.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace ui2d {
 
@@ -22,8 +21,6 @@ constexpr u32 kTarget_2dMultisampleArray = 6;
 constexpr u32 kBarrier_Fragments = 1u << 0;
 constexpr u32 kBarrier_Textures = 1u << 4;
 constexpr u32 kClearMask_Rgba = 0xf;
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 bool IsLayered2d(u32 target) { return target == kTarget_2dArray || target == kTarget_2dMultisampleArray; }
 
@@ -40,15 +37,15 @@ struct NvnRegion {
     s32 depth = 0;
 };
 
-NvnRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTexture) {
-    NvnRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
-    const u32 target = Nvn().TextureGetTarget(pNvnTexture);
+nn::gfx::CopyRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTexture) {
+    nn::gfx::CopyRegion result{region.x, region.y, region.z, region.width, region.height, region.depth};
+    const u32 target = nn::gfx::Texture::GetTarget(pNvnTexture);
     const s32 layerCount = std::max(region.layerCount, 1);
     if (target == kTarget_1dArray) {
-        result.y = region.layer;
+        result.yoffset = region.layer;
         result.height = layerCount;
     } else if (IsLayered2d(target)) {
-        result.z = region.layer;
+        result.zoffset = region.layer;
         result.depth = layerCount;
     }
     return result;
@@ -56,19 +53,19 @@ NvnRegion ToNvnRegion(const CopyRegion& region, const void* pNvnTexture) {
 
 NvnView MakeLevelView(u16 level) {
     NvnView view;
-    Nvn().TextureViewSetDefaults(&view);
-    Nvn().TextureViewSetLevels(&view, level, 1);
+    nn::gfx::TextureView::SetDefaults(&view);
+    nn::gfx::TextureView::SetLevels(&view, level, 1);
     return view;
 }
 
 /// A dynamic texture as a color target
 struct TextureColorView {
     explicit TextureColorView(const agl::RegisteredTextureData& texture) {
-        Nvn().TextureViewSetDefaults(&nvnView);
-        Nvn().TextureViewSetFormat(&nvnView, static_cast<const u32*>(engine::GetAddresses().pNvnFormats)[texture.format]);
-        Nvn().TextureViewSetTarget(&nvnView, kTarget_2d);
-        Nvn().TextureViewSetLevels(&nvnView, 0, 1);
-        Nvn().TextureViewSetLayers(&nvnView, 0, 1);
+        nn::gfx::TextureView::SetDefaults(&nvnView);
+        nn::gfx::TextureView::SetFormat(&nvnView, static_cast<const u32*>(engine::GetAddresses().pNvnFormats)[texture.format]);
+        nn::gfx::TextureView::SetTarget(&nvnView, kTarget_2d);
+        nn::gfx::TextureView::SetLevels(&nvnView, 0, 1);
+        nn::gfx::TextureView::SetLayers(&nvnView, 0, 1);
         view.pNvnTexture = agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
         view.pNvnTextureView = &nvnView;
     }
@@ -79,13 +76,13 @@ struct TextureColorView {
 };
 
 void SetColorTarget(nn::gfx::CommandBuffer& gameCommands, const ColorView* pView) {
-    const void* textures[8] = {};
-    const void* views[8] = {};
+    nn::gfx::RenderingInfo info;
+    info.colorAttachmentCount = 1;
     if (pView != nullptr) {
-        textures[0] = pView->pNvnTexture;
-        views[0] = pView->pNvnTextureView;
+        info.colorAttachments[0].pTexture = pView->pNvnTexture;
+        info.colorAttachments[0].pView = pView->pNvnTextureView;
     }
-    Nvn().CommandBufferSetRenderTargets(gameCommands.GetNativeCommandBuffer(), 1, textures, views, nullptr, nullptr);
+    nn::gfx::CommandBuffer::Wrap(gameCommands).BeginRendering(info);
     gameCommands.SetTargetsFlag(true);
 }
 
@@ -117,11 +114,11 @@ CopyRegion CopyRegion::FromRect(const Rect& rect) {
 }
 
 void CopyTexture(void* pNvnCommands, const void* pToTexture, const CopyRegion& to, const void* pFromTexture, const CopyRegion& from) {
-    const NvnRegion toRegion = ToNvnRegion(to, pToTexture);
-    const NvnRegion fromRegion = ToNvnRegion(from, pFromTexture);
+    const nn::gfx::CopyRegion toRegion = ToNvnRegion(to, pToTexture);
+    const nn::gfx::CopyRegion fromRegion = ToNvnRegion(from, pFromTexture);
     const NvnView toView = MakeLevelView(to.level);
     const NvnView fromView = MakeLevelView(from.level);
-    Nvn().CommandBufferCopyTextureToTexture(pNvnCommands, pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, 0);
+    nn::gfx::CommandBuffer(pNvnCommands).CopyTextureToTexture(pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, 0);
 }
 
 void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]) {
@@ -130,19 +127,19 @@ void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]) {
     bool hasLayers = false;
     u32 target = 0;
     if (view.pNvnTextureView == nullptr) {
-        target = Nvn().TextureGetTarget(view.pNvnTexture);
+        target = nn::gfx::Texture::GetTarget(view.pNvnTexture);
     } else {
         s32 levelCount = 0;
         s32 firstLayer = 0;
-        Nvn().TextureViewGetLevels(view.pNvnTextureView, &level, &levelCount);
-        Nvn().TextureViewGetTarget(view.pNvnTextureView, &target);
-        hasLayers = Nvn().TextureViewGetLayers(view.pNvnTextureView, &firstLayer, &layerCount) == 1;
+        nn::gfx::TextureView::GetLevels(view.pNvnTextureView, &level, &levelCount);
+        nn::gfx::TextureView::GetTarget(view.pNvnTextureView, &target);
+        hasLayers = nn::gfx::TextureView::GetLayers(view.pNvnTextureView, &firstLayer, &layerCount);
     }
     const auto ofLevel = [&](s32 size) { return std::max(size >> level, 1); };
-    NvnRegion region;
-    region.width = Nvn().TextureGetWidth(view.pNvnTexture);
-    region.height = Nvn().TextureGetHeight(view.pNvnTexture);
-    region.depth = Nvn().TextureGetDepth(view.pNvnTexture);
+    nn::gfx::CopyRegion region;
+    region.width = nn::gfx::Texture::GetWidth(view.pNvnTexture);
+    region.height = nn::gfx::Texture::GetHeight(view.pNvnTexture);
+    region.depth = nn::gfx::Texture::GetDepth(view.pNvnTexture);
     region.width = ofLevel(region.width);
     if (target != 0 && target != kTarget_1dArray) region.height = ofLevel(region.height);
     if (target == kTarget_3d) region.depth = ofLevel(region.depth);
@@ -153,7 +150,7 @@ void ClearView(void* pNvnCommands, const ColorView& view, const f32 color[4]) {
             region.depth = layerCount;
         }
     }
-    Nvn().CommandBufferClearTexture(pNvnCommands, view.pNvnTexture, view.pNvnTextureView, &region, color, kClearMask_Rgba);
+    nn::gfx::CommandBuffer(pNvnCommands).ClearTexture(view.pNvnTexture, view.pNvnTextureView, &region, color, kClearMask_Rgba);
 }
 
 Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& viewport, bool isYDown) {
@@ -230,7 +227,7 @@ void Framebuffer::CopyTo(const agl::RegisteredTextureData& texture, const Rect& 
     agl::RenderManager& manager = agl::GetRenderManager();
     void* pCommands = m_GameCommands.GetNativeCommandBuffer();
     CopyTexture(pCommands, manager.GetTexture(texture.textureId).pNvnTexture, to, manager.GetTexture(m_Target.textureId).pNvnTexture, from);
-    Nvn().CommandBufferBarrier(pCommands, kBarrier_Textures);
+    nn::gfx::CommandBuffer(pCommands).Barrier(kBarrier_Textures);
 }
 
 // ---- Targets --------------------------------------------------------------------
@@ -255,6 +252,7 @@ void ViewTargetBinder::Begin() {
 
 void ViewTargetBinder::End() {
     if (!m_IsBegun) return;
+    nn::gfx::CommandBuffer::Wrap(*m_pGameCommands).EndRendering();
     m_pGameCommands->SetTargetsFlag(false);
     m_IsBegun = false;
 }
@@ -277,7 +275,7 @@ void TextureTargetBinder::End() {
 // ---- The bound state ------------------------------------------------------------
 
 DrawState::DrawState(nn::gfx::CommandBuffer& gameCommands) : m_GameCommands(gameCommands), m_Commands(gameCommands), m_ViewTarget(&gameCommands) {
-    m_Commands.SetBackend(&nn::gfx::GetNvnBackend());
+    m_Commands.SetBackend(&nn::gfx::GetDefaultCommandBackend());
 }
 
 void DrawState::SetRasterizer(const nn::gfx::RasterizerState& rasterizer) {
@@ -293,11 +291,11 @@ void DrawState::SetBlend(const nn::gfx::BlendState* pBlend) {
 }
 
 void DrawState::BindViewport(const Viewport& viewport) {
-    Nvn().CommandBufferSetViewports(GetNvn(), 0, 1, &viewport.rect.x);
-    Nvn().CommandBufferSetDepthRanges(GetNvn(), 0, 1, &viewport.depthNear);
+    m_Commands.SetViewports(0, 1, &viewport.rect.x);
+    m_Commands.SetDepthRanges(0, 1, &viewport.depthNear);
 }
 
-void DrawState::BindScissor(const Scissor& scissor) { Nvn().CommandBufferSetScissors(GetNvn(), 0, 1, &scissor.x); }
+void DrawState::BindScissor(const Scissor& scissor) { m_Commands.SetScissors(0, 1, &scissor.x); }
 
 void DrawState::SetViewport(const Viewport& viewport) {
     if (m_HasViewport && m_Viewport == viewport) return;
@@ -344,14 +342,14 @@ void DrawState::EndTarget() {
 
 void DrawState::MakeReadable() {
     EndTarget();
-    Nvn().CommandBufferBarrier(GetNvn(), kBarrier_Fragments);
+    m_Commands.Barrier(kBarrier_Fragments);
     EndTarget();
-    Nvn().CommandBufferBarrier(GetNvn(), kBarrier_Textures);
+    m_Commands.Barrier(kBarrier_Textures);
 }
 
 void DrawState::BarrierAfterCopy() {
     EndTarget();
-    Nvn().CommandBufferBarrier(GetNvn(), kBarrier_Textures);
+    m_Commands.Barrier(kBarrier_Textures);
 }
 
 void DrawState::Restore() {

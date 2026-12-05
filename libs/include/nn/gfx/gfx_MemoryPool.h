@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -22,6 +23,22 @@ public:
     /// f_8079cb90
     void Finalize();
     void* GetHandle() const { return m_pHandle; }
+    u32 GetFlags() const { return GetResourceBackend().MemoryPoolGetFlags(m_pHandle); }
+    void FlushMappedRange(s64 offset, u64 size) const {
+        GetResourceBackend().MemoryPoolFlushMappedRange(m_pHandle, offset, size);
+    }
+    void InvalidateMappedRange(s64 offset, u64 size) const {
+        GetResourceBackend().MemoryPoolInvalidateMappedRange(m_pHandle, offset, size);
+    }
+
+    static void Finalize(void* pPool) { GetResourceBackend().MemoryPoolFinalize(pPool); }
+    static u32 GetFlags(void* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
+    static void FlushMappedRange(void* pPool, s64 offset, u64 size) {
+        GetResourceBackend().MemoryPoolFlushMappedRange(pPool, offset, size);
+    }
+    static void InvalidateMappedRange(void* pPool, s64 offset, u64 size) {
+        GetResourceBackend().MemoryPoolInvalidateMappedRange(pPool, offset, size);
+    }
 
 private:
     static constexpr u8 Flag_1 = 1u << 0;

@@ -10,7 +10,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
 #include "gsys/gsys_ShadowPrepass.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -43,11 +43,11 @@ void GetTexelSize(f32 (&out)[2], const ShownTexture& texture) {
 const ShownTexture& GetShownTexture(const void* pTexture) { return agl::record::GetShown(*static_cast<const agl::DynamicTexture*>(pTexture)); }
 
 void WaitForFragments(agl::DrawHolder& holder) {
-    scene::Barrier(holder, nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture);
+    scene::Barrier(holder, nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
 }
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nvn::BarrierBits_OrderFragments});
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void ApplyPlainState(agl::DrawHolder& holder, const u32* pColorMask) {
@@ -323,9 +323,9 @@ void PrepassDraw::Blur() {
     ApplyPlainState(m_Holder, &colorMask);
     for (s32 i = 0; i < m_Receiver.blurCount; i++) {
         BlurInto(m_Record.temporaryBuffer, m_Record.sampler, m_Receiver.blurKind, true);
-        agl::record::Barrier(m_Holder, m_Record.temporaryBuffer, {nvn::BarrierBits_OrderFragments});
+        agl::record::Barrier(m_Holder, m_Record.temporaryBuffer, {nn::gfx::BarrierBit_OrderFragments});
         BlurInto(m_Record.buffer, m_Record.temporarySampler, m_Receiver.blurKind, false);
-        agl::record::Barrier(m_Holder, m_Record.buffer, {nvn::BarrierBits_OrderFragments});
+        agl::record::Barrier(m_Holder, m_Record.buffer, {nn::gfx::BarrierBit_OrderFragments});
     }
 }
 

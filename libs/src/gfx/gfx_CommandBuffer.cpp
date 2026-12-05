@@ -213,4 +213,292 @@ void CommandBuffer::SetTiledCacheTileSize(u32 width, u32 height) {
     m_pBackend->SetTiledCacheTileSize(m_pNativeCommandBuffer, width, height);
 }
 
+void CommandBuffer::BeginRendering(const RenderingInfo& info) {
+    if (!m_pBackend) return;
+    m_pBackend->BeginRendering(m_pNativeCommandBuffer, info);
+}
+
+void CommandBuffer::EndRendering() {
+    if (!m_pBackend) return;
+    m_pBackend->EndRendering(m_pNativeCommandBuffer);
+}
+
+void CommandBuffer::SetRenderTargets(s32 count, const void* const* ppTextures, const void* const* ppViews,
+                                     const void* pDepthTexture, const void* pDepthView) {
+    if (!m_pBackend) return;
+    m_pBackend->SetRenderTargets(m_pNativeCommandBuffer, count, ppTextures, ppViews, pDepthTexture, pDepthView);
+}
+
+void CommandBuffer::BeginSecondary(const SecondaryInheritanceInfo& info) {
+    if (!m_pBackend) return;
+    m_pBackend->BeginSecondary(m_pNativeCommandBuffer, info);
+}
+
+void CommandBuffer::EndSecondary() {
+    if (!m_pBackend) return;
+    m_pBackend->EndSecondary(m_pNativeCommandBuffer);
+}
+
+void CommandBuffer::SetRecordingMode(u32 mode) {
+    if (!m_pBackend) return;
+    m_pBackend->SetRecordingMode(m_pNativeCommandBuffer, mode);
+}
+
+void CommandBuffer::SetComputeOverlapMode(u32 mode) {
+    if (!m_pBackend) return;
+    m_pBackend->SetComputeOverlapMode(m_pNativeCommandBuffer, mode);
+}
+
+void CommandBuffer::SetViewport(s32 x, s32 y, s32 width, s32 height) {
+    if (!m_pBackend) return;
+    m_pBackend->SetViewport(m_pNativeCommandBuffer, x, y, width, height);
+}
+
+void CommandBuffer::SetViewports(s32 first, s32 count, const f32* pRects) {
+    if (!m_pBackend) return;
+    m_pBackend->SetViewports(m_pNativeCommandBuffer, first, count, pRects);
+}
+
+void CommandBuffer::SetDepthRange(f32 nearValue, f32 farValue) {
+    if (!m_pBackend) return;
+    m_pBackend->SetDepthRange(m_pNativeCommandBuffer, nearValue, farValue);
+}
+
+void CommandBuffer::SetDepthRanges(s32 first, s32 count, const f32* pRanges) {
+    if (!m_pBackend) return;
+    m_pBackend->SetDepthRanges(m_pNativeCommandBuffer, first, count, pRanges);
+}
+
+void CommandBuffer::SetScissor(s32 x, s32 y, s32 width, s32 height) {
+    if (!m_pBackend) return;
+    m_pBackend->SetScissor(m_pNativeCommandBuffer, x, y, width, height);
+}
+
+void CommandBuffer::SetScissors(s32 first, s32 count, const s32* pRects) {
+    if (!m_pBackend) return;
+    m_pBackend->SetScissors(m_pNativeCommandBuffer, first, count, pRects);
+}
+
+void CommandBuffer::DrawArrays(u32 nvnPrimitive, s32 first, s32 count) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawArrays(m_pNativeCommandBuffer, nvnPrimitive, first, count);
+}
+
+void CommandBuffer::DrawArraysInstanced(u32 nvnPrimitive, s32 first, s32 count, s32 instanceCount, s32 baseInstance) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawArraysInstanced(m_pNativeCommandBuffer, nvnPrimitive, first, count, instanceCount, baseInstance);
+}
+
+void CommandBuffer::DrawElementsIndirect(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, u64 indirectAddress) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawElementsIndirect(m_pNativeCommandBuffer, nvnPrimitive, nvnIndexType, indexAddress, indirectAddress);
+}
+
+void CommandBuffer::DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat,
+                                         const GpuAddress& indexAddress, const GpuAddress& indirectAddress) {
+    if (!m_pBackend) return;
+    m_pBackend->DrawElementsIndirect(m_pNativeCommandBuffer, ToNvnPrimitive(topology), ToNvnIndexType(indexFormat),
+                                     indexAddress.GetValue(), indirectAddress.GetValue());
+}
+
+void CommandBuffer::CopyTextureToTexture(const void* pFrom, const void* pFromView, const CopyRegion* pFromRegion,
+                                         const void* pTo, const void* pToView, const CopyRegion* pToRegion,
+                                         u32 flags) {
+    if (!m_pBackend) return;
+    m_pBackend->CopyTextureToTexture(m_pNativeCommandBuffer, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion,
+                                     flags);
+}
+
+void CommandBuffer::ClearColor(s32 index, const f32* pColor, u32 mask) {
+    if (!m_pBackend) return;
+    m_pBackend->ClearColor(m_pNativeCommandBuffer, index, pColor, mask);
+}
+
+void CommandBuffer::ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) {
+    if (!m_pBackend) return;
+    m_pBackend->ClearDepthStencil(m_pNativeCommandBuffer, depth, depthMask, stencil, stencilMask);
+}
+
+void CommandBuffer::ClearTexture(const void* pTexture, const void* pView, const CopyRegion* pRegion, const f32* pColor,
+                                 u32 mask) {
+    if (!m_pBackend) return;
+    m_pBackend->ClearTexture(m_pNativeCommandBuffer, pTexture, pView, pRegion, pColor, mask);
+}
+
+void CommandBuffer::ClearBuffer(u64 address, u64 size, u32 value) {
+    if (!m_pBackend) return;
+    m_pBackend->ClearBuffer(m_pNativeCommandBuffer, address, size, value);
+}
+
+void CommandBuffer::UpdateUniformBuffer(u64 address, u64 size, s64 offset, u64 dataSize, const void* pData) {
+    if (!m_pBackend) return;
+    m_pBackend->UpdateUniformBuffer(m_pNativeCommandBuffer, address, size, offset, dataSize, pData);
+}
+
+void CommandBuffer::PushComputeConstants(u32 unk, s32 offset, u32 size, const void* pData) {
+    if (!m_pBackend) return;
+    m_pBackend->PushComputeConstants(m_pNativeCommandBuffer, unk, offset, size, pData);
+}
+
+void CommandBuffer::BindTextures(u32 nvnStage, s32 first, s32 count, const u64* pHandles) {
+    if (!m_pBackend) return;
+    m_pBackend->BindTextures(m_pNativeCommandBuffer, nvnStage, first, count, pHandles);
+}
+
+void CommandBuffer::BindTexturesDeferred(u32 nvnStage, s32 first, s32 count, const u64* pHandles) {
+    if (!m_pBackend) return;
+    m_pBackend->BindTexturesDeferred(m_pNativeCommandBuffer, nvnStage, first, count, pHandles);
+}
+
+void CommandBuffer::BindStorageBuffers(u32 nvnStage, s32 first, s32 count, const BufferRange* pRanges) {
+    if (!m_pBackend) return;
+    m_pBackend->BindStorageBuffers(m_pNativeCommandBuffer, nvnStage, first, count, pRanges);
+}
+
+void CommandBuffer::BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) {
+    if (!m_pBackend) return;
+    const u64 handle = m_pBackend->GetImageHandle(m_pDevice, static_cast<s32>(imageSlot.GetIndex()));
+    m_pBackend->BindImage(m_pNativeCommandBuffer, ToNvnShaderStage(stage), slot, handle);
+}
+
+void CommandBuffer::BindImage(u32 nvnStage, s32 slot, u64 handle) {
+    if (!m_pBackend) return;
+    m_pBackend->BindImage(m_pNativeCommandBuffer, nvnStage, slot, handle);
+}
+
+void CommandBuffer::BindImages(u32 nvnStage, s32 first, s32 count, const u64* pHandles) {
+    if (!m_pBackend) return;
+    m_pBackend->BindImages(m_pNativeCommandBuffer, nvnStage, first, count, pHandles);
+}
+
+void CommandBuffer::BindShadingRateImage(const void* pTexture, u32 level) {
+    if (!m_pBackend) return;
+    m_pBackend->BindShadingRateImage(m_pNativeCommandBuffer, pTexture, level);
+}
+
+void CommandBuffer::SetShadingRatePaletteMode(u32 mode) {
+    if (!m_pBackend) return;
+    m_pBackend->SetShadingRatePaletteMode(m_pNativeCommandBuffer, mode);
+}
+
+void CommandBuffer::ShadingRateImagePalette(u32 viewport, u32 count, const void* pRates) {
+    if (!m_pBackend) return;
+    m_pBackend->ShadingRateImagePalette(m_pNativeCommandBuffer, viewport, count, pRates);
+}
+
+void CommandBuffer::SetConservativeRasterMode(u32 mode, u32 bits) {
+    if (!m_pBackend) return;
+    m_pBackend->SetConservativeRasterMode(m_pNativeCommandBuffer, mode, bits);
+}
+
+void CommandBuffer::SetConservativeRasterEnable(bool enable) {
+    if (!m_pBackend) return;
+    m_pBackend->SetConservativeRasterEnable(m_pNativeCommandBuffer, enable);
+}
+
+void CommandBuffer::BindTexture(u32 nvnStage, s32 slot, u64 handle) {
+    if (!m_pBackend) return;
+    m_pBackend->BindTexture(m_pNativeCommandBuffer, nvnStage, slot, handle);
+}
+
+void CommandBuffer::SignalEvent(void* pEvent, u32 mode, u32 stages, u32 flags, u32 value) {
+    if (!m_pBackend) return;
+    m_pBackend->SignalEvent(m_pNativeCommandBuffer, pEvent, mode, stages, flags, value);
+}
+
+void CommandBuffer::WaitEvent(void* pEvent, u32 mode, u32 value) {
+    if (!m_pBackend) return;
+    m_pBackend->WaitEvent(m_pNativeCommandBuffer, pEvent, mode, value);
+}
+
+void CommandBuffer::ReportValue(u32 value, u64 address) {
+    if (!m_pBackend) return;
+    m_pBackend->ReportValue(m_pNativeCommandBuffer, value, address);
+}
+
+void CommandBuffer::ResetCounter(u32 type) {
+    if (!m_pBackend) return;
+    m_pBackend->ResetCounter(m_pNativeCommandBuffer, type);
+}
+
+void CommandBuffer::ReportCounter(u32 type, u64 address) {
+    if (!m_pBackend) return;
+    m_pBackend->ReportCounter(m_pNativeCommandBuffer, type, address);
+}
+
+bool CommandBuffer::InitializeNative(void* pDevice) {
+    if (!m_pBackend) return false;
+    return m_pBackend->InitializeNative(m_pNativeCommandBuffer, pDevice);
+}
+
+void CommandBuffer::FinalizeNative() {
+    if (!m_pBackend) return;
+    m_pBackend->FinalizeNative(m_pNativeCommandBuffer);
+}
+
+void CommandBuffer::AddControlMemory(void* pMemory, u64 size) {
+    if (!m_pBackend) return;
+    m_pBackend->AddControlMemory(m_pNativeCommandBuffer, pMemory, size);
+}
+
+void CommandBuffer::AddCommandMemory(void* pPool, u64 offset, u64 size) {
+    if (!m_pBackend) return;
+    m_pBackend->AddCommandMemory(m_pNativeCommandBuffer, pPool, offset, size);
+}
+
+void CommandBuffer::BeginRecording() {
+    if (!m_pBackend) return;
+    m_pBackend->BeginRecording(m_pNativeCommandBuffer);
+}
+
+u64 CommandBuffer::EndRecording() {
+    if (!m_pBackend) return 0;
+    return m_pBackend->EndRecording(m_pNativeCommandBuffer);
+}
+
+u64 CommandBuffer::GetControlMemoryUsed() {
+    if (!m_pBackend) return 0;
+    return m_pBackend->GetControlMemoryUsed(m_pNativeCommandBuffer);
+}
+
+u64 CommandBuffer::GetCommandMemoryUsed() {
+    if (!m_pBackend) return 0;
+    return m_pBackend->GetCommandMemoryUsed(m_pNativeCommandBuffer);
+}
+
+void CommandBuffer::SetMemoryCallback(const void* pCallback) {
+    if (!m_pBackend) return;
+    m_pBackend->SetMemoryCallback(m_pNativeCommandBuffer, pCallback);
+}
+
+void CommandBuffer::SetMemoryCallbackData(void* pData) {
+    if (!m_pBackend) return;
+    m_pBackend->SetMemoryCallbackData(m_pNativeCommandBuffer, pData);
+}
+
+void CommandBuffer::SetCommandMemoryCallbackEnabled(bool enable) {
+    if (!m_pBackend) return;
+    m_pBackend->SetCommandMemoryCallbackEnabled(m_pNativeCommandBuffer, enable);
+}
+
+void CommandBuffer::BindBlendDesc(const BlendDesc& desc) {
+    if (!m_pBackend) return;
+    m_pBackend->BindBlendDesc(m_pNativeCommandBuffer, desc);
+}
+
+void CommandBuffer::BindChannelMasks(u32 colorMask) {
+    if (!m_pBackend) return;
+    m_pBackend->BindChannelMasks(m_pNativeCommandBuffer, colorMask);
+}
+
+void CommandBuffer::BindDepthStencilDesc(const DepthStencilDesc& desc) {
+    if (!m_pBackend) return;
+    m_pBackend->BindDepthStencilDesc(m_pNativeCommandBuffer, desc);
+}
+
+void CommandBuffer::BindPolygonDesc(const PolygonDesc& desc) {
+    if (!m_pBackend) return;
+    m_pBackend->BindPolygonDesc(m_pNativeCommandBuffer, desc);
+}
+
 }  // namespace nn::gfx

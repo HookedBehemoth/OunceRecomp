@@ -3,11 +3,9 @@
 
 #include <algorithm>
 
-#include "nn/gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_System.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
 #include "vfx_RendererResources.h"
 
 namespace nn::vfx {
@@ -56,8 +54,8 @@ u64 GetCopyAddress(const TemporaryBuffer& buffer, s32 copy) {
     return buffer.GetBaseAddress().GetValue() + buffer.GetStride() * static_cast<u64>(static_cast<s64>(copy));
 }
 
-void BindStorage(void* pNvnCommands, nvn::ShaderStage stage, s8 slot, u64 address, u64 size) {
-    nvn::GetProcs().CommandBufferBindStorageBuffer(pNvnCommands, static_cast<u32>(stage), slot, address, size);
+void BindStorage(nn::gfx::CommandBuffer& cmd, nn::gfx::ShaderStage stage, s8 slot, u64 address, u64 size) {
+    cmd.SetUnorderedAccessBuffer(slot, stage, nn::gfx::GpuAddress(address), size);
 }
 
 s8 GetStripeSlot(const RendererResource& resource, const RenderInfo& info) {
@@ -239,39 +237,40 @@ void ParticleStripeList<Point>::Write(const TemporaryBuffer& vertices, s32 copy)
 
 template <typename Point>
 void ParticleStripeList<Point>::Draw(void* pNvnCommands, const TemporaryBuffer& vertices, s32 copy, s8 slot, bool isCrossed) const {
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
     for (u32 i = 0; i < stripeCount; ++i) {
         const u32 index = (firstStripe + i) % stripeCount;
         if (index == endStripe) break;
         if (slot >= 0) {
             const u64 address = GetCopyAddress(vertices, copy) + GetStripeSize() * index;
-            BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, slot, address, GetStripeSize());
-            BindStorage(pNvnCommands, nvn::ShaderStage::Fragment, slot, address, GetStripeSize());
+            BindStorage(cmd, nn::gfx::ShaderStage_Vertex, slot, address, GetStripeSize());
+            BindStorage(cmd, nn::gfx::ShaderStage_Pixel, slot, address, GetStripeSize());
         }
         const ParticleStripe<Point>& stripe = pStripes[index];
         const s32 count = GetVertexCount(stripe.pointCount);
         if (stripe.isDrawn != 1 || count <= 1) continue;
         // (crossed: the second stripe, and the two vertices between them)
-        nvn::GetProcs().CommandBufferDrawArraysInstanced(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0,
-                                                         isCrossed ? count * 4 + 2 : count * 2, 0, 1);
+        cmd.Draw(nn::gfx::PrimitiveTopology_TriangleStrip, isCrossed ? count * 4 + 2 : count * 2, 0, 1, 0);
     }
 }
 
 void StripeARenderer::Draw(void* pNvnCommands, const RenderInfo& info) const {
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
     const auto& resource = static_cast<const StripeAResource&>(*pResource);
     const s8 variation = resource.variationIndex[info.variation];
     const s8 vertexSlot = resource.vertexSlots.pItems[variation];
     const s8 drawBlockSlot = resource.drawBlockSlots.pItems[variation];
     if (vertexSlot >= 0) {
-        BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, vertexSlot, GetCopyAddress(vertices, info.drawPass),
+        BindStorage(cmd, nn::gfx::ShaderStage_Vertex, vertexSlot, GetCopyAddress(vertices, info.drawPass),
                     maxVertexCount * sizeof(Vertex));
     }
     const s32 stripeCount = *pIsCrossed == 1 ? 2 : 1;
     for (s32 i = 0; i < stripeCount; ++i) {
         constexpr u64 kDrawBlockSize = 0x10;
         if (drawBlockSlot >= 0) {
-            BindStorage(pNvnCommands, nvn::ShaderStage::Vertex, drawBlockSlot, GetCopyAddress(drawBlocks, i), kDrawBlockSize);
+            BindStorage(cmd, nn::gfx::ShaderStage_Vertex, drawBlockSlot, GetCopyAddress(drawBlocks, i), kDrawBlockSize);
         }
-        nvn::GetProcs().CommandBufferDrawArrays(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::TriangleStrip), 0, vertexCount * 2);
+        cmd.DrawArrays(nn::gfx::ToNvnPrimitive(nn::gfx::PrimitiveTopology_TriangleStrip), 0, vertexCount * 2);
     }
 }
 

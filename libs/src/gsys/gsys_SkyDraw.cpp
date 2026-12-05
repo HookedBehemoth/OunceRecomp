@@ -5,7 +5,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_SkyTables.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -193,7 +193,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     state.depthTest = testsDepth ? 1 : 0;
     state.depthWrite = 0;
     state.flags &= ~1u;
-    state.depthFunc = static_cast<u8>(nvn::DepthFunc::Equal);
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Equal);
     agl::record::Apply(holder, state);
 
     const agl::ShaderProgram& program = GetSkyProgram(sky, view);

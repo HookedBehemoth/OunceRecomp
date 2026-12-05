@@ -5,7 +5,7 @@
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassKeyDraw.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "sead/sead_Projection.h"
 #include "tera/tera_Node.h"
 
@@ -176,8 +176,8 @@ void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptu
 
     if ((target.flags & CubeTarget::Flag_FaceBuffers) != 0) {
         if (target.cube.memory.pPool) {
-            u32 bits = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
-            if (((*globals.ppGraphics)->flags & 2u) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
+            u32 bits = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
+            if (((*globals.ppGraphics)->flags & 2u) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
             holder.commandBuffer.Barrier(bits);
         }
         if (target.pFaceBuffer) FreeDta(*globals.ppDta, target.pFaceBuffer);
@@ -296,7 +296,7 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
     state.depthTest = 1;
     state.depthWrite = 0;
     const f32 depthTerm = projection.m[3][2] < -0.5f ? projection.m[2][3] : projection.m[2][2];
-    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
+    state.depthFunc = static_cast<u8>(depthTerm > 0.0f ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
     state.cullMode = 0;
 
     agl::ShaderProgram* pBound = nullptr;

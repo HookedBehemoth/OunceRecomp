@@ -4,7 +4,7 @@
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelViews.h"
 #include "nn/types.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 

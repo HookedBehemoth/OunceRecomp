@@ -12,14 +12,13 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
 namespace {
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
     return *reinterpret_cast<agl::DrawHolder*>(ctx.job);
@@ -133,7 +132,7 @@ constexpr u32 kShapeBlockSize = 0x100;
 constexpr s32 kSystemTexture = 0x16;
 
 u64 GetBufferAddress(const nn::gfx::Buffer& buffer) {
-    return Nvn().BufferGetAddress(buffer.GetHandle());
+    return nn::gfx::Buffer::GetAddress(buffer.GetHandle());
 }
 u32 GetCopy(const ModelUnit& unit) { return unit.ring & 3u; }
 /// The copy that the previous frame wrote
@@ -147,15 +146,15 @@ const ModelUnit& GetModel(const SetupShapeItem& item) {
 // ---- The material's state ---------------------------------------------------------
 
 u8 ReverseDepthFunc(u8 func) {
-    switch (static_cast<nvn::DepthFunc>(func)) {
-        case nvn::DepthFunc::Less:
-            return static_cast<u8>(nvn::DepthFunc::Greater);
-        case nvn::DepthFunc::Lequal:
-            return static_cast<u8>(nvn::DepthFunc::Gequal);
-        case nvn::DepthFunc::Greater:
-            return static_cast<u8>(nvn::DepthFunc::Less);
-        case nvn::DepthFunc::Gequal:
-            return static_cast<u8>(nvn::DepthFunc::Lequal);
+    switch (static_cast<nn::gfx::DepthFunc>(func)) {
+        case nn::gfx::DepthFunc::Less:
+            return static_cast<u8>(nn::gfx::DepthFunc::Greater);
+        case nn::gfx::DepthFunc::Lequal:
+            return static_cast<u8>(nn::gfx::DepthFunc::Gequal);
+        case nn::gfx::DepthFunc::Greater:
+            return static_cast<u8>(nn::gfx::DepthFunc::Less);
+        case nn::gfx::DepthFunc::Gequal:
+            return static_cast<u8>(nn::gfx::DepthFunc::Lequal);
         default:
             return func;
     }
@@ -201,7 +200,7 @@ bool SetMaterialDepth(JobContext& ctx, const MaterialResource& material) {
             ctx.depthWrite = 0;
             changed = true;
         }
-        const nvn::DepthFunc func = reverse ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal;
+        const nn::gfx::DepthFunc func = reverse ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
         return Change(ctx.depthFunc, static_cast<u8>(func)) || changed;
     }
     changed = Change(ctx.depthTest, material.depthTest);
@@ -320,15 +319,17 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
             continue;
         }
         const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureHandles[i].handle;
-        agl::ForEachLocationStage(location, [&](nvn::ShaderStage stage, s32 slot) {
-            Nvn().CommandBufferBindTexturesDeferred(Marked(pCmd), static_cast<u32>(stage), slot, 1, pHandle);
+        nn::gfx::CommandBuffer cmd(Marked(pCmd));
+        agl::ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
+            cmd.BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
         });
     }
 }
 
 void BindProgram(JobContext& ctx, const DrawProgram& program) {
     if (ctx.pBoundProgram == &program) return;
-    Nvn().CommandBufferBindProgram(HolderOf(ctx).nvnCommands, program.pNvnProgram, program.stages);
+    nn::gfx::CommandBuffer(HolderOf(ctx).nvnCommands).GetBackend()->BindProgram(
+        HolderOf(ctx).nvnCommands, program.pNvnProgram, program.stages);
     ctx.vertexState = 0;
     ctx.pBoundProgram = &program;
     const bool uniformsChanged = BindPassUniforms(ctx, program);
@@ -475,7 +476,7 @@ const VertexInput& GetVertexInput(const ShapeResource& shape, s32 slot) {
 }
 
 void BindVertexBuffer(void* pCmd, s32 index, const nn::gfx::Buffer& buffer, u32 size) {
-    Nvn().CommandBufferBindVertexBuffer(pCmd, index, GetBufferAddress(buffer), size);
+    nn::gfx::CommandBuffer(pCmd).SetVertexBuffer(index, nn::gfx::GpuAddress(GetBufferAddress(buffer)), 0, size);
 }
 
 /// The vertex input of a shape's program slot, the slot's own block and the meshlet indices
@@ -600,8 +601,9 @@ void BindItemTextures(const SetupShapeItem& item, agl::DrawHolder& holder, s32 s
 void BindVertexInput(const ShapeResource& shape, void* pCmd, s32 slot) {
     const VertexInput& input = GetVertexInput(shape, slot);
     if (input.isSet == 0) return;
-    Nvn().CommandBufferBindVertexAttribState(pCmd, input.state.attributeCount, input.state.pAttributes);
-    Nvn().CommandBufferBindVertexStreamState(pCmd, input.state.streamCount, input.state.pStreams);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    cmd.GetBackend()->BindVertexAttribState(pCmd, input.state.attributeCount, input.state.pAttributes);
+    cmd.GetBackend()->BindVertexStreamState(pCmd, input.state.streamCount, input.state.pStreams);
     for (s32 i = 0; i < input.bufferCount; ++i) {
         BindVertexBuffer(pCmd, i, *input.buffers[i].pBuffer, input.buffers[i].size);
     }
@@ -638,7 +640,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const auto& program = *static_cast<const DrawProgram*>(ctx.pBoundProgram);
     const ShapeBindingCache& cache = const_cast<ShapeBindingEntry&>(entry).GetCaches()[copy];
     if ((ctx.flags & ContextBits::EntryCaches) != 0 && (cache.unk08 & CacheFlag::Valid) != 0) {
-        if ((cache.unk08 & CacheFlag::HasCommands) != 0) Nvn().CommandBufferCallCommands(Marked(pCmd), 1, &cache.unk00);
+        if ((cache.unk08 & CacheFlag::HasCommands) != 0) nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &cache.unk00);
         if (ctx.viewSlot != 0 && (item.pathFlags & ItemPathFlag::EntryBit2) != 0) {
             BindViewShapeBlocks(item, pCmd, program, ctx.viewSlot, copy);
         }
@@ -647,7 +649,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
         if ((ctx.flags & ContextBits::RecordedInputs) != 0 && programSlot.pState != nullptr &&
             (item.bindingFlags & ItemBindingFlag::Variation) != 0) {
             if ((programSlot.pState->flags & ShapeProgramState::Recorded) != 0) {
-                Nvn().CommandBufferCallCommands(Marked(pCmd), 1, &programSlot.pState->commands);
+                nn::gfx::CommandBuffer(Marked(pCmd)).CallCommands(1, &programSlot.pState->commands);
             }
         } else {
             BindShapeInputs(*item.pShape, pCmd, slot);
@@ -695,15 +697,17 @@ bool BindIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 v
 void DrawIndexStreamLod(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view, s32 lod) {
     const IndexStreamView& stream = GetStreamView(query, view);
     const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
-    Nvn().CommandBufferDrawElementsIndirect(pNvnCommands, static_cast<u32>(nvn::DrawPrimitive::Triangles),
-                                            static_cast<u32>(query.indexFormat), arguments + kIndirectArgumentBytes, arguments);
+    nn::gfx::CommandBuffer(pNvnCommands).DrawElementsIndirect(
+        static_cast<u32>(nn::gfx::DrawPrimitive::Triangles), static_cast<u32>(query.indexFormat),
+        arguments + kIndirectArgumentBytes, arguments);
 }
 
 void DrawIndexStream(const ShapeOcclusionQuery& query, void* pNvnCommands, u32 view) {
     if (GetStreamView(query, view).pBlock == nullptr) return;
-    Nvn().CommandBufferSetPrimitiveRestart(pNvnCommands, query.restartIndex != 0, query.restartIndex);
+    nn::gfx::CommandBuffer cmd(pNvnCommands);
+    cmd.SetPrimitiveRestart(query.restartIndex != 0, query.restartIndex);
     DrawIndexStreamLod(query, pNvnCommands, view, 0);
-    Nvn().CommandBufferSetPrimitiveRestart(pNvnCommands, false, 0);
+    cmd.SetPrimitiveRestart(false, 0);
 }
 
 void BindBlendShapeBuffers(const SetupShapeItem& item, JobContext& ctx) {

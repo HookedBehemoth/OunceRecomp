@@ -9,7 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PostPass.h"
 #include "gsys/gsys_PostStage.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -46,7 +46,7 @@ constexpr u8 kBlendAdd = 1;
 constexpr u8 kPoint = ShadowSamplerFilter::None;
 constexpr u8 kLinear = ShadowSamplerFilter::Value1;
 constexpr u32 kGraphicsFlag_L2Barrier = 1u << 1;
-constexpr u32 kTextureBarrier = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
+constexpr u32 kTextureBarrier = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
 constexpr u32 kFormatDefault = 1;
 constexpr u32 kFormatColor = 0x1a;
 constexpr u32 kFormatColorReduced = 0x23;   // what a kFormatColor target's blur takes for the reduced draw
@@ -130,7 +130,7 @@ void EndBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
     agl::record::PopTarget(holder);
     if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).depthView.word10 == 0) return;
     const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, l2 ? kTextureBarrier | nvn::BarrierBits_InvalidateL2Cache : kTextureBarrier);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(l2 ? kTextureBarrier | nn::gfx::BarrierBit_InvalidateL2Cache : kTextureBarrier);
 }
 
 void SetDepthModeUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program) {

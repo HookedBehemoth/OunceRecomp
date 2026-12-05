@@ -6,7 +6,7 @@
 #include "agl/agl_OcclusionQueryReports.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
-#include "nvn/nvn_Buffer.h"
+#include "nn/gfx/gfx_Buffer.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_PtrArray.h"
 
@@ -41,7 +41,7 @@ public:
     // The box, with program 134's third variation
     static void DrawBox(DrawHolder& holder);
 
-    nvn::Buffer reportBuffer{};        // +0x50: the reports (32 bytes a slot)
+    nn::gfx::NativeBuffer reportBuffer{};  // +0x50: the reports (32 bytes a slot)
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);
 

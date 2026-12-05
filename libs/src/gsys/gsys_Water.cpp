@@ -8,7 +8,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"

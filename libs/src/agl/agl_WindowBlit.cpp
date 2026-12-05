@@ -6,7 +6,8 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace agl {
 
@@ -72,7 +73,7 @@ void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
     record::SetConstant(holder, program, 1, &arguments.isPlain, sizeof arguments.isPlain);
     record::SetConstant(holder, program, 2, &step, sizeof step);
-    nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, kTriangles, 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kTriangles, 0, 3);
 }
 
 /// An NVNtextureView
@@ -92,7 +93,7 @@ void WaitForSource(void* pCmd) {
     constexpr u32 kTargetBarrier = 0x12;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(pCmd, takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(pCmd).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
 void SetState(DrawHolder& holder) {
@@ -122,16 +123,17 @@ Viewport MakeViewport(f32 width, f32 height) {
 }
 
 void SetTarget(void* pCmd, const BlitWindow& window, bool isSrgb) {
-    const nvn::Procs& nvn = nvn::GetProcs();
-    if (!isSrgb) {
-        nvn.CommandBufferSetRenderTargets(pCmd, 1, window.GetTexture(), nullptr, nullptr, nullptr);
-        return;
-    }
+    nn::gfx::RenderingInfo rendering;
+    rendering.colorAttachmentCount = 1;
+    rendering.colorAttachments[0].pTexture = *window.GetTexture();
     TextureView view;
-    nvn.TextureViewSetDefaults(&view);
-    nvn.TextureViewSetFormat(&view, kFormatRgba8Srgb);
-    const void* pView = &view;
-    nvn.CommandBufferSetRenderTargets(pCmd, 1, window.GetTexture(), &pView, nullptr, nullptr);
+    if (isSrgb) {
+        nn::gfx::TextureView::SetDefaults(&view);
+        nn::gfx::TextureView::SetFormat(&view, kFormatRgba8Srgb);
+        rendering.colorAttachments[0].pView = &view;
+        rendering.colorAttachments[0].format = kFormatRgba8Srgb;
+    }
+    nn::gfx::CommandBuffer(pCmd).BeginRendering(rendering);
 }
 
 }  // namespace
@@ -204,6 +206,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
     void* pOverlay = *static_cast<void* const*>(addresses.pBlitOverlay);
     if (pOverlay != nullptr) DrawBlitOverlay(pOverlay, holder, &window);
+    nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
 }
 
 }  // namespace agl

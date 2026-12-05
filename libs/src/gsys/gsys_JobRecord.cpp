@@ -3,8 +3,8 @@
 #include <cstdint>
 #include <cstring>
 
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_State.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -272,55 +272,44 @@ void BindStateGroupPlain(JobDrawContext& ctx, JobStateBindContext& sb, u32 group
 }
 
 /// The state class's blend, colour, depth, stencil and polygon state, written to the command buffer
-void WriteStateClass(nvn::CommandBuffer* pCmd, const JobStateBindContext& sb) {
-    nvn::BlendState blend;
-    nvn::ColorState color;
-    blend.SetDefaults();
-    color.SetDefaults();
+void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb) {
+    void* pCmd = cmd.GetNativeCommandBuffer();
+    nn::gfx::BlendDesc blend;
+    blend.blendEnableMask = sb.blendTargets;
+    blend.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
     for (s32 i = 0; i < 8; ++i) {
-        if (((sb.blendTargets >> i) & 1u) == 0) continue;
         const JobBlendTarget& target = sb.blend[i];
-        color.SetBlendEnable(i, true);
-        blend.SetBlendTarget(i);
-        blend.SetBlendFunc(nvn::BlendFunc(target.srcColor), nvn::BlendFunc(target.dstColor),
-                           nvn::BlendFunc(target.srcAlpha), nvn::BlendFunc(target.dstAlpha));
-        blend.SetBlendEquation(nvn::BlendEquation(target.colorEq), nvn::BlendEquation(target.alphaEq));
-        pCmd->BindBlendState(&blend);
+        blend.targets[i] = {target.srcColor, target.dstColor, target.srcAlpha, target.dstAlpha, target.colorEq, target.alphaEq};
     }
-    color.SetLogicOp(nvn::LogicOp::Copy);
-    pCmd->BindColorState(&color);
-    pCmd->SetBlendColor(sb.blendColor);
+    cmd.BindBlendDesc(blend);
+    cmd.GetBackend()->SetBlendColor(pCmd, sb.blendColor);
+    cmd.BindChannelMasks(sb.boundChannelMask);
 
-    nvn::ChannelMaskState channels;
-    for (s32 i = 0; i < 8; ++i) {
-        const u32 mask = sb.boundChannelMask >> (4 * i);
-        channels.SetChannelMask(i, (mask & 1u) != 0, (mask & 2u) != 0, (mask & 4u) != 0, (mask & 8u) != 0);
-    }
-    pCmd->BindChannelMaskState(&channels);
-
-    nvn::DepthStencilState depth;
-    depth.SetDepthTestEnable(sb.depthTest != 0);
-    depth.SetDepthWriteEnable(sb.depthWrite != 0);
-    depth.SetDepthFunc(nvn::DepthFunc(sb.depthFunc));
-    depth.SetStencilTestEnable(sb.stencilTest != 0);
-    depth.SetStencilFunc(nvn::Face::FrontAndBack, nvn::StencilFunc(sb.stencilFunc));
-    depth.SetStencilOp(nvn::Face::FrontAndBack, nvn::StencilOp(sb.stencilFail), nvn::StencilOp(sb.stencilDepthFail),
-                       nvn::StencilOp(sb.stencilDepthPass));
-    pCmd->BindDepthStencilState(&depth);
+    nn::gfx::DepthStencilDesc depth;
+    depth.depthTest = sb.depthTest;
+    depth.depthWrite = sb.depthWrite;
+    depth.depthFunc = sb.depthFunc;
+    depth.stencilTest = sb.stencilTest;
+    depth.stencilFunc = sb.stencilFunc;
+    depth.stencilFail = sb.stencilFail;
+    depth.stencilDepthFail = sb.stencilDepthFail;
+    depth.stencilDepthPass = sb.stencilDepthPass;
+    cmd.BindDepthStencilDesc(depth);
     if (sb.stencilTest == 1) {
-        pCmd->SetStencilValueMask(nvn::Face::FrontAndBack, sb.stencilValueMask);
-        pCmd->SetStencilMask(nvn::Face::FrontAndBack, 0xff);
-        pCmd->SetStencilRef(nvn::Face::FrontAndBack, sb.stencilRef);
+        const u32 bothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
+        cmd.GetBackend()->SetStencilValueMask(pCmd, bothFaces, sb.stencilValueMask);
+        cmd.GetBackend()->SetStencilMask(pCmd, bothFaces, 0xff);
+        cmd.GetBackend()->SetStencilRef(pCmd, bothFaces, sb.stencilRef);
     }
 
-    nvn::PolygonState polygon;
-    polygon.SetCullFace(nvn::Face(sb.cullFace));
-    polygon.SetFrontFace(nvn::FrontFace::Ccw);
-    polygon.SetPolygonMode(nvn::PolygonMode(sb.polygonMode));
-    polygon.SetPolygonOffsetEnables((sb.polygonOffsetEnables & 1u) != 0 ? nvn::PolygonState::PolygonOffsetEnable_All : 0u);
-    pCmd->BindPolygonState(&polygon);
-    pCmd->SetPolygonOffsetClamp(sb.offsetFactor, sb.offsetUnits, sb.offsetClamp);
-    pCmd->SetDepthClamp(sb.depthClamp != 0);
+    nn::gfx::PolygonDesc polygon;
+    polygon.cullMode = sb.cullFace;
+    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Ccw);
+    polygon.polygonMode = sb.polygonMode;
+    polygon.offsetEnables = (sb.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
+    cmd.BindPolygonDesc(polygon);
+    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, sb.offsetFactor, sb.offsetUnits, sb.offsetClamp);
+    cmd.GetBackend()->SetDepthClamp(pCmd, sb.depthClamp != 0);
 }
 
 void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const JobPassBindState& pass,
@@ -334,26 +323,26 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
     ctx.flags = (bit1 | (ctx.flags & ~BindFlag::kClassBits)) | bit0;
 
     const bool reverseDepth = ((word >> StateWord::kReverseDepthBit) & 1u) != 0;
-    nvn::DepthFunc func = reverseDepth ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal;
+    nn::gfx::DepthFunc func = reverseDepth ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal;
     u32 write = (stateClass & ClassBit::kNotDefaultDepthWrite) == 0 ? 1u : 0u;
-    if (((stateClass >> ClassBit::kEqualDepthBit) & 1u) != 0) func = nvn::DepthFunc::Equal;
+    if (((stateClass >> ClassBit::kEqualDepthBit) & 1u) != 0) func = nn::gfx::DepthFunc::Equal;
     const u8 passByte = ctx.passByte;
     const u32 channels = sb.channelMask;
     if (passByte == 5u) {
-        nvn::DepthFunc with = nvn::DepthFunc::Lequal, without = nvn::DepthFunc::Less;
+        nn::gfx::DepthFunc with = nn::gfx::DepthFunc::Lequal, without = nn::gfx::DepthFunc::Less;
         if (reverseDepth) {
-            with = nvn::DepthFunc::Gequal;
-            without = nvn::DepthFunc::Greater;
+            with = nn::gfx::DepthFunc::Gequal;
+            without = nn::gfx::DepthFunc::Greater;
         }
         func = channels == 0 ? without : with;
         write = 1u;
     } else {
         if (passByte == 4u) {
-            func = nvn::DepthFunc::Notequal;
+            func = nn::gfx::DepthFunc::Notequal;
             write = 0u;
         }
-        func = channels != 0 ? func : nvn::DepthFunc::Less;
-        if (reverseDepth && channels == 0) func = nvn::DepthFunc::Greater;
+        func = channels != 0 ? func : nn::gfx::DepthFunc::Less;
+        if (reverseDepth && channels == 0) func = nn::gfx::DepthFunc::Greater;
     }
     if ((word & StateWord::kNoDepthTest) != 0) write = 0u;
     const u32 test = (word & StateWord::kNoDepthTest) == 0 ? 1u : 0u;
@@ -361,7 +350,7 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
     sb.depthTest = static_cast<u8>(test);
     if ((word & StateWord::kNoDepthWrite) != 0) write = 0u;
     sb.depthWrite = static_cast<u8>(write);
-    if (((word >> StateWord::kNoDepthTestBit) & 1u) != 0) func = nvn::DepthFunc::Always;
+    if (((word >> StateWord::kNoDepthTestBit) & 1u) != 0) func = nn::gfx::DepthFunc::Always;
 
     const u32 clamp = static_cast<u32>((word >> StateWord::kDepthClampBit) & 1u);
     const bool blendWord = (word & StateWord::kBlendSources) != 0;
@@ -392,8 +381,10 @@ void BindStateClassPlain(JobDrawContext& ctx, JobStateBindContext& sb, const Job
         }
     }
     if ((word & StateWord::kNoStateWrites) == 0) {
-        auto* pCmd = static_cast<nvn::CommandBuffer*>(ctx.pJob->commandBuffer.GetNativeCommandBuffer());
-        if (pCmd != nullptr) WriteStateClass(pCmd, sb);
+        if (void* pCmd = ctx.pJob->commandBuffer.GetNativeCommandBuffer()) {
+            nn::gfx::CommandBuffer cmd(pCmd);
+            WriteStateClass(cmd, sb);
+        }
     }
     sb.unk98 = -1;
 }
@@ -485,38 +476,38 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.stencilValueMask = -1;
     c.scratchSize = 0;
     c.unk174 = 0xffffffffu;
-    c.cullFace = Byte(nvn::Face::Back);
+    c.cullFace = Byte(nn::gfx::Face::Back);
     c.unk156 = 5;
     c.stencil[0] = c.stencil[1] = c.stencil[2] = c.stencil[3] = 1;
-    c.polygonMode = c.polygonModeLast = Byte(nvn::PolygonMode::Fill);
+    c.polygonMode = c.polygonModeLast = Byte(nn::gfx::PolygonMode::Fill);
 
     const bool reverseDepth = ((word >> StateWord::kReverseDepthBit) & 1u) != 0;
-    c.depthFunc = Byte(reverseDepth ? nvn::DepthFunc::Gequal : nvn::DepthFunc::Lequal);
+    c.depthFunc = Byte(reverseDepth ? nn::gfx::DepthFunc::Gequal : nn::gfx::DepthFunc::Lequal);
     c.blendTargets = 0;
     c.unkF2 = 0;
 
-    nvn::BlendFunc src = nvn::BlendFunc::SrcAlpha;
-    nvn::BlendFunc dst = nvn::BlendFunc::OneMinusSrcAlpha;
+    nn::gfx::BlendFunc src = nn::gfx::BlendFunc::SrcAlpha;
+    nn::gfx::BlendFunc dst = nn::gfx::BlendFunc::OneMinusSrcAlpha;
     if (((flags >> StateWord::kBlendConstantBit) & 1u) != 0) {
-        src = nvn::BlendFunc::ConstantColor;
-        dst = nvn::BlendFunc::OneMinusConstantAlpha;
+        src = nn::gfx::BlendFunc::ConstantColor;
+        dst = nn::gfx::BlendFunc::OneMinusConstantAlpha;
     } else if (((flags >> StateWord::kBlendAddBit) & 1u) != 0) {
-        src = nvn::BlendFunc::One;
-        dst = nvn::BlendFunc::One;
+        src = nn::gfx::BlendFunc::One;
+        dst = nn::gfx::BlendFunc::One;
     } else if (((flags >> StateWord::kBlendMultiplyBit) & 1u) != 0) {
-        src = nvn::BlendFunc::DstColor;
-        dst = nvn::BlendFunc::Zero;
+        src = nn::gfx::BlendFunc::DstColor;
+        dst = nn::gfx::BlendFunc::Zero;
     }
     for (s32 t = 0; t < 8; ++t) {
         c.blend[t][0] = c.blend[t][1] = Byte(src);
         c.blend[t][2] = c.blend[t][3] = Byte(dst);
-        c.blend[t][4] = c.blend[t][5] = Byte(nvn::BlendEquation::Add);
+        c.blend[t][4] = c.blend[t][5] = Byte(nn::gfx::BlendEquation::Add);
     }
     const bool alphaBlend = ((flags >> StateWord::kBlendConstantBit) & 1u) == 0 &&
                             ((flags >> StateWord::kBlendAddBit) & 1u) == 0 &&
                             ((flags >> StateWord::kBlendMultiplyBit) & 1u) == 0;
     if (alphaBlend && ((flags >> StateWord::kAlphaSourceZeroBit) & 1u) != 0)
-        c.blend[0][1] = Byte(nvn::BlendFunc::Zero);
+        c.blend[0][1] = Byte(nn::gfx::BlendFunc::Zero);
 
     bool color = (flags & (1ull << StateWord::kNoColorWriteBit)) == 0;
     bool alpha = true;
@@ -534,8 +525,8 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     } else if (((flags >> StateWord::kAlphaWriteBit) & 1u) != 0) {
         alpha = true;
     }
-    const u64 colorChannels = EachTarget(alpha ? nvn::ChannelMask_Rgba : nvn::ChannelMask_R | nvn::ChannelMask_G | nvn::ChannelMask_B);
-    const u64 alphaChannels = alpha ? EachTarget(nvn::ChannelMask_A) : 0ull;
+    const u64 colorChannels = EachTarget(alpha ? nn::gfx::ChannelMask_Rgba : nn::gfx::ChannelMask_R | nn::gfx::ChannelMask_G | nn::gfx::ChannelMask_B);
+    const u64 alphaChannels = alpha ? EachTarget(nn::gfx::ChannelMask_A) : 0ull;
     const u64 channel = (color ? colorChannels : alphaChannels) & maskWord;
     c.channelMask = static_cast<u32>(channel);
     c.unk74 = 1;

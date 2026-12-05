@@ -1,6 +1,5 @@
 #include <cstring>
 
-#include "nvn/nvn_StateInert.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_DrawList.h"

@@ -6,7 +6,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_Water.h"
 #include "nn/util/util_Memory.h"
-#include "nvn/nvn_Enum.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "test_harness.h"
 
 namespace {
@@ -93,7 +93,7 @@ struct TestBlockMemory {
     agl::GPUMemBlockBase memBlock;
 
     void SetUp(agl::UniformBlock& block, u32 size) {
-        pool.InitializeMapped(bytes, nvn::MemoryPoolFlags_CpuCached);
+        pool.InitializeMapped(bytes, nn::gfx::MemoryPoolProperty_CpuCached);
         memBlock.SetUp(bytes, &pool, Size);
         block.SetLayout(&layout);
         block.SetMemBlock(&memBlock);

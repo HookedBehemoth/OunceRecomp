@@ -11,7 +11,7 @@
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -62,14 +62,14 @@ void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32
 void SetMeshMode(agl::DrawHolder& holder, bool isMesh) {
     constexpr u32 kMode_Vertices = 0;
     constexpr u32 kMode_Mesh = 1;
-    nvn::GetProcs().CommandBufferSetGeometryProcessingMode(holder.pCommands, isMesh ? kMode_Mesh : kMode_Vertices);
+    nn::gfx::CommandBuffer(holder.pCommands).SetGeometryMode(isMesh ? kMode_Mesh : kMode_Vertices);
 }
 
 void DrawVolume(agl::DrawHolder& holder, const EnvFluid& fluid) {
     constexpr u32 kTaskCount = 0x10;
     constexpr u32 kTaskCountLarge = 0x40;
     const bool isLarge = (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
-    nvn::GetProcs().CommandBufferDrawMeshTasks(holder.pCommands, 0, isLarge ? kTaskCountLarge : kTaskCount);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawMeshTasks(0, isLarge ? kTaskCountLarge : kTaskCount);
 }
 
 }  // namespace

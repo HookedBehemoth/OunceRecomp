@@ -5,7 +5,7 @@
 #include "agl/agl_TextureLevels.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -137,7 +137,7 @@ private:
         BindBlock(program, *m_pSizeBlock, pBlock != nullptr ? 1 : 0);
         agl::record::BindTexture(m_Holder, program, 0, reinterpret_cast<agl::TextureSampler&>(m_View.input));
         agl::record::BindImage(m_Holder, program, m_View.output);
-        nvn::GetProcs().CommandBufferDispatchCompute(m_Holder.pCommands, static_cast<s32>((m_Width + groupWidth - 1) / groupWidth),
+        nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(static_cast<s32>((m_Width + groupWidth - 1) / groupWidth),
                                                      static_cast<s32>((m_Height + groupHeight - 1) / groupHeight), 1);
     }
     void BlurRepeatedly() {

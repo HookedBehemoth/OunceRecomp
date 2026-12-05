@@ -7,7 +7,8 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace gsys {
 
@@ -143,16 +144,15 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
 void BindRectangleTexture(Part& part, agl::DrawHolder& holder, const agl::ShaderProgram& program) {
     agl::record::ResolveProgram(program.state.lock, program);
     const u32 location = static_cast<u32>(program.GetTextureLocation(0));
-    const nvn::Procs& procs = nvn::GetProcs();
     part.sampler.Refresh();
-    const u64 handle = procs.DeviceGetTextureHandle(agl::GetGraphicsDevice().pNvnDevice, static_cast<s32>(*part.pTextureId), part.sampler.samplerId);
+    const u64 handle = nn::gfx::GetTextureHandle(agl::GetGraphicsDevice().pGfxDevice, static_cast<s32>(*part.pTextureId), part.sampler.samplerId);
     s32 slot = -1;
     if (static_cast<agl::LocationMode>(location >> agl::LocationWord::kModeShift) == agl::LocationMode::kAllStages) {
         slot = static_cast<s8>(location);
     } else if (location >> agl::LocationWord::kModeShift >= static_cast<u32>(agl::LocationMode::kMesh)) {
         slot = static_cast<s8>(location >> agl::LocationWord::kSlot2Shift);
     }
-    procs.CommandBufferBindTexture(holder.pCommands, static_cast<u32>(nvn::ShaderStage::Fragment), slot, handle);
+    nn::gfx::CommandBuffer(holder.pCommands).BindTexture(static_cast<u32>(agl::ShaderStage::Fragment), slot, handle);
     part.bindsTexture = 0;
 }
 
@@ -165,10 +165,10 @@ void DrawRectangles(Part& part, agl::DrawHolder& holder, const Part::View& view)
     agl::record::BindProgram(holder, program);
     BindUniforms(holder, program, view.block, 0);
     if (part.bindsTexture == 1) BindRectangleTexture(part, holder, program);
-    const nvn::Procs& procs = nvn::GetProcs();
-    procs.CommandBufferSetGeometryProcessingMode(holder.pCommands, kMode_Mesh);
-    procs.CommandBufferDrawMeshTasks(holder.pCommands, 0, (view.drawnCount + kRectanglesPerTask - 1) & ~(kRectanglesPerTask - 1));
-    procs.CommandBufferSetGeometryProcessingMode(holder.pCommands, kMode_Usual);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.SetGeometryMode(kMode_Mesh);
+    cmd.DrawMeshTasks(0, (view.drawnCount + kRectanglesPerTask - 1) & ~(kRectanglesPerTask - 1));
+    cmd.SetGeometryMode(kMode_Usual);
 }
 
 }  // namespace
@@ -219,14 +219,14 @@ void FinishShadingRateImage(const Part& part, agl::DrawHolder& holder, u32 viewS
 
 void BindShadingRates(const Part& part, agl::DrawHolder& holder, u32 viewSlot, bool usesImage) {
     if (part.hasShadingRates != 1) return;
-    const nvn::Procs& procs = nvn::GetProcs();
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     const auto* pImage = static_cast<const agl::DynamicTexture*>(part.GetView(viewSlot).pTexture);
     if (usesImage && pImage != nullptr && (part.bindsImage & 1) != 0) {
         constexpr u32 kLevel = 0;
-        procs.CommandBufferBindShadingRateImage(holder.pCommands, agl::GetRenderManager().GetTexture(pImage->textureId).pNvnTexture, kLevel);
+        cmd.BindShadingRateImage(agl::GetRenderManager().GetTexture(pImage->textureId).pNvnTexture, kLevel);
     }
     for (s32 i = 0; i < part.rateCount; ++i) {
-        procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), sizeof(Part::Rates), &part.pRates[i]);
+        cmd.ShadingRateImagePalette(static_cast<u32>(i), sizeof(Part::Rates), &part.pRates[i]);
     }
 }
 

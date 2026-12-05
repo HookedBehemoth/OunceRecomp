@@ -2,18 +2,14 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DynamicTextureAllocator.h"
+#include "nn/gfx/gfx_Enum.h"
 
 // The texture objects of the render manager: their NVN textures and the ids they are registered under
 
 namespace agl {
 
-/// An NVNtextureBuilder
-struct TextureBuilder {
-    u8 storage[0x80] = {};
-};
-
-/// The builder of a texture's description (desc_texture_slot_c)
-void SetUpBuilder(TextureBuilder& builder, const DynamicTextureShape& shape);
+/// The description of a texture's shape (desc_texture_slot_c)
+nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape);
 /// The memory a texture of the description needs, and its stride (texdata_init_from_desc_b)
 void MeasureTexture(DynamicTextureShape& shape);
 

@@ -2,8 +2,12 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
+#include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_VulkanShim.h"
 #include "test_harness.h"
 
@@ -24,6 +28,22 @@ public:
     u64 lastUboAddr = 0;
     usize lastUboSize = 0;
     s32 drawCalls = 0;
+    s32 beginRenderingCalls = 0;
+    s32 endRenderingCalls = 0;
+    s32 beginSecondaryCalls = 0;
+    s32 viewportCalls = 0;
+    s32 scissorCalls = 0;
+    s32 indirectDrawCalls = 0;
+    s32 meshDrawCalls = 0;
+    s32 pushConstantCalls = 0;
+    s32 deferredTexCalls = 0;
+    s32 shadingRateCalls = 0;
+    s32 barrierCalls = 0;
+    s32 eventCalls = 0;
+    s32 clearCalls = 0;
+    s32 copyCalls = 0;
+    u32 lastBarrierBits = 0;
+    u32 lastRecordingMode = 0;
 
     void BindBlendState(void*, const nn::gfx::BlendTargetState*) override { ++blendBinds; }
     void BindChannelMaskState(void*, const void*) override {}
@@ -63,6 +83,105 @@ public:
     }
     void BindTexture(void*, u32, s32, u64) override {}
     void DrawElementsInstanced(void*, u32, u32, u64, s32, s32, s32, s32) override { ++drawCalls; }
+
+    void BeginRendering(void*, const nn::gfx::RenderingInfo&) override { ++beginRenderingCalls; }
+    void EndRendering(void*) override { ++endRenderingCalls; }
+    void BeginSecondary(void*, const nn::gfx::SecondaryInheritanceInfo& info) override {
+        ++beginSecondaryCalls;
+        lastRecordingMode = info.recordingMode;
+    }
+    void EndSecondary(void*) override {}
+    void SetViewport(void*, s32, s32, s32, s32) override { ++viewportCalls; }
+    void SetScissor(void*, s32, s32, s32, s32) override { ++scissorCalls; }
+    void DrawElementsIndirect(void*, u32, u32, u64, u64) override { ++indirectDrawCalls; }
+    void DrawMeshTasks(void*, u32, u32) override { ++meshDrawCalls; }
+    void DrawMeshTasksIndirect(void*, u64) override { ++meshDrawCalls; }
+    void CopyTextureToTexture(void*, const void*, const void*, const nn::gfx::CopyRegion*, const void*, const void*,
+                              const nn::gfx::CopyRegion*, u32) override {
+        ++copyCalls;
+    }
+    void ClearColor(void*, s32, const f32*, u32) override { ++clearCalls; }
+    void ClearBuffer(void*, u64, u64, u32) override { ++clearCalls; }
+    void PushComputeConstants(void*, u32, s32, u32, const void*) override { ++pushConstantCalls; }
+    void BindTexturesDeferred(void*, u32, s32, s32, const u64*) override { ++deferredTexCalls; }
+    void BindShadingRateImage(void*, const void*, u32) override { ++shadingRateCalls; }
+    void ShadingRateImagePalette(void*, u32, u32, const void*) override { ++shadingRateCalls; }
+    void Barrier(void*, u32 bits) override {
+        ++barrierCalls;
+        lastBarrierBits = bits;
+    }
+    void SignalEvent(void*, void*, u32, u32, u32, u32) override { ++eventCalls; }
+    void WaitEvent(void*, void*, u32, u32) override { ++eventCalls; }
+};
+
+class MockResourceBackend final : public nn::gfx::ResourceBackend {
+public:
+    s32 queueSubmits = 0;
+    s32 syncWaits = 0;
+    s32 texRegistrations = 0;
+
+    u32 GetDeviceInteger(const void*, u32) override { return 256; }
+    u64 GetTextureHandle(const void*, s32 tex, s32 samp) override {
+        return (static_cast<u64>(samp) << 32) | static_cast<u32>(tex);
+    }
+    u64 GetImageHandle(const void*, s32 tex) override { return static_cast<u64>(tex); }
+
+    void MemoryPoolInit(void*, const void*, u32, void*, u64) override {}
+    void MemoryPoolFinalize(void*) override {}
+    u32 MemoryPoolGetFlags(void*) override { return 0; }
+    void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
+    void MemoryPoolInvalidateMappedRange(void*, s64, u64) override {}
+
+    void BufferInit(void*, const void*, void*, s64, u64) override {}
+    void BufferFinalize(void*) override {}
+    u64 BufferGetAddress(const void*) override { return 0x20000; }
+    void* BufferMap(const void*) override { return nullptr; }
+    void BufferFlushMappedRange(const void*, s64, u64) override {}
+    void BufferInvalidateMappedRange(const void*, s64, u64) override {}
+
+    void TextureCalcSizes(const void*, const nn::gfx::TextureDesc&, u64* pSize, u64* pAlign, u64*, u32*) override {
+        if (pSize) *pSize = 4096;
+        if (pAlign) *pAlign = 256;
+    }
+    bool TextureInit(void*, const void*, const nn::gfx::TextureDesc&, void*, s64) override { return true; }
+    void TextureFinalize(void*) override {}
+    u32 TextureGetTarget(const void*) override { return 1; }
+    s32 TextureGetWidth(const void*) override { return 64; }
+    s32 TextureGetHeight(const void*) override { return 64; }
+    s32 TextureGetDepth(const void*) override { return 1; }
+    u32 TextureGetFormat(const void*) override { return 0x25; }
+    u32 TextureGetFlags(const void*) override { return 0; }
+    u64 TextureGetAddress(const void*) override { return 0x30000; }
+    void TextureWriteTexels(const void*, const void*, const nn::gfx::CopyRegion*, const void*) override {}
+
+    void TextureViewSetDefaults(void*) override {}
+    void TextureViewSetTarget(void*, u32) override {}
+    void TextureViewSetFormat(void*, u32) override {}
+    void TextureViewSetLevels(void*, s32, s32) override {}
+    void TextureViewSetLayers(void*, s32, s32) override {}
+    void TextureViewSetSwizzle(void*, u32, u32, u32, u32) override {}
+    void TextureViewSetDepthStencilMode(void*, u32) override {}
+    bool TextureViewGetLevels(const void*, s32*, s32*) override { return true; }
+    bool TextureViewGetLayers(const void*, s32*, s32*) override { return true; }
+    bool TextureViewGetTarget(const void*, u32*) override { return true; }
+
+    bool SamplerInit(void*, const void*, const nn::gfx::SamplerDesc&) override { return true; }
+    void SamplerFinalize(void*) override {}
+    void RegisterTexture(void*, s32, const void*, const void*) override { ++texRegistrations; }
+    void RegisterSampler(void*, s32, const void*) override {}
+
+    bool ProgramInit(void*, const void*) override { return true; }
+    void ProgramFinalize(void*) override {}
+    bool ProgramSetShaders(void*, s32, const void*) override { return true; }
+
+    void QueueSubmitCommands(void*, s32, const u64*) override { ++queueSubmits; }
+    void QueueFlush(void*) override {}
+    void QueueFinish(void*) override {}
+    void QueueFenceSync(void*, void*, u32, u32) override {}
+    u32 SyncWait(const void*, u64) override {
+        ++syncWaits;
+        return 1;
+    }
 };
 
 void TestEnumConversions() {
@@ -116,6 +235,79 @@ void TestCommandBuffer() {
 
     cmd.DrawIndexed(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, addr, 36, 4, 0, 0);
     NN_TEST_CHECK(backend.drawCalls == 1);
+
+    // Pass scoping, secondary inheritance, and new command ops
+    nn::gfx::RenderingInfo rendering;
+    rendering.colorAttachmentCount = 1;
+    rendering.colorAttachments[0].loadOp = nn::gfx::LoadOp_Clear;
+    cmd.BeginRendering(rendering);
+    cmd.SetViewport(0, 0, 1280, 720);
+    cmd.SetScissor(0, 0, 1280, 720);
+    cmd.DrawElementsIndirect(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, addr, addr);
+    cmd.DrawMeshTasks(0, 4);
+    cmd.DrawMeshTasksIndirect(addr.GetValue());
+    cmd.EndRendering();
+    NN_TEST_CHECK(backend.beginRenderingCalls == 1);
+    NN_TEST_CHECK(backend.endRenderingCalls == 1);
+    NN_TEST_CHECK(backend.viewportCalls == 1);
+    NN_TEST_CHECK(backend.scissorCalls == 1);
+    NN_TEST_CHECK(backend.indirectDrawCalls == 1);
+    NN_TEST_CHECK(backend.meshDrawCalls == 2);
+
+    nn::gfx::SecondaryInheritanceInfo sec;
+    sec.recordingMode = 2;
+    cmd.BeginSecondary(sec);
+    cmd.EndSecondary();
+    NN_TEST_CHECK(backend.beginSecondaryCalls == 1);
+    NN_TEST_CHECK(backend.lastRecordingMode == 2u);
+
+    const u64 texHandle = 42;
+    const u32 pushData = 1;
+    const f32 clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    const nn::gfx::CopyRegion region{0, 0, 0, 16, 16, 1};
+    cmd.PushComputeConstants(0, 0, sizeof(pushData), &pushData);
+    cmd.BindTexturesDeferred(4, 0, 1, &texHandle);
+    cmd.BindShadingRateImage(nullptr, 0);
+    cmd.ShadingRateImagePalette(0, 0, nullptr);
+    cmd.ClearColor(0, clearColor, nn::gfx::ClearColorMask_Rgba);
+    cmd.ClearBuffer(addr.GetValue(), 64, 0);
+    cmd.CopyTextureToTexture(nullptr, nullptr, &region, nullptr, nullptr, &region, 0);
+    cmd.Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
+    cmd.SignalEvent(nullptr, 0, 2, 0, 1);
+    cmd.WaitEvent(nullptr, 0, 1);
+    NN_TEST_CHECK(backend.pushConstantCalls == 1);
+    NN_TEST_CHECK(backend.deferredTexCalls == 1);
+    NN_TEST_CHECK(backend.shadingRateCalls == 2);
+    NN_TEST_CHECK(backend.clearCalls == 2);
+    NN_TEST_CHECK(backend.copyCalls == 1);
+    NN_TEST_CHECK(backend.barrierCalls == 1);
+    NN_TEST_CHECK(backend.lastBarrierBits == (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture));
+    NN_TEST_CHECK(backend.eventCalls == 2);
+}
+
+void TestResourceBackendAndQueue() {
+    MockResourceBackend res;
+    nn::gfx::SetResourceBackend(&res);
+
+    u64 size = 0;
+    u64 align = 0;
+    nn::gfx::Texture::CalcSizes(nullptr, nn::gfx::TextureDesc{}, &size, &align);
+    NN_TEST_CHECK(size == 4096u);
+    NN_TEST_CHECK(align == 256u);
+
+    nn::gfx::RegisterTexture(nullptr, 7, nullptr, nullptr);
+    NN_TEST_CHECK(res.texRegistrations == 1);
+    NN_TEST_CHECK(nn::gfx::GetTextureHandle(nullptr, 7, 3) == ((3ull << 32) | 7ull));
+    NN_TEST_CHECK(nn::gfx::Buffer::GetAddress(nullptr) == 0x20000u);
+
+    const u64 cmdHandle = 0x1234;
+    nn::gfx::Queue queue(nullptr);
+    queue.SubmitCommands(1, &cmdHandle);
+    NN_TEST_CHECK(res.queueSubmits == 1);
+    NN_TEST_CHECK(nn::gfx::Sync::Wait(nullptr, ~0ull) == 1u);
+    NN_TEST_CHECK(res.syncWaits == 1);
+
+    nn::gfx::SetResourceBackend(nullptr);
 }
 
 }  // namespace
@@ -123,5 +315,6 @@ void TestCommandBuffer() {
 int main() {
     TestEnumConversions();
     TestCommandBuffer();
+    TestResourceBackendAndQueue();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

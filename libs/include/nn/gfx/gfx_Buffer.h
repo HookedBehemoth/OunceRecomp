@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 
 namespace nn::gfx {
@@ -44,6 +45,11 @@ struct VertexBufferStateInfoData {
 };
 static_assert(sizeof(VertexBufferStateInfoData) == 0x10);
 
+struct NativeBuffer {
+    u8 storage[0x30] = {};
+};
+static_assert(sizeof(NativeBuffer) == 0x30);
+
 class Buffer {
 public:
     static constexpr u8 Flag_CpuCached = 1u << 1;
@@ -70,6 +76,16 @@ public:
         if (IsCpuCached()) {
             detail::InvalidateBufferHandle(m_pHandle, offset, size);
         }
+    }
+
+    static void Finalize(void* pNativeBuffer) { GetResourceBackend().BufferFinalize(pNativeBuffer); }
+    static u64 GetAddress(const void* pNativeBuffer) { return GetResourceBackend().BufferGetAddress(pNativeBuffer); }
+    static void* Map(const void* pNativeBuffer) { return GetResourceBackend().BufferMap(pNativeBuffer); }
+    static void FlushMappedRange(const void* pNativeBuffer, s64 offset, u64 size) {
+        GetResourceBackend().BufferFlushMappedRange(pNativeBuffer, offset, size);
+    }
+    static void InvalidateMappedRange(const void* pNativeBuffer, s64 offset, u64 size) {
+        GetResourceBackend().BufferInvalidateMappedRange(pNativeBuffer, offset, size);
     }
 
 private:

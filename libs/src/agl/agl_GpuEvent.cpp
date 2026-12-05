@@ -5,7 +5,7 @@
 #include "agl/agl_JobWork.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -41,7 +41,7 @@ void GpuEventManager::Wait(DrawHolder& holder, u16 event, u32 value) const {
     if (job.pQueue == nullptr || (job.flags & Job::Flag_UsesEvents) == 0) return;
     Event& waited = pEvents[event < eventCount ? event : 0u];
     if (JobWork::KeepWait(holder.pCommands, &waited, kWaitEqual, value)) return;
-    nvn::GetProcs().CommandBufferWaitEvent(holder.pCommands, &waited, kWaitEqual, value);
+    nn::gfx::CommandBuffer(holder.pCommands).WaitEvent(&waited, kWaitEqual, value);
 }
 
 void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
@@ -51,8 +51,8 @@ void GpuEventManager::Signal(DrawHolder& holder, u16 event, u32 value) const {
     if ((flags & Flag_NoSignals) != 0) return;
     const Job& job = jobs[holder.jobKind];
     if (job.pQueue == nullptr || (job.flags & Job::Flag_SignalsEvents) == 0) return;
-    nvn::GetProcs().CommandBufferSignalEvent(holder.pCommands, &pEvents[event < eventCount ? event : 0u], kSignalAll, kAtBottom,
-                                             kNoFlush, value);
+    nn::gfx::CommandBuffer(holder.pCommands).SignalEvent(&pEvents[event < eventCount ? event : 0u], kSignalAll,
+                                                            kAtBottom, kNoFlush, value);
 }
 
 void ListEvent::Begin() {

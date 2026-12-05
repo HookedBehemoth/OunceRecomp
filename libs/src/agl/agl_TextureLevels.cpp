@@ -10,8 +10,8 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl::record {
 
@@ -59,7 +59,7 @@ void Wait(DrawHolder& holder, u32 order) {
     constexpr u32 kTextures = 0x10;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? order | kTextures | kL2Cache : order | kTextures);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? order | kTextures | kL2Cache : order | kTextures);
 }
 
 /// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
@@ -112,14 +112,14 @@ void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture,
         Wait(holder, kOrderAfterDispatch);
         const u32 writtenWidth = std::max<u32>(shape.width >> (first + 1), 1);
         const u32 writtenHeight = std::max<u32>(shape.height >> (first + 1), GetLeastHeight(shape));
-        nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(GetGroups(writtenWidth)),
+        nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(GetGroups(writtenWidth)),
                                                      static_cast<s32>(GetGroups(writtenHeight)), static_cast<s32>(GetDepth(shape)));
     }
     Wait(holder, kOrderAtEnd);
 }
 
 void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture) {
-    constexpr BarrierStages kAfterFragments = {nvn::BarrierBits_OrderFragments};
+    constexpr BarrierStages kAfterFragments = {nn::gfx::BarrierBit_OrderFragments};
     const DynamicTextureShape& shape = texture.shape;
     if (shape.levels < 2) return;
 

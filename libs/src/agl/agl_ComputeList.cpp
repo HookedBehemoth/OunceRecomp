@@ -1,7 +1,7 @@
 #include "agl/agl_ComputeList.h"
 
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -30,7 +30,7 @@ void SetOverlap(const GpuJobs& jobs, DrawHolder& parent, u32 options) {
     const bool isSet = mode != jobs.overlapMode || (jobs.flags & GpuJobs::Flag_AlwaysSetOverlap) != 0;
     const bool wasSet = (parent.flags187 & DrawHolder::Flag187_OverlapSet) != 0;
     if (!isSet && ((jobs.flags & GpuJobs::Flag_RestoreOverlap) == 0 || !wasSet)) return;
-    nvn::GetProcs().CommandBufferSetComputeOverlapMode(parent.pCommands, mode);
+    nn::gfx::CommandBuffer(parent.pCommands).SetComputeOverlapMode(mode);
     parent.flags187 = static_cast<u8>((parent.flags187 & ~DrawHolder::Flag187_OverlapSet) |
                                       (isSet ? DrawHolder::Flag187_OverlapSet : 0));
 }

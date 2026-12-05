@@ -6,7 +6,10 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
@@ -32,8 +35,6 @@ constexpr u32 Unk9 = 1u << 9;
 constexpr u32 Unk10 = 1u << 10;
 }  // namespace BuilderFlag
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
-
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
     ~Lock() { engine::UnlockMutex(&mutex); }
@@ -54,10 +55,9 @@ u32 GetLinearStride(const DynamicTextureShape& shape) {
     const u32* pEnd = pNvnFormats + kFormatCount;
     const u32* pFound = std::find(pNvnFormats, pEnd, shape.nvnFormat);
     const u32 format = pFound != pEnd ? static_cast<u32>(pFound - pNvnFormats) : 0u;
-    s32 alignment = 0;
-    Nvn().DeviceGetInteger(GetGraphicsDevice().pNvnDevice, kDeviceInfo_LinearAlignment, &alignment);
-    const u32 size = pInfos[format].texelBytes * shape.width + static_cast<u32>(alignment) - 1;
-    return size & (0u - static_cast<u32>(alignment));
+    const u32 alignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_LinearAlignment);
+    const u32 size = pInfos[format].texelBytes * shape.width + alignment - 1;
+    return size & (0u - alignment);
 }
 
 bool TakeSlot(RegisteredTexture& texture) {
@@ -78,7 +78,7 @@ s64 FindSlot(RenderManager& manager) {
 }
 
 void FinalizeObject(RenderManager& manager, TextureObject& object) {
-    Nvn().TextureFinalize(object.nvnTexture);
+    nn::gfx::Texture::Finalize(object.nvnTexture);
     std::atomic_ref<s32>(manager.textureObjectCount).fetch_sub(1);
 }
 
@@ -110,12 +110,12 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
     constexpr u64 kUsedSize = 0x10;
     const u64 begin = offset & ~(kCacheLine - 1);
     const u64 end = (offset + kUsedSize + kCacheLine - 1) & ~(kCacheLine - 1);
-    const auto isCached = [&] { return (Nvn().MemoryPoolGetFlags(&pool) & nvn::MemoryPoolFlags_CpuCached) != 0; };
-    if (isCached()) Nvn().MemoryPoolInvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
+    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(&pool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
+    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(&pool, static_cast<s64>(begin), end - begin);
     auto& record = *reinterpret_cast<UseRecord*>(static_cast<u8*>(pool.GetCpuAddress()) + offset);
     record.value = 1;
     record.unk08 = 0;
-    if (isCached()) Nvn().MemoryPoolFlushMappedRange(&pool, static_cast<s64>(begin), end - begin);
+    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(&pool, static_cast<s64>(begin), end - begin);
 }
 
 /// A texture object made over the memory, and its id; -1: none is left
@@ -123,13 +123,11 @@ s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, cons
                        const char* pName) {
     TextureHandle* pHandle = TakeTextureHandle(manager, kNoTexture);
     if (pHandle == nullptr) return kNoTexture;
-    TextureBuilder builder;
-    SetUpBuilder(builder, shape);
-    Nvn().TextureBuilderSetStorage(&builder, const_cast<detail::MemoryPool*>(memory.pPool), static_cast<s64>(memory.offset));
-    Nvn().TextureBuilderGetStorageSize(&builder);   // (not used)
+    const nn::gfx::TextureDesc desc = MakeTextureDesc(shape);
     TextureObject& object = *pHandle->pObject;
     std::memset(object.nvnTexture, 0, sizeof(object.nvnTexture));
-    Nvn().TextureInitialize(object.nvnTexture, &builder);
+    nn::gfx::Texture::Init(object.nvnTexture, GetGraphicsDevice().pGfxDevice, desc,
+                           const_cast<detail::MemoryPool*>(memory.pPool), static_cast<s64>(memory.offset));
     std::atomic_ref<s32>(manager.textureObjectCount).fetch_add(1);
 
     const s32 id = RegisterTexture(manager, object.nvnTexture, pView, pName);
@@ -242,24 +240,26 @@ s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, con
     return RegisterNewTexture(manager, memory, shape, pView, pName);
 }
 
-void SetUpBuilder(TextureBuilder& builder, const DynamicTextureShape& shape) {
-    const nvn::Procs& nvn = Nvn();
-    nvn.TextureBuilderSetDevice(&builder, GetGraphicsDevice().pNvnDevice);
-    nvn.TextureBuilderSetDefaults(&builder);
-    nvn.TextureBuilderSetTarget(&builder, shape.type);
-    nvn.TextureBuilderSetWidth(&builder, shape.width);
-    nvn.TextureBuilderSetHeight(&builder, shape.height);
-    nvn.TextureBuilderSetDepth(&builder, shape.depth);
-    nvn.TextureBuilderSetLevels(&builder, shape.levels);
-    nvn.TextureBuilderSetFormat(&builder, shape.nvnFormat);
-    nvn.TextureBuilderSetSwizzle(&builder, shape.swizzle[0], shape.swizzle[1], shape.swizzle[2], shape.swizzle[3]);
-    nvn.TextureBuilderSetSamples(&builder, shape.samples);
-    nvn.TextureBuilderSetDepthStencilMode(&builder, 0);
+nn::gfx::TextureDesc MakeTextureDesc(const DynamicTextureShape& shape) {
+    nn::gfx::TextureDesc desc;
+    desc.target = shape.type;
+    desc.width = shape.width;
+    desc.height = shape.height;
+    desc.depth = shape.depth;
+    desc.levels = shape.levels;
+    desc.format = shape.nvnFormat;
+    desc.hasSwizzle = true;
+    desc.swizzle[0] = shape.swizzle[0];
+    desc.swizzle[1] = shape.swizzle[1];
+    desc.swizzle[2] = shape.swizzle[2];
+    desc.swizzle[3] = shape.swizzle[3];
+    desc.samples = shape.samples;
+    desc.depthStencilMode = 0;
 
     u32 flags = 0;
     if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) {
         const u32 stride = shape.stride != 0 ? shape.stride : GetLinearStride(shape);
-        nvn.TextureBuilderSetStride(&builder, static_cast<s32>(stride));
+        desc.stride = static_cast<s64>(stride);
         flags |= BuilderFlag::Linear;
     }
     if ((shape.flags & DynamicTextureShape::Flag_Unk2) != 0) flags |= BuilderFlag::Unk9;
@@ -270,17 +270,20 @@ void SetUpBuilder(TextureBuilder& builder, const DynamicTextureShape& shape) {
     const bool isDepth = shape.nvnFormat - kNvnFormat_FirstDepth < kNvnFormat_DepthCount;
     if (isDepth || (shape.flags & DynamicTextureShape::Flag_Compressible) != 0) flags |= BuilderFlag::Compressible;
     if (isDepth && (GetRenderManager().optionFlags & RenderManager::OptionFlag_DepthUnk10) != 0) flags |= BuilderFlag::Unk7;
-    nvn.TextureBuilderSetFlags(&builder, flags);
+    desc.flags = flags;
+    return desc;
 }
 
 void MeasureTexture(DynamicTextureShape& shape) {
-    TextureBuilder builder;
-    SetUpBuilder(builder, shape);
-    shape.size = Nvn().TextureBuilderGetStorageSize(&builder);
-    shape.alignment = static_cast<s32>(Nvn().TextureBuilderGetStorageAlignment(&builder));
-    if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_ReadBuilderFlags) != 0) {
-        Nvn().TextureBuilderGetFlags(&builder);   // (not used)
-    }
+    const nn::gfx::TextureDesc desc = MakeTextureDesc(shape);
+    u64 size = 0;
+    u64 align = 0;
+    u32 builderFlags = 0;
+    const bool readFlags = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_ReadBuilderFlags) != 0;
+    nn::gfx::Texture::CalcSizes(GetGraphicsDevice().pGfxDevice, desc, &size, &align, nullptr,
+                                readFlags ? &builderFlags : nullptr);
+    shape.size = size;
+    shape.alignment = static_cast<s32>(align);
     if ((shape.flags & DynamicTextureShape::Flag_Linear) != 0) shape.stride = static_cast<u16>(GetLinearStride(shape));
 }
 
@@ -347,10 +350,10 @@ s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void*
     GraphicsDevice& device = GetGraphicsDevice();
     {
         const Lock lock(device.texturePoolMutex);
-        Nvn().TexturePoolRegisterTexture(device.texturePool, id, pNvnTexture, pView);
+        nn::gfx::RegisterTexture(device.texturePool, id, pNvnTexture, pView);
     }
     texture.pNvnTexture = pNvnTexture;
-    texture.flags = (Nvn().TextureGetFlags(pNvnTexture) & kNvnTextureFlag_Compressible) != 0 ? RegisteredTexture::Flag_ClearAtUse : 0u;
+    texture.flags = (nn::gfx::Texture::GetFlags(pNvnTexture) & kNvnTextureFlag_Compressible) != 0 ? RegisteredTexture::Flag_ClearAtUse : 0u;
     std::atomic_ref<s32>(manager.registeredCount).fetch_add(1);
     return id;
 }
@@ -360,18 +363,14 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
     RegisteredTexture& registered = manager.GetTexture(texture.textureId);
     if ((registered.flags & RegisteredTexture::Flag_ClearAtUse) != 0) registered.flags |= RegisteredTexture::Flag_Used;
 
-    struct Region {
-        s32 x, y, z;
-        u32 width, height, depth;
-    };
     const auto atLeastOne = [](u16 size) { return static_cast<u32>(size < 1 ? 1 : size); };
     const DynamicTextureShape& shape = texture.shape;
     const bool isLayered = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2dMultisampleArray ||
                            shape.type == DynamicTextureShape::Type_Cube || shape.type == DynamicTextureShape::Type_CubeArray;
-    const Region region{0, 0, 0, atLeastOne(shape.width),
-                        shape.type == DynamicTextureShape::Type_1dArray ? shape.height : atLeastOne(shape.height),
-                        isLayered ? shape.depth : atLeastOne(shape.depth)};
-    Nvn().CommandBufferClearTexture(holder.pCommands, registered.pNvnTexture, nullptr, &region, color, kClearAllChannels);
+    const nn::gfx::CopyRegion region{0, 0, 0, static_cast<s32>(atLeastOne(shape.width)),
+                                     static_cast<s32>(shape.type == DynamicTextureShape::Type_1dArray ? shape.height : atLeastOne(shape.height)),
+                                     static_cast<s32>(isLayered ? shape.depth : atLeastOne(shape.depth))};
+    nn::gfx::CommandBuffer(holder.pCommands).ClearTexture(registered.pNvnTexture, nullptr, &region, color, kClearAllChannels);
 }
 
 }  // namespace agl

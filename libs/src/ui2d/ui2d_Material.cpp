@@ -4,7 +4,7 @@
 #include <cstring>
 #include <iterator>
 
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
 #include "ui2d/ui2d_DrawState.h"
 #include "ui2d/ui2d_Effects.h"
 
@@ -61,7 +61,7 @@ void ShaderParams::Update(s32 bufferIndex) {
     const u32 bufferBit = 1u << (bufferIndex & 0x1f);
     if ((bufferBit & outOfDate) == 0) return;
     const nn::gfx::Buffer& buffer = pBuffers[bufferIndex];
-    auto* pBlock = static_cast<u8*>(nvn::GetProcs().BufferMap(buffer.GetHandle()));
+    auto* pBlock = static_cast<u8*>(nn::gfx::Buffer::Map(buffer.GetHandle()));
     u32* pBufferWords = pBufferChanged + changedWordCount * bufferIndex;
     const s32 wordCount = (pResource->optionCount + OptionsInWord - 1) / OptionsInWord;
     if (wordCount > 0) outOfDate = static_cast<u8>(outOfDate & ~bufferBit);
@@ -73,7 +73,7 @@ void ShaderParams::Update(s32 bufferIndex) {
         }
     }
     if (changedWordCount > 0) std::memset(pBufferWords, 0, static_cast<usize>(changedWordCount) * sizeof(u32));
-    if (buffer.IsCpuCached()) nvn::GetProcs().BufferFlushMappedRange(buffer.GetHandle(), 0, bufferSize);
+    if (buffer.IsCpuCached()) nn::gfx::Buffer::FlushMappedRange(buffer.GetHandle(), 0, bufferSize);
 }
 
 Effects* Material::GetEffects() const {
@@ -93,7 +93,7 @@ Effects* Material::GetActiveEffects() const {
 void BindParams(DrawState& state, const ShaderParams& params, u32 bufferIndex) {
     const u16 size = params.GetBlockSize();
     if (size == 0) return;
-    const nn::gfx::GpuAddress address(nvn::GetProcs().BufferGetAddress(params.pBuffers[bufferIndex].GetHandle()));
+    const nn::gfx::GpuAddress address(nn::gfx::Buffer::GetAddress(params.pBuffers[bufferIndex].GetHandle()));
     state.GetCommands().SetConstantBuffer(UniformSlot::Params, ShaderStage_Vertex, address, size);
     state.GetCommands().SetConstantBuffer(UniformSlot::Params, ShaderStage_Pixel, address, size);
 }

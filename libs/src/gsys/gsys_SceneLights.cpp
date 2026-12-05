@@ -16,7 +16,9 @@
 #include "gsys/gsys_VolumeFogDraw.h"
 #include "gsys/gsys_SkyTables.h"
 #include "gsys/gsys_WetMask.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "engine/engine_Virtual.h"
 
 // The scene's passes of Phase_Lights (pass_scene_pipeline)
@@ -91,11 +93,11 @@ void* GetDirectionTexture(const LightDirectionReceiver& receiver, u32 viewSlot) 
 void FlushBlock(const agl::UniformBlock& block) {
     constexpr u64 kCacheLine = 0x40;
     auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
-    if (pPool == nullptr || (nvn::GetProcs().MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) == 0) return;
+    if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = offset & ~(kCacheLine - 1);
     const u64 end = (offset + block.GetSize() + kCacheLine - 1) & ~(kCacheLine - 1);
-    nvn::GetProcs().MemoryPoolFlushMappedRange(pPool, static_cast<s64>(first), end - first);
+    nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 
 }  // namespace
@@ -405,7 +407,7 @@ void ColorCopyPass::DrawCubeExposure(const ColorCopyEvent& event, agl::DrawHolde
     agl::DrawHolder& target = (listOptions & ListOption_CubeExposure) != 0 ? compute : holder;
     const auto setMode = [&](u32 mode) {
         if (target.jobKind != 0) return;
-        nvn::GetProcs().CommandBufferSetRecordingMode(holder.GetCommands(), mode);
+        nn::gfx::CommandBuffer(holder.GetCommands()).SetRecordingMode(mode);
         holder.recordingMode = static_cast<u8>(mode);
     };
     setMode(kMode_Compute);

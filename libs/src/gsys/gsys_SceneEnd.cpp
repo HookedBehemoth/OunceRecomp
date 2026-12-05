@@ -17,7 +17,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SceneVfx.h"
 #include "gsys/gsys_WorldEnv.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 // The scene's passes at the points after the translucent models (pass_vrs_bilateral)
 
@@ -125,7 +125,7 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     agl::record::BindTexture(holder, program, 0,
                              *static_cast<agl::TextureSampler*>(const_cast<void*>(view.pTextures[kTexture_Cells])));
     const u32 cells = depth.gridX * depth.gridY;
-    if (cells != 0) nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, 0, 0, static_cast<s32>(cells));
+    if (cells != 0) nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(0, 0, static_cast<s32>(cells));
 }
 
 void ColorCopyPass::EndTargets::FreeTexture(View& view) {
@@ -294,10 +294,10 @@ void ColorCopyPass::DrawEndFree(const ColorCopyEvent& event) {
         pMiddleTextures->Dispatch(holder, target, static_cast<agl::TextureSampler*>(pInput), nullptr, viewSlot);
     }
     if (pOptional != nullptr && pOptional->hasShadingRates == 1) {
-        const auto& procs = nvn::GetProcs();
-        procs.CommandBufferBindShadingRateImage(holder.pCommands, nullptr, 0);
+        nn::gfx::CommandBuffer cmd(holder.pCommands);
+        cmd.BindShadingRateImage(nullptr, 0);
         for (s32 i = 0; i < pOptional->rateCount; ++i) {
-            procs.CommandBufferShadingRateImagePalette(holder.pCommands, static_cast<u32>(i), 0, nullptr);
+            cmd.ShadingRateImagePalette(static_cast<u32>(i), 0, nullptr);
         }
     }
     agl::DepthBufferDraw::Get(event.pPipeline->pPassConfig->GetEntry(viewSlot).depthBuffer).flags &= ~agl::DepthBufferDraw::Flag_EndGrid;

@@ -11,8 +11,8 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_SceneDispatch.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 // Drawing into the faces of a cube texture, and the copy of the newest captured cube into the one the scene samples
 
@@ -28,7 +28,7 @@ s32 GetViewportMode() { return *static_cast<const s32*>(engine::GetAddresses().p
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
 void WaitForTexture(DrawHolder& holder, const RegisteredTextureData& texture) {
-    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nvn::BarrierBits_OrderFragments});
+    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void SetWholeViewport(DrawHolder& holder, const RenderBuffer& buffer) {
@@ -152,7 +152,7 @@ void CubeTarget::EndFace(DrawHolder& holder) {
         record::Initialize(state);
         state.depthTest = 0;
         state.depthWrite = 0;
-        state.cullMode = static_cast<u8>(nvn::Face::None);
+        state.cullMode = static_cast<u8>(nn::gfx::Face::None);
         state.flags &= ~1u;
         record::Apply(holder, state);
         SetWholeViewport(holder, GetBuffer());
@@ -237,7 +237,7 @@ void ApplyBlurState(DrawHolder& holder) {
     record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
-    state.cullMode = static_cast<u8>(nvn::Face::None);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     state.flags &= ~1u;
     record::Apply(holder, state);
 }
@@ -419,7 +419,7 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(0), 0);
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
 }
 
 void CubeTarget::EndDrawing(DrawHolder& holder) {
@@ -471,8 +471,8 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
         weight = std::max(weight - 1.0f, weightFloor);
     } else {
         state.flags |= 1u;
-        state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nvn::BlendFunc::ConstantAlpha);
-        state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(nvn::BlendFunc::OneMinusConstantAlpha);
+        state.blend[0].srcColor = state.blend[0].srcAlpha = static_cast<u8>(nn::gfx::BlendFunc::ConstantAlpha);
+        state.blend[0].dstColor = state.blend[0].dstAlpha = static_cast<u8>(nn::gfx::BlendFunc::OneMinusConstantAlpha);
         for (s32 i = 0; i < 3; i++) state.blendColor[i] = 1.0f;
         state.blendColor[3] = weight;
         count = facesPerFrame;

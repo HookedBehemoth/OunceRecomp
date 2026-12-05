@@ -8,10 +8,10 @@
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
-#include "nn/gfx/gfx_NvnBackend.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/vfx/vfx_ModulePrimitive.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 namespace {
@@ -40,8 +40,9 @@ void BindBlurTexture(void* pTexture, VfxGfxContext& context) {
     data.Refresh();
     const u64 handle = data.GetHandle();
     void* pCmd = context.commandBuffer.GetNativeCommandBuffer();
-    for (const nvn::ShaderStage stage : {nvn::ShaderStage::Vertex, nvn::ShaderStage::Fragment, nvn::ShaderStage::Compute}) {
-        nvn::GetProcs().CommandBufferBindTexture(pCmd, static_cast<u32>(stage), kSlot, handle);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    for (const agl::ShaderStage stage : {agl::ShaderStage::Vertex, agl::ShaderStage::Fragment, agl::ShaderStage::Compute}) {
+        cmd.BindTexture(static_cast<u32>(stage), kSlot, handle);
     }
 }
 

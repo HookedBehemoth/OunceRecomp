@@ -4,7 +4,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -21,7 +21,7 @@ agl::RenderTarget& GetTarget(u8 (&storage)[0x108]) { return reinterpret_cast<agl
 
 void WaitForTargets(agl::DrawHolder& holder) {
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
 template <typename T>

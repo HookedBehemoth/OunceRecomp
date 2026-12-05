@@ -11,8 +11,8 @@
 #include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "nn/util/util_Hash.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -29,7 +29,6 @@ constexpr usize kVirtual_HeapAllocate = 0x30 / 8;
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 u64 AlignUp(u64 value, s32 alignment) {
     const u64 size = static_cast<u64>(static_cast<s64>(alignment));
@@ -626,7 +625,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
 
     const bool isReused = pBlock->isReusedOtherwise != 0;
     if (pHolder != nullptr && (flags & Flag_BarrierOnReuse) != 0 && pBlock->isReusedAsOtherKind != 0) {
-        Nvn().CommandBufferBarrier(pHolder->pCommands, kBarrierOnReuse);
+        nn::gfx::CommandBuffer(pHolder->pCommands).Barrier(kBarrierOnReuse);
     }
     const bool isRegisteredOnReuse = pHolder != nullptr && (flags & Flag_RegisterOnReuse) != 0 && isReused;
     const bool isForced = isRegisteredOnReuse ? IsDepthFormat(pTexture->format) : isReused;

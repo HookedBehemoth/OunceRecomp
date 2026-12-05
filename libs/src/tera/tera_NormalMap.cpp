@@ -9,8 +9,8 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_TextureLevels.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "tera/tera_GroundDraw.h"
 
 namespace tera {
@@ -87,15 +87,15 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& o
     const auto& indices = reinterpret_cast<const agl::IndexStream&>(record::GetShapeMeshes().screenQuad);
     record::DrawIndices(holder, indices, indices.primitive, 1);
     record::PopTarget(holder);
-    record::Barrier(holder, buffer.buffer, {nvn::BarrierBits_OrderFragments});
+    record::Barrier(holder, buffer.buffer, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void WaitForFirstLevel(agl::DrawHolder& holder) {
-    u32 bits = nvn::BarrierBits_OrderPrimitives | nvn::BarrierBits_OrderFragments | nvn::BarrierBits_OrderIndirectData |
-               nvn::BarrierBits_InvalidateTexture | nvn::BarrierBits_InvalidateZcull;
+    u32 bits = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_OrderIndirectData |
+               nn::gfx::BarrierBit_InvalidateTexture | nn::gfx::BarrierBit_InvalidateZcull;
     const u32 flags = agl::GetRenderManager().barrierFlags;
-    if ((flags & agl::RenderManager::BarrierFlag_L2Cache) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, bits);
+    if ((flags & agl::RenderManager::BarrierFlag_L2Cache) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits);
 }
 
 }  // namespace

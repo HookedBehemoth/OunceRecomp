@@ -7,13 +7,11 @@
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PostStage.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace ui2d {
 
 namespace {
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 /// A texture that agl has drawn on from the target (a blur of what is behind), and draws into a capture
 struct AglCapture {
@@ -112,15 +110,16 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
     struct {
         u8 data[0x10] = {};
     } fromView, toView;
-    const s32 fromRegion[6] = {from.x, from.y, 0, from.width, from.height, 1};
-    const s32 toRegion[6] = {to.x, to.y, 0, to.width, to.height, 1};
-    Nvn().TextureViewSetDefaults(&fromView);
-    Nvn().TextureViewSetLevels(&fromView, 0, 1);
-    Nvn().TextureViewSetDefaults(&toView);
-    Nvn().TextureViewSetLevels(&toView, 0, 1);
-    Nvn().CommandBufferCopyTextureToTexture(state.GetNvn(), target.pNvnTexture, &fromView, fromRegion, pTo, &toView, toRegion, kCopy_FlipY);
+    const nn::gfx::CopyRegion fromRegion{from.x, from.y, 0, from.width, from.height, 1};
+    const nn::gfx::CopyRegion toRegion{to.x, to.y, 0, to.width, to.height, 1};
+    nn::gfx::TextureView::SetDefaults(&fromView);
+    nn::gfx::TextureView::SetLevels(&fromView, 0, 1);
+    nn::gfx::TextureView::SetDefaults(&toView);
+    nn::gfx::TextureView::SetLevels(&toView, 0, 1);
+    nn::gfx::CommandBuffer cmd(state.GetNvn());
+    cmd.CopyTextureToTexture(target.pNvnTexture, &fromView, &fromRegion, pTo, &toView, &toRegion, kCopy_FlipY);
     static constexpr f32 Opaque[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    Nvn().CommandBufferClearTexture(state.GetNvn(), pTo, &toView, toRegion, Opaque, kClearMask_Alpha);
+    cmd.ClearTexture(pTo, &toView, &toRegion, Opaque, kClearMask_Alpha);
 }
 
 void CopyCapture(DrawState& state, const CaptureTexture& to, const CaptureTexture& from) {

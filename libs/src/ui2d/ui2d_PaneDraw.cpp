@@ -1,6 +1,6 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "ui2d/ui2d_LayoutDrawer.h"
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
@@ -120,15 +120,15 @@ void DrawPane(const Pane& pane, const PaneDrawInfo& info) {
         DrawContent(pane, info);
         return;
     }
-    const nvn::Procs& nvn = nvn::GetProcs();
+    nn::gfx::CommandBuffer cmd(info.state.GetNvn());
     constexpr u32 kPaletteMode = 1;
     constexpr u32 kFullRate = 0xb;
-    nvn.CommandBufferBindShadingRateImage(info.state.GetNvn(), nullptr, 0);
-    nvn.CommandBufferSetShadingRatePaletteMode(info.state.GetNvn(), kPaletteMode);
-    nvn.CommandBufferShadingRateImagePalette(info.state.GetNvn(), 0, 1, &kFullRate);
+    cmd.BindShadingRateImage(nullptr, 0);
+    cmd.SetShadingRatePaletteMode(kPaletteMode);
+    cmd.ShadingRateImagePalette(0, 1, &kFullRate);
     DrawContent(pane, info);
-    nvn.CommandBufferSetShadingRatePaletteMode(info.state.GetNvn(), kPaletteMode);
-    nvn.CommandBufferShadingRateImagePalette(info.state.GetNvn(), 0, 0, nullptr);
+    cmd.SetShadingRatePaletteMode(kPaletteMode);
+    cmd.ShadingRateImagePalette(0, 0, nullptr);
 }
 
 }  // namespace ui2d

@@ -9,8 +9,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 
 // The rougher levels of a cube texture: all six faces of a level are drawn at once
 
@@ -105,7 +104,7 @@ public:
         record::SetViewport(holder, m_Buffer.viewport, m_Buffer.buffer);
     }
     void Wait(DrawHolder& holder) {
-        record::Barrier(holder, m_Buffer.buffer, {nvn::BarrierBits_OrderFragments});
+        record::Barrier(holder, m_Buffer.buffer, {nn::gfx::BarrierBit_OrderFragments});
     }
 
 private:
@@ -201,7 +200,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     state.depthTest = 0;
     state.depthWrite = 0;
     state.flags = 0;
-    state.cullMode = static_cast<u8>(nvn::Face::None);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     record::Apply(holder, state);
     FaceTargets targets(cube, cubeIndex);
 

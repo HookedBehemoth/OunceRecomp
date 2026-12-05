@@ -1,7 +1,7 @@
 #pragma once
 
+#include "nn/gfx/gfx_Buffer.h"
 #include "nn/types.h"
-#include "nvn/nvn_Buffer.h"
 
 // agl's draw objects as the engine's code uses them: a draw state, a shader program and its uniforms, a vertex array
 // and an index mesh. Their methods are the engine's (not ported); the callers record or replay them.
@@ -311,8 +311,8 @@ void BindTexture(JobHolder& holder, s32 location, const s32* pTextureId, const s
 // A vertex array's buffer, as a draw binds it
 struct VertexBuffer {
     u64 unk00 = 0;
-    nvn::Buffer buffer{};                     // +0x08
-    u8 unk38[0x120 - 0x08 - sizeof(nvn::Buffer)] = {};
+    nn::gfx::NativeBuffer buffer{};           // +0x08
+    u8 unk38[0x120 - 0x08 - sizeof(nn::gfx::NativeBuffer)] = {};
     s32 size = 0;                             // +0x120
 };
 static_assert(NN_OFFSETOF(VertexBuffer, size) == 0x120);
@@ -358,7 +358,7 @@ struct IndexStream {
     u8 unk10[0x30 - 0x10] = {};
     u32 indexCount = 0;                       // +0x30 (0: nothing to draw)
     u32 unk34 = 0;
-    nvn::Buffer buffer{};                     // +0x38: the index buffer
+    nn::gfx::NativeBuffer buffer{};           // +0x38: the index buffer
 
     // The engine's (inlined there: the buffer's address and DrawElements / DrawElementsInstanced)
     void Draw(JobHolder& holder) const;

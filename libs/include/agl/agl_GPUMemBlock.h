@@ -31,7 +31,7 @@ public:
         return false;
     }
     void* GetCpuAddress() const { return m_pCpuAddress; }
-    /// nvn::MemoryPoolFlags the pool was made with
+    /// nn::gfx::MemoryPoolProperty the pool was made with
     u32 GetNvnFlags() const { return m_Flags & 0x0fffffffu; }
     bool IsInitialized() const { return (m_Flags & Flag_Initialized) != 0; }
     /// the global counter's value when the pool was made

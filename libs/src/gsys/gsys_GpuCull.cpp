@@ -8,7 +8,9 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_JobRecord.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -59,13 +61,12 @@ void FlushList(const agl::UniformBlock& block) {
     constexpr u64 kCacheLine = 0x40;
     auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
     if (pPool == nullptr) return;
-    const nvn::Procs& nvn = nvn::GetProcs();
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = offset & ~(kCacheLine - 1);
     const u64 end = (offset + block.GetSize() + kCacheLine - 1) & ~(kCacheLine - 1);
-    const auto isCached = [&] { return (nvn.MemoryPoolGetFlags(pPool) & nvn::MemoryPoolFlags_CpuCached) != 0; };
-    if (isCached()) nvn.MemoryPoolFlushMappedRange(pPool, static_cast<s64>(first), end - first);
-    if (isCached()) nvn.MemoryPoolInvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
+    const auto isCached = [&] { return (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) != 0; };
+    if (isCached()) nn::gfx::MemoryPool::FlushMappedRange(pPool, static_cast<s64>(first), end - first);
+    if (isCached()) nn::gfx::MemoryPool::InvalidateMappedRange(pPool, static_cast<s64>(first), end - first);
 }
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
@@ -137,7 +138,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     BindStorage(holder, program, GetStorage(counts), 4);
     agl::record::BindTexture(holder, program, 0, *input.pTextureA);
     agl::record::BindTexture(holder, program, 1, *input.pTextureB);
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(kGroupsX), 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(kGroupsX), 1, 1);
     const agl::ShaderStorageBlock::BarrierOption option = {0, kIndirect};
     agl::record::Barrier(holder, GetStorage(results), option);
 }

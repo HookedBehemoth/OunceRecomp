@@ -11,7 +11,7 @@
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_SceneDispatch.h"
 #include "gsys/gsys_Water.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -85,8 +85,8 @@ void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values
     agl::record::BindBlock(holder, valuesBlock, program.GetUniformBlockLocation(0), 0);
     agl::record::Image image(texture);
     agl::record::BindImage(holder, program, image.Get());
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, texture.shape.width >> kGroupShift, texture.GetHeight() >> kGroupShift, 1);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nvn::BarrierBits_OrderPrimitives});
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(texture.shape.width >> kGroupShift, texture.GetHeight() >> kGroupShift, 1);
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
 bool MapFrame::FillLayers(agl::DrawHolder& holder, const HeightMapParam& param, s32 layerCount, u32 variation) {

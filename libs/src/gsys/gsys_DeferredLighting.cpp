@@ -8,7 +8,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -36,12 +36,12 @@ T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); 
 void WaitForTexture(agl::DrawHolder& holder, const agl::GPUMemAddress& memory) {
     if (memory.pPool == nullptr) return;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
 void DrawTriangle(agl::DrawHolder& holder) {
     constexpr u32 kTriangles = 4;
-    nvn::GetProcs().CommandBufferDrawArrays(holder.pCommands, kTriangles, 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kTriangles, 0, 3);
 }
 
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }

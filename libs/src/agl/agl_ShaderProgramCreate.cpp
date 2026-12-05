@@ -5,7 +5,7 @@
 #include "agl/agl_ShaderReflection.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Shader.h"
 
 namespace agl {
 
@@ -14,7 +14,6 @@ namespace {
 constexpr s32 kMaxShaders = 7;
 constexpr const char* kGlobalParams = "globalParams";
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 /// An NVNshaderData
 struct ShaderData {
@@ -89,10 +88,10 @@ void ShaderProgram::Create() {
         return;
     }
     if (wasReady) {
-        Nvn().ProgramFinalize(nvnProgram);
+        nn::gfx::ShaderProgram::Finalize(nvnProgram);
         flags &= static_cast<u8>(~Flag_Ready);
     }
-    Nvn().ProgramInitialize(nvnProgram, GetGraphicsDevice().pNvnDevice);
+    nn::gfx::ShaderProgram::Init(nvnProgram, GetGraphicsDevice().pGfxDevice);
 
     ShaderData shaders[kMaxShaders];
     s32 count = 0;
@@ -112,7 +111,7 @@ void ShaderProgram::Create() {
         constantsSize = pConstants->size;
         constants.Add(stage, pConstants->slot);
     }
-    if (Nvn().ProgramSetShaders(nvnProgram, count, shaders) != 0) {
+    if (nn::gfx::ShaderProgram::SetShaders(nvnProgram, count, shaders)) {
         stageMask = madeStages;
         flags |= Flag_Ready;
     }

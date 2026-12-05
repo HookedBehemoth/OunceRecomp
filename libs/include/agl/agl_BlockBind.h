@@ -12,31 +12,31 @@ void ForEachLocationStage(u32 location, F bind) {
     const s32 slot1 = static_cast<s8>(location >> LocationWord::kSlot1Shift);
     const s32 slot2 = static_cast<s8>(location >> LocationWord::kSlot2Shift);
     const auto mode = static_cast<LocationMode>(location >> LocationWord::kModeShift);
-    const auto bindUsed = [&](nvn::ShaderStage stage, s32 slot) {
+    const auto bindUsed = [&](agl::ShaderStage stage, s32 slot) {
         if (slot != -1) bind(stage, slot);
     };
     switch (mode) {
         case LocationMode::kGraphics:
-            bindUsed(nvn::ShaderStage::Vertex, slot0);
-            bindUsed(nvn::ShaderStage::Fragment, slot2);
-            bindUsed(nvn::ShaderStage::Geometry, slot1);
+            bindUsed(agl::ShaderStage::Vertex, slot0);
+            bindUsed(agl::ShaderStage::Fragment, slot2);
+            bindUsed(agl::ShaderStage::Geometry, slot1);
             break;
         case LocationMode::kMesh:
-            bindUsed(nvn::ShaderStage::Fragment, slot2);
-            bindUsed(nvn::ShaderStage::Task, slot0);
-            bindUsed(nvn::ShaderStage::Mesh, slot1);
+            bindUsed(agl::ShaderStage::Fragment, slot2);
+            bindUsed(agl::ShaderStage::Task, slot0);
+            bindUsed(agl::ShaderStage::Mesh, slot1);
             break;
         case LocationMode::kAllStages:
-            for (const nvn::ShaderStage stage : {nvn::ShaderStage::Vertex, nvn::ShaderStage::Fragment, nvn::ShaderStage::Geometry,
-                                                 nvn::ShaderStage::Compute, nvn::ShaderStage::Task, nvn::ShaderStage::Mesh}) {
+            for (const agl::ShaderStage stage : {agl::ShaderStage::Vertex, agl::ShaderStage::Fragment, agl::ShaderStage::Geometry,
+                                                 agl::ShaderStage::Compute, agl::ShaderStage::Task, agl::ShaderStage::Mesh}) {
                 bindUsed(stage, slot0);
             }
             break;
         case LocationMode::kCompute:
-            bindUsed(nvn::ShaderStage::Compute, slot0);
+            bindUsed(agl::ShaderStage::Compute, slot0);
             break;
         case LocationMode::kStage8:
-            bindUsed(nvn::ShaderStage::Stage8, slot0);
+            bindUsed(agl::ShaderStage::Stage8, slot0);
             break;
     }
 }

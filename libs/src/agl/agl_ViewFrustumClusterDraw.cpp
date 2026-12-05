@@ -1,7 +1,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_ViewFrustumCluster.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -10,7 +10,6 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     if (cluster.pClusterData == nullptr || cluster.pBoundingData == nullptr) return;
     enum Storage : u32 { Storage_Data, Storage_Bounding, Storage_Index, Storage_Temp, Storage_Occlusion };
     constexpr u32 kGroupSize = 0x60;
-    const nvn::Procs& procs = nvn::GetProcs();
     const auto bindStorage = [&](const ShaderProgram& program, Storage slot, const UniformBlock& block) {
         record::ResolveProgram(program.state.lock, program);
         record::BindBlock(holder, block, program.GetStorageBlockLocation(slot), 0);
@@ -21,8 +20,9 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     const ShaderProgram& clear = *variations.pDefault;
     record::BindProgram(holder, clear);
     bindStorage(clear, Storage_Temp, cluster.tempBlock);
-    procs.CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
-    if (cluster.tempBlock.IsGpuWritten()) procs.CommandBufferBarrier(holder.pCommands, ViewFrustumClusterBarrierBits);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.Dispatch(1, 1, 1);
+    if (cluster.tempBlock.IsGpuWritten()) cmd.Barrier(ViewFrustumClusterBarrierBits);
 
     // The clusters: variation 1 with the occlusion data, else 0
     const ShaderStorageBlock* pOcclusion = nullptr;
@@ -39,7 +39,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder)
     bindStorage(program, Storage_Temp, cluster.tempBlock);
     if (hasOcclusion) bindStorage(program, Storage_Occlusion, *pOcclusion);
     const u32 count = cluster.sizeY * cluster.sizeX * cluster.sizeZ;
-    procs.CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>((count + kGroupSize - 1) / kGroupSize), 1, 1);
+    cmd.Dispatch(static_cast<s32>((count + kGroupSize - 1) / kGroupSize), 1, 1);
 
     ShaderStorageBlock::BarrierOption option;
     option.flags = ShaderStorageBlock::BarrierFlag_Shader;

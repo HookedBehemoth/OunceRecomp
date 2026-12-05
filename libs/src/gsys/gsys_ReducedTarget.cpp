@@ -7,7 +7,7 @@
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_FunctionObject.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -70,7 +70,7 @@ void SetUpTargets(const RenderPassConfig& config, agl::DrawHolder& holder, agl::
 }
 
 void WaitForColor(agl::DrawHolder& holder, const agl::record::ShownTexture& texture) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nvn::BarrierBits_OrderFragments});
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace

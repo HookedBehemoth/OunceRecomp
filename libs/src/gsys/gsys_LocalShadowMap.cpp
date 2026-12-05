@@ -14,7 +14,7 @@
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -100,16 +100,16 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     ctx.offsetFactor = __builtin_bit_cast(u32, factor);
     ctx.offsetUnits = __builtin_bit_cast(u32, units);
     ctx.offsetClamp = 0;
-    const nvn::Procs& nvn = nvn::GetProcs();
     void* pCommands = reinterpret_cast<agl::DrawHolder*>(ctx.job)->pCommands;
     constexpr u32 kAllPolygons = 7;
-    u32 state = 0;
-    nvn.PolygonStateSetCullFace(&state, ctx.cullFace);
-    nvn.PolygonStateSetFrontFace(&state, 1);
-    nvn.PolygonStateSetPolygonMode(&state, ctx.polygonMode);
-    nvn.PolygonStateSetPolygonOffsetEnables(&state, (ctx.polygonOffsetEnables & 1u) != 0 ? kAllPolygons : 0u);
-    nvn.CommandBufferBindPolygonState(pCommands, &state);
-    nvn.CommandBufferSetPolygonOffsetClamp(pCommands, factor, units, 0.0f);
+    nn::gfx::CommandBuffer cmd(pCommands);
+    nn::gfx::PolygonDesc polygon;
+    polygon.cullMode = ctx.cullFace;
+    polygon.frontFace = 1;
+    polygon.polygonMode = ctx.polygonMode;
+    polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? kAllPolygons : 0u;
+    cmd.BindPolygonDesc(polygon);
+    cmd.GetBackend()->SetPolygonOffsetClamp(pCommands, factor, units, 0.0f);
 }
 
 const ModelShadowParams& GetParams(const PassShapeDraw& draw) { return *reinterpret_cast<const CasterUnit*>(draw.pItem->pModel)->GetParams(); }

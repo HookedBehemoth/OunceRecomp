@@ -7,7 +7,9 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
@@ -142,8 +144,8 @@ bool OcclusionQuerySet::DrawTests(DrawHolder& holder, u32 viewIndex) {
 
 bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
     constexpr u32 kSamplesPassed = 1;
-    const nvn::Procs& nvn = nvn::GetProcs();
-    nvn.CommandBufferSetPointSize(holder.pCommands, pointSize);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.SetPointSize(pointSize);
     const s32 count = queries.size();
     if (count == 0) return false;
 
@@ -153,7 +155,7 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
     for (s32 i = 0; i < count; ++i) {
         OcclusionQuery& query = *queries[i];
         if ((query.nearViews & viewBit) == 0) continue;
-        if (report) nvn.CommandBufferResetCounter(holder.pCommands, kSamplesPassed);
+        if (report) cmd.ResetCounter(kSamplesPassed);
 
         if (query.IsInside(view.position)) {
             OcclusionQuery::DrawBox(holder);
@@ -170,10 +172,10 @@ bool OcclusionQuerySet::Draw(DrawHolder& holder, u32 viewIndex, bool report) {
             const u32 slot = static_cast<u32>(query.slotsPerRow) * query.row;
             query.GetSlotFlags(slot) |= 1;
             const u64 offset = static_cast<u64>(slot) << kReportSlotShift;
-            nvn.CommandBufferReportCounter(holder.pCommands, kSamplesPassed, nvn.BufferGetAddress(&query.reportBuffer) + offset);
+            cmd.ReportCounter(kSamplesPassed, nn::gfx::Buffer::GetAddress(&query.reportBuffer) + offset);
         }
     }
-    nvn.CommandBufferBarrier(holder.pCommands, nvn::BarrierBits_OrderIndirectData);
+    cmd.Barrier(nn::gfx::BarrierBit_OrderIndirectData);
     return true;
 }
 

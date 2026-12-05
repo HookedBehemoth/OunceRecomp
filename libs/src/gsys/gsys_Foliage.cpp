@@ -11,7 +11,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 #include "nn/util/util_BytePtr.h"
 #include "nn/util/util_Hash.h"
@@ -240,7 +240,7 @@ void BindUnitPlacements(agl::DrawHolder& holder, const agl::ShaderProgram& progr
 // The indirect dispatch from the list's current block (its current copy, at the record's offset)
 void DispatchIndirect(agl::DrawHolder& holder, const StorageBlockList& list, u64 recordOffset) {
     const u64 address = agl::GetBlockAddress(list.GetCurrentBlock(), 0);
-    nvn::GetProcs().CommandBufferDispatchComputeIndirect(holder.pCommands, address + recordOffset);
+    nn::gfx::CommandBuffer(holder.pCommands).DispatchIndirect(address + recordOffset);
 }
 
 // The list's current block flushed for the dispatch that reads it, then the dispatch
@@ -329,7 +329,7 @@ void FoliageCullContext::DispatchUnifiedDrawList(agl::DrawHolder& holder, bool i
         const StorageBlockList queryList = MakeQueryList(*pQuery);
         BindStorageBlockListByName(holder, program, "SsboGatherQuery", queryList, 0);
     }
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((subgroupCount - 1u) >> 2) + 1u), 1, 1);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(((subgroupCount - 1u) >> 2) + 1u), 1, 1);
 }
 
 void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
@@ -393,7 +393,7 @@ void FoliageCullContext::DispatchDrawLists(agl::DrawHolder& holder) {
             if (pQuery != nullptr) {
                 BindStorageBlockListByName(holder, program, "SsboGatherQuery", MakeQueryList(*pQuery), 0);
             }
-            nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((record.unitCount - 1u) >> 7) + 1u), 1, 1);
+            nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(((record.unitCount - 1u) >> 7) + 1u), 1, 1);
         }
     }
 }
@@ -433,7 +433,7 @@ void FoliageCullContext::DispatchGridDrawLists(agl::DrawHolder& holder) const {
                                    "GridDrawList");
         }
         if (record.cellCount == 0) continue;
-        nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, static_cast<s32>(((record.cellCount - 1u) >> 7) + 1u), 1, 1);
+        nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(((record.cellCount - 1u) >> 7) + 1u), 1, 1);
     }
 }
 

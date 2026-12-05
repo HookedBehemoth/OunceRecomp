@@ -5,7 +5,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -49,10 +49,10 @@ public:
         agl::record::BeginTargets(holder, buffer, kAllTargets);
     }
     ~TableTarget() {
-        constexpr u32 kTargetsThenTextures = nvn::BarrierBits_OrderFragments | nvn::BarrierBits_InvalidateTexture;
+        constexpr u32 kTargetsThenTextures = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
         agl::record::PopTarget(m_Holder);
         const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-        nvn::GetProcs().CommandBufferBarrier(m_Holder.pCommands, takesL2 ? kTargetsThenTextures | nvn::BarrierBits_InvalidateL2Cache
+        nn::gfx::CommandBuffer(m_Holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache
                                                                          : kTargetsThenTextures);
         m_View.usedTargets = 0;
     }

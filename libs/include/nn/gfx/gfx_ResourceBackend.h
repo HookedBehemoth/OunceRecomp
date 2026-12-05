@@ -1,0 +1,80 @@
+#pragma once
+
+#include "nn/gfx/gfx_Enum.h"
+#include "nn/types.h"
+
+namespace nn::gfx {
+
+class ResourceBackend {
+public:
+    virtual ~ResourceBackend() = default;
+
+    // Device / descriptor handles
+    virtual u32 GetDeviceInteger(const void* pDevice, u32 info) = 0;
+    virtual u64 GetTextureHandle(const void* pDevice, s32 textureId, s32 samplerId) = 0;
+    virtual u64 GetImageHandle(const void* pDevice, s32 textureId) = 0;
+
+    // Memory pool
+    virtual void MemoryPoolInit(void* pPool, const void* pDevice, u32 flags, void* pMemory, u64 size) = 0;
+    virtual void MemoryPoolFinalize(void* pPool) = 0;
+    virtual u32 MemoryPoolGetFlags(void* pPool) = 0;
+    virtual void MemoryPoolFlushMappedRange(void* pPool, s64 offset, u64 size) = 0;
+    virtual void MemoryPoolInvalidateMappedRange(void* pPool, s64 offset, u64 size) = 0;
+
+    // Buffer
+    virtual void BufferInit(void* pBuffer, const void* pDevice, void* pPool, s64 offset, u64 size) = 0;
+    virtual void BufferFinalize(void* pBuffer) = 0;
+    virtual u64 BufferGetAddress(const void* pBuffer) = 0;
+    virtual void* BufferMap(const void* pBuffer) = 0;
+    virtual void BufferFlushMappedRange(const void* pBuffer, s64 offset, u64 size) = 0;
+    virtual void BufferInvalidateMappedRange(const void* pBuffer, s64 offset, u64 size) = 0;
+
+    // Texture & TextureView
+    virtual void TextureCalcSizes(const void* pDevice, const TextureDesc& desc, u64* pSize, u64* pAlign,
+                                  u64* pZCullSize, u32* pFlags) = 0;
+    virtual bool TextureInit(void* pTexture, const void* pDevice, const TextureDesc& desc, void* pPool, s64 offset) = 0;
+    virtual void TextureFinalize(void* pTexture) = 0;
+    virtual u32 TextureGetTarget(const void* pTexture) = 0;
+    virtual s32 TextureGetWidth(const void* pTexture) = 0;
+    virtual s32 TextureGetHeight(const void* pTexture) = 0;
+    virtual s32 TextureGetDepth(const void* pTexture) = 0;
+    virtual u32 TextureGetFormat(const void* pTexture) = 0;
+    virtual u32 TextureGetFlags(const void* pTexture) = 0;
+    virtual u64 TextureGetAddress(const void* pTexture) = 0;
+    virtual void TextureWriteTexels(const void* pTexture, const void* pView, const CopyRegion* pRegion,
+                                  const void* pTexels) = 0;
+
+    virtual void TextureViewSetDefaults(void* pView) = 0;
+    virtual void TextureViewSetTarget(void* pView, u32 target) = 0;
+    virtual void TextureViewSetFormat(void* pView, u32 format) = 0;
+    virtual void TextureViewSetLevels(void* pView, s32 base, s32 count) = 0;
+    virtual void TextureViewSetLayers(void* pView, s32 first, s32 count) = 0;
+    virtual void TextureViewSetSwizzle(void* pView, u32 r, u32 g, u32 b, u32 a) = 0;
+    virtual void TextureViewSetDepthStencilMode(void* pView, u32 mode) = 0;
+    virtual bool TextureViewGetLevels(const void* pView, s32* pBase, s32* pCount) = 0;
+    virtual bool TextureViewGetLayers(const void* pView, s32* pFirst, s32* pCount) = 0;
+    virtual bool TextureViewGetTarget(const void* pView, u32* pTarget) = 0;
+
+    // Sampler & descriptor pools
+    virtual bool SamplerInit(void* pSampler, const void* pDevice, const SamplerDesc& desc) = 0;
+    virtual void SamplerFinalize(void* pSampler) = 0;
+    virtual void RegisterTexture(void* pPool, s32 id, const void* pTexture, const void* pView) = 0;
+    virtual void RegisterSampler(void* pPool, s32 id, const void* pSampler) = 0;
+
+    // Shader program
+    virtual bool ProgramInit(void* pProgram, const void* pDevice) = 0;
+    virtual void ProgramFinalize(void* pProgram) = 0;
+    virtual bool ProgramSetShaders(void* pProgram, s32 count, const void* pShaders) = 0;
+
+    // Queue & Sync
+    virtual void QueueSubmitCommands(void* pQueue, s32 count, const u64* pHandles) = 0;
+    virtual void QueueFlush(void* pQueue) = 0;
+    virtual void QueueFinish(void* pQueue) = 0;
+    virtual void QueueFenceSync(void* pQueue, void* pSync, u32 condition, u32 flags) = 0;
+    virtual u32 SyncWait(const void* pSync, u64 timeout) = 0;
+};
+
+ResourceBackend& GetResourceBackend();
+void SetResourceBackend(ResourceBackend* pBackend);
+
+}  // namespace nn::gfx

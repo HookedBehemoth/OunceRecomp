@@ -7,7 +7,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -68,7 +68,7 @@ void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 
     BindUniform(holder, program, slot, agl::GetUniformRing().Allocate(pValues, size));
 }
 
-void DispatchOnce(agl::DrawHolder& holder) { nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1); }
+void DispatchOnce(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1); }
 
 }  // namespace
 
@@ -164,7 +164,7 @@ void LightExposure::AddCube(agl::DrawHolder& holder, const InputB& input) {
     const f32 values[3] = {static_cast<f32>(width), static_cast<f32>(height), static_cast<f32>(level)};
     BindValues(holder, program, 2, values, sizeof(values));
     BindStorage(holder, program, 0, record);
-    nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, width >> kGroupShift, height >> kGroupShift, kFaceCount);
+    nn::gfx::CommandBuffer(holder.pCommands).Dispatch(width >> kGroupShift, height >> kGroupShift, kFaceCount);
 }
 
 }  // namespace gsys

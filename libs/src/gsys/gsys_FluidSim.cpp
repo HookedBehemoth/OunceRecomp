@@ -6,7 +6,7 @@
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ScenePhaseParts.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -84,7 +84,7 @@ private:
     void BindSources(const agl::ShaderProgram& program);
     void BindAreaTextures(const agl::ShaderProgram& program);
     void BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image);
-    void Dispatch(s32 groupsY) { nvn::GetProcs().CommandBufferDispatchCompute(m_Holder.pCommands, m_Groups, groupsY, 1); }
+    void Dispatch(s32 groupsY) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(m_Groups, groupsY, 1); }
     void WaitForWrite(agl::record::Image& image) {
         agl::record::Barrier(m_Holder, reinterpret_cast<const agl::record::BarrierTarget&>(image.Get()), {1});
     }

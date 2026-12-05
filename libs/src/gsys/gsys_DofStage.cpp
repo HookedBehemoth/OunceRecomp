@@ -5,7 +5,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_PostStage.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -57,13 +57,13 @@ void BeginTiledCache(agl::DrawHolder& holder) {
     const TiledCacheSettings& settings = GetTiledCache();
     if ((settings.flags & 3) != 0) return;
     const bool ownSize = (settings.flags & 4) == 0;
-    nvn::GetProcs().CommandBufferSetTiledCacheAction(holder.pCommands, kTiledCacheEnable);
-    nvn::GetProcs().CommandBufferSetTiledCacheTileSize(holder.pCommands, ownSize ? kTiledCacheTileSize : settings.tileWidth,
+    nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheEnable);
+    nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheTileSize(ownSize ? kTiledCacheTileSize : settings.tileWidth,
                                                ownSize ? kTiledCacheTileSize : settings.tileHeight);
 }
 
 void EndTiledCache(agl::DrawHolder& holder) {
-    if ((GetTiledCache().flags & 3) == 0) nvn::GetProcs().CommandBufferSetTiledCacheAction(holder.pCommands, kTiledCacheDisable);
+    if ((GetTiledCache().flags & 3) == 0) nn::gfx::CommandBuffer(holder.pCommands).SetTiledCacheAction(kTiledCacheDisable);
 }
 
 }  // namespace

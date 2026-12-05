@@ -19,7 +19,7 @@
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxDraw.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -123,14 +123,14 @@ private:
         auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pSampler));
         sampler.Refresh();
         const u64 handle = sampler.GetHandle();
-        const auto bind = [&](nvn::ShaderStage stage) {
-            nvn::GetProcs().CommandBufferBindTexture(Commands(), static_cast<u32>(stage), slot, handle);
+        const auto bind = [&](agl::ShaderStage stage) {
+            nn::gfx::CommandBuffer(Commands()).BindTexture(static_cast<u32>(stage), slot, handle);
         };
         if (IsCompute()) {
-            bind(nvn::ShaderStage::Compute);
+            bind(agl::ShaderStage::Compute);
         } else {
-            bind(nvn::ShaderStage::Vertex);
-            bind(nvn::ShaderStage::Fragment);
+            bind(agl::ShaderStage::Vertex);
+            bind(agl::ShaderStage::Fragment);
         }
     }
 
@@ -151,10 +151,10 @@ private:
         }
         const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
                              static_cast<s8>(pass.textureHandles[texture.texture].handle);
-        agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](nvn::ShaderStage stage, s32 slot) {
+        agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](agl::ShaderStage stage, s32 slot) {
             auto* pCommands = static_cast<u8*>(Commands());
             pCommands[0x10] = 1;
-            nvn::GetProcs().CommandBufferBindTexturesDeferred(pCommands, static_cast<u32>(stage), slot, 1, pHandle);
+            nn::gfx::CommandBuffer(pCommands).BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
         });
     }
 

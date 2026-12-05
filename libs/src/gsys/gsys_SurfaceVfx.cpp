@@ -13,7 +13,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/vfx/vfx_Renderer.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 #include "sead/sead_Camera.h"
 #include "sead/sead_Projection.h"
 
@@ -114,7 +114,7 @@ void DrawInto(agl::DrawHolder& holder, const ShadowViewSource& texture, f32 pixe
     constexpr u32 kTargetBarrier = 0x11;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
 void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view,

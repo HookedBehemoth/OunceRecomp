@@ -9,7 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_Smaa.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace gsys {
 
@@ -106,7 +106,7 @@ void FrameOutput::Draw(const FrameOutputState& state) {
             if (state.needsBarrier) {
                 const auto& color = reinterpret_cast<const agl::RenderBuffer*>(m_View.pViewport)->GetRenderTargetColor(0)->GetTexture();
                 agl::record::Barrier(m_Holder, *static_cast<const agl::record::BarrierTarget*>(static_cast<const void*>(color)),
-                                     {nvn::BarrierBits_OrderFragments});
+                                     {nn::gfx::BarrierBit_OrderFragments});
             }
             Copy();
         }

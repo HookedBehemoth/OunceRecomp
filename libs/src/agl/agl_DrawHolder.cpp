@@ -5,7 +5,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace agl {
 
@@ -40,7 +40,7 @@ DrawHolder::~DrawHolder() {
     pVtable = GetVtable(addresses.pHolderVtable);
     if (rasterMode != 0 || rasterBits != Raster_Off) {
         if ((GetRenderManager().flags & RenderManager::Flag_ConservativeRaster) != 0) {
-            nvn::GetProcs().CommandBufferSetConservativeRasterEnable(pCommands, 0);
+            nn::gfx::CommandBuffer(pCommands).SetConservativeRasterEnable(false);
         }
         rasterMode = 0;
         rasterBits = Raster_Off;

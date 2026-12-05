@@ -2,7 +2,7 @@
 
 #include "agl/agl_DepthBufferDraw.h"
 #include "gsys/gsys_ViewSteps.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 
@@ -17,7 +17,7 @@ void WaitForDepth(agl::DrawHolder& holder) {
     constexpr u32 kDepthThenTextures = 0x12;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
 }
 
 RenderTargetFormat& GetFormat(RenderPassConfigEntry& entry) { return const_cast<RenderTargetFormat&>(*entry.pFormat); }
@@ -104,7 +104,7 @@ void SunOcclusion::Clear(agl::DrawHolder& holder) const {
         agl::record::BindProgram(holder, program);
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(holder, pViews[i].occlusion, program.pStorageLocations[0].location, 0);
-        nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+        nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     }
 }
 

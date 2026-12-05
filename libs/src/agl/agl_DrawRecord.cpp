@@ -8,17 +8,16 @@
 #include "engine/engine_System.h"
 #include "agl/agl_StageSlots.h"
 #include "agl/agl_TextureSampling.h"
-#include "nvn/nvn_Enum.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Buffer.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl::record {
 
 namespace {
 
-constexpr u32 kBothFaces = static_cast<u32>(nvn::Face::FrontAndBack);
 constexpr u32 kAllStages = 0xff;
-
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 u32 ToUnsigned(f32 value) {
     if (!(value > 0.0f)) return 0;
@@ -32,13 +31,14 @@ void ResolveWhenDirty(u32& dirty, const ShaderProgram& program) {
 
 constexpr usize kVirtual_BlockBindStage = 0x50 / 8;
 
-void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stage, s32 slot, u64 address, u64 size) {
+void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stage, s32 slot, u64 address, u64 size) {
     void* pCode = engine::GetVirtual(&block, kVirtual_BlockBindStage);
-    const u32 nvnStage = static_cast<u32>(stage);
+    nn::gfx::CommandBuffer cmd(pCmd);
+    const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
     if (pCode == engine::GetAddresses().pUniformBlockBindStage) {
-        Nvn().CommandBufferBindUniformBuffer(pCmd, nvnStage, slot, address, size);
+        cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else if (pCode == engine::GetAddresses().pStorageBlockBindStage) {
-        Nvn().CommandBufferBindStorageBuffer(pCmd, nvnStage, slot, address, size);
+        cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else {
         engine::Fatal("a block of an unknown class");
     }
@@ -47,81 +47,68 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, nvn::ShaderStage stag
 }  // namespace
 
 void ApplyBlend(DrawHolder& holder, const DrawState& state) {
-    const nvn::Procs& nvn = Nvn();
-    void* pCmd = holder.pCommands;
-
-    u64 blend = 0;
-    u32 color = 0;
-    nvn.BlendStateSetDefaults(&blend);
-    nvn.ColorStateSetDefaults(&color);
+    nn::gfx::BlendDesc desc;
+    desc.blendEnableMask = state.flags;
+    desc.logicOp = static_cast<u32>(nn::gfx::LogicOp::Copy);
     for (s32 t = 0; t < DrawState::TargetCount; t++) {
-        if ((state.flags >> t & 1u) == 0) continue;
-        const DrawStateBlend& target = state.blend[t];
-        nvn.ColorStateSetBlendEnable(&color, t, 1);
-        nvn.BlendStateSetBlendTarget(&blend, t);
-        nvn.BlendStateSetBlendFunc(&blend, target.srcColor, target.dstColor, target.srcAlpha, target.dstAlpha);
-        nvn.BlendStateSetBlendEquation(&blend, target.colorEquation, target.alphaEquation);
-        nvn.CommandBufferBindBlendState(pCmd, &blend);
+        desc.targets[t] = {state.blend[t].srcColor, state.blend[t].dstColor, state.blend[t].srcAlpha,
+                           state.blend[t].dstAlpha, state.blend[t].colorEquation, state.blend[t].alphaEquation};
     }
-    nvn.ColorStateSetLogicOp(&color, static_cast<u32>(nvn::LogicOp::Copy));
-    nvn.CommandBufferBindColorState(pCmd, &color);
+    nn::gfx::CommandBuffer(holder.pCommands).BindBlendDesc(desc);
 }
 
 void ApplyColorMask(DrawHolder& holder, const DrawState& state) {
-    const nvn::Procs& nvn = Nvn();
-    u32 channels = 0;
-    for (s32 t = 0; t < DrawState::TargetCount; t++) {
-        const u32 mask = state.colorMask >> (4 * t);
-        nvn.ChannelMaskStateSetChannelMask(&channels, t, mask & 1u, mask >> 1 & 1u, mask >> 2 & 1u, mask >> 3 & 1u);
-    }
-    nvn.CommandBufferBindChannelMaskState(holder.pCommands, &channels);
+    nn::gfx::CommandBuffer(holder.pCommands).BindChannelMasks(state.colorMask);
 }
 
 void ApplyDepth(DrawHolder& holder, const DrawState& state) {
-    const nvn::Procs& nvn = Nvn();
-    void* pCmd = holder.pCommands;
-    u64 depthStencil = 0;
-    nvn.DepthStencilStateSetDepthTestEnable(&depthStencil, state.depthTest);
-    nvn.DepthStencilStateSetDepthWriteEnable(&depthStencil, state.depthWrite);
-    nvn.DepthStencilStateSetDepthFunc(&depthStencil, state.depthFunc);
-    nvn.DepthStencilStateSetStencilTestEnable(&depthStencil, state.stencilTest);
-    nvn.DepthStencilStateSetStencilFunc(&depthStencil, kBothFaces, state.stencilFunc);
-    nvn.DepthStencilStateSetStencilOp(&depthStencil, kBothFaces, state.stencilFail, state.stencilDepthFail, state.stencilDepthPass);
-    nvn.CommandBufferBindDepthStencilState(pCmd, &depthStencil);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    nn::gfx::DepthStencilDesc desc;
+    desc.depthTest = state.depthTest;
+    desc.depthWrite = state.depthWrite;
+    desc.depthFunc = state.depthFunc;
+    desc.stencilTest = state.stencilTest;
+    desc.stencilFunc = state.stencilFunc;
+    desc.stencilFail = state.stencilFail;
+    desc.stencilDepthFail = state.stencilDepthFail;
+    desc.stencilDepthPass = state.stencilDepthPass;
+    cmd.BindDepthStencilDesc(desc);
     if (state.stencilTest == 1) {
-        nvn.CommandBufferSetStencilValueMask(pCmd, kBothFaces, state.stencilValueMask);
-        nvn.CommandBufferSetStencilMask(pCmd, kBothFaces, 0xff);
-        nvn.CommandBufferSetStencilRef(pCmd, kBothFaces, state.stencilRef);
+        constexpr u32 kBothFaces = static_cast<u32>(nn::gfx::Face::FrontAndBack);
+        cmd.GetBackend()->SetStencilValueMask(holder.pCommands, kBothFaces, state.stencilValueMask);
+        cmd.GetBackend()->SetStencilMask(holder.pCommands, kBothFaces, 0xff);
+        cmd.GetBackend()->SetStencilRef(holder.pCommands, kBothFaces, static_cast<u32>(state.stencilRef));
     }
 }
 
 void Apply(DrawHolder& holder, const DrawState& state) {
-    const nvn::Procs& nvn = Nvn();
-    void* pCmd = holder.pCommands;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     ApplyBlend(holder, state);
-    nvn.CommandBufferSetBlendColor(pCmd, state.blendColor);
+    cmd.GetBackend()->SetBlendColor(holder.pCommands, state.blendColor);
     ApplyColorMask(holder, state);
     ApplyDepth(holder, state);
 
-    u32 polygon = 0;
-    nvn.PolygonStateSetCullFace(&polygon, state.cullMode);
-    nvn.PolygonStateSetFrontFace(&polygon, static_cast<u32>(nvn::FrontFace::Ccw));
-    nvn.PolygonStateSetPolygonMode(&polygon, state.polygonMode);
-    nvn.PolygonStateSetPolygonOffsetEnables(&polygon, (state.polygonOffset & 1u) != 0 ? 7u : 0u);   // points, lines and fills
-    nvn.CommandBufferBindPolygonState(pCmd, &polygon);
-    nvn.CommandBufferSetPolygonOffsetClamp(pCmd, state.polygonOffsetFactor, state.polygonOffsetUnits, state.polygonOffsetClamp);
-    nvn.CommandBufferSetDepthClamp(pCmd, state.depthClamp);
+    nn::gfx::PolygonDesc polygon;
+    polygon.cullMode = state.cullMode;
+    polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Ccw);
+    polygon.polygonMode = state.polygonMode;
+    polygon.offsetEnables = (state.polygonOffset & 1u) != 0 ? 7u : 0u;   // points, lines and fills
+    cmd.BindPolygonDesc(polygon);
+    cmd.GetBackend()->SetPolygonOffsetClamp(holder.pCommands, state.polygonOffsetFactor, state.polygonOffsetUnits,
+                                            state.polygonOffsetClamp);
+    cmd.GetBackend()->SetDepthClamp(holder.pCommands, state.depthClamp != 0);
 }
 
 void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
     ResolveWhenDirty(program.createState.lock, program);
     if ((program.flags & ShaderProgram::Flag_Ready) == 0) return;
-    const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nvn::ShaderStageBits_Compute) : kAllStages;
-    Nvn().CommandBufferBindProgram(holder.pCommands, program.nvnProgram, stages);
+    const u32 stages = holder.recordingMode == 1 ? static_cast<u32>(nn::gfx::ShaderStageBit_Compute) : kAllStages;
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.GetBackend()->BindProgram(holder.pCommands, program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
     const SystemConstants& constants = **static_cast<SystemConstants**>(engine::GetAddresses().pSystemConstants);
-    ForEachStage(program.constantsLocation, [&](nvn::ShaderStage stage, s32 slot) {
-        Nvn().CommandBufferBindUniformBuffer(holder.pCommands, static_cast<u32>(stage), slot, constants.address, constants.size);
+    ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
+        cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(constants.address), constants.size);
     });
 }
 
@@ -140,8 +127,9 @@ bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& textureSamp
     sampler.Refresh();
     if (!sampler.HasIds()) return false;
     const u64 handle = sampler.GetHandle();
-    ForEachStage(location, [&](nvn::ShaderStage stage, s32 stageSlot) {
-        Nvn().CommandBufferBindTexture(holder.pCommands, static_cast<u32>(stage), stageSlot, handle);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    ForEachStage(location, [&](agl::ShaderStage stage, s32 stageSlot) {
+        cmd.GetBackend()->BindTexture(holder.pCommands, static_cast<u32>(stage), stageSlot, handle);
     });
     return true;
 }
@@ -150,7 +138,7 @@ bool BindBlock(DrawHolder& holder, const UniformBlock& block, u32 location, s32 
     if (location == LocationWord::kNone) return false;
     const s32 index = static_cast<s32>(block.GetElementCount() * block.GetCurrentCopy() + static_cast<u32>(element));
     const u64 address = block.GetBaseAddress() + static_cast<u64>(block.GetAlignedSize()) * static_cast<u64>(static_cast<s64>(index));
-    ForEachStage(location, [&](nvn::ShaderStage stage, s32 slot) {
+    ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {
         BindBlockStage(block, holder.pCommands, stage, slot, address, block.GetSize());
     });
     return true;
@@ -225,7 +213,8 @@ PixelRectangle CalcPixelRectangle(const Viewport& viewport, const RenderBuffer& 
 
 void SetScissor(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
-    Nvn().CommandBufferSetScissor(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
+    nn::gfx::CommandBuffer(holder.pCommands).SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width),
+                                                           static_cast<s32>(pixels.height));
 }
 
 void DepthGridBlocks::Bind(DrawHolder& holder, const ShaderProgram& program, s32 view) const {
@@ -243,21 +232,24 @@ void DepthGridBlocks::Bind(DrawHolder& holder, const ShaderProgram& program, s32
 
 void SetPlainViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
-    Nvn().CommandBufferSetScissor(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
-    Nvn().CommandBufferSetViewport(holder.pCommands, pixels.x, pixels.y, pixels.width, pixels.height);
-    Nvn().CommandBufferSetDepthRange(holder.pCommands, viewport.bounds.depthNear, viewport.bounds.depthFar);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
+    cmd.SetViewport(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
+    cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
 }
 
 void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffer& buffer) {
     auto [pixelX, pixelY, pixelWidth, pixelHeight] = CalcPixelRectangle(viewport, buffer);
-    Nvn().CommandBufferSetScissor(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.SetScissor(pixelX, pixelY, static_cast<s32>(pixelWidth), static_cast<s32>(pixelHeight));
     // (the wide-screen save picture)
     engine::AdjustViewport(&pixelX, &pixelY, &pixelWidth, &pixelHeight);
-    Nvn().CommandBufferSetViewport(holder.pCommands, pixelX, pixelY, pixelWidth, pixelHeight);
-    Nvn().CommandBufferSetDepthRange(holder.pCommands, viewport.bounds.depthNear, viewport.bounds.depthFar);
+    cmd.SetViewport(pixelX, pixelY, static_cast<s32>(pixelWidth), static_cast<s32>(pixelHeight));
+    cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
 }
 
 void PopTarget(DrawHolder& holder) {
+    nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
     if (holder.targetDepth > 0) holder.targetDepth--;
     holder.boundState = 0;
     const u8 savedFlags = holder.savedFlags;
@@ -306,27 +298,28 @@ void UpdateView(RenderTarget& target, void* pEngineUpdate, s32 levels) {
     UpdateDirty(target.GetViewUpdate(), [&](u32) {
         if (engine::GetVirtual(&target, kVirtual_UpdateView) != pEngineUpdate) engine::Fatal("a render target of an unknown class");
         void* pView = target.GetNvnTextureView();
-        Nvn().TextureViewSetDefaults(pView);
-        Nvn().TextureViewSetLevels(pView, target.GetMipLevel(), levels);
-        Nvn().TextureViewSetLayers(pView, target.GetLayer(), 1);
+        nn::gfx::TextureView::SetDefaults(pView);
+        nn::gfx::TextureView::SetLevels(pView, target.GetMipLevel(), levels);
+        nn::gfx::TextureView::SetLayers(pView, target.GetLayer(), 1);
     });
 }
 
 void ReportUse(void* pCmd, UseReport report, u64 address) {
+    nn::gfx::CommandBuffer cmd(pCmd);
     switch (report) {
     case UseReport::None:
         break;
     case UseReport::ClearBuffer:
-        Nvn().CommandBufferClearBuffer(pCmd, address, sizeof(u32), 0);
+        cmd.ClearBuffer(address, sizeof(u32), 0);
         break;
     case UseReport::Value:
-        Nvn().CommandBufferReportValue(pCmd, 0, address);
+        cmd.ReportValue(0, address);
         break;
     case UseReport::Counter0:
-        Nvn().CommandBufferReportCounter(pCmd, 0, address);
+        cmd.ReportCounter(0, address);
         break;
     case UseReport::Counter16:
-        Nvn().CommandBufferReportCounter(pCmd, 0x10, address);
+        cmd.ReportCounter(0x10, address);
         break;
     }
 }
@@ -364,14 +357,15 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
     void* pCmd = holder.pCommands;
     const u64 address = manager.useAddress + useIndex * sizeof(UseRecord);
     const bool reportsFirst = (manager.useFlags & RenderManager::UseFlag_ReportFirst) != 0;
+    nn::gfx::CommandBuffer cmd(pCmd);
     if (isConditional) {
-        Nvn().CommandBufferSetRenderEnableConditional(pCmd, 1, address);
+        cmd.SetRenderEnableConditional(1, address);
         if (reportsFirst) ReportUse(pCmd, manager.useReport, address);
     }
     clear(pCmd);
     if (isConditional) {
         if (!reportsFirst) ReportUse(pCmd, manager.useReport, address);
-        if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) Nvn().CommandBufferSetRenderEnable(pCmd, 1);
+        if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) cmd.SetRenderEnable(true);
     }
     return true;
 }
@@ -392,26 +386,25 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
     const engine::Addresses& addresses = engine::GetAddresses();
     RenderManager& manager = GetRenderManager();
 
-    const void* colorTextures[ColorCount] = {};
-    const void* colorViews[ColorCount] = {};
-    s32 count = 0;
+    nn::gfx::RenderingInfo rendering;
     for (s32 i = 0; i < ColorCount; i++) {
         RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
         if (pTarget == nullptr || !pTarget->HasTexture()) continue;
-        colorTextures[i] = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
+        rendering.colorAttachments[i].pTexture = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
         UpdateView(*pTarget, addresses.pColorTargetUpdate, 1);
-        colorViews[i] = pTarget->GetNvnTextureView();
-        count = i + 1;
+        rendering.colorAttachments[i].pView = pTarget->GetNvnTextureView();
+        rendering.colorAttachments[i].format = pTarget->GetFormat();
+        rendering.colorAttachmentCount = i + 1;
     }
-    const void* pDepthTexture = nullptr;
-    const void* pDepthView = nullptr;
     RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
     if (pDepth != nullptr && pDepth->HasTexture()) {
-        pDepthTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
+        rendering.depthAttachment.pTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
         UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
-        pDepthView = pDepth->GetNvnTextureView();
+        rendering.depthAttachment.pView = pDepth->GetNvnTextureView();
+        rendering.depthAttachment.format = pDepth->GetFormat();
     }
-    Nvn().CommandBufferSetRenderTargets(holder.pCommands, count, colorTextures, colorViews, pDepthTexture, pDepthView);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.BeginRendering(rendering);
 
     bool isCleared = false;
     for (s32 i = 0; i < ColorCount; i++) {
@@ -419,7 +412,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
         if (pTarget == nullptr) continue;
         isCleared |= ClearAtUse(holder, *pTarget, (keep >> i & 1u) != 0, [&](void* pCmd) {
             static constexpr f32 Black[4] = {};
-            Nvn().CommandBufferClearColor(pCmd, i, Black, nvn::ClearColorMask_Rgba);
+            nn::gfx::CommandBuffer(pCmd).ClearColor(i, Black, nn::gfx::ClearColorMask_Rgba);
         });
     }
     if (pDepth != nullptr) {
@@ -428,13 +421,13 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
             constexpr u8 StencilFormatCount = 2;
             const f32 depth = (flags & TargetFlag::ClearDepthToZero) != 0 ? 0.0f : 1.0f;
             const bool hasStencil = static_cast<u8>(pDepth->GetFormat() - FirstStencilFormat) < StencilFormatCount;
-            Nvn().CommandBufferClearDepthStencil(pCmd, depth, 1, 0, hasStencil ? 0xff : 0);
+            nn::gfx::CommandBuffer(pCmd).ClearDepthStencil(depth, 1, 0, hasStencil ? 0xffu : 0u);
         });
     }
     if (!isCleared) return;
     if ((manager.useFlags & RenderManager::UseFlag_Conditional) == 0) return;
     if ((manager.useFlags & RenderManager::UseFlag_EnableEach) != 0) return;
-    Nvn().CommandBufferSetRenderEnable(holder.pCommands, 1);
+    cmd.SetRenderEnable(true);
 }
 
 namespace {
@@ -464,7 +457,11 @@ void BeginBuffer(DrawHolder& holder, void* pBuffer) {
     };
     const auto& window = *static_cast<const WindowBuffer*>(pBuffer);
     PushTarget(holder, *static_cast<RenderBuffer*>(pBuffer), "sead");
-    Nvn().CommandBufferSetRenderTargets(holder.pCommands, 1, &window.pColorTexture, nullptr, window.pDepthTexture, nullptr);
+    nn::gfx::RenderingInfo rendering;
+    rendering.colorAttachmentCount = 1;
+    rendering.colorAttachments[0].pTexture = window.pColorTexture;
+    rendering.depthAttachment.pTexture = window.pDepthTexture;
+    nn::gfx::CommandBuffer(holder.pCommands).BeginRendering(rendering);
 }
 
 void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 flags, const ClearValue& value,
@@ -482,14 +479,14 @@ void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 
     if (pDepth != nullptr) UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
 
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
-    void* pCmd = holder.pCommands;
-    Nvn().CommandBufferSetScissor(pCmd, pixels.x, pixels.y, pixels.width, pixels.height);
-    Nvn().CommandBufferSetViewport(pCmd, pixels.x, pixels.y, pixels.width, pixels.height);
-    Nvn().CommandBufferSetDepthRange(pCmd, viewport.bounds.depthNear, viewport.bounds.depthFar);
-    if ((flags & ClearFlag::Color) != 0) Nvn().CommandBufferClearColor(pCmd, index, value.pColor, nvn::ClearColorMask_Rgba);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.SetScissor(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
+    cmd.SetViewport(pixels.x, pixels.y, static_cast<s32>(pixels.width), static_cast<s32>(pixels.height));
+    cmd.SetDepthRange(viewport.bounds.depthNear, viewport.bounds.depthFar);
+    if ((flags & ClearFlag::Color) != 0) cmd.ClearColor(index, value.pColor, nn::gfx::ClearColorMask_Rgba);
     if ((flags & (ClearFlag::Depth | ClearFlag::Stencil)) == 0) return;
-    Nvn().CommandBufferClearDepthStencil(pCmd, value.depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, value.stencil,
-                                         (flags & ClearFlag::Stencil) != 0 ? 0xff : 0);
+    cmd.ClearDepthStencil(value.depth, (flags & ClearFlag::Depth) != 0 ? 1u : 0u, value.stencil,
+                          (flags & ClearFlag::Stencil) != 0 ? 0xffu : 0u);
 }
 
 void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& viewport, u32 flags, u32 clearFlags,
@@ -513,28 +510,26 @@ void BeginView(DrawHolder& holder, const ViewTargets& view) {
 
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances) {
     if (indices.indexCount == 0) return;
-    const u64 address = Nvn().BufferGetAddress(&indices.buffer);
+    const u64 address = nn::gfx::Buffer::GetAddress(&indices.buffer);
     const s32 count = static_cast<s32>(indices.indexCount);
-    if (instances >= 2) {
-        Nvn().CommandBufferDrawElementsInstanced(holder.pCommands, primitive, indices.indexType, count, address, 0, 0,
-                                                 static_cast<s32>(instances));
-    } else {
-        Nvn().CommandBufferDrawElements(holder.pCommands, primitive, indices.indexType, count, address);
-    }
+    nn::gfx::CommandBuffer(holder.pCommands).DrawElements(primitive, indices.indexType, address, count,
+                                                             static_cast<s32>(std::max(instances, 1u)), 0, 0);
 }
 
 void BindVertexBuffers(DrawHolder& holder, const VertexArray& array) {
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
     for (s32 i = 0; i < array.bufferCount; i++) {
         const VertexBuffer* pBuffer = array.ppBuffers[i];
         if (pBuffer == nullptr) continue;
-        const u64 address = Nvn().BufferGetAddress(&pBuffer->buffer);
-        Nvn().CommandBufferBindVertexBuffer(holder.pCommands, i, address, static_cast<u32>(pBuffer->size));
+        const u64 address = nn::gfx::Buffer::GetAddress(&pBuffer->buffer);
+        cmd.SetVertexBuffer(i, nn::gfx::GpuAddress(address), 0, static_cast<u32>(pBuffer->size));
     }
 }
 
 void BindVertexStates(DrawHolder& holder, const VertexArray& array) {
-    Nvn().CommandBufferBindVertexAttribState(holder.pCommands, VertexArray::AttributeCount, array.attributeStates);
-    Nvn().CommandBufferBindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    cmd.GetBackend()->BindVertexAttribState(holder.pCommands, VertexArray::AttributeCount, array.attributeStates);
+    cmd.GetBackend()->BindVertexStreamState(holder.pCommands, VertexArray::AttributeCount, array.streamStates);
 }
 
 namespace {
@@ -542,11 +537,11 @@ namespace {
 void RecordBarrier(DrawHolder& holder, const BarrierStages& stages) {
     u32 bits = stages.flags & BarrierStages::OrderMask;
     if (bits != 0) {
-        if ((stages.flags & BarrierStages::ZCull) != 0) bits |= nvn::BarrierBits_InvalidateZcull;
-        bits |= nvn::BarrierBits_InvalidateTexture;
-        if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nvn::BarrierBits_InvalidateL2Cache;
+        if ((stages.flags & BarrierStages::ZCull) != 0) bits |= nn::gfx::BarrierBit_InvalidateZcull;
+        bits |= nn::gfx::BarrierBit_InvalidateTexture;
+        if ((GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
     }
-    Nvn().CommandBufferBarrier(holder.pCommands, bits);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits);
 }
 
 bool HasTarget(const RenderBuffer& buffer) {
@@ -590,7 +585,7 @@ void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderSt
     if (engine::GetVirtual(&block, kVirtual_Barrier) != engine::GetAddresses().pStorageBlockBarrier) {
         engine::Fatal("a storage block of an unknown class");
     }
-    if (block.IsGpuWritten()) Nvn().CommandBufferBarrier(holder.pCommands, ShaderStorageBlock::GetBarrierBits(option));
+    if (block.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(ShaderStorageBlock::GetBarrierBits(option));
 }
 
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {

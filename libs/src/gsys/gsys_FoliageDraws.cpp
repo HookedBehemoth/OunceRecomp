@@ -13,12 +13,11 @@
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_SunShadow.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
 
 namespace gsys {
 namespace {
 
-const nvn::Procs& Nvn() { return nvn::GetProcs(); }
 
 namespace PassByte {
 constexpr u8 Main = 0;
@@ -213,7 +212,7 @@ private:
     /// The meshes, as many as the block's indirect arguments say
     void DrawMeshes(const agl::ShaderStorageBlock& block, u32 arguments) {
         if ((m_Drawer.pSettings->flags & FoliageMeshDrawSettings::Flag_Indirect) == 0) return;
-        Nvn().CommandBufferDrawMeshTasksIndirect(m_Holder.nvnCommands, block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
+        nn::gfx::CommandBuffer(m_Holder.nvnCommands).DrawMeshTasksIndirect(block.GetCurrentGpuAddress() + arguments * kArgumentsSize);
     }
 
     void AddTriangles(u32 count) { m_Ctx.triangleCount = static_cast<s32>(static_cast<u32>(m_Ctx.triangleCount) + count); }
@@ -301,8 +300,8 @@ private:
         const bool isTiled = m_Ctx.passByte == PassByte::Main && (turf.tiledCache & 1u) != 0;
         if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
             const bool hasOwnSize = (cache.flags & TiledCacheSettings::Flag_TileSize) == 0;
-            Nvn().CommandBufferSetTiledCacheAction(m_Holder.nvnCommands, kTiledCacheEnable);
-            Nvn().CommandBufferSetTiledCacheTileSize(m_Holder.nvnCommands, hasOwnSize ? turf.tileWidth : cache.tileWidth,
+            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheAction(kTiledCacheEnable);
+            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheTileSize(hasOwnSize ? turf.tileWidth : cache.tileWidth,
                                                      hasOwnSize ? turf.tileHeight : cache.tileHeight);
         }
         BindShape();
@@ -316,7 +315,7 @@ private:
         DrawMeshes(block, 0);
         AddTriangles(triangles);
         if (isTiled && (cache.flags & TiledCacheSettings::Flags_Off) == 0) {
-            Nvn().CommandBufferSetTiledCacheAction(m_Holder.nvnCommands, kTiledCacheDisable);
+            nn::gfx::CommandBuffer(m_Holder.nvnCommands).SetTiledCacheAction(kTiledCacheDisable);
         }
     }
 

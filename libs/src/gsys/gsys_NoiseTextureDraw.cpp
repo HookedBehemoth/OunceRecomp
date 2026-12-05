@@ -6,7 +6,7 @@
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_UniformRing.h"
 #include "gsys/gsys_NoiseTexture.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_Enum.h"
 
 // The noises are drawn. The engine makes all of them three-dimensional and with one level; only those are drawn here
 
@@ -65,7 +65,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     state.depthWrite = 0;
     state.flags &= ~1u;
     state.colorMask |= kAllColors;
-    state.cullMode = static_cast<u8>(nvn::Face::None);
+    state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     record::Apply(holder, state);
 
     const auto& shown = reinterpret_cast<const agl::RegisteredTextureData&>(texture);
@@ -91,7 +91,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
         record::DrawIndices(holder, indices, indices.primitive, 1);
         record::PopTarget(holder);
     }
-    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nvn::BarrierBits_OrderFragments});
+    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {

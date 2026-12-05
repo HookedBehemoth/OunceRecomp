@@ -6,7 +6,8 @@
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_JobRecord.h"
-#include "nvn/nvn_Procs.h"
+#include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Texture.h"
 
 namespace gsys {
 
@@ -70,7 +71,7 @@ void WaitForTargets(agl::DrawHolder& holder) {
     constexpr u32 kTargetBarrier = 0x12;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nvn::GetProcs().CommandBufferBarrier(holder.pCommands, takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
 agl::TextureSampler& GetTexture(const SceneDispatchSource* pSource, agl::DrawHolder& holder, const RenderPassConfig& config, u32 view) {
@@ -118,8 +119,8 @@ Region GetRegion(const agl::DynamicTextureShape& shape, u32 level, u32 layer) {
 
 TextureView GetLevelView(u32 level) {
     TextureView view;
-    nvn::GetProcs().TextureViewSetDefaults(&view);
-    nvn::GetProcs().TextureViewSetLevels(&view, static_cast<s32>(level), 1);
+    nn::gfx::TextureView::SetDefaults(&view);
+    nn::gfx::TextureView::SetLevels(&view, static_cast<s32>(level), 1);
     return view;
 }
 
@@ -136,7 +137,7 @@ void SceneDispatch::Dispatch(agl::DrawHolder& holder, const RenderPassConfig& co
         agl::record::BindBlock(holder, reinterpret_cast<const agl::UniformBlock&>(view.uniforms), program.pUniformLocations[0].location, 0);
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(holder, reinterpret_cast<const agl::UniformBlock&>(view.storage), program.pStorageLocations[0].location, 0);
-        nvn::GetProcs().CommandBufferDispatchCompute(holder.pCommands, 1, 1, 1);
+        nn::gfx::CommandBuffer(holder.pCommands).Dispatch(1, 1, 1);
     }
 }
 
@@ -252,10 +253,13 @@ void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const
     const TextureView fromView = GetLevelView(level);
     const TextureView toView = GetLevelView(level);
     agl::RenderManager& manager = agl::GetRenderManager();
-    if (barrierBits != 0) nvn::GetProcs().CommandBufferBarrier(holder.pCommands, barrierBits);
-    nvn::GetProcs().CommandBufferCopyTextureToTexture(holder.pCommands, manager.GetTexture(from.textureId).pNvnTexture, &fromView,
-                                                      &fromRegion, manager.GetTexture(to.textureId).pNvnTexture, &toView, &toRegion, 0);
-    if (barrierBits != 0) nvn::GetProcs().CommandBufferBarrier(holder.pCommands, barrierBits);
+    nn::gfx::CommandBuffer cmd(holder.pCommands);
+    if (barrierBits != 0) cmd.Barrier(barrierBits);
+    cmd.CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,
+                             reinterpret_cast<const nn::gfx::CopyRegion*>(&fromRegion),
+                             manager.GetTexture(to.textureId).pNvnTexture, &toView,
+                             reinterpret_cast<const nn::gfx::CopyRegion*>(&toRegion), 0);
+    if (barrierBits != 0) cmd.Barrier(barrierBits);
 }
 
 void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to) {
