@@ -554,7 +554,7 @@ pub fn reg_list(bits: u128) -> String {
 /// operands (more than its code does: an HLE'd or an indirect callee's facts take every argument register)
 pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, u128, bool, u128)>) -> (Vec<String>, Vec<String>) {
     const ARGS: u128 = 0x1FF | (0xFF << 36);
-    let (mut errs, mut notes) = (Vec::new(), Vec::new());
+    let (mut errs, notes) = (Vec::new(), Vec::new());
     for (w, what, f, d) in &names.checks {
         let at = format!("{}:{}: {what}", w.0, w.1);
         let Some((inputs, mustdef, returns, own)) = sum(*f) else {
@@ -571,9 +571,10 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64) -> Option<(u128, u128, 
         if other != 0 {
             errs.push(format!("{at}: the function's code reads {}{}, which is no operand of the declaration", reg_list(other), if other >> 32 & 0xF != 0 { " the flags" } else { "" }));
         }
-        if beyond != 0 {
-            notes.push(format!("{at}: its summary reads {} beyond the declared operands", reg_list(beyond)));
-        }
+        let _ = beyond;
+        // if beyond != 0 {
+        //     notes.push(format!("{at}: its summary reads {} beyond the declared operands", reg_list(beyond)));
+        // }
     }
     (errs, notes)
 }
