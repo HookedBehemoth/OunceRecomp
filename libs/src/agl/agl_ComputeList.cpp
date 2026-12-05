@@ -1,5 +1,7 @@
 #include "agl/agl_ComputeList.h"
 
+#include <limits>
+
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -12,11 +14,7 @@ constexpr u32 kJob_Last = 5;
 constexpr s32 kOwnNumber = -1;
 
 s16 BeginList(GpuJobs& jobs, DrawHolder& holder, u32 kind, s32 sortKey) {
-    __atomic_fetch_add(&jobs.kinds[kind].listCount, 1, __ATOMIC_ACQ_REL);   // (the engine formats a name with it, unused)
-    const auto* const* ppNames = static_cast<const void* const*>(engine::GetAddresses().pComputeListNames);
-    const s32 index = jobs.pRecorder->Begin(holder, {.pName = ppNames[kind], .sortKey = sortKey, .kind = kind, .isCompute = true});
-    holder.pLastList->sortKey = sortKey != kOwnNumber ? sortKey : index;
-    return static_cast<s16>(index);
+    return static_cast<s16>(jobs.BeginList(holder, kind, sortKey));
 }
 
 /// Whether the parent's dispatches may overlap what the new list does
@@ -55,6 +53,15 @@ void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 opt
         }
     }
     holder.flags187 |= DrawHolder::Flag187_Submit;
+}
+
+s32 GpuJobs::BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool skipProfilerName) {
+    __atomic_fetch_add(&kinds[kind].listCount, 1, __ATOMIC_ACQ_REL);
+    const auto* const* ppNames = static_cast<const void* const*>(engine::GetAddresses().pComputeListNames);
+    const s32 index = pRecorder->Begin(
+        holder, {.pName = ppNames[kind], .sortKey = sortKey, .kind = kind, .isCompute = true, .skipProfilerName = skipProfilerName});
+    holder.pLastList->sortKey = sortKey != kOwnNumber ? sortKey : index;
+    return index;
 }
 
 }  // namespace agl

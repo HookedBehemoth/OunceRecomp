@@ -61,6 +61,8 @@ struct GpuJobs {
     u8 unk440[0x480 - 0x440] = {};
     u8 overlapMode = 0;                          // +0x480: the usual one
 
+    /// Begins a list of GpuJobs (f_834c0660)
+    s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool skipProfilerName = false);
     /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced (job_gpu_sync)
     void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
     /// Submits what the holder has recorded so far and records on (holder_submit)
