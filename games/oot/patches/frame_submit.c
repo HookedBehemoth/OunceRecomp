@@ -322,3 +322,40 @@ PATCH_FUNC(0x8007da20, word(0xd503237f), body(0x62a9537a55cf03ae), aapcs, x0, li
     const uint64_t r = (uint64_t)(uintptr_t)api->spine_list_end(GP(recorder), GP(holder), (int32_t)index);
     return r;
 }
+PATCH_FUNC(0x805902c0, word(0xd503237f), body(0xf87c817032093429), aapcs, none, frame_present_submit, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_present_submit");
+    api->spine_frame_submit_present(GP(frame));
+}
+PATCH_FUNC(0x8042cd20, word(0xd503237f), body(0xb83b0c7d923ef6a5), aapcs, none, frame_end_wait_gate, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_end_wait_and_gate");
+    api->spine_frame_end_wait_gate(GP(frame));
+}
+PATCH_FUNC(0x81207a50, word(0xd503237f), body(0x6010b4913195c5b9), aapcs, none, frame_wait_acquire, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_wait_present_acquire");
+    api->spine_frame_wait_acquire(GP(frame));
+}
+PATCH_FUNC(0x804581b0, word(0xd503237f), body(0x7753b1f301c2332f), aapcs, w0, agl_cmdbuf_begin, orig, as(x0, list), as(x1, label)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) return (uint32_t)guest_orig(orig, list, label);
+    static volatile int32_t n;
+    count_call(&n, "agl_cmdbuf_begin");
+    return api->spine_cmdbuf_begin(GP(list), label ? GP(label) : NULL);
+}

@@ -17,6 +17,9 @@ u32 IsChecking();   // 1: the pass is called in the game, which compares it with
 void LockMutex(void* pMutex);
 void UnlockMutex(void* pMutex);
 u32 TryLockMutex(void* pMutex);
+void WaitEvent(void* pEvent);
+void SignalEvent(void* pEvent);
+void WaitSystemEvent(void* pEvent);
 void YieldThread();
 u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
 void AtomicWait(const void* pValue, u64 monitor);

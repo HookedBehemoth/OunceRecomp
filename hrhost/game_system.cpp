@@ -16,6 +16,9 @@ u32 IsChecking() { return CALL_HOST(is_checking); }
 void LockMutex(void* pMutex) { CALL_HOST(lock_mutex, pMutex); }
 void UnlockMutex(void* pMutex) { CALL_HOST(unlock_mutex, pMutex); }
 u32 TryLockMutex(void* pMutex) { return CALL_HOST(try_lock_mutex, pMutex); }
+void WaitEvent(void* pEvent) { CALL_HOST(wait_event, pEvent); }
+void SignalEvent(void* pEvent) { CALL_HOST(signal_event, pEvent); }
+void WaitSystemEvent(void* pEvent) { CALL_HOST(wait_system_event, pEvent); }
 void YieldThread() { CALL_HOST(yield_thread); }
 u64 AtomicMonitor(const void* pValue) { return CALL_HOST(atomic_monitor, pValue); }
 void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(atomic_wait, pValue, monitor); }

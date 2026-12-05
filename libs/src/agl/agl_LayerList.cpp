@@ -225,6 +225,33 @@ u32 LayerList::EndRecordedCommands() {
     return commandUsed;
 }
 
+bool LayerList::BeginImmediate(const void* pLabel) {
+    const bool hasControl = controlUsed != 0;
+    commandUsed = 0;
+    controlUsed = 0;
+    SetFlag(flags, Flag_Ended, false);
+    SetFlag(flags, Flag_HasCommands, hasControl);
+    void* pCmd = pHolder->GetCommands();
+    pHolder->pCommands = pCmd;
+    nn::gfx::CommandBuffer cmd(pCmd);
+    cmd.InitializeNative(GetGraphicsDevice().pNvnDevice);
+    __atomic_fetch_add(&GetRenderManager().openCommandBuffers, 1, __ATOMIC_ACQ_REL);
+    cmd.AddControlMemory(pControlMemory, controlSize);
+    cmd.AddCommandMemory(pCommandPool, commandOffset, std::max(commandSize, kMinCommandSize));
+    MarkCallsLists(pCmd);
+    cmd.BeginRecording();
+    const engine::Addresses& addresses = engine::GetAddresses();
+    const auto& options = **static_cast<const RecordOptions* const*>(addresses.pRecordOptions);
+    if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
+        cmd.SetMemoryCallback(addresses.pMemoryCallback);
+        cmd.SetMemoryCallbackData(this);
+        if ((flags & Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
+    }
+    if (pLabel != nullptr) SetLabel(*this);
+    flags |= Flag_Recording;
+    return true;
+}
+
 void LayerList::CopyRecorded(const LayerList& list) {
     constexpr u8 kCopied = Flag_HasCommands | Flag_Ended | Flag_Kind;
     commandOffset = list.commandOffset;

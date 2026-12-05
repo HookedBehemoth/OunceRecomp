@@ -23,6 +23,9 @@ void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
 void imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
 void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
+void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);
+void imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(Ctx *c);
+void imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(Ctx *c);
 void imp__ZN2nn2os11YieldThreadEv(Ctx *c);                 /* hos_thread.c */
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
@@ -315,6 +318,24 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 /* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
 void hr_host_lock_mutex(void *m) { lock_mutex(m); }
 void hr_host_unlock_mutex(void *m) { unlock_mutex(m); }
+void hr_host_wait_event(void *e) {
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(e);
+    imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(&c);
+}
+void hr_host_signal_event(void *e) {
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(e);
+    imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(&c);
+}
+void hr_host_wait_system_event(void *e) {
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(e);
+    imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(&c);
+}
 void hr_host_fatal(const char *message) { fatal(message); }
 uint32_t hr_host_worker_index(void) { return worker_index(); }
 /* (1: a check runs this code the second time, and what it tells the game's objects was told already) */

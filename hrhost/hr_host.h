@@ -220,6 +220,10 @@ void hr_host_spine_set_recording_mode(void *holder, uint32_t mode);
 void hr_host_spine_wait_view_depth(const void *config, void *holder, uint32_t view_index);
 uint32_t hr_host_spine_list_end_commands(void *list);
 void *hr_host_spine_list_end(void *recorder, void *holder, int32_t index);
+void hr_host_spine_frame_submit_present(void *frame);
+void hr_host_spine_frame_end_wait_gate(void *frame);
+void hr_host_spine_frame_wait_acquire(void *frame);
+uint32_t hr_host_spine_cmdbuf_begin(void *list, const void *label);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
@@ -430,6 +434,7 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_window_recreate) X(spine_window_interval) X(spine_window_active_textures) X(spine_event_signal) X(spine_event_wait) \
     X(spine_submit_waiting_and_handle) X(spine_conservative_raster) X(spine_set_recording_mode) X(spine_wait_view_depth) \
     X(spine_list_end_commands) X(spine_list_end) \
+    X(spine_frame_submit_present) X(spine_frame_end_wait_gate) X(spine_frame_wait_acquire) X(spine_cmdbuf_begin) \
     X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \
@@ -523,6 +528,9 @@ typedef struct hr_host_api {
     X(void, hr_host_lock_mutex, (void* pMutex), (pMutex)) \
     X(void, hr_host_unlock_mutex, (void* pMutex), (pMutex)) \
     X(uint32_t, hr_host_try_lock_mutex, (void* pMutex), (pMutex)) \
+    X(void, hr_host_wait_event, (void* pEvent), (pEvent)) \
+    X(void, hr_host_signal_event, (void* pEvent), (pEvent)) \
+    X(void, hr_host_wait_system_event, (void* pEvent), (pEvent)) \
     X(void, hr_host_yield_thread, (void), ()) \
     X(uint64_t, hr_host_atomic_monitor, (const void* pValue), (pValue)) \
     X(void, hr_host_atomic_wait, (const void* pValue, uint64_t monitor), (pValue, monitor)) \

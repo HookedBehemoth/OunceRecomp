@@ -66,3 +66,15 @@ SPINE_ENTRY uint32_t hr_host_spine_list_end_commands(void* list) {
 SPINE_ENTRY void* hr_host_spine_list_end(void* recorder, void* holder, int32_t index) {
     return &static_cast<agl::lyr::ListRecorder*>(recorder)->End(Holder(holder), index);
 }
+SPINE_ENTRY void hr_host_spine_frame_submit_present(void* frame) {
+    static_cast<agl::DisplayFrame*>(frame)->SubmitPresent();
+}
+SPINE_ENTRY void hr_host_spine_frame_end_wait_gate(void* frame) {
+    static_cast<agl::DisplayFrame*>(frame)->EndWaitAndGate();
+}
+SPINE_ENTRY void hr_host_spine_frame_wait_acquire(void* frame) {
+    static_cast<agl::DisplayFrame*>(frame)->WaitPresentAcquire();
+}
+SPINE_ENTRY uint32_t hr_host_spine_cmdbuf_begin(void* list, const void* label) {
+    return static_cast<agl::lyr::LayerList*>(list)->BeginImmediate(label) ? 1u : 0u;
+}
