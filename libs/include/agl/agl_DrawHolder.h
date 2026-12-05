@@ -210,7 +210,12 @@ struct RenderManager {
     u8 reserved000[0x28] = {};
     u8 jobs[0x4c0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
-    u8 reserved4e0[0x9a0 - 0x4e0] = {};
+    nn::os::MutexType immediateMutex;   // +0x4e0: for the immediate command buffer
+    u8 reserved500[0x52c - 0x500] = {};
+    u32 immediateCommandUsed = 0;       // +0x52c
+    u8 reserved530[0x968 - 0x530] = {};
+    u64 maxImmediateCommandUsed = 0;    // +0x968
+    u8 reserved970[0x9a0 - 0x970] = {};
     const void* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
@@ -292,6 +297,9 @@ static_assert(NN_OFFSETOF(RenderManager, samplerMutex) == 0xbd8);
 static_assert(NN_OFFSETOF(RenderManager, pSamplers) == 0xc00);
 static_assert(NN_OFFSETOF(RenderManager, firstSamplerId) == 0xc18);
 static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
+static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
+static_assert(NN_OFFSETOF(RenderManager, immediateCommandUsed) == 0x52c);
+static_assert(NN_OFFSETOF(RenderManager, maxImmediateCommandUsed) == 0x968);
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pUseMemory) == 0xca8);
 static_assert(NN_OFFSETOF(RenderManager, useAddress) == 0xd10);
@@ -324,6 +332,7 @@ struct DrawHolder {
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
     void SetRecordingMode(u8 mode);   // cull_pass_mark
+    void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);   // gfx_immediate_end
 
     void* pVtable = nullptr;              // +0x000
     u8 stateKind = 0;                     // +0x008: 2: live

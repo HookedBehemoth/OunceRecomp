@@ -123,6 +123,8 @@ GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
 static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
+GUEST_FN(0x802eacc0, none, sead_method_tree_call, as(x0, void *, node));
+GUEST_FN(0x83539990, none, gfx_immediate_wait, as(x0, void *, list));
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */

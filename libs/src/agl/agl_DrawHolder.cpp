@@ -1,11 +1,14 @@
 #include "agl/agl_DrawHolder.h"
 
-#include "agl/agl_GameLayer.h"
-#include "agl/agl_ComputeList.h"
+#include <algorithm>
 
+#include "agl/agl_ComputeList.h"
+#include "agl/agl_GameLayer.h"
+#include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 
 namespace agl {
 
@@ -60,6 +63,48 @@ void DrawHolder::Detach() {
 void DrawHolder::SetRecordingMode(u8 mode) {
     if (mode <= 2) nn::gfx::CommandBuffer(nvnCommands).SetRecordingMode(mode);
     recordingMode = mode;
+}
+
+void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) {
+    constexpr u32 kPoolCpuCached = 1u << 2;
+    constexpr u64 kCacheLine = 0x40;
+
+    lyr::LayerList& list = *pList;
+    DrawHolder& listHolder = *list.pHolder;
+    const u8 saved = listHolder.savedFlags;
+    if ((saved & (SavedFlag_Label | SavedFlag_State)) != 0) {
+        listHolder.savedFlags = static_cast<u8>(saved & ~SavedFlag_State);
+        listHolder.stateFlags = static_cast<u8>((listHolder.stateFlags & ~StateFlag_Saved) | ((saved & SavedFlag_Label) << 1));
+    }
+
+    nn::gfx::CommandBuffer cmd(list.pHolder->pCommands);
+    list.commandHandle = cmd.EndRecording();
+    list.controlUsed = static_cast<u32>(cmd.GetControlMemoryUsed());
+    const u64 commandUsed = cmd.GetCommandMemoryUsed();
+    list.commandUsed = static_cast<u32>(commandUsed);
+    if (commandUsed != 0 || list.controlUsed != 0) {
+        list.flags |= lyr::LayerList::Flag_HasCommands;
+    } else {
+        list.flags &= ~lyr::LayerList::Flag_HasCommands;
+    }
+    cmd.FinalizeNative();
+    RenderManager& rm = GetRenderManager();
+    __atomic_fetch_sub(&rm.openCommandBuffers, 1, __ATOMIC_ACQ_REL);
+    if (list.pCommandPool != nullptr && (nn::gfx::MemoryPool::GetFlags(list.pCommandPool) & kPoolCpuCached) != 0) {
+        const u64 first = list.commandOffset & ~(kCacheLine - 1);
+        const u64 end = (list.commandOffset + list.commandUsed + kCacheLine - 1) & ~(kCacheLine - 1);
+        nn::gfx::MemoryPool::FlushMappedRange(list.pCommandPool, static_cast<s64>(first), end - first);
+    }
+
+    list.flags = static_cast<u8>((list.flags & ~lyr::LayerList::Flag_HasControlMemory) | lyr::LayerList::Flag_Ended);
+    if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
+    if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
+    if (waits) engine::GetCalls().gfx_immediate_wait(&list);
+    if ((flags187 & Flag187_Finish) != 0) {
+        flags187 &= ~Flag187_Finish;
+        rm.maxImmediateCommandUsed = std::max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
+        engine::UnlockMutex(&rm.immediateMutex);
+    }
 }
 
 void RenderManager::SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const {

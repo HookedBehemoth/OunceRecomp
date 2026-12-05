@@ -12,7 +12,9 @@
     ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
-    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner))
+    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
+    ENGINE_CALL(void, sead_method_tree_call, (void* pNode)) \
+    ENGINE_CALL(void, gfx_immediate_wait, (void* pList))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
@@ -314,7 +316,9 @@
     ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
     ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \
     ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
-    ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */
+    ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */ \
+    ENGINE_ADDRESS(pDrawTreeTag)            /* -> static tag pointer for DisplayFrame draw tree */ \
+    ENGINE_ADDRESS(ppFrameRing)             /* -> DisplayFrame ring state */
 
 // The same for data at an address of its own
 #define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
@@ -371,4 +375,5 @@
     ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
     ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \
     ENGINE_ADDRESS(pCubeFaceBasis)       /* three rows of three, for each face */ \
-    ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */
+    ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */ \
+    ENGINE_ADDRESS(pDrawTreeTagValue)    /* value stored into *pDrawTreeTag */

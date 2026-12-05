@@ -78,3 +78,9 @@ SPINE_ENTRY void hr_host_spine_frame_wait_acquire(void* frame) {
 SPINE_ENTRY uint32_t hr_host_spine_cmdbuf_begin(void* list, const void* label) {
     return static_cast<agl::lyr::LayerList*>(list)->BeginImmediate(label) ? 1u : 0u;
 }
+SPINE_ENTRY void hr_host_spine_immediate_end(void* holder, uint64_t* command_used, uint64_t* control_used, uint32_t waits) {
+    static_cast<agl::DrawHolder*>(holder)->EndImmediate(command_used, control_used, (waits & 1u) != 0);
+}
+SPINE_ENTRY void hr_host_spine_frame_proc_draw(void* frame) {
+    static_cast<agl::DisplayFrame*>(frame)->ProcDraw();
+}

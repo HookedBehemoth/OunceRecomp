@@ -359,3 +359,26 @@ PATCH_FUNC(0x804581b0, word(0xd503237f), body(0x7753b1f301c2332f), aapcs, w0, ag
     count_call(&n, "agl_cmdbuf_begin");
     return api->spine_cmdbuf_begin(GP(list), label ? GP(label) : NULL);
 }
+
+PATCH_FUNC(0x80bd2690, word(0xd503237f), body(0x08686a91907715b7), aapcs, none, gfx_immediate_end, orig, as(x0, holder), as(x1, command_used), as(x2, control_used), as(x3, waits)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, holder, command_used, control_used, waits);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "gfx_immediate_end");
+    api->spine_immediate_end(GP(holder), command_used ? (uint64_t *)GP(command_used) : NULL,
+                             control_used ? (uint64_t *)GP(control_used) : NULL, (uint32_t)waits);
+}
+
+PATCH_FUNC(0x802eb020, word(0xd503237f), body(0xa6d89e22c9dc4339), aapcs, none, frame_proc_draw, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_proc_draw");
+    api->spine_frame_proc_draw(GP(frame));
+}

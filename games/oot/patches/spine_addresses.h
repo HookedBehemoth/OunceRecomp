@@ -128,6 +128,9 @@
 #define SPINE_AT_pSystemPrograms 0x84cb5a18
 #define SPINE_AT_pFirstLevelBorder 0x84ca82e0
 #define SPINE_AT_pSystemTextures 0x84ca2d50
+#define SPINE_AT_pDrawTreeTag 0x84cb47e8
+#define SPINE_AT_pDrawTreeTagValue 0x84c16a00
+#define SPINE_AT_ppFrameRing 0x84cb4848
 #define SPINE_AT_pSharedLocations 0x84ea2848
 #define SPINE_AT_pEnvDirectionalLightVtable 0x84c20f90
 #define SPINE_AT_pEnvAmbientLightVtable 0x84c20d20
