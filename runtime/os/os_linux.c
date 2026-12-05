@@ -11,7 +11,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <linux/futex.h>
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
@@ -70,182 +69,7 @@ void os_yield(void) { sched_yield(); }
    set for the main thread here, before anything starts one. */
 __attribute__((constructor)) static void precise_timers(void) { prctl(PR_SET_TIMERSLACK, 1UL, 0, 0, 0); }
 
-#define OS_WAKE_ALL 0x7fffffff
-#if defined(__x86_64__) || defined(__i386__)
-#define os_pause() __builtin_ia32_pause()
-#elif defined(__aarch64__)
-#define os_pause() __asm__ __volatile__("yield")
-#else
-#define os_pause() ((void)0)
-#endif
-
-/* ---- futexes ---- */
-static long futex(volatile uint32_t *w, int op, uint32_t v, const struct timespec *ts, uint32_t v3) {
-    return syscall(SYS_futex, w, op, v, ts, NULL, v3);
-}
-/* sleeps while *w == expected, until the monotonic deadline (< 0: none): 0 or OS_ETIMEDOUT */
-static int wait_until(volatile uint32_t *w, uint32_t expected, int64_t deadline) {
-    struct timespec ts;
-    if (deadline >= 0) ts = ts_of(deadline);
-    const long r = futex(w, FUTEX_WAIT_BITSET_PRIVATE, expected, deadline >= 0 ? &ts : NULL, FUTEX_BITSET_MATCH_ANY);
-    return r == -1 && errno == ETIMEDOUT ? OS_ETIMEDOUT : 0;
-}
-static int64_t deadline_of(int64_t timeout_ns) { return timeout_ns < 0 ? -1 : os_now_ns() + timeout_ns; }
-static int past(int64_t deadline) { return deadline >= 0 && os_now_ns() >= deadline; }
-static void os_futex_wake(volatile uint32_t *w, int n) { futex(w, FUTEX_WAKE_PRIVATE, (uint32_t)n, NULL, 0); }
-
-/* ---- mutex: Drepper's three states ("Futexes Are Tricky", mutex3), with a short spin before sleeping ---- */
-enum { SPINS = 100 };
-void os_mutex_lock(os_mutex *m) {
-    uint32_t c = os_atomic_cas(&m->state, 0u, 1u);
-    if (!c) return;
-    for (int i = 0; i < SPINS; i++) {
-        os_pause();
-        if (!__atomic_load_n(&m->state, __ATOMIC_RELAXED) && !(c = os_atomic_cas(&m->state, 0u, 1u))) return;
-    }
-    if (c != 2) c = os_atomic_xchg(&m->state, 2u);
-    while (c) {
-        wait_until(&m->state, 2, -1);
-        c = os_atomic_xchg(&m->state, 2u);
-    }
-}
-void os_mutex_unlock(os_mutex *m) {
-    if (os_atomic_fetch_add(&m->state, (uint32_t)-1) != 1) {
-        os_atomic_store(&m->state, 0u);
-        os_futex_wake(&m->state, 1);
-    }
-}
-
-/* ---- reader/writer lock: state = readers (bits 0-15) | waiting writers (bits 16-28) | RW_WRITER (held) |
-   RW_RSLEEP (readers sleep on the word). Writers go first: a reader waits while a writer holds the lock or waits for
-   it. Readers and writers sleep on the word under different futex bitsets, so a wake reaches only the kind that can
-   go on: the last reader out wakes one writer; a writer's unlock wakes one writer if any waits, else every reader. ---- */
-#define RW_READERS 0x0000ffffu
-#define RW_WW1 0x00010000u
-#define RW_WWAIT 0x1fff0000u
-#define RW_WRITER 0x40000000u
-#define RW_RSLEEP 0x80000000u
-#define RW_BIT_R 1u
-#define RW_BIT_W 2u
-static void rw_sleep(os_rwlock *l, uint32_t s, uint32_t bit) {
-    futex(&l->state, FUTEX_WAIT_BITSET_PRIVATE, s, NULL, bit);
-}
-static void rw_wake(os_rwlock *l, int n, uint32_t bit) { futex(&l->state, FUTEX_WAKE_BITSET_PRIVATE, (uint32_t)n, NULL, bit); }
-void os_rwlock_lock_shared(os_rwlock *l) {
-    int spins = SPINS;
-    for (;;) {
-        uint32_t s = os_atomic_load(&l->state);
-        if (!(s & (RW_WRITER | RW_WWAIT))) {
-            if (os_atomic_cas(&l->state, s, s + 1) == s) return;
-            continue;
-        }
-        if (spins-- > 0) { os_pause(); continue; }
-        if (!(s & RW_RSLEEP)) {
-            if (os_atomic_cas(&l->state, s, s | RW_RSLEEP) != s) continue;
-            s |= RW_RSLEEP;
-        }
-        rw_sleep(l, s, RW_BIT_R);
-    }
-}
-void os_rwlock_unlock_shared(os_rwlock *l) {
-    const uint32_t s = os_atomic_fetch_add(&l->state, (uint32_t)-1);
-    if ((s & RW_READERS) == 1 && (s & RW_WWAIT)) rw_wake(l, 1, RW_BIT_W);   /* (the last reader out: a writer's turn) */
-}
-void os_rwlock_lock(os_rwlock *l) {
-    uint32_t s = os_atomic_load(&l->state);
-    if (!(s & (RW_WRITER | RW_READERS)) && os_atomic_cas(&l->state, s, s | RW_WRITER) == s) return;
-    os_atomic_add(&l->state, RW_WW1);   /* (counted as waiting: new readers hold back from here on) */
-    int spins = SPINS;
-    for (;;) {
-        s = os_atomic_load(&l->state);
-        if (!(s & (RW_WRITER | RW_READERS))) {
-            if (os_atomic_cas(&l->state, s, (s - RW_WW1) | RW_WRITER) == s) return;
-            continue;
-        }
-        if (spins-- > 0) { os_pause(); continue; }
-        rw_sleep(l, s, RW_BIT_W);
-    }
-}
-void os_rwlock_unlock(os_rwlock *l) {
-    uint32_t s = os_atomic_load(&l->state);
-    for (;;) {
-        const uint32_t to = s & RW_WWAIT ? s & ~RW_WRITER : s & ~(RW_WRITER | RW_RSLEEP);
-        const uint32_t was = os_atomic_cas(&l->state, s, to);
-        if (was == s) break;
-        s = was;
-    }
-    if (s & RW_WWAIT) rw_wake(l, 1, RW_BIT_W);
-    else if (s & RW_RSLEEP) rw_wake(l, OS_WAKE_ALL, RW_BIT_R);
-}
-
-/* ---- condition variable: a sequence word, woken only when its waiter count says someone waits. A waiter counts
-   itself and reads the sequence before it lets the lock go, so a signal made under the lock (or after a change made
-   under it) sees the waiter and moves the sequence past the value it sleeps on. ---- */
-int os_cond_wait(os_cond *c, os_mutex *m, int64_t timeout_ns) {
-    os_atomic_inc(&c->waiters);
-    const uint32_t seq = os_atomic_load(&c->seq);
-    os_mutex_unlock(m);
-    const int r = wait_until(&c->seq, seq, deadline_of(timeout_ns));
-    os_mutex_lock(m);
-    os_atomic_dec(&c->waiters);
-    return r;
-}
-void os_cond_signal(os_cond *c) {
-    if (!os_atomic_load(&c->waiters)) return;
-    os_atomic_inc(&c->seq);
-    os_futex_wake(&c->seq, 1);
-}
-void os_cond_broadcast(os_cond *c) {
-    if (!os_atomic_load(&c->waiters)) return;
-    os_atomic_inc(&c->seq);
-    os_futex_wake(&c->seq, OS_WAKE_ALL);
-}
-
-/* ---- once: state 0 not run, 1 running, 2 running with sleepers, 3 done ---- */
-void os_once_run(os_once *o, void (*fn)(void *arg), void *arg) {
-    uint32_t s = os_atomic_load(&o->state);
-    if (s == 3) return;
-    if (s == 0 && os_atomic_cas(&o->state, 0u, 1u) == 0) {
-        fn(arg);
-        if (os_atomic_xchg(&o->state, 3u) == 2) futex(&o->state, FUTEX_WAKE_PRIVATE, OS_WAKE_ALL, NULL, 0);
-        return;
-    }
-    while ((s = os_atomic_load(&o->state)) != 3) {
-        if (s == 1 && os_atomic_cas(&o->state, 1u, 2u) != 1) continue;
-        futex(&o->state, FUTEX_WAIT_PRIVATE, 2, NULL, 0);
-    }
-}
-
-/* ---- event: state 1 set; a waiter counts itself before it looks, a setter sets before it looks for waiters (both
-   sequentially consistent: one of the two sees the other) ---- */
-void os_event_init(os_event *e, bool manual, bool set) {
-    e->manual = manual;
-    e->waiters = 0;
-    os_atomic_store(&e->state, set ? 1u : 0u);
-}
-void os_event_set(os_event *e) {
-    os_atomic_store(&e->state, 1u);
-    if (os_atomic_load(&e->waiters)) os_futex_wake(&e->state, e->manual ? OS_WAKE_ALL : 1);
-}
-static bool os_event_try(os_event *e) {
-    if (e->manual) return os_atomic_load(&e->state) != 0;
-    return os_atomic_load(&e->state) && os_atomic_cas(&e->state, 1u, 0u) == 1;
-}
-int os_event_wait(os_event *e, int64_t timeout_ns) {
-    if (os_event_try(e)) return 0;
-    if (!timeout_ns) return OS_ETIMEDOUT;
-    const int64_t deadline = deadline_of(timeout_ns);
-    os_atomic_inc(&e->waiters);
-    int r = 0;
-    while (!os_event_try(e)) {
-        if (wait_until(&e->state, 0, deadline) == OS_ETIMEDOUT || past(deadline)) {
-            r = os_event_try(e) ? 0 : OS_ETIMEDOUT;
-            break;
-        }
-    }
-    os_atomic_dec(&e->waiters);
-    return r;
-}
+/* ---- sync primitives (os_mutex, os_rwlock, os_cond, os_once, os_event) are implemented in libs/src/os ---- */
 
 /* ---- threads ---- */
 struct os_thread {
@@ -349,14 +173,14 @@ os_thread *os_thread_start(os_thread_fn fn, void *arg, size_t stack, const char 
 }
 int os_thread_join(os_thread *t, int64_t timeout_ns) { return os_event_wait(&t->done, timeout_ns); }
 uint32_t os_thread_tid(os_thread *t) {
-    while (!os_atomic_load(&t->tid) && !os_event_try(&t->done)) sched_yield();   /* (until it has started) */
+    while (!os_atomic_load(&t->tid) && os_atomic_load(&t->done.state) == 0) sched_yield();   /* (until it has started) */
     return t->tid;
 }
 void os_thread_set_name(os_thread *t, const char *name) {
     snprintf(t->name, sizeof t->name, "%s", name);
     char shortname[16];
     snprintf(shortname, sizeof shortname, "%s", name);
-    if (os_thread_tid(t) && !os_event_try(&t->done)) pthread_setname_np(t->th, shortname);
+    if (os_thread_tid(t) && os_atomic_load(&t->done.state) == 0) pthread_setname_np(t->th, shortname);
 }
 void os_thread_name(os_thread *t, char *out, size_t cap) {
     if (!cap) return;

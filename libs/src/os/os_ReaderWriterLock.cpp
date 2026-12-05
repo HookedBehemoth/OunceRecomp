@@ -107,6 +107,93 @@ void ReleaseWriteLock(ReaderWriterLockType* pLock) {
 
 extern "C" {
 
+struct os_rwlock {
+    volatile uint32_t state;
+};
+
+namespace {
+
+constexpr u32 kRwReaders = 0x0000ffffu;
+constexpr u32 kRwWw1 = 0x00010000u;
+constexpr u32 kRwWwait = 0x1fff0000u;
+constexpr u32 kRwWriter = 0x40000000u;
+constexpr u32 kRwRsleep = 0x80000000u;
+constexpr u32 kRwBitR = 1u;
+constexpr u32 kRwBitW = 2u;
+constexpr int kRwSpins = 100;
+constexpr int kRwWakeAll = 0x7fffffff;
+
+std::atomic<u32>* RwState(struct os_rwlock* l) {
+    return reinterpret_cast<std::atomic<u32>*>(const_cast<uint32_t*>(&l->state));
+}
+
+}  // namespace
+
+void os_rwlock_lock_shared(struct os_rwlock* l) {
+    auto* st = RwState(l);
+    int spins = kRwSpins;
+    for (;;) {
+        u32 s = st->load(std::memory_order_seq_cst);
+        if ((s & (kRwWriter | kRwWwait)) == 0) {
+            if (st->compare_exchange_strong(s, s + 1, std::memory_order_seq_cst)) return;
+            continue;
+        }
+        if (spins-- > 0) {
+            nn::os::detail::CpuPause();
+            continue;
+        }
+        if ((s & kRwRsleep) == 0) {
+            if (!st->compare_exchange_strong(s, s | kRwRsleep, std::memory_order_seq_cst)) continue;
+            s |= kRwRsleep;
+        }
+        nn::os::detail::FutexWaitBitset(st, s, kRwBitR);
+    }
+}
+
+void os_rwlock_unlock_shared(struct os_rwlock* l) {
+    auto* st = RwState(l);
+    const u32 s = st->fetch_sub(1u, std::memory_order_seq_cst);
+    if ((s & kRwReaders) == 1 && (s & kRwWwait) != 0) {
+        nn::os::detail::FutexWakeBitset(st, 1, kRwBitW);
+    }
+}
+
+void os_rwlock_lock(struct os_rwlock* l) {
+    auto* st = RwState(l);
+    u32 s = st->load(std::memory_order_seq_cst);
+    if ((s & (kRwWriter | kRwReaders)) == 0 && st->compare_exchange_strong(s, s | kRwWriter, std::memory_order_seq_cst)) {
+        return;
+    }
+    st->fetch_add(kRwWw1, std::memory_order_seq_cst);
+    int spins = kRwSpins;
+    for (;;) {
+        s = st->load(std::memory_order_seq_cst);
+        if ((s & (kRwWriter | kRwReaders)) == 0) {
+            if (st->compare_exchange_strong(s, (s - kRwWw1) | kRwWriter, std::memory_order_seq_cst)) return;
+            continue;
+        }
+        if (spins-- > 0) {
+            nn::os::detail::CpuPause();
+            continue;
+        }
+        nn::os::detail::FutexWaitBitset(st, s, kRwBitW);
+    }
+}
+
+void os_rwlock_unlock(struct os_rwlock* l) {
+    auto* st = RwState(l);
+    u32 s = st->load(std::memory_order_seq_cst);
+    for (;;) {
+        const u32 to = (s & kRwWwait) != 0 ? (s & ~kRwWriter) : (s & ~(kRwWriter | kRwRsleep));
+        if (st->compare_exchange_strong(s, to, std::memory_order_seq_cst)) break;
+    }
+    if ((s & kRwWwait) != 0) {
+        nn::os::detail::FutexWakeBitset(st, 1, kRwBitW);
+    } else if ((s & kRwRsleep) != 0) {
+        nn::os::detail::FutexWakeBitset(st, kRwWakeAll, kRwBitR);
+    }
+}
+
 void nn_os_rwlock_init(void* lock) {
     auto* rw = static_cast<nn::os::ReaderWriterLockType*>(lock);
     std::memset(rw->storage, 0, sizeof(rw->storage));

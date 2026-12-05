@@ -87,6 +87,64 @@ bool TryWaitSystemEvent(SystemEventType* pEvent) { return TryWaitImpl(AsFutex(pE
 
 extern "C" {
 
+struct os_event {
+    volatile uint32_t state;
+    volatile uint32_t waiters;
+    uint32_t manual;
+};
+
+namespace {
+
+std::atomic<u32>* EvState(struct os_event* e) {
+    return reinterpret_cast<std::atomic<u32>*>(const_cast<uint32_t*>(&e->state));
+}
+
+std::atomic<u32>* EvWaiters(struct os_event* e) {
+    return reinterpret_cast<std::atomic<u32>*>(const_cast<uint32_t*>(&e->waiters));
+}
+
+bool OsEventTry(struct os_event* e) {
+    auto* st = EvState(e);
+    if (e->manual) return st->load(std::memory_order_seq_cst) != 0;
+    u32 expected = 1u;
+    return st->load(std::memory_order_seq_cst) != 0 && st->compare_exchange_strong(expected, 0u, std::memory_order_seq_cst);
+}
+
+}  // namespace
+
+void os_event_init(struct os_event* e, bool manual, bool set) {
+    e->manual = manual ? 1u : 0u;
+    EvWaiters(e)->store(0u, std::memory_order_relaxed);
+    EvState(e)->store(set ? 1u : 0u, std::memory_order_seq_cst);
+}
+
+void os_event_set(struct os_event* e) {
+    auto* st = EvState(e);
+    st->store(1u, std::memory_order_seq_cst);
+    if (EvWaiters(e)->load(std::memory_order_seq_cst) != 0) {
+        if (e->manual) nn::os::detail::FutexWakeAll(st);
+        else nn::os::detail::FutexWake(st, 1);
+    }
+}
+
+int os_event_wait(struct os_event* e, int64_t timeout_ns) {
+    if (OsEventTry(e)) return 0;
+    if (timeout_ns == 0) return -6;
+    const s64 deadline = timeout_ns < 0 ? -1 : nn::os::detail::NowNs() + timeout_ns;
+    auto* st = EvState(e);
+    auto* wt = EvWaiters(e);
+    wt->fetch_add(1u, std::memory_order_seq_cst);
+    int r = 0;
+    while (!OsEventTry(e)) {
+        if (!nn::os::detail::FutexWaitUntil(st, 0u, deadline) || (deadline >= 0 && nn::os::detail::NowNs() >= deadline)) {
+            r = OsEventTry(e) ? 0 : -6;
+            break;
+        }
+    }
+    wt->fetch_sub(1u, std::memory_order_seq_cst);
+    return r;
+}
+
 void nn_os_event_init(void* event, bool signaled, int clear_mode) {
     nn::os::InitializeEvent(static_cast<nn::os::EventType*>(event), signaled,
                             static_cast<nn::os::EventClearMode>(clear_mode));

@@ -69,6 +69,7 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
             "os_Futex.linux.cpp",
             "os_MessageQueue.cpp",
             "os_Mutex.cpp",
+            "os_Once.cpp",
             "os_ReaderWriterLock.cpp",
             "os_Semaphore.cpp",
             "os_TimerEvent.cpp",

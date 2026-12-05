@@ -24,29 +24,37 @@ static_assert(alignof(FutexMutex) <= alignof(MutexType));
 FutexMutex* AsFutex(MutexType* pMutex) { return reinterpret_cast<FutexMutex*>(pMutex->storage); }
 const FutexMutex* AsFutex(const MutexType* pMutex) { return reinterpret_cast<const FutexMutex*>(pMutex->storage); }
 
-void LockSlow(FutexMutex* m, u32 tid) {
+void LockStateSlow(std::atomic<u32>* state) {
     u32 expected = 0;
     for (int i = 0; i < 100; ++i) {
-        if (m->state.load(std::memory_order_relaxed) == 0) {
+        if (state->load(std::memory_order_relaxed) == 0) {
             expected = 0;
-            if (m->state.compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
-                m->owner.store(tid, std::memory_order_relaxed);
-                m->count = 1;
+            if (state->compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
                 return;
             }
         }
-#if defined(__x86_64__)
-        __builtin_ia32_pause();
-#endif
+        detail::CpuPause();
     }
 
-    expected = m->state.exchange(2, std::memory_order_acquire);
+    expected = state->exchange(2, std::memory_order_acquire);
     while (expected != 0) {
-        detail::FutexWait(&m->state, 2);
-        expected = m->state.exchange(2, std::memory_order_acquire);
+        detail::FutexWait(state, 2);
+        expected = state->exchange(2, std::memory_order_acquire);
     }
-    m->owner.store(tid, std::memory_order_relaxed);
-    m->count = 1;
+}
+
+void LockState(std::atomic<u32>* state) {
+    u32 expected = 0;
+    if (!state->compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
+        LockStateSlow(state);
+    }
+}
+
+void UnlockState(std::atomic<u32>* state) {
+    if (state->fetch_sub(1, std::memory_order_release) != 1) {
+        state->store(0, std::memory_order_release);
+        detail::FutexWake(state, 1);
+    }
 }
 
 }  // namespace
@@ -63,14 +71,9 @@ void LockMutex(MutexType* pMutex) {
         return;
     }
 
-    u32 expected = 0;
-    if (m->state.compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
-        m->owner.store(tid, std::memory_order_relaxed);
-        m->count = 1;
-        return;
-    }
-
-    LockSlow(m, tid);
+    LockState(&m->state);
+    m->owner.store(tid, std::memory_order_relaxed);
+    m->count = 1;
 }
 
 bool TryLockMutex(MutexType* pMutex) {
@@ -97,10 +100,7 @@ void UnlockMutex(MutexType* pMutex) {
     if (--m->count > 0) return;
 
     m->owner.store(0, std::memory_order_relaxed);
-    if (m->state.fetch_sub(1, std::memory_order_release) != 1) {
-        m->state.store(0, std::memory_order_release);
-        detail::FutexWake(&m->state, 1);
-    }
+    UnlockState(&m->state);
 }
 
 bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {
@@ -110,6 +110,19 @@ bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {
 }  // namespace nn::os
 
 extern "C" {
+
+struct os_mutex {
+    volatile uint32_t state;
+};
+static_assert(sizeof(std::atomic<u32>) == sizeof(uint32_t) && alignof(std::atomic<u32>) == alignof(uint32_t));
+
+void os_mutex_lock(struct os_mutex* m) {
+    nn::os::LockState(reinterpret_cast<std::atomic<u32>*>(const_cast<uint32_t*>(&m->state)));
+}
+
+void os_mutex_unlock(struct os_mutex* m) {
+    nn::os::UnlockState(reinterpret_cast<std::atomic<u32>*>(const_cast<uint32_t*>(&m->state)));
+}
 
 void nn_os_mutex_init(void* mutex, bool recursive, int32_t lock_level) {
     nn::os::InitializeMutex(static_cast<nn::os::MutexType*>(mutex), recursive, lock_level);

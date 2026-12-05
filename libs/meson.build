@@ -34,6 +34,7 @@ nn_lib = static_library('nn', files(
     'src/os/os_Futex.cpp',
     'src/os/os_MessageQueue.cpp',
     'src/os/os_Mutex.cpp',
+    'src/os/os_Once.cpp',
     'src/os/os_ReaderWriterLock.cpp',
     'src/os/os_Semaphore.cpp',
     'src/os/os_Tick.cpp',

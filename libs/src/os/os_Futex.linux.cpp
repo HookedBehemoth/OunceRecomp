@@ -35,11 +35,27 @@ void FutexWait(std::atomic<u32>* pWord, u32 expected) {
 }
 
 void FutexWaitTimeout(std::atomic<u32>* pWord, u32 expected, s64 timeoutNs) {
+    if (timeoutNs <= 0) return;
     struct timespec ts {
         static_cast<time_t>(timeoutNs / 1000000000LL),
         static_cast<long>(timeoutNs % 1000000000LL),
     };
     syscall(SYS_futex, pWord, FUTEX_WAIT_PRIVATE, expected, &ts, nullptr, 0);
+}
+
+bool FutexWaitUntil(std::atomic<u32>* pWord, u32 expected, s64 deadlineNs) {
+    struct timespec ts {};
+    if (deadlineNs >= 0) {
+        ts.tv_sec = static_cast<time_t>(deadlineNs / 1000000000LL);
+        ts.tv_nsec = static_cast<long>(deadlineNs % 1000000000LL);
+    }
+    const long r = syscall(SYS_futex, pWord, FUTEX_WAIT_BITSET_PRIVATE, expected,
+                           deadlineNs >= 0 ? &ts : nullptr, nullptr, FUTEX_BITSET_MATCH_ANY);
+    return !(r == -1 && errno == ETIMEDOUT);
+}
+
+void FutexWaitBitset(std::atomic<u32>* pWord, u32 expected, u32 bitset) {
+    syscall(SYS_futex, pWord, FUTEX_WAIT_BITSET_PRIVATE, expected, nullptr, nullptr, bitset);
 }
 
 void FutexWake(std::atomic<u32>* pWord, int count) {
@@ -48,6 +64,10 @@ void FutexWake(std::atomic<u32>* pWord, int count) {
 
 void FutexWakeAll(std::atomic<u32>* pWord) {
     syscall(SYS_futex, pWord, FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+}
+
+void FutexWakeBitset(std::atomic<u32>* pWord, int count, u32 bitset) {
+    syscall(SYS_futex, pWord, FUTEX_WAKE_BITSET_PRIVATE, count, nullptr, nullptr, bitset);
 }
 
 }  // namespace nn::os::detail

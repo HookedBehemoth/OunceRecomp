@@ -15,18 +15,41 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
+fn libs_os_objs(t: &Tmp) -> Vec<String> {
+    let mut objs = Vec::new();
+    let inc_libs = inc("libs/include");
+    for rel in [
+        "os_ConditionVariable.cpp",
+        "os_Event.cpp",
+        "os_Futex.cpp",
+        "os_Futex.linux.cpp",
+        "os_Mutex.cpp",
+        "os_Once.cpp",
+        "os_ReaderWriterLock.cpp",
+    ] {
+        let obj = t.join(&format!("{}.o", rel.replace('.', "_")));
+        let src = path("libs/src/os").join(rel);
+        run(std::process::Command::new(cxx())
+            .args(["-c", "-std=c++20", "-O2", &inc_libs, src.to_str().unwrap(), "-o", obj.to_str().unwrap()]));
+        objs.push(obj.display().to_string());
+    }
+    objs
+}
+
 /// os.h and os_linux.c under load: the locks exclude, the condition variable, event and semaphore lose no wake-up,
 /// timeouts end, sleeps are not rounded to milliseconds; on all cores and on one (every contended wait sleeps).
 #[test]
 fn os() {
     let t = Tmp::new("os");
     let os_linux = path("runtime/os/os_linux.c");
-    let exe = compile(
-        &cc(),
-        &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime/os"), fixture_path("os_test.c").to_str().unwrap(),
-          os_linux.to_str().unwrap(), "-lpthread", "-ldl"],
-        &t.join("os_test"),
-    );
+    let mut args = vec![
+        "-std=c11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
+        inc("runtime/os"), fixture_path("os_test.c").display().to_string(), os_linux.display().to_string(),
+    ];
+    args.extend(libs_os_objs(&t));
+    args.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let exe = compile(&cc(), &refs, &t.join("os_test"));
     run(&mut clean(&exe));
     if let Some(taskset) = which("taskset") {
         run(std::process::Command::new(taskset).args(["-c", "0"]).arg(&exe));
@@ -42,14 +65,16 @@ fn os() {
 #[test]
 fn os_mem_watch() {
     let t = Tmp::new("os-mem-watch");
-    let exe = compile(
-        &cc(),
-        &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime/os"),
-          fixture_path("os_mem_watch_test.c").to_str().unwrap(),
-          path("runtime/os/os_guest_linux.c").to_str().unwrap(),
-          path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread", "-ldl"],
-        &t.join("os_mem_watch_test"),
-    );
+    let mut args = vec![
+        "-std=gnu11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
+        inc("runtime/os"), fixture_path("os_mem_watch_test.c").display().to_string(),
+        path("runtime/os/os_guest_linux.c").display().to_string(),
+        path("runtime/os/os_linux.c").display().to_string(),
+    ];
+    args.extend(libs_os_objs(&t));
+    args.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+    let exe = compile(&cc(), &refs, &t.join("os_mem_watch_test"));
     run(&mut clean(&exe));
     run(clean(&exe).arg("mprotect"));
     run(clean(&exe).args(["mprotect", "8"]));
@@ -77,9 +102,13 @@ fn hos_fp_thread_syncs() {
 #[test]
 fn hos_fp() {
     let t = Tmp::new("hos-fp");
+    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
+    tail.extend(libs_os_objs(&t));
+    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string()]);
+    let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "t.c", &fixture("hos_fp_test.c"),
                     &["-O1", "-w", "-D_GNU_SOURCE", &inc("runtime"), &inc("runtime/os")],
-                    &[path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread"]);
+                    &refs);
     run(&mut clean(&exe));
 }
 
