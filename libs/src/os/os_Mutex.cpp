@@ -10,12 +10,15 @@ namespace nn::os {
 namespace {
 
 struct FutexMutex {
-    std::atomic<u32> state;   // 0: free, 1: held, 2: held with sleepers
-    std::atomic<u32> owner;   // OS thread ID of owner, or 0
-    u32 count;                // recursion count
-    u32 reserved;
+    u8 sdkHeader[0x08];       // +0x00: SDK state/is_recursive/lock_level (non-zero in static initializers)
+    u32 count;                // +0x08: recursion count
+    u32 reserved;             // +0x0c
+    std::atomic<u32> owner;   // +0x10: OS thread ID of owner, or 0
+    u32 ownerPad;             // +0x14
+    std::atomic<u32> state;   // +0x18: 0: free, 1: held, 2: held with sleepers
+    u32 statePad;             // +0x1c
 };
-static_assert(sizeof(FutexMutex) <= sizeof(MutexType));
+static_assert(sizeof(FutexMutex) == sizeof(MutexType));
 static_assert(alignof(FutexMutex) <= alignof(MutexType));
 
 FutexMutex* AsFutex(MutexType* pMutex) { return reinterpret_cast<FutexMutex*>(pMutex->storage); }
