@@ -37,7 +37,7 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     let opus = root.join("third_party/opus");
     let mut fl = target();
     fl.extend([format!("-I{}", s(&rt.join("os"))), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt)), format!("-I{}", s(&rt.join("media")))]);
-    fl.extend([format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
+    fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
     fl.extend(["-Wno-everything", "-O2", "-g0", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));
     if cfg!(windows) {
         // (the POSIX names the host's C calls, as the UCRT spells them: runtime/os/os_crt_windows.h)
@@ -58,6 +58,16 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
             CJob { obj: format!("host_{stem}.o"), src, flags: f }
         })
         .collect();
+    if !cfg!(windows) {
+        let mut cf = target();
+        cf.extend(["-std=c++20", "-O2", "-g0", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-Wno-everything"].map(String::from));
+        cf.push(format!("-I{}", s(&root.join("libs/include"))));
+        for rel in ["os_Event.cpp", "os_Futex.cpp", "os_Futex.linux.cpp", "os_Mutex.cpp", "os_ReaderWriterLock.cpp"] {
+            let src = root.join("libs/src/os").join(rel);
+            let stem = src.file_stem().unwrap().to_string_lossy().into_owned().replace('.', "_");
+            jobs.push(CJob { obj: format!("libs_os_{stem}.o"), src, flags: cf.clone() });
+        }
+    }
     let mut of = target();
     of.extend(["-O2", "-g0", "-Wno-everything", "-DOPUS_BUILD", "-DUSE_ALLOCA", "-DHAVE_LRINTF", "-DHAVE_LRINT"].map(String::from));
     of.extend(["include", "celt", "silk", "silk/float", "src"].map(|d| format!("-I{}", s(&opus.join(d)))));

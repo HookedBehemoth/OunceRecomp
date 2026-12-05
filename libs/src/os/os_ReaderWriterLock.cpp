@@ -1,10 +1,9 @@
 #include "nn/os/os_ReaderWriterLock.h"
+#include "nn/os/os_SyncApi.h"
+#include "os_Futex.h"
 
 #include <atomic>
-#include <climits>
-#include <linux/futex.h>
-#include <sys/syscall.h>
-#include <unistd.h>
+#include <cstring>
 
 namespace nn::os {
 
@@ -22,32 +21,50 @@ struct FutexRwLock {
 static_assert(sizeof(FutexRwLock) <= sizeof(ReaderWriterLockType));
 static_assert(alignof(FutexRwLock) <= alignof(ReaderWriterLockType));
 
-u32 SelfTid() {
-    thread_local u32 s_tid = 0;
-    if (s_tid == 0) s_tid = static_cast<u32>(syscall(SYS_gettid));
-    return s_tid;
-}
-
 FutexRwLock* AsFutex(ReaderWriterLockType* pLock) { return reinterpret_cast<FutexRwLock*>(pLock->storage); }
 const FutexRwLock* AsFutex(const ReaderWriterLockType* pLock) { return reinterpret_cast<const FutexRwLock*>(pLock->storage); }
 
-void FutexWait(std::atomic<u32>* pWord, u32 expected) {
-    syscall(SYS_futex, pWord, FUTEX_WAIT_PRIVATE, expected, nullptr, nullptr, 0);
+bool TryAcquireReadImpl(FutexRwLock* rw) {
+    if (rw->owner.load(std::memory_order_relaxed) == detail::SelfTid()) {
+        rw->state.fetch_add(1, std::memory_order_acquire);
+        return true;
+    }
+    for (;;) {
+        u32 s = rw->state.load(std::memory_order_relaxed);
+        if ((s & kWriteHeld) != 0) return false;
+        if (rw->state.compare_exchange_weak(s, s + 1, std::memory_order_acquire, std::memory_order_relaxed)) return true;
+    }
 }
 
-void FutexWakeAll(std::atomic<u32>* pWord) {
-    syscall(SYS_futex, pWord, FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+bool WriteLockImpl(FutexRwLock* rw, bool tryOnly) {
+    const u32 tid = detail::SelfTid();
+    if (rw->owner.load(std::memory_order_relaxed) == tid) {
+        ++rw->writeCount;
+        return true;
+    }
+
+    for (;;) {
+        u32 expected = 0;
+        if (rw->state.compare_exchange_weak(expected, kWriteHeld, std::memory_order_acquire, std::memory_order_relaxed)) {
+            rw->owner.store(tid, std::memory_order_relaxed);
+            rw->writeCount = 1;
+            return true;
+        }
+        if (tryOnly) return false;
+        const u32 q = rw->seq.load(std::memory_order_acquire);
+        if (rw->state.load(std::memory_order_relaxed) != 0) detail::FutexWait(&rw->seq, q);
+    }
 }
 
 }  // namespace
 
 bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock) {
-    return AsFutex(pLock)->owner.load(std::memory_order_relaxed) == SelfTid();
+    return AsFutex(pLock)->owner.load(std::memory_order_relaxed) == detail::SelfTid();
 }
 
 void AcquireReadLock(ReaderWriterLockType* pLock) {
     FutexRwLock* rw = AsFutex(pLock);
-    const u32 tid = SelfTid();
+    const u32 tid = detail::SelfTid();
     if (rw->owner.load(std::memory_order_relaxed) == tid) {
         rw->state.fetch_add(1, std::memory_order_acquire);
         return;
@@ -60,7 +77,7 @@ void AcquireReadLock(ReaderWriterLockType* pLock) {
             continue;
         }
         const u32 q = rw->seq.load(std::memory_order_acquire);
-        if ((rw->state.load(std::memory_order_relaxed) & kWriteHeld) != 0) FutexWait(&rw->seq, q);
+        if ((rw->state.load(std::memory_order_relaxed) & kWriteHeld) != 0) detail::FutexWait(&rw->seq, q);
     }
 }
 
@@ -69,39 +86,55 @@ void ReleaseReadLock(ReaderWriterLockType* pLock) {
     const u32 prev = rw->state.fetch_sub(1, std::memory_order_release);
     if ((prev & kReaderMask) == 1) {
         rw->seq.fetch_add(1, std::memory_order_release);
-        FutexWakeAll(&rw->seq);
+        detail::FutexWakeAll(&rw->seq);
     }
 }
 
-void AcquireWriteLock(ReaderWriterLockType* pLock) {
-    FutexRwLock* rw = AsFutex(pLock);
-    const u32 tid = SelfTid();
-    if (rw->owner.load(std::memory_order_relaxed) == tid) {
-        ++rw->writeCount;
-        return;
-    }
-
-    for (;;) {
-        u32 expected = 0;
-        if (rw->state.compare_exchange_weak(expected, kWriteHeld, std::memory_order_acquire, std::memory_order_relaxed)) {
-            rw->owner.store(tid, std::memory_order_relaxed);
-            rw->writeCount = 1;
-            return;
-        }
-        const u32 q = rw->seq.load(std::memory_order_acquire);
-        if (rw->state.load(std::memory_order_relaxed) != 0) FutexWait(&rw->seq, q);
-    }
-}
+void AcquireWriteLock(ReaderWriterLockType* pLock) { WriteLockImpl(AsFutex(pLock), false); }
 
 void ReleaseWriteLock(ReaderWriterLockType* pLock) {
     FutexRwLock* rw = AsFutex(pLock);
-    if (rw->owner.load(std::memory_order_relaxed) != SelfTid()) return;
+    if (rw->owner.load(std::memory_order_relaxed) != detail::SelfTid()) return;
     if (--rw->writeCount > 0) return;
 
     rw->owner.store(0, std::memory_order_relaxed);
     rw->state.fetch_and(~kWriteHeld, std::memory_order_release);
     rw->seq.fetch_add(1, std::memory_order_release);
-    FutexWakeAll(&rw->seq);
+    detail::FutexWakeAll(&rw->seq);
 }
 
 }  // namespace nn::os
+
+extern "C" {
+
+void nn_os_rwlock_init(void* lock) {
+    auto* rw = static_cast<nn::os::ReaderWriterLockType*>(lock);
+    std::memset(rw->storage, 0, sizeof(rw->storage));
+}
+
+void nn_os_rwlock_fini(void* lock) {
+    auto* rw = static_cast<nn::os::ReaderWriterLockType*>(lock);
+    std::memset(rw->storage, 0, sizeof(rw->storage));
+}
+
+void nn_os_rwlock_acquire_read(void* lock) { nn::os::AcquireReadLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+
+bool nn_os_rwlock_try_acquire_read(void* lock) {
+    return nn::os::TryAcquireReadImpl(nn::os::AsFutex(static_cast<nn::os::ReaderWriterLockType*>(lock)));
+}
+
+void nn_os_rwlock_release_read(void* lock) { nn::os::ReleaseReadLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+
+void nn_os_rwlock_acquire_write(void* lock) { nn::os::AcquireWriteLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+
+bool nn_os_rwlock_try_acquire_write(void* lock) {
+    return nn::os::WriteLockImpl(nn::os::AsFutex(static_cast<nn::os::ReaderWriterLockType*>(lock)), true);
+}
+
+void nn_os_rwlock_release_write(void* lock) { nn::os::ReleaseWriteLock(static_cast<nn::os::ReaderWriterLockType*>(lock)); }
+
+bool nn_os_rwlock_is_write_lock_held_by_current_thread(const void* lock) {
+    return nn::os::IsWriteLockHeldByCurrentThread(static_cast<const nn::os::ReaderWriterLockType*>(lock));
+}
+
+}  // extern "C"

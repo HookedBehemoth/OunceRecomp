@@ -14,6 +14,14 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
 
 nn_inc = include_directories('include')
 
+if host_machine.system() == 'linux'
+  nn_os_platform_sources = files('src/os/os_Futex.linux.cpp')
+elif windows
+  error('Windows OS sync primitives are not implemented in libs/src/os')
+else
+  error('Unsupported host system for libs/src/os: ' + host_machine.system())
+endif
+
 nn_lib = static_library('nn', files(
     'src/util/util_Arithmetic.cpp',
     'src/util/util_Matrix.cpp',
@@ -22,6 +30,7 @@ nn_lib = static_library('nn', files(
     'src/util/util_SinCosSample.cpp',
     'src/util/util_Trigonometric.cpp',
     'src/os/os_Event.cpp',
+    'src/os/os_Futex.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
     'src/os/os_Tick.cpp',
@@ -409,7 +418,7 @@ nn_lib = static_library('nn', files(
     'src/tera/tera_StreamAlloc.cpp',
     'src/tera/tera_StreamLoad.cpp',
     'src/tera/tera_TileUpload.cpp',
-  ),
+  ) + nn_os_platform_sources,
   cpp_args: nn_cpp_args,
   include_directories: nn_inc,
   implicit_include_directories: false,

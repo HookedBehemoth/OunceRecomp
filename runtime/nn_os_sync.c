@@ -12,12 +12,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "os.h"
-#ifndef _WIN32
-#include <limits.h>
-#include <linux/futex.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#endif
+#include "nn/os/os_SyncApi.h"
 
 enum { K_MUTEX = 1, K_COND, K_EVENT, K_SEMA, K_QUEUE, K_RWLOCK, K_MULTIWAIT, K_HOLDER, K_TIMER };
 
@@ -359,26 +354,7 @@ static void spin_until_set(Obj *o, volatile int *flag) {
 static void spin_until_set(Obj *o, volatile int *flag) { (void)o; (void)flag; }
 #endif
 
-/* ---- mutex: in-struct futex matching libs/src/os/os_Mutex.cpp ------------------------------------------- */
-typedef struct GuestMutex {
-    os_mutex lk;             /* +0x00: 0 free, 1 held, 2 held with sleepers */
-    volatile uint32_t owner; /* +0x04: Linux TID (or host thread id on Windows), 0 if unowned */
-    uint32_t count;          /* +0x08: recursion count */
-    uint32_t reserved;       /* +0x0c */
-} GuestMutex;
-
-static inline uint32_t gm_tid(void) {
-#ifdef _WIN32
-    return (uint32_t)(uintptr_t)hos_self();
-#else
-    static _Thread_local uint32_t tid;
-    if (!tid) tid = (uint32_t)syscall(SYS_gettid);
-    return tid;
-#endif
-}
-
-static inline GuestMutex *gm_of(uint64_t key) { return (GuestMutex *)GP(key); }
-
+/* ---- mutex: in-struct futex in libs/src/os/os_Mutex.cpp -------------------------------------------------- */
 static uint64_t watch_mutex(void) {
     static int looked;
     static uint64_t addr;
@@ -388,11 +364,11 @@ static uint64_t watch_mutex(void) {
 static volatile uint64_t watch_cvs[8];
 static void watch_log(const char *what, uint64_t m, uint64_t cv, Ctx *c) {
     HosThread *self = hos_self();
-    GuestMutex *gm = m ? gm_of(m) : NULL;
+    uint32_t owner = 0, count = 0, state = 0;
+    if (m) nn_os_mutex_debug_info(GP(m), &owner, &count, &state);
     hos_log("watch %s: mutex %#llx cv %#llx by %s (lr %#llx); owner %u count %u state %u", what, (unsigned long long)m,
             (unsigned long long)cv, self ? hos_thread_name(self) : "?", (unsigned long long)(c ? c->x[30] : 0),
-            gm ? __atomic_load_n(&gm->owner, __ATOMIC_RELAXED) : 0, gm ? gm->count : 0,
-            gm ? __atomic_load_n(&gm->lk.state, __ATOMIC_RELAXED) : 0);
+            owner, count, state);
 }
 static int watched(uint64_t m) { return m && m == watch_mutex(); }
 static int watched_cv(uint64_t cv) {
@@ -401,49 +377,18 @@ static int watched_cv(uint64_t cv) {
     return 0;
 }
 
-static inline void mx_lock(uint64_t key) {
-    GuestMutex *gm = gm_of(key);
-    const uint32_t tid = gm_tid();
-    if (__atomic_load_n(&gm->owner, __ATOMIC_RELAXED) == tid) {
-        gm->count++;
-        return;
-    }
-    os_mutex_lock(&gm->lk);
-    __atomic_store_n(&gm->owner, tid, __ATOMIC_RELAXED);
-    gm->count = 1;
-}
-
-static inline void mx_unlock(uint64_t key) {
-    GuestMutex *gm = gm_of(key);
-    if (__atomic_load_n(&gm->owner, __ATOMIC_RELAXED) != gm_tid()) return;
-    if (--gm->count > 0) return;
-    __atomic_store_n(&gm->owner, 0, __ATOMIC_RELAXED);
-    os_mutex_unlock(&gm->lk);
-}
-
-static int mx_release_all(uint64_t key) {
-    GuestMutex *gm = gm_of(key);
-    const int count = (int)gm->count;
-    gm->count = 0;
-    __atomic_store_n(&gm->owner, 0, __ATOMIC_RELAXED);
-    os_mutex_unlock(&gm->lk);
-    return count;
-}
-
-static void mx_relock(uint64_t key, int count) {
-    GuestMutex *gm = gm_of(key);
-    os_mutex_lock(&gm->lk);
-    __atomic_store_n(&gm->owner, gm_tid(), __ATOMIC_RELAXED);
-    gm->count = (uint32_t)(count > 0 ? count : 1);
-}
+static inline void mx_lock(uint64_t key) { nn_os_mutex_lock(GP(key)); }
+static inline void mx_unlock(uint64_t key) { nn_os_mutex_unlock(GP(key)); }
+static int mx_release_all(uint64_t key) { return nn_os_mutex_release_all(GP(key)); }
+static void mx_relock(uint64_t key, int count) { nn_os_mutex_relock(GP(key), count); }
 
 HLE(_ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi) {
-    memset(GP(ARG(0)), 0, 0x20);
+    nn_os_mutex_init(GP(ARG(0)), (ARG(1) & 1) != 0, (int32_t)ARG(2));
     if (watched(ARG(0))) watch_log("init", ARG(0), 0, c);
 }
 HLE(_ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE) {
     if (watched(ARG(0))) watch_log("finalize", ARG(0), 0, c);
-    memset(GP(ARG(0)), 0, 0x20);
+    nn_os_mutex_fini(GP(ARG(0)));
 }
 HLE(_ZN2nn2os9LockMutexEPNS0_9MutexTypeE) {
     if (watched(ARG(0))) watch_log("lock", ARG(0), 0, c);
@@ -455,22 +400,12 @@ HLE(_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE) {
     mx_unlock(ARG(0));
 }
 HLE(_ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE) {
-    GuestMutex *gm = gm_of(ARG(0));
-    const uint32_t tid = gm_tid();
-    int ok = 0;
-    if (__atomic_load_n(&gm->owner, __ATOMIC_RELAXED) == tid) {
-        gm->count++;
-        ok = 1;
-    } else if (os_atomic_cas(&gm->lk.state, 0u, 1u) == 0u) {
-        __atomic_store_n(&gm->owner, tid, __ATOMIC_RELAXED);
-        gm->count = 1;
-        ok = 1;
-    }
+    const int ok = nn_os_mutex_try_lock(GP(ARG(0))) ? 1 : 0;
     if (watched(ARG(0))) watch_log(ok ? "trylock ok" : "trylock failed", ARG(0), 0, c);
     RET(ok);
 }
 HLE(_ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE) {
-    RET(__atomic_load_n(&gm_of(ARG(0))->owner, __ATOMIC_RELAXED) == gm_tid());
+    RET(nn_os_mutex_is_locked_by_current_thread(GP(ARG(0))) ? 1 : 0);
 }
 
 /* ---- condition variable ---------------------------------------------------------------------------------- */
@@ -548,104 +483,17 @@ static void wake_lat_note(int how, int64_t lat_ns) {   /* how: 0 ready, 1 spun, 
 }
 
 /* ---- events (EventType, LightEventType, SystemEventType share this) ------------------------------------------ */
-#ifndef _WIN32
-#include <errno.h>
-#include <time.h>
-typedef struct GuestEvent {
-    volatile uint32_t signaled;   /* +0x00: 0 or 1 */
-    uint8_t autoclear;            /* +0x04: 1 = AutoClear, 0 = ManualClear */
-    uint8_t reserved[3];
-    volatile uint32_t seq;        /* +0x08: incremented on every Signal */
-} GuestEvent;
-static inline GuestEvent *ge_of(uint64_t key) { return (GuestEvent *)GP(key); }
-static void event_init(uint64_t key, int signaled, int clear_mode) {
-    GuestEvent *e = ge_of(key);
-    __atomic_store_n(&e->signaled, (uint32_t)(signaled ? 1 : 0), __ATOMIC_RELAXED);
-    e->autoclear = clear_mode == 1 ? 1 : 0;
-    memset(e->reserved, 0, sizeof e->reserved);
-    __atomic_store_n(&e->seq, 0u, __ATOMIC_RELEASE);
-}
-static void event_fini(uint64_t key) { (void)key; }
+static void event_init(uint64_t key, int signaled, int clear_mode) { nn_os_event_init(GP(key), signaled != 0, clear_mode); }
+static void event_fini(uint64_t key) { nn_os_event_fini(GP(key)); }
 static void event_signal(uint64_t key) {
-    GuestEvent *e = ge_of(key);
-    __atomic_store_n(&e->signaled, 1u, __ATOMIC_RELEASE);
-    __atomic_add_fetch(&e->seq, 1u, __ATOMIC_RELEASE);
-    syscall(SYS_futex, &e->seq, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+    nn_os_event_signal(GP(key));
     poke_multiwait_key(key);
 }
-static void event_clear(uint64_t key) {
-    __atomic_store_n(&ge_of(key)->signaled, 0u, __ATOMIC_RELEASE);
-}
-static int event_peek(uint64_t key) {
-    GuestEvent *e = ge_of(key);
-    if (e->autoclear) {
-        uint32_t expected = 1u;
-        return __atomic_compare_exchange_n(&e->signaled, &expected, 0u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
-    }
-    return __atomic_load_n(&e->signaled, __ATOMIC_ACQUIRE) != 0;
-}
+static void event_clear(uint64_t key) { nn_os_event_clear(GP(key)); }
+static int event_peek(uint64_t key) { return nn_os_event_wait(GP(key), 0, true) ? 1 : 0; }
 static int event_wait(uint64_t key, int64_t timeout_ns, int try_only) {
-    GuestEvent *e = ge_of(key);
-    if (try_only) return event_peek(key);
-    int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
-    for (;;) {
-        if (event_peek(key)) return 1;
-        const uint32_t q = __atomic_load_n(&e->seq, __ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&e->signaled, __ATOMIC_RELAXED) != 0) continue;
-        if (timeout_ns > 0) {
-            const int64_t rem = deadline - hos_now_ns();
-            if (rem <= 0) return event_peek(key);
-            struct timespec ts = {(time_t)(rem / 1000000000LL), (long)(rem % 1000000000LL)};
-            syscall(SYS_futex, &e->seq, FUTEX_WAIT_PRIVATE, q, &ts, NULL, 0);
-        } else {
-            syscall(SYS_futex, &e->seq, FUTEX_WAIT_PRIVATE, q, NULL, NULL, 0);
-        }
-    }
+    return nn_os_event_wait(GP(key), timeout_ns, try_only != 0) ? 1 : 0;
 }
-#else
-static void event_init(uint64_t key, int signaled, int clear_mode) {
-    Obj *e = fresh(key, K_EVENT);
-    e->signaled = signaled;
-    e->autoclear = clear_mode == 1;   /* EventClearMode_AutoClear = 1, ManualClear = 0 */
-}
-static void event_fini(uint64_t key) { drop(key); }
-static void event_signal(uint64_t key) {
-    Obj *e = obj(key, K_EVENT);
-    os_mutex_lock(&e->lk);
-    e->signaled = 1;
-    os_mutex_unlock(&e->lk);
-    crit_wake(&e->cv), os_cond_broadcast(&e->cv);
-    poke_multiwait_key(key);
-}
-static void event_clear(uint64_t key) {
-    Obj *e = obj(key, K_EVENT);
-    os_mutex_lock(&e->lk);
-    e->signaled = 0;
-    os_mutex_unlock(&e->lk);
-}
-static int event_wait(uint64_t key, int64_t timeout_ns, int try_only) {
-    Obj *e = obj(key, K_EVENT);
-    int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
-    if (!try_only) spin_until_set(e, &e->signaled);
-    os_mutex_lock(&e->lk);
-    while (!e->signaled) {
-        if (try_only || (timeout_ns > 0 && !wait_until(e, deadline))) break;
-        if (timeout_ns <= 0) hos_cv_sleep(&e->cv, &e->lk, OS_FOREVER);
-    }
-    int got = e->signaled;
-    if (got && e->autoclear) e->signaled = 0;
-    os_mutex_unlock(&e->lk);
-    return got;
-}
-static int event_peek(uint64_t key) {
-    Obj *e = obj_nockpt(key, K_EVENT);
-    os_mutex_lock(&e->lk);
-    const int got = e->signaled;
-    if (got && e->autoclear) e->signaled = 0;
-    os_mutex_unlock(&e->lk);
-    return got;
-}
-#endif
 
 /* SignalEvent from host code (any host thread): devices the OS layer emulates, the video decoder for one. */
 void hos_event_signal(uint64_t guest_event) { event_signal(guest_event); }
@@ -949,134 +797,21 @@ HLE(_ZN2nn2os26TimedPeekLightMessageQueueEPmPKNS0_21LightMessageQueueTypeENS_8Ti
     RET(ok);
 }
 
-/* ---- reader/writer locks: in-struct futex on Linux matching libs/src/os/os_ReaderWriterLock.cpp ---------- */
-#ifndef _WIN32
-#define RW_WRITE_HELD (1u << 30)
-#define RW_READ_MASK  (RW_WRITE_HELD - 1)
-typedef struct GuestRwLock {
-    volatile uint32_t state;
-    volatile uint32_t owner;
-    uint32_t write_count;
-    volatile uint32_t seq;
-} GuestRwLock;
-static inline GuestRwLock *grw_of(uint64_t key) { return (GuestRwLock *)GP(key); }
-static void rw_read(uint64_t key) {
-    GuestRwLock *rw = grw_of(key);
-    if (__atomic_load_n(&rw->owner, __ATOMIC_RELAXED) == gm_tid()) {
-        __atomic_add_fetch(&rw->state, 1, __ATOMIC_ACQUIRE);
-        return;
-    }
-    for (;;) {
-        uint32_t s = __atomic_load_n(&rw->state, __ATOMIC_RELAXED);
-        if (!(s & RW_WRITE_HELD)) {
-            if (__atomic_compare_exchange_n(&rw->state, &s, s + 1, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return;
-            continue;
-        }
-        const uint32_t q = __atomic_load_n(&rw->seq, __ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&rw->state, __ATOMIC_RELAXED) & RW_WRITE_HELD)
-            syscall(SYS_futex, &rw->seq, FUTEX_WAIT_PRIVATE, q, NULL, NULL, 0);
-    }
-}
-static int rw_try_read(uint64_t key) {
-    GuestRwLock *rw = grw_of(key);
-    if (__atomic_load_n(&rw->owner, __ATOMIC_RELAXED) == gm_tid()) {
-        __atomic_add_fetch(&rw->state, 1, __ATOMIC_ACQUIRE);
-        return 1;
-    }
-    for (;;) {
-        uint32_t s = __atomic_load_n(&rw->state, __ATOMIC_RELAXED);
-        if (s & RW_WRITE_HELD) return 0;
-        if (__atomic_compare_exchange_n(&rw->state, &s, s + 1, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return 1;
-    }
-}
-static void rw_unread(uint64_t key) {
-    GuestRwLock *rw = grw_of(key);
-    const uint32_t prev = __atomic_fetch_sub(&rw->state, 1, __ATOMIC_RELEASE);
-    if ((prev & RW_READ_MASK) == 1) {
-        __atomic_add_fetch(&rw->seq, 1, __ATOMIC_RELEASE);
-        syscall(SYS_futex, &rw->seq, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
-    }
-}
+/* ---- reader/writer locks: in-struct futex in libs/src/os/os_ReaderWriterLock.cpp -------------------------- */
+static void rw_init(uint64_t key) { nn_os_rwlock_init(GP(key)); }
+static void rw_fini(uint64_t key) { nn_os_rwlock_fini(GP(key)); }
+static void rw_read(uint64_t key) { nn_os_rwlock_acquire_read(GP(key)); }
+static int rw_try_read(uint64_t key) { return nn_os_rwlock_try_acquire_read(GP(key)) ? 1 : 0; }
+static void rw_unread(uint64_t key) { nn_os_rwlock_release_read(GP(key)); }
 static int rw_write(uint64_t key, int try_only) {
-    GuestRwLock *rw = grw_of(key);
-    const uint32_t tid = gm_tid();
-    if (__atomic_load_n(&rw->owner, __ATOMIC_RELAXED) == tid) { rw->write_count++; return 1; }
-    for (;;) {
-        uint32_t expected = 0;
-        if (__atomic_compare_exchange_n(&rw->state, &expected, RW_WRITE_HELD, 1, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
-            __atomic_store_n(&rw->owner, tid, __ATOMIC_RELAXED);
-            rw->write_count = 1;
-            return 1;
-        }
-        if (try_only) return 0;
-        const uint32_t q = __atomic_load_n(&rw->seq, __ATOMIC_ACQUIRE);
-        if (__atomic_load_n(&rw->state, __ATOMIC_RELAXED) != 0)
-            syscall(SYS_futex, &rw->seq, FUTEX_WAIT_PRIVATE, q, NULL, NULL, 0);
-    }
-}
-static void rw_unwrite(uint64_t key) {
-    GuestRwLock *rw = grw_of(key);
-    if (__atomic_load_n(&rw->owner, __ATOMIC_RELAXED) != gm_tid() || --rw->write_count > 0) return;
-    __atomic_store_n(&rw->owner, 0, __ATOMIC_RELAXED);
-    __atomic_and_fetch(&rw->state, ~RW_WRITE_HELD, __ATOMIC_RELEASE);
-    __atomic_add_fetch(&rw->seq, 1, __ATOMIC_RELEASE);
-    syscall(SYS_futex, &rw->seq, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
-}
-static void rw_init(uint64_t key) { memset(GP(key), 0, 0x30); }
-static void rw_fini(uint64_t key) { memset(GP(key), 0, 0x30); }
-static int rw_is_write_held(uint64_t key) {
-    return __atomic_load_n(&grw_of(key)->owner, __ATOMIC_RELAXED) == gm_tid();
-}
-#else
-static void rw_init(uint64_t key) { fresh(key, K_RWLOCK); }
-static void rw_fini(uint64_t key) { drop(key); }
-static void rw_read(uint64_t key) {
-    Obj *l = obj(key, K_RWLOCK);
-    HosThread *self = hos_self();
-    os_mutex_lock(&l->lk);
-    while (l->owner && l->owner != self) hos_cv_sleep(&l->cv, &l->lk, OS_FOREVER);
-    l->readers++;
-    os_mutex_unlock(&l->lk);
-}
-static int rw_try_read(uint64_t key) {
-    Obj *l = obj(key, K_RWLOCK);
-    HosThread *self = hos_self();
-    os_mutex_lock(&l->lk);
-    int ok = !l->owner || l->owner == self;
-    if (ok) l->readers++;
-    os_mutex_unlock(&l->lk);
-    return ok;
-}
-static void rw_unread(uint64_t key) {
-    Obj *l = obj(key, K_RWLOCK);
-    os_mutex_lock(&l->lk);
-    if (l->readers > 0) l->readers--;
-    os_mutex_unlock(&l->lk);
-    crit_wake(&l->cv), os_cond_broadcast(&l->cv);
-}
-static int rw_write(uint64_t key, int try_only) {
-    Obj *l = obj(key, K_RWLOCK);
-    HosThread *self = hos_self();
-    os_mutex_lock(&l->lk);
-    if (l->owner == self) { l->count++; os_mutex_unlock(&l->lk); return 1; }
-    while (l->owner || l->readers) {
-        if (try_only) { os_mutex_unlock(&l->lk); return 0; }
-        hos_cv_sleep(&l->cv, &l->lk, OS_FOREVER);
-    }
-    l->owner = self;
-    l->count = 1;
-    os_mutex_unlock(&l->lk);
+    if (try_only) return nn_os_rwlock_try_acquire_write(GP(key)) ? 1 : 0;
+    nn_os_rwlock_acquire_write(GP(key));
     return 1;
 }
-static void rw_unwrite(uint64_t key) {
-    Obj *l = obj(key, K_RWLOCK);
-    os_mutex_lock(&l->lk);
-    if (l->owner == hos_self() && --l->count == 0) l->owner = NULL;
-    os_mutex_unlock(&l->lk);
-    crit_wake(&l->cv), os_cond_broadcast(&l->cv);
+static void rw_unwrite(uint64_t key) { nn_os_rwlock_release_write(GP(key)); }
+static int rw_is_write_held(uint64_t key) {
+    return nn_os_rwlock_is_write_lock_held_by_current_thread(GP(key)) ? 1 : 0;
 }
-static int rw_is_write_held(uint64_t key) { return obj(key, K_RWLOCK)->owner == hos_self(); }
-#endif
 HLE(_ZN2nn2os26InitializeReaderWriterLockEPNS0_20ReaderWriterLockTypeE) { rw_init(ARG(0)); }
 HLE(_ZN2nn2os24FinalizeReaderWriterLockEPNS0_20ReaderWriterLockTypeE) { rw_fini(ARG(0)); }
 HLE(_ZN2nn2os15AcquireReadLockEPNS0_20ReaderWriterLockTypeE) { rw_read(ARG(0)); }
