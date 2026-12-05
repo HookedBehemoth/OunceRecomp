@@ -328,7 +328,7 @@ void TestDisplayFrameAndWindow() {
     NN_TEST_CHECK(window.cropDirty == 0 && s_Log.crops == 1);
 
     agl::DisplayFrame frame{};
-    frame.presentMode = 2;
+    frame.presentMode = agl::DisplayFrame::PresentMode::Window;
     frame.pWindow = &window;
     frame.Present();
     NN_TEST_CHECK(s_Log.presents == 1 && window.lastPresentedTexture == 2 && window.formatDirty == 0 && s_Log.windowInits == 1);

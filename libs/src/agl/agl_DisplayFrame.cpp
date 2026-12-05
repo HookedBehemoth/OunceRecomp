@@ -5,6 +5,7 @@
 #include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
@@ -14,20 +15,96 @@ namespace agl {
 namespace {
 
 constexpr u64 kForever = ~0ull;
+constexpr u32 kInvalidWaitIndex = ~0u;
+constexpr u32 kEventWaitEqual = 0;
+constexpr u32 kEventSignalCpu = 0;
+constexpr u32 kFenceAllCommands = 0;
+constexpr s32 kMaxClampedFps = 60;
+constexpr s64 kNsPerSecond = 1000000000;
 
-void CallGuestCallback1(void* pFn, u32 arg) {
+constexpr usize kVirtual_ReadGpuTimestamps = 0x100 / 8;
+constexpr usize kVirtual_EndGate = 0x118 / 8;
+constexpr usize kSubmitVirtual_Submit = 0;
+constexpr usize kSubmitVirtual_HasPending = 2;
+
+void CallSyncCallback(void* pFn, u32 phase) {
     engine::CodeRegisters regs{};
     regs.wholeCount = 1;
-    regs.wholes[0] = arg;
-    engine::RunCode("DisplayFrame::FrameCallback", pFn, regs);
+    regs.wholes[0] = phase;
+    engine::RunCode("DisplayFrame::SyncCallback", pFn, regs);
+}
+
+void CallMember0(const char* pName, void* pObj, usize slot) {
+    engine::CodeRegisters regs{};
+    regs.wholeCount = 1;
+    regs.wholes[0] = reinterpret_cast<u64>(pObj);
+    engine::RunCode(pName, engine::GetVirtual(pObj, slot), regs);
+}
+
+void UpdateWindowFormatForHdr(BlitWindow& window, bool enableHdr, bool useScrgb) {
+    if (enableHdr) {
+        if (window.format == BlitWindow::Format_Rgba16f || window.format == BlitWindow::Format_Rgb10a2) return;
+        window.format = useScrgb ? BlitWindow::Format_Rgba16f : BlitWindow::Format_Rgb10a2;
+        window.formatDirty = 1;
+        return;
+    }
+    if (window.format != BlitWindow::Format_Rgb10a2 && window.format != BlitWindow::Format_Rgba16f) return;
+    window.format = BlitWindow::Format_Rgba8;
+    window.formatDirty = 1;
+}
+
+void StepDisplayState(DisplayFrame& frame) {
+    using State = DisplayFrame::State;
+    using Req = DisplayFrame::StateRequest;
+    const u32 s = static_cast<u32>(frame.state);
+    switch (frame.stateRequest) {
+    case Req::None:
+        if (frame.state == State::Resuming) frame.state = State::Paused;
+        else if (frame.state == State::Stopping) frame.state = State::Active;
+        return;
+    case Req::Resume:
+        if ((s & ~2u) == 0) frame.state = State::Resuming;
+        frame.stateRequest = Req::None;
+        return;
+    case Req::Pause:
+        if ((s | 2u) == 3u) frame.state = State::Stopping;
+        frame.stateRequest = Req::None;
+        return;
+    default:
+        frame.stateRequest = Req::None;
+        return;
+    }
+}
+
+void UpdateActiveTextureCount(DisplayFrame& frame) {
+    BlitWindow& window = *frame.pWindow;
+    if (frame.isFenceBeforeAcquire == 1) {
+        if (frame.vsyncFreeRun == 1 && window.numActiveTextures != 2) window.SetNumActiveTextures(2);
+        return;
+    }
+    if (frame.activeTextureMode == DisplayFrame::ActiveTextureMode::Auto) {
+        if (window.numActiveTextures != 2) {
+            if (frame.gpuTime >= frame.gpuThresholdLow &&
+                (frame.acquireEndTick - frame.acquireStartTick) <= frame.gpuThresholdHigh && window.texture != 1) {
+                window.SetNumActiveTextures(2);
+            }
+        } else if (frame.gpuTime > frame.gpuThresholdLow) {
+            window.SetNumActiveTextures(3);
+        }
+        return;
+    }
+    if (frame.activeTextureMode == DisplayFrame::ActiveTextureMode::Double) {
+        if (window.numActiveTextures != 2) window.SetNumActiveTextures(2);
+    } else if (frame.activeTextureMode == DisplayFrame::ActiveTextureMode::Triple) {
+        if (window.numActiveTextures != 3) window.SetNumActiveTextures(3);
+    }
+    window.cropDirty = 0;
+    frame.activeTextureMode = DisplayFrame::ActiveTextureMode::Auto;
 }
 
 }  // namespace
 
 void GraphicsDevice::BeginPrimaryGate() {
-    constexpr u32 kEventWaitEqual = 0;
-    constexpr u32 kEventSignalCpu = 0;
-    constexpr u32 kCounterTimestamp = 0x10;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     nn::gfx::CommandBuffer cmd(pImmediateCommands);
 
@@ -42,7 +119,7 @@ void GraphicsDevice::BeginPrimaryGate() {
     cmd.WaitEvent(&event, kEventWaitEqual, 1u);
 
     const u64 counterAddress = nn::gfx::Buffer::GetAddress(GetRecordCounterBuffer());
-    cmd.ReportCounter(kCounterTimestamp, counterAddress);
+    cmd.ReportCounter(static_cast<u32>(nn::gfx::CounterType::TimestampTop), counterAddress);
 
     if ((submitPreviousGate & 1u) != 0) {
         const u64 handle = cmd.EndRecording();
@@ -60,12 +137,11 @@ void GraphicsDevice::BeginPrimaryGate() {
 }
 
 void GraphicsDevice::SignalPrimaryEvent() {
-    constexpr u32 kEventSignalCpu = 0;
     nn::gfx::GetResourceBackend().EventSignal(&GetRecordEvent(), kEventSignalCpu, 1u);
 }
 
 void DisplayFrame::Present() {
-    if (presentMode != 2 || pWindow == nullptr || pWindow->isDrawn != 1) return;
+    if (!CanPresentWindow()) return;
     if (pPresentCallback != nullptr) {
         engine::RunCode("DisplayFrame::PresentCallback", reinterpret_cast<const void*>(pPresentCallback), {});
     }
@@ -81,14 +157,14 @@ void DisplayFrame::ReadGpuTimestamps() {
     const u8* pData = device.GetWaitCounterData();
     gfx.DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData);
     const u64 endNs = gfx.DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData + 0x10);
-    const s64 endTick = static_cast<s64>((static_cast<__int128>(endNs) * nn::os::GetSystemTickFrequency()) / 1000000000);
+    const s64 endTick = static_cast<s64>((static_cast<__int128>(endNs) * nn::os::GetSystemTickFrequency()) / kNsPerSecond);
     const s64 elapsed = endTick - frameStartTick;
-    deltaTick150 = elapsed;
-    maxTick140 = tick148 > elapsed ? tick148 : elapsed;
+    gpuElapsedTicks = elapsed;
+    maxFrameTicks = callbackTicks > elapsed ? callbackTicks : elapsed;
 }
 
 void DisplayFrame::SubmitPresent() {
-    if ((state & ~2u) != 0) {
+    if (!IsRunning()) {
         engine::SignalEvent(presentDoneEvent);
         return;
     }
@@ -104,7 +180,8 @@ void DisplayFrame::SubmitPresent() {
         engine::CodeRegisters checkRegs{};
         checkRegs.wholeCount = 1;
         checkRegs.wholes[0] = reinterpret_cast<u64>(&pSubmitHandler);
-        submittedByHandler = (engine::RunCode("DisplayFrame::SubmitCheck", engine::GetVirtual(&pSubmitHandler, 2), checkRegs).whole & 1u) != 0;
+        submittedByHandler =
+            (engine::RunCode("DisplayFrame::SubmitCheck", engine::GetVirtual(&pSubmitHandler, kSubmitVirtual_HasPending), checkRegs).whole & 1u) != 0;
     }
     if (submittedByHandler) {
         engine::CodeRegisters subRegs{};
@@ -112,48 +189,35 @@ void DisplayFrame::SubmitPresent() {
         subRegs.wholes[0] = reinterpret_cast<u64>(&pSubmitHandler);
         subRegs.wholes[1] = reinterpret_cast<u64>(device.pQueue);
         subRegs.wholes[2] = reinterpret_cast<u64>(&device.lastCommandHandle);
-        engine::RunCode("DisplayFrame::Submit", engine::GetVirtual(&pSubmitHandler, 0), subRegs);
+        engine::RunCode("DisplayFrame::Submit", engine::GetVirtual(&pSubmitHandler, kSubmitVirtual_Submit), subRegs);
     } else {
-        gfx.QueueSubmitCommands(device.pQueue, 1, &device.lastCommandHandle);
+        nn::gfx::Queue::SubmitCommands(device.pQueue, 1, &device.lastCommandHandle);
     }
 
-    gfx.QueueFenceSync(device.pQueue, device.GetRecordFence(), 0, 0);
-    gfx.QueueFlush(device.pQueue);
+    nn::gfx::Queue::FenceSync(device.pQueue, device.GetRecordFence(), kFenceAllCommands, 0);
+    nn::gfx::Queue::Flush(device.pQueue);
 
-    if (hdrEnabled == 1 && hdrAllowed != 0) {
-        if (pWindow->format != BlitWindow::Format_Rgba16f && pWindow->format != BlitWindow::Format_Rgb10a2) {
-            pWindow->format = hdrScrgb != 0 ? BlitWindow::Format_Rgba16f : BlitWindow::Format_Rgb10a2;
-            pWindow->formatDirty = 1;
-        }
-    } else if (pWindow->format == BlitWindow::Format_Rgb10a2 || pWindow->format == BlitWindow::Format_Rgba16f) {
-        pWindow->format = BlitWindow::Format_Rgba8;
-        pWindow->formatDirty = 1;
-    }
+    UpdateWindowFormatForHdr(*pWindow, hdrEnabled == 1 && hdrAllowed != 0, hdrScrgb != 0);
 
-    if (waitEventFlag == 1) {
-        const s64 sleepTicks = nn::os::GetSystemTickFrequency() / 1000;
-        const s64 sleepSpan = nn::os::ConvertToTimeSpan(sleepTicks);
+    if (waitsGpuEvent == 1) {
+        const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 1000);
         while (gfx.EventGetValue(&device.GetRecordEvent()) != 1) nn::os::SleepThread(sleepSpan);
     }
 
-    engine::CodeRegisters tsRegs{};
-    tsRegs.wholeCount = 1;
-    tsRegs.wholes[0] = reinterpret_cast<u64>(this);
-    engine::RunCode("DisplayFrame::Timestamps", engine::GetVirtual(this, 0x100 / 8), tsRegs);
+    CallMember0("DisplayFrame::Timestamps", this, kVirtual_ReadGpuTimestamps);
     engine::UnlockMutex(&device.queueMutex);
     engine::SignalEvent(presentDoneEvent);
 }
 
 void DisplayFrame::WaitVsync() {
     engine::WaitSystemEvent(vsyncEvent);
-    if (vsyncNoClamp == 0 && targetFps < 60 && targetFps > 0) {
-        const s64 minTicks = (nn::os::GetSystemTickFrequency() * 9) / (10 * targetFps);
-        while (static_cast<s64>(engine::SystemTick()) - frameStartTick < minTicks) engine::WaitSystemEvent(vsyncEvent);
-    }
+    if (vsyncFreeRun != 0 || targetFps >= kMaxClampedFps || targetFps <= 0) return;
+    const s64 minTicks = (nn::os::GetSystemTickFrequency() * 9) / (10 * targetFps);
+    while (static_cast<s64>(engine::SystemTick()) - frameStartTick < minTicks) engine::WaitSystemEvent(vsyncEvent);
 }
 
 void DisplayFrame::EndWaitAndGate() {
-    if ((flags24f & 3u) == 3u) {
+    if (IsSuspended()) {
         if (targetFps > 0) {
             const s64 frameTicks = nn::os::GetSystemTickFrequency() / targetFps;
             const s64 rem = (frameStartTick + frameTicks) - static_cast<s64>(engine::SystemTick());
@@ -163,48 +227,48 @@ void DisplayFrame::EndWaitAndGate() {
     }
 
     GraphicsDevice& device = GetGraphicsDevice();
-    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    if (state == 0 || state == 3) {
-        const u32 waitIdx = device.waitIndex;
-        if (pFrameCallback != nullptr) {
-            const s64 t0 = static_cast<s64>(engine::SystemTick());
-            CallGuestCallback1(pFrameCallback, 0);
-            tick148 += static_cast<s64>(engine::SystemTick()) - t0;
-        }
-        if (waitOrderFlag == 1) {
-            if (waitIdx != ~0u) gfx.SyncWait(device.GetWaitFence(), kForever);
-            gateEndTick = static_cast<s64>(engine::SystemTick());
-            if (presentMode == 2 && pWindow->isDrawn == 1) {
-                gpuTime = gateEndTick - acquireEndTick;
-                acquireStartTick = static_cast<s64>(engine::SystemTick());
-                gfx.SyncWait(pWindow->pAcquireSync, kForever);
-                acquireEndTick = static_cast<s64>(engine::SystemTick());
-            } else {
-                WaitVsync();
-            }
+    if (!IsRunning()) {
+        if (vsyncWaitEnabled != 0) WaitVsync();
+        device.SignalPrimaryEvent();
+        return;
+    }
+
+    const u32 waitIdx = device.waitIndex;
+    if (pSyncCallback != nullptr) {
+        const s64 t0 = static_cast<s64>(engine::SystemTick());
+        CallSyncCallback(pSyncCallback, 0);
+        callbackTicks += static_cast<s64>(engine::SystemTick()) - t0;
+    }
+
+    if (isFenceBeforeAcquire == 1) {
+        if (waitIdx != kInvalidWaitIndex) nn::gfx::Sync::Wait(device.GetWaitFence(), kForever);
+        gateEndTick = static_cast<s64>(engine::SystemTick());
+        if (CanPresentWindow()) {
+            gpuTime = gateEndTick - acquireEndTick;
+            acquireStartTick = static_cast<s64>(engine::SystemTick());
+            nn::gfx::Sync::Wait(pWindow->pAcquireSync, kForever);
+            acquireEndTick = static_cast<s64>(engine::SystemTick());
         } else {
-            if (presentMode == 2 && pWindow->isDrawn == 1) gfx.SyncWait(pWindow->pAcquireSync, kForever);
-            else WaitVsync();
-            if (waitIdx != ~0u) gfx.SyncWait(device.GetWaitFence(), kForever);
-            if (waitMode24d != 0xff) {
-                waitOrderFlag = 1;
-                if (waitMode24d == 2) waitMode24d = 0xff;
-            }
+            WaitVsync();
         }
-        if (waitIdx != ~0u) {
-            s64 t0 = 0;
-            if (pFrameCallback != nullptr) {
-                t0 = static_cast<s64>(engine::SystemTick());
-                CallGuestCallback1(pFrameCallback, 1);
-            }
-            engine::CodeRegisters endRegs{};
-            endRegs.wholeCount = 1;
-            endRegs.wholes[0] = reinterpret_cast<u64>(this);
-            engine::RunCode("DisplayFrame::EndGate", engine::GetVirtual(this, 0x118 / 8), endRegs);
-            if (pFrameCallback != nullptr) tick148 += static_cast<s64>(engine::SystemTick()) - t0;
+    } else {
+        if (CanPresentWindow()) nn::gfx::Sync::Wait(pWindow->pAcquireSync, kForever);
+        else WaitVsync();
+        if (waitIdx != kInvalidWaitIndex) nn::gfx::Sync::Wait(device.GetWaitFence(), kForever);
+        if (activeTextureMode != ActiveTextureMode::Auto) {
+            isFenceBeforeAcquire = 1;
+            if (activeTextureMode == ActiveTextureMode::ForceDouble) activeTextureMode = ActiveTextureMode::Auto;
         }
-    } else if (vsyncWaitEnabled != 0) {
-        WaitVsync();
+    }
+
+    if (waitIdx != kInvalidWaitIndex) {
+        s64 t0 = 0;
+        if (pSyncCallback != nullptr) {
+            t0 = static_cast<s64>(engine::SystemTick());
+            CallSyncCallback(pSyncCallback, 1);
+        }
+        CallMember0("DisplayFrame::EndGate", this, kVirtual_EndGate);
+        if (pSyncCallback != nullptr) callbackTicks += static_cast<s64>(engine::SystemTick()) - t0;
     }
 
     device.SignalPrimaryEvent();
@@ -212,49 +276,14 @@ void DisplayFrame::EndWaitAndGate() {
 
 void DisplayFrame::WaitPresentAcquire() {
     engine::WaitEvent(presentDoneEvent);
-    if ((flags24f & 3u) != 3u) {
-        if (stateRequest == 0) {
-            if (state == 3) state = 1;
-            else if (state == 2) state = 0;
-        } else if (stateRequest == 2) {
-            if ((state & ~2u) == 0) state = 3;
-            stateRequest = 0;
-        } else if (stateRequest == 1) {
-            if ((state | 2u) == 3) state = 2;
-            stateRequest = 0;
-        } else {
-            stateRequest = 0;
-        }
-    }
-
-    if ((state == 0 || state == 3) && presentMode == 2 && pWindow != nullptr && pWindow->isDrawn == 1) {
-        if (waitOrderFlag == 1) {
-            if (vsyncNoClamp == 1 && pWindow->numActiveTextures != 2) pWindow->SetNumActiveTextures(2);
-        } else if (waitMode24d == 0xff) {
-            if (pWindow->numActiveTextures != 2) {
-                if (gpuTime >= gpuThresholdLow && (acquireEndTick - acquireStartTick) <= gpuThresholdHigh &&
-                    pWindow->texture != 1) {
-                    pWindow->SetNumActiveTextures(2);
-                }
-            } else if (gpuTime > gpuThresholdLow) {
-                pWindow->SetNumActiveTextures(3);
-            }
-        } else {
-            if (waitMode24d == 0) {
-                if (pWindow->numActiveTextures != 2) pWindow->SetNumActiveTextures(2);
-            } else if (waitMode24d == 1) {
-                if (pWindow->numActiveTextures != 3) pWindow->SetNumActiveTextures(3);
-            }
-            pWindow->cropDirty = 0;
-            waitMode24d = 0xff;
-        }
-
-        if ((flags24f & 3u) != 3u) {
+    if (!IsSuspended()) StepDisplayState(*this);
+    if (IsRunning() && CanPresentWindow()) {
+        UpdateActiveTextureCount(*this);
+        if (!IsSuspended()) {
             GraphicsDevice& device = GetGraphicsDevice();
             pWindow->AcquireTexture(device.waitIndex, device.recordIndex, device.ringCount);
         }
     }
-
     if (pWindow != nullptr) pWindow->ApplyCropIfDirty();
 }
 

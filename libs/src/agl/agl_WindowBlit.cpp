@@ -244,11 +244,11 @@ void BlitWindow::RecreateIfDirty() {
 
     if (formatDirty != 1) return;
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    gfx.SyncWait(pAcquireSync, kForever);
+    nn::gfx::Sync::Wait(pAcquireSync, kForever);
 
     GraphicsDevice& device = GetGraphicsDevice();
     engine::LockMutex(&device.queueMutex);
-    gfx.QueueFinish(device.pQueue);
+    nn::gfx::Queue::Finish(device.pQueue);
     gfx.WindowFinalize(pNvnWindow);
 
     const u32 count = std::min<u32>(numTextures, TextureCount);
