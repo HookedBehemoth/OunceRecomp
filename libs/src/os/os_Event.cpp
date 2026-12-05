@@ -70,7 +70,9 @@ bool WaitImpl(FutexEvent* e, s64 timeoutNs, bool tryOnly) {
 void InitializeEvent(EventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
 }
-void FinalizeEvent(EventType* pEvent) { std::memset(pEvent->storage, 0, sizeof(pEvent->storage)); }
+// Guest teardown (e.g. nn::movie's MovieOperateThread) can call FinalizeEvent after freeing the containing
+// block; zeroing storage here clobbers reallocated memory (such as MediaExtractor's DataSource callbacks).
+void FinalizeEvent(EventType* pEvent) { (void)pEvent; }
 void SignalEvent(EventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearEvent(EventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitEvent(EventType* pEvent) { WaitImpl(AsFutex(pEvent), 0, false); }
@@ -79,7 +81,7 @@ bool TryWaitEvent(EventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
 void InitializeSystemEvent(SystemEventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
 }
-void FinalizeSystemEvent(SystemEventType* pEvent) { std::memset(pEvent->storage, 0, sizeof(pEvent->storage)); }
+void FinalizeSystemEvent(SystemEventType* pEvent) { (void)pEvent; }
 void SignalSystemEvent(SystemEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearSystemEvent(SystemEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitSystemEvent(SystemEventType* pEvent) { WaitImpl(AsFutex(pEvent), 0, false); }
