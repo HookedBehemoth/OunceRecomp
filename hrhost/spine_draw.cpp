@@ -1,9 +1,6 @@
 // The drawing helpers' entry points (docs/graphics/seam/frame-spine.md)
 #include "hr_host.h"
 
-#include <chrono>
-#include <thread>
-
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_DynamicTextureAllocator.h"
@@ -16,14 +13,6 @@
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
-#include "nn/os/os_Tick.h"
-
-// The system's clock and sleep, for a thread that waits for another's update of a program or a sampler
-namespace nn::os {
-s64 GetSystemTickFrequency() { return 31250000; }
-s64 ConvertToTimeSpan(s64 tick) { return tick * 1000000000 / GetSystemTickFrequency(); }
-void SleepThread(s64 timeSpan) { std::this_thread::sleep_for(std::chrono::nanoseconds(timeSpan)); }
-}  // namespace nn::os
 
 namespace {
 agl::DrawHolder& Holder(void* holder) { return *static_cast<agl::DrawHolder*>(holder); }

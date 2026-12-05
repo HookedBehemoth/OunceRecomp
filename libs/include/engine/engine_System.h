@@ -21,12 +21,10 @@ void FinalizeMutex(void* pMutex);
 void WaitEvent(void* pEvent);
 void SignalEvent(void* pEvent);
 void WaitSystemEvent(void* pEvent);
-void YieldThread();
 u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
 void AtomicWait(const void* pValue, u64 monitor);
 void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
-u64 SystemTick();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
 void NameLayerList();

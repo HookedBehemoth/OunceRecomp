@@ -9,6 +9,7 @@
 #include "engine/engine_Virtual.h"
 #include "nn/util/util_Memory.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/os/os_Tick.h"
 
 namespace gsys {
 namespace {
@@ -90,7 +91,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     const s32 profileCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[profileCore] & 1u) == 0) {
         profileSlot[profileCore] = 2;
-        profileStart[profileCore] = engine::SystemTick();
+        profileStart[profileCore] = static_cast<u64>(nn::os::GetSystemTick());
     }
 
     const s32 core = static_cast<s32>(engine::WorkerIndex());
@@ -125,7 +126,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
 
     const s32 endCore = static_cast<s32>(engine::WorkerIndex());
     if ((profileOff[endCore] & 1u) == 0) {
-        const u64 elapsed = engine::SystemTick() - profileStart[endCore];
+        const u64 elapsed = static_cast<u64>(nn::os::GetSystemTick()) - profileStart[endCore];
         const s32 slot = profileSlot[endCore];
         profileTicks[slot] += elapsed;
         profileSlot[endCore] = -1;

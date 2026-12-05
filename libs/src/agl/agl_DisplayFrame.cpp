@@ -233,14 +233,14 @@ void DisplayFrame::WaitVsync() {
     engine::WaitSystemEvent(vsyncEvent);
     if (vsyncFreeRun != 0 || targetFps >= kMaxClampedFps || targetFps <= 0) return;
     const s64 minTicks = (nn::os::GetSystemTickFrequency() * 9) / (10 * targetFps);
-    while (static_cast<s64>(engine::SystemTick()) - frameStartTick < minTicks) engine::WaitSystemEvent(vsyncEvent);
+    while (nn::os::GetSystemTick() - frameStartTick < minTicks) engine::WaitSystemEvent(vsyncEvent);
 }
 
 void DisplayFrame::EndWaitAndGate() {
     if (IsSuspended()) {
         if (targetFps > 0) {
             const s64 frameTicks = nn::os::GetSystemTickFrequency() / targetFps;
-            const s64 rem = (frameStartTick + frameTicks) - static_cast<s64>(engine::SystemTick());
+            const s64 rem = (frameStartTick + frameTicks) - nn::os::GetSystemTick();
             if (rem >= 1) nn::os::SleepThread(nn::os::ConvertToTimeSpan(rem));
         }
         return;
@@ -255,19 +255,19 @@ void DisplayFrame::EndWaitAndGate() {
 
     const u32 waitIdx = device.waitIndex;
     if (pSyncCallback != nullptr) {
-        const s64 t0 = static_cast<s64>(engine::SystemTick());
+        const s64 t0 = nn::os::GetSystemTick();
         CallSyncCallback(pSyncCallback, 0);
-        callbackTicks += static_cast<s64>(engine::SystemTick()) - t0;
+        callbackTicks += nn::os::GetSystemTick() - t0;
     }
 
     if (isFenceBeforeAcquire == 1) {
         if (waitIdx != kInvalidWaitIndex) nn::gfx::Sync::Wait(device.GetWaitFence(), kForever);
-        gateEndTick = static_cast<s64>(engine::SystemTick());
+        gateEndTick = nn::os::GetSystemTick();
         if (CanPresentWindow()) {
             gpuTime = gateEndTick - acquireEndTick;
-            acquireStartTick = static_cast<s64>(engine::SystemTick());
+            acquireStartTick = nn::os::GetSystemTick();
             nn::gfx::Sync::Wait(pWindow->pAcquireSync, kForever);
-            acquireEndTick = static_cast<s64>(engine::SystemTick());
+            acquireEndTick = nn::os::GetSystemTick();
         } else {
             WaitVsync();
         }
@@ -284,11 +284,11 @@ void DisplayFrame::EndWaitAndGate() {
     if (waitIdx != kInvalidWaitIndex) {
         s64 t0 = 0;
         if (pSyncCallback != nullptr) {
-            t0 = static_cast<s64>(engine::SystemTick());
+            t0 = nn::os::GetSystemTick();
             CallSyncCallback(pSyncCallback, 1);
         }
         CallMember0("DisplayFrame::EndGate", this, kVirtual_EndGate);
-        if (pSyncCallback != nullptr) callbackTicks += static_cast<s64>(engine::SystemTick()) - t0;
+        if (pSyncCallback != nullptr) callbackTicks += nn::os::GetSystemTick() - t0;
     }
 
     device.SignalPrimaryEvent();

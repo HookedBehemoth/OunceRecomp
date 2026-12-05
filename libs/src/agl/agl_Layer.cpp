@@ -15,6 +15,7 @@
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_Layer3D.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Thread.h"
 
 namespace agl::lyr {
 
@@ -284,7 +285,7 @@ void Layer::BeginStep(LayerStep& step) {
 void Layer::EndStep(LayerStep& step) {
     // (the engine first asks whether the step is skipped, and does not use it)
     if (IsStepProfiled(step.step)) EndProfiler();
-    engine::YieldThread();
+    nn::os::YieldThread();
 }
 
 void Layer::DrawStep(LayerStep& step) {

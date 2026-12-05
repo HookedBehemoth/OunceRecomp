@@ -9,6 +9,7 @@
 #include "engine/engine_System.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/os/os_Thread.h"
 
 namespace gsys {
 
@@ -50,7 +51,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
         RecordRenderJobInGame(entry.pQueue, holder, pipeline.jobList, entry.pKey, entry.pPass, &entry.range, &arg);
         if (pipeline.pObject32f8 != nullptr) ReportRenderJob(pipeline.pObject32f8, &arg);
         index = Take(pipeline.runCounter);
-        engine::YieldThread();
+        nn::os::YieldThread();
     }
 }
 

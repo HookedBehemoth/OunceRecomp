@@ -14,7 +14,6 @@
 #include "nn/os/os_Tick.h"
 #include "test_harness.h"
 
-s64 nn::os::GetSystemTickFrequency() { return 19200000; }
 void engine::LockMutex(void*) {}
 void engine::UnlockMutex(void*) {}
 void engine::InitializeMutex(void*, u32, s32) {}

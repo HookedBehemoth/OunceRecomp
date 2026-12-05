@@ -534,12 +534,10 @@ typedef struct hr_host_api {
     X(void, hr_host_wait_event, (void* pEvent), (pEvent)) \
     X(void, hr_host_signal_event, (void* pEvent), (pEvent)) \
     X(void, hr_host_wait_system_event, (void* pEvent), (pEvent)) \
-    X(void, hr_host_yield_thread, (void), ()) \
     X(uint64_t, hr_host_atomic_monitor, (const void* pValue), (pValue)) \
     X(void, hr_host_atomic_wait, (const void* pValue, uint64_t monitor), (pValue, monitor)) \
     X(void, hr_host_atomic_notify_all, (const void* pValue), (pValue)) \
     X(uint32_t, hr_host_worker_index, (void), ()) \
-    X(uint64_t, hr_host_system_tick, (void), ()) \
     X(void*, hr_host_thread_value, (uint32_t slot), (slot)) \
     X(uint32_t, hr_host_whole_frames, (const void* pCounter, float frames), (pCounter, frames)) \
     X(void, hr_host_name_layer_list, (void), ()) \

@@ -26,7 +26,6 @@ void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);
 void imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(Ctx *c);
 void imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(Ctx *c);
-void imp__ZN2nn2os11YieldThreadEv(Ctx *c);                 /* hos_thread.c */
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
    between */
@@ -166,14 +165,12 @@ GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value
 uint64_t hr_host_atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
 void hr_host_atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
 void hr_host_atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
-void hr_host_yield_thread(void) { call_host(imp__ZN2nn2os11YieldThreadEv, NULL, 0); }
 void *hr_host_thread_value(uint32_t slot) {
     const uint64_t v = hos_tls_value(slot);
     return v ? GP(v) : NULL;
 }
 uint32_t hos_frame_whole_of(uint64_t at, float amount);   /* frame_counters.c */
 uint32_t hr_host_whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
-uint64_t hr_host_system_tick(void) { return hos_ticks(); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
