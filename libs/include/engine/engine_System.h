@@ -27,6 +27,7 @@ void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
 void NameLayerList();
 void NameComputeList();
+void NameGateList();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 IsMutexHeld(void* pMutex);   // by the calling thread
 u32 ParkFrames();   // the settings of the transient textures' places

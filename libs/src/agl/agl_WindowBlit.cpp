@@ -6,7 +6,10 @@
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
 
 namespace agl {
@@ -207,6 +210,80 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     void* pOverlay = *static_cast<void* const*>(addresses.pBlitOverlay);
     if (pOverlay != nullptr) DrawBlitOverlay(pOverlay, holder, &window);
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
+}
+
+void BlitWindow::SetPresentInterval(u8 interval) {
+    if (presentInterval == interval) return;
+    presentInterval = interval;
+    if (pNvnWindow != nullptr) nn::gfx::GetResourceBackend().WindowSetPresentInterval(pNvnWindow, interval);
+}
+
+void BlitWindow::SetNumActiveTextures(u8 count) {
+    numActiveTextures = count;
+    nn::gfx::GetResourceBackend().WindowSetNumActiveTextures(pNvnWindow, count);
+}
+
+void BlitWindow::AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount) {
+    waitIndex = recordIndex;
+    recordIndex = ringCount != 0 ? (recordIndex + 1) % ringCount : 0u;
+    s32 index = static_cast<s32>(texture);
+    nn::gfx::GetResourceBackend().WindowAcquireTexture(pNvnWindow, pAcquireSync, &index);
+    texture = static_cast<u32>(index);
+}
+
+void BlitWindow::ApplyCropIfDirty() {
+    if (cropDirty != 1) return;
+    nn::gfx::GetResourceBackend().WindowSetCrop(pNvnWindow, x0, y0, x1, y1);
+    cropDirty = 0;
+}
+
+void BlitWindow::RecreateIfDirty() {
+    constexpr u64 kForever = ~0ull;
+    constexpr u32 kTarget2D = 1;
+    constexpr u32 kFlagDisplay = 1;
+
+    if (formatDirty != 1) return;
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    gfx.SyncWait(pAcquireSync, kForever);
+
+    GraphicsDevice& device = GetGraphicsDevice();
+    engine::LockMutex(&device.queueMutex);
+    gfx.QueueFinish(device.pQueue);
+    gfx.WindowFinalize(pNvnWindow);
+
+    const u32 count = std::min<u32>(numTextures, TextureCount);
+    for (u32 i = 0; i < count; ++i) gfx.TextureFinalize(pTextures[i]);
+
+    nn::gfx::TextureDesc desc{};
+    desc.target = kTarget2D;
+    desc.width = static_cast<u32>(width);
+    desc.height = static_cast<u32>(height);
+    desc.depth = 1;
+    desc.levels = 1;
+    desc.format = format;
+    desc.flags = kFlagDisplay;
+
+    u64 offset = 0;
+    for (u32 i = 0; i < count; ++i) {
+        u64 size = 0;
+        u64 align = 0;
+        gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
+        const u64 aligned = align > 1 ? ((size + align - 1) / align) * align : size;
+        gfx.TextureInit(pTextures[i], device.pGfxDevice, desc, pMemoryPool, static_cast<s64>(offset));
+        offset += aligned;
+    }
+
+    nn::gfx::WindowDesc winDesc{};
+    winDesc.pNativeWindow = pNativeWindow;
+    winDesc.ppTextures = pTextures;
+    winDesc.numTextures = static_cast<s32>(numTextures);
+    winDesc.numActiveTextures = static_cast<s32>(numTextures);
+    winDesc.presentInterval = presentInterval;
+    gfx.WindowInit(pNvnWindow, device.pGfxDevice, winDesc);
+    gfx.WindowSetNumActiveTextures(pNvnWindow, numActiveTextures);
+    gfx.WindowSetCrop(pNvnWindow, x0, y0, x1, y1);
+    formatDirty = 0;
+    engine::UnlockMutex(&device.queueMutex);
 }
 
 }  // namespace agl

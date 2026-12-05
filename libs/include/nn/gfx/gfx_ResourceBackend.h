@@ -66,12 +66,24 @@ public:
     virtual void ProgramFinalize(void* pProgram) = 0;
     virtual bool ProgramSetShaders(void* pProgram, s32 count, const void* pShaders) = 0;
 
-    // Queue & Sync
+    // Queue & Sync & Event & Window
     virtual void QueueSubmitCommands(void* pQueue, s32 count, const u64* pHandles) = 0;
     virtual void QueueFlush(void* pQueue) = 0;
     virtual void QueueFinish(void* pQueue) = 0;
     virtual void QueueFenceSync(void* pQueue, void* pSync, u32 condition, u32 flags) = 0;
+    virtual void QueueWaitSync(void* pQueue, const void* pSync) {}
+    virtual void QueuePresentTexture(void* pQueue, void* pWindow, s32 textureIndex) {}
+    virtual bool SyncInit(void* pSync, void* pDevice) { return true; }
     virtual u32 SyncWait(const void* pSync, u64 timeout) = 0;
+    virtual void EventSignal(void* pEvent, u32 mode, u32 value) {}
+    virtual u32 EventGetValue(const void* pEvent) { return 0; }
+    virtual u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) { return 0; }
+    virtual bool WindowInit(void* pWindow, const void* pDevice, const WindowDesc& desc) { return true; }
+    virtual void WindowFinalize(void* pWindow) {}
+    virtual u32 WindowAcquireTexture(void* pWindow, void* pSync, s32* pTextureIndex) { return 0; }
+    virtual void WindowSetCrop(void* pWindow, s32 x, s32 y, s32 width, s32 height) {}
+    virtual void WindowSetNumActiveTextures(void* pWindow, s32 numActiveTextures) {}
+    virtual void WindowSetPresentInterval(void* pWindow, s32 presentInterval) {}
 };
 
 ResourceBackend& GetResourceBackend();

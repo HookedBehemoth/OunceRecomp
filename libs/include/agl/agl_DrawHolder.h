@@ -13,23 +13,79 @@ namespace lyr {
 struct LayerList;
 }
 
-/// The graphics device's fields the recording reads
+/// The graphics device's fields the recording and submits read
 struct GraphicsDevice {
-    u8 reserved000[0x40] = {};
-    void* pImmediateCommands = nullptr;   // +0x040: the NVN command buffer of a holder that records no list
-    u8 reserved048[0x170 - 0x48] = {};
-    void* pNvnDevice = nullptr;           // +0x170
-    void* pGfxDevice = nullptr;           // +0x178
-    u8 texturePool[0x20] = {};            // +0x180: the NVNtexturePool
-    u8 samplerPool[0x240 - 0x1a0] = {};   // +0x1a0: the NVNsamplerPool
-    nn::os::MutexType texturePoolMutex;   // +0x240
-    nn::os::MutexType samplerPoolMutex;   // +0x260
+    static constexpr u32 RingCount = 2;
+
+    struct EventSlot {
+        u8 nvn[0x40] = {};
+    };
+    static_assert(sizeof(EventSlot) == 0x40);
+
+    u8 reserved000[0x30] = {};
+    void* pPrimaryCommandPool = nullptr;    // +0x030
+    void* pPrimaryControlMemory = nullptr;  // +0x038
+    void* pImmediateCommands = nullptr;     // +0x040: the NVN command buffer of a holder that records no list
+    u32 primaryCommandSize = 0;             // +0x048
+    u32 primaryControlSize = 0;             // +0x04c
+    u64 maxCommandUsed = 0;                 // +0x050
+    u64 maxControlUsed = 0;                 // +0x058
+    u64 lastCommandHandle = 0;              // +0x060
+    void* pQueue = nullptr;                 // +0x068: the main NVN queue
+    void* pPrimaryTexturePool = nullptr;    // +0x070
+    void* pPrimarySamplerPool = nullptr;    // +0x078
+    u8 reserved080[8] = {};
+    void* pCounterBuffers[RingCount] = {};  // +0x088: NVNbuffer*
+    u8* pCounterData[RingCount] = {};       // +0x098
+    void* pScratchPool = nullptr;           // +0x0a8
+    u32 scratchSize = 0;                    // +0x0b0
+    u8 reserved0b4[4] = {};
+    void* pFences[RingCount] = {};          // +0x0b8: NVNsync*
+    u8 reserved0c8[8] = {};
+    u8 submitPreviousGate = 0;              // +0x0d0
+    u8 reserved0d1[0x0e0 - 0x0d1] = {};
+    EventSlot events[RingCount];            // +0x0e0: NVNevent[2]
+    u32 ringCount = 0;                      // +0x160
+    u32 recordIndex = 0;                    // +0x164
+    u32 waitIndex = 0;                      // +0x168
+    u32 reserved16c = 0;
+    void* pNvnDevice = nullptr;             // +0x170
+    void* pGfxDevice = nullptr;             // +0x178
+    u8 texturePool[0x20] = {};              // +0x180: the NVNtexturePool
+    u8 samplerPool[0x220 - 0x1a0] = {};     // +0x1a0: the NVNsamplerPool
+    nn::os::MutexType queueMutex;           // +0x220
+    nn::os::MutexType texturePoolMutex;     // +0x240
+    nn::os::MutexType samplerPoolMutex;     // +0x260
+    u8 reserved280[0x2a8 - 0x280] = {};
+    u8 isRecording = 0;                     // +0x2a8
+    u8 reserved2a9[7] = {};
+
+    void BeginPrimaryGate();                // frame_gate_primary
+    void SignalPrimaryEvent();              // f_83490800
+    void* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
+    u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
+    void* GetRecordFence() const { return pFences[recordIndex < RingCount ? recordIndex : 0u]; }
+    void* GetWaitFence() const { return pFences[waitIndex < RingCount ? waitIndex : 0u]; }
+    EventSlot& GetRecordEvent() { return events[recordIndex]; }
 };
+static_assert(NN_OFFSETOF(GraphicsDevice, pPrimaryCommandPool) == 0x30);
 static_assert(NN_OFFSETOF(GraphicsDevice, pImmediateCommands) == 0x40);
+static_assert(NN_OFFSETOF(GraphicsDevice, pQueue) == 0x68);
+static_assert(NN_OFFSETOF(GraphicsDevice, pCounterBuffers) == 0x88);
+static_assert(NN_OFFSETOF(GraphicsDevice, pCounterData) == 0x98);
+static_assert(NN_OFFSETOF(GraphicsDevice, pScratchPool) == 0xa8);
+static_assert(NN_OFFSETOF(GraphicsDevice, pFences) == 0xb8);
+static_assert(NN_OFFSETOF(GraphicsDevice, submitPreviousGate) == 0xd0);
+static_assert(NN_OFFSETOF(GraphicsDevice, events) == 0xe0);
+static_assert(NN_OFFSETOF(GraphicsDevice, ringCount) == 0x160);
+static_assert(NN_OFFSETOF(GraphicsDevice, recordIndex) == 0x164);
+static_assert(NN_OFFSETOF(GraphicsDevice, waitIndex) == 0x168);
 static_assert(NN_OFFSETOF(GraphicsDevice, pNvnDevice) == 0x170);
 static_assert(NN_OFFSETOF(GraphicsDevice, samplerPool) == 0x1a0);
+static_assert(NN_OFFSETOF(GraphicsDevice, queueMutex) == 0x220);
 static_assert(NN_OFFSETOF(GraphicsDevice, texturePoolMutex) == 0x240);
 static_assert(NN_OFFSETOF(GraphicsDevice, samplerPoolMutex) == 0x260);
+static_assert(NN_OFFSETOF(GraphicsDevice, isRecording) == 0x2a8);
 
 /// The render manager's fields the recording uses
 /// A texture object of the manager's

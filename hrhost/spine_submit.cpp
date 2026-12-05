@@ -1,5 +1,7 @@
 // The entries of the submits (hr_host.h)
 #include "agl/agl_ComputeList.h"
+#include "agl/agl_DisplayFrame.h"
+#include "agl/agl_GpuEvent.h"
 #include "hr_host.h"
 
 #define SPINE_ENTRY extern "C" __attribute__((visibility("default")))
@@ -23,3 +25,25 @@ SPINE_ENTRY void hr_host_spine_submit_waiting(void* jobs) { Jobs(jobs).SubmitWai
 
 static_assert(sizeof(agl::SubmitCounts) == 12 * sizeof(uint32_t));
 SPINE_ENTRY void hr_host_spine_submit_counts(uint32_t counts[12]) { __builtin_memcpy(counts, &agl::g_SubmitCounts, sizeof agl::g_SubmitCounts); }
+
+SPINE_ENTRY void hr_host_spine_submit_list(uint32_t kind, void* list, uint32_t flushes, uint32_t finishes) {
+    const auto* pList = static_cast<const agl::lyr::LayerList*>(list);
+    agl::GetGpuJobs().SubmitLists(kind, &pList, 1, (flushes & 1) != 0, (finishes & 1) != 0);
+}
+SPINE_ENTRY void hr_host_spine_primary_gate(void) { agl::GetGraphicsDevice().BeginPrimaryGate(); }
+SPINE_ENTRY void hr_host_spine_primary_signal(void) { agl::GetGraphicsDevice().SignalPrimaryEvent(); }
+SPINE_ENTRY void hr_host_spine_frame_present(void* frame) { static_cast<agl::DisplayFrame*>(frame)->Present(); }
+SPINE_ENTRY void hr_host_spine_frame_timestamps(void* frame) { static_cast<agl::DisplayFrame*>(frame)->ReadGpuTimestamps(); }
+SPINE_ENTRY void hr_host_spine_window_recreate(void* window) { static_cast<agl::BlitWindow*>(window)->RecreateIfDirty(); }
+SPINE_ENTRY void hr_host_spine_window_interval(void* window, uint32_t interval) {
+    static_cast<agl::BlitWindow*>(window)->SetPresentInterval(static_cast<uint8_t>(interval));
+}
+SPINE_ENTRY void hr_host_spine_window_active_textures(void* window, uint32_t count) {
+    static_cast<agl::BlitWindow*>(window)->SetNumActiveTextures(static_cast<uint8_t>(count));
+}
+SPINE_ENTRY void hr_host_spine_event_signal(void* event, void* holder) {
+    static_cast<agl::ListEvent*>(event)->Signal(Holder(holder));
+}
+SPINE_ENTRY void hr_host_spine_event_wait(void* event, void* holder) {
+    static_cast<agl::ListEvent*>(event)->Wait(Holder(holder));
+}

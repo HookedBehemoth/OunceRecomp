@@ -333,6 +333,14 @@ struct SamplerDesc {
     u32 reductionFilter = 0;
 };
 
+struct WindowDesc {
+    void* pNativeWindow = nullptr;
+    void* const* ppTextures = nullptr;
+    s32 numTextures = 0;
+    s32 numActiveTextures = 0;
+    s32 presentInterval = 0;
+};
+
 struct BlendTargetDesc {
     u8 srcColor = 0;
     u8 dstColor = 0;

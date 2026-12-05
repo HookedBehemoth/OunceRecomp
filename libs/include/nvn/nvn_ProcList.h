@@ -180,7 +180,30 @@
     NVN_PROC(void, QueueFlush, (void* pQueue), pQueue) \
     NVN_PROC(void, QueueFinish, (void* pQueue), pQueue) \
     NVN_PROC(void, QueueFenceSync, (void* pQueue, void* pSync, uint32_t condition, uint32_t flags), pQueue, pSync, condition, flags) \
-    NVN_PROC(uint32_t, SyncWait, (const void* pSync, uint64_t timeout), pSync, timeout)
+    NVN_PROC(void, QueueWaitSync, (void* pQueue, const void* pSync), pQueue, pSync) \
+    NVN_PROC(void, QueuePresentTexture, (void* pQueue, void* pWindow, int32_t textureIndex), pQueue, pWindow, textureIndex) \
+    NVN_PROC(uint32_t, SyncInitialize, (void* pSync, void* pDevice), pSync, pDevice) \
+    NVN_PROC(uint32_t, SyncWait, (const void* pSync, uint64_t timeout), pSync, timeout) \
+    NVN_PROC(void, EventSignal, (void* pEvent, uint32_t mode, uint32_t value), pEvent, mode, value) \
+    NVN_PROC(uint32_t, EventGetValue, (const void* pEvent), pEvent) \
+    NVN_PROC(uint64_t, DeviceGetTimestampInNanoseconds, (const void* pDevice, const void* pCounterData), pDevice, pCounterData) \
+    NVN_PROC(void, TextureBuilderSetSize2D, (void* pBuilder, int32_t width, int32_t height), pBuilder, width, height) \
+    NVN_PROC(void, WindowBuilderSetDefaults, (void* pBuilder), pBuilder) \
+    NVN_PROC(void, WindowBuilderSetDevice, (void* pBuilder, void* pDevice), pBuilder, pDevice) \
+    NVN_PROC(void, WindowBuilderSetNativeWindow, (void* pBuilder, void* pNativeWindow), pBuilder, pNativeWindow) \
+    NVN_PROC(void, WindowBuilderSetTextures, (void* pBuilder, int32_t numTextures, void* const* ppTextures), pBuilder, numTextures, ppTextures) \
+    NVN_PROC(void, WindowBuilderSetNumActiveTextures, (void* pBuilder, int32_t numActiveTextures), pBuilder, numActiveTextures) \
+    NVN_PROC(void, WindowBuilderSetPresentInterval, (void* pBuilder, int32_t presentInterval), pBuilder, presentInterval) \
+    NVN_PROC(uint32_t, WindowInitialize, (void* pWindow, const void* pBuilder), pWindow, pBuilder) \
+    NVN_PROC(void, WindowFinalize, (void* pWindow), pWindow) \
+    NVN_PROC(uint32_t, WindowAcquireTexture, (void* pWindow, void* pSync, int32_t* pTextureIndex), pWindow, pSync, pTextureIndex) \
+    NVN_PROC(void, WindowSetCrop, (void* pWindow, int32_t x, int32_t y, int32_t width, int32_t height), pWindow, x, y, width, height) \
+    NVN_PROC(void, WindowSetNumActiveTextures, (void* pWindow, int32_t numActiveTextures), pWindow, numActiveTextures) \
+    NVN_PROC(void, WindowSetPresentInterval, (void* pWindow, int32_t presentInterval), pWindow, presentInterval) \
+    NVN_PROC(void, CommandBufferSetTexturePool, (void* pCmd, const void* pPool), pCmd, pPool) \
+    NVN_PROC(void, CommandBufferSetSamplerPool, (void* pCmd, const void* pPool), pCmd, pPool) \
+    NVN_PROC(void, CommandBufferSetShaderScratchMemory, (void* pCmd, void* pPool, int64_t offset, uint64_t size), pCmd, pPool, offset, size) \
+    NVN_PROC(void, CommandBufferSetComputeWorkloadPriority, (void* pCmd, uint32_t priority), pCmd, priority)
 
 // The same with a command buffer and floats: NVN_PROC(name after "nvn", parameters, command buffer, floats)
 #define NVN_FLOAT_PROC_LIST(NVN_PROC) \

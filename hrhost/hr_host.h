@@ -204,6 +204,16 @@ void hr_host_spine_submit_holder(void *jobs, void *holder, uint32_t flushes, uin
 void hr_host_spine_submit_lists(uint32_t kind, void *lists, int32_t count, uint32_t flushes, uint32_t finishes);
 void hr_host_spine_submit_waiting(void *jobs);
 void hr_host_spine_submit_counts(uint32_t counts[12]);   /* (agl::SubmitCounts) */
+void hr_host_spine_submit_list(uint32_t kind, void *list, uint32_t flushes, uint32_t finishes);
+void hr_host_spine_primary_gate(void);
+void hr_host_spine_primary_signal(void);
+void hr_host_spine_frame_present(void *frame);
+void hr_host_spine_frame_timestamps(void *frame);
+void hr_host_spine_window_recreate(void *window);
+void hr_host_spine_window_interval(void *window, uint32_t interval);
+void hr_host_spine_window_active_textures(void *window, uint32_t count);
+void hr_host_spine_event_signal(void *event, void *holder);
+void hr_host_spine_event_wait(void *event, void *holder);
 void hr_host_spine_display_update(void *settings, void *target);
 void hr_host_spine_scene_update(void *scene, uint32_t paused);
 void hr_host_spine_sun_shadow_quality_init(void *quality, void *context, void *heap);
@@ -410,6 +420,8 @@ void hr_host_scene_clocks(const uint8_t *bytes);
     X(spine_resolution_restart) \
     X(spine_scene_update) \
     X(spine_display_update) X(spine_submit_end_list) X(spine_submit_end_compute_list) X(spine_submit_holder) X(spine_submit_lists) X(spine_submit_waiting) X(spine_submit_counts) \
+    X(spine_submit_list) X(spine_primary_gate) X(spine_primary_signal) X(spine_frame_present) X(spine_frame_timestamps) \
+    X(spine_window_recreate) X(spine_window_interval) X(spine_window_active_textures) X(spine_event_signal) X(spine_event_wait) \
     X(spine_sun_shadow_quality_init) \
     X(spine_sun_shadow_pass) \
     X(spine_use_value) \
@@ -513,6 +525,7 @@ typedef struct hr_host_api {
     X(uint32_t, hr_host_whole_frames, (const void* pCounter, float frames), (pCounter, frames)) \
     X(void, hr_host_name_layer_list, (void), ()) \
     X(void, hr_host_name_compute_list, (void), ()) \
+    X(void, hr_host_name_gate_list, (void), ()) \
     X(void, hr_host_adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight), (pX, pY, pWidth, pHeight)) \
     X(uint32_t, hr_host_is_mutex_held, (void* pMutex), (pMutex)) \
     X(uint32_t, hr_host_park_frames, (void), ()) \

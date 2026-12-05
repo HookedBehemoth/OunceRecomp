@@ -481,6 +481,26 @@ void CommandBuffer::SetCommandMemoryCallbackEnabled(bool enable) {
     m_pBackend->SetCommandMemoryCallbackEnabled(m_pNativeCommandBuffer, enable);
 }
 
+void CommandBuffer::SetTexturePool(const void* pPool) {
+    if (!m_pBackend) return;
+    m_pBackend->SetTexturePool(m_pNativeCommandBuffer, pPool);
+}
+
+void CommandBuffer::SetSamplerPool(const void* pPool) {
+    if (!m_pBackend) return;
+    m_pBackend->SetSamplerPool(m_pNativeCommandBuffer, pPool);
+}
+
+void CommandBuffer::SetShaderScratchMemory(void* pPool, s64 offset, u64 size) {
+    if (!m_pBackend) return;
+    m_pBackend->SetShaderScratchMemory(m_pNativeCommandBuffer, pPool, offset, size);
+}
+
+void CommandBuffer::SetComputeWorkloadPriority(u32 priority) {
+    if (!m_pBackend) return;
+    m_pBackend->SetComputeWorkloadPriority(m_pNativeCommandBuffer, priority);
+}
+
 void CommandBuffer::BindBlendDesc(const BlendDesc& desc) {
     if (!m_pBackend) return;
     m_pBackend->BindBlendDesc(m_pNativeCommandBuffer, desc);

@@ -290,6 +290,9 @@ void hr_host_upscale(void *network, void *commands, const void *arguments) { nds
 void hr_host_name_compute_list(void) {   /* (list_kinds.c's row in the game's function) */
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_COMPUTE, 0);
 }
+void hr_host_name_gate_list(void) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_GATE, 0);
+}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);

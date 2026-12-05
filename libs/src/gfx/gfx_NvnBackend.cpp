@@ -305,6 +305,14 @@ public:
     void SetCommandMemoryCallbackEnabled(void* pCmd, bool enable) override {
         Nvn().CommandBufferSetCommandMemoryCallbackEnabled(pCmd, enable ? 1u : 0u);
     }
+    void SetTexturePool(void* pCmd, const void* pPool) override { Nvn().CommandBufferSetTexturePool(pCmd, pPool); }
+    void SetSamplerPool(void* pCmd, const void* pPool) override { Nvn().CommandBufferSetSamplerPool(pCmd, pPool); }
+    void SetShaderScratchMemory(void* pCmd, void* pPool, s64 offset, u64 size) override {
+        Nvn().CommandBufferSetShaderScratchMemory(pCmd, pPool, offset, size);
+    }
+    void SetComputeWorkloadPriority(void* pCmd, u32 priority) override {
+        Nvn().CommandBufferSetComputeWorkloadPriority(pCmd, priority);
+    }
 
     void BindBlendDesc(void* pCmd, const BlendDesc& desc) override {
         u64 blend = 0;
@@ -505,7 +513,41 @@ public:
     void QueueFenceSync(void* pQueue, void* pSync, u32 condition, u32 flags) override {
         Nvn().QueueFenceSync(pQueue, pSync, condition, flags);
     }
+    void QueueWaitSync(void* pQueue, const void* pSync) override { Nvn().QueueWaitSync(pQueue, pSync); }
+    void QueuePresentTexture(void* pQueue, void* pWindow, s32 textureIndex) override {
+        Nvn().QueuePresentTexture(pQueue, pWindow, textureIndex);
+    }
+    bool SyncInit(void* pSync, void* pDevice) override { return Nvn().SyncInitialize(pSync, GetNvnDevice(pDevice)) != 0; }
     u32 SyncWait(const void* pSync, u64 timeout) override { return Nvn().SyncWait(pSync, timeout); }
+    void EventSignal(void* pEvent, u32 mode, u32 value) override { Nvn().EventSignal(pEvent, mode, value); }
+    u32 EventGetValue(const void* pEvent) override { return Nvn().EventGetValue(pEvent); }
+    u64 DeviceGetTimestampInNanoseconds(const void* pDevice, const void* pCounterData) override {
+        return Nvn().DeviceGetTimestampInNanoseconds(GetNvnDevice(pDevice), pCounterData);
+    }
+    bool WindowInit(void* pWindow, const void* pDevice, const WindowDesc& desc) override {
+        u8 builder[0x80] = {};
+        const nvn::Procs& nvn = Nvn();
+        nvn.WindowBuilderSetDefaults(builder);
+        nvn.WindowBuilderSetDevice(builder, GetNvnDevice(pDevice));
+        nvn.WindowBuilderSetNativeWindow(builder, desc.pNativeWindow);
+        nvn.WindowBuilderSetTextures(builder, desc.numTextures, desc.ppTextures);
+        nvn.WindowBuilderSetNumActiveTextures(builder, desc.numActiveTextures);
+        nvn.WindowBuilderSetPresentInterval(builder, desc.presentInterval);
+        return nvn.WindowInitialize(pWindow, builder) != 0;
+    }
+    void WindowFinalize(void* pWindow) override { Nvn().WindowFinalize(pWindow); }
+    u32 WindowAcquireTexture(void* pWindow, void* pSync, s32* pTextureIndex) override {
+        return Nvn().WindowAcquireTexture(pWindow, pSync, pTextureIndex);
+    }
+    void WindowSetCrop(void* pWindow, s32 x, s32 y, s32 width, s32 height) override {
+        Nvn().WindowSetCrop(pWindow, x, y, width, height);
+    }
+    void WindowSetNumActiveTextures(void* pWindow, s32 numActiveTextures) override {
+        Nvn().WindowSetNumActiveTextures(pWindow, numActiveTextures);
+    }
+    void WindowSetPresentInterval(void* pWindow, s32 presentInterval) override {
+        Nvn().WindowSetPresentInterval(pWindow, presentInterval);
+    }
 
 private:
     static void FillTextureBuilder(void* pBuilder, const void* pDevice, const TextureDesc& desc) {

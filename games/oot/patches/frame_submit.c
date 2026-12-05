@@ -145,3 +145,125 @@ PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, 
     api->spine_submit_waiting(GP(jobs));
     if (checked) compare_order(jobs);
 }
+
+/* ---- primary gate, single list submit, events, window & present (sections A & B) */
+PATCH_FUNC(0x835397a0, word(0xd503237f), body(0xbf795632a87b7111), aapcs, none, submit_list, orig, as(x0, list), as(w1, kind), as(w2, flushes), as(w3, finishes)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, list, kind, flushes, finishes);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "layer_list_submit");
+    api->spine_submit_list(kind, GP(list), flushes, finishes);
+}
+PATCH_FUNC(0x802eb390, word(0xd503237f), body(0xa634da3b9cd8f2c8), aapcs, none, primary_gate, orig, as(x0, primary)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, primary);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_gate_primary");
+    api->spine_primary_gate();
+}
+PATCH_FUNC(0x83490800, word(0xd000c0e9), body(0x862aa1fa8fac3b41), aapcs, none, primary_signal, orig, as(x0, primary)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, primary);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "primary_signal");
+    api->spine_primary_signal();
+}
+PATCH_FUNC(0x80547f20, word(0xd503237f), body(0xdc557469472b28b1), aapcs, none, frame_present_a, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_queue_present");
+    api->spine_frame_present(GP(frame));
+}
+PATCH_FUNC(0x8348c9b0, word(0xd503237f), body(0x3026d3d98104ef1b), aapcs, none, frame_present_b, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_queue_present_b");
+    api->spine_frame_present(GP(frame));
+}
+PATCH_FUNC(0x8348cb20, word(0xd503237f), body(0x33cb035e947b90ba), aapcs, none, frame_timestamps_a, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_timestamps_a");
+    api->spine_frame_timestamps(GP(frame));
+}
+PATCH_FUNC(0x83b6eb50, word(0xd503237f), body(0x9b9e2b9c7a7e66c3), aapcs, none, frame_timestamps_b, orig, as(x0, frame)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, frame);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_timestamps_b");
+    api->spine_frame_timestamps(GP(frame));
+}
+PATCH_FUNC(0x80547fc0, word(0x39432008), body(0x2d495dfdc779d1cb), aapcs, none, window_recreate, orig, as(x0, window)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, window);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "window_recreate");
+    api->spine_window_recreate(GP(window));
+}
+PATCH_FUNC(0x80f69970, word(0x3942a008), body(0x1b7e99ae859cda46), aapcs, none, window_interval, orig, as(x0, window), as(w1, interval)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, window, interval);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "window_interval");
+    api->spine_window_interval(GP(window), interval);
+}
+PATCH_FUNC(0x81207c80, word(0x3902a401), body(0x335ff8fd231ab029), aapcs, none, window_active_textures, orig, as(x0, window), as(w1, count)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, window, count);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "window_active_textures");
+    api->spine_window_active_textures(GP(window), count);
+}
+PATCH_FUNC(0x834bbd40, word(0xd503237f), body(0xdf2959400ec320dc), aapcs, none, list_event_signal, orig, as(x0, event), as(x1, holder)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, event, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "list_event_signal");
+    api->spine_event_signal(GP(event), GP(holder));
+}
+PATCH_FUNC(0x834bbe40, word(0xd503237f), body(0xb729cf6a9f2fc02c), aapcs, none, list_event_wait, orig, as(x0, event), as(x1, holder)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, event, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "list_event_wait");
+    api->spine_event_wait(GP(event), GP(holder));
+}

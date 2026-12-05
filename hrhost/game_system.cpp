@@ -26,6 +26,7 @@ void*ThreadValue(u32 slot) { return CALL_HOST(thread_value, slot); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return CALL_HOST(whole_frames, pCounter, frames); }
 void NameLayerList() { CALL_HOST(name_layer_list); }
 void NameComputeList() { CALL_HOST(name_compute_list); }
+void NameGateList() { CALL_HOST(name_gate_list); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(adjust_viewport, pX, pY, pWidth, pHeight); }
 u32 IsMutexHeld(void* pMutex) { return CALL_HOST(is_mutex_held, pMutex); }
 u32 ParkFrames() { return CALL_HOST(park_frames); }

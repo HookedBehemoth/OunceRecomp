@@ -71,6 +71,10 @@ public:
     virtual void EndSecondary(void* pCmd) {}
     virtual void SetRecordingMode(void* pCmd, u32 mode) {}
     virtual void SetComputeOverlapMode(void* pCmd, u32 mode) {}
+    virtual void SetTexturePool(void* pCmd, const void* pPool) {}
+    virtual void SetSamplerPool(void* pCmd, const void* pPool) {}
+    virtual void SetShaderScratchMemory(void* pCmd, void* pPool, s64 offset, u64 size) {}
+    virtual void SetComputeWorkloadPriority(void* pCmd, u32 priority) {}
 
     // Viewports, scissors, depth range
     virtual void SetViewport(void* pCmd, s32 x, s32 y, s32 width, s32 height) {}
@@ -253,6 +257,10 @@ public:
     void SetMemoryCallback(const void* pCallback);
     void SetMemoryCallbackData(void* pData);
     void SetCommandMemoryCallbackEnabled(bool enable);
+    void SetTexturePool(const void* pPool);
+    void SetSamplerPool(const void* pPool);
+    void SetShaderScratchMemory(void* pPool, s64 offset, u64 size);
+    void SetComputeWorkloadPriority(u32 priority);
 
     void BindBlendDesc(const BlendDesc& desc);
     void BindChannelMasks(u32 colorMask);

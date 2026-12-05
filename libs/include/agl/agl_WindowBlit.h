@@ -5,32 +5,57 @@
 
 namespace agl {
 
-/// The window's texture and where on it the picture goes (its first part)
+/// The window's texture and where on it the picture goes
 struct BlitWindow {
     static constexpr u32 Format_Rgba8 = 0x25;     // NVN's
     static constexpr u32 Format_Rgba16f = 0x29;
     static constexpr u32 Format_Rgb10a2 = 0x3d;   // (a guess)
     static constexpr u32 TextureCount = 3;
 
-    u8 reserved00[0x10] = {};
+    u8 reserved00[0x08] = {};
+    f32 width = 0.0f;                             // +0x08
+    f32 height = 0.0f;                            // +0x0c
     u8 isDrawn = 0;                               // +0x10
     u8 reserved11[0x68 - 0x11] = {};
     u32 format = 0;                               // +0x68
-    u8 reserved6c[0x80 - 0x6c] = {};
+    u8 reserved6c[4] = {};
+    void* pNvnWindow = nullptr;                   // +0x70
+    void* pAcquireSync = nullptr;                 // +0x78: NVNsync*
     u32 texture = 0;                              // +0x80: this frame's
-    u8 reserved84[4] = {};
-    const void* pTextures[TextureCount] = {};     // +0x88: NVN textures
-    u8 reserveda0[0xac - 0xa0] = {};
+    u32 lastPresentedTexture = 0;                 // +0x84
+    void* pTextures[TextureCount] = {};           // +0x88: NVNtexture*
+    void* pNativeWindow = nullptr;                // +0xa0
+    u8 presentInterval = 0;                       // +0xa8
+    u8 numActiveTextures = 0;                     // +0xa9
+    u8 numTextures = 0;                           // +0xaa
+    u8 cropDirty = 0;                             // +0xab
     s32 x0 = 0;                                   // +0xac
     s32 y0 = 0;
     s32 x1 = 0;
     s32 y1 = 0;
+    u8 reservedbc[4] = {};
+    void* pMemoryPool = nullptr;                  // +0xc0: NVNmemoryPool*
+    u8 formatDirty = 0;                           // +0xc8
 
     const void* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
+    void SetPresentInterval(u8 interval);         // f_80f69970
+    void SetNumActiveTextures(u8 count);          // f_81207c80
+    void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
+    void ApplyCropIfDirty();
+    void RecreateIfDirty();                       // f_80547fc0
 };
+static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
 static_assert(NN_OFFSETOF(BlitWindow, format) == 0x68);
+static_assert(NN_OFFSETOF(BlitWindow, pNvnWindow) == 0x70);
+static_assert(NN_OFFSETOF(BlitWindow, pAcquireSync) == 0x78);
 static_assert(NN_OFFSETOF(BlitWindow, texture) == 0x80);
+static_assert(NN_OFFSETOF(BlitWindow, pTextures) == 0x88);
+static_assert(NN_OFFSETOF(BlitWindow, pNativeWindow) == 0xa0);
+static_assert(NN_OFFSETOF(BlitWindow, presentInterval) == 0xa8);
+static_assert(NN_OFFSETOF(BlitWindow, cropDirty) == 0xab);
 static_assert(NN_OFFSETOF(BlitWindow, x0) == 0xac);
+static_assert(NN_OFFSETOF(BlitWindow, pMemoryPool) == 0xc0);
+static_assert(NN_OFFSETOF(BlitWindow, formatDirty) == 0xc8);
 
 /// Copies the finished picture to the window (its first part)
 struct WindowBlit {
