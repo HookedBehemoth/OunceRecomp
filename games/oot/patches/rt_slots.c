@@ -526,7 +526,6 @@ static int alloc_pre(uint64_t lr, uint64_t dta, uint64_t desc, uint64_t flags, u
 static int agl_target[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, -1, -1, -1, -1, -1};   /* (agl's type is the NVN target: seen for 2D
                                                                                       and 2D array) */
 static uint64_t device_need(const Cur *k, uint64_t *align) {
-    const gpu_fns *f = rx_direct();
     *align = 0;
     if (k->fmt >= AGL_FORMATS || k->type >= 16 || agl_target[k->type] < 0)
         return 0;
@@ -535,7 +534,7 @@ static uint64_t device_need(const Cur *k, uint64_t *align) {
     d.format = (int)g_agl_format_table[k->fmt];
     d.samples = 1;
     d.width = k->w, d.height = k->h, d.depth = k->d, d.levels = k->mips;
-    return f->image_need(&d, align);
+    return gpu_image_need(&d, align);
 }
 
 static int by_off(const void *a, const void *b) {
@@ -716,8 +715,7 @@ static int pool_ok(uint64_t pool) {   /* a virtual pool that holds the slot rang
             (unsigned long long)(p->size >> 20), p->flags);
     if (!dta_pool_gpu) {   /* the slot range's storage addresses: the back end's transient pool, allocated now */
         dta_pool_gpu = p->gpu;
-        const gpu_fns *d = rx_direct();
-        if (!d->transient_pool(p->gpu + lo, p->gpu + hi))
+        if (!gpu_transient_pool(p->gpu + lo, p->gpu + hi))
             hos_log("rt slots: the back end made no transient pool for %#llx..%#llx", (unsigned long long)(p->gpu + lo),
                     (unsigned long long)(p->gpu + hi));
     } else if (npools > 1) {
@@ -789,12 +787,11 @@ static uint64_t place_texture(uint64_t pool, uint64_t game, uint64_t block, uint
     }
     os_rwlock_unlock(&mu);
     if (!s) {   /* (outside the slots: an image with memory of its own, which the transient pool was to end) */
-        const gpu_fns *d = rx_direct();
         {
             char w[160];
             snprintf(w, sizeof w, "%ux%ux%u agl format %u lr %#llx, %llu KB, at the game's offset %#llx", k.w, k.h, k.d, k.fmt,
                      (unsigned long long)k.lr, (unsigned long long)(G64(block + BLK_SIZE) >> 10), (unsigned long long)game);
-            d->host_event("a transient target placed outside the slots", w);
+            gpu_host_event("a transient target placed outside the slots", w);
         }
         return game;
     }
@@ -812,7 +809,6 @@ PATCH_AT_SITE(0x80061814, word(0xf9001eea), after, x10, rt_slots_offset, x8, x10
    go of maps drawn in that very present (docs/direct/transient-pool.md). An entry with no id yet is registered by
    its caller, and that initialization claims. */
 static void alloc_gave(uint64_t entry) {
-    const gpu_fns *d = rx_direct();
     if (!entry || !hos_guest_range(entry, 0x180)) return;
     const int32_t id = (int32_t)G32(entry + 0x68);
     const uint64_t mgr = g_84e9fca8;
@@ -836,7 +832,7 @@ static void alloc_gave(uint64_t entry) {
         return;
     }
     __atomic_add_fetch(&n.given, 1, __ATOMIC_RELAXED);
-    d->target_given(t);
+    gpu_target_given(t);
 }
 
 /* the local-shadow size classes, and each shadow object's class now (the hysteresis) */
@@ -929,7 +925,6 @@ static volatile int64_t n_desc_other;   /* (textures in a slot whose NVN format 
 static void texture_init(uint64_t obj, uint64_t gpu, const void *desc, int dta) {
     const nvn_texdesc *td = desc;
     const uint32_t w = td->width, h = td->height, fmt = (uint32_t)td->format;
-    const gpu_fns *d = rx_direct();
     const uint64_t base = dta_pool_gpu;
     if (state == 1 && base && gpu >= base + lo && gpu < base + hi) {
         /* a texture in the slot range: the bytes of the slot that starts there (0: none does), before its image is bound */
@@ -950,7 +945,7 @@ static void texture_init(uint64_t obj, uint64_t gpu, const void *desc, int dta) 
                 if (agl_target[k.type] != td->target) agl_target[k.type] = td->target;   /* (as seen, from here on) */
             }
         }
-        d->transient_slot(gpu, cap);
+        gpu_transient_slot(gpu, cap);
     }
     if (!dta || !log_slots()) return;   /* (debugging: a lock per initialization) */
     os_rwlock_lock(&mu);

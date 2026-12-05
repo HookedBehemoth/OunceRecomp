@@ -58,27 +58,6 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
             CJob { obj: format!("host_{stem}.o"), src, flags: f }
         })
         .collect();
-    if !cfg!(windows) {
-        let mut cf = target();
-        cf.extend(["-std=c++20", "-O2", "-g0", "-DNDEBUG", "-fno-exceptions", "-fno-rtti", "-Wno-everything"].map(String::from));
-        cf.push(format!("-I{}", s(&root.join("libs/include"))));
-        for rel in [
-            "os_ConditionVariable.cpp",
-            "os_Event.cpp",
-            "os_Futex.cpp",
-            "os_Futex.linux.cpp",
-            "os_MessageQueue.cpp",
-            "os_Mutex.cpp",
-            "os_Once.cpp",
-            "os_ReaderWriterLock.cpp",
-            "os_Semaphore.cpp",
-            "os_TimerEvent.cpp",
-        ] {
-            let src = root.join("libs/src/os").join(rel);
-            let stem = src.file_stem().unwrap().to_string_lossy().into_owned().replace('.', "_");
-            jobs.push(CJob { obj: format!("libs_os_{stem}.o"), src, flags: cf.clone() });
-        }
-    }
     let mut of = target();
     of.extend(["-O2", "-g0", "-Wno-everything", "-DOPUS_BUILD", "-DUSE_ALLOCA", "-DHAVE_LRINTF", "-DHAVE_LRINT"].map(String::from));
     of.extend(["include", "celt", "silk", "silk/float", "src"].map(|d| format!("-I{}", s(&opus.join(d)))));

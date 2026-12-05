@@ -84,32 +84,7 @@ static void be_add(int64_t ns) {
     BenchThread *t = bench_thread();
     __atomic_store_n(&t->be_ns, t->be_ns + ns, __ATOMIC_RELAXED);
 }
-static gpu_fns bench_real;
-#define BENCH_TIMED(call)                                                      \
-    do {                                                                       \
-        const uint64_t t0_ = __builtin_ia32_rdtsc();                           \
-        call;                                                                  \
-        be_add((int64_t)((double)(__builtin_ia32_rdtsc() - t0_) * tsc_ns));    \
-    } while (0)
-static void *b_list_begin(const gpu_list_info *info) { void *r; BENCH_TIMED(r = bench_real.list_begin(info)); return r; }
-static void b_list_call(void *list, void *const *callees, uint32_t n) { BENCH_TIMED(bench_real.list_call(list, callees, n)); }
-static void b_list_end(void *list) { BENCH_TIMED(bench_real.list_end(list)); }
-static void b_list_released(void *list) { BENCH_TIMED(bench_real.list_released(list)); }
-static void b_submit(uint64_t q, void *const *lists, uint32_t n) { BENCH_TIMED(bench_real.submit(q, lists, n)); }
-static void b_present_queue(uint64_t q) { BENCH_TIMED(bench_real.present_queue(q)); }
-static int b_asset_load(const gpu_asset_key *k) { int r; BENCH_TIMED(r = bench_real.asset_load(k)); return r; }
-static void b_texels(uint32_t source, const void *tex, unsigned level, unsigned layer0, const void *region, const void *src, uint64_t row,
-                     uint64_t img) {
-    BENCH_TIMED(bench_real.texels(source, tex, level, layer0, region, src, row, img));
-}
-static void b_pass_inline(void *list, uint64_t key) { BENCH_TIMED(bench_real.pass_inline(list, key)); }
-void bench_wrap(gpu_fns *f) {
-    wrap_tsc = __builtin_ia32_rdtsc(), wrap_ns = hos_now_ns();
-    bench_real = *f;
-    f->list_begin = b_list_begin, f->list_call = b_list_call, f->list_end = b_list_end;
-    f->list_released = b_list_released, f->submit = b_submit, f->present_queue = b_present_queue, f->asset_load = b_asset_load;
-    f->texels = b_texels, f->pass_inline = b_pass_inline;
-}
+/* (bench_wrap removed: direct gpu_* calls) */
 
 /* One snapshot of every thread: its CPU time (the system's), and its recording and back-end times */
 typedef struct { uint32_t tid; char name[20]; int64_t cpu, rec, be, be_in; } PartRow;
@@ -369,7 +344,7 @@ void hos_bench_present(int64_t now) {
             part0 = malloc(sizeof(PartRow) * BENCH_THREADS);
             npart0 = part0 ? part_sample(part0, BENCH_THREADS) : 0;
             if (wrap_tsc && __builtin_ia32_rdtsc() > wrap_tsc) tsc_ns = (double)(hos_now_ns() - wrap_ns) / (double)(__builtin_ia32_rdtsc() - wrap_tsc);
-            if (gpu_frames >= 0) rx_direct()->measure((uint32_t)gpu_frames);   /* (the GPU by pass; pstats:bench's present) */
+            if (gpu_frames >= 0) gpu_measure((uint32_t)gpu_frames);   /* (the GPU by pass; pstats:bench's present) */
             state = RUN;
         } else if (frames_seen % 600 == 0) {
             hos_log("bench: not ready at present %lld: in play %d, texture work %s, shader jobs %lld, draws waiting for a shader %lld, "

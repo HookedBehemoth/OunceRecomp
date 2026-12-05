@@ -39,7 +39,7 @@ def lint_sources(root: pathlib.Path) -> list[str]:
                     errors.append(f"{rel}:{lineno}: [no-direct-nvn-procs] route GPU calls through nn::gfx instead of nvn_Procs.h")
                 if rel.as_posix() not in NVN_BACKEND_ALLOWED and NVN_BACKEND_RE.search(line):
                     errors.append(f"{rel}:{lineno}: [no-nvn-backend-in-callers] use backend-agnostic nn::gfx::CommandBuffer")
-                in_gfx_or_nvn = rel.parts[1] in ("gfx", "nvn") or rel.parts[:3] == ("include", "nn", "gfx")
+                in_gfx_or_nvn = rel.parts[1] in ("gfx", "nvn", "ounce") or rel.parts[:3] == ("include", "nn", "gfx")
                 if not in_gfx_or_nvn and NVN_ANY_RE.search(line):
                     errors.append(f"{rel}:{lineno}: [no-nvn-outside-gfx] use nn::gfx instead of nvn")
     return errors

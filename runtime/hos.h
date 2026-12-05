@@ -20,8 +20,12 @@
    pointer names (NULL: none), a64_call_received a call of it (one that is no host function stops the thread);
    a64_guest_of the guest address of a code pointer (the functions code pointers name), for logs */
 A64Fn a64_fn_of(uint64_t v);
-void a64_call_received(Ctx *c, uint64_t v);
+void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, PATCH_FUNC, runtime/patch.h): host functions of plain values; a 16-byte vector
    register ("qN") is a hos_q. They call guest code through the typed
@@ -109,10 +113,6 @@ uint64_t hos_thread_mask(HosThread *t);
 int hos_thread_priority(HosThread *t, int set, int value);
 int hos_thread_core(HosThread *t);
 int hos_cores(void);
-/* (debug.crit= crit.h) a guest thread's block in a host call: hos_block_begin names it (1 if recorded), and
-   hos_block_end after it records the span. No scheduler: guest threads run freely on their host threads (hos_thread.c) */
-int hos_block_begin(int why, const void *key);
-void hos_block_end(void);
 void hos_thread_fp_log(long long present);   /* (hos_thread.c) log.fp: FPCR and MXCSR of the presenting thread */
 int hos_current_core(uint64_t lr);   /* (hos_thread.c) GetCurrentCoreNumber for the running thread */
 int hos_cv_sleep(os_cond *cv, os_mutex *lk, int64_t timeout_ns);   /* os_cond_wait for guest threads: 0 or OS_ETIMEDOUT */
@@ -148,4 +148,7 @@ void hos_sleep_ns(int64_t ns);
 int64_t hos_now_ns(void);
 int64_t hos_spin_ns(void);   /* how long a sync wait spins before it sleeps: threads.spin_us, default 5 us (nn_os_sync.c) */
 #include "patch.h"   /* (the patch declarations: PATCH_AT, PATCH_FUNC, HLE, NV, ...) */
+#ifdef __cplusplus
+}
+#endif
 #endif

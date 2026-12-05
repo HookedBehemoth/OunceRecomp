@@ -1,7 +1,6 @@
 /* The game's frame loop and the clock: its present's event poll and its calc jobs' waits slept the host's way, and its
    frame-end clock read, which names the graphics module (runtime/hos_thread.c's sleeps and ticks). */
 #include "hos.h"
-#include "crit.h"
 #include "os.h"
 #include <stdlib.h>
 #include <string.h>
@@ -26,9 +25,7 @@ PATCH_AT(0x8059051c, word(0x94db4a31), instead, none, hos_oot_present_sleep, as(
    itself is the same for every caller */
 static int calc_poll_nap(int64_t ns) {
     if (ns <= 0 || ns >= 1000000) return 0;
-    const int away = hos_block_begin(CRIT_BLOCK_SLEEP, (const void *)(uintptr_t)ns);
     os_sleep_ns(ns);   /* (os.h: the thread's timer slack is 1 ns) */
-    if (away) hos_block_end();
     return 1;
 }
 

@@ -7,6 +7,10 @@
 #pragma once
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum hos_upscaler {
     HOS_UPSCALER_GAME,          /* the game's NDSR network */
     HOS_UPSCALER_BILINEAR,
@@ -34,3 +38,7 @@ typedef struct hos_upscale {
 
 /* the host's upscaler (hos_upscaler_get() is not HOS_UPSCALER_GAME) records the upscale into u->cmd */
 void hos_upscale_record(const hos_upscale *u);
+
+#ifdef __cplusplus
+}
+#endif

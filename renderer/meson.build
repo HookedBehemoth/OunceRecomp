@@ -100,6 +100,10 @@ else
                                 '-ldl', '-lpthread', '-lm'] + cxx_link_args
   so_link_depends = [files('meson/ounce_renderer.ver')]
 endif
+vk_static = static_library('ounce_renderer_static', vk_sources, spv_headers,
+  cpp_args: vk_args + ['-DOUNCE_RENDERER_STATIC'], include_directories: vk_incs, dependencies: vk_deps,
+  implicit_include_directories: false, build_by_default: false)
+
 vk_so = shared_module('ounce_renderer', vk_sources, spv_headers,
   cpp_args: vk_args, include_directories: vk_incs, dependencies: vk_deps,
   implicit_include_directories: false,

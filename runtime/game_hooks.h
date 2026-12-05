@@ -5,6 +5,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* ---- textures (nvn_native.c) ---- */
 /* a memory pool made at gpu (the patches may know which of the game's pools it is) */
 /* 1: a texture's packaged data of this size is not copied into its storage (the back end has its texels) */
@@ -51,3 +55,7 @@ int game_prompts_face(void);
 /* ---- files ---- */
 /* 1 and the host file of a RomFS path ("UI/x.zs", lower case) the patches serve, where no mod has it; 0 */
 int game_romfs_file(const char *key, char *out, size_t cap);
+
+#ifdef __cplusplus
+}
+#endif

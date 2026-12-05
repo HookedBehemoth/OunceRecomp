@@ -12,8 +12,12 @@
 #include "patch.h"
 #include "spine_calls.h"
 
-// (the executable's: weak, bound when the module is opened, hr_host.h HR_HOST_EXE_IMPORTS)
+// (the executable's: weak in a DSO module, strong when statically linked)
+#ifdef HR_HOST_STATIC
+#define HR_HOST_IMPORT_(ret, name, params, args) extern "C" ret name params;
+#else
 #define HR_HOST_IMPORT_(ret, name, params, args) extern "C" __attribute__((weak)) ret name params;
+#endif
 HR_HOST_EXE_IMPORTS(HR_HOST_IMPORT_)
 #undef HR_HOST_IMPORT_
 

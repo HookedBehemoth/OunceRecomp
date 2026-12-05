@@ -430,8 +430,33 @@ nn_lib = static_library('nn', files(
   pic: true,
   build_by_default: false)
 
+ounce_inc = include_directories('include', '../renderer/api', '../runtime', '../runtime/os', '../third_party/a64-kit/rt')
+ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
+  '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
+  '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
+
+ounce_lib = static_library('ounce', files(
+    'src/ounce/ounce_Diagnostics.cpp',
+    'src/ounce/ounce_FrameWhole.cpp',
+    'src/ounce/ounce_Log.cpp',
+    'src/ounce/ounce_NvnHandles.cpp',
+    'src/ounce/ounce_NvnLayout.cpp',
+    'src/ounce/ounce_NvnTexels.cpp',
+    'src/ounce/ounce_Passes.cpp',
+    'src/ounce/ounce_RenderLists.cpp',
+    'src/ounce/ounce_RxBackend.cpp',
+    'src/ounce/ounce_TexturePlaces.cpp',
+    'src/ounce/ounce_TransientPool.cpp',
+    'src/ounce/ounce_Upscale.cpp',
+  ),
+  cpp_args: ounce_cpp_args,
+  include_directories: ounce_inc,
+  implicit_include_directories: false,
+  pic: true,
+  build_by_default: false)
+
 nn_dep = declare_dependency(
-  link_with: nn_lib,
+  link_with: [nn_lib, ounce_lib],
   include_directories: nn_inc)
 
 foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation']

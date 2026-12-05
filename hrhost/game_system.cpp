@@ -3,6 +3,12 @@
 #include "engine/engine_Virtual.h"
 #include "engine/engine_Waits.h"
 #include "game_call.h"
+#include "ounce/ounce_Diagnostics.h"
+#include "ounce/ounce_FrameWhole.h"
+#include "ounce/ounce_Passes.h"
+#include "ounce/ounce_RenderLists.h"
+#include "ounce/ounce_TexturePlaces.h"
+#include "ounce/ounce_TransientPool.h"
 
 namespace engine {
 
@@ -17,27 +23,31 @@ void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(atomic_wait, pValue
 void AtomicNotifyAll(const void* pValue) { CALL_HOST(atomic_notify_all, pValue); }
 u32 WorkerIndex() { return CALL_HOST(worker_index); }
 void*ThreadValue(u32 slot) { return CALL_HOST(thread_value, slot); }
-u32 WholeFrames(const void* pCounter, f32 frames) { return CALL_HOST(whole_frames, pCounter, frames); }
-void NameLayerList() { CALL_HOST(name_layer_list); }
-void NameComputeList() { CALL_HOST(name_compute_list); }
-void NameGateList() { CALL_HOST(name_gate_list); }
-void NameHeadList() { CALL_HOST(name_head_list); }
+u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
+void NameLayerList() { ounce::NameLayerList(); }
+void NameComputeList() { ounce::NameComputeList(); }
+void NameGateList() { ounce::NameGateList(); }
+void NameHeadList() { ounce::NameHeadList(); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(adjust_viewport, pX, pY, pWidth, pHeight); }
 u32 ParkFrames() { return CALL_HOST(park_frames); }
 u32 ParkFill() { return CALL_HOST(park_fill); }
-u64 TransientRangeSize(u64 poolSize) { return CALL_HOST(transient_range_size, poolSize); }
-u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) { return CALL_HOST(virtual_pool_range, pNvnPool, pSize); }
-u32 TransientPool(u64 begin, u64 end) { return CALL_HOST(transient_pool, begin, end); }
-u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) { return CALL_HOST(transient_image_need, target, format, samples, width, height, depth, levels, pAlignment); }
-void TransientSlot(u64 address, u64 size) { CALL_HOST(transient_slot, address, size); }
-void TransientOutside(const char* pName, u32 width, u32 height, u64 size) { CALL_HOST(transient_outside, pName, width, height, size); }
-void TargetGiven(const void* pNvnTexture, u64 address) { CALL_HOST(target_given, pNvnTexture, address); }
-void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) { return CALL_HOST(dta_alloc_at, place, pAllocator, pHolder, pDesc, flags); }
+u64 TransientRangeSize(u64 poolSize) { return ounce::TransientRangeSize(poolSize); }
+u64 VirtualPoolRange(const void* pNvnPool, u64* pSize) { return ounce::VirtualPoolRange(pNvnPool, pSize); }
+u32 TransientPool(u64 begin, u64 end) { return ounce::TransientPool(begin, end); }
+u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
+    return ounce::TransientImageNeed(target, format, samples, width, height, depth, levels, pAlignment);
+}
+void TransientSlot(u64 address, u64 size) { ounce::TransientSlot(address, size); }
+void TransientOutside(const char* pName, u32 width, u32 height, u64 size) { ounce::TransientOutside(pName, width, height, size); }
+void TargetGiven(const void* pNvnTexture, u64 address) { ounce::TargetGiven(pNvnTexture, address); }
+void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) {
+    return ounce::DtaAllocAt(place, pAllocator, pHolder, pDesc, flags);
+}
 u32 LocalShadowRounding() { return CALL_HOST(local_shadow_rounding); }
 f32 LocalShadowScale() { return CALL_HOST(local_shadow_scale); }
-void CountStep(s32 step) { CALL_HOST(count_step, step); }
-void NameJobList(const void* pKeyRecord) { CALL_HOST(name_job_list, pKeyRecord); }
-void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { CALL_HOST(inline_pass_note, pKey, pHolder, isViewPass); }
+void CountStep(s32 step) { ounce::CountStep(step); }
+void NameJobList(const void* pKeyRecord) { ounce::NameJobList(pKeyRecord); }
+void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
 void Fatal(const char* pMessage) { CALL_HOST(fatal, pMessage); }
 
 void WaitForChange(std::atomic_ref<u64> value, u64& place, u64 seen) {

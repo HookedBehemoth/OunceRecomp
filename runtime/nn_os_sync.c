@@ -5,7 +5,6 @@
    semaphores, message queues, reader/writer locks, and timer events via libs/src/os; multi-wait and its holders
    in-struct below). */
 #include "hos.h"
-#include "crit.h"
 #include <stdlib.h>
 #include <stddef.h>
 #include <string.h>

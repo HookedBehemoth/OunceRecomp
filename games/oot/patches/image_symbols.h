@@ -77,6 +77,7 @@ IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
 GAME_FN(0x815020a0, none, f_smaa_graphics, x0, x1, x2);
 GAME_FN(0x81502210, none, f_ndsr_network_run_kind1, x0, x1, x2);
 GAME_FN(0x815022c0, none, f_ndsr_network_run_kind2, x0, x1, x2);
+GAME_FN(0x80271a60, none, f_ndsr_network_run_kind3, x0, x1, x2);
 GAME_FN(0x83621ef0, none, f_smaa_draw, x0, x1, w2, x3, x4, x5);
 GAME_FN(0x8356dd10, x0, f_lens_flare_parameters, x0);
 GAME_FN(0x802b9490, none, f_sky_model_draw, x0, x1, x2, x3, w4);

@@ -173,7 +173,7 @@ PATCH_FUNC(0x8152f520, word(0x39402008), body(0xfee8973629694fcf), aapcs, none, 
     nvn_tex t;
     if (memory && rows && nvn_tex_live_at(memory, &t)) {
         const NVNcopyRegion r = {0, 0, 0, (int)width, (int)(rows < height ? rows : height), 1};
-        rx_direct()->texels(GPU_TEXELS_GLYPH, &t, 0, 0, &r, GP(memory), width, 0);
+        gpu_texels(GPU_TEXELS_GLYPH, &t, 0, 0, &r, GP(memory), width, 0);
         os_atomic_inc(&ui_glyph_uploads);
     }
     guest_orig(orig, texture);

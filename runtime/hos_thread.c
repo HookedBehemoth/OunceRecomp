@@ -6,7 +6,6 @@
    +0x1F8, so lifted SDK code that reads it inline finds the same thread the HLE knows. */
 #include "hos.h"
 #include <xmmintrin.h>
-#include "crit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,9 +54,6 @@ int hos_thread_prio(HosThread *t) { return t->priority; }
 int hos_trace;
 extern const uint64_t hos_thread_start_hook, hos_thread_exit_hook;   /* gen/hos_image.c */
 static _Thread_local HosThread *cur;
-/* (debug.crit= crit.h) what the block that gives the core up waits on, set by the blocking call before it */
-static _Thread_local int crit_why = CRIT_BLOCK_OTHER;
-static _Thread_local uint64_t crit_key, crit_away_t, crit_away_lr;
 static os_rwlock threads_lock = OS_RWLOCK_INIT;
 static HosThread *threads[1024];
 static int nthreads;
@@ -117,80 +113,6 @@ int hos_thread_priority(HosThread *t, int set, int value) {
         t->priority = value;
     }
     return old;
-}
-
-static int log_queue(const char *line) { (void)line; return 0; }
-static void log_flush(void) {}
-
-void hos_log_flush(void) { log_flush(); }
-
-/* Every line starts "[hos 12.345 p600 <thread>]": seconds since the process started (taken before main) and the present
-   the game is at. log.time=0 leaves both out. A line cut at the buffer's end ends in "~" */
-static int64_t log_t0;
-static int log_time = -1;
-__attribute__((constructor)) static void log_time_start(void) { log_t0 = os_now_ns(); }
-
-double hos_log_seconds(void) { return (double)(os_now_ns() - log_t0) / 1e9; }
-
-static int log_stamp(char *out, size_t cap) {
-    if (log_time < 0) log_time = setting_bool(SET_LOG_TIME);
-    const char *name = cur ? cur->name : "host";
-    if (!log_time) return snprintf(out, cap, "[hos %s] ", name);
-    return snprintf(out, cap, "[hos %.3f p%lld %s] ", hos_log_seconds(), (long long)hos_vi_present_number(), name);
-}
-
-int hos_log_switch(setting_id id) { return setting_bool(id) || setting_bool(SET_DBG_LOGALL); }
-
-#define LOG_BUF 4096
-void hos_log(const char *fmt, ...) {
-    char buf[LOG_BUF], line[LOG_BUF + 128];
-    va_list ap;
-    va_start(ap, fmt);
-    const int want = vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-    if (want >= (int)sizeof buf) buf[sizeof buf - 2] = '~';
-    const int k = log_stamp(line, sizeof line);
-    snprintf(line + k, sizeof line - (size_t)k, "%s\n", buf);
-    if (log_queue(line)) return;
-    fputs(line, stderr);
-    fflush(stderr);
-}
-
-void hos_fatal(Ctx *c, const char *fmt, ...) {
-    char buf[1024], stamp[160];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-    if (!c) c = hos_ctx();
-    log_flush();
-    log_stamp(stamp, sizeof stamp);
-    stamp[strlen(stamp) - 2] = 0;
-    fprintf(stderr, "%s] FATAL: %s", stamp, buf);
-    if (c) fprintf(stderr, " (lr %#llx sp %#llx)", (unsigned long long)c->x[30], (unsigned long long)c->x[31]);
-    fprintf(stderr, "\n");
-    fflush(stderr);
-    void hos_backtrace(void), hos_hostcall_stats(void);
-    hos_backtrace();
-    hos_hostcall_stats();
-    os_exit(3);
-}
-
-void hos_fatal_lr(uint64_t lr, const char *fmt, ...) {
-    char buf[1024], stamp[160];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof buf, fmt, ap);
-    va_end(ap);
-    log_flush();
-    log_stamp(stamp, sizeof stamp);
-    stamp[strlen(stamp) - 2] = 0;
-    fprintf(stderr, "%s] FATAL: %s (lr %#llx)\n", stamp, buf, (unsigned long long)lr);
-    fflush(stderr);
-    void hos_backtrace(void), hos_hostcall_stats(void);
-    hos_backtrace();
-    hos_hostcall_stats();
-    os_exit(3);
 }
 
 /* Traps from the lifted code (rt/a64_rt.c): name the thread, then stop. */
@@ -304,11 +226,9 @@ HosThread *hos_thread_by_handle(uint32_t h) {
 
 /* Block on the thread's wake event (the kernel layer's lock must not be held). */
 void hos_thread_wait(HosThread *t, int64_t timeout_ns, int *timed_out) {
-    const int away = hos_block_begin(CRIT_BLOCK_THREAD, t);
     *timed_out = os_event_wait(&t->wake, timeout_ns < 0 ? OS_FOREVER : timeout_ns) == OS_ETIMEDOUT;
-    if (away) hos_block_end();
 }
-void hos_thread_wake(HosThread *t) { crit_wake(t); os_event_set(&t->wake); }
+void hos_thread_wake(HosThread *t) { os_event_set(&t->wake); }
 
 HosThread *hos_thread_of(uint64_t guest_tt) {
     HosThread *r = NULL;
@@ -406,14 +326,12 @@ void hos_thread_start(HosThread *t) {
 
 void hos_thread_join(HosThread *t) {
     if (!t->handle) return;
-    const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)7);
     /* (EvilOOT, 11-07: a freeze after Load, one thread joining another for good: a join of over 10 s says who joins whom, once) */
     if (os_thread_join(t->handle, 10000000000LL) == OS_ETIMEDOUT) {
         HosThread *self = hos_self();
         hos_log("thread %s: joining %s for 10 s", self ? hos_thread_name(self) : "?", t->name);
         os_thread_join(t->handle, OS_FOREVER);
     }
-    if (away) hos_block_end();
 }
 
 void hos_thread_destroy(HosThread *t) {
@@ -540,9 +458,7 @@ void hos_sleep_ns(int64_t ns) {
         os_yield();
         return;
     }
-    const int away = hos_block_begin(CRIT_BLOCK_SLEEP, (const void *)(uintptr_t)ns);
     os_sleep_ns(ns);
-    if (away) hos_block_end();
 }
 
 /* ---- nn::os threads -------------------------------------------------------------------------------------- */
@@ -853,26 +769,9 @@ void hos_thread_log_handles(void) {
    the actor job system's per-core rings (pushed and popped without a lock); games/oot/patches/oot_probes.c asserts that each ring has
    one writer (hos_oot_ring_write). */
 
-/* A block (debug.crit= crit.h): its start, what it waits on and its guest caller; 1 if recorded, and then
-   hos_block_end records the span */
-int hos_block_begin(int why, const void *key) {
-    HosThread *t = cur;
-    if (!crit_rec || !t) return 0;
-    crit_emit_flush();
-    crit_why = why, crit_key = (uint64_t)(uintptr_t)key, crit_away_t = crit_tsc();
-    crit_away_lr = (t->run_ctx ? t->run_ctx : &t->ctx)->x[30];
-    return 1;
-}
-void hos_block_end(void) {
-    if (crit_away_t) crit_span(crit_why, crit_away_t, crit_tsc(), crit_key, crit_away_lr);
-    crit_why = CRIT_BLOCK_OTHER, crit_away_t = 0;
-}
-/* os_cond_wait for guest threads (the block recorded for debug.crit) */
+/* os_cond_wait for guest threads */
 int hos_cv_sleep(os_cond *cv, os_mutex *lk, int64_t timeout_ns) {
-    const int rec = hos_block_begin(CRIT_BLOCK_CV, cv);
-    const int r = os_cond_wait(cv, lk, timeout_ns);
-    if (rec) hos_block_end();
-    return r;
+    return os_cond_wait(cv, lk, timeout_ns);
 }
 
 /* the running guest thread's value in a TLS slot (what nn::os::GetTlsValue answers it) */

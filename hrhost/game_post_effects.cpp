@@ -1,5 +1,6 @@
 // The functions outside libs that its post effects and sky still call: the game's, and the host program's
 #include "game_call.h"
+#include "ounce/ounce_Upscale.h"
 #include "gsys/gsys_ColorCopy.h"
 #include "gsys/gsys_LensFlare.h"
 #include "gsys/gsys_PostStage.h"
@@ -37,7 +38,11 @@ void SmaaOutput::Draw(agl::DrawHolder& holder, SmaaInput& input) {
 }
 
 void UpscaleNetwork::RunVariableLight(void* pCommands, const UpscaleArguments& arguments) {
-    CALL_HOST(upscale, this, pCommands, &arguments);
+    if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
+        CallGame<void>(GAME_FUNCTION(ndsr_network_run_kind3), this, pCommands, &arguments);
+    } else {
+        ounce::UpscaleFromBlock(pCommands, &arguments);
+    }
 }
 
 void UpdateUpscaleSettings(RmScene& scene) { CallGame<void>(GAME_FUNCTION(ndsr_stage_settings), &scene); }

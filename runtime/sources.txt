@@ -2,12 +2,9 @@
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
 settings.c
 bench.c
-upscale.c
 game_hooks.c
 code_ptrs.c
 cxx_throw.c
-render_lists.c
-crit.c
 texwatch.c
 hos_fp.c
 hos_hostcall.c
@@ -34,12 +31,8 @@ nn_syncpt.c
 nn_vi.c
 nn_video.c
 nvdrv.c
-nvn_layout.c
-nvn_handles.c
 nvn_native.c
-nvn_texels.c
 media/pad_sdl.c
-rx_backend.c
 media/display_sdl.c
 os/os_linux.c
 os/os_guest_linux.c

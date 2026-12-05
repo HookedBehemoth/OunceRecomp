@@ -4,6 +4,10 @@
 #pragma once
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct { volatile int64_t uploads, bytes, ns, max_ns; } bl_stats;
 /* tex: an nvn_tex; src: its whole storage's bytes (n, the storage's size); source: GPU_TEXELS_*; timed into st.
    0: n is not the storage's size or the layout is not one to deswizzle (nothing uploaded) */
@@ -17,3 +21,7 @@ void nvn_texels_cpu_made(const void *tex, uint64_t src);
 void nvn_texels_fill(const char *site, uint64_t dst, int c, uint64_t n);
 /* a CPU texel write a patch could not hand over (tex: the texture there, or NULL): a logged error and a strict event */
 void nvn_texels_not_handed(const char *site, uint64_t dst, uint64_t n, const void *tex);
+
+#ifdef __cplusplus
+}
+#endif

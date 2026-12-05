@@ -19,7 +19,6 @@
    own procs (program builders, native images, sparse tile layouts, recording modes). The SDK's exports reach the
    same functions as the proc table (nvn2_dispatch, from gen/nvn2_exports.c). */
 #include "hos.h"
-#include "crit.h"
 #include "rx_nvn.h"
 #include "nvn_handles.h"
 #include "hos_ledger.h"
@@ -1442,11 +1441,9 @@ NV(nvnSyncWait) {
                             (unsigned long long)rx_nvn_fence(), (unsigned long long)rx_nvn_replayed());
     if (!s->fenced) { RET(NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED); return; }
     if (rx_nvn_wait(s->fence, 0)) { RET(NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED); return; }
-    const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)1);
     const int64_t t0 = hos_now_ns();
     const int ok = rx_nvn_wait(s->fence, U64(1));
     wait_note(ok ? 0 : 1, t0);
-    if (away) hos_block_end();
     RET(ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
 }
 NV(nvnEventBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_event_builder)); }
@@ -1517,11 +1514,9 @@ NV(nvnQueueFinalize) { ((nvn_queue *)P(0))->magic = 0; }
 NV(nvnQueueGetError) { if (P(1)) memset(P(1), 0, sizeof(NVNqueueErrorInfo)); RET(NVN_QUEUE_GET_ERROR_RESULT_GPU_NO_ERROR); }
 NV(nvnQueueFlush) {}
 NV(nvnQueueFinish) {
-    const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)2);
     const int64_t t0 = hos_now_ns();
     rx_nvn_finish();
     wait_note(2, t0);
-    if (away) hos_block_end();
 }
 NV(nvnQueueSetDebugLabel) {}
 
@@ -1530,7 +1525,7 @@ NV(nvnQueueSetDebugLabel) {}
 
 /* Direct command-handle lifetime: each recording maps straight to the renderer's List* in runtime/nvn_handles.c.
    No intermediate byte buffer, no COPY_MARK sentinel written into guest control memory. */
-static void release_list_cb(void *list) { rx_direct()->list_released(list); }
+static void release_list_cb(void *list) { gpu_list_released(list); }
 static void list_log(const char *why) {
     nvn_handle_stats t;
     nvn_handle_get_stats(&t);
@@ -1635,7 +1630,7 @@ static void list_drop(nvn_cmd *o) {
     if (!r || r->owner != h2g(o) || !r->dl) return;
     void *dl = r->dl;
     r->dl = NULL;
-    rx_direct()->list_released(dl);
+    gpu_list_released(dl);
 }
 NV(nvnCommandBufferInitialize) {
     nvn_cmd *o = CB(P(0));
@@ -1699,13 +1694,13 @@ NV(nvnCommandBufferBeginRecording,
     if (r->dl) {   /* begun again unended: drop previous open list */
         void *dl = r->dl;
         r->dl = NULL;
-        rx_direct()->list_released(dl);
+        gpu_list_released(dl);
     }
     gpu_list_info info = {0};
     gpu_classify(c, &info);
     info.cmd = h2g(o);
     if (info.kind == GPU_LIST_JOB && !game_job_list(c->x[0], &info.pass_key, &info.view)) info.pass_key = info.view = 0;
-    r->dl = rx_direct()->list_begin(&info);
+    r->dl = gpu_list_begin(&info);
     o->hw_start = o->hw_used;
 }
 /* (the watches below) the guest's call chain, by frame pointers: "lr < caller < ..." */
@@ -1720,7 +1715,7 @@ static uint64_t end_recording_direct(nvn_cmd *o) {
     o->recording = 0;
     void *dl = r->dl;
     r->dl = NULL;
-    if (dl) rx_direct()->list_end(dl);
+    if (dl) gpu_list_end(dl);
     if (hos_bench_on()) hos_bench_recording(0);
     const uint64_t at = o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
     o->ctl_used += 64;
@@ -1750,7 +1745,7 @@ static void call_direct(nvn_cmd *o, const uint64_t *h, int n) {
         }
         if (k) {
             nvn_handle_note_calls(k);
-            if (r->dl) rx_direct()->list_call(r->dl, users, k);
+            if (r->dl) gpu_list_call(r->dl, users, k);
         }
     }
 }
@@ -1816,7 +1811,7 @@ NV(nvnQueueWaitSync) {
     if (s && !s->fenced && os_atomic_inc(&n) <= 8)
         hos_log("nvn: QueueWaitSync on a sync not fenced yet (%p, lr %#llx): not waited for", (void *)s,
                 (unsigned long long)c->x[30]);
-    if (s && s->fenced == 1 && s->fence) rx_direct()->queue_wait_fence((uint64_t)(uintptr_t)P(0), s->fence);
+    if (s && s->fenced == 1 && s->fence) gpu_queue_wait_fence((uint64_t)(uintptr_t)P(0), s->fence);
 }
 NV(nvnCommandBufferResetCounter) {
     rx_cmd()->reset_counter(cmd_dl(CB(P(0)), 24), U32(1));
@@ -2358,7 +2353,7 @@ NV(nvnQueueSubmitCommands) {
         if (!list) die("command handle %#llx is not a live recording", (unsigned long long)h[i]);
         lists[i] = list;
     }
-    rx_direct()->submit((uint64_t)(uintptr_t)q, lists, (uint32_t)n);
+    gpu_submit((uint64_t)(uintptr_t)q, lists, (uint32_t)n);
 }
 
 /* ---- window ---- */
@@ -2442,11 +2437,7 @@ NV(nvnWindowAcquireTexture) {
     nvn_win *o = (nvn_win *)P(0);
     nvn_sync *s = (nvn_sync *)P(1);
     *(int *)P(2) = o->active ? o->next++ % o->active : 0;
-    {
-        const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)3);
-        hos_vi_native_acquire(o->active ? o->active : o->ntex);
-        if (away) hos_block_end();
-    }
+    hos_vi_native_acquire(o->active ? o->active : o->ntex);
     /* the acquire sync: this texture is no longer read by the display path (presents copy it in GPU order) */
     if (s) s->fenced = 3, s->fence = 0;
     RET(NVN_WINDOW_ACQUIRE_TEXTURE_RESULT_SUCCESS);
@@ -2455,12 +2446,8 @@ NV(nvnQueuePresentTexture) {
     nvn_win *o = (nvn_win *)P(1);
     const int i = I(2);
     if (i < 0 || i >= o->ntex) die("present of window texture %d", i);
-    {
-        const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)4);
-        rx_direct()->present_queue((uint64_t)(uintptr_t)P(0));   /* (direct mode: the present runs in its queue's order) */
-        rx_nvn_present(win_tex(o, i), o->crop);
-        if (away) hos_block_end();
-    }
+    gpu_present_queue((uint64_t)(uintptr_t)P(0));   /* (direct mode: the present runs in its queue's order) */
+    rx_nvn_present(win_tex(o, i), o->crop);
     o->presents++;
     game_frame();
     texwatch_frame();   /* (debug.texwatch= its line) */

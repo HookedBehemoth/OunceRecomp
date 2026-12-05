@@ -4,7 +4,6 @@
    declaration below, which the lifter calls with values; any other is lifted as a stop that names the svc number and
    its address, so the log says what to do next. Numbers: switchbrew.org "SVC". */
 #include "hos.h"
-#include "crit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -357,7 +356,6 @@ SVC(0x2A, FlushEntireDataCache, 0, 0) { (void)c; }   /* (void) */
 SVC(0x2B, FlushDataCache, 0, 1) { c->x[0] = R_OK; }
 SVC(0x0A, ExitThread, 0, 0) {
     (void)c;
-    hos_block_begin(CRIT_BLOCK_OTHER, (const void *)12);
     os_thread_exit();
 }
 SVC(0x07, ExitProcess, 0, 0) {

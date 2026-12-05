@@ -85,7 +85,7 @@ PATCH_AT(0x8079aa20, word(0xd503237f), before, none, texdata_evictable, as(x0, s
     }
     os_atomic_inc(to_cache ? &n_to_cache : &n_from_cache);
     const nvn_tex *t = tex_of(td);
-    if (changed && t) rx_direct()->texture_cached(t, to_cache);
+    if (changed && t) gpu_texture_cached(t, to_cache);
 }
 
 /* f_8079bbe0(mgr, td): destroyed (its NVN texture is finalized inside, and released as any finalize) */
@@ -102,7 +102,7 @@ PATCH_AT(0x8079bbe0, word(0xd503237f), before, none, texdata_destroyed, as(x1, t
     os_mutex_unlock(&lock);
     os_atomic_inc(&n_destroyed);
     const nvn_tex *t = tex_of(td);
-    if (was_cached && t) rx_direct()->texture_cached(t, 0);
+    if (was_cached && t) gpu_texture_cached(t, 0);
 }
 
 /* f_807981f0(td, ctx): a move (compaction apply, each alias after its head). Its body runs from here, with the td's NVN
@@ -161,9 +161,9 @@ static int64_t budget_of(const int64_t f[3]) {
 PATCH_FUNC(0x80797240, word(0xd503237f), body(0x99d8ac1665d1c349), aapcs, x0, texdata_update, orig, as(x0, mgr)) {
     if (!assets_on()) return guest_orig(orig);
     if (!hos_guest_range(mgr + 0x340, 8) || !hos_guest_range(G64(mgr + 0x40) + 0x1ee8, 8)) return guest_orig(orig);
-    const int64_t vf = rx_direct()->vram_free();
+    const int64_t vf = gpu_vram_free();
     int64_t f[3] = {-1, -1, -1};
-    rx_direct()->vram_textures(f);
+    gpu_vram_textures(f);
     last_free_vram = vf;
     const uint64_t game_thr = G64(mgr + 0x340), heap_free = G64(G64(mgr + 0x40) + 0x1ee8);
     const int64_t budget = budget_of(f);

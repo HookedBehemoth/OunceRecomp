@@ -53,10 +53,16 @@ static void module_open(void *arg) {
     hos_log("hr host: loaded %s", lib);
 #endif
 }
+const hr_host_api *hr_host_static_table(void);
+
 const hr_host_api *hr_host_table(void) {
+#ifdef _WIN32
     static os_once once;
     os_once_run(&once, module_open, NULL);
     return m_api;
+#else
+    return hr_host_static_table();
+#endif
 }
 
 /* (hooks.c game_frame, at each present) the calls back into the game counted */

@@ -10,6 +10,7 @@
 #include "renderer.h"
 #include "settings.h"
 #include "spine_addresses.h"
+#include "ounce/ounce_TexturePlaces.h"
 #include "../../../hrhost/hr_host.h"
 #include "../../../libs/include/engine/engine_CallList.h"
 #include "../../../libs/include/nvn/nvn_ProcList.h"
@@ -156,8 +157,6 @@ void *hr_host_thread_value(uint32_t slot) {
     const uint64_t v = hos_tls_value(slot);
     return v ? GP(v) : NULL;
 }
-uint32_t hos_frame_whole_of(uint64_t at, float amount);   /* frame_counters.c */
-uint32_t hr_host_whole_frames(const void *counter, float frames) { return hos_frame_whole_of(ARG(counter), frames); }
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
@@ -165,7 +164,6 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
 const hr_host_api *frame_spine_any(void);
-uint64_t nvn_virtual_pool_tail(void);                                         /* nvn_native.c */
 uint32_t hr_host_park_frames(void) {
     const int v = (int)setting_int(SET_RT_PARK_FRAMES);
     return v > 0 ? (uint32_t)v : 1;
@@ -174,49 +172,9 @@ uint32_t hr_host_park_fill(void) {
     const int v = (int)setting_int(SET_RT_PARK_FILL);
     return v > 0 ? (uint32_t)v : 100;
 }
-/* (twice the game's pool, whose textures share memory where the slots do not, and at least 512 MB; nothing else lies in the
-   pool's tail) */
-uint64_t hr_host_transient_range_size(uint64_t pool_size) {
-    const uint64_t setting = (uint64_t)setting_int(SET_RT_SLOTS_MB) << 20, least = 512ull << 20, tail = nvn_virtual_pool_tail();
-    const uint64_t size = setting ? setting : pool_size * 2 > least ? pool_size * 2 : least;
-    return size < tail ? size : tail;
-}
-uint64_t hr_host_virtual_pool_range(const void *pool, uint64_t *size) {
-    const nvn_pool *p = pool;
-    if (p->magic != NVN_MAGIC('P', 'O', 'O', 'L') || p->mem) return 0;
-    *size = p->size;
-    return p->gpu;
-}
-uint32_t hr_host_transient_pool(uint64_t begin, uint64_t end) {
-    const int made = rx_direct()->transient_pool(begin, end);
-    hos_log("transient textures: libs places them at %#llx..%#llx%s", (unsigned long long)begin, (unsigned long long)end,
-            made ? "" : ": the back end made no pool, they stay in the game's");
-    return made != 0;
-}
-uint64_t hr_host_transient_image_need(uint32_t target, uint32_t format, uint32_t samples, uint32_t width, uint32_t height, uint32_t depth,
-                                     uint32_t levels, uint64_t *alignment) {
-    nvn_texdesc d = {0};
-    d.target = (int)target, d.format = (int)format, d.samples = samples ? (int)samples : 1;
-    d.width = width, d.height = height, d.depth = depth, d.levels = levels;
-    return rx_direct()->image_need(&d, alignment);
-}
-void hr_host_transient_slot(uint64_t address, uint64_t size) { rx_direct()->transient_slot(address, size); }
-void hr_host_transient_outside(const char *name, uint32_t width, uint32_t height, uint64_t size) {
-    char w[160];
-    snprintf(w, sizeof w, "%.60s %ux%u, %llu KB", name ? name : "?", width, height, (unsigned long long)(size >> 10));
-    rx_direct()->host_event("a transient target placed outside the slots", w);
-}
-void hr_host_target_given(const void *texture, uint64_t address) {
-    const nvn_tex *t = texture;
-    if (t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial && t->gpu == address) rx_direct()->target_given(t);
-}
-static _Thread_local int tl_allocating;   /* (libs' allocator runs on this thread) */
-int dta_allocating(void) { return tl_allocating; }
 uint64_t dta_alloc_libs(const hr_host_api *api, uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
-    tl_allocating = 1;
-    void *entry = api->spine_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags, caller);
-    tl_allocating = 0;
-    return ARG(entry);
+    (void)api;
+    return ARG(ounce_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags, caller));
 }
 /* A texture of a place both the game's code and libs' allocate at: libs' allocator knows it by the game's return address and
    the address of its name, so both take the same memory */
@@ -225,47 +183,11 @@ static const struct { uint64_t lr, name; } s_texture_places[] = {
     SPINE_TEXTURE_PLACES(TEXTURE_PLACE)
 #undef TEXTURE_PLACE
 };
-enum {
-#define TEXTURE_PLACE(id, ...) SPINE_PLACE_##id,
-    SPINE_TEXTURE_PLACES(TEXTURE_PLACE)
-#undef TEXTURE_PLACE
-};
-enum {
-#define TEXTURE_PLACE(id) ENGINE_PLACE_##id,
-    ENGINE_TEXTURE_PLACE_LIST(TEXTURE_PLACE)
-#undef TEXTURE_PLACE
-};
-#define TEXTURE_PLACE(id) _Static_assert((int)SPINE_PLACE_##id == (int)ENGINE_PLACE_##id, #id);
-ENGINE_TEXTURE_PLACE_LIST(TEXTURE_PLACE)
-#undef TEXTURE_PLACE
-void *hr_host_dta_alloc_at(uint32_t place, void *dta, void *holder, const void *desc, uint32_t flags) {
-    uint64_t named[7];   /* (the descriptor: its first word is the name) */
-    memcpy(named, desc, sizeof named);
-    named[0] = hos_img_addr(s_texture_places[place].name);   /* (the image is relocated; the return address is not) */
-    return GP(dta_alloc_libs(frame_spine_any(), s_texture_places[place].lr, ARG(dta), ARG(holder), ARG(named), flags));
-}
 uint32_t hr_host_local_shadow_rounding(void) { return (uint32_t)setting_int(SET_RT_QUANT); }
 float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
-void hr_host_name_layer_list(void) { gpu_name_next_list(GPU_LIST_LAYER, 0); }
-void passes_inline_note(uint64_t key, uint64_t drawctx, int is_view_pass);   /* passes.c */
-void hr_host_inline_pass_note(const void *key, void *holder, uint32_t is_view_pass) { passes_inline_note(ARG(key), ARG(holder), (int)is_view_pass); }
-void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block);   /* ndsr.c's row in the game's function */
-void hr_host_upscale(void *network, void *commands, const void *arguments) { ndsr_network_run_by_hand(ARG(network), ARG(commands), ARG(arguments)); }
-void hr_host_name_compute_list(void) { gpu_name_next_list(GPU_LIST_COMPUTE, 0); }
-void hr_host_name_gate_list(void) { gpu_name_next_list(GPU_LIST_GATE, 0); }
-void hr_host_name_head_list(void) { gpu_name_next_list(GPU_LIST_HEAD, 0); }
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
-}
-void hr_host_count_step(int32_t step) {
-    static volatile int32_t n[10];
-    static const char *const names[10] = {"step 0", "step 1", "step 2", "step 3", "step 4", "step 5", "step 6", "step 7", "step 8", "step 9"};
-    if (step >= 0 && step < 10) count_call(&n[step], names[step]);
-}
-void hr_host_name_job_list(const void *record) {   /* (list_kinds.c's and eng_jobs.c's rows in the game's function) */
-    gpu_name_next_list(GPU_LIST_JOB, 0);
-    eng_jobs_set_view(CODE(record));
 }
 static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
@@ -375,6 +297,14 @@ static void spine_start(void *arg) {
         const uint32_t inlined = *(const uint32_t *)a.pInlineCommands;
         if (inlined)
             hos_fatal(NULL, "the translated frame: the game's NVN code writes command memory itself (g_84ca2dd8 is %u), which libs does not do. hr.spine=0 runs the game's own frame", inlined);
+        {
+            static OunceTexturePlace resolved[sizeof s_texture_places / sizeof *s_texture_places];
+            for (size_t i = 0; i < sizeof s_texture_places / sizeof *s_texture_places; i++) {
+                resolved[i].lr = s_texture_places[i].lr;
+                resolved[i].name = (const char *)(uintptr_t)hos_img_addr(s_texture_places[i].name);
+            }
+            ounce_set_texture_places(resolved, (uint32_t)(sizeof resolved / sizeof *resolved));
+        }
         api->spine_setup(&s_nvn, &s_calls, &a);
         log_lost_patches();
     }

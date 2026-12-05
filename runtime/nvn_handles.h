@@ -8,6 +8,10 @@
 #define OUNCE_NVN_HANDLES_H
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     uint64_t made;
     uint64_t live;
@@ -25,4 +29,7 @@ void nvn_handle_finalize(uint64_t handle, nvn_handle_release_fn on_release);
 void nvn_handle_note_calls(uint64_t n);
 void nvn_handle_get_stats(nvn_handle_stats *out);
 
+#ifdef __cplusplus
+}
+#endif
 #endif

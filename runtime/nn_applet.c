@@ -2,7 +2,6 @@
    The answers describe a docked console in English (language / language.txt: another language) with one user,
    "Player". */
 #include "hos.h"
-#include "crit.h"
 #include "hos_paths.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -161,9 +160,7 @@ static void socket_poll(Ctx *c) {
     const int timeout = (int)ARG(2);
     for (uint64_t i = 0; fds && i < n && i < 4096; i++) *(uint16_t *)GP(fds + 8 * i + 6) = 0;   /* revents */
     if (timeout != 0) {
-        const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)11);
         hos_sleep_ns((int64_t)(timeout < 0 || timeout > 50 ? 50 : timeout) * 1000000);
-        if (away) hos_block_end();
     }
     RET(0);
 }

@@ -532,6 +532,7 @@ fn build(args: &[String]) {
     let mut settings = ounce_tex::convert::Settings::FAST;
     let (mut obj_dir, mut no_textures, mut map_file, mut with_shaders) = (None::<PathBuf>, false, None::<PathBuf>, false);
     let (mut ffmpeg, mut sdl_lib) = (None::<PathBuf>, None::<PathBuf>);
+    let mut static_libs = Vec::<String>::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -540,6 +541,7 @@ fn build(args: &[String]) {
             "--check" => check = Some(val().into()),
             "--direct" => direct = Some(val().into()),
             "--module" => module = Some(val().into()),
+            "--static-lib" => static_libs.push(val()),
             "--ffmpeg" => ffmpeg = Some(val().into()),
             "--cache" => cache_dir = Some(val().into()),
             "--version" => version = Some(val()),
@@ -571,8 +573,8 @@ fn build(args: &[String]) {
             hook(info)
         }));
     }
-    let (Some(out), Some(direct), Some(ffmpeg), Some(obj)) = (out, direct, ffmpeg, obj_dir) else {
-        fail("build <out dir> --direct <ounce_renderer.so> --ffmpeg <dir> --game <dir> --obj <dir> [...]")
+    let (Some(out), Some(ffmpeg), Some(obj)) = (out, ffmpeg, obj_dir) else {
+        fail("build <out dir> --ffmpeg <dir> --game <dir> --obj <dir> [...]")
     };
     let major = llvm::version().split('.').next().and_then(|m| m.parse::<u32>().ok());
     if major != Some(LLVM_MAJOR) {
@@ -635,12 +637,16 @@ fn build(args: &[String]) {
     println!("build: {version}; {cjobs} jobs, the memory gate {}", if std::env::var("OUNCE_MEM_GATE").is_ok_and(|v| v == "0") { "off" } else { "on" });
     compile::init().unwrap_or_else(|e| fail(e));
     let game = ounce_lift::game::Game::load(&run.opts.game).unwrap_or_else(|e| fail(e));
-    // (what the executable exports: the renderer's calls into it, and what hookshot_hrhost.so takes from it, link.rs)
-    let mut exports = link::host_exports(&root).unwrap_or_else(|e| fail(e));
-    exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
-    // (the renderer's references, checked before the compiles: the link would refuse them at the end)
-    if let Some(s) = &sysroot_dir {
-        checks::renderer_symbols(&direct, &exports, s).unwrap_or_else(|e| fail(e));
+    // (what the executable exports: only needed when dynamically linking ounce_renderer.so / hookshot_hrhost.so)
+    let mut exports = Vec::new();
+    if let Some(d) = &direct {
+        exports.extend(link::host_exports(&root).unwrap_or_else(|e| fail(e)));
+        if let Some(s) = &sysroot_dir {
+            checks::renderer_symbols(d, &exports, s).unwrap_or_else(|e| fail(e));
+        }
+    }
+    if module.is_some() {
+        exports.extend(link::module_exports(&root, game.image_symbols.as_deref()).unwrap_or_else(|e| fail(e)));
     }
     // (the host's C at LLVM's defaults, then the runtime at its two -mllvm options, then the lift and its compile)
     stage("host", "compiling the host's C");
@@ -686,13 +692,15 @@ fn build(args: &[String]) {
     let order_bin = game_dir.join("hot_order.bin");
     let order = order_bin.exists().then(|| link::order_file(&order_bin, &obj).unwrap_or_else(|e| fail(e)));
     let ffmpeg_libs: &[&str] = if cfg!(windows) { &windows::FFMPEG_LIBS } else { &ffmpeg::LIBS };
-    let libs: Vec<String> = ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()).collect();
-    // (the renderer: a needed library beside the executable; on Windows its import library beside its DLL)
-    let renderer_lib = if cfg!(windows) { direct.with_extension("lib") } else { direct.clone() };
-    if !renderer_lib.is_file() || renderer_lib.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {
-        fail(format!("the renderer's library to link {} is missing (or not named {})", renderer_lib.display(), if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }));
+    let mut libs: Vec<String> = static_libs;
+    libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
+    let renderer_lib = direct.as_ref().map(|d| if cfg!(windows) { d.with_extension("lib") } else { d.clone() });
+    if let Some(r) = &renderer_lib {
+        if !r.is_file() || r.file_name().and_then(|n| n.to_str()) != Some(if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }) {
+            fail(format!("the renderer's library to link {} is missing (or not named {})", r.display(), if cfg!(windows) { "ounce_renderer.lib" } else { commands::RENDERER }));
+        }
     }
-    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, renderer: Some(&renderer_lib), exports: &exports };
+    let x = link::Exe { out: &exe, map: Some(&map), objects: &objects, order: order.as_deref(), libs: &libs, renderer: renderer_lib.as_deref(), exports: &exports };
     stage("link", "linking");
     let t = Instant::now();
     let linked = if cfg!(windows) {
@@ -712,7 +720,10 @@ fn build(args: &[String]) {
     };
     println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());
     // (the folder the game runs from: the image beside the executable, where hos_main.c looks without an argument)
-    let mut installs = vec![(direct.clone(), out.join(commands::RENDERER)), (obj.join("image.bin"), out.join("image.bin"))];
+    let mut installs: Vec<(PathBuf, PathBuf)> = vec![(obj.join("image.bin"), out.join("image.bin"))];
+    if let Some(d) = &direct {
+        installs.push((d.clone(), out.join(commands::RENDERER)));
+    }
     // (the translated frame, for a game that runs with it)
     installs.extend(module.iter().map(|m| (m.clone(), out.join(commands::MODULE))));
     // (a release's SDL, which the game loads from beside itself before the system's; on Windows always, with FFmpeg's DLLs)

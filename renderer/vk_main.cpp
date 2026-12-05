@@ -353,6 +353,7 @@ void regs_stats(char* out, size_t cap) {
 
 }  // namespace hsd
 
+#ifndef OUNCE_RENDERER_STATIC
 /* the settings' accessors (renderer/api/settings.h), the host's */
 extern "C" {
 int setting_bool(setting_id id) { return hsd::host->setting_int(id) != 0; }
@@ -361,6 +362,7 @@ double setting_float(setting_id id) { return hsd::host->setting_float(id); }
 const char* setting_str(setting_id id) { return hsd::host->setting_str(id); }
 int setting_given(setting_id id) { return hsd::host->setting_given(id); }
 }
+#endif
 
 extern "C" MKWVK_EXPORT const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     using namespace hsd;

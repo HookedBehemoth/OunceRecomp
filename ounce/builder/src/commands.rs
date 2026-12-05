@@ -66,6 +66,7 @@ pub const MODULE: &str = "hookshot_hrhost.so";
 pub const PREBUILT_MODULE: &str = "prebuilt/hookshot_hrhost.so";
 /// The module's path in a Meson build folder, and its Ninja target
 pub const MODULE_TARGET: &str = "hrhost/hookshot_hrhost.so";
+pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
 
 /// The Vulkan headers the renderer is built with against the sysroot (where the system's /usr/include cannot be on
 /// the path): the cache folder's `appimage/Vulkan-Headers-<version>`, fetched once (outside the sources: Meson takes no
@@ -97,17 +98,13 @@ pub fn vulkan_headers(cache_dir: &Path, log: &Path) -> PathBuf {
 /// (`ounce-options.txt`): every checkout's first build after this change reconfigures and rebuilds it. On Windows: the
 /// Vulkan SDK's headers (VULKAN_SDK). Returns ounce_renderer.so (.dll), and hookshot_hrhost.so when `spine` asks for it
 /// (the same build: its options and its C++ library; not on Windows).
-fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Option<PathBuf>) {
+fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> (PathBuf, Vec<String>) {
     let spine = spine && !cfg!(windows);
     // (a release ships it built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_RENDERER);
     if prebuilt.is_file() {
         println!("the renderer: {} (prebuilt)", prebuilt.display());
-        let module = layout.root.join(PREBUILT_MODULE);
-        if spine && !module.is_file() {
-            fail(format!("{} is missing: the game needs it (the translated frame)", module.display()));
-        }
-        return (prebuilt, spine.then_some(module));
+        return (prebuilt, Vec::new());
     }
     let dir = layout.renderer_build();
     for (tool, why) in [("meson", "the renderer's build"), ("ninja", "the renderer's build"), ("clang++", "the renderer's compiler (renderer/meson/clang.ini)")] {
@@ -116,6 +113,7 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         }
     }
     let mut options = Vec::<String>::new();
+    let mut cxx_dir = None::<PathBuf>;
     if cfg!(windows) {
         // (no system include folder holds the Vulkan headers on Windows: the Vulkan SDK's)
         let sdk = std::env::var_os("VULKAN_SDK").map(PathBuf::from).filter(|d| d.join("Include/vulkan/vulkan.h").is_file());
@@ -124,11 +122,14 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     } else if let Some(sr) = sysroot {
         let cache = config().cache_dir();
         match crate::static_llvm::libcxx(&layout.root, &cache.join("libcxx"), sr, jobs, log) {
-            Ok(cxx) => options.extend([
-                format!("-Dsysroot={}", sr.display()),
-                format!("-Dlibcxx={}", cxx.display()),
-                format!("-Dvulkan_headers={}", vulkan_headers(&cache, log).display()),
-            ]),
+            Ok(cxx) => {
+                options.extend([
+                    format!("-Dsysroot={}", sr.display()),
+                    format!("-Dlibcxx={}", cxx.display()),
+                    format!("-Dvulkan_headers={}", vulkan_headers(&cache, log).display()),
+                ]);
+                cxx_dir = Some(cxx);
+            }
             Err(e) => {
                 println!(
                     "the renderer: no libc++ for the sysroot ({e}); it is built with the system's compiler libraries and headers, \
@@ -154,15 +155,36 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
         logged(c, "meson setup", log);
         std::fs::write(&stamp, &want).unwrap_or_else(|e| fail(format!("{}: {e}", stamp.display())));
     }
-    let mut c = Command::new("ninja");
-    c.arg("-C").arg(&dir);
-    logged(c, "the renderer's build", log);
+    let renderer_targets = [
+        "renderer/libounce_renderer_static.a",
+        "renderer/libdx_vk_shader.a",
+        "renderer/libdx_vk_compute.a",
+        "third_party/eden/libdx_eden.a",
+        "third_party/sirit/libdx_sirit.a",
+        "third_party/zstd/libdx_zstd.a",
+    ];
+    let mut static_libs: Vec<String> = renderer_targets.iter().map(|t| dir.join(t).to_string_lossy().into_owned()).collect();
+    let mut ninja_targets: Vec<&str> = renderer_targets.to_vec();
+    ninja_targets.push("libs/libounce.a");
+    ninja_targets.push("libs/libnn.a");
     if spine {
-        let mut c = Command::new("ninja");
-        c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).arg(MODULE_TARGET);
-        logged(c, "the build of the translated frame (hookshot_hrhost.so)", log);
+        ninja_targets.push(MODULE_STATIC_TARGET);
     }
-    (dir.join("renderer").join(RENDERER), spine.then(|| dir.join(MODULE_TARGET)))
+    let mut c = Command::new("ninja");
+    c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).args(&ninja_targets);
+    logged(c, "the build of renderer and libs", log);
+    if spine {
+        static_libs.push(dir.join(MODULE_STATIC_TARGET).to_string_lossy().into_owned());
+    }
+    static_libs.push(dir.join("libs/libounce.a").to_string_lossy().into_owned());
+    static_libs.push(dir.join("libs/libnn.a").to_string_lossy().into_owned());
+    if let Some(cxx) = cxx_dir {
+        static_libs.push(cxx.join("lib/libc++.a").to_string_lossy().into_owned());
+        static_libs.push(cxx.join("lib/libc++abi.a").to_string_lossy().into_owned());
+    } else {
+        static_libs.push("-lstdc++".into());
+    }
+    (dir.join("renderer").join(RENDERER), static_libs)
 }
 
 /// `ounce build <game> [-j N] [--gen-parts]`, or `ounce build <game> --out <dir> --dump <src> [--quality q]`: the
@@ -198,7 +220,7 @@ pub fn build(args: &[String]) {
     #[cfg(not(windows))]
     let sysroot = Some(crate::sysroot::find(&layout.root, &config.cache_dir()));
     let threads = jobs.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
-    let (so, module) = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
+    let (_so, static_libs) = renderer(&layout, &log, sysroot.as_deref(), threads, game.spine);
     #[cfg(windows)]
     let ffmpeg = crate::windows::ffmpeg(&config.cache_dir());
     #[cfg(not(windows))]
@@ -213,10 +235,10 @@ pub fn build(args: &[String]) {
             a.extend(["--map".into(), s(&lift.join(format!("{}.map", game.exe)))]);
         }
     }
-    a.extend(["--direct".into(), s(&so), "--ffmpeg".into(), s(&ffmpeg), "--game".into(), s(&game.dir), "--root".into(), s(&layout.root)]);
+    a.extend(["--ffmpeg".into(), s(&ffmpeg), "--game".into(), s(&game.dir), "--root".into(), s(&layout.root)]);
     a.extend(["--obj".into(), s(&layout.obj_dir())]);
-    if let Some(m) = &module {
-        a.extend(["--module".into(), s(m)]);
+    for lib in &static_libs {
+        a.extend(["--static-lib".into(), lib.clone()]);
     }
     if let Some(r) = &sysroot {
         a.extend(["--sysroot".into(), s(r)]);

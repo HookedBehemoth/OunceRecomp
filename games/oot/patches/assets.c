@@ -129,7 +129,7 @@ static void start(void) {
     const char *d = prepared_dir();
     char tex[1100];
     snprintf(tex, sizeof tex, "%s/tex", d ? d : ".");
-    store_ok = rx_direct()->assets_open(tex) > 0;
+    store_ok = gpu_assets_open(tex) > 0;
 }
 static int ready(void) {   /* (the memory line runs, and with the patches on (not debug.noassets), the store is open) */
     if (!os_atomic_load(&started)) {   /* (once, and the others wait until it is done) */
@@ -149,7 +149,7 @@ static void find_heap(uint64_t slot) {
         hos_log("assets: the asset heap: pool GPU %#llx (CPU %#llx) + %llu MB (%s)", (unsigned long long)gpu_lo,
                 (unsigned long long)cpu_lo, (unsigned long long)(sz >> 20),
                 sz == 0x98000000ull ? "pool 127's size" : "not pool 127's size");
-        if (assets_on()) rx_direct()->asset_pool(gpu_lo, gpu_lo + sz);
+        if (assets_on()) gpu_asset_pool(gpu_lo, gpu_lo + sz);
         return;
     }
     hos_log("assets: the asset heap's pool not found (slot %#llx)", (unsigned long long)slot);
@@ -225,7 +225,7 @@ static int load_image(uint64_t td, uint64_t src) {
     k.data = src && hos_guest_range(src, 1) ? GP(src) : NULL;
     /* (M6f: a load with no data is an alias of another texture: its target's texels, tex_dedup.c) */
     const int alias = !src && tex_alias(td, &k);
-    rx_direct()->asset_load(&k);
+    gpu_asset_load(&k);
     texdata_created(td, alias);   /* (M6f: the event table) */
     os_atomic_inc(&n_loads);
     if (src) {   /* (no copy into the heap: the back end makes the image from the store, or the placeholder) */
@@ -261,7 +261,7 @@ PATCH_AT(0x807982f0, word(0xd503237f), before, none, assets_rebind, as(x0, td), 
                     (unsigned long long)base, (unsigned long long)res, nm ? (int)nl : 0, nm ? nm : "", (unsigned long long)mip0,
                     mip0 >= heap_lo && mip0 < heap_hi);
     }
-    rx_direct()->asset_load(&k);
+    gpu_asset_load(&k);
 }
 
 /* in-place files: the file, for this thread while its textures are initialized (the game's body, orig, runs) */
@@ -313,7 +313,7 @@ PATCH_AT(0x80798920, word(0xd503237f), before, none, assets_inplace_init, as(x0,
     const uint64_t mt = REL(bntx, G64(brti + 0x70));
     const uint64_t mip0 = hos_guest_range(mt, 8) ? REL(bntx, G64(mt)) : 0;
     if (index >= 0 && nm && mip0 > bntx) k.name = nm, k.name_len = nl, k.index = (uint32_t)index, k.data_offset = (uint32_t)(mip0 - bntx);
-    rx_direct()->asset_load(&k);
+    gpu_asset_load(&k);
     os_atomic_inc(&n_inplace);
 }
 
@@ -505,7 +505,7 @@ PATCH_AT(0x80c17580, word(0x9a8803e1), after, x2, assets_tile, as(x0, dst), as(x
 
 static void tile_upload_as(uint32_t source, const nvn_tex *t, const uint8_t *src, uint32_t n) {
     if (nvn_texels_storage(source, t, src, n, &tiles_bl)) return;
-    rx_direct()->texels(GPU_TEXELS_TERRAIN, t, 0, 0, &(NVNcopyRegion){0, 0, 0, (int)t->d.width, (int)t->d.height, 1}, NULL, 0, 0);
+    gpu_texels(GPU_TEXELS_TERRAIN, t, 0, 0, &(NVNcopyRegion){0, 0, 0, (int)t->d.width, (int)t->d.height, 1}, NULL, 0, 0);
     if (os_atomic_inc(&n_tiles_unconv) <= 5)
         hos_log("assets: terrain: a tile of %u bytes for texture %#llx (%ux%ux%u, format %#x, storage %llu bytes): the placeholder", n,
                 (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.format, (unsigned long long)t->L.size);

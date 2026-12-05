@@ -8,7 +8,6 @@
    hos_romfs_dir and hos_user_dir are set by hos_main.c. Reads are positional (os_file_read_at), so any number
    of guest threads can read one file at once. Results: switchbrew "Error codes" (module 2 = fs). */
 #include "hos.h"
-#include "crit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -277,10 +276,7 @@ HLE(_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci) {
             }
         }
     }
-    /* (the host's file calls block: a block for debug.crit) */
-    const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)9);
     os_file *f = os_file_open(path, OS_READ | (want_write ? OS_WRITE : 0), NULL);
-    if (away) hos_block_end();
     if (!f) {
         if (hos_trace || fs_trace()) hos_log("fs: OpenFile(%s): not found", g);
         RET(R_PATH_NOT_FOUND);
@@ -311,8 +307,6 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
         if (fs_trace()) hos_log("fs: read %s at %lld, %llu bytes", fh->path, (long long)off, (unsigned long long)size);
         hos_sleep_ns(delay_ns);
     }
-    /* (as OpenFile: no core held through the read) */
-    const int away = hos_block_begin(CRIT_BLOCK_OTHER, (const void *)10);
     {   /* (M4d: debug.texwatch in direct mode: a read into watched texture storage, made writable first) */
         void texwatch_kernel_write(uint64_t guest, uint64_t n, const char *what);
         texwatch_kernel_write(buf, size, fh->path);
@@ -324,7 +318,6 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
     nvn_pool_file_read(buf, size, 1);
     void texwatch_kernel_write_done(void);
     texwatch_kernel_write_done();
-    if (away) hos_block_end();
     {   /* fs.watch=<lo hex>:<hi hex> (debugging): reads into that guest range, with the file */
         static int on = -1;
         static unsigned long long wlo, whi;
