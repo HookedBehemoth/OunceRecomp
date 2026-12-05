@@ -335,6 +335,11 @@ HLE(_ZN2nn2os23StartPeriodicTimerEventEPNS0_14TimerEventTypeENS_8TimeSpanES3_) {
     nn_os_timer_start_periodic(GP(ARG(0)), (int64_t)ARG(1), (int64_t)ARG(2));
     poke_multiwait_key(ARG(0));
 }
+HLE(_ZN2nn2os16SignalTimerEventEPNS0_14TimerEventTypeE) {
+    nn_os_timer_signal(GP(ARG(0)));
+    poke_multiwait_key(ARG(0));
+}
+HLE(_ZN2nn2os15ClearTimerEventEPNS0_14TimerEventTypeE) { nn_os_timer_clear(GP(ARG(0))); }
 HLE(_ZN2nn2os14WaitTimerEventEPNS0_14TimerEventTypeE) { nn_os_timer_wait(GP(ARG(0))); }
 
 /* ---- semaphores (normal and light): in-struct futex in libs/src/os/os_Semaphore.cpp --------------------- */

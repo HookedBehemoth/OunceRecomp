@@ -156,9 +156,13 @@ fn fs_links() {
     ]
     .join("\n");
     let t = Tmp::new("fs-links");
+    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
+    tail.extend(libs_os_objs(&t));
+    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("fs_links_test.c").replace("@PIECES@", &pieces),
                     &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
-                    &[path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread", "-ldl"]);
+                    &refs);
     let work = t.join("work");
     std::fs::create_dir(&work).unwrap();
     run(clean(&exe).arg(&work));
@@ -179,9 +183,13 @@ fn record_saves() {
     .join("\n");
     assert!(main.contains("copy_saves(hos_user_dir, user)"), "hos_main.c: input.record no longer copies through copy_saves");
     let t = Tmp::new("record-saves");
+    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
+    tail.extend(libs_os_objs(&t));
+    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("record_saves_test.c").replace("@PIECES@", &pieces),
                     &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
-                    &[path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread", "-ldl"]);
+                    &refs);
     let work = t.join("work");
     std::fs::create_dir(&work).unwrap();
     run(clean(&exe).arg(&work));

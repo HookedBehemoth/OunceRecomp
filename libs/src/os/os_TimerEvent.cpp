@@ -63,6 +63,8 @@ void WaitTimerEvent(TimerEventType* pEvent) {
                 s64 next = t->dueNs.load(std::memory_order_relaxed);
                 while (next <= now) next += t->periodNs;
                 t->dueNs.store(next, std::memory_order_release);
+            } else if (t->autoclear != 0) {
+                t->dueNs.store(0, std::memory_order_release);
             }
             UnlockMutex(&t->mutex);
             return;
@@ -86,6 +88,23 @@ void nn_os_timer_start_periodic(void* timer, int64_t first_ns, int64_t interval_
     nn::os::StartPeriodicTimerEvent(static_cast<nn::os::TimerEventType*>(timer), first_ns, interval_ns);
 }
 
+void nn_os_timer_signal(void* timer) {
+    nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<nn::os::TimerEventType*>(timer));
+    nn::os::LockMutex(&t->mutex);
+    t->dueNs.store(1, std::memory_order_release);
+    t->periodNs = 0;
+    t->seq.fetch_add(1u, std::memory_order_release);
+    nn::os::UnlockMutex(&t->mutex);
+    nn::os::detail::FutexWakeAll(&t->seq);
+}
+
+void nn_os_timer_clear(void* timer) {
+    nn::os::FutexTimerEvent* t = nn::os::AsFutex(static_cast<nn::os::TimerEventType*>(timer));
+    nn::os::LockMutex(&t->mutex);
+    t->dueNs.store(0, std::memory_order_release);
+    nn::os::UnlockMutex(&t->mutex);
+}
+
 void nn_os_timer_wait(void* timer) { nn::os::WaitTimerEvent(static_cast<nn::os::TimerEventType*>(timer)); }
 
 bool nn_os_timer_try_wait(void* timer) {
@@ -98,6 +117,8 @@ bool nn_os_timer_try_wait(void* timer) {
         s64 next = due;
         while (next <= now) next += t->periodNs;
         t->dueNs.store(next, std::memory_order_release);
+    } else if (ready && t->autoclear != 0) {
+        t->dueNs.store(0, std::memory_order_release);
     }
     nn::os::UnlockMutex(&t->mutex);
     return ready;

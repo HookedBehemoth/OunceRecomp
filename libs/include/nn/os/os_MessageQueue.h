@@ -10,9 +10,9 @@ struct alignas(8) MessageQueueType {
 static_assert(sizeof(MessageQueueType) == 0x40);
 
 struct alignas(8) LightMessageQueueType {
-    u8 storage[0x38] = {};
+    u8 storage[0x28] = {};
 };
-static_assert(sizeof(LightMessageQueueType) == 0x38);
+static_assert(sizeof(LightMessageQueueType) == 0x28);
 
 void InitializeMessageQueue(MessageQueueType* pQueue, u64* pBuffer, s32 count);
 void FinalizeMessageQueue(MessageQueueType* pQueue);

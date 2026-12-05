@@ -10,11 +10,11 @@ namespace nn::os {
 namespace {
 
 struct FutexEvent {
-    std::atomic<u32> signaled;   // 0 or 1
-    u8 autoclear;                // 1: AutoClear, 0: ManualClear
+    std::atomic<u32> state;   // 0: unsignaled, 1: unsignaled with waiters, 2: signaled
+    u8 autoclear;             // 1: AutoClear, 0: ManualClear
     u8 reserved[3];
-    std::atomic<u32> seq;        // incremented on every Signal
 };
+static_assert(sizeof(FutexEvent) == 8);
 static_assert(sizeof(FutexEvent) <= sizeof(EventType));
 static_assert(alignof(FutexEvent) <= alignof(EventType));
 static_assert(sizeof(FutexEvent) <= sizeof(SystemEventType));
@@ -24,41 +24,43 @@ FutexEvent* AsFutex(EventType* pEvent) { return reinterpret_cast<FutexEvent*>(pE
 FutexEvent* AsFutex(SystemEventType* pEvent) { return reinterpret_cast<FutexEvent*>(pEvent->storage); }
 
 void InitImpl(FutexEvent* e, bool initiallySignaled, EventClearMode clearMode) {
-    e->signaled.store(initiallySignaled ? 1u : 0u, std::memory_order_relaxed);
     e->autoclear = clearMode == EventClearMode_AutoClear ? 1u : 0u;
     std::memset(e->reserved, 0, sizeof(e->reserved));
-    e->seq.store(0, std::memory_order_release);
+    e->state.store(initiallySignaled ? 2u : 0u, std::memory_order_release);
 }
 
 void SignalImpl(FutexEvent* e) {
-    e->signaled.store(1u, std::memory_order_release);
-    e->seq.fetch_add(1u, std::memory_order_release);
-    detail::FutexWakeAll(&e->seq);
+    if (e->state.exchange(2u, std::memory_order_seq_cst) == 1u) {
+        detail::FutexWakeAll(&e->state);
+    }
 }
 
-void ClearImpl(FutexEvent* e) { e->signaled.store(0u, std::memory_order_release); }
+void ClearImpl(FutexEvent* e) {
+    u32 expected = 2u;
+    e->state.compare_exchange_strong(expected, 0u, std::memory_order_seq_cst);
+}
 
 bool TryWaitImpl(FutexEvent* e) {
     if (e->autoclear != 0) {
-        u32 expected = 1u;
-        return e->signaled.compare_exchange_strong(expected, 0u, std::memory_order_acquire, std::memory_order_relaxed);
+        u32 expected = 2u;
+        return e->state.compare_exchange_strong(expected, 0u, std::memory_order_acquire, std::memory_order_relaxed);
     }
-    return e->signaled.load(std::memory_order_acquire) != 0;
+    return e->state.load(std::memory_order_acquire) == 2u;
 }
 
 bool WaitImpl(FutexEvent* e, s64 timeoutNs, bool tryOnly) {
     if (tryOnly) return TryWaitImpl(e);
-    const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : 0;
+    const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : -1;
     for (;;) {
         if (TryWaitImpl(e)) return true;
-        const u32 q = e->seq.load(std::memory_order_acquire);
-        if (e->signaled.load(std::memory_order_relaxed) != 0) continue;
+        u32 s = e->state.load(std::memory_order_seq_cst);
+        if (s == 2u) continue;
+        if (s == 0u && !e->state.compare_exchange_strong(s, 1u, std::memory_order_seq_cst)) continue;
         if (timeoutNs > 0) {
-            const s64 rem = deadline - detail::NowNs();
-            if (rem <= 0) return TryWaitImpl(e);
-            detail::FutexWaitTimeout(&e->seq, q, rem);
+            if (detail::NowNs() >= deadline) return TryWaitImpl(e);
+            detail::FutexWaitUntil(&e->state, 1u, deadline);
         } else {
-            detail::FutexWait(&e->seq, q);
+            detail::FutexWait(&e->state, 1u);
         }
     }
 }

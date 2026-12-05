@@ -43,6 +43,8 @@ bool nn_os_cond_timed_wait(void* cond, void* mutex, int64_t timeout_ns);
 void nn_os_timer_init(void* timer, int clear_mode);
 void nn_os_timer_fini(void* timer);
 void nn_os_timer_start_periodic(void* timer, int64_t first_ns, int64_t interval_ns);
+void nn_os_timer_signal(void* timer);
+void nn_os_timer_clear(void* timer);
 void nn_os_timer_wait(void* timer);
 bool nn_os_timer_try_wait(void* timer);
 bool nn_os_timer_is_ready(const void* timer);
