@@ -108,6 +108,9 @@ constexpr u8 Valid = 1u << 0;
 constexpr u8 HasCommands = 1u << 1;
 }  // namespace CacheFlag
 
+extern "C" const ShapeBindingEntry hr_pNoBindingEntry;
+extern "C" const SharedLocations hr_pSharedLocations;
+
 namespace ContextBits {
 constexpr u32 BlendClass = 1u << 0;
 constexpr u32 DefaultDepthWrite = 1u << 1;
@@ -245,7 +248,7 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
     if (shared && (ctx.flags & ContextBits::SharedUniforms) != 0) return false;
 
     const bool changed = Change(ctx.uniformTable, program.pUniforms->table);
-    const auto& sharedLocations = *static_cast<const SharedLocations*>(engine::addresses.pSharedLocations);
+    const auto& sharedLocations = hr_pSharedLocations;
     u32 view = program.pUniforms->view;
     u32 sceneMaterial = program.pUniforms->sceneMaterial;
     u32 env = program.pUniforms->env;
@@ -278,7 +281,7 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
     const bool shared = (program.flags & DrawProgram::Flag_SharedStorages) != 0;
     bool tableChanged = false;
     if (!shared || (ctx.flags & ContextBits::SharedStorages) == 0) {
-        const auto& sharedLocations = *static_cast<const SharedLocations*>(engine::addresses.pSharedLocations);
+        const auto& sharedLocations = hr_pSharedLocations;
         const u32* pLocations = program.pStorages->pass;
         if (shared) {
             ctx.flags |= ContextBits::SharedStorages;
@@ -492,7 +495,7 @@ void BindShapeInputs(const ShapeResource& shape, void* pCmd, s32 slot) {
         if (pObject != nullptr && pObject->hasBlock == 1) {
             agl::BindUniformRange(pCmd, object, GetBufferAddress(*pObject->pBuffer), pObject->GetBlockSize());
         } else {
-            const auto* pManager = *static_cast<const ManagerBlocks* const*>(engine::addresses.pRenderManager);
+            const auto* pManager = static_cast<const ManagerBlocks*>(hr_pRenderManager);
             agl::BindBlock(pCmd, *pManager->pDefaultObject, object, 0);
         }
     }
@@ -523,7 +526,7 @@ void BindMaterialTextures(const SetupShapeItem& item, void* pCmd, const ProgramT
         const ProgramTextures::Entry& entry = textures.entries[i];
         const u16 samplerId = static_cast<u16>(textures.pSamplers->pIds[entry.index]);
         if (overridden) {
-            const auto* pSystem = *static_cast<const SystemTextures* const*>(engine::addresses.pSystemTextures);
+            const auto* pSystem = static_cast<const SystemTextures*>(hr_pSystemTextures);
             agl::BindTextureIds(pCmd, entry.location, pSystem->pTextures[kSystemTexture]->viewId, samplerId);
             continue;
         }
@@ -623,7 +626,7 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
     const s32 slot = GetProgramSlot(ctx, item);
     const s8 entryIndex = item.slotEntries[slot];
     const ShapeBindingEntry& entry = entryIndex == SetupShapeItem::NoEntry
-                                         ? *static_cast<const ShapeBindingEntry*>(engine::addresses.pNoBindingEntry)
+                                         ? hr_pNoBindingEntry
                                          : item.GetEntry(entryIndex);
     if (entry.pProgram == nullptr) return false;
 

@@ -100,7 +100,7 @@ void BindOccluder(agl::DrawHolder& holder, const agl::ShaderProgram& program) {
         agl::TextureSampler* pWhite = nullptr;   // +0x40
     };
     static_assert(NN_OFFSETOF(SystemTextures, pWhite) == 0x40);
-    const auto& textures = **static_cast<const SystemTextures* const*>(engine::addresses.pSystemTextures);
+    const auto& textures = *static_cast<const SystemTextures*>(hr_pSystemTextures);
     agl::record::BindTextureAt(holder, program.FindTextureLocation("uOccluderTex"), *textures.pWhite);
 }
 

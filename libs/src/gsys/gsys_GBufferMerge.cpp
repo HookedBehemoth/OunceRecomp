@@ -24,9 +24,6 @@ constexpr ChannelTexture kChannelTextures[RenderTargetFormat::ChannelCount] = {{
                                                                                {"GBuffer(Shadow)", TexturePlace::GBufferShadow}};
 constexpr s32 kChannel_Shadow = 4;   // the program has no option for it
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 /// The graphics programs of the whole system (their first part)
 struct SystemPrograms {
     struct List {
@@ -41,7 +38,7 @@ struct SystemPrograms {
 static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
 
 const agl::ShaderProgramVariations& GetPrograms() {
-    return *GetObject<SystemPrograms>(engine::addresses.pSystemPrograms).pList->pGBufferMerge;
+    return *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pGBufferMerge;
 }
 
 agl::RenderTargetColor& GetTarget(RenderTargetChannel& channel) {
@@ -122,10 +119,10 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     agl::record::BeginTargets(holder, merged.buffer, 0);
     agl::record::Apply(holder, state);
 
-    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);

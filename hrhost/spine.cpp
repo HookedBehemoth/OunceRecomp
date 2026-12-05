@@ -320,7 +320,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {
-    auto* pManager = *static_cast<gsys::VfxManager* const*>(engine::addresses.pVfxManager);
+    auto* pManager = static_cast<gsys::VfxManager*>(hr_pVfxManager);
     gsys::VfxManager::DrawSceneMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(holder),
                                       *static_cast<const gsys::VfxViewSet*>(views), method, variation,
                                       static_cast<gsys::VfxPassContext*>(context), static_cast<gsys::VfxViewKind>(kind), pManager, pManager);

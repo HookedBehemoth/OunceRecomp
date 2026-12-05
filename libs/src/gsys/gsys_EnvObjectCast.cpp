@@ -19,16 +19,16 @@ s16 GetTypeIndex(const void* pIndex) { return **static_cast<const s16* const*>(p
 
 }  // namespace
 
-EnvObject* EnvObject::AsDirectionalLight() { return ExpectClass(this, engine::addresses.pEnvDirectionalLightVtable); }
-EnvObject* EnvObject::AsAmbientLight() { return ExpectClass(this, engine::addresses.pEnvAmbientLightVtable); }
-EnvObject* EnvObject::AsHemisphereLight() { return ExpectClass(this, engine::addresses.pEnvHemisphereLightVtable); }
-EnvObject* EnvObject::AsFog() { return ExpectClass(this, engine::addresses.pEnvFogVtable); }
+EnvObject* EnvObject::AsDirectionalLight() { return ExpectClass(this, hr_pEnvDirectionalLightVtable); }
+EnvObject* EnvObject::AsAmbientLight() { return ExpectClass(this, hr_pEnvAmbientLightVtable); }
+EnvObject* EnvObject::AsHemisphereLight() { return ExpectClass(this, hr_pEnvHemisphereLightVtable); }
+EnvObject* EnvObject::AsFog() { return ExpectClass(this, hr_pEnvFogVtable); }
 
-s16 EnvObject::GetDirectionalLightType() { return GetTypeIndex(engine::addresses.pEnvIndexDirectionalLight); }
-s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(engine::addresses.pEnvIndexAmbientLight); }
-s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(engine::addresses.pEnvIndexHemisphereLight); }
-s16 EnvObject::GetFogType() { return GetTypeIndex(engine::addresses.pEnvIndexFog); }
+s16 EnvObject::GetDirectionalLightType() { return GetTypeIndex(hr_pEnvIndexDirectionalLight); }
+s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(hr_pEnvIndexAmbientLight); }
+s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(hr_pEnvIndexHemisphereLight); }
+s16 EnvObject::GetFogType() { return GetTypeIndex(hr_pEnvIndexFog); }
 
-VfxManager* GetPipelineVfxManager() { return *static_cast<VfxManager* const*>(engine::addresses.pVfxManager); }
+VfxManager* GetPipelineVfxManager() { return static_cast<VfxManager*>(hr_pVfxManager); }
 
 }  // namespace gsys

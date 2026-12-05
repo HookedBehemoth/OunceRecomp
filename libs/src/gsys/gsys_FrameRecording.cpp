@@ -56,7 +56,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RunLayerJob(LayerJob& job) {
-    if (engine::GetVirtual(&job, kJobRun) != engine::addresses.pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
+    if (engine::GetVirtual(&job, kJobRun) != hr_pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
     job.Run();
 }
 
@@ -94,15 +94,14 @@ void LayerJobs::Run() {
 }
 
 void RecordFrame(u32 parts) {
-    const engine::Addresses& addresses = engine::addresses;
-    auto* pManager = GetObject<RenderPipelineManager>(addresses.pPipelineManager);
+    auto* pManager = static_cast<RenderPipelineManager*>(hr_pPipelineManager);
     if ((parts & FramePart::SortRenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) SortRenderJobs(*pManager->ppPipelines[i]);
     }
     if ((parts & FramePart::RenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) RecordRenderJobs(*pManager->ppPipelines[i]);
     }
-    if ((parts & FramePart::Layers) != 0) GetObject<LayerRenderer>(addresses.pLayerRenderer)->pJobs->Run();
+    if ((parts & FramePart::Layers) != 0) static_cast<LayerRenderer*>(hr_pLayerRenderer)->pJobs->Run();
 }
 
 }  // namespace gsys

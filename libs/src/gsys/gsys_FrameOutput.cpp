@@ -18,9 +18,6 @@ namespace {
 constexpr u32 kNoColor = 0xf;   // the colour mask's bits of target 0
 constexpr u32 kAlpha = 8;
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(holder, quad);
@@ -154,7 +151,7 @@ void FrameOutput::Copy() {
     agl::record::SetViewport(m_Holder, m_Entry.preToneViewport, m_Target);
     agl::record::BeginTargets(m_Holder, m_Target, 0);
 
-    const agl::ShaderProgramVariations& programs = *GetObject<SystemPrograms>(engine::addresses.pSystemPrograms).pList->pOutput;
+    const agl::ShaderProgramVariations& programs = *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pOutput;
     const bool hasGamma = (m_Entry.flags & RenderPassConfigEntry::Flag_GammaCopy) != 0;
     const agl::ShaderProgram& program = *programs.GetVariation(hasGamma ? programs.pOptions[0].stride * kVariation_Gamma : 0u);
     agl::DrawState state = MakePlainState();

@@ -19,7 +19,7 @@ u64 AlignPiece(u64 value) { return (value + kPieceAlignment - 1) & ~(kPieceAlign
 
 }  // namespace
 
-UniformRing& GetUniformRing() { return **static_cast<UniformRing**>(engine::addresses.pUniformRing); }
+UniformRing& GetUniformRing() { return *static_cast<UniformRing*>(hr_pUniformRing); }
 
 UniformRing::Piece UniformRing::TakePiece(u64 size) {
     const u64 ringSize = memory.GetSize();

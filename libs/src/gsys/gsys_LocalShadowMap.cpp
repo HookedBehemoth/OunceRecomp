@@ -199,12 +199,11 @@ namespace {
 /// The key of the casters' pass
 PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 unk10, const void* pBias) {
     constexpr u32 kPassByte = 8;
-    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, RenderPassKeyFlag::Bit22, viewSlot);
     call.key.unk0c = viewSlot;
     call.key.unk10 = unk10;
     call.key.unk28 = 0;
-    const GameMemberCall delegate = {addresses.pMemberShapeDraw, &shadows, pBias, 0};
+    const GameMemberCall delegate = {hr_pMemberShapeDraw, &shadows, pBias, 0};
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));
     return call;
 }

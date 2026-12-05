@@ -107,9 +107,6 @@ void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, co
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
 }
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const void* pTextureB, const void* pTextureD, bool hasSurface) {
     constexpr s32 kTexture_A = 9;
     constexpr s32 kTexture_B = 21;
@@ -132,10 +129,10 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     bindTexture(0, textures.pSamplers[kTexture_A]);
     bindTexture(2, pTextureB);
     bindTexture(3, pTextureD);
-    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }

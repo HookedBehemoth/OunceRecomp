@@ -18,9 +18,6 @@ constexpr u32 kDepthFormat = 0x5c;
 constexpr u32 kColorAndDepth = 0x101;                  // (SetUpTargets' targets)
 constexpr agl::record::BarrierStages kBarrier = {2};
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
 
 /// The programs' uniform block (agl's of a depth buffer, with the pass's own values at its end)
@@ -135,7 +132,7 @@ private:
         agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
         agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
         const void* pCallback = &m_Target.pVirtuals;
-        if (!engine::HasVirtuals(pCallback, engine::addresses.pEmptyReflectionModels)) {
+        if (!engine::HasVirtuals(pCallback, hr_pEmptyReflectionModels)) {
             ModelsArgument argument;
             argument.viewSlot = m_ViewSlot;
             argument.pHolder = &m_Holder;
@@ -155,7 +152,7 @@ private:
             const List* pList = nullptr;   // +0x10
         };
         constexpr s32 kFormatWithAlpha = 3;   // (index 1 and 3; the meaning is a guess)
-        const agl::ShaderProgramVariations& variations = *GetObject<Programs>(engine::addresses.pAglPrograms).pList->pReflection->pVariations;
+        const agl::ShaderProgramVariations& variations = *static_cast<Programs*>(hr_pAglPrograms)->pList->pReflection->pVariations;
         const bool isOther = (m_Target.formatIndex | 2) == kFormatWithAlpha;
         return variations.pPrograms[isOther && variations.count > 1 ? 1 : 0];
     }
@@ -164,8 +161,8 @@ private:
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&m_Values, sizeof(m_Values));
         agl::record::ResolveProgram(program.state.lock, program);
         agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(0), 0);
-        const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays);
-        const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+        const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& indices = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
         agl::record::BindVertexStates(m_Holder, arrays.screenQuad);
         agl::record::BindVertexBuffers(m_Holder, arrays.screenQuad);
@@ -218,7 +215,7 @@ private:
         draw.pSampler = &m_Sampler;
         draw.pViewport = &m_Buffer.viewport;
         draw.pScale = m_Target.reduction;
-        draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
+        draw.pPosition = hr_pBlitUnkB;   // 0, 0
         agl::record::CopyTexture(m_Holder, draw);
         End();
         SetResult(pReduced);

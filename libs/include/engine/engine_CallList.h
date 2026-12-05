@@ -191,188 +191,187 @@
     ENGINE_PLACE(SmaaTwoStep)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
-#define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
-    ENGINE_ADDRESS(pNamedFlagTable)      /* -> the game data's flags */ \
-    ENGINE_ADDRESS(pFoliageLodSwitch)    /* -> the switch between the LOD settings */ \
-    ENGINE_ADDRESS(pWindManager)         /* -> the wind's manager */ \
-    ENGINE_ADDRESS(pEnvValues)           /* -> the environment's values, or null */ \
-    ENGINE_ADDRESS(pCameraManager)       /* -> the named cameras */ \
-    ENGINE_ADDRESS(pHeightMapParamType)  /* the types of parameter objects, and the table of most of them */ \
-    ENGINE_ADDRESS(pWaterSurfaceParamType) \
-    ENGINE_ADDRESS(pParamTypeVtable) \
-    ENGINE_ADDRESS(pRandom)              /* -> the random numbers */ \
-    ENGINE_ADDRESS(pVfxGsys)             /* -> the effects' state of the scene */ \
-    ENGINE_ADDRESS(pGraphicsDevice)         /* -> the graphics device */ \
-    ENGINE_ADDRESS(pRenderManager)          /* -> the manager of the recorders and fences */ \
-    ENGINE_ADDRESS(pRecordOptions)          /* -> an object whose +0x8 bit 5 sets the memory callback */ \
-    ENGINE_ADDRESS(pMemoryCallback)         /* the callback itself */ \
-    ENGINE_ADDRESS(pInlineCommands)         /* a word: not 0: the engine's inlined NVN code runs */ \
-    ENGINE_ADDRESS(pHolderVtable)           /* the draw holder's */ \
-    ENGINE_ADDRESS(pHolderBaseVtable) \
-    ENGINE_ADDRESS(pViewportVtable) \
-    ENGINE_ADDRESS(pRenderBufferVtable) \
-    ENGINE_ADDRESS(pColorTargetVtable) \
-    ENGINE_ADDRESS(pAglPrograms)            /* -> agl's own programs */ \
-    ENGINE_ADDRESS(pClearColor)             /* four floats */ \
-    ENGINE_ADDRESS(pDynamicTextures)        /* -> the dynamic texture allocator */ \
-    ENGINE_ADDRESS(pEventCounter)           /* -> an object whose +0x10 counts the events' values */ \
-    ENGINE_ADDRESS(pRenderBufferType)       /* a class, for runtime_cast */ \
-    ENGINE_ADDRESS(pRenderBufferTypeVtable) /* its table of functions */ \
-    ENGINE_ADDRESS(pDisplayRenderer)        /* -> the one that draws the layers */ \
-    ENGINE_ADDRESS(pWindowOwnerType)        /* a class, for runtime_cast */ \
-    ENGINE_ADDRESS(pWindowOwnerTypeVtable)  /* its table of functions */ \
-    ENGINE_ADDRESS(pViewportMode)           /* a word */ \
-    ENGINE_ADDRESS(pProfiler)               /* -> the profiler, null: none */ \
-    ENGINE_ADDRESS(pResidencyFill)          /* what chooses a terrain view's tiles to load */ \
-    ENGINE_ADDRESS(pDrawGlobals)            /* -> what says whether the terrain draws */ \
-    ENGINE_ADDRESS(pTerrainDescriptor)      /* what a kind of texture without a descriptor has */ \
-    ENGINE_ADDRESS(pTerrainManager)         /* -> the terrain's manager */ \
-    ENGINE_ADDRESS(pWorld)  /* -> the world: the environment, the sun */ \
-    ENGINE_ADDRESS(pLayerSystem)  /* null: no layers yet */ \
-    ENGINE_ADDRESS(pPipelineList)  /* -> the pipelines by their index */ \
-    ENGINE_ADDRESS(pPrimitiveVertexArrays)  /* -> the primitive shapes' vertex arrays, and their meshes */ \
-    ENGINE_ADDRESS(pPrimitiveMeshes) \
-    ENGINE_ADDRESS(pBlitUnkA)  /* two objects the window copy is given */ \
-    ENGINE_ADDRESS(pBlitUnkB) \
-    ENGINE_ADDRESS(pSkyTableFill)   /* three floats */ \
-    ENGINE_ADDRESS(pBlitOverlay)  /* -> what draws over the window copy, null: none */ \
-    ENGINE_ADDRESS(pEmptyString) \
-    ENGINE_ADDRESS(pDefaultCamera) \
-    ENGINE_ADDRESS(pDefaultProjection) \
-    ENGINE_ADDRESS(pLayerJobRun)            /* a layer job's own run, translated here */ \
-    ENGINE_ADDRESS(pItemInvoke)             /* the 3D layer's draw item: its call, and the method it calls */ \
-    ENGINE_ADDRESS(pItemDrawLayer3d) \
-    ENGINE_ADDRESS(pConstantsBlockName)     /* the name of the block of those in the shaders */    \
-    ENGINE_ADDRESS(pSystemConstants)        /* -> the constants a program may ask for */ \
-    ENGINE_ADDRESS(pUniformBlockBindStage)  /* agl::UniformBlock's and agl::ShaderStorageBlock's */ \
-    ENGINE_ADDRESS(pStorageBlockBindStage) \
-    ENGINE_ADDRESS(pColorTargetUpdate)      /* agl::RenderTargetColor's view update, and the depth target's */ \
-    ENGINE_ADDRESS(pColorTextureChanged)    /* their functions for another texture */ \
-    ENGINE_ADDRESS(pDepthTextureChanged) \
-    ENGINE_ADDRESS(pColorTargetVirtuals) \
-    ENGINE_ADDRESS(pDepthTargetVirtuals) \
-    ENGINE_ADDRESS(pUniformRing)            /* -> the ring of uniform memory */ \
-    ENGINE_ADDRESS(pDepthTargetUpdate) \
-    ENGINE_ADDRESS(pFrameCounter)           /* -> the engine's count of frames */ \
-    ENGINE_ADDRESS(pDefaultClearValues) \
-    ENGINE_ADDRESS(pTiledCache)             /* -> the tiled cache's settings */ \
-    ENGINE_ADDRESS(pDrawShapeItem)          /* a shape item's own draw, translated here */ \
-    ENGINE_ADDRESS(pDrawInstancedItem)      /* the other shape items' draws, translated here, and the effects' */ \
-    ENGINE_ADDRESS(pDrawDelegateItem) \
-    ENGINE_ADDRESS(pDrawOwnerItem) \
-    ENGINE_ADDRESS(pDrawEffectItem) \
-    ENGINE_ADDRESS(pDrawPipelineItem) \
-    ENGINE_ADDRESS(pEffectsNoCallback)      /* what the game sets around the effects' draws: an empty function */ \
-    ENGINE_ADDRESS(pEffectsWait)            /* ... and the wait before the water's */ \
-    ENGINE_ADDRESS(pUnitShapeCount)         /* a unit's count of shapes */ \
-    ENGINE_ADDRESS(pArenaSlots)             /* -> the threads' scratch memory */ \
-    ENGINE_ADDRESS(pDrawFoliageShape)       /* what the delegates of the foliage's shapes call */ \
-    ENGINE_ADDRESS(pBlockAlignment)         /* agl::UniformBlock's */ \
-    ENGINE_ADDRESS(pStorageBlockBarrier)    /* ... its barrier, and its barrier before it is read as arguments */ \
-    ENGINE_ADDRESS(pStorageBlockFlush) \
-    ENGINE_ADDRESS(pCylinderQueryVtable)    /* the classes of the occlusion queries */ \
-    ENGINE_ADDRESS(pBoxQueryVtable) \
-    ENGINE_ADDRESS(pSphereQueryVtable) \
-    ENGINE_ADDRESS(pFoliageObjectDispatch)  /* a foliage object's own function that does nothing */ \
-    ENGINE_ADDRESS(pFoliageSystem) \
-    ENGINE_ADDRESS(pFoliageStageType)       /* the type object of a stage's parameters (its class is the settings') */ \
-    ENGINE_ADDRESS(pStorageBlockAlignment)  /* agl::ShaderStorageBlock's */ \
-    ENGINE_ADDRESS(pBlockBindUniform)       /* ... and its bind of a stage, and the storage block's */ \
-    ENGINE_ADDRESS(pBlockBindStorage) \
-    ENGINE_ADDRESS(pNoBindingEntry)         /* the binding entry of a slot without a program */ \
-    ENGINE_ADDRESS(pCubeQueryType)          /* the type object of what the cubes' capture asks the camera for */ \
-    ENGINE_ADDRESS(pCubeQueryTypeVtable) \
-    ENGINE_ADDRESS(pDeviceDepthScale)       /* of the projections */ \
-    ENGINE_ADDRESS(pDeviceDepthOffset) \
-    ENGINE_ADDRESS(pLightExposureType)      /* the type object of the light sums' settings */ \
-    ENGINE_ADDRESS(pSettingsType)           /* the type object of the settings' class, and its class */ \
-    ENGINE_ADDRESS(pSettingsTypeVtable) \
-    ENGINE_ADDRESS(pBakeLightParamType)     /* the type object of the bake lights' settings */ \
-    ENGINE_ADDRESS(pWaterSurfaceType)       /* the type object of the water surface's parameters */ \
-    ENGINE_ADDRESS(pLayer3DType)            /* the type object of a display layer with a 3D view, and its class */ \
-    ENGINE_ADDRESS(pLayer3DTypeVtable) \
-    ENGINE_ADDRESS(pPerspectiveType)        /* and of a perspective projection */ \
-    ENGINE_ADDRESS(pPerspectiveTypeVtable) \
-    ENGINE_ADDRESS(pConsoleMode)            /* -> the mode the console runs in */ \
-    ENGINE_ADDRESS(pGameFlags)              /* -> the game's named flags */ \
-    ENGINE_ADDRESS(pStageHolder)            /* -> the object with the stage's demos */ \
-    ENGINE_ADDRESS(pPictureSettings) \
-    ENGINE_ADDRESS(pStageParamType)         /* the type object of a stage's parameters, and its class */ \
-    ENGINE_ADDRESS(pStageParamTypeVtable) \
-    ENGINE_ADDRESS(pStageOwner)             /* -> the object with the stage's parameters */ \
-    ENGINE_ADDRESS(pNamedFlags)             /* -> the flags by name */ \
-    ENGINE_ADDRESS(pHeightMapFlags)         /* -> the object whose flags take the upper height map layer */ \
-    ENGINE_ADDRESS(pReleaseQueue)           /* -> the queue of resources to release */ \
-    ENGINE_ADDRESS(pRenderSizeType)         /* the type objects of the resolution's parameters */ \
-    ENGINE_ADDRESS(pBaseResolutionType) \
-    ENGINE_ADDRESS(pResolutionModesType) \
-    ENGINE_ADDRESS(pResolutionSetType) \
-    ENGINE_ADDRESS(pResolutionLevelType) \
-    ENGINE_ADDRESS(pLodParamType)           /* and of the level of detail's */ \
-    ENGINE_ADDRESS(pFrameTimer)             /* -> the frame's time steps */ \
-    ENGINE_ADDRESS(pThreadSystem)           /* -> the job threads */ \
-    ENGINE_ADDRESS(pThreadRegistry)         /* -> an object with the slot of a thread's object */ \
-    ENGINE_ADDRESS(pSceneStorage)           /* -> a storage block the culling reads */ \
-    ENGINE_ADDRESS(pFirstLevelBorder)       /* a color */ \
-    ENGINE_ADDRESS(pSystemPrograms)         /* -> the system's own programs */ \
-    ENGINE_ADDRESS(pSystemTextures)         /* -> the system's own textures */ \
-    ENGINE_ADDRESS(pDrawTreeTag)            /* -> static tag pointer for DisplayFrame draw tree */ \
-    ENGINE_ADDRESS(ppFrameRing)             /* -> DisplayFrame ring state */
+#define ENGINE_SLOT_LIST(ENGINE_SLOT) \
+    ENGINE_SLOT(pMemoryCallback) \
+    ENGINE_SLOT(pResidencyFill) \
+    ENGINE_SLOT(pLayerJobRun) \
+    ENGINE_SLOT(pItemInvoke) \
+    ENGINE_SLOT(pItemDrawLayer3d) \
+    ENGINE_SLOT(pUniformBlockBindStage) \
+    ENGINE_SLOT(pStorageBlockBindStage) \
+    ENGINE_SLOT(pColorTargetUpdate) \
+    ENGINE_SLOT(pColorTextureChanged) \
+    ENGINE_SLOT(pDepthTextureChanged) \
+    ENGINE_SLOT(pDepthTargetUpdate) \
+    ENGINE_SLOT(pDrawShapeItem) \
+    ENGINE_SLOT(pDrawInstancedItem) \
+    ENGINE_SLOT(pDrawDelegateItem) \
+    ENGINE_SLOT(pDrawOwnerItem) \
+    ENGINE_SLOT(pDrawEffectItem) \
+    ENGINE_SLOT(pDrawPipelineItem) \
+    ENGINE_SLOT(pEffectsNoCallback) \
+    ENGINE_SLOT(pEffectsWait) \
+    ENGINE_SLOT(pUnitShapeCount) \
+    ENGINE_SLOT(pDrawFoliageShape) \
+    ENGINE_SLOT(pBlockAlignment) \
+    ENGINE_SLOT(pStorageBlockBarrier) \
+    ENGINE_SLOT(pStorageBlockFlush) \
+    ENGINE_SLOT(pFoliageObjectDispatch) \
+    ENGINE_SLOT(pStorageBlockAlignment) \
+    ENGINE_SLOT(pBlockBindUniform) \
+    ENGINE_SLOT(pBlockBindStorage) \
+    ENGINE_SLOT(pLayerRenderer) \
+    ENGINE_SLOT(pPipelineManager) \
+    ENGINE_SLOT(pPrimitiveTextures) \
+    ENGINE_SLOT(pProbeAddresses) \
+    ENGINE_SLOT(pScaledDrawPrograms) \
+    ENGINE_SLOT(pVfxManager) \
+    ENGINE_SLOT(pNamedFlagTable) \
+    ENGINE_SLOT(pFoliageLodSwitch) \
+    ENGINE_SLOT(pWindManager) \
+    ENGINE_SLOT(pEnvValues) \
+    ENGINE_SLOT(pCameraManager) \
+    ENGINE_SLOT(pRandom) \
+    ENGINE_SLOT(pVfxGsys) \
+    ENGINE_SLOT(pGraphicsDevice) \
+    ENGINE_SLOT(pRenderManager) \
+    ENGINE_SLOT(pRecordOptions) \
+    ENGINE_SLOT(pAglPrograms) \
+    ENGINE_SLOT(pDynamicTextures) \
+    ENGINE_SLOT(pEventCounter) \
+    ENGINE_SLOT(pDisplayRenderer) \
+    ENGINE_SLOT(pProfiler) \
+    ENGINE_SLOT(pDrawGlobals) \
+    ENGINE_SLOT(pTerrainManager) \
+    ENGINE_SLOT(pWorld) \
+    ENGINE_SLOT(pLayerSystem) \
+    ENGINE_SLOT(pPipelineList) \
+    ENGINE_SLOT(pPrimitiveVertexArrays) \
+    ENGINE_SLOT(pPrimitiveMeshes) \
+    ENGINE_SLOT(pBlitOverlay) \
+    ENGINE_SLOT(pSystemConstants) \
+    ENGINE_SLOT(pUniformRing) \
+    ENGINE_SLOT(pFrameCounter) \
+    ENGINE_SLOT(pTiledCache) \
+    ENGINE_SLOT(pArenaSlots) \
+    ENGINE_SLOT(pFoliageSystem) \
+    ENGINE_SLOT(pConsoleMode) \
+    ENGINE_SLOT(pGameFlags) \
+    ENGINE_SLOT(pStageHolder) \
+    ENGINE_SLOT(pPictureSettings) \
+    ENGINE_SLOT(pStageOwner) \
+    ENGINE_SLOT(pNamedFlags) \
+    ENGINE_SLOT(pHeightMapFlags) \
+    ENGINE_SLOT(pReleaseQueue) \
+    ENGINE_SLOT(pFrameTimer) \
+    ENGINE_SLOT(pThreadSystem) \
+    ENGINE_SLOT(pThreadRegistry) \
+    ENGINE_SLOT(pSceneStorage) \
+    ENGINE_SLOT(pSystemPrograms) \
+    ENGINE_SLOT(pSystemTextures) \
+    ENGINE_SLOT(pDrawTreeTag) \
+    ENGINE_SLOT(ppFrameRing)
 
-// The same for data at an address of its own
-#define ENGINE_OBJECT_LIST(ENGINE_ADDRESS) \
-    ENGINE_ADDRESS(pCameraNameOwner)     /* -> what holds the table of the cameras' names */ \
-    ENGINE_ADDRESS(pLightSelectCopy)     /* the tables of the lights' callbacks (gsys::SceneLightCallback) */ \
-    ENGINE_ADDRESS(pLightUpdateView) \
-    ENGINE_ADDRESS(pLightGather) \
-    ENGINE_ADDRESS(pEmptyViewCamera)     /* a camera and a projection for views without their own */ \
-    ENGINE_ADDRESS(pEmptyViewProjection) \
-    ENGINE_ADDRESS(pPipelineListeners)  /* the lists of who listens to the pipeline's calls, nine */ \
-    ENGINE_ADDRESS(pEmptyShapeDraw)      /* the functions of the empty callbacks: of a pass key, */ \
-    ENGINE_ADDRESS(pEmptyViewObserver)   /* of a view's observer, */ \
-    ENGINE_ADDRESS(pEmptyReflectionModels)   /* of what draws the reflection's models, */ \
-    ENGINE_ADDRESS(pEmptyDepthListener)  /* of the depth work's listener, */ \
-    ENGINE_ADDRESS(pEmptySmaaOutput)     /* and of SMAA's output */ \
-    ENGINE_ADDRESS(pMemberCallbackVirtuals)   /* the functions of a callback that calls a member */ \
-    ENGINE_ADDRESS(pFoliageLodBands)     /* the three LOD bands */ \
-    ENGINE_ADDRESS(pGpuTimeSource)       /* -> the object with the GPU's time */ \
-    ENGINE_ADDRESS(pDebugMemberShapeDraw)   /* the same, of the debug passes */ \
-    ENGINE_ADDRESS(pMemberShapeDraw)     /* the functions of a pass key's delegate that calls a member */ \
-    ENGINE_ADDRESS(pCubeFilterVirtuals)  /* the cube filter's functions, translated here */ \
-    ENGINE_ADDRESS(pCaptureAllocatorVirtuals)   /* the functions of the object that makes a UI capture's texture */ \
-    ENGINE_ADDRESS(pCaptureFormatsVirtuals)     /* the same of the one that gives its format */ \
-    ENGINE_ADDRESS(pNvnFormats)          /* NVN's number of agl's formats */ \
-    ENGINE_ADDRESS(pFormatInfos) \
-    ENGINE_ADDRESS(pSampleClassOffsets)  /* by the samples, from 2 on */ \
-    ENGINE_ADDRESS(pFormatSwizzles)      /* the components of agl's texture formats */ \
-    ENGINE_ADDRESS(pGraphicsDepthMode)   /* a word */ \
-    ENGINE_ADDRESS(pCoreSlot)            /* a word: the slot of a thread's core */ \
-    ENGINE_ADDRESS(pFogHistorySource)    /* -> the object that can switch the fog's history off */ \
-    ENGINE_ADDRESS(pFogModeSource)       /* -> the object with the fog's mode */ \
-    ENGINE_ADDRESS(pLayer3DVirtuals)     /* the 3D layer's virtual functions */ \
-    ENGINE_ADDRESS(pWindowBufferVirtuals)   /* the window's buffer of targets' */ \
-    ENGINE_ADDRESS(pPerspectiveVirtuals)    /* and the projections' (the fourth class: the orthographic) */ \
-    ENGINE_ADDRESS(pFrustumProjectionVirtuals) \
-    ENGINE_ADDRESS(pDirectProjectionVirtuals) \
-    ENGINE_ADDRESS(pEnvDirectionalLightVtable)    /* the classes of environment objects, and their indices in an object set */ \
-    ENGINE_ADDRESS(pEnvAmbientLightVtable) \
-    ENGINE_ADDRESS(pEnvHemisphereLightVtable) \
-    ENGINE_ADDRESS(pEnvFogVtable) \
-    ENGINE_ADDRESS(pEnvIndexDirectionalLight) \
-    ENGINE_ADDRESS(pEnvIndexAmbientLight) \
-    ENGINE_ADDRESS(pEnvIndexHemisphereLight) \
-    ENGINE_ADDRESS(pEnvIndexFog) \
-    ENGINE_ADDRESS(pShadowEntryKind)     /* -> the kind of shadow whose maps the views take */ \
-    ENGINE_ADDRESS(pSharedLocations)     /* five words: the locations programs share */ \
-    ENGINE_ADDRESS(pPipelineManager)     /* -> the render pipelines' manager */ \
-    ENGINE_ADDRESS(pCameraLayers)        /* -> the table of the cameras' layers */ \
-    ENGINE_ADDRESS(pProbeAddresses)      /* -> a storage block: where the baked probes' buffers are */ \
-    ENGINE_ADDRESS(pLayerRenderer)       /* -> the object with the frame's layer jobs */ \
-    ENGINE_ADDRESS(pVfxManager)          /* -> the effects' manager */ \
-    ENGINE_ADDRESS(pVfxDefaults)         /* gsys' numbers for effects */ \
-    ENGINE_ADDRESS(pVfxAllocatorVirtuals) /* a LinearAllocator's functions */ \
-    ENGINE_ADDRESS(pComputeListNames)    /* by the kind of job */ \
-    ENGINE_ADDRESS(pScaledDrawPrograms)  /* -> the object with the programs of DrawScaledTexture */ \
-    ENGINE_ADDRESS(pCubeFaceBasis)       /* three rows of three, for each face */ \
-    ENGINE_ADDRESS(pPrimitiveTextures)   /* -> the primitive textures */ \
-    ENGINE_ADDRESS(pDrawTreeTagValue)    /* value stored into *pDrawTreeTag */
+#define ENGINE_DATA_LIST(ENGINE_DATA) \
+    ENGINE_DATA(pBakeLightParamType) \
+    ENGINE_DATA(pCubeQueryType) \
+    ENGINE_DATA(pCubeQueryTypeVtable) \
+    ENGINE_DATA(pLightExposureType) \
+    ENGINE_DATA(pRenderBufferType) \
+    ENGINE_DATA(pSettingsType) \
+    ENGINE_DATA(pSettingsTypeVtable) \
+    ENGINE_DATA(pWaterSurfaceType) \
+    ENGINE_DATA(pHeightMapParamType) \
+    ENGINE_DATA(pWaterSurfaceParamType) \
+    ENGINE_DATA(pParamTypeVtable) \
+    ENGINE_DATA(pInlineCommands) \
+    ENGINE_DATA(pHolderVtable) \
+    ENGINE_DATA(pHolderBaseVtable) \
+    ENGINE_DATA(pViewportVtable) \
+    ENGINE_DATA(pRenderBufferVtable) \
+    ENGINE_DATA(pColorTargetVtable) \
+    ENGINE_DATA(pClearColor) \
+    ENGINE_DATA(pRenderBufferTypeVtable) \
+    ENGINE_DATA(pWindowOwnerType) \
+    ENGINE_DATA(pWindowOwnerTypeVtable) \
+    ENGINE_DATA(pViewportMode) \
+    ENGINE_DATA(pTerrainDescriptor) \
+    ENGINE_DATA(pBlitUnkA) \
+    ENGINE_DATA(pBlitUnkB) \
+    ENGINE_DATA(pSkyTableFill) \
+    ENGINE_DATA(pEmptyString) \
+    ENGINE_DATA(pDefaultCamera) \
+    ENGINE_DATA(pDefaultProjection) \
+    ENGINE_DATA(pConstantsBlockName) \
+    ENGINE_DATA(pColorTargetVirtuals) \
+    ENGINE_DATA(pDepthTargetVirtuals) \
+    ENGINE_DATA(pDefaultClearValues) \
+    ENGINE_DATA(pCylinderQueryVtable) \
+    ENGINE_DATA(pBoxQueryVtable) \
+    ENGINE_DATA(pSphereQueryVtable) \
+    ENGINE_DATA(pFoliageStageType) \
+    ENGINE_DATA(pNoBindingEntry) \
+    ENGINE_DATA(pDeviceDepthScale) \
+    ENGINE_DATA(pDeviceDepthOffset) \
+    ENGINE_DATA(pLayer3DType) \
+    ENGINE_DATA(pLayer3DTypeVtable) \
+    ENGINE_DATA(pPerspectiveType) \
+    ENGINE_DATA(pPerspectiveTypeVtable) \
+    ENGINE_DATA(pStageParamType) \
+    ENGINE_DATA(pStageParamTypeVtable) \
+    ENGINE_DATA(pRenderSizeType) \
+    ENGINE_DATA(pBaseResolutionType) \
+    ENGINE_DATA(pResolutionModesType) \
+    ENGINE_DATA(pResolutionSetType) \
+    ENGINE_DATA(pResolutionLevelType) \
+    ENGINE_DATA(pLodParamType) \
+    ENGINE_DATA(pFirstLevelBorder) \
+    ENGINE_DATA(pCameraNameOwner) \
+    ENGINE_DATA(pLightSelectCopy) \
+    ENGINE_DATA(pLightUpdateView) \
+    ENGINE_DATA(pLightGather) \
+    ENGINE_DATA(pEmptyViewCamera) \
+    ENGINE_DATA(pEmptyViewProjection) \
+    ENGINE_DATA(pPipelineListeners) \
+    ENGINE_DATA(pEmptyShapeDraw) \
+    ENGINE_DATA(pEmptyViewObserver) \
+    ENGINE_DATA(pEmptyReflectionModels) \
+    ENGINE_DATA(pEmptyDepthListener) \
+    ENGINE_DATA(pEmptySmaaOutput) \
+    ENGINE_DATA(pMemberCallbackVirtuals) \
+    ENGINE_DATA(pFoliageLodBands) \
+    ENGINE_DATA(pGpuTimeSource) \
+    ENGINE_DATA(pDebugMemberShapeDraw) \
+    ENGINE_DATA(pMemberShapeDraw) \
+    ENGINE_DATA(pCubeFilterVirtuals) \
+    ENGINE_DATA(pCaptureAllocatorVirtuals) \
+    ENGINE_DATA(pCaptureFormatsVirtuals) \
+    ENGINE_DATA(pNvnFormats) \
+    ENGINE_DATA(pFormatInfos) \
+    ENGINE_DATA(pSampleClassOffsets) \
+    ENGINE_DATA(pFormatSwizzles) \
+    ENGINE_DATA(pGraphicsDepthMode) \
+    ENGINE_DATA(pCoreSlot) \
+    ENGINE_DATA(pFogHistorySource) \
+    ENGINE_DATA(pFogModeSource) \
+    ENGINE_DATA(pLayer3DVirtuals) \
+    ENGINE_DATA(pWindowBufferVirtuals) \
+    ENGINE_DATA(pPerspectiveVirtuals) \
+    ENGINE_DATA(pFrustumProjectionVirtuals) \
+    ENGINE_DATA(pDirectProjectionVirtuals) \
+    ENGINE_DATA(pEnvDirectionalLightVtable) \
+    ENGINE_DATA(pEnvAmbientLightVtable) \
+    ENGINE_DATA(pEnvHemisphereLightVtable) \
+    ENGINE_DATA(pEnvFogVtable) \
+    ENGINE_DATA(pEnvIndexDirectionalLight) \
+    ENGINE_DATA(pEnvIndexAmbientLight) \
+    ENGINE_DATA(pEnvIndexHemisphereLight) \
+    ENGINE_DATA(pEnvIndexFog) \
+    ENGINE_DATA(pShadowEntryKind) \
+    ENGINE_DATA(pSharedLocations) \
+    ENGINE_DATA(pCameraLayers) \
+    ENGINE_DATA(pVfxDefaults) \
+    ENGINE_DATA(pVfxAllocatorVirtuals) \
+    ENGINE_DATA(pComputeListNames) \
+    ENGINE_DATA(pCubeFaceBasis) \
+    ENGINE_DATA(pDrawTreeTagValue)

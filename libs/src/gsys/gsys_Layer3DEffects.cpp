@@ -352,7 +352,7 @@ bool EffectStep::HasVfxEmitters(const VfxDrawManager& vfx, u32 methodMask) const
 
 void EffectStep::DrawVfxMethod(u32 method) {
     if ((view.vfxFlags & kVfxDrawsView) != kVfxDrawsView) return;
-    const auto* pVfx = *static_cast<const VfxDrawManager* const*>(engine::addresses.pVfxManager);
+    const auto* pVfx = static_cast<const VfxDrawManager*>(hr_pVfxManager);
     const u32 mask = 1u << method;
     if (pVfx == nullptr || (pVfx->methods & mask) == 0 || !HasVfxEmitters(*pVfx, mask)) return;
     SetViewport();
@@ -484,7 +484,7 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     RenderPassConfigEntry& entry = GetEntry();
     auto& settings = *static_cast<SmaaSettings*>(helper.pSmaa);
     auto& output = *reinterpret_cast<SmaaOutput*>(helper.smaaOutput);
-    const bool isReady = !engine::HasVirtuals(&output, engine::addresses.pEmptySmaaOutput);
+    const bool isReady = !engine::HasVirtuals(&output, hr_pEmptySmaaOutput);
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
         agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);

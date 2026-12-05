@@ -27,14 +27,11 @@
 #include "gsys/gsys_Water.h"
 #include "sead/sead_Projection.h"
 
+extern "C" gsys::LightCamera hr_pEmptyViewCamera;
+
 namespace gsys {
 
 namespace {
-
-template <typename T>
-T& GetObject(void* pAddress) {
-    return **static_cast<T**>(pAddress);
-}
 
 /// The pipelines, and the display layers their views draw into
 struct PipelineSlot {
@@ -159,13 +156,12 @@ void* Cast(void* pObject, void* pType, void* pTypeVtable, usize virtualIndex) {
 
 ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
     constexpr usize kVirtual_LayerCast = 2;
-    const engine::Addresses& addresses = engine::addresses;
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
-    const auto& layers = GetObject<const DisplayLayers>(addresses.pDisplayRenderer);
+    const auto& layers = *static_cast<const DisplayLayers*>(hr_pDisplayRenderer);
     void* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0];
-    return static_cast<ViewCameraHolder*>(Cast(pLayer, addresses.pLayer3DType, addresses.pLayer3DTypeVtable, kVirtual_LayerCast));
+    return static_cast<ViewCameraHolder*>(Cast(pLayer, hr_pLayer3DType, hr_pLayer3DTypeVtable, kVirtual_LayerCast));
 }
 
 /// What a view's item holds of its layer
@@ -178,27 +174,25 @@ struct ItemCameras {
 /// The layer's camera and projection (the attachment's when it has one in use) as the classes the scene needs
 ItemCameras FindCameras(ViewCameraHolder* pHolder) {
     constexpr usize kVirtual_Cast = 0;
-    const engine::Addresses& addresses = engine::addresses;
     ItemCameras cameras;
     cameras.pHolder = pHolder;
     const ViewCameraAttachment* pAttachment = pHolder->GetUsedAttachment();
     void* pCamera = pAttachment != nullptr ? const_cast<void*>(static_cast<const void*>(&pAttachment->GetCamera()))
                     : pHolder->pCamera != nullptr ? const_cast<void*>(static_cast<const void*>(pHolder->pCamera))
-                                                  : addresses.pDefaultCamera;
+                                                  : hr_pDefaultCamera;
     void* pProjection = pAttachment != nullptr ? static_cast<void*>(pAttachment->pProjection)
                         : pHolder->pProjection != nullptr ? static_cast<void*>(pHolder->pProjection)
-                                                          : addresses.pDefaultProjection;
-    cameras.pCamera = Cast(pCamera, addresses.pCubeQueryType, addresses.pCubeQueryTypeVtable, kVirtual_Cast);
-    cameras.pProjection = Cast(pProjection, addresses.pPerspectiveType, addresses.pPerspectiveTypeVtable, kVirtual_Cast);
+                                                          : hr_pDefaultProjection;
+    cameras.pCamera = Cast(pCamera, hr_pCubeQueryType, hr_pCubeQueryTypeVtable, kVirtual_Cast);
+    cameras.pProjection = Cast(pProjection, hr_pPerspectiveType, hr_pPerspectiveTypeVtable, kVirtual_Cast);
     return cameras;
 }
 
 /// The cameras of a view without a layer of its own (the camera is a look-at camera, like a light's)
 ItemCameras GetEmptyCameras() {
-    const engine::Addresses& addresses = engine::addresses;
-    auto* pCamera = static_cast<LightCamera*>(addresses.pEmptyViewCamera);
+    auto* pCamera = &hr_pEmptyViewCamera;
     pCamera->UpdateMatrix();
-    return {nullptr, pCamera, addresses.pEmptyViewProjection};
+    return {nullptr, pCamera, hr_pEmptyViewProjection};
 }
 
 template <typename T>
@@ -274,7 +268,7 @@ bool IsDemoEnding() {
         u8 reserved00[0x68] = {};
         const DemoPlayer* pDemos = nullptr;   // +0x68
     };
-    const DemoPlayer* pDemos = GetObject<const StageHolder>(engine::addresses.pStageHolder).pDemos;
+    const DemoPlayer* pDemos = static_cast<const StageHolder*>(hr_pStageHolder)->pDemos;
     if (pDemos == nullptr || pDemos->ppDemos == nullptr || pDemos->demoCount < 1) return false;
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
     const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];
@@ -284,7 +278,7 @@ bool IsDemoEnding() {
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {
     constexpr u32 kDemoEnding = 1u << 13;
-    void* pType = engine::addresses.pLodParamType;
+    void* pType = hr_pLodParamType;
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const bool isEnding = IsDemoEnding();
     const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = static_cast<u8>(FocusMode::kDirect);
@@ -310,7 +304,6 @@ void UpdateLod(RmScene& scene, u32 consoleMode) {
 }
 
 void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) {
-    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < viewCount; ++i) {
         const u32 view = static_cast<u32>(i);
         RmItem& item = scene.pItems[view < scene.itemCount ? view : 0];
@@ -341,7 +334,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         const f32 wanted = cascades.pRecords[view < cascades.count ? view : 0].focus;
         FocusSet& focus = *const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78));
         focus.pViews[view < focus.viewCount ? view : 0].target = wanted != wanted ? kDefaultFocus : wanted;
-        SmoothViewFocus(focus, view, pHolder, GetObject<const FrameTimer>(addresses.pFrameTimer).step);
+        SmoothViewFocus(focus, view, pHolder, static_cast<const FrameTimer*>(hr_pFrameTimer)->step);
         scene.pDofSettings->pViews[view < static_cast<u32>(scene.pDofSettings->viewCount) ? view : 0].nearestDistance = focus.pViews[0].focus;
     }
 }
@@ -472,31 +465,30 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
 
 void UpdateScene(RmScene& scene, bool isPaused) {
     if ((scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return;
-    const engine::Addresses& addresses = engine::addresses;
-    const auto& pipelines = GetObject<const PipelineList>(addresses.pPipelineList);
+    const auto& pipelines = *static_cast<const PipelineList*>(hr_pPipelineList);
     const PipelineSlot& slot = pipelines.pSlots[0];
     RenderPipeline& pipeline = *slot.pPipeline;
     pipeline.timeScale = isPaused ? 0.0f : 1.0f;
     pipeline.jobFlags3b15 |= RenderPipeline::Flag3b14_CopyClocks >> 8;
     if (agl::env::CubeManager* pProbes = pipeline.pProbes) {
         const SlotSource& source = *scene.pSlotSource;
-        const auto& system = GetObject<const SystemTextures>(addresses.pSystemTextures);
+        const auto& system = *static_cast<const SystemTextures*>(hr_pSystemTextures);
         const auto& staticShadow = reinterpret_cast<const StaticShadowDraw&>(pipeline.shadowModule.staticShadowDraw);
         pProbes->SetSystemTexture(4, reinterpret_cast<const SlotTextureView*>(&staticShadow.sampler));
         pProbes->SetSystemTexture(26, (source.flags & SlotSource::Flag_OwnTexture) != 0 ? &source.texture : system.pProbeTexture);
     }
     SortGridObjects(*scene.pAf8);
     DoRestarts(scene);
-    const u32 consoleMode = GetObject<const ConsoleMode>(addresses.pConsoleMode).mode;
+    const u32 consoleMode = static_cast<const ConsoleMode*>(hr_pConsoleMode)->mode;
     UpdateLod(scene, consoleMode);
     const s32 viewCount = static_cast<s32>(scene.itemCount);
     UpdateViewCameras(scene, slot, viewCount);
     UpdateSecondSceneCameras(scene, pipelines);
     UpdateBaseResolution(scene, consoleMode);
 
-    const DisplaySettings& settings = *GetObject<const agl::lyr::LayerRenderer>(addresses.pLayerRenderer).pDisplaySettings;
+    const DisplaySettings& settings = *static_cast<const agl::lyr::LayerRenderer*>(hr_pLayerRenderer)->pDisplaySettings;
     bool isChosen = true;
-    if (GetObject<const GameFlags>(addresses.pGameFlags).IsSet(kFullScreenDemo)) {
+    if (static_cast<const GameFlags*>(hr_pGameFlags)->IsSet(kFullScreenDemo)) {
         constexpr s8 kWaits = 3;
         scene.pResolution->measureWait = kWaits;
         isChosen = (scene.flagsE2c & kScaleChanged) != 0;
@@ -510,7 +502,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     if ((scene.renderFlags & kPictureChanged) != 0) {
         constexpr u16 kAntiAliasingChanged = 1u << 6;
         scene.renderFlags &= ~kPictureChanged;
-        auto& picture = GetObject<PictureSettings>(addresses.pPictureSettings);
+        auto& picture = *static_cast<PictureSettings*>(hr_pPictureSettings);
         if (scene.antiAliasing != picture.antiAliasing) {
             picture.antiAliasing = static_cast<u8>(scene.antiAliasing);
             picture.changes |= kAntiAliasingChanged;

@@ -151,7 +151,7 @@ void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTexture
     buffer.SetSize({inBlocks(size.width), inBlocks(size.height)});
     SetViewport(holder, buffer.viewport, buffer.buffer);
 
-    holder.labels[0] = static_cast<const char*>(engine::addresses.pEmptyString);
+    holder.labels[0] = hr_pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
     DrawSource(holder, programIndex, source, from.shape, fromLevel, fromLayer, format.encoding);

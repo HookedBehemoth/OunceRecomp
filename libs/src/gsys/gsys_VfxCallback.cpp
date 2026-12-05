@@ -29,6 +29,9 @@ constexpr f32 kInfinityRescale = 1.25e-20f;
 
 }  // namespace
 
+extern "C" const VfxGsysDefaults hr_pVfxDefaults;
+
+
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
                            u64 passBit,
                            const nn::vfx::CallbackDrawArgs& args,
@@ -246,9 +249,9 @@ static_assert(NN_OFFSETOF(VfxSetValues, scale) == 0x44);
 static_assert(NN_OFFSETOF(VfxSetValues, vector) == 0x70);
 static_assert(NN_OFFSETOF(VfxSetValues, color) == 0x88);
 
-const VfxGsysState& GetState() { return scene::GetObject<VfxGsysState>(engine::addresses.pVfxGsys); }
+const VfxGsysState& GetState() { return *static_cast<VfxGsysState*>(hr_pVfxGsys); }
 
-VfxGsysGlobals GetGlobals() { return {&GetState(), static_cast<const VfxGsysDefaults*>(engine::addresses.pVfxDefaults)}; }
+VfxGsysGlobals GetGlobals() { return {&GetState(), &hr_pVfxDefaults}; }
 
 VfxGfxContext& GetContext(const nn::vfx::CameraBlock& camera) { return *static_cast<VfxGfxContext*>(camera.pGfxContext); }
 

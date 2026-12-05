@@ -89,10 +89,9 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
         engine::NameLayerList();
     }
     cmd.BeginRecording();
-    const engine::Addresses& addresses = engine::addresses;
-    const auto& options = **static_cast<const RecordOptions* const*>(addresses.pRecordOptions);
+    const auto& options = *static_cast<const RecordOptions*>(hr_pRecordOptions);
     if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
-        cmd.SetMemoryCallback(addresses.pMemoryCallback);
+        cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(&list);
         if ((list.flags & LayerList::Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
     }
@@ -243,10 +242,9 @@ bool LayerList::BeginImmediate(const void* pLabel) {
     cmd.AddCommandMemory(pCommandPool, commandOffset, std::max(commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
     cmd.BeginRecording();
-    const engine::Addresses& addresses = engine::addresses;
-    const auto& options = **static_cast<const RecordOptions* const*>(addresses.pRecordOptions);
+    const auto& options = *static_cast<const RecordOptions*>(hr_pRecordOptions);
     if ((options.flags & RecordOptions::Flag_MemoryCallback) != 0) {
-        cmd.SetMemoryCallback(addresses.pMemoryCallback);
+        cmd.SetMemoryCallback(hr_pMemoryCallback);
         cmd.SetMemoryCallbackData(this);
         if ((flags & Flag_NoCommandCallback) != 0) cmd.SetCommandMemoryCallbackEnabled(false);
     }

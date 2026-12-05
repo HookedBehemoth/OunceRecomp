@@ -21,18 +21,17 @@ void* GetVtable(void* pSymbol) { return static_cast<u8*>(pSymbol) + kVtableHeade
 
 }  // namespace
 
-GraphicsDevice& GetGraphicsDevice() { return **static_cast<GraphicsDevice**>(engine::addresses.pGraphicsDevice); }
-RenderManager& GetRenderManager() { return **static_cast<RenderManager**>(engine::addresses.pRenderManager); }
+GraphicsDevice& GetGraphicsDevice() { return *static_cast<GraphicsDevice*>(hr_pGraphicsDevice); }
+RenderManager& GetRenderManager() { return *static_cast<RenderManager*>(hr_pRenderManager); }
 
 DrawHolder::DrawHolder() {
-    const engine::Addresses& addresses = engine::addresses;
-    pVtable = GetVtable(addresses.pHolderVtable);
+    pVtable = GetVtable(hr_pHolderVtable);
     stateKind = 2;
     pGfxDevice = GetGraphicsDevice().pGfxDevice;
     pTargetsOwner = this;
     targetCapacity = MaxTargets;
     ppTargets = targets;
-    for (const void*& label : labels) label = addresses.pEmptyString;
+    for (const void*& label : labels) label = hr_pEmptyString;
     rasterBits = Raster_Off;
     flags187 = 1u << 2;
     worker = static_cast<u8>(engine::WorkerIndex());
@@ -40,8 +39,7 @@ DrawHolder::DrawHolder() {
 }
 
 DrawHolder::~DrawHolder() {
-    const engine::Addresses& addresses = engine::addresses;
-    pVtable = GetVtable(addresses.pHolderVtable);
+    pVtable = GetVtable(hr_pHolderVtable);
     if (rasterMode != 0 || rasterBits != Raster_Off) {
         if ((GetRenderManager().flags & RenderManager::Flag_ConservativeRaster) != 0) {
             nn::gfx::CommandBuffer(pCommands).SetConservativeRasterEnable(false);
@@ -52,7 +50,7 @@ DrawHolder::~DrawHolder() {
     if ((flags187 & Flag187_Finish) != 0) FinishHolder(this);
     if ((flags187 & Flag187_Submit) != 0) EndComputeList(*this);
     stateKind = 0;
-    pVtable = GetVtable(addresses.pHolderBaseVtable);
+    pVtable = GetVtable(hr_pHolderBaseVtable);
 }
 
 void DrawHolder::Detach() {

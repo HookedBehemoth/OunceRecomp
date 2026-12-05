@@ -36,7 +36,7 @@ struct Programs {
 static_assert(NN_OFFSETOF(Programs, ppEntries) == 0x10);
 
 const agl::ShaderProgramVariations& GetPrograms(u32 index) {
-    return *GetObject<Programs>(engine::addresses.pAglPrograms).ppEntries[index]->pVariations;
+    return *static_cast<Programs*>(hr_pAglPrograms)->ppEntries[index]->pVariations;
 }
 
 u32 GetDepth(const agl::RegisteredTextureData& texture) {

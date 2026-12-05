@@ -17,16 +17,13 @@ struct MotionBlurBlock {
     f32 value;
 };
 
-template <typename T>
-const T& GetObject(const void* pSlot) { return **static_cast<const T* const*>(pSlot); }
-
 const agl::ShaderProgram& GetProgram(const MotionBlur& blur) {
     struct Programs {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
     const agl::ShaderProgramVariations& variations =
-        *GetObject<Programs>(engine::addresses.pScaledDrawPrograms).ppPrograms[kProgram]->pVariations;
+        *static_cast<Programs*>(hr_pScaledDrawPrograms)->ppPrograms[kProgram]->pVariations;
     const s32 index = blur.quality * static_cast<s32>(variations.GetOptionStride(0)) +
                       blur.isSecondKind * static_cast<s32>(variations.GetOptionStride(1));
     return *variations.GetVariation(index < 1 ? 0u : static_cast<u32>(index));
@@ -73,10 +70,10 @@ void MotionBlur::Draw(agl::DrawHolder& holder, const Textures& textures) {
     WaitForTexture(holder, *textures.pWaitedFor);
     agl::record::BeginTargets(holder, buffer.buffer, 0);
 
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);

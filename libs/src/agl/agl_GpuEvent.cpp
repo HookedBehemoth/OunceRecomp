@@ -24,12 +24,12 @@ struct FrameCounter {
 };
 static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
 
-u32 GetFrame() { return (*static_cast<FrameCounter**>(engine::addresses.pFrameCounter))->frame; }
+u32 GetFrame() { return (static_cast<FrameCounter*>(hr_pFrameCounter))->frame; }
 
 }  // namespace
 
 s32 GpuEventManager::TakeValue() {
-    EventCounter& counter = **static_cast<EventCounter**>(engine::addresses.pEventCounter);
+    EventCounter& counter = *static_cast<EventCounter*>(hr_pEventCounter);
     return std::atomic_ref<s32>(counter.values).fetch_add(1, std::memory_order_relaxed);
 }
 

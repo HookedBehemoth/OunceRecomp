@@ -141,14 +141,14 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     constexpr u32 kSlot_Part = 16;
     if (!IsDrawn(fluid)) return;
     // (the world's scene is the pass that calls this)
-    const RmScene* pScene = scene::GetObject<EnvPlayer>(engine::addresses.pWorld).pScene;
+    const RmScene* pScene = static_cast<EnvPlayer*>(hr_pWorld)->pScene;
     if (pScene == nullptr || pScene->pShadingAnalyzer == nullptr) return;
     const auto& pass = reinterpret_cast<const ColorCopyPass&>(*pScene);
     if (pass.pTexturePart == nullptr) return;
     const FluidArea& area = fluid.GetActiveArea();
     if ((fluid.flags & EnvFluid::Flag_DrawsFog) == 0 || area.enableVolumeRender != 1) return;
     const u32 viewSlot = view.viewSlot;
-    const auto* pSceneStorage = *static_cast<const agl::UniformBlock* const*>(engine::addresses.pSceneStorage);
+    const auto* pSceneStorage = static_cast<const agl::UniformBlock*>(hr_pSceneStorage);
 
     agl::DrawState state;
     agl::record::Initialize(state);

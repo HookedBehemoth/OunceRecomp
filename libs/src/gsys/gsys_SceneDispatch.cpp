@@ -13,9 +13,6 @@ namespace gsys {
 
 namespace {
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 /// The system's textures that stand for missing ones (their first part)
 struct SystemTextures {
     u8 reserved00[0x18] = {};
@@ -26,7 +23,7 @@ struct SystemTextures {
 static_assert(NN_OFFSETOF(SystemTextures, pBlack) == 0x18);
 static_assert(NN_OFFSETOF(SystemTextures, pNoSourceTexture) == 0x40);
 
-SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::addresses.pSystemTextures); }
+SystemTextures& GetSystemTextures() { return *static_cast<SystemTextures*>(hr_pSystemTextures); }
 agl::TextureSampler& GetNoTexture() { return *GetSystemTextures().pBlack; }
 
 /// The cameras of a view, each with its uniform block (the view's first part)
@@ -193,10 +190,10 @@ void SceneDispatchSource::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewReco
     agl::record::BindTexture(holder, program, 2, GetViewTexture(view, 27));
     agl::record::BindTexture(holder, program, kSlot_Depth, depth.Get());
 
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::FreeTexture(source.pTextureA);
@@ -238,10 +235,10 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::BindTexture(holder, program, kSlot_21, GetViewTexture(view, kTexture_21));
     agl::record::BindTexture(holder, program, kSlot_Reduced, reinterpret_cast<agl::TextureSampler&>(source.samplerD));
 
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }

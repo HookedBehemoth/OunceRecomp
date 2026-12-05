@@ -54,9 +54,8 @@ void EnvLightScene::Gather(u32 viewIndex) {
 
     currentCopy = 1 - currentCopy;
     const s32 copy = currentCopy;
-    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < ListCount; ++i) {
-        if (((updatedLists >> i) & 1) != 0) pLists[i]->ForEach({addresses.pLightSelectCopy, &copy, this});
+        if (((updatedLists >> i) & 1) != 0) pLists[i]->ForEach({hr_pLightSelectCopy, &copy, this});
     }
 
     elementBlock.FlipCopy();
@@ -66,9 +65,9 @@ void EnvLightScene::Gather(u32 viewIndex) {
     elementCount = 0;
     for (s32 i = 0; i < ListCount; ++i) {
         if (((updatedLists >> i) & 1) == 0) continue;
-        pLists[i]->ForEach({addresses.pLightUpdateView, &view, this});
+        pLists[i]->ForEach({hr_pLightUpdateView, &view, this});
         if (((gatheredLists >> i) & 1) == 0 || (flags & Flag_NoGather) != 0) continue;
-        pLists[i]->ForEach({addresses.pLightGather, this, nullptr});   // (GatherLight for each)
+        pLists[i]->ForEach({hr_pLightGather, this, nullptr});   // (GatherLight for each)
     }
 }
 

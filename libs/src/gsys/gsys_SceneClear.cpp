@@ -92,7 +92,7 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
                        .y0 = corner.y < end.y ? corner.y : end.y,
                        .x1 = corner.x < end.x ? end.x : corner.x,
                        .y1 = corner.y < end.y ? end.y : corner.y,
-                       .mode = *static_cast<const s32*>(engine::addresses.pViewportMode),
+                       .mode = hr_pViewportMode,
                        .depthNear = 0.0f,
                        .depthFar = 1.0f};
     const f32 scale[2] = {1.0f / entry.preToneScale[0], 1.0f / entry.preToneScale[1]};

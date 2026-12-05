@@ -40,7 +40,7 @@ struct Callback {
 /// The members that are translated: called here
 bool Callback::InvokeTranslated(const ColorCopyEvent& event) const {
     const engine::Addresses& game = engine::addresses;
-    if (pFunctions != game.pMemberCallbackVirtuals) return false;
+    if (pFunctions != hr_pMemberCallbackVirtuals) return false;
     auto& pass = *static_cast<ColorCopyPass*>(pObject);
     if (pMember == game.pScenePrepare) {
         pass.Prepare(event);
@@ -87,11 +87,14 @@ void CallListeners::ForEach(Function function) {
     nn::os::UnlockMutex(&mutex);
 }
 
+extern "C" CallListeners hr_pPipelineListeners[];
+
 CallListeners& GetListeners(PipelineListener::Call call) {
-    return static_cast<CallListeners*>(const_cast<void*>(engine::addresses.pPipelineListeners))[call];
+    return hr_pPipelineListeners[call];
 }
 
 }  // namespace
+
 
 PipelineListener* GetPipelineListener(RenderPipeline& pipeline) {
     return reinterpret_cast<PipelineListener*>(pipeline.pListener);

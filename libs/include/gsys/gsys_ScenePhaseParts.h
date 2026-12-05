@@ -37,9 +37,6 @@ constexpr s32 kTexture_FogC = 27;
 constexpr s32 kTexture_FogD = 28;
 constexpr s32 kTexture_FogDepth = 29;
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 /// The system's own textures (the first part)
 struct SystemTextures {
     u8 reserved00[0x18] = {};
@@ -57,8 +54,8 @@ static_assert(NN_OFFSETOF(SystemTextures, pFog) == 0x28);
 static_assert(NN_OFFSETOF(SystemTextures, pLight) == 0x40);
 static_assert(NN_OFFSETOF(SystemTextures, pShadow) == 0xd0);
 
-inline const SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::addresses.pSystemTextures); }
-inline void* GetVfxManager() { return &GetObject<u8>(engine::addresses.pVfxManager); }
+inline const SystemTextures& GetSystemTextures() { return *static_cast<SystemTextures*>(hr_pSystemTextures); }
+inline void* GetVfxManager() { return hr_pVfxManager; }
 
 inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
@@ -102,7 +99,6 @@ inline void ShowMeanwhile(RmViewRecord& view, s32 slot, const void* pTexture) {
 /// The key of a pass over one of the view's queues, as the game makes it
 inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags,
                            u32 viewIndex = 0) {
-    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call;
     RenderPassKey& key = call.key;
     key.itemMask = itemMask;
@@ -117,14 +113,14 @@ inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, 
     key.passKind = -1;
     for (f32& value : key.blendColor) value = 1.0f;
     // (jobs are found by the key's bytes, and the empty delegate is part of them: the game's class)
-    void* pNoDraw[4] = {addresses.pEmptyShapeDraw};
+    void* pNoDraw[4] = {hr_pEmptyShapeDraw};
     static_assert(sizeof(pNoDraw) == sizeof(key.perShapeDraw));
     std::memcpy(static_cast<void*>(&key.perShapeDraw), pNoDraw, sizeof(pNoDraw));
     key.pName = pName;
     key.scissor[0] = key.scissor[1] = FLT_MAX;
     key.scissor[2] = key.scissor[3] = -FLT_MAX;
     key.viewport.vtable = agl::record::GetViewportVirtuals();
-    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, *static_cast<const s32*>(addresses.pViewportMode), 0.0f, 1.0f};
+    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, hr_pViewportMode, 0.0f, 1.0f};
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;   // from 0, the whole queue
     return call;

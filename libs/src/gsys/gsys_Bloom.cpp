@@ -28,9 +28,6 @@ constexpr u32 kKeep_Both = 3;
 constexpr u8 kBlend_One = 2;
 constexpr u8 kBlend_ConstantColor = 0x61;
 
-template <typename T>
-const T& GetObject(const void* pSlot) { return **static_cast<const T* const*>(pSlot); }
-
 agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
 agl::TextureSampler& AsSampler(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
 agl::TextureSamplerData& AsData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
@@ -40,7 +37,7 @@ const agl::ShaderProgram& GetProgramObject(s32 index) {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
-    return *GetObject<Programs>(engine::addresses.pAglPrograms).ppPrograms[index];
+    return *static_cast<Programs*>(hr_pAglPrograms)->ppPrograms[index];
 }
 
 const agl::ShaderProgramVariations& GetVariations(s32 index) { return *GetProgramObject(index).pVariations; }
@@ -83,13 +80,13 @@ void ApplyPlain(agl::DrawHolder& holder) {
 }
 
 void BindQuad(agl::DrawHolder& holder) {
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
 }
 
 void DrawQuad(agl::DrawHolder& holder) {
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+    const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
@@ -129,7 +126,7 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
             u8 reserved00[0x40] = {};
             const void* pWhite = nullptr;   // +0x40
         };
-        pMask = GetObject<Textures>(engine::addresses.pPrimitiveTextures).pWhite;
+        pMask = static_cast<Textures*>(hr_pPrimitiveTextures)->pWhite;
     }
     agl::record::BindTexture(holder, program, kTexture_Mask, *static_cast<agl::TextureSampler*>(const_cast<void*>(pMask)));
 

@@ -26,12 +26,11 @@ const LightExposureParam* GetParent(const LightExposureParam& param) {
     constexpr usize kVirtual_Cast = 0;
     const agl::utl::ParameterNodeLink* pLink = param.hasParent != 0 ? param.pParentLink : nullptr;
     if (pLink == nullptr || pLink->generation != param.linkGeneration || pLink->pObject == nullptr) return nullptr;
-    const engine::Addresses& addresses = engine::addresses;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *static_cast<void**>(addresses.pLightExposureType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + agl::kVirtualTableHeader;
+    *reinterpret_cast<void**>(hr_pLightExposureType) = hr_pSettingsTypeVtable + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pLink->pObject);
     return static_cast<const LightExposureParam*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, addresses.pLightExposureType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, hr_pLightExposureType));
 }
 
 /// The first of the object and its parents that has the value itself, else the last
@@ -108,7 +107,7 @@ void LightExposure::SumB(agl::DrawHolder& holder, const InputB& input) {
     BindValues(holder, program, 2, &values, sizeof(values));
     BindUniform(holder, program, 0, *input.pViewBlock);
     BindUniform(holder, program, 1, *input.pEnvBlock);
-    BindStorage(holder, program, 0, **static_cast<const agl::UniformBlock* const*>(engine::addresses.pSceneStorage));
+    BindStorage(holder, program, 0, *static_cast<const agl::UniformBlock*>(hr_pSceneStorage));
     BindStorage(holder, program, 1, record);
     BindSum(holder, program, 2, sumB);
     BindTexture(holder, program, 0, *input.pDepth);

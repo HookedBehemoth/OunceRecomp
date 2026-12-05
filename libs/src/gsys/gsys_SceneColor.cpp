@@ -24,9 +24,6 @@ void WaitForTargets(agl::DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 /// The graphics programs of the whole system (their first part)
 struct SystemPrograms {
     struct List {
@@ -42,7 +39,7 @@ static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
 
 const agl::ShaderProgram& GetReduceProgram() {
     constexpr u32 kVariation = 3;
-    const auto& variations = *GetObject<SystemPrograms>(engine::addresses.pSystemPrograms).pList->pReduce;
+    const auto& variations = *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pReduce;
     return *variations.GetVariation(variations.GetOptionStride(0) * kVariation);
 }
 
@@ -98,11 +95,11 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, entry.halfColorBlock, program.pUniformLocations[0].location, 0);
     agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(entry.blurTextureA));
-    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
+    const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
     if ((config.flags & kFlag_NoDraw) == 0) {
-        const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     }

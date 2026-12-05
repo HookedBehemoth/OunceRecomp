@@ -177,9 +177,6 @@ struct Values {
 static_assert(sizeof(Values) == 0x90);
 
 /// An object that an address of the game's image points to
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 void SetState(agl::DrawHolder& holder) {
     agl::DrawState state;
     agl::record::Initialize(state);
@@ -200,8 +197,8 @@ class ToneMappingDraw {
 public:
     ToneMappingDraw(const ToneMapping& pass_, agl::DrawHolder& holder_, const ToneMapping::Input& input_)
         : pass(pass_), holder(holder_), input(input_),
-          world(GetObject<World>(engine::addresses.pWorld)), environment(*world.pEnvironment),
-          pipeline(GetObject<PipelineList>(engine::addresses.pPipelineList).Get(pass_.pipeline)),
+          world(*static_cast<World*>(hr_pWorld)), environment(*world.pEnvironment),
+          pipeline(static_cast<PipelineList*>(hr_pPipelineList)->Get(pass_.pipeline)),
           settings(*static_cast<const PostSettings*>(pipeline.viewHelper.pSmaa)),
           bloom(*reinterpret_cast<const BloomSettings*>(pipeline.viewHelper.pPost60)) {
         hasBloom = input.pBloom != nullptr && (settings.flags & PostSettings::Flag_Bloom) != 0;
@@ -219,9 +216,9 @@ public:
         agl::record::BindProgram(holder, program);
         BindTextures(program);
         BindValues(program);
-        agl::record::BindVertexStates(holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad);
-        agl::record::BindVertexBuffers(holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad);
-        const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+        agl::record::BindVertexStates(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
+        agl::record::BindVertexBuffers(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
+        const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
         const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
         EndTargets();
@@ -277,7 +274,7 @@ private:
             u8 reserved00[0x18] = {};
             agl::TextureSampler* pBlack = nullptr;   // +0x18
         };
-        return *GetObject<Textures>(engine::addresses.pSystemTextures).pBlack;
+        return *static_cast<Textures*>(hr_pSystemTextures)->pBlack;
     }
 
     void BindValues(const agl::ShaderProgram& program) {

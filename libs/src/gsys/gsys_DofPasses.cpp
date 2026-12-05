@@ -67,7 +67,7 @@ const agl::ShaderProgram& GetProgram(s32 index) {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
-    return *(*static_cast<const Programs* const*>(engine::addresses.pAglPrograms))->ppPrograms[index];
+    return *(static_cast<const Programs*>(hr_pAglPrograms))->ppPrograms[index];
 }
 
 const agl::ShaderProgram& GetVariation(s32 program, s32 count, const char* const* ppNames, const char* const* ppValues) {
@@ -269,7 +269,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
                              const DofTexturePair& farCoc, f32 first, f32 second) {
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              *static_cast<const s32*>(engine::addresses.pViewportMode));
+                                              hr_pViewportMode);
     BeginPass(holder, buffer, viewport, kMask_Rgb);
 
     constexpr const char* kVisualize[4] = {"0", "1", "2", "3"};

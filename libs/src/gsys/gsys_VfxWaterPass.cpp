@@ -39,7 +39,6 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
 }  // namespace
 
 void VfxWaterDrawer::CheckCallbacks() const {
-    const engine::Addresses& addresses = engine::addresses;
     const auto check = [](const char* pSlot, const void* pCode, const void* pKnown) {
         if (pCode == nullptr || pCode == pKnown) return;
         char text[96];
@@ -48,8 +47,8 @@ void VfxWaterDrawer::CheckCallbacks() const {
     };
     check("before kind 3", pBeforeKind3, nullptr);
     check("after kind 3", pAfterKind3, nullptr);
-    check("before kind 4", pBeforeKind4, addresses.pEffectsNoCallback);
-    check("before the water", pPreDraw, addresses.pEffectsWait);
+    check("before kind 4", pBeforeKind4, hr_pEffectsNoCallback);
+    check("before the water", pPreDraw, hr_pEffectsWait);
     check("before a shadow", pBeforeShadow, nullptr);
 }
 
@@ -148,7 +147,7 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
     drawer.CheckCallbacks();
     if (drawer.pPreDraw) {
         // (the wait: for what the effects' compute lists made)
-        auto& scene = *reinterpret_cast<ColorCopyPass*>(scene::GetObject<const EnvPlayer>(engine::addresses.pWorld).pScene);
+        auto& scene = *reinterpret_cast<ColorCopyPass*>(static_cast<const EnvPlayer*>(hr_pWorld)->pScene);
         scene.vfxEvent.Wait(*reinterpret_cast<agl::DrawHolder*>(pGfx));
     }
 

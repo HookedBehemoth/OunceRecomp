@@ -77,7 +77,7 @@ void BindVfxMeshResource(const nn::vfx::RendererResource& resource, const nn::vf
 void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info) {
     const nn::vfx::CameraBlock& camera = *info.pCamera;
     if (camera.method != VfxDrawMethod_RadialBlur) return;
-    const auto& scene = *reinterpret_cast<const ColorCopyPass*>(scene::GetObject<EnvPlayer>(engine::addresses.pWorld).pScene);
+    const auto& scene = *reinterpret_cast<const ColorCopyPass*>(static_cast<EnvPlayer*>(hr_pWorld)->pScene);
     ColorCopyPass::EndTargets::View& view = *scene.pEndTargets->ppViews[0];
     view.isWanted = 1;
     if (view.pTexture == nullptr) return;

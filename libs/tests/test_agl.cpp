@@ -275,9 +275,7 @@ void TestDisplayFrameAndWindow() {
     nn::gfx::SetResourceBackend(&resBackend);
 
     agl::GraphicsDevice device{};
-    agl::GraphicsDevice* pDevice = &device;
-    engine::addresses = {};
-    engine::addresses.pGraphicsDevice = &pDevice;
+    hr_pGraphicsDevice = &device;
 
     u8 cmdMem = 0, ctrlMem = 0, poolMem = 0, queueMem = 0, nvnDev = 0, counterBuf = 0;
     u8 counterData[0x20] = {};

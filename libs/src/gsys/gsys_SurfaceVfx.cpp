@@ -58,12 +58,11 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     constexpr f32 kEyeHeight = 2100.0f;
     constexpr f32 kTargetHeight = 2000.0f;
     constexpr f32 kFar = 4000.0f;
-    const engine::Addresses& addresses = engine::addresses;
     const auto word = [](const void* pAddress) { return *static_cast<const f32*>(pAddress); };
 
     sead::OrthoProjection projection(0.0f, kFar, area.halfSize, -area.halfSize, -area.halfSize, area.halfSize);
-    projection.SetDeviceRotation(*static_cast<const s32*>(addresses.pViewportMode));
-    projection.SetDeviceDepthScaleOffset(word(addresses.pDeviceDepthScale), word(addresses.pDeviceDepthOffset));
+    projection.SetDeviceRotation(hr_pViewportMode);
+    projection.SetDeviceDepthScaleOffset(word(hr_pDeviceDepthScale), word(hr_pDeviceDepthOffset));
     const f32 x = static_cast<f32>(area.x);
     const f32 z = static_cast<f32>(area.z);
     sead::LookAtCamera camera({x, kEyeHeight, z}, {x, kTargetHeight, z}, {-0.0f, -0.0f, -1.0f});
@@ -75,7 +74,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
 
     nn::vfx::CameraBlock block{};
     std::memcpy(block.view, &camera.getViewMatrix(), sizeof block.view);
-    const auto& device = projection.GetDeviceProjectionMatrix(*static_cast<const s32*>(addresses.pGraphicsDepthMode));
+    const auto& device = projection.GetDeviceProjectionMatrix(hr_pGraphicsDepthMode);
     std::memcpy(block.projection, &device, sizeof block.projection);
     const auto& m = block.view;
     for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)

@@ -84,8 +84,7 @@ struct GroupsDraw {
 
 private:
     void FillKey(RenderPassKey& key, const Step& step, s32 group) const {
-        const engine::Addresses& addresses = engine::addresses;
-        key.itemMask = step.itemMask;
+            key.itemMask = step.itemMask;
         key.passByte = step.passByte;
         key.viewIndex = static_cast<u32>(camera);
         key.unk0c = static_cast<u32>(group);
@@ -99,7 +98,7 @@ private:
         for (f32& channel : key.blendColor) channel = 1.0f;
         key.registeredMask = step.registeredMask;
         // (the engine's empty delegate: its code asks it whether it is one)
-        *reinterpret_cast<void**>(&key.perShapeDraw) = addresses.pEmptyShapeDraw;
+        *reinterpret_cast<void**>(&key.perShapeDraw) = hr_pEmptyShapeDraw;
         key.pName = step.pName;
         const RmViewViewport* pTarget = view.pViewport;
         for (s32 i = 0; i < 4; ++i) {
@@ -111,14 +110,14 @@ private:
                                .y0 = FLT_MAX,
                                .x1 = -FLT_MAX,
                                .y1 = -FLT_MAX,
-                               .mode = *static_cast<const s32*>(addresses.pViewportMode),
+                               .mode = hr_pViewportMode,
                                .depthNear = 0.0f,
                                .depthFar = 1.0f};
     }
 
     void TellObserver(const RenderPassKey& key, u32 kind) {
         const void* pObserver = &view.observer;
-        if (engine::HasVirtuals(pObserver, engine::addresses.pEmptyViewObserver)) return;
+        if (engine::HasVirtuals(pObserver, hr_pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
         event.kind = static_cast<s32>(kind);

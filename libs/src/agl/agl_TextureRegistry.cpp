@@ -12,6 +12,8 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
 
+extern "C" const agl::TextureFormatInfo hr_pFormatInfos[];
+
 namespace agl {
 
 namespace {
@@ -51,8 +53,8 @@ T* TakeUnused(nn::os::MutexType& mutex, UnusedList<T>& list) {
 
 /// The stride a linear texture's rows need
 u32 GetLinearStride(const DynamicTextureShape& shape) {
-    const auto* pNvnFormats = static_cast<const u32*>(engine::addresses.pNvnFormats);
-    const auto* pInfos = static_cast<const TextureFormatInfo*>(engine::addresses.pFormatInfos);
+    const auto* pNvnFormats = hr_pNvnFormats;
+    const auto* pInfos = hr_pFormatInfos;
     const u32* pEnd = pNvnFormats + kFormatCount;
     const u32* pFound = std::find(pNvnFormats, pEnd, shape.nvnFormat);
     const u32 format = pFound != pEnd ? static_cast<u32>(pFound - pNvnFormats) : 0u;
@@ -345,7 +347,7 @@ s32 RegisterTexture(RenderManager& manager, const void* pNvnTexture, const void*
     texture.pName = pName;
     texture.pHandle = nullptr;
     texture.pNvnTexture = nullptr;
-    texture.lastFrame = (*static_cast<FrameCounter**>(engine::addresses.pFrameCounter))->frame;
+    texture.lastFrame = (static_cast<FrameCounter*>(hr_pFrameCounter))->frame;
     const s32 id = static_cast<s32>(index) + manager.firstTextureId;
 
     GraphicsDevice& device = GetGraphicsDevice();

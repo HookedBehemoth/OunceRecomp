@@ -18,13 +18,6 @@
 
 namespace {
 
-/// The object that a variable of the engine points to
-template <typename T>
-T& Pointed(void* pVariable) {
-    return **static_cast<T* const*>(pVariable);
-}
-
-const engine::Addresses& Addresses() { return engine::addresses; }
 
 constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
 constexpr usize kCameraNameTableOffset = 0x38;
@@ -34,21 +27,20 @@ constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHash
 
 namespace agl {
 
-u32 GetGraphicsDepthMode() { return *static_cast<const u32*>(Addresses().pGraphicsDepthMode); }
-s32 GetViewportMode() { return *static_cast<const s32*>(Addresses().pViewportMode); }
+u32 GetGraphicsDepthMode() { return static_cast<u32>(hr_pGraphicsDepthMode); }
+s32 GetViewportMode() { return hr_pViewportMode; }
 
 namespace utl {
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
-    const engine::Addresses& addresses = Addresses();
     void* pType = nullptr;
-    void* pVtable = addresses.pParamTypeVtable;
+    void* pVtable = hr_pParamTypeVtable;
     if (&type == &gsys::GameBancParamTypeId) {
-        pType = addresses.pStageParamType;
-        pVtable = addresses.pStageParamTypeVtable;
+        pType = hr_pStageParamType;
+        pVtable = hr_pStageParamTypeVtable;
     } else if (&type == &gsys::HeightMapParamTypeId) {
-        pType = addresses.pHeightMapParamType;
+        pType = hr_pHeightMapParamType;
     } else if (&type == &gsys::WaterSurfaceParamTypeId) {
-        pType = addresses.pWaterSurfaceParamType;
+        pType = hr_pWaterSurfaceParamType;
     }
     if (pType == nullptr) engine::Fatal("CastParameterObject: a type without its engine type object");
     // (a type object is made at its first use; it is only its table of virtual functions)
@@ -60,24 +52,26 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
 
 }  // namespace agl
 
+extern "C" const gsys::FoliageLodBands hr_pFoliageLodBands;
+
 namespace gsys {
 
 u32 GetGraphicsDepthMode() { return agl::GetGraphicsDepthMode(); }
 s32 GetDeviceRotation() { return agl::GetViewportMode(); }
-nn::os::TlsSlot GetCoreIndexSlot() { return {*static_cast<const u32*>(Addresses().pCoreSlot)}; }
+nn::os::TlsSlot GetCoreIndexSlot() { return {hr_pCoreSlot}; }
 const void* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
     return *reinterpret_cast<const void* const*>(reinterpret_cast<const u8*>(&GetTextureViewManager()) + kDefaultBlockOffset);
 }
 const void* GetPrimitiveTexture(s32 index) {   // (the set's textures begin at +8)
-    return (*static_cast<const void* const* const*>(Addresses().pSystemTextures))[1 + index];
+    return (static_cast<const void* const*>(hr_pSystemTextures))[1 + index];
 }
 
-TextureViewManager& GetTextureViewManager() { return Pointed<TextureViewManager>(Addresses().pRenderManager); }
+TextureViewManager& GetTextureViewManager() { return *static_cast<TextureViewManager*>(hr_pRenderManager); }
 
 // ---- The environment ----
 
 CameraNameTable* GetCameraNameTable() {
-    const u8* pOwner = *static_cast<const u8* const*>(Addresses().pCameraNameOwner);
+    const u8* pOwner = hr_pCameraNameOwner;
     return *reinterpret_cast<CameraNameTable* const*>(pOwner + kCameraNameTableOffset);
 }
 
@@ -94,14 +88,14 @@ s32 NamedFlagObject::GetReadyCount() const {
 
 // ---- The foliage ----
 
-const FoliageSystem& GetFoliageSystem() { return Pointed<const FoliageSystem>(Addresses().pFoliageSystem); }
-const NamedFlagTable& GetNamedFlagTable() { return Pointed<const NamedFlagTable>(Addresses().pNamedFlagTable); }
-const FoliageLodSwitch& GetFoliageLodSwitch() { return Pointed<const FoliageLodSwitch>(Addresses().pFoliageLodSwitch); }
-const FoliageLodBands& GetFoliageLodBands() { return *static_cast<const FoliageLodBands*>(Addresses().pFoliageLodBands); }
-const FoliageGameScene& GetFoliageGameScene() { return Pointed<const FoliageGameScene>(Addresses().pWorld); }
+const FoliageSystem& GetFoliageSystem() { return *static_cast<const FoliageSystem*>(hr_pFoliageSystem); }
+const NamedFlagTable& GetNamedFlagTable() { return *static_cast<const NamedFlagTable*>(hr_pNamedFlagTable); }
+const FoliageLodSwitch& GetFoliageLodSwitch() { return *static_cast<const FoliageLodSwitch*>(hr_pFoliageLodSwitch); }
+const FoliageLodBands& GetFoliageLodBands() { return hr_pFoliageLodBands; }
+const FoliageGameScene& GetFoliageGameScene() { return *static_cast<const FoliageGameScene*>(hr_pWorld); }
 const FoliageWindManager* GetFoliageWindManager() {
-    return *static_cast<const FoliageWindManager* const*>(Addresses().pWindManager);
+    return static_cast<const FoliageWindManager*>(hr_pWindManager);
 }
-const FoliageEnvValues* GetFoliageEnvValues() { return *static_cast<const FoliageEnvValues* const*>(Addresses().pEnvValues); }
+const FoliageEnvValues* GetFoliageEnvValues() { return static_cast<const FoliageEnvValues*>(hr_pEnvValues); }
 
 }  // namespace gsys

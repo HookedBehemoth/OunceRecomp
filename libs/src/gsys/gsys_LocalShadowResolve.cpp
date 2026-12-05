@@ -71,16 +71,15 @@ struct ProjectionValues {
     f32 nearZ = 0.0f, farZ = 0.0f, fovy = 0.0f, aspect = 0.0f;
 
     explicit ProjectionValues(const void* pProjection) {
-        const engine::Addresses& addresses = engine::addresses;
-        if (engine::HasVirtuals(pProjection, addresses.pPerspectiveVirtuals)) {
+            if (engine::HasVirtuals(pProjection, hr_pPerspectiveVirtuals)) {
             Read<sead::PerspectiveProjection>(pProjection);
-        } else if (engine::HasVirtuals(pProjection, addresses.pDirectProjectionVirtuals)) {
+        } else if (engine::HasVirtuals(pProjection, hr_pDirectProjectionVirtuals)) {
             Read<sead::DirectProjection>(pProjection);
         } else {
             // (a frustum given by its sides has the orthographic one's fields)
             Read<sead::OrthoProjection>(pProjection);
             const auto& ortho = *static_cast<const sead::OrthoProjection*>(pProjection);
-            const bool isFrustum = engine::HasVirtuals(pProjection, addresses.pFrustumProjectionVirtuals);
+            const bool isFrustum = engine::HasVirtuals(pProjection, hr_pFrustumProjectionVirtuals);
             if (isFrustum) fovy = 2.0f * std::atan2((ortho.GetTop() - ortho.GetBottom()) * 0.5f, nearZ);
         }
     }
@@ -304,7 +303,7 @@ private:
         Invert(block.boxInverse, rows);
     }
 
-    static VfxManager& GetVfx() { return scene::GetObject<VfxManager>(engine::addresses.pVfxManager); }
+    static VfxManager& GetVfx() { return *static_cast<VfxManager*>(hr_pVfxManager); }
 
     static bool HasEffects() {
         const VfxManager& vfx = GetVfx();

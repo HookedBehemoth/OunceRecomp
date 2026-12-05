@@ -377,7 +377,7 @@ struct ResidencyFiller {
     const void* vtable;
     const DrawView* view;
 
-    bool IsSet() const { return engine::GetVirtual(this, 0) == engine::addresses.pResidencyFill; }
+    bool IsSet() const { return engine::GetVirtual(this, 0) == hr_pResidencyFill; }
 };
 
 // The nodes one tera view keeps loaded: two bits per node (the two sets), this update's and the last one's. A node

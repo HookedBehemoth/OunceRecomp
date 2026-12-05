@@ -32,9 +32,6 @@ constexpr u8 kBlendEquation = 5;      // (NVN's; its name was not looked up)
 constexpr u8 kDepthFunc = 7;          // (NVN's)
 constexpr u8 kCullMode = 1;
 
-template <typename T>
-T& GetObject(const void* pAddress) { return **static_cast<T* const*>(pAddress); }
-
 agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
 
 /// The cameras of a view (the part read here)
@@ -186,7 +183,7 @@ public:
     }
 
 private:
-    static VfxManager& GetVfx() { return GetObject<VfxManager>(engine::addresses.pVfxManager); }
+    static VfxManager& GetVfx() { return *static_cast<VfxManager*>(hr_pVfxManager); }
 
     static bool HasEffects() {
         const VfxManager& vfx = GetVfx();
@@ -270,8 +267,8 @@ private:
         values.strength = volume.scale * volume.strength;
         values.unk68 = volume.unk68;
         BindUniform(m_Holder, program, 1, agl::GetUniformRing().Allocate(&values, sizeof(values)));
-        DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).box,
-                  GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes).boxTriangles);
+        DrawShape(m_Holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->box,
+                  static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->boxTriangles);
     }
 
     /// The effects' emitters that draw into the mask
@@ -344,8 +341,8 @@ private:
             JobEnvBlock& env = *reinterpret_cast<JobPass&>(*m_Input.pView).pEnvs;
             if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) m_Input.pView->WriteEnvBlock(0);
             BindUniform(m_Holder, program, 1, env.block);
-            const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
-            DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad,
+            const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+            DrawShape(m_Holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad,
                       reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad));
         }
         agl::record::PopTarget(m_Holder);

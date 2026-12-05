@@ -35,9 +35,9 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stag
     void* pCode = engine::GetVirtual(&block, kVirtual_BlockBindStage);
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
-    if (pCode == engine::addresses.pUniformBlockBindStage) {
+    if (pCode == hr_pUniformBlockBindStage) {
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
-    } else if (pCode == engine::addresses.pStorageBlockBindStage) {
+    } else if (pCode == hr_pStorageBlockBindStage) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else {
         engine::Fatal("a block of an unknown class");
@@ -106,7 +106,7 @@ void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
-    const SystemConstants& constants = **static_cast<SystemConstants**>(engine::addresses.pSystemConstants);
+    const SystemConstants& constants = *static_cast<SystemConstants*>(hr_pSystemConstants);
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
         cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(constants.address), constants.size);
     });
@@ -262,12 +262,12 @@ void PopTarget(DrawHolder& holder) {
     if (pBelow != nullptr) BeginBuffer(holder, pBelow);
 }
 
-u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::addresses.pViewportVtable) + kVirtualTableHeader; }
+u64 GetViewportVirtuals() { return reinterpret_cast<u64>(hr_pViewportVtable) + kVirtualTableHeader; }
 
 Viewport MakeViewport(f32 width, f32 height) {
     Viewport viewport;
     viewport.vtable = GetViewportVirtuals();
-    viewport.bounds = CalcViewportBounds(width, height, *static_cast<const s32*>(engine::addresses.pViewportMode));
+    viewport.bounds = CalcViewportBounds(width, height, hr_pViewportMode);
     return viewport;
 }
 
@@ -372,11 +372,10 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
 }  // namespace
 
-void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, engine::addresses.pColorTargetUpdate, 1); }
+void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, hr_pColorTargetUpdate, 1); }
 
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
     constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
-    const engine::Addresses& addresses = engine::addresses;
     RenderManager& manager = GetRenderManager();
 
     nn::gfx::RenderingInfo rendering;
@@ -384,7 +383,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
         RenderTargetColor* pTarget = buffer.GetRenderTargetColor(i);
         if (pTarget == nullptr || !pTarget->HasTexture()) continue;
         rendering.colorAttachments[i].pTexture = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
-        UpdateView(*pTarget, addresses.pColorTargetUpdate, 1);
+        UpdateView(*pTarget, hr_pColorTargetUpdate, 1);
         rendering.colorAttachments[i].pView = pTarget->GetNvnTextureView();
         rendering.colorAttachments[i].format = pTarget->GetFormat();
         rendering.colorAttachmentCount = i + 1;
@@ -392,7 +391,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
     RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
     if (pDepth != nullptr && pDepth->HasTexture()) {
         rendering.depthAttachment.pTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
-        UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
+        UpdateView(*pDepth, hr_pDepthTargetUpdate, 0);
         rendering.depthAttachment.pView = pDepth->GetNvnTextureView();
         rendering.depthAttachment.format = pDepth->GetFormat();
     }
@@ -428,7 +427,7 @@ namespace {
 const char* GetTargetsName(const RenderBuffer& buffer) {
     bool isEmpty = buffer.GetRenderTargetDepth() == nullptr;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) isEmpty &= buffer.GetRenderTargetColor(i) == nullptr;
-    return isEmpty ? "Empty" : static_cast<const char*>(engine::addresses.pEmptyString);
+    return isEmpty ? "Empty" : hr_pEmptyString;
 }
 
 }  // namespace
@@ -439,7 +438,7 @@ void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
 }
 
 void BeginBuffer(DrawHolder& holder, void* pBuffer) {
-    if (!engine::HasVirtuals(pBuffer, engine::addresses.pWindowBufferVirtuals)) {
+    if (!engine::HasVirtuals(pBuffer, hr_pWindowBufferVirtuals)) {
         BeginTargets(holder, *static_cast<RenderBuffer*>(pBuffer), 0);
         return;
     }
@@ -464,12 +463,11 @@ void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 
     if (pDepth == nullptr) flags &= ~(ClearFlag::Depth | ClearFlag::Stencil);
     if (flags == 0) return;
 
-    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
         RenderTargetColor* pColor = buffer.GetRenderTargetColor(i);
-        if (pColor != nullptr) UpdateView(*pColor, addresses.pColorTargetUpdate, 1);
+        if (pColor != nullptr) UpdateView(*pColor, hr_pColorTargetUpdate, 1);
     }
-    if (pDepth != nullptr) UpdateView(*pDepth, addresses.pDepthTargetUpdate, 0);
+    if (pDepth != nullptr) UpdateView(*pDepth, hr_pDepthTargetUpdate, 0);
 
     const PixelRectangle pixels = CalcPixelRectangle(viewport, buffer);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
@@ -557,11 +555,11 @@ void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages
 }
 
 const PrimitiveShapeMeshes& GetShapeMeshes() {
-    return **static_cast<const PrimitiveShapeMeshes* const*>(engine::addresses.pPrimitiveMeshes);
+    return *static_cast<const PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
 }
 
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
-    return **static_cast<const PrimitiveShapeVertexArrays* const*>(engine::addresses.pPrimitiveVertexArrays);
+    return *static_cast<const PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
 }
 
 const ShaderProgram& GetSystemProgram(s32 index) {
@@ -570,12 +568,12 @@ const ShaderProgram& GetSystemProgram(s32 index) {
         const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
     static_assert(NN_OFFSETOF(Programs, ppPrograms) == 0x10);
-    return *(**static_cast<const Programs* const*>(engine::addresses.pAglPrograms)).ppPrograms[index];
+    return *(*static_cast<const Programs*>(hr_pAglPrograms)).ppPrograms[index];
 }
 
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
     constexpr usize kVirtual_Barrier = 0x58 / 8;
-    if (engine::GetVirtual(&block, kVirtual_Barrier) != engine::addresses.pStorageBlockBarrier) {
+    if (engine::GetVirtual(&block, kVirtual_Barrier) != hr_pStorageBlockBarrier) {
         engine::Fatal("a storage block of an unknown class");
     }
     if (block.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(ShaderStorageBlock::GetBarrierBits(option));
@@ -583,7 +581,7 @@ void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderSt
 
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
     constexpr usize kVirtual_FlushForRead = 0x10 / 8;
-    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != engine::addresses.pStorageBlockFlush) {
+    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != hr_pStorageBlockFlush) {
         engine::Fatal("a storage block of an unknown class");
     }
     Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});

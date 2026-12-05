@@ -172,13 +172,8 @@ bool IsSpecialMode(u32 specialMode) {
 }
 
 /// The game's object that a pointer variable of it points to
-template <typename T>
-T& GetObject(const void* pVariable) {
-    return **static_cast<T* const*>(pVariable);
-}
-
 const FoliageSystem& GetSystem() {
-    return GetObject<FoliageSystem>(engine::addresses.pFoliageSystem);
+    return *static_cast<FoliageSystem*>(hr_pFoliageSystem);
 }
 
 struct World {
@@ -188,11 +183,11 @@ struct World {
 static_assert(NN_OFFSETOF(World, pScene) == 0x1e8);
 
 const FoliageFluidTexture& GetFluid() {
-    return reinterpret_cast<const FoliageFluidTexture&>(*GetObject<World>(engine::addresses.pWorld).pScene->pFluid);
+    return reinterpret_cast<const FoliageFluidTexture&>(*static_cast<World*>(hr_pWorld)->pScene->pFluid);
 }
 
 const FoliageDefaultTextures& GetDefaultTextures() {
-    return GetObject<FoliageDefaultTextures>(engine::addresses.pSystemTextures);
+    return *static_cast<FoliageDefaultTextures*>(hr_pSystemTextures);
 }
 
 const SceneDepthResources& GetDepthResources() {
@@ -201,7 +196,7 @@ const SceneDepthResources& GetDepthResources() {
         const SceneDepthResources* const* ppPipelines = nullptr;   // +0x58
     };
     static_assert(NN_OFFSETOF(PipelineList, ppPipelines) == 0x58);
-    return *GetObject<PipelineList>(engine::addresses.pPipelineList).ppPipelines[0];
+    return *static_cast<PipelineList*>(hr_pPipelineList)->ppPipelines[0];
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::TextureSampler& texture) {
@@ -480,7 +475,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             // shadow and the occlusion is not off
             u32 vfoc = 1;
             if (pStage != nullptr && pStage->pParam != nullptr) {
-                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, engine::addresses.pFoliageStageType).disableVfocImpostor ^ 1u;
+                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, hr_pFoliageStageType).disableVfocImpostor ^ 1u;
             }
             if ((FoliageCullFlag::ImpostorVfc & ~flags) != 0) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;

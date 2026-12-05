@@ -37,18 +37,16 @@ constexpr XluQueue kXluQueues[] = {
 
 /// The holder's current target when it is a render buffer, else null
 agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
-    const engine::Addresses& addresses = engine::addresses;
     auto* pTarget = reinterpret_cast<void*>(holder.boundState);
     if (pTarget == nullptr) return nullptr;
     // The type's object is made at its first use
-    auto** pType = static_cast<void**>(addresses.pRenderBufferType);
-    if (*pType == nullptr) *pType = static_cast<u8*>(addresses.pRenderBufferTypeVtable) + agl::kVirtualTableHeader;
+    auto** pType = reinterpret_cast<void**>(hr_pRenderBufferType);
+    if (*pType == nullptr) *pType = hr_pRenderBufferTypeVtable + agl::kVirtualTableHeader;
     return reinterpret_cast<agl::RenderBuffer*>(engine::CallVirtual<u64>("runtime_cast", 0, pTarget, pType));
 }
 
 /// The key of a debug pass. Each shape's draw calls the game's function, which binds the shape's debug values
 PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue& queue, u32 itemMask, s32 pass, u64 keyFlags) {
-    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call = scene::MakeKey(pName, queue, itemMask, kPassByte, pass, keyFlags);
     struct MemberCall {
         const void* pVirtuals;
@@ -56,7 +54,7 @@ PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue
         const void* pFunction;
         u64 adjustment;
     };
-    const MemberCall member = {addresses.pDebugMemberShapeDraw, &work, addresses.pDebugShapeDraw, 0};
+    const MemberCall member = {hr_pDebugMemberShapeDraw, &work, engine::addresses.pDebugShapeDraw, 0};
     static_assert(sizeof(member) == sizeof(call.key.perShapeDraw));
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &member, sizeof(member));
     return call;

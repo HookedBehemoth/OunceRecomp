@@ -42,12 +42,11 @@ bool BindBlockAt(void* pNvnCommands, const UniformBlock& block, u32 location, u6
     if (location == LocationWord::kNone) return false;
     nn::gfx::CommandBuffer cmd(pNvnCommands);
     nn::gfx::CommandBuffer markedCmd(Marked(pNvnCommands));
-    const engine::Addresses& addresses = engine::addresses;
     void* pCode = engine::GetVirtual(&block, kBindStageSlot);
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
-        if (pCode == addresses.pBlockBindUniform) {
+        if (pCode == hr_pBlockBindUniform) {
             markedCmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
-        } else if (pCode == addresses.pBlockBindStorage) {
+        } else if (pCode == hr_pBlockBindStorage) {
             cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
             engine::Fatal("a block of an unknown class");
@@ -74,7 +73,7 @@ void BindStorageRange(void* pNvnCommands, u32 location, u64 address, u64 size) {
 
 void BindTextureIds(void* pNvnCommands, u32 location, s32 textureId, u16 samplerId) {
     if (textureId == kNoTexture || samplerId == kNoSampler) return;
-    const auto* pGfxDevice = *static_cast<void* const*>(engine::addresses.pGraphicsDevice);
+    const auto* pGfxDevice = static_cast<void*>(hr_pGraphicsDevice);
     const auto* pDevice = static_cast<const GraphicsDevice*>(pGfxDevice);
     const u64 handle = nn::gfx::GetTextureHandle(&pDevice->pNvnDevice, textureId, samplerId);
     nn::gfx::CommandBuffer cmd(pNvnCommands);

@@ -56,7 +56,7 @@ ColorRows Scale(const ColorRows& matrix, f32 scale) {
 
 /// The texture through one of the programs that change its colors
 void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, s32 index, const ColorRows* pMatrix) {
-    const ShaderProgramVariations& variations = *GetPrograms(engine::addresses.pAglPrograms).ppPrograms[index]->pVariations;
+    const ShaderProgramVariations& variations = *GetPrograms(hr_pAglPrograms).ppPrograms[index]->pVariations;
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
     record::BindProgram(holder, program);
     if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
@@ -71,7 +71,7 @@ struct DebugArguments {
 void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     constexpr f32 kLines = 80.0f;
     constexpr u32 kTriangles = 4;
-    const ShaderProgram& program = *GetPrograms(engine::addresses.pScaledDrawPrograms).ppPrograms[kProgramDebug];
+    const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
     const f32 step = 1.0f / kLines;
     record::BindProgram(holder, program);
     record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
@@ -111,10 +111,9 @@ void SetState(DrawHolder& holder) {
 
 /// The whole source, on the window's rectangle
 Viewport MakeViewport(f32 width, f32 height) {
-    const engine::Addresses& addresses = engine::addresses;
     Viewport viewport;
     viewport.vtable = record::GetViewportVirtuals();
-    viewport.bounds.mode = *static_cast<const u32*>(addresses.pViewportMode);
+    viewport.bounds.mode = static_cast<u32>(hr_pViewportMode);
     const bool isTurned = viewport.bounds.mode == 1 || viewport.bounds.mode == 2;
     if (isTurned) std::swap(width, height);
     viewport.bounds.x0 = 0.0f;
@@ -143,7 +142,6 @@ void SetTarget(void* pCmd, const BlitWindow& window, bool isSrgb) {
 }  // namespace
 
 void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
-    const engine::Addresses& addresses = engine::addresses;
     window.isDrawn = 1;
     DrawHolder holder;
     holder.pCommands = target.pCommands;
@@ -166,15 +164,15 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     record::Sampler sampler(false);
     sampler.Set(GetTextureData(*pSource));
     SetTarget(holder.pCommands, window, (mode & Mode_Mask) == Mode_SrgbView && window.format == BlitWindow::Format_Rgba8);
-    holder.labels[0] = addresses.pEmptyString;
+    holder.labels[0] = hr_pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
 
     record::TextureDraw draw;
     draw.pSampler = reinterpret_cast<TextureSamplerData*>(&sampler.Get());
     draw.pViewport = &viewport;
-    draw.pScale = static_cast<const f32*>(addresses.pBlitUnkA);      // 1, 1
-    draw.pPosition = static_cast<const f32*>(addresses.pBlitUnkB);   // 0, 0
+    draw.pScale = hr_pBlitUnkA;      // 1, 1
+    draw.pPosition = hr_pBlitUnkB;   // 0, 0
     draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
     draw.unk24 = window.x1;
     draw.unk28 = window.y1;
@@ -208,7 +206,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     holder.savedFlags &= static_cast<u8>(~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((holder.savedFlags & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
-    void* pOverlay = *static_cast<void* const*>(addresses.pBlitOverlay);
+    void* pOverlay = static_cast<void*>(hr_pBlitOverlay);
     if (pOverlay != nullptr) DrawBlitOverlay(pOverlay, holder, &window);
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
 }

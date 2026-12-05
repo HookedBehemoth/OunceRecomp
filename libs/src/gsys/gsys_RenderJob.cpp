@@ -55,12 +55,11 @@ void Invoke(const void* pCallback, const void* pArgument) {
 
 /// A pass key's function, called around its items
 void CallShapeDraw(const void* pShapeDraw, const PassShapeDraw& event) {
-    const engine::Addresses& addresses = engine::addresses;
     const auto& function = engine::FunctionObject::Get(pShapeDraw);
     auto* pShadows = static_cast<LocalShadowManager*>(const_cast<void*>(function.pObject));
-    if (function.Calls(addresses.pShadowBias)) {
+    if (function.Calls(engine::addresses.pShadowBias)) {
         pShadows->DrawBiasPerShape(event);
-    } else if (function.Calls(addresses.pStaticShadowBias)) {
+    } else if (function.Calls(engine::addresses.pStaticShadowBias)) {
         pShadows->DrawStaticBiasPerShape(event);
     } else {
         Invoke(pShapeDraw, &event);
@@ -107,7 +106,7 @@ u64 GetReportAddress(const QueryBlock& block, u32 slot) {
 // ---- The pass's draw observer ---------------------------------------------------
 
 void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* pState) {
-    if (engine::HasVirtuals(pass.observer, engine::addresses.pEmptyViewObserver)) return;
+    if (engine::HasVirtuals(pass.observer, hr_pEmptyViewObserver)) return;
     JobObserverEvent event;
     event.pHolder = reinterpret_cast<const void*>(ctx.job);
     event.kind = kind;
@@ -244,7 +243,7 @@ struct StubModel {
 
 u32 GetUnitShapeCount(const ModelUnit& unit) {
     void* pCode = engine::GetVirtual(&unit, kUnitShapeCountSlot);
-    if (pCode == engine::addresses.pUnitShapeCount) return unit.shapeCount;
+    if (pCode == hr_pUnitShapeCount) return unit.shapeCount;
     if (pCode == engine::addresses.pStubShapeCount) return reinterpret_cast<const StubModel&>(unit).itemCount;
     engine::fatal("gsys: a model with a shape count of its own");
     return 0;
@@ -306,15 +305,14 @@ void ResetSamples(const JobContext& ctx) {
 
 /// The item's own draw
 void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
-    const engine::Addresses& addresses = engine::addresses;
     void* pDraw = engine::GetVirtual(&item, kDrawSlot);
-    if (pDraw == addresses.pDrawShapeItem) {
+    if (pDraw == hr_pDrawShapeItem) {
         DrawShapeItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == addresses.pDrawInstancedItem) {
+    } else if (pDraw == hr_pDrawInstancedItem) {
         DrawInstancedItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == addresses.pDrawDelegateItem) {
+    } else if (pDraw == hr_pDrawDelegateItem) {
         DrawDelegateItem(item, ctx, lod, drawFlags);
-    } else if (pDraw == addresses.pDrawOwnerItem) {
+    } else if (pDraw == hr_pDrawOwnerItem) {
         DrawOwnerItem(item, ctx);
     } else {
         engine::fatal("gsys: a shape item of an unknown class");
@@ -480,7 +478,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
         }
     }
     if (key.unk0c != RenderPassKey::NoUnk0c) draw.mask |= JobMask::kUnk0c;
-    if (!engine::HasVirtuals(&key.perShapeDraw, engine::addresses.pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
+    if (!engine::HasVirtuals(&key.perShapeDraw, hr_pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
     return draw;
 }
 
@@ -490,7 +488,7 @@ void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, c
     JobContextInputs inputs;
     inputs.job = reinterpret_cast<u64>(&holder);
     inputs.unkC0 = reinterpret_cast<u64>(pInlineArg);
-    inputs.pSlots = GetObject<const ArenaSlot>(engine::addresses.pArenaSlots);
+    inputs.pSlots = static_cast<const ArenaSlot*>(hr_pArenaSlots);
     inputs.coreIndex = engine::worker_index();
     inputs.sizeCoreIndex = engine::worker_index();
     inputs.flag80 = flag80;
@@ -617,12 +615,12 @@ s32 ToU32(f32 value) {
 void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     constexpr u32 kSlot0 = 0xfb000000;   // agl::LocationWord: one slot, in all stages
     constexpr u32 kNextSlot = 0x00010101;
-    const auto* pWorld = GetObject<const EnvPlayer>(engine::addresses.pWorld);
+    const auto* pWorld = static_cast<const EnvPlayer*>(hr_pWorld);
     const RmScene* pScene = pWorld != nullptr ? pWorld->pScene : nullptr;
     const agl::UniformBlock* const pBlocks[4] = {
         pass.pBlock538,
         pass.pBlock540,
-        GetObject<const agl::UniformBlock>(engine::addresses.pProbeAddresses),
+        static_cast<const agl::UniformBlock*>(hr_pProbeAddresses),
         pScene != nullptr && pScene->pShadingAnalyzer != nullptr ? &pScene->pShadingAnalyzer->tint : nullptr,
     };
     for (u32 i = 0; i < 4; ++i) {
@@ -882,7 +880,7 @@ void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 
     const auto& shape = *reinterpret_cast<const JobShapeResource*>(item.pShape);
     const ItemDraw draw{&ctx, &item, &shape.slots[GetProgramSlot(ctx, item)], lod, drawFlags};
     const auto& call = *reinterpret_cast<const ItemCall*>(static_cast<const DelegateItem&>(item).pDraw + kDelegateOffset);
-    if (call.pObject != nullptr && call.pFunction == engine::addresses.pDrawFoliageShape) {
+    if (call.pObject != nullptr && call.pFunction == hr_pDrawFoliageShape) {
         static_cast<const FoliageDrawer*>(call.pObject)->DrawShape(reinterpret_cast<const FoliageShapeDraw&>(draw));
         return;
     }
@@ -938,8 +936,8 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
     const SunShadowModule& shadows = reinterpret_cast<const RenderPipeline*>(model.pScene)->shadowModule;
     if ((shadows.flags & SunShadowModule::Flag_NoEffects) != 0) return;
     const SunShadow& shadow = shadows.pShadows[ctx.viewSlot < shadows.shadowCount ? ctx.viewSlot : 0u];
-    auto* pManager = *static_cast<VfxManager* const*>(engine::addresses.pVfxManager);
-    const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::addresses.pSystemTextures);
+    auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
+    const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
     const auto draw = [&](u32 method) {
         const ShadowCascadeRecord& record = shadow.pRecords[cascade < shadow.recordCount ? cascade : 0u];
         DrawVfxViewKindMethod(reinterpret_cast<const VfxDrawView&>(*ctx.pPass), reinterpret_cast<VfxGfxContext*>(ctx.job), method,
@@ -965,8 +963,8 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     case EffectItem::Kind3: drawPass(EffectItem::Pass3); break;
     case EffectItem::Kind4: drawPass(EffectItem::Pass4); break;
     case EffectItem::Water: {
-        auto* pManager = *static_cast<VfxManager* const*>(engine::addresses.pVfxManager);
-        const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::addresses.pSystemTextures);
+        auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
+        const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
         DrawVfxWaterPassEntry(reinterpret_cast<const VfxWaterDrawer&>(model), static_cast<VfxGfxContext*>(pHolder),
                               *static_cast<const VfxViewSet*>(pViews), *reinterpret_cast<VfxDrawView*>(const_cast<JobPass*>(pPass)),
                               ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);
@@ -989,8 +987,7 @@ void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
     constexpr u8 kOne = 2;
     constexpr u8 kSrcAlpha = 5;
     constexpr u8 kOneMinusSrcAlpha = 6;
-    const engine::Addresses& addresses = engine::addresses;
-    if (pDraw == addresses.pStubBlendDraw) {
+    if (pDraw == engine::addresses.pStubBlendDraw) {
         const bool isBlend = kind != 0;
         ctx.blend[0][0] = isBlend ? kSrcAlpha : kOne;
         ctx.blend[0][1] = kOne;
@@ -999,7 +996,7 @@ void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
         agl::record::Apply(*reinterpret_cast<agl::DrawHolder*>(ctx.job), reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
         return;
     }
-    for (const void* pNothing : {addresses.pStubNothingA, addresses.pStubNothingB, addresses.pStubNothingC, addresses.pStubNothingD}) {
+    for (const void* pNothing : {engine::addresses.pStubNothingA, engine::addresses.pStubNothingB, engine::addresses.pStubNothingC, engine::addresses.pStubNothingD}) {
         if (pDraw == pNothing) return;
     }
     engine::fatal("gsys: an item of a model of an unknown class");
@@ -1015,9 +1012,9 @@ void DrawOwnerItem(const SetupShapeItem& shapeItem, JobContext& ctx) {
         ctx.flags &= ~ContextBits::MeshShaders;
     }
     void* pDraw = engine::GetVirtual(item.pModel, kModelDrawSlot);
-    if (pDraw == engine::addresses.pDrawEffectItem) {
+    if (pDraw == hr_pDrawEffectItem) {
         DrawEffects(*static_cast<const EffectModel*>(item.pModel), item.kind, ctx);
-    } else if (pDraw == engine::addresses.pDrawPipelineItem) {
+    } else if (pDraw == hr_pDrawPipelineItem) {
         DrawPipelineItem(*static_cast<RenderPipeline*>(item.pModel), item.kind, ctx);
     } else {
         DrawStubItem(pDraw, item.kind, ctx);

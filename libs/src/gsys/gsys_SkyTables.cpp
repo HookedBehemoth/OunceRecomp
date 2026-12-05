@@ -101,7 +101,7 @@ void FillTable(agl::DrawHolder& holder, EnvSkyFogSettings& view, agl::TextureSam
     const TableTarget target(holder, view, table);
     const agl::ShaderProgram& program = agl::record::GetSystemProgram(kProgram_Fill).pVariations->pPrograms[0];
     agl::record::BindProgram(holder, program);
-    const auto* pColor = static_cast<const f32*>(engine::addresses.pSkyTableFill);
+    const auto* pColor = hr_pSkyTableFill;
     const f32 color[4] = {pColor[0], pColor[1], pColor[2], 1.0f};
     agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);
     constexpr u16 k2dArray = 3;
