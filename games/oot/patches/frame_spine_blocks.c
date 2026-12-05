@@ -89,12 +89,8 @@ PATCH_FUNC(0x8034cea0, word(0x394a4008), body(0x517389c5da3767f0), aapcs, none, 
     api->spine_water_volumes(GP(volumes), (uint32_t)view, GP(frustum));
 }
 
-PATCH_FUNC(0x80493950, word(0xd503237f), body(0xd93527a290e2b7cf), aapcs, none, blocks_tone_curve, orig, as(x0, exposure), as(w1, view)) {
+PATCH_FUNC(0x80493950, word(0xd503237f), body(0xd93527a290e2b7cf), aapcs, none, blocks_tone_curve, as(x0, exposure), as(w1, view)) {
     const hr_host_api *api = frame_spine();
-    if (spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, exposure, view);
-        return;
-    }
     static volatile int32_t n;
     count_call(&n, "f_80493950");
     api->spine_tone_curve(GP(exposure), (uint32_t)view);

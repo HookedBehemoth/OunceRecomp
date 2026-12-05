@@ -65,12 +65,8 @@ PATCH_FUNC(0x802a46e0, word(0xd503237f), body(0xaf9f538d67ae596a), aapcs, none, 
     count_call(&n, "draw_viewport_scissor");
     api->spine_set_viewport(GP(viewport), GP(holder), GP(buffer));
 }
-PATCH_FUNC(0x802aa8f0, word(0xd503237f), body(0x363998e39985beee), aapcs, none, spine_draw_target_push, orig, as(x0, holder), as(x1, target), as(x2, name)) {
+PATCH_FUNC(0x802aa8f0, word(0xd503237f), body(0x363998e39985beee), aapcs, none, spine_draw_target_push, as(x0, holder), as(x1, target), as(x2, name)) {
     const hr_host_api *api = frame_spine();
-    if (spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, holder, target, name);
-        return;
-    }
     static volatile int32_t n;
     count_call(&n, "draw_target_push");
     api->spine_push_target(GP(holder), GP(target), GP(name));

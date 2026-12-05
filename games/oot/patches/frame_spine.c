@@ -389,13 +389,9 @@ PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, 
     const hr_host_api *api = spine();
     api->spine_vfx_set_write(GP(set), copy, GP(info));
 }
-PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target, orig,
+PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target,
            as(x0, from), as(x1, holder), as(x2, to)) {
     const hr_host_api *api = spine();
-    if (spine_check_mode() == SPINE_CHECK_GAME) {
-        guest_orig(orig, from, holder, to);
-        return;
-    }
     static volatile int32_t n;
     count_call(&n, "pass_copy_target");
     api->spine_copy_texture(GP(from), GP(holder), GP(to));

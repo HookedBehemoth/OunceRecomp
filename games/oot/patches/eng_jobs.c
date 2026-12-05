@@ -8,7 +8,7 @@ void spine_render_job(uint64_t queue, uint64_t holder, uint64_t pool, uint64_t k
                       uint64_t arg);   /* frame_spine.c */
 
 PATCH_FUNC(0x80084de0, word(0xd503237f), body(0x961fa51430550d71), aapcs, x0, eng_jobs_record,
-           as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
+           orig, as(x0, ctx), as(x1, drawctx), as(x2, pool), as(x3, key), as(x4, pass), as(x5, range),
            as(x6, arg)) {
     if (ounce_eng_jobs_active()) return guest_orig(orig);
     if (passes_recorder(key)) return ctx;
