@@ -11,8 +11,8 @@ sha1 = "0.10"
 
 [profile.release]
 debug = 1
-lto = "fat"
-codegen-units = 1
+# lto = "fat"
+# codegen-units = 1
 
 # the window: no LTO, so its 120 crates take half a minute, not more than a minute
 [profile.gui]
