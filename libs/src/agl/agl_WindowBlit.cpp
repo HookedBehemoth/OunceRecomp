@@ -286,4 +286,77 @@ void BlitWindow::RecreateIfDirty() {
     engine::UnlockMutex(&device.queueMutex);
 }
 
+void BlitWindow::InitBuffers(void* pHeap) {
+    constexpr u32 kTarget2D = 1;
+    constexpr u32 kFlagDisplay = 1;
+    constexpr u32 kPoolFlags = 0x21;
+    constexpr u64 kPageAlign = 0x1000;
+    constexpr usize kPoolSize = 0x100;
+    constexpr usize kTextureSize = 0x80;
+    constexpr usize kSyncSize = 0x40;
+    constexpr usize kWindowSize = 0x280;
+
+    auto alignUp = [](u64 size, u64 align) -> u64 { return align > 1 ? ((size + align - 1) / align) * align : size; };
+
+    nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
+    GraphicsDevice& device = GetGraphicsDevice();
+    const engine::Calls& calls = engine::GetCalls();
+
+    nn::gfx::TextureDesc desc{};
+    desc.target = kTarget2D;
+    desc.width = static_cast<u32>(width);
+    desc.height = static_cast<u32>(height);
+    desc.depth = 1;
+    desc.levels = 1;
+    desc.flags = kFlagDisplay;
+
+    u64 maxTextureSize = 0;
+    for (s32 i = 0; i < formatCount; ++i) {
+        desc.format = *ppFormats[i];
+        u64 size = 0;
+        u64 align = 0;
+        gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
+        maxTextureSize = std::max(maxTextureSize, alignUp(size, align));
+    }
+
+    const u32 count = numTextures < 4 ? numTextures : TextureCount;
+    const u64 poolSize = alignUp(maxTextureSize * numTextures, kPageAlign);
+    pMemoryPool = calls.heap_alloc(kPoolSize, pHeap, 8);
+    void* pStorage = calls.heap_alloc(poolSize, pHeap, static_cast<s32>(kPageAlign));
+    gfx.MemoryPoolInit(pMemoryPool, device.pGfxDevice, kPoolFlags, pStorage, poolSize);
+
+    desc.format = format;
+    u64 offset = 0;
+    for (u32 i = 0; i < count; ++i) {
+        const u32 slot = i < TextureCount ? i : 0u;
+        pTextures[slot] = calls.heap_alloc(kTextureSize, pHeap, 8);
+        u64 size = 0;
+        u64 align = 0;
+        gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
+        gfx.TextureInit(pTextures[slot], device.pGfxDevice, desc, pMemoryPool, static_cast<s64>(offset));
+        offset += alignUp(size, align);
+    }
+
+    pAcquireSync = calls.heap_alloc(kSyncSize, pHeap, 8);
+    gfx.SyncInit(pAcquireSync, device.pGfxDevice);
+    pNvnWindow = calls.heap_alloc(kWindowSize, pHeap, 8);
+
+    nn::gfx::WindowDesc winDesc{};
+    winDesc.pNativeWindow = pNativeWindow;
+    winDesc.ppTextures = pTextures;
+    winDesc.numTextures = static_cast<s32>(numTextures);
+    winDesc.numActiveTextures = static_cast<s32>(numTextures);
+    winDesc.presentInterval = presentInterval;
+    gfx.WindowInit(pNvnWindow, device.pGfxDevice, winDesc);
+
+    s32 acquired = static_cast<s32>(texture);
+    gfx.WindowAcquireTexture(pNvnWindow, pAcquireSync, &acquired);
+    texture = static_cast<u32>(acquired);
+
+    x0 = 0;
+    y0 = 0;
+    x1 = static_cast<s32>(desc.width);
+    y1 = static_cast<s32>(desc.height);
+}
+
 }  // namespace agl

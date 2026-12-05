@@ -125,6 +125,8 @@ GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
 static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
 GUEST_FN(0x802eacc0, none, sead_method_tree_call, as(x0, void *, node));
 GUEST_FN(0x83539990, none, gfx_immediate_wait, as(x0, void *, list));
+GUEST_FN(0x8005ebe0, x0, heap_alloc_ptr, as(x0, uint64_t, size), as(x1, void *, heap), as(w2, int32_t, align));
+static void *heap_alloc(uint64_t size, void *heap, int32_t align) { return (void *)(uintptr_t)heap_alloc_ptr(size, heap, align); }
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */

@@ -16,7 +16,11 @@ struct BlitWindow {
     f32 width = 0.0f;                             // +0x08
     f32 height = 0.0f;                            // +0x0c
     u8 isDrawn = 0;                               // +0x10
-    u8 reserved11[0x68 - 0x11] = {};
+    u8 reserved11[0x18 - 0x11] = {};
+    s32 formatCount = 0;                          // +0x18
+    u8 reserved1c[4] = {};
+    const u32* const* ppFormats = nullptr;        // +0x20
+    u8 reserved28[0x68 - 0x28] = {};
     u32 format = 0;                               // +0x68
     u8 reserved6c[4] = {};
     void* pNvnWindow = nullptr;                   // +0x70
@@ -43,8 +47,11 @@ struct BlitWindow {
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
     void ApplyCropIfDirty();
     void RecreateIfDirty();                       // f_80547fc0
+    void InitBuffers(void* pHeap);                // display_buffers_pool_init
 };
 static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
+static_assert(NN_OFFSETOF(BlitWindow, formatCount) == 0x18);
+static_assert(NN_OFFSETOF(BlitWindow, ppFormats) == 0x20);
 static_assert(NN_OFFSETOF(BlitWindow, format) == 0x68);
 static_assert(NN_OFFSETOF(BlitWindow, pNvnWindow) == 0x70);
 static_assert(NN_OFFSETOF(BlitWindow, pAcquireSync) == 0x78);

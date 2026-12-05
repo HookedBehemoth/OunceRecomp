@@ -63,8 +63,12 @@ PATCH_AT(0x8005f724, word(0xd63f0100), after, none, pools_dta_alloc_end) { nvn_p
 PATCH_AT(0x811c9d0c, word(0xd63f0100), before, none, pools_dta_virtual) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "dta_virtual_pool_create"); }
 PATCH_AT(0x811c9d0c, word(0xd63f0100), after, none, pools_dta_virtual_end) { nvn_pool_role_end(); }
 /* the display's buffers at boot (0x21, 95.6 MB): window textures (0x8114e7ac) */
-PATCH_FUNC(0x8114e4f0, word(0xd503237f), body(0xb3560c600e03da68), aapcs, x0, pools_display, orig) {
-    ROLE("display_buffers_pool_init", NVN_POOL_ROLE_IMAGES);
+PATCH_FUNC(0x8114e4f0, word(0xd503237f), body(0xb3560c600e03da68), aapcs, none, pools_display, orig, as(x0, window), as(x1, heap)) {
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "display_buffers_pool_init");
+    const hr_host_api *api = frame_spine();
+    if (api) api->spine_window_init_buffers(GP(window), heap ? GP(heap) : NULL);
+    else guest_orig(orig, window, heap);
+    nvn_pool_role_end();
 }
 /* sead_framework_graphics_init's texture pool (f_8348fcc0, 0xa1, 0x8348fef0) */
 PATCH_AT(0x8348fef8, word(0xd63f0100), before, none, pools_sead_textures) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "f_8348fcc0 textures"); }

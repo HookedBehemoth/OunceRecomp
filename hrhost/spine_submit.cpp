@@ -84,3 +84,6 @@ SPINE_ENTRY void hr_host_spine_immediate_end(void* holder, uint64_t* command_use
 SPINE_ENTRY void hr_host_spine_frame_proc_draw(void* frame) {
     static_cast<agl::DisplayFrame*>(frame)->ProcDraw();
 }
+SPINE_ENTRY void hr_host_spine_window_init_buffers(void* window, void* heap) {
+    static_cast<agl::BlitWindow*>(window)->InitBuffers(heap);
+}

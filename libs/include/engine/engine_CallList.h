@@ -14,7 +14,8 @@
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
     ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
     ENGINE_CALL(void, sead_method_tree_call, (void* pNode)) \
-    ENGINE_CALL(void, gfx_immediate_wait, (void* pList))
+    ENGINE_CALL(void, gfx_immediate_wait, (void* pList)) \
+    ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align))
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
