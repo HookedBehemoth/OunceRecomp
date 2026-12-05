@@ -71,7 +71,7 @@ struct ProjectionValues {
     f32 nearZ = 0.0f, farZ = 0.0f, fovy = 0.0f, aspect = 0.0f;
 
     explicit ProjectionValues(const void* pProjection) {
-        const engine::Addresses& addresses = engine::GetAddresses();
+        const engine::Addresses& addresses = engine::addresses;
         if (engine::HasVirtuals(pProjection, addresses.pPerspectiveVirtuals)) {
             Read<sead::PerspectiveProjection>(pProjection);
         } else if (engine::HasVirtuals(pProjection, addresses.pDirectProjectionVirtuals)) {
@@ -99,7 +99,7 @@ private:
 
 /// The projection's matrix, up to date
 const Matrix44& GetProjectionMatrix(void* pProjection) {
-    return *static_cast<const Matrix44*>(engine::GetCalls().projection_matrix(pProjection));
+    return *static_cast<const Matrix44*>(engine::projection_matrix(pProjection));
 }
 
 /// The inverse of a matrix whose last row is 0, 0, 0, 1, with each step rounded as in the game. Without a determinant
@@ -304,7 +304,7 @@ private:
         Invert(block.boxInverse, rows);
     }
 
-    static VfxManager& GetVfx() { return scene::GetObject<VfxManager>(engine::GetAddresses().pVfxManager); }
+    static VfxManager& GetVfx() { return scene::GetObject<VfxManager>(engine::addresses.pVfxManager); }
 
     static bool HasEffects() {
         const VfxManager& vfx = GetVfx();

@@ -32,7 +32,7 @@ struct TextureView {
     u32 words[4] = {};
 };
 
-u32 GetFrame() { return (*static_cast<FrameCounter**>(engine::GetAddresses().pFrameCounter))->frame; }
+u32 GetFrame() { return (*static_cast<FrameCounter**>(engine::addresses.pFrameCounter))->frame; }
 
 /// An equal sampler, its id given out once more
 s32 ShareSampler(RenderManager& manager, const SamplerDesc& desc, u16 hash) {
@@ -246,7 +246,7 @@ void TextureSamplerData::ShowDefault() {
         u8 unk00[0x18] = {};
         const RegisteredTextureData* pBlack = nullptr;
     };
-    const auto* pTextures = *static_cast<const Textures* const*>(engine::GetAddresses().pPrimitiveTextures);
+    const auto* pTextures = *static_cast<const Textures* const*>(engine::addresses.pPrimitiveTextures);
     if (pTextures != nullptr) Show(*pTextures->pBlack);
 }
 
@@ -315,10 +315,10 @@ void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32
 void TargetData::TellTextureChanged() {
     constexpr usize kVirtual_TextureChanged = 0x10 / 8;
     void* pCode = engine::GetVirtual(this, kVirtual_TextureChanged);
-    if (pCode == engine::GetAddresses().pColorTextureChanged) {
+    if (pCode == engine::addresses.pColorTextureChanged) {
         const bool isMultisample = texture.shape.type == DynamicTextureShape::Type_2dMultisample;
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
-    } else if (pCode == engine::GetAddresses().pDepthTextureChanged) {
+    } else if (pCode == engine::addresses.pDepthTextureChanged) {
         constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
         zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);
         const nn::gfx::TextureDesc desc = MakeTextureDesc(texture.shape);

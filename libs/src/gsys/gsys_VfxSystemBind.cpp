@@ -64,7 +64,7 @@ public:
         : m_Camera(camera), m_pContext(static_cast<const VfxPassContext*>(camera.pPassContext)),
           m_pGroups(static_cast<const VfxGroupSet*>(camera.pGroups)),
           m_Holder(*static_cast<agl::JobHolder*>(camera.pGfxContext)),
-          m_pScene(reinterpret_cast<const ColorCopyPass*>(scene::GetObject<EnvPlayer>(engine::GetAddresses().pWorld).pScene)) {}
+          m_pScene(reinterpret_cast<const ColorCopyPass*>(scene::GetObject<EnvPlayer>(engine::addresses.pWorld).pScene)) {}
 
     void Bind() {
         BindGlobals();
@@ -159,7 +159,7 @@ private:
     }
 
     void BindGlobals() {
-        const engine::Addresses& addresses = engine::GetAddresses();
+        const engine::Addresses& addresses = engine::addresses;
         const auto& gsys = scene::GetObject<VfxGsysState>(addresses.pVfxGsys);
         BindBlock(At(gsys.pViewBlocks, gsys.viewBlockCount, m_Camera.viewIndex), kViewSlot);
         if (IsOpaque()) {
@@ -179,7 +179,7 @@ private:
     }
 
     void BindScene() {
-        BindBlock(scene::GetObject<agl::ShaderStorageBlock>(engine::GetAddresses().pSceneStorage), kSceneSlot);
+        BindBlock(scene::GetObject<agl::ShaderStorageBlock>(engine::addresses.pSceneStorage), kSceneSlot);
     }
 
     /// The clouds in a face of the environment's cube map: there is no view

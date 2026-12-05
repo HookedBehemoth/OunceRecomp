@@ -276,9 +276,8 @@ void TestDisplayFrameAndWindow() {
 
     agl::GraphicsDevice device{};
     agl::GraphicsDevice* pDevice = &device;
-    engine::Addresses addrs{};
-    addrs.pGraphicsDevice = &pDevice;
-    engine::SetUp(engine::Calls{}, addrs);
+    engine::addresses = {};
+    engine::addresses.pGraphicsDevice = &pDevice;
 
     u8 cmdMem = 0, ctrlMem = 0, poolMem = 0, queueMem = 0, nvnDev = 0, counterBuf = 0;
     u8 counterData[0x20] = {};

@@ -132,7 +132,7 @@ void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u
     constexpr u32 kOption1 = 1;
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
-    const auto& programs = GetObject<Programs>(engine::GetAddresses().pAglPrograms);
+    const auto& programs = GetObject<Programs>(engine::addresses.pAglPrograms);
     const u32 variation = kOption1 | (isX ? kOptionX : 0) | kernel << kKernelShift;
     const agl::ShaderProgram& program = *programs.pList->pKernel->pVariations->GetVariation(variation);
     agl::record::BindProgram(holder, program);
@@ -149,8 +149,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);      // 1, 1
-    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    draw.pScale = static_cast<const f32*>(engine::addresses.pBlitUnkA);      // 1, 1
+    draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
     draw.level = 0;
     return draw;
 }

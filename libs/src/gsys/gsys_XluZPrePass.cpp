@@ -84,7 +84,7 @@ struct GroupsDraw {
 
 private:
     void FillKey(RenderPassKey& key, const Step& step, s32 group) const {
-        const engine::Addresses& addresses = engine::GetAddresses();
+        const engine::Addresses& addresses = engine::addresses;
         key.itemMask = step.itemMask;
         key.passByte = step.passByte;
         key.viewIndex = static_cast<u32>(camera);
@@ -118,7 +118,7 @@ private:
 
     void TellObserver(const RenderPassKey& key, u32 kind) {
         const void* pObserver = &view.observer;
-        if (engine::HasVirtuals(pObserver, engine::GetAddresses().pEmptyViewObserver)) return;
+        if (engine::HasVirtuals(pObserver, engine::addresses.pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
         event.kind = static_cast<s32>(kind);

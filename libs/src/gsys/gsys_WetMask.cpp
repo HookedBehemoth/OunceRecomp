@@ -186,7 +186,7 @@ public:
     }
 
 private:
-    static VfxManager& GetVfx() { return GetObject<VfxManager>(engine::GetAddresses().pVfxManager); }
+    static VfxManager& GetVfx() { return GetObject<VfxManager>(engine::addresses.pVfxManager); }
 
     static bool HasEffects() {
         const VfxManager& vfx = GetVfx();
@@ -270,8 +270,8 @@ private:
         values.strength = volume.scale * volume.strength;
         values.unk68 = volume.unk68;
         BindUniform(m_Holder, program, 1, agl::GetUniformRing().Allocate(&values, sizeof(values)));
-        DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).box,
-                  GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes).boxTriangles);
+        DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).box,
+                  GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes).boxTriangles);
     }
 
     /// The effects' emitters that draw into the mask
@@ -344,8 +344,8 @@ private:
             JobEnvBlock& env = *reinterpret_cast<JobPass&>(*m_Input.pView).pEnvs;
             if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) m_Input.pView->WriteEnvBlock(0);
             BindUniform(m_Holder, program, 1, env.block);
-            const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
-            DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad,
+            const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
+            DrawShape(m_Holder, GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad,
                       reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad));
         }
         agl::record::PopTarget(m_Holder);

@@ -66,7 +66,7 @@ u32 FindFirstSlot38(ShaderProgram& program, const char* pName) {
 }
 
 const ShaderBlockReflection* FindConstants(const ShaderStageReflection& reflection) {
-    const char* pName = static_cast<const char*>(engine::GetAddresses().pConstantsBlockName);
+    const char* pName = static_cast<const char*>(engine::addresses.pConstantsBlockName);
     const ShaderBlockReflection* pBlock = FindEntry(reflection.pUniformBlocks, reflection.uniformBlockCount, pName);
     if (pBlock != nullptr) return pBlock;
     return FindEntry(reflection.pUniformBlocks, reflection.uniformBlockCount, kGlobalParams);

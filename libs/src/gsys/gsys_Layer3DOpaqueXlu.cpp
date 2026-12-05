@@ -125,10 +125,10 @@ struct PrimitiveTextures {
     const void* pTextures[kDefaultTexture_SsOcclusion + 1] = {};   // +0x08
 };
 
-VfxManagerHead* GetVfxManager() { return *static_cast<VfxManagerHead**>(engine::GetAddresses().pVfxManager); }
+VfxManagerHead* GetVfxManager() { return *static_cast<VfxManagerHead**>(engine::addresses.pVfxManager); }
 
 const void* GetDefaultSsOcclusion() {
-    const auto* pTextures = *static_cast<const PrimitiveTextures* const*>(engine::GetAddresses().pPrimitiveTextures);
+    const auto* pTextures = *static_cast<const PrimitiveTextures* const*>(engine::addresses.pPrimitiveTextures);
     return pTextures->pTextures[kDefaultTexture_SsOcclusion];
 }
 
@@ -463,7 +463,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
     const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
     auto& vfxView = reinterpret_cast<VfxDrawView&>(view);
     auto* pGfx = reinterpret_cast<VfxGfxContext*>(&holder);
-    const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::GetAddresses().pSystemTextures);
+    const auto& textures = **static_cast<const VfxPrimitiveTextures* const*>(engine::addresses.pSystemTextures);
     DrawVfxMethods14And15(views, pGfx, vfxView, false, pManager, textures);
     DrawVfxMethods11And12(views, pGfx, vfxView, false, pManager, textures);
     const bool hasBlend = (view.passes[kPass_GBufferXlu].flags & RenderPassEntry::Flag_On) != 0;

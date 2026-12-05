@@ -11,7 +11,7 @@ RULES = [
 ]
 
 RAW_ADDR_RE = re.compile(r"\b0x8[0-9a-fA-F]{7}\b")
-NVN_PROCS_RE = re.compile(r'#include\s+"nvn/nvn_Procs\.h"|\bnvn::GetProcs\s*\(')
+NVN_PROCS_RE = re.compile(r'#include\s+"nvn/nvn_Procs\.h"')
 NVN_PROCS_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nvn/nvn_Procs.h"}
 NVN_BACKEND_RE = re.compile(r'#include\s+"nn/gfx/gfx_NvnBackend\.h"|\bNvnCommandBuffer\b|\bGetNvnBackend\b')
 NVN_BACKEND_ALLOWED = {"src/gfx/gfx_NvnBackend.cpp", "include/nn/gfx/gfx_NvnBackend.h"}

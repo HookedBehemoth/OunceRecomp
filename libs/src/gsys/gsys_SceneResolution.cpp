@@ -159,7 +159,7 @@ void* Cast(void* pObject, void* pType, void* pTypeVtable, usize virtualIndex) {
 
 ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
     constexpr usize kVirtual_LayerCast = 2;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
@@ -178,7 +178,7 @@ struct ItemCameras {
 /// The layer's camera and projection (the attachment's when it has one in use) as the classes the scene needs
 ItemCameras FindCameras(ViewCameraHolder* pHolder) {
     constexpr usize kVirtual_Cast = 0;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     ItemCameras cameras;
     cameras.pHolder = pHolder;
     const ViewCameraAttachment* pAttachment = pHolder->GetUsedAttachment();
@@ -195,7 +195,7 @@ ItemCameras FindCameras(ViewCameraHolder* pHolder) {
 
 /// The cameras of a view without a layer of its own (the camera is a look-at camera, like a light's)
 ItemCameras GetEmptyCameras() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     auto* pCamera = static_cast<LightCamera*>(addresses.pEmptyViewCamera);
     pCamera->UpdateMatrix();
     return {nullptr, pCamera, addresses.pEmptyViewProjection};
@@ -274,7 +274,7 @@ bool IsDemoEnding() {
         u8 reserved00[0x68] = {};
         const DemoPlayer* pDemos = nullptr;   // +0x68
     };
-    const DemoPlayer* pDemos = GetObject<const StageHolder>(engine::GetAddresses().pStageHolder).pDemos;
+    const DemoPlayer* pDemos = GetObject<const StageHolder>(engine::addresses.pStageHolder).pDemos;
     if (pDemos == nullptr || pDemos->ppDemos == nullptr || pDemos->demoCount < 1) return false;
     if (pDemos->current >= static_cast<u32>(pDemos->demoCount)) return false;
     const DemoPlayer::Demo* pDemo = pDemos->ppDemos[pDemos->current];
@@ -284,7 +284,7 @@ bool IsDemoEnding() {
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {
     constexpr u32 kDemoEnding = 1u << 13;
-    void* pType = engine::GetAddresses().pLodParamType;
+    void* pType = engine::addresses.pLodParamType;
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const bool isEnding = IsDemoEnding();
     const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = static_cast<u8>(FocusMode::kDirect);
@@ -310,7 +310,7 @@ void UpdateLod(RmScene& scene, u32 consoleMode) {
 }
 
 void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < viewCount; ++i) {
         const u32 view = static_cast<u32>(i);
         RmItem& item = scene.pItems[view < scene.itemCount ? view : 0];
@@ -472,7 +472,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
 
 void UpdateScene(RmScene& scene, bool isPaused) {
     if ((scene.renderFlags & RmScene::RenderFlag_ApplyRenderingMode) == 0) return;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto& pipelines = GetObject<const PipelineList>(addresses.pPipelineList);
     const PipelineSlot& slot = pipelines.pSlots[0];
     RenderPipeline& pipeline = *slot.pPipeline;

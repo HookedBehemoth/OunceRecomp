@@ -218,7 +218,7 @@ private:
 const BakeLightParam* BakeLightParam::GetParent() const {
     if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     *static_cast<void**>(addresses.pBakeLightParamType) = static_cast<u8*>(addresses.pSettingsTypeVtable) + agl::kVirtualTableHeader;
     void* pTarget = pLink->pTarget;
     return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, addresses.pBakeLightParamType));
@@ -235,7 +235,7 @@ f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags)
 }
 
 void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIndex, f32 scale, bool isSameBrightness) const {
-    const RmScene* pScene = (*static_cast<const EnvPlayer* const*>(engine::GetAddresses().pWorld))->pScene;
+    const RmScene* pScene = (*static_cast<const EnvPlayer* const*>(engine::addresses.pWorld))->pScene;
     if (pScene == nullptr) return;
     const auto* pLists = reinterpret_cast<const BakeLightLists*>(GetBakeLightLists(pScene->pBakeLights));
     if (pLists == nullptr) return;

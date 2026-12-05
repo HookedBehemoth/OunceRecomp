@@ -97,7 +97,7 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     const s32 core = static_cast<s32>(engine::WorkerIndex());
     if (pBindFunction) {
         void* pBind = reinterpret_cast<void*>(pBindFunction);
-        if (pBind == engine::GetAddresses().pVfxBindFunction) {
+        if (pBind == engine::addresses.pVfxBindFunction) {
             BindVfxSystemResources(cb);
             ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
                 nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);

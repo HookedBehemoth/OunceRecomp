@@ -67,7 +67,7 @@ void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u
     };
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
-    const auto& programs = GetObject<Programs>(engine::GetAddresses().pAglPrograms);
+    const auto& programs = GetObject<Programs>(engine::addresses.pAglPrograms);
     const u32 variation = option | (isX ? kOptionX : 0) | kernel << kKernelShift;
     const agl::ShaderProgram& program = *programs.pList->pKernel->pVariations->GetVariation(variation);
     agl::record::BindProgram(holder, program);
@@ -78,8 +78,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);      // 1, 1
-    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    draw.pScale = static_cast<const f32*>(engine::addresses.pBlitUnkA);      // 1, 1
+    draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
     draw.level = static_cast<s32>(level);
     return draw;
 }
@@ -206,7 +206,7 @@ private:
         words.passFlags = kPassFlags;
         words.pName = pName;
         PassCallKey call;
-        const engine::Addresses& addresses = engine::GetAddresses();
+        const engine::Addresses& addresses = engine::addresses;
         InitPassKey(call.key, words, agl::record::GetViewportVirtuals());
         const u64 delegate[4] = {reinterpret_cast<u64>(addresses.pEmptyShapeDraw), 0, 0, 0};
         std::memcpy(&call.key.perShapeDraw, delegate, sizeof(delegate));
@@ -318,7 +318,7 @@ private:
         constexpr f32 kTransparent[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         constexpr s32 kStencil = 0xff;
         agl::record::BeginTargets(m_Holder, buffer.buffer, 0);
-        const f32* pColor = level == 0 ? static_cast<const f32*>(engine::GetAddresses().pFirstLevelBorder) : kLaterLevel;
+        const f32* pColor = level == 0 ? static_cast<const f32*>(engine::addresses.pFirstLevelBorder) : kLaterLevel;
         if (HasFlag(SkinShading::Flag_TransparentBorder)) pColor = kTransparent;
         agl::Viewport viewport = buffer.viewport;
         viewport.bounds = agl::CalcViewportBounds(buffer.buffer.GetVirtualWidth(), buffer.buffer.GetVirtualHeight(), agl::GetViewportMode());
@@ -351,7 +351,7 @@ void SkinShading::Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPassCo
             const ShownTexture* pBlack = nullptr;   // +0x18
         };
         static_assert(NN_OFFSETOF(SystemTextures, pBlack) == 0x18);
-        result.sampler.Show(*GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures).pBlack);
+        result.sampler.Show(*GetObject<SystemTextures>(engine::addresses.pSystemTextures).pBlack);
         return;
     }
     Renderer(*this, result, holder, view, config).Draw();

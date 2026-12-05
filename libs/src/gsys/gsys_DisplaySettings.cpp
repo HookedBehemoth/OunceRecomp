@@ -59,7 +59,7 @@ static_assert(NN_OFFSETOF(DisplayOutput, size) == 0x780);
 static_assert(NN_OFFSETOF(DisplayOutput, changes) == 0x7d0);
 
 DisplayOutput& GetOutput() {
-    const auto& layers = GetObject<const agl::lyr::LayerRenderer>(engine::GetAddresses().pDisplayRenderer);
+    const auto& layers = GetObject<const agl::lyr::LayerRenderer>(engine::addresses.pDisplayRenderer);
     return *reinterpret_cast<DisplayOutput*>(layers.ppDisplays[0]);
 }
 
@@ -138,7 +138,7 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     constexpr u16 kDefaultValueA = 1400;
     constexpr u16 kDefaultValueB = 400;
     constexpr usize kVirtual_Cast = 0;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     // (a type object is made at its first use; it is only its table of virtual functions)
     *static_cast<void**>(addresses.pWindowOwnerType) = static_cast<u8*>(addresses.pWindowOwnerTypeVtable) + agl::kVirtualTableHeader;
     DisplayTarget& target = *static_cast<DisplayTarget*>(
@@ -218,7 +218,7 @@ void DisplaySettings::Update(void* pTarget) {
     }
     if (isRequested || isFrameSized) {
         cropSize = crop;
-        Window& window = *GetObject<const GraphicsDevice>(engine::GetAddresses().pGraphicsDevice).pWindow;
+        Window& window = *GetObject<const GraphicsDevice>(engine::addresses.pGraphicsDevice).pWindow;
         window.cropX = 0;
         window.cropY = 0;
         window.cropSize = crop;

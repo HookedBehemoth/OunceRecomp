@@ -335,7 +335,7 @@ void DisplayFrame::ProcDraw() {
             engine::RunCode("DisplayFrame::SetDrawPhase", engine::GetVirtual(this, kVirtual_SetDrawPhase), phaseRegs);
         }
 
-        const engine::Addresses& addresses = engine::GetAddresses();
+        const engine::Addresses& addresses = engine::addresses;
         auto** ppTag = static_cast<void**>(addresses.pDrawTreeTag);
         if (*ppTag == nullptr) *ppTag = addresses.pDrawTreeTagValue;
         engine::CodeRegisters treeRegs{};
@@ -346,7 +346,7 @@ void DisplayFrame::ProcDraw() {
             engine::RunCode("DisplayFrame::DrawTreeRoot", engine::GetVirtual(pDrawTree, 0), treeRegs).whole);
         void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
         if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
-        engine::GetCalls().sead_method_tree_call(pRoot + 0x1d8);
+        engine::sead_method_tree_call(pRoot + 0x1d8);
         if (pTreeMutex != nullptr) nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
 
         if (pListener != nullptr) {
@@ -385,7 +385,7 @@ void DisplayFrame::ProcDraw() {
         engine::RunCode("DisplayFrame::DrawWaiter", engine::GetVirtual(pDrawWaiter, kWaiterVirtual_AfterDraw), regs);
     }
 
-    if (auto* pRing = *static_cast<FrameRing* const*>(engine::GetAddresses().ppFrameRing); pRing != nullptr) {
+    if (auto* pRing = *static_cast<FrameRing* const*>(engine::addresses.ppFrameRing); pRing != nullptr) {
         u32 prev = pRing->indexB;
         pRing->indexA = prev;
         pRing->indexB = pRing->next;

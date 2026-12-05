@@ -22,7 +22,7 @@ enum class QueryShape : u8 { Cylinder, Box, Sphere };
 
 /// The query's class, told by its table of virtual functions
 QueryShape GetShape(const OcclusionQuery& query) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto* pTable = *reinterpret_cast<u8* const*>(&query) - kVirtualTableHeader;
     if (pTable == addresses.pCylinderQueryVtable) return QueryShape::Cylinder;
     if (pTable == addresses.pBoxQueryVtable) return QueryShape::Box;

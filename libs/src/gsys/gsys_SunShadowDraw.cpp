@@ -27,7 +27,6 @@ constexpr u32 kFormatPlain = 0x5c;
 constexpr u8 Flag_Reduced = 1u << 3;   // of SunShadowTarget::flags750
 constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
 
-const engine::Calls& Game() { return engine::GetCalls(); }
 
 agl::DrawHolder& Draw(agl::JobHolder* pHolder) { return *reinterpret_cast<agl::DrawHolder*>(pHolder); }
 
@@ -179,7 +178,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
 }
 
 void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
-    if (!engine::FunctionObject::Get(this).Calls(engine::GetAddresses().pCascadeJobCall)) {
+    if (!engine::FunctionObject::Get(this).Calls(engine::addresses.pCascadeJobCall)) {
         engine::Invoke(this, pArg);
         return;
     }
@@ -194,7 +193,7 @@ s32 ShadowEntryObject::GetKind() const {
     return static_cast<s32>(engine::CallVirtual<u32>("shadow_entry_kind", kEntryKindSlot, this));
 }
 
-s32 ShadowEntryObject::GetBoundKind() { return **static_cast<const s16* const*>(engine::GetAddresses().pShadowEntryKind); }
+s32 ShadowEntryObject::GetBoundKind() { return **static_cast<const s16* const*>(engine::addresses.pShadowEntryKind); }
 
 void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { reinterpret_cast<agl::SystemTextureTable*>(pView)->Write(mode); }
 

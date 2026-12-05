@@ -45,7 +45,7 @@ static uint64_t call_nvn(uint64_t *proc, const char *name, const uint64_t *args,
 #define ARGS_N(_1, _2, _3, _4, _5, _6, _7, _8, n, ...) ARGS_##n
 #define ARGS(...) ARGS_N(__VA_ARGS__, 8, 7, 6, 5, 4, 3, 2, 1)(__VA_ARGS__)
 #define NVN_STUB(result, name, parameters, ...)                                                              \
-    static result nvn_##name parameters {                                                                    \
+    result hr_nvn_##name parameters {                                                                        \
         static uint64_t proc;                                                                                \
         const uint64_t args[] = {ARGS(__VA_ARGS__)};                                 \
         return (result)call_nvn(&proc, "nvn" #name, args, sizeof args / sizeof *args);                       \
@@ -71,7 +71,7 @@ static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *arg
     ((A64Fn)(uintptr_t)p)(&c);
 }
 #define NVN_FLOAT_STUB(name, parameters, cmd, ...)                                                           \
-    static void nvn_##name parameters {                                                                      \
+    void hr_nvn_##name parameters {                                                                          \
         static uint64_t proc;                                                                                \
         const float values[] = {__VA_ARGS__};                                                                \
         call_nvn_floats(&proc, "nvn" #name, cmd, values, sizeof values / sizeof *values);                    \
@@ -79,42 +79,39 @@ static void call_nvn_mixed(uint64_t *proc, const char *name, const uint64_t *arg
 NVN_FLOAT_PROC_LIST(NVN_FLOAT_STUB)
 #define FLOATS(...) {__VA_ARGS__}
 #define NVN_MIXED_STUB(name, parameters, cmd, floats, ...)                                                   \
-    static void nvn_##name parameters {                                                                      \
+    void hr_nvn_##name parameters {                                                                          \
         static uint64_t proc;                                                                                \
         const uint64_t args[] = {ARG(cmd), ARGS(__VA_ARGS__)};                                         \
         const float values[] = FLOATS floats;                                                                \
         call_nvn_mixed(&proc, "nvn" #name, args, sizeof args / sizeof *args, values, sizeof values / sizeof *values); \
     }
 NVN_MIXED_PROC_LIST(NVN_MIXED_STUB)
-#define NVN_FIELD(result, name, parameters, ...) result(*name) parameters;
-#define NVN_FLOAT_FIELD(name, parameters, ...) void(*name) parameters;
-struct spine_nvn { NVN_PROC_LIST(NVN_FIELD) NVN_FLOAT_PROC_LIST(NVN_FLOAT_FIELD) NVN_MIXED_PROC_LIST(NVN_FLOAT_FIELD) };
-#define NVN_FLOAT_ENTRY(name, parameters, ...) .name = nvn_##name,
-#define NVN_ENTRY(result, name, parameters, ...) .name = nvn_##name,
-static const spine_nvn s_nvn = {NVN_PROC_LIST(NVN_ENTRY) NVN_FLOAT_PROC_LIST(NVN_FLOAT_ENTRY) NVN_MIXED_PROC_LIST(NVN_FLOAT_ENTRY)};
 
 /* ---- the game's functions that are not translated yet */
 GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
 GUEST_FN(0x803e2a60, x0, f_803e2a60);
 GUEST_FN(0x802d4280, x0, f_802d4280, as(x0, const uint64_t *, name));
-static uint32_t game_data_bool(const void *table, uint8_t *out, uint32_t hash) { return gamedata_get_bool(table, out, hash); }
+uint32_t hr_engine_game_data_bool(const void *table, uint8_t *out, uint32_t hash) { return gamedata_get_bool(table, out, hash); }
 /* (the resource with the fallback of a foliage value) */
-static const void *wm_global_param(void) {
+const void *hr_engine_wm_global_param(void) {
     const uint64_t name = f_803e2a60();
     const uint64_t found = f_802d4280(&name);
     return found ? GP(found) : NULL;
 }
 GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
-static void grass_cut_owner_tell(void *owner) { grass_cut_owner_event(owner); }
+void hr_engine_grass_cut_owner_tell(void *owner) { grass_cut_owner_event(owner); }
 GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
+void hr_engine_vfx_emitter_construct(void *emitter, const void *owner) { vfx_emitter_construct(emitter, owner); }
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
-static const void *projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
+const void *hr_engine_projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
-static const uint8_t *debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
+const uint8_t *hr_engine_debug_clear_color(void *debug) { return (const uint8_t *)GP(debug_clear_color_bytes(debug)); }
 GUEST_FN(0x802eacc0, none, sead_method_tree_call, as(x0, void *, node));
+void hr_engine_sead_method_tree_call(void *node) { sead_method_tree_call(node); }
 GUEST_FN(0x83539990, none, gfx_immediate_wait, as(x0, void *, list));
+void hr_engine_gfx_immediate_wait(void *list) { gfx_immediate_wait(list); }
 GUEST_FN(0x8005ebe0, x0, heap_alloc_ptr, as(x0, uint64_t, size), as(x1, void *, heap), as(w2, int32_t, align));
-static void *heap_alloc(uint64_t size, void *heap, int32_t align) { return (void *)(uintptr_t)heap_alloc_ptr(size, heap, align); }
+void *hr_engine_heap_alloc(uint64_t size, void *heap, int32_t align) { return (void *)(uintptr_t)heap_alloc_ptr(size, heap, align); }
 
 
 /* ---- the game's virtual functions (code: the pointer from the object's table, a host function) */
@@ -138,7 +135,7 @@ uint32_t oot_display_refresh(uint64_t config);
 uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
-static void delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
+void hr_engine_delegate_invoke(void *code, const void *delegate, const void *argument) { p_delegate_invoke(CODE(code), delegate, argument); }
 /* (while libs' version is compared, the game's has updated the object already) */
 /* (while libs' version is compared, the game's has told the listener already) */
 
@@ -150,7 +147,7 @@ GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value
 uint64_t hr_host_atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
 void hr_host_atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
 void hr_host_atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
-static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
+uint32_t hr_engine_worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
@@ -180,15 +177,11 @@ static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
 }
-static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
+void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
-#define CALL_FIELD(result, name, parameters) result(*name) parameters;
-struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_FIELD) ENGINE_SYSTEM_LIST(CALL_FIELD) };
-#define CALL_ENTRY(result, name, parameters) .name = name,
 /* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
-void hr_host_fatal(const char *message) { fatal(message); }
-uint32_t hr_host_worker_index(void) { return worker_index(); }
-static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};
+void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
+uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
 #define ADDRESS_FIELD(name) void *name;
 struct spine_addresses { ENGINE_ADDRESS_LIST(ADDRESS_FIELD) ENGINE_OBJECT_LIST(ADDRESS_FIELD) void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
@@ -292,7 +285,7 @@ void frame_spine_init(void) {
         }
         ounce_set_texture_places(resolved, (uint32_t)(sizeof resolved / sizeof *resolved));
     }
-    hr_host_spine_setup(&s_nvn, &s_calls, &a);
+    hr_host_spine_setup(&a);
     log_lost_patches();
     hos_log("frame spine: on");
 }

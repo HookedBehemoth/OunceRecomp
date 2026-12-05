@@ -92,7 +92,7 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
                        .y0 = corner.y < end.y ? corner.y : end.y,
                        .x1 = corner.x < end.x ? end.x : corner.x,
                        .y1 = corner.y < end.y ? end.y : corner.y,
-                       .mode = *static_cast<const s32*>(engine::GetAddresses().pViewportMode),
+                       .mode = *static_cast<const s32*>(engine::addresses.pViewportMode),
                        .depthNear = 0.0f,
                        .depthFar = 1.0f};
     const f32 scale[2] = {1.0f / entry.preToneScale[0], 1.0f / entry.preToneScale[1]};
@@ -160,7 +160,7 @@ void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord&
                                                pDebug->debugMode == 1 || pDebug->debugMode == 2);
     f32 color[4];
     if (isDebug) {
-        const u8* pBytes = engine::GetCalls().debug_clear_color(const_cast<ViewWorkEnd*>(pDebug));
+        const u8* pBytes = engine::debug_clear_color(const_cast<ViewWorkEnd*>(pDebug));
         for (s32 i = 0; i < 4; ++i) color[i] = static_cast<f32>(pBytes[3 - i]) / 255.0f;
     } else {
         for (s32 i = 0; i < 4; ++i) color[i] = camera.clearColor[i];

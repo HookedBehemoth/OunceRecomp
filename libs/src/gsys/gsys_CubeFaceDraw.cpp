@@ -36,7 +36,6 @@ static_assert(NN_OFFSETOF(VfxPass, pUnk100) == 0x100);
 VfxManager& GetManager() { return *static_cast<VfxManager*>(scene::GetVfxManager()); }
 
 bool HasEmitters() {
-    const engine::Calls& calls = engine::GetCalls();
     const VfxManager& manager = GetManager();
     const u32 mask = 1u << kMethod;
     if ((manager.methodEnable & mask) == 0) return false;

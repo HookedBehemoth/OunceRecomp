@@ -19,24 +19,6 @@ namespace {
 constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)
 
 using Kind = hrhost::CallKind;
-enum Id : int {
-#define ENGINE_CALL(result, name, parameters) Id_##name,
-    ENGINE_FUNCTION_LIST(ENGINE_CALL) ENGINE_VIRTUAL_LIST(ENGINE_CALL) ENGINE_SYSTEM_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-    Id_Count
-};
-struct Name { const char* text; Kind kind; };
-constexpr Name k_names[Id_Count] = {
-#define ENGINE_CALL(result, name, parameters) {#name, Kind::Function},
-    ENGINE_FUNCTION_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-#define ENGINE_CALL(result, name, parameters) {#name, Kind::Virtual},
-    ENGINE_VIRTUAL_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-#define ENGINE_CALL(result, name, parameters) {#name, Kind::System},
-    ENGINE_SYSTEM_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-};
 
 // One count per function, and for a virtual call per code pointer it led to
 struct Entry {
@@ -49,7 +31,6 @@ struct Entry {
 std::array<Entry, 4096> g_entries;
 std::atomic<uint32_t> g_not_kept{0};
 std::atomic<bool> g_counting{false};
-engine::Calls g_game;   // the game's own table
 
 }  // namespace
 
@@ -68,36 +49,6 @@ void hrhost::CountCall(CallKind kind, const char* name, uint64_t code) {
     }
     g_not_kept++;
 }
-namespace {
-template <class A, class... Rest>
-uint64_t first_word(A a, Rest...) {
-    if constexpr (std::is_pointer_v<A>) return reinterpret_cast<uint64_t>(a);
-    else return 0;
-}
-
-template <int Number, auto Member>
-struct Counted;
-template <int Number, class R, class... A, R (*engine::Calls::*Member)(A...)>
-struct Counted<Number, Member> {
-    static R call(A... a) {
-        uint64_t code = 0;
-        if constexpr (k_names[Number].kind == Kind::Virtual) code = first_word(a...);
-        hrhost::CountCall(k_names[Number].kind, k_names[Number].text, code);
-        return (g_game.*Member)(a...);
-    }
-};
-}  // namespace
-
-namespace hrhost {
-engine::Calls counted_calls(const engine::Calls& game) {
-    g_game = game;
-    engine::Calls counted;
-#define ENGINE_CALL(result, name, parameters) counted.name = Counted<Id_##name, &engine::Calls::name>::call;
-    ENGINE_FUNCTION_LIST(ENGINE_CALL) ENGINE_VIRTUAL_LIST(ENGINE_CALL) ENGINE_SYSTEM_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-    return counted;
-}
-}  // namespace hrhost
 
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_frame(int64_t present) {
     if (present >= k_first_present && (present - k_first_present) % k_every == 0) {

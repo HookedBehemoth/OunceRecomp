@@ -147,7 +147,7 @@ void ReadCounters(FoliageCounterList& list) {
 
 }  // namespace
 
-void FoliageTask::NotifyOwner(void* pOwner) { engine::GetCalls().grass_cut_owner_tell(pOwner); }
+void FoliageTask::NotifyOwner(void* pOwner) { engine::grass_cut_owner_tell(pOwner); }
 
 void FoliageTask::NotifyCut() {
     flags |= Flag_Cut;

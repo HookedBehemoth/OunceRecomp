@@ -19,16 +19,16 @@ s16 GetTypeIndex(const void* pIndex) { return **static_cast<const s16* const*>(p
 
 }  // namespace
 
-EnvObject* EnvObject::AsDirectionalLight() { return ExpectClass(this, engine::GetAddresses().pEnvDirectionalLightVtable); }
-EnvObject* EnvObject::AsAmbientLight() { return ExpectClass(this, engine::GetAddresses().pEnvAmbientLightVtable); }
-EnvObject* EnvObject::AsHemisphereLight() { return ExpectClass(this, engine::GetAddresses().pEnvHemisphereLightVtable); }
-EnvObject* EnvObject::AsFog() { return ExpectClass(this, engine::GetAddresses().pEnvFogVtable); }
+EnvObject* EnvObject::AsDirectionalLight() { return ExpectClass(this, engine::addresses.pEnvDirectionalLightVtable); }
+EnvObject* EnvObject::AsAmbientLight() { return ExpectClass(this, engine::addresses.pEnvAmbientLightVtable); }
+EnvObject* EnvObject::AsHemisphereLight() { return ExpectClass(this, engine::addresses.pEnvHemisphereLightVtable); }
+EnvObject* EnvObject::AsFog() { return ExpectClass(this, engine::addresses.pEnvFogVtable); }
 
-s16 EnvObject::GetDirectionalLightType() { return GetTypeIndex(engine::GetAddresses().pEnvIndexDirectionalLight); }
-s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(engine::GetAddresses().pEnvIndexAmbientLight); }
-s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(engine::GetAddresses().pEnvIndexHemisphereLight); }
-s16 EnvObject::GetFogType() { return GetTypeIndex(engine::GetAddresses().pEnvIndexFog); }
+s16 EnvObject::GetDirectionalLightType() { return GetTypeIndex(engine::addresses.pEnvIndexDirectionalLight); }
+s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(engine::addresses.pEnvIndexAmbientLight); }
+s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(engine::addresses.pEnvIndexHemisphereLight); }
+s16 EnvObject::GetFogType() { return GetTypeIndex(engine::addresses.pEnvIndexFog); }
 
-VfxManager* GetPipelineVfxManager() { return *static_cast<VfxManager* const*>(engine::GetAddresses().pVfxManager); }
+VfxManager* GetPipelineVfxManager() { return *static_cast<VfxManager* const*>(engine::addresses.pVfxManager); }
 
 }  // namespace gsys

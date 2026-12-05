@@ -34,7 +34,7 @@ agl::TextureSamplerData& AsSampler(u8* pSampler) { return *reinterpret_cast<agl:
 /// The calling thread's record of the frame's time; null: it reads the timer's own (as GetCoreRecord)
 const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
     if (timer.usesCoreRecords == 0) return nullptr;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto& system = *Load<ThreadSystem>(addresses.pThreadSystem);
     if (system.pJobThreads == nullptr) return nullptr;
     const u32 slot = *reinterpret_cast<const u32*>(&Load<ThreadRegistry>(addresses.pThreadRegistry)->threadSlot);
@@ -50,7 +50,7 @@ const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
 /// The parameters of the first of the chain that has its own number of steps
 s32 GetSubStep(const WaterSurfaceParam& first) {
     constexpr usize kVtableHeader = 0x10;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const WaterSurfaceParam* pParam = &first;
     while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
            pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
@@ -111,7 +111,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         flags &= ~Flag_Clear;
     }
 
-    const auto& timer = *Load<FrameTimer>(engine::GetAddresses().pFrameTimer);
+    const auto& timer = *Load<FrameTimer>(engine::addresses.pFrameTimer);
     const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
     const s32 subStep = GetSubStep(*pSettings->pParam);
     const s32 steps = subStep * static_cast<s32>(engine::WholeFrames(this, pTime != nullptr ? pTime->step : timer.step));
@@ -166,7 +166,7 @@ void WaterSim::Update(agl::DrawHolder& holder, RmViewRecord& view) {
         flags |= Flag_Clear;
         return;
     } else {
-        const auto& timer = *Load<FrameTimer>(engine::GetAddresses().pFrameTimer);
+        const auto& timer = *Load<FrameTimer>(engine::addresses.pFrameTimer);
         const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
         secondsLeft -= pTime != nullptr ? pTime->unk08 : timer.unk08;
     }

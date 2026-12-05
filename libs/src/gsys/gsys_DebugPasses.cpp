@@ -37,7 +37,7 @@ constexpr XluQueue kXluQueues[] = {
 
 /// The holder's current target when it is a render buffer, else null
 agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     auto* pTarget = reinterpret_cast<void*>(holder.boundState);
     if (pTarget == nullptr) return nullptr;
     // The type's object is made at its first use
@@ -48,7 +48,7 @@ agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
 
 /// The key of a debug pass. Each shape's draw calls the game's function, which binds the shape's debug values
 PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue& queue, u32 itemMask, s32 pass, u64 keyFlags) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call = scene::MakeKey(pName, queue, itemMask, kPassByte, pass, keyFlags);
     struct MemberCall {
         const void* pVirtuals;

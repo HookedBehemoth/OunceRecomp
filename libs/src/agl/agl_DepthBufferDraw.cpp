@@ -87,7 +87,7 @@ struct AglPrograms {
 };
 static_assert(NN_OFFSETOF(AglPrograms, pList) == 0x10);
 
-const AglPrograms::List& GetPrograms() { return *GetObject<AglPrograms>(engine::GetAddresses().pAglPrograms).pList; }
+const AglPrograms::List& GetPrograms() { return *GetObject<AglPrograms>(engine::addresses.pAglPrograms).pList; }
 
 void Barrier(DrawHolder& holder, u32 bits) {
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
@@ -100,13 +100,13 @@ void DispatchCells(DrawHolder& holder, s32 cells) {
 
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
-    const auto& meshes = GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& meshes = GetObject<PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const IndexStream&>(meshes.screenQuad);
     record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
 void BindQuad(DrawHolder& holder) {
-    const auto& quad = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& quad = GetObject<PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     record::BindVertexStates(holder, quad);
     record::BindVertexBuffers(holder, quad);
 }
@@ -156,7 +156,7 @@ void DepthPyramid::Release() {
         const record::ShownTexture* pDefault = nullptr;   // +0x40
     };
     static_assert(NN_OFFSETOF(SystemTextures, pDefault) == 0x40);
-    record::SetSamplerTexture(&sampler, *GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures).pDefault);
+    record::SetSamplerTexture(&sampler, *GetObject<SystemTextures>(engine::addresses.pSystemTextures).pDefault);
 }
 
 void DepthBufferDraw::SetTexture(u32 level, u32 kind, const DynamicTexture& texture) {
@@ -247,10 +247,10 @@ void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
     record::BindProgram(holder, program);
     BindGrid(holder, program, previousSlot);
     record::BindTexture(holder, program, kSlot_Texture, texture);
-    const auto& box = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).box;
+    const auto& box = GetObject<PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).box;
     record::BindVertexStates(holder, box);
     record::BindVertexBuffers(holder, box);
-    const IndexStream& triangles = GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes).boxTriangles;
+    const IndexStream& triangles = GetObject<PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes).boxTriangles;
     record::DrawIndices(holder, triangles, triangles.primitive, gridX * gridY);
 }
 
@@ -391,7 +391,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (makesPyramid) BindImages(holder, program, pyramid.images, 2);
     record::Apply(holder, state);
     RenderBufferClearValues values = MakeClearValues(1.0f, 1.0f);
-    for (auto& color : values.colors) std::copy_n(static_cast<const f32*>(engine::GetAddresses().pClearColor), 4, color);
+    for (auto& color : values.colors) std::copy_n(static_cast<const f32*>(engine::addresses.pClearColor), 4, color);
     targets.Begin(holder, (drawsLinear ? 1u : 0u) | (drawsRaw ? 0x300u : 0u), 0, values);
     BindQuad(holder);
     DrawQuad(holder, true);
@@ -431,7 +431,7 @@ void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, Textu
     targets.buffer.SetRenderTargetColor(0, &color.Get());
     targets.SetSize(record::GetSize(color.Get()));
     RenderBufferClearValues values = MakeClearValues(0.0f, 1.0f);
-    for (auto& clear : values.colors) std::copy_n(static_cast<const f32*>(engine::GetAddresses().pClearColor), 4, clear);
+    for (auto& clear : values.colors) std::copy_n(static_cast<const f32*>(engine::addresses.pClearColor), 4, clear);
     targets.Begin(holder, 0, 0, values);
 
     record::BindProgram(holder, program);

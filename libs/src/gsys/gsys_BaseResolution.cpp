@@ -128,7 +128,7 @@ Size UnpackSize(u64 size) { return {static_cast<s32>(static_cast<u32>(size)), st
 Size GetDisplaySize() {
     const u64 windowSize = engine::WindowFrameSize();
     if (windowSize != 0) return UnpackSize(windowSize);
-    const auto* pLayers = *static_cast<const agl::lyr::LayerRenderer* const*>(engine::GetAddresses().pLayerRenderer);
+    const auto* pLayers = *static_cast<const agl::lyr::LayerRenderer* const*>(engine::addresses.pLayerRenderer);
     const DisplaySettings& settings = *pLayers->pDisplaySettings;
     const DisplaySettings::Profile& profile = settings.profiles[settings.profile];
     const DisplaySettings::Scale& scale = profile.scales[settings.mode];
@@ -149,7 +149,7 @@ void ResolutionControl::ForgetLevel() {
 void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) {
     constexpr s32 kMostLevels = 16;
     constexpr f32 kBudgetByMode[] = {-3.0f, -12.0f, -16.0f};
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const ResolutionSetParam& set = engine::FindOwner(modes, &ResolutionModesParam::ownSets, addresses.pResolutionModesType).sets.Get(index);
     const auto find = [&](u8 ResolutionSetParam::*pOwn) -> const ResolutionSetParam& {
         return engine::FindOwner(set, pOwn, addresses.pResolutionSetType);
@@ -199,7 +199,7 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
 
 void RestartResolution(RmScene& scene) {
     constexpr u32 kApplyScale = 1u << 3;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const World* pWorld = *static_cast<const World* const*>(addresses.pWorld);
     scene.lodDistanceOffset = pWorld->takesOtherLodOffset != 0
@@ -212,7 +212,7 @@ void RestartResolution(RmScene& scene) {
 void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     constexpr Size kShippedPicture = {2560, 1440};
     constexpr u32 kApplyScaleAndRestart = 1u << 3 | 1u << 0;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const Size picture = UnpackSize(engine::PictureSize());
     const Size display = GetDisplaySize();
     const RenderSizeParam& sizes = *scene.pSizeParamResource->pParam;

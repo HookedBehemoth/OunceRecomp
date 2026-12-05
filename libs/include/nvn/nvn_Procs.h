@@ -2,26 +2,33 @@
 
 #include "nvn/nvn_ProcList.h"
 
-// The NVN entry points the translated code calls: the same ones the game calls. The game's executable fills the table
-// before the first translated step runs
+// The NVN entry points the translated code calls: the same ones the game calls, defined in games/oot/patches/frame_spine.c
+
+extern "C" {
+#define NVN_PROC_DECL(result, name, parameters, ...) result hr_nvn_##name parameters;
+NVN_PROC_LIST(NVN_PROC_DECL)
+#undef NVN_PROC_DECL
+#define NVN_FLOAT_DECL(name, parameters, ...) void hr_nvn_##name parameters;
+NVN_FLOAT_PROC_LIST(NVN_FLOAT_DECL)
+NVN_MIXED_PROC_LIST(NVN_FLOAT_DECL)
+#undef NVN_FLOAT_DECL
+}
 
 namespace nvn {
 
-struct Procs {
-#define NVN_PROC_FIELD(result, name, parameters, ...) result(*name) parameters = nullptr;
-    NVN_PROC_LIST(NVN_PROC_FIELD)
-#undef NVN_PROC_FIELD
-#define NVN_PROC_FIELD(name, parameters, ...) void(*name) parameters = nullptr;
-    NVN_FLOAT_PROC_LIST(NVN_PROC_FIELD)
-    NVN_MIXED_PROC_LIST(NVN_PROC_FIELD)
-#undef NVN_PROC_FIELD
-};
-
-namespace detail {
-inline Procs g_Procs;
-}  // namespace detail
-
-inline const Procs& GetProcs() { return detail::g_Procs; }
-inline void SetProcs(const Procs& procs) { detail::g_Procs = procs; }
+#define NVN_PROC_CALL(result, name, parameters, ...) \
+    inline result name parameters { return hr_nvn_##name(__VA_ARGS__); }
+NVN_PROC_LIST(NVN_PROC_CALL)
+#undef NVN_PROC_CALL
+#define NVN_FLOAT_CALL(name, parameters, cmd, ...) \
+    inline void name parameters { hr_nvn_##name(cmd, __VA_ARGS__); }
+NVN_FLOAT_PROC_LIST(NVN_FLOAT_CALL)
+#undef NVN_FLOAT_CALL
+inline void CommandBufferClearDepthStencil(void* pCmd, float depth, uint32_t depthMask, int32_t stencil, int32_t stencilMask) {
+    hr_nvn_CommandBufferClearDepthStencil(pCmd, depth, depthMask, stencil, stencilMask);
+}
+inline void CommandBufferSetDepthBounds(void* pCmd, uint32_t enable, float nearValue, float farValue) {
+    hr_nvn_CommandBufferSetDepthBounds(pCmd, enable, nearValue, farValue);
+}
 
 }  // namespace nvn

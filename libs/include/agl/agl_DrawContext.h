@@ -312,8 +312,8 @@ public:
     u32 AskAlignment() const {
         if (!engine::IsEngineObject(this)) return GetAlignment();
         void* pCode = engine::GetVirtual(this, EngineVirtual_GetAlignment);
-        if (pCode == engine::GetAddresses().pBlockAlignment) return kUniformBlockAlignment;
-        if (pCode == engine::GetAddresses().pStorageBlockAlignment) return AskStorageAlignment();
+        if (pCode == engine::addresses.pBlockAlignment) return kUniformBlockAlignment;
+        if (pCode == engine::addresses.pStorageBlockAlignment) return AskStorageAlignment();
         engine::Fatal("a block of an unknown class");
         return 0;
     }

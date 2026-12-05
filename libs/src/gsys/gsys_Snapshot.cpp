@@ -90,10 +90,10 @@ void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, cons
 }
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
-    const auto& quad = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& quad = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, quad);
     agl::record::BindVertexBuffers(holder, quad);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& mesh = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }

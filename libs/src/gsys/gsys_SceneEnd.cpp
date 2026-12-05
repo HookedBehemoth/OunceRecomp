@@ -58,7 +58,7 @@ struct Programs {
 };
 static_assert(NN_OFFSETOF(Programs, ppEntries) == 0x10);
 
-const FallbackTextures& GetFallbacks() { return GetObject<FallbackTextures>(engine::GetAddresses().pSystemTextures); }
+const FallbackTextures& GetFallbacks() { return GetObject<FallbackTextures>(engine::addresses.pSystemTextures); }
 
 void ShowFallback(u8* pSampler, const void* pTexture) {
     agl::record::SetSamplerTexture(pSampler, *static_cast<const agl::record::ShownTexture*>(pTexture));
@@ -85,10 +85,10 @@ void FreeDrawnLights(LocalShadowManager& shadows) {
 }
 
 void DrawQuad(agl::DrawHolder& holder) {
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
@@ -321,7 +321,7 @@ void ColorCopyPass::DrawEndSecond(const ColorCopyEvent& event) {
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~kTarget0) | kAlpha;
     agl::record::Apply(holder, state);
-    const auto& programs = GetObject<Programs>(engine::GetAddresses().pAglPrograms);
+    const auto& programs = GetObject<Programs>(engine::addresses.pAglPrograms);
     const agl::ShaderProgram& program = *programs.ppEntries[kProgram_Fade]->pVariations->pDefault;
     agl::record::BindProgram(holder, program);
     const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f - fade};

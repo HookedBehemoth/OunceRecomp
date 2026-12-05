@@ -37,7 +37,7 @@ enum CapturePhase : u32 { Phase_BeforeKeys = 0, Phase_AfterKeys = 1, Phase_End =
 enum CaptureFlag : u32 { CaptureFlag_FirstKeys = 1u << 0, CaptureFlag_SecondKeys = 1u << 1 };
 
 bool IsBlockCompressed(const agl::env::CubeTextureHeader& texture) {
-    return static_cast<const agl::TextureFormatInfo*>(engine::GetAddresses().pFormatInfos)[texture.format].isBlockCompressed == 1;
+    return static_cast<const agl::TextureFormatInfo*>(engine::addresses.pFormatInfos)[texture.format].isBlockCompressed == 1;
 }
 
 void SetVirtuals(agl::Viewport& viewport) {
@@ -117,7 +117,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             u8 unk00[0x40] = {};
             agl::TextureSamplerData* pBakeLight = nullptr;   // +0x40
         };
-        agl::TextureSamplerData* pTexture = GetObject<Textures>(engine::GetAddresses().pPrimitiveTextures).pBakeLight;
+        agl::TextureSamplerData* pTexture = GetObject<Textures>(engine::addresses.pPrimitiveTextures).pBakeLight;
         if (light.pTexture != nullptr) {
             constexpr u8 kSwizzledBit = 1u << 0;
             pTexture = reinterpret_cast<agl::TextureSamplerData*>(light.pTexture->pTexture);
@@ -173,7 +173,7 @@ void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
 
 void SetFaceCamera(CubeEntry& entry) {
     constexpr usize kVirtual_UpdateMatrix = 0x20 / 8;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto word = [](const void* pSlot) { return *static_cast<const f32*>(pSlot); };
     sead::PerspectiveProjection& projection = entry.projection;
     projection.SetDepthSwap((entry.pPool->mode & agl::env::CubeMode::kDepthSwap) != 0);
@@ -227,7 +227,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
 
 /// Whether the filter object, if there is one, is of the class that is translated
 bool IsFilterTranslated(const CubeEntry& entry) {
-    return entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::GetAddresses().pCubeFilterVirtuals;
+    return entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::addresses.pCubeFilterVirtuals;
 }
 
 /// The levels of the cube in the entry's second target
@@ -352,7 +352,7 @@ void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry
     agl::Viewport viewport;
     SetVirtuals(viewport);
     viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
-                                              *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+                                              *static_cast<const s32*>(engine::addresses.pViewportMode));
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     const u32 clear = agl::record::ClearFlag::Depth | (clearsColor ? agl::record::ClearFlag::Color : 0u);
     agl::record::ClearTarget(holder, target.GetBuffer(), 0, clear, {manager.clearColor, depth, 0}, viewport);
@@ -400,7 +400,7 @@ void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, con
     if ((view.flags & EnvCubeView::Flag_EnvCubeCapture) == 0) return;
     if (scene.pCubeManager == nullptr || scene.pState->captureMode != kMode_Capture) return;
 
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     EnvCubeSceneView& sceneView = *view.pSceneView;
     const bool hasHolder = (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryA) != 0 &&
                            (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryB) != 0 && sceneView.pQueryHolder != nullptr;

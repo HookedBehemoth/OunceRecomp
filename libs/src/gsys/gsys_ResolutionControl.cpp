@@ -47,8 +47,8 @@ struct FrameTimer {
 };
 static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
 
-f32 GetGpuTime() { return (*static_cast<GpuTimeSource* const*>(engine::GetAddresses().pGpuTimeSource))->time; }
-f32 GetFrameTime() { return (*static_cast<FrameTimer* const*>(engine::GetAddresses().pFrameTimer))->frameTime; }
+f32 GetGpuTime() { return (*static_cast<GpuTimeSource* const*>(engine::addresses.pGpuTimeSource))->time; }
+f32 GetFrameTime() { return (*static_cast<FrameTimer* const*>(engine::addresses.pFrameTimer))->frameTime; }
 
 void SetFlag(u32& flags, u32 flag) { std::atomic_ref<u32>(flags).fetch_or(flag, std::memory_order_relaxed); }
 void ClearFlag(u32& flags, u32 flag) { std::atomic_ref<u32>(flags).fetch_and(~flag, std::memory_order_relaxed); }

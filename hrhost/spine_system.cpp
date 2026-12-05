@@ -24,8 +24,7 @@ T& Pointed(void* pVariable) {
     return **static_cast<T* const*>(pVariable);
 }
 
-const engine::Addresses& Addresses() { return engine::GetAddresses(); }
-const engine::Calls& Calls() { return engine::GetCalls(); }
+const engine::Addresses& Addresses() { return engine::addresses; }
 
 constexpr usize kDefaultBlockOffset = 0x9a0;    // in the texture view manager
 constexpr usize kCameraNameTableOffset = 0x38;

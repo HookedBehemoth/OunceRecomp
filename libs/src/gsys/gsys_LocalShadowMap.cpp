@@ -199,7 +199,7 @@ namespace {
 /// The key of the casters' pass
 PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, RenderQueue& queue, u32 viewSlot, u32 unk10, const void* pBias) {
     constexpr u32 kPassByte = 8;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call = scene::MakeKey(pName, queue, 0xffffffffu, kPassByte, 0, RenderPassKeyFlag::Bit22, viewSlot);
     call.key.unk0c = viewSlot;
     call.key.unk10 = unk10;
@@ -214,7 +214,7 @@ PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, Rende
 void LocalShadowManager::DrawCasters(agl::DrawHolder& holder, LocalShadowMap& map, const char* pName, bool isCleared) {
     constexpr u32 kStatic = 0x8000;
     map.Begin(holder, isCleared);
-    PassCallKey call = MakeCastersKey(pName, *this, *pCasterQueue, 0, kStatic, engine::GetAddresses().pStaticShadowBias);
+    PassCallKey call = MakeCastersKey(pName, *this, *pCasterQueue, 0, kStatic, engine::addresses.pStaticShadowBias);
     DrawPassKey(*pCasterView, holder, call);
     map.End(holder);
 }
@@ -230,7 +230,7 @@ void LocalShadowManager::DrawLightMap(agl::DrawHolder& holder, const LocalShadow
     entry.pView->depthBias[0] = bias.y;
     entry.pView->depthBias[1] = bias.x;
     light.GetMap().Begin(holder, true);
-    PassCallKey call = MakeCastersKey("LocalDepthShadow::drawDepth", *this, *entry.pQueue, viewSlot, 0, engine::GetAddresses().pShadowBias);
+    PassCallKey call = MakeCastersKey("LocalDepthShadow::drawDepth", *this, *entry.pQueue, viewSlot, 0, engine::addresses.pShadowBias);
     DrawPassKey(*entry.pView, holder, call);
     light.GetMap().End(holder);
 }

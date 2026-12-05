@@ -97,7 +97,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
             u8 reserved00[0x18] = {};
             agl::TextureSamplerData* pPlain = nullptr;   // +0x18
         };
-        pSource = (**static_cast<const Textures* const*>(engine::GetAddresses().pPrimitiveTextures)).pPlain;
+        pSource = (**static_cast<const Textures* const*>(engine::addresses.pPrimitiveTextures)).pPlain;
     }
 
     agl::DrawState state;
@@ -115,7 +115,7 @@ void ColorCopyPass::SampledViews::DrawFirst(agl::DrawHolder& holder, u32 viewSlo
     draw.pSampler = pSource;
     draw.pViewport = &buffer.viewport;
     draw.pScale = scale;
-    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
     agl::record::DrawPlainTexture(holder, draw);
     agl::record::PopTarget(holder);
     WaitForTargets(holder);

@@ -75,8 +75,8 @@ public:
         agl::record::TextureDraw draw;
         draw.pSampler = &reinterpret_cast<agl::TextureSamplerData&>(m_Sampler.Get());
         draw.pViewport = &m_Buffer.viewport;
-        draw.pScale = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);      // 1, 1
-        draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+        draw.pScale = static_cast<const f32*>(engine::addresses.pBlitUnkA);      // 1, 1
+        draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
         const u32 variation = (isFirst ? 2u : 0u) | width << 2 | kUnkBit;
         const agl::ShaderProgram& program = *agl::record::GetSystemProgram(kProgram_Blur).pVariations->GetVariation(variation);
         agl::record::BindProgram(m_Holder, program);

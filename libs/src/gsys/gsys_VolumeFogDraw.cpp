@@ -97,7 +97,7 @@ const agl::TextureSamplerData& GetNoise(const RmScene& scene) {
 class VolumeDraw {
 public:
     VolumeDraw(EnvVolumeFog& fog, agl::DrawHolder& holder, const VolumeFogDrawInput& input)
-        : m_Fog(fog), m_Holder(holder), m_View(*input.pView), m_pPart(input.pPart), m_Scene(*scene::GetObject<EnvPlayer>(engine::GetAddresses().pWorld).pScene),
+        : m_Fog(fog), m_Holder(holder), m_View(*input.pView), m_pPart(input.pPart), m_Scene(*scene::GetObject<EnvPlayer>(engine::addresses.pWorld).pScene),
           m_Depth(input.pPipeline->pPassConfig->pEntries[0].depthBuffer) {}
 
     void MakeMedium();
@@ -192,7 +192,7 @@ void VolumeDraw::MakeMedium() {
     const agl::ShaderProgram& program = Bind(Step_Medium, 0, HasOcclusionData());
     BindInputs(program);
     BindTexture(program, Texture_Part, m_pPart);
-    BindStorage(program, Storage_Scene, **static_cast<const agl::UniformBlock* const*>(engine::GetAddresses().pSceneStorage));
+    BindStorage(program, Storage_Scene, **static_cast<const agl::UniformBlock* const*>(engine::addresses.pSceneStorage));
     BindStorage(program, Storage_Shading, m_Scene.pShadingAnalyzer->tint);
     BindImage(program, Image_MediumA, mediumA);
     BindImage(program, Image_MediumB, mediumB);

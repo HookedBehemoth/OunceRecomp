@@ -45,17 +45,12 @@ typedef struct {
 /* ---- the translated frame (libs, docs/graphics/seam/frame-spine.md): called instead of the game's functions, on the
    game's threads and objects. The NVN functions are the renderer's, as the game calls them */
 #ifdef __cplusplus
-namespace nvn { struct Procs; }
-namespace engine { struct Calls; struct Addresses; }
-typedef nvn::Procs spine_nvn;
-typedef engine::Calls spine_calls;
+namespace engine { struct Addresses; }
 typedef engine::Addresses spine_addresses;
 #else
-typedef struct spine_nvn spine_nvn;               /* (libs/include/nvn/nvn_ProcList.h) */
-typedef struct spine_calls spine_calls;           /* (libs/include/engine/engine_CallList.h) */
 typedef struct spine_addresses spine_addresses;
 #endif
-void hr_host_spine_setup(const spine_nvn *procs, const spine_calls *calls, const spine_addresses *addresses);
+void hr_host_spine_setup(const spine_addresses *addresses);
 void hr_host_spine_layer_lists_call(void *holder, const void *lists, int32_t count);
 void hr_host_spine_layer_list_record_post(void *display, void *layer, int32_t sort_key);
 void hr_host_spine_layer_item_step(void *layer, void *step);

@@ -618,8 +618,8 @@ void ScreenSpaceOcclusion::Recorder::CopySearched() {
     agl::record::TextureDraw draw;
     draw.pSampler = &view.sampler;
     draw.pViewport = &viewport;
-    draw.pScale = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);      // 1, 1
-    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    draw.pScale = static_cast<const f32*>(engine::addresses.pBlitUnkA);      // 1, 1
+    draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
     agl::record::CopyTexture(holder, draw);
     EndAndWait();
     view.sampler.Show(GetTexture(view.pTexture));

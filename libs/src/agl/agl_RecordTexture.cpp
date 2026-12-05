@@ -8,7 +8,7 @@ namespace agl::record {
 
 namespace {
 
-DynamicTextureAllocator& GetAllocator() { return **static_cast<DynamicTextureAllocator**>(engine::GetAddresses().pDynamicTextures); }
+DynamicTextureAllocator& GetAllocator() { return **static_cast<DynamicTextureAllocator**>(engine::addresses.pDynamicTextures); }
 
 }  // namespace
 

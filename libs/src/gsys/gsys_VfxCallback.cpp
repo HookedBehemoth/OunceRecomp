@@ -246,9 +246,9 @@ static_assert(NN_OFFSETOF(VfxSetValues, scale) == 0x44);
 static_assert(NN_OFFSETOF(VfxSetValues, vector) == 0x70);
 static_assert(NN_OFFSETOF(VfxSetValues, color) == 0x88);
 
-const VfxGsysState& GetState() { return scene::GetObject<VfxGsysState>(engine::GetAddresses().pVfxGsys); }
+const VfxGsysState& GetState() { return scene::GetObject<VfxGsysState>(engine::addresses.pVfxGsys); }
 
-VfxGsysGlobals GetGlobals() { return {&GetState(), static_cast<const VfxGsysDefaults*>(engine::GetAddresses().pVfxDefaults)}; }
+VfxGsysGlobals GetGlobals() { return {&GetState(), static_cast<const VfxGsysDefaults*>(engine::addresses.pVfxDefaults)}; }
 
 VfxGfxContext& GetContext(const nn::vfx::CameraBlock& camera) { return *static_cast<VfxGfxContext*>(camera.pGfxContext); }
 

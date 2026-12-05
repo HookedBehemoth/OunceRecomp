@@ -58,7 +58,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     constexpr f32 kEyeHeight = 2100.0f;
     constexpr f32 kTargetHeight = 2000.0f;
     constexpr f32 kFar = 4000.0f;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto word = [](const void* pAddress) { return *static_cast<const f32*>(pAddress); };
 
     sead::OrthoProjection projection(0.0f, kFar, area.halfSize, -area.halfSize, -area.halfSize, area.halfSize);

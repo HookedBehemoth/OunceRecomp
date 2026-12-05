@@ -42,11 +42,11 @@ void FoliageSystem::ForEachContext(F dispatch) {
 void FoliageCullContext::CheckObjects() const {
     constexpr usize kVirtual_Dispatch = 0x60 / 8;
     constexpr u32 kUsed = 3;
-    const void* pNothing = engine::GetAddresses().pFoliageObjectDispatch;
+    const void* pNothing = engine::addresses.pFoliageObjectDispatch;
     for (u32 i = 0; i < objectCount; ++i) {
         const FoliageCtxObject& object = *ppObjects[i];
         if ((object.flags & kUsed) != kUsed || engine::GetVirtual(&object, kVirtual_Dispatch) == pNothing) continue;
-        engine::GetCalls().fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");
+        engine::fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");
     }
 }
 

@@ -32,14 +32,14 @@ struct Callback {
     /// Any callback, as the game calls it
     void Invoke(const void* pEvent) const {
         constexpr usize kVirtual_Invoke = 0;
-        engine::GetCalls().delegate_invoke(engine::GetVirtual(this, kVirtual_Invoke), this, pEvent);
+        engine::delegate_invoke(engine::GetVirtual(this, kVirtual_Invoke), this, pEvent);
     }
     bool InvokeTranslated(const ColorCopyEvent& event) const;
 };
 
 /// The members that are translated: called here
 bool Callback::InvokeTranslated(const ColorCopyEvent& event) const {
-    const engine::Addresses& game = engine::GetAddresses();
+    const engine::Addresses& game = engine::addresses;
     if (pFunctions != game.pMemberCallbackVirtuals) return false;
     auto& pass = *static_cast<ColorCopyPass*>(pObject);
     if (pMember == game.pScenePrepare) {
@@ -88,7 +88,7 @@ void CallListeners::ForEach(Function function) {
 }
 
 CallListeners& GetListeners(PipelineListener::Call call) {
-    return static_cast<CallListeners*>(const_cast<void*>(engine::GetAddresses().pPipelineListeners))[call];
+    return static_cast<CallListeners*>(const_cast<void*>(engine::addresses.pPipelineListeners))[call];
 }
 
 }  // namespace

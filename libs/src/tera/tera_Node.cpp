@@ -434,7 +434,7 @@ HeapManager g_defaultHeapManager{};
 Descriptor* Descriptor::Default() {
     // (the game's, unless one is set)
     if (t_defaultDescriptor != nullptr) return t_defaultDescriptor;
-    return static_cast<Descriptor*>(engine::GetAddresses().pTerrainDescriptor);
+    return static_cast<Descriptor*>(engine::addresses.pTerrainDescriptor);
 }
 
 void Descriptor::SetDefault(Descriptor* desc) {

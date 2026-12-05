@@ -64,7 +64,7 @@ Rect CalcPixels(const agl::Viewport& viewport, const agl::RenderBuffer& buffer) 
 }  // namespace
 
 void LayoutLayerDrawer::Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& commands) const {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     agl::RenderBuffer& buffer = *info.pTargets->pBuffer;
     agl::DrawHolder& holder = *info.pTargets->pHolder;
 

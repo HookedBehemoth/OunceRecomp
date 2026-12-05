@@ -41,7 +41,7 @@ struct SystemPrograms {
 static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
 
 const agl::ShaderProgramVariations& GetPrograms() {
-    return *GetObject<SystemPrograms>(engine::GetAddresses().pSystemPrograms).pList->pGBufferMerge;
+    return *GetObject<SystemPrograms>(engine::addresses.pSystemPrograms).pList->pGBufferMerge;
 }
 
 agl::RenderTargetColor& GetTarget(RenderTargetChannel& channel) {
@@ -122,10 +122,10 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     agl::record::BeginTargets(holder, merged.buffer, 0);
     agl::record::Apply(holder, state);
 
-    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);

@@ -50,9 +50,8 @@
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
 
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_nvn* procs, const spine_calls* calls, const spine_addresses* addresses) {
-    nvn::SetProcs(*procs);
-    engine::SetUp(hrhost::counted_calls(*calls), *addresses);
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_setup(const spine_addresses* addresses) {
+    engine::addresses = *addresses;
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_layer_list_record_post(void* display, void* layer, int32_t sort_key) {
     agl::lyr::Layer::Record(*static_cast<agl::lyr::LayerDisplay*>(display), *static_cast<agl::lyr::Layer*>(layer), sort_key);
@@ -161,7 +160,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_effect_c
 /// (hr.spine_check: what stands at an address of the constants' memory)
 extern "C" __attribute__((visibility("default"))) const void* hr_host_spine_ui_ring_data(const void* ring, uint64_t address) {
     const auto& memory = *static_cast<const ui2d::ConstantRing*>(ring);
-    return static_cast<const u8*>(nvn::GetProcs().BufferMap(memory.pBuffer->GetHandle())) + (address - memory.address.GetValue());
+    return static_cast<const u8*>(nvn::BufferMap(memory.pBuffer->GetHandle())) + (address - memory.address.GetValue());
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_ui_constants_memory(void* memory, void* heap, const void* sizes) {
     static_cast<ui2d::ConstantMemory*>(memory)->Init(heap, *static_cast<const ui2d::ConstantMemory::Sizes*>(sizes));
@@ -321,7 +320,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {
-    auto* pManager = *static_cast<gsys::VfxManager* const*>(engine::GetAddresses().pVfxManager);
+    auto* pManager = *static_cast<gsys::VfxManager* const*>(engine::addresses.pVfxManager);
     gsys::VfxManager::DrawSceneMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(holder),
                                       *static_cast<const gsys::VfxViewSet*>(views), method, variation,
                                       static_cast<gsys::VfxPassContext*>(context), static_cast<gsys::VfxViewKind>(kind), pManager, pManager);

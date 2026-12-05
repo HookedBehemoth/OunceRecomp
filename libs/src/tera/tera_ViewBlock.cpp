@@ -43,7 +43,7 @@ nn::util::Float4 GetMaterialColor(const DrawerUnit* drawer, u32 index) {
 
 }  // namespace
 
-System& System::GetInstance() { return **static_cast<System* const*>(engine::GetAddresses().pDrawGlobals); }
+System& System::GetInstance() { return **static_cast<System* const*>(engine::addresses.pDrawGlobals); }
 
 void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
     DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));

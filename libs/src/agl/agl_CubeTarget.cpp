@@ -23,7 +23,7 @@ namespace {
 constexpr u32 kFaceCount = 6;
 constexpr u8 kFormat_Depth = 0x5c;
 
-s32 GetViewportMode() { return *static_cast<const s32*>(engine::GetAddresses().pViewportMode); }
+s32 GetViewportMode() { return *static_cast<const s32*>(engine::addresses.pViewportMode); }
 
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
@@ -111,7 +111,7 @@ void CubeTarget::BeginTarget(DrawHolder& holder, const RegisteredTextureData& te
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
-    const auto& values = *static_cast<const RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues);
+    const auto& values = *static_cast<const RenderBufferClearValues*>(engine::addresses.pDefaultClearValues);
     record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
 }
 
@@ -282,7 +282,7 @@ void CubeTarget::BeginColorTarget(DrawHolder& holder, const RegisteredTextureDat
     buffer.SetVirtualSize(size, size);
     buffer.SetPhysicalArea(0.0f, 0.0f, size, size);
     const Viewport viewport = record::MakeViewport(size, size);
-    const auto& values = *static_cast<const RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues);
+    const auto& values = *static_cast<const RenderBufferClearValues*>(engine::addresses.pDefaultClearValues);
     record::SetUpTargets(holder, buffer, viewport, 0, 0, values);
 }
 
@@ -408,7 +408,7 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
     const ShaderProgram& program = *variations.GetVariation(variation);
 
-    const auto* pDegrees = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);   // 1, 1
+    const auto* pDegrees = static_cast<const f32*>(engine::addresses.pBlitUnkA);   // 1, 1
     SumsBlock block = MakeSumsBlock(sumsKind, GetSizeAt(source.shape, sourceLevel), pDegrees);
     block.level = static_cast<f32>(sourceLevel);
 

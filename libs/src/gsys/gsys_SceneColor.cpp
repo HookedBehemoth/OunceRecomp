@@ -42,7 +42,7 @@ static_assert(NN_OFFSETOF(SystemPrograms, pList) == 0x40);
 
 const agl::ShaderProgram& GetReduceProgram() {
     constexpr u32 kVariation = 3;
-    const auto& variations = *GetObject<SystemPrograms>(engine::GetAddresses().pSystemPrograms).pList->pReduce;
+    const auto& variations = *GetObject<SystemPrograms>(engine::addresses.pSystemPrograms).pList->pReduce;
     return *variations.GetVariation(variations.GetOptionStride(0) * kVariation);
 }
 
@@ -98,11 +98,11 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, entry.halfColorBlock, program.pUniformLocations[0].location, 0);
     agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(entry.blurTextureA));
-    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& quadArrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
     if ((config.flags & kFlag_NoDraw) == 0) {
-        const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+        const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
         const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     }

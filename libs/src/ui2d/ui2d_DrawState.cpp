@@ -62,7 +62,7 @@ NvnView MakeLevelView(u16 level) {
 struct TextureColorView {
     explicit TextureColorView(const agl::RegisteredTextureData& texture) {
         nn::gfx::TextureView::SetDefaults(&nvnView);
-        nn::gfx::TextureView::SetFormat(&nvnView, static_cast<const u32*>(engine::GetAddresses().pNvnFormats)[texture.format]);
+        nn::gfx::TextureView::SetFormat(&nvnView, static_cast<const u32*>(engine::addresses.pNvnFormats)[texture.format]);
         nn::gfx::TextureView::SetTarget(&nvnView, kTarget_2d);
         nn::gfx::TextureView::SetLevels(&nvnView, 0, 1);
         nn::gfx::TextureView::SetLayers(&nvnView, 0, 1);

@@ -101,7 +101,7 @@ const agl::ShaderProgramVariations& GetPrograms(s32 index) {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
-    const auto& programs = **static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms);
+    const auto& programs = **static_cast<const Programs* const*>(engine::addresses.pAglPrograms);
     return *programs.ppPrograms[index]->pVariations;
 }
 
@@ -115,7 +115,7 @@ void SetTarget(DofViewParam* pParam, const ShadowTextureSampler& texture) {
 }
 
 void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer, u32 flags) {
-    const s32 mode = *static_cast<const s32*>(engine::GetAddresses().pViewportMode);
+    const s32 mode = *static_cast<const s32*>(engine::addresses.pViewportMode);
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), mode);
     agl::record::BeginTargets(holder, const_cast<agl::RenderBuffer&>(buffer), flags);
@@ -274,8 +274,8 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
 }
 
 void DrawScreenQuad(agl::DrawHolder& holder) {
-    const auto& arrays = **static_cast<const agl::PrimitiveShapeVertexArrays* const*>(engine::GetAddresses().pPrimitiveVertexArrays);
-    const auto& meshes = **static_cast<const agl::PrimitiveShapeMeshes* const*>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& arrays = **static_cast<const agl::PrimitiveShapeVertexArrays* const*>(engine::addresses.pPrimitiveVertexArrays);
+    const auto& meshes = **static_cast<const agl::PrimitiveShapeMeshes* const*>(engine::addresses.pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::BindVertexStates(holder, arrays.screenQuad);
     agl::record::BindVertexBuffers(holder, arrays.screenQuad);
@@ -374,7 +374,7 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     agl::record::SetConstant(holder, program, kSlotMipLevel, &level, sizeof level);
     const f32 scale[2] = {2.0f, 2.0f};
     const f32 position[2] = {};
-    const s32 mode = *static_cast<const s32*>(engine::GetAddresses().pViewportMode);
+    const s32 mode = *static_cast<const s32*>(engine::addresses.pViewportMode);
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(draw.pBuffer->GetVirtualWidth(), draw.pBuffer->GetVirtualHeight(), mode);
     agl::record::TextureDraw texture;

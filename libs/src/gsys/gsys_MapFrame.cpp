@@ -35,7 +35,7 @@ T* GetObject(void* pVariable) {
 }
 
 HeightMapGlobals GetHeightMapGlobals() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     HeightMapGlobals globals;
     globals.pFlagTable = GetObject<const NamedFlagTable>(addresses.pNamedFlags);
     globals.pObject878 = GetObject<const WaterObject878>(addresses.pHeightMapFlags);
@@ -58,7 +58,7 @@ void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
 void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
     constexpr u8 kFormat = 5;
     constexpr u8 kShapeFlags = agl::DynamicTextureShape::Flag_Unk5;
-    const auto& player = *GetObject<const EnvPlayer>(engine::GetAddresses().pWorld);
+    const auto& player = *GetObject<const EnvPlayer>(engine::addresses.pWorld);
     auto& slot = const_cast<SlotSource&>(*player.pScene->pSlotSource);
     auto& shown = reinterpret_cast<agl::TextureSamplerData&>(slot.texture);
 

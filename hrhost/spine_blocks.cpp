@@ -37,7 +37,7 @@ template <typename T>
 T* Load(const void* pAddress) { return *static_cast<T* const*>(pAddress); }
 
 gsys::FrameTimerGlobals GetTimer() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     gsys::FrameTimerGlobals timer;
     timer.pTimer = Load<const gsys::FrameTimer>(addresses.pFrameTimer);
     timer.pThreadSystem = Load<const gsys::ThreadSystem>(addresses.pThreadSystem);
@@ -94,7 +94,7 @@ SPINE_ENTRY void hr_host_spine_sky_sizes(void* sky) {
     gsys::WriteSkyDimsBlock(*static_cast<gsys::RmSkyGround*>(sky));
 }
 SPINE_ENTRY void hr_host_spine_volume_fog(void* fog, const void* scene, const void* view) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const gsys::FrameTimerGlobals timer = GetTimer();
     gsys::VolumeFogGlobals globals;
     globals.pPlayer = Load<const gsys::EnvPlayer>(addresses.pWorld);
@@ -125,7 +125,7 @@ SPINE_ENTRY void hr_host_spine_local_shadow_lights(void* lights, uint32_t view, 
     static_cast<gsys::EnvBa0*>(lights)->WriteLights(view, *static_cast<gsys::LocalShadowManager*>(manager));
 }
 SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void* lights, const void* env_view) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const gsys::FrameTimerGlobals timer = GetTimer();
     gsys::EnvUpdateGlobals globals;
     globals.pFrameTimer = &timer;
@@ -143,7 +143,7 @@ SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
 }
 namespace {
 gsys::HeightMapGlobals GetHeightMap() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     gsys::HeightMapGlobals globals;
     globals.pFlagTable = Load<const gsys::NamedFlagTable>(addresses.pNamedFlags);
     globals.pObject878 = Load<const gsys::WaterObject878>(addresses.pHeightMapFlags);
@@ -154,7 +154,7 @@ gsys::HeightMapGlobals GetHeightMap() {
 }  // namespace
 
 SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const gsys::FrameTimerGlobals timer = GetTimer();
     gsys::FluidGlobals globals;
     globals.pVfxGsys = Load<const gsys::VfxGsysState>(addresses.pVfxGsys);
@@ -168,7 +168,7 @@ SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void*
                       *static_cast<const gsys::EnvView*>(view), globals);
 }
 SPINE_ENTRY void hr_host_spine_water_surface(void* surface, const void* scene, const void* view) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const gsys::HeightMapGlobals heightMap = GetHeightMap();
     gsys::WaterSurfaceGlobals globals;
     globals.pHeightSource = Load<const gsys::WaterHeightSource>(addresses.pVfxGsys);

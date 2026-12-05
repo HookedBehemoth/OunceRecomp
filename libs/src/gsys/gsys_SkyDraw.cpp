@@ -159,7 +159,7 @@ Uniforms MakeUniforms(const RmSkyGround& sky, const EnvSkyFogSettings& view, con
     made.unkDc = sky.unkAd0;
     made.unkE0 = sky.unkAf0;
 
-    const u32 depthMode = *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);
+    const u32 depthMode = *static_cast<const u32*>(engine::addresses.pGraphicsDepthMode);
     const f32 least = depthMode == 0 ? -1.0f : 0.0f;
     const f32 most = depthMode < 2 ? 1.0f : 0.0f;
     const bool isPerspective = camera.pProjection->m[3][2] < -0.5f;

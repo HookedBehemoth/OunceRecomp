@@ -63,8 +63,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = static_cast<const f32*>(engine::GetAddresses().pBlitUnkA);      // 1, 1
-    draw.pPosition = static_cast<const f32*>(engine::GetAddresses().pBlitUnkB);   // 0, 0
+    draw.pScale = static_cast<const f32*>(engine::addresses.pBlitUnkA);      // 1, 1
+    draw.pPosition = static_cast<const f32*>(engine::addresses.pBlitUnkB);   // 0, 0
     return draw;
 }
 
@@ -75,7 +75,7 @@ const agl::ShaderProgram& GetSpreadProgram() {
         const u8* pList = nullptr;   // +0x40
     };
     constexpr usize kProgram = 0xa10;
-    return *reinterpret_cast<const agl::ShaderProgram*>(GetObject<Programs>(engine::GetAddresses().pSystemPrograms).pList + kProgram);
+    return *reinterpret_cast<const agl::ShaderProgram*>(GetObject<Programs>(engine::addresses.pSystemPrograms).pList + kProgram);
 }
 
 }  // namespace
@@ -107,8 +107,8 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     agl::record::SetConstant(holder, program, 0, texel, sizeof texel);
     agl::record::BindTexture(holder, program, 0, source.Get());
     for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, i + 1, places[i], sizeof places[i]);
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& rectangle = reinterpret_cast<const agl::IndexStream&>(meshes.sphere);   // (as in DrawTexture)
     agl::record::BindVertexStates(holder, arrays.sphere);
     agl::record::BindVertexBuffers(holder, arrays.sphere);

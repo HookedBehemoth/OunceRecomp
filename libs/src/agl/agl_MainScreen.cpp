@@ -118,7 +118,7 @@ const ShaderProgram& GetColorVisionProgram(const ColorVisionFilter& filter) {
         const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
     constexpr s32 kProgram = 247;
-    const ShaderProgram& base = *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[kProgram];
+    const ShaderProgram& base = *GetObject<Programs>(engine::addresses.pScaledDrawPrograms).ppPrograms[kProgram];
     const bool hasTwo = filter.method == ColorVisionFilter::Method_TwoMatrices && filter.type != ColorVisionFilter::Type_Gray;
     const char* pName = "METHOD";
     const char* pValue = hasTwo ? "0" : "1";
@@ -146,7 +146,7 @@ private:
     using Profiler = lyr::LayerProfiler;
     static constexpr u32 kStateOff = 0;
 
-    static Profiler* GetProfiler() { return *static_cast<Profiler**>(engine::GetAddresses().pProfiler); }
+    static Profiler* GetProfiler() { return *static_cast<Profiler**>(engine::addresses.pProfiler); }
     static void* GetListener() {
         Profiler* pProfiler = GetProfiler();
         if (pProfiler == nullptr || (pProfiler->flags & Profiler::Flag_On) == 0 || pProfiler->state == kStateOff) return nullptr;
@@ -156,7 +156,7 @@ private:
 
 /// The object as a window's owner
 MainScreen::WindowOwner* CastToWindowOwner(void* pObject) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     // The type's object is made at its first use
     auto** pType = static_cast<void**>(addresses.pWindowOwnerType);
     if (*pType == nullptr) *pType = static_cast<u8*>(addresses.pWindowOwnerTypeVtable) + kVirtualTableHeader;
@@ -192,9 +192,9 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     }
     record::BeginTargets(holder, buffer, 0);
 
-    const auto& arrays = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays);
+    const auto& arrays = GetObject<PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays);
     const auto& quad = reinterpret_cast<const IndexStream&>(
-        GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes).screenQuad);
+        GetObject<PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes).screenQuad);
     record::BindVertexStates(holder, arrays.screenQuad);
     record::BindVertexBuffers(holder, arrays.screenQuad);
     record::DrawIndices(holder, quad, quad.primitive, 1);
@@ -203,7 +203,7 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
 }
 
 RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const ProfilerSection section;
     auto* const* ppRenderer = static_cast<lyr::LayerRenderer* const*>(addresses.pDisplayRenderer);
     lyr::LayerRenderer& renderer = **ppRenderer;

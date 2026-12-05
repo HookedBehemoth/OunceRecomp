@@ -54,7 +54,7 @@ void EnvLightScene::Gather(u32 viewIndex) {
 
     currentCopy = 1 - currentCopy;
     const s32 copy = currentCopy;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < ListCount; ++i) {
         if (((updatedLists >> i) & 1) != 0) pLists[i]->ForEach({addresses.pLightSelectCopy, &copy, this});
     }

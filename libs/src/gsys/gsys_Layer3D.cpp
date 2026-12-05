@@ -152,7 +152,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
         engine::CallVirtual<void>("work_item_camera", kWorkItemCamera, pItem, &view);
     }
     if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
-    const u32 depthMode = *static_cast<const u32*>(engine::GetAddresses().pGraphicsDepthMode);
+    const u32 depthMode = *static_cast<const u32*>(engine::addresses.pGraphicsDepthMode);
     view.WriteCameras((pipeline.flags3b14 & kPipelineCameraCut) != 0, depthMode != 0);
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendCameraWritten(view, pipeline);
 }

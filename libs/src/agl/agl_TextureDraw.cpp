@@ -23,7 +23,7 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
     const f32 halfWidth = (bounds.x1 - bounds.x0) * 0.5f;
     const f32 halfHeight = (bounds.y1 - bounds.y0) * 0.5f;
     sead::OrthoProjection projection(0.0f, 1.0f, halfHeight, -halfHeight, -halfWidth, halfWidth);
-    const s32 depthMode = *static_cast<const s32*>(engine::GetAddresses().pGraphicsDepthMode);
+    const s32 depthMode = *static_cast<const s32*>(engine::addresses.pGraphicsDepthMode);
     const nn::util::MatrixRowMajor4x4f& view = projection.GetProjectionMatrix(depthMode);
 
     const f32 scaleX = draw.pScale[0] * width;
@@ -54,7 +54,7 @@ void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, co
     ResolveProgram(program.state.lock, program);
     const u32 offset = program.GetConstantOffset(index);
     if (offset == LocationWord::kNone) return;
-    const auto& constants = GetObject<SystemConstants>(engine::GetAddresses().pSystemConstants);
+    const auto& constants = GetObject<SystemConstants>(engine::addresses.pSystemConstants);
     nn::gfx::CommandBuffer(holder.pCommands).UpdateUniformBuffer(constants.address, constants.size,
                                                                     static_cast<s32>(offset), size, pData);
 }
@@ -75,8 +75,8 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     SetConstant(holder, program, kConstant_Matrix, matrix, sizeof matrix);
 
     // (the members' names are guesses: this mesh is the unit rectangle)
-    const auto& arrays = GetObject<PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays);
-    const auto& meshes = GetObject<PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& arrays = GetObject<PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays);
+    const auto& meshes = GetObject<PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& indices = reinterpret_cast<const IndexStream&>(meshes.sphere);
     BindVertexStates(holder, arrays.sphere);
     BindVertexBuffers(holder, arrays.sphere);
@@ -86,7 +86,7 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
 void CopyTexture(DrawHolder& holder, const TextureDraw& draw) {
     constexpr u32 kProgram = 9;
     const ShaderProgramVariations& variations =
-        *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[kProgram]->pVariations;
+        *GetObject<Programs>(engine::addresses.pScaledDrawPrograms).ppPrograms[kProgram]->pVariations;
     const u32 variation = draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u;
     const ShaderProgram& program = *variations.GetVariation(variation);
     BindProgram(holder, program);
@@ -99,7 +99,7 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
     constexpr u32 kConstant_Value = 12;
     const bool hasProgram = reduction >= 1 && reduction <= kMaxReduction;
     const u32 index = kFirstProgram + (hasProgram ? reduction : 0u);
-    const ShaderProgram& program = *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[index];
+    const ShaderProgram& program = *GetObject<Programs>(engine::addresses.pScaledDrawPrograms).ppPrograms[index];
     BindProgram(holder, program);
     SetConstant(holder, program, kConstant_Value, &value, sizeof value);
 
@@ -119,7 +119,7 @@ void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
         u8 unk00[0x10] = {};
         const List* pList = nullptr;   // +0x10
     };
-    const ShaderProgram& program = *GetObject<Programs>(engine::GetAddresses().pScaledDrawPrograms).pList->pPlain->pVariations->pDefault;
+    const ShaderProgram& program = *GetObject<Programs>(engine::addresses.pScaledDrawPrograms).pList->pPlain->pVariations->pDefault;
     BindProgram(holder, program);
     DrawTexture(holder, program, draw);
 }
@@ -134,7 +134,7 @@ void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
         const List* pList = nullptr;   // +0x10
     };
     constexpr u32 kConstant_Gamma = 0x1a;
-    const ShaderProgram& program = *GetObject<Programs>(engine::GetAddresses().pAglPrograms).pList->pGamma->pVariations->pDefault;
+    const ShaderProgram& program = *GetObject<Programs>(engine::addresses.pAglPrograms).pList->pGamma->pVariations->pDefault;
     BindProgram(holder, program);
     SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
     DrawTexture(holder, program, draw);

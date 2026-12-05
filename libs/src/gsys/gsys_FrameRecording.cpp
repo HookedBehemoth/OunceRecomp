@@ -56,7 +56,7 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
 }
 
 void RunLayerJob(LayerJob& job) {
-    if (engine::GetVirtual(&job, kJobRun) != engine::GetAddresses().pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
+    if (engine::GetVirtual(&job, kJobRun) != engine::addresses.pLayerJobRun) engine::Fatal("a layer's job of an unknown class");
     job.Run();
 }
 
@@ -94,7 +94,7 @@ void LayerJobs::Run() {
 }
 
 void RecordFrame(u32 parts) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     auto* pManager = GetObject<RenderPipelineManager>(addresses.pPipelineManager);
     if ((parts & FramePart::SortRenderJobs) != 0 && pManager != nullptr) {
         for (s32 i = 0; i < pManager->pipelineCount; ++i) SortRenderJobs(*pManager->ppPipelines[i]);

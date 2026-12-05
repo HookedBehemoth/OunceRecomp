@@ -21,11 +21,11 @@ void* GetVtable(void* pSymbol) { return static_cast<u8*>(pSymbol) + kVtableHeade
 
 }  // namespace
 
-GraphicsDevice& GetGraphicsDevice() { return **static_cast<GraphicsDevice**>(engine::GetAddresses().pGraphicsDevice); }
-RenderManager& GetRenderManager() { return **static_cast<RenderManager**>(engine::GetAddresses().pRenderManager); }
+GraphicsDevice& GetGraphicsDevice() { return **static_cast<GraphicsDevice**>(engine::addresses.pGraphicsDevice); }
+RenderManager& GetRenderManager() { return **static_cast<RenderManager**>(engine::addresses.pRenderManager); }
 
 DrawHolder::DrawHolder() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     pVtable = GetVtable(addresses.pHolderVtable);
     stateKind = 2;
     pGfxDevice = GetGraphicsDevice().pGfxDevice;
@@ -40,7 +40,7 @@ DrawHolder::DrawHolder() {
 }
 
 DrawHolder::~DrawHolder() {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     pVtable = GetVtable(addresses.pHolderVtable);
     if (rasterMode != 0 || rasterBits != Raster_Off) {
         if ((GetRenderManager().flags & RenderManager::Flag_ConservativeRaster) != 0) {
@@ -100,7 +100,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     list.flags = static_cast<u8>((list.flags & ~lyr::LayerList::Flag_HasControlMemory) | lyr::LayerList::Flag_Ended);
     if (pCommandUsed != nullptr) *pCommandUsed = list.commandUsed;
     if (pControlUsed != nullptr) *pControlUsed = list.controlUsed;
-    if (waits) engine::GetCalls().gfx_immediate_wait(&list);
+    if (waits) engine::gfx_immediate_wait(&list);
     if ((flags187 & Flag187_Finish) != 0) {
         flags187 &= ~Flag187_Finish;
         rm.maxImmediateCommandUsed = std::max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);

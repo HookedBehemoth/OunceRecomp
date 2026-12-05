@@ -39,7 +39,7 @@ agl::OcclusionQueryContext& GetOcclusionQueries() {
         const Objects* pObjects = nullptr;   // +0x58
     };
     static_assert(NN_OFFSETOF(PipelineList, pObjects) == 0x58);
-    return *GetObject<PipelineList>(engine::GetAddresses().pPipelineList).pObjects->pOcclusionQueries;
+    return *GetObject<PipelineList>(engine::addresses.pPipelineList).pObjects->pOcclusionQueries;
 }
 
 void ColorCopyPass::Prepare(const ColorCopyEvent& event) {
@@ -58,7 +58,7 @@ void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
 
 /// The foliage's work into a list of its own, or into the frame's; what follows it waits on the events either way
 void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view) {
-    auto& foliage = GetObject<FoliageSystem>(engine::GetAddresses().pFoliageSystem);
+    auto& foliage = GetObject<FoliageSystem>(engine::addresses.pFoliageSystem);
     agl::DrawHolder compute;
     if (UsesCompute(ListOption_Foliage)) {
         agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);

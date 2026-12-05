@@ -79,9 +79,9 @@ private:
 
 }  // namespace
 
-const DrawGlobals* DrawGlobals::GetInstance() { return *static_cast<const DrawGlobals* const*>(engine::GetAddresses().pDrawGlobals); }
+const DrawGlobals* DrawGlobals::GetInstance() { return *static_cast<const DrawGlobals* const*>(engine::addresses.pDrawGlobals); }
 const TerrainManager* TerrainManager::GetInstance() {
-    return *static_cast<const TerrainManager* const*>(engine::GetAddresses().pTerrainManager);
+    return *static_cast<const TerrainManager* const*>(engine::addresses.pTerrainManager);
 }
 
 bool DrawGlobals::IsTerrainDrawn() const {

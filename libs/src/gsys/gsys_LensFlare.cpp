@@ -18,7 +18,7 @@ const agl::ShaderProgramVariations& GetVariations(s32 index) {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
-    return *(*static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms))->ppPrograms[index]->pVariations;
+    return *(*static_cast<const Programs* const*>(engine::addresses.pAglPrograms))->ppPrograms[index]->pVariations;
 }
 
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
@@ -39,7 +39,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
 
     const u32 targets = (flags & Flag_TwoTargets) != 0 ? 3u : 1u;
     agl::record::SetUpTargets(holder, view.buffer, view.viewport, targets, targets,
-                              *static_cast<const agl::RenderBufferClearValues*>(engine::GetAddresses().pDefaultClearValues));
+                              *static_cast<const agl::RenderBufferClearValues*>(engine::addresses.pDefaultClearValues));
     agl::record::Apply(holder, state);
 
     // outside of the picture nothing is hidden: the border is the far end of the depth

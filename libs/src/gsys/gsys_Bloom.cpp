@@ -40,7 +40,7 @@ const agl::ShaderProgram& GetProgramObject(s32 index) {
         u8 reserved00[0x10] = {};
         const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
-    return *GetObject<Programs>(engine::GetAddresses().pAglPrograms).ppPrograms[index];
+    return *GetObject<Programs>(engine::addresses.pAglPrograms).ppPrograms[index];
 }
 
 const agl::ShaderProgramVariations& GetVariations(s32 index) { return *GetProgramObject(index).pVariations; }
@@ -83,13 +83,13 @@ void ApplyPlain(agl::DrawHolder& holder) {
 }
 
 void BindQuad(agl::DrawHolder& holder) {
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays).screenQuad;
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays).screenQuad;
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
 }
 
 void DrawQuad(agl::DrawHolder& holder) {
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
@@ -129,7 +129,7 @@ void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& sourc
             u8 reserved00[0x40] = {};
             const void* pWhite = nullptr;   // +0x40
         };
-        pMask = GetObject<Textures>(engine::GetAddresses().pPrimitiveTextures).pWhite;
+        pMask = GetObject<Textures>(engine::addresses.pPrimitiveTextures).pWhite;
     }
     agl::record::BindTexture(holder, program, kTexture_Mask, *static_cast<agl::TextureSampler*>(const_cast<void*>(pMask)));
 

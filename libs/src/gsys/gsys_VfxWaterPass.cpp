@@ -39,7 +39,7 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
 }  // namespace
 
 void VfxWaterDrawer::CheckCallbacks() const {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const auto check = [](const char* pSlot, const void* pCode, const void* pKnown) {
         if (pCode == nullptr || pCode == pKnown) return;
         char text[96];
@@ -148,7 +148,7 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
     drawer.CheckCallbacks();
     if (drawer.pPreDraw) {
         // (the wait: for what the effects' compute lists made)
-        auto& scene = *reinterpret_cast<ColorCopyPass*>(scene::GetObject<const EnvPlayer>(engine::GetAddresses().pWorld).pScene);
+        auto& scene = *reinterpret_cast<ColorCopyPass*>(scene::GetObject<const EnvPlayer>(engine::addresses.pWorld).pScene);
         scene.vfxEvent.Wait(*reinterpret_cast<agl::DrawHolder*>(pGfx));
     }
 

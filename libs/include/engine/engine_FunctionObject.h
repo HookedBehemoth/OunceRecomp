@@ -22,7 +22,6 @@ static_assert(sizeof(FunctionObject) == 0x20);
 /// Whether the function object calls something (it is not of an empty class)
 inline bool IsBound(const void* pFunctionObject) {
     constexpr usize kVirtual_IsBound = 0x10 / 8;
-    const Addresses& addresses = GetAddresses();
     const void* pCode = GetVirtual(pFunctionObject, kVirtual_IsBound);
     return pCode != addresses.pNotBoundA && pCode != addresses.pNotBoundB && pCode != addresses.pNotBoundC;
 }
@@ -31,7 +30,6 @@ inline bool IsBound(const void* pFunctionObject) {
 inline void Invoke(const void* pFunctionObject, const void* pArgument) {
     constexpr usize kVirtual_Invoke = 0;
     if (!IsBound(pFunctionObject)) return;
-    const Addresses& addresses = GetAddresses();
     const FunctionObject& function = FunctionObject::Get(pFunctionObject);
     for (const void* pCode : {addresses.pObserverNothing, addresses.pVfxNothingA, addresses.pVfxNothingB}) {
         if (function.Calls(pCode)) return;

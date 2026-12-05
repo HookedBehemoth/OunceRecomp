@@ -56,7 +56,7 @@ ColorRows Scale(const ColorRows& matrix, f32 scale) {
 
 /// The texture through one of the programs that change its colors
 void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, s32 index, const ColorRows* pMatrix) {
-    const ShaderProgramVariations& variations = *GetPrograms(engine::GetAddresses().pAglPrograms).ppPrograms[index]->pVariations;
+    const ShaderProgramVariations& variations = *GetPrograms(engine::addresses.pAglPrograms).ppPrograms[index]->pVariations;
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
     record::BindProgram(holder, program);
     if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
@@ -71,7 +71,7 @@ struct DebugArguments {
 void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     constexpr f32 kLines = 80.0f;
     constexpr u32 kTriangles = 4;
-    const ShaderProgram& program = *GetPrograms(engine::GetAddresses().pScaledDrawPrograms).ppPrograms[kProgramDebug];
+    const ShaderProgram& program = *GetPrograms(engine::addresses.pScaledDrawPrograms).ppPrograms[kProgramDebug];
     const f32 step = 1.0f / kLines;
     record::BindProgram(holder, program);
     record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
@@ -111,7 +111,7 @@ void SetState(DrawHolder& holder) {
 
 /// The whole source, on the window's rectangle
 Viewport MakeViewport(f32 width, f32 height) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     Viewport viewport;
     viewport.vtable = record::GetViewportVirtuals();
     viewport.bounds.mode = *static_cast<const u32*>(addresses.pViewportMode);
@@ -143,7 +143,7 @@ void SetTarget(void* pCmd, const BlitWindow& window, bool isSrgb) {
 }  // namespace
 
 void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     window.isDrawn = 1;
     DrawHolder holder;
     holder.pCommands = target.pCommands;
@@ -301,7 +301,6 @@ void BlitWindow::InitBuffers(void* pHeap) {
 
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
     GraphicsDevice& device = GetGraphicsDevice();
-    const engine::Calls& calls = engine::GetCalls();
 
     nn::gfx::TextureDesc desc{};
     desc.target = kTarget2D;
@@ -322,15 +321,15 @@ void BlitWindow::InitBuffers(void* pHeap) {
 
     const u32 count = numTextures < 4 ? numTextures : TextureCount;
     const u64 poolSize = alignUp(maxTextureSize * numTextures, kPageAlign);
-    pMemoryPool = calls.heap_alloc(kPoolSize, pHeap, 8);
-    void* pStorage = calls.heap_alloc(poolSize, pHeap, static_cast<s32>(kPageAlign));
+    pMemoryPool = engine::heap_alloc(kPoolSize, pHeap, 8);
+    void* pStorage = engine::heap_alloc(poolSize, pHeap, static_cast<s32>(kPageAlign));
     gfx.MemoryPoolInit(pMemoryPool, device.pGfxDevice, kPoolFlags, pStorage, poolSize);
 
     desc.format = format;
     u64 offset = 0;
     for (u32 i = 0; i < count; ++i) {
         const u32 slot = i < TextureCount ? i : 0u;
-        pTextures[slot] = calls.heap_alloc(kTextureSize, pHeap, 8);
+        pTextures[slot] = engine::heap_alloc(kTextureSize, pHeap, 8);
         u64 size = 0;
         u64 align = 0;
         gfx.TextureCalcSizes(device.pGfxDevice, desc, &size, &align, nullptr, nullptr);
@@ -338,9 +337,9 @@ void BlitWindow::InitBuffers(void* pHeap) {
         offset += alignUp(size, align);
     }
 
-    pAcquireSync = calls.heap_alloc(kSyncSize, pHeap, 8);
+    pAcquireSync = engine::heap_alloc(kSyncSize, pHeap, 8);
     gfx.SyncInit(pAcquireSync, device.pGfxDevice);
-    pNvnWindow = calls.heap_alloc(kWindowSize, pHeap, 8);
+    pNvnWindow = engine::heap_alloc(kWindowSize, pHeap, 8);
 
     nn::gfx::WindowDesc winDesc{};
     winDesc.pNativeWindow = pNativeWindow;

@@ -2,29 +2,29 @@
 
 #include <stdint.h>
 
-// What the translated code still runs in the game, one line each: ENGINE_CALL(result, name, parameters). The list shrinks
-// as functions are translated. The game's executable fills the table (games/oot/patches/frame_spine.c). Read as C and C++
+// What the translated code still runs in the game, one line each: ENGINE_CALL(result, name, parameters, arguments...).
+// The list shrinks as functions are translated. Read as C and C++
 
 // Functions of the game not translated yet, named as in the game's labels
 #define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(uint32_t, game_data_bool, (const void* pTable, uint8_t* pOut, uint32_t hash)) \
-    ENGINE_CALL(const void*, wm_global_param, (void)) \
-    ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner)) \
-    ENGINE_CALL(const void*, projection_matrix, (void* pProjection)) \
-    ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug)) \
-    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner)) \
-    ENGINE_CALL(void, sead_method_tree_call, (void* pNode)) \
-    ENGINE_CALL(void, gfx_immediate_wait, (void* pList)) \
-    ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align))
+    ENGINE_CALL(uint32_t, game_data_bool, (const void* pTable, uint8_t* pOut, uint32_t hash), pTable, pOut, hash) \
+    ENGINE_CALL(const void*, wm_global_param, (void), ) \
+    ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner), pOwner) \
+    ENGINE_CALL(const void*, projection_matrix, (void* pProjection), pProjection) \
+    ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug), pDebug) \
+    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner), pEmitter, pOwner) \
+    ENGINE_CALL(void, sead_method_tree_call, (void* pNode), pNode) \
+    ENGINE_CALL(void, gfx_immediate_wait, (void* pList), pList) \
+    ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align), size, pHeap, align)
 
 // Virtual functions of the game's classes: the code pointer from the object's table first
 #define ENGINE_VIRTUAL_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument))
+    ENGINE_CALL(void, delegate_invoke, (void* pCode, const void* pCallback, const void* pArgument), pCode, pCallback, pArgument)
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
-    ENGINE_CALL(uint32_t, worker_index, (void)) \
-    ENGINE_CALL(void, fatal, (const char* pMessage))
+    ENGINE_CALL(uint32_t, worker_index, (void), ) \
+    ENGINE_CALL(void, fatal, (const char* pMessage), pMessage)
 
 // The places where the game's code and the translated code allocate the same dynamic textures
 #define ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE) \

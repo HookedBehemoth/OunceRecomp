@@ -115,7 +115,7 @@ bool EmitterSet::CreateEmitters(const EmitterSetOwner& owner) {
         allocator.Init(m_pEmitterSlots[i].pMemory, m_pEmitterSlots[i].memorySize);
         auto* pEmitter = static_cast<Emitter*>(allocator.Allocate(sizeof(Emitter), alignof(Emitter*) * 2));
         if (pEmitter == nullptr) return false;
-        engine::GetCalls().vfx_emitter_construct(pEmitter, owner.ppEmitterOwners[i]);
+        engine::vfx_emitter_construct(pEmitter, owner.ppEmitterOwners[i]);
         m_ppAllEmitters[i] = pEmitter;
     }
     return true;

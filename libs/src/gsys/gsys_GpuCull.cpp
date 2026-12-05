@@ -118,7 +118,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     const u32 count = WriteList();
     if (count == 0) return;
     FlushList(GetStorage(list));
-    const Environment* pEnvironment = GetObject<World>(engine::GetAddresses().pWorld).pEnvironment;
+    const Environment* pEnvironment = GetObject<World>(engine::addresses.pWorld).pEnvironment;
     if (pEnvironment == nullptr || (pEnvironment->flags & Environment::Flag_GpuCull) == 0) return;
 
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
@@ -133,7 +133,7 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) input.pView->WriteEnvBlock(0);
     BindUniforms(holder, program, env.block, 2);
     BindStorage(holder, program, GetStorage(list), 0);
-    BindStorage(holder, program, GetObject<agl::ShaderStorageBlock>(engine::GetAddresses().pSceneStorage), 1);
+    BindStorage(holder, program, GetObject<agl::ShaderStorageBlock>(engine::addresses.pSceneStorage), 1);
     BindStorage(holder, program, GetStorage(results), 2);
     BindStorage(holder, program, GetStorage(static_cast<SceneBlocks*>(pEnvironment->pSceneBlocks)->storage), 3);
     BindStorage(holder, program, GetStorage(counts), 4);

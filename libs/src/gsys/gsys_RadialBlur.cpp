@@ -147,7 +147,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const u32 height = scaled(source.GetHeight(), memory.GetHeight());
     ShowMemory(picture, source, width, height);
 
-    const agl::ShaderProgramVariations& variations = GetProgram(engine::GetAddresses().pScaledDrawPrograms, kProgramBlur);
+    const agl::ShaderProgramVariations& variations = GetProgram(engine::addresses.pScaledDrawPrograms, kProgramBlur);
     const s32 last = static_cast<s32>(variations.count);
     const s32 variation = item.sampleCount > 1 ? std::min(item.sampleCount / 2 - 1, last) : 0;
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(variation));
@@ -163,8 +163,8 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const f32 sizeConstant[2] = {size, size * static_cast<f32>(width) / static_cast<f32>(height)};
     agl::record::SetConstant(holder, program, kConstant_Size, sizeConstant, sizeof sizeConstant);
 
-    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::GetAddresses().pPrimitiveVertexArrays);
-    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::GetAddresses().pPrimitiveMeshes);
+    const auto& arrays = GetObject<agl::PrimitiveShapeVertexArrays>(engine::addresses.pPrimitiveVertexArrays);
+    const auto& meshes = GetObject<agl::PrimitiveShapeMeshes>(engine::addresses.pPrimitiveMeshes);
     agl::record::BindVertexStates(holder, arrays.unk14a8);
     agl::record::BindVertexBuffers(holder, arrays.unk14a8);
     agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(sampler));
@@ -174,7 +174,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 }
 
 void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, const RadialBlur& blur, const Place& place) {
-    const agl::ShaderProgram& program = *GetProgram(engine::GetAddresses().pAglPrograms, kProgramBlurred).pDefault;
+    const agl::ShaderProgram& program = *GetProgram(engine::addresses.pAglPrograms, kProgramBlurred).pDefault;
     SetLinear(sampler);
     AsData(sampler).Show(blurred);
     agl::record::BindProgram(holder, program);
@@ -213,7 +213,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
 
 void RadialBlur::DrawObjects(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer,
                              const agl::RegisteredTextureData& color) {
-    const s32 depthMode = *static_cast<const s32*>(engine::GetAddresses().pGraphicsDepthMode);
+    const s32 depthMode = *static_cast<const s32*>(engine::addresses.pGraphicsDepthMode);
     const f32 nearest = depthMode != 0 ? 0.0f : -1.0f;
     const f32 farthest = static_cast<u32>(depthMode) > 1 ? 0.0f : 1.0f;
     View& view = GetView(viewIndex);

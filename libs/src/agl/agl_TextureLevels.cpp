@@ -37,7 +37,7 @@ const ShaderProgramVariations& GetPrograms() {
         u8 reserved00[0x10] = {};
         const Entry* const* ppEntries = nullptr;   // +0x10
     };
-    return *(*static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms))->ppEntries[kProgram]->pVariations;
+    return *(*static_cast<const Programs* const*>(engine::addresses.pAglPrograms))->ppEntries[kProgram]->pVariations;
 }
 
 bool IsDepthFormat(u8 format) {

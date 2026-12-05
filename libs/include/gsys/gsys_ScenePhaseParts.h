@@ -57,8 +57,8 @@ static_assert(NN_OFFSETOF(SystemTextures, pFog) == 0x28);
 static_assert(NN_OFFSETOF(SystemTextures, pLight) == 0x40);
 static_assert(NN_OFFSETOF(SystemTextures, pShadow) == 0xd0);
 
-inline const SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::GetAddresses().pSystemTextures); }
-inline void* GetVfxManager() { return &GetObject<u8>(engine::GetAddresses().pVfxManager); }
+inline const SystemTextures& GetSystemTextures() { return GetObject<SystemTextures>(engine::addresses.pSystemTextures); }
+inline void* GetVfxManager() { return &GetObject<u8>(engine::addresses.pVfxManager); }
 
 inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
@@ -102,7 +102,7 @@ inline void ShowMeanwhile(RmViewRecord& view, s32 slot, const void* pTexture) {
 /// The key of a pass over one of the view's queues, as the game makes it
 inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, u32 passByte, s32 tableIndex, u64 passFlags,
                            u32 viewIndex = 0) {
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     PassCallKey call;
     RenderPassKey& key = call.key;
     key.itemMask = itemMask;

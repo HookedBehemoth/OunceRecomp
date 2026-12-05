@@ -297,7 +297,7 @@ void RegisteredTextureData::SetFormatSwizzle() {
     struct FormatSwizzle {
         u32 components[4];
     };
-    const auto* pSwizzles = static_cast<const FormatSwizzle*>(engine::GetAddresses().pFormatSwizzles);
+    const auto* pSwizzles = static_cast<const FormatSwizzle*>(engine::addresses.pFormatSwizzles);
     for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[format].components[i]);
 }
 
@@ -313,7 +313,7 @@ void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 dept
     shape.width = static_cast<u16>(width);
     shape.height = static_cast<u16>(height);
     shape.depth = static_cast<u16>(depth);
-    shape.nvnFormat = static_cast<u16>(static_cast<const u32*>(engine::GetAddresses().pNvnFormats)[format]);
+    shape.nvnFormat = static_cast<u16>(static_cast<const u32*>(engine::addresses.pNvnFormats)[format]);
     shape.samples = samples;
     shape.type = type;
     SetFormatSwizzle();
@@ -342,7 +342,7 @@ void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 dept
 
 void DynamicTexture::SetUpStorage() {
     const RenderManager& manager = GetRenderManager();
-    const auto* pSampleOffsets = static_cast<const s32*>(engine::GetAddresses().pSampleClassOffsets);
+    const auto* pSampleOffsets = static_cast<const s32*>(engine::addresses.pSampleClassOffsets);
     constexpr u32 kFirstSamples = 2;
     constexpr u32 kSampleOffsetCount = 7;
     const u32 sampleIndex = shape.samples - kFirstSamples;
@@ -376,7 +376,7 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
     key = newKey;
 
     const u8 keyFormat = static_cast<u8>(key.format);
-    const auto* pInfos = static_cast<const TextureFormatInfo*>(engine::GetAddresses().pFormatInfos);
+    const auto* pInfos = static_cast<const TextureFormatInfo*>(engine::addresses.pFormatInfos);
     const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && keyFormat != 0 && !IsCompressedFormat(keyFormat) &&
                            (unk13b & Flag13b_NotCompressible) == 0;
     u8 shapeFlags = 0;
@@ -610,7 +610,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
         pBlock = AllocateBlock(lane, isTransient, storage, desc.pName, desc.pExtra, &recordIndex);
         if (pBlock == nullptr) engine::Fatal("agl::DynamicTextureAllocator: no memory");
         GetDynamicTexturePlaces().Place(*pBlock, request, pTexture->shape);
-        GetRecord(recordIndex)->lastUse = (*static_cast<FrameCounter**>(engine::GetAddresses().pFrameCounter))->frame;
+        GetRecord(recordIndex)->lastUse = (*static_cast<FrameCounter**>(engine::addresses.pFrameCounter))->frame;
         if ((flags & Flag_ReuseAlways) != 0) {
             pBlock->isReusedOtherwise = 1;
         } else if ((flags & Flag_ReuseNever) != 0) {

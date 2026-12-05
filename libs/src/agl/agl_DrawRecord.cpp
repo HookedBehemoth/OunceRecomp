@@ -35,9 +35,9 @@ void BindBlockStage(const UniformBlock& block, void* pCmd, agl::ShaderStage stag
     void* pCode = engine::GetVirtual(&block, kVirtual_BlockBindStage);
     nn::gfx::CommandBuffer cmd(pCmd);
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
-    if (pCode == engine::GetAddresses().pUniformBlockBindStage) {
+    if (pCode == engine::addresses.pUniformBlockBindStage) {
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
-    } else if (pCode == engine::GetAddresses().pStorageBlockBindStage) {
+    } else if (pCode == engine::addresses.pStorageBlockBindStage) {
         cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else {
         engine::Fatal("a block of an unknown class");
@@ -106,7 +106,7 @@ void BindProgram(DrawHolder& holder, const ShaderProgram& program) {
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.GetBackend()->BindProgram(holder.pCommands, program.nvnProgram, stages);
     if (program.usesConstants == 0) return;
-    const SystemConstants& constants = **static_cast<SystemConstants**>(engine::GetAddresses().pSystemConstants);
+    const SystemConstants& constants = **static_cast<SystemConstants**>(engine::addresses.pSystemConstants);
     ForEachStage(program.constantsLocation, [&](agl::ShaderStage stage, s32 slot) {
         cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(constants.address), constants.size);
     });
@@ -262,12 +262,12 @@ void PopTarget(DrawHolder& holder) {
     if (pBelow != nullptr) BeginBuffer(holder, pBelow);
 }
 
-u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::GetAddresses().pViewportVtable) + kVirtualTableHeader; }
+u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::addresses.pViewportVtable) + kVirtualTableHeader; }
 
 Viewport MakeViewport(f32 width, f32 height) {
     Viewport viewport;
     viewport.vtable = GetViewportVirtuals();
-    viewport.bounds = CalcViewportBounds(width, height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+    viewport.bounds = CalcViewportBounds(width, height, *static_cast<const s32*>(engine::addresses.pViewportMode));
     return viewport;
 }
 
@@ -372,11 +372,11 @@ bool ClearAtUse(DrawHolder& holder, const RenderTarget& target, bool keep, F&& c
 
 }  // namespace
 
-void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, engine::GetAddresses().pColorTargetUpdate, 1); }
+void UpdateTargetView(RenderTargetColor& target) { UpdateView(target, engine::addresses.pColorTargetUpdate, 1); }
 
 void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 keep) {
     constexpr s32 ColorCount = RenderBuffer::ColorTargetCount;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     RenderManager& manager = GetRenderManager();
 
     nn::gfx::RenderingInfo rendering;
@@ -428,7 +428,7 @@ namespace {
 const char* GetTargetsName(const RenderBuffer& buffer) {
     bool isEmpty = buffer.GetRenderTargetDepth() == nullptr;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) isEmpty &= buffer.GetRenderTargetColor(i) == nullptr;
-    return isEmpty ? "Empty" : static_cast<const char*>(engine::GetAddresses().pEmptyString);
+    return isEmpty ? "Empty" : static_cast<const char*>(engine::addresses.pEmptyString);
 }
 
 }  // namespace
@@ -439,7 +439,7 @@ void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
 }
 
 void BeginBuffer(DrawHolder& holder, void* pBuffer) {
-    if (!engine::HasVirtuals(pBuffer, engine::GetAddresses().pWindowBufferVirtuals)) {
+    if (!engine::HasVirtuals(pBuffer, engine::addresses.pWindowBufferVirtuals)) {
         BeginTargets(holder, *static_cast<RenderBuffer*>(pBuffer), 0);
         return;
     }
@@ -464,7 +464,7 @@ void ClearTarget(DrawHolder& holder, const RenderBuffer& buffer, s32 index, u32 
     if (pDepth == nullptr) flags &= ~(ClearFlag::Depth | ClearFlag::Stencil);
     if (flags == 0) return;
 
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) {
         RenderTargetColor* pColor = buffer.GetRenderTargetColor(i);
         if (pColor != nullptr) UpdateView(*pColor, addresses.pColorTargetUpdate, 1);
@@ -557,11 +557,11 @@ void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages
 }
 
 const PrimitiveShapeMeshes& GetShapeMeshes() {
-    return **static_cast<const PrimitiveShapeMeshes* const*>(engine::GetAddresses().pPrimitiveMeshes);
+    return **static_cast<const PrimitiveShapeMeshes* const*>(engine::addresses.pPrimitiveMeshes);
 }
 
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
-    return **static_cast<const PrimitiveShapeVertexArrays* const*>(engine::GetAddresses().pPrimitiveVertexArrays);
+    return **static_cast<const PrimitiveShapeVertexArrays* const*>(engine::addresses.pPrimitiveVertexArrays);
 }
 
 const ShaderProgram& GetSystemProgram(s32 index) {
@@ -570,12 +570,12 @@ const ShaderProgram& GetSystemProgram(s32 index) {
         const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
     };
     static_assert(NN_OFFSETOF(Programs, ppPrograms) == 0x10);
-    return *(**static_cast<const Programs* const*>(engine::GetAddresses().pAglPrograms)).ppPrograms[index];
+    return *(**static_cast<const Programs* const*>(engine::addresses.pAglPrograms)).ppPrograms[index];
 }
 
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
     constexpr usize kVirtual_Barrier = 0x58 / 8;
-    if (engine::GetVirtual(&block, kVirtual_Barrier) != engine::GetAddresses().pStorageBlockBarrier) {
+    if (engine::GetVirtual(&block, kVirtual_Barrier) != engine::addresses.pStorageBlockBarrier) {
         engine::Fatal("a storage block of an unknown class");
     }
     if (block.IsGpuWritten()) nn::gfx::CommandBuffer(holder.pCommands).Barrier(ShaderStorageBlock::GetBarrierBits(option));
@@ -583,7 +583,7 @@ void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderSt
 
 void FlushForRead(DrawHolder& holder, const ShaderStorageBlock& block) {
     constexpr usize kVirtual_FlushForRead = 0x10 / 8;
-    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != engine::GetAddresses().pStorageBlockFlush) {
+    if (engine::GetVirtual(&block, kVirtual_FlushForRead) != engine::addresses.pStorageBlockFlush) {
         engine::Fatal("a storage block of an unknown class");
     }
     Barrier(holder, block, {0, ShaderStorageBlock::BarrierFlag_Indirect});

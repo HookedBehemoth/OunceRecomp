@@ -174,7 +174,7 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
         const TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
         const auto shown = [](const void* pTexture) { return static_cast<const agl::RegisteredTextureData*>(pTexture); };
         const LightExposure::InputC input = {{shown(depth.quarterLinearDepth), shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
-        LightExposure& sum = *GetObject<World>(engine::GetAddresses().pWorld).pEnvironment->pExposureSum;
+        LightExposure& sum = *GetObject<World>(engine::addresses.pWorld).pEnvironment->pExposureSum;
         sum.SumC(UsesCompute(ListOption_SumC) ? compute : holder, input);
     }
     {
@@ -282,7 +282,7 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
 /// The value of the settings, of the first of the chain that has its own
 f32 ColorCopyPass::GetShadowValue() const {
     constexpr usize kVtableHeader = 0x10;
-    const engine::Addresses& addresses = engine::GetAddresses();
+    const engine::Addresses& addresses = engine::addresses;
     const SettingsNode* pNode = pSettings->pNode;
     for (;;) {
         if ((pNode->flags & 1) != 0 || pNode->pParent == nullptr || pNode->pLink == nullptr || pNode->pLink->id != pNode->linkId ||

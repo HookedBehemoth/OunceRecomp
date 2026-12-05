@@ -25,7 +25,7 @@ inline Size GetSize(const RenderTarget& target) {
 /// A buffer of targets on the stack, and its whole area as a viewport
 struct LocalBuffer {
     LocalBuffer() {
-        *reinterpret_cast<u64*>(&buffer) = reinterpret_cast<u64>(engine::GetAddresses().pRenderBufferVtable) + kVirtualTableHeader;
+        *reinterpret_cast<u64*>(&buffer) = reinterpret_cast<u64>(engine::addresses.pRenderBufferVtable) + kVirtualTableHeader;
         buffer.SetVirtualSize(1.0f, 1.0f);
         buffer.SetPhysicalArea(0.0f, 0.0f, 1.0f, 1.0f);
     }
@@ -33,7 +33,7 @@ struct LocalBuffer {
         buffer.SetVirtualSize(size.width, size.height);
         buffer.SetPhysicalArea(0.0f, 0.0f, size.width, size.height);
         viewport.vtable = GetViewportVirtuals();
-        viewport.bounds = CalcViewportBounds(size.width, size.height, *static_cast<const s32*>(engine::GetAddresses().pViewportMode));
+        viewport.bounds = CalcViewportBounds(size.width, size.height, *static_cast<const s32*>(engine::addresses.pViewportMode));
     }
     /// The targets bound and, as the flags ask, cleared
     void Begin(DrawHolder& holder, u32 used, u32 cleared, const RenderBufferClearValues& values) {
@@ -82,12 +82,12 @@ private:
 
 class LocalColorTarget : public LocalTarget<RenderTargetColor> {
 public:
-    LocalColorTarget() : LocalTarget(engine::GetAddresses().pColorTargetVtable) {}
+    LocalColorTarget() : LocalTarget(engine::addresses.pColorTargetVtable) {}
 };
 
 class LocalDepthTarget : public LocalTarget<RenderTargetDepth> {
 public:
-    LocalDepthTarget() : LocalTarget(engine::GetAddresses().pDepthTargetVirtuals) {}
+    LocalDepthTarget() : LocalTarget(engine::addresses.pDepthTargetVirtuals) {}
 };
 
 }  // namespace agl::record
