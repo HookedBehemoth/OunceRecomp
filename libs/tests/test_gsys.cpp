@@ -34,8 +34,6 @@ gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
 void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
 void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, const void*, s32, u32) {}
 void gsys::SunShadowTarget::RefreshDescription() {}
-void nn::os::LockMutex(MutexType*) {}
-void nn::os::UnlockMutex(MutexType*) {}
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
 gsys::TextureViewManager& gsys::GetTextureViewManager() {
     static TextureViewManager manager;

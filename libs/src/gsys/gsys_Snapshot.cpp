@@ -14,6 +14,7 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 
 namespace gsys {
 
@@ -215,7 +216,7 @@ u64 g_SnapshotCount = 0;
 f32 Snapshot::Range::Get(f32 size) const { return std::fma(atFull - atNone, size, atNone); }
 
 void SnapshotPass::Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view) {
-    engine::LockMutex(&mutex);
+    nn::os::LockMutex(&mutex);
     if (count != 0 && pQueue->recordCount > 0) {
         const void* pPicture = GetPictureTexture(pipeline);
         ShowMeanwhile(view, kTexture_Picture, pPicture);
@@ -226,7 +227,7 @@ void SnapshotPass::Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmVie
             if ((ppEntries[i]->pSnapshot->flags & Snapshot::Flag_On) != 0) DrawEntry(holder, pipeline, view, *ppEntries[i], pPicture);
         }
     }
-    engine::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&mutex);
 }
 
 void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view, Entry& entry, const void* pPicture) {

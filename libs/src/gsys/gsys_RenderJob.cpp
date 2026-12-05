@@ -1,5 +1,6 @@
 #include "gsys/gsys_VfxDraw.h"
 #include "gsys/gsys_RenderJob.h"
+#include "nn/os/os_Mutex.h"
 
 #include <algorithm>
 #include <cmath>
@@ -583,7 +584,7 @@ s32 DrawVisibleRuns(const SetupShapeItem& item, const JobContext& ctx, u32 lod, 
 PassKeyRecord& GetKeyRecord(RenderQueue& queue, const RenderPassKey& key) {
     constexpr usize kMatchedBytes = 0x70;
     const u32 checksum = CalcPassKeyChecksum(key);
-    Game().lock_mutex(queue.keyMutex);
+    nn::os::LockMutex(reinterpret_cast<nn::os::MutexType*>(queue.keyMutex));
     PassKeyRecord* pRecord = nullptr;
     for (s32 i = 0; i < queue.keyRecordCount; ++i) {
         PassKeyRecord& record = queue.pKeyRecords[static_cast<u32>(i) < queue.keyRecordCapacity ? i : 0];
@@ -601,7 +602,7 @@ PassKeyRecord& GetKeyRecord(RenderQueue& queue, const RenderPassKey& key) {
         pRecord->jobCount = 0;
         pRecord->outValue = 0;
     }
-    Game().unlock_mutex(queue.keyMutex);
+    nn::os::UnlockMutex(reinterpret_cast<nn::os::MutexType*>(queue.keyMutex));
     return *pRecord;
 }
 

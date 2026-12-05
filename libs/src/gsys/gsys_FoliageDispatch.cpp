@@ -2,6 +2,7 @@
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/os/os_Mutex.h"
 
 namespace gsys {
 
@@ -33,9 +34,9 @@ template <typename F>
 void FoliageSystem::ForEachContext(F dispatch) {
     constexpr u8 kState = Flag30_NoShaderTable | Flag30_Running;
     if ((flags30 & kState) != Flag30_Running) return;
-    engine::GetCalls().lock_mutex(&contextMutex);
+    nn::os::LockMutex(&contextMutex);
     for (FoliageCullContext* pContext : contexts) dispatch(*pContext);
-    engine::GetCalls().unlock_mutex(&contextMutex);
+    nn::os::UnlockMutex(&contextMutex);
 }
 
 void FoliageCullContext::CheckObjects() const {

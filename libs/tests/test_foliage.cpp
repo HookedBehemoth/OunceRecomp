@@ -15,8 +15,6 @@ void agl::ShaderProgramState::Update(const ShaderProgram&) {}
 void agl::ShaderProgram::Activate(JobHolder&) const {}
 void agl::ShaderProgram::BindTextureSampler(JobHolder&, s32, const TextureSampler&) const {}
 // (the SDK's and NVN's calls the UboCtx update makes)
-void nn::os::LockMutex(MutexType*) {}
-void nn::os::UnlockMutex(MutexType*) {}
 u32 gsys::GetMemoryPoolFlags(const agl::detail::MemoryPool& pool) { return pool.GetNvnFlags(); }
 void gsys::FlushMappedRange(const agl::detail::MemoryPool&, u64, u64) {}
 s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }

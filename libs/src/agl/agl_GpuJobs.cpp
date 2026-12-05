@@ -6,6 +6,7 @@
 #include "agl/agl_GameLayer.h"
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
@@ -68,7 +69,7 @@ GpuJobs& GetGpuJobs() { return reinterpret_cast<GpuJobs&>(GetRenderManager().job
 
 void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, bool finishes) const {
     nn::gfx::Queue queue(pQueue);
-    engine::LockMutex(pMutex);
+    nn::os::LockMutex(static_cast<nn::os::MutexType*>(pMutex));
     queue.SubmitCommands(handleCount, pHandles);
     if (finishes) {
         Count(g_SubmitCounts.finishes);
@@ -77,7 +78,7 @@ void GpuJobs::Kind::Submit(s32 handleCount, const u64* pHandles, bool flushes, b
         Count(g_SubmitCounts.flushes);
         queue.Flush();
     }
-    engine::UnlockMutex(pMutex);
+    nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pMutex));
 }
 
 void GpuJobs::SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 kind) {
@@ -124,7 +125,7 @@ void GpuJobs::Submit(DrawHolder& holder, bool flushes, bool finishes) {
 
 void GpuJobs::SubmitWaiting() {
     // (the engine goes on without the lock when another thread has it)
-    const bool isLocked = engine::TryLockMutex(&submitMutex) != 0;
+    const bool isLocked = nn::os::TryLockMutex(&submitMutex);
     if (!isLocked) Count(g_SubmitCounts.lockMisses);
     for (Kind& kind : kinds) {
         WaitingLists& waiting = kind.waiting[submitBank];
@@ -141,7 +142,7 @@ void GpuJobs::SubmitWaiting() {
         }
         waiting.count = 0;
     }
-    if (isLocked) engine::UnlockMutex(&submitMutex);
+    if (isLocked) nn::os::UnlockMutex(&submitMutex);
 }
 
 void GpuJobs::SubmitWaitingAndHandle(void* pQueue, const u64* pHandle) {
@@ -181,9 +182,9 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
     constexpr u32 kPriorityNormal = 0x20;
     constexpr u16 kKindMaskNoWait = 0x12;
 
-    engine::TryLockMutex(&submitMutex);
+    nn::os::TryLockMutex(&submitMutex);
     ListEvent headEvent;
-    engine::InitializeMutex(&headEvent.mutex, 1, 0);
+    nn::os::InitializeMutex(&headEvent.mutex, 1, 0);
     headEvent.Begin();
 
     GraphicsDevice& device = GetGraphicsDevice();
@@ -277,8 +278,8 @@ void GpuJobs::BeginHead(DrawHolder* pHolder) {
     }
 
     submitBank = recordBank;
-    engine::UnlockMutex(&submitMutex);
-    engine::FinalizeMutex(&headEvent.mutex);
+    nn::os::UnlockMutex(&submitMutex);
+    nn::os::FinalizeMutex(&headEvent.mutex);
 }
 
 }  // namespace agl

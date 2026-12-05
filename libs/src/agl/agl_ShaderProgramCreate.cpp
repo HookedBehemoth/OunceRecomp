@@ -5,6 +5,7 @@
 #include "agl/agl_ShaderReflection.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_Shader.h"
 
 namespace agl {
@@ -78,9 +79,9 @@ void ShaderProgram::Create() {
     flags |= Flag_Tried;
     if (wasReady) {
         nn::os::MutexType& mutex = GetRenderManager().programMutex;
-        engine::LockMutex(&mutex);
+        nn::os::LockMutex(&mutex);
         SelectProgramShaders(this);
-        engine::UnlockMutex(&mutex);
+        nn::os::UnlockMutex(&mutex);
     }
     if (kind == ShaderProgramKind::kStage8 && stages[0].pReflection != nullptr) {
         constexpr s32 Stage8 = 6;

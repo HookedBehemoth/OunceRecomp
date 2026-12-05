@@ -47,8 +47,6 @@ void FlushMappedRange(MemoryPool*, s64 offset, s64 size) {
 }  // namespace agl::detail
 
 // (the environment update's, which the test does not run)
-void nn::os::LockMutex(MutexType*) {}
-void nn::os::UnlockMutex(MutexType*) {}
 void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}
 void agl::ViewFrustumCluster::WriteBlock() {}
 void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,

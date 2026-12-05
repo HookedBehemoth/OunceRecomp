@@ -80,12 +80,11 @@ static_assert(sizeof(CallListeners) == 0x50);
 
 template <typename Function>
 void CallListeners::ForEach(Function function) {
-    const engine::Calls& calls = engine::GetCalls();
-    calls.lock_mutex(&mutex);
+    nn::os::LockMutex(&mutex);
     for (sead::ListNode* pNode = head.next; pNode != &head; pNode = pNode->next) {
         function(reinterpret_cast<const Slot*>(reinterpret_cast<u8*>(pNode) - nodeOffset)->callback);
     }
-    calls.unlock_mutex(&mutex);
+    nn::os::UnlockMutex(&mutex);
 }
 
 CallListeners& GetListeners(PipelineListener::Call call) {

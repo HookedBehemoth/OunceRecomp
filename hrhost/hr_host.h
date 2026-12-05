@@ -526,11 +526,6 @@ typedef struct hr_host_api {
     X(uint32_t, hr_host_display_refresh_wanted, (void* pSettings), (pSettings)) \
     X(uint64_t, hr_host_window_frame_size, (void), ()) \
     X(float, hr_host_sun_shadow_scale, (void), ()) \
-    X(void, hr_host_lock_mutex, (void* pMutex), (pMutex)) \
-    X(void, hr_host_unlock_mutex, (void* pMutex), (pMutex)) \
-    X(uint32_t, hr_host_try_lock_mutex, (void* pMutex), (pMutex)) \
-    X(void, hr_host_initialize_mutex, (void* pMutex, uint32_t recursive, int32_t lockLevel), (pMutex, recursive, lockLevel)) \
-    X(void, hr_host_finalize_mutex, (void* pMutex), (pMutex)) \
     X(void, hr_host_wait_event, (void* pEvent), (pEvent)) \
     X(void, hr_host_signal_event, (void* pEvent), (pEvent)) \
     X(void, hr_host_wait_system_event, (void* pEvent), (pEvent)) \
@@ -545,7 +540,6 @@ typedef struct hr_host_api {
     X(void, hr_host_name_gate_list, (void), ()) \
     X(void, hr_host_name_head_list, (void), ()) \
     X(void, hr_host_adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight), (pX, pY, pWidth, pHeight)) \
-    X(uint32_t, hr_host_is_mutex_held, (void* pMutex), (pMutex)) \
     X(uint32_t, hr_host_park_frames, (void), ()) \
     X(uint32_t, hr_host_park_fill, (void), ()) \
     X(uint64_t, hr_host_transient_range_size, (uint64_t poolSize), (poolSize)) \

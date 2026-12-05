@@ -4,6 +4,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -191,7 +192,7 @@ void DisplayFrame::SubmitPresent() {
 
     GraphicsDevice& device = GetGraphicsDevice();
     nn::gfx::ResourceBackend& gfx = nn::gfx::GetResourceBackend();
-    engine::LockMutex(&device.queueMutex);
+    nn::os::LockMutex(&device.queueMutex);
     gfx.QueueWaitSync(device.pQueue, pWindow->pAcquireSync);
     isPresented = 1;
 
@@ -225,7 +226,7 @@ void DisplayFrame::SubmitPresent() {
     }
 
     CallMember0("DisplayFrame::Timestamps", this, kVirtual_ReadGpuTimestamps);
-    engine::UnlockMutex(&device.queueMutex);
+    nn::os::UnlockMutex(&device.queueMutex);
     engine::SignalEvent(presentDoneEvent);
 }
 
@@ -342,9 +343,9 @@ void DisplayFrame::ProcDraw() {
         u8* pRoot = reinterpret_cast<u8*>(
             engine::RunCode("DisplayFrame::DrawTreeRoot", engine::GetVirtual(pDrawTree, 0), treeRegs).whole);
         void* pTreeMutex = *reinterpret_cast<void* const*>(pRoot + 0x248);
-        if (pTreeMutex != nullptr) engine::LockMutex(pTreeMutex);
+        if (pTreeMutex != nullptr) nn::os::LockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
         engine::GetCalls().sead_method_tree_call(pRoot + 0x1d8);
-        if (pTreeMutex != nullptr) engine::UnlockMutex(pTreeMutex);
+        if (pTreeMutex != nullptr) nn::os::UnlockMutex(static_cast<nn::os::MutexType*>(pTreeMutex));
 
         if (pListener != nullptr) {
             engine::CodeRegisters regs{};

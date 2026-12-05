@@ -5,7 +5,7 @@
 namespace nn::os {
 
 /// The SDK's reader-writer lock object (engine layout; its fields are the SDK's).
-struct ReaderWriterLockType {
+struct alignas(4) ReaderWriterLockType {
     u8 storage[0x30] = {};
 };
 

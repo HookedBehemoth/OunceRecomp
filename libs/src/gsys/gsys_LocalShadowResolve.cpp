@@ -9,6 +9,7 @@
 #include "agl/agl_UniformRing.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_RenderPipeline.h"
@@ -437,9 +438,9 @@ void LocalShadowManager::Draw(agl::DrawHolder& holder, RmViewRecord& view, Rende
         scene::SetTexture(*pView, kTexture_Shared, view.pTextures[kTexture_Shared]);
         WritePassSystemTextureTable(pView, 0);
     }
-    engine::LockMutex(&mutex);
+    nn::os::LockMutex(&mutex);
     Renderer(*this, holder, view, pipeline, camera).Draw(hasPostPass);
-    engine::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

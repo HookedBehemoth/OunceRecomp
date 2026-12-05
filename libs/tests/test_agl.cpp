@@ -14,10 +14,6 @@
 #include "nn/os/os_Tick.h"
 #include "test_harness.h"
 
-void engine::LockMutex(void*) {}
-void engine::UnlockMutex(void*) {}
-void engine::InitializeMutex(void*, u32, s32) {}
-void engine::FinalizeMutex(void*) {}
 void engine::WaitEvent(void*) {}
 void engine::SignalEvent(void*) {}
 void engine::WaitSystemEvent(void*) {}

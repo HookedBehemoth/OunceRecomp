@@ -4,6 +4,7 @@
 #include "agl/agl_ComputeList.h"
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 
 namespace gsys {
 
@@ -13,12 +14,12 @@ constexpr s32 kOwnNumber = -1;
 
 /// The view's event and its value, taken by the first who needs them
 void TakeEvent(RmViewRecord& view, agl::GpuEventManager& manager) {
-    engine::LockMutex(&view.eventMutex);
+    nn::os::LockMutex(&view.eventMutex);
     if (view.eventIndex == RmViewRecord::NoEvent) {
         view.eventValue = static_cast<u32>(agl::GpuEventManager::TakeValue());
         view.eventIndex = static_cast<u16>(manager.TakeEvent());
     }
-    engine::UnlockMutex(&view.eventMutex);
+    nn::os::UnlockMutex(&view.eventMutex);
 }
 
 }  // namespace

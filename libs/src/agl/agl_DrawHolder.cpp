@@ -7,6 +7,7 @@
 #include "agl/agl_LayerList.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 
@@ -103,7 +104,7 @@ void DrawHolder::EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits) 
     if ((flags187 & Flag187_Finish) != 0) {
         flags187 &= ~Flag187_Finish;
         rm.maxImmediateCommandUsed = std::max<u64>(rm.maxImmediateCommandUsed, rm.immediateCommandUsed);
-        engine::UnlockMutex(&rm.immediateMutex);
+        nn::os::UnlockMutex(&rm.immediateMutex);
     }
 }
 

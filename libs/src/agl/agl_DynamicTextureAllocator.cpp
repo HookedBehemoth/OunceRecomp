@@ -9,6 +9,7 @@
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "engine/engine_Virtual.h"
 #include "nn/util/util_Hash.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -36,8 +37,8 @@ u64 AlignUp(u64 value, s32 alignment) {
 }
 
 struct Lock {
-    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
-    ~Lock() { engine::UnlockMutex(&mutex); }
+    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
+    ~Lock() { nn::os::UnlockMutex(&mutex); }
     Lock(const Lock&) = delete;
     nn::os::MutexType& mutex;
 };
@@ -645,7 +646,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
 }
 
 bool DynamicTextureAllocator::IsLockedByThread() {
-    return engine::IsMutexHeld(&textureMutex) != 0 || engine::IsMutexHeld(&memoryMutex) != 0;
+    return nn::os::IsMutexLockedByCurrentThread(&textureMutex) || nn::os::IsMutexLockedByCurrentThread(&memoryMutex);
 }
 
 void DynamicTextureAllocator::Free(DynamicTexture& texture) {

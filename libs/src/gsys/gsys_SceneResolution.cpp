@@ -8,6 +8,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "engine/engine_Virtual.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_GameScene.h"
@@ -455,7 +456,7 @@ void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings&
 void UpdateBakeLights(BakeLightResourceManager& bake) {
     constexpr s32 kState_Loading = 1;
     constexpr s32 kState_Loaded = 2;
-    engine::LockMutex(&bake.mutex);
+    nn::os::LockMutex(&bake.mutex);
     const bool isReady = bake.state == kState_Loading && UpdateResourceHandle(bake.handle, 0);
     const bool isFailed = isReady && IsResourceFailed(bake.handle);
     if (bake.state == BakeLightResourceManager::State_Release || isFailed) {
@@ -464,7 +465,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
     } else if (isReady) {
         bake.state = kState_Loaded;
     }
-    engine::UnlockMutex(&bake.mutex);
+    nn::os::UnlockMutex(&bake.mutex);
 }
 
 }  // namespace

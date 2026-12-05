@@ -6,6 +6,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -145,7 +146,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     const s32 index = static_cast<s32>(NextOf(nextList));
     LayerList& list = GetList(index);
 
-    engine::LockMutex(&mutex);
+    nn::os::LockMutex(&mutex);
     list.memoryIndex = static_cast<u8>((flags & Flag_MostFreeMemory) != 0 ? FindMostFreeMemory() : holder.worker);
     list.commandBank = commandBank;
     list.controlBank = controlBank;
@@ -156,7 +157,7 @@ s32 ListRecorder::Begin(DrawHolder& holder, const BeginInfo& info) {
     const s32 controlUsed = control.used;
     commands.free = 0;
     control.free = 0;
-    engine::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&mutex);
 
     TakeMemory(list, memory, commands, commandUsed, control, controlUsed);
     list.pName = info.pName;
@@ -207,12 +208,12 @@ LayerList& ListRecorder::End(DrawHolder& holder, s32 index) {
     ListMemory& memory = At(pMemories, static_cast<u32>(memoryCount), list.memoryIndex);
     ListMemory::CommandBank& commands = At(memory.pCommandBanks, memory.commandBankCount, list.commandBank);
     ListMemory::ControlBank& control = At(memory.pControlBanks, memory.controlBankCount, list.controlBank);
-    engine::LockMutex(&mutex);
+    nn::os::LockMutex(&mutex);
     commands.used = static_cast<s32>((static_cast<u32>(commands.used) + list.commandUsed + 3u) & ~3u);
     commands.free = memory.commandSize - static_cast<u32>(commands.used);
     control.used = static_cast<s32>((static_cast<u32>(control.used) + list.controlUsed + 7u) & ~7u);
     control.free = memory.controlSize - static_cast<u32>(control.used);
-    engine::UnlockMutex(&mutex);
+    nn::os::UnlockMutex(&mutex);
 
     if (holder.pList != nullptr) holder.pList->pHolder = nullptr;
     holder.Detach();

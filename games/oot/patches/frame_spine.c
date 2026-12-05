@@ -18,12 +18,7 @@ uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 const hr_host_api *hr_host_table(void);       /* hr_host.c */
 void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
-void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
-void imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE(Ctx *c);
-void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
-void imp__ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE(Ctx *c);
-void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
-void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);
+void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);     /* nn_os_sync.c */
 void imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(Ctx *c);
 void imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(Ctx *c);
 
@@ -153,11 +148,6 @@ static void delegate_invoke(void *code, const void *delegate, const void *argume
 /* (while libs' version is compared, the game's has told the listener already) */
 
 /* ---- the operating system, and the renderer */
-static void lock_mutex(void *m) { call_host(imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
-uint32_t hr_host_try_lock_mutex(void *m) {
-    return (uint32_t)call_host(imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) & 1;
-}
-static void unlock_mutex(void *m) { call_host(imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1); }
 /* (the SDK's waits for a value: the game's threads wait with the same) */
 GUEST_FN(0x85786980, x0, std_libcpp_atomic_monitor, as(x0, const void *, value));
 GUEST_FN(0x857869d0, none, std_libcpp_atomic_wait, as(x0, const void *, value), as(x1, uint64_t, monitor));
@@ -178,15 +168,7 @@ static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
 const hr_host_api *frame_spine_any(void);
-/* The transient textures. Who places and parks them is fixed for the whole run:
-   - hr.spine on: libs (agl_DynamicTexturePlaces.h), also for the game's code, whose calls the patches of dta_alloc and
-     dta_free (frame_spine_draw.c) lead to libs' allocator, also inside a checked function's game version;
-   - hr.spine off: rt_slots.c, through target_patch (patches.h). With libs' none of its functions does anything. */
-void imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE(Ctx *c);   /* nn_os_sync.c */
 uint64_t nvn_virtual_pool_tail(void);                                         /* nvn_native.c */
-uint32_t hr_host_is_mutex_held(void *m) {
-    return call_host(imp__ZN2nn2os28IsMutexLockedByCurrentThreadEPKNS0_9MutexTypeE, (uint64_t[]){ARG(m)}, 1) != 0;
-}
 uint32_t hr_host_park_frames(void) {
     const int v = (int)setting_int(SET_RT_PARK_FRAMES);
     return v > 0 ? (uint32_t)v : 1;
@@ -294,22 +276,6 @@ static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", mess
 struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_FIELD) ENGINE_SYSTEM_LIST(CALL_FIELD) };
 #define CALL_ENTRY(result, name, parameters) .name = name,
 /* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
-void hr_host_lock_mutex(void *m) { lock_mutex(m); }
-void hr_host_unlock_mutex(void *m) { unlock_mutex(m); }
-void hr_host_initialize_mutex(void *m, uint32_t recursive, int32_t lock_level) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    c.x[0] = ARG(m);
-    c.x[1] = recursive;
-    c.x[2] = (uint32_t)lock_level;
-    imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(&c);
-}
-void hr_host_finalize_mutex(void *m) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    c.x[0] = ARG(m);
-    imp__ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE(&c);
-}
 void hr_host_wait_event(void *e) {
     Ctx c;
     memset(&c, 0, sizeof c);

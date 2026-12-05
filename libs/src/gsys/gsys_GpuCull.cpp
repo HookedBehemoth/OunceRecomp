@@ -7,6 +7,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "gsys/gsys_JobRecord.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -97,7 +98,7 @@ u32 GpuCull::WriteList() {
             isFull = true;
         }
         Group& group = pGroups[static_cast<u32>(index) < static_cast<u32>(groupCount) ? index : 0];
-        engine::LockMutex(&group.mutex);
+        nn::os::LockMutex(&group.mutex);
         const bool isDrawn = group.lastFrame == thisFrame;
         if (group.instanceCount >= 1 && (isDrawn || !isFull)) {
             if (!isDrawn) ++extra;
@@ -105,7 +106,7 @@ u32 GpuCull::WriteList() {
             std::memcpy(block.GetMemberData(0) + written * sizeof(ListEntry), &entry, sizeof(entry));
             ++written;
         }
-        engine::UnlockMutex(&group.mutex);
+        nn::os::UnlockMutex(&group.mutex);
     }
     return written;
 }

@@ -12,11 +12,6 @@ u64 PictureSize() { return CALL_HOST(picture_size); }
 u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(display_refresh_wanted, pSettings); }
 u64 WindowFrameSize() { return CALL_HOST(window_frame_size); }
 f32 SunShadowScale() { return CALL_HOST(sun_shadow_scale); }
-void LockMutex(void* pMutex) { CALL_HOST(lock_mutex, pMutex); }
-void UnlockMutex(void* pMutex) { CALL_HOST(unlock_mutex, pMutex); }
-u32 TryLockMutex(void* pMutex) { return CALL_HOST(try_lock_mutex, pMutex); }
-void InitializeMutex(void* pMutex, u32 recursive, s32 lockLevel) { CALL_HOST(initialize_mutex, pMutex, recursive, lockLevel); }
-void FinalizeMutex(void* pMutex) { CALL_HOST(finalize_mutex, pMutex); }
 void WaitEvent(void* pEvent) { CALL_HOST(wait_event, pEvent); }
 void SignalEvent(void* pEvent) { CALL_HOST(signal_event, pEvent); }
 void WaitSystemEvent(void* pEvent) { CALL_HOST(wait_system_event, pEvent); }
@@ -31,7 +26,6 @@ void NameComputeList() { CALL_HOST(name_compute_list); }
 void NameGateList() { CALL_HOST(name_gate_list); }
 void NameHeadList() { CALL_HOST(name_head_list); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(adjust_viewport, pX, pY, pWidth, pHeight); }
-u32 IsMutexHeld(void* pMutex) { return CALL_HOST(is_mutex_held, pMutex); }
 u32 ParkFrames() { return CALL_HOST(park_frames); }
 u32 ParkFill() { return CALL_HOST(park_fill); }
 u64 TransientRangeSize(u64 poolSize) { return CALL_HOST(transient_range_size, poolSize); }

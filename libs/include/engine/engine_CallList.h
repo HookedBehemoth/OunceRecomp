@@ -23,8 +23,6 @@
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, lock_mutex, (void* pMutex)) \
-    ENGINE_CALL(void, unlock_mutex, (void* pMutex)) \
     ENGINE_CALL(uint32_t, worker_index, (void)) \
     ENGINE_CALL(void, fatal, (const char* pMessage))
 

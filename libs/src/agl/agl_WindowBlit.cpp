@@ -7,6 +7,7 @@
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
@@ -247,7 +248,7 @@ void BlitWindow::RecreateIfDirty() {
     nn::gfx::Sync::Wait(pAcquireSync, kForever);
 
     GraphicsDevice& device = GetGraphicsDevice();
-    engine::LockMutex(&device.queueMutex);
+    nn::os::LockMutex(&device.queueMutex);
     nn::gfx::Queue::Finish(device.pQueue);
     gfx.WindowFinalize(pNvnWindow);
 
@@ -283,7 +284,7 @@ void BlitWindow::RecreateIfDirty() {
     gfx.WindowSetNumActiveTextures(pNvnWindow, numActiveTextures);
     gfx.WindowSetCrop(pNvnWindow, x0, y0, x1, y1);
     formatDirty = 0;
-    engine::UnlockMutex(&device.queueMutex);
+    nn::os::UnlockMutex(&device.queueMutex);
 }
 
 void BlitWindow::InitBuffers(void* pHeap) {

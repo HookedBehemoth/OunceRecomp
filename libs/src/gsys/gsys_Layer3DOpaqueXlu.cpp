@@ -9,6 +9,7 @@
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_VolumeMask.h"
@@ -241,12 +242,12 @@ void OpaqueXluStep::DrawSunShadowAfterOpaque() {
 /// The list waits for the compute work of the view (the view's event is taken by whoever asks first)
 void OpaqueXluStep::WaitForEvent() {
     agl::GpuEventManager& manager = agl::GpuEventManager::Get();
-    engine::LockMutex(&view.eventMutex);
+    nn::os::LockMutex(&view.eventMutex);
     if (view.eventIndex == RmViewRecord::NoEvent) {
         view.eventValue = static_cast<u32>(agl::GpuEventManager::TakeValue());
         view.eventIndex = static_cast<u16>(manager.TakeEvent());
     }
-    engine::UnlockMutex(&view.eventMutex);
+    nn::os::UnlockMutex(&view.eventMutex);
     manager.Wait(holder, view.eventIndex, view.eventValue);
 }
 

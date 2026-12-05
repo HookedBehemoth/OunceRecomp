@@ -35,8 +35,6 @@ constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHash
 
 namespace nn::os {
 
-void LockMutex(MutexType* pMutex) { engine::LockMutex(pMutex); }
-void UnlockMutex(MutexType* pMutex) { engine::UnlockMutex(pMutex); }
 u64 GetTlsValue(TlsSlot slot) { return reinterpret_cast<u64>(engine::ThreadValue(slot.innerValue)); }
 s32 GetCurrentCoreNumber() { return static_cast<s32>(engine::WorkerIndex()); }
 

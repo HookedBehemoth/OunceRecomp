@@ -6,6 +6,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -36,8 +37,8 @@ constexpr u32 Unk10 = 1u << 10;
 }  // namespace BuilderFlag
 
 struct Lock {
-    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { engine::LockMutex(&mutex); }
-    ~Lock() { engine::UnlockMutex(&mutex); }
+    explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
+    ~Lock() { nn::os::UnlockMutex(&mutex); }
     Lock(const Lock&) = delete;
     nn::os::MutexType& mutex;
 };
