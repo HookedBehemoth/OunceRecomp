@@ -151,10 +151,6 @@ GUEST_FN(0x85786920, none, std_cxx_atomic_notify_all, as(x0, const void *, value
 uint64_t hr_host_atomic_monitor(const void *value) { return std_libcpp_atomic_monitor(value); }
 void hr_host_atomic_wait(const void *value, uint64_t monitor) { std_libcpp_atomic_wait(value, monitor); }
 void hr_host_atomic_notify_all(const void *value) { std_cxx_atomic_notify_all(value); }
-void *hr_host_thread_value(uint32_t slot) {
-    const uint64_t v = hos_tls_value(slot);
-    return v ? GP(v) : NULL;
-}
 static uint32_t worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
     const uint64_t v = hos_tls_value(g_worker_tls_slot);
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);

@@ -526,7 +526,6 @@ typedef struct hr_host_api {
     X(void, hr_host_atomic_wait, (const void* pValue, uint64_t monitor), (pValue, monitor)) \
     X(void, hr_host_atomic_notify_all, (const void* pValue), (pValue)) \
     X(uint32_t, hr_host_worker_index, (void), ()) \
-    X(void*, hr_host_thread_value, (uint32_t slot), (slot)) \
     X(void, hr_host_adjust_viewport, (int32_t* pX, int32_t* pY, uint32_t* pWidth, uint32_t* pHeight), (pX, pY, pWidth, pHeight)) \
     X(uint32_t, hr_host_park_frames, (void), ()) \
     X(uint32_t, hr_host_park_fill, (void), ()) \

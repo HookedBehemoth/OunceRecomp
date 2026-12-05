@@ -3,6 +3,7 @@
 #include "engine/engine_Virtual.h"
 #include "engine/engine_Waits.h"
 #include "game_call.h"
+#include "nn/os/os_Thread.h"
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_FrameWhole.h"
 #include "ounce/ounce_Passes.h"
@@ -22,7 +23,7 @@ u64 AtomicMonitor(const void* pValue) { return CALL_HOST(atomic_monitor, pValue)
 void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(atomic_wait, pValue, monitor); }
 void AtomicNotifyAll(const void* pValue) { CALL_HOST(atomic_notify_all, pValue); }
 u32 WorkerIndex() { return CALL_HOST(worker_index); }
-void*ThreadValue(u32 slot) { return CALL_HOST(thread_value, slot); }
+void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
 void NameLayerList() { ounce::NameLayerList(); }
 void NameComputeList() { ounce::NameComputeList(); }

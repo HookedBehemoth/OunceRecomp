@@ -118,7 +118,6 @@ int hos_current_core(uint64_t lr);   /* (hos_thread.c) GetCurrentCoreNumber for 
 int hos_cv_sleep(os_cond *cv, os_mutex *lk, int64_t timeout_ns);   /* os_cond_wait for guest threads: 0 or OS_ETIMEDOUT */
 void hos_thread_stack(HosThread *t, uint64_t *addr, uint64_t *size);
 uint64_t hos_thread_tlr(HosThread *t);   /* its TPIDRRO_EL0: the thread local region */
-uint64_t *hos_tls_slots(HosThread *t);                     /* nn::os TLS slot values */
 #define HOS_TLS_SLOTS 32
 Ctx *hos_boot_main_thread(uint64_t stack_size);           /* the calling host thread becomes the guest main thread */
 /* the kernel side: Horizon handles and blocking for hos_svc.c's arbitration */

@@ -33,13 +33,6 @@ constexpr usize kVirtual_Accepts = 4, kVirtual_ReadyCount = 4, kVirtual_NameHash
 
 }  // namespace
 
-namespace nn::os {
-
-u64 GetTlsValue(TlsSlot slot) { return reinterpret_cast<u64>(engine::ThreadValue(slot.innerValue)); }
-s32 GetCurrentCoreNumber() { return static_cast<s32>(engine::WorkerIndex()); }
-
-}  // namespace nn::os
-
 namespace agl {
 
 u32 GetGraphicsDepthMode() { return *static_cast<const u32*>(Addresses().pGraphicsDepthMode); }

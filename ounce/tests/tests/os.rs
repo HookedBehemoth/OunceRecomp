@@ -15,25 +15,17 @@ fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: 
     compile(compiler, &args, &t.join("fixture"))
 }
 
-fn libs_os_objs(t: &Tmp) -> Vec<String> {
-    let mut objs = Vec::new();
-    let inc_libs = inc("libs/include");
-    for rel in [
-        "os_ConditionVariable.cpp",
-        "os_Event.cpp",
-        "os_Futex.cpp",
-        "os_Futex.linux.cpp",
-        "os_Mutex.cpp",
-        "os_Once.cpp",
-        "os_ReaderWriterLock.cpp",
-    ] {
-        let obj = t.join(&format!("{}.o", rel.replace('.', "_")));
-        let src = path("libs/src/os").join(rel);
-        run(std::process::Command::new(cxx())
-            .args(["-c", "-std=c++20", "-O2", &inc_libs, src.to_str().unwrap(), "-o", obj.to_str().unwrap()]));
-        objs.push(obj.display().to_string());
-    }
-    objs
+fn libnn() -> &'static str {
+    static LIB: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LIB.get_or_init(|| {
+        let build = path("work/renderer");
+        if build.join("build.ninja").exists() {
+            run(std::process::Command::new("ninja").args(["-C", build.to_str().unwrap(), "libs/libnn.a"]));
+        }
+        let lib = build.join("libs/libnn.a");
+        assert!(lib.exists(), "{}: build work/renderer first", lib.display());
+        lib.display().to_string()
+    })
 }
 
 /// os.h and os_linux.c under load: the locks exclude, the condition variable, event and semaphore lose no wake-up,
@@ -42,12 +34,12 @@ fn libs_os_objs(t: &Tmp) -> Vec<String> {
 fn os() {
     let t = Tmp::new("os");
     let os_linux = path("runtime/os/os_linux.c");
-    let mut args = vec![
+    let lib = libnn().to_string();
+    let args = vec![
         "-std=c11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
         inc("runtime/os"), fixture_path("os_test.c").display().to_string(), os_linux.display().to_string(),
+        lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
-    args.extend(libs_os_objs(&t));
-    args.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
     let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let exe = compile(&cc(), &refs, &t.join("os_test"));
     run(&mut clean(&exe));
@@ -65,14 +57,14 @@ fn os() {
 #[test]
 fn os_mem_watch() {
     let t = Tmp::new("os-mem-watch");
-    let mut args = vec![
+    let lib = libnn().to_string();
+    let args = vec![
         "-std=gnu11".to_string(), "-O2".to_string(), "-Wall".to_string(), "-Wextra".to_string(), "-Werror".to_string(),
         inc("runtime/os"), fixture_path("os_mem_watch_test.c").display().to_string(),
         path("runtime/os/os_guest_linux.c").display().to_string(),
         path("runtime/os/os_linux.c").display().to_string(),
+        lib, "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
     ];
-    args.extend(libs_os_objs(&t));
-    args.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
     let refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let exe = compile(&cc(), &refs, &t.join("os_mem_watch_test"));
     run(&mut clean(&exe));
@@ -102,9 +94,11 @@ fn hos_fp_thread_syncs() {
 #[test]
 fn hos_fp() {
     let t = Tmp::new("hos-fp");
-    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
-    tail.extend(libs_os_objs(&t));
-    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string()]);
+    let tail = [
+        path("runtime/os/os_linux.c").display().to_string(),
+        libnn().to_string(),
+        "-lstdc++".to_string(), "-lpthread".to_string(),
+    ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "t.c", &fixture("hos_fp_test.c"),
                     &["-O1", "-w", "-D_GNU_SOURCE", &inc("runtime"), &inc("runtime/os")],
@@ -156,9 +150,11 @@ fn fs_links() {
     ]
     .join("\n");
     let t = Tmp::new("fs-links");
-    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
-    tail.extend(libs_os_objs(&t));
-    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let tail = [
+        path("runtime/os/os_linux.c").display().to_string(),
+        libnn().to_string(),
+        "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
+    ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("fs_links_test.c").replace("@PIECES@", &pieces),
                     &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
@@ -183,9 +179,11 @@ fn record_saves() {
     .join("\n");
     assert!(main.contains("copy_saves(hos_user_dir, user)"), "hos_main.c: input.record no longer copies through copy_saves");
     let t = Tmp::new("record-saves");
-    let mut tail = vec![path("runtime/os/os_linux.c").display().to_string()];
-    tail.extend(libs_os_objs(&t));
-    tail.extend(["-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string()]);
+    let tail = [
+        path("runtime/os/os_linux.c").display().to_string(),
+        libnn().to_string(),
+        "-lstdc++".to_string(), "-lpthread".to_string(), "-ldl".to_string(),
+    ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "fixture.c", &fixture("record_saves_test.c").replace("@PIECES@", &pieces),
                     &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
@@ -205,7 +203,9 @@ fn core_number() {
         .replace("@CORES@", block(&src, "int hos_cores(void) {"))
         .replace("@CORE@", block(&src, "int hos_thread_core(HosThread *t) {"));
     let t = Tmp::new("core-number");
-    let exe = build(&t, &cc(), "t.c", &code, &["-std=c11", "-Wall", "-Werror"], &[]);
+    let inc_libs = inc("libs/include");
+    let code = format!("#include \"nn/os/os_SyncApi.h\"\n{}", code);
+    let exe = build(&t, &cc(), "t.c", &code, &["-std=c11", "-Wall", "-Werror", &inc_libs], &[libnn(), "-lstdc++"]);
     run(&mut clean(&exe));
 }
 

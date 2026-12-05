@@ -11,6 +11,7 @@
 #include <string.h>
 #include "os.h"
 #include <emmintrin.h>
+#include "nn/os/os_SyncApi.h"
 
 struct HosThread {
     Ctx ctx;
@@ -18,7 +19,6 @@ struct HosThread {
     uint64_t tls_block, tlr;
     int priority, ideal_core;
     uint64_t core_mask;
-    uint64_t tls_slots[HOS_TLS_SLOTS];
     char name[48];
     os_thread *handle;
     int started;
@@ -64,7 +64,6 @@ Ctx *hos_ctx(void) { return cur ? (cur->run_ctx ? cur->run_ctx : &cur->ctx) : NU
 uint64_t hos_thread_guest(HosThread *t) { return t->guest_tt; }
 uint64_t hos_thread_id(HosThread *t) { return t->id; }
 const char *hos_thread_name(HosThread *t) { return t->name; }
-uint64_t *hos_tls_slots(HosThread *t) { return t->tls_slots; }
 /* The core a thread runs on. Most of TOTK's threads have no ideal core (-2, "use default") and a one-core affinity
    mask, so the mask decides; the engine keys per-core resources (its command memory arenas, for one) on
    GetCurrentCoreNumber, so threads pinned to different cores must report different ones. */
@@ -73,6 +72,7 @@ void hos_thread_affinity(HosThread *t, int ideal, uint64_t mask) {
                            (unsigned long long)mask, t->ideal_core, (unsigned long long)t->core_mask);
     if (ideal >= 0) t->ideal_core = ideal;
     if (mask) t->core_mask = mask;
+    if (t == cur) nn_os_thread_set_current_core(t->ideal_core, t->core_mask);
 }
 uint64_t hos_thread_mask(HosThread *t) { return t->core_mask; }
 
@@ -80,7 +80,7 @@ uint64_t hos_thread_mask(HosThread *t) { return t->core_mask; }
    per-core arrays have six entries (indexed by the core number its threads cache at their start, `cmp w0, #6`, core 6 and
    up sharing entry 0), and its threads' masks stay within 0x3f. Guest threads run on all of the host's CPUs whatever
    this says. */
-int hos_cores(void) { return 6; }
+int hos_cores(void) { return nn_os_thread_cores(); }
 /* The core number the running thread reads (GetCurrentCoreNumber, svc GetCurrentProcessorNumber; lr: the guest
    caller, counted for hos_thread_dump). OoT's sead thread entry (0x834a2e50) keeps a one-core thread's number + 1 in
    a TLS slot at its start, and 324 call sites read that slot, falling back to asking (166 of them index a six-entry
@@ -95,13 +95,7 @@ int hos_current_core(uint64_t lr) {
 }
 int hos_thread_core(HosThread *t) {
     if (!t) return 0;
-    const int n = hos_cores();
-    const uint64_t m = t->core_mask;
-    /* a one-core mask: its core; else the ideal core when the mask has it (or there is no mask); else the mask's lowest
-       core, wrapped (a mask past the six cores shares a number). Never a core outside the mask */
-    if (m && !(m & (m - 1))) return (int)(__builtin_ctzll(m) % (unsigned)n);
-    if (t->ideal_core >= 0 && (!m || (m >> t->ideal_core & 1))) return t->ideal_core % n;
-    return m ? (int)(__builtin_ctzll(m) % (unsigned)n) : 0;
+    return nn_os_thread_core_of(t->ideal_core, t->core_mask);
 }
 void hos_thread_stack(HosThread *t, uint64_t *addr, uint64_t *size) { *addr = t->stack; *size = t->stack_size; }
 uint64_t hos_thread_tlr(HosThread *t) { return t->tlr; }
@@ -257,6 +251,7 @@ Ctx *hos_boot_main_thread(uint64_t stack_size) {
     setup_guest(t);
     t->ctx.x[31] = (t->stack + stack_size) & ~15ULL;
     cur = t;
+    nn_os_thread_set_current_core(t->ideal_core, t->core_mask);
     track(t);
     return &t->ctx;
 }
@@ -264,6 +259,7 @@ Ctx *hos_boot_main_thread(uint64_t stack_size) {
 static void thread_main(void *p) {
     HosThread *t = (HosThread *)p;
     cur = t;
+    nn_os_thread_set_current_core(t->ideal_core, t->core_mask);
     Ctx *c = &t->ctx;
     c->x[0] = t->arg;
     c->x[30] = 0;
@@ -564,24 +560,21 @@ void hos_sleep_logged(int64_t ns, uint64_t lr) {
 
 HLE(_ZN2nn2os11SleepThreadENS_8TimeSpanE) { hos_sleep_logged((int64_t)ARG(0), c->x[30]); }
 
-/* ---- TLS slots --------------------------------------------------------------------------------------------- */
-static volatile int32_t slot_used[HOS_TLS_SLOTS];
-
+/* ---- TLS slots: in libs/src/os/os_Thread.cpp ------------------------------------------------------------- */
 /* nn::os::AllocateTlsSlot(TlsSlot*, void (*)(unsigned long)) -> Result */
 HLE(_ZN2nn2os15AllocateTlsSlotEPNS0_7TlsSlotEPFvmE) {
-    for (int i = 0; i < HOS_TLS_SLOTS; i++) {
-        if (!os_atomic_cas(&slot_used[i], 0, 1)) {
-            G32(ARG(0)) = (uint32_t)i;
-            RET(0);
-            return;
-        }
+    uint32_t slot = 0;
+    if (nn_os_tls_alloc(&slot)) {
+        G32(ARG(0)) = slot;
+        RET(0);
+    } else {
+        RET(0x2C01);   /* os::ResultOutOfResource */
     }
-    RET(0x2C01);   /* os::ResultOutOfResource */
 }
 
-HLE(_ZN2nn2os11FreeTlsSlotENS0_7TlsSlotE) { if ((uint32_t)ARG(0) < HOS_TLS_SLOTS) slot_used[(uint32_t)ARG(0)] = 0; }
-HLE(_ZN2nn2os11GetTlsValueENS0_7TlsSlotE) { RET((uint32_t)ARG(0) < HOS_TLS_SLOTS ? cur->tls_slots[(uint32_t)ARG(0)] : 0); }
-HLE(_ZN2nn2os11SetTlsValueENS0_7TlsSlotEm) { if ((uint32_t)ARG(0) < HOS_TLS_SLOTS) cur->tls_slots[(uint32_t)ARG(0)] = ARG(1); }
+HLE(_ZN2nn2os11FreeTlsSlotENS0_7TlsSlotE) { nn_os_tls_free((uint32_t)ARG(0)); }
+HLE(_ZN2nn2os11GetTlsValueENS0_7TlsSlotE) { RET(nn_os_tls_get((uint32_t)ARG(0))); }
+HLE(_ZN2nn2os11SetTlsValueENS0_7TlsSlotEm) { nn_os_tls_set((uint32_t)ARG(0), ARG(1)); }
 
 /* ---- ticks ------------------------------------------------------------------------------------------------- */
 /* log.tick (diagnostic): who reads the clock, by caller (LR), every 5 s */
@@ -775,4 +768,4 @@ int hos_cv_sleep(os_cond *cv, os_mutex *lk, int64_t timeout_ns) {
 }
 
 /* the running guest thread's value in a TLS slot (what nn::os::GetTlsValue answers it) */
-uint64_t hos_tls_value(uint32_t slot) { return cur && slot < HOS_TLS_SLOTS ? cur->tls_slots[slot] : 0; }
+uint64_t hos_tls_value(uint32_t slot) { return nn_os_tls_get(slot); }
