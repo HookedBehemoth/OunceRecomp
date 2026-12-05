@@ -120,7 +120,7 @@ void diag_trace_frame(void) {
     checked = 1;
     if (ntraces < 0) trace_parse();
     static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0, 0x8029fef0, 0x80265760,
-                                    0x8027abf8, 0x8027ac9c, 0x8027aed4, 0x8007de00, 0x8006ec60};
+                                    0x8027abf8, 0x8027ac9c, 0x8027aed4, 0x8006ec60};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
         for (size_t s = 0; s < sizeof sites / sizeof *sites; s++) ok |= sites[s] == traces[i].pc;
@@ -1548,12 +1548,6 @@ PATCH_AT(0x8027aed4, word(0xf9400ff3), before, none, diag_trace_8027aed4, x0, x1
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x8027aed4, x, x29, x30);
-}
-/* (job_gpu_sync: pacibsp (A13)) */
-PATCH_AT(0x8007de00, word(0xd503237f), before, none, diag_trace_8007de00, x0, x1, x2, x3, x29, x30) {
-    if (!*setting_str(SET_DBG_TRACE)) return;
-    const uint64_t x[4] = {x0, x1, x2, x3};
-    trace_hit(0x8007de00, x, x29, x30);
 }
 /* (pass_pause_texture: pacibsp (A13)) */
 PATCH_AT(0x8006ec60, word(0xd503237f), before, none, diag_trace_8006ec60, x0, x1, x2, x3, x29, x30) {

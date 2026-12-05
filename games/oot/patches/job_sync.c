@@ -30,11 +30,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-GUEST_FN(0x8067c310, none, job_occlusion_grid_dispatch, as(x0, uint64_t, entry), as(x1, uint64_t, drawctx), as(x2, uint64_t, a2),
-         as(x3, uint64_t, a3));
 GUEST_FN_PTR(nvn_wait_event, none, as(x0, uint64_t, cmd), as(x1, uint64_t, event), as(w2, uint32_t, mode), as(w3, uint32_t, value));
 GUEST_FN_PTR(nvn_barrier, none, as(x0, uint64_t, cmd), as(w1, uint32_t, bits));
-GUEST_FN_PTR(nvn_call_commands, none, as(x0, uint64_t, cmd), as(w1, uint32_t, count), as(x2, uint64_t, handles));
 
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 uint64_t eng_jobs_current(uint64_t *view);   /* eng_jobs.c */
@@ -161,47 +158,6 @@ static int keep_grid(uint64_t view, uint64_t entry, uint64_t x2, uint64_t x3) {
     os_mutex_unlock(&kept_lock);
     if (room) os_atomic_inc(&n.dispatches);
     return room;
-}
-
-/* the view record's kept ops, on the list that calls its jobs, just before it calls them */
-static void job_sync_place(uint64_t view, uint64_t drawctx) {
-    const uint64_t cmd = G64(drawctx + 216);
-    Kept k;
-    int have = 0;
-    os_mutex_lock(&kept_lock);
-    for (int i = 0; i < NV_; i++)
-        if (kept[i].view == view) {
-            k = kept[i];
-            kept[i].nw = kept[i].nd = 0, kept[i].bits = 0;
-            have = k.nw || k.nd || k.bits;
-            break;
-        }
-    os_mutex_unlock(&kept_lock);
-    os_atomic_inc(&n.calls);
-    if (!have) return;
-    os_atomic_inc(&n.calls_kept);
-    /* The kept grid dispatches go before the job's commands. Inside the job they sat between its items, before most
-       of its draws (the frozen back end runs them there: its corner table holds the depth drawn so far, 0.95-1.0); after
-       the job (M3a's place) they sampled the finished depth, the same depth 8df993dd samples later, so every corner was
-       marked unchanged (-1) and the grid compute wrote every tile negated: the CPU culler then culled almost nothing
-       (Kokiri 1079 draws a frame against the frozen back end's 685). Before the job they see the depth before its draws
-       (1.0, cleared): the grid is the frozen one's and the frame draws 684. Exact would be the
-       job cut at the dispatch; not done */
-    for (int i = 0; i < k.nw; i++) nvn_wait_event(P_WAIT, cmd, k.w[i].ev, k.w[i].mode, k.w[i].value);
-    if (k.bits) nvn_barrier(P_BARRIER, cmd, k.bits);
-    for (int i = 0; i < k.nd; i++) job_occlusion_grid_dispatch(k.d[i].entry, drawctx, k.d[i].x2, k.d[i].x3);
-    os_atomic_add(&n.placed_waits, k.nw);
-    os_atomic_add(&n.placed_barriers, k.bits ? 1 : 0);
-    os_atomic_add(&n.placed_dispatches, k.nd);
-}
-
-/* the job-call site, f_806688c0's CallCommands (cmd, count, handles) with the view record (x21) and the list's draw
-   context ([sp + 0x10]). (libs keeps its own jobs' work, agl_JobWork.h) */
-PATCH_AT(0x80668c80, word(0xd63f0100), instead, none, job_sync_call, guest(computed), as(x8, proc),
-         as(x0, cmd), as(w1, count), as(x2, handles), as(x21, view), as(ld(sp, 0x10), drawctx)) {
-    expect(proc, P_CALL, 0x80668c80, "nvnCommandBufferCallCommands");
-    job_sync_place(view, drawctx);
-    nvn_call_commands(proc, cmd, count, handles);
 }
 
 /* the occlusion grid's dispatch (grid entry, drawctx, flag, flag): kept for the view's job (its x0 left as it came), or

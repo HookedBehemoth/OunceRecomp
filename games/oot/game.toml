@@ -23,7 +23,7 @@ patches = [
     "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/terrain_spine.c", "patches/frame_spine_read.c", "patches/frame_spine_foliage.c", "patches/frame_spine_blocks.c", "patches/frame_submit.c", "patches/list_kinds.c", "patches/assets.c", "patches/depth_copy.c", "patches/diag_env.c", "patches/diag_trace.c",
     "patches/diag_nodata.c", "patches/job_sync.c",
     "patches/cull_lists.c", "patches/mesh_binds.c",
- "patches/movie.c", "patches/ndsr.c", "patches/passes.c", "patches/patch_log.c",
+ "patches/movie.c", "patches/ndsr.c", "patches/patch_log.c",
     "patches/sky_lut.c", "patches/tex_dedup.c", "patches/texdata.c",
     "patches/eng_jobs.c", "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
     "patches/pools.c", "patches/tex_cpu.c", "patches/hooks.c",

@@ -34,7 +34,6 @@ PATCH_AT_SITE(0x80293458, word(0xf9400108), after, none, list_kind, k(6));
 PATCH_AT_SITE(0x8007b0c0, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x8007b9f8, word(0xf9400108), after, none, list_kind, k(17));
 PATCH_AT_SITE(0x802eb3f4, word(0xf94002e8), after, none, list_kind, k(18));
-PATCH_AT_SITE(0x80665ff4, word(0xf9400108), after, none, list_kind, k(20));
 PATCH_AT_SITE(0x80bd2490, word(0x97e21748), before, none, list_kind, k(21));
 PATCH_AT_SITE(0x834bb874, word(0x973e724f), before, none, list_kind, k(21));
 PATCH_AT_SITE(0x83a6d3f4, word(0x9727ab6f), before, none, list_kind, k(21));
