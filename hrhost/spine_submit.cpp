@@ -90,3 +90,6 @@ SPINE_ENTRY void hr_host_spine_window_init_buffers(void* window, void* heap) {
 SPINE_ENTRY int32_t hr_host_spine_jobs_begin_list(void* jobs, void* holder, uint32_t kind, int32_t sort_key) {
     return static_cast<agl::GpuJobs*>(jobs)->BeginList(*static_cast<agl::DrawHolder*>(holder), kind, sort_key, true);
 }
+SPINE_ENTRY void hr_host_spine_jobs_begin_head(void* jobs, void* holder) {
+    static_cast<agl::GpuJobs*>(jobs)->BeginHead(static_cast<agl::DrawHolder*>(holder));
+}

@@ -390,3 +390,14 @@ PATCH_FUNC(0x834c0660, word(0xd503237f), body(0x8f7b818cdc07f8af), aapcs, w0, jo
     count_call(&n, "jobs_begin_list");
     return api->spine_jobs_begin_list(GP(jobs), GP(holder), (uint32_t)kind, (int32_t)sort_key);
 }
+
+PATCH_FUNC(0x80665980, word(0xd503237f), body(0xc204a08a334808fc), aapcs, none, frame_head_begin, orig, as(x0, jobs), as(x1, holder)) {
+    const hr_host_api *api = frame_spine_any();
+    if (!api) {
+        guest_orig(orig, jobs, holder);
+        return;
+    }
+    static volatile int32_t n;
+    count_call(&n, "frame_head_begin");
+    api->spine_jobs_begin_head(GP(jobs), holder ? GP(holder) : NULL);
+}

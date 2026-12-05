@@ -12,6 +12,11 @@ struct GpuJobs {
     static constexpr u16 Flag_AsyncCompute = 1u << 0;      // else the work goes into the parent's list
     static constexpr u16 Flag_RestoreOverlap = 1u << 2;
     static constexpr u16 Flag_AlwaysSetOverlap = 1u << 3;
+    static constexpr u16 Flag_HeadSignalEvent = 1u << 4;
+    static constexpr u16 Flag_HeadWaitEvent = 1u << 5;
+    static constexpr u16 Flag_HeadInitPools = 1u << 6;
+    static constexpr u16 Flag_HeadInitScratch = 1u << 7;
+    static constexpr u16 Flag_HeadAny = Flag_HeadWaitEvent | Flag_HeadInitPools | Flag_HeadInitScratch;
     static constexpr u16 OverlapFlag_Off = 1u << 5;        // (wins over _On)
     static constexpr u16 OverlapFlag_On = 1u << 6;
 
@@ -27,10 +32,33 @@ struct GpuJobs {
     };
     static_assert(sizeof(WaitingLists) == 0x10);
 
+    struct TimestampReport {
+        u64 gpuAddress = 0;            // +0x00
+        u64 offset = 0;                // +0x08
+        u64 unk10 = 0;                 // +0x10
+        void* pPool = nullptr;         // +0x18
+        const u8* const* ppMemory = nullptr;   // +0x20
+    };
+    static_assert(sizeof(TimestampReport) == 0x28);
+
+    struct TimestampRing {
+        u8 reserved00[8] = {};
+        u32 count = 0;                 // +0x08
+        u8 reserved0c[4] = {};
+        TimestampReport* pReports = nullptr;   // +0x10
+        u32 next = 0;                  // +0x18
+    };
+    static_assert(NN_OFFSETOF(TimestampRing, pReports) == 0x10);
+    static_assert(NN_OFFSETOF(TimestampRing, next) == 0x18);
+
     struct Kind {
         static constexpr u16 Flag_FenceOption = 1u << 1;
+        static constexpr u16 Flag_HeadPools = 1u << 2;
+        static constexpr u16 Flag_HeadScratch = 1u << 3;
+        static constexpr u16 Flag_HeadTimestamps = 1u << 4;
         static constexpr u16 Flag_Submits = 1u << 10;
         static constexpr u16 Flag_Fences = 1u << 11;
+        static constexpr u16 Flag_ComputeHighPriority = 1u << 13;
 
         void* pQueue = nullptr;                  // +0x00: the NVN queue
         nn::os::MutexType* pMutex = nullptr;     // +0x08
@@ -51,7 +79,11 @@ struct GpuJobs {
     u16 overlapFlags = 0;                        // +0x24a: OverlapFlag_*
     u8 unk24c[4] = {};
     lyr::ListRecorder* pRecorder = nullptr;      // +0x250
-    u8 unk258[0x280 - 0x258] = {};
+    u8 unk258[8] = {};
+    TimestampRing* pTimestampRing = nullptr;     // +0x260
+    u64 lastTimestamp = 0;                       // +0x268
+    TimestampReport* pCurrentReport = nullptr;   // +0x270
+    TimestampReport* pLastReport = nullptr;      // +0x278
     u8 recordBank = 0;                           // +0x280: of the waiting lists
     u8 submitBank = 0;                           // +0x281
     u8 unk282[6] = {};
@@ -62,7 +94,9 @@ struct GpuJobs {
     u8 overlapMode = 0;                          // +0x480: the usual one
 
     /// Begins a list of GpuJobs (f_834c0660)
-    s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool skipProfilerName = false);
+    s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool isHead = false);
+    /// Begins the frame's head lists across all queue kinds (frame_head_begin)
+    void BeginHead(DrawHolder* pHolder);
     /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced (job_gpu_sync)
     void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
     /// Submits what the holder has recorded so far and records on (holder_submit)

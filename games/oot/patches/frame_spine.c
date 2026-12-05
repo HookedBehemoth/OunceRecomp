@@ -22,6 +22,7 @@ uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
 void imp__ZN2nn2os9LockMutexEPNS0_9MutexTypeE(Ctx *c);     /* nn_os_sync.c */
 void imp__ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(Ctx *c);
+void imp__ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE(Ctx *c);
 void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);
 void imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(Ctx *c);
@@ -300,6 +301,9 @@ void hr_host_name_compute_list(void) {   /* (list_kinds.c's row in the game's fu
 void hr_host_name_gate_list(void) {
     if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_GATE, 0);
 }
+void hr_host_name_head_list(void) {
+    if (spine_check_mode() != SPINE_CHECK_DRY) gpu_name_next_list(GPU_LIST_HEAD, 0);
+}
 static void count_call(volatile int32_t *n, const char *what) {
     const int32_t k = os_atomic_inc(n);
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", what, k);
@@ -322,6 +326,20 @@ struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_F
 /* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
 void hr_host_lock_mutex(void *m) { lock_mutex(m); }
 void hr_host_unlock_mutex(void *m) { unlock_mutex(m); }
+void hr_host_initialize_mutex(void *m, uint32_t recursive, int32_t lock_level) {
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(m);
+    c.x[1] = recursive;
+    c.x[2] = (uint32_t)lock_level;
+    imp__ZN2nn2os15InitializeMutexEPNS0_9MutexTypeEbi(&c);
+}
+void hr_host_finalize_mutex(void *m) {
+    Ctx c;
+    memset(&c, 0, sizeof c);
+    c.x[0] = ARG(m);
+    imp__ZN2nn2os13FinalizeMutexEPNS0_9MutexTypeE(&c);
+}
 void hr_host_wait_event(void *e) {
     Ctx c;
     memset(&c, 0, sizeof c);
@@ -377,7 +395,7 @@ static const struct { uint32_t first, count; const char *name; } s_replaced[] = 
     {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "cull_gpu_dispatch"},
     {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
     {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
-    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x806668b0, 282, "frame_list_end_submit"}, {0x834c0540, 70, "holder_submit"}, {0x8007de00, 251, "job_gpu_sync"}, {0x83539880, 68, "layer_lists_submit"}, {0x80527f00, 306, "frame_submit_queues"}, {0x8114c5e0, 23, "display_frame_max_size"},
+    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x806668b0, 282, "frame_list_end_submit"}, {0x80665980, 970, "frame_head_begin"}, {0x834c0540, 70, "holder_submit"}, {0x8007de00, 251, "job_gpu_sync"}, {0x83539880, 68, "layer_lists_submit"}, {0x80527f00, 306, "frame_submit_queues"}, {0x8114c5e0, 23, "display_frame_max_size"},
     {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
     {0x80664830, 306, "pass_screen_space_shadow"},
     {0x8065e9a0, 506, "screen_space_shadow_dispatch"},

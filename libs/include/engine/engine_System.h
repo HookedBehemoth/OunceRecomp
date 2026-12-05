@@ -17,6 +17,8 @@ u32 IsChecking();   // 1: the pass is called in the game, which compares it with
 void LockMutex(void* pMutex);
 void UnlockMutex(void* pMutex);
 u32 TryLockMutex(void* pMutex);
+void InitializeMutex(void* pMutex, u32 recursive, s32 lockLevel);
+void FinalizeMutex(void* pMutex);
 void WaitEvent(void* pEvent);
 void SignalEvent(void* pEvent);
 void WaitSystemEvent(void* pEvent);
@@ -31,6 +33,7 @@ u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter ke
 void NameLayerList();
 void NameComputeList();
 void NameGateList();
+void NameHeadList();
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u32 IsMutexHeld(void* pMutex);   // by the calling thread
 u32 ParkFrames();   // the settings of the transient textures' places

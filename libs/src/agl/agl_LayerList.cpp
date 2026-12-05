@@ -78,14 +78,14 @@ void BeginCommands(LayerList& list, const ListRecorder::BeginInfo& info) {
     cmd.AddControlMemory(list.pControlMemory, list.controlSize);
     cmd.AddCommandMemory(list.pCommandPool, list.commandOffset, std::max(list.commandSize, kMinCommandSize));
     MarkCallsLists(pCmd);
-    if (!info.skipProfilerName) {
-        if (info.pJobKey != nullptr) {
-            engine::NameJobList(info.pJobKey);
-        } else if (info.isCompute) {
-            engine::NameComputeList();
-        } else {
-            engine::NameLayerList();
-        }
+    if (info.pJobKey != nullptr) {
+        engine::NameJobList(info.pJobKey);
+    } else if (info.isHead) {
+        engine::NameHeadList();
+    } else if (info.isCompute) {
+        engine::NameComputeList();
+    } else {
+        engine::NameLayerList();
     }
     cmd.BeginRecording();
     const engine::Addresses& addresses = engine::GetAddresses();

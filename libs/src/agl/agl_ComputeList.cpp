@@ -55,11 +55,11 @@ void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 opt
     holder.flags187 |= DrawHolder::Flag187_Submit;
 }
 
-s32 GpuJobs::BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool skipProfilerName) {
+s32 GpuJobs::BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool isHead) {
     __atomic_fetch_add(&kinds[kind].listCount, 1, __ATOMIC_ACQ_REL);
     const auto* const* ppNames = static_cast<const void* const*>(engine::GetAddresses().pComputeListNames);
-    const s32 index = pRecorder->Begin(
-        holder, {.pName = ppNames[kind], .sortKey = sortKey, .kind = kind, .isCompute = true, .skipProfilerName = skipProfilerName});
+    const s32 index =
+        pRecorder->Begin(holder, {.pName = ppNames[kind], .sortKey = sortKey, .kind = kind, .isCompute = true, .isHead = isHead});
     holder.pLastList->sortKey = sortKey != kOwnNumber ? sortKey : index;
     return index;
 }

@@ -1,8 +1,15 @@
 // What the CPU submits to the NVN queues
 #include "agl/agl_ComputeList.h"
+
+#include <limits>
+
+#include "agl/agl_GameLayer.h"
+#include "agl/agl_GpuEvent.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 
 namespace agl {
 
@@ -32,6 +39,25 @@ void Sort(lyr::LayerList** ppLists, s32 count) {
         for (; place > 0 && pList->sortKey < ppLists[place - 1]->sortKey; --place) ppLists[place] = ppLists[place - 1];
         ppLists[place] = pList;
     }
+}
+
+void InvalidateReport(const GpuJobs::TimestampReport& report) {
+    constexpr u32 kPoolCpuCached = 1u << 2;
+    constexpr u64 kCacheLine = 0x40;
+    if (report.pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(report.pPool) & kPoolCpuCached) == 0) return;
+    const u64 first = report.offset & ~(kCacheLine - 1);
+    const u64 end = (report.offset + 0x10 + kCacheLine - 1) & ~(kCacheLine - 1);
+    nn::gfx::MemoryPool::InvalidateMappedRange(report.pPool, static_cast<s64>(first), end - first);
+}
+
+const void* GetReportData(const GpuJobs::TimestampReport& report) {
+    const u8* pBase = nullptr;
+    if (report.ppMemory != nullptr) {
+        if (const u8* pMem = report.ppMemory[0x10 / 8]; pMem != nullptr) {
+            pBase = *reinterpret_cast<const u8* const*>(pMem + 0x100);
+        }
+    }
+    return pBase != nullptr ? pBase + report.offset : nullptr;
 }
 
 }  // namespace
@@ -147,6 +173,112 @@ void EndComputeList(DrawHolder& holder) {
         holder.jobKind = 0;
         holder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_Submit);
     }
+}
+
+void GpuJobs::BeginHead(DrawHolder* pHolder) {
+    constexpr u32 kCounterTimestamp = 0x10;
+    constexpr u32 kPriorityHigh = 0x21;
+    constexpr u32 kPriorityNormal = 0x20;
+    constexpr u16 kKindMaskNoWait = 0x12;
+
+    engine::TryLockMutex(&submitMutex);
+    ListEvent headEvent;
+    engine::InitializeMutex(&headEvent.mutex, 1, 0);
+    headEvent.Begin();
+
+    GraphicsDevice& device = GetGraphicsDevice();
+    GpuEventManager& eventMgr = GpuEventManager::Get();
+    const u16 eventMgrFlags = reinterpret_cast<const u16*>(&eventMgr)[0x270 / 2];
+
+    for (u32 i = 0; i < KindCount; ++i) {
+        Kind& kind = kinds[i];
+        if ((kind.flags & Kind::Flag_HeadTimestamps) != 0) {
+            if (pLastReport != nullptr) {
+                InvalidateReport(*pLastReport);
+                const void* pData = GetReportData(*pLastReport);
+                const u64 ts = nn::gfx::GetResourceBackend().DeviceGetTimestampInNanoseconds(device.pGfxDevice, pData);
+                InvalidateReport(*pLastReport);
+                lastTimestamp = ts;
+            }
+            pLastReport = pCurrentReport;
+            if (pTimestampRing != nullptr) {
+                const u32 idx = __atomic_fetch_add(&pTimestampRing->next, 1, __ATOMIC_ACQ_REL);
+                const u32 slot = pTimestampRing->count != 0 ? (idx % pTimestampRing->count) : 0u;
+                pCurrentReport = &pTimestampRing->pReports[slot];
+                nn::gfx::CommandBuffer(pHolder->pCommands).ReportCounter(kCounterTimestamp, pCurrentReport->gpuAddress);
+            } else {
+                pCurrentReport = nullptr;
+            }
+            if ((flags & Flag_RestoreOverlap) != 0) {
+                nn::gfx::CommandBuffer(pHolder->pCommands).SetComputeOverlapMode(overlapMode);
+                pHolder->flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
+            }
+            if ((flags & Flag_HeadSignalEvent) != 0) {
+                headEvent.Signal(*pHolder);
+            }
+        }
+
+        if (kind.pQueue != nullptr && (flags & Flag_HeadAny) != 0) {
+            DrawHolder headHolder;
+            if (i == 3 || ((eventMgrFlags & 1u) != 0 && ((1u << i) & 0x36u) != 0)) {
+                headHolder.jobKind = static_cast<u8>(i);
+                const s32 sortKey = (pHolder != nullptr && pHolder->pLastList != nullptr) ? pHolder->pLastList->sortKey
+                                                                                           : std::numeric_limits<s32>::min();
+                headHolder.listIndex = static_cast<s16>(BeginList(headHolder, i, sortKey, true));
+
+                u8 mode = overlapMode;
+                if ((eventMgr.flags & (1u << 6)) != 0) mode = 1;
+                if ((eventMgr.flags & (1u << 5)) != 0) mode = 0;
+                const bool overlapChanged = mode != overlapMode || (eventMgrFlags & (1u << 3)) != 0;
+                if (overlapChanged || ((eventMgrFlags & (1u << 2)) != 0 && (headHolder.flags187 & DrawHolder::Flag187_OverlapSet) != 0)) {
+                    nn::gfx::CommandBuffer(headHolder.pCommands).SetComputeOverlapMode(mode);
+                    if (overlapChanged) headHolder.flags187 |= DrawHolder::Flag187_OverlapSet;
+                    else headHolder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_OverlapSet);
+                }
+            } else if (pHolder != nullptr) {
+                headHolder.pList = pHolder->pList;
+                headHolder.pCommands = pHolder->pCommands;
+            }
+
+            headHolder.flags187 |= DrawHolder::Flag187_Submit;
+            if ((flags & Flag_HeadWaitEvent) != 0 && (kind.flags & kKindMaskNoWait) == 0) {
+                headEvent.Wait(headHolder);
+            }
+            if (((flags & Flag_HeadInitPools) != 0 && (kind.flags & Kind::Flag_HeadPools) != 0) ||
+                ((flags & Flag_HeadInitScratch) != 0 && (kind.flags & Kind::Flag_HeadScratch) != 0)) {
+                nn::gfx::CommandBuffer cmd(headHolder.pCommands);
+                cmd.SetSamplerPool(device.samplerPool);
+                cmd.SetTexturePool(device.texturePool);
+                if ((kind.flags & Kind::Flag_HeadPools) != 0) {
+                    if (device.scratchSize != 0) cmd.SetShaderScratchMemory(device.pScratchPool, 0, device.scratchSize);
+                    cmd.SetComputeWorkloadPriority((kind.flags & Kind::Flag_ComputeHighPriority) != 0 ? kPriorityHigh : kPriorityNormal);
+                }
+            }
+
+            EndComputeList(headHolder);
+            GetRenderManager().SetConservativeRaster(headHolder, 0, DrawHolder::Raster_Off);
+            if ((headHolder.flags187 & DrawHolder::Flag187_Finish) != 0) FinishHolder(&headHolder);
+            if ((headHolder.flags187 & DrawHolder::Flag187_Submit) != 0) {
+                const bool isWaited = headHolder.jobKind == DrawHolder::Job_WaitedA || headHolder.jobKind == DrawHolder::Job_WaitedB;
+                if (headHolder.pLastList != nullptr) {
+                    EndList(headHolder, headHolder.jobKind, headHolder.listIndex, isWaited);
+                } else {
+                    headHolder.pCommands = device.pImmediateCommands;
+                    headHolder.pList = nullptr;
+                }
+                if (isWaited) {
+                    headHolder.flags187 |= DrawHolder::Flag187_WaitedJob;
+                } else {
+                    headHolder.jobKind = 0;
+                    headHolder.flags187 &= static_cast<u8>(~DrawHolder::Flag187_Submit);
+                }
+            }
+        }
+    }
+
+    submitBank = recordBank;
+    engine::UnlockMutex(&submitMutex);
+    engine::FinalizeMutex(&headEvent.mutex);
 }
 
 }  // namespace agl

@@ -150,7 +150,7 @@ struct ListRecorder {
         const void* pJobKey = nullptr;   // a render job's list: its key record, for the profiler's name
         u32 kind = 0;             // not 0: LayerList::Flag_Kind; 2, 3: the recording mode 1, 2
         bool isCompute = false;   // a list of GpuJobs: no profiler name, other recording modes
-        bool skipProfilerName = false;
+        bool isHead = false;      // a head list of GpuJobs (GPU_LIST_HEAD)
     };
     /// The frame's next list, recorded by the holder (layer_list_record_b); its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);
