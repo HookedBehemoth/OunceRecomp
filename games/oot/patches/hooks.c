@@ -6,7 +6,12 @@
 #include "image_symbols.h"
 
 void dta_frame(void);   /* frame_spine_draw.c */
+void frame_spine_init(void);   /* frame_spine.c */
 volatile int64_t nvn_texture_inits_dta;   /* (the textures agl's DynamicTextureAllocator made) */
+
+void game_boot(void) {
+    frame_spine_init();
+}
 
 void game_frame(void) {
     dta_frame();

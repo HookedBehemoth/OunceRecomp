@@ -13,7 +13,6 @@
 #include "nvn_pool_role.h"
 #include "../../../hrhost/hr_host.h"
 
-void frame_spine(void);   /* frame_spine.c */
 
 #define ROLE(fn, role)                        \
     nvn_pool_role_begin(role, fn);            \
@@ -34,7 +33,6 @@ PATCH_AT(0x8005e9a4, word(0x94d17fa7), after, none, pools_heap_block_end) { nvn_
 /* gfx_memory_pool_init (0x80792e9c), nn::gfx's MemoryPool: in-place files' GPU sections (res_inplace_pool: BFRES vertex and
    index data, 0x24): data the CPU loads and then only reads, uploaded at the points the GPU's copy needs it */
 PATCH_FUNC(0x80792e30, word(0xd503237f), body(0xba09850595f0fa65), aapcs, none, pools_gfx, orig, as(x0, pool), as(x1, device), as(x2, info)) {
-    frame_spine();
     nvn_pool_role_begin(NVN_POOL_ROLE_GPU_INPUT, "gfx_memory_pool_init");
     (void)orig;
     hr_host_spine_gfx_pool_init(GP(pool), GP(device), GP(info));
@@ -63,7 +61,6 @@ PATCH_AT(0x811c9d0c, word(0xd63f0100), after, none, pools_dta_virtual_end) { nvn
 /* the display's buffers at boot (0x21, 95.6 MB): window textures (0x8114e7ac) */
 PATCH_FUNC(0x8114e4f0, word(0xd503237f), body(0xb3560c600e03da68), aapcs, none, pools_display, orig, as(x0, window), as(x1, heap)) {
     nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "display_buffers_pool_init");
-    frame_spine();
     (void)orig;
     hr_host_spine_window_init_buffers(GP(window), heap ? GP(heap) : NULL);
     nvn_pool_role_end();

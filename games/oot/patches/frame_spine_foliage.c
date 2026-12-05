@@ -6,7 +6,6 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-void frame_spine(void);   /* frame_spine.c */
 
 /* (gsys::StorageBlockList: +0xc the copies, +0x10 the current one, +0x20 the blocks: the one that will be current) */
 static uint64_t next_block(uint64_t list) {
@@ -17,7 +16,6 @@ static uint64_t next_block(uint64_t list) {
 /* ---- the foliage's frame start (gsys::FoliageCullContext): the scene, the GPU lists, the views' constants, the gather
    query's result */
 PATCH_FUNC(0x805879e0, word(0xd503237f), body(0x5ed4ff0e5a85294b), aapcs, none, spine_foliage_frame_begin, as(x0, context), as(x1, views), as(w2, count)) {
-    frame_spine();
     static volatile int32_t n, cuts;
     const int32_t k = os_atomic_inc(&n);
     if (k % 10000 == 1) hos_log("frame spine: cull_frame_begin: %d calls by libs", k);

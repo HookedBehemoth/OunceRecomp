@@ -7,7 +7,6 @@
 #include "../../../hrhost/hr_host.h"
 
 extern volatile int64_t hos_present_count;
-void frame_spine(void);   /* frame_spine.c */
 
 /* (a line at the first call and at each 10,000th) */
 static void count_call(volatile int32_t *n, const char *what) {
@@ -28,13 +27,11 @@ static void log_counts(void) {
 
 /* ---- a list ends: it waits for the frame's submit or is submitted now */
 PATCH_FUNC(0x8007de00, word(0xd503237f), body(0x581d81c23e293b9a), aapcs, none, submit_end_list, as(x0, jobs), as(x1, holder), as(w2, kind), as(w3, list), as(w4, now)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "job_gpu_sync");
     hr_host_spine_submit_end_list(GP(jobs), GP(holder), kind, (int32_t)list, now);
 }
 PATCH_FUNC(0x806668b0, word(0xd503237f), body(0xa327128f2da66741), aapcs, none, submit_end_compute_list, as(x0, holder)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_list_end_submit");
     log_counts();
@@ -43,19 +40,16 @@ PATCH_FUNC(0x806668b0, word(0xd503237f), body(0xa327128f2da66741), aapcs, none, 
 
 /* ---- submits */
 PATCH_FUNC(0x834c0540, word(0xd503237f), body(0x9d29e8ed8ec8a25d), aapcs, none, submit_holder, as(x0, jobs), as(x1, holder), as(w2, flushes), as(w3, finishes)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "holder_submit");
     hr_host_spine_submit_holder(GP(jobs), GP(holder), flushes, finishes);
 }
 PATCH_FUNC(0x83539880, word(0x34000862), body(0xd50d0adde48d1525), aapcs, none, submit_lists, as(w0, kind), as(x1, lists), as(w2, count), as(w3, flushes), as(w4, finishes)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "layer_lists_submit");
     hr_host_spine_submit_lists(kind, GP(lists), (int32_t)count, flushes, finishes);
 }
 PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, submit_waiting, as(x0, jobs)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_submit_queues");
     hr_host_spine_submit_waiting(GP(jobs));
@@ -63,141 +57,118 @@ PATCH_FUNC(0x80527f00, word(0xd503237f), body(0xdad31c46b719de37), aapcs, none, 
 
 /* ---- primary gate, single list submit, events, window & present (sections A & B) */
 PATCH_FUNC(0x835397a0, word(0xd503237f), body(0xbf795632a87b7111), aapcs, none, submit_list, as(x0, list), as(w1, kind), as(w2, flushes), as(w3, finishes)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "layer_list_submit");
     hr_host_spine_submit_list(kind, GP(list), flushes, finishes);
 }
 PATCH_FUNC(0x802eb390, word(0xd503237f), body(0xa634da3b9cd8f2c8), aapcs, none, primary_gate, as(x0, primary)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_gate_primary");
     hr_host_spine_primary_gate();
 }
 PATCH_FUNC(0x83490800, word(0xd000c0e9), body(0x862aa1fa8fac3b41), aapcs, none, primary_signal, as(x0, primary)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "primary_signal");
     hr_host_spine_primary_signal();
 }
 PATCH_FUNC(0x80547f20, word(0xd503237f), body(0xdc557469472b28b1), aapcs, none, frame_present_a, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_queue_present");
     hr_host_spine_frame_present(GP(frame));
 }
 PATCH_FUNC(0x8348c9b0, word(0xd503237f), body(0x3026d3d98104ef1b), aapcs, none, frame_present_b, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_queue_present_b");
     hr_host_spine_frame_present(GP(frame));
 }
 PATCH_FUNC(0x8348cb20, word(0xd503237f), body(0x33cb035e947b90ba), aapcs, none, frame_timestamps_a, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_timestamps_a");
     hr_host_spine_frame_timestamps(GP(frame));
 }
 PATCH_FUNC(0x83b6eb50, word(0xd503237f), body(0x9b9e2b9c7a7e66c3), aapcs, none, frame_timestamps_b, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_timestamps_b");
     hr_host_spine_frame_timestamps(GP(frame));
 }
 PATCH_FUNC(0x80547fc0, word(0x39432008), body(0x2d495dfdc779d1cb), aapcs, none, window_recreate, as(x0, window)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "window_recreate");
     hr_host_spine_window_recreate(GP(window));
 }
 PATCH_FUNC(0x80f69970, word(0x3942a008), body(0x1b7e99ae859cda46), aapcs, none, window_interval, as(x0, window), as(w1, interval)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "window_interval");
     hr_host_spine_window_interval(GP(window), interval);
 }
 PATCH_FUNC(0x81207c80, word(0x3902a401), body(0x335ff8fd231ab029), aapcs, none, window_active_textures, as(x0, window), as(w1, count)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "window_active_textures");
     hr_host_spine_window_active_textures(GP(window), count);
 }
 PATCH_FUNC(0x834bbd40, word(0xd503237f), body(0xdf2959400ec320dc), aapcs, none, list_event_signal, as(x0, event), as(x1, holder)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "list_event_signal");
     hr_host_spine_event_signal(GP(event), GP(holder));
 }
 PATCH_FUNC(0x834bbe40, word(0xd503237f), body(0xb729cf6a9f2fc02c), aapcs, none, list_event_wait, as(x0, event), as(x1, holder)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "list_event_wait");
     hr_host_spine_event_wait(GP(event), GP(holder));
 }
 PATCH_FUNC(0x80527e90, word(0xd503237f), body(0x0e4a7af55da7c70e), aapcs, none, submit_waiting_and_handle, as(x0, queue), as(x1, handle)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "submit_waiting_and_handle");
     hr_host_spine_submit_waiting_and_handle(GP(queue), (const uint64_t *)GP(handle));
 }
 PATCH_FUNC(0x834bf260, word(0xd503237f), body(0x6fba1a13f4bd8b36), aapcs, none, conservative_raster, as(x0, manager), as(x1, holder), as(w2, mode), as(w3, bits)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "conservative_raster");
     hr_host_spine_conservative_raster(GP(manager), GP(holder), mode, bits);
 }
 PATCH_FUNC(0x834bb770, word(0xd503237f), body(0x7fb65a823e0fb1c0), aapcs, none, cull_pass_mark, as(x0, holder), as(w1, mode)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "cull_pass_mark");
     hr_host_spine_set_recording_mode(GP(holder), mode);
 }
 PATCH_FUNC(0x8028c690, word(0xd503237f), body(0x8761e501f83aa874), aapcs, none, wait_view_depth, as(x0, config), as(x1, holder), as(w2, view_index)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "wait_view_depth");
     hr_host_spine_wait_view_depth(GP(config), GP(holder), view_index);
 }
 PATCH_FUNC(0x80c4df80, word(0xd503237f), body(0x15b065550fb7c5af), aapcs, w0, list_end_commands, as(x0, list)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "list_end_commands");
     return hr_host_spine_list_end_commands(GP(list));
 }
 PATCH_FUNC(0x8007da20, word(0xd503237f), body(0x62a9537a55cf03ae), aapcs, x0, list_end_b, as(x0, recorder), as(x1, holder), as(w2, index)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "layer_list_end_b");
     const uint64_t r = (uint64_t)(uintptr_t)hr_host_spine_list_end(GP(recorder), GP(holder), (int32_t)index);
     return r;
 }
 PATCH_FUNC(0x805902c0, word(0xd503237f), body(0xf87c817032093429), aapcs, none, frame_present_submit, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_present_submit");
     hr_host_spine_frame_submit_present(GP(frame));
 }
 PATCH_FUNC(0x8042cd20, word(0xd503237f), body(0xb83b0c7d923ef6a5), aapcs, none, frame_end_wait_gate, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_end_wait_and_gate");
     hr_host_spine_frame_end_wait_gate(GP(frame));
 }
 PATCH_FUNC(0x81207a50, word(0xd503237f), body(0x6010b4913195c5b9), aapcs, none, frame_wait_acquire, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_wait_present_acquire");
     hr_host_spine_frame_wait_acquire(GP(frame));
 }
 PATCH_FUNC(0x804581b0, word(0xd503237f), body(0x7753b1f301c2332f), aapcs, w0, agl_cmdbuf_begin, as(x0, list), as(x1, label)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "agl_cmdbuf_begin");
     return hr_host_spine_cmdbuf_begin(GP(list), label ? GP(label) : NULL);
 }
 
 PATCH_FUNC(0x80bd2690, word(0xd503237f), body(0x08686a91907715b7), aapcs, none, gfx_immediate_end, as(x0, holder), as(x1, command_used), as(x2, control_used), as(x3, waits)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "gfx_immediate_end");
     hr_host_spine_immediate_end(GP(holder), command_used ? (uint64_t *)GP(command_used) : NULL,
@@ -205,21 +176,18 @@ PATCH_FUNC(0x80bd2690, word(0xd503237f), body(0x08686a91907715b7), aapcs, none, 
 }
 
 PATCH_FUNC(0x802eb020, word(0xd503237f), body(0xa6d89e22c9dc4339), aapcs, none, frame_proc_draw, as(x0, frame)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_proc_draw");
     hr_host_spine_frame_proc_draw(GP(frame));
 }
 
 PATCH_FUNC(0x834c0660, word(0xd503237f), body(0x8f7b818cdc07f8af), aapcs, w0, jobs_begin_list, as(x0, jobs), as(x1, holder), as(w2, kind), as(w3, sort_key)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "jobs_begin_list");
     return hr_host_spine_jobs_begin_list(GP(jobs), GP(holder), (uint32_t)kind, (int32_t)sort_key);
 }
 
 PATCH_FUNC(0x80665980, word(0xd503237f), body(0xc204a08a334808fc), aapcs, none, frame_head_begin, as(x0, jobs), as(x1, holder)) {
-    frame_spine();
     static volatile int32_t n;
     count_call(&n, "frame_head_begin");
     hr_host_spine_jobs_begin_head(GP(jobs), holder ? GP(holder) : NULL);

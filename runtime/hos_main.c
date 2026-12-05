@@ -344,6 +344,7 @@ static int game_main(int argc, char **argv) {
     uint64_t sp = c->x[31];
     void hos_display_start(void);
     hos_display_start();  /* the back end started, in the game's window or (headless) without one, before any guest code */
+    game_boot();          /* (game_hooks.h) */
     /* nn::init::Start's order (sdk+0xfa060), with rtld's three callbacks done here: f1 only marks rtld initialized,
        f2 is every module's DT_INIT, f3 the DT_FINIs (not needed: we never return from nnMain to unload). */
     call_guest(c, hos_entry_init_libc0, sp, "_init_libc0");

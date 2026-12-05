@@ -28,6 +28,7 @@ void game_pool_finalized(uint64_t gpu, uint64_t size);
 int game_job_list(uint64_t cmd, uint64_t *key, uint64_t *view);
 
 /* ---- the frame and the window ---- */
+void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
 void game_frame(void);                                        /* each present (nvn_native.c) */
 /* each present (nn_vi.c), now the present's time in ns: the patches' frame timing (time step, limiter) */
 void game_frame_timing(int64_t now);
