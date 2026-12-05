@@ -12,9 +12,6 @@ u64 PictureSize() { return CALL_HOST(picture_size); }
 u32 DisplayRefreshWanted(void* pSettings) { return CALL_HOST(display_refresh_wanted, pSettings); }
 u64 WindowFrameSize() { return CALL_HOST(window_frame_size); }
 f32 SunShadowScale() { return CALL_HOST(sun_shadow_scale); }
-void WaitEvent(void* pEvent) { CALL_HOST(wait_event, pEvent); }
-void SignalEvent(void* pEvent) { CALL_HOST(signal_event, pEvent); }
-void WaitSystemEvent(void* pEvent) { CALL_HOST(wait_system_event, pEvent); }
 u64 AtomicMonitor(const void* pValue) { return CALL_HOST(atomic_monitor, pValue); }
 void AtomicWait(const void* pValue, u64 monitor) { CALL_HOST(atomic_wait, pValue, monitor); }
 void AtomicNotifyAll(const void* pValue) { CALL_HOST(atomic_notify_all, pValue); }

@@ -4,6 +4,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "nn/os/os_Event.h"
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_Buffer.h"
@@ -186,7 +187,7 @@ void DisplayFrame::ReadGpuTimestamps() {
 
 void DisplayFrame::SubmitPresent() {
     if (!IsRunning()) {
-        engine::SignalEvent(presentDoneEvent);
+        nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
         return;
     }
 
@@ -227,14 +228,15 @@ void DisplayFrame::SubmitPresent() {
 
     CallMember0("DisplayFrame::Timestamps", this, kVirtual_ReadGpuTimestamps);
     nn::os::UnlockMutex(&device.queueMutex);
-    engine::SignalEvent(presentDoneEvent);
+    nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
 }
 
 void DisplayFrame::WaitVsync() {
-    engine::WaitSystemEvent(vsyncEvent);
+    nn::os::WaitSystemEvent(reinterpret_cast<nn::os::SystemEventType*>(vsyncEvent));
     if (vsyncFreeRun != 0 || targetFps >= kMaxClampedFps || targetFps <= 0) return;
     const s64 minTicks = (nn::os::GetSystemTickFrequency() * 9) / (10 * targetFps);
-    while (nn::os::GetSystemTick() - frameStartTick < minTicks) engine::WaitSystemEvent(vsyncEvent);
+    while (nn::os::GetSystemTick() - frameStartTick < minTicks)
+        nn::os::WaitSystemEvent(reinterpret_cast<nn::os::SystemEventType*>(vsyncEvent));
 }
 
 void DisplayFrame::EndWaitAndGate() {
@@ -296,7 +298,7 @@ void DisplayFrame::EndWaitAndGate() {
 }
 
 void DisplayFrame::WaitPresentAcquire() {
-    engine::WaitEvent(presentDoneEvent);
+    nn::os::WaitEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
     if (!IsSuspended()) StepDisplayState(*this);
     if (IsRunning() && CanPresentWindow()) {
         UpdateActiveTextureCount(*this);
@@ -310,7 +312,7 @@ void DisplayFrame::WaitPresentAcquire() {
 
 void DisplayFrame::ProcDraw() {
     if (IsSuspended()) {
-        engine::SignalEvent(presentDoneEvent);
+        nn::os::SignalEvent(reinterpret_cast<nn::os::EventType*>(presentDoneEvent));
         return;
     }
     if (pDrawBoundaryCallback != nullptr) CallSyncCallback(reinterpret_cast<void*>(pDrawBoundaryCallback), 1);

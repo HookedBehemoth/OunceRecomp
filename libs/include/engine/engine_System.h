@@ -13,9 +13,6 @@ u64 PictureSize();   // the settings' picture: the width, and the height above i
 u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
 f32 SunShadowScale();   // the player's setting
-void WaitEvent(void* pEvent);
-void SignalEvent(void* pEvent);
-void WaitSystemEvent(void* pEvent);
 u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
 void AtomicWait(const void* pValue, u64 monitor);
 void AtomicNotifyAll(const void* pValue);

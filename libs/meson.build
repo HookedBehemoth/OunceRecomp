@@ -21,6 +21,7 @@ nn_lib = static_library('nn', files(
     'src/util/util_TinyMt.cpp',
     'src/util/util_SinCosSample.cpp',
     'src/util/util_Trigonometric.cpp',
+    'src/os/os_Event.cpp',
     'src/os/os_Mutex.cpp',
     'src/os/os_ReaderWriterLock.cpp',
     'src/os/os_Tick.cpp',

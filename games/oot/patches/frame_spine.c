@@ -18,9 +18,6 @@ uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 const hr_host_api *hr_host_table(void);       /* hr_host.c */
 void eng_jobs_set_view(uint64_t view);        /* eng_jobs.c */
 uint64_t hos_tls_value(uint32_t slot);        /* hos_thread.c */
-void imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(Ctx *c);     /* nn_os_sync.c */
-void imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(Ctx *c);
-void imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(Ctx *c);
 
 /* ---- NVN: a proc of nvn_native.c is a host function that takes its arguments in a register block: no game code is in
    between */
@@ -276,24 +273,6 @@ static void fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", mess
 struct spine_calls { ENGINE_FUNCTION_LIST(CALL_FIELD) ENGINE_VIRTUAL_LIST(CALL_FIELD) ENGINE_SYSTEM_LIST(CALL_FIELD) };
 #define CALL_ENTRY(result, name, parameters) .name = name,
 /* (the same, for the module: hr_host.h HR_HOST_EXE_IMPORTS) */
-void hr_host_wait_event(void *e) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    c.x[0] = ARG(e);
-    imp__ZN2nn2os9WaitEventEPNS0_9EventTypeE(&c);
-}
-void hr_host_signal_event(void *e) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    c.x[0] = ARG(e);
-    imp__ZN2nn2os11SignalEventEPNS0_9EventTypeE(&c);
-}
-void hr_host_wait_system_event(void *e) {
-    Ctx c;
-    memset(&c, 0, sizeof c);
-    c.x[0] = ARG(e);
-    imp__ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE(&c);
-}
 void hr_host_fatal(const char *message) { fatal(message); }
 uint32_t hr_host_worker_index(void) { return worker_index(); }
 static const spine_calls s_calls = {ENGINE_FUNCTION_LIST(CALL_ENTRY) ENGINE_VIRTUAL_LIST(CALL_ENTRY) ENGINE_SYSTEM_LIST(CALL_ENTRY)};

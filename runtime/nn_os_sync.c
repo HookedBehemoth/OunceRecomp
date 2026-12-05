@@ -306,13 +306,14 @@ static void mw_watch_remove_locked(uint64_t key) {
    nn.npln threads (offline: their own events never set) woke ~8,500 times a second each to sleep again, 57% of the game's
    context switches. The check is under mw_lock, as Link and WaitAny's scan are: a link before it is seen here, one after
    it is followed by a scan that sees the stored state. */
-static void poke_multiwait(Obj *o) {
+static void poke_multiwait_key(uint64_t key) {
     if (!os_atomic_load(&mw_waiting)) return;
     os_mutex_lock(&mw_lock);
-    const int wake = mw_watch_incomplete || !o || mw_watched_at_locked(o->key) >= 0;
+    const int wake = mw_watch_incomplete || !key || mw_watched_at_locked(key) >= 0;
     os_mutex_unlock(&mw_lock);
     if (wake) os_cond_broadcast(&mw_cv);
 }
+static void poke_multiwait(Obj *o) { poke_multiwait_key(o ? o->key : 0); }
 
 #if (defined(__x86_64__) || defined(_M_X64)) && !defined(__EMSCRIPTEN__)
 #include <emmintrin.h>
@@ -511,29 +512,7 @@ HLE(_ZN2nn2os21WaitConditionVariableEPNS0_21ConditionVariableTypeEPNS0_9MutexTyp
     if (w) watch_log("cv relocked", ARG(1), ARG(0), c);
 }
 
-/* ---- events (EventType, LightEventType, SystemEventType share this) ------------------------------------------ */
-static void event_init(uint64_t key, int signaled, int clear_mode) {
-    Obj *e = fresh(key, K_EVENT);
-    e->signaled = signaled;
-    e->autoclear = clear_mode == 1;   /* EventClearMode_AutoClear = 1, ManualClear = 0 */
-}
-static void event_signal(Obj *e) {
-    os_mutex_lock(&e->lk);
-    e->signaled = 1;
-    if (wake_lat_on()) e->sig_ns = hos_now_ns();
-    os_mutex_unlock(&e->lk);
-    crit_wake(&e->cv), os_cond_broadcast(&e->cv);
-    poke_multiwait(e);
-}
-static void event_clear(Obj *e) {
-    os_mutex_lock(&e->lk);
-    e->signaled = 0;
-    os_mutex_unlock(&e->lk);
-}
-
-/* log.wake_latency (diagnostic): for event and message queue waits by thread, every 5 s: how many found it ready at once,
-   after spinning, or after sleeping, and for the sleepers the time from the signal to running again (a hand-off's
-   cost on the frame's chain of threads) */
+/* log.wake_latency (diagnostic): for message queue waits by thread, every 5 s */
 static int wake_lat_on(void) {
     static int on = -1;
     if (on < 0) on = setting_bool(SET_LOG_MUTEX_WAKE);
@@ -568,46 +547,117 @@ static void wake_lat_note(int how, int64_t lat_ns) {   /* how: 0 ready, 1 spun, 
     os_mutex_unlock(&lk);
 }
 
-static int event_wait(Obj *e, int64_t timeout_ns, int try_only) {
+/* ---- events (EventType, LightEventType, SystemEventType share this) ------------------------------------------ */
+#ifndef _WIN32
+#include <errno.h>
+#include <time.h>
+typedef struct GuestEvent {
+    volatile uint32_t signaled;   /* +0x00: 0 or 1 */
+    uint8_t autoclear;            /* +0x04: 1 = AutoClear, 0 = ManualClear */
+    uint8_t reserved[3];
+    volatile uint32_t seq;        /* +0x08: incremented on every Signal */
+} GuestEvent;
+static inline GuestEvent *ge_of(uint64_t key) { return (GuestEvent *)GP(key); }
+static void event_init(uint64_t key, int signaled, int clear_mode) {
+    GuestEvent *e = ge_of(key);
+    __atomic_store_n(&e->signaled, (uint32_t)(signaled ? 1 : 0), __ATOMIC_RELAXED);
+    e->autoclear = clear_mode == 1 ? 1 : 0;
+    memset(e->reserved, 0, sizeof e->reserved);
+    __atomic_store_n(&e->seq, 0u, __ATOMIC_RELEASE);
+}
+static void event_fini(uint64_t key) { (void)key; }
+static void event_signal(uint64_t key) {
+    GuestEvent *e = ge_of(key);
+    __atomic_store_n(&e->signaled, 1u, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&e->seq, 1u, __ATOMIC_RELEASE);
+    syscall(SYS_futex, &e->seq, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
+    poke_multiwait_key(key);
+}
+static void event_clear(uint64_t key) {
+    __atomic_store_n(&ge_of(key)->signaled, 0u, __ATOMIC_RELEASE);
+}
+static int event_peek(uint64_t key) {
+    GuestEvent *e = ge_of(key);
+    if (e->autoclear) {
+        uint32_t expected = 1u;
+        return __atomic_compare_exchange_n(&e->signaled, &expected, 0u, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+    }
+    return __atomic_load_n(&e->signaled, __ATOMIC_ACQUIRE) != 0;
+}
+static int event_wait(uint64_t key, int64_t timeout_ns, int try_only) {
+    GuestEvent *e = ge_of(key);
+    if (try_only) return event_peek(key);
     int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
-    const int was_set = e->signaled > 0;
-    if (!try_only) spin_until_set(e, &e->signaled);
-    int slept = 0;
+    for (;;) {
+        if (event_peek(key)) return 1;
+        const uint32_t q = __atomic_load_n(&e->seq, __ATOMIC_ACQUIRE);
+        if (__atomic_load_n(&e->signaled, __ATOMIC_RELAXED) != 0) continue;
+        if (timeout_ns > 0) {
+            const int64_t rem = deadline - hos_now_ns();
+            if (rem <= 0) return event_peek(key);
+            struct timespec ts = {(time_t)(rem / 1000000000LL), (long)(rem % 1000000000LL)};
+            syscall(SYS_futex, &e->seq, FUTEX_WAIT_PRIVATE, q, &ts, NULL, 0);
+        } else {
+            syscall(SYS_futex, &e->seq, FUTEX_WAIT_PRIVATE, q, NULL, NULL, 0);
+        }
+    }
+}
+#else
+static void event_init(uint64_t key, int signaled, int clear_mode) {
+    Obj *e = fresh(key, K_EVENT);
+    e->signaled = signaled;
+    e->autoclear = clear_mode == 1;   /* EventClearMode_AutoClear = 1, ManualClear = 0 */
+}
+static void event_fini(uint64_t key) { drop(key); }
+static void event_signal(uint64_t key) {
+    Obj *e = obj(key, K_EVENT);
     os_mutex_lock(&e->lk);
-    const int spun = !was_set && e->signaled;
+    e->signaled = 1;
+    os_mutex_unlock(&e->lk);
+    crit_wake(&e->cv), os_cond_broadcast(&e->cv);
+    poke_multiwait_key(key);
+}
+static void event_clear(uint64_t key) {
+    Obj *e = obj(key, K_EVENT);
+    os_mutex_lock(&e->lk);
+    e->signaled = 0;
+    os_mutex_unlock(&e->lk);
+}
+static int event_wait(uint64_t key, int64_t timeout_ns, int try_only) {
+    Obj *e = obj(key, K_EVENT);
+    int64_t deadline = timeout_ns > 0 ? hos_now_ns() + timeout_ns : 0;
+    if (!try_only) spin_until_set(e, &e->signaled);
+    os_mutex_lock(&e->lk);
     while (!e->signaled) {
         if (try_only || (timeout_ns > 0 && !wait_until(e, deadline))) break;
         if (timeout_ns <= 0) hos_cv_sleep(&e->cv, &e->lk, OS_FOREVER);
-        slept = 1;
     }
     int got = e->signaled;
-    if (got && !try_only && wake_lat_on()) wake_lat_note(slept ? 2 : spun ? 1 : 0, slept ? hos_now_ns() - e->sig_ns : 0);
     if (got && e->autoclear) e->signaled = 0;
     os_mutex_unlock(&e->lk);
     return got;
 }
-
-/* event_wait(e, 0, 1) without its spin, sleep and wake-latency note: for WaitAny's scan, which holds mw_lock and
-   may make no scheduling point (vcore checkpoint, yield, sleep) there. Set: taken (cleared when auto-clear) */
-static int event_peek(Obj *e) {
+static int event_peek(uint64_t key) {
+    Obj *e = obj_nockpt(key, K_EVENT);
     os_mutex_lock(&e->lk);
     const int got = e->signaled;
     if (got && e->autoclear) e->signaled = 0;
     os_mutex_unlock(&e->lk);
     return got;
 }
+#endif
 
 /* SignalEvent from host code (any host thread): devices the OS layer emulates, the video decoder for one. */
-void hos_event_signal(uint64_t guest_event) { event_signal(obj(guest_event, K_EVENT)); }
+void hos_event_signal(uint64_t guest_event) { event_signal(guest_event); }
 
 HLE(_ZN2nn2os15InitializeEventEPNS0_9EventTypeEbNS0_14EventClearModeE) { event_init(ARG(0), (int)(ARG(1) & 1), (int)ARG(2)); }
-HLE(_ZN2nn2os13FinalizeEventEPNS0_9EventTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { event_signal(obj(ARG(0), K_EVENT)); }
-HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { event_clear(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os13FinalizeEventEPNS0_9EventTypeE) { event_fini(ARG(0)); }
+HLE(_ZN2nn2os11SignalEventEPNS0_9EventTypeE) { event_signal(ARG(0)); }
+HLE(_ZN2nn2os10ClearEventEPNS0_9EventTypeE) { event_clear(ARG(0)); }
 
 /* log.waits (diagnostic): event waits by guest caller and thread every 5 s (count, total, longest), the
    longest first: what a thread blocks on */
-static int logged_wait(Ctx *c, Obj *e, int64_t timeout_ns, int try_only, const char *what) {
+static int logged_wait(Ctx *c, uint64_t key, int64_t timeout_ns, int try_only, const char *what) {
     static int on = -1, long_waits = -1;
     if (on < 0) on = setting_bool(SET_LOG_WAITS);
     /* log.long_waits (diagnostic): an untimed wait still blocked after 5 s is logged (thread, caller), then goes on:
@@ -615,17 +665,17 @@ static int logged_wait(Ctx *c, Obj *e, int64_t timeout_ns, int try_only, const c
     if (long_waits < 0) long_waits = setting_bool(SET_LOG_LONG_WAITS);
     if (long_waits && !try_only && timeout_ns == 0) {
         static int logged;
-        if (event_wait(e, 5000000000LL, 0)) return 1;
+        if (event_wait(key, 5000000000LL, 0)) return 1;
         if (logged++ < 64) hos_log("wait: %s blocked 5 s on a %s event %#llx (lr %#llx)", hos_thread_name(hos_self()), what,
-                (unsigned long long)e->key, (unsigned long long)c->x[30]);
-        const int r = event_wait(e, 0, 0);
+                (unsigned long long)key, (unsigned long long)c->x[30]);
+        const int r = event_wait(key, 0, 0);
         if (logged < 64) hos_log("wait: %s's %s event %#llx came (lr %#llx)", hos_thread_name(hos_self()), what,
-                (unsigned long long)e->key, (unsigned long long)c->x[30]);
+                (unsigned long long)key, (unsigned long long)c->x[30]);
         return r;
     }
-    if (!on || try_only) return event_wait(e, timeout_ns, try_only);
+    if (!on || try_only) return event_wait(key, timeout_ns, try_only);
     const int64_t t0 = hos_now_ns();
-    const int r = event_wait(e, timeout_ns, try_only);
+    const int r = event_wait(key, timeout_ns, try_only);
     const int64_t took = hos_now_ns() - t0;
     static os_mutex lk = OS_MUTEX_INIT;
     static struct { uint64_t lr; const char *thread, *what; int64_t n, total, max; } tab[128];
@@ -662,7 +712,7 @@ static int logged_wait(Ctx *c, Obj *e, int64_t timeout_ns, int try_only, const c
 }
 
 HLE(_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE) { event_init(ARG(0), (int)(ARG(1) & 1), (int)ARG(2)); }
-HLE(_ZN2nn2os18FinalizeLightEventEPNS0_14LightEventTypeE) { drop(ARG(0)); }
+HLE(_ZN2nn2os18FinalizeLightEventEPNS0_14LightEventTypeE) { event_fini(ARG(0)); }
 /* wait.who=<thread name> (diagnostic): which threads (and guest callers) signal the light events that thread
    waits on, every 5 s: the other end of its waits */
 static const char *who_thread;
@@ -711,24 +761,24 @@ static void who_note_signal(Ctx *c, uint64_t key) {
 }
 HLE(_ZN2nn2os16SignalLightEventEPNS0_14LightEventTypeE) {
     who_note_signal(c, ARG(0));
-    event_signal(obj(ARG(0), K_EVENT));
+    event_signal(ARG(0));
 }
-HLE(_ZN2nn2os15ClearLightEventEPNS0_14LightEventTypeE) { event_clear(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os15ClearLightEventEPNS0_14LightEventTypeE) { event_clear(ARG(0)); }
 HLE(_ZN2nn2os14WaitLightEventEPNS0_14LightEventTypeE) {
     who_note_wait(c, ARG(0));
-    logged_wait(c, obj(ARG(0), K_EVENT), 0, 0, "light");
+    logged_wait(c, ARG(0), 0, 0, "light");
 }
 HLE(_ZN2nn2os19TimedWaitLightEventEPNS0_14LightEventTypeENS_8TimeSpanE) {
-    RET(event_wait(obj(ARG(0), K_EVENT), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));
+    RET(event_wait(ARG(0), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));
 }
 
 /* System events are created by other HLE APIs (vsync, audio device changes ...) with hos_system_event_init. */
 void hos_system_event_init(uint64_t key, int autoclear) { event_init(key, 0, autoclear); }
-void hos_system_event_signal(uint64_t key) { event_signal(obj(key, K_EVENT)); }
-HLE(_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE) { drop(ARG(0)); }
-HLE(_ZN2nn2os16ClearSystemEventEPNS0_15SystemEventTypeE) { event_clear(obj(ARG(0), K_EVENT)); }
-HLE(_ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE) { logged_wait(c, obj(ARG(0), K_EVENT), 0, 0, "system"); }
-HLE(_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE) { RET(event_wait(obj(ARG(0), K_EVENT), 0, 1)); }
+void hos_system_event_signal(uint64_t key) { event_signal(key); }
+HLE(_ZN2nn2os18DestroySystemEventEPNS0_15SystemEventTypeE) { event_fini(ARG(0)); }
+HLE(_ZN2nn2os16ClearSystemEventEPNS0_15SystemEventTypeE) { event_clear(ARG(0)); }
+HLE(_ZN2nn2os15WaitSystemEventEPNS0_15SystemEventTypeE) { logged_wait(c, ARG(0), 0, 0, "system"); }
+HLE(_ZN2nn2os18TryWaitSystemEventEPNS0_15SystemEventTypeE) { RET(event_wait(ARG(0), 0, 1)); }
 
 /* ---- timer events ------------------------------------------------------------------------------------------ */
 HLE(_ZN2nn2os20InitializeTimerEventEPNS0_14TimerEventTypeENS0_14EventClearModeE) {
@@ -1048,7 +1098,7 @@ static void holder(Ctx *c, int what) {
 /* (under mw_lock: lookups with obj_nockpt) */
 static int holder_ready(Obj *h) {
     switch (h->sem_max) {
-    case H_EVENT: return event_peek(obj_nockpt(h->event, K_EVENT));
+    case H_EVENT: return event_peek(h->event);
     case H_TIMER: { Obj *t = obj_nockpt(h->event, K_TIMER); return t->due_ns && hos_now_ns() >= t->due_ns; }
     case H_THREAD: return 0;   /* thread exit is not tracked as an object yet */
     case H_SEMA: { Obj *s = obj_nockpt(h->event, K_SEMA); return s->sem > 0; }
@@ -1159,9 +1209,9 @@ HLE(_ZN2nn2os22MoveAllMultiWaitHolderEPNS0_13MultiWaitTypeES2_) {
 /* ---- system events made by the SDK itself (the game's come from other HLE APIs) ------------------------------- */
 /* CreateSystemEvent(SystemEventType*, EventClearMode, bool interProcess) -> Result */
 HLE(_ZN2nn2os17CreateSystemEventEPNS0_15SystemEventTypeENS0_14EventClearModeEb) { event_init(ARG(0), 0, (int)ARG(1)); RET(0); }
-HLE(_ZN2nn2os17SignalSystemEventEPNS0_15SystemEventTypeE) { event_signal(obj(ARG(0), K_EVENT)); }
+HLE(_ZN2nn2os17SignalSystemEventEPNS0_15SystemEventTypeE) { event_signal(ARG(0)); }
 HLE(_ZN2nn2os20TimedWaitSystemEventEPNS0_15SystemEventTypeENS_8TimeSpanE) {
-    RET(logged_wait(c, obj(ARG(0), K_EVENT), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0, "system timed"));
+    RET(logged_wait(c, ARG(0), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0, "system timed"));
 }
 /* Attaching kernel handles: without a kernel nothing ever signals them, which is what an idle device would do. */
 HLE(_ZN2nn2os33AttachReadableHandleToSystemEventEPNS0_15SystemEventTypeEjbNS0_14EventClearModeE) { event_init(ARG(0), 0, (int)ARG(3)); }
@@ -1173,12 +1223,12 @@ HLE(_ZN2nn2os30GetReadableHandleOfSystemEventEPKNS0_15SystemEventTypeE) { RET(0x
 HLE(_ZN2nn2os30GetWritableHandleOfSystemEventEPKNS0_15SystemEventTypeE) { RET(0xFFFF0002u); }
 
 /* ---- the remaining waits on the HLE's objects ----------------------------------------------------------------- */
-HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { event_wait(obj(ARG(0), K_EVENT), 0, 0); }
-HLE(_ZN2nn2os12TryWaitEventEPNS0_9EventTypeE) { RET(event_wait(obj(ARG(0), K_EVENT), 0, 1)); }
+HLE(_ZN2nn2os9WaitEventEPNS0_9EventTypeE) { event_wait(ARG(0), 0, 0); }
+HLE(_ZN2nn2os12TryWaitEventEPNS0_9EventTypeE) { RET(event_wait(ARG(0), 0, 1)); }
 HLE(_ZN2nn2os14TimedWaitEventEPNS0_9EventTypeENS_8TimeSpanE) {
-    RET(event_wait(obj(ARG(0), K_EVENT), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));
+    RET(event_wait(ARG(0), (int64_t)ARG(1) > 0 ? (int64_t)ARG(1) : 1, (int64_t)ARG(1) <= 0));
 }
-HLE(_ZN2nn2os17TryWaitLightEventEPNS0_14LightEventTypeE) { RET(event_wait(obj(ARG(0), K_EVENT), 0, 1)); }
+HLE(_ZN2nn2os17TryWaitLightEventEPNS0_14LightEventTypeE) { RET(event_wait(ARG(0), 0, 1)); }
 HLE(_ZN2nn2os17TryWaitTimerEventEPNS0_14TimerEventTypeE) {
     Obj *t = obj(ARG(0), K_TIMER);
     int64_t now = hos_now_ns();

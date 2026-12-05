@@ -14,9 +14,6 @@
 #include "nn/os/os_Tick.h"
 #include "test_harness.h"
 
-void engine::WaitEvent(void*) {}
-void engine::SignalEvent(void*) {}
-void engine::WaitSystemEvent(void*) {}
 void engine::NameGateList() {}
 void engine::NameHeadList() {}
 
