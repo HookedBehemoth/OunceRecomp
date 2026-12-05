@@ -53,33 +53,57 @@ void os_sleep_ns(int64_t ns);               /* at least ns (to within the kernel
 void os_yield(void);                        /* gives the core to another ready thread, if there is one */
 
 /* ---- locks ----------------------------------------------------------------------------------------------------------- */
+#ifdef _WIN32
 /* a mutex: not recursive, owner unchecked. state 0 free, 1 held, 2 held with (possible) sleepers */
 typedef struct os_mutex { volatile uint32_t state; } os_mutex;
 #define OS_MUTEX_INIT {0}
-void os_mutex_lock(os_mutex *m);
-void os_mutex_unlock(os_mutex *m);
 
 /* a reader/writer lock: any number of readers or one writer. Writers go first: a new reader waits while a writer holds
    the lock or waits for it */
 typedef struct os_rwlock { volatile uint32_t state; } os_rwlock;
 #define OS_RWLOCK_INIT {0}
-void os_rwlock_lock(os_rwlock *l);           /* exclusive */
-void os_rwlock_unlock(os_rwlock *l);
-void os_rwlock_lock_shared(os_rwlock *l);
-void os_rwlock_unlock_shared(os_rwlock *l);
 
 /* a condition variable, with an os_mutex held. Wake-ups may be spurious: wait in a loop
    on the condition. A signal or broadcast with no thread waiting is a load and nothing else. */
 typedef struct os_cond { volatile uint32_t seq, waiters; } os_cond;
 #define OS_COND_INIT {0, 0}
-int os_cond_wait(os_cond *c, os_mutex *m, int64_t timeout_ns);       /* 0 or OS_ETIMEDOUT; m held again on return */
-void os_cond_signal(os_cond *c);
-void os_cond_broadcast(os_cond *c);
 
 /* an event: set or not. An auto-reset event lets one waiter through per set (the wait takes it); a manual one stays set
    until reset and lets every waiter through */
 typedef struct os_event { volatile uint32_t state, waiters; uint32_t manual; } os_event;
 #define OS_EVENT_INIT(manual) {0, 0, (manual)}   /* (not set) */
+#else
+#ifdef __cplusplus
+#define OS_ALIGN(n) alignas(n)
+#else
+#define OS_ALIGN(n) _Alignas(n)
+#endif
+typedef struct os_mutex { OS_ALIGN(8) uint8_t storage[0x20]; } os_mutex;
+#define OS_MUTEX_INIT {{0}}
+
+typedef struct os_rwlock { OS_ALIGN(8) uint8_t storage[0x30]; } os_rwlock;
+#define OS_RWLOCK_INIT {{0}}
+
+typedef struct os_cond { OS_ALIGN(4) uint8_t storage[0x08]; } os_cond;
+#define OS_COND_INIT {{0}}
+
+typedef struct os_event { OS_ALIGN(4) uint8_t storage[0x28]; } os_event;
+#define OS_EVENT_INIT(manual) {{0, 0, 0, 0, (manual) ? 0 : 1, 0, 0, 0}}
+#undef OS_ALIGN
+#endif
+
+void os_mutex_lock(os_mutex *m);
+void os_mutex_unlock(os_mutex *m);
+
+void os_rwlock_lock(os_rwlock *l);           /* exclusive */
+void os_rwlock_unlock(os_rwlock *l);
+void os_rwlock_lock_shared(os_rwlock *l);
+void os_rwlock_unlock_shared(os_rwlock *l);
+
+int os_cond_wait(os_cond *c, os_mutex *m, int64_t timeout_ns);       /* 0 or OS_ETIMEDOUT; m held again on return */
+void os_cond_signal(os_cond *c);
+void os_cond_broadcast(os_cond *c);
+
 void os_event_init(os_event *e, bool manual, bool set);
 void os_event_set(os_event *e);
 int os_event_wait(os_event *e, int64_t timeout_ns);   /* 0 (set; auto-reset: taken) or OS_ETIMEDOUT */

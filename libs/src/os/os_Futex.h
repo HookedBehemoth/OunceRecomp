@@ -20,9 +20,40 @@ void SleepNs(s64 ns);
 void FutexWait(std::atomic<u32>* pWord, u32 expected);
 void FutexWaitTimeout(std::atomic<u32>* pWord, u32 expected, s64 timeoutNs);
 bool FutexWaitUntil(std::atomic<u32>* pWord, u32 expected, s64 deadlineNs);
-void FutexWaitBitset(std::atomic<u32>* pWord, u32 expected, u32 bitset);
 void FutexWake(std::atomic<u32>* pWord, int count);
 void FutexWakeAll(std::atomic<u32>* pWord);
-void FutexWakeBitset(std::atomic<u32>* pWord, int count, u32 bitset);
+
+inline void LockWordSlow(std::atomic<u32>* state) {
+    u32 expected = 0;
+    for (int i = 0; i < 100; ++i) {
+        if (state->load(std::memory_order_relaxed) == 0) {
+            expected = 0;
+            if (state->compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
+                return;
+            }
+        }
+        CpuPause();
+    }
+
+    expected = state->exchange(2, std::memory_order_acquire);
+    while (expected != 0) {
+        FutexWait(state, 2);
+        expected = state->exchange(2, std::memory_order_acquire);
+    }
+}
+
+inline void LockWord(std::atomic<u32>* state) {
+    u32 expected = 0;
+    if (!state->compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
+        LockWordSlow(state);
+    }
+}
+
+inline void UnlockWord(std::atomic<u32>* state) {
+    if (state->fetch_sub(1, std::memory_order_release) != 1) {
+        state->store(0, std::memory_order_release);
+        FutexWake(state, 1);
+    }
+}
 
 }  // namespace nn::os::detail

@@ -74,41 +74,19 @@ bool TimedWaitConditionVariableImpl(ConditionVariableType* pCond, MutexType* pMu
 
 extern "C" {
 
-struct os_mutex;
-void os_mutex_lock(struct os_mutex* m);
-void os_mutex_unlock(struct os_mutex* m);
-
-struct os_cond {
-    volatile uint32_t seq;
-    volatile uint32_t waiters;
-};
-static_assert(sizeof(struct os_cond) == sizeof(nn::os::FutexCondVar));
-
-int os_cond_wait(struct os_cond* c, struct os_mutex* m, int64_t timeout_ns) {
-    auto* cv = reinterpret_cast<nn::os::FutexCondVar*>(c);
-    cv->waiters.fetch_add(1u, std::memory_order_seq_cst);
-    const u32 seq = cv->seq.load(std::memory_order_seq_cst);
-    os_mutex_unlock(m);
-    const s64 deadline = timeout_ns < 0 ? -1 : nn::os::detail::NowNs() + timeout_ns;
-    const bool ok = nn::os::detail::FutexWaitUntil(&cv->seq, seq, deadline);
-    os_mutex_lock(m);
-    cv->waiters.fetch_sub(1u, std::memory_order_seq_cst);
-    return ok ? 0 : -6;
+int os_cond_wait(void* c, void* m, int64_t timeout_ns) {
+    auto* cv = static_cast<nn::os::ConditionVariableType*>(c);
+    auto* mx = static_cast<nn::os::MutexType*>(m);
+    if (timeout_ns < 0) {
+        nn::os::WaitConditionVariable(cv, mx);
+        return 0;
+    }
+    return nn::os::TimedWaitConditionVariableImpl(cv, mx, timeout_ns) ? 0 : -6;
 }
 
-void os_cond_signal(struct os_cond* c) {
-    auto* cv = reinterpret_cast<nn::os::FutexCondVar*>(c);
-    if (cv->waiters.load(std::memory_order_seq_cst) == 0) return;
-    cv->seq.fetch_add(1u, std::memory_order_seq_cst);
-    nn::os::detail::FutexWake(&cv->seq, 1);
-}
+void os_cond_signal(void* c) { nn::os::SignalConditionVariable(static_cast<nn::os::ConditionVariableType*>(c)); }
 
-void os_cond_broadcast(struct os_cond* c) {
-    auto* cv = reinterpret_cast<nn::os::FutexCondVar*>(c);
-    if (cv->waiters.load(std::memory_order_seq_cst) == 0) return;
-    cv->seq.fetch_add(1u, std::memory_order_seq_cst);
-    nn::os::detail::FutexWakeAll(&cv->seq);
-}
+void os_cond_broadcast(void* c) { nn::os::BroadcastConditionVariable(static_cast<nn::os::ConditionVariableType*>(c)); }
 
 void nn_os_cond_init(void* cond) { nn::os::InitializeConditionVariable(static_cast<nn::os::ConditionVariableType*>(cond)); }
 

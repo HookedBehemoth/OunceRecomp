@@ -6,14 +6,6 @@
 #include <cstdlib>
 #include <cstring>
 
-extern "C" {
-struct os_mutex {
-    volatile uint32_t state;
-};
-void os_mutex_lock(struct os_mutex* m);
-void os_mutex_unlock(struct os_mutex* m);
-}
-
 namespace nn::os {
 
 namespace {
@@ -24,7 +16,7 @@ struct FutexMessageQueue {
     s32 head;
     std::atomic<s32> count;
     std::atomic<u32> seq;
-    os_mutex mutex;
+    std::atomic<u32> mutexState;
 };
 static_assert(sizeof(FutexMessageQueue) == 32);
 static_assert(sizeof(FutexMessageQueue) <= sizeof(MessageQueueType));
@@ -52,16 +44,16 @@ void FiniImpl(FutexMessageQueue* q) {
 }
 
 bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
-    os_mutex_lock(&q->mutex);
+    detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == q->capacity) {
         if (tryOnly) {
-            os_mutex_unlock(&q->mutex);
+            detail::UnlockWord(&q->mutexState);
             return false;
         }
         const u32 seq = q->seq.load(std::memory_order_acquire);
-        os_mutex_unlock(&q->mutex);
+        detail::UnlockWord(&q->mutexState);
         detail::FutexWait(&q->seq, seq);
-        os_mutex_lock(&q->mutex);
+        detail::LockWord(&q->mutexState);
     }
     const s32 count = q->count.load(std::memory_order_relaxed);
     if (jam) {
@@ -72,34 +64,34 @@ bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, bool tryOnly) {
     }
     q->count.store(count + 1, std::memory_order_release);
     q->seq.fetch_add(1u, std::memory_order_release);
-    os_mutex_unlock(&q->mutex);
+    detail::UnlockWord(&q->mutexState);
     detail::FutexWakeAll(&q->seq);
     return true;
 }
 
 bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
     const s64 deadline = timeoutNs > 0 ? detail::NowNs() + timeoutNs : 0;
-    os_mutex_lock(&q->mutex);
+    detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == 0) {
         if (timeoutNs == 0) {
-            os_mutex_unlock(&q->mutex);
+            detail::UnlockWord(&q->mutexState);
             return false;
         }
         if (timeoutNs > 0) {
             const s64 rem = deadline - detail::NowNs();
             if (rem <= 0) {
-                os_mutex_unlock(&q->mutex);
+                detail::UnlockWord(&q->mutexState);
                 return false;
             }
             const u32 seq = q->seq.load(std::memory_order_acquire);
-            os_mutex_unlock(&q->mutex);
+            detail::UnlockWord(&q->mutexState);
             detail::FutexWaitTimeout(&q->seq, seq, rem);
-            os_mutex_lock(&q->mutex);
+            detail::LockWord(&q->mutexState);
         } else {
             const u32 seq = q->seq.load(std::memory_order_acquire);
-            os_mutex_unlock(&q->mutex);
+            detail::UnlockWord(&q->mutexState);
             detail::FutexWait(&q->seq, seq);
-            os_mutex_lock(&q->mutex);
+            detail::LockWord(&q->mutexState);
         }
     }
     *pOutData = q->pBuffer[q->head];
@@ -108,7 +100,7 @@ bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
         q->count.store(q->count.load(std::memory_order_relaxed) - 1, std::memory_order_release);
         q->seq.fetch_add(1u, std::memory_order_release);
     }
-    os_mutex_unlock(&q->mutex);
+    detail::UnlockWord(&q->mutexState);
     if (take) detail::FutexWakeAll(&q->seq);
     return true;
 }

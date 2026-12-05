@@ -173,14 +173,14 @@ os_thread *os_thread_start(os_thread_fn fn, void *arg, size_t stack, const char 
 }
 int os_thread_join(os_thread *t, int64_t timeout_ns) { return os_event_wait(&t->done, timeout_ns); }
 uint32_t os_thread_tid(os_thread *t) {
-    while (!os_atomic_load(&t->tid) && os_atomic_load(&t->done.state) == 0) sched_yield();   /* (until it has started) */
+    while (!os_atomic_load(&t->tid) && os_event_wait(&t->done, 0) != 0) sched_yield();   /* (until it has started) */
     return t->tid;
 }
 void os_thread_set_name(os_thread *t, const char *name) {
     snprintf(t->name, sizeof t->name, "%s", name);
     char shortname[16];
     snprintf(shortname, sizeof shortname, "%s", name);
-    if (os_thread_tid(t) && os_atomic_load(&t->done.state) == 0) pthread_setname_np(t->th, shortname);
+    if (os_thread_tid(t) && os_event_wait(&t->done, 0) != 0) pthread_setname_np(t->th, shortname);
 }
 void os_thread_name(os_thread *t, char *out, size_t cap) {
     if (!cap) return;

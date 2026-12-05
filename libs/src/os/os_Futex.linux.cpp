@@ -54,20 +54,12 @@ bool FutexWaitUntil(std::atomic<u32>* pWord, u32 expected, s64 deadlineNs) {
     return !(r == -1 && errno == ETIMEDOUT);
 }
 
-void FutexWaitBitset(std::atomic<u32>* pWord, u32 expected, u32 bitset) {
-    syscall(SYS_futex, pWord, FUTEX_WAIT_BITSET_PRIVATE, expected, nullptr, nullptr, bitset);
-}
-
 void FutexWake(std::atomic<u32>* pWord, int count) {
     syscall(SYS_futex, pWord, FUTEX_WAKE_PRIVATE, count, nullptr, nullptr, 0);
 }
 
 void FutexWakeAll(std::atomic<u32>* pWord) {
     syscall(SYS_futex, pWord, FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
-}
-
-void FutexWakeBitset(std::atomic<u32>* pWord, int count, u32 bitset) {
-    syscall(SYS_futex, pWord, FUTEX_WAKE_BITSET_PRIVATE, count, nullptr, nullptr, bitset);
 }
 
 }  // namespace nn::os::detail
