@@ -249,7 +249,6 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_LightProbeStorage.cpp',
     'src/gsys/gsys_ViewBlocksWrite.cpp',
     'src/gsys/gsys_ViewFrame.cpp',
-    'src/gsys/gsys_ShapeBlock.cpp',
     'src/gsys/gsys_ViewRequests.cpp',
     'src/gsys/gsys_ViewSteps.cpp',
     'src/gsys/gsys_SceneViewJobs.cpp',

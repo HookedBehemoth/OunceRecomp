@@ -10,6 +10,7 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "nn/util/util_Memory.h"
 
 namespace agl {
 
@@ -38,6 +39,23 @@ const ShaderProgramVariations& GetQueryPrograms() {
 const ShaderProgram& GetQueryProgram(u32 index) {
     const ShaderProgramVariations& programs = GetQueryPrograms();
     return programs.pPrograms[index < programs.count ? index : 0];
+}
+
+void WriteMember(const UniformBlock& block, u32 element, s32 member, const nn::util::Float4& value) {
+    u8* pElement = block.GetMemberAddress(member) + static_cast<u64>(block.GetAlignedSize()) * element;
+    nn::util::CopyMemory(pElement, &value, sizeof(value));
+}
+
+OcclusionQueryUniform GetUniform(const CylinderQuery& query) {
+    const nn::util::Float3& p = query.position;
+    return {{p.x, p.y, p.z, query.unk90}, {query.unk8c + query.unk8c, 0.0f, 0.0f, 0.0f}};
+}
+
+OcclusionQueryUniform GetUniform(const BoxQuery& query) {
+    const nn::util::Float3& min = query.min;
+    const nn::util::Float3& max = query.max;
+    return {{(max.x + min.x) * 0.5f, (max.y + min.y) * 0.5f, (max.z + min.z) * 0.5f, 0.0f},
+            {max.x - min.x, max.y - min.y, max.z - min.z, 0.0f}};
 }
 
 void ApplyQueryState(DrawHolder& holder, u32 blendTargets, u32 colorMask) {
@@ -71,6 +89,28 @@ bool OcclusionQuery::IsInside(const nn::util::Float3& camera) const {
     }
     }
     return false;
+}
+
+void OcclusionQuery::WriteElement(const UniformBlock& block, u32 element) const {
+    constexpr s32 kMember_Place = 0;
+    constexpr s32 kMember_Size = 1;
+    OcclusionQueryUniform uniform;
+    switch (GetShape(*this)) {
+    case QueryShape::Cylinder:
+        uniform = GetUniform(static_cast<const CylinderQuery&>(*this));
+        break;
+    case QueryShape::Box:
+        uniform = GetUniform(static_cast<const BoxQuery&>(*this));
+        break;
+    case QueryShape::Sphere: {
+        const auto& sphere = static_cast<const SphereQuery&>(*this);
+        WriteMember(block, element, kMember_Place,
+                    {sphere.center.x, sphere.center.y, sphere.center.z, sphere.radius + sphere.radius});
+        return;
+    }
+    }
+    WriteMember(block, element, kMember_Place, uniform.unk00);
+    WriteMember(block, element, kMember_Size, uniform.unk10);
 }
 
 const ShaderProgram* OcclusionQuery::GetProgram() const {
@@ -134,6 +174,18 @@ void OcclusionQuery::DrawBox(DrawHolder& holder) {
     record::BindVertexBuffers(holder, box);
     record::BindProgram(holder, GetQueryProgram(kBoxProgram));
     record::DrawIndices(holder, record::GetShapeMeshes().boxTriangles, 0, 1);
+}
+
+void OcclusionQuerySet::UpdateObjects() {
+    if ((flags & Flag_Camera) == 0) return;
+    blockCopy = static_cast<u8>(1 - blockCopy);
+    objectsBlock.SetCurrentCopy(blockCopy);
+    for (s32 i = 0; i < queries.size(); ++i) {
+        OcclusionQuery& query = *queries[i];
+        query.WriteElement(objectsBlock, static_cast<u32>(i));
+        query.AdvanceRow();
+        objectsBlock.FlushElement(static_cast<u32>(i));
+    }
 }
 
 bool OcclusionQuerySet::DrawTests(DrawHolder& holder, u32 viewIndex) {

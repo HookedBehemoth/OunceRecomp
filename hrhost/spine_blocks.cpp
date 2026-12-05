@@ -1,5 +1,6 @@
 // The entries of the views' and the environment's blocks (hr_host.h)
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvObjects.h"
@@ -8,7 +9,6 @@
 #include "gsys/gsys_ScreenSpaceShadow.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
-#include "gsys/gsys_ShapeBlock.h"
 #include "gsys/gsys_SkyAtmosphere.h"
 #include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_ViewSteps.h"
@@ -73,7 +73,7 @@ SPINE_ENTRY void hr_host_spine_screen_space_shadow_view(void* shadow, const void
     static_cast<gsys::ScreenSpaceShadow*>(shadow)->UpdateView(Direction(direction), Frustum(frustum));
 }
 SPINE_ENTRY void hr_host_spine_shape_block(void* shapes) {
-    static_cast<gsys::ShapeBlock*>(shapes)->Update();
+    static_cast<agl::OcclusionQuerySet*>(shapes)->UpdateObjects();
 }
 SPINE_ENTRY void hr_host_spine_cluster_block(void* cluster) {
     static_cast<agl::ViewFrustumCluster*>(cluster)->WriteBlock();

@@ -25,6 +25,12 @@ static_assert(NN_OFFSETOF(OcclusionQueryView, position) == 0x08);
 static_assert(NN_OFFSETOF(OcclusionQueryView, block) == 0x18);
 static_assert(sizeof(OcclusionQueryView) == 0xa0);
 
+// A query's shape in the objects block
+struct OcclusionQueryUniform {
+    nn::util::Float4 unk00{};     // +0x00: the place (and a sphere's diameter)
+    nn::util::Float4 unk10{};     // +0x10: the size (a sphere has none)
+};
+
 // A query object (0x80 bytes, and then its shape's data). The game makes three kinds and the draw asks for the kind
 class OcclusionQuery : public cull::OcclusionQueryReports {
 public:
@@ -32,6 +38,13 @@ public:
 
     // True when the camera is inside the shape: the query draws a box over the view instead
     bool IsInside(const nn::util::Float3& camera) const;
+    // The shape into its element of the objects block (cylinder f_8356b440, box f_8356aee0, sphere f_8356b1a0)
+    void WriteElement(const UniformBlock& block, u32 element) const;
+    // On to the reports' next row
+    void AdvanceRow() {
+        const u32 next = row + 1u;
+        row = static_cast<u8>(rowCount != 0 ? next % rowCount : next);
+    }
     // A variation of program 134
     const ShaderProgram* GetProgram() const;
     // The program, the view block and the shape's vertex array (cylinder f_80684790, box f_8356aff0, sphere f_8356b2a0)
@@ -47,8 +60,8 @@ static_assert(sizeof(OcclusionQuery) == 0x80);
 
 class CylinderQuery : public OcclusionQuery {
 public:
-    nn::util::Float3 unk80;       // +0x80
-    f32 unk8c;                    // +0x8c
+    nn::util::Float3 position;    // +0x80
+    f32 unk8c;                    // +0x8c: half of the first size
     f32 unk90;                    // +0x90
 };
 static_assert(sizeof(CylinderQuery) == 0x98);
@@ -108,6 +121,8 @@ struct OcclusionQuerySet {
     u8 blockCopy = 0;                            // +0xb4: of the views' blocks
     u8 unkb5[3] = {};
 
+    // The block's other copy, every shape written into it
+    void UpdateObjects();
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
     bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
     // f_8360a9b0: the same against the depth drawn so far, when the queries are on
