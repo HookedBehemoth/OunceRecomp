@@ -105,7 +105,6 @@ __attribute__((weak)) extern unsigned char pEnvIndexHemisphereLight[];
 __attribute__((weak)) extern unsigned char pEnvIndexFog[];
 __attribute__((weak)) extern const s16* const pShadowEntryKind;
 __attribute__((weak)) extern const gsys::CameraLayers* const pCameraLayers;
-__attribute__((weak)) extern unsigned char pVfxAllocatorVirtuals[];
 __attribute__((weak)) extern const void* const pComputeListNames[];
 __attribute__((weak)) extern const f32 pCubeFaceBasis[][9];
 __attribute__((weak)) extern unsigned char pDrawTreeTagValue[];

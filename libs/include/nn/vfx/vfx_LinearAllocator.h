@@ -22,20 +22,39 @@ private:
     u64 m_Count = 0;
 };
 
-/// Hands out a block of memory part after part. The engine's modules get one too, so it has the engine's table.
-class LinearAllocator {
+/// Where CPU memory comes from
+class Allocator {
 public:
-    LinearAllocator();
+    virtual void* Allocate(u64 size) { return Allocate(size, 16); }
+    virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }   // null: no room
+    virtual u64 GetFreeSize() const { return 0; }
+    virtual s32 GetAllocationCount() const { return 0; }
+    virtual u64 GetUsedSize() const { return 0; }
+    virtual u64 GetSize() const { return 0; }
+    virtual bool IsFreeNeeded() { return false; }                         // (?)
+    virtual void Free(void*) {}
 
-    void Init(u8* pMemory, u64 size);                // f_814e65a0
-    void* Allocate(u64 size, u64 alignment);   // f_814e65e0; null: no room
+protected:
+    ~Allocator() = default;
+};
+
+/// Hands out a block of memory part after part.
+class LinearAllocator : public Allocator {
+public:
+    LinearAllocator() = default;
+
+    void Init(u8* pMemory, u64 size);                   // f_814e65a0
+    void* Allocate(u64 size) override { return Allocate(size, 16); }
+    void* Allocate(u64 size, u64 alignment) override;   // f_814e65e0; null: no room
+    u64 GetFreeSize() const override { return m_Size - m_UsedSize; }
+    s32 GetAllocationCount() const override { return m_AllocationCount; }
+    u64 GetUsedSize() const override { return m_UsedSize; }
+    u64 GetSize() const override { return m_Size; }
+    bool IsFreeNeeded() override { return false; }
 
     u8* GetMemory() const { return m_pMemory; }
-    u64 GetSize() const { return m_Size; }
-    u64 GetUsedSize() const { return m_UsedSize; }
 
 private:
-    const void* m_pVirtuals;
     u8* m_pMemory = nullptr;
     u64 m_Size = 0;
     u64 m_UsedSize = 0;

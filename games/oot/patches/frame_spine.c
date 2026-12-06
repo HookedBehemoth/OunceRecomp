@@ -99,8 +99,6 @@ const void *hr_engine_wm_global_param(void) {
 }
 GUEST_FN(0x82e39e40, none, grass_cut_owner_event, as(x0, void *, owner));
 void hr_engine_grass_cut_owner_tell(void *owner) { grass_cut_owner_event(owner); }
-GUEST_FN(0x8125af80, none, vfx_emitter_construct, as(x0, void *, emitter), as(x1, const void *, owner));
-void hr_engine_vfx_emitter_construct(void *emitter, const void *owner) { vfx_emitter_construct(emitter, owner); }
 GUEST_FN(0x8025b910, x0, sead_persp_proj_inline_a, as(x0, void *, projection));
 const void *hr_engine_projection_matrix(void *projection) { return (const void *)(uintptr_t)sead_persp_proj_inline_a(projection); }
 GUEST_FN(0x836144b0, x0, debug_clear_color_bytes, as(x0, void *, debug));
@@ -507,6 +505,9 @@ PATCH_FUNC(0x8126ff40, word(0xb9401c08), body(0x21596c1dffdd6914), aapcs, none, 
 /* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
 PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, as(x0, set), as(w1, copy), as(x2, info)) {
     hr_host_spine_vfx_set_write(GP(set), copy, GP(info));
+}
+PATCH_FUNC(0x8125f0e0, word(0xd503237f), body(0xf0693df25d98a119), aapcs, none, vfx_emitter_calc, as(s0, step), as(x0, emitter), as(x1, info)) {
+    hr_host_spine_vfx_emitter_calc(GP(emitter), step, GP(info));
 }
 PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target,
            as(x0, from), as(x1, holder), as(x2, to)) {

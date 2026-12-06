@@ -39,7 +39,7 @@ void Emitter::UpdateState(f32 step, EmitterSet* pEmitterSet, const EmitterSetCal
     EmitterStateInfo info;
     info.pSystem = pSystem;
     info.pEmitterSet = pEmitterSet;
-    info.unk18 = setInfo.unk20;
+    info.userData = setInfo.userData;
     switch (CheckModuleState(step, info)) {
     case EmitterState_Continue:
         break;
@@ -55,7 +55,7 @@ void Emitter::UpdateState(f32 step, EmitterSet* pEmitterSet, const EmitterSetCal
     StateCallbackInfo callbackInfo;
     callbackInfo.pSystem = pSystem;
     callbackInfo.pEmitterSet = pEmitterSet;
-    callbackInfo.unk10 = setInfo.unk20;
+    callbackInfo.userData = setInfo.userData;
     switch (pSystem->CheckEmitterState(step, this, callbackInfo)) {
     case EmitterState_Continue:
         break;

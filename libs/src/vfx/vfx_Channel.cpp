@@ -10,7 +10,6 @@
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
-#include "vfx_EngineVirtuals.h"
 
 namespace nn::vfx {
 namespace {
@@ -240,15 +239,15 @@ constexpr s32 CalcCurveKind(s32 firstKind, CurveInputKind input, s32 keyCount) {
     return firstKind + static_cast<s32>(input) * CurveKindCount + keyCount - MinCurveKeyCount;
 }
 
-void FindTime(const f32** ppOut, ValueSource& values) { virtuals::FindFloat(values, ppOut, "BasicChannels/Time"); }
+void FindTime(const f32** ppOut, ValueSource& values) { values.FindFloat(ppOut, "BasicChannels/Time"); }
 void FindBirthTime(ParticleAttributeRef* pOut, ValueSource& values) {
-    virtuals::FindParticleFloat(values, pOut, "BasicChannels/ParticleBirthTime");
+    values.FindParticleFloat(pOut, "BasicChannels/ParticleBirthTime");
 }
 void FindLifespan(ParticleAttributeRef* pOut, ValueSource& values) {
-    virtuals::FindParticleInt(values, pOut, "ParticleLifetime/ParticleLifespan");
+    values.FindParticleInt(pOut, "ParticleLifetime/ParticleLifespan");
 }
 void FindParticleRandom(ParticleAttributeRef* pOut, ValueSource& values) {
-    virtuals::FindParticleFloat(values, pOut, "Randomness/ParticleRandomValueX");
+    values.FindParticleFloat(pOut, "Randomness/ParticleRandomValueX");
 }
 
 CurveInputKind FindInputs(CurveInput& input, ValueSource& values, f32) {
@@ -258,7 +257,7 @@ CurveInputKind FindInputs(CurveInput& input, ValueSource& values, f32) {
 CurveInputKind FindInputs(LoopedCurveInput& input, ValueSource& values, f32 period) {
     input.period = period;
     FindTime(&input.pTime, values);
-    virtuals::FindFloat(values, &input.pRandom, "Randomness/EmitterRandomValueX");
+    values.FindFloat(&input.pRandom, "Randomness/EmitterRandomValueX");
     return CurveInputKind::EmitterTimeLooped;
 }
 CurveInputKind FindInputs(ParticleAgeInput& input, ValueSource& values, f32 period) {
@@ -334,7 +333,7 @@ void MakeCurve(ChannelAnimation& animation, const CurveDesc<FileKey>& desc, cons
     auto& input = *reinterpret_cast<Input*>(pKeys + desc.keyCount);
     for (s32 i = 0; i < desc.keyCount; ++i) CopyKey(pKeys[i], desc.pKeys[i]);
     ResetInput(input);
-    *reinterpret_cast<AnyCurveFunction*>(pState) = virtuals::Find(info.functions, desc.functionId, desc.GetChannelKind());
+    *reinterpret_cast<AnyCurveFunction*>(pState) = info.functions.Find(desc.functionId, desc.GetChannelKind());
     const CurveInputKind kind = FindInputs(input, info.values, desc.period);
     animation.pState = pState;
     animation.kind = CalcCurveKind(firstKind, kind, desc.keyCount);
@@ -372,7 +371,7 @@ void MakePick(ChannelAnimation& animation, const AttributeChannelDesc& channel, 
         pValues[i] = {value.x, value.y, value.z, 0.0f};
     }
     ResetRef(random);
-    *reinterpret_cast<AnyCurveFunction*>(pState) = virtuals::Find(info.functions, desc.functionId, desc.GetChannelKind());
+    *reinterpret_cast<AnyCurveFunction*>(pState) = info.functions.Find(desc.functionId, desc.GetChannelKind());
     FindParticleRandom(&random, info.values);
     animation.pState = pState;
     animation.kind = AnimationKind_Float3Pick + desc.valueCount - MinCurveKeyCount;

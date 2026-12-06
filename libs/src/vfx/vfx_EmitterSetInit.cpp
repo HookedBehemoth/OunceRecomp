@@ -4,7 +4,6 @@
 
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
-#include "vfx_EngineVirtuals.h"
 
 namespace nn::vfx {
 namespace {
@@ -54,8 +53,8 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
     if (!init.pSystem->InvokeEmitterSetValuesInit(this, *m_pOwner, event)) return false;
     if (m_Attributes.size != 0) {
         GpuHeap& heap = *init.pContext->pGpuHeap;
-        void* pPool = virtuals::GetMemoryPool(heap);
-        const u32 poolType = virtuals::GetMemoryPoolType(heap);
+        void* pPool = heap.GetMemoryPool();
+        const u32 poolType = heap.GetMemoryPoolType();
         m_Buffer.Init(init.pContext->pDevice, pPool, poolType, m_BufferPoolOffset, m_Attributes.size,
                       init.pSystem->GetBufferCount(), EmitterBufferUsage, name);
     }
@@ -116,14 +115,14 @@ bool EmitterSet::InitEmitterSlots(EmitterInitInfo& emitterInit, std::string_view
 // The sphere the set is culled by, unless the effect file says it has none
 bool EmitterSet::FindBounds() {
     const u8* pIsDisabled = nullptr;
-    const FindResult result = virtuals::FindBool(*this, &pIsDisabled, "BoundingSphereInfo/IsBoundingDisabled");
+    const FindResult result = FindBool(&pIsDisabled, "BoundingSphereInfo/IsBoundingDisabled");
     if (result == FindResult::Found) m_ViewCull = *pIsDisabled ^ 1;
     if (result == FindResult::NotFound) m_ViewCull = 0;
     const bool isCulled = result == FindResult::Found ? (*pIsDisabled & 1) == 0 : (m_ViewCull & 1) != 0;
     if (!isCulled) return true;
-    const FindResult radiusResult = virtuals::FindFloat(*this, &m_pCullRadius, "BoundingSphereInfo/BoundingRadius");
+    const FindResult radiusResult = FindFloat(&m_pCullRadius, "BoundingSphereInfo/BoundingRadius");
     const auto* pCentre = reinterpret_cast<const nn::util::Float3*>(m_pCullCentre);
-    const FindResult centreResult = virtuals::FindFloat3(*this, &pCentre, "BoundingSphereInfo/BoundingOffset");
+    const FindResult centreResult = FindFloat3(&pCentre, "BoundingSphereInfo/BoundingOffset");
     m_pCullCentre = &pCentre->x;
     return radiusResult == FindResult::Found && centreResult == FindResult::Found;
 }
@@ -161,7 +160,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     EmitterSetEventInfo event = MakeEventInfo(init);
     if (!system.InvokeEmitterSetEmittersInit(this, *m_pOwner, event)) return false;
     if (!FindBounds()) return false;
-    if (virtuals::FindFloat(*this, &m_pSortOffset, "EmitterSetRenderSettings/SortingOffset") != FindResult::Found) return false;
+    if (FindFloat(&m_pSortOffset, "EmitterSetRenderSettings/SortingOffset") != FindResult::Found) return false;
     EmitterSetEventInfo endEvent = MakeEventInfo(init);
     system.InvokeEmitterSetInitEnd(this, *m_pOwner, endEvent);
 
@@ -210,9 +209,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
 
 bool System::InvokeEmitterSetInit(EmitterSet* pEmitterSet, const EmitterSetOwner& owner, EmitterSetInitInfo& info) {
     for (CallbackObject* pObj : m_EsetInit) {
-        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterSetInit,
-                                                &CallbackObject::OnEmitterSetInit, pEmitterSet, owner, info);
-        if (!isGoing) return false;
+        if (!pObj->OnEmitterSetInit(pEmitterSet, owner, info)) return false;
     }
     return true;
 }
@@ -220,9 +217,7 @@ bool System::InvokeEmitterSetInit(EmitterSet* pEmitterSet, const EmitterSetOwner
 bool System::InvokeEmitterSetValuesInit(EmitterSet* pEmitterSet, const EmitterSetOwner& owner,
                                         EmitterSetEventInfo& info) {
     for (CallbackObject* pObj : m_EsetValuesInit) {
-        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterSetValuesInit,
-                                                &CallbackObject::OnEmitterSetValuesInit, pEmitterSet, owner, info);
-        if (!isGoing) return false;
+        if (!pObj->OnEmitterSetValuesInit(pEmitterSet, owner, info)) return false;
     }
     return true;
 }
@@ -230,17 +225,14 @@ bool System::InvokeEmitterSetValuesInit(EmitterSet* pEmitterSet, const EmitterSe
 bool System::InvokeEmitterSetEmittersInit(EmitterSet* pEmitterSet, const EmitterSetOwner& owner,
                                           EmitterSetEventInfo& info) {
     for (CallbackObject* pObj : m_EsetEmittersInit) {
-        const bool isGoing = virtuals::CallBack(*pObj, virtuals::Callback_EmitterSetEmittersInit,
-                                                &CallbackObject::OnEmitterSetEmittersInit, pEmitterSet, owner, info);
-        if (!isGoing) return false;
+        if (!pObj->OnEmitterSetEmittersInit(pEmitterSet, owner, info)) return false;
     }
     return true;
 }
 
 void System::InvokeEmitterSetInitEnd(EmitterSet* pEmitterSet, const EmitterSetOwner& owner, EmitterSetEventInfo& info) {
     for (CallbackObject* pObj : m_EsetInitEnd) {
-        virtuals::CallBack(*pObj, virtuals::Callback_EmitterSetInitEnd, 
-                          &CallbackObject::OnEmitterSetInitEnd, pEmitterSet, owner, info);
+        pObj->OnEmitterSetInitEnd(pEmitterSet, owner, info);
     }
 }
 

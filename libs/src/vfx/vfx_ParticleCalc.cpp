@@ -22,13 +22,13 @@ nn::util::Float3 Scale(const nn::util::Float3& v, f32 scale) {
 // the velocity, the old velocity or the position.
 nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const ParticleCalcInfo& before,
                            const nn::util::Float3& lastDelta, f32 age, f32 step) {
-    const nn::util::Float3 delta = {now.unk00.x - before.position.x, now.unk00.y - before.position.y,
-                                    now.unk00.z - before.position.z};
+    const nn::util::Float3 delta = {now.position.x - before.position.x, now.position.y - before.position.y,
+                                    now.position.z - before.position.z};
     const f32 length = CalcLength(delta);
-    const f32 speed = CalcLength(now.unk0c);
+    const f32 speed = CalcLength(now.velocity);
     if (length < MinMove) {
         if (age >= 1.0f) return lastDelta;
-        const nn::util::Float3 directions[] = {now.unk0c, before.velocity, now.unk00};
+        const nn::util::Float3 directions[] = {now.velocity, before.velocity, now.position};
         for (const nn::util::Float3& direction : directions) {
             const f32 directionLength = CalcLength(direction);
             if (directionLength != 0.0f) return Scale(direction, MinMove / directionLength);
@@ -36,7 +36,7 @@ nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const ParticleCalcInfo& b
         return {0.0f, 0.0f, 0.0f};
     }
     const f32 expected = step * speed;
-    if (expected < SmallMove && length < SmallMove && expected > 0.0f) return Scale(now.unk0c, step);
+    if (expected < SmallMove && length < SmallMove && expected > 0.0f) return Scale(now.velocity, step);
     return delta;
 }
 
@@ -71,9 +71,9 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
         if (!IsLifeSlotAlive(i)) continue;
 
         const f32 age = time - particle.pLifeSlot->birthTime;
-        calc.position = particle.pCpuSlot->unk00;
-        calc.velocity = particle.pCpuSlot->unk0c;
-        const nn::util::Float3 lastDelta = particle.pCpuSlot->unk28;
+        calc.position = particle.pCpuSlot->position;
+        calc.velocity = particle.pCpuSlot->velocity;
+        const nn::util::Float3 lastDelta = particle.pCpuSlot->lastDelta;
         m_pLiveList[liveCount].record = i;
 
         preCalc.userData = calc.userData;
@@ -90,8 +90,8 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
             m_pParticleUserData[i] = calc.userData;
         }
 
-        const nn::util::Float3 position = particle.pCpuSlot->unk00;
-        const nn::util::Float3 velocity = particle.pCpuSlot->unk0c;
+        const nn::util::Float3 position = particle.pCpuSlot->position;
+        const nn::util::Float3 velocity = particle.pCpuSlot->velocity;
         const s32 lifespan = particle.pLifeSlot->lifespan;
         const nn::util::Float3 delta = CalcDelta(*particle.pCpuSlot, calc, lastDelta, age, step);
         ++liveCount;

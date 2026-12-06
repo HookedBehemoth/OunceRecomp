@@ -186,4 +186,86 @@ void RandomnessModule::OnAttributeBind(AttributeBindInfo& info) {
     m_ValueAttributes[3] = emitter.GetSlot24Attribute();
 }
 
+namespace {
+
+template <typename T, typename Fn>
+void CacheOptional(EmitterOwner* pOwner, const T** ppOut, std::string_view name, Fn findFn) {
+    if (pOwner == nullptr) {
+        *ppOut = nullptr;
+        return;
+    }
+    const T* pFound = nullptr;
+    const FindResult result = (pOwner->*findFn)(&pFound, name);
+    if (result == FindResult::Found) *ppOut = pFound;
+    else if (result == FindResult::NotFound) *ppOut = nullptr;
+}
+
+}  // namespace
+
+bool EmissionTimeBasedResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pDuration, "EmissionTimeBased/EmissionDuration", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pInterval, "EmissionTimeBased/EmissionInterval", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pStartFrame, "EmissionTimeBased/StartFrame", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pRandomInterval, "EmissionTimeBased/RandomEmissionInterval", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pIsOneTime, "EmissionTimeBased/IsOneTimeEnabled", &ValueSource::FindBool);
+    CacheOptional(pOwner, &pRate, "EmissionTimeBased/EmissionRate", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pRateRandom, "EmissionTimeBased/EmissionRateRandom", &ValueSource::FindFloat);
+    if (pOwner != nullptr) rateId = pOwner->CalcChannelId("EmissionTimeBased/EmissionRate");
+    return true;
+}
+
+bool EmissionDistanceBasedResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pMaxParticleCount, "EmissionDistanceBased/MaxEmissionParticleCount", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pDuration, "EmissionDistanceBased/EmissionDuration", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pStartFrame, "EmissionDistanceBased/StartFrame", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pIsOneTime, "EmissionDistanceBased/IsOneTimeEnabled", &ValueSource::FindBool);
+    CacheOptional(pOwner, &pInterval, "EmissionDistanceBased/EmissionInterval", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pMaxDelta, "EmissionDistanceBased/MaxDeltaDistance", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pMinDelta, "EmissionDistanceBased/MinDeltaDistance", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pCutOff, "EmissionDistanceBased/CutOffThreshold", &ValueSource::FindFloat);
+    if (pIsOneTime != nullptr && info.pIsEndless != nullptr) *info.pIsEndless &= *pIsOneTime;
+    return true;
+}
+
+bool LifetimeResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pIsInfinite, "ParticleLifetime/IsInfiniteLifespanEnabled", &ValueSource::FindBool);
+    CacheOptional(pOwner, &pRandom, "ParticleLifetime/LifespanRandom", &ValueSource::FindFloat);
+    if (pOwner != nullptr) lifespanId = pOwner->CalcChannelId("ParticleLifetime/ParticleLifespan");
+    if (pIsInfinite != nullptr && info.pIsEndlessIgnored != nullptr) *info.pIsEndlessIgnored |= *pIsInfinite;
+    return true;
+}
+
+bool StartingVelocityResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pIsWorldDirection, "StartingVelocity/IsApplyingInWorldCoordinatesEnabled",
+                  &ValueSource::FindBool);
+    CacheOptional(pOwner, &pOutwardSpeed, "StartingVelocity/AllDirectionInitialVelocity", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pHorizontalSpeed, "StartingVelocity/YAxisInitialDiffusionVelocity",
+                  &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pDirectionalSpeed, "StartingVelocity/SpecifiedDirectionInitialVelocity",
+                  &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pConeAngle, "StartingVelocity/SpecifiedDirectionDispersionAngle", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pRandom, "StartingVelocity/InitialVelocityRandom", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pDirection, "StartingVelocity/SpecifiedDirection", &ValueSource::FindFloat3);
+    CacheOptional(pOwner, &pSpread, "StartingVelocity/InitialDiffusionVelocity", &ValueSource::FindFloat3);
+    return true;
+}
+
+bool InheritVelocityResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pRate, "InheritVelocity/InheritedEmitterVelocityRatio", &ValueSource::FindFloat);
+    CacheOptional(pOwner, &pMaxSpeed, "InheritVelocity/MaxInheritedEmitterVelocity", &ValueSource::FindFloat);
+    return true;
+}
+
+bool RandomnessResource::Init(const char*, ModuleResourceInitInfo& info) {
+    EmitterOwner* pOwner = info.pOwner;
+    CacheOptional(pOwner, &pRandomType, "Randomness/RandomType", &ValueSource::FindInt);
+    CacheOptional(pOwner, &pSeed, "Randomness/RandomSeed", &ValueSource::FindInt);
+    return true;
+}
+
 }  // namespace nn::vfx

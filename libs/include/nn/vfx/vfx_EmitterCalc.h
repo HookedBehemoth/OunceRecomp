@@ -9,7 +9,7 @@ struct EmitterCalcInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk18 = 0;
+    u64 userData = 0;
     const ComputeGroup* pComputeGroup = nullptr;
     s32* pComputeCount = nullptr;
     s32 core = 0;
@@ -29,8 +29,8 @@ struct ModuleCalcBeginInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Random* pRandom = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = -1;
+    u64 userData = 0;
+    s32 core = -1;
     u32 reserved2c = 0;
 };
 
@@ -38,8 +38,8 @@ struct RendererCalcInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk18 = 0;
-    s32 unk20 = -1;
+    u64 userData = 0;
+    s32 core = -1;
     u32 reserved24 = 0;
 };
 
@@ -49,8 +49,8 @@ struct ModulePostCalcInfo {
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
     Random* pRandom = nullptr;
-    u64 unk28 = 0;
-    s32 unk30 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved34 = 0;
 };
 
@@ -59,8 +59,8 @@ struct RendererPostCalcInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved2c = 0;
 };
 
@@ -70,8 +70,8 @@ struct ModuleFinishInfo {
     Emitter* pEmitter = nullptr;
     ParticleAttributeBuffer* pAttributes = nullptr;
     u64 reserved20 = 0;
-    u64 unk28 = 0;
-    s32 unk30 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved34 = 0;
 };
 
@@ -80,8 +80,8 @@ struct ModuleRestartInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Random* pRandom = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved2c = 0;
     u64 reserved30[3] = {};
 };
@@ -112,7 +112,7 @@ struct EmitterSetCalcInfo {
     System* pSystem = nullptr;
     ComputeGroup* pComputeGroup = nullptr;   // where the emitters the GPU computes are listed
     s32* pComputeCount = nullptr;
-    u64 unk20 = 0;
+    u64 userData = 0;
     u64 unk28 = 0;
     s64 calcTime = 0;                        // out: nanoseconds
     u64 reserved38[3] = {};
@@ -124,8 +124,8 @@ static_assert(NN_OFFSETOF(EmitterSetCalcInfo, isFirstCalc) == 0x50);
 struct StateCallbackInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
-    u64 unk10 = 0;
-    s32 unk18 = -1;                          // not set for an emitter set's
+    u64 userData = 0;
+    s32 core = -1;                          // not set for an emitter set's
     u32 reserved1c = 0;
 };
 
@@ -133,7 +133,7 @@ struct StateCallbackInfo {
 struct EmitterGpuWriteInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
-    u64 unk10 = 0;
+    u64 userData = 0;
     s32 copy = 0;
     u32 reserved1c = 0;
 };
@@ -143,22 +143,22 @@ struct GpuWriteInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
-    u64 unk18 = 0;
+    u64 userData = 0;
     s32 copy = 0;
     u32 reserved24 = 0;
 };
 
 struct SetGpuWriteInfo {
     System* pSystem = nullptr;
-    u64 unk08 = 0;
+    u64 userData = 0;
 };
 
 struct EmitterStateInfo {
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     u64 reserved10 = 0;
-    u64 unk18 = 0;
-    s32 unk20 = -1;
+    u64 userData = 0;
+    s32 core = -1;
     u32 reserved24 = 0;
 };
 

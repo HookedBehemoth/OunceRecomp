@@ -200,4 +200,15 @@ bool CheckVfxRenderer(const nn::vfx::Renderer& renderer, const nn::vfx::RenderIn
 void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info, const nn::gfx::CommandBuffer& command);
 void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args);
 
+/// gsys::VfxSystemCallback: game-specific nn::vfx::CallbackObject overrides.
+class VfxSystemCallback final : public nn::vfx::CallbackObject {
+public:
+    bool OnEmitterSetValuesInit(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetOwner& owner,
+                                nn::vfx::EmitterSetEventInfo& info) override;
+    bool OnEmitterModulesInit(nn::vfx::Emitter* pEmitter, const nn::vfx::EmitterOwner& owner,
+                              nn::vfx::EmitterEventInfo& info) override;
+    nn::vfx::EmitterState OnEmitterSetState(f32 step, nn::vfx::EmitterSet* pSet,
+                                            nn::vfx::StateCallbackInfo& info) override;
+};
+
 }  // namespace gsys

@@ -355,7 +355,6 @@ IMAGE_DATA(0x84ea2de0, void *, hr_pLayerRenderer);
 IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
 IMAGE_ALIAS(0x84eb3030, gsys::s_VfxGsysDefaults);
-IMAGE_ALIAS(0x8489a260, engine::pVfxAllocatorVirtuals);
 IMAGE_ALIAS(0x84c1b000, engine::pComputeListNames);
 IMAGE_DATA(0x84ea1dc0, void *, hr_pScaledDrawPrograms);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);

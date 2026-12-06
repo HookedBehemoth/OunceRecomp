@@ -57,8 +57,8 @@ void EmissionDistanceBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
     emit.pEmitterSet = info.pEmitterSet;
     emit.pEmitter = info.pEmitter;
     emit.pRandom = info.pRandom;
-    emit.unk20 = info.unk20;
-    emit.unk28 = info.unk28;
+    emit.userData = info.userData;
+    emit.core = info.core;
     emit.setMatrix = emitter.GetSetMatrix();
     emit.emitterMatrix = emitter.CalcLocalMatrix();
     const nn::util::Float4 setEnd = emit.setMatrix.c[3];
@@ -98,7 +98,7 @@ bool InheritVelocityModule::OnParticleInit(ParticleAccessor& particle, ParticleI
     const f32 speed =
         std::sqrt(inherited[0] * inherited[0] + inherited[1] * inherited[1] + inherited[2] * inherited[2]);
     const f32 limit = speed > *m_pMaxSpeed ? *m_pMaxSpeed / speed : 1.0f;
-    const nn::util::Float3 velocity = particle.pCpuSlot->unk0c;
+    const nn::util::Float3 velocity = particle.pCpuSlot->velocity;
     particle.SetFloat3(m_VelocityAttribute, {velocity.x + inherited[0] * limit, velocity.y + inherited[1] * limit,
                                              velocity.z + inherited[2] * limit});
     return true;

@@ -24,15 +24,6 @@ protected:
     ~GpuHeap() = default;
 };
 
-/// Where CPU memory comes from
-class Allocator {
-public:
-    virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }   // null: no room
-    virtual bool IsFreeNeeded() { return false; }                         // (?)
-
-protected:
-    ~Allocator() = default;
-};
 class HeapBase {
 public:
     virtual void Reserved0() {}

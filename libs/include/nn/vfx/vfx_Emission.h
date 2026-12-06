@@ -14,8 +14,8 @@ struct EmitInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Random* pRandom = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved2c = 0;
     nn::util::MatrixColumnMajor4x3f setMatrix{};       // +0x30
     nn::util::MatrixColumnMajor4x3f emitterMatrix{};   // +0x70: the emitter's matrix in its set
@@ -29,8 +29,8 @@ struct EmitBatchInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Random* pRandom = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved2c = 0;
 };
 static_assert(sizeof(EmitBatchInfo) == 0x30);
@@ -45,8 +45,8 @@ struct EmitShapeInfo {
     f32 batchRandom = 0.0f;
     u32 reserved24 = 0;
     Random* pRandom = nullptr;
-    u64 unk30 = 0;
-    s32 unk38 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved3c = 0;
     nn::util::MatrixColumnMajor4x3f setMatrix{};
     nn::util::MatrixColumnMajor4x3f emitterMatrix{};
@@ -87,10 +87,10 @@ struct ModuleCalcInfo {
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
     Random* pRandom = nullptr;
-    u64 unk20 = 0;
-    s32 unk28 = 0;
+    u64 userData = 0;
+    s32 core = 0;
     u32 reserved2c = 0;
-    const f32* pFadeValue = nullptr;
+    f32* pFadeValue = nullptr;
     const f32* pFadeScale = nullptr;
     const u8* pIsEmissionEnabled = nullptr;
 };

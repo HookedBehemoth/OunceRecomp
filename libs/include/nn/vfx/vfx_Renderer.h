@@ -437,6 +437,11 @@ public:
     s32 GetDrawPass() const { return m_DrawPass; }
 
     bool TestFlag(s32 bit) const { return TestBit64(m_FlagBits, bit); }
+    void SetFlag(s32 bit, bool enabled) {
+        const u64 mask = 1ull << (static_cast<u32>(bit) & 63u);
+        if (enabled) m_FlagBits |= mask;
+        else m_FlagBits &= ~mask;
+    }
 
     bool HasVariation(s32 variation) const {
         return ((m_VariationBits >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;

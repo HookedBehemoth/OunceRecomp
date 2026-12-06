@@ -384,4 +384,49 @@ void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::Callba
     ApplyVfxBlendOverride(&renderer, passBit, args, &command, states);
 }
 
+bool VfxSystemCallback::OnEmitterSetValuesInit(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetOwner&,
+                                               nn::vfx::EmitterSetEventInfo&) {
+    if (pSet == nullptr) return true;
+    const u8* pEnabled = nullptr;
+    pSet->FindBool(&pEnabled, "IsUserDataEnabled");
+    return true;
+}
+
+bool VfxSystemCallback::OnEmitterModulesInit(nn::vfx::Emitter* pEmitter, const nn::vfx::EmitterOwner&,
+                                             nn::vfx::EmitterEventInfo&) {
+    if (pEmitter == nullptr) return true;
+    const u8* pDisableAfterDof = nullptr;
+    pEmitter->FindBool(&pDisableAfterDof, "NSurface/DisableAfterDofAutoSwitch");
+    const s32* pBlendType = nullptr;
+    pEmitter->FindInt(&pBlendType, "RenderSettings/BlendType");
+    const s32* pUnderwater = nullptr;
+    pEmitter->FindInt(&pUnderwater, "NSurface/UnderwaterDrawType");
+    const u8* pDisableCube = nullptr;
+    pEmitter->FindBool(&pDisableCube, "NSurface/DisableCubeMapDraw");
+    const u8* pWetAll = nullptr;
+    pEmitter->FindBool(&pWetAll, "NSurface/EnableWetToAllModel");
+
+    nn::vfx::Renderer* const* ppRenderers = pEmitter->RenderersRef();
+    const s32 rendererCount = pEmitter->GetRendererCount();
+    for (s32 i = 0; i < rendererCount; ++i) {
+        nn::vfx::Renderer* pRenderer = ppRenderers[i];
+        if (pRenderer == nullptr) continue;
+        if (pDisableAfterDof != nullptr) pRenderer->SetFlag(3, (*pDisableAfterDof & 1u) != 0);
+        if (pUnderwater != nullptr) pRenderer->SetFlag(1, *pUnderwater == 3);
+        if (pDisableCube != nullptr) pRenderer->SetFlag(2, (*pDisableCube & 1u) != 0);
+        if (pWetAll != nullptr) pRenderer->SetFlag(7, (*pWetAll & 1u) != 0);
+        if (pBlendType != nullptr) {
+            if (*pBlendType == 0) pRenderer->SetFlag(4, true);
+            else if (*pBlendType == 1) pRenderer->SetFlag(5, true);
+            else if (*pBlendType == 4) pRenderer->SetFlag(6, true);
+        }
+    }
+    return true;
+}
+
+nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::EmitterSet* pSet, nn::vfx::StateCallbackInfo&) {
+    if (pSet == nullptr) return nn::vfx::EmitterState_Continue;
+    return nn::vfx::EmitterState_Continue;
+}
+
 }  // namespace gsys

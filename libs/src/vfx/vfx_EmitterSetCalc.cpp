@@ -150,7 +150,7 @@ void EmitterSet::CalcStep(f32 step, EmitterSetCalcInfo& info, s32 core, bool isC
     emitterInfo.pSystem = info.pSystem;
     emitterInfo.pEmitterSet = this;
     emitterInfo.pCurveFunctions = info.pCurveFunctions;
-    emitterInfo.unk18 = info.unk20;
+    emitterInfo.userData = info.userData;
     emitterInfo.pComputeGroup = info.pComputeGroup;
     emitterInfo.pComputeCount = info.pComputeCount;
     emitterInfo.core = core;
@@ -257,7 +257,7 @@ void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s3
         StateCallbackInfo stateInfo;
         stateInfo.pSystem = this;
         stateInfo.pEmitterSet = pEmitterSet;
-        stateInfo.unk10 = result.unk08;
+        stateInfo.userData = result.unk08;
         switch (CheckEmitterSetState(step, pEmitterSet, stateInfo)) {
         case EmitterState_Continue:
             break;
@@ -274,7 +274,7 @@ void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s3
             info.pSystem = this;
             info.pEmitterSet = pEmitterSet;
             info.pCurveFunctions = result.pCurveFunctions;
-            info.unk18 = result.unk08;
+            info.userData = result.unk08;
             info.pComputeGroup = &m_pComputeGroups[core];
             info.pComputeCount = &m_pComputeCounts[core];
             info.core = core;
@@ -285,7 +285,7 @@ void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s3
             info.pSystem = this;
             info.pComputeGroup = &m_pComputeGroups[core];
             info.pComputeCount = &m_pComputeCounts[core];
-            info.unk20 = result.unk08;
+            info.userData = result.unk08;
             pEmitterSet->Calc(step, info, core);
             ++result.emitterSetCalcCount;
             result.emitterCalcCount += pEmitterSet->GetEmitterCalcCount();

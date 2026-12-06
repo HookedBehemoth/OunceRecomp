@@ -65,10 +65,10 @@ nn::util::Float3 StartingVelocityModule::CalcDirection(const ParticleInitInfo& i
 bool StartingVelocityModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) {
     const ParticleCpuSlot& slot = *particle.pCpuSlot;
     const f32 outward = *m_pOutwardSpeed * info.pEmitterSet->GetOutwardSpeedScale();
-    nn::util::Float3 velocity = {slot.unk0c.x * outward, slot.unk0c.y * outward, slot.unk0c.z * outward};
+    nn::util::Float3 velocity = {slot.velocity.x * outward, slot.velocity.y * outward, slot.velocity.z * outward};
 
     if (const f32 speed = *m_pHorizontalSpeed; speed != 0.0f) {
-        nn::util::Float3 away = {slot.unk00.x, 0.0f, slot.unk00.z};
+        nn::util::Float3 away = {slot.position.x, 0.0f, slot.position.z};
         if (away.x * away.x + away.z * away.z <= Epsilon) {
             away.x = info.pRandom->GetF32Signed();
             away.z = info.pRandom->GetF32Signed();
@@ -77,9 +77,9 @@ bool StartingVelocityModule::OnParticleInit(ParticleAccessor& particle, Particle
         velocity.x += away.x * speed;
         velocity.z += away.z * speed;
     }
-    velocity.x += (slot.unk18 * 2.0f - 1.0f) * m_pSpread->x;
-    velocity.y += (slot.unk1c * 2.0f - 1.0f) * m_pSpread->y;
-    velocity.z += (slot.unk20 * 2.0f - 1.0f) * m_pSpread->z;
+    velocity.x += (slot.random0 * 2.0f - 1.0f) * m_pSpread->x;
+    velocity.y += (slot.random1 * 2.0f - 1.0f) * m_pSpread->y;
+    velocity.z += (slot.random2 * 2.0f - 1.0f) * m_pSpread->z;
 
     nn::util::Float3 direction = CalcDirection(info);
     const f32 coneAngle = *m_pConeAngle;

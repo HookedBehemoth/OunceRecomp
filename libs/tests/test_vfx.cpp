@@ -1,10 +1,17 @@
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxModuleFactory.h"
+#include "nn/vfx/vfx_Curve.h"
+#include "nn/vfx/vfx_ParticleCalcModules.h"
+#include "nn/vfx/vfx_StatefulModules.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/util/util_Memory.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_GpuHeap.h"
+#include "nn/vfx/vfx_ModuleFactory.h"
 #include "nn/vfx/vfx_Primitive.h"
 #include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_Resource.h"
@@ -202,10 +209,394 @@ void TestEmitterBuffersAndMesh() {
     NN_TEST_CHECK(backend.lastAddr == 0x40000u);
 }
 
+void TestGpuHeapAndValueSources() {
+    class TestAllocator final : public nn::vfx::Allocator {
+    public:
+        void* Allocate(u64 size, u64 alignment) override {
+            const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
+            if (aligned + size > sizeof(storage)) return nullptr;
+            used = aligned + size;
+            return storage + aligned;
+        }
+        bool IsFreeNeeded() override { return false; }
+
+        alignas(0x10000) u8 storage[0x40000] = {};
+        u64 used = 0;
+    };
+
+    struct MockResBackend final : nn::gfx::ResourceBackend {
+        u32 GetDeviceInteger(const void*, u32) override { return 0; }
+        u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
+        u64 GetImageHandle(const void*, s32) override { return 0; }
+        void MemoryPoolInit(void*, const void*, u32, void*, u64) override {}
+        void MemoryPoolFinalize(void*) override {}
+        u32 MemoryPoolGetFlags(void*) override { return 0; }
+        void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
+        void MemoryPoolInvalidateMappedRange(void*, s64, u64) override {}
+        void BufferInit(void*, const void*, void*, s64, u64) override {}
+        void BufferFinalize(void*) override {}
+        u64 BufferGetAddress(const void*) override { return 0x8000; }
+        void* BufferMap(const void*) override { return nullptr; }
+        void BufferFlushMappedRange(const void*, s64, u64) override {}
+        void BufferInvalidateMappedRange(const void*, s64, u64) override {}
+        void TextureCalcSizes(const void*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
+        bool TextureInit(void*, const void*, const nn::gfx::TextureDesc&, void*, s64) override { return true; }
+        void TextureFinalize(void*) override {}
+        u32 TextureGetTarget(const void*) override { return 0; }
+        s32 TextureGetWidth(const void*) override { return 0; }
+        s32 TextureGetHeight(const void*) override { return 0; }
+        s32 TextureGetDepth(const void*) override { return 0; }
+        u32 TextureGetFormat(const void*) override { return 0; }
+        u32 TextureGetFlags(const void*) override { return 0; }
+        u64 TextureGetAddress(const void*) override { return 0; }
+        void TextureWriteTexels(const void*, const void*, const nn::gfx::CopyRegion*, const void*) override {}
+        void TextureViewSetDefaults(void*) override {}
+        void TextureViewSetTarget(void*, u32) override {}
+        void TextureViewSetFormat(void*, u32) override {}
+        void TextureViewSetLevels(void*, s32, s32) override {}
+        void TextureViewSetLayers(void*, s32, s32) override {}
+        void TextureViewSetSwizzle(void*, u32, u32, u32, u32) override {}
+        void TextureViewSetDepthStencilMode(void*, u32) override {}
+        bool TextureViewGetLevels(const void*, s32*, s32*) override { return false; }
+        bool TextureViewGetLayers(const void*, s32*, s32*) override { return false; }
+        bool TextureViewGetTarget(const void*, u32*) override { return false; }
+        bool SamplerInit(void*, const void*, const nn::gfx::SamplerDesc&) override { return true; }
+        void SamplerFinalize(void*) override {}
+        void RegisterTexture(void*, s32, const void*, const void*) override {}
+        void RegisterSampler(void*, s32, const void*) override {}
+        bool ProgramInit(void*, const void*) override { return true; }
+        void ProgramFinalize(void*) override {}
+        bool ProgramSetShaders(void*, s32, const void*) override { return true; }
+        void QueueSubmitCommands(void*, s32, const u64*) override {}
+        void QueueFlush(void*) override {}
+        void QueueFinish(void*) override {}
+        void QueueFenceSync(void*, void*, u32, u32) override {}
+        void QueuePresentTexture(void*, void*, s32) override {}
+        u32 SyncWait(const void*, u64) override { return 1; }
+        void EventSignal(void*, u32, u32) override {}
+    };
+
+    MockResBackend resBackend;
+    nn::gfx::SetResourceBackend(&resBackend);
+
+    TestAllocator allocator;
+    {
+        nn::vfx::DefaultMemoryPoolHeap gpuHeap;
+        NN_TEST_CHECK(gpuHeap.Init(nullptr, allocator, 0x22, 0x10000, 0x1000, 2));
+        NN_TEST_CHECK(gpuHeap.GetMemoryPool() != nullptr);
+        NN_TEST_CHECK(gpuHeap.GetMemoryPoolType() == 0x22u);
+
+        const s64 a = gpuHeap.Allocate(0x400, 0x100);
+        const s64 b = gpuHeap.Allocate(0x400, 0x1000);
+        NN_TEST_CHECK(a == 0);
+        NN_TEST_CHECK(b == 0x1000);
+        NN_TEST_CHECK(gpuHeap.GetUsedSize() == 0x800u);
+
+        gpuHeap.Free(a);
+        gpuHeap.Swap();
+        gpuHeap.Swap();
+        NN_TEST_CHECK(gpuHeap.GetUsedSize() == 0x400u);
+        NN_TEST_CHECK(gpuHeap.Allocate(0x400, 0x100) == 0);
+    }
+    nn::gfx::SetResourceBackend(nullptr);
+
+    nn::vfx::EmitterOwner owner;
+    owner.pName = "TestEmitter";
+    owner.nameLength = 11;
+    nn::vfx::Emitter emitter(&owner);
+    NN_TEST_CHECK(emitter.GetOwner() == &owner);
+    NN_TEST_CHECK(emitter.GetTime() == 0.0f);
+
+    const f32* pFloat = nullptr;
+    NN_TEST_CHECK(emitter.FindFloat(&pFloat, "Missing/Value") == nn::vfx::FindResult::NotFound);
+
+    nn::vfx::EmitterSet set;
+    NN_TEST_CHECK(set.GetIndex() == -1);
+    NN_TEST_CHECK(set.FindFloat(&pFloat, "Missing/Value") == nn::vfx::FindResult::NotFound);
+
+    class TestHeap final : public nn::vfx::Heap {
+    public:
+        void* Allocate(u64 size, u64 alignment) override {
+            const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
+            if (aligned + size > sizeof(storage)) return nullptr;
+            used = aligned + size;
+            return storage + aligned;
+        }
+        bool IsFreeNeeded() override { return false; }
+
+        alignas(16) u8 storage[0x4000] = {};
+        u64 used = 0;
+    };
+
+    TestHeap heap;
+    nn::vfx::InitContext ctx;
+    ctx.pHeap = &heap;
+    ctx.pSetHeap = &heap;
+    nn::vfx::DefaultModuleFactory factory;
+
+    nn::vfx::RendererData moduleData;
+    const char* pModuleDesc = reinterpret_cast<const char*>(&moduleData);
+    for (const nn::vfx::ModuleKind kind : {
+             nn::vfx::ModuleKind::Physics,
+             nn::vfx::ModuleKind::EmissionDistanceBased,
+             nn::vfx::ModuleKind::Lifetime,
+             nn::vfx::ModuleKind::Randomness,
+             nn::vfx::ModuleKind::InheritVelocity,
+             nn::vfx::ModuleKind::EmissionTimeBased,
+             nn::vfx::ModuleKind::StartingVelocity,
+         }) {
+        moduleData.typeId = static_cast<u64>(kind);
+        NN_TEST_CHECK(factory.IsModule(pModuleDesc));
+        nn::vfx::ModuleResource* pModRes = factory.CreateModule(&ctx, pModuleDesc, &owner, nullptr, "Test");
+        NN_TEST_CHECK(pModRes != nullptr);
+        nn::vfx::ModuleCreateInfo modCreate;
+        modCreate.pContext = &ctx;
+        nn::vfx::Module* pMod = pModRes->CreateModule(modCreate);
+        NN_TEST_CHECK(pMod != nullptr);
+    }
+
+    nn::vfx::RendererData rendererData;
+    rendererData.typeId = 0xbf374c673874f3e1ull;
+    const char* pRendererDesc = reinterpret_cast<const char*>(&rendererData);
+    NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));
+    nn::vfx::RendererModuleResource* pRenRes = factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test");
+    NN_TEST_CHECK(pRenRes != nullptr);
+    nn::vfx::RendererCreateInfo renCreate;
+    renCreate.pContext = &ctx;
+    nn::vfx::Renderer* pRen = pRenRes->CreateRenderer(renCreate);
+    NN_TEST_CHECK(pRen != nullptr);
+
+    rendererData.typeId = 0x31af0b30cc4431a4ull;  // StripeA
+    NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));
+    NN_TEST_CHECK(factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test") != nullptr);
+    rendererData.typeId = 0xb3a97066caca4aaaull;  // StripeB
+    NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));
+    NN_TEST_CHECK(factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test") != nullptr);
+    rendererData.typeId = 0xe5925121064ecda0ull;  // StripeC
+    NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));
+    NN_TEST_CHECK(factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test") != nullptr);
+
+    nn::vfx::ModuleResourceInitInfo modInit;
+    modInit.pOwner = &owner;
+    u8 isEndless = 1;
+    u8 isEndlessIgnored = 0;
+    modInit.pIsEndless = &isEndless;
+    modInit.pIsEndlessIgnored = &isEndlessIgnored;
+
+    nn::vfx::EmissionTimeBasedResource timeRes;
+    NN_TEST_CHECK(timeRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(timeRes.rateId != 0);
+
+    nn::vfx::EmissionDistanceBasedResource distRes;
+    NN_TEST_CHECK(distRes.Init(nullptr, modInit));
+
+    nn::vfx::LifetimeResource lifeRes;
+    NN_TEST_CHECK(lifeRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(lifeRes.lifespanId != 0);
+
+    nn::vfx::StartingVelocityResource velRes;
+    NN_TEST_CHECK(velRes.Init(nullptr, modInit));
+
+    nn::vfx::InheritVelocityResource inheritRes;
+    NN_TEST_CHECK(inheritRes.Init(nullptr, modInit));
+
+    nn::vfx::RandomnessResource randRes;
+    NN_TEST_CHECK(randRes.Init(nullptr, modInit));
+}
+
+void TestGsysVfxFactoryAndModules() {
+    alignas(16) u8 mem[16384] = {};
+    nn::vfx::LinearAllocator linAlloc;
+    linAlloc.Init(mem, sizeof(mem));
+    nn::vfx::Allocator& alloc = linAlloc;
+    NN_TEST_CHECK(!alloc.IsFreeNeeded());
+    NN_TEST_CHECK(alloc.Allocate(64, 16) != nullptr);
+
+    class LocalHeap final : public nn::vfx::Heap {
+    public:
+        void* Allocate(u64 size, u64 alignment) override {
+            const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
+            if (aligned + size > sizeof(storage)) return nullptr;
+            used = aligned + size;
+            return storage + aligned;
+        }
+        bool IsFreeNeeded() override { return false; }
+
+        alignas(16) u8 storage[0x8000] = {};
+        u64 used = 0;
+    };
+
+    LocalHeap heap;
+    nn::vfx::InitContext ctx;
+    ctx.pHeap = &heap;
+    ctx.pSetHeap = &heap;
+
+    gsys::VfxModuleFactory gsysFactory;
+    nn::vfx::EmitterOwner owner;
+    nn::vfx::RendererData desc{};
+    const char* pDesc = reinterpret_cast<const char*>(&desc);
+
+    for (const nn::vfx::ModuleKind kind : {
+             nn::vfx::ModuleKind::Wind,
+             nn::vfx::ModuleKind::RandomEmissionPosition,
+             nn::vfx::ModuleKind::PositionAddon,
+             nn::vfx::ModuleKind::RandomPosition,
+             nn::vfx::ModuleKind::Fluctuation,
+             nn::vfx::ModuleKind::EmitterShapeBoxSurface,
+             nn::vfx::ModuleKind::Gravity,
+             nn::vfx::ModuleKind::Random2,
+             nn::vfx::ModuleKind::CurlNoise,
+             nn::vfx::ModuleKind::EmitterShapeCylinder,
+             nn::vfx::ModuleKind::EmitterShapeSphereFill,
+             nn::vfx::ModuleKind::EmitterEvent,
+             nn::vfx::ModuleKind::SimpleCollision,
+             nn::vfx::ModuleKind::EmitterShapeBoxFill,
+             nn::vfx::ModuleKind::FadeIn,
+             nn::vfx::ModuleKind::EmitterDivide64,
+             nn::vfx::ModuleKind::EmitterShapeDisc,
+             nn::vfx::ModuleKind::EmitterShapeSphere,
+             nn::vfx::ModuleKind::EmitterShapeCircleFill,
+             nn::vfx::ModuleKind::EmitterDivide16,
+             nn::vfx::ModuleKind::EmitterShapeBox,
+             nn::vfx::ModuleKind::Spin,
+             nn::vfx::ModuleKind::Noop,
+             nn::vfx::ModuleKind::EmitterShapePoint,
+             nn::vfx::ModuleKind::EmitterMatrixPerParticle,
+             nn::vfx::ModuleKind::VelocityDelta,
+             nn::vfx::ModuleKind::EmissionTimeBased2,
+             nn::vfx::ModuleKind::EmitterShapeCircle,
+             nn::vfx::ModuleKind::EmitterDivideCircle,
+             nn::vfx::ModuleKind::Converge,
+             nn::vfx::ModuleKind::EmitterDivide32,
+             nn::vfx::ModuleKind::EmitterShapeLine,
+         }) {
+        desc.typeId = static_cast<u64>(kind);
+        NN_TEST_CHECK(gsysFactory.IsModule(pDesc));
+        nn::vfx::ModuleResource* pRes = gsysFactory.CreateModule(&ctx, pDesc, &owner, nullptr, "Test");
+        NN_TEST_CHECK(pRes != nullptr);
+        nn::vfx::ModuleCreateInfo createInfo;
+        createInfo.pContext = &ctx;
+        NN_TEST_CHECK(pRes->CreateModule(createInfo) != nullptr);
+    }
+
+    for (const gsys::CustomModuleKind kind : {
+             gsys::CustomModuleKind::Custom0,
+             gsys::CustomModuleKind::Custom1,
+             gsys::CustomModuleKind::Custom2,
+             gsys::CustomModuleKind::Custom3,
+             gsys::CustomModuleKind::Custom4,
+             gsys::CustomModuleKind::Custom5,
+         }) {
+        desc.typeId = static_cast<u64>(kind);
+        NN_TEST_CHECK(gsysFactory.IsModule(pDesc));
+        NN_TEST_CHECK(gsysFactory.CreateModule(&ctx, pDesc, &owner, nullptr, "Test") != nullptr);
+    }
+
+    for (const gsys::CustomRendererKind kind : {
+             gsys::CustomRendererKind::Light,
+             gsys::CustomRendererKind::Volume,
+             gsys::CustomRendererKind::RadialBlur,
+             gsys::CustomRendererKind::Custom3,
+             gsys::CustomRendererKind::Custom4,
+         }) {
+        desc.typeId = static_cast<u64>(kind);
+        NN_TEST_CHECK(gsysFactory.IsRenderer(pDesc));
+        NN_TEST_CHECK(gsysFactory.CreateRenderer(&ctx, pDesc, nullptr, "Test") != nullptr);
+    }
+
+    desc.typeId = static_cast<u64>(nn::vfx::DrawModuleKind::Default);
+    NN_TEST_CHECK(gsysFactory.IsDrawModule(pDesc));
+    NN_TEST_CHECK(gsysFactory.CreateDrawModule(&ctx, pDesc, nullptr, "Test") != nullptr);
+
+    desc.typeId = static_cast<u64>(gsys::CustomDrawModuleKind::Custom0);
+    NN_TEST_CHECK(gsysFactory.IsDrawModule(pDesc));
+    NN_TEST_CHECK(gsysFactory.CreateDrawModule(&ctx, pDesc, nullptr, "Test") != nullptr);
+
+    gsys::VfxSystemCallback cb;
+    nn::vfx::CallbackObject& cbBase = cb;
+    nn::vfx::EmitterSetEventInfo esetEvent{};
+    nn::vfx::EmitterSetOwner esetOwner{};
+    NN_TEST_CHECK(cbBase.OnEmitterSetValuesInit(nullptr, esetOwner, esetEvent));
+    nn::vfx::EmitterEventInfo emitterEvent{};
+    NN_TEST_CHECK(cbBase.OnEmitterModulesInit(nullptr, owner, emitterEvent));
+
+    struct TestCurveSource final : nn::vfx::CurveFunctionSource {};
+    TestCurveSource curveSource;
+    (void)curveSource.Find(0, static_cast<nn::vfx::ChannelKind>(0));
+
+    nn::vfx::ModuleResourceInitInfo resInit;
+    resInit.pOwner = &owner;
+    nn::vfx::VelocityDeltaResource velDeltaRes;
+    NN_TEST_CHECK(velDeltaRes.Init(nullptr, resInit));
+    NN_TEST_CHECK(velDeltaRes.velocityDeltaId != 0);
+
+    nn::vfx::FadeInResource fadeInRes;
+    NN_TEST_CHECK(fadeInRes.Init(nullptr, resInit));
+    nn::vfx::GravityResource gravityRes;
+    NN_TEST_CHECK(gravityRes.Init(nullptr, resInit));
+    nn::vfx::FluctuationResource fluctRes;
+    NN_TEST_CHECK(fluctRes.Init(nullptr, resInit));
+    nn::vfx::EmissionDivideResource divideRes;
+    NN_TEST_CHECK(divideRes.Init(nullptr, resInit));
+
+    nn::vfx::SimpleCollisionModule collisionMod;
+    NN_TEST_CHECK(collisionMod.HasAttributeBindEvent());
+    NN_TEST_CHECK(collisionMod.HasParticleInitEvent());
+    NN_TEST_CHECK(collisionMod.HasParticleCalcEvent());
+
+    nn::vfx::VelocityDeltaModule velDeltaMod;
+    NN_TEST_CHECK(velDeltaMod.HasStartEvent());
+    NN_TEST_CHECK(velDeltaMod.HasAttributeBindEvent());
+    NN_TEST_CHECK(velDeltaMod.HasParticleCalcEvent());
+
+    nn::vfx::FadeInModule fadeInMod;
+    NN_TEST_CHECK(fadeInMod.HasStartEvent());
+    NN_TEST_CHECK(fadeInMod.HasCalcEvent());
+
+    // EmissionDivideModuleT variants: EmitCount + EmitShape
+    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide16> div16;
+    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide32> div32;
+    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide64> div64;
+    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::DivideCircle> divCircle;
+    NN_TEST_CHECK(div16.HasStartEvent());
+    NN_TEST_CHECK(div16.HasEmitCountEvent());
+    NN_TEST_CHECK(div16.HasEmitShapeEvent());
+    NN_TEST_CHECK(div32.IsEmissionReplaced());
+    nn::vfx::EmitBatchInfo batchInfo{};
+    NN_TEST_CHECK(div64.ModifyEmitCount(batchInfo, 4) == 4);
+    nn::vfx::EmitShapeInfo shapeInfo{};
+    nn::util::Float3 pos{};
+    nn::util::Float3 dir{};
+    NN_TEST_CHECK(div16.OnEmitShape(&pos, &dir, shapeInfo));
+    NN_TEST_CHECK(div32.OnEmitShape(&pos, &dir, shapeInfo));
+    NN_TEST_CHECK(div64.OnEmitShape(&pos, &dir, shapeInfo));
+    NN_TEST_CHECK(divCircle.OnEmitShape(&pos, &dir, shapeInfo));
+
+    // EmitterEventModule
+    nn::vfx::EmitterEventModule eventMod;
+    NN_TEST_CHECK(eventMod.HasStartEvent());
+    NN_TEST_CHECK(eventMod.HasEmitShapeEvent());
+    NN_TEST_CHECK(eventMod.OnEmitShape(&pos, &dir, shapeInfo));
+
+    // gsys::VfxModuleFactory CreateModule -> CreateModule() returns a valid Module
+    desc.typeId = static_cast<u64>(gsys::CustomModuleKind::Custom0);
+    nn::vfx::ModuleResource* pCustomModRes = gsysFactory.CreateModule(&ctx, pDesc, &owner, nullptr, "Custom0");
+    NN_TEST_CHECK(pCustomModRes != nullptr);
+    nn::vfx::ModuleCreateInfo modCreate{};
+    modCreate.pContext = &ctx;
+    NN_TEST_CHECK(pCustomModRes->CreateModule(modCreate) != nullptr);
+
+    // gsys::VfxSystemCallback::OnEmitterSetState returns Continue
+    nn::vfx::StateCallbackInfo* pStateInfo = nullptr;
+    NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, nullptr, *pStateInfo) == nn::vfx::EmitterState_Continue);
+}
+
 }  // namespace
 
 int main() {
     TestTemporaryBufferUpload();
     TestEmitterBuffersAndMesh();
+    TestGpuHeapAndValueSources();
+    TestGsysVfxFactoryAndModules();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

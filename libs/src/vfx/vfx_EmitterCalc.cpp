@@ -76,8 +76,8 @@ void Emitter::Restart(const EmitterCalcInfo& info) {
     module.pEmitterSet = info.pEmitterSet;
     module.pEmitter = this;
     module.pRandom = m_pRandom;
-    module.unk20 = info.unk18;
-    module.unk28 = info.core;
+    module.userData = info.userData;
+    module.core = info.core;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (m_ppModules[i]->HasRestartEvent(RestartEvent_Restart)) m_ppModules[i]->OnRestart(module);
     }
@@ -85,7 +85,7 @@ void Emitter::Restart(const EmitterCalcInfo& info) {
     renderer.pSystem = info.pSystem;
     renderer.pEmitterSet = info.pEmitterSet;
     renderer.pEmitter = this;
-    renderer.unk18 = info.unk18;
+    renderer.userData = info.userData;
     for (s32 i = 0; i < m_RendererCount; ++i) {
         if (m_ppRenderers[i]->HasRestartEvent(RestartEvent_Restart)) m_ppRenderers[i]->OnRestart(renderer);
     }
@@ -146,8 +146,8 @@ bool Emitter::CheckFinish(const EmitterCalcInfo& info) {
     module.pEmitterSet = info.pEmitterSet;
     module.pEmitter = this;
     module.pAttributes = &m_AttributeBuffer;
-    module.unk28 = info.unk18;
-    module.unk30 = info.core;
+    module.userData = info.userData;
+    module.core = info.core;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (!m_ppModules[i]->HasParticleEvent(ParticleEvent_Finish)) continue;
         if (!m_ppModules[i]->OnFinishCheck(module)) isFinished = false;
@@ -157,8 +157,8 @@ bool Emitter::CheckFinish(const EmitterCalcInfo& info) {
     renderer.pEmitterSet = info.pEmitterSet;
     renderer.pEmitter = this;
     renderer.pAttributes = &m_AttributeBuffer;
-    renderer.unk20 = info.unk18;
-    renderer.unk28 = info.core;
+    renderer.userData = info.userData;
+    renderer.core = info.core;
     for (s32 i = 0; i < m_RendererCount; ++i) {
         if (!m_ppRenderers[i]->HasParticleEvent(ParticleEvent_Finish)) continue;
         if (!m_ppRenderers[i]->OnFinishCheck(renderer)) isFinished = false;
@@ -196,7 +196,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     begin.pEmitterSet = info.pEmitterSet;
     begin.pEmitter = this;
     begin.pRandom = m_pRandom;
-    begin.unk20 = info.unk18;
+    begin.userData = info.userData;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (m_ppModules[i]->HasCalcEvent(CalcEvent_Begin)) m_ppModules[i]->OnCalcBegin(step, begin);
     }
@@ -204,7 +204,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     renderer.pSystem = pSystem;
     renderer.pEmitterSet = info.pEmitterSet;
     renderer.pEmitter = this;
-    renderer.unk18 = info.unk18;
+    renderer.userData = info.userData;
     for (s32 i = 0; i < m_RendererCount; ++i) {
         if (m_ppRenderers[i]->HasCalcEvent(CalcEvent_Begin)) m_ppRenderers[i]->OnCalcBegin(step, renderer);
     }
@@ -215,8 +215,8 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     calc.pEmitterSet = info.pEmitterSet;
     calc.pEmitter = this;
     calc.pRandom = m_pRandom;
-    calc.unk20 = info.unk18;
-    calc.unk28 = info.core;
+    calc.userData = info.userData;
+    calc.core = info.core;
     calc.pFadeValue = &m_FadeValue;
     calc.pFadeScale = &m_FadeScale;
     calc.pIsEmissionEnabled = &m_IsEmissionEnabled;
@@ -228,7 +228,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
     }
 
     if (!isFinishedByModule) {
-        renderer.unk20 = info.core;
+        renderer.core = info.core;
         for (const u8 index : m_CalcRenderers) {
             m_ppRenderers[index]->OnCalc(step, renderer);
             m_ppRenderers[index]->OnCalcSecond(step, renderer);
@@ -247,16 +247,16 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
         post.pEmitter = this;
         post.pAttributes = &m_AttributeBuffer;
         post.pRandom = m_pRandom;
-        post.unk28 = info.unk18;
-        post.unk30 = info.core;
+        post.userData = info.userData;
+        post.core = info.core;
         for (const u8 index : m_PostCalcModules) m_ppModules[index]->OnPostCalc(step, post);
         RendererPostCalcInfo rendererPost;
         rendererPost.pSystem = pSystem;
         rendererPost.pEmitterSet = info.pEmitterSet;
         rendererPost.pEmitter = this;
         rendererPost.pAttributes = &m_AttributeBuffer;
-        rendererPost.unk20 = info.unk18;
-        rendererPost.unk28 = info.core;
+        rendererPost.userData = info.userData;
+        rendererPost.core = info.core;
         for (const u8 index : m_PostCalcRenderers) {
             m_ppRenderers[index]->OnPostCalc(step, rendererPost);
             m_ppRenderers[index]->OnPostCalcSecond(step, rendererPost);

@@ -14,7 +14,7 @@ constexpr f32 UniformDifference = 1.1920929e-07f;
 // The rotation, and the scale less its random part. A uniform random part uses one random number for all axes.
 bool ParticleRenderer::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) {
     const ParticleCpuSlot& slot = *particle.pCpuSlot;
-    const nn::util::Float3 random = {slot.unk18, slot.unk1c, slot.unk20};
+    const nn::util::Float3 random = {slot.random0, slot.random1, slot.random2};
     particle.SetFloat3(m_RotateAttribute, *m_pParticleRotate);
 
     const nn::util::Float3& percent = *m_pParticleScaleRandomPercent;

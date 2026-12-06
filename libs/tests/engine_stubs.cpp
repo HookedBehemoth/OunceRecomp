@@ -233,7 +233,6 @@ alignas(16) unsigned char hr_pEnvIndexFog[4096] = {};
 const s16* const hr_pShadowEntryKind = nullptr;
 alignas(16) unsigned char hr_pSharedLocations[4096] = {};
 alignas(16) unsigned char hr_pCameraLayers[4096] = {};
-alignas(16) unsigned char hr_pVfxAllocatorVirtuals[4096] = {};
 const void* const hr_pComputeListNames[64] = {};
 const f32 hr_pCubeFaceBasis[1][9] = {};
 alignas(16) unsigned char hr_pDrawTreeTagValue[4096] = {};

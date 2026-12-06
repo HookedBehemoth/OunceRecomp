@@ -109,6 +109,45 @@ u64 EmitterOwner::CalcChannelId(std::string_view channel) const {
     return CalcNameHash(std::string_view(path, static_cast<usize>(pOut - path)));
 }
 
+template <typename T>
+FindResult FindOwnerValue(const ParticleAttributeBuffer& attributes, u64 id, const T** ppOut, AttributeType type) {
+    const void* pValue = nullptr;
+    const FindResult result = attributes.FindValue(&pValue, id, type, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<const T*>(pValue);
+    return result;
+}
+
+FindResult EmitterOwner::FindFloat(const f32** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Float);
+}
+
+FindResult EmitterOwner::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Float3);
+}
+
+FindResult EmitterOwner::FindInt(const s32** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Int);
+}
+
+FindResult EmitterOwner::FindBool(const u8** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Bool);
+}
+
+FindResult EmitterOwner::FindWritableFloat(f32** ppOut, std::string_view name) {
+    void* pValue = nullptr;
+    const FindResult result = attributes.FindWritableValue(&pValue, CalcChannelId(name), AttributeType_Float, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<f32*>(pValue);
+    return result;
+}
+
+FindResult EmitterOwner::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
+    return attributes.FindParticleAttribute(pOut, CalcChannelId(name), AttributeType_Float);
+}
+
+FindResult EmitterOwner::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
+    return attributes.FindParticleAttribute(pOut, CalcChannelId(name), AttributeType_Int);
+}
+
 bool EmitterOwner::CalcChannelIds() {
     lifespanId = CalcChannelId("ParticleLifetime/ParticleLifespan");
     birthTimeId = CalcChannelId("BasicChannels/ParticleBirthTime");

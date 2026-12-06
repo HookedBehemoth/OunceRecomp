@@ -30,13 +30,13 @@ f32 GetParticleValue(const Emitter* pEmitter, const ParticleAttributeRef& attr, 
     case ParticleAttributeSource_LifeSlot:
         return pEmitter->GetLifeSlots()[record].birthTime;
     case ParticleAttributeSource_CpuSlot18:
-        return pEmitter->GetCpuSlots()[record].unk18;
+        return pEmitter->GetCpuSlots()[record].random0;
     case ParticleAttributeSource_CpuSlot1c:
-        return pEmitter->GetCpuSlots()[record].unk1c;
+        return pEmitter->GetCpuSlots()[record].random1;
     case ParticleAttributeSource_CpuSlot20:
-        return pEmitter->GetCpuSlots()[record].unk20;
+        return pEmitter->GetCpuSlots()[record].random2;
     case ParticleAttributeSource_CpuSlot24:
-        return pEmitter->GetCpuSlots()[record].unk24;
+        return pEmitter->GetCpuSlots()[record].random3;
     default:
         return *reinterpret_cast<const f32*>(GetAttributeRecord(pEmitter, attr, record));
     }
@@ -46,11 +46,11 @@ f32 GetParticleValue(const Emitter* pEmitter, const ParticleAttributeRef& attr, 
 nn::util::Float3 GetParticleVector(const Emitter* pEmitter, const ParticleAttributeRef& attr, s32 record) {
     switch (attr.source) {
     case ParticleAttributeSource_CpuSlot00:
-        return pEmitter->GetCpuSlots()[record].unk00;
+        return pEmitter->GetCpuSlots()[record].position;
     case ParticleAttributeSource_CpuSlot0c:
-        return pEmitter->GetCpuSlots()[record].unk0c;
+        return pEmitter->GetCpuSlots()[record].velocity;
     case ParticleAttributeSource_CpuSlot28:
-        return pEmitter->GetCpuSlots()[record].unk28;
+        return pEmitter->GetCpuSlots()[record].lastDelta;
     default:
         return *reinterpret_cast<const nn::util::Float3*>(GetAttributeRecord(pEmitter, attr, record));
     }

@@ -45,8 +45,8 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
         emit.pEmitterSet = info.pEmitterSet;
         emit.pEmitter = info.pEmitter;
         emit.pRandom = info.pRandom;
-        emit.unk20 = info.unk20;
-        emit.unk28 = info.unk28;
+        emit.userData = info.userData;
+        emit.core = info.core;
         emit.setMatrix = info.pEmitter->GetSetMatrix();
         emit.emitterMatrix = info.pEmitter->CalcLocalMatrix();
         info.pEmitter->EmitParticles(count, emit);
@@ -103,7 +103,7 @@ bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, 
 
 bool PhysicsModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo&) {
     const f32 range = m_RandomMomentumRange;
-    particle.SetFloat(m_MomentumAttribute, range + 1.0f + range * particle.pCpuSlot->unk18 * -2.0f);
+    particle.SetFloat(m_MomentumAttribute, range + 1.0f + range * particle.pCpuSlot->random0 * -2.0f);
     return true;
 }
 

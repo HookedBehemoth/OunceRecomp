@@ -1,15 +1,33 @@
 // How an effect set is made (EmitterSet::Create, vfx_eset_create): one block of CPU memory for itself and its emitters,
 // the GPU memory of both, the emitters' objects, and the first values.
 #include <algorithm>
+#include <memory>
 #include <new>
 
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/util/util_BitUtil.h"
 #include "nn/vfx/vfx_EmitterInit.h"
-#include "vfx_EngineVirtuals.h"
 
 namespace nn::vfx {
 namespace {
+
+u64 CalcSetChannelId(const EmitterSetOwner* pOwner, std::string_view channel) {
+    char path[0x200] = {};
+    char* pOut = std::copy_n(pOwner->pName, std::min<u64>(pOwner->nameLength, 0xff), path);
+    *pOut++ = '/';
+    pOut = std::copy(channel.begin(), channel.end(), pOut);
+    return CalcNameHash(std::string_view(path, static_cast<usize>(pOut - path)));
+}
+
+template <typename T>
+FindResult FindSetValue(const ParticleAttributeBuffer* pAttributes, const EmitterSetOwner* pOwner, const T** ppOut,
+                        std::string_view name, AttributeType type) {
+    if (pAttributes == nullptr || pOwner == nullptr) return FindResult::NotFound;
+    const void* pValue = nullptr;
+    const FindResult result = pAttributes->FindValue(&pValue, CalcSetChannelId(pOwner, name), type, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<const T*>(pValue);
+    return result;
+}
 
 // A list of count pointers, empty
 bool CreateList(Emitter*** pppOut, LinearAllocator& allocator, s32 count) {
@@ -22,6 +40,76 @@ bool CreateList(Emitter*** pppOut, LinearAllocator& allocator, s32 count) {
 }
 
 }  // namespace
+
+Emitter::Emitter(const EmitterOwner* pOwner)
+    : m_pParticleAttributes(&m_AttributeBuffer),
+      m_pEmitterValueAttributes(&m_EmitterAttributes),
+      m_IsFirstCalc(1),
+      m_IsEmissionStopped(1),
+      m_pOwner(pOwner),
+      m_ParticleTail(-1),
+      m_Duration(3000000.0f) {
+    std::fill(std::begin(m_CopyDirtyBegin), std::end(m_CopyDirtyBegin), 0x7fffffff);
+    std::fill(std::begin(m_CopyDirtyEnd), std::end(m_CopyDirtyEnd), -1);
+    m_AttributeBuffer.dirtyBegin = -1;
+    m_AttributeBuffer.dirtyEnd = -1;
+    const nn::util::MatrixColumnMajor4x3f identity = [] {
+        nn::util::MatrixColumnMajor4x3f m{};
+        m.c[0] = {1.0f, 0.0f, 0.0f, 0.0f};
+        m.c[1] = {0.0f, 1.0f, 0.0f, 0.0f};
+        m.c[2] = {0.0f, 0.0f, 1.0f, 0.0f};
+        return m;
+    }();
+    m_LocalMatrix = identity;
+    m_SetMatrix = identity;
+    m_PreviousSetMatrix = identity;
+}
+
+EmitterSet::EmitterSet()
+    : m_pValueAttributes(&m_Attributes),
+      m_Index(-1),
+      m_GroupIndex(-1),
+      m_BufferPoolOffset(-1),
+      m_Duration(3000000.0f) {
+    std::fill(std::begin(m_Scale), std::end(m_Scale), 1.0f);
+    m_Value4c0 = -1;
+    m_Value4c8 = 0;
+}
+
+FindResult EmitterSet::FindFloat(const f32** ppOut, std::string_view name) {
+    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float);
+}
+
+FindResult EmitterSet::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
+    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float3);
+}
+
+FindResult EmitterSet::FindInt(const s32** ppOut, std::string_view name) {
+    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Int);
+}
+
+FindResult EmitterSet::FindBool(const u8** ppOut, std::string_view name) {
+    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Bool);
+}
+
+FindResult EmitterSet::FindWritableFloat(f32** ppOut, std::string_view name) {
+    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
+    void* pValue = nullptr;
+    const FindResult result =
+        m_pValueAttributes->FindWritableValue(&pValue, CalcSetChannelId(m_pValueOwner, name), AttributeType_Float, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<f32*>(pValue);
+    return result;
+}
+
+FindResult EmitterSet::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
+    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
+    return m_pValueAttributes->FindParticleAttribute(pOut, CalcSetChannelId(m_pValueOwner, name), AttributeType_Float);
+}
+
+FindResult EmitterSet::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
+    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
+    return m_pValueAttributes->FindParticleAttribute(pOut, CalcSetChannelId(m_pValueOwner, name), AttributeType_Int);
+}
 
 // The set's lists, and each emitter's part of the memory
 bool EmitterSet::CreateLists(const EmitterSetOwner& owner, LinearAllocator& setAllocator, LinearAllocator& allocator) {
@@ -72,7 +160,7 @@ bool EmitterSet::CreateMemory(const EmitterSetOwner& owner, const EmitterSetCrea
     }
     const AlignedSize total = counter.Get();
     if (total.size == 0) return true;
-    auto* pMemory = static_cast<u8*>(virtuals::Allocate(*info.pContext->pSetHeap, total.size, total.alignment));
+    auto* pMemory = static_cast<u8*>(info.pContext->pSetHeap->Allocate(total.size, total.alignment));
     if (pMemory == nullptr) return false;
     m_pMemory = pMemory;
     m_MemorySize = total.size;
@@ -94,10 +182,10 @@ bool EmitterSet::CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetC
     }
     const AlignedSize total = counter.Get();
     if (total.size != 0) {
-        m_EmitterGpuPoolOffset = virtuals::Allocate(heap, total.size, total.alignment);
+        m_EmitterGpuPoolOffset = heap.Allocate(total.size, total.alignment);
         if (m_EmitterGpuPoolOffset < 0) return false;
-        void* pPool = virtuals::GetMemoryPool(heap);
-        const u32 poolType = virtuals::GetMemoryPoolType(heap);
+        void* pPool = heap.GetMemoryPool();
+        const u32 poolType = heap.GetMemoryPoolType();
         m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage, {});
         if (!m_EmitterGpuBuffer.IsValid()) return false;
     }
@@ -105,7 +193,7 @@ bool EmitterSet::CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetC
     if (recordSize <= 0) return true;
     const u64 alignment = nn::gfx::GetBufferAlignment(pDevice, EmitterBufferUsage);
     const u64 size = nn::util::AlignUp(static_cast<u64>(recordSize), alignment) * info.pSystem->GetBufferCount();
-    m_BufferPoolOffset = virtuals::Allocate(heap, size, alignment);
+    m_BufferPoolOffset = heap.Allocate(size, alignment);
     return m_BufferPoolOffset >= 0;
 }
 
@@ -115,7 +203,7 @@ bool EmitterSet::CreateEmitters(const EmitterSetOwner& owner) {
         allocator.Init(m_pEmitterSlots[i].pMemory, m_pEmitterSlots[i].memorySize);
         auto* pEmitter = static_cast<Emitter*>(allocator.Allocate(sizeof(Emitter), alignof(Emitter*) * 2));
         if (pEmitter == nullptr) return false;
-        engine::vfx_emitter_construct(pEmitter, owner.ppEmitterOwners[i]);
+        std::construct_at(pEmitter, owner.ppEmitterOwners[i]);
         m_ppAllEmitters[i] = pEmitter;
     }
     return true;

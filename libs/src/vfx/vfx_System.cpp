@@ -9,7 +9,6 @@
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_System.h"
-#include "vfx_EngineVirtuals.h"
 
 namespace nn::vfx {
 namespace {
@@ -46,9 +45,9 @@ DrawEntry& DrawEntryVector::Add(const DrawEntry& entry) {
     if (pEnd == pCapacity) {
         const usize count = size();
         const usize capacity = std::max(2 * static_cast<usize>(pCapacity - pBegin), count + 1);
-        auto* pEntries = static_cast<DrawEntry*>(virtuals::Allocate(*pHeap, capacity * sizeof(DrawEntry), alignof(DrawEntry)));
+        auto* pEntries = static_cast<DrawEntry*>(pHeap->Allocate(capacity * sizeof(DrawEntry), alignof(DrawEntry)));
         std::copy(pBegin, pEnd, pEntries);
-        if (pBegin != nullptr) virtuals::Free(*pHeap, pBegin);
+        if (pBegin != nullptr) pHeap->Free(pBegin);
         pBegin = pEntries;
         pEnd = pEntries + count;
         pCapacity = pEntries + capacity;

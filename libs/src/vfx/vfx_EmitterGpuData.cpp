@@ -124,7 +124,7 @@ void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
     write.pSystem = info.pSystem;
     write.pEmitterSet = info.pEmitterSet;
     write.pEmitter = this;
-    write.unk18 = info.unk10;
+    write.userData = info.userData;
     write.copy = info.copy;
     for (const u8 index : m_GpuWriteModules) m_ppModules[index]->OnGpuWrite(write);
     for (const u8 index : m_CopyRenderers) m_ppRenderers[index]->OnCopy(info.copy);
@@ -155,7 +155,7 @@ EmitterGpuWriteInfo EmitterSet::MakeGpuWriteInfo(s32 copy, const SetGpuWriteInfo
     EmitterGpuWriteInfo info;
     info.pSystem = setInfo.pSystem;
     info.pEmitterSet = this;
-    info.unk10 = setInfo.unk08;
+    info.userData = setInfo.userData;
     info.copy = copy;
     return info;
 }

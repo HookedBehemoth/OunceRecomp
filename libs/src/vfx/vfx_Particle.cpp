@@ -25,13 +25,13 @@ f32* GetSlotFloat(ParticleAttributeSource source, ParticleLifeSlot* pLife, Parti
     case ParticleAttributeSource_LifeSlot:
         return &pLife->birthTime;
     case ParticleAttributeSource_CpuSlot18:
-        return &pCpu->unk18;
+        return &pCpu->random0;
     case ParticleAttributeSource_CpuSlot1c:
-        return &pCpu->unk1c;
+        return &pCpu->random1;
     case ParticleAttributeSource_CpuSlot20:
-        return &pCpu->unk20;
+        return &pCpu->random2;
     case ParticleAttributeSource_CpuSlot24:
-        return &pCpu->unk24;
+        return &pCpu->random3;
     default:
         return nullptr;
     }
@@ -64,13 +64,13 @@ void ParticleAccessor::SetInt(const ParticleAttributeRef& attr, s32 value) {
 void ParticleAccessor::SetFloat3(const ParticleAttributeRef& attr, const nn::util::Float3& value) {
     switch (attr.source) {
     case ParticleAttributeSource_CpuSlot00:
-        pCpuSlot->unk00 = value;
+        pCpuSlot->position = value;
         return;
     case ParticleAttributeSource_CpuSlot0c:
-        pCpuSlot->unk0c = value;
+        pCpuSlot->velocity = value;
         return;
     case ParticleAttributeSource_CpuSlot28:
-        pCpuSlot->unk28 = value;
+        pCpuSlot->lastDelta = value;
         return;
     default:
         break;
@@ -100,16 +100,16 @@ s32 Emitter::FindDeadRecord(s32 start) const {
             birthTime = m_pLifeSlots[record].birthTime;
             break;
         case ParticleAttributeSource_CpuSlot18:
-            birthTime = m_pCpuSlots[record].unk18;
+            birthTime = m_pCpuSlots[record].random0;
             break;
         case ParticleAttributeSource_CpuSlot1c:
-            birthTime = m_pCpuSlots[record].unk1c;
+            birthTime = m_pCpuSlots[record].random1;
             break;
         case ParticleAttributeSource_CpuSlot20:
-            birthTime = m_pCpuSlots[record].unk20;
+            birthTime = m_pCpuSlots[record].random2;
             break;
         case ParticleAttributeSource_CpuSlot24:
-            birthTime = m_pCpuSlots[record].unk24;
+            birthTime = m_pCpuSlots[record].random3;
             break;
         default:
             birthTime = *reinterpret_cast<const f32*>(pRecord + m_SortValueAttribute.offset);

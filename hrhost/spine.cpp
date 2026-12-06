@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/vfx/vfx_ResourceFile.h"
 #include "gsys/gsys_BeforeWater.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_DeferredLighting.h"
@@ -314,6 +315,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_ini
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_write(void* set, int32_t copy, void* info) {
     static_cast<nn::vfx::EmitterSet*>(set)->WriteEngineGpuData(copy, *static_cast<const nn::vfx::SetGpuWriteInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_emitter_calc(void* emitter, float step, void* info) {
+    static_cast<nn::vfx::Emitter*>(emitter)->Calc(step, *static_cast<nn::vfx::EmitterCalcInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
     static_cast<nn::vfx::Emitter*>(emitter)->DispatchCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));

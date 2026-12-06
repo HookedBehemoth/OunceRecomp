@@ -12,7 +12,6 @@
     ENGINE_CALL(void, grass_cut_owner_tell, (void* pOwner), pOwner) \
     ENGINE_CALL(const void*, projection_matrix, (void* pProjection), pProjection) \
     ENGINE_CALL(const uint8_t*, debug_clear_color, (void* pDebug), pDebug) \
-    ENGINE_CALL(void, vfx_emitter_construct, (void* pEmitter, const void* pOwner), pEmitter, pOwner) \
     ENGINE_CALL(void, sead_method_tree_call, (void* pNode), pNode) \
     ENGINE_CALL(void, gfx_immediate_wait, (void* pList), pList) \
     ENGINE_CALL(void*, heap_alloc, (uint64_t size, void* pHeap, int32_t align), size, pHeap, align)
@@ -362,7 +361,6 @@
     ENGINE_DATA(pSharedLocations) \
     ENGINE_DATA(pCameraLayers) \
     ENGINE_DATA(pVfxDefaults) \
-    ENGINE_DATA(pVfxAllocatorVirtuals) \
     ENGINE_DATA(pComputeListNames) \
     ENGINE_DATA(pCubeFaceBasis) \
     ENGINE_DATA(pDrawTreeTagValue)

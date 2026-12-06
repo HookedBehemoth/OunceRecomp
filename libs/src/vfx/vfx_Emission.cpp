@@ -63,8 +63,8 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
     batch.pEmitterSet = info.pEmitterSet;
     batch.pEmitter = this;
     batch.pRandom = info.pRandom;
-    batch.unk20 = info.unk20;
-    batch.unk28 = info.unk28;
+    batch.userData = info.userData;
+    batch.core = info.core;
     for (s32 i = 0; i < m_ModuleCount; ++i) {
         if (m_ppModules[i]->HasEmitEvent(EmitEvent_Batch)) m_ppModules[i]->OnEmitBatch(batch, count);
     }
@@ -95,8 +95,8 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
         shape.count = count;
         shape.batchRandom = batchRandom;
         shape.pRandom = info.pRandom;
-        shape.unk30 = info.unk20;
-        shape.unk38 = info.unk28;
+        shape.userData = info.userData;
+        shape.core = info.core;
         shape.setMatrix = info.setMatrix;
         shape.emitterMatrix = info.emitterMatrix;
 
@@ -160,13 +160,13 @@ bool Emitter::EmitParticles(s32 count, const EmitInfo& info) {
         const ParticleCpuSlot cpu = *particle.pCpuSlot;
         particle.SetFloat(m_RecordBirthTime, life.birthTime);
         particle.SetInt(m_RecordLifespan, life.lifespan);
-        particle.SetFloat3(m_RecordSlot00, cpu.unk00);
-        particle.SetFloat3(m_RecordSlot0c, cpu.unk0c);
-        particle.SetFloat3(m_RecordSlot28, cpu.unk28);
-        particle.SetFloat(m_RecordSlot18, cpu.unk18);
-        particle.SetFloat(m_RecordSlot1c, cpu.unk1c);
-        particle.SetFloat(m_RecordSlot20, cpu.unk20);
-        particle.SetFloat(m_RecordSlot24, cpu.unk24);
+        particle.SetFloat3(m_RecordSlot00, cpu.position);
+        particle.SetFloat3(m_RecordSlot0c, cpu.velocity);
+        particle.SetFloat3(m_RecordSlot28, cpu.lastDelta);
+        particle.SetFloat(m_RecordSlot18, cpu.random0);
+        particle.SetFloat(m_RecordSlot1c, cpu.random1);
+        particle.SetFloat(m_RecordSlot20, cpu.random2);
+        particle.SetFloat(m_RecordSlot24, cpu.random3);
 
         if (!isAccepted) {
             KillNewParticle(particle, init);

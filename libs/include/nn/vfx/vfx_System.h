@@ -501,7 +501,10 @@ struct ParticleAttributeBuffer {
     /// Where a channel of this type is (unchanged when there is none). kind: at least this one
     void FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind);
     /// A value that all of them share (vfx_channel_table_find)
+    FindResult FindValue(const void** ppOut, u64 id, AttributeType type, s32 kind = 1) const;
+    FindResult FindWritableValue(void** ppOut, u64 id, AttributeType type, s32 kind = 1);
     FindResult FindFloat(const f32** ppOut, u64 id) const;
+    FindResult FindParticleAttribute(ParticleAttributeRef* pOut, u64 id, AttributeType type);
 
 private:
     static const AttributeChannel& GetChannel(const ChannelValue& value) {
@@ -560,6 +563,14 @@ struct EmitterOwnerInitInfo;
 struct MaxParticleArgs;
 
 struct EmitterOwner : public ValueSource {
+    FindResult FindFloat(const f32** ppOut, std::string_view name) override;
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name) override;
+    FindResult FindInt(const s32** ppOut, std::string_view name) override;
+    FindResult FindBool(const u8** ppOut, std::string_view name) override;
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
+    FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+
     u8 reserved08[0x10] = {};
     u8 isSetUp = 0;                    // +0x18
     u8 isEndless = 0;                  // it does not start again after its duration (?)
@@ -725,16 +736,16 @@ static_assert(sizeof(ParticleLifeSlot) == 0x8);
 // A particle's CPU slot (Emitter +0x988 points at one per particle record); the attribute sources 3..9 read its
 // vectors and values
 struct ParticleCpuSlot {
-    nn::util::Float3 unk00{};
-    nn::util::Float3 unk0c{};
-    f32 unk18 = 0.0f;
-    f32 unk1c = 0.0f;
-    f32 unk20 = 0.0f;
-    f32 unk24 = 0.0f;
-    nn::util::Float3 unk28{};
+    nn::util::Float3 position{};
+    nn::util::Float3 velocity{};
+    f32 random0 = 0.0f;
+    f32 random1 = 0.0f;
+    f32 random2 = 0.0f;
+    f32 random3 = 0.0f;
+    nn::util::Float3 lastDelta{};
 };
-static_assert(NN_OFFSETOF(ParticleCpuSlot, unk18) == 0x18);
-static_assert(NN_OFFSETOF(ParticleCpuSlot, unk28) == 0x28);
+static_assert(NN_OFFSETOF(ParticleCpuSlot, random0) == 0x18);
+static_assert(NN_OFFSETOF(ParticleCpuSlot, lastDelta) == 0x28);
 static_assert(sizeof(ParticleCpuSlot) == 0x34);
 
 // A particle accessor (vfx_particle_accessor_init): the emitter's particle arrays, no particle selected yet
@@ -796,6 +807,17 @@ struct EmitterGpuMemory;
 
 class Emitter : public ValueSource {
 public:
+    Emitter() = default;
+    explicit Emitter(const EmitterOwner* pOwner);
+
+    FindResult FindFloat(const f32** ppOut, std::string_view name) override;
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name) override;
+    FindResult FindInt(const s32** ppOut, std::string_view name) override;
+    FindResult FindBool(const u8** ppOut, std::string_view name) override;
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
+    FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+
     EmitterCalcType GetCalcType() const { return m_CalcType; }
     bool IsCpuEmitter() const { return m_CalcType == EmitterCalcType_Cpu; }
     bool IsComputeEmitter() const { return m_CalcType == EmitterCalcType_Compute; }
@@ -808,6 +830,8 @@ public:
     ParticleAttributeRef GetSortValueAttribute() const { return m_SortValueAttribute; }   // f_805e9f50
     ParticleAttributeRef GetLifespanAttribute() const { return m_LifespanAttribute; }     // f_805eabc0
     ParticleAttributeRef GetPositionAttribute() const { return m_PositionAttribute; }     // f_8003d220
+    void SetShapeType(s32 type) { m_ShapeType = type; }   // f_81262890
+    s32 GetShapeType() const { return m_ShapeType; }
     const ParticleAttributeBuffer& GetAttributeBuffer() const { return m_AttributeBuffer; }
     const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
     const ParticleCpuSlot* GetCpuSlots() const { return m_pCpuSlots; }
@@ -847,6 +871,8 @@ public:
     }
 
     ParticleAttributeRef GetDirectionAttribute() const { return m_DirectionAttribute; }   // f_805ec900
+    ParticleAttributeRef GetRandomMomentumAttribute() const { return m_RandomMomentumAttribute; }
+    bool IsFadingIn() const { return m_IsFadingIn != 0; }   // f_81262850
     ParticleAttributeRef GetSlot18Attribute() const { return m_Slot18Attribute; }         // f_805e9f90
     ParticleAttributeRef GetSlot1cAttribute() const { return m_Slot1cAttribute; }         // f_805ea930
     ParticleAttributeRef GetSlot20Attribute() const { return m_Slot20Attribute; }         // f_805e9f70
@@ -952,8 +978,9 @@ private:
     bool CheckFinish(const EmitterCalcInfo& info);
     void KillNewParticle(ParticleAccessor& particle, const ParticleInitInfo& init);
 
-    u8 m_Reserved008[0x10] = {};
-    const EmitterOwner* m_pInitOwner = nullptr;   // +0x18: what Init was given
+    ParticleAttributeBuffer* m_pParticleAttributes = nullptr;       // +0x08
+    ParticleAttributeBuffer* m_pEmitterValueAttributes = nullptr;   // +0x10
+    const EmitterOwner* m_pInitOwner = nullptr;                     // +0x18: what Init was given
     EmitterCalcType m_CalcType{};
     u8 m_IsInitialized = 0;
     u8 m_IsFinished = 0;
@@ -1106,7 +1133,8 @@ private:
     nn::util::MatrixColumnMajor4x3f m_LocalMatrix{};   // +0xa80: kept for the next frame
     nn::util::MatrixColumnMajor4x3f m_SetMatrix{};    // +0xac0: the set's matrix the emitter keeps (f_812620c0)
     nn::util::MatrixColumnMajor4x3f m_PreviousSetMatrix{};
-    u8 m_Reservedb40[0x10] = {};
+    s32 m_ShapeType = 0;   // +0xb40
+    u8 m_Reservedb44[0xc] = {};
 
     friend struct SystemLayoutAssert;
 };
@@ -1133,6 +1161,16 @@ static_assert(sizeof(EmitterSlot) == 0x30);
 
 class EmitterSet : public ValueSource {
 public:
+    EmitterSet();
+
+    FindResult FindFloat(const f32** ppOut, std::string_view name) override;
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name) override;
+    FindResult FindInt(const s32** ppOut, std::string_view name) override;
+    FindResult FindBool(const u8** ppOut, std::string_view name) override;
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
+    FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+
     bool IsAlive() const { return m_Alive == 1u; }
     bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
@@ -1222,6 +1260,7 @@ public:
     nn::util::Float4 GetVector330() const { return m_Vector330; }
     const nn::util::Float4& GetParticleScale() const { return m_ParticleScale; }
     const nn::util::Float4& GetAxisLengths() const { return m_AxisLengths; }
+    const nn::util::Float4& GetVector2c0() const { return m_Vector2c0; }
 
 private:
     bool CreateMemory(const EmitterSetOwner& owner, const EmitterSetCreateInfo& info, LinearAllocator& allocator);
@@ -1239,8 +1278,8 @@ private:
     bool IsFinishDeferred() const;
     bool AreAllEmittersFinished() const;
 
-    u8 m_Reserved008[8] = {};
-    const EmitterSetOwner* m_pValueOwner = nullptr;   // +0x10: the same owner
+    ParticleAttributeBuffer* m_pValueAttributes = nullptr;   // +0x08
+    const EmitterSetOwner* m_pValueOwner = nullptr;          // +0x10: the same owner
     u8 m_Alive = 0;
     u8 m_IsInitPending = 0;
     u8 m_IsFinished = 0;

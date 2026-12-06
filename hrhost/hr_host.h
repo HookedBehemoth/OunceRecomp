@@ -110,6 +110,7 @@ int32_t hr_host_spine_vfx_set_create(void *set, const void *owner, int32_t numbe
 int32_t hr_host_spine_vfx_set_init(void *set, void *info);
 void hr_host_spine_vfx_set_init_pending(void *set, void *info);
 void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
+void hr_host_spine_vfx_emitter_calc(void *emitter, float step, void *info);
 void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
 void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
 void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
