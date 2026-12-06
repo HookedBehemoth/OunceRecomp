@@ -14,8 +14,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kFormat_Depth = 0x5c;
-constexpr u32 kFormat_Mask = 0x27;
 constexpr u32 kTargetDepth = 0x100;   // (SetUpTargets' bits)
 constexpr u32 kTargetColor0 = 1u << 0;
 
@@ -44,8 +42,8 @@ PassCallKey MakeCall(const ColorCopyPass::TexturePart& part, RenderQueue& queue,
     return call;
 }
 
-agl::DynamicTexture& Allocate(const ColorCopyPass::TexturePart& part, agl::DrawHolder& holder, const char* pName, u32 format,
-                              engine::TexturePlace place) {
+agl::DynamicTexture& Allocate(const ColorCopyPass::TexturePart& part, agl::DrawHolder& holder, const char* pName,
+                              agl::TextureFormat format, engine::TexturePlace place) {
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
@@ -73,8 +71,8 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
     const bool drawsProbes = (hasModels || hasItems(probeItemMask)) && (flags & kFlag_Probes) != 0;
     if (!drawsDepths && !drawsProbes) return;
 
-    agl::DynamicTexture& inner = Allocate(*this, holder, "inner_depth_tex", kFormat_Depth, engine::TexturePlace::ProbeInnerDepth);
-    agl::DynamicTexture& outer = Allocate(*this, holder, "outer_depth_tex", kFormat_Depth, engine::TexturePlace::ProbeOuterDepth);
+    agl::DynamicTexture& inner = Allocate(*this, holder, "inner_depth_tex", agl::TextureFormat::D32_Float, engine::TexturePlace::ProbeInnerDepth);
+    agl::DynamicTexture& outer = Allocate(*this, holder, "outer_depth_tex", agl::TextureFormat::D32_Float, engine::TexturePlace::ProbeOuterDepth);
     agl::record::LocalDepthTarget depth;
     depth.SetTexture(&inner);
     agl::record::LocalBuffer buffer;
@@ -100,14 +98,14 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
     if (!drawsProbes) return;
 
     agl::DynamicTexture& innerProbe =
-        Allocate(*this, holder, "inner_depth_probe_tex", kFormat_Depth, engine::TexturePlace::ProbeInner);
+        Allocate(*this, holder, "inner_depth_probe_tex", agl::TextureFormat::D32_Float, engine::TexturePlace::ProbeInner);
     agl::DynamicTexture& outerProbe =
-        Allocate(*this, holder, "outer_depth_probe_tex", kFormat_Depth, engine::TexturePlace::ProbeOuter);
+        Allocate(*this, holder, "outer_depth_probe_tex", agl::TextureFormat::D32_Float, engine::TexturePlace::ProbeOuter);
     drawDepth(innerProbe, Key_InnerProbe);
     drawDepth(outerProbe, Key_OuterProbe);
     WaitForDepth(holder);
 
-    agl::DynamicTexture& mask = Allocate(*this, holder, "inner_mask_probe", kFormat_Mask, engine::TexturePlace::ProbeMask);
+    agl::DynamicTexture& mask = Allocate(*this, holder, "inner_mask_probe", agl::TextureFormat::R32_G32_Float, engine::TexturePlace::ProbeMask);
     {
         agl::record::LocalColorTarget color;
         color.SetTexture(&mask);

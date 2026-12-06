@@ -38,20 +38,20 @@ struct BlockFormat {
     bool isDrawn = true;
 };
 
-BlockFormat GetBlockFormat(u8 format) {
+BlockFormat GetBlockFormat(TextureFormat format) {
     switch (format) {
-    case 0x30:
-    case 0x31: return {BlockFormat::kRg32ui, 0};
-    case 0x34:
-    case 0x35: return {BlockFormat::kRgba32ui, 1};
-    case 0x36: return {BlockFormat::kRg32ui, 2};
-    case 0x37: return {BlockFormat::kRg32ui, 3};
-    case 0x38: return {BlockFormat::kRgba32ui, 4};
-    case 0x39: return {BlockFormat::kRgba32ui, 5};
-    case 0x32:
-    case 0x33:
-    case 0x3c:
-    case 0x3d: return {0, 0, false};
+    case TextureFormat::BC1_Unorm:
+    case TextureFormat::BC1_UnormSrgb: return {BlockFormat::kRg32ui, 0};
+    case TextureFormat::BC3_Unorm:
+    case TextureFormat::BC3_UnormSrgb: return {BlockFormat::kRgba32ui, 1};
+    case TextureFormat::BC4_Unorm: return {BlockFormat::kRg32ui, 2};
+    case TextureFormat::BC4_Snorm: return {BlockFormat::kRg32ui, 3};
+    case TextureFormat::BC5_Unorm: return {BlockFormat::kRgba32ui, 4};
+    case TextureFormat::BC5_Snorm: return {BlockFormat::kRgba32ui, 5};
+    case TextureFormat::BC2_Unorm:
+    case TextureFormat::BC2_UnormSrgb:
+    case TextureFormat::BC7_Unorm:
+    case TextureFormat::BC7_UnormSrgb: return {0, 0, false};
     default: return {};
     }
 }

@@ -143,7 +143,7 @@ void SetFaceTexture(CubeEntry& entry, agl::DrawHolder& holder) {
     if (IsBlockCompressed(*unit.pTexture) || (pool.mode & agl::env::CubeMode::kRenderToCube) == 0 || unit.unk2998 != 0) {
         const u32 kind = entry.depthKind;
         agl::DynamicTextureDesc desc;
-        desc.format = pool.unk2dc;
+        desc.format = static_cast<agl::TextureFormat>(pool.unk2dc);
         desc.type = kCube;
         desc.width = desc.height = std::max<u32>(unit.pTexture->width, 1);
         desc.unk28 = (kind & ~2u) != 0 ? 1u : 0u;

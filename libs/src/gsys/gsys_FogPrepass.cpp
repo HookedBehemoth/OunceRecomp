@@ -34,7 +34,6 @@ void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u
 }  // namespace
 
 void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const {
-    constexpr u32 kFormat_Depth = 0x5c;
     constexpr u32 kTarget_Depth = 1u << 8;
     constexpr u32 kAllChannels = 0xf;
     if (!IsOn()) return;
@@ -46,7 +45,7 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     const agl::DynamicTextureShape& shape = agl::record::GetShown(depth).shape;
     agl::DynamicTextureDesc desc;
     desc.pName = " Depth For FogPrePass ";
-    desc.format = kFormat_Depth;
+    desc.format = agl::TextureFormat::D32_Float;
     desc.width = std::max<u32>(shape.width, 1);
     desc.height = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : std::max<u32>(shape.height, 1);
     desc.unk30 = kTextureOption;
@@ -128,7 +127,6 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
 }
 
 void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) const {
-    constexpr u32 kFormat = 0x2c;
     constexpr u32 kBothColors = 3;
     if (!IsOn()) return;
     View& fogView = GetView(viewSlot);
@@ -147,7 +145,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     if (pFluid != nullptr) DrawFluidDepth(*pFluid, holder, view, width, height);
 
     agl::DynamicTextureDesc desc;
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R16_G16_B16_A16_Float;
     desc.width = width;
     desc.height = height;
     desc.unk30 = kTextureOption;

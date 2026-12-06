@@ -162,7 +162,8 @@ void DrawStep(agl::DrawHolder& holder, const agl::ShaderProgramVariations& varia
 
 void SetColorMask(agl::DrawState& state, u32 targets, u32 mask) { state.colorMask = (state.colorMask & ~targets) | mask; }
 
-agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, engine::TexturePlace place) {
+agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, agl::TextureFormat format, u32 width, u32 height,
+                              engine::TexturePlace place) {
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
@@ -177,11 +178,6 @@ agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 fo
 
 void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config) {
     constexpr u32 kQueueItems = 0xc0000;   // the water's records of the first queue
-    constexpr u32 kFormat_Merge = 0x2f;
-    constexpr u32 kFormat_Depth = 0x5c;
-    constexpr u32 kFormat_Distance = 0x14;
-    constexpr u32 kFormat_FrontInfo = 0x09;
-    constexpr u32 kFormat_Addition = 0x19;
     constexpr u32 kDivisor = 4;
 
     auto& shown = reinterpret_cast<agl::TextureSamplerData&>(texture);
@@ -203,14 +199,14 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]) / kDivisor;
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]) / kDivisor;
     using Place = engine::TexturePlace;
-    agl::DynamicTexture& merge = Allocate(holder, "merge", kFormat_Merge, width, height, Place::WaterVolumeMerge);
+    agl::DynamicTexture& merge = Allocate(holder, "merge", agl::TextureFormat::R16_G16_B16_A16_Snorm, width, height, Place::WaterVolumeMerge);
     pTexture = &merge;
     shown.Show(merge);
-    void* pDepth = &Allocate(holder, "depth", kFormat_Depth, width, height, Place::WaterVolumeDepth);
-    void* pSurfaceDepth = &Allocate(holder, "closest_surface_depth", kFormat_Distance, width, height, Place::WaterVolumeSurfaceDepth);
-    void* pFrontInfo = &Allocate(holder, "closest_front_info", kFormat_FrontInfo, width, height, Place::WaterVolumeFrontInfo);
-    void* pFrontDepth = &Allocate(holder, "closest_front_depth", kFormat_Distance, width, height, Place::WaterVolumeFrontDepth);
-    void* pAddition = &Allocate(holder, "addition", kFormat_Addition, width, height, Place::WaterVolumeAddition);
+    void* pDepth = &Allocate(holder, "depth", agl::TextureFormat::D32_Float, width, height, Place::WaterVolumeDepth);
+    void* pSurfaceDepth = &Allocate(holder, "closest_surface_depth", agl::TextureFormat::R32_Float, width, height, Place::WaterVolumeSurfaceDepth);
+    void* pFrontInfo = &Allocate(holder, "closest_front_info", agl::TextureFormat::R16_Float, width, height, Place::WaterVolumeFrontInfo);
+    void* pFrontDepth = &Allocate(holder, "closest_front_depth", agl::TextureFormat::R32_Float, width, height, Place::WaterVolumeFrontDepth);
+    void* pAddition = &Allocate(holder, "addition", agl::TextureFormat::R16_G16_Float, width, height, Place::WaterVolumeAddition);
 
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
     agl::record::LocalColorTarget color;

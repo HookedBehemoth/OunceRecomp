@@ -14,7 +14,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kOcclusionFormat = 1;
 constexpr u32 kOcclusionTextureOption = 2;
 
 /// A light w this close to 0 is taken as it: the place on the screen is then this far out
@@ -111,7 +110,7 @@ void ScreenSpaceShadow::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 
     if ((flags & Flag_Enabled) == 0) return;
     agl::DynamicTextureDesc desc;
     desc.pName = "ScreenSpaceShadow";
-    desc.format = kOcclusionFormat;
+    desc.format = agl::TextureFormat::R8_Unorm;
     desc.width = width;
     desc.height = height;
     desc.unk30 = kOcclusionTextureOption;

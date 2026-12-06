@@ -10,8 +10,6 @@ namespace agl {
 
 namespace {
 
-constexpr u32 kOcclusionDepthFormat = 0x5c;   // the depth target's agl format
-constexpr u32 kOcclusionColorFormat = 0x1a;   // the color target's
 constexpr u32 kNoSlot = 0xffffffffu;
 
 }  // namespace
@@ -68,7 +66,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
 }
 
 void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext& queries, const OcclusionDepthView& view) {
-    const auto allocate = [&](const char* pName, u32 format, engine::TexturePlace place) {
+    const auto allocate = [&](const char* pName, TextureFormat format, engine::TexturePlace place) {
         constexpr u32 kPixelsPerCellShift = 3;
         DynamicTextureDesc desc;
         desc.pName = pName;
@@ -82,7 +80,7 @@ void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext
     };
 
     void* pDepthTexture =
-        allocate("agl::utl::DepthBufferEx::OcclusionDepthBuffer", kOcclusionDepthFormat, engine::TexturePlace::OcclusionDepth);
+        allocate("agl::utl::DepthBufferEx::OcclusionDepthBuffer", TextureFormat::D32_Float, engine::TexturePlace::OcclusionDepth);
     void* pColorTexture = nullptr;
     {
         record::LocalColorTarget colorTarget;
@@ -93,7 +91,7 @@ void DepthBufferEx::DrawOcclusionDepth(DrawHolder& holder, OcclusionQueryContext
         const bool hasColorTarget = (flags0d & Flag0d_ColorTarget) != 0;
         if (hasColorTarget) {
             pColorTexture =
-                allocate("agl::utl::DepthBufferEx::OcclusionColorBuffer", kOcclusionColorFormat, engine::TexturePlace::OcclusionColor);
+                allocate("agl::utl::DepthBufferEx::OcclusionColorBuffer", TextureFormat::R11_G11_B10_Float, engine::TexturePlace::OcclusionColor);
             colorTarget.SetTexture(pColorTexture);
             buffer.buffer.SetRenderTargetColor(0, &colorTarget.Get());
         }

@@ -2,14 +2,15 @@
 #include <bit>
 #include <cstring>
 
+#include "agl/agl_TextureFormat.h"
 #include "nn/util/util_Memory.h"
 #include "tera/tera_System.h"
 
 namespace tera {
 namespace {
 
-constexpr u8 kFirstAstcFormat = 0x30;   // (formats 0x30 to 0x59)
-constexpr u32 kAstcFormatCount = 0x2a;
+constexpr u8 kFirstAstcFormat = static_cast<u8>(agl::TextureFormat::FirstCompressed);
+constexpr u32 kAstcFormatCount = static_cast<u8>(agl::TextureFormat::EndCompressed) - kFirstAstcFormat;
 constexpr u64 kPointerMask = 7;
 
 u32 AlignUp(u32 size, u32 align) {

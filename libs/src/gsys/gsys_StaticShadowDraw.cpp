@@ -14,15 +14,6 @@ namespace gsys {
 
 namespace {
 
-enum class VsmFormat : u8 {
-    R8 = 0x05,
-    R16F = 0x09,
-    R32F = 0x14,
-    Rg8 = 0x15,
-    Rg16F = 0x19,
-    Rg32F = 0x27,
-};
-
 /// Uniform block for converting the static shadow depth texture to VSM or ESM (0x20 bytes).
 struct StaticShadowConvertBlock {
     u32 width = 0;
@@ -48,8 +39,8 @@ void ApplyBlurState(agl::DrawHolder& holder, u32 colorMask) {
 }
 
 /// Applies uniform component swizzle to a sampler and marks it for re-registration.
-void SetUniformSwizzle(agl::TextureSamplerData& sampler, u8 channel) {
-    for (u8& component : sampler.viewSwizzle) component = channel;
+void SetUniformSwizzle(agl::TextureSamplerData& sampler, agl::TextureSwizzle channel) {
+    for (u8& component : sampler.viewSwizzle) component = static_cast<u8>(channel);
     sampler.flags |= agl::TextureSamplerData::Flag_Swizzle;
     sampler.dirty |= agl::TextureSamplerData::Dirty_Texture;
 }
@@ -75,18 +66,18 @@ void DrawBlurPass(agl::DrawHolder& holder, const agl::RenderBuffer& targetBuffer
 }
 
 /// Maps a two-channel VSM blur format to the corresponding single-channel temporary format.
-u8 MapVsmTempFormat(u32 format) {
-    switch (static_cast<VsmFormat>(format)) {
-    case VsmFormat::Rg8: return static_cast<u8>(VsmFormat::R8);
-    case VsmFormat::Rg16F: return static_cast<u8>(VsmFormat::R16F);
-    case VsmFormat::Rg32F: return static_cast<u8>(VsmFormat::R32F);
-    default: return static_cast<u8>(format);
+agl::TextureFormat MapVsmTempFormat(agl::TextureFormat format) {
+    switch (format) {
+    case agl::TextureFormat::R16_G16_Unorm: return agl::TextureFormat::R16_Unorm;
+    case agl::TextureFormat::R16_G16_Float: return agl::TextureFormat::R16_Float;
+    case agl::TextureFormat::R32_G32_Float: return agl::TextureFormat::R32_Float;
+    default: return format;
     }
 }
 
 }  // namespace
 
-void StaticShadowDraw::SetUpTexture(u8 format, u32 size, u32 mipLevels, u8 shapeFlags) {
+void StaticShadowDraw::SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels, u8 shapeFlags) {
     texture.format = format;
     texture.SetUpShape(agl::DynamicTextureShape::Type_2d, size, size, 1, mipLevels, shapeFlags, 0);
     texture.memory = memory;
@@ -94,7 +85,7 @@ void StaticShadowDraw::SetUpTexture(u8 format, u32 size, u32 mipLevels, u8 shape
     sampler.Show(texture);
 }
 
-void StaticShadowDraw::Begin(agl::DrawHolder& holder, u8 format, u32 size) {
+void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format, u32 size) {
     constexpr u32 kDepth = 1u << 8;
     if (mode == Mode::OwnMemory) {
         SetUpTexture(format, size, 1, 0);
@@ -129,9 +120,9 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, u8 format, u32 size) {
 
 void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex) {
     constexpr s32 kProgram_DepthConvert = 112;
-    constexpr u8 kShapeFlag_Image = 0x20;
     const u32 mipLevels = modeIndex == Mode::Exponential ? module.staticShadowMipCount : 1u;
-    SetUpTexture(static_cast<u8>(module.staticShadowBlurFormat), module.staticShadowBlurSize, mipLevels, kShapeFlag_Image);
+    SetUpTexture(module.staticShadowBlurFormat, module.staticShadowBlurSize, mipLevels,
+                 agl::DynamicTextureShape::Flag_Unk5);
     blurTargetB.Show(texture, blurTargetB.level, blurTargetB.layer);
 
     const f32 side = static_cast<f32>(texture.GetWidth());
@@ -171,7 +162,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
                          {nn::gfx::BarrierBit_OrderFragments});
 }
 
-void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, SwizzleChannel swizzleChannel,
+void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, agl::TextureSwizzle swizzleChannel,
                             bool writesX, bool writesY) {
     const agl::Viewport viewport = agl::record::MakeViewport(blurBufferA);
     agl::record::SetViewport(holder, viewport, blurBufferA);
@@ -183,7 +174,7 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         agl::record::Sampler srcA(false);
         srcA.Set(&texture);
         auto& srcAData = reinterpret_cast<agl::TextureSamplerData&>(srcA.Get());
-        SetUniformSwizzle(srcAData, static_cast<u8>(swizzleChannel));
+        SetUniformSwizzle(srcAData, swizzleChannel);
         agl::record::BeginTargets(holder, blurBufferA, 1);
         DrawBlurPass(holder, blurBufferA, viewport, srcAData, blurKind, true);
         agl::record::PopTarget(holder);
@@ -194,7 +185,7 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         agl::record::Sampler srcB(false);
         srcB.Set(pBlurTexture);
         auto& srcBData = reinterpret_cast<agl::TextureSamplerData&>(srcB.Get());
-        SetUniformSwizzle(srcBData, static_cast<u8>(SwizzleChannel::Red));
+        SetUniformSwizzle(srcBData, agl::TextureSwizzle::Red);
         agl::record::BeginTargets(holder, blurBufferB, 1);
         DrawBlurPass(holder, blurBufferB, viewport, srcBData, blurKind, false);
         agl::record::PopTarget(holder);
@@ -211,7 +202,7 @@ void StaticShadowDraw::Filter(agl::DrawHolder& holder, const SunShadowModule& mo
     const bool isEsm = mode != Mode::Variance;
     agl::DynamicTextureDesc desc;
     desc.pName = isEsm ? "esm_blur_tmp" : "vsm_blur_tmp";
-    desc.format = static_cast<u8>(isEsm ? module.staticShadowBlurFormat : MapVsmTempFormat(module.staticShadowBlurFormat));
+    desc.format = isEsm ? module.staticShadowBlurFormat : MapVsmTempFormat(module.staticShadowBlurFormat);
     desc.width = module.staticShadowBlurSize;
     desc.height = module.staticShadowBlurSize;
     agl::record::FreeTexture(pBlurTexture);
@@ -224,9 +215,9 @@ void StaticShadowDraw::Filter(agl::DrawHolder& holder, const SunShadowModule& mo
     blurBufferA.SetVirtualSize(side, side);
     blurBufferA.SetPhysicalArea(0.0f, 0.0f, side, side);
 
-    Blur(holder, module.staticShadowBlurKind, module.staticShadowBlurCount, SwizzleChannel::Red, true, false);
+    Blur(holder, module.staticShadowBlurKind, module.staticShadowBlurCount, agl::TextureSwizzle::Red, true, false);
     if (!isEsm) {
-        Blur(holder, module.staticShadowBlurKind, module.staticShadowBlurCount, SwizzleChannel::Green, false, true);
+        Blur(holder, module.staticShadowBlurKind, module.staticShadowBlurCount, agl::TextureSwizzle::Green, false, true);
         if (texture.shape.levels >= 2) agl::record::MakeTextureLevels(holder, texture, 0);
     }
 

@@ -23,7 +23,7 @@ u32 GetTargetFlags(const agl::DepthLevel& level) {
     return (level.flags & agl::DepthLevel::Flag_GridOption) != 0 ? agl::record::TargetFlag::ClearDepthToZero : 0u;
 }
 
-agl::DynamicTextureDesc MakeDesc(const RenderPassConfigEntry& entry, const char* pName, u32 format) {
+agl::DynamicTextureDesc MakeDesc(const RenderPassConfigEntry& entry, const char* pName, agl::TextureFormat format) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -72,11 +72,11 @@ void AllocateColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
 
 void AllocateMotion(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     constexpr u32 kTextureOption = 2;   // (meaning U)
-    constexpr u32 kFormat = 0x19;
-    constexpr u32 kFormatB = 0x2c;
     constexpr s32 kMotionChannel = 2;
-    agl::DynamicTextureDesc desc =
-        MakeDesc(entry, "gsys::RenderBuffer::motion_buffer", (config.flags & RenderPassConfig::Flag_MotionFormat) != 0 ? kFormatB : kFormat);
+    agl::DynamicTextureDesc desc = MakeDesc(
+        entry, "gsys::RenderBuffer::motion_buffer",
+        (config.flags & RenderPassConfig::Flag_MotionFormat) != 0 ? agl::TextureFormat::R16_G16_B16_A16_Float
+                                                                  : agl::TextureFormat::R16_G16_Float);
     desc.unk30 = kTextureOption;
     agl::record::FreeTexture(entry.pMotionTexture);
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, TexturePlace::MotionBuffer);

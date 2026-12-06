@@ -33,7 +33,7 @@ DrawHolder::DrawHolder() {
     ppTargets = targets;
     for (const void*& label : labels) label = engine::pEmptyString;
     rasterBits = Raster_Off;
-    flags187 = 1u << 2;
+    flags187 = Flag187_OverlapSet;
     worker = static_cast<u8>(engine::WorkerIndex());
     Detach();
 }

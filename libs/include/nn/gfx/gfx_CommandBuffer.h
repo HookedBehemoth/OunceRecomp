@@ -213,6 +213,9 @@ public:
     void SetScissors(s32 first, s32 count, const s32* pRects);
 
     void DrawArrays(u32 nvnPrimitive, s32 first, s32 count);
+    void DrawArrays(DrawPrimitive primitive, s32 first, s32 count) {
+        DrawArrays(static_cast<u32>(primitive), first, count);
+    }
     void DrawArraysInstanced(u32 nvnPrimitive, s32 first, s32 count, s32 instanceCount, s32 baseInstance);
     void DrawElementsIndirect(u32 nvnPrimitive, u32 nvnIndexType, u64 indexAddress, u64 indirectAddress);
     void DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexAddress,
@@ -245,6 +248,7 @@ public:
     void ReportValue(u32 value, u64 address);
     void ResetCounter(u32 type);
     void ReportCounter(u32 type, u64 address);
+    void ReportCounter(CounterType type, u64 address) { ReportCounter(static_cast<u32>(type), address); }
 
     bool InitializeNative(void* pDevice);
     void FinalizeNative();

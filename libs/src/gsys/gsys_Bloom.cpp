@@ -94,7 +94,7 @@ void DrawQuad(agl::DrawHolder& holder) {
 agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, TexturePlace place) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
-    desc.format = format;
+    desc.format = static_cast<agl::TextureFormat>(format);
     desc.width = width;
     desc.height = height;
     return agl::record::AllocateTexture(holder, desc, place);

@@ -13,20 +13,15 @@ namespace {
 
 using Shape = agl::DynamicTextureShape;
 
-constexpr u8 kFormat_DepthA = 0x5a;
-constexpr u8 kFormat_DepthAColor = 0x05;   // the color format with the same values
-constexpr u8 kFormat_DepthB = 0x5c;
-constexpr u8 kFormat_DepthBColor = 0x14;
-constexpr u8 kFormat_FirstDepth = 0x5a;
-constexpr u8 kFormat_EndDepth = 0x5f;
-
 constexpr u32 kBound = 1u << 0;
 constexpr s32 kAllLayers = -1;
 
-u8 GetReducedFormat(u8 format) {
-    if (format == kFormat_DepthA) return kFormat_DepthAColor;
-    if (format == kFormat_DepthB) return kFormat_DepthBColor;
-    return format;
+agl::TextureFormat GetReducedFormat(agl::TextureFormat format) {
+    switch (format) {
+    case agl::TextureFormat::D16_Unorm: return agl::TextureFormat::R16_Unorm;
+    case agl::TextureFormat::D32_Float: return agl::TextureFormat::R32_Float;
+    default: return format;
+    }
 }
 
 agl::TextureSamplerData& GetSampler(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
@@ -121,8 +116,8 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
     if (((secondTextureBound | thirdTextureBound) & kBound) == 0) return;
 
     agl::TextureSamplerData& depth = GetSampler(depthView);
-    const u8 format = GetReducedFormat(depth.format);
-    const bool isDepth = format >= kFormat_FirstDepth && format < kFormat_EndDepth;
+    const agl::TextureFormat format = GetReducedFormat(depth.format);
+    const bool isDepth = agl::IsDepth(format);
     const bool isArray = depth.shape.type == Shape::Type_2dArray;
     ApplyState(holder, isDepth);
 

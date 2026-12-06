@@ -126,7 +126,9 @@ void ColorCopyPass::CellDraw::Draw(agl::DrawHolder& holder, u32 viewSlot, const 
     agl::record::BindTexture(holder, program, 0,
                              *static_cast<agl::TextureSampler*>(const_cast<void*>(view.pTextures[kTexture_Cells])));
     const u32 cells = depth.gridX * depth.gridY;
-    if (cells != 0) nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(0, 0, static_cast<s32>(cells));
+    if (cells != 0) {
+        nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Points, 0, static_cast<s32>(cells));
+    }
 }
 
 void ColorCopyPass::EndTargets::FreeTexture(View& view) {

@@ -27,7 +27,8 @@ struct DepthLevel {
         TextureSamplerData samplers[SamplerCount];   // +0x000
         void* pTexture = nullptr;                    // +0x3e0: a dynamic texture
         void* pSavedTexture = nullptr;               // +0x3e8
-        u32 format = 0;                              // +0x3f0: agl's
+        TextureFormat format = TextureFormat::Invalid;   // +0x3f0: agl's
+        u8 reserved3f1[3] = {};
         u32 unk3f4 = 0;
     };
     static_assert(NN_OFFSETOF(Kind, pTexture) == 0x3e0);

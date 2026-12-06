@@ -162,7 +162,7 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
     if ((state & State_Dynamic) != 0) {
         agl::DynamicTextureDesc desc;
         desc.pName = "local_shadow_depth";
-        desc.format = format;
+        desc.format = static_cast<agl::TextureFormat>(format);
         desc.width = desc.height = GetTextureSize(*this, static_cast<u32>(size));
         desc.unk30 = kTextureOption;
         agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LocalShadowDepth);

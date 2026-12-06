@@ -11,8 +11,6 @@ using scene::ReceiverWithMode;
 
 using PrepassRecord = ShadowPrepassRecord;
 
-constexpr u32 kFormat_TwoChannels = 10;
-constexpr u32 kFormat_MoreChannels = 0x1e;
 constexpr u8 kSwizzle_One = 1;
 constexpr u8 kSwizzle_Red = 2;
 
@@ -43,7 +41,7 @@ void SetTarget(agl::RenderBuffer& buffer, agl::TargetData& target, const agl::Dy
 agl::DynamicTextureDesc MakeDesc(const ReceiverWithMode& receiver, const char* pName, u32 width, u32 height) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
-    desc.format = HasMoreChannels(receiver) ? kFormat_MoreChannels : kFormat_TwoChannels;
+    desc.format = HasMoreChannels(receiver) ? agl::TextureFormat::R8_G8_B8_A8_Unorm : agl::TextureFormat::R8_G8_Unorm;
     desc.width = width;
     desc.height = height;
     return desc;

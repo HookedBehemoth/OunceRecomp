@@ -17,12 +17,11 @@ void OutlineDepth::View::SetSize(s32 newWidth, s32 newHeight) {
 }
 
 void OutlineDepth::View::Begin(agl::DrawHolder& holder) {
-    constexpr u32 kFormat = 0x5c;
     constexpr u32 kTargetFlags = 0x100;   // (meaning U)
     constexpr f32 kFar = 1.0f;
     agl::DynamicTextureDesc desc;
     desc.pName = "OutlineDepth";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::D32_Float;
     desc.width = static_cast<u32>(width);
     desc.height = static_cast<u32>(height);
     agl::record::FreeTexture(pTexture);

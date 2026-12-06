@@ -83,7 +83,7 @@ void SunShadowTarget::DrawVarianceShadowMap(agl::JobHolder* pHolder) {
 
     agl::DynamicTextureDesc desc;
     desc.pName = "vsm";
-    desc.format = kFormat_Variance;
+    desc.format = agl::TextureFormat::R32_G32_Float;
     desc.type = depth.shape.type;
     desc.width = static_cast<u32>(mapWidth);
     desc.height = static_cast<u32>(mapHeight);

@@ -41,17 +41,10 @@ namespace {
 
 constexpr u8 kHeightKind = 0;
 
-bool IsCompressed(u8 format) {
-    constexpr u8 kFirst = 0x30;
-    constexpr u8 kLast = 0x59;
-    return format >= kFirst && format <= kLast;
-}
-
 agl::DynamicTexture& AllocateUncompressed(agl::DrawHolder& holder, u32 size) {
-    constexpr u32 kFormat = 0xa;
     agl::DynamicTextureDesc desc;
     desc.pName = "NormalMap";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R8_G8_Unorm;
     desc.width = desc.height = size;
     desc.mipLevels = 0xf;
     desc.unk30 = 4;
@@ -101,7 +94,7 @@ void WaitForFirstLevel(agl::DrawHolder& holder) {
 }  // namespace
 
 void DrawNormalMap(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const agl::RegisteredTextureData& heights, f32 scale) {
-    const bool isCompressed = IsCompressed(target.format);
+    const bool isCompressed = agl::IsCompressed(target.format);
     void* pAllocated = nullptr;
     if (isCompressed) pAllocated = &AllocateUncompressed(holder, std::max<u32>(target.shape.width, 1));
     const agl::RegisteredTextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;

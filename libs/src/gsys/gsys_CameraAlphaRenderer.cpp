@@ -12,8 +12,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kColorFormat = 0x1e;   // agl texture formats
-constexpr u32 kDepthFormat = 0x5c;
 constexpr u32 kSetupFlags = 0x101;   // pass_rt_setup's: color 0 and depth, cleared
 
 void DrawMesh(agl::DrawHolder& holder, const agl::IndexStream& mesh) {
@@ -119,7 +117,7 @@ void CameraAlphaRenderer::Draw(agl::DrawHolder& holder, u32 viewIndex) {
     if (colorItems.size() == 0) return;
 
     // The targets: a color and a depth texture of the view's size
-    const auto allocate = [&](const char* pName, u32 format, engine::TexturePlace place) {
+    const auto allocate = [&](const char* pName, agl::TextureFormat format, engine::TexturePlace place) {
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
         desc.format = format;
@@ -131,8 +129,8 @@ void CameraAlphaRenderer::Draw(agl::DrawHolder& holder, u32 viewIndex) {
         desc.unk30 = 4;
         return static_cast<void*>(&agl::record::AllocateTexture(holder, desc, place));
     };
-    void* pColorTexture = allocate("Color", kColorFormat, engine::TexturePlace::CameraAlphaColor);
-    void* pDepthTexture = allocate("Depth", kDepthFormat, engine::TexturePlace::CameraAlphaDepth);
+    void* pColorTexture = allocate("Color", agl::TextureFormat::R8_G8_B8_A8_Unorm, engine::TexturePlace::CameraAlphaColor);
+    void* pDepthTexture = allocate("Depth", agl::TextureFormat::D32_Float, engine::TexturePlace::CameraAlphaDepth);
     {
         agl::record::LocalColorTarget colorTarget;
         colorTarget.SetTexture(pColorTexture);

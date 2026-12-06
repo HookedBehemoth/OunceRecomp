@@ -483,6 +483,13 @@ enum ChannelMask : u32 {
     ChannelMask_Rgba = 0xfu,
 };
 
+enum PolygonOffsetEnable : u32 {
+    PolygonOffsetEnable_Point = 1u << 0,
+    PolygonOffsetEnable_Line = 1u << 1,
+    PolygonOffsetEnable_Fill = 1u << 2,
+    PolygonOffsetEnable_All = PolygonOffsetEnable_Point | PolygonOffsetEnable_Line | PolygonOffsetEnable_Fill,
+};
+
 enum class DrawPrimitive : u32 {
     Points = 0,
     Lines = 1,

@@ -15,14 +15,13 @@ using engine::TexturePlace;
 
 namespace {
 
-constexpr u32 kFormat_Color = 0x1e;
-constexpr u32 kFormat_Depth = 0x5c;
 constexpr u32 kColorAndDepth = 0x101;
 
 template <typename Target>
 Target& AsTarget(u8* pTarget) { return reinterpret_cast<Target&>(*pTarget); }
 
-agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, TexturePlace place) {
+agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, agl::TextureFormat format, u32 width, u32 height,
+                              TexturePlace place) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -187,12 +186,12 @@ void SnapshotModels::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     agl::DynamicTexture& target = *pRequest->pTarget;
     const u32 width = target.GetWidth();
     const u32 height = target.GetHeight();
-    agl::DynamicTexture& color = Allocate(holder, "SnapshotColor", kFormat_Color, width * 2, height * 2, TexturePlace::PictureColor);
-    agl::DynamicTexture& depth = Allocate(holder, "SnapshotDepth", kFormat_Depth, width * 2, height * 2, TexturePlace::PictureDepth);
+    agl::DynamicTexture& color = Allocate(holder, "SnapshotColor", agl::TextureFormat::R8_G8_B8_A8_Unorm, width * 2, height * 2, TexturePlace::PictureColor);
+    agl::DynamicTexture& depth = Allocate(holder, "SnapshotDepth", agl::TextureFormat::D32_Float, width * 2, height * 2, TexturePlace::PictureDepth);
     agl::DynamicTexture& expanded =
-        Allocate(holder, "SnapshotColorExp", kFormat_Color, width * 2, height * 2, TexturePlace::PictureSpread);
+        Allocate(holder, "SnapshotColorExp", agl::TextureFormat::R8_G8_B8_A8_Unorm, width * 2, height * 2, TexturePlace::PictureSpread);
     agl::DynamicTexture* pCopied = nullptr;
-    if (pRequest->isCopied == 1) pCopied = &Allocate(holder, "copy_temp", kFormat_Color, width, height, TexturePlace::PictureCopy);
+    if (pRequest->isCopied == 1) pCopied = &Allocate(holder, "copy_temp", agl::TextureFormat::R8_G8_B8_A8_Unorm, width, height, TexturePlace::PictureCopy);
 
     DrawModels(holder, view, color, depth);
     spread.Draw(holder, expanded, color);

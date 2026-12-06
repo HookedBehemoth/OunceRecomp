@@ -46,13 +46,12 @@ void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
 }  // namespace
 
 void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
-    constexpr u8 kFormat = 5;
     constexpr u8 kShapeFlags = agl::DynamicTextureShape::Flag_Unk5;
     const auto& player = *static_cast<const EnvPlayer*>(hr_pWorld);
     auto& slot = const_cast<SlotSource&>(*player.pScene->pSlotSource);
     auto& shown = reinterpret_cast<agl::TextureSamplerData&>(slot.texture);
 
-    texture.format = kFormat;
+    texture.format = agl::TextureFormat::R16_Unorm;
     texture.SetUpShape(agl::DynamicTextureShape::Type_2dArray, shown.GetWidth(), shown.GetHeight(), std::max<u32>(shown.shape.depth, 1), 1,
                        kShapeFlags, 0);
     texture.memory.offset = memory.GetMemoryPoolOffset();

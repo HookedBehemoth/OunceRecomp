@@ -23,15 +23,13 @@ using engine::TexturePlace;
 
 namespace {
 
-constexpr u32 kFormat_Alpha = 1;
-constexpr u32 kFormat_Color = 0x1e;
-constexpr u32 kFormat_Depth = 0x5c;
 constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kColorAndDepth = 0x101;
 constexpr u32 kAlphaReduction = 3;  // an eighth of the size
 constexpr s32 kTexture_Picture = 22;
 
-agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, TexturePlace place) {
+agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, agl::TextureFormat format, u32 width, u32 height,
+                              TexturePlace place) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -243,8 +241,8 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     const u32 width = snapshot.texture.GetWidth();
     const u32 height = snapshot.texture.GetHeight();
     agl::DynamicTexture* pColor = nullptr;
-    if (hasStrokes) pColor = &Allocate(holder, "SnapshotColor", kFormat_Color, width, height, TexturePlace::SnapshotColor);
-    const agl::DynamicTexture& depth = Allocate(holder, "SnapshotDepth", kFormat_Depth, width, height, TexturePlace::SnapshotDepth);
+    if (hasStrokes) pColor = &Allocate(holder, "SnapshotColor", agl::TextureFormat::R8_G8_B8_A8_Unorm, width, height, TexturePlace::SnapshotColor);
+    const agl::DynamicTexture& depth = Allocate(holder, "SnapshotDepth", agl::TextureFormat::D32_Float, width, height, TexturePlace::SnapshotDepth);
     const agl::RegisteredTextureData& drawn = hasStrokes ? *pColor : snapshot.texture;
     {
         agl::record::LocalDepthTarget depthTarget;
@@ -340,15 +338,15 @@ void SnapshotPass::DrawStrokes(agl::DrawHolder& holder, const RmViewRecord& view
     const bool hasBackground = (snapshot.flags & Snapshot::Flag_BackgroundStrokes) != 0;
     agl::DynamicTexture* pBlurred = nullptr;
     if (hasBackground) {
-        pBlurred = &Allocate(holder, "AlphaDiffTexture", kFormat_Alpha, width >> kAlphaReduction, height >> kAlphaReduction,
+        pBlurred = &Allocate(holder, "AlphaDiffTexture", agl::TextureFormat::R8_Unorm, width >> kAlphaReduction, height >> kAlphaReduction,
                              TexturePlace::SnapshotAlpha);
         DrawAlphaBlur(holder, snapshot, color, *pBlurred, size);
     }
     agl::DynamicTexture& strokes =
-        Allocate(holder, "SnapshotStrokeTexture", kFormat_Color, width, height, TexturePlace::SnapshotStrokes);
+        Allocate(holder, "SnapshotStrokeTexture", agl::TextureFormat::R8_G8_B8_A8_Unorm, width, height, TexturePlace::SnapshotStrokes);
     agl::DynamicTexture* pBackground = nullptr;
     if (hasBackground) {
-        pBackground = &Allocate(holder, "SnapshotBackgroundStrokeTexture", kFormat_Color, width, height,
+        pBackground = &Allocate(holder, "SnapshotBackgroundStrokeTexture", agl::TextureFormat::R8_G8_B8_A8_Unorm, width, height,
                                 TexturePlace::SnapshotBackground);
         DrawBackground(holder, snapshot, color, *pBlurred, *pBackground, size);
     }

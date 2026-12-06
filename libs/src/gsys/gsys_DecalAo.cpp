@@ -23,7 +23,7 @@ void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& t
     agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {kTargetWrites});
 }
 
-agl::DynamicTextureDesc MakeDesc(const char* pName, u32 format, u32 size) {
+agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 size) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -52,8 +52,8 @@ public:
         agl::record::Initialize(state);
         state.depthTest = 0;
         state.depthWrite = 0;
-        state.flags &= ~1u;
-        state.colorMask |= 0xf;
+        state.flags &= ~agl::DrawState::Flag_BlendTarget0;
+        state.colorMask |= nn::gfx::ChannelMask_Rgba;
         agl::record::Apply(m_Holder, state);
         agl::record::BindProgram(m_Holder, program);
         m_Sampler.Bind(m_Holder, program, 0);
@@ -117,13 +117,12 @@ void DecalAo::Draw(agl::DrawHolder& holder) {
 
 void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     constexpr u32 kSize = 0x100;
-    constexpr u32 kFormat = 0x5c;
     constexpr u8 kWrap = 7;
     constexpr u32 kDirty_Wrap = 1u << 1;
     constexpr u32 kDepthBit = 1u << 8;
     constexpr usize kVirtual_Begin = 0x18 / 8;
     constexpr usize kVirtual_Draw = 0x20 / 8;
-    void* pDepth = &AllocateTexture(holder, MakeDesc("decalAoTmp", kFormat, kSize), TexturePlace::DecalDepth);
+    void* pDepth = &AllocateTexture(holder, MakeDesc("decalAoTmp", agl::TextureFormat::D32_Float, kSize), TexturePlace::DecalDepth);
     const agl::record::ShownTexture& texture = agl::record::GetShown(pDepth);
     depthTarget.Show(texture, depthTarget.level, depthTarget.layer);
     buffer.SetRenderTargetDepth(&reinterpret_cast<agl::RenderTargetDepth&>(depthTarget));
@@ -149,7 +148,6 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
 }
 
 void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth) {
-    constexpr u32 kFormat = 0x1e;
     constexpr s32 kProgram_Shape = 170;
     constexpr u32 kMaxBlurWidth = 5;
     constexpr u32 kColorMaskRgb = 7;
@@ -164,8 +162,8 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     const u32 size = std::max<u32>(texture.shape.width, 1);
     const u32 half = size >> 1;
     draws.SetSize(half);
-    void* pA = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp0", kFormat, half), TexturePlace::DecalTemporaryA);
-    void* pB = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp1", kFormat, half), TexturePlace::DecalTemporaryB);
+    void* pA = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp0", agl::TextureFormat::R8_G8_B8_A8_Unorm, half), TexturePlace::DecalTemporaryA);
+    void* pB = &AllocateTexture(holder, MakeDesc("DecalTextureDrawer_tmp1", agl::TextureFormat::R8_G8_B8_A8_Unorm, half), TexturePlace::DecalTemporaryB);
     const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(kProgram_Shape).pVariations;
     draws.ShowTarget(pB);
     draws.ShowSource(pDepth);

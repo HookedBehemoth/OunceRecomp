@@ -48,9 +48,7 @@ constexpr u8 kPoint = ShadowSamplerFilter::None;
 constexpr u8 kLinear = ShadowSamplerFilter::Value1;
 constexpr u32 kGraphicsFlag_L2Barrier = 1u << 1;
 constexpr u32 kTextureBarrier = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
-constexpr u32 kFormatDefault = 1;
-constexpr u32 kFormatColor = 0x1a;
-constexpr u32 kFormatColorReduced = 0x23;   // what a kFormatColor target's blur takes for the reduced draw
+constexpr f32 kMaxCoc = 1.0f;
 
 u32 GetTargetHeight(const agl::RenderTarget& target) {
     // (a 2D array's height is taken as it is)
@@ -191,7 +189,9 @@ void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, 
 
     agl::DynamicTextureDesc desc;
     desc.pName = "dof_blur_mipmap";
-    desc.format = this->context.enableReduceDraw.ref() == 1 && color.GetFormat() == kFormatColor ? kFormatColorReduced : color.GetFormat();
+    desc.format = this->context.enableReduceDraw.ref() == 1 && color.GetFormat() == agl::TextureFormat::R11_G11_B10_Float
+                      ? agl::TextureFormat::R10_G10_B10_A2_Unorm
+                      : color.GetFormat();
     if (context.IsIndirectFromFull()) {
         desc.width = width;
         desc.height = height;
@@ -205,14 +205,14 @@ void DofStage::AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, 
 
     if (context.IsBlurWeightUsed()) {
         desc.pName = "dof_blur_mipmap_weight";
-        desc.format = kFormatDefault;
+        desc.format = agl::TextureFormat::R8_Unorm;
         AllocTexture(holder, &param.blurWeight, desc, engine::TexturePlace::DofWeight);
     }
 
     if (context.IsDepthBlurUsed()) {
         const u32 levels = static_cast<u32>(std::ceil(context.depthBlurAdd.ref()));
         desc.pName = "dof_depth_mipmap";
-        desc.format = kFormatDefault;
+        desc.format = agl::TextureFormat::R8_Unorm;
         desc.width = width / 2;
         desc.height = height / 2;
         desc.mipLevels = context.IsBlurWeightUsed() && levels + 1 < 3 ? levels + 2 : levels + 1;

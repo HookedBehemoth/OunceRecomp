@@ -10,6 +10,7 @@
 #include "engine/engine_System.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Queue.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -19,7 +20,6 @@ namespace agl {
 namespace {
 
 constexpr u32 kFormatRgba8Srgb = 0x38;   // NVN's
-constexpr u16 kTextureArray = 3;
 
 /// agl's own programs, and the list of the scaled draws' ones
 struct Programs {
@@ -71,14 +71,13 @@ struct DebugArguments {
 
 void DrawDebug(DrawHolder& holder, const DebugArguments& arguments) {
     constexpr f32 kLines = 80.0f;
-    constexpr u32 kTriangles = 4;
     const ShaderProgram& program = *GetPrograms(hr_pScaledDrawPrograms).ppPrograms[kProgramDebug];
     const f32 step = 1.0f / kLines;
     record::BindProgram(holder, program);
     record::SetConstant(holder, program, 0, &arguments.isHdr, sizeof arguments.isHdr);
     record::SetConstant(holder, program, 1, &arguments.isPlain, sizeof arguments.isPlain);
     record::SetConstant(holder, program, 2, &step, sizeof step);
-    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kTriangles, 0, 3);
+    nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(nn::gfx::DrawPrimitive::Triangles, 0, 3);
 }
 
 /// An NVNtextureView
@@ -95,10 +94,9 @@ bool HasMemory(RenderTargetColor& source) {
 }
 
 void WaitForSource(void* pCmd) {
-    constexpr u32 kTargetBarrier = 0x12;
-    constexpr u32 kL2Cache = 0x100;
+    constexpr u32 kTargetBarrier = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    nn::gfx::CommandBuffer(pCmd).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+    nn::gfx::CommandBuffer(pCmd).Barrier(takesL2 ? kTargetBarrier | nn::gfx::BarrierBit_InvalidateL2Cache : kTargetBarrier);
 }
 
 void SetState(DrawHolder& holder) {
@@ -106,7 +104,7 @@ void SetState(DrawHolder& holder) {
     record::Initialize(state);
     state.depthTest = 0;
     state.depthWrite = 0;
-    state.flags &= ~1u;
+    state.flags &= ~DrawState::Flag_BlendTarget0;
     record::Apply(holder, state);
 }
 
@@ -152,7 +150,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     SetState(holder);
 
     const f32 width = static_cast<f32>(std::max<u32>(pSource->GetWidth(), 1));
-    const bool keepsHeight = pSource->GetImageDimension() == kTextureArray;
+    const bool keepsHeight = pSource->GetImageDimension() == DynamicTextureShape::Type_1dArray;
     const f32 height = static_cast<f32>(keepsHeight ? pSource->GetHeight() : std::max<u32>(pSource->GetHeight(), 1));
     const f32 area[4] = {static_cast<f32>(window.x0), static_cast<f32>(window.y0), static_cast<f32>(window.x1),
                          static_cast<f32>(window.y1)};
@@ -288,9 +286,7 @@ void BlitWindow::RecreateIfDirty() {
 }
 
 void BlitWindow::InitBuffers(void* pHeap) {
-    constexpr u32 kTarget2D = 1;
     constexpr u32 kFlagDisplay = 1;
-    constexpr u32 kPoolFlags = 0x21;
     constexpr u64 kPageAlign = 0x1000;
     constexpr usize kPoolSize = 0x100;
     constexpr usize kTextureSize = 0x80;
@@ -303,7 +299,7 @@ void BlitWindow::InitBuffers(void* pHeap) {
     GraphicsDevice& device = GetGraphicsDevice();
 
     nn::gfx::TextureDesc desc{};
-    desc.target = kTarget2D;
+    desc.target = DynamicTextureShape::Type_2d;
     desc.width = static_cast<u32>(width);
     desc.height = static_cast<u32>(height);
     desc.depth = 1;
@@ -323,7 +319,8 @@ void BlitWindow::InitBuffers(void* pHeap) {
     const u64 poolSize = alignUp(maxTextureSize * numTextures, kPageAlign);
     pMemoryPool = engine::heap_alloc(kPoolSize, pHeap, 8);
     void* pStorage = engine::heap_alloc(poolSize, pHeap, static_cast<s32>(kPageAlign));
-    gfx.MemoryPoolInit(pMemoryPool, device.pGfxDevice, kPoolFlags, pStorage, poolSize);
+    gfx.MemoryPoolInit(pMemoryPool, device.pGfxDevice,
+                       nn::gfx::MemoryPoolProperty_CpuInvisible | nn::gfx::MemoryPoolProperty_GpuCached, pStorage, poolSize);
 
     desc.format = format;
     u64 offset = 0;

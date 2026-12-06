@@ -23,8 +23,6 @@ namespace {
 using agl::record::ShownTexture;
 using engine::TexturePlace;
 
-constexpr u32 kFormat = 0x1a;
-constexpr u32 kOtherFormat = 0x2c;
 constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kTargetBarrier = 0x12;
 constexpr u32 kL2Cache = 0x100;
@@ -144,7 +142,7 @@ private:
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
         const bool isOther = HasFlag(SkinShading::Flag_OtherFormat) && !HasFlag(SkinShading::Flag_OtherFormatOff);
-        desc.format = isOther ? kOtherFormat : kFormat;
+        desc.format = isOther ? agl::TextureFormat::R16_G16_B16_A16_Float : agl::TextureFormat::R11_G11_B10_Float;
         desc.width = width;
         desc.height = height;
         desc.mipLevels = levels;

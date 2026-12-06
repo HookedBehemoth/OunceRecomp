@@ -100,12 +100,11 @@ void ViewWorkEnd::DrawPicked(agl::DrawHolder& holder, RmViewRecord& view, Render
         return;
     }
 
-    constexpr u32 kFormat = 0x1e;
     agl::record::PopTarget(holder);
     const agl::RegisteredTextureData& shown = agl::record::GetShown(*pBuffer->GetRenderTargetColor(0));
     agl::DynamicTextureDesc desc;
     desc.pName = "pick_color";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R8_G8_B8_A8_Unorm;
     desc.width = shown.shape.width > 1 ? shown.shape.width : 1u;
     desc.height = shown.GetHeight();
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::PickColor);

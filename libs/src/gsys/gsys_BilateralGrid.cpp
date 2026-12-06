@@ -92,12 +92,11 @@ void Step(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl:
 }  // namespace
 
 void MiddleTexturePart::MakeTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& picture, u32 viewSlot) {
-    constexpr u32 kFormat = 0x19;
     if (isOn != 1) return;
     View& view = GetView(viewSlot);
     agl::DynamicTextureDesc desc;
     desc.pName = "BilateralGrid";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R16_G16_Float;
     desc.type = kType_3d;
     desc.width = GetCells(picture.GetWidth(), cellSize);
     desc.height = GetCells(picture.GetHeight(), cellSize);

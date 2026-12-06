@@ -11,9 +11,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kFormat_Occlusion = 1;
-constexpr u32 kFormat_WithDepth = 0x19;
-constexpr u32 kFormat_Depth = 0x14;
 constexpr u32 kTextureOption = 2;
 constexpr u8 kNearest = 0;
 constexpr u8 kLinear = 1;
@@ -25,7 +22,7 @@ constexpr u32 kDirty_Lod = 1u << 3;
 
 const agl::DynamicTexture& AsTexture(const void* pTexture) { return *static_cast<const agl::DynamicTexture*>(pTexture); }
 
-agl::DynamicTextureDesc MakeDesc(const char* pName, u32 format, u32 width, u32 height) {
+agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 width, u32 height) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -54,7 +51,7 @@ void Ssao::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height, u32 v
     if (isOn != 1) return;
     SsaoView& view = GetView(viewIndex);
     const bool twoLevels = hasLevels.ref() != 0;
-    agl::DynamicTextureDesc desc = MakeDesc("ssao", kFormat_Occlusion, width, height);
+    agl::DynamicTextureDesc desc = MakeDesc("ssao", agl::TextureFormat::R8_Unorm, width, height);
     desc.mipLevels = twoLevels ? 2 : 1;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::Ssao);
     view.pTexture = &texture;
@@ -67,11 +64,11 @@ void Ssao::AllocateWork(agl::DrawHolder& holder, u32 width, u32 height, u32 view
     if (isOn != 1) return;
     SsaoView& view = GetView(viewIndex);
     const bool keepsDepth = blurKind.ref() == BlurKind_Bell && unk1f0.ref() >= 1 && unk1f0.ref() <= 2;
-    const agl::DynamicTextureDesc desc = MakeDesc("ssao_work", keepsDepth ? kFormat_WithDepth : kFormat_Occlusion, width, height);
+    const agl::DynamicTextureDesc desc = MakeDesc("ssao_work", keepsDepth ? agl::TextureFormat::R16_G16_Float : agl::TextureFormat::R8_Unorm, width, height);
     view.pWorkA = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SsaoWorkA);
     view.pWorkB = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SsaoWorkB);
     if (!hasDepthLevels.ref()) return;
-    agl::DynamicTextureDesc depthDesc = MakeDesc("ssao_work_depth", kFormat_Depth, width, height);
+    agl::DynamicTextureDesc depthDesc = MakeDesc("ssao_work_depth", agl::TextureFormat::R32_Float, width, height);
     depthDesc.mipLevels = unk370.ref();
     view.pWorkDepth = &agl::record::AllocateTexture(holder, depthDesc, engine::TexturePlace::SsaoWorkDepth);
 }

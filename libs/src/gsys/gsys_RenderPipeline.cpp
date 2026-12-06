@@ -347,18 +347,18 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
                     viewportVtable);
         if (pOptions->waterReducedTarget != 0) SetPassKeyRects(key, entry.scissorB, entry.viewportB);
         else SetPassKeyRects(key, entry.scissor, entry.viewport);
-        SetPassKeyChannels(key, config.reducedChannelByte, config.reducedChannelByte8);
+        SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
     }
     case PassIndex::ReducedBuffer:
         InitPassKey(key, {4, 0, 1, 0x16, 0x4800000, "Model(ReducedBuffer/Xlu)", 3}, viewportVtable);
         SetPassKeyRects(key, entry.scissorB, entry.viewportB);
-        SetPassKeyChannels(key, config.reducedChannelByte, config.reducedChannelByte8);
+        SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
     case PassIndex::ReducedBufferQuat:
         InitPassKey(key, {8, 0, 1, 0x17, 0x4800000, "Model(ReducedBufferQuat/Xlu)", 3}, viewportVtable);
         SetPassKeyRects(key, entry.scissorC, entry.viewportC);
-        SetPassKeyChannels(key, config.reducedChannelByte, config.reducedQuatChannelByte8);
+        SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedQuatChannelByte8);
         break;
     case PassIndex::AfterToneMapping: {
         InitPassKey(key, {0x4000, 0, 0, 0x1a, 0, "Model(AfterToneMapping)", 3}, viewportVtable);

@@ -201,7 +201,8 @@ struct CubeUnitPool {
     u8* pTargets2 = nullptr;
     u8 unk278[0x2dc - 0x278] = {};
     u32 unk2dc = 0;                 // +0x2dc (a depth texture's +0x08)
-    u32 filterFormat = 0;           // +0x2e0 (of the texture a cube that can not be drawn to is filtered in)
+    TextureFormat filterFormat = TextureFormat::Invalid;   // +0x2e0 (of the texture a cube that can not be drawn to is filtered in)
+    u8 reserved2e1[3] = {};
     u8 unk2e4[4] = {};
     u32 filterLevelCount = 0;       // +0x2e8 (a filter's)
     u32 sumsLevel = 0;              // +0x2ec (the level the light sums are gathered from)
@@ -366,7 +367,7 @@ struct CubeTarget {
     RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
 
 private:
-    void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, u8 format, u8 samples, u32 size);
+    void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, TextureFormat format, u8 samples, u32 size);
     /// Draws to a texture's layer and level (f_8026fc50)
     void BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);
     void BeginColorTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer);

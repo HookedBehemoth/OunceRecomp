@@ -14,7 +14,7 @@ using engine::TexturePlace;
 
 constexpr u32 kDepthBit = 1u << 8;   // of a buffer's targets to clear
 
-agl::DynamicTextureDesc MakeDesc(const char* pName, const SampledViews::View& view, u32 format) {
+agl::DynamicTextureDesc MakeDesc(const char* pName, const SampledViews::View& view, agl::TextureFormat format) {
     constexpr u32 kTextureOption = 4;   // (meaning U)
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
@@ -33,22 +33,20 @@ void AllocateMoved(agl::DrawHolder& holder, const SampledViews::View& view, Samp
 }
 
 agl::record::Size GetSize(const agl::DynamicTextureShape& shape) {
-    constexpr u16 k2dArray = 3;
-    const u32 least = shape.type == k2dArray ? shape.height : 1u;
+    const u32 least = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : 1u;
     return {static_cast<f32>(std::max<u32>(shape.width, 1)), static_cast<f32>(std::max<u32>(shape.height, least))};
 }
 
 void WaitForTargets(agl::DrawHolder& holder) {
-    constexpr u32 kTargetsThenTextures = 0x12;
-    constexpr u32 kL2Cache = 0x100;
+    constexpr u32 kTargetsThenTextures = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetsThenTextures | kL2Cache : kTargetsThenTextures);
+    nn::gfx::CommandBuffer(holder.pCommands)
+        .Barrier(takesL2 ? kTargetsThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache : kTargetsThenTextures);
 }
 
 }  // namespace
 
 void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot, agl::DepthBufferDraw& depth) {
-    constexpr u32 kDepthFormat = 0x5c;
     SampledViews::View& view = views.pViews[viewSlot < views.viewCount ? viewSlot : 0];
     if (view.entryCount == 0) return;
     agl::record::LocalBuffer buffer;
@@ -63,7 +61,7 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
         buffer.buffer.SetRenderTargetColor(i, &targets[i].Get());
         cleared |= 1u << i;
     }
-    void* pDepth = &agl::record::AllocateTexture(holder, MakeDesc("DepthBuffer", view, kDepthFormat), TexturePlace::ReprojectionDepth);
+    void* pDepth = &agl::record::AllocateTexture(holder, MakeDesc("DepthBuffer", view, agl::TextureFormat::D32_Float), TexturePlace::ReprojectionDepth);
     depthTarget.SetTexture(pDepth);
     buffer.SetSize(agl::record::GetSize(depthTarget.Get()));
     buffer.buffer.SetRenderTargetDepth(&depthTarget.Get());

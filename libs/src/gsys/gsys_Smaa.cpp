@@ -23,10 +23,6 @@ constexpr u32 kStageBitCompute = 0x20;
 constexpr u32 kBarrierToIndirect = 9;
 constexpr u32 kBarrierShader = 1;
 constexpr u32 kNvnFormatR32ui = 0xb;
-constexpr u8 kFormatRgb9e5f = 0x1b;         // agl's: cannot be written as it is
-constexpr u32 kFormatEdge = 0x16;           // agl's
-constexpr u32 kFormatWeights = 0x1e;
-constexpr u32 kFormatStencil = 0x5d;
 constexpr u32 kDescBuffer = 0x10;           // DynamicTextureDesc::unk30: memory for a buffer
 constexpr u32 kDescStencil = 8;
 constexpr u32 kListWidth = 0x800;
@@ -187,8 +183,8 @@ void RunCompute(void* pCmd, const ComputeArguments& arguments, const SmaaNetwork
     cmd.ClearBuffer(programs.argumentAddress, kClearedSize, 0);
 }
 
-agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, TexturePlace place, u32 format, SmaaRenderer::Size size,
-                              u32 unk30 = 0) {
+agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, TexturePlace place, agl::TextureFormat format,
+                              SmaaRenderer::Size size, u32 unk30 = 0) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -263,36 +259,28 @@ static_assert(sizeof(UpscaleArguments) == 0x50);
 
 namespace {
 
-constexpr u8 kOutput1a = 0x1a;
-constexpr u8 kOutput1e = 0x1e;
-constexpr u8 kOutput22 = 0x22;
-constexpr u8 kOutput23 = 0x23;
-constexpr u8 kOutput28 = 0x28;
-constexpr u8 kOutput2c = 0x2c;
-
 /// The format of the picture before the network, for an output format
-u32 GetInputFormat(u8 output) {
-    constexpr u32 kInput1b = 0x1b;
+agl::TextureFormat GetInputFormat(agl::TextureFormat output) {
     switch (output) {
-        case kOutput1a: return kInput1b;
-        case kOutput1e:
-        case kOutput22:
-        case kOutput23: return kOutput23;
-        case kOutput28: return kOutput28;
-        case kOutput2c: return kOutput2c;
-        default: return 0;
+        case agl::TextureFormat::R11_G11_B10_Float: return agl::TextureFormat::R9_G9_B9_E5_SharedExp;
+        case agl::TextureFormat::R8_G8_B8_A8_Unorm:
+        case agl::TextureFormat::R8_G8_B8_A8_UnormSrgb:
+        case agl::TextureFormat::R10_G10_B10_A2_Unorm: return agl::TextureFormat::R10_G10_B10_A2_Unorm;
+        case agl::TextureFormat::R16_G16_B16_A16_Unorm:
+        case agl::TextureFormat::R16_G16_B16_A16_Float: return output;
+        default: return agl::TextureFormat::Invalid;
     }
 }
 
 /// The network's number for an output format
-u32 GetOutputType(u8 output) {
+u32 GetOutputType(agl::TextureFormat output) {
     switch (output) {
-        case kOutput22: return 0;
-        case kOutput1e:
-        case kOutput23:
-        case kOutput28: return 1;
-        case kOutput1a:
-        case kOutput2c: return 2;
+        case agl::TextureFormat::R8_G8_B8_A8_UnormSrgb: return 0;
+        case agl::TextureFormat::R8_G8_B8_A8_Unorm:
+        case agl::TextureFormat::R10_G10_B10_A2_Unorm:
+        case agl::TextureFormat::R16_G16_B16_A16_Unorm: return 1;
+        case agl::TextureFormat::R11_G11_B10_Float:
+        case agl::TextureFormat::R16_G16_B16_A16_Float: return 2;
         default: return 3;
     }
 }
@@ -315,8 +303,8 @@ s32 SmaaTextureIds::Take() {
 void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
                                Size offset, u32 drawFlags) {
     const Size edgeSize = {(size.width + kEdgeBlock - 1) / kEdgeBlock, (size.height + kEdgeBlock - 1) / kEdgeBlock};
-    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaComputeEdge, kFormatEdge, edgeSize);
-    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaComputeWeights, kFormatWeights, size);
+    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaComputeEdge, agl::TextureFormat::R16_G16_Snorm, edgeSize);
+    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaComputeWeights, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
 
     ComputeArguments arguments;
     arguments.size = size;
@@ -327,12 +315,13 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
     arguments.weights = GetTexture(weights);
     arguments.output = GetTexture(output);
     arguments.weightsImage = RegisterWords(arguments.weights.pNvn, *pTable->pTextureIds);
-    arguments.outputImage =
-        output.format == kFormatRgb9e5f ? RegisterWords(arguments.output.pNvn, *pTable->pTextureIds) : arguments.output.id;
+    arguments.outputImage = output.format == agl::TextureFormat::R9_G9_B9_E5_SharedExp
+                                ? RegisterWords(arguments.output.pNvn, *pTable->pTextureIds)
+                                : arguments.output.id;
 
     arguments.list.size = static_cast<u64>(static_cast<s64>(size.width * size.height / kListPixelsPerWord) * 4);
     const Size listSize = {static_cast<s32>(kListWidth), static_cast<s32>((arguments.list.size + kListRowSize - 1) / kListRowSize)};
-    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, kFormatWeights, listSize, kDescBuffer);
+    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, agl::TextureFormat::R8_G8_B8_A8_Unorm, listSize, kDescBuffer);
     arguments.list.address = nn::gfx::Texture::GetAddress(GetTexture(list).pNvn);
 
     RunCompute(holder.pCommands, arguments, GetNetwork());
@@ -344,9 +333,9 @@ void SmaaRenderer::DrawCompute(agl::DrawHolder& holder, agl::DynamicTexture& col
 
 void SmaaRenderer::DrawGraphics(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
                                 Size offset, u32 drawFlags) {
-    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, kFormatWeights, size);
-    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, kFormatWeights, size);
-    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, kFormatStencil, size, kDescStencil);
+    agl::DynamicTexture& edge = Allocate(holder, kEdgeName, TexturePlace::SmaaEdge, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
+    agl::DynamicTexture& weights = Allocate(holder, kWeightsName, TexturePlace::SmaaWeights, agl::TextureFormat::R8_G8_B8_A8_Unorm, size);
+    agl::DynamicTexture& stencil = Allocate(holder, kStencilName, TexturePlace::SmaaStencil, agl::TextureFormat::D24_Unorm_S8_Uint, size, kDescStencil);
     SmaaGraphicsArguments arguments;
     arguments.size = size;
     arguments.offset = offset;

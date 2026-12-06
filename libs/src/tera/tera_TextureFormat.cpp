@@ -1,3 +1,4 @@
+#include "agl/agl_TextureFormat.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -122,7 +123,9 @@ constexpr u8 kFormatMap[42] = {
 };
 
 u32 BaseFormat(u32 format) {
-    return format - 0x30u < 0x2au ? kFormatMap[format - 0x30u] : format;
+    constexpr u32 kFirst = static_cast<u32>(agl::TextureFormat::FirstCompressed);
+    constexpr u32 kCount = static_cast<u32>(agl::TextureFormat::EndCompressed) - kFirst;
+    return format - kFirst < kCount ? kFormatMap[format - kFirst] : format;
 }
 
 }  // namespace tera

@@ -40,14 +40,11 @@ const ShaderProgramVariations& GetPrograms() {
     return *(static_cast<const Programs*>(hr_pAglPrograms))->ppEntries[kProgram]->pVariations;
 }
 
-bool IsDepthFormat(u8 format) {
-    constexpr u32 kFirst = 0x5a;
-    constexpr u32 kCount = 5;
-    return static_cast<u32>(format) - kFirst < kCount;
-}
-
 u32 GetDepth(const DynamicTextureShape& shape) {
-    constexpr u32 kTypesWithLayers = 0x350;   // (a bit for each texture type)
+    constexpr u32 kTypesWithLayers = (1u << DynamicTextureShape::Type_2dArray) |
+                                     (1u << DynamicTextureShape::Type_2dMultisampleArray) |
+                                     (1u << DynamicTextureShape::Type_Cube) |
+                                     (1u << DynamicTextureShape::Type_CubeArray);
     constexpr u16 kTypes = 10;
     const bool hasLayers = shape.type < kTypes && (1u << shape.type & kTypesWithLayers) != 0;
     return hasLayers ? shape.depth : std::max<u32>(shape.depth, 1);
@@ -56,10 +53,10 @@ u32 GetDepth(const DynamicTextureShape& shape) {
 u32 GetLeastHeight(const DynamicTextureShape& shape) { return shape.type == DynamicTextureShape::Type_1dArray ? shape.height : 1; }
 
 void Wait(DrawHolder& holder, u32 order) {
-    constexpr u32 kTextures = 0x10;
-    constexpr u32 kL2Cache = 0x100;
+    constexpr u32 kTextures = nn::gfx::BarrierBit_InvalidateTexture;
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
-    nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? order | kTextures | kL2Cache : order | kTextures);
+    nn::gfx::CommandBuffer(holder.pCommands)
+        .Barrier(takesL2 ? order | kTextures | nn::gfx::BarrierBit_InvalidateL2Cache : order | kTextures);
 }
 
 /// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
@@ -81,7 +78,7 @@ void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture,
     constexpr u32 kOrderAfterDispatch = 1;
     constexpr u32 kOrderAtEnd = 2;
     const DynamicTextureShape& shape = texture.shape;
-    if (shape.levels < 2 || IsDepthFormat(texture.format)) return;
+    if (shape.levels < 2 || IsDepth(texture.format)) return;
 
     const bool takesOption = shape.type == DynamicTextureShape::Type_2dArray || shape.type == DynamicTextureShape::Type_2d;
     const ShaderProgramVariations& programs = GetPrograms();

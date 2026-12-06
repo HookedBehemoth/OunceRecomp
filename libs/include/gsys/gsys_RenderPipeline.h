@@ -161,7 +161,8 @@ struct RenderPassConfigEntry {
     const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
     u8 preToneColorTarget[0x108] = {};            // +0x00a8: a color target
     f32 preToneScale[2] = {};                     // +0x01b0: the target's size over the scene's
-    u32 colorFormat = 0;                          // +0x01b8: agl's
+    agl::TextureFormat colorFormat = agl::TextureFormat::Invalid;   // +0x01b8: agl's
+    u8 reserved1b9[3] = {};
     u8 reserved01bc[4] = {};
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
     u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
@@ -285,15 +286,18 @@ struct RenderPassConfig {
     u32 flags1c = 0;                              // +0x1c
     u32 channelByte = 0;                          // +0x20: the keys' channel 0 byte (and channel 3's)
     u32 channelByte8 = 0;                         // +0x24: the keys' channel 8 byte
-    u32 linearDepthFormat = 0;                    // +0x28: agl's
-    u32 halfColorFormat = 0;                      // +0x2c: agl's
+    agl::TextureFormat linearDepthFormat = agl::TextureFormat::Invalid;   // +0x28: agl's
+    u8 reserved29[3] = {};
+    agl::TextureFormat halfColorFormat = agl::TextureFormat::Invalid;     // +0x2c: agl's
+    u8 reserved2d[3] = {};
     u32 reducedChannelByte8 = 0;                  // +0x30: the water and reduced keys' channel 8 byte
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
 
     void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;   // f_8028c690
     u8 reserved40[4] = {};
-    u32 reducedChannelByte = 0;                   // +0x44: the water and reduced keys' channel 0 byte
+    agl::TextureFormat reducedChannelByte = agl::TextureFormat::Invalid;   // +0x44: the water and reduced keys' channel 0 byte
+    u8 reserved45[3] = {};
     u8 reserved48[0x84 - 0x48] = {};
     f32 reducedClearColor[4] = {};                // +0x84
     f32 linearScales[2] = {};                     // +0x94: (meaning U)

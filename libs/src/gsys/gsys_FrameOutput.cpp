@@ -169,7 +169,8 @@ void FrameOutput::Copy() {
 bool FrameOutput::HasAlphaInFormat() const {
     constexpr u64 kFormats = 0x900c40000000;
     constexpr u32 kFormatCount = 0x30;
-    return m_Entry.colorFormat < kFormatCount && (kFormats >> m_Entry.colorFormat & 1) != 0;
+    const u32 format = static_cast<u32>(m_Entry.colorFormat);
+    return format < kFormatCount && (kFormats >> format & 1) != 0;
 }
 
 /// The raw depth into the view's target, then the colour's alpha into the output's

@@ -75,7 +75,8 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
 void Dispatch(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pCommands).Dispatch(kGroups, kGroups, 1); }
 
 void WaitForWrite(agl::DrawHolder& holder, const agl::TextureImage& image) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(image), {1});
+    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(image),
+                         {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
 }  // namespace

@@ -1436,23 +1436,18 @@ struct StaticShadowDraw {
     Mode mode = Mode::Variance;                            // +0x7fc
 
     /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
-    void Begin(agl::DrawHolder& holder, u8 format, u32 size);
+    void Begin(agl::DrawHolder& holder, agl::TextureFormat format, u32 size);
     /// Ends the depth pass; in VSM/ESM modes converts and blurs into the own-memory texture, and updates
     /// module.staticShadowFlags bit 1 from bit 0 (pass_static_shadow_end)
     void End(agl::DrawHolder& holder, SunShadowModule& module);
 
 private:
-    enum class SwizzleChannel : u8 {
-        Red = 2,
-        Green = 3,
-    };
-
     /// Sets up `texture` in `memory` and binds `sampler` to it (f_809e81e0)
-    void SetUpTexture(u8 format, u32 size, u32 mipLevels, u8 shapeFlags);
+    void SetUpTexture(agl::TextureFormat format, u32 size, u32 mipLevels, u8 shapeFlags);
     /// Converts the transient depth texture into `texture` (VSM or ESM) via a compute pass (f_83623880)
     void ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex);
     /// Ping-pong blurs `texture` through `pBlurTexture` `blurCount` times (f_83623b10)
-    void Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, SwizzleChannel swizzleChannel, bool writesX,
+    void Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, agl::TextureSwizzle swizzleChannel, bool writesX,
               bool writesY);
     /// Converts, blurs, and (in VSM mode) mipmaps the static depth shadow (f_836236b0)
     void Filter(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex);
@@ -1521,11 +1516,13 @@ struct SunShadowModule {
     u8 reserved5FC[0x4] = {};                              // +0x5fc
     ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
     StaticShadowDraw staticShadowDraw;                     // +0x608: the object that draws the static depth shadow
-    u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
+    agl::TextureFormat staticShadowChannel = agl::TextureFormat::Invalid;   // +0xe08: the static depth shadow key's channel 8 byte
+    u8 reservedE09[3] = {};
     s32 staticShadowBlurKind = 0;                          // +0xe0c: blur kernel kind
     s32 staticShadowBlurCount = 0;                         // +0xe10: blur iteration count
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
-    u32 staticShadowBlurFormat = 0;                        // +0xe18: filtered texture format
+    agl::TextureFormat staticShadowBlurFormat = agl::TextureFormat::Invalid;   // +0xe18: filtered texture format
+    u8 reservedE19[3] = {};
     u32 staticShadowBlurSize = 0;                          // +0xe1c: filtered texture size
     u32 staticShadowMipCount = 0;                          // +0xe20: filtered texture mip count (ESM mode)
     f32 unkE24 = 0.0f;                                     // +0xe24: ESM exponent

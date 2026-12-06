@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_TextureFormat.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
 
@@ -66,7 +67,7 @@ public:
         m_MipLevel = static_cast<u8>(level);
     }
     /// The texture's agl format
-    u8 GetFormat() const { return m_Format; }
+    TextureFormat GetFormat() const { return m_Format; }
 
 protected:
     u8 m_Reserved08[0x40] = {};       // +0x08
@@ -77,7 +78,7 @@ protected:
     u8 m_Reserved54[0x1c] = {};       // +0x54
     s32 m_TextureId = -1;             // +0x70: the texture's id in the device's texture table, -1: none
     u8 m_Reserved74[0x4c] = {};       // +0x74
-    u8 m_Format = 0;                  // +0xc0
+    TextureFormat m_Format = TextureFormat::Invalid;   // +0xc0
     u8 m_Reservedc1[7] = {};          // +0xc1
     u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
     u32 m_ViewUpdate = 0xff;          // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)

@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureFormat.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
@@ -60,8 +61,9 @@ struct DynamicTextureAllocator;
 
 // A dynamic texture's description (0x38 bytes)
 struct DynamicTextureDesc {
-    const char* pName = nullptr;    // +0x00
-    u32 format = 0;                 // +0x08: an agl texture format
+    const char* pName = nullptr;                            // +0x00
+    TextureFormat format = TextureFormat::Invalid;          // +0x08: an agl texture format
+    u8 reserved09[3] = {};
     u32 type = 1;                   // +0x0c
     u32 width = 0;                  // +0x10
     u32 height = 0;                 // +0x14

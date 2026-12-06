@@ -48,7 +48,7 @@ void SetSize(GBufferSet& set, const agl::RenderBuffer& target, f32 width, f32 he
 void MakeChannelTexture(GBufferTexture& texture, RenderTargetChannel& channel, s32 index, agl::DrawHolder& holder, u32 width, u32 height) {
     agl::DynamicTextureDesc desc;
     desc.pName = kChannelTextures[index].pName;
-    desc.format = channel.value;
+    desc.format = static_cast<agl::TextureFormat>(channel.value);
     desc.width = width;
     desc.height = height;
     agl::DynamicTexture& made = agl::record::AllocateTexture(holder, desc, kChannelTextures[index].place);

@@ -114,7 +114,7 @@ void BeginAntiAliasingColor(RenderPassConfig& config, agl::DrawHolder& holder, u
     const agl::record::ShownTexture& shown = agl::record::GetShown(target);
     agl::DynamicTextureDesc desc;
     desc.pName = "gsys::RenderBuffer::color(AA)";
-    desc.format = reinterpret_cast<const RenderChannelObject&>(entry.preToneColorTarget).keyByte;
+    desc.format = static_cast<agl::TextureFormat>(reinterpret_cast<const RenderChannelObject&>(entry.preToneColorTarget).keyByte);
     desc.width = shown.GetWidth();
     desc.height = shown.GetHeight();
     agl::record::FreeTexture(entry.pAntiAliasingTexture);

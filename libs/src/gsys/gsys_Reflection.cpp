@@ -13,8 +13,6 @@ namespace {
 
 using engine::TexturePlace;
 
-constexpr u32 kColorFormat = 0x1a;
-constexpr u32 kDepthFormat = 0x5c;
 constexpr u32 kColorAndDepth = 0x101;                  // (SetUpTargets' targets)
 constexpr agl::record::BarrierStages kBarrier = {2};
 
@@ -52,8 +50,8 @@ public:
     }
 
     void Draw() {
-        void* pColor = Allocate("reflection_color", kColorFormat, TexturePlace::ReflectionColor);
-        void* pDepth = Allocate("reflection_depth", kDepthFormat, TexturePlace::ReflectionDepth);
+        void* pColor = Allocate("reflection_color", agl::TextureFormat::R11_G11_B10_Float, TexturePlace::ReflectionColor);
+        void* pDepth = Allocate("reflection_depth", agl::TextureFormat::D32_Float, TexturePlace::ReflectionDepth);
         m_Color.SetTexture(pColor);
         m_Depth.SetTexture(pDepth);
         m_Buffer.buffer.SetRenderTargetColor(0, &m_Color.Get());
@@ -85,7 +83,7 @@ private:
         view.Set(m_Record.frustum);
     }
 
-    void* Allocate(const char* pName, u32 format, TexturePlace place) {
+    void* Allocate(const char* pName, agl::TextureFormat format, TexturePlace place) {
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
         desc.format = format;
@@ -173,7 +171,7 @@ private:
     const agl::ShaderProgram& DrawFaded(void* pColor, void* pDepth) {
         m_Sampler.Show(agl::record::GetShown(*static_cast<const agl::DynamicTexture*>(pColor)));
         agl::record::FreeTexture(m_Record.pTexture);
-        m_Record.pTexture = Allocate("reflection buffer", m_Format, TexturePlace::ReflectionBuffer);
+        m_Record.pTexture = Allocate("reflection buffer", static_cast<agl::TextureFormat>(m_Format), TexturePlace::ReflectionBuffer);
         m_Color.SetTexture(m_Record.pTexture);
         agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, 0, 0, agl::RenderBufferClearValues{});
         agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
@@ -205,7 +203,7 @@ private:
     }
 
     void Reduce() {
-        void* pReduced = Allocate("reflection_reduce", m_Format, TexturePlace::ReflectionReduce);
+        void* pReduced = Allocate("reflection_reduce", static_cast<agl::TextureFormat>(m_Format), TexturePlace::ReflectionReduce);
         m_Color.SetTexture(pReduced);
         m_Buffer.SetSize(agl::record::GetSize(m_Color.Get()));
         m_Buffer.buffer.SetRenderTargetDepth(nullptr);
@@ -226,7 +224,7 @@ private:
         const f32 texelX = 1.0f / static_cast<f32>(m_Width);
         const f32 texelY = 1.0f / static_cast<f32>(m_Height);
         for (s32 i = 0; i < m_Target.blurCount; i++) {
-            void* pBlurred = Allocate("reflection_color_blur", m_Format, TexturePlace::ReflectionBlur);
+            void* pBlurred = Allocate("reflection_color_blur", static_cast<agl::TextureFormat>(m_Format), TexturePlace::ReflectionBlur);
             m_Color.SetTexture(pBlurred);
             const agl::Viewport viewport = MakeViewport();
             agl::record::BeginTargets(m_Holder, m_Buffer.buffer, 1);
@@ -263,7 +261,7 @@ private:
 ReflectionChannels Reflection::GetChannels() const {
     ReflectionChannels channels;
     channels.colors[0] = static_cast<u8>(GetReflectionTargetFormat(*this));
-    channels.depth = kDepthFormat;
+    channels.depth = static_cast<u32>(agl::TextureFormat::D32_Float);
     return channels;
 }
 

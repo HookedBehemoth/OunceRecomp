@@ -114,8 +114,6 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
 
 void ClearTargets(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry, u32 flags, bool keepsColor,
                   const f32 (&color)[4]) {
-    constexpr u8 kFirstStencilFormat = 0x5d;
-    constexpr u32 kStencilFormats = 2;
     constexpr u32 kColors = 0xff;
     constexpr u32 kDepth = 1u << 8;
     constexpr u32 kStencil = 1u << 9;
@@ -131,7 +129,7 @@ void ClearTargets(const RenderPassConfig& config, agl::DrawHolder& holder, Rende
     values.depth = (flags & SceneClearFlag::DepthToZero) != 0 ? 0.0f : 1.0f;
     values.stencil = config.clearStencil;
 
-    const bool hasStencil = static_cast<u32>(GetRawDepth(entry).format) - kFirstStencilFormat < kStencilFormats;
+    const bool hasStencil = agl::IsStencil(GetRawDepth(entry).format);
     const u32 depth = hasStencil ? kDepth | kStencil : kDepth;
     const bool clearsColor = (flags & SceneClearFlag::ClearsColor) != 0;
     const bool usesColors = keepsColor || clearsColor || (entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;

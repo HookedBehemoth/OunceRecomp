@@ -323,10 +323,10 @@ private:
         bool hasTarget = buffer.GetRenderTargetDepth() != nullptr;
         for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) hasTarget |= buffer.GetRenderTargetColor(i) != nullptr;
         if (!hasTarget) return;
-        constexpr u32 kTargetBarrier = 0x12;
-        constexpr u32 kL2Cache = 0x100;
+        constexpr u32 kTargetBarrier = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
         const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
-        nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
+        nn::gfx::CommandBuffer(holder.pCommands)
+            .Barrier(takesL2 ? kTargetBarrier | nn::gfx::BarrierBit_InvalidateL2Cache : kTargetBarrier);
     }
 
     const ToneMapping& pass;

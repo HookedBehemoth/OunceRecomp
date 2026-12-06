@@ -93,7 +93,8 @@ void Apply(DrawHolder& holder, const DrawState& state) {
     polygon.cullMode = state.cullMode;
     polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Ccw);
     polygon.polygonMode = state.polygonMode;
-    polygon.offsetEnables = (state.polygonOffset & 1u) != 0 ? 7u : 0u;   // points, lines and fills
+    polygon.offsetEnables =
+        (state.polygonOffset & DrawState::PolygonOffsetFlag_Enable) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;
     cmd.BindPolygonDesc(polygon);
     cmd.GetBackend()->SetPolygonOffsetClamp(holder.pCommands, state.polygonOffsetFactor, state.polygonOffsetUnits,
                                             state.polygonOffsetClamp);
@@ -322,10 +323,10 @@ void ReportUse(void* pCmd, UseReport report, u64 address) {
         cmd.ReportValue(0, address);
         break;
     case UseReport::Counter0:
-        cmd.ReportCounter(0, address);
+        cmd.ReportCounter(nn::gfx::CounterType::Timestamp, address);
         break;
     case UseReport::Counter16:
-        cmd.ReportCounter(0x10, address);
+        cmd.ReportCounter(nn::gfx::CounterType::TimestampTop, address);
         break;
     }
 }
@@ -391,7 +392,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
         rendering.colorAttachments[i].pTexture = manager.GetTexture(pTarget->GetTextureId()).pNvnTexture;
         UpdateView(*pTarget, hr_pColorTargetUpdate, 1);
         rendering.colorAttachments[i].pView = pTarget->GetNvnTextureView();
-        rendering.colorAttachments[i].format = pTarget->GetFormat();
+        rendering.colorAttachments[i].format = static_cast<u32>(pTarget->GetFormat());
         rendering.colorAttachmentCount = i + 1;
     }
     RenderTargetDepth* pDepth = buffer.GetRenderTargetDepth();
@@ -399,7 +400,7 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
         rendering.depthAttachment.pTexture = manager.GetTexture(pDepth->GetTextureId()).pNvnTexture;
         UpdateView(*pDepth, hr_pDepthTargetUpdate, 0);
         rendering.depthAttachment.pView = pDepth->GetNvnTextureView();
-        rendering.depthAttachment.format = pDepth->GetFormat();
+        rendering.depthAttachment.format = static_cast<u32>(pDepth->GetFormat());
     }
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     cmd.BeginRendering(rendering);
@@ -415,10 +416,9 @@ void SetTargets(DrawHolder& holder, const RenderBuffer& buffer, u32 flags, u32 k
     }
     if (pDepth != nullptr) {
         isCleared |= ClearAtUse(holder, *pDepth, (keep & KeepFlag::Depth) != 0, [&](void* pCmd) {
-            constexpr u8 FirstStencilFormat = 0x5d;
-            constexpr u8 StencilFormatCount = 2;
             const f32 depth = (flags & TargetFlag::ClearDepthToZero) != 0 ? 0.0f : 1.0f;
-            const bool hasStencil = static_cast<u8>(pDepth->GetFormat() - FirstStencilFormat) < StencilFormatCount;
+            const TextureFormat format = pDepth->GetFormat();
+            const bool hasStencil = IsStencil(format);
             nn::gfx::CommandBuffer(pCmd).ClearDepthStencil(depth, 1, 0, hasStencil ? 0xffu : 0u);
         });
     }

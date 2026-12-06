@@ -249,7 +249,7 @@ void OcclusionQueryContext::ShowQueries(DrawHolder& holder, const OcclusionDepth
     // (ORed into the constructor's mask, which has every channel already)
     DrawState defaults;
     record::Initialize(defaults);
-    ApplyQueryState(holder, kFirstTarget, defaults.colorMask | 0xfu);
+    ApplyQueryState(holder, kFirstTarget, defaults.colorMask | nn::gfx::ChannelMask_Rgba);
     pQuerySet->Draw(holder, view.index, false);
 }
 

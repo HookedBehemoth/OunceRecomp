@@ -26,8 +26,6 @@ namespace {
 using agl::record::ShownTexture;
 using engine::TexturePlace;
 
-constexpr u32 kFormat_Occlusion = 1;
-constexpr u32 kFormat_WithDepth = 0x19;
 constexpr u32 kTextureOption = 2;      // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kTextureOptionOld = 1;   // (DynamicTextureDesc::unk28, meaning unknown)
 constexpr u8 kNearest = 0;
@@ -103,7 +101,7 @@ u32 GetShownHeight(const ShownTexture& texture) {
     return texture.shape.type == agl::DynamicTextureShape::Type_1dArray ? texture.shape.height : std::max<u32>(texture.shape.height, 1);
 }
 
-agl::DynamicTextureDesc MakeDesc(const char* pName, u32 format, u32 width, u32 height) {
+agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 width, u32 height) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -283,13 +281,13 @@ private:
 void ScreenSpaceOcclusion::Recorder::AllocateTextures() {
     SetFilter(view.sampler, kLinear, kMip_None);
     SetSize(view.buffer, width, height);
-    agl::DynamicTextureDesc desc = MakeDesc("ao_buffer", kFormat_Occlusion, arg.width, arg.height);
+    agl::DynamicTextureDesc desc = MakeDesc("ao_buffer", agl::TextureFormat::R8_Unorm, arg.width, arg.height);
     desc.mipLevels = static_cast<u32>(GetLevelCount());
     desc.unk30 = kTextureOption;
     Allocate(view.pTexture, desc, TexturePlace::SsOcclusion);
     if (view.pSearched != nullptr) return;
     agl::DynamicTextureDesc searched =
-        MakeDesc("ssao_ao", IsBellBlur() ? kFormat_WithDepth : kFormat_Occlusion, arg.width, arg.height);
+        MakeDesc("ssao_ao", IsBellBlur() ? agl::TextureFormat::R16_G16_Float : agl::TextureFormat::R8_Unorm, arg.width, arg.height);
     searched.unk28 = kTextureOptionOld;
     view.pSearched = &agl::record::AllocateTexture(holder, searched, TexturePlace::SsOcclusionSearched);
 }
@@ -359,7 +357,7 @@ void ScreenSpaceOcclusion::Recorder::DrawMask() {
     const f32* pArea = view.reducedBuffer.GetPhysicalArea();   // (of the last level)
     const auto maskWidth = static_cast<u32>(static_cast<s32>(pArea[2] - pArea[0]));
     const auto maskHeight = static_cast<u32>(static_cast<s32>(pArea[3] - pArea[1]));
-    agl::DynamicTextureDesc desc = MakeDesc("ssao_mask", kFormat_Occlusion, maskWidth, maskHeight);
+    agl::DynamicTextureDesc desc = MakeDesc("ssao_mask", agl::TextureFormat::R8_Unorm, maskWidth, maskHeight);
     desc.unk28 = kTextureOptionOld;
     Allocate(view.pMask, desc, TexturePlace::SsOcclusionMask);
     view.reducedTarget.Show(GetTexture(view.pMask), 0, 0);
@@ -493,7 +491,7 @@ void ScreenSpaceOcclusion::Recorder::BlurBell() {
     values.elements[0].invSize[1] = 1.0f / height;
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
 
-    agl::DynamicTextureDesc desc = MakeDesc("bilateral(tmp)", kFormat_WithDepth, arg.width, arg.height);
+    agl::DynamicTextureDesc desc = MakeDesc("bilateral(tmp)", agl::TextureFormat::R16_G16_Float, arg.width, arg.height);
     desc.unk30 = kTextureOption;
     void* pTemporary = &agl::record::AllocateTexture(holder, desc, TexturePlace::SsOcclusionBell);
     const agl::ShaderProgramVariations& variations = GetVariations(Program_BellBlur);

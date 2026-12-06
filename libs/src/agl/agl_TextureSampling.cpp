@@ -215,7 +215,7 @@ void TextureSamplerData::InitializeState() {
     shape = {};
     registeredShape = {};
     textureId = NoTexture;
-    format = 0;
+    format = TextureFormat::Invalid;
     maxLevels = 1;
     state = 0;
     for (f32& channel : desc.borderColor) channel = 0.0f;
@@ -275,7 +275,7 @@ void TargetData::Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer
     texture.shape = {};
     texture.registeredShape = {};
     texture.textureId = RegisteredTextureData::NoTexture;
-    texture.format = 0;
+    texture.format = TextureFormat::Invalid;
     texture.maxLevels = 1;
     texture.state = 0;
     dirty = 0xff;

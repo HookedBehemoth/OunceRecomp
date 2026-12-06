@@ -365,12 +365,11 @@ void Layer::CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Vie
 }
 
 void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewport& area) {
-    constexpr u32 kFormat = 0x1e;
     DrawHolder& holder = *step.pHolder;
     const f32 width = area.bounds.x1 - area.bounds.x0;
     const f32 height = area.bounds.y1 - area.bounds.y0;
     DynamicTextureDesc desc;
-    desc.format = kFormat;
+    desc.format = TextureFormat::R8_G8_B8_A8_Unorm;
     desc.width = static_cast<u32>(static_cast<s32>(width));
     desc.height = static_cast<u32>(static_cast<s32>(height));
     record::FreeTexture(pPauseTexture);

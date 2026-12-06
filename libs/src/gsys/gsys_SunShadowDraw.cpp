@@ -22,8 +22,6 @@ namespace {
 
 constexpr usize kEntryKindSlot = 0xd8 / 8;
 
-constexpr u32 kFormatStencil = 0x5a;
-constexpr u32 kFormatPlain = 0x5c;
 constexpr u8 Flag_Reduced = 1u << 3;   // of SunShadowTarget::flags750
 constexpr usize kReducedOffset = 0x758;   // of the reduced copy, in the target
 
@@ -153,7 +151,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
     }
     agl::DynamicTextureDesc desc;
     desc.pName = "shadow_map_depth";
-    desc.format = target.keyVariant == 0 ? kFormatPlain : kFormatStencil;
+    desc.format = target.keyVariant == 0 ? agl::TextureFormat::D32_Float : agl::TextureFormat::D16_Unorm;
     desc.type = layers != 1 || target.viewDescriptorSync != 0 ? agl::DynamicTextureShape::Type_2dArray
                                                               : agl::DynamicTextureShape::Type_2d;
     desc.width = static_cast<u32>(target.mapWidth);

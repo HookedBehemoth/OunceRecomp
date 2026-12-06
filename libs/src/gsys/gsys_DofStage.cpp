@@ -11,8 +11,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u32 kFormatCoc = 0x2c;
-constexpr u32 kFormatTile = 0x19;
 constexpr u32 kTiledCacheTileSize = 0x40;
 constexpr u32 kTiledCacheEnable = 1;
 constexpr u32 kTiledCacheDisable = 2;
@@ -29,7 +27,8 @@ s32 GetLevelHeight(const agl::RenderTarget& target) {
     return static_cast<s32>(target.GetImageDimension() == 3 ? height : Max1(height));
 }
 
-agl::DynamicTexture* AllocTexture(agl::DrawHolder& holder, const char* pName, u32 format, u32 width, u32 height, engine::TexturePlace place) {
+agl::DynamicTexture* AllocTexture(agl::DrawHolder& holder, const char* pName, agl::TextureFormat format, u32 width, u32 height,
+                                  engine::TexturePlace place) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -43,7 +42,7 @@ agl::DynamicTexture* AllocTileMap(agl::DrawHolder& holder, const agl::DynamicTex
     constexpr u16 k2dArray = 3;
     const u32 least = source.shape.type == k2dArray ? source.shape.height : 1u;
     const u32 height = static_cast<u32>(source.shape.height) >> level;
-    return AllocTexture(holder, "tmp_tile", kFormatTile, Max1(static_cast<u32>(source.shape.width) >> level), height > least ? height : least, place);
+    return AllocTexture(holder, "tmp_tile", agl::TextureFormat::R16_G16_Float, Max1(static_cast<u32>(source.shape.width) >> level), height > least ? height : least, place);
 }
 
 void FreeTexture(agl::DynamicTexture* pTexture) {
@@ -103,9 +102,9 @@ void DofOther::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer
     constexpr TexturePlace kPlaces[2][3] = {{TexturePlace::DofNearCoc0, TexturePlace::DofFarCoc0, TexturePlace::DofCocMap0},
                                             {TexturePlace::DofNearCoc1, TexturePlace::DofFarCoc1, TexturePlace::DofCocMap1}};
     for (s32 i = 0; i < 2; ++i) {
-        nearCoc.textures[i] = AllocTexture(holder, "near_coc_tex", kFormatCoc, width, height, kPlaces[i][0]);
-        farCoc.textures[i] = AllocTexture(holder, "far_coc_tex", kFormatCoc, width, height, kPlaces[i][1]);
-        cocMap.textures[i] = AllocTexture(holder, "coc_map_tex", kFormatTile, width, height, kPlaces[i][2]);
+        nearCoc.textures[i] = AllocTexture(holder, "near_coc_tex", agl::TextureFormat::R16_G16_B16_A16_Float, width, height, kPlaces[i][0]);
+        farCoc.textures[i] = AllocTexture(holder, "far_coc_tex", agl::TextureFormat::R16_G16_B16_A16_Float, width, height, kPlaces[i][1]);
+        cocMap.textures[i] = AllocTexture(holder, "coc_map_tex", agl::TextureFormat::R16_G16_Float, width, height, kPlaces[i][2]);
     }
     DrawCocMap(holder, view, buffer, nearCoc, farCoc, cocMap, first, second);
 

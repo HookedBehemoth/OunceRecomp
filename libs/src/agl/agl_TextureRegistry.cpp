@@ -175,10 +175,8 @@ bool RegisteredTextureData::IsRegistered(const GPUMemAddress& withMemory) const 
 }
 
 bool RegisteredTextureData::IsCompressible() const {
-    constexpr u8 kFirstBlockFormat = 0x30;
-    constexpr u8 kEndBlockFormat = 0x5a;
-    const bool isBlockFormat = format >= kFirstBlockFormat && format < kEndBlockFormat;
-    return (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != 0 && !isBlockFormat;
+    return (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != TextureFormat::Invalid &&
+           !IsCompressed(format);
 }
 
 void RegisteredTextureData::Unregister() {

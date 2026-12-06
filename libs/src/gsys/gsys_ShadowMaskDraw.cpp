@@ -28,14 +28,13 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
 
 /// The view's own copy of the depth target, and a new color target of the same size (pass_shadow_mask_temp)
 void ShadowMaskView::SetUpTargets(agl::DrawHolder& holder, const agl::RenderTargetDepth& depthSource) {
-    constexpr u32 kFormat = 0x1e;
     constexpr u32 kAllDirty = 0x7fffffff;
     constexpr u16 k1dArray = 3;
     const u16 least = depthSource.GetImageDimension() == k1dArray ? depthSource.GetHeight() : 1;
     const agl::record::Size size{static_cast<f32>(std::max<u16>(depthSource.GetWidth(), 1)), static_cast<f32>(std::max(depthSource.GetHeight(), least))};
     agl::DynamicTextureDesc desc;
     desc.pName = "shadow_mask_temp";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R8_G8_B8_A8_Unorm;
     desc.width = static_cast<u32>(size.width);
     desc.height = static_cast<u32>(size.height);
     agl::record::FreeTexture(pTexture);

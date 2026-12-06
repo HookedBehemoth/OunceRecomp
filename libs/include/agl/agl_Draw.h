@@ -23,6 +23,9 @@ static_assert(sizeof(DrawStateBlend) == 6);
 // A draw state (blend, depth, cull), built by its constructor and applied whole
 struct DrawState {
     static constexpr s32 TargetCount = 8;
+    static constexpr u32 Flag_BlendTarget0 = 1u << 0;
+    static constexpr u32 Flag_AllBlendTargets = (1u << TargetCount) - 1u;
+    static constexpr u8 PolygonOffsetFlag_Enable = 1u << 0;
 
     u8 depthTest = 0;                     // +0x00
     u8 depthWrite = 0;                    // +0x01

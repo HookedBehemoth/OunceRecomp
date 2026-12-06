@@ -10,27 +10,22 @@
 #include "agl/agl_StageSlots.h"
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace agl {
 
 namespace {
 
-constexpr u32 kFormatRange = 0x9;
-constexpr u32 kFormatRangeB = 0x14;
-constexpr u32 kFormatEdgeAdjust = 0xa;
-constexpr u32 kFormatBlurAdjust = 0x1e;
 constexpr u32 kTextureOption = 4;     // of the depth's textures (DynamicTextureDesc::unk30, meaning U)
-constexpr u8 kDepthFuncAlways = 8;
-constexpr u8 kDepthFuncNotEqual = 5;
-constexpr u32 kColor0 = 0xf;
-constexpr u32 kColor0And1 = 0xff;
-constexpr u32 kColor2 = 0xf00;
-constexpr u32 kFragmentsBefore = 0x10;
-constexpr u32 kTexturesAfter = 2;
-constexpr u32 kTexturesAndLaterAfter = 3;
-constexpr u32 kFragmentsBeforeAllAfter = 0x11;
-constexpr u32 kL2Cache = 0x100;
-constexpr u32 kStorageBarrier = 0x21;
+constexpr u32 kColor0 = nn::gfx::ChannelMask_Rgba;
+constexpr u32 kColor0And1 = nn::gfx::ChannelMask_Rgba | (nn::gfx::ChannelMask_Rgba << 4);
+constexpr u32 kColor2 = nn::gfx::ChannelMask_Rgba << 8;
+constexpr u32 kFragmentsBefore = nn::gfx::BarrierBit_InvalidateTexture;
+constexpr u32 kTexturesAfter = nn::gfx::BarrierBit_OrderFragments;
+constexpr u32 kTexturesAndLaterAfter = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderFragments;
+constexpr u32 kFragmentsBeforeAllAfter = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateTexture;
+constexpr u32 kL2Cache = nn::gfx::BarrierBit_InvalidateL2Cache;
+constexpr u32 kStorageBarrier = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateShader;
 constexpr s32 kCellsPerGroup = 32;
 
 // What the passes' programs are told, as the options of their variations
@@ -123,7 +118,7 @@ void BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, Tex
 
 const record::ShownTexture& GetShown(const void* pTexture) { return record::GetShown(*static_cast<const DynamicTexture*>(pTexture)); }
 
-DynamicTextureDesc MakeDesc(const char* pName, u32 format, u32 width, u32 height) {
+DynamicTextureDesc MakeDesc(const char* pName, TextureFormat format, u32 width, u32 height) {
     DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
@@ -208,9 +203,9 @@ void DepthBufferDraw::AllocateLinear(DrawHolder& holder, u32 level) {
 
 void DepthBufferDraw::AllocateAdjust(DrawHolder& holder) {
     pEdgeAdjust = &record::AllocateTexture(
-        holder, MakeDesc("agl::DepthBufferEx::EdgeAdjust", kFormatEdgeAdjust, levels[0].width, levels[0].height), TexturePlace::EdgeAdjust);
+        holder, MakeDesc("agl::DepthBufferEx::EdgeAdjust", TextureFormat::R8_G8_Unorm, levels[0].width, levels[0].height), TexturePlace::EdgeAdjust);
     pBlurAdjust = &record::AllocateTexture(
-        holder, MakeDesc("agl::DepthBufferEx::BlurAdjust", kFormatBlurAdjust, levels[1].width, levels[1].height), TexturePlace::BlurAdjust);
+        holder, MakeDesc("agl::DepthBufferEx::BlurAdjust", TextureFormat::R8_G8_B8_A8_Unorm, levels[1].width, levels[1].height), TexturePlace::BlurAdjust);
     record::SetSamplerTexture(&edgeAdjust, GetShown(pEdgeAdjust));
     record::SetSamplerTexture(&blurAdjust, GetShown(pBlurAdjust));
 }
@@ -262,7 +257,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     state.depthTest = drawFlags & Draw_Clear;
     state.depthWrite = 0;
     state.flags = 0;
-    state.depthFunc = kDepthFuncNotEqual;
+    state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Greater);
     state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
     record::Apply(holder, state);
 
@@ -362,12 +357,12 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (drawsRaw) {
         targets.buffer.SetRenderTargetDepth(&size.GetDepthTarget());
         area = record::GetSize(size.GetDepthTarget());
-        state.depthFunc = kDepthFuncAlways;
+        state.depthFunc = static_cast<u8>(nn::gfx::DepthFunc::Always);
         variation += variations.GetOptionStride(kReducedOption_Raw);
     }
     const u8 ownRange = isHalf ? RangeLevel_Half : RangeLevel_Quarter;
     if ((drawsLinear || drawsRaw) && rangeLevel == ownRange && (flags & Flag_Grid) != 0) {
-        const u32 format = (flags & Flag_RangeFormat) != 0 ? kFormatRangeB : kFormatRange;
+        const TextureFormat format = (flags & Flag_RangeFormat) != 0 ? TextureFormat::R32_Float : TextureFormat::R16_Float;
         size.pRange = &record::AllocateTexture(holder, MakeDesc("agl::utl::DepthBufferEx::HalfNld(Max)", format,
                                                                 static_cast<u32>(area.width), static_cast<u32>(area.height)),
                                                TexturePlace::DepthRange);

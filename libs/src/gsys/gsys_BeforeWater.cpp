@@ -122,7 +122,7 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
         constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
         agl::DynamicTextureDesc desc;
         desc.pName = "Ext::BeforeWater::FullDepthCopy";
-        desc.format = depths.fullFormat;
+        desc.format = static_cast<agl::TextureFormat>(depths.fullFormat);
         desc.width = static_cast<u32>(static_cast<s32>(pPicture[2] - pPicture[0]));
         desc.height = static_cast<u32>(static_cast<s32>(pPicture[3] - pPicture[1]));
         desc.unk30 = kTextureOption;
@@ -168,7 +168,6 @@ void DrawItems(agl::DrawHolder& holder, RmViewRecord& view, const char* pName, u
 /// The models of the navigation arrow, into two textures of their own
 void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmViewRecord& view, const RenderPassConfigEntry& entry,
                u32 item) {
-    constexpr u32 kDepthFormat = 0x5c;
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTargets = 1u << 0 | 1u << 8;   // the first color and the depth
     const f32* pArea = entry.scissor;
@@ -183,7 +182,7 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
     agl::DynamicTexture& color = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::NavigationColor);
     pair.pTextures[0] = &color;
     desc.pName = "NavigationDepth";
-    desc.format = kDepthFormat;
+    desc.format = agl::TextureFormat::D32_Float;
     agl::DynamicTexture& depth = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::NavigationDepth);
     pair.pTextures[1] = &depth;
 

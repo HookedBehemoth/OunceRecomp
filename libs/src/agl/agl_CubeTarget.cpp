@@ -24,7 +24,6 @@ namespace agl::env {
 namespace {
 
 constexpr u32 kFaceCount = 6;
-constexpr u8 kFormat_Depth = 0x5c;
 
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
@@ -80,7 +79,7 @@ bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDep
     }
     flags |= Flag_FaceBuffers;
     if (hasDepth) {
-        desc.format = kFormat_Depth;
+        desc.format = TextureFormat::D32_Float;
         desc.pExtra = &zcullMemory;
         record::FreeTexture(pFaceBuffer2);
         pFaceBuffer2 = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeFaceDepth);
@@ -90,7 +89,8 @@ bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDep
     return true;
 }
 
-void CubeTarget::SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, u8 format, u8 samples, u32 size) {
+void CubeTarget::SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, TextureFormat format,
+                                  u8 samples, u32 size) {
     texture.format = format;
     texture.SetUpShape(DynamicTextureShape::Type_2d, size, size, 1, 1, 0, samples);
     texture.memory = allocated.memory;
@@ -120,7 +120,7 @@ bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 ne
     if ((flags & Flag_Drawing) == 0) return false;
     const u32 size = GetSizeAt(cube.shape, newLevel) << ((flags & Flag_DoubleSize) != 0 ? 1u : 0u);
     if ((flags & Flag_FaceSizeSet) == 0 || faceSize != static_cast<s32>(size)) {
-        if (pFaceBuffer2 != nullptr) SetUpFaceTexture(faceDepth, *static_cast<const DynamicTexture*>(pFaceBuffer2), kFormat_Depth, 0, size);
+        if (pFaceBuffer2 != nullptr) SetUpFaceTexture(faceDepth, *static_cast<const DynamicTexture*>(pFaceBuffer2), TextureFormat::D32_Float, 0, size);
         if (pFaceBuffer != nullptr) {
             const auto& allocated = *static_cast<const DynamicTexture*>(pFaceBuffer);
             SetUpFaceTexture(faceColor, allocated, allocated.format, allocated.shape.samples, size);
@@ -619,12 +619,10 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const RegisteredTextureData& to) 
 
 void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUnit& unit) {
     constexpr s32 kProgram_Plain = 9;
-    constexpr u8 kFormat_Faces = 9;
-    constexpr u8 kFormat_Level = 0x1e;
     TextureSamplerData& source = pTarget->sampler;
     if (unit.unk29d0 != 0) {
         DynamicTextureDesc desc;
-        desc.format = kFormat_Faces;
+        desc.format = TextureFormat::R16_Float;
         desc.type = DynamicTextureShape::Type_2dArray;
         desc.width = desc.height = GetSizeAt(source.shape, 0);
         desc.depth = kFaceCount;
@@ -643,7 +641,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
     for (u32 level = 0; level < levels; level++) {
         const u32 size = GetSizeAt(source.shape, level);
         DynamicTextureDesc desc;
-        desc.format = kFormat_Level;
+        desc.format = TextureFormat::R8_G8_B8_A8_Unorm;
         desc.width = desc.height = size;
         void* pTexture = &record::AllocateTexture(holder, desc, engine::TexturePlace::CubeCopyLevel);
         record::LocalColorTarget target;

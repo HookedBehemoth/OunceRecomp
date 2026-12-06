@@ -21,11 +21,7 @@ namespace {
 
 constexpr u64 kLargePage = 0x10000;
 constexpr s16 kNoClass = -1;
-constexpr s32 kBarrierOnReuse = 0x101;
-constexpr u8 kFormat_FirstCompressed = 0x30;
-constexpr u8 kFormat_EndCompressed = 0x5a;
-constexpr u8 kFormat_FirstDepth = 0x5a;
-constexpr u8 kFormat_EndDepth = 0x5f;
+constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateL2Cache;
 constexpr usize kVirtual_HeapAllocate = 0x30 / 8;
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
@@ -87,9 +83,6 @@ void InsertAfter(sead::OffsetList<T>& list, T& item, T& previous) {
     list.nodeOf(&item)->insertAfter(*list.nodeOf(&previous));
     list.count++;
 }
-
-bool IsCompressedFormat(u8 format) { return format >= kFormat_FirstCompressed && format < kFormat_EndCompressed; }
-bool IsDepthFormat(u8 format) { return format >= kFormat_FirstDepth && format < kFormat_EndDepth; }
 
 }  // namespace
 
@@ -302,7 +295,7 @@ bool DynamicTextureKey::IsSame(const DynamicTextureKey& other) const {
 
 void RegisteredTextureData::SetFormatSwizzle() {
     const auto* pSwizzles = hr_pFormatSwizzles;
-    for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[format].components[i]);
+    for (s32 i = 0; i < 4; i++) shape.swizzle[i] = static_cast<u8>(pSwizzles[static_cast<u8>(format)].components[i]);
 }
 
 void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples) {
@@ -317,7 +310,7 @@ void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 dept
     shape.width = static_cast<u16>(width);
     shape.height = static_cast<u16>(height);
     shape.depth = static_cast<u16>(depth);
-    shape.nvnFormat = static_cast<u16>(engine::pNvnFormats[format]);
+    shape.nvnFormat = static_cast<u16>(engine::pNvnFormats[static_cast<u8>(format)]);
     shape.samples = samples;
     shape.type = type;
     SetFormatSwizzle();
@@ -351,10 +344,10 @@ void DynamicTexture::SetUpStorage() {
     constexpr u32 kSampleOffsetCount = 7;
     const u32 sampleIndex = shape.samples - kFirstSamples;
     const s32 sampleOffset = sampleIndex < kSampleOffsetCount ? pSampleOffsets[sampleIndex] : 0;
-    const u32 classIndex = static_cast<u32>(format + sampleOffset - 1);
+    const u32 classIndex = static_cast<u32>(static_cast<u8>(format) + sampleOffset - 1);
     const TextureStorageClasses& classes = manager.pStorageClasses[classIndex < manager.storageClassCount ? classIndex : 0u];
 
-    storage.unk00 = key.format;
+    storage.unk00 = static_cast<u32>(key.format);
     storage.kind = 0;
     storage.storageClass = (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 ? classes.compressible
                            : (shape.flags & DynamicTextureShape::Flag_Linear) != 0     ? classes.linear
@@ -381,8 +374,8 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
 
     const u8 keyFormat = static_cast<u8>(key.format);
     const auto* pInfos = hr_pFormatInfos;
-    const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && keyFormat != 0 && !IsCompressedFormat(keyFormat) &&
-                           (unk13b & Flag13b_NotCompressible) == 0;
+    const bool isVirtual = (key.flags & DynamicTextureKey::Flag_Virtual) != 0 && key.format != TextureFormat::Invalid &&
+                           !IsCompressed(key.format) && (unk13b & Flag13b_NotCompressible) == 0;
     u8 shapeFlags = 0;
     if ((key.flags & DynamicTextureKey::Flag_Linear) != 0) shapeFlags |= Shape::Flag_Linear;
     if (isVirtual || pInfos[keyFormat].isBlockCompressed == 1) shapeFlags |= Shape::Flag_Compressible;
@@ -391,7 +384,7 @@ void DynamicTexture::Initialize(const DynamicTextureKey& newKey) {
     if ((key.flags & DynamicTextureKey::Flag_Unk5) != 0) shapeFlags |= Shape::Flag_Unk7;
 
     const auto setUp = [&](u16 type, u32 height, u32 depth, u32 mipLevels, u8 samples) {
-        format = keyFormat;
+        format = key.format;
         SetUpShape(type, key.width, height, depth, mipLevels, shapeFlags, samples);
     };
     switch (key.type) {
@@ -446,7 +439,7 @@ DynamicTextureKey DynamicTextureAllocator::MakeKey(const DynamicTextureDesc& des
     if ((desc.unk30 & kDesc_Unk5) != 0) key.flags |= DynamicTextureKey::Flag_Unk5;
 
     const auto hashWords = [](u32 crc, u32 low, u32 high) { return nn::util::UpdateCrc32c(crc, static_cast<u64>(high) << 32 | low); };
-    u32 crc = hashWords(nn::util::Crc32InitialValue, key.format, key.type);
+    u32 crc = hashWords(nn::util::Crc32InitialValue, static_cast<u32>(key.format), key.type);
     crc = hashWords(crc, key.width, key.height);
     crc = hashWords(crc, key.samples, static_cast<u32>(key.mipLevels) << 16 | key.depth);
     for (u32 shift = 0; shift < 32; shift += 8) crc = nn::util::UpdateCrc32c(crc, static_cast<u8>(key.flags >> shift));
@@ -633,7 +626,7 @@ DynamicTexture* DynamicTextureAllocator::AllocateNew(DrawHolder* pHolder, const 
         nn::gfx::CommandBuffer(pHolder->pCommands).Barrier(kBarrierOnReuse);
     }
     const bool isRegisteredOnReuse = pHolder != nullptr && (flags & Flag_RegisterOnReuse) != 0 && isReused;
-    const bool isForced = isRegisteredOnReuse ? IsDepthFormat(pTexture->format) : isReused;
+    const bool isForced = isRegisteredOnReuse ? IsDepth(pTexture->format) : isReused;
 
     pTexture->ResetSwizzle();
     if (isNew || isForced) {

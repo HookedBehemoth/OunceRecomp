@@ -193,7 +193,8 @@ static_assert(sizeof(DynamicTextureShape) == 0x28);
 
 /// What textures are found again by
 struct DynamicTextureKey {
-    u32 format = 0;
+    TextureFormat format = TextureFormat::Invalid;
+    u8 reserved01[3] = {};
     u32 type = 0;
     u32 width = 0;
     u32 height = 0;
@@ -236,7 +237,7 @@ struct RegisteredTextureData {
     u32 unk6c = 0;
     GPUMemAddress registeredMemory{};    // +0x70: what it was registered with
     DynamicTextureShape registeredShape{};   // +0x90
-    u8 format = 0;                       // +0xb8: agl's
+    TextureFormat format = TextureFormat::Invalid;   // +0xb8: agl's
     u8 maxLevels = 0;                    // +0xb9
     u8 state = 0;                        // +0xba
     u8 unkbb[5] = {};

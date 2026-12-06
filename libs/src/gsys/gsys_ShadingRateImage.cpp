@@ -171,14 +171,13 @@ void DrawRectangles(Part& part, agl::DrawHolder& holder, const Part::View& view)
 }  // namespace
 
 void AllocateShadingRateImage(Part& part, agl::DrawHolder& holder, u32 width, u32 height, u32 viewSlot) {
-    constexpr u32 kFormat = 2;
     constexpr u32 kTileShift = 4;
     constexpr u32 kTile = 1u << kTileShift;
     if (part.hasShadingRates != 1) return;
     Part::View& view = part.pViews[viewSlot < part.viewCount ? viewSlot : 0];
     agl::DynamicTextureDesc desc;
     desc.pName = "shading_rate_image";
-    desc.format = kFormat;
+    desc.format = agl::TextureFormat::R8_Uint;
     desc.width = (width + kTile - 1) >> kTileShift;
     desc.height = (height + kTile - 1) >> kTileShift;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::ShadingRateImage);

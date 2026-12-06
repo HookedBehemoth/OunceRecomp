@@ -208,7 +208,7 @@ private:
     agl::DynamicTexture& Allocate(const char* pName, TexturePlace place) {
         agl::DynamicTextureDesc desc;
         desc.pName = pName;
-        desc.format = m_Color.format;
+        desc.format = static_cast<agl::TextureFormat>(m_Color.format);
         desc.width = m_Width;
         desc.height = m_Height;
         desc.unk30 = kTextureOption;
