@@ -1169,7 +1169,7 @@ static_assert(NN_OFFSETOF(SceneDepthResources, pProjectionShadows) == 0x19c0);
 static_assert(NN_OFFSETOF(SceneDepthResources, pOcclusionDepth) == 0x1b70);
 
 // The engine's singletons the foliage passes read (the engine's globals; declared, defined by the integration)
-const FoliageSystem& GetFoliageSystem();
+__attribute__((weak)) extern FoliageSystem* const s_pFoliageSystem;
 const FoliageFluidTexture& GetFoliageFluidTexture();
 const FoliageDefaultTextures& GetFoliageDefaultTextures();
 const SceneDepthResources& GetSceneDepthResources();
@@ -1553,12 +1553,13 @@ constexpr s32 SubgroupsPerType = 13;
 }  // namespace FoliageCtxMember
 
 // The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
-const NamedFlagTable& GetNamedFlagTable();
-const FoliageLodSwitch& GetFoliageLodSwitch();
-const FoliageLodBands& GetFoliageLodBands();
-const FoliageGameScene& GetFoliageGameScene();
-const FoliageWindManager* GetFoliageWindManager();
-const FoliageEnvValues* GetFoliageEnvValues();
+struct NamedFlagTable;
+__attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
+__attribute__((weak)) extern const FoliageLodSwitch* const s_pFoliageLodSwitch;
+__attribute__((weak)) extern const FoliageLodBands s_FoliageLodBands;
+__attribute__((weak)) extern const FoliageGameScene* const s_pFoliageGameScene;
+__attribute__((weak)) extern const FoliageWindManager* const s_pFoliageWindManager;
+__attribute__((weak)) extern const FoliageEnvValues* const s_pFoliageEnvValues;
 
 namespace FoliageCullFlag {
 constexpr u32 OcclusionOffNext = 1u << 10, OcclusionOffNow = 1u << 11, OcclusionOffLast = 1u << 12;   // (a frame each)

@@ -289,9 +289,9 @@ f32 ColorCopyPass::GetShadowValue() const {
             return pNode->value;
         }
         // (the class's type object is made at its first use; it is only its table of virtual functions)
-        *reinterpret_cast<void**>(hr_pSettingsType) = hr_pSettingsTypeVtable + kVtableHeader;
+        *reinterpret_cast<void**>(engine::pSettingsType) = engine::pSettingsTypeVtable + kVtableHeader;
         void* pTarget = pNode->pLink->pTarget;
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pTarget, hr_pSettingsType);
+        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pTarget, engine::pSettingsType);
         if (pNext == nullptr) return pNode->value;
         pNode = static_cast<const SettingsNode*>(pNext);
     }

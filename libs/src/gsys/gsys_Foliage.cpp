@@ -173,7 +173,7 @@ bool IsSpecialMode(u32 specialMode) {
 
 /// The game's object that a pointer variable of it points to
 const FoliageSystem& GetSystem() {
-    return *static_cast<FoliageSystem*>(hr_pFoliageSystem);
+    return *s_pFoliageSystem;
 }
 
 struct World {
@@ -475,7 +475,7 @@ void FoliageCullContext::DispatchImpostorMeshes(agl::DrawHolder& holder, RmViewR
             // shadow and the occlusion is not off
             u32 vfoc = 1;
             if (pStage != nullptr && pStage->pParam != nullptr) {
-                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, hr_pFoliageStageType).disableVfocImpostor ^ 1u;
+                vfoc = engine::FindOwner(*pStage->pParam, &FoliageStageParam::ownDisableVfocImpostor, engine::pFoliageStageType).disableVfocImpostor ^ 1u;
             }
             if ((FoliageCullFlag::ImpostorVfc & ~flags) != 0) vfoc = 0;
             else vfoc &= isDepthShadow ^ 1u;
@@ -681,14 +681,14 @@ void FoliageCullContext::DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRe
 // ---- The gather draws ----
 
 bool FoliageGatherDrawer::IsDrawable() const {
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     if (!(system.flags31 & FoliageSystemFlag31::GatherDraw)) return false;
     if (system.flags & FoliageSystemFlag::TurfOff) return false;
     return (pCullContext->pScene->grids[3].loaded & 1u) != 0;
 }
 
 void FoliageGatherDrawer::Draw(const MeshDrawRecord& record, u32 viewIndex) const {
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     if (!(system.flags31 & FoliageSystemFlag31::GatherDraw)) return;
     const FoliageCullContext& context = *pCullContext;
     agl::DrawContext& drawContext = *record.pContext;
@@ -884,7 +884,7 @@ bool IsNamedFlagObjectSet(const NamedFlagObject& object) {
 
 // The environment value the global parameters carry (1 when there is none)
 f32 GetFoliageEnvValue() {
-    const FoliageEnvValues* pValues = GetFoliageEnvValues();
+    const FoliageEnvValues* pValues = s_pFoliageEnvValues;
     if (pValues == nullptr) return 1.0f;
     const void* pValue = nullptr;
     if (pValues->pOwner != nullptr && pValues->pOwner->pValue != nullptr && pValues->entryCount != 0) {
@@ -1059,7 +1059,7 @@ nn::util::Float2 FoliageNearBand::CalcFade(const FoliageCullView& view) const {
 }
 
 nn::util::Float4 FoliageTurfState::CalcUnk160() const {
-    const f32 value = unk3c * GetFoliageGameScene().pRenderScene->unkEf4;
+    const f32 value = unk3c * s_pFoliageGameScene->pRenderScene->unkEf4;
     const f32 fraction = value - std::trunc(value);
     s32 rounded = TruncateToS32(value);
     if (fraction >= 0.5f) {
@@ -1076,9 +1076,9 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     SwapCurrentCopy(bindlessBlock);
 
     // the stage's parameters and LOD setting (the default one without a stage)
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     const bool useLodSetting =
-        (system.flags & FoliageSystemFlag_LodSetting) != 0 || GetFoliageLodSwitch().useLodSetting != 0;
+        (system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pFoliageLodSwitch->useLodSetting != 0;
     FoliageLodSetting defaultLodSetting;
     const FoliageStageParam* pParam = pStage != nullptr ? pStage->pParam : nullptr;
     const FoliageLodSetting* pLod = &defaultLodSetting;
@@ -1108,7 +1108,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
     flags |= static_cast<u32>(arg.flags31) << 5;
     if ((this->flags & FoliageCullFlag::OcclusionOff) != 0) flags = (flags & 0xffffefffu) | 0x10000u;
     if (!useLodSetting) flags |= 0x100u;
-    const NamedFlagTable& flagTable = GetNamedFlagTable();
+    const NamedFlagTable& flagTable = *s_pNamedFlags;
     bool clearFlag17 = false;
     if (const NamedFlagValue* pValue = FindNamedFlagValue(flagTable, FlagClearHash)) {
         clearFlag17 = (pValue->value & 1u) != 0;
@@ -1132,7 +1132,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
                                                                 &FoliageStageParam::ownTurfShadowAlpha, FoliageStageParamTypeId);
         if (turfState.turfShadowAlpha != turfShadowAlpha) {
             turfState.turfShadowAlpha = turfShadowAlpha;
-            const FoliageRenderScene* pScene = GetFoliageGameScene().pRenderScene;
+            const FoliageRenderScene* pScene = s_pFoliageGameScene->pRenderScene;
             if (pScene != nullptr && pScene->pLocalShadow != nullptr && turfState.localShadowIndex != -1) {
                 const FoliageLocalShadow& localShadow = *pScene->pLocalShadow;
                 const u32 index = static_cast<u32>(turfState.localShadowIndex);
@@ -1240,7 +1240,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         WriteMemberWord(block, FoliageCtxMember::Flags, flags | static_cast<u32>(flags1c) << 18);
 
         // the wind (the last frame's words without a source)
-        const FoliageWindManager* pWind = GetFoliageWindManager();
+        const FoliageWindManager* pWind = s_pFoliageWindManager;
         if (pWind != nullptr && pWind->pSource != nullptr) {
             wind0 = pWind->pSource->GetWind(0);
             wind1 = pWind->pSource->GetWind(1);
@@ -1279,7 +1279,7 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         const f32 stepPow0 = std::pow(0.866f, stepRate);
         const f32 stepPow1 = std::pow(0.99f, stepRate);
         const f32 globalParam7c = (arg.overrideDistances & 1u) != 0 ? arg.globalParam7c : 100.0f;
-        const FoliageLodBands& lodBands = GetFoliageLodBands();
+        const FoliageLodBands& lodBands = s_FoliageLodBands;
         const f32 fovyScale = view.fovyScale < FovyScaleMin ? FovyScaleMin : view.fovyScale;
 
         param.turfEndScale = CalcBandEndScale(turfBand.end, view.fovyScale);
@@ -1583,10 +1583,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
 
 // ---- The engine's (weak defaults: the integration defines them) ----
 
-__attribute__((weak)) const FoliageSystem& GetFoliageSystem() {
-    static const FoliageSystem s_System{};
-    return s_System;
-}
 __attribute__((weak)) const FoliageFluidTexture& GetFoliageFluidTexture() {
     static const FoliageFluidTexture s_Texture{};
     return s_Texture;
@@ -1598,29 +1594,6 @@ __attribute__((weak)) const FoliageDefaultTextures& GetFoliageDefaultTextures() 
 __attribute__((weak)) const SceneDepthResources& GetSceneDepthResources() {
     static const SceneDepthResources s_Resources{};
     return s_Resources;
-}
-__attribute__((weak)) const NamedFlagTable& GetNamedFlagTable() {
-    static const NamedFlagTable table;
-    return table;
-}
-__attribute__((weak)) const FoliageLodSwitch& GetFoliageLodSwitch() {
-    static const FoliageLodSwitch lodSwitch;
-    return lodSwitch;
-}
-__attribute__((weak)) const FoliageLodBands& GetFoliageLodBands() {
-    static const FoliageLodBands bands;
-    return bands;
-}
-__attribute__((weak)) const FoliageGameScene& GetFoliageGameScene() {
-    static FoliageRenderScene renderScene;
-    static FoliageGameScene scene{{}, &renderScene};
-    return scene;
-}
-__attribute__((weak)) const FoliageWindManager* GetFoliageWindManager() {
-    return nullptr;
-}
-__attribute__((weak)) const FoliageEnvValues* GetFoliageEnvValues() {
-    return nullptr;
 }
 __attribute__((weak)) const f32* GetEnvValue(const void* pValue) {
     return static_cast<const f32*>(pValue);

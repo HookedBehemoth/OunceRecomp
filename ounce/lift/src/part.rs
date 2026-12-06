@@ -93,7 +93,7 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
             if !extra.is_empty() {
                 extra.push(b'\n');
             }
-            write!(extra, "@{n} = alias void (ptr), ptr @f_{:08x}", f.entry).unwrap();
+            write!(extra, "{} = alias void (ptr), ptr @f_{:08x}", crate::gen::llvm_sym(n), f.entry).unwrap();
         }
     }
     // (the setjmp owners whose sjcall_ stub the functions call, by address as their declarations sort)

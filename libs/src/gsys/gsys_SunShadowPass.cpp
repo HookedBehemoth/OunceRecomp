@@ -42,7 +42,7 @@ u16 SampledViewType(const SunShadow& shadow) {
 }  // namespace
 
 void SunShadowModule::CallCascadeJobs(ShadowCascadeArg* pArg) {
-    const u32 core = GetCoreIndex(GetCoreIndexSlot());
+    const u32 core = GetCoreIndex(s_CoreIndexSlot);
     const u32 cascade = static_cast<u32>(pArg->cascade);
     if (((static_cast<u32>(cascadeEnable) >> (cascade & 31)) & 1u) == 0) return;
     const ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
@@ -55,7 +55,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     // The other shadow entries drawn into the view
     if (pParam->drawShadowEntries == 1) {
         const s32 referenceWidth = pParam->entryMapWidth, referenceHeight = pParam->entryMapHeight;
-        const u32 core = GetCoreIndex(GetCoreIndexSlot());
+        const u32 core = GetCoreIndex(s_CoreIndexSlot);
         ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
         slot.pQueues = pQueues;
         slot.range = kWholeQueue;
@@ -115,7 +115,7 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
         return;
     }
 
-    const u32 core = GetCoreIndex(GetCoreIndexSlot());
+    const u32 core = GetCoreIndex(s_CoreIndexSlot);
     ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
     slot.kind = ShadowPassSlot::Kind_SunShadow;
     slot.pView = &view;

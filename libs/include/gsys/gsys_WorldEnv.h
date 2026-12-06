@@ -334,23 +334,11 @@ static_assert(NN_OFFSETOF(WorldManager, pLensParam) == 0x588);
 static_assert(NN_OFFSETOF(WorldManager, palette) == 0x3778);
 static_assert(NN_OFFSETOF(WorldManager, random) == 0x4e8);
 
-/// The engine globals the world's environment is written to
-struct WorldEnvGlobals {
-    EnvPlayer* pPlayer = nullptr;
-    const RmRoot* pRoot = nullptr;
-    WorldManager* pManager = nullptr;
-    f32* pRainRate = nullptr;
-    WorldGsys* pGsys = nullptr;
-    const CameraManager* pCameraManager = nullptr;
-    s16 skyObjectId = 0;
-};
-
-/// The engine globals the update reads
-struct WorldEnvUpdateGlobals {
-    EnvPlayer* pPlayer = nullptr;
-    WorldManager* pManager = nullptr;
-    const char* pJobPalettePath = nullptr;   // the running job's own event layer, null: none
-};
+__attribute__((weak)) extern WorldManager* const s_pWorldManager;
+__attribute__((weak)) extern f32* const s_pRainRate;
+__attribute__((weak)) extern WorldGsys* const s_pWorldGsys;
+__attribute__((weak)) extern const s16 s_SkyObjectId;
+__attribute__((weak)) extern const char* const s_pJobPalettePath;
 
 /// The model scene's object at +0x19c0, with the values the world sets
 struct World19c0 {
@@ -736,22 +724,22 @@ struct WorldEnv : EnvWorldParams {
     f32 ownDiffuseAmbient = 0.0f;              // +0xd34
 
     /// A frame of the weather and the time, under the mutex (scene_env_wm_update)
-    void Update(const WorldEnvUpdateGlobals& globals, const WorldEnvInput& input, const WorldEnvOverride& override);
+    void Update(const WorldEnvInput& input, const WorldEnvOverride& override);
     /// Everything below, under the mutex, when the world is active (scene_env_wm_apply)
-    void Apply(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
+    void Apply(const WorldEnvOverride& override);
 
-    void ApplyExposure(const WorldEnvGlobals& globals);
-    void ApplyLights(const WorldEnvGlobals& globals);
-    void ApplySkyFog(const WorldEnvGlobals& globals);
-    void ApplyVolumeFog(const WorldEnvGlobals& globals);
-    void ApplyPost(const WorldEnvGlobals& globals);
-    void ApplySkyObject(const WorldEnvGlobals& globals);
-    void ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
-    void ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
-    void ApplyStars(const WorldEnvGlobals& globals);
-    void ApplyDofSettings(const WorldEnvGlobals& globals);
-    void ApplyWeather(const WorldEnvGlobals& globals);
-    void ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override);
+    void ApplyExposure();
+    void ApplyLights();
+    void ApplySkyFog();
+    void ApplyVolumeFog();
+    void ApplyPost();
+    void ApplySkyObject();
+    void ApplyShadows(const WorldEnvOverride& override);
+    void ApplyViews(const WorldEnvOverride& override);
+    void ApplyStars();
+    void ApplyDofSettings();
+    void ApplyWeather();
+    void ApplySky(const WorldEnvOverride& override);
 
 private:
     /// The light's direction as it goes with the time, and what the frame found about it
@@ -763,13 +751,11 @@ private:
     void SetInput(const WorldEnvInput& input);
     void UpdateDay();
     void UpdateSunMotion();
-    void SelectPalettes(const WorldEnvUpdateGlobals& globals, const WorldEnvOverride& override);
-    void SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvUpdateGlobals& globals,
-                       const WorldEnvOverride& override);
+    void SelectPalettes(const WorldEnvOverride& override);
+    void SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvOverride& override);
     void SelectAreaLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override);
     void SelectFirstLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) const;
-    void SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvUpdateGlobals& globals,
-                          const WorldEnvOverride& override);
+    void SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override);
     void SelectLocalLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override);
     void UpdateExposure(RmScene& scene);
     void UpdateShade();
@@ -791,7 +777,7 @@ private:
     void UpdateFades();
     void UpdateDayParts();
     void UpdateSkyFogLimit(const WorldEnvOverride& override);
-    void UpdateDof(const WorldEnvUpdateGlobals& globals, const WorldEnvOverride& override);
+    void UpdateDof(const WorldEnvOverride& override);
     void KeepDof(const DofSettings& settings, const WorldEnvOverride& override);
     bool UpdateDofFocus(const WorldManager& manager, const WorldEnvOverride& override);
     void UpdateDofVignetting(const DofSettings* pSettings, const WorldEnvOverride& override);

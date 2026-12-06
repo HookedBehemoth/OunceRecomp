@@ -11,7 +11,7 @@ constexpr u32 kSamplerBits = 0x3e;   // all but Dirty_Texture
 bool ShadowTextureSampler::Update() {
     return agl::UpdateDirty(dirty, [this](u32 bits) {
         if ((bits & kSamplerBits) != 0) {
-            const s32 id = RegisterSampler(GetTextureViewManager(), *this);
+            const s32 id = RegisterSampler(*s_pTextureViewManager, *this);
             ReleaseSampler(samplerId);
             samplerId = static_cast<s16>(id);
         }

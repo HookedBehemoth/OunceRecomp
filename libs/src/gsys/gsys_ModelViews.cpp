@@ -120,19 +120,18 @@ void SetRecordCascades(ModelViewRecord& rec, u32 cascades) {
     rec.mask = (rec.mask & ~ModelViewMask::kCascades) | ((cascades & 0xffu) << ModelViewMask::kCascade0Bit);
 }
 
-void FlushIfLodChanged(ModelInstance& inst, const ModelInstanceCullGlobals& cg) {
+void FlushIfLodChanged(ModelInstance& inst) {
     if ((inst.flags & ModelInstanceFlag::kLodChanged) && inst.pUniformBlock) {
-        FlushInstanceLod(inst, *inst.pUniformBlock, cg.lodFlush);
+        FlushInstanceLod(inst, *inst.pUniformBlock);
     }
 }
 
 template <bool G0, bool G1>
-void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec, u32 view,
-                        const QueryGlobals& qg) {
+void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec, u32 view) {
     if constexpr (G0 && G1) {
-        RotateQueryRecord(a.pModel, rec, view, a.count, true, qg);
+        RotateQueryRecord(a.pModel, rec, view, a.count, true);
     } else if constexpr (G0) {
-        RotateQueryRecord(a.pModel, rec, view, a.count, false, qg);
+        RotateQueryRecord(a.pModel, rec, view, a.count, false);
     } else if constexpr (G1) {
         rec.resultSum = 0;
         rec.resultRatio = 0.0f;
@@ -140,7 +139,7 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec,
         const s32 qcount = a.pModel ? a.pModel->GetShapeCount() : 0;
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(a.count));
         rec.querySlotCount = static_cast<u32>(slots);
-        rec.pQueryBlock = (slots >= 1 && qg.pPool && qg.pAlloc) ? &AllocQueryBlock(*qg.pPool, slots, *qg.pAlloc) : nullptr;
+        rec.pQueryBlock = (slots >= 1 && s_pQueryPool) ? &AllocQueryBlock(*s_pQueryPool, slots) : nullptr;
     } else {
         rec.querySlotCount = 0;
         rec.pQueryBlock = nullptr;
@@ -151,8 +150,7 @@ void InstanceRecordTail(const ModelInstanceCullArgs& a, InstanceViewRecord& rec,
 }
 
 template <u32 E>
-bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg, const ModelInstanceCullGlobals& cg,
-                            const QueryGlobals& qg) {
+bool CullInstancesViewEntry(const ModelInstanceCullArgs& a) {
     constexpr u32 G = E >> 2;
     constexpr bool First = (E & 2u) != 0;
     constexpr bool Last = (E & 1u) != 0;
@@ -176,7 +174,7 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
     ModelVisibleList& L = pM->pVisibleLists[pM->viewCount > view ? view : 0u];
     L.pEntries = nullptr;
     L.count = 0;
-    L.pEntries = cg.pArenaCursor;
+    L.pEntries = s_pArenaCursor;
     const s32 n = (flags16 & ModelCullFlags::kLodCount) ? model.lodCount : 1;
     const u32 gate = model.HasListeners();
 
@@ -198,13 +196,13 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             if (!((inst.flags >> ModelInstanceFlag::kHasRecordsBit) & 1u)) continue;
             InstanceViewRecord& rec = inst.pViewRecords[view];
             rec.visibilityMask = 0;
-            if constexpr (First) InstanceRecordTail<G0, G1>(a, rec, view, qg);
+            if constexpr (First) InstanceRecordTail<G0, G1>(a, rec, view);
             if (!(inst.flags & ModelInstanceFlag::kDraw)) {
-                if constexpr (Last) FlushIfLodChanged(inst, cg);
+                if constexpr (Last) FlushIfLodChanged(inst);
                 continue;
             }
             if (!(inst.viewMask & viewBit)) {
-                if constexpr (Last) FlushIfLodChanged(inst, cg);
+                if constexpr (Last) FlushIfLodChanged(inst);
                 continue;
             }
 
@@ -269,9 +267,9 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             if (mask == 0) continue;
 
             rec.visibilityMask = mask;
-            ChooseInstanceLod(rec, P, lg);
-            StoreModelInstanceLodNibble(inst, rec.lod, view, cg.frameParity);
-            if constexpr (Last) FlushIfLodChanged(inst, cg);
+            ChooseInstanceLod(rec, P);
+            StoreModelInstanceLodNibble(inst, rec.lod, view, s_FrameParity);
+            if constexpr (Last) FlushIfLodChanged(inst);
             u32 m3 = rec.visibilityMask;
             if (m3 & ModelViewMask::kView) {
                 if (rec.occluderBits == 0 && a.pReadback != nullptr) {
@@ -299,13 +297,12 @@ bool CullInstancesViewEntry(const ModelInstanceCullArgs& a, const LodGlobals& lg
             }
         }
     }
-    if (cg.pArena != nullptr) CommitCullArena(L, a.arena, *cg.pArena);
+    if (s_pArena != nullptr) CommitCullArena(L, a.arena, *s_pArena);
     ctx.mask = static_cast<u32>(visible);
     return visible != 0;
 }
 
-using InstanceViewEntryFn = bool (*)(const ModelInstanceCullArgs&, const LodGlobals&, const ModelInstanceCullGlobals&,
-                                     const QueryGlobals&);
+using InstanceViewEntryFn = bool (*)(const ModelInstanceCullArgs&);
 
 template <u32... I>
 constexpr std::array<InstanceViewEntryFn, sizeof...(I)> MakeInstanceViewTable(std::integer_sequence<u32, I...>) {
@@ -317,11 +314,11 @@ constexpr auto kInstanceViewTable = MakeInstanceViewTable(std::make_integer_sequ
 // ---- Model views template (64 entries) --------------------------------------
 
 template <bool B0, bool B1>
-void ModelQueryTail(ModelUnit& model, ModelLodBlock& T, u32 view, s32 count, const ViewsGlobals& g) {
+void ModelQueryTail(ModelUnit& model, ModelLodBlock& T, u32 view, s32 count) {
     if constexpr (B0 && B1) {
-        RotateQueryRecord(&model, T.record, view, count, true, g.query);
+        RotateQueryRecord(&model, T.record, view, count, true);
     } else if constexpr (B0) {
-        RotateQueryRecord(&model, T.record, view, count, false, g.query);
+        RotateQueryRecord(&model, T.record, view, count, false);
     } else if constexpr (B1) {
         T.record.resultSum = 0;
         T.record.resultRatio = 0.0f;
@@ -329,8 +326,8 @@ void ModelQueryTail(ModelUnit& model, ModelLodBlock& T, u32 view, s32 count, con
         const s32 qcount = model.GetShapeCount();
         const s32 slots = static_cast<s32>(static_cast<u32>(qcount) * static_cast<u32>(count));
         T.record.querySlotCount = static_cast<u32>(slots);
-        T.record.pQueryBlock = (slots >= 1 && g.query.pPool && g.query.pAlloc)
-                                   ? &AllocQueryBlock(*g.query.pPool, slots, *g.query.pAlloc)
+        T.record.pQueryBlock = (slots >= 1 && s_pQueryPool)
+                                   ? &AllocQueryBlock(*s_pQueryPool, slots)
                                    : nullptr;
     } else {
         T.record.querySlotCount = 0;
@@ -356,7 +353,7 @@ void RequestModelReadback(const ModelUnit& model, const ModelLodBlock& T, const 
 
 template <u32 Index>
 u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs, CullCalc* pCalc,
-                        u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
+                        u32 mask, u64 flags, s32 arena) {
     constexpr bool B0 = (Index & 1u) != 0;
     constexpr bool B1 = (Index & 2u) != 0;
     constexpr bool B2 = (Index & 4u) != 0;
@@ -505,7 +502,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
                 T.record.visibilityMask = R.mask;
                 if (T.record.visibilityMask != 0 || ((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     const u32 entry = kGroup * 4u + (kk == 0 ? 2u : 0u) + (kk == n - 1 ? 1u : 0u);
-                    const u32 r = model.CallInstancesView(entry, R, count, *pCalc, F, arena, g);
+                    const u32 r = model.CallInstancesView(entry, R, count, *pCalc, F, arena);
                     keep = (r & 1u) != 0;
                 }
             }
@@ -540,21 +537,21 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
                 P.viewDepthLimit = V.viewDepthLimit;
                 P.pSubject = static_cast<const ModelUnit*>(&model);
                 P.subjectIsInstance = 0;
-                ChooseInstanceLod(T.record, P, g.lod);
+                ChooseInstanceLod(T.record, P);
                 R.mask = T.record.visibilityMask;
                 if (R.mask == 0 && !((model.pMaterialSet->summary >> ModelCullFlag::kKeepEmptyBit) & 1u)) {
                     tailAndCull = true;
                 }
             }
             if (tailAndCull) {
-                ModelQueryTail<B0, B1>(model, T, view, count, g);
+                ModelQueryTail<B0, B1>(model, T, view, count);
                 keep = false;
             } else {
                 if constexpr (B2) {
                     if (R.maxDepth < R.pView->nearFlagDepth) R.flags |= ModelRecordFlag::kNearDepth;
                 }
                 RequestModelReadback(model, T, *pCalc, view);
-                ModelQueryTail<B0, B1>(model, T, view, count, g);
+                ModelQueryTail<B0, B1>(model, T, view, count);
                 keep = true;
             }
         }
@@ -587,8 +584,7 @@ u32 CullModelViewsEntry(CullModelUnit& model, ModelView* pViews, s32 count, Mode
     return result;
 }
 
-using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32,
-                                  const ViewsGlobals&);
+using ModelViewsEntryFn = u32 (*)(CullModelUnit&, ModelView*, s32, ModelViewRecord*, CullCalc*, u32, u64, s32);
 
 template <u32... I>
 constexpr std::array<ModelViewsEntryFn, sizeof...(I)> MakeModelViewsTable(std::integer_sequence<u32, I...>) {
@@ -611,9 +607,9 @@ s32 RampToLod(f32 x) {
     return static_cast<s32>(x);
 }
 
-bool IsResourceReady(u8 flags, const ResourceLoadState* pState, const LodGlobals& g) {
+bool IsResourceReady(u8 flags, const ResourceLoadState* pState) {
     if (pState != nullptr) {
-        const bool loaderThread = g.loaderTlsLow <= g.currentTls && g.currentTls <= g.loaderTlsHigh;
+        const bool loaderThread = s_LoaderTlsLow <= s_CurrentTls && s_CurrentTls <= s_LoaderTlsHigh;
         if (pState->stage >= ResourceStage::FirstBusy && pState->stage != ResourceStage::Settled) return false;
         if (!loaderThread && pState->stage != ResourceStage::One) {
             if (pState->unk04 & ResourceStateBit::AltStage) {
@@ -631,13 +627,13 @@ bool IsResourceReady(u8 flags, const ResourceLoadState* pState, const LodGlobals
 }
 
 /// The LOD parameters of the query's subject: the model unit's, or those of the instance's loaded resource.
-const ModelInfo* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g) {
+const ModelInfo* GetSubjectLodParams(const LodQuery& query) {
     const ModelUnit* pUnit = nullptr;
     if (query.subjectIsInstance == 0) {
         pUnit = static_cast<const ModelUnit*>(query.pSubject);
     } else {
         const ResourceSlot* pSlot = static_cast<const ModelInstance*>(query.pSubject)->pResource->pSlot;
-        if (pSlot != nullptr) pUnit = pSlot->GetReadyUnit(g);
+        if (pSlot != nullptr) pUnit = pSlot->GetReadyUnit();
     }
     if (pUnit == nullptr || pUnit->pParams == nullptr) return nullptr;
     return pUnit->pParams->pInfo;
@@ -645,26 +641,26 @@ const ModelInfo* GetSubjectLodParams(const LodQuery& query, const LodGlobals& g)
 
 }  // namespace
 
-const ModelUnit* ResourceSlot::GetReadyUnit(const LodGlobals& g) const {
+const ModelUnit* ResourceSlot::GetReadyUnit() const {
     if (pOwner == nullptr || *pOwner->pLoaded == 0) return nullptr;
-    return GetLoadedUnit(g);
+    return GetLoadedUnit();
 }
 
-const ModelUnit* ResourceSlot::GetLoadedUnit(const LodGlobals& g) const {
+const ModelUnit* ResourceSlot::GetLoadedUnit() const {
     if (pHandle == nullptr) return nullptr;
     bool ready = (pHandle->flags & ResourceFlag::Tested) && !(pHandle->unk20 != 0 && pHandle->unk18 == 1) &&
-                 IsResourceReady(pHandle->flags, pHandle->pState, g);
+                 IsResourceReady(pHandle->flags, pHandle->pState);
     for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
         const ResourceDependency& dep = pHandle->pDependencies[i];
         if (!(dep.flags & ResourceFlag::Tested)) continue;
-        const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState, g);
+        const bool ok = !(dep.unk18 != 0 && dep.unk10 == 1) && IsResourceReady(dep.flags, dep.pState);
         ready = ready && ok;
     }
     return ready && (status & ResourceSlotReady) ? pHandle->pUnit : nullptr;
 }
 
 /// The scene's LOD rule: the gates, then the screen-size rule or the distance rule.
-s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g) {
+s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
     s32 lod = query.minLod;
     const SceneLodSettings& scene = *query.pOwner;
 
@@ -675,7 +671,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     if ((mask & (LodViewMask::View | LodViewMask::Cascade0)) == 0) return last;
     if ((query.occluderBits & LodOccluderTestBits) != 0 && !(mask & LodViewMask::Cascade0)) return last;
 
-    const ModelInfo* pParams = GetSubjectLodParams(query, g);
+    const ModelInfo* pParams = GetSubjectLodParams(query);
     if (pParams == nullptr) return lod;
     const ModelInfo& params = *pParams;
 
@@ -727,9 +723,9 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     if ((params.flags & ModelInfoFlag::FovyRule) && scene.fovy != 0.0f) {
         // (the engine reads the inherited static offset twice: once into the limit, once into the offset)
         const f32 offsetLimit =
-            scene.distanceOffset + limit + *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast);
-        const f32 offset = *agl::utl::GetInheritedStaticOffset(pNode, g.paramType, g.paramCast) + scene.distanceOffset;
-        const f32 fovyScale = *agl::utl::GetInheritedFovyScale(pNode, g.paramType, g.paramCast);
+            scene.distanceOffset + limit + *agl::utl::GetInheritedStaticOffset(pNode, s_LodParamType, s_LodParamCast);
+        const f32 offset = *agl::utl::GetInheritedStaticOffset(pNode, s_LodParamType, s_LodParamCast) + scene.distanceOffset;
+        const f32 fovyScale = *agl::utl::GetInheritedFovyScale(pNode, s_LodParamType, s_LodParamCast);
         limit = (fovyScale * offsetLimit) / scene.fovy - offset;
     }
     if (depth > limit) return lod;
@@ -738,7 +734,7 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGl
     const s32 cubeAdjust = (params.flags & ModelInfoFlag::CubeMapLod) ? -1 : 0;
     const s32 rampLods = (n < 5 ? n : 5) + cubeAdjust;
     const f32 levelScale =
-        params.maxLevelScale * *agl::utl::GetInheritedMaxLevelDistScale(pNode, g.paramType, g.paramCast);
+        params.maxLevelScale * *agl::utl::GetInheritedMaxLevelDistScale(pNode, s_LodParamType, s_LodParamCast);
     const f32 stepWidth = rampLods > 3 ? levelScale * 3.0f : levelScale;
     const f32 x = query.pLodTable->stepScale * (limit - depth);
     const s32 rampLod = stepWidth < x ? rampLods - 1
@@ -793,7 +789,7 @@ bool TestCubeFaceSphere(const CubeFaceCamera& c, const f32 s[4]) {
     return InsideSidePlanes(c, p[0], p[1], p[2], r);
 }
 
-QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals& g) {
+QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots) {
     const u32 n = static_cast<u32>(slots);
     const u32 i = (pool.frameSlot + 1u) % 3u;
     const u32 mark = pool.blockMark[i];
@@ -853,12 +849,12 @@ QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals&
 
     if (B.state & kQueryBlockBufferLive) {
         FinalizeQueryBuffer(B);
-        if (g.pLiveBuffers) *g.pLiveBuffers -= 1u;
+        if (s_pQueryLiveBuffers) *s_pQueryLiveBuffers -= 1u;
     }
-    InitializeQueryBuffer(B, g.device, B.pMemory, B.reportOffset, B.reportBytes);
-    if (g.pLiveBuffers) *g.pLiveBuffers += 1u;
+    InitializeQueryBuffer(B, s_QueryDevice, B.pMemory, B.reportOffset, B.reportBytes);
+    if (s_pQueryLiveBuffers) *s_pQueryLiveBuffers += 1u;
     B.state = static_cast<u8>(B.state | kQueryBlockBufferLive);
-    B.issueFrame = g.frame;
+    B.issueFrame = s_QueryFrame;
     pool.allocationCount += 1u;
     pool.allocatedSlots += n;
     return B;
@@ -879,11 +875,11 @@ bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3) {
     return res != 0;
 }
 
-void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b, const LodFlushGlobals& g) {
+void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& b) {
     if (!(inst.flags & ModelInstanceFlag::kLodChanged)) return;
     const u32 copy = inst.GetCopy();
     const u32 element = inst.GetElement(copy);
-    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + g.lodMemberOffset, &inst.lodNibbles, 4);
+    std::memcpy(b.GetCpuAddress() + static_cast<u64>(b.GetAlignedSize()) * element + s_LodMemberOffset, &inst.lodNibbles, 4);
     FlushElement(b, element);
 
     // the copies of the instance's uniform block to update
@@ -913,7 +909,7 @@ void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals
     if (v < pC[1].unk04) pC[1].unk04 = v;
 }
 
-void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) {
+void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query) {
     rec.occluderBits = static_cast<u8>(query.occluderBits);
     if (!(rec.flags & LodViewRecordFlag::KeepLod)) {
         s32 lod = query.minLod;
@@ -922,7 +918,7 @@ void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const Lod
             const s32 forced = *rec.pLodSource;
             lod = forced < query.lodCount - 1 ? forced : query.lodCount - 1;
         } else if (query.pOwner == nullptr) {
-            if (globals.ownerlessDistanceRule == 1) {
+            if (s_OwnerlessDistanceRule == 1) {
                 // a ramp over the view depth
                 const f32 depth = rec.viewDepth + query.pLodTable->distance;
                 if (depth < query.viewDepthLimit && query.lodCount >= 2) {
@@ -939,7 +935,7 @@ void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const Lod
                 }
             }
         } else {
-            lod = query.pOwner->SelectLod(rec, query, globals);
+            lod = query.pOwner->SelectLod(rec, query);
         }
         if (lod < query.minLod) lod = query.minLod;
         rec.lod = static_cast<u8>(lod);
@@ -977,8 +973,8 @@ void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst,
 
 namespace {
 void RotateQueryRecordImpl(const ModelUnit* pModel, InstanceViewRecord& q, u32 view, s32 count,
-                           bool pair, const QueryGlobals& g) {
-    const u32 frame = g.frame;
+                           bool pair) {
+    const u32 frame = s_QueryFrame;
     q.resultSum = 0;
     q.resultRatio = 0.0f;
     q.readbackFrame = 0;
@@ -1045,13 +1041,13 @@ void RotateQueryRecordImpl(const ModelUnit* pModel, InstanceViewRecord& q, u32 v
         const s32 n2 = pModel ? pModel->GetShapeCount() : 0;
         slots = static_cast<s32>((static_cast<u32>(n2) + static_cast<u32>(n)) * static_cast<u32>(count));
     }
-    q.pQueryBlock = (slots >= 1 && g.pPool && g.pAlloc) ? &AllocQueryBlock(*g.pPool, slots, *g.pAlloc) : nullptr;
+    q.pQueryBlock = (slots >= 1 && s_pQueryPool) ? &AllocQueryBlock(*s_pQueryPool, slots) : nullptr;
 }
 }  // namespace
 
 void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view,
-                       s32 count, bool pair, const QueryGlobals& g) {
-    RotateQueryRecordImpl(pModel, q, view, count, pair, g);
+                       s32 count, bool pair) {
+    RotateQueryRecordImpl(pModel, q, view, count, pair);
 }
 
 namespace {
@@ -1235,14 +1231,13 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Sh
     SetRecordCascades(rec, set.SunShadowCullSet::TestSphere(sphere, 0, skip));
 }
 
-u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,
-                           const ModelInstanceCullGlobals& cg, const QueryGlobals& qg) {
-    return kInstanceViewTable[entry & 127u](args, lg, cg, qg) ? 1u : 0u;
+u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args) {
+    return kInstanceViewTable[entry & 127u](args) ? 1u : 0u;
 }
 
 u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
-                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g) {
-    return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena, g);
+                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena) {
+    return kModelViewsTable[index & 63u](model, pViews, count, pRecs, pCalc, mask, flags, arena);
 }
 
 }  // namespace gsys

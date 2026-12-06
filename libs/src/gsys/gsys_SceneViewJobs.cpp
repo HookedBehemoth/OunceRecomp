@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "agl/agl_OcclusionDepth.h"
 
 #include "gsys/gsys_DofSettings.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -164,7 +165,7 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
         scene.pScreenSpaceShadow->UpdateView(scene.lights.pMain->direction, camera.frustum);
         break;
     case ViewJob_GpuCullCamera:
-        scene.pGpuCullCamera->Update(camera.frustum, agl::GetGraphicsDepthMode());
+        scene.pGpuCullCamera->Update(camera.frustum, agl::s_GraphicsDepthMode);
         break;
     case ViewJob_ShadowBoxes:
         CopyShadowBoxes(*scene.pShadowBoxes, viewIndex);

@@ -1,5 +1,6 @@
 // A view's start in the frame
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/util/util_Matrix.h"
@@ -21,7 +22,7 @@ const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(const ViewCameraHolder& 
     sead::Projection& projection = pAttachment != nullptr          ? *pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
-    return projection.GetProjectionMatrix(static_cast<s32>(GetGraphicsDepthMode()));
+    return projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
 }
 
 void SetEnvObjectBlocks(RmViewRecord& view, const agl::ShaderStorageBlock* pBlock, agl::ShaderStorageBlock* pBounds) {

@@ -40,7 +40,7 @@ struct Callback {
 /// The members that are translated: called here
 bool Callback::InvokeTranslated(const ColorCopyEvent& event) const {
     const engine::Addresses& game = engine::addresses;
-    if (pFunctions != hr_pMemberCallbackVirtuals) return false;
+    if (pFunctions != engine::pMemberCallbackVirtuals) return false;
     auto& pass = *static_cast<ColorCopyPass*>(pObject);
     if (pMember == game.pScenePrepare) {
         pass.Prepare(event);

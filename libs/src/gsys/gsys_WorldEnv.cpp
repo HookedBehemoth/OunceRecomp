@@ -57,8 +57,8 @@ bool WorldEnv::HasOverrides() const {
     return isSet(values448.next) || isSet(values448.previous);
 }
 
-void WorldEnv::ApplyExposure(const WorldEnvGlobals& globals) {
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyExposure() {
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr) return;
     SetSceneExposure(*pScene, adjustedExposure, exposureScale, baseExposureScale, false);
 
@@ -182,24 +182,24 @@ void WorldEnv::ApplyBlendedLight(RmScene& scene, EnvLight& light) {
     scene.overrideLightDirection = hasDirection;
 }
 
-void WorldEnv::ApplyLights(const WorldEnvGlobals& globals) {
-    const EnvPlayer& player = *globals.pPlayer;
+void WorldEnv::ApplyLights() {
+    const EnvPlayer& player = *s_pEnvPlayer;
     RmScene* pScene = GetActiveScene(player);
     if (pScene == nullptr) return;
 
-    if (auto* pLight = const_cast<EnvLightState*>(pScene->lights.pMain)) ApplyMainLight(*pLight, *globals.pManager);
+    if (auto* pLight = const_cast<EnvLightState*>(pScene->lights.pMain)) ApplyMainLight(*pLight, *s_pWorldManager);
     ApplyCharaLights(player);
-    if (RmScene* pActive = GetActiveScene(player)) ApplyCharaLightFlags(*pActive, *globals.pRoot);
+    if (RmScene* pActive = GetActiveScene(player)) ApplyCharaLightFlags(*pActive, *s_pRmRoot);
     ApplyLightColor(*pScene);
     ApplyAmbient(*pScene);
     ApplyHemisphere(*pScene);
 
-    *globals.pRainRate = values448.HasFlag(0x5d) ? values448.Get(0x5e, 0) : 1.0f;
+    *s_pRainRate = values448.HasFlag(0x5d) ? values448.Get(0x5e, 0) : 1.0f;
     if (auto* pLight = const_cast<EnvLight*>(pScene->lights.pBlended)) ApplyBlendedLight(*pScene, *pLight);
 }
 
-void WorldEnv::ApplySkyFog(const WorldEnvGlobals& globals) {
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplySkyFog() {
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr || pScene->pSkyFog == nullptr) return;
     EnvSkyFog& fog = *pScene->pSkyFog;
     // (the limits are blended to as the fog's color is)
@@ -274,8 +274,8 @@ void WorldEnv::SetVolumeFogSets(VolumeFogRecord& record) {
     if (values448.HasFlag(0x1c)) setDistances(record.sets[1], 0x1d);
 }
 
-void WorldEnv::ApplyVolumeFog(const WorldEnvGlobals& globals) {
-    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyVolumeFog() {
+    const RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr) return;
     EnvVolumeFog& fog = *pScene->pVolumeFog;
 
@@ -352,8 +352,8 @@ void WorldEnv::ApplySkyDistanceFog(RmSkyGround& sky, const EnvSkyFog* pFog) {
     sky.unk9c0 = pFog->color;
 }
 
-void WorldEnv::ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplySky(const WorldEnvOverride& override) {
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr || pScene->pSkySource == nullptr) return;
     RmSkyGround& sky = *pScene->pSkySource;
 
@@ -370,16 +370,16 @@ void WorldEnv::ApplySky(const WorldEnvGlobals& globals, const WorldEnvOverride& 
     sky.unk6b8 = std::max(pick(override.sky6b8, values.Get(0x3e, 0)), 0.0f);
 
     const f32 value = values.Get(0xf, 0);
-    if (*globals.pRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
+    if (*s_pRmRoot->ppMainScene != nullptr) pScene->unkE74 = value * baseExposureScale / exposureScale;
     pScene->unkDe8 = values.Get(0x81, 0);
     if (pScene->pSunOcclusion != nullptr) pScene->pSunOcclusion->altitude = GetParam(&WorldParam::unkFc, &WorldParam::ownUnkFc);
 }
 
-void WorldEnv::ApplyPost(const WorldEnvGlobals& globals) {
-    if (WorldGsys* pGsys = globals.pGsys) {
+void WorldEnv::ApplyPost() {
+    if (WorldGsys* pGsys = s_pWorldGsys) {
         for (s32 i = 0; i < 4; i++) pGsys->colors[i] = values.GetColor(0x76 + i, 0);
     }
-    const RmModelScene* pMainScene = *globals.pRoot->ppMainScene;
+    const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene;
     if (pMainScene == nullptr || pMainScene->pPost1a48 == nullptr) return;
     EnvPost1a48& post = *pMainScene->pPost1a48;
 
@@ -468,21 +468,21 @@ f32 WorldEnv::CalcSkyObjectIntensity(const RmScene* pScene) {
     return intensity;
 }
 
-void WorldEnv::ApplySkyObject(const WorldEnvGlobals& globals) {
-    const RmModelScene* pMainScene = *globals.pRoot->ppMainScene;
+void WorldEnv::ApplySkyObject() {
+    const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene;
     if (pMainScene == nullptr || pMainScene->pSkyObjects == nullptr) return;
-    void* pObject = pMainScene->pSkyObjects->Find(globals.skyObjectId);
+    void* pObject = pMainScene->pSkyObjects->Find(s_SkyObjectId);
     SkyObject* pSkyObject = pObject != nullptr ? CastToSkyObject(pObject) : nullptr;
     if (pSkyObject == nullptr) return;
 
     const bool isShown = (flags & Flag_ShowsSkyObject) && !std::isnan(state.frame.skyObjectOrigin.x);
     pSkyObject->SetVisible(isShown);
     if (!isShown) return;
-    const NamedCamera* pCamera = FindNamedCamera(*globals.pCameraManager, "Main");
+    const NamedCamera* pCamera = FindNamedCamera(*s_pCameraManager, "Main");
     if (pCamera == nullptr) return;
 
     PlaceSkyObject(*pSkyObject, *pCamera);
-    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    const RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     const f32 intensity = CalcSkyObjectIntensity(pScene);
 
     // the main light's color, else the sky's sun's
@@ -603,16 +603,16 @@ void WorldEnv::ApplyA18(RmScene& scene) {
     pObject->unk160 = isOverridden ? values448.GetVector(0x51) : values.GetVector(0x5a, 0);
 }
 
-void WorldEnv::ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
-    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) {
+void WorldEnv::ApplyShadows(const WorldEnvOverride& override) {
+    if (const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene) {
         if (auto* pObject = reinterpret_cast<World19c0*>(pMainScene->pObj19c0)) {
             pObject->unk3a0 = {0.0f, 0.0f};
             pObject->unk420 = clouds.translation;
         }
     }
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr) return;
-    ApplyShadowFade(*globals.pRoot);
+    ApplyShadowFade(*s_pRmRoot);
     ApplyDepthShadow(*pScene, override);
     if (pScene->pLocalShadow != nullptr) {
         ApplyLocalShadow(*pScene, *pScene->pLocalShadow);
@@ -628,17 +628,17 @@ void WorldEnv::ApplyShadows(const WorldEnvGlobals& globals, const WorldEnvOverri
         GetParam(&WorldParam::staticDepthShadowClampMax, &WorldParam::ownStaticDepthShadowClampMax);
 }
 
-void WorldEnv::ApplyViews(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyViews(const WorldEnvOverride& override) {
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr) return;
-    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) {
+    if (const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene) {
         const s32 viewCount = pMainScene->GetViewCount();
         for (s32 i = 0; i < viewCount; i++) {
             pScene->pItems[static_cast<u32>(i) < pScene->itemCount ? i : 0].unk590 = unkB7c;
         }
     }
     const f32 value = std::isnan(override.sceneDb4) ? 1.0f : override.sceneDb4;
-    if (UpdateApplied(appliedDb4, value) && globals.pPlayer->renderingMode == 0) pScene->unkDb4 = value;
+    if (UpdateApplied(appliedDb4, value) && s_pEnvPlayer->renderingMode == 0) pScene->unkDb4 = value;
 }
 
 f32 WorldEnv::CalcStarBrightness() const {
@@ -659,8 +659,8 @@ f32 WorldEnv::CalcStarBrightness() const {
     return DayWindow::Between(comeOut, areOut).GetProgress(state.timeOfDay);
 }
 
-void WorldEnv::ApplyStars(const WorldEnvGlobals& globals) {
-    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyStars() {
+    const RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr || pScene->pStars == nullptr) return;
     EnvStars& stars = *pScene->pStars;
 
@@ -690,8 +690,8 @@ void WorldEnv::SetDofOverrides(DofSettings& dof) const {
     dof.SetSettings(settings, Slot, -1);
 }
 
-void WorldEnv::ApplyDofSettings(const WorldEnvGlobals& globals) {
-    const RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyDofSettings() {
+    const RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr || pScene->pDofSettings == nullptr) return;
     DofSettings& dof = *pScene->pDofSettings;
     const auto getIndex = [](u32 slot) { return slot < DofSettings::SlotCount ? slot : 0; };
@@ -705,7 +705,7 @@ void WorldEnv::ApplyDofSettings(const WorldEnvGlobals& globals) {
         mark(view.focusMask, dofSlot);
     }
     if (static_cast<s32>(dofSlot) > 1) {
-        WorldGsys& gsys = *globals.pGsys;
+        WorldGsys& gsys = *s_pWorldGsys;
         WorldGsys::CloudWind& wind = gsys.cloudWinds[gsys.frameIndex < 2 ? gsys.frameIndex : 0];
         wind.isSet = 1;
         wind.x = dofFocus.fNumber;
@@ -793,20 +793,20 @@ void WorldEnv::ApplyOverrideWords(RmScene& scene) const {
     scene.hasOverride67 = values448.HasFlag(0x67);
 }
 
-void WorldEnv::ApplyWeather(const WorldEnvGlobals& globals) {
-    RmScene* pScene = GetActiveScene(*globals.pPlayer);
+void WorldEnv::ApplyWeather() {
+    RmScene* pScene = GetActiveScene(*s_pEnvPlayer);
     if (pScene == nullptr) return;
     if (state.isReset == 1 && pScene->pCubeProbe != nullptr) {
         pScene->pCubeProbe->flags |= agl::env::CubeCopyFlag::kRestart;
         pScene->pCubeProbe->burstFrames = -1;
     }
-    if (const RmModelScene* pMainScene = *globals.pRoot->ppMainScene) ApplyViewWords(*pScene, *pMainScene);
+    if (const RmModelScene* pMainScene = *s_pRmRoot->ppMainScene) ApplyViewWords(*pScene, *pMainScene);
 
     const f32 sum = shadowFade + mainLight.darkness;
     const f32 value = sum > 1.0f ? 1.0f : sum;
     if (UpdateApplied(appliedDa4, value)) pScene->unkDa4 = value;
     ApplyRain(*pScene);
-    ApplyModelPart(*globals.pManager);
+    ApplyModelPart(*s_pWorldManager);
     ApplyCloudRatio(*pScene);
     if (EnvWhiteBalance* pWhiteBalance = pScene->pWhiteBalance) {
         pWhiteBalance->temperature = values.Get(0x2e, 0);
@@ -820,21 +820,21 @@ void WorldEnv::ApplyWeather(const WorldEnvGlobals& globals) {
     ApplyOverrideWords(*pScene);
 }
 
-void WorldEnv::Apply(const WorldEnvGlobals& globals, const WorldEnvOverride& override) {
+void WorldEnv::Apply(const WorldEnvOverride& override) {
     nn::os::LockMutex(&mutex);
     if (flags & Flag_Active) {
-        ApplyExposure(globals);
-        ApplyLights(globals);
-        ApplySkyFog(globals);
-        ApplyVolumeFog(globals);
-        ApplySky(globals, override);
-        ApplyPost(globals);
-        ApplySkyObject(globals);
-        ApplyShadows(globals, override);
-        ApplyViews(globals, override);
-        ApplyStars(globals);
-        ApplyDofSettings(globals);
-        ApplyWeather(globals);
+        ApplyExposure();
+        ApplyLights();
+        ApplySkyFog();
+        ApplyVolumeFog();
+        ApplySky(override);
+        ApplyPost();
+        ApplySkyObject();
+        ApplyShadows(override);
+        ApplyViews(override);
+        ApplyStars();
+        ApplyDofSettings();
+        ApplyWeather();
     }
     nn::os::UnlockMutex(&mutex);
 }

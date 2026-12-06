@@ -193,15 +193,15 @@ void WorldEnv::UpdateSkyFogLimit(const WorldEnvOverride& override) {
     skyFogLimit = StepTowards(skyFogLimit, isLimited ? 1.0f : 0.0f, state.frame.frames * skyFogLimitSpeed);
 }
 
-void WorldEnv::Update(const WorldEnvUpdateGlobals& globals, const WorldEnvInput& input,
+void WorldEnv::Update(const WorldEnvInput& input,
                       const WorldEnvOverride& override) {
     nn::os::LockMutex(&mutex);
     SetInput(input);
     UpdateDay();
     UpdateSunMotion();
     if (flags & Flag_Active) {
-        SelectPalettes(globals, override);
-        UpdateExposure(*globals.pPlayer->pScene);
+        SelectPalettes(override);
+        UpdateExposure(*s_pEnvPlayer->pScene);
         UpdateShade();
         UpdateSettings(override);
         UpdateLightning(input.lightning);
@@ -212,8 +212,8 @@ void WorldEnv::Update(const WorldEnvUpdateGlobals& globals, const WorldEnvInput&
         UpdateFades();
         UpdateDayParts();
         UpdateSkyFogLimit(override);
-        dofHeat += 0.001f + 0.004f * globals.pManager->random.GetF32();
-        UpdateDof(globals, override);
+        dofHeat += 0.001f + 0.004f * s_pWorldManager->random.GetF32();
+        UpdateDof(override);
     }
     nn::os::UnlockMutex(&mutex);
 }

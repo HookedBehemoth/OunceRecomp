@@ -161,7 +161,7 @@ ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
     if (layer == PipelineSlot::NoLayer) return nullptr;
     const auto& layers = *static_cast<const DisplayLayers*>(hr_pDisplayRenderer);
     void* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.count ? layer : 0];
-    return static_cast<ViewCameraHolder*>(Cast(pLayer, hr_pLayer3DType, hr_pLayer3DTypeVtable, kVirtual_LayerCast));
+    return static_cast<ViewCameraHolder*>(Cast(pLayer, engine::pLayer3DType, engine::pLayer3DTypeVtable, kVirtual_LayerCast));
 }
 
 /// What a view's item holds of its layer
@@ -179,12 +179,12 @@ ItemCameras FindCameras(ViewCameraHolder* pHolder) {
     const ViewCameraAttachment* pAttachment = pHolder->GetUsedAttachment();
     void* pCamera = pAttachment != nullptr ? const_cast<void*>(static_cast<const void*>(&pAttachment->GetCamera()))
                     : pHolder->pCamera != nullptr ? const_cast<void*>(static_cast<const void*>(pHolder->pCamera))
-                                                  : hr_pDefaultCamera;
+                                                  : engine::pDefaultCamera;
     void* pProjection = pAttachment != nullptr ? static_cast<void*>(pAttachment->pProjection)
                         : pHolder->pProjection != nullptr ? static_cast<void*>(pHolder->pProjection)
-                                                          : hr_pDefaultProjection;
-    cameras.pCamera = Cast(pCamera, hr_pCubeQueryType, hr_pCubeQueryTypeVtable, kVirtual_Cast);
-    cameras.pProjection = Cast(pProjection, hr_pPerspectiveType, hr_pPerspectiveTypeVtable, kVirtual_Cast);
+                                                          : engine::pDefaultProjection;
+    cameras.pCamera = Cast(pCamera, engine::pCubeQueryType, engine::pCubeQueryTypeVtable, kVirtual_Cast);
+    cameras.pProjection = Cast(pProjection, engine::pPerspectiveType, engine::pPerspectiveTypeVtable, kVirtual_Cast);
     return cameras;
 }
 
@@ -192,7 +192,7 @@ ItemCameras FindCameras(ViewCameraHolder* pHolder) {
 ItemCameras GetEmptyCameras() {
     auto* pCamera = &hr_pEmptyViewCamera;
     pCamera->UpdateMatrix();
-    return {nullptr, pCamera, hr_pEmptyViewProjection};
+    return {nullptr, pCamera, engine::pEmptyViewProjection};
 }
 
 template <typename T>
@@ -278,7 +278,7 @@ bool IsDemoEnding() {
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {
     constexpr u32 kDemoEnding = 1u << 13;
-    void* pType = hr_pLodParamType;
+    void* pType = engine::pLodParamType;
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const bool isEnding = IsDemoEnding();
     const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = static_cast<u8>(FocusMode::kDirect);

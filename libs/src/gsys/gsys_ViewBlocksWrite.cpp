@@ -1,5 +1,6 @@
 // The writes of a view's camera blocks: the frame's reset, the cameras and the setup.
 #include <bit>
+#include "agl/agl_OcclusionDepth.h"
 
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_EnvUniformBlock.h"
@@ -171,7 +172,7 @@ void RmViewRecord::WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& 
     if (!always && (camera.flags46a & RenderViewCamera::Flag46a_Started) == 0) return;
     const agl::UniformBlock& block = camera.viewBlock;
     if (!cameraCut) CopyPreviousMatrices(block);
-    WriteViewCameraMembers(camera, view, projection, depthFrustum, viewMask, GetGraphicsDepthMode() != 0);
+    WriteViewCameraMembers(camera, view, projection, depthFrustum, viewMask, agl::s_GraphicsDepthMode != 0);
     if (cameraCut) RepeatMatrices(block);
     if (index != 0) CopyFirstCamera(pCameras[0].viewBlock, block);
     WriteClusterAndDepthGrid(camera);

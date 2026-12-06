@@ -72,11 +72,10 @@ void SceneEnvValues::Update(const EnvPaletteRequest& request) {
     UpdateEnvValueSources(*this, request);
 }
 
-void WorldEnv::SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvUpdateGlobals& globals,
-                             const WorldEnvOverride& override) {
+void WorldEnv::SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) {
     const u64 asked = override.flags;
     const EnvPaletteName& ofEvent = state.pEvent->palette;
-    const EnvPaletteName& ofManager = globals.pManager->palette;
+    const EnvPaletteName& ofManager = s_pWorldManager->palette;
     if (ofEvent.IsSet() || ofManager.IsSet()) {
         pRequest->palette = ofEvent.IsSet() ? ofEvent : ofManager;
         pRequest->jumps = 1;
@@ -131,8 +130,7 @@ void WorldEnv::SelectFirstLayer(EnvPaletteRequest* pRequest, const WorldEnvOverr
     pRequest->holdsLayers = 1;
 }
 
-void WorldEnv::SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvUpdateGlobals& globals,
-                                const WorldEnvOverride& override) {
+void WorldEnv::SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) {
     EnvPaletteLayer& layer = pRequest->eventLayer;
     if (state.pEvent->eventLayer.IsSet()) {
         layer.name = state.pEvent->eventLayer;
@@ -141,8 +139,8 @@ void WorldEnv::SelectEventLayer(EnvPaletteRequest* pRequest, const WorldEnvUpdat
     } else if (override.flags & WorldEnvOverride::Flag_EventLayer) {
         layer = override.eventLayer;
         pRequest->holdsLayers = 1;
-    } else if (globals.pJobPalettePath != nullptr && globals.pJobPalettePath[0] != '\0') {
-        layer.name.SetFromPath(globals.pJobPalettePath);
+    } else if (s_pJobPalettePath != nullptr && s_pJobPalettePath[0] != '\0') {
+        layer.name.SetFromPath(s_pJobPalettePath);
         layer.speed = EnvPaletteSpeed::Frames90;
     } else {
         layer.speed = paletteSpeeds[PaletteSpeedIndex_EventLayer];
@@ -170,7 +168,7 @@ void WorldEnv::SelectLocalLayer(EnvPaletteRequest* pRequest, const WorldEnvOverr
     paletteSpeeds[PaletteSpeedIndex_LocalLayer] = layer.speed;
 }
 
-void WorldEnv::SelectPalettes(const WorldEnvUpdateGlobals& globals, const WorldEnvOverride& override) {
+void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
     constexpr u32 EventFlags = Flag_EventPalette | Flag_EventAreaLayer | Flag_EventLocalLayer | Flag_EventLayer;
     EnvPaletteRequest request;
     request.timeOfDay = state.timeOfDay;
@@ -187,12 +185,12 @@ void WorldEnv::SelectPalettes(const WorldEnvUpdateGlobals& globals, const WorldE
         flagsCf8 &= ~EventFlags;
     }
 
-    SelectPalette(&request, globals, override);
+    SelectPalette(&request, override);
     SelectAreaLayer(&request, override);
     SelectFirstLayer(&request, override);
     if (state.unk02 == 1 && (request.areaLayer.hasWeight & 1)) request.jumps = 0;
     paletteSpeeds[PaletteSpeedIndex_AreaLayer] = request.areaLayer.speed;
-    SelectEventLayer(&request, globals, override);
+    SelectEventLayer(&request, override);
     SelectLocalLayer(&request, override);
 
     if (state.isSkipped == 1 && request.speed < EnvPaletteSpeed::Frames90) {

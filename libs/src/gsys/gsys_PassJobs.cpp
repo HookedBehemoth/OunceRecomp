@@ -26,7 +26,7 @@ constexpr s32 kEvent_Begin = 0;
 constexpr s32 kEvent_End = 4;
 
 void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, s32 kind) {
-    if (engine::HasVirtuals(&view.observer, hr_pEmptyViewObserver)) return;
+    if (engine::HasVirtuals(&view.observer, engine::pEmptyViewObserver)) return;
     PassDrawEvent event;
     event.pHolder = &holder.GetJobHolder();
     event.kind = kind;

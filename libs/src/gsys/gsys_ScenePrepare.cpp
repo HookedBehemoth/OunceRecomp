@@ -58,7 +58,7 @@ void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
 
 /// The foliage's work into a list of its own, or into the frame's; what follows it waits on the events either way
 void ColorCopyPass::DispatchFoliage(agl::DrawHolder& holder, RmViewRecord& view) {
-    auto& foliage = *static_cast<FoliageSystem*>(hr_pFoliageSystem);
+    auto& foliage = *s_pFoliageSystem;
     agl::DrawHolder compute;
     if (UsesCompute(ListOption_Foliage)) {
         agl::BeginComputeList(compute, &holder, listOptions & ListOption_Compute, 0, kAnySortKey);

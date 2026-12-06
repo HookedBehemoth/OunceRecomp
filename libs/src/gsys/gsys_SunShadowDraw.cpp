@@ -193,7 +193,7 @@ s32 ShadowEntryObject::GetKind() const {
     return static_cast<s32>(engine::CallVirtual<u32>("shadow_entry_kind", kEntryKindSlot, this));
 }
 
-s32 ShadowEntryObject::GetBoundKind() { return *hr_pShadowEntryKind; }
+s32 ShadowEntryObject::GetBoundKind() { return *engine::pShadowEntryKind; }
 
 void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { reinterpret_cast<agl::SystemTextureTable*>(pView)->Write(mode); }
 

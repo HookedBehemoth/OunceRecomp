@@ -47,7 +47,7 @@ DepthWeight MakeNearWeight(const DofDraw& draw, f32 a, f32 b) {
 f32 CalcClipDepth(const DofDraw& draw, f32 z) {
     const f32 n = draw.nearZ;
     const f32 f = draw.farZ;
-    const u32 mode = agl::GetGraphicsDepthMode();
+    const u32 mode = agl::s_GraphicsDepthMode;
     if (draw.flagB == 1) {
         if (mode == 0) return (z * (f + n) - n * (f + f)) / (z * (n - f));
         return mode == 1 ? n * (z - f) / (z * (n - f)) : 0.0f;
@@ -94,7 +94,7 @@ void DofFinalUniform::MakeRange(f32 (&out)[4], const DofDraw& draw) {
 
 /// Where a program samples depths: from the clip space, and which half of it
 void DofFinalUniform::MakeDepthMode(f32 (&out)[4]) {
-    const u32 mode = agl::GetGraphicsDepthMode();
+    const u32 mode = agl::s_GraphicsDepthMode;
     out[0] = mode == 0 ? -1.0f : 0.0f;
     out[1] = mode < 2 ? 1.0f : 0.0f;
 }

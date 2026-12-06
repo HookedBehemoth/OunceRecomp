@@ -7,7 +7,7 @@ namespace {
 
 template <typename Event>
 JobEventHandlerList<Event>& GetCoreList(JobEventHandlerList<Event>* pLists) {
-    const u32 core = GetCoreIndex(GetCoreIndexSlot());
+    const u32 core = GetCoreIndex(s_CoreIndexSlot);
     return pLists[core < kJobEventCoreCount ? core : 0];
 }
 

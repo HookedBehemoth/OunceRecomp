@@ -1494,17 +1494,15 @@ constexpr u8 ForceKind2 = 1u << 7;
 
 struct InstanceViewRecord;
 struct LodQuery;
-struct LodGlobals;
 
 /// The scene as the LOD owner ([model+0x88]): the words the LOD choice reads, at the scene's offsets.
 struct SceneLodSettings {
     virtual ~SceneLodSettings() = default;
-    /// The owner's LOD of one subject in one view (the vtable's first LOD function): the scene's rule. (globals: libs'
-    /// record of the engine globals the rule reads)
-    virtual s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const;
+    /// The owner's LOD of one subject in one view (the vtable's first LOD function): the scene's rule.
+    virtual s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query) const;
     /// The owner's LOD entry (the vtable's second LOD function, the one the cull calls): CalcLod
-    virtual s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const {
-        return CalcLod(rec, query, globals);
+    virtual s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query) const {
+        return CalcLod(rec, query);
     }
 
     const LodSceneParams* pParams = nullptr;  // +0xd50
@@ -1611,13 +1609,11 @@ static_assert(NN_OFFSETOF(ResourceOwner, pLoaded) == 0xa0);
 
 constexpr u32 ResourceSlotReady = 1u << 16;
 
-struct LodGlobals;
-
 struct ResourceSlot {
     /// Its model; null: not loaded
-    const ModelUnit* GetReadyUnit(const LodGlobals& g) const;
+    const ModelUnit* GetReadyUnit() const;
     /// The same without the owner's part
-    const ModelUnit* GetLoadedUnit(const LodGlobals& g) const;
+    const ModelUnit* GetLoadedUnit() const;
 
     const ResourceOwner* pOwner = nullptr;    // +0x00
     const ResourceHandle* pHandle = nullptr;  // +0x08
@@ -1707,24 +1703,20 @@ struct LodQuery {
     u32 subjectIsInstance = 0;                // +0x40
 };
 
-struct LodGlobals;
 /// The scene's LOD rule (SceneLodSettings::CalcLod's default): the gates, then the screen-size rule or the distance
 /// rule; the LOD before the minimum clamp
-s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& g);
+s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query);
 
-inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals) const {
-    return EvalSceneLodRule(rec, query, globals);
+inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& query) const {
+    return EvalSceneLodRule(rec, query);
 }
 
-/// The globals the LOD choice reads.
-struct LodGlobals {
-    u8 ownerlessDistanceRule = 1;    // set by the system's init, so the size-table rule is not used
-    u64 loaderTlsLow = 0;            // the loader threads' TLS value range
-    u64 loaderTlsHigh = 0;
-    u64 currentTls = 0;              // the calling thread's TLS value
-    agl::utl::ParameterTypeId paramType{};  // the ModelLodParam node's parent walk
-    agl::utl::ParameterCastFn paramCast = nullptr;
-};
+__attribute__((weak)) extern const u8 s_OwnerlessDistanceRule;
+__attribute__((weak)) extern const u64 s_LoaderTlsLow;
+__attribute__((weak)) extern const u64 s_LoaderTlsHigh;
+__attribute__((weak)) extern const u64 s_CurrentTls;
+__attribute__((weak)) extern const agl::utl::ParameterTypeId s_LodParamType;
+__attribute__((weak)) extern const agl::utl::ParameterCastFn s_LodParamCast;
 
 /// A texture of the scene's pool, or a member of one's set
 struct SceneTexture {

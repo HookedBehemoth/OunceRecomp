@@ -59,7 +59,7 @@ struct EnvSmallViewBlock {
     u8 updated = 0;                              // +0x770
 
     /// The camera and projection from the source (f_831f94e0)
-    void UpdateCamera(const EnvUpdateGlobals& globals);
+    void UpdateCamera();
 };
 
 /// EnvViewBlocks with the light clusters' data (the update's).

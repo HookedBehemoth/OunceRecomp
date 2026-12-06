@@ -82,13 +82,6 @@ struct EnvBaseRequest {
 static_assert(NN_OFFSETOF(EnvBaseRequest, timeOfDay) == 0x4c0);
 static_assert(sizeof(EnvBaseRequest) == 0x4d0);
 
-/// What the base's update needs of the engine
-struct EnvBaseGlobals {
-    f32 areaWeight = 0.0f;           // the scene's: an override palette without a name stays while it is above 0.01
-    f32 holdFrames = 0.0f;           // the frame's, for the channels' hold
-    u32* pWeatherFlags = nullptr;    // the weather's, null: none
-};
-
 struct EnvBaseSource {
     static constexpr s32 LocalChannelCount = 8;
     static constexpr u32 WeatherFlag_Event9 = 1u << 3;    // the event's palette sets the group with this index
@@ -106,7 +99,7 @@ struct EnvBaseSource {
     EnvPaletteChannel areaChannel;                     // +0x2b38
 
     /// The frame's layers (f_834378d0)
-    void Update(const EnvBaseRequest& request, const EnvBaseGlobals& globals);
+    void Update(const EnvBaseRequest& request, f32 areaWeight, f32 holdFrames, u32* pWeatherFlags);
 
 private:
     void SelectLocalChannel();

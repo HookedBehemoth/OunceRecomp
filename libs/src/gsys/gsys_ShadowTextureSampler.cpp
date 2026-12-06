@@ -52,7 +52,7 @@ void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
 
     // The old view released and cleared (its word08 kept), then the source's taken
     if (viewId != -1) {
-        GetTextureViewManager().ReleaseView(viewId);
+        s_pTextureViewManager->ReleaseView(viewId);
         viewId = -1;
         viewDescriptor.word00 = 0;
         viewDescriptor.word10 = 0;
@@ -72,7 +72,7 @@ void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
         descriptor.word08 = viewDescriptor.word08;
         descriptor.word10 = viewDescriptor.word10;
         descriptor.word18 = viewDescriptor.word18;
-        viewId = GetTextureViewManager().ReferenceView(viewId, descriptor, viewExtra);
+        viewId = s_pTextureViewManager->ReferenceView(viewId, descriptor, viewExtra);
     }
     viewFlags = source.viewFlags;
     viewFlagsBA = source.viewFlagsBA;

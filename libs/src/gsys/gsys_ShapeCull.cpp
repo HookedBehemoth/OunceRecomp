@@ -327,9 +327,9 @@ nn::gfx::Buffer* BlocksSlotAt(const nn::g3d::ShapeObj& item, u32 copy, u32 k) {
 }
 
 void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, s32 member,
-                          const void* pWords, u32 nWords, const BlocksGlobals& g) {
+                          const void* pWords, u32 nWords) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
-    const u64 off = static_cast<u64>(g.members.offset[member]);
+    const u64 off = static_cast<u64>(s_ShapeMembers.offset[member]);
     for (u32 k = 0; k < item.GetCopyCount(); ++k) {
         nn::gfx::Buffer* pSlot = BlocksSlotAt(item, cur, k);
         u8* pBlk = pSlot ? static_cast<u8*>(pSlot->Map()) : nullptr;
@@ -341,7 +341,7 @@ void BlocksPlacementWrite(const ModelUnit& m, const nn::g3d::ShapeObj& item, Sha
 
 }  // namespace
 
-void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g) {
+void UpdateModelUnits(CullModelUnit& m) {
     const u32 ring = m.ring;
     if (m.placementFlags & BlocksPlacement::kAny) {
         const s32 n = m.GetShapeCount();
@@ -349,14 +349,14 @@ void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g) {
             const nn::g3d::ShapeObj& item = m.pShapeEntries[s];
             ShapeCopyRecord& rec = m.pShapeRecords[s];
             if ((m.placementFlags >> BlocksPlacement::kOffsetBit) & 1u) {
-                BlocksPlacementWrite(m, item, rec, nn::g3d::ShapeMemberTable::Member_Offset, m.offset, 3, g);
+                BlocksPlacementWrite(m, item, rec, nn::g3d::ShapeMemberTable::Member_Offset, m.offset, 3);
             }
             if ((m.placementFlags >> BlocksPlacement::kTranslationBit) & 1u) {
-                BlocksPlacementWrite(m, item, rec, nn::g3d::ShapeMemberTable::Member_Translation, m.translation, 3, g);
+                BlocksPlacementWrite(m, item, rec, nn::g3d::ShapeMemberTable::Member_Translation, m.translation, 3);
             }
             if ((m.placementFlags >> BlocksPlacement::kLodMaskBit) & 1u) {
                 const u32 w = m.lodMask;
-                BlocksPlacementWrite(m, item, rec, 8, &w, 1, g);
+                BlocksPlacementWrite(m, item, rec, 8, &w, 1);
             }
         }
         m.placementFlags &= BlocksPlacement::kClear;
@@ -376,14 +376,14 @@ void BlocksMemberCopy(u8* pDst, const u8* pSrc, s32 b, const nn::g3d::ShapeMembe
     else std::memcpy(pDst + o, pSrc + o, nn::g3d::ShapeMemberTable::SingleMemberBytes[b]);
 }
 
-void BlocksShapeRefresh(const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, u32 h, const BlocksGlobals& g) {
+void BlocksShapeRefresh(const nn::g3d::ShapeObj& item, ShapeCopyRecord& rec, u32 h) {
     const u32 cur = h & nn::g3d::RingState::CopyMask;
     const u32 count = (h >> nn::g3d::RingState::CountShift) & 3u;
     const u32 sh = (cur << 1) | ((h & 3u) << 4);
     const u64 curStale = Lsl64(nn::g3d::ShapeMemberTable::CopyMemberBits, sh);
     u64 d = rec.dirty;
     if (!(curStale & d) || count < 2) return;
-    const nn::g3d::ShapeMemberTable& tab = g.members;
+    const nn::g3d::ShapeMemberTable& tab = s_ShapeMembers;
     for (u32 i = 1;;) {
         const u32 other = (i > cur ? count : 0u) + (cur - i);
         const u32 osh = (other + (other << 3)) << 1;
@@ -849,14 +849,13 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
     }
 }
 
-void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
-                         const BlocksGlobals& g, ModelEvent& rec) {
+void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count, ModelEvent& rec) {
     m.frame = frameWord;
     if ((m.state >> BlocksState::kPreUpdateBit) & 1u) {
         m.PreUpdate(pCtx);
         m.state &= static_cast<u16>(~(1u << BlocksState::kPreUpdateBit));
     }
-    m.UpdateBlocks(pCtx, pViews, count, g, rec);
+    m.UpdateBlocks(pCtx, pViews, count, rec);
     if ((m.state >> BlocksState::kEventBit) & 1u) {
         if (m.HasListeners()) {
             rec.kind = ModelEventKind::Blocks;
@@ -872,7 +871,7 @@ void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const Mode
     m.state &= BlocksState::kEndClear;
 }
 
-void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, const BlocksGlobals& g,
+void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count,
                        ModelEvent& rec) {
     const u32 cur = m.ring & nn::g3d::RingState::CopyMask;
     if (m.pInstanceSet == nullptr) {
@@ -898,14 +897,14 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, con
             const u32 idx = pViews[i].viewIndex;
             lod |= static_cast<u32>(m.pLodBlocks[idx].record.lod) << ((idx << 2) & 31);
         }
-        const u32 s = (g.frameHalf & 1u) << 4;
+        const u32 s = (s_FrameHalf & 1u) << 4;
         const u32 mask = 0xffffu << s;
         lod <<= s;
         if ((mask & m.lodMask) != lod) {
             m.lodMask = (m.lodMask & ~mask) | (lod & mask);
             m.placementFlags |= static_cast<u16>(1u << BlocksPlacement::kLodMaskBit);
         }
-        m.UpdateUnits(g);
+        m.UpdateUnits();
     }
     u32 h = m.ring;
     if ((h >> (4u | (h & 3u))) & 1u) {
@@ -923,7 +922,7 @@ void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, con
             }
             h = m.ring;
             m.ring = static_cast<u16>(((pending & 7u) << 4) | h);
-            BlocksShapeRefresh(m.pShapeEntries[s], srec, h, g);
+            BlocksShapeRefresh(m.pShapeEntries[s], srec, h);
         }
     }
     h = m.ring;
@@ -940,15 +939,14 @@ namespace {
 constexpr s32 MaxCullViews = 32;
 }
 
-void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena,
-               const ModelCullGlobals& g) {
+void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena) {
     ShapePrepareFrame frame;
-    const u32 entry = PrepareCpuShapes(model, flags, pViews, viewCount, ctx.prepare, arena, g.blocks.members, frame);
+    const u32 entry = PrepareCpuShapes(model, flags, pViews, viewCount, ctx.prepare, arena, s_ShapeMembers, frame);
 
     ModelViewRecord records[MaxCullViews + 1];
     const s32 count = static_cast<s32>(viewCount);
     const u32 viewResult = model.CullViews(entry, pViews, count, records, ctx.calc, frame.viewMask, frame.flags,
-                                           static_cast<s32>(arena), g.views);
+                                           static_cast<s32>(arena));
 
     u32 taken = CullCpuShapesCubeFaces(model, viewResult, ctx.cubes, frame.viewTests).result;
     if (model.pMaterialSet->passFlagsAny != 0 && model.pManager != nullptr) {
@@ -957,7 +955,7 @@ void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount
     if (model.viewResult != 0) CullCpuShapesShapeLists(model, records, *ctx.pLists, arena);
 
     if (model.viewResult != 0 || (taken & 1u) != 0) {
-        CullCpuShapesBlocks(model, ctx.pPipeline, ctx.frame, pViews, count, g.blocks, frame.event);
+        CullCpuShapesBlocks(model, ctx.pPipeline, ctx.frame, pViews, count, frame.event);
     } else {
         model.state &= BlocksState::kEndClear;
     }

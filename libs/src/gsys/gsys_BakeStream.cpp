@@ -42,15 +42,15 @@ void BakeStream::RequestSceneFile() {
     }
 }
 
-void BakeStream::UpdateProbes(const BakeStreamGlobals& globals) {
-    const ProbeScene& scene = *globals.pProbes->pScene;
+void BakeStream::UpdateProbes() {
+    const ProbeScene& scene = *s_pProbeManager->pScene;
     if (scene.state != ProbeScene::State_Ready) return;
     if (pProbeState == nullptr) {
         pProbeState = new (pHeap, HeapAlignment) ProbeStreamState;
         pProbeState->Initialize(*scene.pGrid, pHeap);
         pProbeState->unk39 = unk3f8;
     }
-    const nn::util::Float3 position = globals.pFocus->GetPosition();
+    const nn::util::Float3 position = s_pBakeFocus->GetPosition();
     if (!IsPosition(position) || pProbeState == nullptr) return;
     pProbeState->position = position;
     pProbeState->Update();
@@ -59,26 +59,26 @@ void BakeStream::UpdateProbes(const BakeStreamGlobals& globals) {
     nn::os::LockMutex(&probes.mutex);
     probes.position = position;
     nn::os::UnlockMutex(&probes.mutex);
-    for (s32 i = probes.levelCount - 2; i >= 0; --i) probes.levels.get(i).Update(*pProbeState, *globals.pProbes->pWorker);
+    for (s32 i = probes.levelCount - 2; i >= 0; --i) probes.levels.get(i).Update(*pProbeState, *s_pProbeManager->pWorker);
 }
 
-void BakeStream::Update(const BakeStreamGlobals& globals) {
-    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
+void BakeStream::Update() {
+    GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner);
     if (pResource == nullptr) return;
     const auto isReady = [&] {
         if (pResource->pParam == nullptr) return false;
         if ((pStage != nullptr ? pStage->pParam : nullptr) != pResource->pParam) {
-            if (!ReleaseFiles(globals)) return false;
-            if (pStage != nullptr) ReleaseStageResource(pStage, globals.pReleaseQueue);
+            if (!ReleaseFiles()) return false;
+            if (pStage != nullptr) ReleaseStageResource(pStage, s_pReleaseQueue);
             pStage = pResource;
             ++pResource->refCount;
-            SetUpStage(globals);
+            SetUpStage();
         }
         return pStage != nullptr && pStage->pParam != nullptr;
     };
     if (isReady()) {
         if (mode == Mode_Grid) {
-            if ((isConfigTaken & 1) == 0 && configHandle.Poll(globals.pReleaseQueue)) {
+            if ((isConfigTaken & 1) == 0 && configHandle.Poll(s_pReleaseQueue)) {
                 GameBancParamResource* pNew = configHandle.pResource;
                 if (pNew != nullptr && (pNew->pParam == nullptr ||
                                         agl::utl::CastParameterObject(pNew->pParam, BakeSceneLayerConfigTypeId) ==
@@ -88,11 +88,11 @@ void BakeStream::Update(const BakeStreamGlobals& globals) {
                 if (pNew != nullptr) ++pNew->refCount;
                 GameBancParamResource* pOld = pConfig;
                 pConfig = pNew;
-                if (pOld != nullptr) ReleaseStageResource(pOld, globals.pReleaseQueue);
+                if (pOld != nullptr) ReleaseStageResource(pOld, s_pReleaseQueue);
                 isConfigTaken = 1;
             }
             if ((isConfigTaken & 1) != 0) {
-                const nn::util::Float3 position = globals.pFocus->GetPosition();
+                const nn::util::Float3 position = s_pBakeFocus->GetPosition();
                 path.terminate();
                 if (IsPosition(position) && path.cstr()[0] != '\0') {
                     nn::os::LockMutex(&mutex);
@@ -103,9 +103,9 @@ void BakeStream::Update(const BakeStreamGlobals& globals) {
         } else if (mode == Mode_SceneFile) {
             RequestSceneFile();
         }
-        if (mode == Mode_SceneFile || mode == Mode_Grid) UpdateProbes(globals);
+        if (mode == Mode_SceneFile || mode == Mode_Grid) UpdateProbes();
     }
-    ReleaseStageResource(pResource, globals.pReleaseQueue);
+    ReleaseStageResource(pResource, s_pReleaseQueue);
 }
 
 }  // namespace gsys

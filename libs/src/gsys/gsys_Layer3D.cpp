@@ -1,4 +1,5 @@
 #include "gsys/gsys_EnvCubeCapture.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Layer3D.h"
@@ -152,7 +153,7 @@ void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
         engine::CallVirtual<void>("work_item_camera", kWorkItemCamera, pItem, &view);
     }
     if (pipeline.pObject32f0 != nullptr) FlipDebugView(pipeline.pObject32f0, &view);
-    const u32 depthMode = static_cast<u32>(hr_pGraphicsDepthMode);
+    const u32 depthMode = agl::s_GraphicsDepthMode;
     view.WriteCameras((pipeline.flags3b14 & kPipelineCameraCut) != 0, depthMode != 0);
     if (PipelineListener* pListener = GetPipelineListener(pipeline)) pListener->SendCameraWritten(view, pipeline);
 }

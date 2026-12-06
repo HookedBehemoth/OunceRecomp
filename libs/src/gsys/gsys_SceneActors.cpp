@@ -33,7 +33,7 @@ bool IsPlaced(const SceneActor& actor) {
 /// The actor's own model is loaded and shown
 bool IsShown(const SceneActor& actor, const SceneModelManager& models) {
     if (actor.pSlot == nullptr) return false;
-    const ModelUnit* pUnit = actor.pSlot->GetReadyUnit(GetModelLoaders());
+    const ModelUnit* pUnit = actor.pSlot->GetReadyUnit();
     const SceneActorModel* pModel = models.GetModel(actor);
     if (pUnit == nullptr || pModel == nullptr || pModel->pActor != &actor) return false;
     return (pUnit->pInstanceSet == nullptr ? pUnit->viewMask & 1u : pModel->pInstance->flags & 1u) != 0;
@@ -61,7 +61,7 @@ const ModelUnit* SceneModelManager::GetReadyModel(const ActorInfoRecord& info) c
     const ResourceSlot& slot = pSlots[index < slotCount ? index : 0];
     const auto* pOwner = reinterpret_cast<const SceneModelSlotOwner*>(slot.pOwner);   // (of the manager's own class)
     if (pOwner == nullptr || *pOwner->pLoaded == 0) return nullptr;
-    return slot.GetLoadedUnit(GetModelLoaders());
+    return slot.GetLoadedUnit();
 }
 
 // ---- The rules -------------------------------------------------------------------------------------------------------
@@ -175,30 +175,29 @@ void EnvBa0::UpdateActor(SceneActor& actor, const ModelUnit& model, u32 frame) {
 
 // ---- The frame's actors ----------------------------------------------------------------------------------------------
 
-void EnvBe8::UpdateActor(SceneActor& actor, u32 frame, WaterVolumeObject& water, EnvBa0& lights,
-                         const SceneActorGlobals& globals) {
+void EnvBe8::UpdateActor(SceneActor& actor, u32 frame, WaterVolumeObject& water, EnvBa0& lights) {
     if (actor.pInfo == nullptr || actor.pInfo->pSwitches == nullptr) return;
-    const ModelUnit* pModel = globals.pModels->GetReadyModel(*actor.pInfo);
-    if (!IsPlaced(actor) || !IsShown(actor, *globals.pModels) || pModel == nullptr) return;
+    const ModelUnit* pModel = s_pSceneModels->GetReadyModel(*actor.pInfo);
+    if (!IsPlaced(actor) || !IsShown(actor, *s_pSceneModels) || pModel == nullptr) return;
     if (ModelInfo* pInfo = GetInfo(*pModel)) RegisterWaterVolumes(actor, *pModel, *pInfo, frame, water);
     nn::os::LockMutex(&lights.mutex);
     lights.UpdateActor(actor, *pModel, frame);
     nn::os::UnlockMutex(&lights.mutex);
 }
 
-void EnvBe8::Update(WaterVolumeObject& water, EnvBa0& lights, const SceneActorGlobals& globals) {
-    if (globals.pActors == nullptr) return;
-    const SceneActorList::Copy& actors = globals.pActors->GetCopy();
-    const u32 frame = *globals.pFrameCounter;
+void EnvBe8::Update(WaterVolumeObject& water, EnvBa0& lights) {
+    if (s_pSceneActors == nullptr) return;
+    const SceneActorList::Copy& actors = s_pSceneActors->GetCopy();
+    const u32 frame = *s_pSceneFrameCounter;
     if (next >= actors.count) {
         next = 0;
-        roundStart = *globals.pFrameCounter;
+        roundStart = *s_pSceneFrameCounter;
     }
     const u32 first = next;
     const u32 share = frameCount - 1 != 0 ? actors.count / (frameCount - 1) : 0;
     for (u32 i = first; i != actors.count; ++i) {
         if (next - first >= share) return;
-        if (SceneActor* pActor = actors.ppActors[i]) UpdateActor(*pActor, frame, water, lights, globals);
+        if (SceneActor* pActor = actors.ppActors[i]) UpdateActor(*pActor, frame, water, lights);
         next += 1;
     }
 }
@@ -252,15 +251,15 @@ void EnvBa0::UpdateAttachments(const EnvBe8& actors, f32 step) {
     while (overCount > 0) FreeAttachment(*pOver[--overCount]);
 }
 
-bool EnvBa0::UpdateActors(const EnvBe8& actors, const SceneActorGlobals& globals) {
+bool EnvBa0::UpdateActors(const EnvBe8& actors) {
     bool hasActors = true;
     nn::os::LockMutex(&mutex);
     nn::os::LockMutex(&attachmentMutex);
-    if ((flags & Flag_NewActors) != 0) hasActors = globals.pActors != nullptr;
+    if ((flags & Flag_NewActors) != 0) hasActors = s_pSceneActors != nullptr;
     if ((flags & Flag_NewActors) != 0 && hasActors) {
         if ((flags & Flag_FreeAttachments) != 0) {
             flags &= ~Flag_FreeAttachments;
-            FreeAllAttachments(*globals.pModels);
+            FreeAllAttachments(*s_pSceneModels);
         }
         UpdateAttachments(actors, pModelScene->objects.lodScale);
     }
@@ -281,9 +280,9 @@ void EnvBa0::AddModelUnits(ModelUnitRegistry& registry) {
     flags &= ~Flag_NewModels;
 }
 
-void EnvBa0::UpdateFrame(const EnvBe8& actors, s32 time, const SceneActorGlobals& globals) {
-    if ((flags & Flag_NewModels) != 0) AddModelUnits(*globals.pRegistry);
-    if (actorPauseCount == 0 && !UpdateActors(actors, globals)) return;
+void EnvBa0::UpdateFrame(const EnvBe8& actors, s32 time) {
+    if ((flags & Flag_NewModels) != 0) AddModelUnits(*s_pModelUnitRegistry);
+    if (actorPauseCount == 0 && !UpdateActors(actors)) return;
     if (pLightTimeResource != nullptr && pLightTimeResource->pParam != nullptr) UpdateLightTimeTables(time);
     UpdateLightFades(pModelScene->deltaTime);
     UpdateSceneLightFades(pModelScene->deltaTime);

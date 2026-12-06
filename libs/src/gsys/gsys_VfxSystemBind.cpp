@@ -162,7 +162,7 @@ private:
             const auto& gsys = *static_cast<VfxGsysState*>(hr_pVfxGsys);
         BindBlock(At(gsys.pViewBlocks, gsys.viewBlockCount, m_Camera.viewIndex), kViewSlot);
         if (IsOpaque()) {
-            const VegetationManager& vegetation = *static_cast<FoliageSystem*>(hr_pFoliageSystem)->pManager;
+            const VegetationManager& vegetation = *s_pFoliageSystem->pManager;
             BindBlock(vegetation.shootLeafDrawParam, kShootLeafSlot);
             BindBlock(vegetation.shootTexParam, kShootTextureSlot);
         }

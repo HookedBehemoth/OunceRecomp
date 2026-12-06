@@ -212,7 +212,6 @@ ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, con
 /// The engine's draw state functions the cascade setup calls (not ported): the device rotation, the viewport and
 /// scissor, the render target's setup with its clear (depth and stencil flags, the 33 clear values), and the free of
 /// a target's block.
-s32 GetDeviceRotation();
 void SetShadowViewport(const ShadowViewport& viewport, agl::JobHolder* pHolder, void* pPassTarget);
 void SetShadowScissor(const ShadowViewport& scissor, agl::JobHolder* pHolder, void* pPassTarget);
 void SetupShadowRenderTarget(void* pPassTarget, agl::JobHolder* pHolder, const ShadowViewport& viewport,
@@ -346,7 +345,7 @@ void ReleaseSampler(s16& samplerId);
 void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle);
 
 /// The graphics system's texture view manager, view source and default depth view (engine globals, not ported).
-TextureViewManager& GetTextureViewManager();
+__attribute__((weak)) extern TextureViewManager* const s_pTextureViewManager;
 const ShadowViewSource& GetShadowViewSource();
 /// The source of SyncSampledView (the graphics system's texture after GetShadowViewSource's).
 const ShadowViewSource& GetSampledViewSource();
@@ -807,9 +806,6 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
                         bool extrude,
                         f32 nearZ,
                         f32 farZ);
-
-/// The graphics system's clip depth range (1: 0..1, 0: -1..1); an engine global.
-u32 GetGraphicsDepthMode();
 
 /// The shadow texture bias (clip space to texture space) for a depth mode other than 0 and 1; an engine global (the
 /// identity in the game).

@@ -180,18 +180,7 @@ struct EnvEventNames : EnvNameString {
     s32 currentName = 0;                              // +0xf18
 };
 
-/// The engine globals the update reads
-struct FluidGlobals {
-    const VfxGsysState* pVfxGsys = nullptr;          // *[g_84c9e870]: the focus and the wind
-    const CameraManager* pCameraManager = nullptr;   // *[g_84c9e888]
-    const FrameTimerGlobals* pFrameTimer = nullptr;
-    const EnvEvent* pEvent = nullptr;                // *[g_84c9e090]
-    HeightMapGlobals heightMap;                      // the stage's too
-    const EnvPlayer* pPlayer = nullptr;              // *[g_84c9e740]: its scene
-    sead::Random* pRandom = nullptr;                 // *[g_84c9df08]
-};
-
 /// fluid_update: moves the grid of a view with the main camera and writes the view's uniform block
-void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, const FluidGlobals& globals);
+void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom);
 
 }  // namespace gsys

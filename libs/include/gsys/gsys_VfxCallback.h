@@ -17,10 +17,12 @@ class UniformBlock;
 namespace gsys {
 
 struct EnvCameraRecord;
-struct EnvUpdateGlobals;
 struct EnvView;
 struct RmViewShadowWords;
+struct VfxManager;
 struct VfxViewBlock;
+
+__attribute__((weak)) extern const VfxManager* const s_pVfxManager;
 
 inline constexpr u64 VfxBlendStateOffsets[5] = {0xef18u, 0xef40u, 0u, 0u, 0xef68u};
 inline constexpr u64 VfxBlendPassMask = 0x80c00108ull;
@@ -162,8 +164,7 @@ struct VfxGsysState {
     PointerRing<const nn::util::Float4> points;          // +0xf2e8: the points posted since the last update
 
     /// f_8048fee0: fills a view's block
-    void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view,
-                         const EnvUpdateGlobals& globals);
+    void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view);
 
 private:
     void UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecord& camera, f32 frameStep);
@@ -188,10 +189,7 @@ struct VfxGsysDefaults {
 };
 static_assert(NN_OFFSETOF(VfxGsysDefaults, defaultCullRadius) == 0x13c);
 
-struct VfxGsysGlobals {
-    const VfxGsysState* pGsys = nullptr;
-    const VfxGsysDefaults* pDefaults = nullptr;
-};
+__attribute__((weak)) extern const VfxGsysDefaults s_VfxGsysDefaults;
 
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
                            u64 passBit,
@@ -201,14 +199,12 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
 
 bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const nn::vfx::EmitterSetInfo* pInfo,
-                       const VfxGsysGlobals& globals,
                        const GridOccluder* pOccluder = nullptr);
 
 bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::RenderInfo& info, u32 resourceType);
 
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
-                           const VfxGsysGlobals& globals,
                            f32 afterDofAutoSwitchDist = 3.0f);
 
 /// What the game's one callback object does in a draw

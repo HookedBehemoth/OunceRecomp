@@ -57,10 +57,6 @@ u64 gsys::GameBancParam::GetNameHashSeed() const { return 0; }
 u64 gsys::CalcMurmurHash64A(const char*, u64) { return 0; }
 s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
-gsys::TextureViewManager& gsys::GetTextureViewManager() {
-    static TextureViewManager manager;
-    return manager;
-}
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() {
     static const ShadowViewSource source;
     return source;
@@ -292,21 +288,12 @@ void TestWaterSurface() {
     surface.pRecords = &record;
     surface.pParamHolder = &holder;
 
-    static gsys::WaterHeightSource source;
-    source.defaultHeight = 3.0f;
-    static gsys::WaterObject878 object878;
-    static gsys::EnvPlayer player;
-    static gsys::StageParamOwner owner;
-    gsys::WaterSurfaceGlobals globals;
-    globals.pHeightSource = &source;
-    globals.pObject878 = &object878;
-    globals.pPlayer = &player;
-    globals.pStageOwner = &owner;
+    gsys::s_pWaterHeightSource->defaultHeight = 3.0f;
     static gsys::RmModelScene scene;
     scene.waterTimeStep = 1.0f / 30.0f;
     static gsys::EnvView view;
 
-    gsys::UpdateWaterSurface(surface, scene, view, globals);
+    gsys::UpdateWaterSurface(surface, scene, view);
     NN_TEST_CHECK((surface.flags & gsys::EnvWaterSurface::Flag_Run) != 0);
     NN_TEST_CHECK(record.hasHeight == 0);
     NN_TEST_CHECK(record.cellX == 1 && record.cellZ == -7);   // (the camera at (1.5, 2, 1.5) looks along -z)
@@ -319,7 +306,7 @@ void TestWaterSurface() {
     NN_TEST_NEAR(block.delta.x, (-7.0f - 10.0f) * 16.0f, 1e-4f);
 
     scene.waterTimeStep = 0.0f;
-    gsys::UpdateWaterSurface(surface, scene, view, globals);
+    gsys::UpdateWaterSurface(surface, scene, view);
     NN_TEST_CHECK((surface.flags & gsys::EnvWaterSurface::Flag_Paused) != 0);
 }
 

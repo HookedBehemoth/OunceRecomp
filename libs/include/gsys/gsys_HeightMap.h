@@ -74,26 +74,19 @@ struct WaterObject878 {
     u32 flags = 0;   // +0x120
 };
 
-struct HeightMapGlobals {
-    const NamedFlagTable* pFlagTable = nullptr;        // *[g_84c9e180]
-    const WaterObject878* pObject878 = nullptr;        // *[g_84c9e878]
-    const StageParamOwner* pStageOwner = nullptr;      // *[g_84c9e8a0]
-    ResourceReleaseQueue* pReleaseQueue = nullptr;     // *[g_84ca0448]
-};
+__attribute__((weak)) extern const WaterObject878* const s_pWaterObject878;
 
 /// The layer argument's flag: bit 0 is whether the layer above the array's is taken (else the game's flags say)
 constexpr u32 HeightMapLayer_Given = 1u << 8;
 
 /// scene_env_height_map_params: the height map's words at height y. param0 is the box's corner (x, z), the layer's bottom
 /// and unk80; param1 the inverse sizes, the layer's height and four times its index. Returns the layer, -1: no height map.
-s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
-                       u32 layer, const HeightMapGlobals& globals);
+s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param, u32 layer);
 /// scene_env_height_map_params_b: the array's layer only
 s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param);
 
 /// f_8048f840: the last layer when the game's flags say so, else the one before the first used below height y
-s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
-                            const HeightMapGlobals& globals);
+s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param);
 
 /// The water's scale in a stage: fixed in some of them, else the given one
 f32 CalcStageScale(const GameBancParam& stage, f32 scale);

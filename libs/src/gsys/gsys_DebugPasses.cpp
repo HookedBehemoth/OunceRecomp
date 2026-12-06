@@ -40,8 +40,8 @@ agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
     auto* pTarget = reinterpret_cast<void*>(holder.boundState);
     if (pTarget == nullptr) return nullptr;
     // The type's object is made at its first use
-    auto** pType = reinterpret_cast<void**>(hr_pRenderBufferType);
-    if (*pType == nullptr) *pType = hr_pRenderBufferTypeVtable + agl::kVirtualTableHeader;
+    auto** pType = reinterpret_cast<void**>(engine::pRenderBufferType);
+    if (*pType == nullptr) *pType = engine::pRenderBufferTypeVtable + agl::kVirtualTableHeader;
     return reinterpret_cast<agl::RenderBuffer*>(engine::CallVirtual<u64>("runtime_cast", 0, pTarget, pType));
 }
 
@@ -54,7 +54,7 @@ PassCallKey MakeDebugKey(const ViewWorkEnd& work, const char* pName, RenderQueue
         const void* pFunction;
         u64 adjustment;
     };
-    const MemberCall member = {hr_pDebugMemberShapeDraw, &work, engine::addresses.pDebugShapeDraw, 0};
+    const MemberCall member = {engine::pDebugMemberShapeDraw, &work, engine::addresses.pDebugShapeDraw, 0};
     static_assert(sizeof(member) == sizeof(call.key.perShapeDraw));
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &member, sizeof(member));
     return call;

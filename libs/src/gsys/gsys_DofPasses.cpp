@@ -1,5 +1,6 @@
 // The passes of the depth of field's other version.
 #include <algorithm>
+#include "agl/agl_OcclusionDepth.h"
 #include <cfloat>
 #include <cmath>
 
@@ -269,7 +270,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
                              const DofTexturePair& farCoc, f32 first, f32 second) {
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(),
-                                              hr_pViewportMode);
+                                              agl::s_ViewportMode);
     BeginPass(holder, buffer, viewport, kMask_Rgb);
 
     constexpr const char* kVisualize[4] = {"0", "1", "2", "3"};

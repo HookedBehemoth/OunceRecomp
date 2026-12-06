@@ -75,13 +75,12 @@ struct EnvBe8 {
     u32 roundStart = 0;   // +0x10: the frame counter at the round's start
 
     /// f_8002b300
-    void Update(WaterVolumeObject& water, EnvBa0& lights, const SceneActorGlobals& globals);
+    void Update(WaterVolumeObject& water, EnvBa0& lights);
     /// What was last seen in that frame is seen no more
     bool IsOver(u32 frame) const { return frame + frameCount * LifeRounds < roundStart; }
 
 private:
-    void UpdateActor(SceneActor& actor, u32 frame, WaterVolumeObject& water, EnvBa0& lights,
-                     const SceneActorGlobals& globals);
+    void UpdateActor(SceneActor& actor, u32 frame, WaterVolumeObject& water, EnvBa0& lights);
 };
 static_assert(NN_OFFSETOF(EnvBe8, roundStart) == 0x10);
 
@@ -96,23 +95,15 @@ struct EnvBf8 {
 
 struct PhysicsWorld;   // gsys_Water.h
 
-/// What the frame's jobs read of the engine's globals
-struct SceneJobGlobals {
-    const RmGraphicsState* pGraphics = nullptr;   // *[g_84e5e258]
-    const EnvPlayer* pPlayer = nullptr;           // *[g_84c9e740]
-    VfxGsysState* pVfxGsys = nullptr;             // *[g_84c9e870]
-    const FrameTimer* pFrameTimer = nullptr;      // *[g_84eb4b20]
-    SceneActorGlobals actors;
-    PhysicsWorld* pPhysics = nullptr;             // *[g_84c9df00]
-    u8* pIsLastOfEight = nullptr;                 // *[g_84ca7c50] + 0x1e5
-};
+__attribute__((weak)) extern PhysicsWorld* const s_pPhysicsWorld;
+__attribute__((weak)) extern u8* const s_pIsLastOfEight;
 
 /// The listener whose job it is: the scenes' numbers
 constexpr u32 kMainSceneListener = 0;
 constexpr u32 kSecondSceneListener = 1;
 
 /// A job of the frame of the scene (f_831f25a0)
-bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event, const SceneJobGlobals& globals);
+bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event);
 
 /// A view's jobs of the main scene
 enum ViewJob : u32 {

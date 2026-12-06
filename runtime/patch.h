@@ -868,6 +868,8 @@ HOS_EXTERN_C void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_
 #define IMAGE_DATA(addr, type, name)                                                                                  \
     HOS_IMAGE_DECL __typeof__(type) name;                                                                             \
     HOS_SASSERT(((addr) & (HOS_ALIGNOF(__typeof__(type)) - 1)) == 0, "IMAGE_DATA " #name ": " #addr " is misaligned for its type")
+#define IMAGE_ALIAS(addr, name)                                                                                       \
+    HOS_SASSERT((addr) != 0, "IMAGE_ALIAS " #name ": null address")
 #define IMAGE_FN(addr, name)                                                                                          \
     HOS_IMAGE_DECL void name(struct GuestContext *);                                                                  \
     HOS_SASSERT(((addr) & 3) == 0, "IMAGE_FN " #name ": " #addr " is no instruction's address")

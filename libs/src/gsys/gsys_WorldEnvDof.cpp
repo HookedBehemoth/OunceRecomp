@@ -126,14 +126,14 @@ void WorldEnv::SetOwnDofFocus() {
     dofSlot = CameraSlot;
 }
 
-void WorldEnv::UpdateDof(const WorldEnvUpdateGlobals& globals, const WorldEnvOverride& override) {
-    const RmScene* pScene = globals.pPlayer->pScene;
+void WorldEnv::UpdateDof(const WorldEnvOverride& override) {
+    const RmScene* pScene = s_pEnvPlayer->pScene;
     const DofSettings* pSettings = pScene != nullptr ? pScene->pDofSettings : nullptr;
     if (pSettings != nullptr) KeepDof(*pSettings, override);
     const f32 frames = state.frame.frames;
     dofLensBlend = StepTowards(dofLensBlend, 1.0f, frames * dofLensStep);
     dofVignettingBlend = StepTowards(dofVignettingBlend, 1.0f, frames * dofVignettingStep);
-    if (!UpdateDofFocus(*globals.pManager, override)) return;
+    if (!UpdateDofFocus(*s_pWorldManager, override)) return;
     UpdateDofVignetting(pSettings, override);
     if (flagsCf8 & Flag_OwnFocus) SetOwnDofFocus();
 }

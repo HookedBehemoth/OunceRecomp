@@ -1,3 +1,4 @@
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_EnvViewBlocks.h"
 
 #include <algorithm>
@@ -34,14 +35,14 @@ nn::util::Float2 SmallViewSource::GetSize() const {
     return {static_cast<f32>(std::max<u16>(width, 1)), static_cast<f32>(std::max(depthRows, height))};
 }
 
-void EnvSmallViewBlock::UpdateCamera(const EnvUpdateGlobals& globals) {
+void EnvSmallViewBlock::UpdateCamera() {
     const SmallViewSource& source = *pSource;
     const nn::util::Float2 size = source.GetSize();
     sead::PerspectiveProjection perspective(source.nearZ, source.farZ, source.fovy, size.x / size.y);
 
     if (!(source.flags & SmallViewSource::Flag_MainCamera)) {
         camera.setByMatrix(source.view);
-    } else if (const NamedCamera* pMain = FindNamedCamera(*globals.pCameraManager, "Main")) {
+    } else if (const NamedCamera* pMain = FindNamedCamera(*s_pCameraManager, "Main")) {
         const nn::util::MatrixRowMajor4x3f& view = pMain->pCamera->getViewMatrix();
         if (source.flags & SmallViewSource::Flag_Mirrored) {
             nn::util::Float3 point{};
@@ -51,22 +52,21 @@ void EnvSmallViewBlock::UpdateCamera(const EnvUpdateGlobals& globals) {
             camera.setByMatrix(view);
         }
     }
-    projection.SetDirectMatrix(perspective.GetProjectionMatrix(globals.graphicsDepthMode), 0);
+    projection.SetDirectMatrix(perspective.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)), 0);
     camera.updateViewMatrix();
 }
 
-void EnvViewBlocks::Update(EnvView* pView, agl::ShaderStorageBlock*, agl::ShaderStorageBlock* pBoundingData,
-                           const EnvUpdateGlobals& globals) {
+void EnvViewBlocks::Update(EnvView* pView, agl::ShaderStorageBlock*, agl::ShaderStorageBlock* pBoundingData) {
     const auto& self = static_cast<const EnvClusterViewBlocks&>(*this);
     auto& views = reinterpret_cast<agl::env::CubeViewArray&>(*pView);
     mutex.Lock();
     for (s32 i = 0; i < blockCount; ++i) {
         EnvSmallViewBlock& block = *ppBlocks[i];
-        block.UpdateCamera(globals);
+        block.UpdateCamera();
 
         const u32 index = static_cast<u32>(block.slot + EnvSmallViewBlock::FirstView);
         const nn::util::MatrixRowMajor4x3f& viewMatrix = block.camera.getViewMatrix();
-        views.SetViewCamera(index, viewMatrix, block.projection, viewMatrix, globals.pCameraUserData);
+        views.SetViewCamera(index, viewMatrix, block.projection, viewMatrix, s_pCameraUserData);
 
         block.cluster.pBoundingData = pBoundingData;
         block.cluster.pClusterData = self.pClusterData;

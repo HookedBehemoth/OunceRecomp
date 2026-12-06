@@ -43,10 +43,10 @@ void PreActorRenderer::FillRecord(PreActorRecord& record, gsys::ModelInstance& i
 
 void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, const PreActorListContext& context) {
     PreActorList& list = lists[listIndex];
-    const nn::g3d::ShapeMemberTable& members = context.globals.members;
+    const nn::g3d::ShapeMemberTable& members = *s_pShapeMembers;
     const s32 first = group.range.first;
     const s32 end = first + (group.range.countAndFlags & PreActorGroup::CountMask);
-    const gsys::ModelUnit* pModel = context.types.get(group.range.typeIndex).GetReadyUnit(context.loaders);
+    const gsys::ModelUnit* pModel = context.types.get(group.range.typeIndex).GetReadyUnit();
 
     s32 parent = group.range.parentsBefore;
     for (s32 i = first; i < end; ++i) {
@@ -71,9 +71,9 @@ void PreActorRenderer::FillGroup(PreActorGroup& group, u32 listIndex, const PreA
             gsys::SetModelWorldMatrixFull(pModel->pSphere[3], instance, pModel->pSphere, pModel->pInstanceSet->rows, flags, members);
             UpdateInstanceFade(instance, &slot, members);
         }
-        instance.SetBakeWords(gsys::BakeWords{}, context.globals.system.files.instanceRow, members);
+        instance.SetBakeWords(gsys::BakeWords{}, s_pBakeSystem->files.instanceRow, members);
         // (the model as the baked lighting sees it)
-        context.bakes.Update(listIndex, &slot, &instance, reinterpret_cast<const gsys::BakeModelObject*>(pModel), context.globals);
+        context.bakes.Update(listIndex, &slot, &instance, reinterpret_cast<const gsys::BakeModelObject*>(pModel));
     }
 }
 
@@ -85,7 +85,7 @@ s32 PreActorRenderer::FillList(u32 listIndex, const PreActorListContext& context
         recordCount = std::max(recordCount, group.range.first + (group.range.countAndFlags & PreActorGroup::CountMask));
     }
     lists[listIndex].ClearRecords(recordCount);
-    context.bakes.EndFrame(context.globals);
+    context.bakes.EndFrame();
     return recordCount;
 }
 

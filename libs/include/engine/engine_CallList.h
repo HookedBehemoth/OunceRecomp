@@ -226,10 +226,6 @@
     ENGINE_SLOT(pProbeAddresses) \
     ENGINE_SLOT(pScaledDrawPrograms) \
     ENGINE_SLOT(pVfxManager) \
-    ENGINE_SLOT(pNamedFlagTable) \
-    ENGINE_SLOT(pFoliageLodSwitch) \
-    ENGINE_SLOT(pWindManager) \
-    ENGINE_SLOT(pEnvValues) \
     ENGINE_SLOT(pCameraManager) \
     ENGINE_SLOT(pRandom) \
     ENGINE_SLOT(pVfxGsys) \
@@ -254,18 +250,13 @@
     ENGINE_SLOT(pFrameCounter) \
     ENGINE_SLOT(pTiledCache) \
     ENGINE_SLOT(pArenaSlots) \
-    ENGINE_SLOT(pFoliageSystem) \
     ENGINE_SLOT(pConsoleMode) \
     ENGINE_SLOT(pGameFlags) \
     ENGINE_SLOT(pStageHolder) \
     ENGINE_SLOT(pPictureSettings) \
     ENGINE_SLOT(pStageOwner) \
-    ENGINE_SLOT(pNamedFlags) \
-    ENGINE_SLOT(pHeightMapFlags) \
     ENGINE_SLOT(pReleaseQueue) \
     ENGINE_SLOT(pFrameTimer) \
-    ENGINE_SLOT(pThreadSystem) \
-    ENGINE_SLOT(pThreadRegistry) \
     ENGINE_SLOT(pSceneStorage) \
     ENGINE_SLOT(pSystemPrograms) \
     ENGINE_SLOT(pSystemTextures) \

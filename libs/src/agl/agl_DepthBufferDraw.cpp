@@ -388,7 +388,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (makesPyramid) BindImages(holder, program, pyramid.images, 2);
     record::Apply(holder, state);
     RenderBufferClearValues values = MakeClearValues(1.0f, 1.0f);
-    for (auto& color : values.colors) std::copy_n(hr_pClearColor, 4, color);
+    for (auto& color : values.colors) std::copy_n(engine::pClearColor, 4, color);
     targets.Begin(holder, (drawsLinear ? 1u : 0u) | (drawsRaw ? 0x300u : 0u), 0, values);
     BindQuad(holder);
     DrawQuad(holder, true);
@@ -428,7 +428,7 @@ void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, Textu
     targets.buffer.SetRenderTargetColor(0, &color.Get());
     targets.SetSize(record::GetSize(color.Get()));
     RenderBufferClearValues values = MakeClearValues(0.0f, 1.0f);
-    for (auto& clear : values.colors) std::copy_n(hr_pClearColor, 4, clear);
+    for (auto& clear : values.colors) std::copy_n(engine::pClearColor, 4, clear);
     targets.Begin(holder, 0, 0, values);
 
     record::BindProgram(holder, program);

@@ -360,7 +360,29 @@ fn image_defs(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<ImageDefs, Stri
     })
 }
 
-/// hos_image.ll; `data`: (name, offset) of the image header's IMAGE_DATA names, each an alias of its bytes in
+/// format a linker symbol for LLVM IR (`@name` when a bare identifier, `@"..."` otherwise)
+pub fn llvm_sym(name: &str) -> String {
+    let mut b = name.bytes();
+    let bare = b.next().is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, b'$' | b'.' | b'_'))
+        && b.all(|c| c.is_ascii_alphanumeric() || matches!(c, b'$' | b'.' | b'_'));
+    if bare {
+        format!("@{name}")
+    } else {
+        let mut out = String::with_capacity(name.len() + 3);
+        out.push_str("@\"");
+        for byte in name.bytes() {
+            if byte.is_ascii_graphic() && byte != b'"' && byte != b'\\' {
+                out.push(byte as char);
+            } else {
+                write!(out, "\\{byte:02X}").unwrap();
+            }
+        }
+        out.push('"');
+        out
+    }
+}
+
+/// hos_image.ll; `data`: (name, offset) of the image header's IMAGE_DATA/IMAGE_ALIAS names, each an alias of its bytes in
 /// hos_image_mem; `defined`: the functions the build defines (lifted and hooked), sorted: the entries the host calls
 /// (the module inits, nninitStartup, nnMain and the libc and SDK entries) are their functions' host pointers
 pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)], defined: &[u64]) -> Result<String, String> {
@@ -403,7 +425,7 @@ pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)],
     let size = d.end - d.base;
     writeln!(m.s, "@hos_image_mem = dso_local global [{size} x i8] zeroinitializer, align 4096").unwrap();
     for (name, off) in data {
-        writeln!(m.s, "@{name} = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 {off})").unwrap();
+        writeln!(m.s, "{} = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 {off})", llvm_sym(name)).unwrap();
     }
     for a in fns {
         writeln!(m.s, "declare void @{}(ptr)", fname(a)).unwrap();

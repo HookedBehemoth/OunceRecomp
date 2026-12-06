@@ -1,4 +1,5 @@
 #include "gsys/gsys_SceneClear.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <utility>
 
@@ -92,7 +93,7 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
                        .y0 = corner.y < end.y ? corner.y : end.y,
                        .x1 = corner.x < end.x ? end.x : corner.x,
                        .y1 = corner.y < end.y ? end.y : corner.y,
-                       .mode = hr_pViewportMode,
+                       .mode = agl::s_ViewportMode,
                        .depthNear = 0.0f,
                        .depthFar = 1.0f};
     const f32 scale[2] = {1.0f / entry.preToneScale[0], 1.0f / entry.preToneScale[1]};

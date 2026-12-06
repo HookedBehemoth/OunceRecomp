@@ -24,9 +24,9 @@ const HeightMapLayer* GetOwnLayers(const ParamArray& layers) {
 }
 
 /// Whether the game's flags take the upper layer
-bool IsUpperLayerTaken(const HeightMapGlobals& globals) {
-    return (LookUpNamedFlag(*globals.pFlagTable, StageModeFlagKey) & 1) != 0 ||
-           (globals.pObject878->flags & WaterObject878::Flag_Unk9) != 0;
+bool IsUpperLayerTaken() {
+    return (LookUpNamedFlag(*s_pNamedFlags, StageModeFlagKey) & 1) != 0 ||
+           (s_pWaterObject878->flags & WaterObject878::Flag_Unk9) != 0;
 }
 
 /// The first layer used below height y, counted from the furthest parent's; null: none
@@ -88,13 +88,12 @@ const f32& HeightMapParam::GetUnk80() const {
     return agl::utl::GetInheritedValue(this, &HeightMapParam::unk80, &HeightMapParam::ownUnk80, HeightMapParamTypeId);
 }
 
-s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
-                       u32 layer, const HeightMapGlobals& globals) {
+s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param, u32 layer) {
     bool upper;
     if (layer & HeightMapLayer_Given) {
         upper = (layer & 1) != 0;
     } else {
-        upper = IsUpperLayerTaken(globals);
+        upper = IsUpperLayerTaken();
     }
     if (param.GetName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -119,7 +118,7 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
         }
     }
 
-    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
+    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
     if (pResource != nullptr && pResource->pParam != nullptr) {
         const u32 stage = agl::utl::GetInheritedValue(pResource->pParam, &GameBancParam::unk2c4,
                                                       &GameBancParam::ownUnk2c4, GameBancParamTypeId);
@@ -130,7 +129,7 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
         }
     }
     SetHeightMapWords(param0, param1, param, bottom, top, index);
-    if (pResource != nullptr) ReleaseStageResource(pResource, globals.pReleaseQueue);
+    if (pResource != nullptr) ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
     return index;
 }
 
@@ -155,9 +154,8 @@ s32 CalcHeightMapWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1
     return index;
 }
 
-s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param,
-                            const HeightMapGlobals& globals) {
-    const bool upper = IsUpperLayerTaken(globals);
+s32 CalcHeightMapLayerWords(f32 y, nn::util::Float4& param0, nn::util::Float4& param1, const HeightMapParam& param) {
+    const bool upper = IsUpperLayerTaken();
     if (param.GetName()[0] == '\0') {
         param0 = {0.0f, 0.0f, 0.0f, 0.0f};
         param1 = {0.0f, 0.0f, 0.0f, 0.0f};

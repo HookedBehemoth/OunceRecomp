@@ -13,7 +13,7 @@ void PreActorRenderer::RegisterModels(PreActorList& list, const PreActorListCont
     for (s32 i = 0; i < groupCount; ++i) {
         const PreActorGroup& group = *ppGroups[i];
         if ((group.range.countAndFlags & PreActorGroup::Flag_ModelReady) == 0) continue;
-        const gsys::ModelUnit* pReady = context.types.get(group.range.typeIndex).GetReadyUnit(context.loaders);
+        const gsys::ModelUnit* pReady = context.types.get(group.range.typeIndex).GetReadyUnit();
         if (pReady == nullptr) continue;
         gsys::ModelUnit& model = const_cast<gsys::ModelUnit&>(*pReady);
         list.pGroup->AddNode(model, false, nextGroupId);

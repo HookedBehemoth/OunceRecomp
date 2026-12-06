@@ -140,12 +140,10 @@ struct CullModelUnit;
 void StepModelAnim(CullModelUnit& model, ShapeCullContext& ctx);
 void UpdateModelShapeSpheres(CullModelUnit& model);
 
-struct BlocksGlobals;
-
 /// The units' default block update (the billboard and LOD words, the unit placements, the shapes' instance lists and
 /// the materials' copies) and unit update (the shapes' placement members)
-void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, const BlocksGlobals& g, ModelEvent& rec);
-void UpdateModelUnits(CullModelUnit& m, const BlocksGlobals& g);
+void UpdateModelBlocks(CullModelUnit& m, const ModelView* pViews, s32 count, ModelEvent& rec);
+void UpdateModelUnits(CullModelUnit& m);
 
 /// A model's manager
 struct ModelManagerLink {
@@ -177,12 +175,12 @@ struct CullModelUnit : ModelUnit {
     virtual const ModelUnit* AsPlacementModel() const { return this; }
     /// The view loop (the engine calls the table's entry)
     virtual u32 CullViews(u32 entry, ModelView* pViews, s32 count, ModelViewRecord* pRecords, CullCalc& calc, u32 viewMask,
-                          u32 flags, s32 arena, const ViewsGlobals& g) {
-        return CallModelViews(entry, *this, pViews, count, pRecords, &calc, viewMask, flags, arena, g);
+                          u32 flags, s32 arena) {
+        return CallModelViews(entry, *this, pViews, count, pRecords, &calc, viewMask, flags, arena);
     }
     /// The instances' cull of a view (entry: the table's, by the pass set's and the view's place)
     virtual u32 CallInstancesView(u32 entry, ModelViewRecord& record, s32 count, const CullCalc& calc, u32 flags,
-                                  s32 arena, const ViewsGlobals& g) const {
+                                  s32 arena) const {
         ReadbackSet readback{calc.readbackCount, calc.pReadback};
         ModelInstanceCullArgs args{};
         args.pModel = this;
@@ -192,17 +190,17 @@ struct CullModelUnit : ModelUnit {
         args.pCascades = &calc.cascades;
         args.flags = flags;
         args.arena = arena;
-        return CallModelInstancesView(entry, args, g.lod, g.instances, g.query);
+        return CallModelInstancesView(entry, args);
     }
     /// Its cube cull: by default its shapes' records for the faces its box (or sphere) is seen in
     virtual u32 CullCubeFaces(ModelCubeFaceSet& set, bool box) { return CullModelCubeFaces(*this, set, box); }
     /// The update before the blocks' (once, when the state asks for it)
     virtual void PreUpdate(void* pCtx) {}
     /// The blocks' update; the globals and the event are the engine's statics the default reads
-    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, const BlocksGlobals& g, ModelEvent& rec) {
-        UpdateModelBlocks(*this, pViews, count, g, rec);
+    virtual void UpdateBlocks(void* pCtx, const ModelView* pViews, s32 count, ModelEvent& rec) {
+        UpdateModelBlocks(*this, pViews, count, rec);
     }
-    virtual void UpdateUnits(const BlocksGlobals& g) { UpdateModelUnits(*this, g); }
+    virtual void UpdateUnits() { UpdateModelUnits(*this); }
     virtual void WriteWorldBillboard(u32 view, const f32 colMajor[16], u32 copy) {}
     virtual void WriteSkeletonPalette(u32 copy) {}
     virtual void WriteWorldUnits(u32 copy) {}
@@ -332,10 +330,8 @@ constexpr u16 kAny = 0x1a00u;
 constexpr u16 kClear = 0xe5ffu;
 }  // namespace BlocksPlacement
 
-struct BlocksGlobals {
-    u32 frameHalf = 0;
-    nn::g3d::ShapeMemberTable members{};
-};
+__attribute__((weak)) extern const u32 s_FrameHalf;
+__attribute__((weak)) extern const nn::g3d::ShapeMemberTable s_ShapeMembers;
 
 // ---- Functions --------------------------------------------------------------
 
@@ -352,7 +348,7 @@ CubeFacesResult CullCpuShapesCubeFaces(CullModelUnit& model, u32 viewsResult, co
 void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, const ShapeListContext& ctx, u32 a5);
 
 void CullCpuShapesBlocks(CullModelUnit& m, void* pCtx, u32 frameWord, const ModelView* pViews, s32 count,
-                         const BlocksGlobals& g, ModelEvent& rec);
+                         ModelEvent& rec);
 
 /// What CullModel reads of the render pipeline (the engine passes the pipeline itself)
 struct ModelCullContext {
@@ -364,15 +360,8 @@ struct ModelCullContext {
     u32 frame = 0;
 };
 
-/// The engine's statics CullModel reads
-struct ModelCullGlobals {
-    ViewsGlobals views{};
-    BlocksGlobals blocks{};
-};
-
 /// cull_cpu_shapes: one model's cull for the views. Its preparation (event, pass bits, animation, spheres, instances),
 /// the view loop, its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
-void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena,
-               const ModelCullGlobals& g);
+void CullModel(CullModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, ModelCullContext& ctx, u32 arena);
 
 }  // namespace gsys

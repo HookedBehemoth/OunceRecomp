@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
@@ -22,23 +23,25 @@ bool IsFrameThread(const ThreadSystem& system, const ThreadRegistry& registry) {
 }
 
 /// The calling thread's own record, null: it reads the timer's
-const FrameTimer::CoreRecord* GetCoreRecord(const FrameTimerGlobals& globals) {
-    const FrameTimer& timer = *globals.pTimer;
-    if (timer.usesCoreRecords == 0 || !IsFrameThread(*globals.pThreadSystem, *globals.pThreadRegistry)) return nullptr;
-    const u32 core = GetCoreIndex(globals.coreSlot);
+const FrameTimer::CoreRecord* GetCoreRecord() {
+    const FrameTimer& timer = *static_cast<const FrameTimer*>(hr_pFrameTimer);
+    if (timer.usesCoreRecords == 0 || !IsFrameThread(*s_pThreadSystem, *s_pThreadRegistry)) {
+        return nullptr;
+    }
+    const u32 core = GetCoreIndex(s_CoreIndexSlot);
     return &timer.cores[core < FrameTimer::CoreCount ? core : 0];
 }
 
 }  // namespace
 
-f32 GetFrameStep(const FrameTimerGlobals& globals) {
-    const FrameTimer::CoreRecord* pRecord = GetCoreRecord(globals);
-    return pRecord != nullptr ? pRecord->step : globals.pTimer->step;
+f32 GetFrameStep() {
+    const FrameTimer::CoreRecord* pRecord = GetCoreRecord();
+    return pRecord != nullptr ? pRecord->step : static_cast<const FrameTimer*>(hr_pFrameTimer)->step;
 }
 
-f32 GetFrameUnk08(const FrameTimerGlobals& globals) {
-    const FrameTimer::CoreRecord* pRecord = GetCoreRecord(globals);
-    return pRecord != nullptr ? pRecord->unk08 : globals.pTimer->unk08;
+f32 GetFrameUnk08() {
+    const FrameTimer::CoreRecord* pRecord = GetCoreRecord();
+    return pRecord != nullptr ? pRecord->unk08 : static_cast<const FrameTimer*>(hr_pFrameTimer)->unk08;
 }
 
 }  // namespace gsys

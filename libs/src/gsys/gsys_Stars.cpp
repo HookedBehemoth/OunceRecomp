@@ -123,7 +123,7 @@ f32 GetFarDepth(const nn::util::MatrixRowMajor4x4f& projection) {
     constexpr u32 kDepthMode_Symmetric = 0;   // depths from -1 to 1
     constexpr u32 kDepthMode_LastZeroToOne = 1;
     constexpr f32 kIsPerspective = -0.5f;
-    const u32 mode = agl::GetGraphicsDepthMode();
+    const u32 mode = agl::s_GraphicsDepthMode;
     const bool isReversed = (projection.m[3][2] < kIsPerspective ? projection.m[2][3] : projection.m[2][2]) > 0.0f;
     if (isReversed) return mode == kDepthMode_Symmetric ? -1.0f : 0.0f;
     return mode <= kDepthMode_LastZeroToOne ? 1.0f : 0.0f;

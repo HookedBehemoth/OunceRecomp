@@ -45,7 +45,7 @@ MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a) {
     }
 
     if (entry == nullptr) {
-        const u32 slot = gsys::GetCoreIndex(gsys::GetCoreIndexSlot()) + (workers << 3);
+        const u32 slot = gsys::GetCoreIndex(gsys::s_CoreIndexSlot) + (workers << 3);
         entry = entries;
         if (slot < count) entry = entries + static_cast<s64>(static_cast<s32>(slot));
     }

@@ -1,4 +1,5 @@
 #include "agl/agl_Layer.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include "agl/agl_GameLayer.h"
 #include <algorithm>
@@ -107,12 +108,12 @@ Viewport CalcTargetArea(const Viewport& viewport, const RenderBuffer& target) {
     const f32 partWidth = pPart[2] - pPart[0];
     const f32 partHeight = pPart[3] - pPart[1];
     Viewport area;
-    area.vtable = reinterpret_cast<u64>(hr_pViewportVtable) + kVtableHeader;
+    area.vtable = reinterpret_cast<u64>(engine::pViewportVtable) + kVtableHeader;
     area.bounds.x0 = (x * partWidth) / width + pPart[0];
     area.bounds.y0 = (y * partHeight) / height + pPart[1];
     area.bounds.x1 = (partWidth * drawnWidth) / width + area.bounds.x0;
     area.bounds.y1 = (partHeight * drawnHeight) / height + area.bounds.y0;
-    area.bounds.mode = hr_pViewportMode;
+    area.bounds.mode = agl::s_ViewportMode;
     return area;
 }
 
@@ -136,7 +137,7 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
     draw.pSampler = &sampler;
     draw.pViewport = &area;
     draw.pScale = scale;
-    draw.pPosition = hr_pBlitUnkB;
+    draw.pPosition = engine::pBlitUnkB;
     record::CopyTexture(holder, draw);
 }
 
@@ -230,7 +231,7 @@ void LayerDisplay::RecordBeginEnd() {
     EndList(holder, list);
 }
 
-bool Layer::Is3D() const { return engine::HasVirtuals(this, hr_pLayer3DVirtuals); }
+bool Layer::Is3D() const { return engine::HasVirtuals(this, engine::pLayer3DVirtuals); }
 
 s32 Layer::GetStepCount() const { return Is3D() ? kLayer3DStepCount : 1; }
 
@@ -262,8 +263,8 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
         made.pCamera = pAttachment->camera;
         made.pProjection = pAttachment->pProjection;
     } else {
-        made.pCamera = pCamera != nullptr ? pCamera : hr_pDefaultCamera;
-        made.pProjection = pProjection != nullptr ? pProjection : hr_pDefaultProjection;
+        made.pCamera = pCamera != nullptr ? pCamera : engine::pDefaultCamera;
+        made.pProjection = pProjection != nullptr ? pProjection : engine::pDefaultProjection;
     }
     made.pViewport = viewport;
     made.flag50 = (flags88 & (Flag88_Unk15 | Flag88_Unk2)) == Flag88_Unk15;
@@ -327,7 +328,7 @@ void Layer::RecordSteps(LayerDisplay& display, DrawHolder& holder, s32& list, s3
             endsList = (display.flags & LayerDisplay::Flag_ListPerStep) != 0;
             if (listPerStep && list == kNoList) {
                 // (the engine asks for the step's name here and does not use it)
-                list = display.pRecorder->Begin(holder, {.pName = hr_pEmptyString,
+                list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
                                                          .sortKey = sortKey + i, .kind = kind});
             }
             LayerStep step = MakeStep(display, holder, i);
@@ -450,11 +451,11 @@ void Layer::PostDraw(LayerStep& step) {
         void* pBuffer = hasOwnTarget != 0 ? ownTarget : step.GetTarget();
         Viewport area;
         if (hasOwnTarget != 0) {
-            area.bounds = CalcViewportBounds(ownTargetSize[0], ownTargetSize[1], hr_pViewportMode);
+            area.bounds = CalcViewportBounds(ownTargetSize[0], ownTargetSize[1], agl::s_ViewportMode);
         } else {
             area = *static_cast<const Viewport*>(step.pViewport);
         }
-        area.vtable = reinterpret_cast<u64>(hr_pViewportVtable) + kVtableHeader;
+        area.vtable = reinterpret_cast<u64>(engine::pViewportVtable) + kVtableHeader;
         DrawLayerDither(pDither, *step.pHolder, 1, pBuffer, &area);
     }
     const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture);
@@ -469,7 +470,7 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     DrawHolder holder;
     const u32 flagsAtStart = display.flags;
     const u32 kind = (flagsAtStart & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
-    s32 list = display.pRecorder->Begin(holder, {.pName = hr_pEmptyString, .sortKey = sortKey, .kind = kind});
+    s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
 
     LayerStep before = layer.MakeStep(display, holder, LayerStep::Step_None);
     layer.PreDraw(before);
@@ -481,7 +482,7 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
     layer.RecordSteps(display, holder, list, sortKey + 1, flagsAtStart);
 
     if (list == kNoList && (display.flags & LayerDisplay::Flag_ListPerStep) != 0) {
-        list = display.pRecorder->Begin(holder, {.pName = hr_pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .kind = kind});
+        list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey + 1 + layer.GetStepCount(), .kind = kind});
     }
     LayerStep after = layer.MakeStep(display, holder, LayerStep::Step_None);
     if ((display.flags & LayerDisplay::Flag_DebugDraw) == LayerDisplay::Flag_DebugDraw) DrawLayerDebug(&layer, &after);
@@ -492,7 +493,7 @@ void Layer::Record(LayerDisplay& display, Layer& layer, s32 sortKey) {
 void Layer::RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey) {
     const u32 kind = (display.flags & LayerDisplay::Flag_ListKind) != 0 ? 1u : 0u;
     DrawHolder holder;
-    const s32 list = display.pRecorder->Begin(holder, {.pName = hr_pEmptyString, .sortKey = sortKey, .kind = kind});
+    const s32 list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString, .sortKey = sortKey, .kind = kind});
     LayerStep step = layer.MakeStep(display, holder, 0);   // (one for all the steps)
     for (s32 count = layer.GetStepCount(); step.step < count; ++step.step) {
         if (layer.IsStepSkipped(step.step)) layer.DrawStep(step);
@@ -513,7 +514,7 @@ void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey
         if (isDrawn) {
             endsList = (display.flags & LayerDisplay::Flag_ListPerStep) != 0;
             if (list == kNoList) {
-                list = display.pRecorder->Begin(holder, {.pName = hr_pEmptyString,
+                list = display.pRecorder->Begin(holder, {.pName = engine::pEmptyString,
                                                          .sortKey = sortKey + 1 + i, .kind = kind});
             }
             LayerStep step = layer.MakeStep(display, holder, i);

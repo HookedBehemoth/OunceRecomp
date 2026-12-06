@@ -1,4 +1,5 @@
 #include "agl/agl_WindowBlit.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include "agl/agl_GameLayer.h"
 #include <algorithm>
@@ -113,7 +114,7 @@ void SetState(DrawHolder& holder) {
 Viewport MakeViewport(f32 width, f32 height) {
     Viewport viewport;
     viewport.vtable = record::GetViewportVirtuals();
-    viewport.bounds.mode = static_cast<u32>(hr_pViewportMode);
+    viewport.bounds.mode = static_cast<u32>(agl::s_ViewportMode);
     const bool isTurned = viewport.bounds.mode == 1 || viewport.bounds.mode == 2;
     if (isTurned) std::swap(width, height);
     viewport.bounds.x0 = 0.0f;
@@ -164,15 +165,15 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
     record::Sampler sampler(false);
     sampler.Set(GetTextureData(*pSource));
     SetTarget(holder.pCommands, window, (mode & Mode_Mask) == Mode_SrgbView && window.format == BlitWindow::Format_Rgba8);
-    holder.labels[0] = hr_pEmptyString;
+    holder.labels[0] = engine::pEmptyString;
     holder.savedFlags |= DrawHolder::SavedFlag_State;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
 
     record::TextureDraw draw;
     draw.pSampler = reinterpret_cast<TextureSamplerData*>(&sampler.Get());
     draw.pViewport = &viewport;
-    draw.pScale = hr_pBlitUnkA;      // 1, 1
-    draw.pPosition = hr_pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pBlitUnkA;      // 1, 1
+    draw.pPosition = engine::pBlitUnkB;   // 0, 0
     draw.isOtherVariation = isFlipped == 1 ? 1 : 0;
     draw.unk24 = window.x1;
     draw.unk28 = window.y1;

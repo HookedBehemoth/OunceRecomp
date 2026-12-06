@@ -320,7 +320,6 @@ void TestDepthGridAndViewSetup() {
 }
 
 void TestInstanceLodSelection() {
-    gsys::LodGlobals globals{};
     gsys::LodTable table{};
     table.distance = 10.0f;
     table.stepScale = 0.05f;
@@ -334,7 +333,7 @@ void TestInstanceLodSelection() {
     gsys::LodQuery q{};
     q.pLodTable = &table;
     q.lodCount = 4;
-    gsys::ChooseInstanceLod(rec, q, globals);
+    gsys::ChooseInstanceLod(rec, q);
     NN_TEST_CHECK(rec.lod == 2u);
     NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascades) == 0u);  // cut at LOD >= 2
 
@@ -367,7 +366,7 @@ void TestInstanceLodSelection() {
     q.pOwner = &scene;
     q.pSphere = sphere;
     q.pSubject = &unit;
-    gsys::ChooseInstanceLod(rec, q, globals);
+    gsys::ChooseInstanceLod(rec, q);
     NN_TEST_CHECK(rec.lod == 1u);
     NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascade0) != 0u);
 
@@ -379,7 +378,7 @@ void TestInstanceLodSelection() {
     rec.visibilityMask = gsys::LodViewMask::View;
     rec.viewDepth = -80.0f;  // far away -> high LOD
     q.lodCount = 6;
-    gsys::ChooseInstanceLod(rec, q, globals);
+    gsys::ChooseInstanceLod(rec, q);
     NN_TEST_CHECK(rec.lod >= 1u && rec.lod <= 5u);
 
     // 4. A record that keeps its LOD
@@ -388,7 +387,7 @@ void TestInstanceLodSelection() {
     rec.lod = 1u;
     rec.flags = gsys::LodViewRecordFlag::KeepLod;
     rec.visibilityMask = gsys::LodViewMask::View;
-    gsys::ChooseInstanceLod(rec, q, globals);
+    gsys::ChooseInstanceLod(rec, q);
     NN_TEST_CHECK(rec.lod == 1u);
 }
 
@@ -453,10 +452,9 @@ void TestCullInstancesView() {
     gsys::ModelInstanceCullArgs args{};
     args.pModel = &model;
     args.pRecord = &ctx;
-    gsys::ModelInstanceCullGlobals cg{};
-    cg.pArenaCursor = entries;
+    gsys::s_pArenaCursor = entries;
     // entry 64: the view tests only
-    const u32 any = gsys::CallModelInstancesView(64u, args, gsys::LodGlobals{}, cg, gsys::QueryGlobals{});
+    const u32 any = gsys::CallModelInstancesView(64u, args);
     NN_TEST_CHECK(any == 1u);
     NN_TEST_CHECK(vl.count == 1);
     NN_TEST_CHECK((rec0.visibilityMask & 1u) != 0u);

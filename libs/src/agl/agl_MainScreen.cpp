@@ -154,8 +154,8 @@ private:
 /// The object as a window's owner
 MainScreen::WindowOwner* CastToWindowOwner(void* pObject) {
     // The type's object is made at its first use
-    auto** pType = reinterpret_cast<void**>(hr_pWindowOwnerType);
-    if (*pType == nullptr) *pType = reinterpret_cast<u8*>(hr_pWindowOwnerTypeVtable) + kVirtualTableHeader;
+    auto** pType = reinterpret_cast<void**>(engine::pWindowOwnerType);
+    if (*pType == nullptr) *pType = reinterpret_cast<u8*>(engine::pWindowOwnerTypeVtable) + kVirtualTableHeader;
     return reinterpret_cast<MainScreen::WindowOwner*>(
         engine::CallVirtual<u64>("runtime_cast", 0, pObject, pType));
 }

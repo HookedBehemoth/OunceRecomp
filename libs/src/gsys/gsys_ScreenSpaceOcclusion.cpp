@@ -1,4 +1,5 @@
 #include "gsys/gsys_ScreenSpaceOcclusion.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
 #include <cmath>
@@ -161,7 +162,7 @@ void SsOcclusionCamera::Set(const agl::ViewCamera& camera) {
     const f32 offset = projection.m[2][3];
     const bool isProjective = projection.m[3][2] < kPerspective;
     f32 ends[2];   // the distances at the depth's two ends
-    if (agl::GetGraphicsDepthMode() == kDepthMode_ZeroToOne) {
+    if (agl::s_GraphicsDepthMode == kDepthMode_ZeroToOne) {
         if (isProjective) {
             const f32 ratio = offset / scale;
             ends[0] = ratio;
@@ -193,7 +194,7 @@ void SsOcclusionCamera::Set(const agl::ViewCamera& camera) {
 f32 SsOcclusionCamera::CalcDepth(f32 distance, bool isReversed) const {
     const f32 zero = isReversed ? farDistance : nearDistance;
     const f32 one = isReversed ? nearDistance : farDistance;
-    const s32 mode = static_cast<s32>(agl::GetGraphicsDepthMode());
+    const s32 mode = static_cast<s32>(agl::s_GraphicsDepthMode);
     const f32 range = one - zero;
     if (!isPerspective) {
         const f32 ratio = (distance - zero) / range;
@@ -618,8 +619,8 @@ void ScreenSpaceOcclusion::Recorder::CopySearched() {
     agl::record::TextureDraw draw;
     draw.pSampler = &view.sampler;
     draw.pViewport = &viewport;
-    draw.pScale = hr_pBlitUnkA;      // 1, 1
-    draw.pPosition = hr_pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pBlitUnkA;      // 1, 1
+    draw.pPosition = engine::pBlitUnkB;   // 0, 0
     agl::record::CopyTexture(holder, draw);
     EndAndWait();
     view.sampler.Show(GetTexture(view.pTexture));

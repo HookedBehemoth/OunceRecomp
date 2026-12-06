@@ -149,9 +149,9 @@ void ResolutionControl::ForgetLevel() {
 void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) {
     constexpr s32 kMostLevels = 16;
     constexpr f32 kBudgetByMode[] = {-3.0f, -12.0f, -16.0f};
-    const ResolutionSetParam& set = engine::FindOwner(modes, &ResolutionModesParam::ownSets, hr_pResolutionModesType).sets.Get(index);
+    const ResolutionSetParam& set = engine::FindOwner(modes, &ResolutionModesParam::ownSets, engine::pResolutionModesType).sets.Get(index);
     const auto find = [&](u8 ResolutionSetParam::*pOwn) -> const ResolutionSetParam& {
-        return engine::FindOwner(set, pOwn, hr_pResolutionSetType);
+        return engine::FindOwner(set, pOwn, engine::pResolutionSetType);
     };
     const ResolutionLevelList& list = find(&ResolutionSetParam::ownLevels).levels;
     if (list.count > kMostLevels) return;
@@ -180,8 +180,8 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
     for (const ResolutionLevelList* pList : lists) {
         for (s32 i = 0; i < pList->count; ++i) {
             const ResolutionLevelParam& param = *pList->ppLevels[i];
-            const f32 scale = engine::FindOwner(param, &ResolutionLevelParam::ownScale, hr_pResolutionLevelType).scale;
-            const u32 levelIndex = engine::FindOwner(param, &ResolutionLevelParam::ownIndex, hr_pResolutionLevelType).index;
+            const f32 scale = engine::FindOwner(param, &ResolutionLevelParam::ownScale, engine::pResolutionLevelType).scale;
+            const u32 levelIndex = engine::FindOwner(param, &ResolutionLevelParam::ownIndex, engine::pResolutionLevelType).index;
             if (levelCount >= levelCapacity) continue;
             ResolutionLevel* pLevel = pFreeLevels;
             pFreeLevels = *reinterpret_cast<ResolutionLevel**>(pLevel);
@@ -201,8 +201,8 @@ void RestartResolution(RmScene& scene) {
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const World* pWorld = static_cast<const World*>(hr_pWorld);
     scene.lodDistanceOffset = pWorld->takesOtherLodOffset != 0
-                                  ? engine::FindOwner(param, &LodParam::ownOtherOffset, hr_pLodParamType).otherOffset
-                                  : engine::FindOwner(param, &LodParam::ownOffset, hr_pLodParamType).offset;
+                                  ? engine::FindOwner(param, &LodParam::ownOtherOffset, engine::pLodParamType).otherOffset
+                                  : engine::FindOwner(param, &LodParam::ownOffset, engine::pLodParamType).offset;
     scene.pResolution->ForgetLevel();
     scene.flagsE2c |= kApplyScale;
 }
@@ -214,9 +214,9 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     const Size display = GetDisplaySize();
     const RenderSizeParam& sizes = *scene.pSizeParamResource->pParam;
     const BaseResolutionParam& base =
-        engine::FindOwner(sizes, &RenderSizeParam::ownBaseResolutions, hr_pRenderSizeType).baseResolutions.Get(modeIndex);
-    const BaseResolutionParam& sizeOwner = engine::FindOwner(base, &BaseResolutionParam::ownSize, hr_pBaseResolutionType);
-    const s32 mode = engine::FindOwner(base, &BaseResolutionParam::ownResolutionMode, hr_pBaseResolutionType).resolutionMode;
+        engine::FindOwner(sizes, &RenderSizeParam::ownBaseResolutions, engine::pRenderSizeType).baseResolutions.Get(modeIndex);
+    const BaseResolutionParam& sizeOwner = engine::FindOwner(base, &BaseResolutionParam::ownSize, engine::pBaseResolutionType);
+    const s32 mode = engine::FindOwner(base, &BaseResolutionParam::ownResolutionMode, engine::pBaseResolutionType).resolutionMode;
 
     // The sizes are for the shipped picture: they follow the settings' one
     Size largest = {sizeOwner.width, sizeOwner.height};
@@ -231,7 +231,7 @@ void SetBaseResolution(RmScene& scene, s32 modeIndex) {
     scene.baseFrameSize = static_cast<f32>(baseSize.height);
     scene.outputSize = static_cast<f32>(display.height);
 
-    scene.pResolution->SetLevels(*engine::FindOwner(sizes, &RenderSizeParam::ownModes, hr_pRenderSizeType).pModes, mode);
+    scene.pResolution->SetLevels(*engine::FindOwner(sizes, &RenderSizeParam::ownModes, engine::pRenderSizeType).pModes, mode);
     scene.flagsE2c |= kApplyScaleAndRestart;
     UpdateUpscaleSettings(scene);
 }

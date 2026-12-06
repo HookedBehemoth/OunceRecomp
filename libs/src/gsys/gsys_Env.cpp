@@ -31,8 +31,8 @@ const T& DefaultParam() {
     return value;
 }
 
-RmModelScene* GetMainScene(const RenderingModeGlobals& globals) {
-    return *globals.pRoot->ppMainScene;
+RmModelScene* GetMainScene() {
+    return *s_pRmRoot->ppMainScene;
 }
 
 void SetCubeProbeMode(agl::env::CubeProbeCopy* pProbe, bool enable) {
@@ -53,10 +53,10 @@ void SetCubeProbeLevel(agl::env::CubeProbeCopy* pObj, u32 level) {
     if (level != 2 && oldLevel == 2) pObj->weight = pObj->weightFloor;
 }
 
-void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
-    RmCubeCull* pCull = GetMainScene(globals)->pCubeCull;
+void SetCubeCullFar(RmScene* pScene) {
+    RmCubeCull* pCull = GetMainScene()->pCubeCull;
     if (!pCull) return;
-    const f32 farDistance = globals.pGraphics->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
+    const f32 farDistance = s_pRmGraphicsState->renderingMode == RenderingMode::MainField ? 45.0f : 100.0f;
     pCull->farDistance = farDistance;
     RmCubeFar* pCubeFar = pScene->pCubeFar;
     const f32 nearFade = std::max(farDistance - GetCubeFarFadeRange(pCubeFar->pParamOwner->pNode), 0.0f);
@@ -64,8 +64,8 @@ void SetCubeCullFar(RmScene* pScene, const RenderingModeGlobals& globals) {
     pCubeFar->farFade = std::max(farDistance, nearFade + 0.01f);
 }
 
-void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale, const RenderingModeGlobals& globals) {
-    RmModelScene* pMain = GetMainScene(globals);
+void SetDepthShadowParams(RmScene* pScene, f32 on, f32 scale) {
+    RmModelScene* pMain = GetMainScene();
     if (!pMain) return;
     const f32 depthShadowOff = 1.0f - on;
     SetParamLocked(pScene, pScene->pParams978, "p_dynamic_depth_shadow_off", depthShadowOff);
@@ -256,8 +256,8 @@ void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3
     out.m[2][3] = 0.0f;
 }
 
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals) {
-    RmModelScene* pMain = GetMainScene(globals);
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0) {
+    RmModelScene* pMain = GetMainScene();
     if (pMain) {
         pScene->ev = ev;
         pScene->exposureDac = exposureDac;
@@ -277,8 +277,8 @@ void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, c
     }
 }
 
-void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals) {
-    const GameBancParamResource* pResource = AcquireGameBancParam(&globals.pStageOwner->pResource);
+void ApplySceneBancShadowSetting(RmScene* pScene) {
+    const GameBancParamResource* pResource = AcquireGameBancParam(&s_pStageOwner->pResource);
     pScene->pShadowBoxes->Reset();
     pScene->unk15f1 = 0;
     const GameBancParam* pStage = pResource ? pResource->pParam : nullptr;
@@ -368,10 +368,10 @@ void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& gl
     ReleaseGameBancParam(pResource);
 }
 
-void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals) {
+void ApplySceneRenderingMode(RmScene* pScene) {
     if (!(pScene->renderFlags & RmScene::RenderFlag_ApplyRenderingMode)) return;
-    const RenderingMode mode = globals.pGraphics->renderingMode;
-    RmModelScene* pMain = GetMainScene(globals);
+    const RenderingMode mode = s_pRmGraphicsState->renderingMode;
+    RmModelScene* pMain = GetMainScene();
 
     if (RmGate968* pGate = pScene->pGate968) {
         pGate->value = 0xff;
@@ -380,7 +380,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     }
     const f32 unkDb4 = mode == RenderingMode::MainField ? 1.0f : 0.0f;
     pScene->unkDb4 = unkDb4;
-    if (RmModelScene* pScene2 = GetMainScene(globals)) {
+    if (RmModelScene* pScene2 = GetMainScene()) {
         pScene2->pObj19c0->unk5c4 = unkDb4;
         pScene2->pObj19c0->unk5c8 = unkDb4;
     }
@@ -422,17 +422,17 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     pScene->pSkySource->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
     pScene->pSky->groundColor = {0.0f, 0.0f, 0.0f, groundAlpha};
 
-    SetCubeCullFar(pScene, globals);
-    SetExposureEnv(pScene, 0.0f, 1.0f, 1.0f, globals);
+    SetCubeCullFar(pScene);
+    SetExposureEnv(pScene, 0.0f, 1.0f, 1.0f);
     pScene->rainExposureRate = 0.0f;
     pScene->blendWeight = 0.0f;
     SetParamLocked(pScene, pScene->pParams978, "p_dynamic_cloud_ratio", 1.0f);
-    if (!(pScene->flags1178 & 0xcu)) SetDepthShadowParams(pScene, 1.0f, 0.0f, globals);
+    if (!(pScene->flags1178 & 0xcu)) SetDepthShadowParams(pScene, 1.0f, 0.0f);
 
     pMain->pObj1a70->unk1d0 = mode == RenderingMode::Unnamed5 ? 0 : 6;
     pScene->pLocalShadow->unkC04 = mode == RenderingMode::Dungeon ? 1 : (mode == RenderingMode::Unnamed6 ? 2 : 0);
     pScene->pLocalShadow->unkC00 = 1;
-    globals.pGsys->unkEea0 = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
+    s_pRmGsys->unkEea0 = (mode == RenderingMode::Dungeon || mode == RenderingMode::Unnamed6) ? 1 : 0;
     ResetShadingAnalyzer(*pScene->pShadingAnalyzer);
 
     const f32 splitRatio = mode == RenderingMode::Unnamed5 ? 0.01f : 0.1f;
@@ -444,7 +444,7 @@ void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& global
     pScene->flagsE2c |= 3u;
     pScene->pB88->flags &= ~1u;
     pScene->pLocalShadow->modeC = 0;
-    ApplySceneBancShadowSetting(pScene, globals);
+    ApplySceneBancShadowSetting(pScene);
 }
 
 // ---- Shadow cascade light basis ---------------------------------------------
@@ -1071,9 +1071,9 @@ void SetScalarInputs(RmScene* pScene, RmItem* pItem) {
 
 /// The stage section: the light slots of the stage's water fogs, its unk346 flag (returned), the height map words at
 /// the player's height, and the c10 object's mode bytes from the scene's stage mode
-f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals) {
+f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
     f32 stageFlag = 0.0f;
-    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
+    GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner);
     if (!pResource) return stageFlag;
     if (const GameBancParam* pStage = pResource->pParam) {
         SetLightSlots(pItem, pStage->GetWaterFogs());
@@ -1081,18 +1081,18 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals)
         const void* pHeightMapParam = pStage->GetHeightMapParam();
         u16 layer = 0;
         if (pScene->pFluid) nn::util::CopyMemory(&layer, pScene->pFluid->heightMapLayer, sizeof(layer));
-        const f32 playerY = globals.pPlayer->position.y;
+        const f32 playerY = s_pEnvPlayer->position.y;
         CalcHeightMapParams(playerY, &pItem->heightMapParam0, &pItem->heightMapParam1, pHeightMapParam, layer);
         nn::util::Float4 fogParam0, fogParam1;
-        CalcHeightMapParamsB(globals.pPlayer->position.y, &fogParam0, &fogParam1, pHeightMapParam);
+        CalcHeightMapParamsB(s_pEnvPlayer->position.y, &fogParam0, &fogParam1, pHeightMapParam);
         pScene->pVolumeFog->pContext->heightMapParam0 = fogParam0;
         pScene->pVolumeFog->pContext->heightMapParam1 = fogParam1;
 
-        const u32 tableFlag = LookUpNamedFlag(*globals.pFlagTable, StageModeFlagKey);
+        const u32 tableFlag = LookUpNamedFlag(*s_pNamedFlags, StageModeFlagKey);
         const StageMode& stageMode = pStage->GetMode();
         StageMode mode = pScene->stageMode;
         if (mode == StageMode::FromParam) {
-            const u32 mode3 = tableFlag | static_cast<u8>(globals.pE898->flags >> EnvE898::StageMode3Bit);
+            const u32 mode3 = tableFlag | static_cast<u8>(s_pEnvE898->flags >> EnvE898::StageMode3Bit);
             mode = (mode3 & 1) ? StageMode::Mode3 : stageMode;
         }
         EnvC10* pC10 = pScene->pC10;
@@ -1105,7 +1105,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem, const EnvUpdateGlobals& globals)
             pC10->unk2c = static_cast<u8>((pScene->envFlags >> EnvFlag::C10ValueBit) & 1);
         }
     }
-    ReleaseStageResource(pResource, globals.pReleaseQueue);
+    ReleaseStageResource(pResource, s_pReleaseQueue);
     return stageFlag;
 }
 
@@ -1245,8 +1245,7 @@ void SetPlayerAndWind(RmScene* pScene, const RmModelScene* pModelScene, RmItem* 
 /// The shadow, camera and view tail: the static and local depth shadow words, scene flags as 0 / 1, the env
 /// parameter's shadow words, the hemisphere colours, the camera position, the sky fog copies; then the sun's view
 /// record and the shadow updates, the camera copies into the scene, the ca8 records and the small view blocks
-void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, RmItem* pItem, u32 viewIndex,
-                          const EnvUpdateGlobals& globals) {
+void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, RmItem* pItem, u32 viewIndex) {
     const ModelSceneEnvParam& param = GetEnvParam(pScene);
     pItem->staticDepthShadowClampMin = pScene->staticDepthShadowClampMin;
     pItem->staticDepthShadowClampMax = pScene->staticDepthShadowClampMax;
@@ -1302,7 +1301,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     pItem->cloudShadowFadeInRangeInverse = 1.0f / pScene->cloudShadowFadeInRange;
     pItem->unk1c0 = pScene->unk1555 != 0 ? 1.0f : 0.0f;
     pItem->unk260 = pScene->unk1534;
-    pItem->unk264 = globals.pPlayer->renderingMode == 0 ? 0.2f : 0.5f;
+    pItem->unk264 = s_pEnvPlayer->renderingMode == 0 ? 0.2f : 0.5f;
     pItem->unk270 = pScene->unkEd4;
     pItem->unk38 = pScene->unkEd0;
     const nn::util::Float3& sunDirection = pScene->pSkySource->sunDirection;
@@ -1418,7 +1417,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
         }
         pCa8->Update(viewIndex);
     }
-    pScene->pViewBlocks->Update(pView, &pScene->pBa0->elementBlock, &pScene->pBa0->boundsBlock, globals);
+    pScene->pViewBlocks->Update(pView, &pScene->pBa0->elementBlock, &pScene->pBa0->boundsBlock);
     if (pView->index == 0) GatherEnvLights(pScene->pBa0);
     EnvViewBlocks* pBlocks = pScene->pViewBlocks;
     pBlocks->mutex.Lock();
@@ -1427,8 +1426,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
 }
 
 /// Phase 0: the item
-void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex,
-                const EnvUpdateGlobals& globals) {
+void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex) {
     pScene->pVolumeFog->Update(pModelScene, pView);
     pScene->pFluid->Update(pModelScene, pView);
     pScene->pWaterSurface->Update(pModelScene, pView);
@@ -1437,41 +1435,41 @@ void UpdateItem(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 
     RmItem* pItem = &ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
     SetSkyFog(pScene, pView, pItem, viewIndex, skyFlags);
 
-    const EnvPlayer* pPlayer = globals.pPlayer;
+    const EnvPlayer* pPlayer = s_pEnvPlayer;
     const f32 playerHeight = pPlayer->height;
     const f32 playerUnk2ac = pPlayer->unk2ac;
     SetScalarInputs(pScene, pItem);
 
     SetLightSlots(pItem, GetEnvParam(pScene).GetWaterFogs());
-    const f32 stageFlag = UpdateStage(pScene, pItem, globals);
+    const f32 stageFlag = UpdateStage(pScene, pItem);
 
     BlendWaterFog(pScene, pItem);
     EnvFogRecord records[5];
     for (EnvFogRecord& record : records) record.SetDefaults();
     SetFogRecords(records, GetEnvParam(pScene).GetWaterFogs());
-    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
+    if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         if (const GameBancParam* pStage = pResource->pParam) SetFogRecords(records, pStage->GetWaterFogs());
-        ReleaseStageResource(pResource, globals.pReleaseQueue);
+        ReleaseStageResource(pResource, s_pReleaseQueue);
     }
     BlendFogRecord(pScene, records[4]);
     for (s32 i = 0; i < 5; ++i) pScene->pVolumeFog->fogSets[i] = records[i];
 
     SetVolumeFogAndCaustics(pScene, pItem, stageFlag);
     SetPlayerAndWind(pScene, pModelScene, pItem, pPlayer, playerHeight, playerUnk2ac);
-    UpdateShadowsAndView(pScene, pModelScene, pView, pItem, viewIndex, globals);
+    UpdateShadowsAndView(pScene, pModelScene, pView, pItem, viewIndex);
 }
 
 /// The "Dm_SY_Ocarina" event: while it runs and the game state says so, the c10 object's event words are set (else
 /// cleared, unless it keeps them); the fluid's flag follows the event's name
-void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene, const EnvUpdateGlobals& globals) {
+void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene) {
     EnvC10* pC10 = pScene->pC10;
     u32 eventFlag = 0;
     bool keep = (pC10->flags & EnvC10::Flag_KeepOcarinaEvent) != 0;
-    if (globals.pEvent) {
+    if (s_pEnvEvent) {
         bool match = false;
-        if (const EnvNameString* pName = globals.pEvent->pName) {
+        if (const EnvNameString* pName = s_pEnvEvent->pName) {
             pName->pBuffer[pName->bufferSize - 1] = '\0';
-            match = pName->pBuffer == globals.pOcarinaEventName ||
+            match = pName->pBuffer == s_pOcarinaEventName ||
                     std::memcmp(pName->pBuffer, "Dm_SY_Ocarina", sizeof("Dm_SY_Ocarina")) == 0;
         }
         const EnvA58* pA58 = pModelScene->pA58;
@@ -1495,10 +1493,9 @@ void CheckOcarinaEvent(RmScene* pScene, const RmModelScene* pModelScene, const E
 /// Phase 1: the procedural lights, the view record's light set from the light state, the record's split distances
 /// (the cascade's split numerator over the caster's divisor, clamped, subtracted from the shadow parameters' values),
 /// the scene's LOD distance limit, the view's setup, the Ocarina event
-void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex,
-                            const EnvUpdateGlobals& globals) {
+void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView, u32 viewIndex) {
     RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
-    UpdateProceduralLights(pScene, pScene->lights, item, viewIndex, globals.pGraphics);
+    UpdateProceduralLights(pScene, pScene->lights, item, viewIndex, s_pRmGraphicsState);
     RmViewRecord& record = ViewRecord(pModelScene->pViewRecords, pModelScene->viewRecordCount, viewIndex);
     RmViewShadowWords* pLightSet = record.pShadowHolder->pWords;
     if (pLightSet) {
@@ -1518,7 +1515,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         pLightSet->unk48 = pScene->pSkySource->unkAd0;
         pLightSet->unk4c = pScene->pSkySource->unkAf0;
     }
-    globals.pVfxGsys->UpdateViewBlock(viewIndex, pLightSet, *pView, globals);
+    s_pVfxGsys->UpdateViewBlock(viewIndex, pLightSet, *pView);
     if (pScene->pEf8) UpdateSceneEf8(pScene->pEf8, pModelScene, pView);
 
     const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);
@@ -1529,7 +1526,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         if (const ViewCameraAttachment* pAttachment = pCameraHolder->GetUsedAttachment()) {
             pCasterObj = pAttachment->pProjection;
         } else {
-            pCasterObj = pCameraHolder->pProjection ? pCameraHolder->pProjection : globals.pCasterFallback;
+            pCasterObj = pCameraHolder->pProjection ? pCameraHolder->pProjection : s_pCasterFallback;
         }
         if (pCasterObj) {
             if (const auto* pCaster = static_cast<const EnvShadowCaster*>(
@@ -1558,9 +1555,9 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
         pView->unk4e8 = 6.0f;
         pView->unk4ec = 7.0f;
         pView->setupFlags = (pView->setupFlags & ~EnvView::SetupFlag_ClearedByPhase1) | EnvView::SetupFlag_SetByPhase1;
-        pView->RefreshSetup(0, 0, 0, 0, globals.pViewSetupA, globals.pViewSetupB);
+        pView->RefreshSetup(0, 0, 0, 0, s_pViewSetupA, s_pViewSetupB);
     }
-    CheckOcarinaEvent(pScene, pModelScene, globals);
+    CheckOcarinaEvent(pScene, pModelScene);
 }
 
 /// Phase 2: the frame's two flags from the view state's gated bits and the scene's bytes; fixed flags on the frame's
@@ -1602,16 +1599,16 @@ void UpdateFrameFlags(RmScene* pScene, RmModelScene* pModelScene, EnvView* pView
 
 }  // namespace
 
-void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlobals& globals) {
+void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg) {
     RmModelScene* pModelScene = arg.pModelScene;
     EnvView* pView = arg.pView;
     const u32 viewIndex = pView->index;
     switch (arg.phase) {
     case 0:
-        UpdateItem(pScene, pModelScene, pView, viewIndex, globals);
+        UpdateItem(pScene, pModelScene, pView, viewIndex);
         break;
     case 1:
-        UpdateLightsAndShadows(pScene, pModelScene, pView, viewIndex, globals);
+        UpdateLightsAndShadows(pScene, pModelScene, pView, viewIndex);
         break;
     case 2:
         UpdateFrameFlags(pScene, pModelScene, pView, viewIndex);
@@ -1621,7 +1618,7 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlo
         break;
     case 4: {
         const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
-        UpdateBa0(pScene->pBa0, pView, item.pLightAnchor, item.pUnk10, globals);
+        UpdateBa0(pScene->pBa0, pView, item.pLightAnchor, item.pUnk10);
         if (pScene->pC10) pScene->pC10->Update(viewIndex);
         break;
     }

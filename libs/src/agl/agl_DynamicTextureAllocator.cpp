@@ -317,7 +317,7 @@ void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 dept
     shape.width = static_cast<u16>(width);
     shape.height = static_cast<u16>(height);
     shape.depth = static_cast<u16>(depth);
-    shape.nvnFormat = static_cast<u16>(hr_pNvnFormats[format]);
+    shape.nvnFormat = static_cast<u16>(engine::pNvnFormats[format]);
     shape.samples = samples;
     shape.type = type;
     SetFormatSwizzle();
@@ -346,7 +346,7 @@ void RegisteredTextureData::SetUpShape(u16 type, u32 width, u32 height, u32 dept
 
 void DynamicTexture::SetUpStorage() {
     const RenderManager& manager = GetRenderManager();
-    const auto* pSampleOffsets = hr_pSampleClassOffsets;
+    const auto* pSampleOffsets = engine::pSampleClassOffsets;
     constexpr u32 kFirstSamples = 2;
     constexpr u32 kSampleOffsetCount = 7;
     const u32 sampleIndex = shape.samples - kFirstSamples;

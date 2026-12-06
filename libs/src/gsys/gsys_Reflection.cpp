@@ -132,7 +132,7 @@ private:
         agl::record::SetUpTargets(m_Holder, m_Buffer.buffer, m_Buffer.viewport, kColorAndDepth, kColorAndDepth, clear);
         agl::record::SetViewport(m_Holder, m_Buffer.viewport, m_Buffer.buffer);
         const void* pCallback = &m_Target.pVirtuals;
-        if (!engine::HasVirtuals(pCallback, hr_pEmptyReflectionModels)) {
+        if (!engine::HasVirtuals(pCallback, engine::pEmptyReflectionModels)) {
             ModelsArgument argument;
             argument.viewSlot = m_ViewSlot;
             argument.pHolder = &m_Holder;
@@ -215,7 +215,7 @@ private:
         draw.pSampler = &m_Sampler;
         draw.pViewport = &m_Buffer.viewport;
         draw.pScale = m_Target.reduction;
-        draw.pPosition = hr_pBlitUnkB;   // 0, 0
+        draw.pPosition = engine::pBlitUnkB;   // 0, 0
         agl::record::CopyTexture(m_Holder, draw);
         End();
         SetResult(pReduced);

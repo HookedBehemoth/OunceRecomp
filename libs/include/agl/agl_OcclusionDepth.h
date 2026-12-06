@@ -100,9 +100,9 @@ void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, cons
                        u32 clearFlags, const RenderBufferClearValues& clearValues);
 // The engine's: the frame's dynamic texture allocator and the viewport mode (sead's device rotation)
 DynamicTextureAllocator* GetDynamicTextureAllocator();
-s32 GetViewportMode();
+__attribute__((weak)) extern const s32 s_ViewportMode;
 // The engine's global (g_84ca5858): the clip space depths, 0: -1 to 1, 1: 0 to 1
-u32 GetGraphicsDepthMode();
+__attribute__((weak)) extern const u32 s_GraphicsDepthMode;
 
 struct OcclusionDepthView;
 struct OcclusionQueryContext;

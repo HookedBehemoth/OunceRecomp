@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "agl/agl_OcclusionDepth.h"
 #include <cmath>
 
 #include "agl/agl_CompressedCopy.h"
@@ -178,16 +179,16 @@ void SetFaceCamera(CubeEntry& entry) {
     const auto word = [](const void* pSlot) { return *static_cast<const f32*>(pSlot); };
     sead::PerspectiveProjection& projection = entry.projection;
     projection.SetDepthSwap((entry.pPool->mode & agl::env::CubeMode::kDepthSwap) != 0);
-    projection.SetDeviceRotation(hr_pViewportMode);
+    projection.SetDeviceRotation(agl::s_ViewportMode);
     projection.SetNear(entry.nearZ);
     projection.SetFar(entry.farZ);
     projection.SetOffset({0.0f, 0.0f});
     projection.SetDepthMode(sead::DepthMode::kGlobal);
     projection.SetFovy(kHalfPi);
     projection.SetAspect(1.0f);
-    projection.SetDeviceDepthScaleOffset(word(hr_pDeviceDepthScale), word(hr_pDeviceDepthOffset));
+    projection.SetDeviceDepthScaleOffset(word(engine::pDeviceDepthScale), word(engine::pDeviceDepthOffset));
 
-    const f32* pBasis = hr_pCubeFaceBasis[entry.face];
+    const f32* pBasis = engine::pCubeFaceBasis[entry.face];
     for (s32 i = 0; i < 3; ++i, pBasis += 3) {
         f32(&row)[4] = entry.camera.directMatrix.m[i];
         for (s32 j = 0; j < 3; ++j) row[j] = pBasis[j];
@@ -228,7 +229,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
 
 /// Whether the filter object, if there is one, is of the class that is translated
 bool IsFilterTranslated(const CubeEntry& entry) {
-    return entry.pFilter == nullptr || entry.pFilter->pVirtuals == hr_pCubeFilterVirtuals;
+    return entry.pFilter == nullptr || entry.pFilter->pVirtuals == engine::pCubeFilterVirtuals;
 }
 
 /// The levels of the cube in the entry's second target
@@ -353,7 +354,7 @@ void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry
     agl::Viewport viewport;
     SetVirtuals(viewport);
     viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
-                                              hr_pViewportMode);
+                                              agl::s_ViewportMode);
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     const u32 clear = agl::record::ClearFlag::Depth | (clearsColor ? agl::record::ClearFlag::Color : 0u);
     agl::record::ClearTarget(holder, target.GetBuffer(), 0, clear, {manager.clearColor, depth, 0}, viewport);
@@ -404,11 +405,11 @@ void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, con
     EnvCubeSceneView& sceneView = *view.pSceneView;
     const bool hasHolder = (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryA) != 0 &&
                            (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryB) != 0 && sceneView.pQueryHolder != nullptr;
-    void* pQuery = sceneView.pQuery != nullptr ? static_cast<void*>(sceneView.pQuery) : hr_pDefaultCamera;
+    void* pQuery = sceneView.pQuery != nullptr ? static_cast<void*>(sceneView.pQuery) : engine::pDefaultCamera;
     if (hasHolder) pQuery = &sceneView.pQueryHolder->query;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(hr_pCubeQueryType) = hr_pCubeQueryTypeVtable + agl::kVirtualTableHeader;
-    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, hr_pCubeQueryType);
+    *reinterpret_cast<void**>(engine::pCubeQueryType) = engine::pCubeQueryTypeVtable + agl::kVirtualTableHeader;
+    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, engine::pCubeQueryType);
     Capture(*scene.pCubeManager, holder, static_cast<const EnvCubeQueryResult*>(pFound));
 }
 

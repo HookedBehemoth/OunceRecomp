@@ -262,19 +262,10 @@ struct PlayerComponent1f {
 };
 static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
 
-/// The engine's globals the update reads
-struct PrecomputedCullingGlobals {
-    PlacementGrid* pGrid = nullptr;
-    const PrecomputedCullingEvents* pEvents = nullptr;
-    const gsys::StageParamOwner* pStageOwner = nullptr;
-    gsys::ResourceReleaseQueue* pReleaseQueue = nullptr;
-    const sead::Camera* pCamera = nullptr;                  // null: none
-    const GameData* pGameData = nullptr;                    // null: none
-
-    void RequestDisplayUpdate() const {
-        if (pGrid != nullptr) pGrid->RequestDisplayUpdate();
-    }
-};
+__attribute__((weak)) extern PlacementGrid* const s_pPlacementGrid;
+__attribute__((weak)) extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
+__attribute__((weak)) extern const sead::Camera* const s_pCullingCamera;
+__attribute__((weak)) extern const GameData* const s_pGameData;
 
 // The engine's (not ported)
 const PlayerComponent1f* GetPlayerComponent1f();            // null: none, or another thread has the player
@@ -352,19 +343,18 @@ struct PrecomputedCulling {
     void AddBasePosition(const nn::util::Float3& position);
 
     /// Each frame
-    void Update(const PrecomputedCullingGlobals& globals);
+    void Update();
 
     // Its parts
     /// False when a running event turns the culling off
-    bool UpdateEvent(const PrecomputedCullingGlobals& globals);
+    bool UpdateEvent();
     /// For a stage that is not the one before. False when the box file of that one is in use.
     bool ChangeStage(gsys::GameBancParamResource* pResource, gsys::ResourceReleaseQueue* pReleaseQueue);
     /// Asks for the box file, waits for it, or clears the lists. True when there is a box file.
     bool UpdateState();
     void UpdateEye(const sead::Camera* pCamera);
     /// The eye, with it at the second height and the base positions
-    void CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning,
-                          const PrecomputedCullingGlobals& globals);
+    void CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning);
     /// Hands the boxes to load to the thread.
     void RequestLists();
     /// Gives the lists back that are not to be kept.
@@ -381,7 +371,7 @@ struct PrecomputedCulling {
 private:
     void PushCandidate(const PrecomputedCullingBox& box, const nn::util::Float3& position, bool isInside);
     bool AreBoxesUnchanged() const;
-    void UpdateStage(gsys::GameBancParamResource* pResource, const PrecomputedCullingGlobals& globals);
+    void UpdateStage(gsys::GameBancParamResource* pResource);
     void RequestBoxFile();
     void FinishBoxFile();
     void ClearLists();

@@ -1,4 +1,5 @@
 #include "agl/agl_CubeMap.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "sead/sead_PtrArray.h"
 
@@ -133,7 +134,7 @@ void InitPassKey(RenderPassKey& key, const PassKeyWords& words, u64 viewportVtab
     key.viewport.vtable = viewportVtable;
     key.viewport.bounds.x0 = key.viewport.bounds.y0 = FLT_MAX;
     key.viewport.bounds.x1 = key.viewport.bounds.y1 = -FLT_MAX;
-    key.viewport.bounds.mode = GetDeviceRotation();
+    key.viewport.bounds.mode = agl::s_ViewportMode;
     key.viewport.bounds.depthNear = 0.0f;
     key.viewport.bounds.depthFar = 1.0f;
     std::fill(std::begin(key.channels), std::end(key.channels), 0);

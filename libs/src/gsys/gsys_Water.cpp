@@ -251,37 +251,36 @@ f32 CalcStageScale(const GameBancParam& param) {
     return CalcStageScale(param, scale);
 }
 
-f32 CalcScale(const WaterSurfaceGlobals& globals) {
+f32 CalcScale() {
     f32 scale = 4.0f;
-    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
+    if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         scale = CalcStageScale(*pResource->pParam);
-        ReleaseStageResource(pResource, globals.pReleaseQueue);
+        ReleaseStageResource(pResource, s_pReleaseQueue);
     }
-    const bool inNamedEvent = globals.pEvent != nullptr && globals.pEvent->pName != nullptr;
+    const bool inNamedEvent = s_pEnvEvent != nullptr && s_pEnvEvent->pName != nullptr;
     return inNamedEvent ? 10.0f : scale;
 }
 
 /// Flag_Unk6: cleared only with Flag_Unk5, no object's Flag_Unk9 and the player's value above 16
-u32 CalcFlagUnk6(u32 flags, const WaterSurfaceGlobals& globals) {
+u32 CalcFlagUnk6(u32 flags) {
     const bool cleared = (flags & EnvWaterSurface::Flag_Unk5) != 0 &&
-                         ((globals.pObject878->flags | globals.pHeightSource->flags) & WaterHeightSource::Flag_Unk9) == 0 &&
-                         !(globals.pPlayer->unk2b0 <= 16.0f);
+                         ((s_pWaterObject878->flags | s_pWaterHeightSource->flags) & WaterHeightSource::Flag_Unk9) == 0 &&
+                         !(s_pEnvPlayer->unk2b0 <= 16.0f);
     return cleared ? flags & ~EnvWaterSurface::Flag_Unk6 : flags | EnvWaterSurface::Flag_Unk6;
 }
 
 }  // namespace
 
-void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view,
-                        const WaterSurfaceGlobals& globals) {
+void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view) {
     if (surface.state != 1) return;
-    surface.flags = CalcFlagUnk6(surface.flags, globals);
+    surface.flags = CalcFlagUnk6(surface.flags);
 
     WaterSurfaceRecord& record = surface.pRecords[view.index < surface.viewCount ? view.index : 0];
-    const WaterHeightSource& source = *globals.pHeightSource;
+    const WaterHeightSource& source = *s_pWaterHeightSource;
     record.hasHeight = source.heightBits != WaterHeightSource::NoHeight;
     const f32 height = record.hasHeight ? std::bit_cast<f32>(source.heightBits) : source.defaultHeight;
 
-    const NamedCamera* pNamedCamera = FindNamedCamera(*globals.pCameraManager, "Main");
+    const NamedCamera* pNamedCamera = FindNamedCamera(*s_pCameraManager, "Main");
     if (pNamedCamera == nullptr) return;
 
     // The grid lies around a point in front of the camera
@@ -309,7 +308,7 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     }
 
     WaterSurfaceBlock block;
-    block.scale = CalcScale(globals);
+    block.scale = CalcScale();
     record.block.FlipCopy();
     block.delta.x = static_cast<f32>(record.originX - oldOriginX) * kCellsPerUnit;
     block.delta.y = static_cast<f32>(record.originZ - oldOriginZ) * kCellsPerUnit;
@@ -327,15 +326,14 @@ void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene
     block.waterDepth = param.Get(&Param::waterDepth, &Param::ownWaterDepth);
     block.centre = record.centre;
 
-    if (GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner)) {
+    if (GameBancParamResource* pResource = AcquireStageResource(*s_pStageOwner)) {
         const GameBancParam& stage = *pResource->pParam;
-        const HeightMapGlobals heightMap{globals.pFlagTable, globals.pObject878, globals.pStageOwner, globals.pReleaseQueue};
-        CalcHeightMapWords(height, block.heightMap[0], block.heightMap[1], *GetHeightMapParam(stage), 0, heightMap);
+        CalcHeightMapWords(height, block.heightMap[0], block.heightMap[1], *GetHeightMapParam(stage), 0);
         const u32 unk2c4 = agl::utl::GetInheritedValue(&stage, &GameBancParam::unk2c4, &GameBancParam::ownUnk2c4,
                                                        GameBancParamTypeId);
         surface.flags &= ~EnvWaterSurface::Flag_Variation3;
         if (unk2c4 == 15) surface.flags |= EnvWaterSurface::Flag_Variation3;
-        ReleaseStageResource(pResource, globals.pReleaseQueue);
+        ReleaseStageResource(pResource, s_pReleaseQueue);
     }
 
     nn::util::CopyMemory(record.block.GetCpuAddress() + record.block.GetLayout()->pMembers[0].offset, &block,

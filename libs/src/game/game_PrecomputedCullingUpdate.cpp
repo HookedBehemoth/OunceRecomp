@@ -58,10 +58,10 @@ void PrecomputedCulling::LoseLists() {
     flags48 &= ~Flag48_Loaded;
 }
 
-bool PrecomputedCulling::UpdateEvent(const PrecomputedCullingGlobals& globals) {
-    const PrecomputedCullingEvent* pEvent = globals.pEvents->pRunning;
+bool PrecomputedCulling::UpdateEvent() {
+    const PrecomputedCullingEvent* pEvent = s_pPrecomputedCullingEvents->pRunning;
     const bool wasEvent = (flags48 & Flag48_WasEvent) != 0;
-    if (wasEvent != (pEvent != nullptr)) globals.RequestDisplayUpdate();
+    if (wasEvent != (pEvent != nullptr)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
     std::atomic_ref<u32> flags(flags4c);
     if (pEvent == nullptr) {
         if (wasEvent) {
@@ -83,26 +83,25 @@ bool PrecomputedCulling::UpdateEvent(const PrecomputedCullingGlobals& globals) {
     return (flags4c & Flag4c_Off) == 0;
 }
 
-void PrecomputedCulling::Update(const PrecomputedCullingGlobals& globals) {
+void PrecomputedCulling::Update() {
     const bool isEnabled = (flags48 & Flag48_Enabled) != 0;
-    if (isEnabled != ((flags48 & Flag48_WasEnabled) != 0)) globals.RequestDisplayUpdate();
+    if (isEnabled != ((flags48 & Flag48_WasEnabled) != 0)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
     flags48 = isEnabled ? flags48 | Flag48_WasEnabled : flags48 & ~Flag48_WasEnabled;
-    if (!UpdateEvent(globals)) return;
+    if (!UpdateEvent()) return;
     if ((flags48 & (Flag48_Enabled | Flag48_Loaded)) != (Flag48_Enabled | Flag48_Loaded)) return;
 
-    gsys::GameBancParamResource* pResource = gsys::AcquireStageResource(*globals.pStageOwner);
+    gsys::GameBancParamResource* pResource = gsys::AcquireStageResource(*gsys::s_pStageOwner);
     if (pResource == nullptr) return;
-    if (pResource->pParam != nullptr) UpdateStage(pResource, globals);
-    gsys::ReleaseStageResource(pResource, globals.pReleaseQueue);
+    if (pResource->pParam != nullptr) UpdateStage(pResource);
+    gsys::ReleaseStageResource(pResource, gsys::s_pReleaseQueue);
 }
 
-void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource,
-                                     const PrecomputedCullingGlobals& globals) {
+void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
     const bool isSameStage = pStage != nullptr && pStage->pParam == pResource->pParam;
-    if (!isSameStage && !ChangeStage(pResource, globals.pReleaseQueue)) return LoseLists();
+    if (!isSameStage && !ChangeStage(pResource, gsys::s_pReleaseQueue)) return LoseLists();
     if (!UpdateState()) return;
 
-    UpdateEye(globals.pCamera);
+    UpdateEye(s_pCullingCamera);
     if ((flags48 & Flag48_Unk17) != 0) {
         if (!pBoxFile->Acquire()) {
             pBoxFile->Release();
@@ -122,9 +121,9 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource,
         return LoseLists();
     }
     if (pBoxFile->pTable == nullptr) return LoseLists();
-    const bool isEventRunning = globals.pEvents->pRunning != nullptr;
+    const bool isEventRunning = s_pPrecomputedCullingEvents->pRunning != nullptr;
     PrecomputedCullingPositions positions;
-    CollectPositions(&positions, isEventRunning, globals);
+    CollectPositions(&positions, isEventRunning);
     FindBoxes(*pBoxFile->pTable, positions.positions, positions.count, isEventRunning);
     pBoxFile->Release();
 
@@ -132,7 +131,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource,
     RequestLists();
     if (!isEventRunning) ReleaseLists();
     nn::os::UnlockMutex(&mutex);
-    ActivateLists(globals.pGrid);
+    ActivateLists(s_pPlacementGrid);
 }
 
 bool PrecomputedCulling::ChangeStage(gsys::GameBancParamResource* pResource,
@@ -215,11 +214,10 @@ void PrecomputedCulling::UpdateEye(const sead::Camera* pCamera) {
     if (pCamera != nullptr) pCamera->getWorldPosByMatrix(&eye);
 }
 
-void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning,
-                                          const PrecomputedCullingGlobals& globals) {
+void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning) {
     pPositions->Add(eye);
     bool isSecondHeightOff = true;
-    if (globals.pGameData != nullptr && globals.pGameData->GetBool(&isSecondHeightOff, kNoSecondHeightFlag) &&
+    if (s_pGameData != nullptr && s_pGameData->GetBool(&isSecondHeightOff, kNoSecondHeightFlag) &&
         !isSecondHeightOff) {
         sead::FixedSafeString<0x40> stageName;
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();

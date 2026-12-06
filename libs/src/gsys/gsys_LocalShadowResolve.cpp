@@ -71,15 +71,15 @@ struct ProjectionValues {
     f32 nearZ = 0.0f, farZ = 0.0f, fovy = 0.0f, aspect = 0.0f;
 
     explicit ProjectionValues(const void* pProjection) {
-            if (engine::HasVirtuals(pProjection, hr_pPerspectiveVirtuals)) {
+            if (engine::HasVirtuals(pProjection, engine::pPerspectiveVirtuals)) {
             Read<sead::PerspectiveProjection>(pProjection);
-        } else if (engine::HasVirtuals(pProjection, hr_pDirectProjectionVirtuals)) {
+        } else if (engine::HasVirtuals(pProjection, engine::pDirectProjectionVirtuals)) {
             Read<sead::DirectProjection>(pProjection);
         } else {
             // (a frustum given by its sides has the orthographic one's fields)
             Read<sead::OrthoProjection>(pProjection);
             const auto& ortho = *static_cast<const sead::OrthoProjection*>(pProjection);
-            const bool isFrustum = engine::HasVirtuals(pProjection, hr_pFrustumProjectionVirtuals);
+            const bool isFrustum = engine::HasVirtuals(pProjection, engine::pFrustumProjectionVirtuals);
             if (isFrustum) fovy = 2.0f * std::atan2((ortho.GetTop() - ortho.GetBottom()) * 0.5f, nearZ);
         }
     }

@@ -37,7 +37,7 @@ const void* FindEnvValue(const u64*) { return engine::wm_global_param(); }
 
 SPINE_ENTRY void hr_host_spine_foliage_frame_begin(void* context, const void* views, int32_t count) {
     static_cast<gsys::FoliageCullContext*>(context)->BeginFrame(
-        *static_cast<const gsys::FoliageSystem*>(hr_pFoliageSystem),
+        *gsys::s_pFoliageSystem,
         *static_cast<const gsys::FrameTimer*>(hr_pFrameTimer), *static_cast<sead::Random*>(hr_pRandom),
         static_cast<const gsys::ModelView*>(views), count);
 }

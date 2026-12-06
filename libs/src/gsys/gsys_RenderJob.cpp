@@ -106,7 +106,7 @@ u64 GetReportAddress(const QueryBlock& block, u32 slot) {
 // ---- The pass's draw observer ---------------------------------------------------
 
 void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* pState) {
-    if (engine::HasVirtuals(pass.observer, hr_pEmptyViewObserver)) return;
+    if (engine::HasVirtuals(pass.observer, engine::pEmptyViewObserver)) return;
     JobObserverEvent event;
     event.pHolder = reinterpret_cast<const void*>(ctx.job);
     event.kind = kind;
@@ -478,7 +478,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
         }
     }
     if (key.unk0c != RenderPassKey::NoUnk0c) draw.mask |= JobMask::kUnk0c;
-    if (!engine::HasVirtuals(&key.perShapeDraw, hr_pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
+    if (!engine::HasVirtuals(&key.perShapeDraw, engine::pEmptyShapeDraw)) draw.mask |= JobMask::kFunction;
     return draw;
 }
 

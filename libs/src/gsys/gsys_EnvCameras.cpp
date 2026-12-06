@@ -1,5 +1,6 @@
 #include <cmath>
 
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "sead/sead_Camera.h"
@@ -30,8 +31,7 @@ nn::util::MatrixRowMajor4x4f MultiplyProjectionView(const nn::util::MatrixRowMaj
 
 }  // namespace
 
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10,
-               const EnvUpdateGlobals& globals) {
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10) {
     if (pLightAnchor == nullptr || pUnk10 == nullptr) return;
     const RmModelScene& modelScene = *pBa0->pModelScene;
     const u32 index = pView->index;
@@ -40,7 +40,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
     if (pHolder == nullptr) return;
 
     EnvBa0::View& view = pBa0->pViews[index < pBa0->viewCount ? index : 0];
-    view.pCamera = &GetViewCamera(*pHolder, *globals.pDefaultCamera);
+    view.pCamera = &GetViewCamera(*pHolder, *s_pDefaultCamera);
     view.pProjection = nullptr;
     if (pHolder->pProjection == nullptr) return;
     // (only a perspective projection passes the cast)
@@ -49,7 +49,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
     if (view.pProjection == nullptr) return;
 
     view.pCamera->getWorldPosByMatrix(&view.position);
-    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(globals.graphicsDepthMode),
+    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)),
                                                  view.pCamera->getViewMatrix());
     view.halfHeight = std::tan(view.pProjection->GetFovy() * 0.5f);
     view.halfWidth = view.halfHeight * view.pProjection->GetAspect();

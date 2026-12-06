@@ -195,29 +195,29 @@ void UpdateWhiteBalance(RmScene& scene) {
     }
 }
 
-void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job, const SceneJobGlobals& globals) {
+void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job) {
     switch (job) {
     case BeginJob_ViewValues:
         UpdateViewValues(scene, pipeline);
         break;
     case BeginJob_Actors:
-        scene.pBe8->Update(*scene.pWaterVolumes, *scene.pBa0, globals.actors);
-        scene.pBa0->UpdateFrame(*globals.pPlayer->pScene->pBe8, globals.pPlayer->time, globals.actors);
-        scene.pWaterVolumes->UpdateFrame(pipeline.clockStep, *scene.pBe8, *scene.pShadowBoxes, *globals.actors.pModels,
-                                         *globals.pPhysics);
+        scene.pBe8->Update(*scene.pWaterVolumes, *scene.pBa0);
+        scene.pBa0->UpdateFrame(*s_pEnvPlayer->pScene->pBe8, s_pEnvPlayer->time);
+        scene.pWaterVolumes->UpdateFrame(pipeline.clockStep, *scene.pBe8, *scene.pShadowBoxes, *s_pSceneModels,
+                                         *s_pPhysicsWorld);
         scene.pShadowBoxes->Update(pipeline.clockStep);
         break;
     case BeginJob_Probes:
         UpdateProbes(scene, pipeline);
         break;
     case BeginJob_Bf8:
-        if (pipeline.clockStep > 0.0f) scene.pBf8->Update(*globals.pGraphics->pScene->pCubeProbe, globals.pIsLastOfEight);
+        if (pipeline.clockStep > 0.0f) scene.pBf8->Update(*s_pRmGraphicsState->pScene->pCubeProbe, s_pIsLastOfEight);
         break;
     case BeginJob_DepthOfField:
-        scene.pDofSettings->Update(*globals.pVfxGsys);
+        scene.pDofSettings->Update(*s_pVfxGsys);
         break;
     case BeginJob_Stars:
-        UpdateStars(scene, pipeline, globals.pFrameTimer->unk18);
+        UpdateStars(scene, pipeline, s_pFrameTimer->unk18);
         break;
     case BeginJob_ResolutionRatio:
         UpdateResolutionRatio(scene, pipeline);
@@ -241,28 +241,28 @@ void RunBeginJob(RmScene& scene, RenderPipeline& pipeline, s32 job, const SceneJ
     }
 }
 
-void UpdateShading(RmScene& scene, const RenderPipeline& pipeline, const SceneJobGlobals& globals) {
+void UpdateShading(RmScene& scene, const RenderPipeline& pipeline) {
     const ViewCameraHolder* pHolder = pipeline.pViews->pCameraHolder;
     const u32 flags = pHolder != nullptr ? pHolder->flags88 & 1u : 0;
     SceneShadingAnalyzer& analyzer = *scene.pShadingAnalyzer;
     analyzer.unk37c = scene.unkDe4;
-    analyzer.Update(flags, *globals.pPlayer);
+    analyzer.Update(flags, *s_pEnvPlayer);
     scene.lightDirectionBlend = analyzer.averageC.mean;
 }
 
-void RunMainJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job, const SceneJobGlobals& globals) {
-    if (stage == Stage_Begin) RunBeginJob(scene, pipeline, job, globals);
+void RunMainJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job) {
+    if (stage == Stage_Begin) RunBeginJob(scene, pipeline, job);
     if (stage == Stage_Lights && job == kLightsJob) scene.pBa0->WriteLights(0, *scene.pLocalShadow);
     if (stage == Stage_Readback) {
-        if (job == ReadbackJob_Shading) UpdateShading(scene, pipeline, globals);
+        if (job == ReadbackJob_Shading) UpdateShading(scene, pipeline);
         if (job == ReadbackJob_LightVisibility) scene.pLocalShadow->ReadLightVisibility();
     }
 }
 
-void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job, const SceneJobGlobals& globals) {
+void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job) {
     if (stage == Stage_Begin) {
         if (job == SecondBeginJob_Actors) {
-            scene.pSecondBa0->UpdateFrame(*globals.pPlayer->pScene->pBe8, globals.pPlayer->time, globals.actors);
+            scene.pSecondBa0->UpdateFrame(*s_pEnvPlayer->pScene->pBe8, s_pEnvPlayer->time);
         }
         if (job == SecondBeginJob_LocalShadow) scene.pSecondLocalShadow->BeginFrame(pipeline, scene.pSecondLight);
     }
@@ -272,9 +272,9 @@ void RunSecondJob(RmScene& scene, RenderPipeline& pipeline, u32 stage, s32 job, 
 
 }  // namespace
 
-bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event, const SceneJobGlobals& globals) {
-    if (event.listenerId == kMainSceneListener) RunMainJob(scene, *event.pPipeline, event.stage, event.index, globals);
-    if (event.listenerId == kSecondSceneListener) RunSecondJob(scene, *event.pPipeline, event.stage, event.index, globals);
+bool RunSceneFrameJob(RmScene& scene, const FrameJobEvent& event) {
+    if (event.listenerId == kMainSceneListener) RunMainJob(scene, *event.pPipeline, event.stage, event.index);
+    if (event.listenerId == kSecondSceneListener) RunSecondJob(scene, *event.pPipeline, event.stage, event.index);
     return true;
 }
 

@@ -34,7 +34,7 @@ void DepthBufferEx::ReadDepthWork(u32 view) {
     workFrame = data.frame;
 
     void* pListener = workListener;
-    if (!engine::HasVirtuals(pListener, hr_pEmptyDepthListener)) {
+    if (!engine::HasVirtuals(pListener, engine::pEmptyDepthListener)) {
         DepthWorkEvent event{this, view, 0, &data.nearDepth};
         engine::CallVirtual<void>("depth_listener_tell", kVirtual_Invoke, pListener, &event);
     }

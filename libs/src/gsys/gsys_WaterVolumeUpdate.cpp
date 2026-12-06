@@ -104,7 +104,7 @@ void WaterVolumeItem::FindShapes(const SceneModelManager& models) {
     if (pSource != nullptr) {
         const ResourceSlot* pSlot = pSource->pSlot;
         if (pSlot == nullptr || static_cast<u32>(pSlot->unk38) > kMaxSlotUnk38 || (pSlot->status & kSlotUnk12) != 0) return;
-        pUnit = pSlot->GetReadyUnit(GetModelLoaders());
+        pUnit = pSlot->GetReadyUnit();
         const SceneActorModel* pActorModel = models.GetModel(*pSource);
         if (pUnit == nullptr || pActorModel == nullptr || pActorModel->pActor != pSource) return;
         pInstance = pActorModel->pInstance;

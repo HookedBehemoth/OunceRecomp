@@ -34,22 +34,13 @@ T* GetObject(void* pVariable) {
     return *static_cast<T**>(pVariable);
 }
 
-HeightMapGlobals GetHeightMapGlobals() {
-    HeightMapGlobals globals;
-    globals.pFlagTable = static_cast<const NamedFlagTable*>(hr_pNamedFlags);
-    globals.pObject878 = static_cast<const WaterObject878*>(hr_pHeightMapFlags);
-    globals.pStageOwner = static_cast<const StageParamOwner*>(hr_pStageOwner);
-    globals.pReleaseQueue = static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue);
-    return globals;
-}
-
-u8 GetFlag(u32 key) { return static_cast<u8>(LookUpNamedFlag(*GetHeightMapGlobals().pFlagTable, key)); }
+u8 GetFlag(u32 key) { return static_cast<u8>(LookUpNamedFlag(*s_pNamedFlags, key)); }
 
 const HeightMapParam& GetHeightMapParam(const GameBancParam& stage) { return *static_cast<const HeightMapParam*>(stage.GetHeightMapParam()); }
 
 /// The words of the stage's lowest layers, with the first layer's number in the array given
 void CalcWords(MapFrame::Values::Layer& layer, const GameBancParam& stage) {
-    CalcHeightMapWords(kHeight, layer.param0, layer.param1, GetHeightMapParam(stage), HeightMapLayer_Given, GetHeightMapGlobals());
+    CalcHeightMapWords(kHeight, layer.param0, layer.param1, GetHeightMapParam(stage), HeightMapLayer_Given);
 }
 
 }  // namespace
@@ -131,8 +122,7 @@ void MapFrame::Update(agl::DrawHolder& holder) {
     constexpr s32 kStage7Layers = 3;
     const bool isFresh = isNew != 0;
     isNew = 0;
-    const HeightMapGlobals globals = GetHeightMapGlobals();
-    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
+    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
     if (pResource == nullptr) return;
     if (const GameBancParam* pStage = pResource->pParam) {
         const char* pName = agl::utl::GetInheritedValue(pStage, &GameBancParam::pStageName, &GameBancParam::ownStageName, GameBancParamTypeId);
@@ -147,7 +137,7 @@ void MapFrame::Update(agl::DrawHolder& holder) {
         }
         if (!isDone && std::strcmp(pName, "KakarikoVillage") == 0) UpdateVillage(holder, *pStage, isFresh);
     }
-    ReleaseStageResource(pResource, globals.pReleaseQueue);
+    ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
 }
 
 }  // namespace gsys

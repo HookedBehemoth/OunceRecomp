@@ -401,14 +401,9 @@ struct BakeManager {
 };
 static_assert(NN_OFFSETOF(BakeManager, pSwitchList) == 0x1f0);
 
-struct BakeStreamGlobals {
-    const StageParamOwner* pStageOwner = nullptr;   // *[g_84c9e8a0]
-    ResourceReleaseQueue* pReleaseQueue = nullptr;  // *[g_84ca0448]
-    const BakeFocusOwner* pFocus = nullptr;         // *[g_84c9f3e0]
-    ProbeManager* pProbes = nullptr;                // *[g_84ca0fa8]
-    const BakeManager* pBakeManager = nullptr;      // *[g_84ca75f0]
-    const EnvPlayer* pPlayer = nullptr;             // *[g_84c9e740]: its scene
-};
+__attribute__((weak)) extern const BakeFocusOwner* const s_pBakeFocus;
+__attribute__((weak)) extern ProbeManager* const s_pProbeManager;
+__attribute__((weak)) extern const BakeManager* const s_pBakeManager;
 
 struct BakeStream {
     static constexpr s32 Mode_SceneFile = 1;   // one file
@@ -439,22 +434,22 @@ struct BakeStream {
     u8 unk3f8 = 0;                                  // +0x3f8
 
     /// bake_scene_stream_update
-    void Update(const BakeStreamGlobals& globals);
+    void Update();
 
     /// Drops every file, the probes and the bake lights; true once none is left
-    bool ReleaseFiles(const BakeStreamGlobals& globals);
+    bool ReleaseFiles();
     /// Takes the new stage's mode and paths and asks for its config, probes and bake lights
-    void SetUpStage(const BakeStreamGlobals& globals);
+    void SetUpStage();
     /// The grid mode's step: the wanted files around the position, each in a slot, the new ones requested
     void UpdateGrid(const nn::util::Float3& position);
 
 private:
     void RequestSceneFile();
-    void UpdateProbes(const BakeStreamGlobals& globals);
+    void UpdateProbes();
     void SetUpMode(sead::BufferedSafeString& name);
-    void SetUpConfig(const char* pName, const BakeStreamGlobals& globals);
-    void SetUpProbes(sead::BufferedSafeString& folder, const BakeStreamGlobals& globals);
-    void SetUpBakeLights(const char* pName, const BakeStreamGlobals& globals);
+    void SetUpConfig(const char* pName);
+    void SetUpProbes(sead::BufferedSafeString& folder);
+    void SetUpBakeLights(const char* pName);
 };
 static_assert(NN_OFFSETOF(BakeStream, pStage) == 0x130);
 static_assert(NN_OFFSETOF(BakeStream, configHandle) == 0x250);

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "agl/agl_OcclusionDepth.h"
 #include <cmath>
 
 #include "agl/agl_CubeMap.h"
@@ -24,8 +25,6 @@ namespace {
 
 constexpr u32 kFaceCount = 6;
 constexpr u8 kFormat_Depth = 0x5c;
-
-s32 GetViewportMode() { return hr_pViewportMode; }
 
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
@@ -410,7 +409,7 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
     const ShaderProgram& program = *variations.GetVariation(variation);
 
-    const auto* pDegrees = hr_pBlitUnkA;   // 1, 1
+    const auto* pDegrees = engine::pBlitUnkA;   // 1, 1
     SumsBlock block = MakeSumsBlock(sumsKind, GetSizeAt(source.shape, sourceLevel), pDegrees);
     block.level = static_cast<f32>(sourceLevel);
 
@@ -494,7 +493,7 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
                 // (the source's size; the viewport is not adjusted as a view's is)
                 const f32 size = static_cast<f32>(GetSizeAt(source.shape, level));
                 Viewport viewport;
-                viewport.bounds = {0.0f, 0.0f, size, size, GetViewportMode(), 0.0f, 1.0f};
+                viewport.bounds = {0.0f, 0.0f, size, size, agl::s_ViewportMode, 0.0f, 1.0f};
                 record::SetPlainViewport(holder, viewport, reinterpret_cast<const RenderBuffer&>(target.renderBuffer));
             }
             DrawFace(holder, source, face, level);

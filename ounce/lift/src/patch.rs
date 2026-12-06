@@ -9,13 +9,13 @@ use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 18] = [
+pub const KINDS: [&str; 19] = [
     "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "NV", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_FN", "GAME_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
+    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GAME_FN", "GUEST_FN", "GUEST_FN_PTR", "GUEST_VTABLE",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
-pub const HEADER_KINDS: [&str; 4] = ["IMAGE_DATA", "IMAGE_FN", "GAME_FN", "GUEST_VTABLE"];
+pub const HEADER_KINDS: [&str; 5] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GAME_FN", "GUEST_VTABLE"];
 
 /// (file, line) of a declaration
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -382,6 +382,35 @@ fn ident(arg: &[Tok], at: &Where, what: &str) -> Res<String> {
         return fail(at, format!("{what}: a name, not {}", py_repr(&joined(arg))));
     }
     Ok(arg[0].text.clone())
+}
+
+/// a C identifier, a quoted linker symbol ("_ZN..." / "?..."), or a C++ qualified name (`ns::name`, Itanium-mangled)
+fn image_symbol(arg: &[Tok], at: &Where, what: &str) -> Res<String> {
+    if arg.len() == 1 && arg[0].kind == TK::Id {
+        return Ok(arg[0].text.clone());
+    }
+    if arg.len() == 1 && arg[0].kind == TK::Str {
+        let s = &arg[0].text;
+        let inner = &s[1..s.len() - 1];
+        if inner.is_empty() || inner.bytes().any(|b| b <= b' ' || b == b'\\' || b == b'"') {
+            return fail(at, format!("{what}: invalid symbol string {}", py_repr(&joined(arg))));
+        }
+        return Ok(inner.to_string());
+    }
+    if arg.len() >= 4
+        && arg.len() % 3 == 1
+        && (0..arg.len()).all(|i| if i % 3 == 0 { arg[i].kind == TK::Id } else { arg[i].kind == TK::P && arg[i].text == ":" })
+    {
+        use std::fmt::Write;
+        let mut mangled = String::from("_ZN");
+        for i in (0..arg.len()).step_by(3) {
+            let part = &arg[i].text;
+            write!(mangled, "{}{part}", part.len()).unwrap();
+        }
+        mangled.push('E');
+        return Ok(mangled);
+    }
+    fail(at, format!("{what}: a name or C++ symbol, not {}", py_repr(&joined(arg))))
 }
 
 fn reg_in(r: &str, prefix: char, n: u32) -> bool {
@@ -1159,7 +1188,16 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                         return fail(at, "IMAGE_DATA(addr, type, name)");
                     }
                     let addr = num(&a[0], at, "the address")? as u64;
-                    data.push(ImageData { at: at.clone(), addr, ty: joined(&a[1]), name: ident(&a[2], at, "the name")? });
+                    data.push(ImageData { at: at.clone(), addr, ty: joined(&a[1]), name: image_symbol(&a[2], at, "the name")? });
+                    continue;
+                }
+                "IMAGE_ALIAS" => {
+                    let (a, at) = (&d.args, &d.at);
+                    if a.len() != 2 {
+                        return fail(at, "IMAGE_ALIAS(addr, symbol)");
+                    }
+                    let addr = num(&a[0], at, "the address")? as u64;
+                    data.push(ImageData { at: at.clone(), addr, ty: String::new(), name: image_symbol(&a[1], at, "the symbol")? });
                     continue;
                 }
                 "IMAGE_FN" | "GAME_FN" => {
@@ -2046,6 +2084,19 @@ mod tests {
         scan_texts(&[("p.c".into(), "GUEST_FN(0x80001000, x0, f);".into()), ("q.c".into(), "GUEST_FN(0x80001000, x0, f);".into())]).unwrap();
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("p.c", "GUEST_FN_PTR(f_x, none);")]).contains("f_x declared again"));
         scan_texts(&[("p.c".into(), "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), x0) {}".into())]).unwrap();
+        let cxx = scan_texts(&[(
+            "g/image.h".into(),
+            "IMAGE_ALIAS(0x84e5e258, gsys::HeightMapParamTypeId);\nIMAGE_ALIAS(0x84e5e260, agl::utl::Foo);\n\
+             IMAGE_ALIAS(0x84e5e268, \"?foo@bar@@YAXXZ\");\nIMAGE_DATA(0x84e5e270, uint64_t, gsys::Bar);"
+                .into(),
+        )])
+        .unwrap();
+        assert_eq!(
+            cxx.data.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(),
+            vec!["_ZN4gsys20HeightMapParamTypeIdE", "_ZN3agl3utl3FooE", "?foo@bar@@YAXXZ", "_ZN4gsys3BarE"]
+        );
+        assert_eq!(crate::gen::llvm_sym("_ZN4gsys3BarE"), "@_ZN4gsys3BarE");
+        assert_eq!(crate::gen::llvm_sym("?foo@bar@@YAXXZ"), "@\"?foo@bar@@YAXXZ\"");
     }
 
     #[test]

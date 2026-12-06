@@ -15,7 +15,6 @@
 namespace gsys {
 
 struct ActorInfoRecord;   // gsys_ModelUnit.h
-struct LodGlobals;
 struct ModelInstance;     // gsys_ModelViews.h
 struct ModelUnit;
 struct ResourceSlot;
@@ -372,15 +371,9 @@ struct ModelUnitRegistry {
 };
 static_assert(NN_OFFSETOF(ModelUnitRegistry, groups) == 0xe0);
 
-/// The globals the actors' part of the frame reads
-struct SceneActorGlobals {
-    const SceneActorList* pActors = nullptr;      // *[g_84c9f3e8]; null: nothing is done
-    const SceneModelManager* pModels = nullptr;   // *[g_84c9e238]
-    ModelUnitRegistry* pRegistry = nullptr;       // *[g_84ca9cc0]
-    const u32* pFrameCounter = nullptr;           // *[g_84ca6db8] + 0xc
-};
-
-/// The threads that load models: what a model's state is asked with (the engine reads its globals)
-const LodGlobals& GetModelLoaders();
+__attribute__((weak)) extern const SceneActorList* const s_pSceneActors;
+__attribute__((weak)) extern const SceneModelManager* const s_pSceneModels;
+__attribute__((weak)) extern ModelUnitRegistry* const s_pModelUnitRegistry;
+__attribute__((weak)) extern const u32* const s_pSceneFrameCounter;
 
 }  // namespace gsys

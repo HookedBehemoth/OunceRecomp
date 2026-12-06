@@ -64,13 +64,10 @@ struct PreActorProbeFilter {
     virtual bool IsAccepted(const gsys::BakeModelObject* pModel);   // (not ported)
 };
 
-/// What the functions below read of the engine's globals
-struct PreActorBakeGlobals {
-    BakeSystem& system;
-    const gsys::BakeOptionTable& options;
-    const nn::g3d::ShapeMemberTable& members;
-    bool usesFileIndices;
-};
+__attribute__((weak)) extern BakeSystem* const s_pBakeSystem;
+__attribute__((weak)) extern const gsys::BakeOptionTable* const s_pBakeOptions;
+__attribute__((weak)) extern const nn::g3d::ShapeMemberTable* const s_pShapeMembers;
+__attribute__((weak)) extern const bool s_UsesBakeFileIndices;
 
 /// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
 gsys::BakeKey MakeBakeKey(u64 id, u32 number);
@@ -85,10 +82,9 @@ public:
     /// Before the frame's placements
     void BeginFrame(u32 configFlags);
     /// A displayed placement's words and probe point into the record of the frame's list
-    void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel,
-                const PreActorBakeGlobals& globals);
+    void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel);
     /// After the frame's placements: what the placements not updated had is given back
-    void EndFrame(const PreActorBakeGlobals& globals);
+    void EndFrame();
 
     gsys::BakeEntry* pSpare = nullptr;                       // +0x00: taken and not yet a placement's
     u32 frame = 0;                                           // +0x08: its parity: the release list
@@ -113,10 +109,8 @@ public:
 private:
     /// The placement's index, a new one when it has none; NoBakeIndex: no room
     u32 AcquireIndex(ActorSlot& slot);
-    void UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model,
-                    const PreActorBakeGlobals& globals);
-    void WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model,
-                    const PreActorBakeGlobals& globals);
+    void UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model);
+    void WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model);
     void UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelObject& model, BakeSystem& system);
     void ReleaseEntry(gsys::BakeEntry*& rpEntry);
     /// The last one takes the index

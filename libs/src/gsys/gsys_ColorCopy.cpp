@@ -40,7 +40,7 @@ struct CameraLayers {
 static_assert(NN_OFFSETOF(CameraLayers, flags) == 0x1d4);
 
 bool AreLayersDrawn() {
-    const auto& layers = **reinterpret_cast<const CameraLayers* const*>(hr_pCameraLayers);
+    const auto& layers = **reinterpret_cast<const CameraLayers* const*>(engine::pCameraLayers);
     return (layers.flags & CameraLayers::Flag_Draw) != 0;
 }
 

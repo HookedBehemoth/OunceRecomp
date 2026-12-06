@@ -1,5 +1,6 @@
 // The pipeline's camera views (view_camera_set, view_main_records_set).
 #include "agl/agl_ViewFrustumCluster.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_View.h"
@@ -10,7 +11,7 @@ namespace gsys {
 void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
                    sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData) {
     agl::ViewCamera& record = element.GetCamera(index);
-    agl::UpdateViewCamera(record, view, projection, cullView, *pUserData, static_cast<s32>(GetGraphicsDepthMode()));
+    agl::UpdateViewCamera(record, view, projection, cullView, *pUserData, static_cast<s32>(agl::s_GraphicsDepthMode));
 }
 
 void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,

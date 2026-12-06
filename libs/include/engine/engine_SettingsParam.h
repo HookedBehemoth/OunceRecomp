@@ -16,7 +16,7 @@ const T& FindOwner(const T& param, u8 T::*pOwn, void* pType) {
         const agl::utl::ParameterNodeLink* pLink = pOwner->hasParent != 0 ? pOwner->pParentLink : nullptr;
         if (pLink == nullptr || pLink->generation != pOwner->linkGeneration || pLink->pObject == nullptr) break;
         // (a type object is made at its first use; it is only its table of virtual functions)
-        *static_cast<void**>(pType) = static_cast<u8*>(hr_pSettingsTypeVtable) + agl::kVirtualTableHeader;
+        *static_cast<void**>(pType) = static_cast<u8*>(engine::pSettingsTypeVtable) + agl::kVirtualTableHeader;
         constexpr usize kVirtual_Cast = 0;
         void* pTarget = const_cast<void*>(pLink->pObject);
         const void* pParent = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, pType);

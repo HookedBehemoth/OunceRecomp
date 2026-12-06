@@ -75,7 +75,7 @@ bool IsGridLoaded(const FoliageScene& scene, s32 grid) { return scene.grids[grid
 
 /// The same for every kind: whether there is anything of it to draw
 bool HasAnythingToDraw(const FoliageDrawer& drawer) {
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     const FoliageScene& scene = *drawer.pCullContext->pScene;
     switch (drawer.kind) {
         case FoliageDrawerKind::Blade:
@@ -96,7 +96,7 @@ bool HasAnythingToDraw(const FoliageDrawer& drawer) {
         case FoliageDrawerKind::Stone:
             if ((system.flags31 & FoliageSystemFlag31::StoneDraw) == 0 || (system.flags & FoliageSystemFlag::StoneOff) != 0) return false;
             if (!IsGridLoaded(scene, kStoneGrid)) return false;
-            if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || GetFoliageLodSwitch().useLodSetting != 0) return true;
+            if ((system.flags & FoliageSystemFlag_LodSetting) != 0 || s_pFoliageLodSwitch->useLodSetting != 0) return true;
             return !IsStageSwitchSet(drawer, &FoliageStageParam::disableStone, &FoliageStageParam::ownDisableStone);
         default:
             return true;
@@ -114,7 +114,7 @@ public:
     Draw(const FoliageDrawer& drawer, const FoliageShapeDraw& record, u32 viewIndex)
         : m_Drawer(drawer), m_Record(record), m_Ctx(*record.pContext), m_Holder(*reinterpret_cast<agl::DrawHolder*>(m_Ctx.job)),
           m_Context(*drawer.pCullContext), m_Scene(*m_Context.pScene), m_Meshes(*m_Context.pMeshObjects),
-          m_Manager(*GetFoliageSystem().pManager), m_View(m_Context.pViews[viewIndex < m_Context.viewCount ? viewIndex : 0]) {
+          m_Manager(*s_pFoliageSystem->pManager), m_View(m_Context.pViews[viewIndex < m_Context.viewCount ? viewIndex : 0]) {
         m_IsShadow = m_Ctx.passByte == PassByte::Shadow || m_Ctx.passByte == PassByte::DepthShadow;
         if (m_IsShadow && m_Ctx.cascade < kShadowCascades) m_Shadow = m_Ctx.cascade + 1u;
     }
@@ -202,7 +202,7 @@ private:
 
     /// The meshes' block as the shader reads it, after the compute work that fills it
     void BindPlacement(const agl::ShaderStorageBlock& block) {
-        const u64 flags = GetFoliageSystem().flags;
+        const u64 flags = s_pFoliageSystem->flags;
         const bool flushes = (flags & FoliageSystemFlag::GatherDrawFlush) != 0 ||
                              ((flags & FoliageSystemFlag::GatherDrawFlushByKind) != 0 && FlushesInPass());
         if (flushes && (flags & FoliageSystemFlag::GatherDrawAnyPass) == 0) agl::record::FlushForRead(m_Holder, block);
@@ -323,7 +323,7 @@ private:
     void WaitForLists(agl::ListEvent& event) {
         if (m_Ctx.passByte != PassByte::DepthOnly) return;
         event.Wait(m_Holder);
-        if ((GetFoliageSystem().flags & FoliageSystemFlag::SystemWaitFlushOff) != 0) return;
+        if ((s_pFoliageSystem->flags & FoliageSystemFlag::SystemWaitFlushOff) != 0) return;
         const agl::ShaderStorageBlock& block = m_Meshes.leaf.GetCurrentBlock();
         if (block.IsGpuWritten()) {
             const s32 bits = agl::ShaderStorageBlock::GetBarrierBits({0, agl::ShaderStorageBlock::BarrierFlag_Indirect});
@@ -351,7 +351,7 @@ void FoliageDrawer::DrawShape(const FoliageShapeDraw& record) const {
     if ((flags & FoliageMeshDrawerFlag::Ready) != FoliageMeshDrawerFlag::Ready) return;
     if (!HasAnythingToDraw(*this)) return;
 
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     if ((system.ctxArg.dispatchOff & 1u) != 0 || (system.flags & FoliageSystemFlag::MeshDrawsOff) != 0) return;
     const FoliageScene& scene = *system.pCullContext->pScene;
     if ((__atomic_load_n(&scene.state, __ATOMIC_ACQUIRE) & FoliageSceneState::Ready) == 0) return;

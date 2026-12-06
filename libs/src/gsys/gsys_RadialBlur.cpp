@@ -1,4 +1,5 @@
 #include "gsys/gsys_RadialBlur.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
 
@@ -210,7 +211,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
 
 void RadialBlur::DrawObjects(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer,
                              const agl::RegisteredTextureData& color) {
-    const s32 depthMode = hr_pGraphicsDepthMode;
+    const s32 depthMode = static_cast<s32>(agl::s_GraphicsDepthMode);
     const f32 nearest = depthMode != 0 ? 0.0f : -1.0f;
     const f32 farthest = static_cast<u32>(depthMode) > 1 ? 0.0f : 1.0f;
     View& view = GetView(viewIndex);

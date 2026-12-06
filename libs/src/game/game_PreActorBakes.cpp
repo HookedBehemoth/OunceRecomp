@@ -55,23 +55,21 @@ void PreActorBakes::ReleaseEntry(gsys::BakeEntry*& rpEntry) {
     nn::os::UnlockMutex(&releaseMutex);
 }
 
-void PreActorBakes::WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model,
-                               const PreActorBakeGlobals& globals) {
+void PreActorBakes::WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {
     PreActorRecord& record = *slots.get(static_cast<s32>(index))->pRecords[list < 2 ? list : 0];
-    entries.get(static_cast<s32>(index))->BuildWords(record.bakeWords, &model, false, globals.options, globals.usesFileIndices);
-    instance.SetBakeWords(record.bakeWords, globals.system.files.instanceRow, globals.members);
+    entries.get(static_cast<s32>(index))->BuildWords(record.bakeWords, &model, false, *s_pBakeOptions, s_UsesBakeFileIndices);
+    instance.SetBakeWords(record.bakeWords, s_pBakeSystem->files.instanceRow, *s_pShapeMembers);
 }
 
-void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model,
-                               const PreActorBakeGlobals& globals) {
-    gsys::BakeFileList& files = globals.system.files;
+void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {
+    gsys::BakeFileList& files = s_pBakeSystem->files;
     gsys::BakeEntry*& rpEntry = entries.get(static_cast<s32>(index));
     if (rpEntry != nullptr) {
         if (rpEntry->pData != nullptr) {
-            if (files.IsBindOutdated(*rpEntry, &model, globals.options)) {
+            if (files.IsBindOutdated(*rpEntry, &model, *s_pBakeOptions)) {
                 ReleaseEntry(rpEntry);
             } else {
-                WriteWords(index, list, instance, model, globals);
+                WriteWords(index, list, instance, model);
             }
         }
         if (rpEntry != nullptr) return;
@@ -95,10 +93,10 @@ void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instanc
     }
     entry.key.guid = key.guid;
     entry.key.check = key.check;
-    if (!key.IsValid() || !files.Bind(entry, &model, globals.options, globals.usesFileIndices)) return;
+    if (!key.IsValid() || !files.Bind(entry, &model, *s_pBakeOptions, s_UsesBakeFileIndices)) return;
     rpEntry = pSpare;
     pSpare = nullptr;
-    WriteWords(index, list, instance, model, globals);
+    WriteWords(index, list, instance, model);
 }
 
 void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelObject& model, BakeSystem& system) {
@@ -127,13 +125,13 @@ void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelO
 }
 
 void PreActorBakes::Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
-                           const gsys::BakeModelObject* pModel, const PreActorBakeGlobals& globals) {
+                           const gsys::BakeModelObject* pModel) {
     if (pSlot == nullptr || !(isInFrame & 1) || pModel == nullptr || pInstance == nullptr || !(isEnabled & 1)) return;
     nn::os::LockMutex(&mutex);
     const u32 index = AcquireIndex(*pSlot);
     if (index != ActorSlot::NoBakeIndex) {
-        if (pSlot->flags98 & ActorSlot::Flag98_Baked) UpdateBake(index, list, *pInstance, *pModel, globals);
-        if (globals.system.hasProbePoints == 1) UpdateProbePoint(index, list, *pModel, globals.system);
+        if (pSlot->flags98 & ActorSlot::Flag98_Baked) UpdateBake(index, list, *pInstance, *pModel);
+        if (s_pBakeSystem->hasProbePoints == 1) UpdateProbePoint(index, list, *pModel, *s_pBakeSystem);
     }
     nn::os::UnlockMutex(&mutex);
 }
@@ -155,16 +153,16 @@ void PreActorBakes::RemoveAt(u32 index) {
     probePoints.get(static_cast<s32>(last)) = 0;
 }
 
-void PreActorBakes::EndFrame(const PreActorBakeGlobals& globals) {
+void PreActorBakes::EndFrame() {
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < static_cast<s32>(count); ++i) {
         if (serials.get(i) == serial) continue;
         gsys::BakeEntry*& rpEntry = entries.get(i);
         if (rpEntry != nullptr) ReleaseEntry(rpEntry);
-        if (globals.system.hasProbePoints == 1) {
+        if (s_pBakeSystem->hasProbePoints == 1) {
             u32& rPoint = probePoints.get(i);
             if (rPoint != 0) {
-                globals.system.GetPoints().Free(rPoint);
+                s_pBakeSystem->GetPoints().Free(rPoint);
                 rPoint = 0;
             }
         }

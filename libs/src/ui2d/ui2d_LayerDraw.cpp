@@ -88,8 +88,8 @@ void LayoutLayerDrawer::Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& c
 
     Framebuffer framebuffer(commands, agl::record::GetShown(target), viewport, pCanvas->view);
     LayerTargetBinder binder(holder, buffer);
-    CaptureAllocator allocator{hr_pCaptureAllocatorVirtuals, &holder};
-    CaptureFormats formats{hr_pCaptureFormatsVirtuals};
+    CaptureAllocator allocator{engine::pCaptureAllocatorVirtuals, &holder};
+    CaptureFormats formats{engine::pCaptureFormatsVirtuals};
     const LayoutDrawer::Setting setting{
         .commands = commands,
         .holder = holder,

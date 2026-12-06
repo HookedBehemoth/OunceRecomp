@@ -1,4 +1,5 @@
 #include "gsys/gsys_LocalShadow.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <cfloat>
 #include <cmath>
@@ -431,7 +432,7 @@ void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowE
 
     for (s32 i = 0; i < activeLightCount; i++) DrawLight(*ppActiveLights[i], pHolder, in, &targets);
 
-    const LocalShadowEndRect end = CalcLocalShadowEndRect(rect, GetDeviceRotation());
+    const LocalShadowEndRect end = CalcLocalShadowEndRect(rect, agl::s_ViewportMode);
     ShadowCommandBufferSetScissor(pHolder->commandBuffer, end.x, end.y, end.width, end.height);
     ShadowCommandBufferSetViewport(pHolder->commandBuffer, end.x, end.y, end.width, end.height);
     ShadowCommandBufferSetDepthRange(pHolder->commandBuffer, 0.0f, 1.0f);

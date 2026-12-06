@@ -146,10 +146,8 @@ struct PreActorListCallback {
 /// What the list's making reads of the engine's other objects
 struct PreActorListContext {
     const sead::Buffer<gsys::ResourceSlot>& types;   // the types' models
-    const gsys::LodGlobals& loaders;
     PreActorParentList* pParents;                    // null: none
     PreActorBakes& bakes;
-    const PreActorBakeGlobals& globals;
 };
 
 /// The pre-actors' renderer, the part that loads the types and groups the displayed placements by type

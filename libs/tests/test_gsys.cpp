@@ -21,10 +21,6 @@
 
 
 // Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
-// The engine global gsys_SunShadow.cpp reads (the -1..1 depth range)
-u32 gsys::GetGraphicsDepthMode() {
-    return 0;
-}
 const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
     static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
     return kIdentity;
@@ -35,10 +31,6 @@ void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
 void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, const void*, s32, u32) {}
 void gsys::SunShadowTarget::RefreshDescription() {}
 s32 gsys::TextureViewManager::RegisterView(const ShadowViewDescriptor&, const void*, const void*, const char*, u32) { return -1; }
-gsys::TextureViewManager& gsys::GetTextureViewManager() {
-    static TextureViewManager manager;
-    return manager;
-}
 const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
     static const ShadowViewSource source;
     return source;
@@ -46,7 +38,6 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
 void gsys::RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
-s32 gsys::GetDeviceRotation() { return 0; }
 void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}

@@ -1,4 +1,5 @@
 #include "agl/agl_DrawRecord.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <cmath>
 #include <limits>
@@ -262,12 +263,12 @@ void PopTarget(DrawHolder& holder) {
     if (pBelow != nullptr) BeginBuffer(holder, pBelow);
 }
 
-u64 GetViewportVirtuals() { return reinterpret_cast<u64>(hr_pViewportVtable) + kVirtualTableHeader; }
+u64 GetViewportVirtuals() { return reinterpret_cast<u64>(engine::pViewportVtable) + kVirtualTableHeader; }
 
 Viewport MakeViewport(f32 width, f32 height) {
     Viewport viewport;
     viewport.vtable = GetViewportVirtuals();
-    viewport.bounds = CalcViewportBounds(width, height, hr_pViewportMode);
+    viewport.bounds = CalcViewportBounds(width, height, agl::s_ViewportMode);
     return viewport;
 }
 
@@ -427,7 +428,7 @@ namespace {
 const char* GetTargetsName(const RenderBuffer& buffer) {
     bool isEmpty = buffer.GetRenderTargetDepth() == nullptr;
     for (s32 i = 0; i < RenderBuffer::ColorTargetCount; i++) isEmpty &= buffer.GetRenderTargetColor(i) == nullptr;
-    return isEmpty ? "Empty" : hr_pEmptyString;
+    return isEmpty ? "Empty" : engine::pEmptyString;
 }
 
 }  // namespace
@@ -438,7 +439,7 @@ void BeginTargets(DrawHolder& holder, RenderBuffer& buffer, u32 flags) {
 }
 
 void BeginBuffer(DrawHolder& holder, void* pBuffer) {
-    if (!engine::HasVirtuals(pBuffer, hr_pWindowBufferVirtuals)) {
+    if (!engine::HasVirtuals(pBuffer, engine::pWindowBufferVirtuals)) {
         BeginTargets(holder, *static_cast<RenderBuffer*>(pBuffer), 0);
         return;
     }

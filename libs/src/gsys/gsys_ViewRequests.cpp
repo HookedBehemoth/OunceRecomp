@@ -1,4 +1,5 @@
 #include "gsys/gsys_ViewRequests.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <cmath>
 
@@ -59,7 +60,7 @@ void ViewRequestSet::UpdateView(const nn::util::MatrixRowMajor4x3f& view,
 
     sead::DirectProjection direct;
     direct.SetDirectMatrix(projection, kNoFlip);
-    direct.UpdateAttributesForDirectProjection(static_cast<s32>(GetGraphicsDepthMode()));
+    direct.UpdateAttributesForDirectProjection(static_cast<s32>(agl::s_GraphicsDepthMode));
     camera.nearZ = direct.GetNear();
     camera.farZ = direct.GetFar();
     camera.tanHalfFovy = std::tan(direct.GetFovy() * 0.5f);

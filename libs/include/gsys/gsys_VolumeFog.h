@@ -81,18 +81,11 @@ struct VolumeFogHistorySource {
 };
 static_assert(NN_OFFSETOF(VolumeFogHistorySource, flags) == 0x490);
 
-/// The engine globals the update reads
-struct VolumeFogGlobals {
-    const EnvPlayer* pPlayer = nullptr;                      // *[g_84c9e740]: its scene
-    const FrameTimerGlobals* pFrameTimer = nullptr;
-    const VfxGsysState* pVfxGsys = nullptr;                  // *[g_84c9e870]: the wind
-    const VolumeFogModeSource* pModeSource = nullptr;        // *[g_84ca2e00]
-    const VolumeFogHistorySource* pHistorySource = nullptr;  // *[g_84eb7648]
-};
+__attribute__((weak)) extern const VolumeFogModeSource* const s_pVolumeFogModeSource;
+__attribute__((weak)) extern const VolumeFogHistorySource* const s_pVolumeFogHistorySource;
 
 /// volume_fog_update: the fog's areas, its scene context and the context's uniform block
-void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view,
-                     const VolumeFogGlobals& globals);
+void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view);
 
 /// volume_fog_set_pack
 void PackVolumeFogSet(const EnvFogRecord& record, VolumeFogSetBlock* pBlock);

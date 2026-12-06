@@ -5,6 +5,7 @@
 #include <cstring>
 #include <limits>
 
+#include "engine/engine_Calls.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 
@@ -83,9 +84,10 @@ const char* GetEventName(const EnvNameString& event) {
 }
 
 /// In the hiding hole's entry the area and the height map's layer stay as they are, for a while
-void UpdateEvent(EnvFluid& fluid, const FluidGlobals& globals) {
-    const bool inEvent = globals.pEvent != nullptr && globals.pEvent->pName != nullptr;
-    if (inEvent && std::strcmp(GetEventName(*globals.pEvent->pName), "HidingHole_Entry_01") == 0 &&
+void UpdateEvent(EnvFluid& fluid) {
+    const auto* pEvent = static_cast<const EnvEvent*>(hr_pStageHolder);
+    const bool inEvent = pEvent != nullptr && pEvent->pName != nullptr;
+    if (inEvent && std::strcmp(GetEventName(*pEvent->pName), "HidingHole_Entry_01") == 0 &&
         fluid.eventTime < EventTimeMax) {
         if ((fluid.heightMapLayer[1] & 1) == 0) fluid.heightMapLayer[1] = 1;
         fluid.heightMapLayer[0] = 0;
@@ -93,7 +95,7 @@ void UpdateEvent(EnvFluid& fluid, const FluidGlobals& globals) {
             fluid.eventArea = fluid.activeArea;
             fluid.usesEventArea = 1;
         }
-        fluid.eventTime += GetFrameStep(*globals.pFrameTimer);
+        fluid.eventTime += GetFrameStep();
         return;
     }
     if (fluid.heightMapLayer[1] == 1 && (fluid.heightMapLayer[0] & 1) == 0) fluid.flags |= EnvFluid::Flag_Reset;
@@ -148,14 +150,13 @@ f32 UpdateStepRate(EnvFluid& fluid, const RmModelScene& modelScene, f32 stepRate
 
 // The height map
 
-void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage, f32 height,
-                  const HeightMapGlobals& globals) {
+void SetHeightMap(EnvFluid& fluid, FluidBlock& block, const GameBancParam& stage, f32 height) {
     const auto& param = *static_cast<const HeightMapParam*>(agl::utl::GetInheritedValue(
         &stage, &GameBancParam::pHeightMapParam, &GameBancParam::ownHeightMapParam, GameBancParamTypeId));
     u16 layerArgument;
     nn::util::CopyMemory(&layerArgument, fluid.heightMapLayer, sizeof(layerArgument));
     const s32 layer =
-        CalcHeightMapWords(height, block.heightMapParam0, block.heightMapParam1, param, layerArgument, globals);
+        CalcHeightMapWords(height, block.heightMapParam0, block.heightMapParam1, param, layerArgument);
     fluid.layerBottom = block.heightMapParam0.z;
     fluid.flags &= ~(EnvFluid::Flag_HasHeightMap | EnvFluid::Flag_LayerChanged);
     if (layer != -1) fluid.flags |= EnvFluid::Flag_HasHeightMap;
@@ -250,17 +251,17 @@ void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, 
 
 }  // namespace
 
-void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, const FluidGlobals& globals) {
+void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom) {
     if (fluid.enabled != 1) return;
     const bool isLarge = (fluid.flags & EnvFluid::Flag_LargeGrid) != 0;
     const s32 gridSize = isLarge ? 64 : 32;
     fluid.resolution = isLarge ? 1024 : 512;
 
-    const NamedCamera* pNamedCamera = FindNamedCamera(*globals.pCameraManager, "Main");
+    const NamedCamera* pNamedCamera = FindNamedCamera(*static_cast<const CameraManager*>(hr_pCameraManager), "Main");
     if (pNamedCamera == nullptr) return;
 
     // The grid lies around a point in front of the camera
-    const VfxGsysState& vfx = *globals.pVfxGsys;
+    const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
     const f32 height = vfx.focusBits != VfxGsysState::NoFocus ? vfx.focusY : vfx.centre.y;
     const Float3 eye = pNamedCamera->pCamera->getPos();
     const Float3 at = pNamedCamera->pCamera->getAt();
@@ -269,13 +270,13 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     const Float3 centre{std::fma(direction.x, lookAhead, eye.x), height, std::fma(direction.z, lookAhead, eye.z)};
 
     FluidView& fluidView = fluid.pViews[view.index < fluid.viewCount ? view.index : 0];
-    f32 stepRate = GetFrameStep(*globals.pFrameTimer) * 0.5f;
-    const f32 timeStep = GetFrameUnk08(*globals.pFrameTimer);
+    f32 stepRate = GetFrameStep() * 0.5f;
+    const f32 timeStep = GetFrameUnk08();
     const f32 lastTime = fluidView.time;
     fluidView.time += timeStep;
     const GridMove move = MoveGrid(fluidView, centre, gridSize);
 
-    UpdateEvent(fluid, globals);
+    UpdateEvent(fluid);
     PickArea(fluid);
     FluidArea& area = fluid.GetActiveArea();
 
@@ -295,9 +296,9 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.unk10 = std::pow(fluid.unk50, stepRate);
     block.velocityDamping = std::pow(fluid.unk54, stepRate);
     block.unk288 = fluid.unk54;
-    if (GameBancParamResource* pResource = AcquireStageResource(*globals.heightMap.pStageOwner)) {
-        SetHeightMap(fluid, block, *pResource->pParam, height, globals.heightMap);
-        ReleaseStageResource(pResource, globals.heightMap.pReleaseQueue);
+    if (GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner))) {
+        SetHeightMap(fluid, block, *pResource->pParam, height);
+        ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
     }
 
     const bool isReset = (fluid.flags & EnvFluid::Flag_Reset) != 0 && area.enableResetOnSwitch == 1;
@@ -311,11 +312,11 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.cameraRadius = area.overwriteCameraRadius != 0 ? area.cameraRadius : fluid.cameraRadius;
     SetArea(block, area);
     SetGrid(block, fluidView, move, eye);
-    SetTextures(block, area, fluidView.time, lastTime, *globals.pRandom);
+    SetTextures(block, area, fluidView.time, lastTime, *pRandom);
     const sead::Frustum& frustum = view.pCameras->camera;
     nn::util::MatrixMultiply(&block.viewProjection, frustum.projection, frustum.view);
 
-    const RmScene& scene = *globals.pPlayer->pScene;
+    const RmScene& scene = *static_cast<const EnvPlayer*>(hr_pWorld)->pScene;
     if (scene.pVolumeFog != nullptr) {
         fluid.flags &= ~EnvFluid::Flag_FogEnabled;
         if ((scene.pVolumeFog->enabled & 1) != 0) fluid.flags |= EnvFluid::Flag_FogEnabled;

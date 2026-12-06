@@ -1,4 +1,5 @@
 #include <cfloat>
+#include "agl/agl_OcclusionDepth.h"
 #include <cmath>
 #include <cstring>
 
@@ -38,7 +39,7 @@ PassCallKey MakeCastersKey(LocalShadowManager& manager, RenderQueue* pQueue, u32
     key.viewport.vtable = words.viewportVtable;
     key.viewport.bounds.x0 = key.viewport.bounds.y0 = FLT_MAX;
     key.viewport.bounds.x1 = key.viewport.bounds.y1 = -FLT_MAX;
-    key.viewport.bounds.mode = GetDeviceRotation();
+    key.viewport.bounds.mode = agl::s_ViewportMode;
     key.viewport.bounds.depthNear = 0.0f;
     key.viewport.bounds.depthFar = 1.0f;
     call.pQueue = pQueue;

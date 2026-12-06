@@ -72,16 +72,14 @@ struct ThreadRegistry {
 };
 static_assert(NN_OFFSETOF(ThreadRegistry, threadSlot) == 0x48);
 
-struct FrameTimerGlobals {
-    const FrameTimer* pTimer = nullptr;             // *[g_84c9e890]
-    const ThreadSystem* pThreadSystem = nullptr;    // *[g_84c9dc40]
-    const ThreadRegistry* pThreadRegistry = nullptr;   // *[g_84cb4890]
-    nn::os::TlsSlot coreSlot;                       // *[g_84ca78d0]
-};
+struct FrameTimer;
+__attribute__((weak)) extern const ThreadSystem* const s_pThreadSystem;
+__attribute__((weak)) extern const ThreadRegistry* const s_pThreadRegistry;
+__attribute__((weak)) extern const FrameTimer* const s_pFrameTimer;
 
 /// The time step of the calling thread: the main thread and the job threads read their core's record
-f32 GetFrameStep(const FrameTimerGlobals& globals);
+f32 GetFrameStep();
 /// The same thread's unk08
-f32 GetFrameUnk08(const FrameTimerGlobals& globals);
+f32 GetFrameUnk08();
 
 }  // namespace gsys

@@ -34,9 +34,9 @@ agl::TextureSamplerData& AsSampler(u8* pSampler) { return *reinterpret_cast<agl:
 /// The calling thread's record of the frame's time; null: it reads the timer's own (as GetCoreRecord)
 const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
     if (timer.usesCoreRecords == 0) return nullptr;
-    const auto& system = *static_cast<ThreadSystem*>(hr_pThreadSystem);
+    const ThreadSystem& system = *s_pThreadSystem;
     if (system.pJobThreads == nullptr) return nullptr;
-    const u32 slot = *reinterpret_cast<const u32*>(&static_cast<ThreadRegistry*>(hr_pThreadRegistry)->threadSlot);
+    const u32 slot = *reinterpret_cast<const u32*>(&s_pThreadRegistry->threadSlot);
     const auto* pThread = static_cast<const ThreadObject*>(engine::ThreadValue(slot));
     if (pThread == nullptr || pThread->kind != ThreadObject::Kind_Unk10) return nullptr;
     const JobThreadIds& jobs = *system.pJobThreads;
@@ -53,9 +53,9 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
     while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
            pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
         // (the class's type object is made at its first use; it is only its table of virtual functions)
-        *reinterpret_cast<void**>(hr_pWaterSurfaceType) = hr_pSettingsTypeVtable + kVtableHeader;
+        *reinterpret_cast<void**>(engine::pWaterSurfaceType) = engine::pSettingsTypeVtable + kVtableHeader;
         void* pObject = const_cast<void*>(static_cast<const void*>(pParam->pParentLink->pObject));
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, hr_pWaterSurfaceType);
+        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, engine::pWaterSurfaceType);
         if (pNext == nullptr) break;
         pParam = static_cast<const WaterSurfaceParam*>(pNext);
     }

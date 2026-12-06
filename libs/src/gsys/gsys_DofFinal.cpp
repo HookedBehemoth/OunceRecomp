@@ -1,5 +1,6 @@
 // The depth of field's first version: its temporary textures and its passes.
 #include <algorithm>
+#include "agl/agl_OcclusionDepth.h"
 #include <cmath>
 
 #include "agl/agl_DrawRecord.h"
@@ -115,7 +116,7 @@ void SetTarget(DofViewParam* pParam, const ShadowTextureSampler& texture) {
 }
 
 void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer, u32 flags) {
-    const s32 mode = hr_pViewportMode;
+    const s32 mode = agl::s_ViewportMode;
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), mode);
     agl::record::BeginTargets(holder, const_cast<agl::RenderBuffer&>(buffer), flags);
@@ -374,7 +375,7 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     agl::record::SetConstant(holder, program, kSlotMipLevel, &level, sizeof level);
     const f32 scale[2] = {2.0f, 2.0f};
     const f32 position[2] = {};
-    const s32 mode = hr_pViewportMode;
+    const s32 mode = agl::s_ViewportMode;
     agl::Viewport viewport;
     viewport.bounds = agl::CalcViewportBounds(draw.pBuffer->GetVirtualWidth(), draw.pBuffer->GetVirtualHeight(), mode);
     agl::record::TextureDraw texture;

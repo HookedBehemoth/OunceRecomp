@@ -1,5 +1,6 @@
 // The sun shadow's target: its texture views' sync with the graphics system's (per view update).
 #include <cmath>
+#include "agl/agl_OcclusionDepth.h"
 
 #include "gsys/gsys_SunShadow.h"
 
@@ -77,7 +78,7 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
 
     // The viewport (x and y swapped for the device rotations 1 and 2; empty past 5)
     ShadowViewport viewport;
-    viewport.rotation = GetDeviceRotation();
+    viewport.rotation = agl::s_ViewportMode;
     const u32 rotation = static_cast<u32>(viewport.rotation);
     if (rotation == 1 || rotation == 2) {
         viewport.minX = viewMinY, viewport.minY = viewMinX, viewport.maxX = viewMaxY, viewport.maxY = viewMaxX;
@@ -87,7 +88,7 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
     SetShadowViewport(viewport, pHolder, passTarget);
     if (scissorEnabled == 1) {
         ShadowViewport scissor = CalcCascadeScissor(width, height, scissorMargin, scissorOffset, scissorScale);
-        scissor.rotation = GetDeviceRotation();
+        scissor.rotation = agl::s_ViewportMode;
         SetShadowScissor(scissor, pHolder, passTarget);
     }
 

@@ -29,9 +29,6 @@ constexpr f32 kInfinityRescale = 1.25e-20f;
 
 }  // namespace
 
-extern "C" const VfxGsysDefaults hr_pVfxDefaults;
-
-
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
                            u64 passBit,
                            const nn::vfx::CallbackDrawArgs& args,
@@ -54,7 +51,6 @@ void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
 
 bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
                        const nn::vfx::EmitterSetInfo* pInfo,
-                       const VfxGsysGlobals& globals,
                        const GridOccluder* pOccluder) {
     if (!pEmitterSet || !pInfo) return false;
     const nn::vfx::CameraBlock* pCb = pInfo->pCamera;
@@ -69,14 +65,14 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     const u8* pCullState = pEmitterSet->GetCullState();
     if (pCullState && (pCullState[0xb] & 4u)) return true;
     if (!pEmitterSet->IsViewCullEnabled()) return true;
-    if (globals.pGsys->cullFlags & 4u) return true;
+    if (static_cast<const VfxGsysState*>(hr_pVfxGsys)->cullFlags & 4u) return true;
 
     const f32* pCullRadius = pEmitterSet->GetCullRadius();
     f32 rad = 0.0f;
     if (pCullRadius && *pCullRadius != 0.0f) {
         rad = *pCullRadius;
     } else {
-        rad = globals.pDefaults->defaultCullRadius;
+        rad = s_VfxGsysDefaults.defaultCullRadius;
     }
 
     const f32* scale = pEmitterSet->GetScale();
@@ -165,11 +161,10 @@ bool CheckVfxRendererDraw(const nn::vfx::Renderer* pRenderer, const nn::vfx::Ren
 
 void SwitchVfxRendererPass(const nn::vfx::Renderer* pRenderer,
                            nn::vfx::RenderInfo& info,
-                           const VfxGsysGlobals& globals,
                            f32 afterDofAutoSwitchDist) {
     if (pRenderer->GetDrawPass() != 7) return;
     if (pRenderer->TestFlag(3)) return;
-    const VfxGsysState* pGs = globals.pGsys;
+    const auto* pGs = static_cast<const VfxGsysState*>(hr_pVfxGsys);
     const u32 idx = 1u - pGs->dofRecordIndex;
     const VfxDofSwitchRecord& rec = pGs->dofRecords[idx < 2u ? idx : 0u];
     if (rec.enabled != 1u) return;
@@ -251,8 +246,6 @@ static_assert(NN_OFFSETOF(VfxSetValues, color) == 0x88);
 
 const VfxGsysState& GetState() { return *static_cast<VfxGsysState*>(hr_pVfxGsys); }
 
-VfxGsysGlobals GetGlobals() { return {&GetState(), &hr_pVfxDefaults}; }
-
 VfxGfxContext& GetContext(const nn::vfx::CameraBlock& camera) { return *static_cast<VfxGfxContext*>(camera.pGfxContext); }
 
 const VfxGroupSet& GetGroups(const nn::vfx::CameraBlock& camera) { return *static_cast<const VfxGroupSet*>(camera.pGroups); }
@@ -327,7 +320,7 @@ VfxSetBlock MakeSetBlock(const nn::vfx::EmitterSet& emitterSet) {
 
 bool CheckVfxEmitterSet(const nn::vfx::EmitterSet& emitterSet, const nn::vfx::EmitterSetInfo& info) {
     const VfxCullView* pView = info.pCamera != nullptr ? GetGroups(*info.pCamera).pCullView : nullptr;
-    return CullVfxEmitterSet(&emitterSet, &info, GetGlobals(), pView != nullptr ? &pView->occluder : nullptr);
+    return CullVfxEmitterSet(&emitterSet, &info, pView != nullptr ? &pView->occluder : nullptr);
 }
 
 void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info) {
@@ -337,9 +330,9 @@ void PrepareVfxRenderer(nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info) 
     const f32* pDistance = nullptr;
     info.pEmitter->FindRendererFloat(&pDistance, *nn::vfx::GetRendererData(*renderer.GetResource()), kName);
     if (pDistance != nullptr) {
-        SwitchVfxRendererPass(&renderer, info, GetGlobals(), *pDistance);
+        SwitchVfxRendererPass(&renderer, info, *pDistance);
     } else {
-        SwitchVfxRendererPass(&renderer, info, GetGlobals());
+        SwitchVfxRendererPass(&renderer, info);
     }
 }
 

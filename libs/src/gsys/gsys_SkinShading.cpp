@@ -1,4 +1,5 @@
 #include "gsys/gsys_SkinShading.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -75,8 +76,8 @@ agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::View
     agl::record::TextureDraw draw;
     draw.pSampler = &GetData(sampler);
     draw.pViewport = &viewport;
-    draw.pScale = hr_pBlitUnkA;      // 1, 1
-    draw.pPosition = hr_pBlitUnkB;   // 0, 0
+    draw.pScale = engine::pBlitUnkA;      // 1, 1
+    draw.pPosition = engine::pBlitUnkB;   // 0, 0
     draw.level = static_cast<s32>(level);
     return draw;
 }
@@ -204,7 +205,7 @@ private:
         words.pName = pName;
         PassCallKey call;
             InitPassKey(call.key, words, agl::record::GetViewportVirtuals());
-        const u64 delegate[4] = {reinterpret_cast<u64>(hr_pEmptyShapeDraw), 0, 0, 0};
+        const u64 delegate[4] = {reinterpret_cast<u64>(engine::pEmptyShapeDraw), 0, 0, 0};
         std::memcpy(&call.key.perShapeDraw, delegate, sizeof(delegate));
         call.key.registeredMask = m_View.pQueues->registeredMask;
         SetPassKeyRects(call.key, m_Entry.scissor, m_Entry.viewport);
@@ -314,10 +315,10 @@ private:
         constexpr f32 kTransparent[4] = {0.0f, 0.0f, 0.0f, 1.0f};
         constexpr s32 kStencil = 0xff;
         agl::record::BeginTargets(m_Holder, buffer.buffer, 0);
-        const f32* pColor = level == 0 ? hr_pFirstLevelBorder : kLaterLevel;
+        const f32* pColor = level == 0 ? engine::pFirstLevelBorder : kLaterLevel;
         if (HasFlag(SkinShading::Flag_TransparentBorder)) pColor = kTransparent;
         agl::Viewport viewport = buffer.viewport;
-        viewport.bounds = agl::CalcViewportBounds(buffer.buffer.GetVirtualWidth(), buffer.buffer.GetVirtualHeight(), agl::GetViewportMode());
+        viewport.bounds = agl::CalcViewportBounds(buffer.buffer.GetVirtualWidth(), buffer.buffer.GetVirtualHeight(), agl::s_ViewportMode);
         agl::record::ClearTarget(m_Holder, buffer.buffer, 0, agl::record::ClearFlag::Color, {pColor, 1.0f, kStencil}, viewport);
         agl::record::PopTarget(m_Holder);
     }

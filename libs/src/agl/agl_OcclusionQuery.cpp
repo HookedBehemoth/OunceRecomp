@@ -23,9 +23,9 @@ enum class QueryShape : u8 { Cylinder, Box, Sphere };
 /// The query's class, told by its table of virtual functions
 QueryShape GetShape(const OcclusionQuery& query) {
     const auto* pTable = *reinterpret_cast<u8* const*>(&query) - kVirtualTableHeader;
-    if (pTable == hr_pCylinderQueryVtable) return QueryShape::Cylinder;
-    if (pTable == hr_pBoxQueryVtable) return QueryShape::Box;
-    if (pTable == hr_pSphereQueryVtable) return QueryShape::Sphere;
+    if (pTable == engine::pCylinderQueryVtable) return QueryShape::Cylinder;
+    if (pTable == engine::pBoxQueryVtable) return QueryShape::Box;
+    if (pTable == engine::pSphereQueryVtable) return QueryShape::Sphere;
     engine::Fatal("an occlusion query of an unknown class");
     return QueryShape::Cylinder;
 }

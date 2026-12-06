@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cfloat>
+#include "agl/agl_OcclusionDepth.h"
 #include <cstring>
 
 #include "agl/agl_DrawRecord.h"
@@ -113,14 +114,14 @@ inline PassCallKey MakeKey(const char* pName, RenderQueue& queue, u32 itemMask, 
     key.passKind = -1;
     for (f32& value : key.blendColor) value = 1.0f;
     // (jobs are found by the key's bytes, and the empty delegate is part of them: the game's class)
-    void* pNoDraw[4] = {hr_pEmptyShapeDraw};
+    void* pNoDraw[4] = {engine::pEmptyShapeDraw};
     static_assert(sizeof(pNoDraw) == sizeof(key.perShapeDraw));
     std::memcpy(static_cast<void*>(&key.perShapeDraw), pNoDraw, sizeof(pNoDraw));
     key.pName = pName;
     key.scissor[0] = key.scissor[1] = FLT_MAX;
     key.scissor[2] = key.scissor[3] = -FLT_MAX;
     key.viewport.vtable = agl::record::GetViewportVirtuals();
-    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, hr_pViewportMode, 0.0f, 1.0f};
+    key.viewport.bounds = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, agl::s_ViewportMode, 0.0f, 1.0f};
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;   // from 0, the whole queue
     return call;

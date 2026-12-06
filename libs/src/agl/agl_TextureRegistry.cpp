@@ -53,7 +53,7 @@ T* TakeUnused(nn::os::MutexType& mutex, UnusedList<T>& list) {
 
 /// The stride a linear texture's rows need
 u32 GetLinearStride(const DynamicTextureShape& shape) {
-    const auto* pNvnFormats = hr_pNvnFormats;
+    const auto* pNvnFormats = engine::pNvnFormats;
     const auto* pInfos = hr_pFormatInfos;
     const u32* pEnd = pNvnFormats + kFormatCount;
     const u32* pFound = std::find(pNvnFormats, pEnd, shape.nvnFormat);

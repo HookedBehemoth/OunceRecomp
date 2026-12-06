@@ -6,6 +6,7 @@
 #include <iterator>
 #include <limits>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
@@ -87,10 +88,10 @@ void UpdateAreas(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 
 // The clock and the wind
 
-void UpdateClockAndWind(EnvVolumeFog& fog, const VolumeFogGlobals& globals) {
-    const f32 step = GetFrameUnk08(*globals.pFrameTimer);
+void UpdateClockAndWind(EnvVolumeFog& fog) {
+    const f32 step = GetFrameUnk08();
     fog.clock += step;
-    const VfxGsysState& vfx = *globals.pVfxGsys;
+    const VfxGsysState& vfx = *static_cast<const VfxGsysState*>(hr_pVfxGsys);
     const f32 distance = vfx.unk46c * step;
     fog.wind.x = std::fma(distance, vfx.unk478.x, fog.wind.x);
     fog.wind.y = std::fma(distance, vfx.unk478.y, fog.wind.y);
@@ -129,7 +130,7 @@ bool UpdateCamera(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvCa
 
 // The distances
 
-void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene, const VolumeFogGlobals& globals) {
+void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
     fog.nearRatio = -1.0f;
     if (fog.usesFixedZPower == 1) {
         fog.unk11a8 = fog.fixedZPower;
@@ -141,7 +142,7 @@ void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene, const VolumeFogGlobal
     const auto nearCount = std::count_if(std::begin(cascades.fogWords), std::end(cascades.fogWords),
                                          [&](const auto& word) { return word.value < fog.unk1264; });
     fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
-    const f32 change = fog.zPowerSpeed * GetFrameUnk08(*globals.pFrameTimer);
+    const f32 change = fog.zPowerSpeed * GetFrameUnk08();
     fog.unk11a8 = fog.nearRatio <= fog.unk1260 ? std::fmax(fog.unk11a8 - change, 0.5f) : std::fmin(fog.unk11a8 + change, 1.0f);
 }
 
@@ -180,8 +181,8 @@ void SetLight(EnvVolumeFog& fog, VolumeFogSceneContext& context, const EnvLightS
 }
 
 /// Whether the mode's values changed
-bool UpdateModeValues(EnvVolumeFog& fog, const VolumeFogGlobals& globals) {
-    const Float3 value = globals.pModeSource->mode == 1 ? fog.unk1180 : fog.unk118c;
+bool UpdateModeValues(EnvVolumeFog& fog) {
+    const Float3 value = s_pVolumeFogModeSource->mode == 1 ? fog.unk1180 : fog.unk118c;
     fog.unk1168 = value.x;
     fog.unk116c = value.y;
     fog.unk1170 = value.z;
@@ -204,18 +205,16 @@ void UpdateExposure(EnvVolumeFog& fog, const RmScene& scene, f32 intensity) {
 
 // The history
 
-u32 GetUsesHistory(const EnvVolumeFog& fog, u32 wasEnabled, bool jumped, bool modeChanged,
-                   const VolumeFogGlobals& globals) {
-    const bool noHistory = (globals.pHistorySource->flags & VolumeFogHistorySource::Flag_NoHistory) != 0;
+u32 GetUsesHistory(const EnvVolumeFog& fog, u32 wasEnabled, bool jumped, bool modeChanged) {
+    const bool noHistory = (s_pVolumeFogHistorySource->flags & VolumeFogHistorySource::Flag_NoHistory) != 0;
     const bool restarts = fog.framesWithoutHistory > 0 || jumped || modeChanged || noHistory;
     return restarts ? 0 : wasEnabled & fog.flags >> 1;
 }
 
 }  // namespace
 
-void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view,
-                     const VolumeFogGlobals& globals) {
-    const RmScene& scene = *globals.pPlayer->pScene;
+void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view) {
+    const RmScene& scene = *static_cast<const EnvPlayer*>(hr_pWorld)->pScene;
     auto& context = static_cast<VolumeFogSceneContext&>(*fog.pContext);
     fog.imageIndex = (fog.imageIndex + 1) % 2;
     ++fog.frame;
@@ -225,24 +224,24 @@ void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const En
     fog.wasEnabled = fog.enabled;
     bool draws = fog.enabled != 0;
     if (modelScene.deltaTime > 0.0f) {
-        UpdateClockAndWind(fog, globals);
+        UpdateClockAndWind(fog);
         draws = (fog.enabled & 1) != 0;
     }
     if (!draws) return;
 
     const bool jumped = UpdateCamera(fog, context, *view.pCameras);
-    UpdateZPower(fog, scene, globals);
+    UpdateZPower(fog, scene);
     SetDistances(fog, context);
     const EnvLightState& light = *scene.lights.pMain;
     SetLight(fog, context, light);
-    const bool modeChanged = UpdateModeValues(fog, globals);
+    const bool modeChanged = UpdateModeValues(fog);
     UpdateExposure(fog, scene, light.intensity);
 
     context.wind = fog.wind;
     context.exposureRatio = fog.exposureRatio;
     context.unk200 = {fog.unk1168, fog.unk116c, fog.unk1170, 0.0f};
     context.frame = fog.frame;
-    context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged, globals);
+    context.usesHistory = GetUsesHistory(fog, wasEnabled, jumped, modeChanged);
     if (fog.unk21 == 1) fog.framesWithoutHistory = std::max(fog.framesWithoutHistory, 1) - 1;
     context.unk1cc = 0;
 

@@ -218,9 +218,9 @@ private:
 const BakeLightParam* BakeLightParam::GetParent() const {
     if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(hr_pBakeLightParamType) = hr_pSettingsTypeVtable + agl::kVirtualTableHeader;
+    *reinterpret_cast<void**>(engine::pBakeLightParamType) = engine::pSettingsTypeVtable + agl::kVirtualTableHeader;
     void* pTarget = pLink->pTarget;
-    return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, hr_pBakeLightParamType));
+    return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, engine::pBakeLightParamType));
 }
 
 f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const {

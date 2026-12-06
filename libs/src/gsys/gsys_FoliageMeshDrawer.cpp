@@ -7,7 +7,7 @@ void FoliageMeshDrawer::DrawShape(const MeshDrawRecord& record, const JobShapeRe
     if ((flags & FoliageMeshDrawerFlag::Ready) != FoliageMeshDrawerFlag::Ready) return;
     if (!IsDrawable()) return;
 
-    const FoliageSystem& system = GetFoliageSystem();
+    const FoliageSystem& system = *s_pFoliageSystem;
     if ((system.ctxArg.dispatchOff & 1u) != 0) return;
     if ((system.flags & FoliageSystemFlag::MeshDrawsOff) != 0) return;
     const FoliageScene& scene = *system.pCullContext->pScene;

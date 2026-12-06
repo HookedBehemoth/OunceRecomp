@@ -44,7 +44,6 @@ namespace gsys {
 struct CameraManager;
 struct BakeLightResourceManager;
 struct FluidView;
-struct FrameTimerGlobals;
 struct RmScene;
 struct SunShadow;
 struct VfxGsysState;
@@ -703,13 +702,13 @@ private:
     void UpdateSceneLightFades(f32 step);
     void UpdateLightTimeTables(s32 time);
     /// False: there is no list of actors
-    bool UpdateActors(const EnvBe8& actors, const SceneActorGlobals& globals);
+    bool UpdateActors(const EnvBe8& actors);
     /// A listener's objects are taken from the attachment (f_80785a30 of the scene's objects of one type; not ported)
     void RemoveAttachmentObjects(ActorAttachment& attachment);
 
 public:
     /// The frame's step (f_80356530)
-    void UpdateFrame(const EnvBe8& actors, s32 time, const SceneActorGlobals& globals);
+    void UpdateFrame(const EnvBe8& actors, s32 time);
     /// The local shadows' lights into the element block (f_803521d0)
     void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
 
@@ -738,7 +737,6 @@ static_assert(NN_OFFSETOF(EnvBa0, elementBlock) == 0x1c830);
 struct EnvSmallViewBlock;
 struct RenderQueue;
 class RenderPipeline;
-struct EnvUpdateGlobals;
 
 /// The small view blocks' owner ([scene+0xc18]).
 struct EnvViewBlocks {
@@ -755,8 +753,7 @@ struct EnvViewBlocks {
 
     /// The frame's step (f_80353460)
     void BeginFrame(RenderPipeline& pipeline);
-    void Update(EnvView* pView, agl::ShaderStorageBlock* pElementData, agl::ShaderStorageBlock* pBoundingData,
-                const EnvUpdateGlobals& globals);   // f_80499c70
+    void Update(EnvView* pView, agl::ShaderStorageBlock* pElementData, agl::ShaderStorageBlock* pBoundingData);   // f_80499c70
 };
 static_assert(NN_OFFSETOF(EnvViewBlocks, ppBlocks) == 0x20);
 static_assert(NN_OFFSETOF(EnvViewBlocks, mutex) == 0x28);
@@ -2907,13 +2904,10 @@ struct RmGraphicsState {
 };
 static_assert(NN_OFFSETOF(RmGraphicsState, renderingMode) == 0x2e5);
 
-// The engine globals the apply reads.
-struct RenderingModeGlobals {
-    const RmGraphicsState* pGraphics = nullptr;
-    const RmRoot* pRoot = nullptr;
-    RmGsys* pGsys = nullptr;
-    const StageParamOwner* pStageOwner = nullptr;
-};
+__attribute__((weak)) extern const RmGraphicsState* const s_pRmGraphicsState;
+__attribute__((weak)) extern const RmRoot* const s_pRmRoot;
+__attribute__((weak)) extern RmGsys* const s_pRmGsys;
+__attribute__((weak)) extern const StageParamOwner* const s_pStageOwner;
 
 // ---- The environment update ------------------------------------------------------------------------------------------
 
@@ -2922,28 +2916,19 @@ constexpr u32 StageModeFlagKey = 0xaae0bd8bu;
 /// A named flag's value (0: none of that key, or its object not ready)
 u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey);
 
-/// The engine globals the environment update reads.
-struct EnvUpdateGlobals {
-    const EnvPlayer* pPlayer = nullptr;                // *[g_84c9e740]
-    const StageParamOwner* pStageOwner = nullptr;      // *[g_84c9e8a0]
-    const NamedFlagTable* pFlagTable = nullptr;        // *[g_84c9e180]
-    const RmGraphicsState* pGraphics = nullptr;        // *[g_84e5e258]
-    const EnvE898* pE898 = nullptr;                    // *[g_84c9e898]
-    const EnvEvent* pEvent = nullptr;                  // *[g_84c9e090]: the running event, null: none
-    VfxGsysState* pVfxGsys = nullptr;                  // *[g_84c9e870]
-    ResourceReleaseQueue* pReleaseQueue = nullptr;     // *[g_84ca0448]
-    const void* pCasterFallback = nullptr;             // the object g_84cb5848 names
-    const void* pViewSetupA = nullptr;                 // [g_84c9dee0] (EnvView::RefreshSetup's fifth argument)
-    const void* pViewSetupB = nullptr;                 // [g_84ca9d50]
-    const sead::Camera* pDefaultCamera = nullptr;      // the object g_84cb5840 names
-    const CameraManager* pCameraManager = nullptr;     // *[g_84c9e888]
-    const u64* pCameraUserData = nullptr;              // the word g_84ca23c0 names
-    s32 graphicsDepthMode = 0;                         // [g_84ca5858]
-    const WaterObject878* pObject878 = nullptr;        // *[g_84c9e878]
-    const VfxManager* pVfxManager = nullptr;           // *[g_84ca2bc8]
-    const FrameTimerGlobals* pFrameTimer = nullptr;
-    const char* pOcarinaEventName = nullptr;           // the image's "Dm_SY_Ocarina" (g_83cb8b71)
-};
+__attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
+__attribute__((weak)) extern EnvPlayer* const s_pEnvPlayer;
+__attribute__((weak)) extern const EnvE898* const s_pEnvE898;
+__attribute__((weak)) extern const EnvEvent* const s_pEnvEvent;
+__attribute__((weak)) extern VfxGsysState* const s_pVfxGsys;
+__attribute__((weak)) extern ResourceReleaseQueue* const s_pReleaseQueue;
+__attribute__((weak)) extern const void* const s_pCasterFallback;
+__attribute__((weak)) extern const void* const s_pViewSetupA;
+__attribute__((weak)) extern const void* const s_pViewSetupB;
+__attribute__((weak)) extern const sead::Camera* const s_pDefaultCamera;
+__attribute__((weak)) extern const CameraManager* const s_pCameraManager;
+__attribute__((weak)) extern const u64* const s_pCameraUserData;
+__attribute__((weak)) extern const char* const s_pOcarinaEventName;
 
 /// The update's a1
 struct EnvUpdateArg {
@@ -2953,7 +2938,7 @@ struct EnvUpdateArg {
 };
 
 /// scene_env_procedural_update
-void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg, const EnvUpdateGlobals& globals);
+void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg);
 
 // The engine functions the update calls (not ported; the defaults in gsys_Env.cpp do nothing)
 
@@ -2965,8 +2950,7 @@ void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
 /// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10,
-               const EnvUpdateGlobals& globals);
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10);
 /// env_light_gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);   // EnvLightScene::Gather is its port
 /// scene_env_height_map_params: the item's height map words at height y
@@ -2979,9 +2963,9 @@ u64 CalcMurmurHash64A(const char* pString, u64 seed);
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
-void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0, const RenderingModeGlobals& globals);
-void ApplySceneBancShadowSetting(RmScene* pScene, const RenderingModeGlobals& globals);
-void ApplySceneRenderingMode(RmScene* pScene, const RenderingModeGlobals& globals);
+void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureDac, f32 exposureDb0);
+void ApplySceneBancShadowSetting(RmScene* pScene);
+void ApplySceneRenderingMode(RmScene* pScene);
 
 // ---- Shadow cascade light basis (shadow/cascade_light_basis.h) --------------
 

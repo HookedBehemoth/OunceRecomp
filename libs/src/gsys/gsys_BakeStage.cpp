@@ -40,7 +40,7 @@ void ProbeStreamState::Finalize() {
 
 // The end of a stage
 
-bool BakeStream::ReleaseFiles(const BakeStreamGlobals& globals) {
+bool BakeStream::ReleaseFiles() {
     s32 left = 0;
     for (s32 i = 0; i < slotUsed.size(); ++i) {
         if (slotUsed[i] != 1) continue;
@@ -57,14 +57,14 @@ bool BakeStream::ReleaseFiles(const BakeStreamGlobals& globals) {
         delete pProbeState;
         pProbeState = nullptr;
     }
-    ProbeManager& probes = *globals.pProbes;
+    ProbeManager& probes = *s_pProbeManager;
     if (probes.pShared != nullptr) {
         --probes.pShared->referenceCount;
         probes.pShared = nullptr;
     }
     bool isDone = probes.pScene->Finalize();
     if (left > 0) isDone = false;
-    if (const RmScene* pScene = globals.pPlayer->pScene) {
+    if (const RmScene* pScene = s_pEnvPlayer->pScene) {
         BakeLightResourceManager& lights = *pScene->pBakeLights;
         nn::os::LockMutex(&lights.mutex);
         if (lights.state != 0) {
@@ -97,16 +97,16 @@ void BakeStream::SetUpMode(sead::BufferedSafeString& name) {
     }
 }
 
-void BakeStream::SetUpConfig(const char* pName, const BakeStreamGlobals& globals) {
+void BakeStream::SetUpConfig(const char* pName) {
     isConfigTaken = 0;
     if (configHandle.state != 0) {
         configHandle.Cancel();
         GameBancParamResource* pOld = configHandle.pResource;
         configHandle.pResource = nullptr;
-        if (pOld != nullptr) ReleaseStageResource(pOld, globals.pReleaseQueue);
+        if (pOld != nullptr) ReleaseStageResource(pOld, s_pReleaseQueue);
     }
     if (pConfig != nullptr) {
-        ReleaseStageResource(pConfig, globals.pReleaseQueue);
+        ReleaseStageResource(pConfig, s_pReleaseQueue);
         pConfig = nullptr;
     }
     if (mode != Mode_Grid) return;
@@ -118,7 +118,7 @@ void BakeStream::SetUpConfig(const char* pName, const BakeStreamGlobals& globals
     configHandle.Load(request);
 }
 
-void BakeStream::SetUpProbes(sead::BufferedSafeString& folder, const BakeStreamGlobals& globals) {
+void BakeStream::SetUpProbes(sead::BufferedSafeString& folder) {
     folder.terminate();
     if (folder.cstr()[0] == '\0') return;
     ProbeSceneRequest request;
@@ -130,10 +130,10 @@ void BakeStream::SetUpProbes(sead::BufferedSafeString& folder, const BakeStreamG
         request.levelSizes[2] = 347;
     }
     unk3f8 = isLarge ? 1 : 0;
-    globals.pProbes->LoadScene(request);
+    s_pProbeManager->LoadScene(request);
 }
 
-void BakeStream::SetUpBakeLights(const char* pName, const BakeStreamGlobals& globals) {
+void BakeStream::SetUpBakeLights(const char* pName) {
     if (pStage == nullptr || pStage->pParam == nullptr) return;
     const GameBancParam& stage = *pStage->pParam;
     if (agl::utl::GetInheritedValue(&stage, &GameBancParam::hasBakeLight, &GameBancParam::ownHasBakeLight,
@@ -142,13 +142,13 @@ void BakeStream::SetUpBakeLights(const char* pName, const BakeStreamGlobals& glo
     }
     sead::FixedSafeString<256> file;
     file.format("Bake/Light/%s.bklight", pName);
-    const RmScene* pScene = globals.pPlayer->pScene;
+    const RmScene* pScene = s_pEnvPlayer->pScene;
     if (pScene == nullptr) return;
     file.terminate();
     pScene->pBakeLights->Request(file);
 }
 
-void BakeStream::SetUpStage(const BakeStreamGlobals& globals) {
+void BakeStream::SetUpStage() {
     mode = 0;
     path.clear();
     hasWindows = 0;
@@ -160,13 +160,13 @@ void BakeStream::SetUpStage(const BakeStreamGlobals& globals) {
         path.format(mode == Mode_Grid ? "Bake/Scene/%s_%%s_%%u_%%u.bkres" : "Bake/Scene/%s.bkres", name.cstr());
         probeFolder.format("Bake/Probe/Scene/%s", name.cstr());
     }
-    const BakeManager& manager = *globals.pBakeManager;
+    const BakeManager& manager = *s_pBakeManager;
     if ((manager.flags & BakeManager::Flag_Unk3) == 0 && manager.pSwitchList != nullptr) {
         manager.pSwitchList->SetSceneFile(mode == Mode_SceneFile);
     }
-    SetUpConfig(name.cstr(), globals);
-    SetUpProbes(probeFolder, globals);
-    SetUpBakeLights(name.cstr(), globals);
+    SetUpConfig(name.cstr());
+    SetUpProbes(probeFolder);
+    SetUpBakeLights(name.cstr());
 }
 
 }  // namespace gsys

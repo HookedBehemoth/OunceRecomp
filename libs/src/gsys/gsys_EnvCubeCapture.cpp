@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_PassKeyDraw.h"
@@ -38,12 +39,11 @@ void NotifyListener(CubeManager& manager, agl::JobHolder& holder, agl::env::Cube
 }
 
 // Draws the jobs recorded for a face's pass key (the view array is the key draw pass)
-void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 keyIndex, RenderQueue& queue,
-                 const EnvCubeCaptureGlobals& globals) {
+void DrawFaceKey(CubeManager& manager, agl::JobHolder& holder, u32 keyIndex, RenderQueue& queue) {
     const u32 index = keyIndex < manager.keyCount ? keyIndex : 0u;
     PassCallKey call;
     call.key = manager.pKeys[index];
-    call.key.viewport.vtable = globals.viewportVtable;   // the copied viewport's vtable
+    call.key.viewport.vtable = s_CubeViewportVtable;   // the copied viewport's vtable
     call.pQueue = &queue;
     call.range = 0xffffffff00000000ull;        // start 0, count -1: the whole queue
     call.pOut = nullptr;
@@ -70,8 +70,7 @@ f32 RowLength(const f32 row[4]) {
 
 }  // namespace
 
-void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view,
-                            const EnvCubeCaptureGlobals& globals) {
+void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view) {
     if ((view.flags & EnvCubeView::Flag_EnvCubeCapture) == 0) return;
     if (!scene.pCubeManager) return;
     if (scene.pState->captureMode != 1) return;
@@ -82,14 +81,13 @@ void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCube
         (sceneView.flags & EnvCubeSceneView::Flag_HolderQueryB) != 0 && sceneView.pQueryHolder) {
         pQuery = &sceneView.pQueryHolder->query;
     } else {
-        pQuery = sceneView.pQuery ? sceneView.pQuery : globals.pDefaultQuery;
+        pQuery = sceneView.pQuery ? sceneView.pQuery : s_pCubeDefaultQuery;
     }
-    const EnvCubeQueryResult* pResult = pQuery->Find(globals.pQueryKey);
-    CaptureEnvCubes(*scene.pCubeManager, holder, pResult, globals);
+    const EnvCubeQueryResult* pResult = pQuery->Find(s_pCubeQueryKey);
+    CaptureEnvCubes(*scene.pCubeManager, holder, pResult);
 }
 
-void CaptureEnvCubes(CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult,
-                     const EnvCubeCaptureGlobals& globals) {
+void CaptureEnvCubes(CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult) {
     if (pQueryResult) {
         manager.pool.defaultEye[0] = pQueryResult->eye[0];
         manager.pool.defaultEye[1] = pQueryResult->eye[1];
@@ -108,7 +106,7 @@ void CaptureEnvCubes(CubeManager& manager, agl::JobHolder& holder, const EnvCube
         s32 face = entry.faceBegin;
         if (face < kFaceCount) {
             const s32 end = entry.faceEnd < kFaceCount ? entry.faceEnd : kFaceCount;
-            for (; face < end; ++face) CaptureEnvCubeFace(manager, holder, entry, index++, face, globals);
+            for (; face < end; ++face) CaptureEnvCubeFace(manager, holder, entry, index++, face);
         }
         if (entry.faceEnd > kFaceCount && (entry.cancelled & 1) == 0) agl::env::FilterCubeEntry(entry);
         if (entry.cancelled == 1 && entry.shPending < 1) agl::env::ReleaseCubeEntry(entry, false);
@@ -116,8 +114,7 @@ void CaptureEnvCubes(CubeManager& manager, agl::JobHolder& holder, const EnvCube
     }
 }
 
-void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry& entry, u32 index, s32 face,
-                        const EnvCubeCaptureGlobals& globals) {
+void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry& entry, u32 index, s32 face) {
     CubeTarget& target = *entry.pTarget->pTarget;
     agl::DispatchViewFrustumCluster(manager.pClusters[index < manager.clusterCount ? index : 0u], holder);
 
@@ -133,38 +130,38 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
     event.phase = Phase_BeforeKeys;
 
     const u32 clearFlags = 2u | ((manager.flags & agl::env::CubeManagerFlag::kClearColor) != 0 ? 1u : 0u);
-    SetupEnvCubeCamera(entry, holder, 0, globals);
+    SetupEnvCubeCamera(entry, holder, 0);
 
     agl::Viewport viewport;
-    viewport.vtable = globals.viewportVtable;
+    viewport.vtable = s_CubeViewportVtable;
     viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
-                                              *globals.pDeviceRotation);
+                                              agl::s_ViewportMode);
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     agl::env::ClearRenderBuffer(target.renderBuffer, holder, 0, clearFlags, manager.clearColor, 0, viewport, true,
                                 depth);
 
     NotifyListener(manager, holder, event, Phase_BeforeKeys);
-    if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.queues[0], globals);
+    if ((flags & CaptureFlag_FirstKeys) != 0) DrawFaceKey(manager, holder, 2 * index, manager.queues[0]);
     NotifyListener(manager, holder, event, Phase_AfterKeys);
 
     // The bake lights, with the face camera's view and projection
     const agl::ViewCamera& cubeView = manager.views.pViews[static_cast<s32>(index)];
     const nn::util::MatrixRowMajor4x3f viewMatrix = cubeView.viewMatrix;
     sead::DirectProjection projection;
-    projection.SetDirectMatrix(cubeView.frustum.projection, 0, *globals.pProjectionRotation, *globals.pProjectionZScale,
-                               *globals.pProjectionZOffset);
-    const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(*globals.pDepthMode);
+    projection.SetDirectMatrix(cubeView.frustum.projection, 0, agl::s_ViewportMode, s_DeviceZScale,
+                               s_DeviceZOffset);
+    const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
     const f32 ratio = RowLength(matrix.m[1]) / RowLength(matrix.m[0]);
     s32 blendCache = -1;
-    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(*globals.pDepthMode),
-                          viewMatrix, blendCache, globals);
+    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)),
+                          viewMatrix, blendCache);
 
-    if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.queues[1], globals);
+    if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.queues[1]);
     NotifyListener(manager, holder, event, Phase_End);
-    EndEnvCubeFace(entry, holder, globals);
+    EndEnvCubeFace(entry, holder);
 }
 
-void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptureGlobals& globals) {
+void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder) {
     CubeTarget& target = *entry.pTarget->pTarget;
     if (agl::env::CubeFaceEndListener* pListener = entry.pPool->pFaceEndListener) {
         agl::env::CubeFaceEndEvent event;
@@ -177,13 +174,13 @@ void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptu
     if ((target.flags & CubeTarget::Flag_FaceBuffers) != 0) {
         if (target.cube.memory.pPool) {
             u32 bits = nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture;
-            if (((*globals.ppGraphics)->flags & 2u) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
+            if (((s_pCubeGraphics)->flags & 2u) != 0) bits |= nn::gfx::BarrierBit_InvalidateL2Cache;
             holder.commandBuffer.Barrier(bits);
         }
-        if (target.pFaceBuffer) FreeDta(*globals.ppDta, target.pFaceBuffer);
+        if (target.pFaceBuffer) FreeDta(s_pCubeDtaAllocator, target.pFaceBuffer);
         void* pFaceBuffer2 = target.pFaceBuffer2;
         target.pFaceBuffer = nullptr;
-        if (pFaceBuffer2) FreeDta(*globals.ppDta, pFaceBuffer2);
+        if (pFaceBuffer2) FreeDta(s_pCubeDtaAllocator, pFaceBuffer2);
         target.pFaceBuffer2 = nullptr;
         target.zcullMemory.offset = 0;
         target.zcullMemory.pPool = nullptr;
@@ -200,7 +197,7 @@ void EndEnvCubeFace(CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptu
     if (static_cast<u32>(entry.face) >= kFaceCount && (entry.filterWhenDone & 1) != 0) agl::env::FilterCubeEntry(entry);
 }
 
-void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, const EnvCubeCaptureGlobals& globals) {
+void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2) {
     if (entry.face == 0) {
         // The first face: the texture the faces render into, and the raw cube's clear
         const CubeUnit& unit = *entry.pUnit;
@@ -211,7 +208,7 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
             const u32 kind = entry.depthKind;
             const u32 size = pTexture->width > 1 ? pTexture->width : 1u;
             agl::env::CubeDepthTextureDesc desc;
-            desc.format = globals.pDepthFormats[kind];
+            desc.format = s_CubeDepthFormats[kind];
             desc.unk08 = pool.unk2dc;
             desc.unk0c = 8;
             desc.width = size;
@@ -233,7 +230,7 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
             const agl::env::CubeTextureHeader& cube = *unit2.pTexture;
             const bool isArray = (entry.pPool->mode & agl::env::CubeMode::kArray) != 0;
             if (tera::kTextureFormats[cube.format].block_compressed == 1) {
-                agl::env::ClearCubeTextureLayers((*globals.ppClearContext)->pCubeClearer, holder, cube, kFaceCount,
+                agl::env::ClearCubeTextureLayers((s_pCubeClearContext)->pCubeClearer, holder, cube, kFaceCount,
                                                  cube.mipLevels, isArray ? unit2.arrayIndex * kFaceCount : 0u, 0, 0, 0);
             } else {
                 const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -247,16 +244,16 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
         const u32 mode = entry.pPool->mode;
         sead::PerspectiveProjection& projection = entry.projection;
         projection.SetDepthSwap((mode & agl::env::CubeMode::kDepthSwap) != 0);
-        projection.SetDeviceRotation(*globals.pDeviceRotation);
+        projection.SetDeviceRotation(agl::s_ViewportMode);
         projection.SetNear(entry.nearZ);
         projection.SetFar(entry.farZ);
         projection.SetOffset({0.0f, 0.0f});
         projection.SetDepthMode(sead::DepthMode::kGlobal);
         projection.SetFovy(kHalfPi);
         projection.SetAspect(1.0f);
-        projection.SetDeviceDepthScaleOffset(*globals.pDeviceZScale, *globals.pDeviceZOffset);
+        projection.SetDeviceDepthScaleOffset(s_DeviceZScale, s_DeviceZOffset);
 
-        const f32* pBasis = globals.pFaceBasis[static_cast<u32>(entry.face)];
+        const f32* pBasis = s_CubeFaceBasis[static_cast<u32>(entry.face)];
         const f32 eyeX = entry.eye[0];
         const f32 eyeY = entry.eye[1];
         const f32 eyeZ = entry.eye[2];
@@ -290,7 +287,7 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2, cons
 
 void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
                            const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view,
-                           s32& blendCache, const EnvCubeCaptureGlobals& globals) {
+                           s32& blendCache) {
     agl::DrawState state;
     state.flags |= 1;
     state.depthTest = 1;
@@ -317,14 +314,14 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
         }
 
         const EnvCubeBakePrograms& programs =
-            *(*globals.ppShaderRoot)->pShaderSet->pArchive->pBakePrograms;
+            *(s_pCubeShaderRoot)->pShaderSet->pArchive->pBakePrograms;
         agl::ShaderProgram* pProgram = light.pTexture ? programs.pTextured : programs.pDefault;
         if (pBound != pProgram) {
             pProgram->Activate(holder);
             pProgram->SetUniformMatrix44(holder, 0, projection.m);
             pProgram->SetUniformMatrix34(holder, 1, view.m);
             pProgram->SetUniformFloat(holder, 3, ratio);
-            agl::VertexArray& vertexArray = (*globals.ppPrimitiveVertexArrays)->sphere;
+            agl::VertexArray& vertexArray = (s_pPrimitiveShapeVertexArrays)->sphere;
             vertexArray.Validate();
             vertexArray.Bind(holder);
             pBound = pProgram;
@@ -340,7 +337,7 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
 
         agl::env::CubeBakeTexture* pTexture;
         if (!light.pTexture) {
-            pTexture = (*globals.ppBakeTextureDefaults)->pDefault;
+            pTexture = (s_pCubeBakeTextureDefaults)->pDefault;
         } else {
             pBound->SetUniformBool(holder, 7, (light.pTexture->pTexture->flags & 1) != 0);
             pTexture = light.pTexture->pTexture;
@@ -353,7 +350,7 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
         }
         pBound->Flush(holder);
 
-        const agl::PrimitiveShapeMeshes& shapes = **globals.ppPrimitiveShapes;
+        const agl::PrimitiveShapeMeshes& shapes = *s_pPrimitiveShapeMeshes;
         shapes.sphere.Draw(holder, shapes.sphere.indexCount, 1);
     }
 }

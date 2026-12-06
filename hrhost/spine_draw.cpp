@@ -163,7 +163,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_show
     static_cast<agl::TargetData*>(target)->Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init(void* target, const void* texture, uint32_t level, uint32_t layer, uint32_t is_depth) {
-    const void* pTable = is_depth != 0 ? hr_pDepthTargetVirtuals : hr_pColorTargetVirtuals;
+    const void* pTable = is_depth != 0 ? engine::pDepthTargetVirtuals : engine::pColorTargetVirtuals;
     auto& made = *static_cast<agl::TargetData*>(target);
     made.Initialize(static_cast<const uint8_t*>(pTable) + agl::kVirtualTableHeader, level, layer);
     made.Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);

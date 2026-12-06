@@ -32,18 +32,6 @@
 namespace {
 const sead::Frustum& Frustum(const void* frustum) { return *static_cast<const sead::Frustum*>(frustum); }
 const nn::util::Float3& Direction(const void* direction) { return *static_cast<const nn::util::Float3*>(direction); }
-/// What an engine's pointer points to
-template <typename T>
-T* Load(const void* pAddress) { return *static_cast<T* const*>(pAddress); }
-
-gsys::FrameTimerGlobals GetTimer() {
-    gsys::FrameTimerGlobals timer;
-    timer.pTimer = static_cast<const gsys::FrameTimer*>(hr_pFrameTimer);
-    timer.pThreadSystem = static_cast<const gsys::ThreadSystem*>(hr_pThreadSystem);
-    timer.pThreadRegistry = static_cast<const gsys::ThreadRegistry*>(hr_pThreadRegistry);
-    timer.coreSlot = {hr_pCoreSlot};
-    return timer;
-}
 }  // namespace
 
 SPINE_ENTRY void hr_host_spine_sun_occlusion_view(void* occlusion, uint32_t view, const void* frustum, const void* direction) {
@@ -54,7 +42,7 @@ SPINE_ENTRY void hr_host_spine_item_camera(void* camera, uint32_t copy, const vo
                                                       *static_cast<const nn::util::MatrixRowMajor4x4f*>(projection));
 }
 SPINE_ENTRY void hr_host_spine_cull_camera(void* camera, const void* frustum) {
-    static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::GetGraphicsDepthMode());
+    static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::s_GraphicsDepthMode);
 }
 SPINE_ENTRY void hr_host_spine_ssao_blur(void* ssao) {
     static_cast<gsys::Ssao*>(ssao)->UpdateBlur();
@@ -93,15 +81,8 @@ SPINE_ENTRY void hr_host_spine_sky_sizes(void* sky) {
     gsys::WriteSkyDimsBlock(*static_cast<gsys::RmSkyGround*>(sky));
 }
 SPINE_ENTRY void hr_host_spine_volume_fog(void* fog, const void* scene, const void* view) {
-    const gsys::FrameTimerGlobals timer = GetTimer();
-    gsys::VolumeFogGlobals globals;
-    globals.pPlayer = static_cast<const gsys::EnvPlayer*>(hr_pWorld);
-    globals.pFrameTimer = &timer;
-    globals.pVfxGsys = static_cast<const gsys::VfxGsysState*>(hr_pVfxGsys);
-    globals.pModeSource = Load<const gsys::VolumeFogModeSource>(hr_pFogModeSource);
-    globals.pHistorySource = Load<const gsys::VolumeFogHistorySource>(hr_pFogHistorySource);
     gsys::UpdateVolumeFog(*static_cast<gsys::EnvVolumeFog*>(fog), *static_cast<const gsys::RmModelScene*>(scene),
-                          *static_cast<const gsys::EnvView*>(view), globals);
+                          *static_cast<const gsys::EnvView*>(view));
 }
 SPINE_ENTRY void hr_host_spine_scene_view(void* view, int32_t copy) {
     static_cast<gsys::RmViewRecord*>(view)->WriteSceneView(copy);
@@ -123,58 +104,20 @@ SPINE_ENTRY void hr_host_spine_local_shadow_lights(void* lights, uint32_t view, 
     static_cast<gsys::EnvBa0*>(lights)->WriteLights(view, *static_cast<gsys::LocalShadowManager*>(manager));
 }
 SPINE_ENTRY void hr_host_spine_effects_view(void* vfx, uint32_t view, const void* lights, const void* env_view) {
-    const gsys::FrameTimerGlobals timer = GetTimer();
-    gsys::EnvUpdateGlobals globals;
-    globals.pFrameTimer = &timer;
-    globals.pVfxManager = static_cast<const gsys::VfxManager*>(hr_pVfxManager);
-    globals.pStageOwner = static_cast<const gsys::StageParamOwner*>(hr_pStageOwner);
-    globals.pFlagTable = static_cast<const gsys::NamedFlagTable*>(hr_pNamedFlags);
-    globals.pObject878 = static_cast<const gsys::WaterObject878*>(hr_pHeightMapFlags);
-    globals.pReleaseQueue = static_cast<gsys::ResourceReleaseQueue*>(hr_pReleaseQueue);
     static_cast<gsys::VfxGsysState*>(vfx)->UpdateViewBlock(view, static_cast<const gsys::RmViewShadowWords*>(lights),
-                                                           *static_cast<const gsys::EnvView*>(env_view), globals);
+                                                           *static_cast<const gsys::EnvView*>(env_view));
 }
 SPINE_ENTRY void hr_host_spine_env_lights(void* scene, uint32_t view) { static_cast<gsys::EnvLightScene*>(scene)->Gather(view); }
 SPINE_ENTRY void hr_host_spine_env_light(void* scene, void* light) {
     static_cast<gsys::EnvLightScene*>(scene)->GatherLight(*static_cast<gsys::SceneLight*>(light));
 }
-namespace {
-gsys::HeightMapGlobals GetHeightMap() {
-    gsys::HeightMapGlobals globals;
-    globals.pFlagTable = static_cast<const gsys::NamedFlagTable*>(hr_pNamedFlags);
-    globals.pObject878 = static_cast<const gsys::WaterObject878*>(hr_pHeightMapFlags);
-    globals.pStageOwner = static_cast<const gsys::StageParamOwner*>(hr_pStageOwner);
-    globals.pReleaseQueue = static_cast<gsys::ResourceReleaseQueue*>(hr_pReleaseQueue);
-    return globals;
-}
-}  // namespace
-
 SPINE_ENTRY void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
-    const gsys::FrameTimerGlobals timer = GetTimer();
-    gsys::FluidGlobals globals;
-    globals.pVfxGsys = static_cast<const gsys::VfxGsysState*>(hr_pVfxGsys);
-    globals.pCameraManager = static_cast<const gsys::CameraManager*>(hr_pCameraManager);
-    globals.pFrameTimer = &timer;
-    globals.pEvent = static_cast<const gsys::EnvEvent*>(hr_pStageHolder);
-    globals.heightMap = GetHeightMap();
-    globals.pPlayer = static_cast<const gsys::EnvPlayer*>(hr_pWorld);
-    globals.pRandom = static_cast<sead::Random*>(random);
     gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
-                      *static_cast<const gsys::EnvView*>(view), globals);
+                      *static_cast<const gsys::EnvView*>(view), static_cast<sead::Random*>(random));
 }
 SPINE_ENTRY void hr_host_spine_water_surface(void* surface, const void* scene, const void* view) {
-    const gsys::HeightMapGlobals heightMap = GetHeightMap();
-    gsys::WaterSurfaceGlobals globals;
-    globals.pHeightSource = static_cast<const gsys::WaterHeightSource*>(hr_pVfxGsys);
-    globals.pObject878 = heightMap.pObject878;
-    globals.pFlagTable = heightMap.pFlagTable;
-    globals.pPlayer = static_cast<const gsys::EnvPlayer*>(hr_pWorld);
-    globals.pCameraManager = static_cast<const gsys::CameraManager*>(hr_pCameraManager);
-    globals.pStageOwner = heightMap.pStageOwner;
-    globals.pEvent = static_cast<const gsys::EnvEvent*>(hr_pStageHolder);
-    globals.pReleaseQueue = heightMap.pReleaseQueue;
     gsys::UpdateWaterSurface(*static_cast<gsys::EnvWaterSurface*>(surface), *static_cast<const gsys::RmModelScene*>(scene),
-                             *static_cast<const gsys::EnvView*>(view), globals);
+                             *static_cast<const gsys::EnvView*>(view));
 }
 SPINE_ENTRY void hr_host_spine_water_pushes(void* surface) { static_cast<gsys::WaterPushes*>(surface)->Write(); }
 SPINE_ENTRY void hr_host_spine_fluid_pushes(float step, void* fluid) {

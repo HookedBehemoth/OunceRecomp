@@ -335,7 +335,7 @@ void DisplayFrame::ProcDraw() {
             engine::RunCode("DisplayFrame::SetDrawPhase", engine::GetVirtual(this, kVirtual_SetDrawPhase), phaseRegs);
         }
 
-        if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = hr_pDrawTreeTagValue;
+        if (hr_pDrawTreeTag == nullptr) hr_pDrawTreeTag = engine::pDrawTreeTagValue;
         engine::CodeRegisters treeRegs{};
         treeRegs.wholeCount = 2;
         treeRegs.wholes[0] = reinterpret_cast<u64>(pDrawTree);

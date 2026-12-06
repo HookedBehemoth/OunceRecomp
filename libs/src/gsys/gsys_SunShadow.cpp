@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "agl/agl_OcclusionDepth.h"
 #include "gsys/gsys_SunShadow.h"
 
 #include <cfloat>
@@ -332,7 +333,7 @@ void FitShadowCascadeBox(ShadowCascadeRecord& record, const Matrix44& proj, s32 
         {0.0f, 0.0f, 1.0f, 0.0f},
         {0.0f, 0.0f, 0.0f, 1.0f},
     }};
-    if (GetGraphicsDepthMode() == 1) {
+    if (agl::s_GraphicsDepthMode == 1) {
         depthRange.m[2][2] = 0.5f;
         depthRange.m[2][3] = 0.5f;
     }
@@ -431,7 +432,7 @@ bool CalcLispsmProjection(Matrix44* pOut,
         {0.0f, 0.0f, 1.0f, -startZ - n},
         {0.0f, 0.0f, 0.0f, 1.0f},
     }};
-    const Matrix44 frustum = CalcFrustumMatrix(n, f, 1.0f, -1.0f, -1.0f, 1.0f, GetGraphicsDepthMode());
+    const Matrix44 frustum = CalcFrustumMatrix(n, f, 1.0f, -1.0f, -1.0f, 1.0f, agl::s_GraphicsDepthMode);
     record.warpProj = Multiply(Multiply(kFlipZ, frustum), translate);
     *pOut = Multiply(Multiply(Multiply(Multiply(kSwapYZ, record.warpProj), lookAt), kSwapYZ), proj);
     return true;
@@ -677,7 +678,7 @@ void ShadowCascadeRecord::FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOf
     const s32 grid[2] = {gridWidth, gridHeight};
     FitShadowCascade(*this, cameraView, type, grid, nearOffset, farOffset);
 
-    const u32 depthMode = GetGraphicsDepthMode();
+    const u32 depthMode = agl::s_GraphicsDepthMode;
     const Matrix44& bias = depthMode == 0 ? kTextureBiasMinusOneToOne
                            : depthMode == 1 ? kTextureBiasZeroToOne
                                             : GetShadowTextureBias();
@@ -739,7 +740,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
     const nn::util::MatrixRowMajor4x4f* pProj =
-        &projection.GetProjectionMatrix(static_cast<s32>(GetGraphicsDepthMode()));
+        &projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
 
     SunShadow& shadow = pShadows[view < shadowCount ? view : 0];
     shadow.target.SyncViews(shadow.GetClampedCascadeCount());

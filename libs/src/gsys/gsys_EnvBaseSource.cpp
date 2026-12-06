@@ -135,19 +135,19 @@ void EnvBaseSource::SetWeatherFlags(u32* pFlags) const {
     }
 }
 
-void EnvBaseSource::Update(const EnvBaseRequest& request, const EnvBaseGlobals& globals) {
+void EnvBaseSource::Update(const EnvBaseRequest& request, f32 areaWeight, f32 holdFrames, u32* pWeatherFlags) {
     SelectLocalChannel();
-    UpdateFirstPalette(request.firstLayer.name, globals.areaWeight);
+    UpdateFirstPalette(request.firstLayer.name, areaWeight);
     const bool holds = request.holdsLayers == 1;
     const auto update = [&](EnvPaletteChannel& channel, const EnvPaletteChannel::Kind& kind,
                             const EnvPaletteLayer& layer, bool jumps) {
-        channel.Update(kind, layer, holds, jumps, request.frames, globals.holdFrames);
+        channel.Update(kind, layer, holds, jumps, request.frames, holdFrames);
     };
     update(areaChannel, AreaKind{}, request.areaLayer, request.areaLayer.speed == EnvPaletteSpeed::Now);
     update(eventChannel, EventKind{}, request.eventLayer, request.jumpsEventLayer != 0);
     EnvLocalChannel& local = localChannels[localIndex < LocalChannelCount ? localIndex : 0];
     update(local.channel, LocalKind{}, request.localLayer, request.jumpsLocalLayer != 0);
-    if (globals.pWeatherFlags != nullptr) SetWeatherFlags(globals.pWeatherFlags);
+    if (pWeatherFlags != nullptr) SetWeatherFlags(pWeatherFlags);
     UpdateEnvBaseTime(*this, request);
 }
 

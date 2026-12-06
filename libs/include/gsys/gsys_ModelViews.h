@@ -242,16 +242,10 @@ static_assert(NN_OFFSETOF(QueryPool, frameSlot) == 0x138);
 
 constexpr u32 kQueryPoolOverflow = 1u << 0;
 
-struct QueryAllocGlobals {
-    u64 device = 0;
-    u32* pLiveBuffers = nullptr;
-    u32 frame = 0;
-};
-
-
-struct LodFlushGlobals {
-    u32 lodMemberOffset = 0;   // the LOD word's offset in the instance's uniform block
-};
+__attribute__((weak)) extern const u64 s_QueryDevice;
+__attribute__((weak)) extern u32* const s_pQueryLiveBuffers;
+__attribute__((weak)) extern const u32 s_QueryAllocFrame;
+__attribute__((weak)) extern const u32 s_LodMemberOffset;
 
 namespace InstanceStateBit {
 constexpr u64 kSlot1 = 1ull << 8;
@@ -412,11 +406,8 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 using InstanceDrawer = void (ModelInstanceSet::*)(JobDrawContext& ctx, const JobShapeItem& item, u32 lod,
                                                   u32 mask) const;
 
-struct QueryGlobals {
-    u32 frame = 0;
-    QueryPool* pPool = nullptr;
-    const QueryAllocGlobals* pAlloc = nullptr;
-};
+__attribute__((weak)) extern const u32 s_QueryFrame;
+__attribute__((weak)) extern QueryPool* const s_pQueryPool;
 
 // ---- Cascades & readback ----------------------------------------------------
 
@@ -594,18 +585,9 @@ struct ModelInstanceCullArgs {
     s32 arena = 0;
 };
 
-struct ModelInstanceCullGlobals {
-    ModelVisibleEntry* pArenaCursor = nullptr;
-    u32 frameParity = 0;
-    LodFlushGlobals lodFlush{};
-    const ArenaGlobals* pArena = nullptr;
-};
-
-struct ViewsGlobals {
-    LodGlobals lod{};
-    QueryGlobals query{};
-    ModelInstanceCullGlobals instances{};
-};
+__attribute__((weak)) extern ModelVisibleEntry* s_pArenaCursor;
+__attribute__((weak)) extern const u32 s_FrameParity;
+__attribute__((weak)) extern const ArenaGlobals* const s_pArena;
 
 // ---- Cube cull types --------------------------------------------------------
 
@@ -637,17 +619,16 @@ struct ModelCubeFaceSet {
 
 // ---- Functions --------------------------------------------------------------
 
-QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots, const QueryAllocGlobals& g);
+QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
 bool ReadQueryResult(const QueryBlock& b, u64& res, s32 a2, s32 a3);
-void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block, const LodFlushGlobals& g);
+void FlushInstanceLod(ModelInstance& inst, const agl::UniformBlock& block);
 
 void CommitCullArena(const ModelVisibleList& list, s32 arena, const ArenaGlobals& g);
 
-void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query, const LodGlobals& globals);
+void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query);
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
 void AddModelVisibleListEntry(ModelVisibleList& list, const ModelInstance& inst, s32 view, u32 mask, u8 lod);
-void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view,
-                       s32 count, bool pair, const QueryGlobals& g);
+void RotateQueryRecord(const ModelUnit* pModel, InstanceViewRecord& q, u32 view, s32 count, bool pair);
 
 s32 AddModelCubeRecord(ModelCubeFaceSet& set, const ShapeListItem& shape, u32 mask, u32 lod);
 u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box);
@@ -664,10 +645,9 @@ void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const ShadowC
 void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const ShadowCullContext& ctx,
                                   const f32 sphere[4]);
 
-u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args, const LodGlobals& lg,
-                           const ModelInstanceCullGlobals& cg, const QueryGlobals& qg);
+u32 CallModelInstancesView(u32 entry, const ModelInstanceCullArgs& args);
 
 u32 CallModelViews(u32 index, CullModelUnit& model, ModelView* pViews, s32 count, ModelViewRecord* pRecs,
-                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena, const ViewsGlobals& g);
+                   CullCalc* pCalc, u32 mask, u64 flags, s32 arena);
 
 }  // namespace gsys

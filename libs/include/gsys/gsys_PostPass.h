@@ -36,7 +36,7 @@ inline f32 GetHeight(const agl::RenderTarget& target) {
 /// Binds the buffer's targets, its whole area, no depth test and no blending
 inline agl::Viewport BeginPass(agl::JobHolder& holder, const agl::RenderBuffer& buffer, u32 colorMask) {
     agl::Viewport viewport;
-    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::GetViewportMode());
+    viewport.bounds = agl::CalcViewportBounds(buffer.GetVirtualWidth(), buffer.GetVirtualHeight(), agl::s_ViewportMode);
     buffer.Begin(holder, 0);
     agl::ApplyViewportScissor(viewport, holder, buffer);
     agl::DrawState state;

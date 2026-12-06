@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_HeightMap.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -67,16 +68,16 @@ nn::util::Float4 Scale(const nn::util::Float3& color, f32 scale) {
     return {color.x * scale, color.y * scale, color.z * scale, 0.0f};
 }
 
-void SetStageWords(VfxViewBlock& block, f32 y, const HeightMapGlobals& globals) {
-    GameBancParamResource* pResource = AcquireStageResource(*globals.pStageOwner);
+void SetStageWords(VfxViewBlock& block, f32 y) {
+    GameBancParamResource* pResource = AcquireStageResource(*static_cast<const StageParamOwner*>(hr_pStageOwner));
     if (pResource == nullptr) return;
     const GameBancParam& stage = *pResource->pParam;
     const auto& heightMap = *static_cast<const HeightMapParam*>(stage.GetHeightMapParam());
-    CalcHeightMapLayerWords(y, block.heightMapParam0, block.heightMapParam1, heightMap, globals);
+    CalcHeightMapLayerWords(y, block.heightMapParam0, block.heightMapParam1, heightMap);
     if (heightMap.GetName()[0] != '\0') {
         block.stageScale = CalcStageScale(stage, static_cast<f32>(heightMap.GetLayers().GetTotalCount()));
     }
-    ReleaseStageResource(pResource, globals.pReleaseQueue);
+    ReleaseStageResource(pResource, static_cast<ResourceReleaseQueue*>(hr_pReleaseQueue));
 }
 
 }  // namespace
@@ -103,8 +104,7 @@ void VfxGsysState::UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecor
     translatedViewProjection = block.translatedViewProjection;
 }
 
-void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view,
-                                   const EnvUpdateGlobals& globals) {
+void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view) {
     agl::UniformBlock& uniformBlock = pViewBlocks[viewIndex < viewBlockCount ? viewIndex : 0];
     uniformBlock.FlipCopy();
 
@@ -119,14 +119,14 @@ void VfxGsysState::UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLigh
     block.speed = std::sqrt(horizontal + velocity.y * velocity.y);
     block.unk30 = unk3e4;
 
-    UpdateMatrixHistory(block, view.pCameras[0], GetFrameStep(*globals.pFrameTimer));
+    UpdateMatrixHistory(block, view.pCameras[0], GetFrameStep());
     block.unk80 = unkEea4;
-    block.unk1b0[0] = globals.pVfxManager->unk1a68[0];
-    block.unk1b0[1] = globals.pVfxManager->unk1a68[1];
+    block.unk1b0[0] = s_pVfxManager->unk1a68[0];
+    block.unk1b0[1] = s_pVfxManager->unk1a68[1];
     block.scaledColorA = Scale(unk478, unk46c);
     block.scaledColorB = Scale(unk478, unk470);
     block.unk1a0 = unk4e4;
-    SetStageWords(block, centre.y, {globals.pFlagTable, globals.pObject878, globals.pStageOwner, globals.pReleaseQueue});
+    SetStageWords(block, centre.y);
 
     nn::util::CopyMemory(uniformBlock.GetMemberAddress(0), &block, sizeof(block));
 }

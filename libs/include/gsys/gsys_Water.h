@@ -504,20 +504,9 @@ struct WaterHeightSource {
 static_assert(NN_OFFSETOF(WaterHeightSource, defaultHeight) == 0x3ac);
 static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 
-/// The engine globals the update reads
-struct WaterSurfaceGlobals {
-    const WaterHeightSource* pHeightSource = nullptr;   // *[g_84c9e870]
-    const WaterObject878* pObject878 = nullptr;         // *[g_84c9e878]
-    const NamedFlagTable* pFlagTable = nullptr;         // *[g_84c9e180]
-    const EnvPlayer* pPlayer = nullptr;                 // *[g_84c9e740]
-    const CameraManager* pCameraManager = nullptr;      // *[g_84c9e888]
-    const StageParamOwner* pStageOwner = nullptr;       // *[g_84c9e8a0]
-    const EnvEvent* pEvent = nullptr;                   // *[g_84c9e090]
-    ResourceReleaseQueue* pReleaseQueue = nullptr;      // *[g_84ca0448]
-};
+__attribute__((weak)) extern WaterHeightSource* const s_pWaterHeightSource;
 
 /// Moves the simulation's grid with the main camera and writes the view's uniform block
-void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view,
-                        const WaterSurfaceGlobals& globals);
+void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);
 
 }  // namespace gsys

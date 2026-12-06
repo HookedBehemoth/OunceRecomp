@@ -1,4 +1,5 @@
 #include "agl/agl_TextureDraw.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,7 +21,7 @@ void CalcMatrix(f32 out[4][4], const TextureDraw& draw, f32 width, f32 height) {
     const f32 halfWidth = (bounds.x1 - bounds.x0) * 0.5f;
     const f32 halfHeight = (bounds.y1 - bounds.y0) * 0.5f;
     sead::OrthoProjection projection(0.0f, 1.0f, halfHeight, -halfHeight, -halfWidth, halfWidth);
-    const s32 depthMode = hr_pGraphicsDepthMode;
+    const s32 depthMode = static_cast<s32>(agl::s_GraphicsDepthMode);
     const nn::util::MatrixRowMajor4x4f& view = projection.GetProjectionMatrix(depthMode);
 
     const f32 scaleX = draw.pScale[0] * width;

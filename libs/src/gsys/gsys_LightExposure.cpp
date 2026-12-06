@@ -27,10 +27,10 @@ const LightExposureParam* GetParent(const LightExposureParam& param) {
     const agl::utl::ParameterNodeLink* pLink = param.hasParent != 0 ? param.pParentLink : nullptr;
     if (pLink == nullptr || pLink->generation != param.linkGeneration || pLink->pObject == nullptr) return nullptr;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(hr_pLightExposureType) = hr_pSettingsTypeVtable + agl::kVirtualTableHeader;
+    *reinterpret_cast<void**>(engine::pLightExposureType) = engine::pSettingsTypeVtable + agl::kVirtualTableHeader;
     void* pTarget = const_cast<void*>(pLink->pObject);
     return static_cast<const LightExposureParam*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, hr_pLightExposureType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, engine::pLightExposureType));
 }
 
 /// The first of the object and its parents that has the value itself, else the last

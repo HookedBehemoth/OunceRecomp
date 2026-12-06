@@ -115,28 +115,20 @@ static_assert(NN_OFFSETOF(EnvCubeGraphics, flags) == 0x9cc);
 
 struct DtaAllocator;
 
-// The engine's globals the capture reads (the caller points them at the engine's)
-struct EnvCubeCaptureGlobals {
-    const s32* pDeviceRotation = nullptr;            // sead's device rotation (also the viewports' mode)
-    const f32* pDeviceZScale = nullptr;
-    const f32* pDeviceZOffset = nullptr;
-    u64 viewportVtable = 0;                          // agl::Viewport's vtable
-    const s32* pDepthMode = nullptr;                 // the global depth mode
-    const s32* pProjectionRotation = nullptr;        // the face camera's projection: rotation, depth scale / offset
-    const f32* pProjectionZScale = nullptr;
-    const f32* pProjectionZOffset = nullptr;
-    const f32 (*pFaceBasis)[9] = nullptr;            // the six faces' view rotations
-    const u64* pDepthFormats = nullptr;              // the depth texture's format by the entry's depth kind
-    EnvCubeQuery* pDefaultQuery = nullptr;
-    const void* pQueryKey = nullptr;
-    EnvCubeGraphics* const* ppGraphics = nullptr;
-    DtaAllocator* const* ppDta = nullptr;
-    agl::PrimitiveShapeMeshes* const* ppPrimitiveShapes = nullptr;
-    agl::PrimitiveShapeVertexArrays* const* ppPrimitiveVertexArrays = nullptr;
-    EnvCubeShaderRoot* const* ppShaderRoot = nullptr;
-    EnvCubeClearContext* const* ppClearContext = nullptr;
-    EnvCubeBakeTextureDefaults* const* ppBakeTextureDefaults = nullptr;
-};
+__attribute__((weak)) extern const f32 s_DeviceZScale;
+__attribute__((weak)) extern const f32 s_DeviceZOffset;
+__attribute__((weak)) extern const u64 s_CubeViewportVtable;
+__attribute__((weak)) extern const f32 s_CubeFaceBasis[][9];
+__attribute__((weak)) extern const u64 s_CubeDepthFormats[];
+__attribute__((weak)) extern EnvCubeQuery* const s_pCubeDefaultQuery;
+__attribute__((weak)) extern const void* const s_pCubeQueryKey;
+__attribute__((weak)) extern const EnvCubeGraphics* const s_pCubeGraphics;
+__attribute__((weak)) extern DtaAllocator* const s_pCubeDtaAllocator;
+__attribute__((weak)) extern const agl::PrimitiveShapeMeshes* const s_pPrimitiveShapeMeshes;
+__attribute__((weak)) extern agl::PrimitiveShapeVertexArrays* const s_pPrimitiveShapeVertexArrays;
+__attribute__((weak)) extern const EnvCubeShaderRoot* const s_pCubeShaderRoot;
+__attribute__((weak)) extern const EnvCubeClearContext* const s_pCubeClearContext;
+__attribute__((weak)) extern const EnvCubeBakeTextureDefaults* const s_pCubeBakeTextureDefaults;
 
 // The engine's (dta_free)
 void FreeDta(DtaAllocator* pAllocator, void* pBlock);
@@ -145,17 +137,14 @@ struct RmViewRecord;
 /// The gate, recorded into the holder's command buffer
 void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, const RmViewRecord& record);
 
-void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view,
-                            const EnvCubeCaptureGlobals& globals);
-void CaptureEnvCubes(agl::env::CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult,
-                     const EnvCubeCaptureGlobals& globals);
+void DrawEnvCubeCaptureGate(EnvCubeScene& scene, agl::JobHolder& holder, EnvCubeView& view);
+void CaptureEnvCubes(agl::env::CubeManager& manager, agl::JobHolder& holder, const EnvCubeQueryResult* pQueryResult);
 void CaptureEnvCubeFace(agl::env::CubeManager& manager, agl::JobHolder& holder, agl::env::CubeEntry& entry, u32 index,
-                        s32 face, const EnvCubeCaptureGlobals& globals);
-void EndEnvCubeFace(agl::env::CubeEntry& entry, agl::JobHolder& holder, const EnvCubeCaptureGlobals& globals);
-void SetupEnvCubeCamera(agl::env::CubeEntry& entry, agl::JobHolder& holder, u32 arg2,
-                        const EnvCubeCaptureGlobals& globals);
+                        s32 face);
+void EndEnvCubeFace(agl::env::CubeEntry& entry, agl::JobHolder& holder);
+void SetupEnvCubeCamera(agl::env::CubeEntry& entry, agl::JobHolder& holder, u32 arg2);
 void DrawEnvCubeBakeLights(f32 ratio, agl::env::CubeUnit& unit, agl::JobHolder& holder,
                            const nn::util::MatrixRowMajor4x4f& projection, const nn::util::MatrixRowMajor4x3f& view,
-                           s32& blendCache, const EnvCubeCaptureGlobals& globals);
+                           s32& blendCache);
 
 }  // namespace gsys

@@ -203,7 +203,7 @@ PassCallKey MakeCastersKey(const char* pName, LocalShadowManager& shadows, Rende
     call.key.unk0c = viewSlot;
     call.key.unk10 = unk10;
     call.key.unk28 = 0;
-    const GameMemberCall delegate = {hr_pMemberShapeDraw, &shadows, pBias, 0};
+    const GameMemberCall delegate = {engine::pMemberShapeDraw, &shadows, pBias, 0};
     std::memcpy(static_cast<void*>(&call.key.perShapeDraw), &delegate, sizeof(delegate));
     return call;
 }

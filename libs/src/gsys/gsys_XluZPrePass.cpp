@@ -1,4 +1,5 @@
 #include "gsys/gsys_XluZPrePass.h"
+#include "agl/agl_OcclusionDepth.h"
 
 #include <cfloat>
 
@@ -98,7 +99,7 @@ private:
         for (f32& channel : key.blendColor) channel = 1.0f;
         key.registeredMask = step.registeredMask;
         // (the engine's empty delegate: its code asks it whether it is one)
-        *reinterpret_cast<void**>(&key.perShapeDraw) = hr_pEmptyShapeDraw;
+        *reinterpret_cast<void**>(&key.perShapeDraw) = engine::pEmptyShapeDraw;
         key.pName = step.pName;
         const RmViewViewport* pTarget = view.pViewport;
         for (s32 i = 0; i < 4; ++i) {
@@ -110,14 +111,14 @@ private:
                                .y0 = FLT_MAX,
                                .x1 = -FLT_MAX,
                                .y1 = -FLT_MAX,
-                               .mode = hr_pViewportMode,
+                               .mode = agl::s_ViewportMode,
                                .depthNear = 0.0f,
                                .depthFar = 1.0f};
     }
 
     void TellObserver(const RenderPassKey& key, u32 kind) {
         const void* pObserver = &view.observer;
-        if (engine::HasVirtuals(pObserver, hr_pEmptyViewObserver)) return;
+        if (engine::HasVirtuals(pObserver, engine::pEmptyViewObserver)) return;
         PassDrawEvent event;
         event.pHolder = &holder.GetJobHolder();
         event.kind = static_cast<s32>(kind);
