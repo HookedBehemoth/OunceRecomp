@@ -287,6 +287,7 @@ nn_lib = static_library('nn', files(
     'src/gsys/gsys_Occluder.cpp',
     'src/gsys/gsys_OccluderRect.cpp',
     'src/game/game_ActorJudge.cpp',
+    'src/game/game_WaterRipple.cpp',
     'src/game/game_ActorState.cpp',
     'src/game/game_GameDataExpression.cpp',
     'src/game/game_BakeKey.cpp',

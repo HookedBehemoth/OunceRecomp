@@ -58,9 +58,10 @@ bool WaterPushes::Write(WaterPushQueue& queue) {
         if (push.delay > 0) {
             --push.delay;
         } else {
-            WritePushVector(queue.block, count, 0, {push.x, push.unk0c.x, push.unk0c.y, push.unk18});
-            WritePushVector(queue.block, count, 1, {push.unk1c, push.unk24, CalcHeightRatio(*pRecords, push.y), push.strength});
-            WritePushVector(queue.block, count, 2, {push.y, push.unk14, push.unk38 != 0 ? 1.0f : 0.0f, 0.0f});
+            WritePushVector(queue.block, count, 0, {push.start.x, push.start.z, push.end.x, push.end.z});
+            WritePushVector(queue.block, count, 1,
+                            {push.velocity.x, push.velocity.z, CalcHeightRatio(*pRecords, push.start.y), push.strength});
+            WritePushVector(queue.block, count, 2, {push.start.y, push.end.y, push.isLine != 0 ? 1.0f : 0.0f, 0.0f});
             ++count;
             if (push.frames < 2) {
                 queue.unused.Give(push);
@@ -80,6 +81,60 @@ void WaterPushes::Write() {
     bool isPushed = false;
     for (WaterPushQueue& queue : queues) isPushed |= Write(queue);
     flags = (flags & ~Flag_Pushed) | (isPushed ? Flag_Pushed : 0);
+}
+
+void WaterPushes::PushWeapon(const nn::util::Float3& start, const nn::util::Float3& end,
+                             const nn::util::Float3& velocity, f32 radius) {
+    if (isOn != 1) return;
+    using Param = WaterSurfaceParam;
+    const Param& param = *pParamHolder->pParam;
+    const f32 intensity = param.Get(&Param::weaponIntensity, &Param::ownWeaponIntensity);
+    const f32 radiusScale = param.Get(&Param::weaponRadius, &Param::ownWeaponRadius);
+    const f32 radiusMin = param.Get(&Param::weaponRadiusMin, &Param::ownWeaponRadiusMin);
+    const f32 clampedRadius = radius > radiusMin ? radius : radiusMin;
+    const s32 frames = param.Get(&Param::weaponFrame, &Param::ownWeaponFrame);
+    if (isOn != 1) return;
+
+    WaterPushQueue& queue = queues[0];
+    WaterPush* pPush = queue.unused.Take();
+    if (pPush == nullptr) return;
+    *pPush = {
+        .next = 0,
+        .start = start,
+        .end = end,
+        .velocity = {velocity.x * intensity, velocity.y * intensity, velocity.z * intensity},
+        .strength = clampedRadius * radiusScale,
+        .frames = frames,
+        .delay = 0,
+        .decay = 1.0f,
+        .isLine = 1,
+    };
+    queue.ring.Push(pPush);
+}
+
+void WaterPushes::PushSplash(const nn::util::Float3& pos, const nn::util::Float3& velocity, bool isLine,
+                             f32 endX, f32 strength, f32 endZ) {
+    constexpr f32 kMaxDistance = 17.0f;
+    constexpr f32 kCellsPerUnit = 16.0f;
+    if (isOn != 1) return;
+    const WaterSurfaceRecord& record = pRecords[0];
+    if (std::fabs(pos.x - record.centre.x) > kMaxDistance || std::fabs(pos.z - record.centre.z) > kMaxDistance) return;
+
+    WaterPushQueue& queue = queues[1];
+    WaterPush* pPush = queue.unused.Take();
+    if (pPush == nullptr) return;
+    *pPush = {
+        .next = 1,
+        .start = pos,
+        .end = {endX, 0.0f, endZ},
+        .velocity = {velocity.x * kCellsPerUnit, velocity.y * kCellsPerUnit, velocity.z * kCellsPerUnit},
+        .strength = strength,
+        .frames = 1,
+        .delay = 0,
+        .decay = 1.0f,
+        .isLine = static_cast<u8>(isLine ? 1 : 0),
+    };
+    queue.ring.Push(pPush);
 }
 
 bool FluidPushQueue::Push(const FluidPush& push) {
@@ -131,6 +186,32 @@ void WriteFluidPushes(EnvFluid& fluid, f32 frameStep) {
         }
         WriteCount(queue.block, count);
     }
+}
+
+void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn::util::Float3& end,
+                       const nn::util::Float3& velocity, bool isLine, f32 radius) {
+    constexpr f32 kVelocityScale = 12.0f;
+    if (fluid.enabled != 1) return;
+    const FluidArea& area = fluid.GetActiveArea();
+    auto& queue = *reinterpret_cast<FluidPushQueue*>(reinterpret_cast<u8*>(&fluid.forceBlocks[3]) -
+                                                     NN_OFFSETOF(FluidPushQueue, block));
+    queue.Push({
+        .next = 3,
+        .x = start.x,
+        .y = start.y,
+        .unk0c = {start.z, end.x},
+        .unk14 = end.y,
+        .unk18 = end.z,
+        .velocityX = velocity.x * kVelocityScale,
+        .velocityY = velocity.y * kVelocityScale,
+        .velocityZ = velocity.z * kVelocityScale,
+        .unk28 = 1.0f,
+        .strength = area.atkForceIntensity * radius,
+        .frames = static_cast<s32>(area.atkForceFrames),
+        .delay = 0,
+        .decay = 1.0f,
+        .unk3c = isLine ? 1.0f : 0.0f,
+    });
 }
 
 }  // namespace gsys

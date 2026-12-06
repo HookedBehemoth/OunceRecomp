@@ -40,25 +40,27 @@ struct FreeItems {
     }
 };
 
+struct WaterSurfaceParamHolder;   // gsys_Water.h
+struct WaterSurfaceRecord;        // gsys_Water.h
+
 /// A push on the water's surface
 struct WaterPush {
     u32 next = 0;                  // +0x00: of the unused ones
-    f32 x = 0.0f;                  // +0x04
-    f32 y = 0.0f;                  // +0x08
-    nn::util::Float2 unk0c{};      // +0x0c
-    f32 unk14 = 0.0f;              // +0x14
-    f32 unk18 = 0.0f;              // +0x18
-    f32 unk1c = 0.0f;              // +0x1c
-    u32 unk20 = 0;
-    f32 unk24 = 0.0f;              // +0x24
+    nn::util::Float3 start{};      // +0x04
+    nn::util::Float3 end{};        // +0x10
+    nn::util::Float3 velocity{};   // +0x1c
     f32 strength = 0.0f;           // +0x28
     s32 frames = 0;                // +0x2c: how many more it is written
     s32 delay = 0;                 // +0x30: frames before that
     f32 decay = 0.0f;              // +0x34: of the strength, a frame
-    u8 unk38 = 0;                  // +0x38: told to the shader
+    u8 isLine = 0;                 // +0x38: told to the shader (1: segment, 0: point)
     u8 reserved39[3] = {};
 };
+static_assert(NN_OFFSETOF(WaterPush, start) == 0x04);
+static_assert(NN_OFFSETOF(WaterPush, end) == 0x10);
+static_assert(NN_OFFSETOF(WaterPush, velocity) == 0x1c);
 static_assert(NN_OFFSETOF(WaterPush, strength) == 0x28);
+static_assert(NN_OFFSETOF(WaterPush, isLine) == 0x38);
 static_assert(sizeof(WaterPush) == 0x3c);
 
 struct WaterPushQueue {
@@ -78,18 +80,30 @@ struct WaterPushes {
     static constexpr u32 Flag_Pushed = 1u << 7;   // something pushes it this frame
 
     u8 reserved00[8] = {};
-    u32 flags = 0;                                  // +0x08: EnvWaterSurface's
-    u8 reserved0c[0x1c] = {};
-    const WaterSurfaceRecord* pRecords = nullptr;   // +0x28
-    WaterPushQueue queues[QueueCount];              // +0x30
+    u32 flags = 0;                                         // +0x008: EnvWaterSurface's
+    u8 isOn = 0;                                           // +0x00c: 1 when set up
+    u8 reserved0d[0x1b] = {};
+    const WaterSurfaceRecord* pRecords = nullptr;          // +0x028
+    WaterPushQueue queues[QueueCount];                     // +0x030
+    u8 reserved1c0[0x28] = {};
+    const WaterSurfaceParamHolder* pParamHolder = nullptr; // +0x1e8
 
     /// f_8049bac0: writes the queued pushes to the blocks and queues those with frames left again
     void Write();
+    /// f_805db6f0: queues a weapon/collider segment ripple into queue 0
+    void PushWeapon(const nn::util::Float3& start, const nn::util::Float3& end,
+                    const nn::util::Float3& velocity, f32 radius);
+    /// f_831fb020: queues a splash/point ripple into queue 1
+    void PushSplash(const nn::util::Float3& pos, const nn::util::Float3& velocity, bool isLine,
+                    f32 endX, f32 strength, f32 endZ);
 
 private:
     bool Write(WaterPushQueue& queue);   // whether it had any
 };
+static_assert(NN_OFFSETOF(WaterPushes, isOn) == 0x0c);
+static_assert(NN_OFFSETOF(WaterPushes, pRecords) == 0x28);
 static_assert(NN_OFFSETOF(WaterPushes, queues) == 0x30);
+static_assert(NN_OFFSETOF(WaterPushes, pParamHolder) == 0x1e8);
 
 /// A push on the fluid
 struct FluidPush {
@@ -100,7 +114,7 @@ struct FluidPush {
     f32 unk14 = 0.0f;              // +0x14
     f32 unk18 = 0.0f;              // +0x18
     f32 velocityX = 0.0f;          // +0x1c
-    u32 unk20 = 0;
+    f32 velocityY = 0.0f;          // +0x20
     f32 velocityZ = 0.0f;          // +0x24
     f32 unk28 = 0.0f;              // +0x28
     f32 strength = 0.0f;           // +0x2c
@@ -129,5 +143,8 @@ static_assert(sizeof(FluidPushQueue) == 0x100);
 
 /// f_8049ce90: writes the fluid's queued pushes to the blocks and queues those with frames left again
 void WriteFluidPushes(EnvFluid& fluid, f32 frameStep);
+/// f_831e4a50: queues a collider push into the fluid's force queue 3
+void PushFluidCollider(EnvFluid& fluid, const nn::util::Float3& start, const nn::util::Float3& end,
+                       const nn::util::Float3& velocity, bool isLine, f32 radius);
 
 }  // namespace gsys

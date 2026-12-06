@@ -39,7 +39,9 @@ struct FluidArea {
     f32 edgeDecrease = 0.0f;             // +0x028
     f32 densityBoostRatio = 0.0f;        // +0x02c
     f32 volumeLevelAdd = 0.0f;           // +0x030
-    u8 reserved034[0x28] = {};           // +0x034: the forces
+    u8 reserved034[0x20] = {};           // +0x034: the forces
+    f32 atkForceIntensity = 0.0f;        // +0x054
+    f32 atkForceFrames = 0.0f;           // +0x058
     nn::util::Float3 baseColor{};        // +0x05c
     nn::util::Float3 emission{};         // +0x068
     u8 reserved074[4] = {};

@@ -113,7 +113,9 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
     const auto& timer = *static_cast<FrameTimer*>(hr_pFrameTimer);
     const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
     const s32 subStep = GetSubStep(*pSettings->pParam);
-    const s32 steps = subStep * static_cast<s32>(engine::WholeFrames(this, pTime != nullptr ? pTime->step : timer.step));
+    // PATCH: stretch steps out over multiple 1-6 frames
+    const f32 dt = pTime != nullptr ? pTime->step : timer.step;
+    const s32 steps = static_cast<s32>(engine::WholeFrames(this, static_cast<f32>(subStep) * dt));
     for (s32 i = 0; i < steps; i++) {
         u32 variation = i == 0 ? kVariation_FirstStep : kVariation_Step;
         if ((flags & Flag_SecondSet) != 0) variation += kVariation_SecondSet;

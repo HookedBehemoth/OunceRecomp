@@ -14,6 +14,8 @@
 #include "gsys/gsys_ViewSteps.h"
 #include "gsys/gsys_Water.h"
 #include "engine/engine_Calls.h"
+#include "game/game_WaterRipple.h"
+#include "game_call.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_HeightMap.h"
@@ -120,6 +122,42 @@ SPINE_ENTRY void hr_host_spine_water_surface(void* surface, const void* scene, c
                              *static_cast<const gsys::EnvView*>(view));
 }
 SPINE_ENTRY void hr_host_spine_water_pushes(void* surface) { static_cast<gsys::WaterPushes*>(surface)->Write(); }
+SPINE_ENTRY void hr_host_spine_water_push_weapon(void* surface, const void* start, const void* end,
+                                                  const void* velocity, float radius) {
+    static_cast<gsys::WaterPushes*>(surface)->PushWeapon(*static_cast<const nn::util::Float3*>(start),
+                                                           *static_cast<const nn::util::Float3*>(end),
+                                                           *static_cast<const nn::util::Float3*>(velocity), radius);
+}
+SPINE_ENTRY void hr_host_spine_water_push_splash(void* surface, const void* pos, const void* velocity, uint32_t is_line,
+                                                  float end_x, float strength, float end_z) {
+    static_cast<gsys::WaterPushes*>(surface)->PushSplash(*static_cast<const nn::util::Float3*>(pos),
+                                                           *static_cast<const nn::util::Float3*>(velocity),
+                                                           (is_line & 1) != 0, end_x, strength, end_z);
+}
 SPINE_ENTRY void hr_host_spine_fluid_pushes(float step, void* fluid) {
     gsys::WriteFluidPushes(*static_cast<gsys::EnvFluid*>(fluid), step);
 }
+SPINE_ENTRY void hr_host_spine_fluid_push_collider(void* fluid, const void* start, const void* end,
+                                                    const void* velocity, uint32_t is_line, float radius) {
+    gsys::PushFluidCollider(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const nn::util::Float3*>(start),
+                            *static_cast<const nn::util::Float3*>(end),
+                            *static_cast<const nn::util::Float3*>(velocity), (is_line & 1) != 0, radius);
+}
+SPINE_ENTRY void hr_host_spine_atk_ripple_update(void* tracker) {
+    static_cast<game::AtkRippleTracker*>(tracker)->Update();
+}
+
+namespace game {
+ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName) {
+    return hrhost::CallGame<ColliderGroup*>(GAME_FUNCTION(phys_collider_group_find), &component, pName);
+}
+f32 GetAtkFluidVelocityScale(const AtkRippleParam& param) {
+    const auto* pScale = hrhost::CallGame<const f32*>(GAME_FUNCTION(player_atk_ripple_velocity_scale), &param);
+    return pScale != nullptr ? *pScale : 0.0f;
+}
+const void* GetDefaultBoxRadiusCode() { return reinterpret_cast<const void*>(f_phys_box_shape_default_radius); }
+gsys::RmScene* GetCurrentScene() {
+    const auto* pOwner = reinterpret_cast<const u8*>(g_scene_owner);
+    return pOwner != nullptr ? *reinterpret_cast<gsys::RmScene* const*>(pOwner + 0x1e8) : nullptr;
+}
+}  // namespace game

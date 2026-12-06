@@ -361,3 +361,6 @@ IMAGE_DATA(0x84ea1dc0, void *, hr_pScaledDrawPrograms);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_DATA(0x84ea1ba8, void *, hr_pPrimitiveTextures);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
+IMAGE_FN(0x80a475c0, f_phys_box_shape_default_radius);
+GAME_FN(0x806d1e30, x0, f_phys_collider_group_find, x0, x1);
+GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);

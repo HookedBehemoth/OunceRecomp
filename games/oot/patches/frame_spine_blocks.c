@@ -177,8 +177,32 @@ PATCH_FUNC(0x8049bac0, word(0xd503237f), body(0xccb3fc59b50d2037), aapcs, none, 
     hr_host_spine_water_pushes(GP(surface));
 }
 
+PATCH_FUNC(0x805db6f0, word(0xd503237f), body(0x1390e0638df1960a), aapcs, none, blocks_water_push_weapon, as(x0, surface), as(x1, start), as(x2, end), as(x3, velocity), as(s0, radius)) {
+    static volatile int32_t n;
+    count_call(&n, "f_805db6f0");
+    hr_host_spine_water_push_weapon(GP(surface), GP(start), GP(end), GP(velocity), radius);
+}
+
+PATCH_FUNC(0x831fb020, word(0x39403008), body(0x3b9185904db338b9), aapcs, none, blocks_water_push_splash, as(x0, surface), as(x1, pos), as(x2, velocity), as(w3, is_line), as(s0, end_x), as(s1, strength), as(s2, end_z)) {
+    static volatile int32_t n;
+    count_call(&n, "f_831fb020");
+    hr_host_spine_water_push_splash(GP(surface), GP(pos), GP(velocity), (uint32_t)is_line, end_x, strength, end_z);
+}
+
 PATCH_FUNC(0x8049ce90, word(0xd503237f), body(0xc475c74f7fc415ae), aapcs, none, blocks_fluid_pushes, as(s0, step), as(x0, fluid)) {
     static volatile int32_t n;
     count_call(&n, "f_8049ce90");
     hr_host_spine_fluid_pushes(step, GP(fluid));
+}
+
+PATCH_FUNC(0x831e4a50, word(0x3940c008), body(0x00b8f44244bb4141), aapcs, none, blocks_fluid_push_collider, as(x0, fluid), as(x1, start), as(x2, end), as(x3, velocity), as(w4, is_line), as(s0, radius)) {
+    static volatile int32_t n;
+    count_call(&n, "f_831e4a50");
+    hr_host_spine_fluid_push_collider(GP(fluid), GP(start), GP(end), GP(velocity), (uint32_t)is_line, radius);
+}
+
+PATCH_FUNC(0x82ee19d0, word(0xd503237f), body(0xa1474e0c24d45066), aapcs, none, blocks_atk_ripple_update, as(x0, tracker)) {
+    static volatile int32_t n;
+    count_call(&n, "f_82ee19d0");
+    hr_host_spine_atk_ripple_update(GP(tracker));
 }

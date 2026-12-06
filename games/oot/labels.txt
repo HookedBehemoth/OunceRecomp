@@ -1694,6 +1694,25 @@
 80710850 probe_stream_table_refill        # docs/graphics/light-probes.md "Open questions": [mgr+0x80][a1] = 16 B of the next pool's valid entry (mutex +0x88); pushes {2, pool, entry+0x10} into the ring +0x398
 809e58d0 water_surface_sim_init           # docs/graphics/water.md "The object": finds the "water_surface_simulation" program; per view 0x8b8: RG16F pair +0x8/+0xc8 (select +0x208), R16F pair +0x218/+0x2d8 (+0x418), RGBA16F +0x428 (view +0x718), views +0x528/+0x620, cUBO +0x810 (0x80 B); ubo objects +0x38/+0x100 and their 128 x 0x3c lists; sets +8 bits 0 and 5
 80b69ea0 water_surface_sim_program_names  # docs/graphics/water.md "The object": name slots: ubo cUBO, cConstantVelocityUBO, cRippleUBO; tex cVelocity, cHeight, cHeightMap; img Velocity, Height, OutImage1, OutImage2
+8049bac0 scene_water_pushes_write         # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::Write: drains both water push rings, writes cConstantVelocityUBO / cRippleUBO, re-queues pushes with frames > 1, sets +0x8 bit 7
+8049ce90 scene_fluid_pushes_write         # libs/src/gsys/gsys_PushQueues.cpp: WriteFluidPushes: drains the 5 fluid force push rings, writes forceBlocks, re-queues pushes with frames > 1
+805db6f0 scene_water_push_weapon          # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::PushWeapon: takes a WaterPush from queue 0 (+0xe8/+0xf0), scales velocity by WeaponIntensity and radius by WeaponRadius (clamped to WeaponRadiusMin), pushes to ring 0 (+0xc0)
+831fb020 scene_water_push_splash          # libs/src/gsys/gsys_PushQueues.cpp: WaterPushes::PushSplash: takes a WaterPush from queue 1 (+0x1b0/+0x1b8) if within 17 units of sim centre, scales velocity by 16, pushes to ring 1 (+0x188)
+805db690 scene_water_param_radius_min     # libs/include/gsys/gsys_Water.h: WaterSurfaceParam::weaponRadiusMin (+0x68, own +0x77) through $parent walk
+805db890 scene_water_param_intensity      # libs/include/gsys/gsys_Water.h: WaterSurfaceParam::weaponIntensity (+0x60, own +0x75) through $parent walk
+805db8f0 scene_water_param_radius         # libs/include/gsys/gsys_Water.h: WaterSurfaceParam::weaponRadius (+0x64, own +0x76) through $parent walk
+805db950 scene_water_param_frame          # libs/include/gsys/gsys_Water.h: WaterSurfaceParam::weaponFrame (+0x5c, own +0x78) through $parent walk
+805e9580 scene_pointer_ring_push          # libs/include/gsys/gsys_PointerRing.h: PointerRing::Push: lock-free MPMC ring push (used by WaterPushQueue::ring)
+805dbc30 scene_fluid_push_queue_push      # libs/src/gsys/gsys_PushQueues.cpp: FluidPushQueue::Push: takes a FluidPush from unused[turn] and pushes to rings[turn]
+831e4a50 scene_fluid_push_collider        # libs/src/gsys/gsys_PushQueues.cpp: PushFluidCollider: queues a collider push into EnvFluid::forceBlocks[3] (+0x2640) scaled by FluidArea +0x54/+0x58
+82ee19d0 player_atk_ripple_update         # libs/src/game/game_WaterRipple.cpp: AtkRippleTracker::Update: reads "Atk" collider group (up to 3 bodies), tracks previous endpoints (+0x120), pushes fluid (PushFluidCollider) and water (PushWeapon) ripples
+804da2e0 player_water_ripple_step         # libs/src/game/game_WaterRipple.cpp: called by actor_player_calc (+0x10e0); updates player splash/water state and tail-calls player_atk_ripple_update
+80bb6e20 phys_box_shape_half_extents      # libs/src/game/game_WaterRipple.cpp: CalcBoxHalfExtents: computes clamped half-extents of a box PhysicsShape (vtable +0x38 fast-path 0x80a475c0)
+80a475c0 phys_box_shape_default_radius    # libs/src/game/game_WaterRipple.cpp: default PhysicsShape vtable +0x38 radius getter (+0xcc scaled/clamped by PhysicsWorld +0xc0)
+806d1e30 phys_collider_group_find         # libs/include/game/game_WaterRipple.h: ColliderComponent::FindGroup: looks up a named collider group (e.g. "Atk")
+82dc8d90 player_atk_ripple_velocity_scale # libs/include/game/game_WaterRipple.h: AtkRippleParam::velocityScale (+0x5c, own +0x71) through $parent walk
+805da340 actor_weapon_water_ripple        # game weapon-swing water/fluid ripple pusher: checks "武器を振っているか", pushes to WaterPushes (PushWeapon, PushSplash) and FluidPushQueue::Push
+805e9fc0 vfx_water_fluid_push_callback    # VFX callback pushing particle interactions to FluidPushQueue::Push and PointerRing::Push
 80491580 volume_fog_update                # zoo/main.cpp: per frame: flips fog +0x28, frame counter +0xc8c, clock +0xc88 += dt, wind +0x1198.., sorts the area fogs; fills the 0x39e0-byte SceneContext copy [fog+0x1250] and memcpys it into the ubo +0x11c8 (0x80492228)
 803b1910 volume_fog_record_pack           # hr/palette.cpp: one 0x1a0-byte fog record: +0 = P+0x70 | P+0x71<<1 | P+0x72<<2 (cGlobalFogParams for the global one), matrices, shape, noise (bits 0/1), Fog1 / Fog2 through f_803b1a20
 803e7840 env_palette_flag_get             # zoo/main.cpp: a bool of the palette by index (vtable +0x30 slot): 0x10 VolumeFogIsEnabled (+0x24c), 0x11 VolumeFogDisableScatterFog (+0x249), 0x18 VolumeFogEnableFog1 (+0x24a, 0x803e7dc0)
