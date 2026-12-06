@@ -18,9 +18,6 @@ void engine::NameGateList() {}
 void engine::NameHeadList() {}
 
 // The engine functions the tested units declare (not called here)
-const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
-    return nullptr;
-}
 void agl::ShaderProgram::Activate(JobHolder&) const {}
 agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, JobHolder&, const DynamicTextureDesc&, u32) {
     return nullptr;

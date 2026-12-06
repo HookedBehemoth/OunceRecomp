@@ -206,10 +206,9 @@ u32 PrepassDraw::GetStaticOption() const {
 }
 
 const agl::ShaderProgram& PrepassDraw::ChooseProgram(bool readsLinear) const {
-    constexpr s32 kProgram = 165;
     constexpr u32 kUnk5e8Count = 3;
     enum Option : u32 { Option_Cascades, Option_Static, Option_Unk5e8, Option_Unk448, Option_SsOcclusion, Option_Linear };
-    const agl::ShaderProgramVariations& programs = *agl::record::GetSystemProgram(kProgram).pVariations;
+    const agl::ShaderProgramVariations& programs = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ShadowPrePass).pVariations;
     s32 cascades = m_Record.pMap != nullptr ? m_Record.cascadeCount : 0;
     if (m_Receiver.cascadeCount != 0) cascades = m_Receiver.cascadeCount;
     const u32 unk5e8 = m_Receiver.hasUnk5c8 == 1 && m_Receiver.unk5e8 < kUnk5e8Count ? m_Receiver.unk5e8 + 1 : 0;

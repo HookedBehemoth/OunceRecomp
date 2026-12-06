@@ -1,6 +1,7 @@
 #include "agl/agl_ViewFrustumCluster.h"
 
 #include "agl/agl_Draw.h"
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 
 #include <algorithm>
@@ -121,7 +122,7 @@ void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder) 
 
     // The temp block's clear
     const ShaderProgram& clearProgram =
-        *GetSystemShaderProgram(SystemShaderProgram::kViewFrustumCluster)->pVariations->pDefault;
+        *record::GetSystemProgram(SystemShaderProgram::ViewFrustumCluster).pVariations->pDefault;
     clearProgram.Activate(holder);
     cluster.tempBlock.Bind(holder, clearProgram.GetStorageBlockLocation(3), 0);
     holder.commandBuffer.Dispatch(1, 1, 1);

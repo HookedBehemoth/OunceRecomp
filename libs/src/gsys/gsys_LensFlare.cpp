@@ -12,15 +12,8 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgram_Occlusion = 136;
-constexpr s32 kProgram_Flare = 137;
-
-const agl::ShaderProgramVariations& GetVariations(s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    return *(static_cast<const Programs*>(hr_pAglPrograms))->ppPrograms[index]->pVariations;
+const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index) {
+    return *agl::record::GetSystemProgram(index).pVariations;
 }
 
 agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
@@ -53,7 +46,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     for (f32& value : view.depth.desc.borderColor) value = border;
 
     agl::record::SetViewport(holder, view.viewport, view.buffer);
-    const agl::ShaderProgram& program = *GetVariations(kProgram_Occlusion).GetVariation(flags >> 2 & 3u);
+    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::OcclusionRenderer).GetVariation(flags >> 2 & 3u);
     agl::record::BindProgram(holder, program);
     BindBlock(holder, program, view.block);
     agl::record::BindTexture(holder, program, 0, AsSampler(view.depth));
@@ -111,7 +104,8 @@ void LensFlare::DrawItem(agl::DrawHolder& holder, u32 viewIndex, const Parameter
         blend = part.blend;
     }
 
-    const agl::ShaderProgram& program = *GetVariations(kProgram_Flare).GetVariation(GetVariationIndex(part, parameters.kind, pSecond != nullptr));
+    const agl::ShaderProgram& program =
+        *GetVariations(agl::SystemShaderProgram::OccludedEffectLensflare).GetVariation(GetVariationIndex(part, parameters.kind, pSecond != nullptr));
     agl::record::BindProgram(holder, program);
     const ViewBlocks& blocks = *ppViewBlocks[viewIndex];
     BindBlock(holder, program, blocks.pBlocks[static_cast<u32>(item.index) < blocks.count ? item.index : 0]);

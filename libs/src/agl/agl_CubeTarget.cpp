@@ -140,7 +140,6 @@ bool CubeTarget::BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 ne
 }
 
 void CubeTarget::EndFace(DrawHolder& holder) {
-    constexpr s32 kProgram_Plain = 9;
     if ((flags & Flag_Drawing) == 0) return;
     record::PopTarget(holder);
     if (pFaceBuffer != nullptr) {
@@ -157,7 +156,7 @@ void CubeTarget::EndFace(DrawHolder& holder) {
         state.flags &= ~1u;
         record::Apply(holder, state);
         SetWholeViewport(holder, GetBuffer());
-        const ShaderProgram& program = record::GetSystemProgram(kProgram_Plain);
+        const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::Texture);
         record::BindProgram(holder, program);
         DrawWhole(holder, program, data);
         record::PopTarget(holder);
@@ -248,10 +247,9 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     enum Constant : u32 {
         Constant_IsSwizzled, Constant_Face, Constant_Cube, Constant_Level, Constant_Size, Constant_Amount, Constant_Direction
     };
-    constexpr s32 kProgram_Blur = 113;
     constexpr u8 kSwizzledBit = 1u << 0;
     const bool isArray = source.shape.type != DynamicTextureShape::Type_Cube;
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(kProgram_Blur).pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapGaussian).pVariations;
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
     record::BindProgram(holder, program);
@@ -400,10 +398,9 @@ SumsBlock MakeSumsBlock(s32 kind, u32 size, const f32* pDegrees) {
 }  // namespace
 
 void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 sourceLevel) {
-    constexpr s32 kProgram_Sums = 179;
     enum Option : u32 { Option_Source, Option_Id, Option_Kind };
     constexpr s32 kTurnedOn = 1;
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(kProgram_Sums).pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapSh).pVariations;
     u32 variation = 0;   // (Option_Source asks for a second texture, which is never given)
     if (computeId == kTurnedOn) variation += variations.GetOptionStride(Option_Id);
     if (sumsKind == kTurnedOn) variation += variations.GetOptionStride(Option_Kind);
@@ -438,13 +435,12 @@ namespace {
 
 /// A cube's face over the whole target (f_83556710)
 void DrawCubeFace(DrawHolder& holder, TextureSamplerData& source, u32 face, u32 level) {
-    constexpr s32 kProgram_Cube = 0x2e;
-    constexpr s32 kProgram_CubeArray = 0x2f;
     constexpr u32 kConstant_Level = 3;
     constexpr u32 kConstant_Cube = 4;
     constexpr u32 kConstant_Face = 18;
     const bool isArray = source.shape.type == DynamicTextureShape::Type_CubeArray;
-    const ShaderProgram& program = *record::GetSystemProgram(isArray ? kProgram_CubeArray : kProgram_Cube).pVariations->pPrograms;
+    const ShaderProgram& program =
+        *record::GetSystemProgram(isArray ? SystemShaderProgram::TextureCubeMapArray : SystemShaderProgram::TextureCubeMap).pVariations->pPrograms;
     record::BindProgram(holder, program);
     const s32 cubeIndex = 0;
     const f32 levelValue = static_cast<f32>(level);
@@ -538,9 +534,8 @@ void SetFaceConstants(DrawHolder& holder, const ShaderProgram& program, u32 face
 /// A cube's face, changed by the unit's reduced pixel
 void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerData& source, TextureSamplerData& reduced, u32 face, u32 level,
                      f32 size) {
-    constexpr s32 kProgram_Changed = 117;
     enum Constant : u32 { Constant_5 = 5, Constant_6 = 6 };
-    const ShaderProgramVariations& variations = *record::GetSystemProgram(kProgram_Changed).pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::CubemapHdrEncode).pVariations;
     const s32 kind = static_cast<s32>(unit.unk29d0);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
     record::BindProgram(holder, program);
@@ -556,10 +551,9 @@ void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerDat
 
 /// The six faces, drawn into a layer each (f_83540640)
 void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
-    constexpr s32 kProgram_Face = 114;
     TextureSamplerData& source = pTarget->sampler;
     RenderBuffer& buffer = pTarget->GetBuffer();
-    const ShaderProgram& program = *record::GetSystemProgram(kProgram_Face).pVariations->pDefault;
+    const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::CubemapHeadExtract).pVariations->pDefault;
     record::LocalColorTarget target;
     target.SetTexture(&to);
     auto& data = reinterpret_cast<TargetData&>(target.Get());
@@ -581,15 +575,14 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
 
 /// The faces become smaller by four until one pixel is left, which is copied (f_83540bb0)
 void CubeTargetRef::Reduce(DrawHolder& holder, const RegisteredTextureData& to) {
-    constexpr s32 kProgram_ReduceFaces = 115;
-    constexpr s32 kProgram_Reduce = 116;
     enum Constant : u32 { Constant_0, Constant_Size };
     RenderBuffer& buffer = pTarget->GetBuffer();
     void* pLast = nullptr;
     u32 size = GetSizeAt(faces.shape, 0);
     do {
         const bool isFirst = pLast == nullptr;
-        const ShaderProgram& program = *record::GetSystemProgram(isFirst ? kProgram_ReduceFaces : kProgram_Reduce).pVariations->pDefault;
+        const ShaderProgram& program =
+            *record::GetSystemProgram(isFirst ? SystemShaderProgram::CubemapHeadConvoluteFirst : SystemShaderProgram::CubemapHeadConvoluteOther).pVariations->pDefault;
         const u32 fromSize = size;
         size = (fromSize + 3) >> 2;
         DynamicTextureDesc desc;
@@ -618,7 +611,6 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const RegisteredTextureData& to) 
 }
 
 void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUnit& unit) {
-    constexpr s32 kProgram_Plain = 9;
     TextureSamplerData& source = pTarget->sampler;
     if (unit.unk29d0 != 0) {
         DynamicTextureDesc desc;
@@ -666,7 +658,7 @@ void CubeTargetRef::CopyTo(CubeTarget& to, DrawHolder& holder, u32 index, CubeUn
                 unit.output.DrawTable(holder);
                 unit.output.Draw(holder, 0, buffer, drawn);
             } else {
-                const ShaderProgram& program = record::GetSystemProgram(kProgram_Plain);
+                const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::Texture);
                 record::BindProgram(holder, program);
                 DrawWhole(holder, program, drawn);
             }

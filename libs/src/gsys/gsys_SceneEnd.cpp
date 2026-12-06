@@ -31,7 +31,6 @@ namespace {
 constexpr u32 kVfxMethod_Start = 6;
 constexpr u32 kDirty_Settings = 0xf;   // (a sampler's: the texture, the wraps, the filters and the LODs)
 constexpr u32 kVfxMethod_Target = 0x1d;
-constexpr u32 kProgram_Fade = 59;
 constexpr u32 kConstant_Color = 9;
 constexpr u32 kConstant_Scale = 0x1b;
 constexpr s32 kTexture_Cells = 20;
@@ -47,16 +46,6 @@ struct FallbackTextures {
 };
 static_assert(NN_OFFSETOF(FallbackTextures, pOutput) == 0x58);
 static_assert(NN_OFFSETOF(FallbackTextures, pInputB) == 0xc0);
-
-struct Programs {
-    struct Entry {
-        u8 reserved00[8] = {};
-        const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
-    };
-    u8 reserved00[0x10] = {};
-    const Entry* const* ppEntries = nullptr;   // +0x10
-};
-static_assert(NN_OFFSETOF(Programs, ppEntries) == 0x10);
 
 const FallbackTextures& GetFallbacks() { return *static_cast<FallbackTextures*>(hr_pSystemTextures); }
 
@@ -323,8 +312,7 @@ void ColorCopyPass::DrawEndSecond(const ColorCopyEvent& event) {
     state.flags &= ~1u;
     state.colorMask = (state.colorMask & ~kTarget0) | kAlpha;
     agl::record::Apply(holder, state);
-    const auto& programs = *static_cast<Programs*>(hr_pAglPrograms);
-    const agl::ShaderProgram& program = *programs.ppEntries[kProgram_Fade]->pVariations->pDefault;
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad).pVariations->pDefault;
     agl::record::BindProgram(holder, program);
     const f32 color[4] = {0.0f, 0.0f, 0.0f, 1.0f - fade};
     agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);

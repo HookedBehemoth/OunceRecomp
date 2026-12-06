@@ -13,11 +13,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgramCocMap = 85;
-constexpr s32 kProgramTileReduce = 86;
-constexpr s32 kProgramTileBlur = 87;
-constexpr s32 kProgramBlur = 88;
-constexpr s32 kProgramComposite = 89;
 constexpr s32 kMaxTargets = 3;
 constexpr u8 kPoint = ShadowSamplerFilter::None;
 constexpr u8 kLinear = ShadowSamplerFilter::Value1;
@@ -63,16 +58,8 @@ struct TextureBuffer {
     }
 };
 
-const agl::ShaderProgram& GetProgram(s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    return *(static_cast<const Programs*>(hr_pAglPrograms))->ppPrograms[index];
-}
-
-const agl::ShaderProgram& GetVariation(s32 program, s32 count, const char* const* ppNames, const char* const* ppValues) {
-    const agl::ShaderProgram& base = GetProgram(program);
+const agl::ShaderProgram& GetVariation(agl::SystemShaderProgram program, s32 count, const char* const* ppNames, const char* const* ppValues) {
+    const agl::ShaderProgram& base = agl::record::GetSystemProgram(program);
     const s32 index = base.pVariations->FindVariation(count, ppNames, ppValues, base.variation);
     return *base.pVariations->GetVariation(index > 0 ? static_cast<u32>(index) : 0);
 }
@@ -173,7 +160,7 @@ void DofOther::DrawCocMap(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& 
 
     const char* const name = "ENABLE_NEAR_COC";
     const char* const value = GetSwitch(useNear != 0);
-    const agl::ShaderProgram& program = GetVariation(kProgramCocMap, 1, &name, &value);
+    const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocCreateCocMap, 1, &name, &value);
     agl::record::BindProgram(holder, program);
     DofOtherViewParam& param = GetViewParam(view);
     agl::RenderTarget& color = *buffer.GetRenderTargetColor(0);
@@ -214,7 +201,7 @@ void DofOther::DrawTileReduce(agl::DrawHolder& holder, u32 view, agl::DynamicTex
     TextureBuffer target;
     target.SetTextures(&pTarget, 1);
     target.Begin(holder, 0);
-    DrawTilePass(holder, view, GetProgram(kProgramTileReduce), *pSource, 1.0f, 1.0f);
+    DrawTilePass(holder, view, agl::record::GetSystemProgram(agl::SystemShaderProgram::DofCocTileCocMap), *pSource, 1.0f, 1.0f);
     target.End(holder);
 }
 
@@ -222,7 +209,7 @@ void DofOther::DrawTileBlur(agl::DrawHolder& holder, u32 view, agl::DynamicTextu
     TextureBuffer target;
     target.SetTextures(&pTarget, 1);
     target.Begin(holder, kMask_Rg);
-    DrawTilePass(holder, view, GetProgram(kProgramTileBlur), *pSource, dx, dy);
+    DrawTilePass(holder, view, agl::record::GetSystemProgram(agl::SystemShaderProgram::DofCocDilateTileCocMap), *pSource, dx, dy);
     target.End(holder);
 }
 
@@ -235,7 +222,7 @@ void DofOther::DrawBlur(agl::DrawHolder& holder, u32 view, DofTexturePair& nearC
 
     const char* const names[2] = {"FLOOD_FILL", "ENABLE_NEAR_COC"};
     const char* const values[2] = {GetSwitch(fill), GetSwitch(useNear != 0)};
-    const agl::ShaderProgram& program = GetVariation(kProgramBlur, 2, names, values);
+    const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocGather, 2, names, values);
     agl::record::BindProgram(holder, program);
     DofOtherViewParam& param = GetViewParam(view);
     AsData(param.nearCoc).Show(*nearCoc.GetOther());
@@ -276,7 +263,7 @@ void DofOther::DrawComposite(agl::DrawHolder& holder, u32 view, agl::RenderBuffe
     constexpr const char* kVisualize[4] = {"0", "1", "2", "3"};
     const char* const names[2] = {"ENABLE_NEAR_COC", "VISUALIZE"};
     const char* const values[2] = {GetSwitch(useNear != 0), kVisualize[visualize]};
-    const agl::ShaderProgram& program = GetVariation(kProgramComposite, 2, names, values);
+    const agl::ShaderProgram& program = GetVariation(agl::SystemShaderProgram::DofCocComposite, 2, names, values);
     agl::record::BindProgram(holder, program);
     DofOtherViewParam& param = GetViewParam(view);
     agl::RenderTarget& color = *buffer.GetRenderTargetColor(0);

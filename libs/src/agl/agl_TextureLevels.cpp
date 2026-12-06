@@ -17,7 +17,6 @@ namespace agl::record {
 
 namespace {
 
-constexpr u32 kProgram = 248;
 constexpr u32 kLevelsPerDispatch = 6;
 constexpr u32 kGroupSize = 32;
 
@@ -28,17 +27,7 @@ struct Values {
     s32 lastY = 0;
 };
 
-const ShaderProgramVariations& GetPrograms() {
-    struct Programs {
-        struct Entry {
-            u8 reserved00[8] = {};
-            const ShaderProgramVariations* pVariations = nullptr;   // +0x08
-        };
-        u8 reserved00[0x10] = {};
-        const Entry* const* ppEntries = nullptr;   // +0x10
-    };
-    return *(static_cast<const Programs*>(hr_pAglPrograms))->ppEntries[kProgram]->pVariations;
-}
+const ShaderProgramVariations& GetPrograms() { return *GetSystemProgram(SystemShaderProgram::Mipmap).pVariations; }
 
 u32 GetDepth(const DynamicTextureShape& shape) {
     constexpr u32 kTypesWithLayers = (1u << DynamicTextureShape::Type_2dArray) |
@@ -61,10 +50,9 @@ void Wait(DrawHolder& holder, u32 order) {
 
 /// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
 void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
-    constexpr s32 kProgram_Texture = 9;
     constexpr u32 kVariation_Level = 2;
     constexpr u32 kConstant_Level = 3;
-    const ShaderProgram& program = *GetSystemProgram(kProgram_Texture).pVariations->GetVariation(kVariation_Level);
+    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::Texture).pVariations->GetVariation(kVariation_Level);
     BindProgram(holder, program);
     SetConstant(holder, program, kConstant_Level, &level, sizeof level);
     DrawTexture(holder, program, draw);

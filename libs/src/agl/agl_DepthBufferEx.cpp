@@ -55,7 +55,7 @@ void DepthBufferEx::DrawOccluders(DrawHolder& holder) const {
     state.flags = 0;
     state.colorMask = 0;
     record::Apply(holder, state);
-    const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::kOcclusionDepth).pVariations->pDefault;
+    const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExDrawOcclusion).pVariations->pDefault;
     record::BindProgram(holder, program);
     BindDepthGrid(holder, program, previousSlot);
     const VertexArray& box = record::GetShapeVertexArrays().box;

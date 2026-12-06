@@ -18,8 +18,6 @@ namespace agl::env {
 namespace {
 
 constexpr u32 kFaceCount = 6;
-constexpr s32 kProgram_Blur = 182;
-constexpr s32 kProgram_Levels = 183;
 constexpr u32 kMaxSamples = 32;
 constexpr f32 kPi = 3.1415927f;
 constexpr f32 kFourPi = 12.566371f;
@@ -65,7 +63,7 @@ struct SamplesBlock {
 static_assert(NN_OFFSETOF(SamplesBlock, weights) == 0x210);
 static_assert(sizeof(SamplesBlock) == 0x410);
 
-const ShaderProgram& GetProgram(s32 index, const TextureSamplerData& cube, bool isBlur) {
+const ShaderProgram& GetProgram(SystemShaderProgram index, const TextureSamplerData& cube, bool isBlur) {
     const ShaderProgram& base = record::GetSystemProgram(index);
     const char* const pIsArray = cube.shape.type == DynamicTextureShape::Type_CubeArray ? "1" : "0";
     s32 found = 0;
@@ -204,7 +202,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     record::Apply(holder, state);
     FaceTargets targets(cube, cubeIndex);
 
-    const ShaderProgram& program = GetProgram(kProgram_Levels, cube, false);
+    const ShaderProgram& program = GetProgram(SystemShaderProgram::CubemapMipmap, cube, false);
     record::BindProgram(holder, program);
     const SamplerDesc oldDesc = cube.desc;
     const auto change = [&](u32 bits) { cube.dirty |= bits; };
@@ -256,7 +254,7 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
     record::Apply(holder, state);
     FaceTargets targets(cube, job.cubeIndex);
 
-    const ShaderProgram& program = GetProgram(kProgram_Blur, cube, true);
+    const ShaderProgram& program = GetProgram(SystemShaderProgram::CubemapFilterGgx, cube, true);
     record::BindProgram(holder, program);
     const u32 levels = std::min<u32>(cube.shape.levels, levelCount);
     for (u32 level = 1; level < levels; level++) {

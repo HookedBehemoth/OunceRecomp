@@ -33,9 +33,6 @@ struct ColorRows {
 };
 
 constexpr s32 kProgramDebug = 8;
-constexpr s32 kProgramScrgb = 62;
-constexpr s32 kProgramConvert = 64;
-constexpr s32 kProgramHdr10 = 65;
 constexpr u32 kConstant_Matrix = 0x19;
 constexpr f32 kScrgbWhite = 80.0f;   // the brightness of 1
 
@@ -56,8 +53,8 @@ ColorRows Scale(const ColorRows& matrix, f32 scale) {
 }
 
 /// The texture through one of the programs that change its colors
-void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, s32 index, const ColorRows* pMatrix) {
-    const ShaderProgramVariations& variations = *GetPrograms(hr_pAglPrograms).ppPrograms[index]->pVariations;
+void DrawConverted(DrawHolder& holder, const record::TextureDraw& draw, SystemShaderProgram index, const ColorRows* pMatrix) {
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(index).pVariations;
     const ShaderProgram& program = *variations.GetVariation(draw.isOtherVariation == 1 ? variations.pOptions[0].stride : 0u);
     record::BindProgram(holder, program);
     if (pMatrix != nullptr) record::SetConstant(holder, program, kConstant_Matrix, pMatrix, sizeof *pMatrix);
@@ -183,7 +180,7 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
         if (debugKind != 0) {
             DrawDebug(holder, (mode & Mode_Mask) == Mode_Convert ? DebugArguments{0, 0} : DebugArguments{0, 1});
         } else if ((mode & Mode_Mask) == Mode_Convert) {
-            DrawConverted(holder, draw, kProgramConvert, nullptr);
+            DrawConverted(holder, draw, SystemShaderProgram::TextureSrgbGamma, nullptr);
         } else {
             record::CopyTexture(holder, draw);
         }
@@ -193,12 +190,12 @@ void WindowBlit::Draw(DrawHolder& target, BlitWindow& window) const {
             DrawDebug(holder, {1, 0});
         } else {
             const ColorRows matrix = Scale(isWide ? kHdr10Wide : kHdr10, white);
-            DrawConverted(holder, draw, kProgramHdr10, &matrix);
+            DrawConverted(holder, draw, SystemShaderProgram::TexturePerceptualQuantizer, &matrix);
         }
         break;
     case BlitWindow::Format_Rgba16f: {
         const ColorRows matrix = Scale(isWide ? kScrgbWide : kScrgb, white / kScrgbWhite);
-        DrawConverted(holder, draw, kProgramScrgb, &matrix);
+        DrawConverted(holder, draw, SystemShaderProgram::TextureColorSpace, &matrix);
         break;
     }
     default: break;

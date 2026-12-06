@@ -17,8 +17,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgram_SingleStars = 218;
-constexpr s32 kProgram_StarField = 219;
 constexpr u32 kOption_Data = 1;   // (option 0: the texture that hides stars. The game never sets one)
 
 /// A view's camera (its first part)
@@ -70,7 +68,7 @@ static_assert(NN_OFFSETOF(StarFieldBlock, vector118) == 0x50);
 static_assert(NN_OFFSETOF(StarFieldBlock, rotation) == 0x70);
 static_assert(sizeof(StarFieldBlock) == 0x80);
 
-const agl::ShaderProgram& GetProgram(s32 index, bool hasData) {
+const agl::ShaderProgram& GetProgram(agl::SystemShaderProgram index, bool hasData) {
     const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(index).pVariations;
     return *variations.GetVariation(hasData ? variations.GetOptionStride(kOption_Data) : 0);
 }
@@ -161,7 +159,7 @@ nn::util::MatrixRowMajor4x3f CalcToWorld(const Camera& camera) {
 
 void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const {
     constexpr f32 kScaleD8 = 1.5e-5f;
-    const agl::ShaderProgram& program = GetProgram(kProgram_StarField, field.option != 0);
+    const agl::ShaderProgram& program = GetProgram(agl::SystemShaderProgram::StarFieldRender, field.option != 0);
     agl::record::BindProgram(holder, program);
     ApplyState(holder);
     BindOccluder(holder, program);
@@ -184,7 +182,7 @@ void Stars::DrawField(agl::DrawHolder& holder, const StarContext& context) const
 
 void Stars::DrawSingle(agl::DrawHolder& holder, const StarContext& context) const {
     const bool hasData = hasStarData == 1 && (flags & Flag_NoStarData) == 0;
-    const agl::ShaderProgram& program = GetProgram(kProgram_SingleStars, hasData);
+    const agl::ShaderProgram& program = GetProgram(agl::SystemShaderProgram::StarRender, hasData);
     agl::record::BindProgram(holder, program);
     ApplyState(holder);
 

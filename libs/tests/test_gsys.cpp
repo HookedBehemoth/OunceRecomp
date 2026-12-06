@@ -99,9 +99,6 @@ void gsys::FinalizeQueryBuffer(gsys::QueryBlock&) {}
 void gsys::InitializeQueryBuffer(gsys::QueryBlock&, u64, const agl::detail::MemoryPool*, u64, u32) { ++g_QueryBufferInits; }
 
 // agl's engine functions the linked units declare (not called here)
-const agl::ShaderProgram* agl::GetSystemShaderProgram(s32) {
-    return nullptr;
-}
 void agl::ShaderProgram::Activate(agl::JobHolder&) const {}
 agl::TextureData* agl::AllocDynamicTexture(DynamicTextureAllocator*, agl::JobHolder&, const DynamicTextureDesc&, u32) {
     return nullptr;

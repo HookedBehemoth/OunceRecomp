@@ -13,7 +13,6 @@ namespace gsys {
 namespace {
 
 constexpr s32 kProgramBlur = 142;
-constexpr s32 kProgramBlurred = 143;
 constexpr u32 kConstant_Size = 0;
 constexpr u32 kConstant_Place = 1;
 constexpr u32 kConstant_Colors = 2;
@@ -172,7 +171,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
 }
 
 void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, const RadialBlur& blur, const Place& place) {
-    const agl::ShaderProgram& program = *GetProgram(hr_pAglPrograms, kProgramBlurred).pDefault;
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::RadialBlurCompose).pVariations->pDefault;
     SetLinear(sampler);
     AsData(sampler).Show(blurred);
     agl::record::BindProgram(holder, program);

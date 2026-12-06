@@ -71,7 +71,6 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
                     const nn::util::MatrixRowMajor4x3f& view) {
     enum Constant : u32 { Constant_Projection, Constant_View, Constant_Center, Constant_Ratio, Constant_4, Constant_5, Constant_6, Constant_IsSwizzled };
     enum Blend : u64 { Blend_Add = 0, Blend_Mix = 1 };
-    constexpr s32 kProgram_BakeLight = 118;
     constexpr s32 kNoBlend = -1;
 
     agl::DrawState state;
@@ -97,7 +96,7 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             }
             agl::record::Apply(holder, state);
         }
-        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(kProgram_BakeLight).pVariations;
+        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::CubemapDrawIlluminant).pVariations;
         const agl::ShaderProgram& program = light.pTexture != nullptr ? *variations.pPrograms : *variations.pDefault;
         const auto set = [&](Constant constant, const auto& value) { agl::record::SetConstant(holder, program, constant, &value, sizeof value); };
         if (pBound != &program) {

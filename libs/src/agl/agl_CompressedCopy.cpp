@@ -17,8 +17,6 @@ namespace agl::record {
 
 namespace {
 
-constexpr s32 kProgram_Compress = 138;
-constexpr s32 kProgram_CompressLevels = 139;
 constexpr u32 kBlockSize = 4;
 constexpr u32 kBlockBits = 2;
 
@@ -78,7 +76,7 @@ struct LevelSize {
 };
 
 /// Draws a level of a layer to the whole viewport (f_83559c60, f_8093a160)
-void DrawSource(DrawHolder& holder, s32 programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
+void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
     enum Constant : u32 { Constant_TexelSize, Constant_Level, Constant_Layer, Constant_Face };
     constexpr s32 kVariationsOfEncoding = 5;
     constexpr u32 kFaceCount = 6;
@@ -120,7 +118,7 @@ void DrawSource(DrawHolder& holder, s32 programIndex, TextureSampler& source, co
 }
 
 /// A layer's level (f_80939d90)
-void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTextureData& from, TextureSampler& source, const RegisteredTextureData& to, u32 toLayer,
+void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const RegisteredTextureData& from, TextureSampler& source, const RegisteredTextureData& to, u32 toLayer,
                    u32 toLevel, u32 fromLayer, u32 fromLevel) {
     const BlockFormat format = GetBlockFormat(to.format);
     if (!format.isDrawn) return;
@@ -163,7 +161,7 @@ void CompressLevel(DrawHolder& holder, s32 programIndex, const RegisteredTexture
     Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
-void Compress(DrawHolder& holder, s32 programIndex, const RegisteredTextureData& from, const RegisteredTextureData& to,
+void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const RegisteredTextureData& from, const RegisteredTextureData& to,
               const TextureCopyRange& range) {
     Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
@@ -200,14 +198,14 @@ void Compress(DrawHolder& holder, s32 programIndex, const RegisteredTextureData&
 }  // namespace
 
 void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range) {
-    Compress(holder, kProgram_Compress, from, to, range);
+    Compress(holder, SystemShaderProgram::TextureCompress, from, to, range);
 }
 
 void CompressTextureLevels(DrawHolder& holder, const RegisteredTextureData& from, const RegisteredTextureData& to) {
     TextureCopyRange range;
     range.layerCount = TextureCopyRange::kAllLayers;
     range.levelCount = std::min<s32>(from.shape.levels, to.shape.levels);
-    Compress(holder, kProgram_CompressLevels, from, to, range);
+    Compress(holder, SystemShaderProgram::TextureCompressHq, from, to, range);
 }
 
 }  // namespace agl::record

@@ -5,6 +5,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
+#include "engine/engine_Calls.h"
 
 // agl's drawing calls recorded into the holder's NVN command buffer. The same calls declared with their classes are what
 // hr's own drawing takes instead
@@ -161,7 +162,10 @@ void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages
 /// The shapes the system keeps, and its own programs
 const PrimitiveShapeMeshes& GetShapeMeshes();
 const PrimitiveShapeVertexArrays& GetShapeVertexArrays();
-const ShaderProgram& GetSystemProgram(s32 index);
+inline const SystemPrograms& GetSystemPrograms() { return *static_cast<const SystemPrograms*>(hr_pAglPrograms); }
+inline const ShaderProgram& GetSystemProgram(SystemShaderProgram index) {
+    return *GetSystemPrograms().ppPrograms[static_cast<s32>(index)];
+}
 
 /// After a dispatch that wrote the block (the block's own virtual function)
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option);

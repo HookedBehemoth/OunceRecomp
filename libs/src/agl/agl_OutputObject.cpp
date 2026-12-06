@@ -95,7 +95,6 @@ void LayerBlock::AddGroups(const OutputObject& output, const OutputObject::Layer
 }  // namespace
 
 void OutputObject::DrawTable(DrawHolder& holder) {
-    constexpr s32 kProgram_MakeTable = 15;
     constexpr u32 kAllTargets = 0xff;
     if (isOn == 0 || (flags & (Flag_Changed | Flag_IsMade)) == 0) return;
     if (record::IsPlanningTextures(holder)) return;
@@ -115,7 +114,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
     record::Apply(holder, state);
     const Viewport viewport = record::MakeViewport(buffer);
     record::SetViewport(holder, viewport, buffer);
-    const ShaderProgram& program = record::GetSystemProgram(kProgram_MakeTable);
+    const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ColorCorrectionMap);
     record::BindProgram(holder, program);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&layerBlock, kLayerBlockSize);
     record::ResolveProgram(program.state.lock, program);
@@ -154,7 +153,6 @@ void OutputObject::DrawTable(DrawHolder& holder) {
 }
 
 void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const RegisteredTextureData& picture) {
-    constexpr s32 kProgram_Table = 14;
     if (isOn == 0) return;
     TextureSamplerData& input = pInputs[index < inputCount ? index : 0];
     input.Show(picture);
@@ -175,7 +173,7 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     block.unk04 = unk1c10;
     block.size = static_cast<f32>(size);
     block.step = 1.0f / static_cast<f32>(size - 1);
-    const ShaderProgram& program = record::GetSystemProgram(kProgram_Table);
+    const ShaderProgram& program = record::GetSystemProgram(SystemShaderProgram::ColorCorrection);
     record::BindProgram(holder, program);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
     record::ResolveProgram(program.state.lock, program);

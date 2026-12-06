@@ -37,17 +37,6 @@ constexpr u32 kUsedTarget0 = 1;
 constexpr u32 kDirty_Filter = 1u << 2;
 constexpr u32 kDirty_Lod = 1u << 3;
 
-enum Program : s32 {
-    Program_Fill = 59,
-    Program_Volume = 127,
-    Program_RepeatedBlur = 128,
-    Program_ReduceDepth = 129,
-    Program_Mask = 130,
-    Program_Search = 131,
-    Program_SearchLevels = 132,
-    Program_BellBlur = 133,
-};
-
 /// The bell blur's block
 struct BellBlurValues {
     static constexpr u32 WeightCount = 8;
@@ -85,7 +74,9 @@ void BellBlurValues::SetWeights(u32 weightCount) {
     for (u32 i = 1; i < count; ++i) elements[i].weight = scale * curve[i] + kRaise;
 }
 
-const agl::ShaderProgramVariations& GetVariations(Program program) { return *agl::record::GetSystemProgram(program).pVariations; }
+const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram program) {
+    return *agl::record::GetSystemProgram(program).pVariations;
+}
 
 /// The turn of the samples' spiral
 f32 GetSpiralAngle(s32 sampleCount) {
@@ -329,7 +320,7 @@ void ScreenSpaceOcclusion::Recorder::ReduceDepth() {
     const ShownTexture& reduced = GetTexture(view.pReducedDepth);
     const u32 levels = reduced.shape.levels;
 
-    const agl::ShaderProgram& program = *GetVariations(Program_ReduceDepth).pDefault;
+    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoReduce).pDefault;
     agl::record::BindProgram(holder, program);
     view.reducedSampler.Show(reduced);
     SetFilter(view.reducedSampler, kLinear, kMip_Linear);
@@ -361,7 +352,7 @@ void ScreenSpaceOcclusion::Recorder::DrawMask() {
     desc.unk28 = kTextureOptionOld;
     Allocate(view.pMask, desc, TexturePlace::SsOcclusionMask);
     view.reducedTarget.Show(GetTexture(view.pMask), 0, 0);
-    const agl::ShaderProgram& program = agl::record::GetSystemProgram(Program_Mask);
+    const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::SsaoMask);
     agl::record::BindProgram(holder, program);
     BindTexture(program, 0, view.reducedSampler);
     const agl::Viewport viewport = agl::record::MakeViewport(view.reducedBuffer);
@@ -397,7 +388,7 @@ void ScreenSpaceOcclusion::Recorder::FillBehind() {
     agl::record::Apply(holder, state);
     view.buffer.SetRenderTargetDepth(view.pDepthTarget);
     agl::record::BeginTargets(holder, view.buffer, kUsedTarget0);
-    const agl::ShaderProgram& program = agl::record::GetSystemProgram(Program_Fill);
+    const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::ClearQuad);
     agl::record::BindProgram(holder, program);
     const f32 depth = arg.camera.CalcDepth(occlusion.maxDistance.ref(), view.isDepthReversed != 0);
     agl::record::SetConstant(holder, program, kConstant_Depth, &depth, sizeof depth);
@@ -426,7 +417,7 @@ void ScreenSpaceOcclusion::Recorder::SetSearchConstants(const agl::ShaderProgram
 }
 
 void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
-    const agl::ShaderProgramVariations& variations = GetVariations(Program_SearchLevels);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::ScalableAoBuffer);
     const u32 variation = occlusion.hasDepthLevels.ref() * variations.GetOptionStride(0) +
                           occlusion.unk770.ref() * variations.GetOptionStride(1) +
                           (arg.camera.isPerspective ? variations.GetOptionStride(2) : 0u);
@@ -443,7 +434,7 @@ void ScreenSpaceOcclusion::Recorder::SearchWithLevels() {
 
 void ScreenSpaceOcclusion::Recorder::Search() {
     constexpr s32 kMaxCount = 16;
-    const agl::ShaderProgramVariations& variations = GetVariations(Program_Search);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::AlchemyAoBuffer);
     const s32 count = std::clamp(occlusion.sampleCount.ref(), 1, kMaxCount);
     const u32 variation = (arg.camera.isPerspective ? variations.GetOptionStride(1) : 0u) +
                           static_cast<u32>(count - 1) * variations.GetOptionStride(0);
@@ -459,7 +450,7 @@ void ScreenSpaceOcclusion::Recorder::DrawVolume() {
     constexpr s32 kPerCount = 4;
     const SsOcclusionCamera& camera = arg.camera;
     const s32 options = (occlusion.hasMask << 1 | occlusion.volumeSampleCount.ref() << 2 | (camera.isPerspective ? 1 : 0)) - kPerCount;
-    const agl::ShaderProgram& program = *GetVariations(Program_Volume).GetVariation(static_cast<u32>(std::max(options, 0)));
+    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::SsaoAoBuffer).GetVariation(static_cast<u32>(std::max(options, 0)));
     agl::record::BindProgram(holder, program);
     BindTexture(program, 2, view.reducedSampler);
     BindTexture(program, 0, view.sampler);
@@ -494,7 +485,7 @@ void ScreenSpaceOcclusion::Recorder::BlurBell() {
     agl::DynamicTextureDesc desc = MakeDesc("bilateral(tmp)", agl::TextureFormat::R16_G16_Float, arg.width, arg.height);
     desc.unk30 = kTextureOption;
     void* pTemporary = &agl::record::AllocateTexture(holder, desc, TexturePlace::SsOcclusionBell);
-    const agl::ShaderProgramVariations& variations = GetVariations(Program_BellBlur);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::SsaoBilateral);
     BlurBellOnce(*variations.pDefault, block, view.pSearched, pTemporary);
     BlurBellOnce(*variations.pPrograms, block, pTemporary, view.pTexture);
     agl::record::FreeTexture(pTemporary);
@@ -535,7 +526,7 @@ void ScreenSpaceOcclusion::Recorder::BlurRepeatedly() {
     blurSize[2] = height / width;
     blurSize[3] = 1.0f;
     const Lods lods = GetLods(view.sampler);
-    const agl::ShaderProgramVariations& variations = GetVariations(Program_RepeatedBlur);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::SsaoBlur);
     for (s32 i = 0; i < count; ++i) {
         if (i == occlusion.repeatCount.ref()) BeginHalfSize();
         const u32 guide = view.pGuide != nullptr ? variations.GetOptionStride(1) : 0u;

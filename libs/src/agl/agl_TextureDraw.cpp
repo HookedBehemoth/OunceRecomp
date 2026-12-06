@@ -122,37 +122,27 @@ void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw) {
 }
 
 void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
-    struct Programs {
-        struct List {
-            u8 unk000[0x1f8] = {};
-            const ShaderProgram* pGamma = nullptr;   // +0x1f8
-        };
-        u8 unk00[0x10] = {};
-        const List* pList = nullptr;   // +0x10
-    };
     constexpr u32 kConstant_Gamma = 0x1a;
-    const ShaderProgram& program = *static_cast<Programs*>(hr_pAglPrograms)->pList->pGamma->pVariations->pDefault;
+    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::TextureGamma).pVariations->pDefault;
     BindProgram(holder, program);
     SetConstant(holder, program, kConstant_Gamma, &gamma, sizeof gamma);
     DrawTexture(holder, program, draw);
 }
 
 void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX) {
-    constexpr s32 kProgram_Blur = 16;
     constexpr u32 kOption1 = 1;
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
     const u32 variation = kOption1 | (isX ? kOptionX : 0u) | (kernel << kKernelShift);
-    const ShaderProgram& program = *GetSystemProgram(kProgram_Blur).pVariations->GetVariation(variation);
+    const ShaderProgram& program = *GetSystemProgram(SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
     BindProgram(holder, program);
     DrawTexture(holder, program, draw);
 }
 
 void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]) {
-    constexpr s32 kProgram_Fill = 42;
     constexpr u32 kConstant_Color = 9;
     constexpr u16 kType_1dArray = 3;
-    const ShaderProgram& program = GetSystemProgram(kProgram_Fill).pVariations->pPrograms[0];
+    const ShaderProgram& program = GetSystemProgram(SystemShaderProgram::Luminance).pVariations->pPrograms[0];
     BindProgram(holder, program);
     SetConstant(holder, program, kConstant_Color, color, sizeof color);
     const u32 least = shape.type == kType_1dArray ? shape.height : 1u;

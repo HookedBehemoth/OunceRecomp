@@ -568,15 +568,6 @@ const PrimitiveShapeVertexArrays& GetShapeVertexArrays() {
     return *static_cast<const PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
 }
 
-const ShaderProgram& GetSystemProgram(s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    static_assert(NN_OFFSETOF(Programs, ppPrograms) == 0x10);
-    return *(*static_cast<const Programs*>(hr_pAglPrograms)).ppPrograms[index];
-}
-
 void Barrier(DrawHolder& holder, const ShaderStorageBlock& block, const ShaderStorageBlock::BarrierOption& option) {
     constexpr usize kVirtual_Barrier = 0x58 / 8;
     if (engine::GetVirtual(&block, kVirtual_Barrier) != hr_pStorageBlockBarrier) {

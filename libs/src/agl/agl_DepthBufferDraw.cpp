@@ -60,27 +60,6 @@ constexpr TexturePlace kLinearPlaces[DepthLevel::Count] = {TexturePlace::LinearD
 const char* const kRawNames[DepthLevel::Count] = {"RawDepth(Full)", "RawDepth(Half)", "RawDepth(Quat)"};
 const char* const kLinearNames[DepthLevel::Count] = {"Nld(Full)", "Nld(Half)", "Nld(Quat)"};
 
-/// The programs of agl's own passes (their first part)
-struct AglPrograms {
-    struct List {
-        u8 reserved000[0x770] = {};
-        const ShaderProgram* pLinear = nullptr;    // +0x770: the default one of each
-        const ShaderProgram* pReduced = nullptr;   // +0x778
-        const ShaderProgram* pSmallColor = nullptr;   // +0x780
-        const ShaderProgram* pGrid = nullptr;      // +0x788
-        const ShaderProgram* pCells = nullptr;     // +0x790
-        const ShaderProgram* pEnd = nullptr;       // +0x798
-    };
-    static_assert(NN_OFFSETOF(List, pLinear) == 0x770);
-    static_assert(NN_OFFSETOF(List, pCells) == 0x790);
-
-    u8 reserved00[0x10] = {};
-    const List* pList = nullptr;   // +0x10
-};
-static_assert(NN_OFFSETOF(AglPrograms, pList) == 0x10);
-
-const AglPrograms::List& GetPrograms() { return *static_cast<AglPrograms*>(hr_pAglPrograms)->pList; }
-
 void Barrier(DrawHolder& holder, u32 bits) {
     const bool takesL2 = (GetRenderManager().barrierFlags & RenderManager::BarrierFlag_L2Cache) != 0;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? bits | kL2Cache : bits);
@@ -179,7 +158,7 @@ void DepthBufferDraw::AllocateRaw(DrawHolder& holder, u32 level, bool gridOption
 
 /// The whole depth's texture for the grid's first step, which takes it from a table
 void DepthBufferDraw::WriteTextureHandle(DrawHolder& holder, bool gridOption) {
-    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExComputeOcclusion).pVariations;
     const u32 variation = variations.GetOptionStride(kGridOption_Step) + variations.GetOptionStride(kGridOption_Kind) * 2 +
                           (gridOption ? variations.GetOptionStride(kGridOption_Raw) : 0u);
     const ShaderProgram& program = *variations.GetVariation(variation);
@@ -233,7 +212,7 @@ void DepthBufferDraw::DrawByCells(DrawHolder& holder, TextureSampler& texture) {
     state.flags = 0;
     state.colorMask = kColor0;
     record::Apply(holder, state);
-    const ShaderProgramVariations& variations = *GetPrograms().pCells->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExDrawOcclusion).pVariations;
     const u32 option = (options & Options_MovesCells) != 0 ? 1u : 2u;
     const ShaderProgram& program = *variations.GetVariation(variations.GetOptionStride(0) * option);
     record::BindProgram(holder, program);
@@ -261,7 +240,7 @@ void DepthBufferDraw::DrawLinear(DrawHolder& holder, u32 drawFlags) {
     state.colorMask = (state.colorMask & ~0xffu) | (adjusts ? kColor0And1 : kColor0);
     record::Apply(holder, state);
 
-    const ShaderProgramVariations& variations = *GetPrograms().pLinear->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExToLinearFull).pVariations;
     u32 variation = variations.GetOptionStride(kLinearOption_Base);
     if ((flags & Flag_Orthographic) != 0) variation += variations.GetOptionStride(kLinearOption_Orthographic);
     if (makesPyramid) variation += variations.GetOptionStride(kLinearOption_Pyramid);
@@ -335,7 +314,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     constexpr u32 kPyramidFlags = Flag_Pyramid | Flag_PyramidAtDraw | Flag_PyramidAtHalf;
     const bool makesPyramid = isHalf && (flags & kPyramidFlags) == kPyramidFlags;
 
-    const ShaderProgramVariations& variations = *GetPrograms().pReduced->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExToLinearHalfQuat).pVariations;
     u32 variation = GetReducedVariation(variations, isHalf, fromLinear, makesPyramid);
     DrawState state;
     record::LocalColorTarget rangeTarget;
@@ -412,7 +391,7 @@ void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, Textu
     state.blend[0].dstAlpha = kBlend.dstAlpha;
     record::Apply(holder, state);
 
-    const ShaderProgramVariations& variations = *GetPrograms().pSmallColor->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExReducedBuffer).pVariations;
     u32 variation = fromQuarter ? variations.GetOptionStride(kOption_FromQuarter) : 0u;
     if (byDepth && (options & Options_SmallPlain) == 0) variation += variations.GetOptionStride(kOption_ByDepth);
     const ShaderProgram& program = *variations.GetVariation(variation);
@@ -451,7 +430,7 @@ u32 DepthBufferDraw::GetGridOption(const ShaderProgramVariations& variations) co
 void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable) {
     constexpr u32 kNeeded = Flag_Grid | Flag_GridTwoSteps;
     if ((flags & kNeeded) != kNeeded || (gridFlags & GridFlag_Done) != 0) return;
-    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExComputeOcclusion).pVariations;
     const u32 variation = (variations.GetOptionStride(kGridOption_Kind) << (gridKind != 0 ? 1 : 0)) +
                           (variations.GetOptionStride(kGridOption_Step) << (isZPrePass ? 1 : 0)) + GetGridOption(variations);
     const ShaderProgram& program = *variations.GetVariation(variation);
@@ -471,7 +450,7 @@ void DepthBufferDraw::DispatchNearest(DrawHolder& holder, bool isZPrePass, bool 
 }
 
 void DepthBufferDraw::ClearGrid(DrawHolder& holder) {
-    const ShaderProgram& program = *GetPrograms().pGrid->pVariations->pDefault;
+    const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExComputeOcclusion).pVariations->pDefault;
     record::BindProgram(holder, program);
     BindGrid(holder, program, NoSlot);
     DispatchCells(holder, static_cast<s32>(gridX * gridY));
@@ -486,7 +465,7 @@ void DepthBufferDraw::GatherGrid(DrawHolder& holder) {
     Barrier(holder, kFragmentsBefore | kTexturesAfter);
 
     const DepthBufferEx& buffer = GetBuffer();
-    const ShaderProgramVariations& variations = *GetPrograms().pGrid->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExComputeOcclusion).pVariations;
     const u32 step = variations.GetOptionStride(kGridOption_Step);
     const u32 kind = variations.GetOptionStride(kGridOption_Kind) << (gridKind != 0 ? 1 : 0);
     TextureSamplerData& raw = levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
@@ -562,7 +541,7 @@ void DepthBufferDraw::DispatchEnd(DrawHolder& holder, bool hasXlu) {
     }
     DrawHolder& list = *pList;
 
-    const ShaderProgramVariations& variations = *GetPrograms().pEnd->pVariations;
+    const ShaderProgramVariations& variations = *record::GetSystemProgram(SystemShaderProgram::DepthBufferExAnalyzeDepth).pVariations;
     const u32 variation = isRaw ? variations.GetOptionStride(kEndOption_FromRaw) : 0u;
     {
         const ShaderProgram& program = *variations.GetVariation(variation);

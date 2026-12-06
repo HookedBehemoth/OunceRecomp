@@ -16,7 +16,6 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgramDepth = 77;
 constexpr s32 kSlotLevel = 0;
 constexpr s32 kSlotIndirect = 1;
 constexpr s32 kSlotUnk560 = 2;
@@ -95,13 +94,8 @@ void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
 }
 
 /// The variations of one of agl's own programs
-const agl::ShaderProgramVariations& GetPrograms(s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    const auto& programs = *static_cast<const Programs*>(hr_pAglPrograms);
-    return *programs.ppPrograms[index]->pVariations;
+const agl::ShaderProgramVariations& GetPrograms(agl::SystemShaderProgram index) {
+    return *agl::record::GetSystemProgram(index).pVariations;
 }
 
 /// The buffer draws to one texture, whose level the target shows
@@ -244,7 +238,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     // The first level: how near each depth is
     SetTarget(&param, depth);
     depth.SetFilter(kLinear, kLinear, kLinear);
-    const agl::ShaderProgram* pProgram = GetPrograms(kProgramDepth).GetVariation(draw.flagA);
+    const agl::ShaderProgram* pProgram = GetPrograms(agl::SystemShaderProgram::DofNearMask).GetVariation(draw.flagA);
     agl::record::BindProgram(holder, *pProgram);
     SetNearRangeUniform(holder, *pProgram, draw);
     SetDepthModeUniform(holder, *pProgram);
@@ -284,10 +278,9 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
 }
 
 void DrawFullTexture(agl::DrawHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg) {
-    constexpr s32 kProgramTexture = 9;
     constexpr u32 kOption_Type = 0;
     constexpr u32 kOption_Full = 2;
-    const agl::ShaderProgramVariations& variations = GetPrograms(kProgramTexture);
+    const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
     const u32 index = (arg.type == 1 ? variations.GetOptionStride(kOption_Type) : 0u) + variations.GetOptionStride(kOption_Full);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     agl::record::BindProgram(holder, program);
@@ -357,7 +350,6 @@ void DofStage::BindVignetting(agl::DrawHolder& holder, const DofDraw& draw, cons
 
 /// One level of the blur's texture instead of the picture
 void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
-    constexpr s32 kProgramTexture = 9;
     constexpr u32 kSlotMipLevel = 3;
     BeginBuffer(holder, *draw.pBuffer);
     agl::DrawState state;
@@ -368,7 +360,7 @@ void DofStage::DrawLevel(agl::DrawHolder& holder, const DofDraw& draw) {
     state.colorMask |= 0xf;
     agl::record::Apply(holder, state);
 
-    const agl::ShaderProgramVariations& variations = GetPrograms(kProgramTexture);
+    const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
     const agl::ShaderProgram& program = variations.pPrograms[variations.count >= 2 ? 1 : 0];
     agl::record::BindProgram(holder, program);
     const f32 level = draw.pContext->level.ref() - 1.0f;

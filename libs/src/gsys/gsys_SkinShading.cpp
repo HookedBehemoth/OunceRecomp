@@ -53,19 +53,10 @@ void SetLevel(agl::record::Sampler& sampler, u32 level) {
 
 /// (the same pass as gsys_DeferredLighting.cpp's)
 void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u32 kernel, u32 option, bool isX) {
-    struct Programs {
-        struct List {
-            u8 unk00[0x80] = {};
-            const agl::ShaderProgram* pKernel = nullptr;   // +0x80
-        };
-        u8 unk00[0x10] = {};
-        const List* pList = nullptr;   // +0x10
-    };
     constexpr u32 kOptionX = 2;
     constexpr u32 kKernelShift = 2;
-    const auto& programs = *static_cast<Programs*>(hr_pAglPrograms);
     const u32 variation = option | (isX ? kOptionX : 0) | kernel << kKernelShift;
-    const agl::ShaderProgram& program = *programs.pList->pKernel->pVariations->GetVariation(variation);
+    const agl::ShaderProgram& program = *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(variation);
     agl::record::BindProgram(holder, program);
     agl::record::DrawTexture(holder, program, draw);
 }

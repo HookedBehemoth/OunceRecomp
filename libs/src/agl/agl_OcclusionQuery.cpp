@@ -31,7 +31,7 @@ QueryShape GetShape(const OcclusionQuery& query) {
 }
 
 const ShaderProgramVariations& GetQueryPrograms() {
-    return *record::GetSystemProgram(SystemShaderProgram::kOcclusionQuery).pVariations;
+    return *record::GetSystemProgram(SystemShaderProgram::OcclusionQuery).pVariations;
 }
 
 /// A variation of the queries' program

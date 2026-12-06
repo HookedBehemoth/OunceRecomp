@@ -36,8 +36,7 @@ constexpr u8 kChannels[kChannelsCount][4] = {{Red, Green, Blue, Alpha}, {Red, Re
                                              {Alpha, Alpha, Alpha, One}, {Red, Green, Zero, One}, {Red, Alpha, Zero, One}};
 
 const agl::ShaderProgram& GetProgram(s32 mode, s32 comparison) {
-    constexpr s32 kProgram_Color = 3;
-    const agl::ShaderProgram& base = agl::record::GetSystemProgram(kProgram_Color);
+    const agl::ShaderProgram& base = agl::record::GetSystemProgram(agl::SystemShaderProgram::DevColorization);
     const char* const ppValues[kOptionCount] = {kModes[mode], kComparisons[comparison]};
     const s32 index = base.pVariations->FindVariation(kOptionCount, kOptionNames, ppValues, base.variation);
     return *base.pVariations->GetVariation(static_cast<u32>(index < 1 ? 0 : index));

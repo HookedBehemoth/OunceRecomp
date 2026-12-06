@@ -22,22 +22,13 @@ using MiddleTexturePart = ColorCopyPass::MiddleTexturePart;
 constexpr u32 kType_3d = 2;
 constexpr u32 kTextureOption = 2;   // (DynamicTextureDesc::unk30, meaning unknown)
 constexpr u32 kGroupSize = 8;
-constexpr u32 kProgram_Make = 254;
-constexpr u32 kProgram_Blur = 255;
+constexpr u32 kMakeOption_Post = 0;
 
-struct Programs {
-    struct Entry {
-        u8 reserved00[8] = {};
-        const agl::ShaderProgramVariations* pVariations = nullptr;   // +0x08
-    };
-    u8 reserved00[0x10] = {};
-    const Entry* const* ppEntries = nullptr;   // +0x10
+enum BlurVariation : u32 {
+    BlurVariation_X = 1,
+    BlurVariation_Y = 2,
+    BlurVariation_Z = 3,
 };
-static_assert(NN_OFFSETOF(Programs, ppEntries) == 0x10);
-
-const agl::ShaderProgramVariations& GetPrograms(u32 index) {
-    return *static_cast<Programs*>(hr_pAglPrograms)->ppEntries[index]->pVariations;
-}
 
 u32 GetDepth(const agl::RegisteredTextureData& texture) {
     constexpr u32 kTypesWithLayers = 0x350;   // (a bit for each texture type)
@@ -134,8 +125,8 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::RegisteredTexture
     values.depth = GetDepth(size);
     const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&values, sizeof values);
 
-    const agl::ShaderProgramVariations& makers = GetPrograms(kProgram_Make);
-    const agl::ShaderProgram& maker = *makers.GetVariation(pPost != nullptr ? makers.GetOptionStride(0) : 0);
+    const agl::ShaderProgramVariations& makers = *agl::record::GetSystemProgram(agl::SystemShaderProgram::LocalExposureCreate).pVariations;
+    const agl::ShaderProgram& maker = *makers.GetVariation(pPost != nullptr ? makers.GetOptionStride(kMakeOption_Post) : 0);
     agl::record::BindProgram(holder, maker);
     BindBlock(holder, maker, view.blockA, 0);
     BindBlock(holder, maker, view.blockB, 1);
@@ -157,16 +148,16 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::RegisteredTexture
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(static_cast<s32>(size.GetWidth()), static_cast<s32>(size.GetHeight()), 1);
     WaitForWrite(holder, temporary);
 
-    const agl::ShaderProgramVariations& blurs = GetPrograms(kProgram_Blur);
+    const agl::ShaderProgramVariations& blurs = *agl::record::GetSystemProgram(agl::SystemShaderProgram::LocalExposureProcess).pVariations;
     if (isBlurred == 0) {
         Step(holder, *blurs.pDefault, block, temporary, grid, size);
         WaitForWrite(holder, grid);
     } else {
-        Step(holder, *blurs.GetVariation(1), block, temporary, grid, size);
+        Step(holder, *blurs.GetVariation(BlurVariation_X), block, temporary, grid, size);
         WaitForWrite(holder, grid);
-        Step(holder, *blurs.GetVariation(2), block, grid, temporary, size);
+        Step(holder, *blurs.GetVariation(BlurVariation_Y), block, grid, temporary, size);
         WaitForWrite(holder, temporary);
-        Step(holder, *blurs.GetVariation(3), block, temporary, grid, size);
+        Step(holder, *blurs.GetVariation(BlurVariation_Z), block, temporary, grid, size);
     }
     void* pTemporary = &temporary;
     agl::record::FreeTexture(pTemporary);

@@ -175,15 +175,13 @@ bool FrameOutput::HasAlphaInFormat() const {
 
 /// The raw depth into the view's target, then the colour's alpha into the output's
 void FrameOutput::DrawDepthAsAlpha() {
-    constexpr s32 kProgram_Copy = 41;
-    constexpr s32 kProgram_Fill = 42;
     constexpr u32 kConstant_Color = 9;
     constexpr f32 kColor[4] = {1.0f, 0.0f, 0.0f, 1.0f};
     agl::DrawState state = MakePlainState();
     state.colorMask |= kNoColor;
     agl::record::Apply(m_Holder, state);
     agl::record::BeginView(m_Holder, reinterpret_cast<const agl::record::ViewTargets&>(m_View));
-    const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(kProgram_Copy).pVariations->pPrograms;
+    const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DepthMask).pVariations->pPrograms;
     agl::record::BindProgram(m_Holder, copy);
     DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
@@ -195,7 +193,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     agl::record::BeginTargets(m_Holder, m_Target, 0);
     state.colorMask = (state.colorMask & ~kNoColor) | kAlpha;
     agl::record::Apply(m_Holder, state);
-    const agl::ShaderProgram& fill = *agl::record::GetSystemProgram(kProgram_Fill).pVariations->pPrograms;
+    const agl::ShaderProgram& fill = *agl::record::GetSystemProgram(agl::SystemShaderProgram::Luminance).pVariations->pPrograms;
     agl::record::BindProgram(m_Holder, fill);
     agl::record::SetConstant(m_Holder, fill, kConstant_Color, kColor, sizeof kColor);
     DrawWholeTexture(m_Holder, fill, GetColor());
@@ -221,7 +219,6 @@ void FrameOutput::FreeTextures() {
 /// A view that is not drawn in every frame keeps a copy of the output, which it shows until its next turn (f_80278ef0)
 void FrameOutput::KeepForTurn() {
     constexpr u32 kUnk28 = 1;   // of the desc (meaning U)
-    constexpr s32 kProgram = 50;
     enum Constant : u32 { Constant_Scale = 5, Constant_Unk6 = 6, Constant_Position = 7 };
     constexpr f32 kHalf = 0.5f;
     const u32 slot = m_View.viewSlot;
@@ -264,7 +261,7 @@ void FrameOutput::KeepForTurn() {
     const f32 scale[2] = {width / areaWidth, height / areaHeight};
     const f32 position[2] = {kHalf - (kHalf - x / areaWidth) / scale[0], -(kHalf - (kHalf - y / areaHeight) / scale[1])};
     constexpr f32 kZero[2] = {};
-    const agl::ShaderProgram& program = agl::record::GetSystemProgram(kProgram);
+    const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::TextureTexcoord);
     agl::record::BindProgram(m_Holder, program);
     agl::record::SetConstant(m_Holder, program, Constant_Scale, scale, sizeof scale);
     agl::record::SetConstant(m_Holder, program, Constant_Unk6, kZero, sizeof kZero[0]);

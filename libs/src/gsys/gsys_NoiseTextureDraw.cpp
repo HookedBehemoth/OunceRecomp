@@ -14,10 +14,8 @@ namespace gsys {
 
 namespace {
 
-enum ProgramIndex : s32 { Program_Gradient = 220, Program_Caustics = 222, Program_Cellular = 223 };
-
 /// The program of a noise of this type, for a three-dimensional texture
-const agl::ShaderProgram& GetNoiseProgram(ProgramIndex index, s32 type) {
+const agl::ShaderProgram& GetNoiseProgram(agl::SystemShaderProgram index, s32 type) {
     const agl::ShaderProgramVariations& programs = *agl::record::GetSystemProgram(index).pVariations;
     return *programs.GetVariation(static_cast<u32>(std::max(type * static_cast<s32>(programs.GetOptionStride(0)), 0)));
 }
@@ -95,7 +93,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
 }
 
 void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {
-    const agl::ShaderProgram& program = GetNoiseProgram(Program_Caustics, noiseType.ref());
+    const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseCaustics, noiseType.ref());
     agl::record::BindProgram(holder, program);
     BindValues(holder, program, "CausticsNoiseParam",
                CausticsValues{valueScale.ref(), featureIntensity.ref(), power.ref(), colorShift.ref(), smoothness.ref()});
@@ -103,14 +101,14 @@ void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {
 }
 
 void CellularNoiseTexture::Draw(agl::DrawHolder& holder) const {
-    const agl::ShaderProgram& program = GetNoiseProgram(Program_Cellular, 0);
+    const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseCellular, 0);
     agl::record::BindProgram(holder, program);
     BindValues(holder, program, "CellularNoiseParam", CellularValues{randomScale.ref()});
     DrawSlices(holder, program);
 }
 
 void GradientNoiseTexture::Draw(agl::DrawHolder& holder) const {
-    const agl::ShaderProgram& program = GetNoiseProgram(Program_Gradient, noiseType.ref());
+    const agl::ShaderProgram& program = GetNoiseProgram(agl::SystemShaderProgram::NoiseGradient, noiseType.ref());
     agl::record::BindProgram(holder, program);
     BindValues(holder, program, "GradientNoiseParam", GradientValues{valueScale.ref(), featureIntensity.ref()});
     DrawSlices(holder, program);

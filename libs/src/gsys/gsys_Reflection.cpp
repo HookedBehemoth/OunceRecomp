@@ -141,16 +141,8 @@ private:
 
     /// agl's program of the pass: a variation for some formats
     const agl::ShaderProgram& GetProgram() const {
-        struct Programs {
-            struct List {
-                u8 unk000[0x520] = {};
-                const agl::ShaderProgram* pReflection = nullptr;   // +0x520
-            };
-            u8 unk00[0x10] = {};
-            const List* pList = nullptr;   // +0x10
-        };
         constexpr s32 kFormatWithAlpha = 3;   // (index 1 and 3; the meaning is a guess)
-        const agl::ShaderProgramVariations& variations = *static_cast<Programs*>(hr_pAglPrograms)->pList->pReflection->pVariations;
+        const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::PlanarReflection).pVariations;
         const bool isOther = (m_Target.formatIndex | 2) == kFormatWithAlpha;
         return variations.pPrograms[isOther && variations.count > 1 ? 1 : 0];
     }

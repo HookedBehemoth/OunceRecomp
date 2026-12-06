@@ -63,22 +63,27 @@ struct ReduceDraw {
         DrawScreenQuad(holder);
     }
     void DrawLayer(u32 layer) {
-        constexpr s32 kProgram_CopyColor = 34;
-        constexpr s32 kProgram_CopyDepth = 29;
-        constexpr s32 kPrograms[2][2] = {{38, 33}, {36, 31}};   // by the filter, then whether the target is a depth one
+        constexpr agl::SystemShaderProgram kPrograms[2][2] = {
+            {agl::SystemShaderProgram::Color2dArrayMax, agl::SystemShaderProgram::Depth2dArrayMax},
+            {agl::SystemShaderProgram::Color2dArrayMin, agl::SystemShaderProgram::Depth2dArrayMin},
+        };   // by the filter, then whether the target is a depth one
         const f32 value = static_cast<f32>(layer);
         if (filter == Filter_Copy || filter == Filter_CopyNearest) {
-            Draw(agl::record::GetSystemProgram(isDepth ? kProgram_CopyDepth : kProgram_CopyColor), &value);
+            Draw(agl::record::GetSystemProgram(isDepth ? agl::SystemShaderProgram::Depth2dArrayQuad
+                                                       : agl::SystemShaderProgram::Color2dArrayQuad),
+                 &value);
         } else if (filter <= Filter_B) {
             Draw(agl::record::GetSystemProgram(kPrograms[filter][isDepth]), &value);
         }
     }
     void DrawPlain() {
-        constexpr s32 kProgram_CopyDepth = 28;
-        constexpr s32 kPrograms[2][2] = {{37, 32}, {35, 30}};
+        constexpr agl::SystemShaderProgram kPrograms[2][2] = {
+            {agl::SystemShaderProgram::Color2dMax, agl::SystemShaderProgram::Depth2dMax},
+            {agl::SystemShaderProgram::Color2dMin, agl::SystemShaderProgram::Depth2dMin},
+        };
         if (filter == Filter_Copy || filter == Filter_CopyNearest) {
             if (isDepth) {
-                Draw(agl::record::GetSystemProgram(kProgram_CopyDepth), nullptr);
+                Draw(agl::record::GetSystemProgram(agl::SystemShaderProgram::Depth2d), nullptr);
             } else {
                 DrawFullTexture(holder, reinterpret_cast<ShadowTextureSampler&>(source.Get()), TextureDrawArg{});
             }

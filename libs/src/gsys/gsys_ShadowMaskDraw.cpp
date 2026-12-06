@@ -10,14 +10,13 @@ namespace gsys {
 
 namespace {
 
-constexpr s32 kProgram_ShadowMask = 141;
 constexpr u32 kTargetColorMask = 0xf;
 constexpr u32 kColorMaskRgb = 0x7;
 constexpr u32 kBlend = 1u << 0;
 
 agl::TextureSamplerData& GetSampler(u8 (&sampler)[0xf8]) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
 
-const agl::ShaderProgramVariations& GetVariations() { return *agl::record::GetSystemProgram(kProgram_ShadowMask).pVariations; }
+const agl::ShaderProgramVariations& GetVariations() { return *agl::record::GetSystemProgram(agl::SystemShaderProgram::ShadowMask).pVariations; }
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);

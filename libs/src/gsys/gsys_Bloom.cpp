@@ -15,10 +15,6 @@ namespace {
 
 using engine::TexturePlace;
 
-constexpr s32 kProgram_Detect = 72;
-constexpr s32 kProgram_Blur = 73;
-constexpr s32 kProgram_Draw = 74;
-constexpr s32 kProgram_Reduce = 75;
 constexpr u32 kTexture_Mask = 3;
 constexpr u32 kConstant_Color = 5;
 constexpr u32 kConstant_Texel = 6;
@@ -32,19 +28,13 @@ agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterp
 agl::TextureSampler& AsSampler(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
 agl::TextureSamplerData& AsData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
 
-const agl::ShaderProgram& GetProgramObject(s32 index) {
-    struct Programs {
-        u8 reserved00[0x10] = {};
-        const agl::ShaderProgram* const* ppPrograms = nullptr;   // +0x10
-    };
-    return *static_cast<Programs*>(hr_pAglPrograms)->ppPrograms[index];
+const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index) {
+    return *agl::record::GetSystemProgram(index).pVariations;
 }
-
-const agl::ShaderProgramVariations& GetVariations(s32 index) { return *GetProgramObject(index).pVariations; }
 
 /// The drawing program as it copies without a mask or color
 const agl::ShaderProgram& GetCopyProgram() {
-    const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Draw);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomCompose);
     return *variations.GetVariation(variations.GetOptionStride(0));
 }
 
@@ -115,7 +105,7 @@ struct Color {
 /// The texture times a color, added; what was there before times another color
 void DrawColored(agl::DrawHolder& holder, f32 value, ShadowTextureSampler& source, const f32 (&color)[4], const f32 (&before)[4],
                  const void* pMask) {
-    const agl::ShaderProgram& program = *GetVariations(kProgram_Draw).pDefault;
+    const agl::ShaderProgram& program = *GetVariations(agl::SystemShaderProgram::BloomCompose).pDefault;
     agl::record::BindProgram(holder, program);
     const Color multiplied(color);
     agl::record::SetConstant(holder, program, kConstant_Color, &multiplied, sizeof multiplied);
@@ -165,7 +155,7 @@ const BloomContext& Bloom::GetContext(u32 view) const {
 }
 
 const agl::ShaderProgram& Bloom::GetDetectProgram(const BloomContext& context, const View& view, bool isOtherFormat) const {
-    const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Detect);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomMask);
     constexpr u16 kSizeBits = 3;
     const bool options[] = {
         context.unk490 == 1,
@@ -248,7 +238,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         ApplyPlain(holder);
         WaitForTexture(holder, AsData(picture));
         BeginBuffer(holder, view.buffer, kKeep_First);
-        const agl::ShaderProgram& program = GetProgramObject(kProgram_Reduce);
+        const agl::ShaderProgram& program = agl::record::GetSystemProgram(agl::SystemShaderProgram::BloomReduce);
         agl::record::BindProgram(holder, program);
         picture.Bind(holder, program, 0);
         DrawQuad(holder);
@@ -330,7 +320,7 @@ void Bloom::Blur(agl::DrawHolder& holder, View& view, u32 level) const {
     agl::record::PopTarget(holder);
 
     // along the rows, then along the columns
-    const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Blur);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomGaussian);
     agl::DynamicTexture* pTemporary = &Allocate(holder, "blur", format, width, height, TexturePlace::BloomBlur);
     agl::record::ShownTexture& target = agl::record::GetShown(set.target);
     AsData(set.sampler).Show(target);
@@ -432,7 +422,7 @@ void Bloom::DrawStreakStep(agl::DrawHolder& holder, View& view, const BloomConte
     pStreak = &Allocate(holder, "bloom_ex", format, static_cast<u32>(width), static_cast<u32>(height), TexturePlace::BloomStreak);
     agl::record::SetTargetTexture(streaks.target, *pStreak);
     AsData(streaks.sampler).Show(*pStreak);
-    const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Blur);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomGaussian);
     const agl::ShaderProgram& program = isWide ? *variations.pDefault : variations.pPrograms[0];
     agl::record::BindProgram(holder, program);
     const f32 texel[4] = {isWide ? 1.0f / width : 0.0f, context.streak == BloomContext::Streak_High ? 1.0f / height : 0.0f, 0.0f, 0.0f};
@@ -499,7 +489,7 @@ void Bloom::DrawResult(agl::DrawHolder& holder, View& view, const BloomContext& 
     auto& buffer = const_cast<agl::RenderBuffer&>(*arg.pBuffer);
     agl::record::BeginTargets(holder, buffer, 0);
     agl::record::SetViewport(holder, *arg.pViewport, buffer);
-    const agl::ShaderProgramVariations& variations = GetVariations(kProgram_Draw);
+    const agl::ShaderProgramVariations& variations = GetVariations(agl::SystemShaderProgram::BloomCompose);
     const u32 index = variations.GetOptionStride(0) + (drawsOption1 == 1 ? variations.GetOptionStride(1) : 0u);
     const agl::ShaderProgram& program = *variations.GetVariation(index);
     const f32 values[4] = {strength, 0.0f, 0.0f, 0.0f};

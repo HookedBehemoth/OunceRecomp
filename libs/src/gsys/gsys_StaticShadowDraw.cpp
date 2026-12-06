@@ -48,13 +48,12 @@ void SetUniformSwizzle(agl::TextureSamplerData& sampler, agl::TextureSwizzle cha
 /// Records one directional blur pass into `targetBuffer` using `source`.
 void DrawBlurPass(agl::DrawHolder& holder, const agl::RenderBuffer& targetBuffer, const agl::Viewport& viewport,
                   agl::TextureSamplerData& source, s32 blurKind, bool isFirst) {
-    constexpr s32 kProgram_Blur = 16;
     constexpr s32 kUnkBit = 1;
     constexpr f32 kOne[2] = {1.0f, 1.0f};
     constexpr f32 kZero[2] = {};
     const s32 variation = (isFirst ? 2 : 0) | (blurKind << 2) | kUnkBit;
     const agl::ShaderProgram& program =
-        *agl::record::GetSystemProgram(kProgram_Blur).pVariations->GetVariation(static_cast<u32>(std::max(variation, 0)));
+        *agl::record::GetSystemProgram(agl::SystemShaderProgram::ImageFilterGaussian).pVariations->GetVariation(static_cast<u32>(std::max(variation, 0)));
     agl::record::BindProgram(holder, program);
     agl::record::TextureDraw draw;
     draw.pSampler = &source;
@@ -119,7 +118,6 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format,
 }
 
 void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex) {
-    constexpr s32 kProgram_DepthConvert = 112;
     const u32 mipLevels = modeIndex == Mode::Exponential ? module.staticShadowMipCount : 1u;
     SetUpTexture(module.staticShadowBlurFormat, module.staticShadowBlurSize, mipLevels,
                  agl::DynamicTextureShape::Flag_Unk5);
@@ -129,7 +127,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
     blurBufferB.SetVirtualSize(side, side);
     blurBufferB.SetPhysicalArea(0.0f, 0.0f, side, side);
 
-    const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(kProgram_DepthConvert).pVariations;
+    const agl::ShaderProgramVariations& variations = *agl::record::GetSystemProgram(agl::SystemShaderProgram::StaticDepthShadow).pVariations;
     const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(modeIndex) * variations.pOptions[0].stride);
     agl::record::BindProgram(holder, program);
 
