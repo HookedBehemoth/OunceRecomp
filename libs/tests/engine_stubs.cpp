@@ -11,6 +11,8 @@
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_HeightMap.h"
+#include "gsys/gsys_ModelUnit.h"
+#include "gsys/gsys_ModelViews.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
@@ -97,6 +99,22 @@ extern agl::PrimitiveShapeVertexArrays* const s_pPrimitiveShapeVertexArrays = nu
 const EnvCubeShaderRoot* const s_pCubeShaderRoot = nullptr;
 const EnvCubeClearContext* const s_pCubeClearContext = nullptr;
 const EnvCubeBakeTextureDefaults* const s_pCubeBakeTextureDefaults = nullptr;
+const u8 s_OwnerlessDistanceRule = 0;
+const u64 s_LoaderTlsLow = 0;
+const u64 s_LoaderTlsHigh = 0;
+const u64 s_CurrentTls = 0;
+const agl::utl::ParameterTypeId s_LodParamType{};
+const agl::utl::ParameterCastFn s_LodParamCast = nullptr;
+const u64 s_QueryDevice = 0;
+u32* const s_pQueryLiveBuffers = nullptr;
+const u32 s_QueryAllocFrame = 0;
+const u32 s_LodMemberOffset = 0;
+const u32 s_QueryFrame = 0;
+QueryPool* const s_pQueryPool = nullptr;
+ModelVisibleEntry* s_pArenaCursor = nullptr;
+const u32 s_FrameParity = 0;
+static const ArenaGlobals s_StubArenaGlobals{};
+const ArenaGlobals* const s_pArena = &s_StubArenaGlobals;
 
 }  // namespace gsys
 
