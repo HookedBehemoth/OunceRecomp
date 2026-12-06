@@ -93,24 +93,12 @@ const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky) {
     return *variations.GetVariation(index);
 }
 
-/// The same colour on the texture's whole area (f_83559ab0)
+/// The same colour on the texture's whole area
 void FillTable(agl::DrawHolder& holder, EnvSkyFogSettings& view, agl::TextureSamplerData& table) {
-    constexpr s32 kProgram_Fill = 42;
-    constexpr u32 kConstant_Size = 1;
-    constexpr u32 kConstant_Color = 9;
     const TableTarget target(holder, view, table);
-    const agl::ShaderProgram& program = agl::record::GetSystemProgram(kProgram_Fill).pVariations->pPrograms[0];
-    agl::record::BindProgram(holder, program);
     const auto* pColor = engine::pSkyTableFill;
     const f32 color[4] = {pColor[0], pColor[1], pColor[2], 1.0f};
-    agl::record::SetConstant(holder, program, kConstant_Color, color, sizeof color);
-    constexpr u16 k2dArray = 3;
-    const u32 least = table.shape.type == k2dArray ? table.shape.height : 1u;
-    const auto width = static_cast<f32>(std::max<u32>(table.shape.width, 1));
-    const auto height = static_cast<f32>(std::max<u32>(table.shape.height, least));
-    const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
-    agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    DrawScreenQuad(holder);
+    agl::record::FillColor(holder, table.shape, color);
 }
 
 }  // namespace

@@ -137,4 +137,36 @@ void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma) {
     DrawTexture(holder, program, draw);
 }
 
+void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX) {
+    constexpr s32 kProgram_Blur = 16;
+    constexpr u32 kOption1 = 1;
+    constexpr u32 kOptionX = 2;
+    constexpr u32 kKernelShift = 2;
+    const u32 variation = kOption1 | (isX ? kOptionX : 0u) | (kernel << kKernelShift);
+    const ShaderProgram& program = *GetSystemProgram(kProgram_Blur).pVariations->GetVariation(variation);
+    BindProgram(holder, program);
+    DrawTexture(holder, program, draw);
+}
+
+void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]) {
+    constexpr s32 kProgram_Fill = 42;
+    constexpr u32 kConstant_Color = 9;
+    constexpr u16 kType_1dArray = 3;
+    const ShaderProgram& program = GetSystemProgram(kProgram_Fill).pVariations->pPrograms[0];
+    BindProgram(holder, program);
+    SetConstant(holder, program, kConstant_Color, color, sizeof color);
+    const u32 least = shape.type == kType_1dArray ? shape.height : 1u;
+    const auto width = static_cast<f32>(std::max<u32>(shape.width, 1));
+    const auto height = static_cast<f32>(std::max<u32>(shape.height, least));
+    const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
+    SetConstant(holder, program, kConstant_Size, size, sizeof size);
+
+    const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
+    const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
+    const auto& indices = reinterpret_cast<const IndexStream&>(meshes.sphere);
+    BindVertexStates(holder, arrays.sphere);
+    BindVertexBuffers(holder, arrays.sphere);
+    DrawIndices(holder, indices, indices.primitive, 1);
+}
+
 }  // namespace agl::record

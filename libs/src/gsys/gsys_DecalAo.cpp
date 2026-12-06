@@ -67,20 +67,15 @@ public:
         End();
     }
 
-    /// One direction of the blur (f_809ebf80)
+    /// One direction of the blur
     void DrawBlur(u32 width, bool isFirst) {
-        constexpr s32 kProgram_Blur = 16;
-        constexpr u32 kUnkBit = 1;
         Begin();
         agl::record::TextureDraw draw;
         draw.pSampler = &reinterpret_cast<agl::TextureSamplerData&>(m_Sampler.Get());
         draw.pViewport = &m_Buffer.viewport;
         draw.pScale = engine::pBlitUnkA;      // 1, 1
         draw.pPosition = engine::pBlitUnkB;   // 0, 0
-        const u32 variation = (isFirst ? 2u : 0u) | width << 2 | kUnkBit;
-        const agl::ShaderProgram& program = *agl::record::GetSystemProgram(kProgram_Blur).pVariations->GetVariation(variation);
-        agl::record::BindProgram(m_Holder, program);
-        agl::record::DrawTexture(m_Holder, program, draw);
+        agl::record::DrawBlur(m_Holder, draw, width, isFirst);
         End();
     }
 

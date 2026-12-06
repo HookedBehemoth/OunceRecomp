@@ -116,26 +116,6 @@ void BlurValues::SetWeights(u8 width) {
     for (s32 i = 1; i < weightCount; i++) weights[i] = std::fma(weights[i], 1.0f / total, kOuterBase);
 }
 
-/// agl's program for a blur along an axis (f_809ebf80)
-void DrawKernel(agl::DrawHolder& holder, const agl::record::TextureDraw& draw, u32 kernel, bool isX) {
-    struct Programs {
-        struct List {
-            u8 unk00[0x80] = {};
-            const agl::ShaderProgram* pKernel = nullptr;   // +0x80
-        };
-        u8 unk00[0x10] = {};
-        const List* pList = nullptr;   // +0x10
-    };
-    constexpr u32 kOption1 = 1;
-    constexpr u32 kOptionX = 2;
-    constexpr u32 kKernelShift = 2;
-    const auto& programs = *static_cast<Programs*>(hr_pAglPrograms);
-    const u32 variation = kOption1 | (isX ? kOptionX : 0) | kernel << kKernelShift;
-    const agl::ShaderProgram& program = *programs.pList->pKernel->pVariations->GetVariation(variation);
-    agl::record::BindProgram(holder, program);
-    agl::record::DrawTexture(holder, program, draw);
-}
-
 u32 GetKernel(u8 width) {
     constexpr u32 kKernelCount = 6;
     return width < 4 ? 0u : std::min<u32>((width - 2u) / 2u, kKernelCount - 1);
@@ -314,13 +294,13 @@ private:
 
         Show(target, blur1);
         SetUp(buffer, true);
-        DrawKernel(m_Holder, MakeDraw(sourceSampler, buffer.viewport), kernel, true);
+        agl::record::DrawBlur(m_Holder, MakeDraw(sourceSampler, buffer.viewport), kernel, true);
         End(blur1);
 
         Show(target, source);
         if (!isReduced) ApplyBlending();
         SetUp(buffer, isReduced);
-        DrawKernel(m_Holder, MakeDraw(blurSampler, buffer.viewport), kernel, false);
+        agl::record::DrawBlur(m_Holder, MakeDraw(blurSampler, buffer.viewport), kernel, false);
         End(source);
     }
 

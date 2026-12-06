@@ -30,6 +30,10 @@ void DrawReducedTexture(DrawHolder& holder, const TextureDraw& draw, u32 reducti
 void DrawPlainTexture(DrawHolder& holder, const TextureDraw& draw);
 /// The texture with a gamma; 1 is the engine's plain copy and is not for this (f_83559770)
 void DrawGammaTexture(DrawHolder& holder, const TextureDraw& draw, f32 gamma);
+/// One direction of a blur along an axis (f_809ebf80)
+void DrawBlur(DrawHolder& holder, const TextureDraw& draw, u32 kernel, bool isX);
+/// The same colour on the texture's whole area (f_83559ab0)
+void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (&color)[4]);
 
 /// A constant of the program, when it has it
 void SetConstant(DrawHolder& holder, const ShaderProgram& program, u32 index, const void* pData, u64 size);

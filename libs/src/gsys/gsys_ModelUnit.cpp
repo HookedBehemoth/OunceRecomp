@@ -1,5 +1,7 @@
+#include "gsys/gsys_ModelBlocks.h"
 #include "gsys/gsys_ModelUnit.h"
 
+#include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
@@ -603,6 +605,50 @@ void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box
             set.flags |= MaterialSetRebuildFlag;
             set.pMaterials[i].flags |= MaterialFlag::Rebuild;
         }
+    }
+}
+
+void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view) {
+    const s32 firstMaterial = material == AllMaterials ? 0 : material;
+    const s32 endMaterial = material == AllMaterials ? set.materialCount : material + 1;
+    const s32 firstView = view == AllViews ? 0 : view;
+    const s32 endView = view == AllViews ? set.viewCount : view + 1;
+    for (s32 m = firstMaterial; m < endMaterial; ++m) {
+        for (s32 v = firstView; v < endView; ++v) {
+            if (unit.SetViewParam(m, v, value)) MarkMaterialChanged(set, m);
+        }
+    }
+}
+
+void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
+    constexpr u32 FadeVariantFlag = ViewEntryFlag::TranslucentBit;
+    PassMaterialSet& set = *unit.pMaterialSet;
+    MaterialSetEntry& entry = set.pMaterials[material];
+    // a material with a pass of its own (but the indirect one) fades only where it is translucent
+    constexpr u32 SpecialPasses = MaterialFlag::InnerMaterial | MaterialFlag::WaterVolume | MaterialFlag::WaterVolumeSurface |
+                                  MaterialFlag::InnerMaterialProbe;
+    const bool translucent = (set.pViews[material * set.viewCount].flags >> FadeVariantFlag) & 1u;
+    if (!translucent && (entry.flags & SpecialPasses)) return;
+
+    const f32 alpha = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+    if (entry.flags & MaterialFlag::IndirectAfterOpa) SetModelVariantFlag(set, material, FadeVariantFlag, alpha != 1.0f, AllViews);
+    SetModelViewAlpha(set, unit, alpha, material, AllViews);
+
+    const bool on = fade & 1u;
+    if (on == ((entry.state & MaterialState::Fade) != 0)) return;
+    entry.state = on ? (entry.state | MaterialState::Fade) : (entry.state & ~MaterialState::Fade);
+    MarkMaterialChanged(set, material);
+}
+
+void CalculateModelShapes(ModelUnit& unit, u32 copy) {
+    constexpr u8 SkinnedShapeWorld = 1u << 0;   // ModelUnit::modelFlags: skinned shapes have a world matrix too
+    using nn::g3d::ShapeObj;
+    for (u32 k = 0; k < unit.shapeCount; ++k) {
+        ShapeObj& shape = unit.pShapeEntries[k];
+        const nn::g3d::ResShape& resource = *shape.GetResource();
+        const bool hasWorld = resource.vertexSkinCount == 0 || (unit.modelFlags & SkinnedShapeWorld);
+        if (hasWorld && !shape.IsPerView()) shape.CalculateShape(0, unit.pSkeleton->GetWorldMatrix(resource.boneIndex), copy);
+        if ((shape.GetFlags() & ShapeObj::Flag_WeightsMask) == ShapeObj::Flag_WeightsMask) shape.CalculateBlendShape(copy);
     }
 }
 

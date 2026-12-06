@@ -112,14 +112,14 @@ struct ResAnimCurve {
     f32 EvalFloat(CurveCache& cache, f32 frame) const;
     /// A rotation curve, a quaternion (agl_AnimCurveRotation.cpp)
     nn::util::Float4 EvalRotation(CurveCache& cache, f32 frame) const;
-    /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurveCached.cpp)
+    /// The frame within a value-cached curve, and what the turns add to its value (agl_AnimCurve.cpp)
     f32 WrapFrameCached(f32 frame, f32& offset) const;
     f32 WrapFrameCached(f32 frame, s32& repeats) const;
 
 private:
     /// The frame on the curve; of a relative repeat, how often the change over the whole curve is added
     f32 WrapFrame(f32 frame, s32& repeats) const;
-    /// Of a curve whose values the cache keeps (agl_AnimCurveCached.cpp)
+    /// Of a curve whose values the cache keeps (agl_AnimCurve.cpp)
     s32 EvalIntCached(CurveCache& cache, f32 frame) const;
     f32 EvalFloatCached(CurveCache& cache, f32 frame) const;
     /// The key a frame follows, into the cache, as the two kinds of curves search it

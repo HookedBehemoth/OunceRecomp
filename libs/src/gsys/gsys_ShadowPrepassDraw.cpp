@@ -280,10 +280,8 @@ void PrepassDraw::Begin(agl::RenderBuffer& buffer) {
     agl::record::SetViewport(m_Holder, agl::record::MakeViewport(buffer), buffer);
 }
 
-/// One direction of a blur (f_809ebf80)
+/// One direction of a blur
 void PrepassDraw::BlurInto(agl::RenderBuffer& buffer, agl::TextureSamplerData& source, s32 kind, bool isFirst) {
-    constexpr s32 kProgram_Blur = 16;
-    constexpr s32 kUnkBit = 1;
     constexpr f32 kOne[2] = {1.0f, 1.0f};
     constexpr f32 kZero[2] = {};
     Begin(buffer);
@@ -293,11 +291,7 @@ void PrepassDraw::BlurInto(agl::RenderBuffer& buffer, agl::TextureSamplerData& s
     draw.pViewport = &viewport;
     draw.pScale = kOne;
     draw.pPosition = kZero;
-    const s32 variation = (isFirst ? 2 : 0) | kind << 2 | kUnkBit;
-    const agl::ShaderProgram& program =
-        *agl::record::GetSystemProgram(kProgram_Blur).pVariations->GetVariation(static_cast<u32>(std::max(variation, 0)));
-    agl::record::BindProgram(m_Holder, program);
-    agl::record::DrawTexture(m_Holder, program, draw);
+    agl::record::DrawBlur(m_Holder, draw, static_cast<u32>(std::max(kind, 0)), isFirst);
     agl::record::PopTarget(m_Holder);
 }
 

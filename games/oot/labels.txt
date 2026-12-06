@@ -121,7 +121,7 @@
 800998a0 job_calc_runner                  # work/assets/native/engine-jobs.md, docs/direct/frame-loop.md: calc jobs runner on main and ModuleSystemWorker1-5: sub-stages claimed by bit masks, polled with SleepThread(20 us) (runtime/hos_thread.c calc_poll_nap: the three calls replaced by At rows, hos_oot_calc_sleep): the grid occluder, then the shape culler f_8009bb80 over ~290 items # ? work/assets/native/engine-layers.md says the model scene job
 8009b7b0 ubo_material_copy_write          # docs/graphics/memory.md: writes copy w1 of a material's per-copy NVNbuffers (+0x40 + 0x48 x copy, mapped by f_800a8df0): the parameters dirty in that copy's mask (+0x18) or the shared one, through ubo_param_dirty_write, then clears that copy's mask
 8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
-8009ba60 shape_world_write_units          # libs/src/gsys/gsys_ModelBlocks.cpp CalculateModelShapes: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
+8009ba60 shape_world_write_units          # libs/src/gsys/gsys_ModelUnit.cpp CalculateModelShapes: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
 8009bb80 cull_cpu_shapes                  # libs/docs/gsys-culling.md: the CPU culler, per model: a1 & h[model+0x10] are the cull flags; per view the model or instance-set test, then the instance cull (table 0x84c2f838), then the per-cascade shape test
 800a7f00 cull_occluder_rect_points        # hr/port/cull_occluder_rect_points.h: (O+0x5a0, rect, points, n) the occluder cell rectangle of n view-space points (perspective divide by max(f[+0x28], -z)); cull_cpu_shapes' 8-corner submesh box test
 800a8000 shape_sphere_merge               # hr/port/shape_sphere_world_update.h: (out, a, b) the smallest sphere around two 0x20-byte sphere records; cull_cpu_shapes's model sphere accumulator [model+0x118]
@@ -202,7 +202,7 @@
 8019bf90 gamedata_struct_get_enum         # agent/gameui game-ui.md, not re-read: the enum value's name hash
 8019c540 camera_component_layer_update    # docs/graphics/injection.md "The main view's camera binding": a game camera component's update: requests its slot (+0x39c) for its layer name (+0x3a0)
 8019d000 elink_set_float_prop_by_hash     # docs/graphics/vfx-sim.md "The runtime rules": (s0 value, component, MurmurHash3 of the name); binary search over component +0x60
-8019d4f0 tera_scene_hidden_views_reset    # libs/src/tera/tera_ViewUpdate.cpp: the same for the views not drawn, then a stream refresh
+8019d4f0 tera_scene_hidden_views_reset    # libs/src/tera/tera_View.cpp: the same for the views not drawn, then a stream refresh
 8019d5e0 tera_scene_stream_refresh        # hr/port/terrain/node_ids.h: (scene, 0, 1) when tera_scene_request_levels returns bit 0: the stream manager's pending requests of the scene # ?: not read past its start
 8019d870 tera_dirty_set_visit             # libs/src/tera/tera_Residency.cpp: (set, visitor, level, word) takes the set bits; a refused one stays
 8019d9e0 tera_stream_refresh_visit        # libs/src/tera/tera_Residency.cpp: one dirty resource: posts its load or lets go of it
@@ -502,7 +502,7 @@
 804352d0 module_stage_a_last_job_a        # one of the two jobs that end stage A (role)
 80435300 job_mtx_set                      # work/assets/native/cpu-to-gpu.md: property / mtx-set lookups job
 80435bc0 draw_deformable_model            # docs/direct/jobs.md, work/assets/native/uniform-buffers.md: draws without own vertex bind; deformable model blocks
-8043cbf0 tera_texture_bind                # libs/src/tera/tera_GroundShape.cpp: (program, holder, material, slot textures, sampler) the sampler's slot texture (else the material's +0x50 one) bound with nvnDeviceGetTextureHandle / nvnCommandBufferBindTexture at the stages of its location word
+8043cbf0 tera_texture_bind                # libs/src/tera/tera_GroundDraw.cpp: (program, holder, material, slot textures, sampler) the sampler's slot texture (else the material's +0x50 one) bound with nvnDeviceGetTextureHandle / nvnCommandBufferBindTexture at the stages of its location word
 8043cf20 tera_record_texture_entry        # libs/src/tera/tera_GroundDraw.cpp: a drawn record's texture entry: its placement, per extra descriptor the first ancestor with a ready resource
 8043d290 tera_record_block_write          # libs/src/tera/tera_GroundDraw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)
 8043d720 tera_view_mask_build             # hr/port/terrain/view_mask.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
@@ -557,8 +557,8 @@
 804613c0 elink_switch_start               # docs/graphics/vfx-sim.md "The runtime rules": starts the first child whose condition holds (via elink_switch_select)
 804614c0 elink_switch_select              # docs/graphics/vfx-sim.md "The runtime rules": condition compare 0 == 1 > 2 >= 3 < 4 <= 5 != against the global / local property
 80464840 gamedata_struct_set_string       # docs/graphics/run-requests.md "Start states": (mgr, &char*, &struct handle, member hash): queues the write at mgr+0x638
-80477250 tera_scene_views_reset           # libs/src/tera/tera_ViewUpdate.cpp: tera_view_reset for each view
-804773e0 tera_view_reset                  # libs/src/tera/tera_ViewUpdate.cpp: releases the residency, resets the stages, the eye far away
+80477250 tera_scene_views_reset           # libs/src/tera/tera_View.cpp: tera_view_reset for each view
+804773e0 tera_view_reset                  # libs/src/tera/tera_View.cpp: releases the residency, resets the stages, the eye far away
 80478a60 env_palette_value_get            # docs/graphics/palette-chain.md: game::wm::ResEnvPalette's scalar getter by index (vtable +0x38, scene_env_value_get's call): 0x3c SkyRParam_rayleigh_amplifier (+0x200), 0x3d SkyRParam_mie_symmetrical (+0x1fc), 0x3e SkyRParam_mie_amplifier (+0x1f8)
 8048b8a0 fluid_update                     # docs/graphics/fluid.md 4: from scene_env_procedural_update: picks the active area (max Priority among enabled records), the grid size, and writes the 0x2c0-byte cUBO word by word (copy at 0x8048caa4)
 8048d2f0 map_frame_hook                   # libs/src/gsys/gsys_MapFrame.cpp: writes new heights into a copy of the scene's height map where the game's flags ask for it (HyruleField_Adult, KakarikoVillage, stages 4 and 7)
@@ -604,14 +604,14 @@
 8050fb60 model_unit_env_record_apply      # libs/src/gsys/gsys_ModelList.cpp ApplyEnvRecord: (record, unit)
 8050fdb0 material_set_ctor                # docs/graphics/state-audit.md RE-1: the 0x38-byte [mu+0x38] material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff)
 805100d0 model_cascade_mask_build         # libs/docs/gsys-shadows.md: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
-80511b90 model_unit_actor_info_flags      # libs/src/gsys/gsys_ModelActorInfo.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
+80511b90 model_unit_actor_info_flags      # libs/src/gsys/gsys_ModelList.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 80511d50 model_list_scale_write           # libs/src/gsys/gsys_ModelList.cpp WriteModelListScale: (_, list, scale) shape block row 1
 80511fd0 shape_item_init                  # libs/src/gsys/gsys_ModelItems.cpp: (item, unit, k, allocator) shape items' vfunc +0x10: +8 unit, +0x18 k, +0x1a material, +0x68 SR, +0x70 [[mat]+0x88], +0x1c SR+0x6a8, +0x54 bit 2 = entry b+0xd, +0x80 occlusion query (triangle list LOD 0 and gsys_geometry_culling)
-80512b40 material_option_bool             # libs/src/gsys/gsys_MaterialOptions.cpp: reads a material option by name as a bool
+80512b40 material_option_bool             # libs/src/gsys/gsys_ModelOptions.cpp: reads a material option by name as a bool
 805132f0 model_unit_type_cast             # (object, type) the ModelUnit vtable +0: object when type is the ModelUnit RTTI ([g_84ca3050]) or a base type, else null
 80513400 model_unit_material_param_set   # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x128: (value, mu, material, param) into the material copy, dirty bit
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
-80516980 material_option_string           # libs/src/gsys/gsys_MaterialOptions.cpp: a material option's text by name, or null
+80516980 material_option_string           # libs/src/gsys/gsys_ModelOptions.cpp: a material option's text by name, or null
 80516d50 model_lod_table_write            # docs/graphics/foliage.md "The writer of T+0 / T+4 / T+8": (mgr, unit) per view T+0 = D, +4 = 1, +8 = 1/(D-1); D from the ActorInfo AABB half-diagonal and DisplayRadius
 80516f10 material_set_build               # docs/graphics/state-audit.md RE-1: allocates [mu+0x38] (material_set_ctor), then the per-material flag words (model_shape_flags_from_material)
 80517330 model_shape_item_count           # docs/graphics/injection.md "What hr must answer": ModelUnit +0x1e8, h[mu+0xf4]
@@ -631,11 +631,11 @@
 8051a9a0 model_mgr_shadow_lists_submit    # hr/port/ccs_model80.cpp: the model manager's second-base vfunc +0x10 (vtable 0x84bab508): a model's shapes into the local depth shadow's light / casters' lists, [scene+0xc18] and [scene+0xb08]'s lists; cull_cpu_shapes inlines it at 0x8009fa8c
 8051b050 model_scene_b90_update           # hr/port/ccs_model80.h: (O = [scene+0xb90], model): writes P+0x2c = ±O+0xc from P+0x88 bits 6, 15, 16 (role)
 8051b130 cull_occluder_aabb_test          # hr/port/ccs_model80.h: an occluder's test of a world box (s0..s5); the box form of cull_occluder_sphere_test (role)
-8051b6d0 model_unit_run_buffer_alloc      # libs/src/gsys/gsys_ShapeBindings.cpp AllocModelViewRunBuffer: the model unit's +0x208
+8051b6d0 model_unit_run_buffer_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocModelViewRunBuffer: the model unit's +0x208
 8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
 8051d560 texres_acquire                   # docs/direct/texture-streaming.md: (mgr, BRTI, key, listener): lookup, refcount, unlinks from the LRU
 8051d820 texdata_alloc                    # docs/direct/texture-streaming.md: a td from "aglTextureDataMgr::Unit", evicts the LRU when full
-8051d980 shape_item_view_lists_alloc      # libs/src/gsys/gsys_ShapeBindings.cpp AllocShapeItemViewLists: (item, allocator) +0x78: a submesh run list per view
+8051d980 shape_item_view_lists_alloc      # libs/src/gsys/gsys_ModelItems.cpp AllocShapeItemViewLists: (item, allocator) +0x78: a submesh run list per view
 8051dac0 shape_item_create_default        # libs/src/gsys/gsys_ModelItems.cpp: (unit, k, allocator) the ModelUnit classes' vfunc +0x318: item vtable 0x84c2a130 (drawer draw_occlusion_helper), model_unit_shape_item_set
 8051dba0 shape_item_alloc                 # libs/src/gsys/gsys_ModelItems.cpp: (unit, k, carry, size, allocator) old item -> carry (+0x22, pass slots) and destroyed; memory only when [[FSHP k+0x48]+8]+0x50 == k; copy mask into h[unit+0x14] bits 4-6 and [unit+0x160]+16k+8
 8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
@@ -650,7 +650,7 @@
 80521830 ubo_object_name                  # docs/direct/engine-classes.md: agl::UniformBlock's getName virtual ("agl::UniformBlock")
 80521840 ubo_object_set_buffer            # docs/direct/engine-classes.md: gives a UniformBlock its memory (x1: offset +0x20, size +0x28, pool +0x30, block +0x38; x2 the copies into +0x4a, x3 the elements into +0x48), the total size +0x44, the NVNbuffer at +0x50 and its GPU address +0x80, the CPU address +0x18; as DKB's agl_ssb_set_storage
 80521a70 draw_binding_entries_init        # docs/graphics/program-selection.md "Parts the zoo does not model": a draw binding: copies the shape resource's 23 slot -> entry bytes (+0x5d0) to +0x3b, the entries' program and locations from the pass descriptors, pass -> slot identity map at +0x2c
-80521e20 shape_binding_entries_alloc      # libs/src/gsys/gsys_ShapeBindings.cpp: (resource, &entries, &count, &stride, ctx) the shape item's binding entries behind their GPU memory block
+80521e20 shape_binding_entries_alloc      # libs/src/gsys/gsys_ModelItems.cpp: (resource, &entries, &count, &stride, ctx) the shape item's binding entries behind their GPU memory block
 80522050 ubo_object_block_alloc           # work/assets/native/uniform-buffers.md; games/oot/patches/pools.c: claimed per call site (the allocation table)
 805221a0 gpu_mem_block_new                # games/oot/patches/pools.c: a GPUMemBlockBase object (0x40 bytes, from the heap's allocator or heap_aligned_alloc) given memory by ubo_object_block_alloc (one copy); 34 callers, agl_driver_mgr_dl's lists among them
 805224d0 occlusion_query_alloc           # libs/src/gsys/gsys_ModelInstanceInit.cpp QueryBlock::Allocate: (query, heap, rows, slots) its own report memory
@@ -679,7 +679,7 @@
 805848d0 cull_header_bind_named           # games/oot/patches/cull_lists.c: the same for a header list's two-copy block # ?
 80585c40 cull_list_bind_named             # games/oot/patches/cull_lists.c: binds a culling list's current block (x3 the list + 8: cur, ring_n, ring) by resource name (strcmp) at a program's stages, as storage or uniform
 80586fd0 cull_object_b_frame               # games/oot/patches/cull_lists.c: culling object b's frame step (cull_frame_begin, a job worker): actor_records_read_b over its lists, then flips the grass-cut list (+0x50) and reads the count (member 4) of the current copy (a row gives 0 for a copy no pass reset); the game's zero (0x80587230) and its flush are NOPs # ? the rest; libs/src/gsys/gsys_FoliageScene.cpp
-805879e0 cull_frame_begin                 # docs/direct/pool-users.md: the frame's culling preparation on the main thread; calls cull_gpu_lists_reset # ?; libs/src/gsys/gsys_FoliageCullFrame.cpp
+805879e0 cull_frame_begin                 # docs/direct/pool-users.md: the frame's culling preparation on the main thread; calls cull_gpu_lists_reset # ?; libs/src/gsys/gsys_FoliageScene.cpp
 80587b30 cull_gather_queue_pop            # libs gsys_Foliage.h: (C+0x2ad0): the next gather query of the culling context, or null
 80587c80 vegetation_ctx_update            # hr/foliage.cpp: (arg0 culling ctx, arg1 view: +0x10 eye, +0x28 view dir, +0x230.. planes, +0x3dc sun dir, +0x470/+0x478 matrices, +0x480/+0x488 UboCtx copies of 0x88) per copy i < [arg1+0x480] (loop head 0x80588540): member 0 view matrix product (0x8058861c), member 9 main-view planes (+0x4c0), member 10 memcpy 0x120 cascade planes (+0x520), member 11 shadow margin dots (+0x640), member 1/2 eye (+0x40/+0x50), member 12 (1,1,1,1) +0x650, member 4 debug flag +0x60, member 7 wind 8 words from [[g_84c9e898]+0x578]+0x12bc (+0x70); then the 0x430-byte cFoliageGlobalParam struct at sp+0x168 is memcpy'd to member 8 = UboCtx +0x90 (0x80589d20; struct offset s = UboCtx +0x90+s), copy index member 3 (+0x5c, 0x80589d48), member 5 frame count [arg0+0x2a40] (+0x64), member 6 step rate [arg0+0x2a3c] (+0x68), member 13 cSubgroupsPerType prefix sums of ceil(n/32) (+0x660, 0x80589eac)
 8058c800 foliage_contact_segment_push     # docs/graphics/injection.md "The foliage at the seam": (id, F, p0, p1, flag, flag) into the back buffer of C+0x13f8 under mutex C+0x13d0
@@ -694,7 +694,7 @@
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
 805cd570 bake_data_element_parse          # docs/graphics/light-probes.md "Open questions": bkdat DataElement (0x88, vtable 0x84c7a298) +0xa8: ModelElements (stride 0x38: +0x20 the prefix sum of earlier OriginalMaterialCounts, +0x24 count, +0x28 Guid, +0x30 ModelName), MaterialElements (stride 0x28), +0x84 the record total
-805ce4c0 byml_try_get_int                 # libs/src/agl/agl_Parameter.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
+805ce4c0 byml_try_get_int                 # libs/src/agl/agl_Byml.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
 805cf0e0 placement_slot_seed_init         # docs/graphics/blocks-camera.md "Other shape and material words": slot+8 = murmur3_32(decimal(slot+0x88 Hash)), at banc load
 805d26b0 u64_to_decimal                   # docs/graphics/blocks-camera.md "Other shape and material words": writes a u64 as decimal digits, returns the end
 805d3de0 actor_info_fill                  # libs/src/gsys/gsys_ActorInfoParam.cpp FillActorInfoRecord; docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
@@ -810,7 +810,7 @@
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 80689bf0 util_hash_murmur64a_cstr         # the heavy-functions analysis (agent/heavy-funcs): MurmurHash64A over a NUL-terminated string (multiplier 0xc6a4a7935bd1e995)
 8068d9b0 actor_preactor_compose_job       # docs/graphics/pre-actor.md: the PreActorModelCompose job: loads PreActorRenderInfo models, builds the type models
-8068eee0 tera_scene_view_frame_write      # libs/src/tera/tera_ViewBlock.cpp: Scene::WriteViewBlock: the frame values of a view block
+8068eee0 tera_scene_view_frame_write      # libs/src/tera/tera_View.cpp: Scene::WriteViewBlock: the frame values of a view block
 80696910 color_copy_second_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80696dd0 color_copy_end_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80697170 color_copy_texture_part_draw  # named by its place in libs (gsys_ColorCopy.cpp)
@@ -1084,7 +1084,7 @@
 80a33720 tera_scene_node_ids              # hr/port/terrain/node_ids.cpp: after a tscb load: levels, paths, ids by level, scene +7 / +0x1e48, the id table +0x58 and the serial-sorted list +0x68
 80a33960 tera_node_ids_at_level           # hr/port/terrain/node_ids.cpp: numbers the nodes of one level depth-first from a counter (+2)
 80a33a00 tera_node_levels                 # hr/port/terrain/node_ids.cpp: level = the parent's + 1 (mod 16), path +8 (base 4), the max level
-80a33ad0 tera_scene_view_refresh          # libs/src/tera/tera_ViewBlock.cpp: (scene, view index, both copies): the view block's members; the node id pass calls it for every view
+80a33ad0 tera_scene_view_refresh          # libs/src/tera/tera_View.cpp: (scene, view index, both copies): the view block's members; the node id pass calls it for every view
 80a34330 tera_scene_unload                # lets go of the nodes and their textures; libs/src/tera/tera_SceneUnload.cpp
 80a34640 tera_scene_request_levels        # hr/port/terrain/node_ids.h: (scene, levels, request): walks the top levels requesting (f_80a3b380) or dropping (f_80a3b210) the nodes' resources # ?: the rest not read
 80a34ab0 tera_scene_set_folder            # (scene, &path, strip): the scene's folder, its last part (+0x48), flags bit 14
@@ -1101,7 +1101,7 @@
 80a37fe0 path_slashes_replace # both slashes to a separator, optionally lower case
 80a38800 tera_scene_init                  # docs/graphics/terrain.md STOPGAP(terrain-lod): the tera scene (0x3450 bytes): its heap, the view entries (0xf8 bytes, count +0x1e28, base +0x1e30), their ubo objects
 80a39c40 tera_scene_view_setup            # libs/src/tera/tera_View.cpp (also hr/terrain.cpp); docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
-80a39e90 tera_scene_view_descriptors      # libs/src/tera/tera_ViewUpdate.cpp: which descriptors each view's residency loads (flags bits 6 and 7)
+80a39e90 tera_scene_view_descriptors      # libs/src/tera/tera_View.cpp: which descriptors each view's residency loads (flags bits 6 and 7)
 80a39ff0 tera_view_init                   # hr/terrain.cpp: view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges
 80a3a1f0 tera_view_ranges_update          # hr/port/terrain/view_ranges.cpp (also hr/terrain.cpp): arg bit 0: tera_lod_ratios(m = +0x3c, 0.5), the view's ranges (f 1), each stage's (f view +0x55c), meshes, g_84d66840, +0x5a0 |= 0x20; else +0x5a0 |= 0x10
 80a3a2d0 tera_view_set_size               # hr/port/terrain/view_ranges.cpp (also hr/terrain.cpp): view +0x44 and every stage's r[0] = 2 x S+0x20 x S+0x24, r[1] (+4) = the size when > 0; recomputes the ranges, meshes, g_84d66840, +0x5a0 |= 0x20
@@ -1113,8 +1113,8 @@
 80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
 80a3bbd0 tera_view_update                 #docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
-80a3bd70 tera_view_refresh                # libs/src/tera/tera_ViewUpdate.cpp: ranges, residency and meshes when something changed
-80a3bec0 tera_view_origin_update          # libs/src/tera/tera_ViewUpdate.cpp: the root's place, the last eye, the height range
+80a3bd70 tera_view_refresh                # libs/src/tera/tera_View.cpp: ranges, residency and meshes when something changed
+80a3bec0 tera_view_origin_update          # libs/src/tera/tera_View.cpp: the root's place, the last eye, the height range
 80a3bfc0 tera_lod_ranges_scale            # hr/port/terrain/view_ranges.cpp: (r, ratios, f): r +8 + 4i = (f x r[0]) x ratio i
 80a3c0d0 tera_lod_ratios                  # hr/port/terrain/view_ranges.cpp: 16 (start, end) pairs: end_k = h^k, start_15 = 0, start_k = fma(end_k - start_k+1, m, start_k+1)
 80a3c1e0 tera_view_select                 # libs/src/tera/tera_View.cpp (also hr/terrain.cpp): per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
@@ -1259,7 +1259,7 @@
 80cb4c40 vegetation_default4leaf_params      # docs/graphics/foliage.md STOPGAP(foliage-blocks): [mgr+0x248] = [mgr+0x244] + [mgr+0xae0]; per Default4Leaf list entry j (mgr+0xae8) id [mgr+0x244]+j: its ResShootLeaf looked up in the mgr+0x880 map, registered and packed; libs/src/gsys/gsys_FoliageParam.cpp
 80cb56e0 vegetation_undergrowth_leaf_params  # docs/graphics/foliage.md STOPGAP(foliage-blocks): [mgr+0x240] = 0, [mgr+0x244] = the ResShootLeaf set count [mgr+0x888]; per set member i (id i, <= 0x11f) registers it, copies 0x40 bytes to the mgr+0x130 block and 0x90 to mgr+0x1b8 at id; then the 0x4000 block (mgr+0x250) from set mgr+0x6a0 (f_80cae3f0); per id writes SsboVegeBehaviour_Ornament (mgr+0x580) member 0 word = EnableGrassCut (+0x10c) | DisableDepthShadow (+0x10a) << 1 (0x80cb5900..0x80cb592c)
 80cb5d30 vegetation_shoot_param_register   # docs/graphics/foliage.md STOPGAP(foliage-blocks): packs one ShootLeaf param (0x40) and its 0x90 record from a ResShootLeaf handle + extra; the caller supplies the id (set index or list position); its ldadds are handle refcounts # ?
-80cc1f90 byml_iter_size                   # libs/src/agl/agl_Parameter.cpp: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
+80cc1f90 byml_iter_size                   # libs/src/agl/agl_Byml.cpp: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
 80cd0ea0 gamedata_get_string              # docs/parked-patches.md: GameDataMgr String64 by MurMur3 name hash
 80cf8c50 ndsr_layer_ctor                  # games/oot/patches/ndsr.c: the "aglndsr" layer (a model scene's +0x200, a graphics scene's +0x1d58): its stage pointer +0x2f8 = 0
 80cf8cc0 ndsr_layer_params_init           # games/oot/patches/ndsr.c: the "aglndsr" layer's parameters: enable +0x70, view_enable_mask +0x90, upscale_ratio +0xb0, two_step_upscale_ratio_threshold +0xd0, vr_upscale_ratio "倍率 (dynamic ratio)" +0xf0, vr_enable_dithering +0x110, vr_sharpening_amount +0x130 (read by ndsr_stage_update)
@@ -2232,7 +2232,7 @@
 83622b50 proj_shadow_items_bind           # libs/docs/gsys-shadows.md: finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
 83626d20 pass_shadow_mask_temp            # docs/direct/render-targets.md, work/assets/native/rt-alloc.md sites: "shadow_mask_temp"
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
-83628800 model_unit_draw_items_count      # libs/src/gsys/gsys_ShapeBindings.cpp NotifyModelInstancesChanged: +0x20 = +0x1c, the shapes and the instances
+83628800 model_unit_draw_items_count      # libs/src/gsys/gsys_ModelItems.cpp NotifyModelInstancesChanged: +0x20 = +0x1c, the shapes and the instances
 8363c470 cull_instances_view              # libs/docs/gsys-culling.md: per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entry 76; entries 79 = 0x812342c0 and 111 = 0x83647b20 are the template's single-view entries placed apart with their callees inlined, 108 = 0x83646ba0 a middle-view entry: hr/port/cull/instances_view.h)
 83646ba0 cull_instances_view_e108         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 108 (group 27 middle view: view tests + cascade mask), the template body by line; the same code as entries 96/100/104; called from cull_cpu_shapes 0x800a4104 (base 108 + first·2 + last)
 83647b20 cull_instances_view_e111         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 111 (group 27, single view: view tests + cascade mask), the template body with every callee inlined (cull_query_rotate_pair, cull_query_block_alloc and its transient NVNbuffer Init/Finalize, cull_cascade_mask_instance, cull_arena_commit, ...), all compared equal to the out-of-line bodies (hr/port/README.md row 21); was ubo_transient_buffer_wrap (wrong)

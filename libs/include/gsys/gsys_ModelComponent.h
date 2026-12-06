@@ -204,14 +204,14 @@ struct ProbePointSceneList {
     u32 current = 0;                            // +0xf18
 };
 
-// ---- gsys_ModelComponentCalls.cpp ----
+// ---- gsys_ModelComponent.cpp ----
 
 /// The model's light time table key, and the flags its infos ask for
 void ApplyLightTimeTable(ModelComponent& component, const u32* pKeyHash, ModelList& list);
 bool IsEnvBlockMaterialReset(const ModelEnvBlock& env, const agl::utl::ParameterTypeId& type);
 bool IsProbePointFromModel();
 
-// ---- gsys_ModelPoint.cpp ----
+// ---- gsys_ModelList.cpp ----
 
 /// The spheres of the units the model's point is computed from, when they are out of date
 void PrepareModelPoint(ModelList& list);

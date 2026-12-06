@@ -65,7 +65,7 @@ private:
     void InitRecord(const char* pName, s16 index);
 };
 
-/// A record from its name (gsys_ActorInfoRecord.cpp); `fromParam`: not from the ActorInfo values
+/// A record from its name (gsys_ActorInfoParam.cpp); `fromParam`: not from the ActorInfo values
 void FillActorInfoRecord(ActorInfoRecord& record, s32 fromParam);
 void CalcActorInfoBounds(ActorInfoBounds& bounds, ActorInfoRecord& record);
 
@@ -75,7 +75,7 @@ const ActorInfoValues* FindActorInfoValues(const char* pName);
 /// From the actor's ActorParam file and its SystemSetting
 void FillActorInfoRecordFromParam(ActorInfoRecord& record);
 
-/// A path's file name up to its first dot; and an actor's name (gsys_ActorInfoRecord.cpp)
+/// A path's file name up to its first dot; and an actor's name (gsys_ActorInfoParam.cpp)
 void CopyActorFileName(char (&out)[0x40], const char* pPath);
 void CopyActorName(char (&out)[0x40], const char (&name)[0x40]);
 

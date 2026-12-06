@@ -2,10 +2,18 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
+#include "engine/engine_Calls.h"
 #include "nn/util/util_Arithmetic.h"
 #include "tera/tera_GridMesh.h"
+#include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
+#include "tera/tera_System.h"
+
+#include <atomic>
+#include "nn/util/util_Memory.h"
+#include "tera/tera_GroundSelect.h"
 
 namespace tera {
 namespace {
@@ -140,5 +148,385 @@ void SceneViewSetup(Scene* scene, u32 mode) {
         ViewRangesUpdate(view, 1);
     }
 }
+
+namespace {
+
+constexpr u8 kNormalKind = 1;
+constexpr f32 kFractionMax = 0.999f;
+constexpr f32 kFixedPointOne = 4096.0f;
+
+// The members of a view's block.
+namespace ViewMember {
+constexpr s32 Size = 0;
+constexpr s32 Centre = 1;
+constexpr s32 Eye = 2;
+constexpr s32 NormalMapSize = 3;
+constexpr s32 Unk5 = 5;
+constexpr s32 Unk6 = 6;
+constexpr s32 Phase = 7;
+constexpr s32 SystemParam = 8;
+constexpr s32 Override = 9;
+constexpr s32 MaterialParams = 10;
+constexpr s32 MaterialColors = 11;
+constexpr s32 Tiles = 12;
+}  // namespace ViewMember
+
+nn::util::Float4 PackMaterial(const MaterialParams& material) {
+    // (two values in one float: the integer part a fixed-point number, the fraction the other)
+    const f32 packed = std::floor(material.unk_10 * kFixedPointOne) + std::min(material.unk_0c, kFractionMax);
+    return {material.unk_04, material.unk_08, static_cast<f32>(material.texture_layer), packed};
+}
+
+nn::util::Float4 GetMaterialColor(const DrawerUnit* drawer, u32 index) {
+    if (drawer == nullptr) return {0.0f, 0.0f, 0.0f, 1.0f};
+    return drawer->material_colors[index < DrawerUnit::kColorCount ? index : 0];
+}
+
+}  // namespace
+
+System& System::GetInstance() { return *static_cast<System*>(hr_pDrawGlobals); }
+
+void Scene::ViewRefresh(u32 viewIndex, bool allCopies) {
+    DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
+    agl::UniformBlock& block = entry.view_block;
+
+    const f32 heightRange = height_hi - height_lo;
+    const Descriptor& normalMap = *FindDescriptor(kNormalKind);
+    const f32 normalMapSize = static_cast<f32>(normalMap.texels + normalMap.border * 2);
+    const System& system = System::GetInstance();
+    const u32 materialCount = view_slots[0] != nullptr ? view_slots[0]->material_count : 0;
+
+    nn::util::Float4 params[kMaterialCount] = {};
+    nn::util::Float4 colors[kMaterialCount];
+    std::fill(std::begin(colors), std::end(colors), nn::util::Float4{1.0f, 0.0f, 0.0f, 1.0f});
+    for (u32 i = 0; i < materialCount; i++) {
+        params[i] = PackMaterial(materials[i]);
+        colors[i] = GetMaterialColor(static_cast<const DrawerUnit*>(view_slots[0]), i);
+    }
+    // (one copy alone gets the whole arrays)
+    const u32 written = allCopies ? materialCount : kMaterialCount;
+
+    const u32 copies = allCopies ? 2 : 1;
+    for (u32 copy = 0; copy < copies; copy++) {
+        if (allCopies) block.SetCurrentCopy(copy);
+        block.WriteMember(ViewMember::Size, {world_scale * root_size, heightRange, heightRange / normal_map_scale, 0.0f});
+        // (the engine adds the offset twice)
+        block.WriteMember(ViewMember::Centre, {offset_x + (world_scale * root_x + offset_x), offset_y,
+                                               offset_z + (world_scale * root_z + offset_z), 0.0f});
+        block.WriteMember(ViewMember::NormalMapSize, {normalMapSize, 1.0f / normalMapSize, 0.0f, 0.0f});
+        block.WriteMember(ViewMember::SystemParam, {system.unk_0a8, system.unk_0ac, 0.0f, 0.0f});
+        if (materialCount != 0) {
+            block.WriteMemberVectors(ViewMember::MaterialParams, params, static_cast<s32>(written));
+            block.WriteMemberVectors(ViewMember::MaterialColors, colors, static_cast<s32>(written));
+        }
+        if (entry.view->tile_count != 0) {
+            block.WriteMemberVectors(ViewMember::Tiles, entry.view->tiles, static_cast<s32>(entry.view->tile_count));
+        }
+        if (view_block_writer != nullptr) view_block_writer->Write(*this, copy, block);
+        block.FlushCurrentCopy();
+    }
+    if (allCopies) block.SetCurrentCopy(block_copy);
+}
+
+bool Scene::HasViewBlocks() const {
+    constexpr u32 kReady = static_cast<u32>(SceneFlag::kCreated) | static_cast<u32>(SceneFlag::kStreaming);
+    return (flags & kReady) == kReady && root != nullptr;
+}
+
+void Scene::WriteViewBlock(u32 viewIndex) {
+    constexpr u32 kViewSlots = 3;
+    const System& system = System::GetInstance();
+    const bool isUpdating = (system.flags & System::Flag_UpdateViews) == System::Flag_UpdateViews;
+    DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
+    const auto isActive = [](const SceneView* slot) { return slot != nullptr && slot->active != nullptr; };
+    if (view_slots != nullptr && std::any_of(view_slots, view_slots + kViewSlots, isActive) &&
+        ((entry.block_dirty & 1) != 0 || isUpdating)) {
+        ViewRefresh(viewIndex, (entry.block_dirty & 1) != 0);
+        entry.block_dirty = 0;
+    }
+
+    // Two waves half a period apart: where each is, and how much of the second shows
+    const f32 phase = static_cast<f32>(system.time * static_cast<f64>(system.unk_0b4 * 0.5f));
+    const f32 first = phase - std::floor(phase);
+    const f32 second = phase + 0.5f - std::floor(phase + 0.5f);
+    const f32 twice = first + first;
+    const f32 weight = 1.0f - (twice > 1.0f ? 2.0f - twice : twice);
+
+    const f32 updating = isUpdating ? 1.0f : 0.0f;
+    f32 shift = 0.0f;
+    f32 isUnk25 = 0.0f;
+    if (system.draw_override != nullptr) {
+        if ((system.draw_override->flags & DrawOverride::Flag_Unk24) != 0) shift = -1.0f;
+        if ((system.draw_override->flags & DrawOverride::Flag_Unk25) != 0) isUnk25 = 1.0f;
+    }
+    const f32 unk0 = system.unk_0b0 + system.unk_0b0;
+    const f32 unk1 = system.unk_0bc + system.unk_0bc;
+
+    const agl::UniformBlock& block = entry.view_block;
+    block.WriteMember(ViewMember::Eye, {entry.eye[0], entry.eye[1], entry.eye[2], 0.0f});
+    block.WriteMember(ViewMember::Unk5, {0.0f, system.unk_0a0, updating, 1.0f - updating});
+    block.WriteMember(ViewMember::Unk6, {system.unk_0b8 * 0.5f, unk0, unk1, -(unk1 * unk0)});
+    block.WriteMember(ViewMember::Phase, {phase, first, second, weight});
+    block.WriteMember(ViewMember::SystemParam, {system.unk_0a8, system.unk_0ac, 0.0f, 0.0f});
+    block.WriteMember(ViewMember::Override, {shift, shift, isUnk25, updating});
+    block.FlushCurrentCopy();
+}
+
+
+namespace {
+
+constexpr f32 kFarEye = 1000000.0f;       // an eye no real one is near to: the next update always moves
+constexpr f32 kRefreshDistanceSq = 1.0f;  // how far the eye or the root moves before the view is made anew
+constexpr f32 kRangeScaleStep = 0.01f;
+
+}  // namespace
+
+u32 DrawView::s_Resolution = 0;
+
+void Mutex::Lock() { nn::os::LockMutex(reinterpret_cast<nn::os::MutexType*>(this)); }
+void Mutex::Unlock() { nn::os::UnlockMutex(reinterpret_cast<nn::os::MutexType*>(this)); }
+
+GridMesh* GridMesh::CastFrom(LodMesh* mesh) { return reinterpret_cast<GridMesh*>(mesh); }
+
+void StageHeader::Select(Scene* scene, ViewContext* ctx, u32 index, u32 frameParity) {
+    GroundSelect(GroundStage::CastFrom(this), scene, ctx, index, frameParity);
+}
+
+void StageHeader::Reset() {
+    GroundStage& ground = *GroundStage::CastFrom(this);
+    ground.records.clear();
+    ground.seams_z.clear();
+    ground.seams_x.clear();
+}
+
+u32 StageHeader::WriteTiles(nn::util::Float4* out, u32) {
+    constexpr u32 kLevels = 8;
+    const GroundStage& ground = *GroundStage::CastFrom(this);
+    nn::util::CopyMemory(out, ground.lod_rows, sizeof ground.lod_rows);
+    out += std::size(ground.lod_rows);
+    for (u32 k = 0; k < kLevels; k++) {
+        const f32 scale = static_cast<f32>(1u << k);
+        out[k] = {scale, scale * 0.5f, 1.0f / scale, 2.0f / scale};
+    }
+    return static_cast<u32>(std::size(ground.lod_rows)) + kLevels;
+}
+
+bool DrawView::IsAllGround() const {
+    for (const void* stage : stages) {
+        if (static_cast<const StageHeader*>(stage)->type != kGroundStageType) return false;
+    }
+    return true;
+}
+
+void DrawView::SelectMeshes(GridMesh** meshes, u32 resolution) {
+    const PatchMeshes& patch = *System::GetInstance().patch_meshes;
+
+    u32 index;
+    switch (resolution) {
+        case 4: index = 0; break;
+        case 8: index = 1; break;
+        case 16: index = 2; break;
+        case 32: index = 3; break;
+        case 64: index = 4; break;
+        default: return;
+    }
+    const SeamMeshes& seams = patch.seams[index];
+    const SeamMeshes& halfSeams = index == 0 ? patch.half_seams : patch.seams[index - 1];
+    meshes[0] = GridMesh::CastFrom(patch.patches[index + 1]);
+    meshes[1] = GridMesh::CastFrom(patch.patches[index]);
+    meshes[2] = GridMesh::CastFrom(seams.z);
+    meshes[3] = GridMesh::CastFrom(halfSeams.z);
+    meshes[4] = GridMesh::CastFrom(seams.x);
+    meshes[5] = GridMesh::CastFrom(halfSeams.x);
+}
+
+void DrawView::StoreResolution(u32 value) {
+    s_Resolution = value;
+}
+
+void DrawView::UpdateOrigin(const Scene& scene, const f32 eye[3]) {
+    const f32 dx = last_eye[0] - eye[0];
+    const f32 dy = last_eye[1] - eye[1];
+    const f32 dz = last_eye[2] - eye[2];
+    f32 movedSq = std::fma(dx, dx, dz * dz);
+    if (params.mode_3d != 0 || level_base != 0) movedSq = std::fma(dz, dz, std::fma(dx, dx, dy * dy));
+
+    const f32 size = scene.world_scale * scene.root_size;
+    const f32 x = scene.world_scale * scene.root_x + scene.offset_x;
+    const f32 z = scene.world_scale * scene.root_z + scene.offset_z;
+    const bool rootMoved = root_size != size || std::fma(root_x - x, root_x - x, (root_z - z) * (root_z - z)) > kRefreshDistanceSq;
+    const bool changed = rootMoved || (flags & Flag_ForceOrigin) != 0;
+
+    root_size = size;
+    root_x = x;
+    root_z = z;
+    flags = static_cast<u16>(flags & ~Flag_OriginChanged);
+    if (changed) flags |= Flag_OriginChanged;
+    if (movedSq > kRefreshDistanceSq) {
+        last_eye[0] = eye[0];
+        last_eye[1] = eye[1];
+        last_eye[2] = eye[2];
+        flags |= Flag_RangesSet;
+    }
+    params.height_lo = scene.height_lo;
+    params.height_hi = scene.height_hi;
+}
+
+void DrawView::ResetStages() {
+    for (void* stage : stages) static_cast<StageHeader*>(stage)->Reset();
+}
+
+void DrawView::Reset(Scene& scene) {
+    flags = static_cast<u16>(flags & ~Flag_Reset);
+    residency->ReleaseAll(scene);
+    mutex.Lock();
+    ResetStages();
+    if (height_queries != nullptr) height_queries->count = 0;
+    mutex.Unlock();
+    last_eye[0] = kFarEye;
+    last_eye[1] = kFarEye;
+    last_eye[2] = kFarEye;
+}
+
+void DrawView::Refresh(Scene& scene, const f32 eye[3], bool reset) {
+    constexpr u16 kRangeFlags = Flag_RangesDirty | Flag_OriginChanged;
+    UpdateOrigin(scene, eye);
+    if (reset) {
+        Reset(scene);
+        flags |= Flag_RangesSet;
+    }
+
+    if (reset || (flags & kRangeFlags) != 0) {
+        f32 ratios[32];
+        LodRatios(ratios, lod_split, 0.5f);
+        LodRangesScale(&ranges, ratios, 1.0f);
+        for (void* stage : stages) LodRangesScale(GroundStage::GetStageRanges(stage), ratios, stage_range_scale);
+    }
+    if (reset || (flags & (kRangeFlags | Flag_RangesSet)) != 0) residency->Update(scene, eye, true);
+    if (reset || (flags & kRangeFlags) != 0) SelectViewMeshes();
+}
+
+bool DrawView::Update(f32 rangeScale, Scene& scene, const f32 eye[3]) {
+    u16 before = flags;
+    if (stage_range_scale != rangeScale) {
+        before |= Flag_RangesDirty;
+        stage_range_scale = rangeScale;
+        flags = before;
+    }
+
+    const bool isStreaming = (scene.flags & static_cast<u32>(SceneFlag::kResident)) != 0;
+    if (isStreaming) {
+        Refresh(scene, eye, (before & Flag_Reset) != 0);
+    } else if ((before & Flag_Reset) != 0) {
+        Reset(scene);
+    }
+
+    flags ^= Flag_FrameParity;
+    mutex.Lock();
+    ResetStages();
+    mutex.Unlock();
+
+    const System& system = System::GetInstance();
+    constexpr u32 kSceneDraw = static_cast<u32>(SceneFlag::kResident) | static_cast<u32>(SceneFlag::kDraw);
+    if ((system.flags & System::Flag_Draw) == System::Flag_Draw && system.unk_200 == 0 &&
+        (scene.flags & kSceneDraw) == kSceneDraw) {
+        Select(&scene, eye);
+        tile_count = 0;
+        for (void* stage : stages) {
+            const u32 first = tile_count;
+            tile_count += static_cast<StageHeader*>(stage)->WriteTiles(&tiles[first < kTileCount ? first : 0], kTileCount - first);
+        }
+    }
+
+    bool changed = (before & Flag_Changed) != 0;
+    if (isStreaming) {
+        changed = changed || (flags & Flag_RangesDirty) != 0;
+        flags = static_cast<u16>(flags & ~(Flag_RangesDirty | Flag_RangesSet));
+    }
+    return changed;
+}
+
+void Scene::UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask) {
+    constexpr u32 kUpdate = static_cast<u32>(SceneFlag::kCreated) | static_cast<u32>(SceneFlag::kStreaming);
+    if ((flags & kUpdate) != kUpdate || root == nullptr) return;
+
+    nn::os::AcquireReadLock(&views_lock);
+    DrawViewEntry& entry = views.get(static_cast<s32>(viewIndex));
+    nn::os::LockMutex(&entry.mutex);
+
+    entry.visible = entry.enabled;
+    if ((entry.change_mask & changeMask) != 0) {
+        if (entry.eye_changed == 1) entry.update_request = 1;
+        if (std::abs(entry.range_scale - rangeScale) > kRangeScaleStep) {
+            entry.update_request = 1;
+            entry.range_scale = rangeScale;
+        }
+    }
+    if ((entry.view->flags & (DrawView::Flag_ForceUpdate | DrawView::Flag_ForceOrigin)) != 0) entry.update_request = 1;
+
+    if (entry.enabled != 0) {
+        // A request is taken (it stays when the scene asks for an update every frame).
+        u32 expected = 1;
+        const u32 next = (flags & static_cast<u32>(SceneFlag::kUpdateAlways)) != 0 ? 1 : 0;
+        const bool requested = std::atomic_ref<u32>(entry.update_request).compare_exchange_strong(expected, next);
+        if (requested || (System::GetInstance().flags & System::Flag_UpdateViews) == System::Flag_UpdateViews) {
+            entry.eye[0] = entry.next_eye[0];
+            entry.eye[1] = entry.next_eye[1];
+            entry.eye[2] = entry.next_eye[2];
+            entry.frames_since_update = 0;
+            entry.eye_changed = 0;
+            if (entry.view->Update(entry.range_scale, *this, entry.eye)) {
+                for (DrawViewEntry& other : views) other.block_dirty = 1;
+            }
+        }
+    }
+    nn::os::UnlockMutex(&entry.mutex);
+    nn::os::ReleaseReadLock(&views_lock);
+}
+
+void Scene::ResetViews(bool locked) {
+    if (locked) nn::os::AcquireReadLock(&views_lock);
+    if (slots_changed == 1) {
+        SortNodeResources(root, descriptors);
+        slots_changed = 0;
+    }
+    for (DrawViewEntry& entry : views) {
+        if (locked) nn::os::LockMutex(&entry.mutex);
+        entry.view->Reset(*this);
+        if (locked) nn::os::UnlockMutex(&entry.mutex);
+    }
+    if (locked) nn::os::ReleaseReadLock(&views_lock);
+}
+
+void Scene::ResetHiddenViews() {
+    if ((flags & static_cast<u32>(SceneFlag::kCreated)) == 0) return;
+    nn::os::AcquireReadLock(&views_lock);
+    for (s32 i = 0; i < views.size(); i++) {
+        DrawViewEntry& entry = views[i];
+        if ((entry.visible & 1) != 0 || (entry.keep & 1) != 0) continue;
+        nn::os::LockMutex(&entry.mutex);
+        entry.view->Reset(*this);
+        nn::os::UnlockMutex(&entry.mutex);
+    }
+    nn::os::ReleaseReadLock(&views_lock);
+
+    flags &= ~static_cast<u32>(SceneFlag::kResetPending);
+    nn::os::AcquireReadLock(&views_lock);
+    StreamRefresh(false, true);
+    nn::os::ReleaseReadLock(&views_lock);
+}
+
+void Scene::SelectViewDescriptors() {
+    for (DrawViewEntry& entry : views) {
+        entry.view->residency->ReleaseAll(*this);
+        entry.view->residency->SelectDescriptors(*this);
+    }
+    for (DrawViewEntry& entry : views) {
+        entry.view->last_eye[0] = kFarEye;
+        entry.view->last_eye[1] = kFarEye;
+        entry.view->last_eye[2] = kFarEye;
+    }
+}
+
 
 }  // namespace tera
