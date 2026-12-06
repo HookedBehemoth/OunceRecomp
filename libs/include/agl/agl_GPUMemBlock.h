@@ -190,7 +190,7 @@ GPUMemBlockBase* CreateGPUMemBlock(const GPUMemBlockDesc& desc, s32 copies);
 struct GPUMemAddress {
     u64 offset = 0;                              // +0x00: in the pool
     u32 poolSerial = 0;                          // +0x08
-    const detail::MemoryPool* pPool = nullptr;   // +0x10
+    detail::MemoryPool* pPool = nullptr;         // +0x10
     const GPUMemBlockBase* pBlock = nullptr;     // +0x18: the range's owner
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);

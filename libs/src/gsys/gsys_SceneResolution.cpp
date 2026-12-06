@@ -279,9 +279,9 @@ bool IsDemoEnding() {
 void UpdateLod(RmScene& scene, u32 consoleMode) {
     constexpr u32 kDemoEnding = 1u << 13;
     void* pType = engine::pLodParamType;
-    const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
+    const LodParam& param = *scene.pLodParamResource->pParam;
     const bool isEnding = IsDemoEnding();
-    const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = FocusMode::kDirect;
+    scene.pB78->mode = FocusMode::kDirect;
     auto& quality = *reinterpret_cast<SunShadowQuality*>(scene.pQuality);
     if (isEnding) {
         quality.flags |= kDemoEnding;
@@ -332,7 +332,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         if ((pHolder->flags88 & kHasFocus) != kHasFocus) continue;
         const RmCascadeOwner& cascades = *scene.pCascades;
         const f32 wanted = cascades.pRecords[view < cascades.count ? view : 0].focus;
-        FocusSet& focus = *const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78));
+        FocusSet& focus = *scene.pB78;
         focus.pViews[view < focus.viewCount ? view : 0].target = wanted != wanted ? kDefaultFocus : wanted;
         SmoothViewFocus(focus, view, pHolder, static_cast<const FrameTimer*>(hr_pFrameTimer)->step);
         scene.pDofSettings->pViews[view < static_cast<u32>(scene.pDofSettings->viewCount) ? view : 0].nearestDistance = focus.pViews[0].focus;
@@ -389,7 +389,7 @@ void ChooseScale(RmScene& scene, const DisplaySettings& settings, u32 consoleMod
 
     ResolutionFrame frame;
     const RmItem& item = scene.pItems[0];
-    const auto& camera = *reinterpret_cast<const sead::Camera*>(item.pLightAnchor);
+    const sead::Camera& camera = *item.pLightAnchor;
     std::copy_n(&camera.getViewMatrix().m[0][0], std::size(frame.camera), frame.camera);
     frame.sizeStep = GetSizeStep(scene);
     const s32 size = static_cast<s32>(scene.outputSize * scene.resolutionScale);
@@ -473,7 +473,7 @@ void UpdateScene(RmScene& scene, bool isPaused) {
     if (agl::env::CubeManager* pProbes = pipeline.pProbes) {
         const SlotSource& source = *scene.pSlotSource;
         const auto& system = *static_cast<const SystemTextures*>(hr_pSystemTextures);
-        const auto& staticShadow = reinterpret_cast<const StaticShadowDraw&>(pipeline.shadowModule.staticShadowDraw);
+        const StaticShadowDraw& staticShadow = pipeline.shadowModule.staticShadowDraw;
         pProbes->SetSystemTexture(4, reinterpret_cast<const SlotTextureView*>(&staticShadow.sampler));
         pProbes->SetSystemTexture(26, (source.flags & SlotSource::Flag_OwnTexture) != 0 ? &source.texture : system.pProbeTexture);
     }

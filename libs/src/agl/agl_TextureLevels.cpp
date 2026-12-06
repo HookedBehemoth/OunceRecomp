@@ -89,7 +89,7 @@ void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture,
     BindProgram(holder, program);
     {
         Sampler sampler(true);
-        sampler.Set(const_cast<RegisteredTextureData*>(&texture));
+        sampler.Set(&texture);
         sampler.Bind(holder, program, 0);
     }
     const u32 lowerLevels = shape.levels - 1;
@@ -129,7 +129,7 @@ void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture)
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
 
     Sampler sampler(false);
-    sampler.Set(const_cast<RegisteredTextureData*>(&texture));
+    sampler.Set(&texture);
     auto& data = reinterpret_cast<TextureSamplerData&>(sampler.Get());
     constexpr u32 kDirty_Filter = 4;
     constexpr u32 kDirty_Lod = 8;

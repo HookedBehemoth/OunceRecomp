@@ -114,13 +114,13 @@ void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     const f32(&boxMax)[3] = shadow.staticShadowBoxMax;
     const bool isEmpty = boxMin[0] > boxMax[0] || boxMin[1] > boxMax[1] || boxMin[2] > boxMax[2];
     const bool isOn = (shadow.flags & SunShadowModule::Flag_StaticDepthShadow) != 0 && shadow.pParam->enableStaticDepthShadow == 1 && !isEmpty;
-    const auto& draw = reinterpret_cast<const StaticShadowDraw&>(shadow.staticShadowDraw);
+    const StaticShadowDraw& draw = shadow.staticShadowDraw;
     nn::util::MatrixRowMajor4x4f nowhere = {};
     nowhere.m[3][3] = 1.0f;
     ShadowPrepassValues& values = m_Record.values;
     values.staticUnk140 = isOn ? shadow.unkE24 : 0.0f;
     values.staticUnk14c = isOn ? shadow.unkE28 : 0.0f;
-    const void* pMap = isOn ? draw.sampler : scene::GetSystemTextures().pShadow;
+    const void* pMap = isOn ? &draw.sampler : scene::GetSystemTextures().pShadow;
     m_Record.pStaticMap = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pMap));
     m_Record.staticMode = isOn ? draw.mode : 0;
     values.staticShadow = FromView(isOn ? draw.texMatrix : nowhere, m_Record.viewToWorld);

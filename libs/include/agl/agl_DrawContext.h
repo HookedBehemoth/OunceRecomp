@@ -247,8 +247,8 @@ public:
     u8* GetCpuAddress() const { return static_cast<u8*>(m_pCpuAddress); }
     void SetMemoryPoolOffset(u64 offset) { m_MemoryPoolOffset = offset; }
     u64 GetMemoryPoolOffset() const { return m_MemoryPoolOffset; }
-    void SetMemoryPool(const detail::MemoryPool* pPool) { m_pMemoryPool = pPool; }
-    const detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
+    void SetMemoryPool(detail::MemoryPool* pPool) { m_pMemoryPool = pPool; }
+    detail::MemoryPool* GetMemoryPool() const { return m_pMemoryPool; }
     /// A block with a memory pool is one the GPU writes (I: the barrier's test of +0x30; a barrier orders its next use)
     bool IsGpuWritten() const { return m_pMemoryPool != nullptr; }
 
@@ -342,14 +342,14 @@ public:
     }
     /// Flushes the current copy's first element when its memory pool is CPU-cached
     void FlushCurrentCopy() const {
-        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        detail::MemoryPool* pPool = m_pMemoryPool;
         if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 first = GetCurrentCacheLines();
         detail::FlushMappedRange(pPool, static_cast<s64>(first), static_cast<s64>(GetCurrentCacheLinesEnd() - first));
     }
     /// The same for an element of the current copy
     void FlushElement(u32 element) const {
-        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        detail::MemoryPool* pPool = m_pMemoryPool;
         if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
         const u64 first = offset & ~CacheLineMask;
@@ -358,7 +358,7 @@ public:
     }
     /// Drops the CPU cache's lines of the current copy's first element when its memory pool is CPU-cached
     void InvalidateCurrentCopy() const {
-        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        detail::MemoryPool* pPool = m_pMemoryPool;
         if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 first = GetCurrentCacheLines();
         detail::InvalidateMappedRange(pPool, static_cast<s64>(first),
@@ -366,7 +366,7 @@ public:
     }
     /// The same for an element of the current copy
     void InvalidateElement(u32 element) const {
-        auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+        detail::MemoryPool* pPool = m_pMemoryPool;
         if (pPool == nullptr || (pPool->GetNvnFlags() & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
         const u64 offset = GetElementOffset(GetCurrentCopy(), static_cast<s32>(element));
         const u64 first = offset & ~CacheLineMask;
@@ -425,7 +425,7 @@ protected:
     u64 m_MemoryPoolOffset = 0;                       // +0x20
     u32 m_PoolSerial = 0;                             // +0x28
     u8 m_Reserved2c[4] = {};
-    const detail::MemoryPool* m_pMemoryPool = nullptr;  // +0x30: null: no flush
+    detail::MemoryPool* m_pMemoryPool = nullptr;        // +0x30: null: no flush
     const GPUMemBlockBase* m_pMemBlock = nullptr;   // +0x38
     u32 m_Size = 0;
     u32 m_BufferSize = 0;                             // +0x44: of all the copies

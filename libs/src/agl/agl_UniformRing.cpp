@@ -78,7 +78,7 @@ void UniformBlock::PlaceInRing(const GPUMemAddress& address, u32 size) {
     m_ElementCount = 1;
     if (m_pLayout != nullptr) m_BufferSize = GetAlignedSize();
 
-    auto* pPool = const_cast<detail::MemoryPool*>(m_pMemoryPool);
+    detail::MemoryPool* pPool = m_pMemoryPool;
     if (pPool != nullptr) {
         std::atomic_ref<s32> buffers(GetRenderManager().bufferObjectCount);
         if ((m_LayoutFlags & LayoutFlag_HasBuffer) != 0) {

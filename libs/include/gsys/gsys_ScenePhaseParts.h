@@ -83,8 +83,7 @@ inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
 }
 
 inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
-    auto* pTarget = const_cast<RmViewViewport*>(view.pViewport);
-    if (pTarget == nullptr) return;
+    if (view.pViewport == nullptr) return;
     agl::record::PopTarget(holder);
 }
 

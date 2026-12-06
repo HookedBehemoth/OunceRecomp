@@ -3,10 +3,12 @@
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_EnvViewBlocks.h"
 #include "gsys/gsys_LocalShadow.h"
+#include "gsys/gsys_LodParam.h"
 #include "gsys/gsys_ScreenSpaceShadow.h"
 #include "gsys/gsys_Ssao.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
 
 #include <algorithm>
@@ -529,15 +531,6 @@ const agl::utl::ParameterTypeId EnvParamTypeId{&EnvParamTypeId};
 const agl::utl::ParameterTypeId GameBancParamTypeId{&GameBancParamTypeId};
 const agl::utl::ParameterTypeId SceneShadowParamTypeId{&SceneShadowParamTypeId};
 const agl::utl::ParameterTypeId ShadowCasterTypeId{&ShadowCasterTypeId};
-
-namespace {
-
-/// The ModelLodParam's $parent cast (agl::utl::ParameterNode)
-const agl::utl::ParameterNode* CastLodParam(const void* pObject, const agl::utl::ParameterTypeId& type) {
-    return static_cast<const agl::utl::ParameterNode*>(agl::utl::CastParameterObject(pObject, type));
-}
-
-}  // namespace
 
 const s32& WaterFogParam::GetType() const {
     return agl::utl::GetInheritedValue(this, &WaterFogParam::type, &WaterFogParam::ownType, EnvParamTypeId);
@@ -1348,7 +1341,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     // the sun's view record
     pSun->lightDirection = pScene->lights.pMain->direction;
     EnvSunViewRecord& sunView = ViewRecord(pSun->pViews, pSun->viewCount, viewIndex);
-    sunView.unk00 = ViewRecord(pScene->pB78->pRecords, pScene->pB78->recordCount, viewIndex).unk00;
+    sunView.unk00 = ViewRecord(pScene->pB78->pViews, pScene->pB78->viewCount, viewIndex).focus;
     sunView.unk08 = 1.0f;
     if (pModelScene->pA58->unk148 == 1) {
         sunView.flags |= EnvSunViewRecord::Flag_Unk1;
@@ -1374,7 +1367,7 @@ void UpdateShadowsAndView(RmScene* pScene, RmModelScene* pModelScene, EnvView* p
     } else {
         const RmItem& item = ViewRecord(pScene->pItems, pScene->itemCount, viewIndex);
         if (item.pLightAnchor) {
-            lightPosition = item.pLightAnchor->position;
+            lightPosition = item.pLightAnchor->getPos();
         } else {
             lightPosition = {0.0f, 0.0f, 0.0f};
         }
@@ -1548,8 +1541,8 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     record.splitDistances[5] = pParams->unk10a8;
     record.splitDistances[4] = pParams->unk1088;
 
-    const f32 staticOffset = *agl::utl::GetInheritedStaticOffset(pScene->pLodParamResource->pParam, EnvParamTypeId,
-                                                                 &CastLodParam);
+    const f32 staticOffset = agl::utl::GetInheritedValue(pScene->pLodParamResource->pParam, &LodParam::staticOffset,
+                                                         &LodParam::ownStaticOffset, EnvParamTypeId);
     pScene->lodDistanceLimit = -(staticOffset + pScene->lodDistanceOffset) - pScene->lodFovy * splitLevel;
     if (pModelScene->viewSetupFlags & 3) {
         pView->unk4e8 = 6.0f;

@@ -59,7 +59,7 @@ struct VarianceDraw {
         if (pTexel != nullptr) agl::record::SetConstant(holder, program, kConstant_Texel, pTexel, sizeof *pTexel);
         const f32 layerValue = static_cast<f32>(layer);
         agl::record::SetConstant(holder, program, kConstant_Layer, &layerValue, sizeof layerValue);
-        source.Set(const_cast<agl::DynamicTexture*>(&from));
+        source.Set(&from);
         reinterpret_cast<ShadowTextureSampler&>(source.Get()).SetFilter(filter, filter, kNearest);
         source.Bind(holder, program, 0);
 

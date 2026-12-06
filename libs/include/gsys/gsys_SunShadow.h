@@ -1415,7 +1415,7 @@ struct StaticShadowDraw {
     agl::TargetData depthTarget;                           // +0x088
     void* pTexture = nullptr;                              // +0x190: the one that lasts for the pass
     u8 reserved198[0x480 - 0x198] = {};
-    u8 sampler[0xf8] = {};                                 // +0x480: on the texture in its own memory
+    agl::TextureSamplerData sampler;                       // +0x480: on the texture in its own memory
     agl::RegisteredTextureData texture;                    // +0x578
     agl::GPUMemAddress memory{};                           // +0x638: the own memory
     u8 reserved658[0x798 - 0x658] = {};
@@ -1482,7 +1482,7 @@ struct SunShadowModule {
     u32 passSlotCount = 0;                                 // +0x5f8: a core at or past it takes slot 0
     u8 reserved5FC[0x4] = {};                              // +0x5fc
     ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
-    u8 staticShadowDraw[0x800] = {};                       // +0x608: the object that draws the static depth shadow
+    StaticShadowDraw staticShadowDraw;                     // +0x608: the object that draws the static depth shadow
     u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
     u8 reservedE0C[0x8] = {};                              // +0xe0c
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size

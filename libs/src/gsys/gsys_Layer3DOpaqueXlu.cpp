@@ -204,8 +204,8 @@ private:
         constexpr usize kOptions = 0x8;
         return reinterpret_cast<u8*>(&pipeline.pDeferredOptions) - kOptions;
     }
-    RenderTargetFormat& GetFormat() { return const_cast<RenderTargetFormat&>(*GetEntry().pFormat); }
-    void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
+    RenderTargetFormat& GetFormat() { return *GetEntry().pFormat; }
+    void* GetViewTarget() { return view.pViewport; }
 
     RenderPipeline& pipeline;
     SunShadowModule& shadow;
@@ -292,7 +292,7 @@ void OpaqueXluStep::SetStaticShadowTexture() {
     for (s32 i = 0; i < 3; ++i) {
         if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
     }
-    view.SetTexture(kSlot_StaticShadow, shadow.staticShadowDraw + kStaticShadowTexture);
+    view.SetTexture(kSlot_StaticShadow, &shadow.staticShadowDraw.sampler);
 }
 
 void OpaqueXluStep::BeginVfxCompute() {
@@ -308,7 +308,7 @@ void OpaqueXluStep::DrawReflection() {
     if (pipeline.pReflection == nullptr || pipeline.pProbeOptions->reflectionPasses != 1) return;
     if ((view.flags54d8 & RmViewRecord::Flag54d8_Reflection) == 0) return;
     WriteTextures(kTextures_Reflection);
-    reinterpret_cast<Reflection*>(const_cast<ReflectionTarget*>(pipeline.pReflection))->Draw(holder, view.viewSlot, *static_cast<const agl::RenderBuffer*>(GetViewTarget()));
+    pipeline.pReflection->Draw(holder, view.viewSlot, *static_cast<const agl::RenderBuffer*>(GetViewTarget()));
     const ReflectionTarget& target = *pipeline.pReflection;
     view.SetTexture(kSlot_Reflection, GetRecord(target.pRecords, target.recordCount, view.viewSlot).texture);
 }
@@ -316,7 +316,7 @@ void OpaqueXluStep::DrawReflection() {
 void OpaqueXluStep::DrawDepth() {
     ClearScene(config, holder, view, pipeline.pObject32f0);
     SetViewport();
-    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) DrawGridOccluder(&view.occluder, holder, GetViewTarget(), const_cast<agl::Viewport*>(view.pViewport528));
+    if ((view.occluder.flags & GridOccluderFlag::kDebugDraw) != 0) DrawGridOccluder(&view.occluder, holder, GetViewTarget(), view.pViewport528);
     EndViewTarget();
     TellListener(kPoint_Depth);
     if (pipeline.lateCompute == RenderPipeline::LateCompute_InStep4) {
@@ -490,15 +490,14 @@ void OpaqueXluStep::DrawPreDeferred() {
     gsys::DrawVolumeMask(pipeline.itemRenderer, holder, view, config, shadow);
     DrawSsOcclusion(holder, view, config, shadow);
     TellListener(kPoint_PreDeferredAo);
-    void* pShading = const_cast<ShadingSet*>(pipeline.pShading);
     BindPreDeferred(GetDeferred(), holder, &view, pipeline.probeCapture);
-    BindShadingSet(pShading, holder, viewIndex);
+    BindShadingSet(pipeline.pShading, holder, viewIndex);
     WriteTextures(kTextures_PreDeferredB);
     CallJobs(kPass_PreDeferredB);
     agl::record::PopTarget(holder);
     DrawPreDeferredXlu();
     DrawPreDeferredDepth();
-    BindClearedShadingSet(pShading, holder, viewIndex);
+    BindClearedShadingSet(pipeline.pShading, holder, viewIndex);
     WriteTextures(kTextures_PreDeferredC);
     CallJobs(kPass_PreDeferredC);
     agl::record::PopTarget(holder);
@@ -547,7 +546,7 @@ void OpaqueXluStep::DrawPreDeferredDepth() {
     constexpr s32 kPointPreDeferred = 3;
     constexpr s32 kMergedSet = 1;
     constexpr u32 kSelectedChannel = 2;
-    auto& format = const_cast<RenderTargetFormat&>(*GetEntry().pFormat);
+    RenderTargetFormat& format = *GetEntry().pFormat;
     MergeGBuffer(format, holder);
     // (the game's function also makes text for a debug view here, which nothing reads)
     DrawLinearDepthSteps(GetDeferred(), holder, kPointPreDeferred, &view);
@@ -689,7 +688,7 @@ void OpaqueXluStep::ReturnDepth() {
     agl::DepthBufferDraw::Get(depthBuffer).SetTexture(0, agl::DepthLevel::Raw, *static_cast<const agl::DynamicTexture*>(depthBuffer.pSavedDepth));
     depthBuffer.pSavedDepth = nullptr;
     if ((entry.flags & RenderPassConfigEntry::Flag_DepthTargetChanged) == 0) return;
-    auto& format = const_cast<RenderTargetFormat&>(*entry.pFormat);
+    RenderTargetFormat& format = *entry.pFormat;
     reinterpret_cast<agl::TargetData&>(format.depthTarget)
         .Show(*reinterpret_cast<const agl::RegisteredTextureData*>(depthBuffer.pDepth), format.depthTargetLevel, format.depthTargetLayer);
     entry.flags &= ~RenderPassConfigEntry::Flag_DepthTargetChanged;

@@ -20,7 +20,7 @@ void WaitForDepth(agl::DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kDepthThenTextures | kL2Cache : kDepthThenTextures);
 }
 
-RenderTargetFormat& GetFormat(RenderPassConfigEntry& entry) { return const_cast<RenderTargetFormat&>(*entry.pFormat); }
+RenderTargetFormat& GetFormat(RenderPassConfigEntry& entry) { return *entry.pFormat; }
 
 void DrawFull(RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     const bool adjusts =

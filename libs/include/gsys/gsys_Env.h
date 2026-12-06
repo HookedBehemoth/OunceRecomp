@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "agl/agl_ViewCamera.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_OcclusionDepth.h"
@@ -27,6 +28,7 @@ class UniformBlock;
 
 namespace sead {
 class Camera;
+class LookAtCamera;
 class PerspectiveProjection;
 }  // namespace sead
 
@@ -42,6 +44,8 @@ struct CubeProbeCopy;
 namespace gsys {
 
 struct CameraManager;
+struct FocusSet;
+struct LodParam;
 struct BakeLightResourceManager;
 struct FluidView;
 struct RmScene;
@@ -566,23 +570,6 @@ static_assert(NN_OFFSETOF(EnvFluid, layerBottom) == 0x28a4);
 static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);
 static_assert(sizeof(EnvFluid) == 0x2900);
 
-/// A record of [scene+0xb78] (0x28 bytes).
-struct EnvB78Record {
-    f32 unk00 = 0.0f;                // +0x0: copied into the sun's view record
-    u8 reserved04[0x18] = {};
-    nn::util::Float3 unk1c{};        // +0x1c: where the cube probe is taken
-
-};
-static_assert(sizeof(EnvB78Record) == 0x28);
-
-struct EnvB78 {
-    u8 reserved00[8] = {};
-    u32 recordCount = 0;                   // +0x8
-    u8 pad0c[4] = {};
-    const EnvB78Record* pRecords = nullptr;  // +0x10
-};
-static_assert(NN_OFFSETOF(EnvB78, pRecords) == 0x10);
-
 struct EnvB90 {
     u8 reserved00[0x18] = {};
     f32 unk18 = 0.0f;                // +0x18
@@ -941,18 +928,18 @@ struct EnvSkyFogSettings {
         SlotTextureView texture;     // +0x8: the views' slot kUser0
         agl::TextureSamplerData table;
     };
-    u8 tableB[0xf8] = {};            // +0x100: two more (GetTableB, GetTableC)
-    u8 tableC[0xf8] = {};            // +0x1f8
+    agl::TextureSamplerData tableB;  // +0x100: two more (GetTableB, GetTableC)
+    agl::TextureSamplerData tableC;  // +0x1f8
     u8 reserved2f0[0x468 - 0x2f0] = {};
     agl::TextureSamplerData* pTexture8 = nullptr;   // +0x468: the sky's, or none
     agl::TextureSamplerData* pTexture9 = nullptr;   // +0x470: the same
     f32 unk478 = 0.0f;                              // +0x478
     u8 reserved47c[4] = {};
-    u8 atmosphereBlock[0x88] = {};   // +0x480: an agl::UniformBlock (GetAtmosphereBlock)
+    agl::UniformBlock atmosphereBlock;  // +0x480: (GetAtmosphereBlock)
     u32 atmosphereBlockCopy = 0;     // +0x508: its current copy
     u8 reserved50c[4] = {};
-    u8 buffer[0x68] = {};            // +0x510: an agl::RenderBuffer (GetBuffer)
-    u8 target[0x108] = {};           // +0x578: an agl::TargetData (GetTarget); the tables are drawn with it
+    agl::RenderBuffer buffer;        // +0x510: (GetBuffer)
+    agl::TargetData target;          // +0x578: (GetTarget); the tables are drawn with it
     u8 reserved680[0x4e8] = {};
     u8 usedTargets = 0;              // +0xb68: a bit for each target of the buffer
     u8 reservedB69[7] = {};
@@ -960,11 +947,11 @@ struct EnvSkyFogSettings {
     f32 unkB74 = 0.0f;               // +0xb74: the horizon's cosine from there
 
     EnvSkyFogSettings() : table() {}
-    agl::UniformBlock& GetAtmosphereBlock() { return reinterpret_cast<agl::UniformBlock&>(atmosphereBlock); }
-    agl::TextureSamplerData& GetTableB() { return reinterpret_cast<agl::TextureSamplerData&>(tableB); }
-    agl::TextureSamplerData& GetTableC() { return reinterpret_cast<agl::TextureSamplerData&>(tableC); }
-    agl::RenderBuffer& GetBuffer() { return reinterpret_cast<agl::RenderBuffer&>(buffer); }
-    agl::TargetData& GetTarget() { return reinterpret_cast<agl::TargetData&>(target); }
+    agl::UniformBlock& GetAtmosphereBlock() { return atmosphereBlock; }
+    agl::TextureSamplerData& GetTableB() { return tableB; }
+    agl::TextureSamplerData& GetTableC() { return tableC; }
+    agl::RenderBuffer& GetBuffer() { return buffer; }
+    agl::TargetData& GetTarget() { return target; }
 };
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, tableC) == 0x1f8);
 static_assert(NN_OFFSETOF(EnvSkyFogSettings, pTexture8) == 0x468);
@@ -1509,8 +1496,8 @@ struct RmViewRecord {
     f32 unk4e8[8] = {};                                 // four more pairs, all the same
     u8 reserved508[0x518 - 0x508] = {};
     const void* pObject518 = nullptr;                   // +0x518: an object of the pipeline (its +0x38e0)
-    const RmViewViewport* pViewport = nullptr;          // +0x520
-    const agl::Viewport* pViewport528 = nullptr;        // +0x528
+    RmViewViewport* pViewport = nullptr;                // +0x520
+    agl::Viewport* pViewport528 = nullptr;              // +0x528
     u8 reserved530[8] = {};
     const void* pBlocks538[3] = {};                     // +0x538: the environment objects' data block, two more; the
                                                         // default block at first
@@ -1968,9 +1955,9 @@ struct RmSkyGround {
     u32 unk200Width = 0;                 // +0x200
     u32 unk200Height = 0;                // +0x204
     u8 reserved208[0x30] = {};
-    u8 texture238[0xf8] = {};            // +0x238: texture samplers (GetTexture238..): what the views' tables are made of
-    u8 texture330[0xf8] = {};            // +0x330
-    u8 texture428[0xf8] = {};            // +0x428
+    agl::TextureSamplerData texture238;   // +0x238: texture samplers (GetTexture238..): what the views' tables are made of
+    agl::TextureSamplerData texture330;   // +0x330
+    agl::TextureSamplerData texture428;   // +0x428
     u32 viewCount = 0;                   // +0x520
     u8 pad524[4] = {};
     EnvSkyFogSettings* pFogSettings = nullptr;  // +0x528: a record per view
@@ -2036,16 +2023,16 @@ struct RmSkyGround {
     u8 reservedAd4[0x1c] = {};
     f32 unkAf0 = 0.0f;                   // +0xaf0
     u8 reservedAf4[0x24] = {};
-    u8 dimsBlock[0x88] = {};             // +0xb18: an agl::UniformBlock (GetDimsBlock)
+    agl::UniformBlock dimsBlock;         // +0xb18: (GetDimsBlock)
     u8 reservedBa0[0x20] = {};
     u32 flags = 0;                       // +0xbc0
     u8 reservedBc4[0x3c] = {};
 
-    agl::TextureSamplerData& GetTexture238() { return reinterpret_cast<agl::TextureSamplerData&>(texture238); }
-    agl::TextureSamplerData& GetTexture330() { return reinterpret_cast<agl::TextureSamplerData&>(texture330); }
-    agl::TextureSamplerData& GetTexture428() { return reinterpret_cast<agl::TextureSamplerData&>(texture428); }
+    agl::TextureSamplerData& GetTexture238() { return texture238; }
+    agl::TextureSamplerData& GetTexture330() { return texture330; }
+    agl::TextureSamplerData& GetTexture428() { return texture428; }
     const agl::ShaderProgram& GetProgram(s32 index) const { return *ppPrograms[index < programCount ? index : 0]; }
-    agl::UniformBlock& GetDimsBlock() { return reinterpret_cast<agl::UniformBlock&>(dimsBlock); }
+    agl::UniformBlock& GetDimsBlock() { return dimsBlock; }
 
     /// sky_atmosphere_update (gsys::UpdateSkyAtmosphere)
     void UpdateAtmosphere(u32 viewIndex, const EnvCameraRecord* pCamera, f32 nearDistance, f32 farDistance);
@@ -2117,13 +2104,8 @@ struct RmItemC20Values {
 static_assert(sizeof(RmItemC20Values) == 0x40);
 
 struct RmItem {
-    struct LightAnchor {                     // *[item+0x8]: the local light position when no caster transform gives one
-        u8 reserved00[0x38] = {};
-        nn::util::Float3 position{};         // +0x38
-    };
-
     const ViewCameraHolder* pCameraHolder = nullptr;   // +0x0
-    const LightAnchor* pLightAnchor = nullptr;   // +0x8: phase 4's third argument
+    const sead::LookAtCamera* pLightAnchor = nullptr;  // +0x8: phase 4's third argument
     const void* pUnk10 = nullptr;                // +0x10: phase 4's fourth argument
     EnvItemCamera* pCamera = nullptr;            // +0x18
     nn::util::Float4 cameraPosition{};       // +0x20: the procedural part's start; w = 1 (env 0x210)
@@ -2269,7 +2251,7 @@ static_assert(sizeof(RmItem) == 0x8d0);
 /// A view of the second scene
 struct RmSecondItem {
     const ViewCameraHolder* pCameraHolder = nullptr;   // +0x00
-    void* pLightAnchor = nullptr;                      // +0x08: its look-at camera
+    sead::LookAtCamera* pLightAnchor = nullptr;        // +0x08: its look-at camera
     const void* pUnk10 = nullptr;                      // +0x10: its projection
     u8 reserved18[0x648 - 0x18] = {};
 };
@@ -2323,7 +2305,7 @@ struct RmScene {
     RmShadowBoxList* pShadowBoxes = nullptr; // +0xb60
     EnvFluid* pFluid = nullptr;              // +0xb68
     u8 reservedB70[8] = {};
-    const EnvB78* pB78 = nullptr;            // +0xb78: a FocusSet
+    FocusSet* pB78 = nullptr;                // +0xb78: the shadow focus set
     u8 reservedB80[8] = {};
     RmB88* pB88 = nullptr;                   // +0xb88
     const EnvB90* pB90 = nullptr;            // +0xb90
@@ -2367,7 +2349,7 @@ struct RmScene {
     u8 reservedD20[8] = {};
     const ParamResource<ModelSceneEnvParam>* pEnvParamResource = nullptr;        // +0xd28
     u8 reservedD30[0x20] = {};
-    const ParamResource<agl::utl::ParameterNode>* pLodParamResource = nullptr;   // +0xd50: the ModelLodParam's
+    const ParamResource<LodParam>* pLodParamResource = nullptr;                  // +0xd50: the ModelLodParam's
     nn::util::Float4 hemisphereColors[2] = {};   // +0xd58 (env 0x490)
     f32 unkD78 = 0.0f;                       // +0xd78
     f32 unkD7c = 0.0f;                       // +0xd7c
@@ -2950,7 +2932,7 @@ void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 /// f_80492e10 ([scene+0xb60], the model scene, the view): phase 3
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
 /// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10);
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnchor, const void* pUnk10);
 /// env_light_gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);   // EnvLightScene::Gather is its port
 /// scene_env_height_map_params: the item's height map words at height y

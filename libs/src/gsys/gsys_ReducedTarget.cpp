@@ -30,7 +30,7 @@ struct ReducedTargetEvent {
 static_assert(NN_OFFSETOF(ReducedTargetEvent, kind) == 0x14);
 static_assert(NN_OFFSETOF(ReducedTargetEvent, pViewport) == 0x20);
 
-agl::RenderBuffer& GetReducedBuffer(Entry& entry) { return reinterpret_cast<agl::RenderBuffer&>(entry.reducedBuffer); }
+agl::RenderBuffer& GetReducedBuffer(Entry& entry) { return entry.reducedBuffer; }
 agl::TextureSamplerData& GetReducedSampler(Entry& entry) { return reinterpret_cast<agl::TextureSamplerData&>(entry.reducedTexture); }
 agl::DynamicTexture& GetTexture(void* pTexture) { return *static_cast<agl::DynamicTexture*>(pTexture); }
 
@@ -86,7 +86,7 @@ bool BeginReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 v
     agl::record::FreeTexture(entry.pReducedTexture);
     agl::DynamicTexture& made = agl::record::AllocateTexture(holder, desc, TexturePlace::ReducedColor);
     entry.pReducedTexture = &made;
-    auto& target = reinterpret_cast<agl::TargetData&>(entry.reducedTarget);
+    agl::TargetData& target = entry.reducedTarget;
     target.Show(made, target.level, target.layer);
     GetReducedSampler(entry).Show(made);
     buffer.SetRenderTargetDepth(&agl::DepthBufferDraw::Get(entry.depthBuffer).levels[1].GetDepthTarget());

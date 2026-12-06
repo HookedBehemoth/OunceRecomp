@@ -29,7 +29,7 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
     VfxManager& manager = *static_cast<VfxManager*>(scene::GetVfxManager());
     if (!HasFogEmitters(manager)) return;
 
-    const auto& reduced = reinterpret_cast<const agl::RenderBuffer&>(config.GetEntry(viewSlot).reducedBuffer);
+    const agl::RenderBuffer& reduced = config.GetEntry(viewSlot).reducedBuffer;
     const f32* pArea = reduced.GetPhysicalArea();
     agl::DynamicTextureDesc desc;
     desc.pName = "ReducePrePass";

@@ -170,7 +170,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
     }
     if (!movesFormat) return;
     entry.flags |= RenderPassConfigEntry::Flag_DepthTargetChanged;
-    auto& target = reinterpret_cast<agl::RenderTarget&>(const_cast<RenderTargetFormat*>(entry.pFormat)->depthTarget);
+    auto& target = reinterpret_cast<agl::RenderTarget&>(entry.pFormat->depthTarget);
     agl::record::SetTargetTexture(target, agl::record::GetShown(copy));
 }
 

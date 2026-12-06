@@ -74,7 +74,7 @@ void WaitForTargets(agl::DrawHolder& holder) {
 agl::TextureSampler& GetTexture(const SceneDispatchSource* pSource, agl::DrawHolder& holder, const RenderPassConfig& config, u32 view) {
     if (pSource == nullptr) {
         RenderPassConfigEntry& entry = config.GetEntry(view);
-        const auto& buffer = reinterpret_cast<const agl::RenderBuffer&>(entry.reducedBuffer);
+        const agl::RenderBuffer& buffer = entry.reducedBuffer;
         bool hasTarget = buffer.GetRenderTargetDepth() != nullptr;
         for (s32 i = 0; i < agl::RenderBuffer::ColorTargetCount; ++i) hasTarget |= buffer.GetRenderTargetColor(i) != nullptr;
         if (hasTarget) WaitForTargets(holder);

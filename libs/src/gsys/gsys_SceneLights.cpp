@@ -70,9 +70,7 @@ void* GetShadowTexture(RenderPipeline& pipeline, u32 viewSlot) {
 
 /// The sun's static shadow texture, as what the light reads
 void* GetLightTexture(RenderPipeline& pipeline) {
-    constexpr usize kTexture = 0x480;
-    static_assert(kTexture < sizeof(pipeline.shadowModule.staticShadowDraw));
-    return pipeline.shadowModule.staticShadowDraw + kTexture;
+    return &pipeline.shadowModule.staticShadowDraw.sampler;
 }
 
 /// The second projected shadow's texture (the first's when there is only one); null: it is off
@@ -92,7 +90,7 @@ void* GetDirectionTexture(const LightDirectionReceiver& receiver, u32 viewSlot) 
 
 void FlushBlock(const agl::UniformBlock& block) {
     constexpr u64 kCacheLine = 0x40;
-    auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
+    agl::detail::MemoryPool* pPool = block.GetMemoryPool();
     if (pPool == nullptr || (nn::gfx::MemoryPool::GetFlags(pPool) & nn::gfx::MemoryPoolProperty_CpuCached) == 0) return;
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = offset & ~(kCacheLine - 1);

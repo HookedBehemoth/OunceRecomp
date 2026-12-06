@@ -72,7 +72,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& o
     const agl::ShaderProgram& program = *DrawGlobals::GetInstance()->programs->normal_map->pVariations->pDefault;
     record::BindProgram(holder, program);
     record::Sampler sampler(false);
-    sampler.Set(const_cast<agl::RegisteredTextureData*>(&heights));
+    sampler.Set(&heights);
     auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
     constexpr u32 kDirty_Filter = 4;
     data.desc.magFilter = 0;

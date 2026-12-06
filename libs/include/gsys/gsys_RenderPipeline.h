@@ -35,6 +35,7 @@ namespace gsys {
 constexpr s32 RenderQueueCount = 6;
 
 struct OutlineDepth;
+struct Reflection;
 
 /// A channel of a render target format (0x128 bytes): its byte and its place in a pass key's channel bytes
 struct RenderTargetChannel {
@@ -187,8 +188,8 @@ struct RenderPassConfigEntry {
     void* pTexture44b0 = nullptr;                 // +0x44b0: a dynamic texture
     u8 reserved44b8[0x47b8 - 0x44b8] = {};
     agl::Viewport viewportC;                      // +0x47b8
-    u8 reducedBuffer[0x68] = {};                  // +0x47e0: the reduced target's render buffer
-    u8 reducedTarget[0x108] = {};                 // +0x4848: its color target
+    agl::RenderBuffer reducedBuffer;              // +0x47e0: the reduced target's render buffer
+    agl::TargetData reducedTarget;                // +0x4848: its color target
     void* pReducedTexture = nullptr;              // +0x4950: a dynamic texture
     u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
     agl::Viewport reducedViewport;                // +0x4c58
@@ -206,12 +207,13 @@ struct RenderPassConfigEntry {
     u8 reserved5268[0x5328 - 0x5268] = {};
     f32 renderScale[2] = {};                      // +0x5328: the 3D's size over the target's
     u8 reserved5330[8] = {};
-    const RenderTargetFormat* pFormat = nullptr;  // +0x5338
+    RenderTargetFormat* pFormat = nullptr;        // +0x5338
     agl::UniformBlock halfColorBlock;             // +0x5340
     f32 nearZ = 0.0f;                             // +0x53c8: the camera's
     f32 farZ = 0.0f;                              // +0x53cc
     u8 reserved53d0[8] = {};
 
+    RmViewViewport* GetTargetViewport() { return reinterpret_cast<RmViewViewport*>(targetViewport); }
     const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEvent) == 0x5220);
@@ -1411,7 +1413,7 @@ public:
     u8 reserved2a92[0x2ea8 - 0x2a92] = {};
     ToneSettings savedTone;                       // +0x2ea8: the settings before the config forced its own
     OutlineDepth* pOutlineDepth = nullptr;        // +0x2ed0: not null: passes 0x21, 0x22
-    const ShadingSet* pShading = nullptr;         // +0x2ed8
+    ShadingSet* pShading = nullptr;               // +0x2ed8
     u8 flags2ee0 = 0;                             // +0x2ee0: Flag2ee0_*
     u8 flags2ee1 = 0;                             // +0x2ee1: Flag2ee1_*
     u8 flags2ee2 = 0;                             // +0x2ee2: Flag2ee2_*
@@ -1426,7 +1428,7 @@ public:
     const ProbeOptions* pProbeOptions = nullptr;  // +0x2f08
     u8 reserved2f10[0x30f0 - 0x2f10] = {};
     agl::env::CubeManager* pProbes = nullptr;     // +0x30f0
-    const ReflectionTarget* pReflection = nullptr;   // +0x30f8
+    Reflection* pReflection = nullptr;            // +0x30f8
     void* pObject3100 = nullptr;                  // +0x3100: the view phase 3's object (null: none)
     void* pObject3108 = nullptr;                  // +0x3108: the view phase 8's
     u8 reserved3110[0x3200 - 0x3110] = {};

@@ -49,8 +49,7 @@ void BeginView(const ColorCopyEvent& event) {
 }
 
 void EndView(const ColorCopyEvent& event) {
-    auto* pTarget = const_cast<RmViewViewport*>(event.pView->pViewport);
-    if (pTarget == nullptr) return;
+    if (event.pView->pViewport == nullptr) return;
     agl::record::PopTarget(*event.pHolder);
 }
 

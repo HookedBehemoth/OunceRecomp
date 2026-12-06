@@ -213,7 +213,7 @@ private:
         if (m_pGroups->pCullScene == nullptr || m_Holder.boundState == 0) return false;
         const RenderPassConfig& config = *reinterpret_cast<const RenderPipeline*>(m_pGroups->pCullScene)->pPassConfig;
         const RenderPassConfigEntry& entry = At(config.pEntries, config.entryCount, m_Camera.viewIndex);
-        const f32* pReduced = reinterpret_cast<const agl::RenderBuffer&>(entry.reducedBuffer).GetPhysicalArea();
+        const f32* pReduced = entry.reducedBuffer.GetPhysicalArea();
         const f32* pBound = reinterpret_cast<const agl::RenderBuffer*>(m_Holder.boundState)->GetPhysicalArea();
         const auto isEqual = [&](s32 axis) {
             return !(std::abs((pBound[axis + 2] - (pBound[axis] + pReduced[axis + 2])) + pReduced[axis]) > 1.0f);

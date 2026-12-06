@@ -57,7 +57,7 @@ agl::ShaderStorageBlock& GetStorage(u8 (&block)[0x90]) { return reinterpret_cast
 /// The CPU cache's lines of the current copy are written back, and dropped
 void FlushList(const agl::UniformBlock& block) {
     constexpr u64 kCacheLine = 0x40;
-    auto* pPool = const_cast<agl::detail::MemoryPool*>(block.GetMemoryPool());
+    agl::detail::MemoryPool* pPool = block.GetMemoryPool();
     if (pPool == nullptr) return;
     const u64 offset = block.GetElementOffset(block.GetCurrentCopy(), 0);
     const u64 first = offset & ~(kCacheLine - 1);

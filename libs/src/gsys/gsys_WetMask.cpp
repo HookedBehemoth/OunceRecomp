@@ -276,7 +276,7 @@ private:
         VfxManager& vfx = GetVfx();
         auto& depths = reinterpret_cast<agl::DepthBufferDraw&>(m_Entry.depthBuffer);
         const auto& sampler = depths.levels[kQuarterSize].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A];
-        const s64 depthId = agl::record::GetShown(const_cast<agl::TextureSamplerData*>(&sampler)).textureId;
+        const s64 depthId = agl::record::GetShown(&sampler).textureId;
         vfx.pSystem->SetCoreTexture(static_cast<s32>(engine::WorkerIndex()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
 
         const Camera& camera = m_View.GetEffectsCamera();

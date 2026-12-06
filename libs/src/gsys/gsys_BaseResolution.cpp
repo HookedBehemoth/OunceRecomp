@@ -198,7 +198,7 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
 
 void RestartResolution(RmScene& scene) {
     constexpr u32 kApplyScale = 1u << 3;
-    const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
+    const LodParam& param = *scene.pLodParamResource->pParam;
     const World* pWorld = static_cast<const World*>(hr_pWorld);
     scene.lodDistanceOffset = pWorld->takesOtherLodOffset != 0
                                   ? engine::FindOwner(param, &LodParam::ownOtherOffset, engine::pLodParamType).otherOffset

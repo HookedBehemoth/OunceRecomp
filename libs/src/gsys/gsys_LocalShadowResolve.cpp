@@ -404,8 +404,7 @@ private:
 
     /// The sun's static shadow texture
     agl::TextureSamplerData& GetLightTexture() {
-        constexpr usize kTexture = 0x480;
-        return *reinterpret_cast<agl::TextureSamplerData*>(m_Pipeline.shadowModule.staticShadowDraw + kTexture);
+        return m_Pipeline.shadowModule.staticShadowDraw.sampler;
     }
 
     void DrawQuad() {

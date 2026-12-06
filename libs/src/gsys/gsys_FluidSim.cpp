@@ -299,7 +299,7 @@ void Simulation::MoveDensity() {
     BindBlocks(program, true);
     BindSources(program);
     agl::record::Sampler sampler(true);
-    sampler.Set(const_cast<ShadowViewSource*>(&predictor));
+    sampler.Set(&predictor);
     sampler.Bind(m_Holder, program, Texture_Predictor);
     agl::record::Image image(AsTexture(predictor));
     BindImage(program, Image_Velocity, image);

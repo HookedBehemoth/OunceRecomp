@@ -4,6 +4,7 @@
 #include "sead/sead_PtrArray.h"
 
 #include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_Reflection.h"
 
 #include <algorithm>
 #include <array>

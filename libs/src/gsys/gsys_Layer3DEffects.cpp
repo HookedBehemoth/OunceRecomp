@@ -147,7 +147,7 @@ private:
         constexpr usize kOptions = 0x8;
         return reinterpret_cast<u8*>(&pipeline.pDeferredOptions) - kOptions;
     }
-    void* GetViewTarget() { return const_cast<RmViewViewport*>(view.pViewport); }
+    void* GetViewTarget() { return view.pViewport; }
 
     RenderPipeline& pipeline;
     RenderPassConfig& config;
@@ -180,7 +180,7 @@ void EffectStep::DrawReducedPasses() {
 void EffectStep::DrawQuarterPass() {
     if (!IsPassOn(kPass_Quarter)) return;
     RenderPassConfigEntry& entry = GetEntry();
-    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(entry.reducedBuffer);
+    agl::RenderBuffer& buffer = entry.reducedBuffer;
     agl::record::PopTarget(holder);
     if (BeginQuarterTarget(config, holder, view.viewSlot)) {
         WriteTextures(kTextures_QuarterPass);
@@ -402,7 +402,7 @@ void EffectStep::EndShadows(RmViewRecord& shown) {
     }
     if (pipeline.pReflection != nullptr && pipeline.pProbeOptions->reflectionPasses == 1 &&
         (shown.flags54d8 & RmViewRecord::Flag54d8_Reflection) != 0) {
-        EndReflectionView(const_cast<ReflectionTarget*>(pipeline.pReflection), shown.viewSlot);
+        EndReflectionView(pipeline.pReflection, shown.viewSlot);
     }
     ViewItemRenderer& items = pipeline.itemRenderer;
     if (items.pObject90 != nullptr && items.pOptions->object90Free == 1 && items.pObject90->isOn == 1) {

@@ -12,6 +12,7 @@ using ShownTexture = RegisteredTextureData;
 
 /// The texture a texture sampler or texture data shows
 inline ShownTexture& GetShown(void* pSampler) { return *static_cast<ShownTexture*>(pSampler); }
+inline const ShownTexture& GetShown(const void* pSampler) { return *static_cast<const ShownTexture*>(pSampler); }
 inline const ShownTexture& GetShown(const DynamicTexture& texture) { return texture; }
 /// The texture a target shows (it comes after the target's table of virtual functions)
 ShownTexture& GetShown(RenderTarget& target);

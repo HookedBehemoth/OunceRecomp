@@ -18,7 +18,7 @@ public:
     Sampler& operator=(const Sampler&) = delete;
 
     /// Shows the texture a texture data (or a target, from its view on) describes
-    void Set(void* pSource);
+    void Set(const void* pSource);
     void SetNearest();
     void SetNearestAll();   // between the levels too
     void SetNearestMin();   // only where the texture is made smaller

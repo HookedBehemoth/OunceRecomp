@@ -187,7 +187,7 @@ void FrameOutput::DrawDepthAsAlpha() {
     DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
     if (HasFilter()) {
-        DrawFilter(const_cast<agl::RenderBuffer&>(reinterpret_cast<const agl::RenderBuffer&>(*m_View.pViewport)), *m_View.pViewport528);
+        DrawFilter(*reinterpret_cast<agl::RenderBuffer*>(m_View.pViewport), *m_View.pViewport528);
     }
 
     agl::record::SetViewport(m_Holder, m_Entry.preToneViewport, m_Target);

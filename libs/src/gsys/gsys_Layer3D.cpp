@@ -52,7 +52,7 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
     if (turn.state == ViewTurn::State_Skipped) {
         auto& layer = *reinterpret_cast<agl::lyr::Layer*>(const_cast<ViewCameraHolder*>(view.pCameraHolder));
         void* pTarget = layer.hasOwnTarget != 0 ? layer.ownTarget : step.GetTarget();
-        CopyTurnedView(pipeline.turns, *step.pHolder, view.viewSlot, pTarget, const_cast<agl::Viewport*>(view.pViewport528));
+        CopyTurnedView(pipeline.turns, *step.pHolder, view.viewSlot, pTarget, view.pViewport528);
         return;
     }
     agl::record::FreeTexture(turn.pPrevious);
@@ -74,10 +74,10 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
     }
     constexpr s32 kStaticShadowPass = 0;
     if ((view.passes[kStaticShadowPass].flags & RenderPassEntry::Flag_On) == 0) return;
-    reinterpret_cast<StaticShadowDraw&>(shadow.staticShadowDraw)
-        .Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel), static_cast<u32>(shadow.staticShadowSize));
+    shadow.staticShadowDraw.Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel),
+                                  static_cast<u32>(shadow.staticShadowSize));
     CallPassJobs(view, *pHolder, kStaticShadowPass);
-    EndStaticShadow(shadow.staticShadowDraw, *pHolder);
+    EndStaticShadow(&shadow.staticShadowDraw, *pHolder);
 }
 
 void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {

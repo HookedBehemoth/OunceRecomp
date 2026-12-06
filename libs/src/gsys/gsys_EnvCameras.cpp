@@ -31,7 +31,7 @@ nn::util::MatrixRowMajor4x4f MultiplyProjectionView(const nn::util::MatrixRowMaj
 
 }  // namespace
 
-void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAnchor, const void* pUnk10) {
+void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnchor, const void* pUnk10) {
     if (pLightAnchor == nullptr || pUnk10 == nullptr) return;
     const RmModelScene& modelScene = *pBa0->pModelScene;
     const u32 index = pView->index;

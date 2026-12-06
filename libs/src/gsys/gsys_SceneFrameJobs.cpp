@@ -8,6 +8,7 @@
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_Ssao.h"
+#include "gsys/gsys_View.h"
 #include "gsys/gsys_Water.h"
 #include "gsys/gsys_WhiteBalance.h"
 #include "gsys/gsys_WorldEnv.h"
@@ -127,7 +128,7 @@ void UpdateViewValues(RmScene& scene, RenderPipeline& pipeline) {
         const RmCascadeRecord& cascades = GetRecord(scene.pCascades->pRecords, scene.pCascades->count, index);
         u8& flags = GetRecord(scene.pBd8->pEntries, scene.pBd8->count, index).pTexture->flags;
         flags = static_cast<u8>((flags & ~1u) | ((cascades.flags7338 & RmCascadeRecord::Flag7338_Unk3) != 0 ? 1u : 0u));
-        const f32 base = GetRecord(scene.pB78->pRecords, scene.pB78->recordCount, index).unk00;
+        const f32 base = GetRecord(scene.pB78->pViews, scene.pB78->viewCount, index).focus;
         GetRecord(pipeline.pViews, static_cast<u32>(pipeline.viewCount), index).occluder.depthFloor = scene.unkEcc + base;
     }
 }
@@ -156,7 +157,7 @@ void UpdateProbes(RmScene& scene, RenderPipeline& pipeline) {
     const ViewCameraHolder* pHolder = scene.pItems->pCameraHolder;
     if (pHolder != nullptr && (pHolder->flags88 & kHolderFlags) == kHolderFlags) {
         const bool isAtScene = (scene.renderFlags & kRenderFlagProbeAtScene) != 0;
-        const nn::util::Float3 position = isAtScene ? scene.pB78->pRecords->unk1c : kDefaultPosition;
+        const nn::util::Float3 position = isAtScene ? scene.pB78->pViews->directPoint : kDefaultPosition;
         scene.pCubeProbe->Update({position.x, position.y, position.z});
     }
     TellLightChanges(scene);

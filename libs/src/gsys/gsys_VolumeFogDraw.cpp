@@ -227,9 +227,9 @@ void VolumeDraw::Light() {
     agl::record::Sampler lastB(true);
     agl::record::Sampler lastC(true);
     agl::record::Sampler filtered(true);
-    lastA.Set(const_cast<agl::RegisteredTextureData*>(&GetOther(m_Fog.volumesA)));
-    lastB.Set(const_cast<agl::RegisteredTextureData*>(&GetOther(m_Fog.volumesB)));
-    lastC.Set(const_cast<agl::RegisteredTextureData*>(&GetOther(m_Fog.volumesC)));
+    lastA.Set(&GetOther(m_Fog.volumesA));
+    lastB.Set(&GetOther(m_Fog.volumesB));
+    lastC.Set(&GetOther(m_Fog.volumesC));
     filtered.Set(&m_Fog.filtered);
     agl::record::Image volumeA(GetCurrent(m_Fog.volumesA));
     agl::record::Image volumeB(GetCurrent(m_Fog.volumesB));
@@ -257,9 +257,9 @@ void VolumeDraw::Sum() {
     agl::record::Sampler volumeA(true);
     agl::record::Sampler volumeB(true);
     agl::record::Sampler volumeC(true);
-    volumeA.Set(const_cast<agl::RegisteredTextureData*>(&GetCurrent(m_Fog.volumesA)));
-    volumeB.Set(const_cast<agl::RegisteredTextureData*>(&GetCurrent(m_Fog.volumesB)));
-    volumeC.Set(const_cast<agl::RegisteredTextureData*>(&GetCurrent(m_Fog.volumesC)));
+    volumeA.Set(&GetCurrent(m_Fog.volumesA));
+    volumeB.Set(&GetCurrent(m_Fog.volumesB));
+    volumeC.Set(&GetCurrent(m_Fog.volumesC));
     agl::record::Image sumA(GetOther(m_Fog.volumesA));
     agl::record::Image sumB(GetOther(m_Fog.volumesB));
     agl::record::Image sumC(GetOther(m_Fog.volumesC));

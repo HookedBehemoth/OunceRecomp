@@ -75,7 +75,7 @@ Sampler::~Sampler() {
     ReleaseView(manager, m_Sampler.viewId);
 }
 
-void Sampler::Set(void* pSource) {
+void Sampler::Set(const void* pSource) {
     reinterpret_cast<TextureSamplerData&>(m_Sampler).Show(*static_cast<const RegisteredTextureData*>(pSource));
 }
 
