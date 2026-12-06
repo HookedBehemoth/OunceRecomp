@@ -29,19 +29,19 @@ namespace agl {
 
 namespace utl {
 const void* CastParameterObject(const void* pObject, const ParameterTypeId& type) {
-    void* pType = nullptr;
-    void* pVtable = engine::pParamTypeVtable;
+    const void** pType = nullptr;
+    const void* const* pVtable = engine::pParamTypeVtable;
     if (&type == &gsys::GameBancParamTypeId) {
-        pType = engine::pStageParamType;
+        pType = &engine::pStageParamType;
         pVtable = engine::pStageParamTypeVtable;
     } else if (&type == &gsys::HeightMapParamTypeId) {
-        pType = engine::pHeightMapParamType;
+        pType = &engine::pHeightMapParamType;
     } else if (&type == &gsys::WaterSurfaceParamTypeId) {
-        pType = engine::pWaterSurfaceParamType;
+        pType = &engine::pWaterSurfaceParamType;
     }
     if (pType == nullptr) engine::Fatal("CastParameterObject: a type without its engine type object");
     // (a type object is made at its first use; it is only its table of virtual functions)
-    *static_cast<void**>(pType) = static_cast<u8*>(pVtable) + agl::kVirtualTableHeader;
+    *pType = pVtable + 2;
     void* pTarget = const_cast<void*>(pObject);
     return engine::CallVirtual<void*>("settings_cast", 0, pTarget, pType);
 }
@@ -51,8 +51,8 @@ const void* CastParameterObject(const void* pObject, const ParameterTypeId& type
 
 namespace gsys {
 
-const void* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
-    return *reinterpret_cast<const void* const*>(reinterpret_cast<const u8*>(s_pTextureViewManager) + kDefaultBlockOffset);
+const agl::UniformBlock* GetDefaultBlock() {   // (of the graphics system, which the texture view manager is)
+    return *reinterpret_cast<const agl::UniformBlock* const*>(reinterpret_cast<const u8*>(s_pTextureViewManager) + kDefaultBlockOffset);
 }
 const void* GetPrimitiveTexture(s32 index) {   // (the set's textures begin at +8)
     return (static_cast<const void* const*>(hr_pSystemTextures))[1 + index];

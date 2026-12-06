@@ -68,19 +68,19 @@ void DrawEmitters(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl:
     block.pGfxContext = &holder;
     block.method = kMethod;
     block.variation = 1;
-    block.texture = reinterpret_cast<const VfxDrawView&>(views).textureTables[0].GetCurrentTexture();
+    block.texture = GetVfxTableSlot(reinterpret_cast<const RmViewRecord&>(views).textureTables[0]);
     block.targetD0 = -1;
     block.targetD4 = -1;
     block.pGroups = &pass;
-    block.reservedF0 = reinterpret_cast<u64>(&views);
+    block.pUserData = &views;
     const s32 group = 0;
-    GetManager().DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << kMethod, block, true);
+    GetManager().DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << kMethod, block, true);
 }
 
 void DrawEffects(agl::DrawHolder& holder, const agl::env::CubeCaptureEvent& capture, const agl::ViewCamera& camera) {
     if (!HasEmitters()) return;
-    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(const_cast<agl::env::CubeRenderBuffer&>(*capture.pBuffer));
-    const agl::Viewport viewport = agl::record::MakeViewport(capture.pBuffer->width, capture.pBuffer->height);
+    auto& buffer = const_cast<agl::RenderBuffer&>(*capture.pBuffer);
+    const agl::Viewport viewport = agl::record::MakeViewport(buffer.GetVirtualWidth(), buffer.GetVirtualHeight());
     agl::record::SetViewport(holder, viewport, buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     DrawEmitters(holder, buffer, *capture.pViews, camera);

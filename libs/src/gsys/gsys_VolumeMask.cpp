@@ -65,10 +65,10 @@ void SetShadow(MaskView& mask, SunShadow& shadow) {
     mask.pShadowTexture = target.pSampledView;
     if ((target.thirdTextureBound & 1) != 0) {
         mask.cascadeCount = std::max(target.cascadeCountThird, used);
-        mask.pShadowTexture = target.thirdTexture;
+        mask.pShadowTexture = &target.thirdTexture;
     } else if (target.secondTextureBound == 1) {
         mask.cascadeCount = std::max(target.cascadeCountCopy, used);
-        mask.pShadowTexture = target.secondTexture;
+        mask.pShadowTexture = &target.secondTexture;
     }
     for (s32 i = 0; i < kMaxCascades; ++i) {
         mask.distances[i] = i < used && i < mask.cascadeCount ? shadow.pCascadeNear[i] : 0.0f;
@@ -77,9 +77,9 @@ void SetShadow(MaskView& mask, SunShadow& shadow) {
 }
 
 void* GetDepth(RenderPassConfigEntry& entry) {
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return entry.depthBuffer.quarterLinearDepth;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return entry.depthBuffer.reducedLinearDepth;
-    return entry.depthBuffer.linearDepth;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_QuarterDepth) != 0) return &entry.depthBuffer.quarterLinearDepth;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return &entry.depthBuffer.reducedLinearDepth;
+    return &entry.depthBuffer.linearDepth;
 }
 
 }  // namespace
@@ -91,10 +91,10 @@ void DrawVolumeMask(const ViewItemRenderer& items, agl::DrawHolder& holder, RmVi
     const u32 slot = view.viewSlot;
     RenderPassConfigEntry& entry = config.GetEntry(slot);
     MaskView& mask = reinterpret_cast<Mask&>(*pObject).GetView(slot);
-    auto& target = reinterpret_cast<agl::RenderTarget&>(const_cast<RenderChannelObject&>(*entry.channels[0]));
-    mask.width = agl::record::GetShown(target).GetWidth();
-    mask.height = agl::record::GetShown(target).GetHeight();
-    const Camera& camera = *reinterpret_cast<const Camera* const&>(reinterpret_cast<const agl::record::ViewTargets&>(view).pOptions);
+    const agl::RenderTarget& target = *entry.targetBuffer.GetRenderTargetColor(0);
+    mask.width = target.GetWidth();
+    mask.height = target.GetHeight();
+    const Camera& camera = *reinterpret_cast<const Camera* const&>(view.pCameras);
     SetVolumeMaskCamera(camera.nearDistance, camera.farDistance, pObject, slot, &camera.projection, &camera.viewMatrix);
     SetShadow(mask, shadows.pShadows[slot < shadows.shadowCount ? slot : 0u]);
     DrawVolumeMaskModels(pObject, holder, slot);

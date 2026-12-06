@@ -23,7 +23,6 @@ namespace {
 constexpr u32 kDepthTarget = 0x100;   // (SetUpTargets' targets)
 constexpr u32 kTextureOption = 4;     // (DynamicTextureDesc::unk30, meaning unknown)
 
-agl::TextureSamplerData& AsSampler(u8* pData) { return *reinterpret_cast<agl::TextureSamplerData*>(pData); }
 
 /// A member function of the game's as a pass key's delegate
 struct GameMemberCall {
@@ -100,7 +99,7 @@ void ApplyPolygonOffset(JobContext& ctx, f32 factor, f32 units) {
     ctx.offsetFactor = __builtin_bit_cast(u32, factor);
     ctx.offsetUnits = __builtin_bit_cast(u32, units);
     ctx.offsetClamp = 0;
-    void* pCommands = reinterpret_cast<agl::DrawHolder*>(ctx.job)->pCommands;
+    void* pCommands = ctx.job->pCommands;
     constexpr u32 kAllPolygons = 7;
     nn::gfx::CommandBuffer cmd(pCommands);
     nn::gfx::PolygonDesc polygon;
@@ -168,7 +167,7 @@ void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {
         agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::LocalShadowDepth);
         pDynamicTexture = &texture;
         pShown = &agl::record::GetShown(texture);
-        AsSampler(sampler).Show(*pShown);
+        sampler.Show(*pShown);
     }
     auto& target = *reinterpret_cast<agl::RenderTargetDepth*>(targetData);
     agl::record::SetTargetTexture(target, *pShown);
@@ -189,7 +188,7 @@ void LocalShadowMap::End(agl::DrawHolder& holder) {
     agl::record::PopTarget(holder);
     state &= static_cast<u8>(~State_Pending);
     if (pTextureHandle == nullptr) return;
-    agl::TextureSamplerData& shown = AsSampler(sampler);
+    agl::TextureSamplerData& shown = sampler;
     shown.Refresh();
     *pTextureHandle = shown.GetHandle();
 }
@@ -266,9 +265,14 @@ void LocalShadowManager::DrawBiasPerShape(const PassShapeDraw& draw) {
     JobContext& ctx = *draw.pContext;
     const bool hasOther = (entry.flags & ModelShadowParams::Material::Flag_OtherBias) != 0;
     constexpr u32 kBiasMode = 1;   // (the casters' view's depthBias)
-    const u32* pOffset = ctx.pPass->polygonOffsets[kBiasMode];
-    if (hasOther) ApplyPolygonOffset(ctx, otherBias.x, otherBias.y);
-    else ApplyPolygonOffset(ctx, __builtin_bit_cast(f32, pOffset[1]), __builtin_bit_cast(f32, pOffset[0]));
+    if (hasOther) {
+        ApplyPolygonOffset(ctx, otherBias.x, otherBias.y);
+    } else {
+        f32 units = 0.0f;
+        f32 factor = 0.0f;
+        ctx.pPass->GetPolygonOffset(kBiasMode, units, factor);
+        ApplyPolygonOffset(ctx, factor, units);
+    }
 }
 
 void LocalShadowManager::DrawStaticBiasPerShape(const PassShapeDraw& draw) {

@@ -49,7 +49,7 @@ void MapFrame::CopyFromScene(agl::DrawHolder& holder) {
     constexpr u8 kShapeFlags = agl::DynamicTextureShape::Flag_Unk5;
     const auto& player = *static_cast<const EnvPlayer*>(hr_pWorld);
     auto& slot = const_cast<SlotSource&>(*player.pScene->pSlotSource);
-    auto& shown = reinterpret_cast<agl::TextureSamplerData&>(slot.texture);
+    auto& shown = slot.texture;
 
     texture.format = agl::TextureFormat::R16_Unorm;
     texture.SetUpShape(agl::DynamicTextureShape::Type_2dArray, shown.GetWidth(), shown.GetHeight(), std::max<u32>(shown.shape.depth, 1), 1,
@@ -75,7 +75,7 @@ void MapFrame::Fill(agl::DrawHolder& holder, u32 variation, const Values& values
     agl::record::Image image(texture);
     agl::record::BindImage(holder, program, image.Get());
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch(texture.shape.width >> kGroupShift, texture.GetHeight() >> kGroupShift, 1);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderPrimitives});
+    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
 bool MapFrame::FillLayers(agl::DrawHolder& holder, const HeightMapParam& param, s32 layerCount, u32 variation) {

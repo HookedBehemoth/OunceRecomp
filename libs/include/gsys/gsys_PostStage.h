@@ -34,7 +34,7 @@ struct TextureDrawArg {
     u32 unk08 = 0;
 };
 /// The texture over the whole target (full_texture_draw)
-void DrawFullTexture(agl::DrawHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg);
+void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, const TextureDrawArg& arg);
 /// The corners of the screen (dof and bloom: no vertices but these)
 void DrawScreenQuad(agl::DrawHolder& holder);
 
@@ -42,7 +42,7 @@ void DrawScreenQuad(agl::DrawHolder& holder);
 
 /// A temporary texture of the first version's draw and the sampler on it
 struct DofTexture {
-    agl::TextureData* pTexture = nullptr;   // +0x000
+    agl::DynamicTexture* pTexture = nullptr;   // +0x000
     ShadowTextureSampler sampler;           // +0x008
 };
 static_assert(sizeof(DofTexture) == 0x100);

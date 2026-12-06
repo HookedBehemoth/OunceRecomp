@@ -55,7 +55,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& o
                     const NormalMapBlocks& blocks) {
     namespace record = agl::record;
     record::LocalColorTarget target;
-    reinterpret_cast<agl::TargetData&>(target.Get()).Show(output, 0, 0);
+    target.Get().Show(output, 0, 0);
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
     buffer.SetSize(record::GetSize(target.Get()));
@@ -66,7 +66,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& o
     record::BindProgram(holder, program);
     record::Sampler sampler(false);
     sampler.Set(&heights);
-    auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+    auto& data = sampler.Get();
     constexpr u32 kDirty_Filter = 4;
     data.desc.magFilter = 0;
     data.desc.minFilter = 0;
@@ -77,7 +77,7 @@ void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& o
 
     record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
-    const auto& indices = reinterpret_cast<const agl::IndexStream&>(record::GetShapeMeshes().screenQuad);
+    const auto& indices = record::GetShapeMeshes().screenQuad;
     record::DrawIndices(holder, indices, indices.primitive, 1);
     record::PopTarget(holder);
     record::Barrier(holder, buffer.buffer, {nn::gfx::BarrierBit_OrderFragments});

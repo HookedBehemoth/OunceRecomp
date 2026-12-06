@@ -133,7 +133,7 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
 
     agl::Viewport viewport;
     viewport.vtable = s_CubeViewportVtable;
-    viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
+    viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.GetVirtualWidth(), target.renderBuffer.GetVirtualHeight(),
                                               agl::s_ViewportMode);
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     agl::env::ClearRenderBuffer(target.renderBuffer, holder, 0, clearFlags, manager.clearColor, 0, viewport, true,
@@ -279,7 +279,7 @@ void SetupEnvCubeCamera(CubeEntry& entry, agl::JobHolder& holder, u32 arg2) {
 
     const CubeTarget& target2 = *entry.pTarget->pTarget;
     if (HasViewportRect(entry.viewport.bounds.mode)) {
-        SetViewportRect(entry.viewport, target2.renderBuffer.width, target2.renderBuffer.height);
+        SetViewportRect(entry.viewport, target2.renderBuffer.GetVirtualWidth(), target2.renderBuffer.GetVirtualHeight());
     }
     agl::env::ApplyViewportScissor(entry.viewport, holder, entry.pTarget->pTarget->renderBuffer);
 }
@@ -350,7 +350,7 @@ void DrawEnvCubeBakeLights(f32 ratio, CubeUnit& unit, agl::JobHolder& holder,
         pBound->Flush(holder);
 
         const agl::PrimitiveShapeMeshes& shapes = *s_pPrimitiveShapeMeshes;
-        shapes.sphere.Draw(holder, shapes.sphere.indexCount, 1);
+        shapes.sphere.Draw(holder);
     }
 }
 

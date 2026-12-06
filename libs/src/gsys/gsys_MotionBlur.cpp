@@ -31,7 +31,7 @@ const agl::ShaderProgram& GetProgram(const MotionBlur& blur) {
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture.memory), {kTargetWrites});
+    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
 
 }  // namespace
@@ -74,7 +74,7 @@ void MotionBlur::Draw(agl::DrawHolder& holder, const Textures& textures) {
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, texture);

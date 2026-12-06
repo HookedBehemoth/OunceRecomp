@@ -12,15 +12,14 @@ DynamicTextureAllocator& GetAllocator() { return *static_cast<DynamicTextureAllo
 
 }  // namespace
 
-ShownTexture& GetShown(RenderTarget& target) { return reinterpret_cast<TargetData&>(target).texture; }
+ShownTexture& GetShown(RenderTarget& target) { return target.texture; }
 
 void SetShown(ShownTexture& shown, const ShownTexture& texture) { shown.Show(texture); }
 
 void SetSamplerTexture(void* pSampler, const ShownTexture& texture) { static_cast<TextureSamplerData*>(pSampler)->Show(texture); }
 
 void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
-    auto& data = reinterpret_cast<TargetData&>(target);
-    data.Show(texture, data.level, data.layer);
+    target.Show(texture, target.level, target.layer);
 }
 
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {

@@ -35,27 +35,17 @@ constexpr CostModel kCostModels[] = {
 };
 const CostModel& GetModel(const ResolutionFrame& frame) { return kCostModels[frame.model == 1 ? 1 : 0]; }
 
-struct GpuTimeSource {
-    u8 reserved00[0xc] = {};
-    f32 time = 0.0f;   // +0xc
-};
-static_assert(NN_OFFSETOF(GpuTimeSource, time) == 0xc);
-
 struct FrameTimer {
     u8 reserved00[0x18] = {};
     f32 frameTime = 0.0f;   // +0x18
 };
 static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
 
-f32 GetGpuTime() { return (*reinterpret_cast<GpuTimeSource* const*>(engine::pGpuTimeSource))->time; }
+f32 GetGpuTime() { return engine::pGpuTimeSource->time; }
 f32 GetFrameTime() { return (static_cast<FrameTimer*>(hr_pFrameTimer))->frameTime; }
 
 void SetFlag(u32& flags, u32 flag) { std::atomic_ref<u32>(flags).fetch_or(flag, std::memory_order_relaxed); }
 void ClearFlag(u32& flags, u32 flag) { std::atomic_ref<u32>(flags).fetch_and(~flag, std::memory_order_relaxed); }
-
-const ResolutionLevel& GetLevel(const ResolutionNode& node) {
-    return *reinterpret_cast<const ResolutionLevel*>(reinterpret_cast<const u8*>(&node) - NN_OFFSETOF(ResolutionLevel, node));
-}
 
 struct Angles {
     f32 x;
@@ -95,9 +85,8 @@ f32 ResolutionControl::CalcSize(f32 scale) const {
 f32 ResolutionControl::GetLevelScale(s32 wantedLevel) const {
     if (wantedLevel == NoLevel && (flags & Flag_NoLevelIsFirst) == 0) return 1.0f;
     const u32 index = static_cast<u32>(std::max(wantedLevel, 0));
-    for (const ResolutionNode* pNode = levels.pNext; pNode != &levels; pNode = pNode->pNext) {
-        const ResolutionLevel& found = GetLevel(*pNode);
-        if (found.index == index) return CalcSize(found.scale) / frame.outputSize;
+    for (const ResolutionLevel& found : levels) {
+        if (found.entry.index == index) return CalcSize(found.entry.scale) / frame.outputSize;
     }
     return 1.0f;
 }
@@ -129,9 +118,8 @@ s32 ResolutionControl::SelectLevel(f32 cost, s32 currentLevel) {
     const f32 perOutput = 1.0f / frame.outputSize;
     u32 bestIndex = 100;
     s32 place = 0;
-    for (const ResolutionNode* pNode = levels.pNext; pNode != &levels; pNode = pNode->pNext, ++place) {
-        const ResolutionLevel& candidate = GetLevel(*pNode);
-        const f32 size = CalcSize(candidate.scale);
+    for (const ResolutionLevel& candidate : levels) {
+        const f32 size = CalcSize(candidate.entry.scale);
         const f32 ratio = size * perOutput;
         const f32 margin = ratio > frame.leastScale && currentLevel > place ? raiseMargin : 0.0f;
         f32 time = std::fma(ratio * ratio, cost, rest);
@@ -140,10 +128,11 @@ s32 ResolutionControl::SelectLevel(f32 cost, s32 currentLevel) {
             const f32 limit = std::fma(static_cast<f32>(currentLevel - place), kTimePerLevel, frame.gpuTime);
             time = time < limit ? time : limit;
         }
-        if (time + kSpare < margin + budget && candidate.index < bestIndex) {
+        if (time + kSpare < margin + budget && candidate.entry.index < bestIndex) {
             best = place;
-            bestIndex = candidate.index;
+            bestIndex = candidate.entry.index;
         }
+        ++place;
     }
     return best;
 }

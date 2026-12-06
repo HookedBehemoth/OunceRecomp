@@ -1,4 +1,5 @@
 #include "agl/agl_TextureSampling.h"
+#include "agl/agl_RenderTarget.h"
 
 #include <algorithm>
 #include <atomic>
@@ -297,7 +298,7 @@ void TargetData::SetZcullMemory(const GPUMemAddress& newMemory) {
     dirty |= Dirty_Zcull;
 }
 
-void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer) {
+void RenderTarget::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer) {
     texture.Show(newTexture);
     dirty |= Dirty_Texture;
     if (newLayer != layer) {
@@ -312,7 +313,7 @@ void TargetData::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32
     TellTextureChanged();
 }
 
-void TargetData::TellTextureChanged() {
+void RenderTarget::TellTextureChanged() {
     constexpr usize kVirtual_TextureChanged = 0x10 / 8;
     void* pCode = engine::GetVirtual(this, kVirtual_TextureChanged);
     if (pCode == hr_pColorTextureChanged) {
@@ -320,11 +321,12 @@ void TargetData::TellTextureChanged() {
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
     } else if (pCode == hr_pDepthTextureChanged) {
         constexpr u32 kDeviceInfo_ZcullAlignment = 0x36;
-        zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);
+        auto* pDepth = static_cast<RenderTargetDepth*>(this);
+        pDepth->zcullAlignment = nn::gfx::GetResourceBackend().GetDeviceInteger(GetGraphicsDevice().pGfxDevice, kDeviceInfo_ZcullAlignment);
         const nn::gfx::TextureDesc desc = MakeTextureDesc(texture.shape);
         u64 zcull = 0;
         nn::gfx::Texture::CalcSizes(GetGraphicsDevice().pGfxDevice, desc, nullptr, nullptr, &zcull);
-        zcullSize = static_cast<u32>(zcull);
+        pDepth->zcullSize = static_cast<u32>(zcull);
     } else {
         engine::Fatal("a render target of an unknown class");
     }

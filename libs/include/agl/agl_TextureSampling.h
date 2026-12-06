@@ -20,6 +20,9 @@ void ReleaseSampler(s16& samplerId);
 /// agl::TextureSampler
 struct TextureSamplerData : RegisteredTextureData {
     static constexpr u32 Dirty_Texture = 1u << 0;
+    static constexpr u32 Dirty_Wrap = 1u << 1;
+    static constexpr u32 Dirty_Filter = 1u << 2;
+    static constexpr u32 Dirty_Lod = 1u << 3;
     static constexpr u32 DirtyBits_Sampler = 0x3e;
     static constexpr u8 Flag_Swizzle = 1u << 1;
     static constexpr u8 Flag_SwizzleRegistered = 1u << 5;
@@ -45,44 +48,33 @@ struct TextureSamplerData : RegisteredTextureData {
     bool Refresh();
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
     u64 GetHandle() const;
+
+    void SetWrap(u8 wrap) {
+        desc.wrap[0] = wrap;
+        desc.wrap[1] = wrap;
+        desc.wrap[2] = wrap;
+        dirty |= Dirty_Wrap;
+    }
+    void SetLod(f32 min, f32 max, f32 bias) {
+        desc.minLod = min;
+        desc.maxLod = max;
+        desc.lodBias = bias;
+        dirty |= Dirty_Lod;
+    }
+    void SetFilter(u8 min, u8 mag, u8 mip) {
+        desc.minFilter = min;
+        desc.magFilter = mag;
+        desc.mipFilter = mip;
+        dirty |= Dirty_Filter;
+    }
 };
+using TextureSampler = TextureSamplerData;
 static_assert(NN_OFFSETOF(TextureSamplerData, desc) == 0xc0);
 static_assert(NN_OFFSETOF(TextureSamplerData, dirty) == 0xec);
 static_assert(NN_OFFSETOF(TextureSamplerData, samplerId) == 0xf2);
 static_assert(sizeof(TextureSamplerData) == 0xf8);
 
-/// agl::RenderTarget, its texture typed
-struct TargetData {
-    static constexpr u32 Dirty_Level = 1u << 0;
-    static constexpr u32 Dirty_Layer = 1u << 1;
-    static constexpr u32 Dirty_Texture = 1u << 2;
-    static constexpr u32 Dirty_Zcull = 1u << 3;
-    static constexpr u8 Flag_Multisample = 1u << 0;
-
-    /// On memory that holds nothing yet; pVirtuals: the class's
-    void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
-    /// Draws into the texture's level and layer
-    void Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer);
-    /// What the target's class keeps of the texture, after it has changed
-    void TellTextureChanged();
-    /// A depth target's memory for what the GPU skips
-    void SetZcullMemory(const GPUMemAddress& newMemory);
-
-    const void* pVirtuals = nullptr;
-    RegisteredTextureData texture;   // +0x08
-    u8 view[0x10] = {};              // +0xc8
-    u32 dirty = 0;                   // +0xd8
-    u16 layer = 0;                   // +0xdc
-    u8 level = 0;                    // +0xde
-    u8 flags = 0;                    // +0xdf: Flag_*, of a color target
-    u32 zcullSize = 0;               // +0xe0: of a depth target
-    u32 zcullAlignment = 0;          // +0xe4
-    GPUMemAddress zcullMemory{};     // +0xe8
-};
-static_assert(NN_OFFSETOF(TargetData, texture) == 0x08);
-static_assert(NN_OFFSETOF(TargetData, dirty) == 0xd8);
-static_assert(NN_OFFSETOF(TargetData, zcullSize) == 0xe0);
-static_assert(sizeof(TargetData) == 0x108);
+// TargetData is unified with RenderTarget in agl_RenderTarget.h
 
 /// A level of a texture as an image a shader writes
 struct TextureImage : RegisteredTextureData {

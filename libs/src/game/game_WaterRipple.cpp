@@ -20,27 +20,44 @@ constexpr f32 kMinFluidColliderRadius = 1.5f;
 constexpr f32 kBoxExtentMargin = 0.001f;
 constexpr f32 kBoxToleranceEpsilon = 1.1920929e-7f;   // 0x34000000
 
+struct ActorColliderBody {
+    u8 reserved00[0x20] = {};
+    const ColliderComponent* pCollider = nullptr;   // +0x20
+};
+static_assert(NN_OFFSETOF(ActorColliderBody, pCollider) == 0x20);
+
+struct ActorPhysicsLink {
+    u8 reserved00[0x50] = {};
+    const ActorColliderBody* pBody = nullptr;       // +0x50
+};
+static_assert(NN_OFFSETOF(ActorPhysicsLink, pBody) == 0x50);
+
+struct ActorBase {
+    u8 reserved00[0x270] = {};
+    const ActorPhysicsLink* pPhysics = nullptr;     // +0x270
+};
+static_assert(NN_OFFSETOF(ActorBase, pPhysics) == 0x270);
+
 const ColliderComponent* GetActorCollider(const void* pActor) {
     if (pActor == nullptr) return nullptr;
-    const auto* pSub270 = *reinterpret_cast<const u8* const*>(static_cast<const u8*>(pActor) + 0x270);
+    const ActorPhysicsLink* pSub270 = static_cast<const ActorBase*>(pActor)->pPhysics;
     if (pSub270 == nullptr) return nullptr;
-    const auto* pSub50 = *reinterpret_cast<const u8* const*>(pSub270 + 0x50);
+    const ActorColliderBody* pSub50 = pSub270->pBody;
     if (pSub50 == nullptr) return nullptr;
-    return *reinterpret_cast<const ColliderComponent* const*>(pSub50 + 0x20);
+    return pSub50->pCollider;
 }
 
-const u8* GetPhysicsConfig() {
-    if (gsys::s_pPhysicsWorld == nullptr) return nullptr;
-    return *reinterpret_cast<const u8* const*>(reinterpret_cast<const u8*>(gsys::s_pPhysicsWorld) + 0xc0);
+const gsys::PhysicsConfig* GetPhysicsConfig() {
+    return gsys::s_pPhysicsWorld != nullptr ? gsys::s_pPhysicsWorld->pConfig : nullptr;
 }
 
 f32 GetMinSphereRadius() {
-    if (const u8* pConfig = GetPhysicsConfig()) return *reinterpret_cast<const f32*>(pConfig + 0x22c);
+    if (const gsys::PhysicsConfig* pConfig = GetPhysicsConfig()) return pConfig->minSphereRadius;
     return kDefaultMinExtent;
 }
 
 f32 GetBoxTolerance() {
-    if (const u8* pConfig = GetPhysicsConfig()) return *reinterpret_cast<const f32*>(pConfig + 0x228);
+    if (const gsys::PhysicsConfig* pConfig = GetPhysicsConfig()) return pConfig->boxTolerance;
     return kDefaultMinExtent;
 }
 

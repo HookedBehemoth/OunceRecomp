@@ -37,11 +37,11 @@ constexpr XluQueue kXluQueues[] = {
 
 /// The holder's current target when it is a render buffer, else null
 agl::RenderBuffer* GetCurrentBuffer(const agl::DrawHolder& holder) {
-    auto* pTarget = reinterpret_cast<void*>(holder.boundState);
+    void* pTarget = holder.boundState;
     if (pTarget == nullptr) return nullptr;
     // The type's object is made at its first use
-    auto** pType = reinterpret_cast<void**>(engine::pRenderBufferType);
-    if (*pType == nullptr) *pType = engine::pRenderBufferTypeVtable + agl::kVirtualTableHeader;
+    const void** pType = &engine::pRenderBufferType;
+    if (*pType == nullptr) *pType = engine::pRenderBufferTypeVtable + 2;
     return reinterpret_cast<agl::RenderBuffer*>(engine::CallVirtual<u64>("runtime_cast", 0, pTarget, pType));
 }
 

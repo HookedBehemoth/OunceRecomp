@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_Draw.h"
+#include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Curve.h"

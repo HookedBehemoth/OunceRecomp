@@ -29,6 +29,11 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture);
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient = true);
 /// It is given back, and the pointer is null
 void FreeTexture(void*& pTexture);
+inline void FreeTexture(DynamicTexture*& pTexture) {
+    void* p = pTexture;
+    FreeTexture(p);
+    pTexture = static_cast<DynamicTexture*>(p);
+}
 /// Whether the holder's worker only plans its textures, so that nothing is drawn (f_809ebf30)
 bool IsPlanningTextures(const DrawHolder& holder);
 

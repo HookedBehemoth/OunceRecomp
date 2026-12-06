@@ -36,7 +36,7 @@ s32 EntryMapSize(f32 scale, s32 size) {
 
 /// The texture type of the shadow's sampled view (its texture's halfword +0x4a)
 u16 SampledViewType(const SunShadow& shadow) {
-    return static_cast<const ShadowDepthArray*>(shadow.target.pSampledView)->textureType;
+    return shadow.target.pSampledView->shape.type;
 }
 
 }  // namespace
@@ -75,8 +75,9 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
 
                 // The map size: the view's extent over the reference size (at most 1), the larger axis
                 const RmViewViewport& viewport = *view.pViewport;
-                f32 scaleX = invWidth * (viewport.maxX - viewport.minX);
-                f32 scaleY = invHeight * (viewport.maxY - viewport.minY);
+                const f32* pArea = viewport.GetPhysicalArea();
+                f32 scaleX = invWidth * (pArea[2] - pArea[0]);
+                f32 scaleY = invHeight * (pArea[3] - pArea[1]);
                 scaleX = scaleX > 1.0f ? 1.0f : scaleX;
                 scaleY = scaleY > 1.0f ? 1.0f : scaleY;
                 const f32 scale = scaleX > scaleY ? scaleX : scaleY;
@@ -130,12 +131,12 @@ void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {
     view.SetTexture(depthSlot, shadow.target.pSampledView);
     if (depthSlot == kDepthTexture2DSlot || (view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
     if ((shadow.target.secondTextureBound & 1u) != 0) {
-        view.SetTexture(kSecondTextureSlot, shadow.target.secondTexture);
+        view.SetTexture(kSecondTextureSlot, &shadow.target.secondTexture);
         if (shadow.target.thirdTextureBound != 1) return;
     } else if ((shadow.target.thirdTextureBound & 1u) == 0) {
         return;
     }
-    view.SetTexture(kThirdTextureSlot, shadow.target.thirdTexture);
+    view.SetTexture(kThirdTextureSlot, &shadow.target.thirdTexture);
 }
 
 }  // namespace gsys

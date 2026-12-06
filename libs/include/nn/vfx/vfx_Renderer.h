@@ -54,7 +54,10 @@ struct CameraBlock {
     u64 reservedD8 = 0;
     const void* pGroups = nullptr;
     void* pPassContext = nullptr;
-    u64 reservedF0 = 0;
+    union {
+        u64 reservedF0 = 0;
+        const void* pUserData;
+    };
 };
 static_assert(NN_OFFSETOF(CameraBlock, eye) == 0x70);
 static_assert(NN_OFFSETOF(CameraBlock, pCameraExtra) == 0xa0);

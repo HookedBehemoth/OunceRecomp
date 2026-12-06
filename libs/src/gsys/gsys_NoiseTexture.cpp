@@ -49,13 +49,14 @@ void ShadowTextureSampler::SetSwizzle(s32 source) {
         case 4: channel = ShadowTextureChannel::Alpha; break;
         default: return;
     }
-    for (u8& to : swizzle) to = channel;
+    for (u8& to : viewSwizzle) to = channel;
     flags |= Flag_Swizzle;
     dirty |= Dirty_Texture;
 }
 
 NoiseTexture::NoiseTexture() {
-    texture.viewFlags = kTextureCreatedFlags;
+    texture.format = static_cast<agl::TextureFormat>(kTextureCreatedFlags & 0xff);
+    texture.maxLevels = static_cast<u8>((kTextureCreatedFlags >> 8) & 0xff);
     sampler.Construct();
     dirty = Dirty_Parameter;
 
@@ -77,9 +78,9 @@ void NoiseTexture::CreateVolume(s32 format, const NoiseTextureSize& size, bool m
                     static_cast<u16>(size.height), static_cast<u16>(size.depth), mipCount, 0, 0, 1);
 
     agl::GPUMemBlockDesc desc;
-    desc.size = texture.depthView.info.memorySize;
+    desc.size = texture.shape.size;
     desc.pHeap = pHeap;
-    desc.alignment = static_cast<u32>(texture.depthView.info.memoryAlignment);
+    desc.alignment = static_cast<u32>(texture.shape.alignment);
     desc.kind = kVolumeMemoryKind;
     desc.pName = "Unknown";
     memory = agl::NewGPUMemBlock(desc);
@@ -89,7 +90,7 @@ void NoiseTexture::CreateVolume(s32 format, const NoiseTextureSize& size, bool m
     sampler.SetWrap(ShadowSamplerWrap::Repeat);
     sampler.SetFilter(ShadowSamplerFilter::Value1, ShadowSamplerFilter::Value1, mipFilter);
     if (!mips) {
-        sampler.maxLod = 0.0f;
+        sampler.desc.maxLod = 0.0f;
         sampler.dirty |= ShadowTextureSampler::Dirty_Lod;
     }
     sampler.SetSwizzle(swizzle);
@@ -130,30 +131,31 @@ GradientNoiseTexture::GradientNoiseTexture() {
 }
 
 NoiseTextureEntry::NoiseTextureEntry() {
-    compressed.viewFlags = kTextureCreatedFlags;
+    compressed.format = static_cast<agl::TextureFormat>(kTextureCreatedFlags & 0xff);
+    compressed.maxLevels = static_cast<u8>((kTextureCreatedFlags >> 8) & 0xff);
     sampler.Construct();
 }
 
 void NoiseTextureEntry::CreateCompressed(sead::Heap* pHeap) {
-    const ShadowTextureInfo& source = pNoise->texture.depthView.info;
+    const agl::DynamicTextureShape& source = pNoise->texture.shape;
     const u16 width = std::max<u16>(source.width, 1);
-    const u16 height = std::max(GetMinHeight(source), source.height);
-    const u16 depth = std::max(GetMinDepth(source), source.depth);
+    const u16 height = std::max<u16>(source.type == agl::DynamicTextureShape::Type_1dArray ? source.height : 1, source.height);
+    const u16 depth = std::max<u16>(source.type == agl::DynamicTextureShape::Type_3d ? source.depth : 1, source.depth);
     InitTextureInfo(compressed, ShadowTextureDimension::Volume, NoiseTextureFormat::Compressed, width, height, depth,
-                    source.mipCount, 0, 0, 1);
+                    source.levels, 0, 0, 1);
 
-    const ShadowTextureInfo& info = compressed.depthView.info;
-    u64 size = info.memorySize;
-    if (source.mipCount > 1) {
-        const u64 alignment = static_cast<u64>(static_cast<s64>(info.memoryAlignment));
+    const agl::DynamicTextureShape& info = compressed.shape;
+    u64 size = info.size;
+    if (source.levels > 1) {
+        const u64 alignment = static_cast<u64>(static_cast<s64>(info.alignment));
         size = (size + alignment - 1) / alignment * alignment;
-        size += info.mipMemorySize;
+        size += info.secondSize;
     }
 
     agl::GPUMemBlockDesc desc;
     desc.size = size;
     desc.pHeap = pHeap;
-    desc.alignment = static_cast<u32>(info.memoryAlignment);
+    desc.alignment = static_cast<u32>(info.alignment);
     desc.kind = kCompressedMemoryKind;
     desc.pName = "Unknown";
     memory = agl::NewGPUMemBlock(desc);

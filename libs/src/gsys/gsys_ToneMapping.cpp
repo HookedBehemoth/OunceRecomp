@@ -42,9 +42,9 @@ static_assert(NN_OFFSETOF(Exposure, scale) == 0x10);
 struct Grading {
     struct Textures {
         u8 reserved000[0x88] = {};
-        u8 block[0x118 - 0x88] = {};   // +0x088: a uniform block
-        u8 sampler[0x10] = {};         // +0x118: a texture sampler
-        f32 exposure = 0.0f;           // +0x128: a power of two
+        agl::UniformBlock block;       // +0x088: a uniform block
+        u8 reserved110[8] = {};
+        agl::TextureSamplerData sampler;   // +0x118: a texture sampler
     };
     static_assert(NN_OFFSETOF(Textures, block) == 0x88);
     static_assert(NN_OFFSETOF(Textures, sampler) == 0x118);
@@ -100,8 +100,12 @@ struct PostSettings {
     static constexpr u32 Flag_Grading = 1u << 12;
     static constexpr u32 Curve_Option1 = 6;
 
+    struct ExposureValues {
+        u8 reserved000[0x128] = {};
+        f32 exposure = 0.0f;           // +0x128: a power of two
+    };
     u8 reserved000[0x1c8] = {};
-    const Grading::Textures* pTextures = nullptr;   // +0x1c8: (its exposure)
+    const ExposureValues* pTextures = nullptr;   // +0x1c8: (its exposure)
     u32 curve = 0;                                  // +0x1d0
     u8 reserved1d4[0x208 - 0x1d4] = {};
     u32 stepsA = 0;                                 // +0x208
@@ -219,7 +223,7 @@ public:
         agl::record::BindVertexStates(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
         agl::record::BindVertexBuffers(holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad);
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-        const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+        const auto& quad = meshes.screenQuad;
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
         EndTargets();
     }
@@ -282,8 +286,8 @@ private:
         BindBlock(holder, program, agl::GetUniformRing().Allocate(&values, sizeof(values)), kBlock_Values);
         if ((settings.flags & PostSettings::Flag_Grading) != 0) {
             Grading::Textures& textures = *environment.pGrading->pTextures;
-            agl::record::BindTexture(holder, program, kSlot_Grading, reinterpret_cast<agl::TextureSampler&>(textures.sampler));
-            BindBlock(holder, program, reinterpret_cast<const agl::UniformBlock&>(textures.block), kBlock_Grading);
+            agl::record::BindTexture(holder, program, kSlot_Grading, textures.sampler);
+            BindBlock(holder, program, textures.block, kBlock_Grading);
         }
         if (pass.hasViewBlock != 0) {
             agl::record::BindTexture(holder, program, kSlot_View, *input.pViewTexture);

@@ -401,15 +401,16 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     else if (select == 2u) mode |= 0x20u;
     f32 blendColor[4];
     const bool keyColor = ((flags >> StateWord::kBlendConstantBit) & 1u) != 0;
-    for (s32 i = 0; i < 4; ++i) blendColor[i] = keyColor ? k.blendColor[i] : F32FromBits(p.blendColor[i]);
+    const f32 pColors[4] = {p.debugColor.x, p.debugColor.y, p.debugColor.z, p.debugColor.w};
+    for (s32 i = 0; i < 4; ++i) blendColor[i] = keyColor ? k.blendColor[i] : pColors[i];
     if ((mode & 0x30u) == 0x20u || (mode & 0x30u) == 0x10u) flags |= 1ull << StateWord::kBlendConstantBit;
     if (((p.flags >> SetupPassFlag::kBlendDefaultsBit) & 1u) != 0)
         flags |= (1ull << StateWord::kAlphaSourceZeroBit) | (1ull << StateWord::kNoClassBit0Bit);
 
-    const u32 vi = k.viewIndex < p.viewCount ? k.viewIndex : 0u;
-    const JobPassView& view = p.pViews[vi];
+    const u32 vi = k.viewIndex < p.cameraCount ? k.viewIndex : 0u;
+    const agl::ViewCamera& view = p.pCameras[vi];
     u64 word = flags;
-    if (((view.flags >> kViewWordBit6Bit) & 1u) != 0) word |= 1ull << StateWord::kReverseDepthBit;
+    if (((view.flags46a >> kViewWordBit6Bit) & 1u) != 0) word |= 1ull << StateWord::kReverseDepthBit;
     const u64 maskWord = ((k.channelMask >> 32) & 1u) != 0 ? k.channelMask : p.channelMask;
 
     c.unk3a = static_cast<u8>(mode);
@@ -543,13 +544,13 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     c.stateClass = 0xff;
     if (k.viewIndex != c.viewIndex) {
         c.viewIndex = static_cast<u8>(k.viewIndex);
-        JobPassView& view = p.pViews[c.viewIndex < p.viewCount ? c.viewIndex : 0u];
-        view.flags |= kViewRecorded;
-        c.pViewBlock = view.viewBlock;
+        agl::ViewCamera& view = p.pCameras[c.viewIndex < p.cameraCount ? c.viewIndex : 0u];
+        view.flags46a |= kViewRecorded;
+        c.pViewBlock = &view.viewBlock;
         c.uniformTable = ~0u;
         bool bit = false;
         if (((p.flags >> SetupPassFlag::kViewFlag100Bit) & 1u) != 0) {
-            const JobPassView& keyView = p.pViews[k.viewIndex < p.viewCount ? k.viewIndex : 0u];
+            const agl::ViewCamera& keyView = p.pCameras[k.viewIndex < p.cameraCount ? k.viewIndex : 0u];
             bit = ((keyView.flags468 >> kViewFlag100SourceBit) & 1u) != 0 &&
                   ((word >> StateWord::kNoViewFlag100Bit) & 1u) == 0;
         }
@@ -584,11 +585,10 @@ u64 SetupJobContext(JobContext& c, const JobPass& p, const RenderPassKey& k, con
     else c.rectArea = FloatToU32Trunc(y1 - y0) * FloatToU32Trunc(x1 - x0);
 
     c.cascade = static_cast<u8>(k.cascade);
-    if (k.tableIndex != -1 && p.pTable) {
-        const u32 ti = static_cast<u32>(k.tableIndex) < p.tableCount ? static_cast<u32>(k.tableIndex) : 0u;
-        const JobPassTableEntry& te = p.pTable[ti];
-        const u64 ii = te.count > te.index ? te.index : 0u;
-        c.tableItem = te.pItems[ii];
+    if (k.tableIndex != -1 && p.textureTables.size() > 0) {
+        const ViewTextureTable& te = p.textureTables[k.tableIndex < p.textureTables.size() ? k.tableIndex : 0];
+        const s32 ii = te.current < te.copies.size() ? te.current : 0;
+        c.tableItem = reinterpret_cast<u64>(te.copies[ii]);
     }
 
     if (((flags >> StateWord::kKeepClassMaskBit) & 1u) == 0) c.stateClassMask = k.registeredMask;

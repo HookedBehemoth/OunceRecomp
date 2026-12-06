@@ -126,8 +126,8 @@ void DrawBakeLights(f32 ratio, const CubeUnit& unit, agl::DrawHolder& holder, co
             const s32 isSwizzled = (pTexture->flags & kSwizzledBit) != 0 ? 1 : 0;
             set(Constant_IsSwizzled, isSwizzled);
         }
-        agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(*pTexture));
-        const auto& indices = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().sphere);
+        agl::record::BindTexture(holder, program, 0, *pTexture);
+        const auto& indices = agl::record::GetShapeMeshes().sphere;
         agl::record::DrawIndices(holder, indices, indices.primitive, 1);
     }
 }
@@ -217,7 +217,7 @@ void BeginFace(CubeEntry& entry, agl::DrawHolder& holder) {
 
     agl::ViewportBounds& bounds = entry.viewport.bounds;
     if (static_cast<u32>(bounds.mode) < 6u) {
-        const agl::ViewportBounds whole = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height, bounds.mode);
+        const agl::ViewportBounds whole = agl::CalcViewportBounds(target.renderBuffer.GetVirtualWidth(), target.renderBuffer.GetVirtualHeight(), bounds.mode);
         bounds.x0 = whole.x0;
         bounds.y0 = whole.y0;
         bounds.x1 = whole.x1;
@@ -352,7 +352,7 @@ void CaptureFace(CubeManager& manager, agl::DrawHolder& holder, CubeEntry& entry
     BeginFace(entry, holder);
     agl::Viewport viewport;
     SetVirtuals(viewport);
-    viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.width, target.renderBuffer.height,
+    viewport.bounds = agl::CalcViewportBounds(target.renderBuffer.GetVirtualWidth(), target.renderBuffer.GetVirtualHeight(),
                                               agl::s_ViewportMode);
     const f32 depth = (manager.pool.mode & agl::env::CubeMode::kDepthSwap) != 0 ? 0.0f : 1.0f;
     const u32 clear = agl::record::ClearFlag::Depth | (clearsColor ? agl::record::ClearFlag::Color : 0u);
@@ -407,8 +407,8 @@ void DrawEnvCubeCaptures(const EnvCubeScene& scene, agl::DrawHolder& holder, con
     void* pQuery = sceneView.pQuery != nullptr ? static_cast<void*>(sceneView.pQuery) : engine::pDefaultCamera;
     if (hasHolder) pQuery = &sceneView.pQueryHolder->query;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(engine::pCubeQueryType) = engine::pCubeQueryTypeVtable + agl::kVirtualTableHeader;
-    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, engine::pCubeQueryType);
+    engine::pCubeQueryType = engine::pCubeQueryTypeVtable + 2;
+    const void* pFound = engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pQuery, &engine::pCubeQueryType);
     Capture(*scene.pCubeManager, holder, static_cast<const EnvCubeQueryResult*>(pFound));
 }
 

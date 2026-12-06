@@ -70,7 +70,7 @@ void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
 void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// A whole LOD of a shape
-void DrawShapeLod(const agl::ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances);
+void DrawShapeLod(const ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances);
 
 /// The context's blend, colour, depth, stencil and polygon state
 void WriteDrawState(const JobContext& ctx);

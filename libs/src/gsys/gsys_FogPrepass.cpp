@@ -41,7 +41,7 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     if ((entry.flags6 & RenderPassConfigEntry::Flag6_HalfColor) == 0) return;
 
     View& fogView = GetView(viewSlot);
-    auto& depth = reinterpret_cast<agl::RenderTarget&>(entry.depthBuffer.textureC);
+    auto& depth = entry.depthBuffer.textureC;
     const agl::DynamicTextureShape& shape = agl::record::GetShown(depth).shape;
     agl::DynamicTextureDesc desc;
     desc.pName = " Depth For FogPrePass ";
@@ -51,7 +51,7 @@ void SceneDispatchSource::DrawWaterDepth(agl::DrawHolder& holder, u32 viewSlot, 
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogWaterDepth);
     fogView.pTextureB = &texture;
-    reinterpret_cast<agl::TextureSamplerData&>(fogView.samplerC).Show(texture);
+    fogView.samplerC.Show(texture);
 
     agl::record::LocalDepthTarget target;
     target.SetTexture(&texture);
@@ -82,7 +82,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const auto& reducedDepth = reinterpret_cast<const agl::RegisteredTextureData&>(entry.depthBuffer.reducedLinearDepth);
+    const agl::RegisteredTextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
     const f32* pArea = reduced.GetPhysicalArea();
 
     agl::DynamicTextureDesc desc;
@@ -93,10 +93,10 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogHalfDepth);
     fogView.pTextureE = &texture;
-    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(fogView.buffer);
+    auto& buffer = fogView.buffer;
     buffer.SetRenderTargetColor(0, nullptr);
-    agl::record::SetTargetTexture(reinterpret_cast<agl::RenderTarget&>(fogView.depthTarget), agl::record::GetShown(texture));
-    reinterpret_cast<agl::TextureSamplerData&>(fogView.samplerE).Show(texture);
+    agl::record::SetTargetTexture(fogView.depthTarget, agl::record::GetShown(texture));
+    fogView.samplerE.Show(texture);
     buffer.SetPhysicalArea(pArea[0], pArea[1], pArea[2], pArea[3]);
     buffer.SetVirtualSize(reduced.GetVirtualWidth(), reduced.GetVirtualHeight());
 
@@ -132,14 +132,14 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const auto& reducedDepth = reinterpret_cast<const agl::RegisteredTextureData&>(entry.depthBuffer.reducedLinearDepth);
+    const agl::RegisteredTextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
     const f32* pArea = reduced.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]);
     VfxManager& effects = *static_cast<VfxManager*>(scene::GetVfxManager());
     const auto drawEffects = [&](u32 method) {
-        effects.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), reinterpret_cast<VfxGfxContext*>(&holder), viewSlot, method,
-                             reinterpret_cast<const VfxDrawView&>(view), reinterpret_cast<const VfxViewSet&>(config), width, height);
+        effects.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), &holder.GetJobHolder(), viewSlot, method,
+                             view, reinterpret_cast<const VfxViewSet&>(config), width, height);
     };
     EnvFluid* pFluid = hasFluid == 1 ? static_cast<EnvPlayer*>(hr_pWorld)->pScene->pFluid : nullptr;
     if (pFluid != nullptr) DrawFluidDepth(*pFluid, holder, view, width, height);
@@ -154,14 +154,14 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     desc.pName = "FogPrePass BeforeWataer";
     agl::DynamicTexture& before = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FogBeforeWater);
     fogView.pTextureA = &before;
-    agl::record::SetTargetTexture(reinterpret_cast<agl::RenderTarget&>(fogView.waterTargetA), agl::record::GetShown(before));
-    reinterpret_cast<agl::TextureSamplerData&>(fogView.sampler).Show(before);
+    agl::record::SetTargetTexture(fogView.waterTargetA, agl::record::GetShown(before));
+    fogView.sampler.Show(before);
     fogView.pTextureD = &after;
-    agl::record::SetTargetTexture(reinterpret_cast<agl::RenderTarget&>(fogView.waterTargetD), agl::record::GetShown(after));
-    reinterpret_cast<agl::TextureSamplerData&>(fogView.samplerB).Show(after);
-    auto& depthTarget = reinterpret_cast<agl::RenderTarget&>(fogView.waterDepthTarget);
+    agl::record::SetTargetTexture(fogView.waterTargetD, agl::record::GetShown(after));
+    fogView.samplerB.Show(after);
+    auto& depthTarget = fogView.waterDepthTarget;
     agl::record::SetTargetTexture(depthTarget, reducedDepth);
-    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(fogView.waterBuffer);
+    auto& buffer = fogView.waterBuffer;
     buffer.SetPhysicalArea(pArea[0], pArea[1], pArea[2], pArea[3]);
     buffer.SetVirtualSize(reduced.GetVirtualWidth(), reduced.GetVirtualHeight());
 

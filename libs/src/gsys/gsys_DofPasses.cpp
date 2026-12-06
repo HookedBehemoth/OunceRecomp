@@ -20,7 +20,7 @@ constexpr f32 kPi = 3.14159274f;
 constexpr s32 kKernelCapacity = 100;
 constexpr f32 kFillRadius = 0.15f;
 
-agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
+agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
 
 constexpr u32 kMask_Rg = 3;
 constexpr u32 kMask_Rgb = 7;
@@ -65,7 +65,7 @@ const agl::ShaderProgram& GetVariation(agl::SystemShaderProgram program, s32 cou
 }
 
 void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, ShadowTextureSampler& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void BindUniforms(agl::DrawHolder& holder, const agl::ShaderProgram& program, const void* pData, u64 size) {

@@ -41,8 +41,8 @@ const agl::ShaderProgramVariations& GetPrograms() {
     return *static_cast<SystemPrograms*>(hr_pSystemPrograms)->pList->pGBufferMerge;
 }
 
-agl::RenderTargetColor& GetTarget(RenderTargetChannel& channel) {
-    return reinterpret_cast<agl::RenderTargetColor&>(channel.colorTarget);
+agl::RenderTarget& GetTarget(RenderTargetChannel& channel) {
+    return channel.colorTarget;
 }
 
 bool HasChannel(const GBufferSet& set, s32 channel) { return ((set.channelMask >> channel) & 1u) != 0; }
@@ -81,7 +81,7 @@ void PrepareTargets(RenderTargetFormat& format, agl::DrawHolder& holder) {
         agl::record::FreeTexture(texture.pTexture);
         agl::DynamicTexture& made = agl::record::AllocateTexture(holder, desc, kChannelTextures[c].place);
         texture.pTexture = &made;
-        agl::RenderTargetColor& target = GetTarget(format.channels[c]);
+        agl::RenderTarget& target = GetTarget(format.channels[c]);
         agl::record::SetTargetTexture(target, agl::record::GetShown(made));
         merged.buffer.SetRenderTargetColor(format.channels[c].slot, &target);
         agl::record::SetSamplerTexture(&texture.sampler, agl::record::GetShown(made));
@@ -113,7 +113,7 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     agl::record::BindBlock(holder, format.mergeBlock, program.pUniformLocations[0].location, 0);
     for (s32 c = 0; c < RenderTargetFormat::ChannelCount; ++c) {
         if (!HasChannel(merged, c)) continue;
-        agl::record::BindTexture(holder, program, static_cast<u32>(c), reinterpret_cast<agl::TextureSampler&>(format.drawn.textures[c].sampler));
+        agl::record::BindTexture(holder, program, static_cast<u32>(c), format.drawn.textures[c].sampler);
     }
     agl::record::SetViewport(holder, merged.viewport, merged.buffer);
     agl::record::BeginTargets(holder, merged.buffer, 0);
@@ -123,7 +123,7 @@ void DrawMerge(RenderTargetFormat& format, agl::DrawHolder& holder) {
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     agl::record::PopTarget(holder);
 }

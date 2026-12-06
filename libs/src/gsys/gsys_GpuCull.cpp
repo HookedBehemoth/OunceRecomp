@@ -48,11 +48,11 @@ static_assert(NN_OFFSETOF(World, pEnvironment) == 0x1e8);
 /// Blocks of the scene (their first part)
 struct SceneBlocks {
     u8 reserved00[0xc0] = {};
-    u8 storage[0x90] = {};   // +0xc0: a storage block
+    agl::ShaderStorageBlock storage;   // +0xc0: a storage block
 };
 static_assert(NN_OFFSETOF(SceneBlocks, storage) == 0xc0);
 
-agl::ShaderStorageBlock& GetStorage(u8 (&block)[0x90]) { return reinterpret_cast<agl::ShaderStorageBlock&>(block); }
+agl::ShaderStorageBlock& GetStorage(agl::ShaderStorageBlock& block) { return block; }
 
 /// The CPU cache's lines of the current copy are written back, and dropped
 void FlushList(const agl::UniformBlock& block) {
@@ -125,9 +125,9 @@ void GpuCull::Dispatch(agl::DrawHolder& holder, const Input& input) {
     agl::record::BindProgram(holder, program);
     const u32 sizes[2] = {count, count / kGroupsPerDispatch + 1};
     BindUniforms(holder, program, agl::GetUniformRing().Allocate(sizes, sizeof(sizes)), 0);
-    BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(values), 1);
-    JobEnvBlock& env = *reinterpret_cast<JobPass&>(*input.pView).pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) input.pView->WriteEnvBlock(0);
+    BindUniforms(holder, program, values, 1);
+    EnvUniformBlock& env = input.pView->envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) input.pView->WriteEnvBlock(0);
     BindUniforms(holder, program, env.block, 2);
     BindStorage(holder, program, GetStorage(list), 0);
     BindStorage(holder, program, *static_cast<agl::ShaderStorageBlock*>(hr_pSceneStorage), 1);

@@ -89,7 +89,7 @@ void DrawFluidDepth(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::FluidDepth);
     fluidView.pDepthTexture = &texture;
-    reinterpret_cast<agl::TextureSamplerData&>(fluidView.depthSampler).Show(texture);
+    fluidView.depthSampler.Show(texture);
 
     agl::record::LocalDepthTarget target;
     target.SetTexture(&texture);
@@ -167,12 +167,11 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     agl::record::BindProgram(holder, program);
     FluidView& fluidView = GetView(fluid, viewSlot);
     BindUniforms(holder, program, fluidView.block, kBlock_Fluid);
-    const auto& inputs = reinterpret_cast<const JobPass&>(view);
-    JobPassView& camera = inputs.pViews[inputs.viewCount > kCamera ? kCamera : 0u];
-    camera.flags |= 1u;
-    BindUniforms(holder, program, reinterpret_cast<const agl::UniformBlock&>(camera.viewBlock), kBlock_Camera);
-    JobEnvBlock& env = *inputs.pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    agl::ViewCamera& camera = view.pCameras[view.cameraCount > kCamera ? kCamera : 0u];
+    camera.flags46a |= agl::ViewCamera::Flag_Used;
+    BindUniforms(holder, program, camera.viewBlock, kBlock_Camera);
+    EnvUniformBlock& env = view.envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
     BindUniforms(holder, program, env.block, kBlock_Environment);
 
     const scene::SystemTextures& system = scene::GetSystemTextures();
@@ -180,22 +179,22 @@ void DrawFluidFog(EnvFluid& fluid, agl::DrawHolder& holder, RmViewRecord& view) 
     const ColorCopyPass::VolumeFog& volumeFog = *pass.pVolumeFog;
     BindTexture(holder, program, kSlot_FogD, volumeFog.isOn == 1 ? volumeFog.textureD : system.pFog);
     BindTexture(holder, program, kSlot_FogC, volumeFog.isOn == 1 ? volumeFog.textureC : system.pFog);
-    BindTexture(holder, program, kSlot_DepthZ, inputs.pTextures[kTexture_DepthZ]);
+    BindTexture(holder, program, kSlot_DepthZ, view.pTextures[kTexture_DepthZ]);
     const auto& parts = *pass.pTexturePart;
-    BindTexture(holder, program, kSlot_Part, parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);
+    BindTexture(holder, program, kSlot_Part, &parts.pViews[viewSlot < parts.viewCount ? viewSlot : 0u].inputB);
     const bool hasDepth = (fluid.flags & EnvFluid::Flag_DrawsDepth) != 0;
-    BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(fluidView.depthSampler) : system.pLight);
-    BindTexture(holder, program, kSlot_LightDirection, inputs.pTextures[scene::kTexture_LightDirection]);
-    BindTexture(holder, program, kSlot_FogA, inputs.pTextures[scene::kTexture_FogA]);
-    BindTexture(holder, program, kSlot_FogB, inputs.pTextures[scene::kTexture_FogB]);
+    BindTexture(holder, program, kSlot_FluidDepth, hasDepth ? static_cast<const void*>(&fluidView.depthSampler) : system.pLight);
+    BindTexture(holder, program, kSlot_LightDirection, view.pTextures[scene::kTexture_LightDirection]);
+    BindTexture(holder, program, kSlot_FogA, view.pTextures[scene::kTexture_FogA]);
+    BindTexture(holder, program, kSlot_FogB, view.pTextures[scene::kTexture_FogB]);
     const void* pHalfDepth = system.pLight;
     if (pass.pDispatchSource != nullptr && pass.pDispatchSource->IsOn()) {
         const SceneDispatchSource::View& fogView = pass.pDispatchSource->GetView(viewSlot);
-        if (fogView.pTextureE != nullptr) pHalfDepth = fogView.samplerE;
+        if (fogView.pTextureE != nullptr) pHalfDepth = &fogView.samplerE;
     }
     BindTexture(holder, program, kSlot_HalfDepth, pHalfDepth);
-    BindStorage(holder, program, *inputs.pBlock540, kStorage_540);
-    BindStorage(holder, program, *inputs.pBlock538, kStorage_538);
+    BindStorage(holder, program, *view.pBlocks538[1], kStorage_540);
+    BindStorage(holder, program, *view.pBlocks538[0], kStorage_538);
     BindStorage(holder, program, pScene->pShadingAnalyzer->tint, kStorage_Shading);
     BindStorage(holder, program, *pSceneStorage, kStorage_Scene);
     DrawVolume(holder, fluid);

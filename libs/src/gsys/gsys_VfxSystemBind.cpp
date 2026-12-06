@@ -68,7 +68,7 @@ public:
 
     void Bind() {
         BindGlobals();
-        const auto* pPass = reinterpret_cast<const JobPass*>(m_pGroups->pCullView);
+        const auto* pPass = static_cast<const RmViewRecord*>(m_pGroups->pCullView);
         if (pPass == nullptr) return;
         BindCamera(*pPass);
         BindEnvironment(*pPass, kEnvironmentSlot);
@@ -81,18 +81,18 @@ public:
             for (const ViewTexture& texture : kOpaqueTextures) BindViewTexture(*pPass, texture);
         }
         for (const ViewTexture& texture : kViewTextures) BindViewTexture(*pPass, texture);
-        BindBlock(*pPass->pBlock538, 0);
-        BindBlock(*pPass->pBlock540, 1);
+        BindBlock(*pPass->pBlocks538[0], 0);
+        BindBlock(*pPass->pBlocks538[1], 1);
         if (m_Camera.method == kMethod_Midfog) BindFogPrepass();
     }
 
     void BindTargets() {
-        const auto* pPass = reinterpret_cast<const JobPass*>(m_pGroups->pCullView);
+        const auto* pPass = static_cast<const RmViewRecord*>(m_pGroups->pCullView);
         if (pPass == nullptr || !HasHandles()) return;
         for (const ViewTexture& texture : kTargetTextures) BindViewTexture(*pPass, texture);
     }
 
-    void BindDepth() { BindViewTexture(*reinterpret_cast<const JobPass*>(m_pGroups->pCullView), kDepthTexture); }
+    void BindDepth() { BindViewTexture(*static_cast<const RmViewRecord*>(m_pGroups->pCullView), kDepthTexture); }
 
 private:
     static constexpr u32 kSceneSlot = 2;
@@ -144,13 +144,13 @@ private:
     }
 
     /// From the view's table of handles if the pass fills one, else by its ids
-    void BindViewTexture(const JobPass& pass, const ViewTexture& texture) {
+    void BindViewTexture(const RmViewRecord& pass, const ViewTexture& texture) {
         if (!HasHandles()) {
             BindTexture(pass.pTextures[texture.texture], texture.slot);
             return;
         }
         const u64* pHandle = std::bit_cast<const u64*>(m_Camera.texture) +
-                             static_cast<s8>(pass.textureHandles[texture.texture].handle);
+                             static_cast<s8>(pass.textureStates[texture.texture].tableIndex);
         agl::ForEachLocationStage(AtSlot(LocationMode::kAllStages, static_cast<u32>(texture.slot)), [&](agl::ShaderStage stage, s32 slot) {
             auto* pCommands = static_cast<u8*>(Commands());
             pCommands[0x10] = 1;
@@ -184,19 +184,19 @@ private:
     /// The clouds in a face of the environment's cube map: there is no view
     void BindCube() {
         BindTexture(&m_pScene->pSky->pFogSettings->table, kSlot_SkyInscatter);
-        const auto& pass = *reinterpret_cast<const JobPass*>(m_Camera.reservedF0);
+        const auto& pass = *static_cast<const RmViewRecord*>(m_Camera.pUserData);
         BindCameraOf(pass, 0);
         BindEnvironment(pass, kEnvironmentSlot);
     }
 
     /// The view's camera block, marked as used
-    void BindCameraOf(const JobPass& pass, u32 index) {
-        JobPassView& view = At(pass.pViews, pass.viewCount, index);
-        view.flags |= JobPassView::Flag_Used;
-        BindBlock(reinterpret_cast<const agl::UniformBlock&>(view.viewBlock), kCameraSlot);
+    void BindCameraOf(const RmViewRecord& pass, u32 index) {
+        agl::ViewCamera& view = At(pass.pCameras, pass.cameraCount, index);
+        view.flags46a |= agl::ViewCamera::Flag_Used;
+        BindBlock(view.viewBlock, kCameraSlot);
     }
 
-    void BindCamera(const JobPass& pass) {
+    void BindCamera(const RmViewRecord& pass) {
         if (m_Camera.method == kMethod_NamedView) {
             BindCameraOf(pass, *m_pGroups->pViewNumber);
         } else if (m_Camera.method == kMethod_ThirdView) {
@@ -210,21 +210,21 @@ private:
 
     /// The bound target is as large as the view's reduced one
     bool IsReducedSize() const {
-        if (m_pGroups->pCullScene == nullptr || m_Holder.boundState == 0) return false;
+        if (m_pGroups->pCullScene == nullptr || m_Holder.boundState == nullptr) return false;
         const RenderPassConfig& config = *reinterpret_cast<const RenderPipeline*>(m_pGroups->pCullScene)->pPassConfig;
         const RenderPassConfigEntry& entry = At(config.pEntries, config.entryCount, m_Camera.viewIndex);
         const f32* pReduced = entry.reducedBuffer.GetPhysicalArea();
-        const f32* pBound = reinterpret_cast<const agl::RenderBuffer*>(m_Holder.boundState)->GetPhysicalArea();
+        const f32* pBound = static_cast<const agl::RenderBuffer*>(m_Holder.boundState)->GetPhysicalArea();
         const auto isEqual = [&](s32 axis) {
             return !(std::abs((pBound[axis + 2] - (pBound[axis] + pReduced[axis + 2])) + pReduced[axis]) > 1.0f);
         };
         return isEqual(0) && isEqual(1);
     }
 
-    void BindEnvironment(const JobPass& pass, u32 slot) {
-        JobEnvBlock& env = pass.pEnvs[0];
-        if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_RELAXED) == 0) {
-            const_cast<RmViewRecord&>(reinterpret_cast<const RmViewRecord&>(pass)).WriteEnvBlock(0);
+    void BindEnvironment(const RmViewRecord& pass, u32 slot) {
+        EnvUniformBlock& env = const_cast<EnvUniformBlock&>(pass.envBlocks[0]);
+        if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_RELAXED) == 0) {
+            const_cast<RmViewRecord&>(pass).WriteEnvBlock(0);
         }
         BindBlock(env.block, slot);
     }
@@ -234,10 +234,10 @@ private:
             BindFluid();
             if (m_pScene->pWater != nullptr) {
                 const WaterSim& surfaces = *m_pScene->pWater;
-                BindComputeTexture(At(surfaces.pViews, surfaces.viewCount, m_Camera.viewIndex).heightSampler, kSlot_WaterSurface);
+                BindComputeTexture(&At(surfaces.pViews, surfaces.viewCount, m_Camera.viewIndex).heightSampler, kSlot_WaterSurface);
             }
             if (m_pScene->pTexturePart != nullptr && m_pScene->pTexturePart->pViews != nullptr) {
-                BindComputeTexture(m_pScene->pTexturePart->pViews[0].input, kSlot_InsideMask);
+                BindComputeTexture(&m_pScene->pTexturePart->pViews[0].input, kSlot_InsideMask);
             }
         }
         BindExposure(LocationMode::kCompute);
@@ -261,7 +261,7 @@ private:
         const void* pSampler = scene::GetSystemTextures().pLight;
         if (source.IsOn()) {
             const SceneDispatchSource::View& view = source.GetView(m_Camera.viewIndex);
-            if (view.pTextureB != nullptr) pSampler = view.samplerC;
+            if (view.pTextureB != nullptr) pSampler = &view.samplerC;
         }
         BindTexture(pSampler, kSlot_FogPrepass);
     }

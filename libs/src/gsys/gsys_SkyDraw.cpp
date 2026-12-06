@@ -200,7 +200,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     const agl::ShaderProgram& program = GetSkyProgram(sky, view);
     agl::record::BindProgram(holder, program);
     const auto bindTexture = [&](u32 slot, agl::TextureSamplerData& sampler) {
-        agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+        agl::record::BindTexture(holder, program, slot, sampler);
     };
     if (view.pTexture9 != nullptr) bindTexture(9, *view.pTexture9);
     bindTexture(2, sky.GetTexture238());
@@ -223,7 +223,7 @@ void DrawSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot, const SkyC
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(holder, quad);
     agl::record::BindVertexBuffers(holder, quad);
-    const auto& mesh = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().screenQuad);
+    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
     agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }
 

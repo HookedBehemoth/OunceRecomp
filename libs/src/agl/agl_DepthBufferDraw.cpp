@@ -72,7 +72,7 @@ void DispatchCells(DrawHolder& holder, s32 cells) {
 void DrawQuad(DrawHolder& holder, bool isDrawn) {
     if (!isDrawn) return;
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
@@ -92,7 +92,7 @@ void BindImages(DrawHolder& holder, const ShaderProgram& program, TextureImage* 
 }
 
 void BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, TextureSamplerData& sampler) {
-    record::BindTexture(holder, program, slot, reinterpret_cast<TextureSampler&>(sampler));
+    record::BindTexture(holder, program, slot, sampler);
 }
 
 const record::ShownTexture& GetShown(const void* pTexture) { return record::GetShown(*static_cast<const DynamicTexture*>(pTexture)); }

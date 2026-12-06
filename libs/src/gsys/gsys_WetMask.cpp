@@ -31,7 +31,7 @@ constexpr u8 kBlendEquation = 5;      // (NVN's; its name was not looked up)
 constexpr u8 kDepthFunc = 7;          // (NVN's)
 constexpr u8 kCullMode = 1;
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 /// The cameras of a view (the part read here)
 struct Camera {
@@ -151,7 +151,7 @@ void BindCamera(agl::DrawHolder& holder, const agl::ShaderProgram& program, Came
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void DrawShape(agl::DrawHolder& holder, const agl::VertexArray& vertices, const agl::IndexStream& indices) {
@@ -302,9 +302,9 @@ private:
         block.texture = nn::gfx::DescriptorSlot(m_View.GetEffectsTexture());
         block.targetD0 = -1;
         block.targetD4 = -1;
-        const auto* pGroups = reinterpret_cast<const VfxGroupSet*>(m_Input.pView->pShadowHolder);
+        const auto* pGroups = m_Input.pView->pShadowHolder;
         block.pGroups = pGroups;
-        vfx.DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&m_Holder), pGroups->groups, pGroups->count, kVfxMethodMask, block, true);
+        vfx.DrawMethodDispatch(&m_Holder.GetJobHolder(), pGroups->vfxGroups, pGroups->vfxGroupCount, kVfxMethodMask, block, true);
     }
 
     /// Over the whole mask, into its third and fourth channel
@@ -337,12 +337,12 @@ private:
             depth.Bind(m_Holder, program, 2);
             BindTexture(m_Holder, program, 0, *m_View.pTexture);
             BindCamera(m_Holder, program, m_View.GetCamera());
-            JobEnvBlock& env = *reinterpret_cast<JobPass&>(*m_Input.pView).pEnvs;
-            if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) m_Input.pView->WriteEnvBlock(0);
+            EnvUniformBlock& env = m_Input.pView->envBlocks[0];
+            if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_Input.pView->WriteEnvBlock(0);
             BindUniform(m_Holder, program, 1, env.block);
             const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
             DrawShape(m_Holder, static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad,
-                      reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad));
+                      meshes.screenQuad);
         }
         agl::record::PopTarget(m_Holder);
     }

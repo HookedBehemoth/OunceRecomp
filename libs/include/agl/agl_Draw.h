@@ -74,7 +74,8 @@ static_assert(NN_OFFSETOF(DrawState, depthFunc) == 0x64);
 static_assert(sizeof(DrawState) == 0x74);
 
 struct ShaderProgram;
-class TextureSampler;
+struct TextureSamplerData;
+using TextureSampler = TextureSamplerData;
 
 // A program's lock word (+0x14), which its update holds while it resolves the program's locations
 struct ShaderProgramState {
@@ -297,7 +298,7 @@ inline const ShaderProgram* ShaderProgramVariations::GetVariation(u32 index) con
     return &pPrograms[program];
 }
 
-// The agl shader manager's system programs, by index (0x84c23b50, 266 entries)
+// The agl shader manager's system programs
 enum class SystemShaderProgram : s32 {
     DevUtil = 0,
     DevLktUi = 1,
@@ -651,10 +652,10 @@ static_assert(sizeof(SphereMeshes) == 0x138);
 // The primitive shapes' meshes and vertex arrays (the engine's singletons)
 struct PrimitiveShapeMeshes {
     u8 unk000[0x1f0] = {};
-    IndexMesh sphere{};                       // +0x1f0
-    u8 unk200[0x4a8 - 0x200] = {};
-    IndexMesh screenQuad{};                   // +0x4a8: covers the screen
-    u8 unk4b8[0x760 - 0x4b8] = {};
+    IndexStream sphere{};                     // +0x1f0
+    u8 unk258[0x4a8 - 0x258] = {};
+    IndexStream screenQuad{};                 // +0x4a8: covers the screen
+    u8 unk510[0x760 - 0x510] = {};
     IndexStream boxTriangles{};               // +0x760
     IndexStream boxLines{};                   // +0x7c8
     u8 unk830[0xe90 - 0x830] = {};

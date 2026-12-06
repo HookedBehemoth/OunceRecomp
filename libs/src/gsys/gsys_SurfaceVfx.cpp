@@ -93,7 +93,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
     block.targetD4 = -1;
     block.pGroups = &pass;
     const s32 group = 0;
-    GetManager().DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), &group, 1, 1u << area.method, block, true);
+    GetManager().DrawMethodDispatch(&holder.GetJobHolder(), &group, 1, 1u << area.method, block, true);
 }
 
 /// The target and the viewport over all of it; what is drawn there has to be done before it is read
@@ -110,7 +110,7 @@ void DrawInto(agl::DrawHolder& holder, const ShadowViewSource& texture, f32 pixe
         draw();
         agl::record::PopTarget(holder);
     }
-    if (reinterpret_cast<const agl::RegisteredTextureData&>(current).memory.pPool == nullptr) return;
+    if (current.memory.pPool == nullptr) return;
     constexpr u32 kTargetBarrier = 0x11;
     constexpr u32 kL2Cache = 0x100;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;

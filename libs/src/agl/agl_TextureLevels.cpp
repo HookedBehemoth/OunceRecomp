@@ -109,13 +109,13 @@ void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture)
     if (shape.levels < 2) return;
 
     LocalColorTarget target;
-    reinterpret_cast<TargetData&>(target.Get()).Show(texture, 0, 0);
+    target.Get().Show(texture, 0, 0);
     LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
 
     Sampler sampler(false);
     sampler.Set(&texture);
-    auto& data = reinterpret_cast<TextureSamplerData&>(sampler.Get());
+    auto& data = sampler.Get();
     constexpr u32 kDirty_Filter = 4;
     constexpr u32 kDirty_Lod = 8;
     data.desc.mipFilter = 1;
@@ -142,7 +142,7 @@ void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture)
 
         buffer.SetSize(size);
         SetViewport(holder, buffer.viewport, buffer.buffer);
-        Barrier(holder, reinterpret_cast<const BarrierTarget&>(texture), kAfterFragments);
+        Barrier(holder, texture, kAfterFragments);
         target.Get().SetMipLevel(level);
         BeginTargets(holder, buffer.buffer, 1);
         const f32 scale[2] = {size.width / whole.width, size.height / whole.height};
@@ -155,7 +155,7 @@ void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture)
         DrawTextureLevel(holder, source, draw);
         PopTarget(holder);
     }
-    Barrier(holder, reinterpret_cast<const BarrierTarget&>(texture), kAfterFragments);
+    Barrier(holder, texture, kAfterFragments);
 }
 
 }  // namespace agl::record

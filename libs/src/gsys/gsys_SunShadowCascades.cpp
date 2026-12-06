@@ -32,7 +32,7 @@ void SunShadowTarget::EndCascade(agl::JobHolder* pHolder, s32 cascade) {
     // The holder's target stack: one level dropped, the state reset, then the target on top popped
     if (pHolder->targetDepth > 0) pHolder->targetDepth--;
     const u8 savedFlags = pHolder->savedFlags;
-    pHolder->boundState = 0;
+    pHolder->boundState = nullptr;
     pHolder->savedFlags = static_cast<u8>(savedFlags & ~1u);
     const u8 stateFlags = pHolder->commandBuffer.GetStateFlags();
     pHolder->commandBuffer.SetStateFlags(static_cast<u8>((stateFlags & ~2u) | (savedFlags & 2u)));

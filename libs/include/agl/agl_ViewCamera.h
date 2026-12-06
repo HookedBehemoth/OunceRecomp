@@ -19,6 +19,7 @@ struct ViewCamera {
     static constexpr u16 Flag468_Unk6 = 1u << 6;        // a new camera's
     static constexpr u16 Flag468_Unk8 = 1u << 8;        // set with a depth grid
     static constexpr u8 Flag46a_Started = 1u << 0;      // set at the frame's start (meaning U)
+    static constexpr u8 Flag_Used = Flag46a_Started;    // a draw reads the block
     static constexpr u8 Flag46a_InverseFromFrustum = 1u << 1;
     static constexpr u8 Flag46a_ProjectionSign = 1u << 2;
 
@@ -32,7 +33,10 @@ struct ViewCamera {
     /// enable the clusters); WriteViewPool copies its header into the view block's cluster member
     ViewFrustumCluster* pCluster = nullptr;
     const gsys::DepthGridStaging* pDepthGrid = nullptr;   // +0x2e0: copied into the view block
-    u32 unk2e8 = 0;
+    union {
+        u32 unk2e8 = 0;
+        s32 occluderIndexThreshold;
+    };
     f32 viewParam = 2.0f;                               // +0x2ec: the view flags member's second word
     union {
         sead::CameraVolume volume;                      // +0x2f0: a new camera leaves it as it was

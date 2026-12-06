@@ -70,18 +70,24 @@ void BuildViewParam(nn::vfx::ViewParam& viewParam, const nn::vfx::CameraBlock& c
 
 }  // namespace
 
-void VfxCameraRecord::CopyToCameraBlock(nn::vfx::CameraBlock& cb) const {
-    nn::util::CopyMemory(cb.view, view, sizeof(cb.view));
-    nn::util::CopyMemory(cb.projection, projection, sizeof(cb.projection));
+void CopyCameraToVfxBlock(const agl::ViewCamera& cam, nn::vfx::CameraBlock& cb) {
+    nn::util::CopyMemory(cb.view, &cam.viewMatrix, sizeof(cb.view));
+    nn::util::CopyMemory(cb.projection, &cam.frustum.projection, sizeof(cb.projection));
     ComputeCameraEye(cb.view, cb.eye);
-    cb.nearPlane = nearPlane;
-    cb.farPlane = farPlane;
-    cb.value8c = value8c;
-    cb.value90 = value90;
-    cb.value94 = value94;
-    cb.value98 = value98;
-    cb.value9c = value9c;
-    cb.pCameraExtra = cameraExtra;
+    cb.nearPlane = cam.frustum.nearZ;
+    cb.farPlane = cam.frustum.farZ;
+    cb.value8c = cam.frustum.aspect;
+    cb.value90 = cam.frustum.fovy;
+    cb.value94 = cam.frustum.tanHalfFovy;
+    cb.value98 = cam.frustum.offset.x;
+    cb.value9c = cam.frustum.offset.y;
+    cb.pCameraExtra = &cam.frustum;
+}
+
+nn::gfx::DescriptorSlot GetVfxTableSlot(const ViewTextureTable& table) {
+    const u32 count = static_cast<u32>(table.copies.size());
+    const u32 idx = table.copy < count ? table.copy : 0u;
+    return nn::gfx::DescriptorSlot(reinterpret_cast<u64>(table.copies[static_cast<s32>(idx)]));
 }
 
 void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask, nn::vfx::CameraBlock& cb,
@@ -157,7 +163,7 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
     }
 
     nn::vfx::CameraBlock cb{};
-    view.pCameras[1].CopyToCameraBlock(cb);
+    CopyCameraToVfxBlock(view.pCameras[1], cb);
     const auto& m = cb.view;
     for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
         cb.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
@@ -172,13 +178,13 @@ void VfxManager::DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 ind
 
     const u32 tableCount = static_cast<u32>(view.textureTables.size());
     const u32 clampedTable = tableIndex < tableCount ? tableIndex : 0u;
-    cb.texture = view.textureTables[static_cast<s32>(clampedTable)].GetCurrentTexture();
+    cb.texture = GetVfxTableSlot(view.textureTables[static_cast<s32>(clampedTable)]);
     cb.targetD0 = -1;
     cb.targetD4 = -1;
-    cb.pGroups = view.pGroups;
+    cb.pGroups = view.pShadowHolder;
     cb.pPassContext = nullptr;
 
-    DrawMethodDispatch(pGfx, view.pGroups->groups, view.pGroups->count, mask, cb, true);
+    DrawMethodDispatch(pGfx, view.pShadowHolder->vfxGroups, view.pShadowHolder->vfxGroupCount, mask, cb, true);
 }
 
 void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views, u32 method,
@@ -189,24 +195,24 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     const u32 mask = 1u << (method & 31u);
     if ((pGateMgr->methodEnable & mask) == 0) return;
 
-    const VfxGroupSet* pGroups = view.pGroups;
+    const VfxGroupSet* pGroups = view.pShadowHolder;
     bool hasAny = false;
-    for (s32 i = 0; i < pGroups->count && !hasAny; ++i) {
-        hasAny = pGateMgr->pSystem->HasGroupEmitters(pGroups->groups[i], mask);
+    for (s32 i = 0; i < pGroups->vfxGroupCount && !hasAny; ++i) {
+        hasAny = pGateMgr->pSystem->HasGroupEmitters(pGroups->vfxGroups[i], mask);
     }
     if (!hasAny && !pGateMgr->pSystem->HasGroupEmitters(pGateMgr->pSystem->GetLastGroup(), mask)) {
         return;
     }
     if (!pMgr) return;
 
-    const VfxViewRecord& viewRec = views.GetRecord(view.index);
+    const VfxViewRecord& viewRec = views.GetRecord(view.viewSlot);
     const VfxRenderTarget* pTarget = nullptr;
     if (pPassCtx && (pPassCtx->flags & VfxPassContext::Flag_OwnTargets) != 0) {
         u32 idx = VfxPassTargets::DefaultTargetIndex;
         if ((pMgr->flags & Flag_AltTargets) != 0) {
             const bool useAlt = kind == VfxViewKind::None
                 ? (method == VfxDrawMethod_23 || method == VfxDrawMethod_8 ||
-                   (view.flags & VfxDrawView::Flag_AltTarget) != 0)
+                   (view.vfxFlags & RmViewRecord::Flag_AltTarget) != 0)
                 : (kind == VfxViewKind::Methods11And12 || kind == VfxViewKind::WaterDepth);
             idx = useAlt ? VfxPassTargets::SecondaryAltTargetIndex : VfxPassTargets::PrimaryAltTargetIndex;
         }
@@ -214,7 +220,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     } else if ((pMgr->flags & Flag_AltTargets) == 0) {
         pTarget = &viewRec.defaultTarget;
     } else {
-        pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.flags)].target;
+        pTarget = &viewRec.altTargets[SelectTargetSetIndex(kind, method, view.vfxFlags)].target;
     }
 
     const s32 core = static_cast<s32>(engine::WorkerIndex());
@@ -223,7 +229,7 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
 
     nn::vfx::CameraBlock cb{};
     cb.pGroups = pGroups;
-    cb.viewIndex = view.index;
+    cb.viewIndex = view.viewSlot;
     cb.method = method;
     cb.variation = variation;
     cb.cullPlaneSetIndex = -1;
@@ -231,19 +237,19 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
     cb.targetD4 = -1;
 
     const u32 camIdx = pPassCtx ? pPassCtx->cameraIndex : 0u;
-    view.pCameras[camIdx].CopyToCameraBlock(cb);
+    CopyCameraToVfxBlock(view.pCameras[camIdx], cb);
     const auto& m = cb.view;
     for (s32 i = 0; i < 3; ++i) {   // (the order of the sum is this function's own)
         cb.eye[i] = std::fma(-m[2][i], m[2][3], std::fma(-m[0][i], m[0][3], -m[1][3] * m[1][i]));
     }
 
-    const u32 targetSetIdx = (pMgr->flags & Flag_AltTargets) != 0 ? SelectTargetSetIndex(kind, method, view.flags) : 0u;
+    const u32 targetSetIdx = (pMgr->flags & Flag_AltTargets) != 0 ? SelectTargetSetIndex(kind, method, view.vfxFlags) : 0u;
     const nn::util::Float2 vpSize = viewRec.viewportSlots[targetSetIdx].viewport.GetSize();
     cb.width = vpSize.x;
     cb.height = vpSize.y;
     cb.pGfxContext = pGfx;
     cb.pPassContext = pPassCtx;
-    cb.texture = view.textureTables[0].GetCurrentTexture();
+    cb.texture = GetVfxTableSlot(view.textureTables[0]);
 
     if (pPassCtx && (pPassCtx->flags & VfxPassContext::Flag_OwnTargets) != 0) {
         const u32 slotIdx = (pMgr->flags & Flag_AltTargets) == 0
@@ -254,8 +260,8 @@ void VfxManager::DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, c
         cb.targetD4 = pPassCtx->pTargets->slots[slotIdx].targetIndex;
     }
 
-    const bool includeLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLast);
+    const bool includeLast = (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0;
+    pMgr->DrawMethodDispatch(pGfx, pGroups->vfxGroups, pGroups->vfxGroupCount, mask, cb, includeLast);
 }
 
 }  // namespace gsys

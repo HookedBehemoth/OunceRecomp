@@ -47,7 +47,7 @@ void WaitForFragments(agl::DrawHolder& holder) {
 }
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void ApplyPlainState(agl::DrawHolder& holder, const u32* pColorMask) {
@@ -148,11 +148,11 @@ void PrepassDraw::SetEdgeAdjust() {
 void PrepassDraw::Draw(const DepthShadowParam& param) {
     agl::DepthLevel(&levels)[agl::DepthLevel::Count] = agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels;
     const bool readsLinear = (param.prepassReadsRawDepth & 1) == 0 && (m_Entry.flags8 & RenderPassConfigEntry::Flag8_Full) != 0;
-    const auto& rawDepth = reinterpret_cast<const agl::TargetData&>(levels[0].depthTarget);
-    const auto& source = reinterpret_cast<const agl::TargetData&>(levels[m_Receiver.depthKind != 0 ? 1 : 0].depthTarget);
+    const auto& rawDepth = levels[0].depthTarget;
+    const auto& source = levels[m_Receiver.depthKind != 0 ? 1 : 0].depthTarget;
 
     agl::record::LocalDepthTarget depthTarget;
-    auto& depth = reinterpret_cast<agl::TargetData&>(depthTarget.Get());
+    auto& depth = depthTarget.Get();
     constexpr u32 kAllDirty = 0x7fffffff;
     depthTarget.SetTexture(&source.texture);
     depth.dirty = kAllDirty;
@@ -238,7 +238,7 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     const agl::ShaderProgram& program = ChooseProgram(readsLinear);
     agl::record::BindProgram(m_Holder, program);
     const auto bindTexture = [&](Slot slot, agl::TextureSamplerData& sampler) {
-        agl::record::BindTexture(m_Holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+        agl::record::BindTexture(m_Holder, program, slot, sampler);
     };
     if (ReadsSsOcclusion()) {
         bindTexture(Slot_SsOcclusion, *m_Record.pSsOcclusion);
@@ -270,7 +270,7 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     // (the members' names are guesses: this mesh is the unit rectangle)
     agl::record::BindVertexStates(m_Holder, agl::record::GetShapeVertexArrays().sphere);
     agl::record::BindVertexBuffers(m_Holder, agl::record::GetShapeVertexArrays().sphere);
-    const auto& indices = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().sphere);
+    const auto& indices = agl::record::GetShapeMeshes().sphere;
     agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
 }
 
@@ -336,7 +336,7 @@ void PrepassDraw::DrawHalf() {
     {
         agl::record::Sampler sampler(false);
         sampler.Set(m_Record.pTexture);
-        auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+        auto& data = sampler.Get();
         data.desc.maxLod = 0.0f;
         data.dirty |= kDirty_Lod;
         Copy(half, data, isReduced ? kQuarter : kHalf);

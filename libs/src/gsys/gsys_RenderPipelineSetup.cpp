@@ -42,13 +42,13 @@ void VfxQueueSet::ClearUnused(const VfxDrawView& view) {
     for (const VfxQueueMethod& method : kVfxQueueMethods) {
         const bool used = view.IsVfxEnabled() && pManager != nullptr &&
                           (pManager->methodEnable & method.methodMask) != 0 &&
-                          ViewHasEmitters(*pManager, *view.pGroups, method.methodMask);
-        if (!used) (*ppViews)[view.index].Clear(method.kind);
+                          ViewHasEmitters(*pManager, *view.pShadowHolder, method.methodMask);
+        if (!used) (*ppViews)[view.viewSlot].Clear(method.kind);
     }
 }
 
 void RenderPipeline::SetupQueues() {
-    for (s32 i = 0; i < viewCount; ++i) pVfxQueues->ClearUnused(reinterpret_cast<const VfxDrawView&>(pViews[i]));
+    for (s32 i = 0; i < viewCount; ++i) pVfxQueues->ClearUnused(pViews[i]);
 
     if (pEnvObjectBlock != nullptr && (flags3b16 & Flag3b16_EnvObjectBlocks) != 0) {
         envObjects.pElements = reinterpret_cast<EnvObjectElementBlock*>(GetBlockData(*pEnvObjectBlock, kEnvObjectBlockSize));

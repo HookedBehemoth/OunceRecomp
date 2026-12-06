@@ -47,10 +47,10 @@ void Free(const agl::DynamicTexture* pConst) {
 constexpr u32 kTargetOrder = 1;
 constexpr u32 kTargetWrites = 2;
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture, u32 stages) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture.memory), {stages});
+    agl::record::Barrier(holder, texture.memory, {stages});
 }
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 /// A sampler that shows a texture
 struct TextureSource {
@@ -92,7 +92,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     agl::record::BindVertexStates(holder, quad);
     agl::record::BindVertexBuffers(holder, quad);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& mesh = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& mesh = meshes.screenQuad;
     agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }
 
@@ -198,13 +198,7 @@ const void* GetPictureTexture(const RenderPipeline& pipeline) {
 }
 
 /// The slot's own texture again
-void RestoreTexture(RmViewRecord& view, s32 slot) {
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    auto*& pSaved = reinterpret_cast<agl::TextureSamplerData*&>(table.slots[slot].unk00);
-    if (pSaved == nullptr) return;
-    SetTexture(view, slot, pSaved);
-    pSaved = nullptr;
-}
+void RestoreTexture(RmViewRecord& view, s32 slot) { view.RestoreTexture(slot); }
 
 /// The frames' count: the strokes move every fourth snapshot
 u64 g_SnapshotCount = 0;
@@ -218,7 +212,7 @@ void SnapshotPass::Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmVie
     if (count != 0 && pQueue->recordCount > 0) {
         const void* pPicture = GetPictureTexture(pipeline);
         ShowMeanwhile(view, kTexture_Picture, pPicture);
-        reinterpret_cast<agl::SystemTextureTable&>(view).Write(1);
+        view.WriteTextureTable(1);
         RestoreTexture(view, kTexture_Picture);
         view.pBlocks538[1] = pBlock != nullptr ? pBlock : agl::GetRenderManager().pDefaultBlock;
         for (s32 i = 0; i < count; ++i) {
@@ -312,22 +306,21 @@ void SnapshotPass::DrawVfx(agl::DrawHolder& holder, RmViewRecord& view, s32 came
     pass.pView = &view;
     pass.pCamera = &camera;
 
-    const auto& vfxView = reinterpret_cast<const VfxDrawView&>(view);
     nn::vfx::CameraBlock block{};
-    vfxView.pCameras[camera].CopyToCameraBlock(block);
+    CopyCameraToVfxBlock(view.pCameras[camera], block);
     const f32* pArea = buffer.GetPhysicalArea();
     block.width = pArea[2] - pArea[0];
     block.height = pArea[3] - pArea[1];
     block.pGfxContext = &holder;
     block.viewIndex = view.viewSlot;
     block.method = kMethod;
-    block.texture = vfxView.textureTables[0].GetCurrentTexture();
+    block.texture = GetVfxTableSlot(view.textureTables[0]);
     block.targetD0 = -1;
     block.targetD4 = -1;
     block.pGroups = &pass;
-    const VfxGroupSet& groups = *vfxView.pGroups;
-    static_cast<VfxManager*>(GetVfxManager())->DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), groups.groups, groups.count, 1u << kMethod, block,
-                                                              (vfxView.flags & VfxDrawView::Flag_IncludeLastGroup) != 0);
+    const VfxGroupSet& groups = *view.pShadowHolder;
+    static_cast<VfxManager*>(GetVfxManager())->DrawMethodDispatch(&holder.GetJobHolder(), groups.vfxGroups, groups.vfxGroupCount, 1u << kMethod, block,
+                                                              (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0);
 }
 
 void SnapshotPass::DrawStrokes(agl::DrawHolder& holder, const RmViewRecord& view, const Entry& entry, agl::DynamicTexture& color) {
@@ -396,7 +389,7 @@ void SnapshotPass::DrawBackground(agl::DrawHolder& holder, Snapshot& snapshot, c
     const StrokeValues values(snapshot, snapshot.backgroundWidth.Get(size), kStrokeCount);
     BindValues(holder, program, &values, sizeof values);
     TextureSource blurredSource(blurred);
-    agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(snapshot.strokeTexture));
+    agl::record::BindTexture(holder, program, 0, snapshot.strokeTexture);
     agl::record::BindTexture(holder, program, 1, blurredSource.sampler.Get());
     ApplyState(holder, true);
     agl::RenderBufferClearValues clear;

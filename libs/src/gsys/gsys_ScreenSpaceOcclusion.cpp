@@ -122,7 +122,7 @@ void SetLods(agl::TextureSamplerData& sampler, const Lods& lods) {
 
 Lods GetLods(const agl::TextureSamplerData& sampler) { return {sampler.desc.minLod, sampler.desc.maxLod, sampler.desc.lodBias}; }
 
-agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
+agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
 void SetSize(agl::RenderBuffer& buffer, f32 width, f32 height) {
     buffer.SetVirtualSize(width, height);
@@ -223,7 +223,7 @@ private:
     }
     /// (the vertices are bound already)
     void DrawQuad() {
-        const auto& quad = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().screenQuad);
+        const auto& quad = agl::record::GetShapeMeshes().screenQuad;
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     }
     void BindQuad() {
@@ -231,7 +231,7 @@ private:
         agl::record::BindVertexBuffers(holder, agl::record::GetShapeVertexArrays().screenQuad);
     }
     void WaitForTarget() {
-        agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(view.target.texture), {2});
+        agl::record::Barrier(holder, view.target.texture, {2});
     }
     void EndAndWait() {
         agl::record::PopTarget(holder);
@@ -581,7 +581,7 @@ void ScreenSpaceOcclusion::Recorder::BeginHalfSize() {
     blurSize[1] = 1.0f / halfHeight;
     blurSize[2] = halfHeight / halfWidth;
     blurSize[3] = 1.0f;
-    DrawFullTexture(holder, reinterpret_cast<ShadowTextureSampler&>(view.sampler), {});
+    DrawFullTexture(holder, view.sampler, {});
     SetLods(view.sampler, {1.0f, 1.0f});
     EndAndWait();
     BindQuad();
@@ -657,16 +657,15 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     if ((entry.flags8 & (isFull ? RenderPassConfigEntry::Flag8_Full : RenderPassConfigEntry::Flag8_ReducedDepth)) == 0) return;
 
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
-    const u8* pDepth = isFull ? depthBuffer.textureB : depthBuffer.reducedTextureB;
-    const auto& depth = *reinterpret_cast<const agl::RegisteredTextureData*>(pDepth);
+    const agl::RegisteredTextureData& depth = isFull ? depthBuffer.textureB[0] : depthBuffer.reducedTextureB[0];
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
     const agl::ViewCamera& camera = *view.pCameras;
     ScreenSpaceOcclusionRecord& record = occlusion.GetView(view.viewSlot);
-    record.pDepthTarget = reinterpret_cast<agl::RenderTargetDepth*>(isFull ? depthBuffer.textureC : depthBuffer.reducedTextureC);
+    record.pDepthTarget = &(isFull ? depthBuffer.textureC : depthBuffer.reducedTextureC);
     record.isDepthReversed = (camera.flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0 ? 1 : 0;
     record.pGivenBuffer = nullptr;
     const bool hasGuide = (entry.flags8 & RenderPassConfigEntry::Flag8_OcclusionGuide) != 0;
-    record.pGuide = hasGuide ? reinterpret_cast<const agl::RegisteredTextureData*>(depthBuffer.unk1f68) : nullptr;
+    record.pGuide = hasGuide ? &depthBuffer.unk1f68 : nullptr;
     if (occlusion.isOn.ref() == 0) return;
 
     ScreenSpaceOcclusion::DrawArg arg;

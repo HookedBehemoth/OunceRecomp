@@ -121,7 +121,7 @@ public:
 private:
     void Write(const void* pTexture) { m_View.output.Show(AsTexture(pTexture), m_View.output.level, m_View.output.layer); }
     void WaitForWrite() {
-        agl::record::Barrier(m_Holder, reinterpret_cast<const agl::record::BarrierTarget&>(m_View.output), {1});
+        agl::record::Barrier(m_Holder, m_View.output, {1});
     }
     void BindBlock(const agl::ShaderProgram& program, const agl::UniformBlock& block, u32 slot) {
         agl::record::ResolveProgram(program.state.lock, program);
@@ -132,7 +132,7 @@ private:
         agl::record::BindProgram(m_Holder, program);
         if (pBlock != nullptr) BindBlock(program, *pBlock, 0);
         BindBlock(program, *m_pSizeBlock, pBlock != nullptr ? 1 : 0);
-        agl::record::BindTexture(m_Holder, program, 0, reinterpret_cast<agl::TextureSampler&>(m_View.input));
+        agl::record::BindTexture(m_Holder, program, 0, m_View.input);
         agl::record::BindImage(m_Holder, program, m_View.output);
         nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(static_cast<s32>((m_Width + groupWidth - 1) / groupWidth),
                                                      static_cast<s32>((m_Height + groupHeight - 1) / groupHeight), 1);

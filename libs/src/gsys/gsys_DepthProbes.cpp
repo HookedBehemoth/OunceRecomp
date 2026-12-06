@@ -133,8 +133,8 @@ void ColorCopyPass::TexturePart::DrawDepthProbes(agl::DrawHolder& holder, u32 vi
         }
         agl::record::PopTarget(holder);
         kept.pMask = &mask;
-        reinterpret_cast<agl::TextureSamplerData&>(kept.input).Show(mask);
-        reinterpret_cast<agl::TextureSamplerData&>(kept.inputB).Show(mask);
+        kept.input.Show(mask);
+        kept.inputB.Show(mask);
     }
     Free(innerProbe);
     Free(outerProbe);

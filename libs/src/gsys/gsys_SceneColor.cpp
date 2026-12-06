@@ -17,8 +17,6 @@ constexpr u32 kL2Cache = 0x100;
 constexpr u32 kKind_View = 0;
 constexpr u32 kKindCount = 2;
 
-agl::RenderTarget& GetTarget(u8 (&storage)[0x108]) { return reinterpret_cast<agl::RenderTarget&>(storage); }
-
 void WaitForTargets(agl::DrawHolder& holder) {
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
@@ -44,10 +42,10 @@ const agl::ShaderProgram& GetReduceProgram() {
 }
 
 const agl::RenderBuffer& GetViewBuffer(const RenderPassConfigEntry& entry) {
-    return reinterpret_cast<const agl::RenderBuffer&>(entry.targetViewport);
+    return entry.targetBuffer;
 }
 
-agl::RenderBuffer& GetHalfBuffer(RenderPassConfigEntry& entry) { return reinterpret_cast<agl::RenderBuffer&>(entry.halfColorBuffer); }
+agl::RenderBuffer& GetHalfBuffer(RenderPassConfigEntry& entry) { return entry.halfColorBuffer; }
 
 struct Size {
     u32 width = 0;
@@ -60,7 +58,7 @@ Size GetSize(const agl::RenderBuffer& buffer) {
 }
 
 void PrepareHalfColor(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry, Size size) {
-    const agl::record::ShownTexture& shown = agl::record::GetShown(entry.halfColor);
+    const agl::record::ShownTexture& shown = entry.halfColor;
     if (entry.pHalfColorTexture != nullptr && shown.GetWidth() == size.width && shown.GetHeight() == size.height) return;
     agl::DynamicTextureDesc desc;
     desc.pName = "gsys::RenderBuffer::Color(half)";
@@ -70,8 +68,8 @@ void PrepareHalfColor(const RenderPassConfig& config, agl::DrawHolder& holder, R
     agl::record::FreeTexture(entry.pHalfColorTexture);
     const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::HalfColor);
     entry.pHalfColorTexture = const_cast<agl::DynamicTexture*>(&texture);
-    agl::record::SetTargetTexture(GetTarget(entry.halfColorTarget), agl::record::GetShown(texture));
-    agl::record::SetSamplerTexture(entry.halfColor, agl::record::GetShown(texture));
+    agl::record::SetTargetTexture(entry.halfColorTarget, agl::record::GetShown(texture));
+    entry.halfColor.Show(agl::record::GetShown(texture));
 }
 
 void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
@@ -85,7 +83,7 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     state.flags = 0;
     state.colorMask = kColor0Channels;
     agl::record::Apply(holder, state);
-    if (agl::record::GetShown(entry.blurTextureA).memory.pPool != nullptr) WaitForTargets(holder);
+    if (entry.blurTextureA.memory.pPool != nullptr) WaitForTargets(holder);
 
     agl::RenderBuffer& buffer = GetHalfBuffer(entry);
     agl::record::SetViewport(holder, entry.viewportB, buffer);
@@ -94,13 +92,13 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
     agl::record::BindProgram(holder, program);
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(holder, entry.halfColorBlock, program.pUniformLocations[0].location, 0);
-    agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(entry.blurTextureA));
+    agl::record::BindTexture(holder, program, 0, entry.blurTextureA);
     const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
     if ((config.flags & kFlag_NoDraw) == 0) {
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-        const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+        const auto& quad = meshes.screenQuad;
         agl::record::DrawIndices(holder, quad, quad.primitive, 1);
     }
     agl::record::PopTarget(holder);
@@ -110,11 +108,11 @@ void DrawReduced(const RenderPassConfig& config, agl::DrawHolder& holder, Render
 
 void BeginAntiAliasingColor(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot) {
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
-    agl::RenderTarget& target = GetTarget(entry.colorTarget);
+    agl::RenderTarget& target = entry.colorTarget;
     const agl::record::ShownTexture& shown = agl::record::GetShown(target);
     agl::DynamicTextureDesc desc;
     desc.pName = "gsys::RenderBuffer::color(AA)";
-    desc.format = static_cast<agl::TextureFormat>(reinterpret_cast<const RenderChannelObject&>(entry.preToneColorTarget).keyByte);
+    desc.format = entry.preToneColorTarget.GetFormat();
     desc.width = shown.GetWidth();
     desc.height = shown.GetHeight();
     agl::record::FreeTexture(entry.pAntiAliasingTexture);
@@ -126,7 +124,7 @@ void BeginAntiAliasingColor(RenderPassConfig& config, agl::DrawHolder& holder, u
 void EndAntiAliasingColor(RenderPassConfig& config, u32 viewSlot) {
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     if (entry.pAntiAliasingTexture == nullptr) return;
-    agl::record::SetSamplerTexture(entry.blurTextureA, agl::record::GetShown(GetTarget(entry.colorTarget)));
+    entry.blurTextureA.Show(agl::record::GetShown(entry.colorTarget));
     if ((entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) == 0) return;
     agl::record::FreeTexture(entry.pColorTexture);
     entry.pColorTexture = entry.pAntiAliasingTexture;
@@ -150,14 +148,14 @@ void DrawHalfColor(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSl
         buffer.SetVirtualSize(view.GetVirtualWidth(), view.GetVirtualHeight());
         entry.viewportB.bounds = entry.viewport.bounds;
     }
-    entry.pHalfColorDepthTarget = nullptr;
+    entry.halfColorBuffer.SetRenderTargetDepth(nullptr);
     DrawReduced(config, holder, entry);
     if (kind == kKind_View) {
         buffer.SetPhysicalArea(area[0], area[1], area[2], area[3]);
         buffer.SetVirtualSize(size[0], size[1]);
         entry.viewportB.bounds = bounds;
     }
-    const agl::record::ShownTexture& drawn = agl::record::GetShown(GetTarget(entry.halfColorTarget));
+    const agl::record::ShownTexture& drawn = agl::record::GetShown(entry.halfColorTarget);
     if (drawn.memory.pPool != nullptr) WaitForTargets(holder);
 }
 

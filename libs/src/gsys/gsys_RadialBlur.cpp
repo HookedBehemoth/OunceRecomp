@@ -18,7 +18,7 @@ constexpr u32 kConstant_Place = 1;
 constexpr u32 kConstant_Colors = 2;
 constexpr f32 kBorder = 2.83f;   // in pixels
 
-agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
+agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
 
 const agl::ShaderProgramVariations& GetProgram(const void* pSlot, s32 index) {
     struct Programs {
@@ -37,7 +37,7 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture.memory), {kTargetWrites});
+    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
 
 void SetPlainState(agl::DrawHolder& holder) {
@@ -164,7 +164,7 @@ void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Pla
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
     agl::record::BindVertexStates(holder, arrays.unk14a8);
     agl::record::BindVertexBuffers(holder, arrays.unk14a8);
-    agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, 0, sampler);
     agl::record::DrawIndices(holder, meshes.unke90, meshes.unke90.primitive, 1);
     agl::record::PopTarget(holder);
     WaitForTexture(holder, blurred);
@@ -184,8 +184,8 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
 
     agl::record::BindVertexStates(holder, blur.vertices);
     agl::record::BindVertexBuffers(holder, blur.vertices);
-    agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(sampler));
-    const auto& stream = reinterpret_cast<const agl::IndexStream&>(blur.indices);
+    agl::record::BindTexture(holder, program, 0, sampler);
+    const auto& stream = blur.indices;
     agl::record::DrawIndices(holder, stream, stream.primitive, 1);
 }
 

@@ -35,7 +35,7 @@ constexpr u32 kBarrier_End = 0x92;
 constexpr u32 kVfxMethod = 0xe;
 constexpr u32 kVfxMethodMask = 1u << kVfxMethod;
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
@@ -43,12 +43,12 @@ void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void BindEnv(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, RmViewRecord& view) {
-    JobEnvBlock& env = *reinterpret_cast<JobPass&>(view).pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    EnvUniformBlock& env = view.envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
     BindUniform(holder, program, slot, env.block);
 }
 
@@ -245,7 +245,7 @@ private:
     }
 
     static void ShowMap(agl::TextureSamplerData& sampler, LocalShadowLight& light) {
-        sampler.Show(reinterpret_cast<const agl::RegisteredTextureData&>(light.GetMap().sampler));
+        sampler.Show(light.GetMap().sampler);
         for (f32& value : sampler.desc.borderColor) value = 1.0f;
         sampler.desc.wrap[0] = sampler.desc.wrap[1] = kWrap_Border;
         sampler.desc.compareFunc = kCompare_LessOrEqual;
@@ -319,9 +319,8 @@ private:
         VfxManager& vfx = GetVfx();
         const s64 depthId = GetDepth().textureId;
         vfx.pSystem->SetCoreTexture(static_cast<s32>(engine::WorkerIndex()), nn::gfx::DescriptorSlot(static_cast<u64>(depthId)));
-        const auto& view = reinterpret_cast<const VfxDrawView&>(m_View);
         nn::vfx::CameraBlock block{};
-        view.pCameras[m_IsHalf ? 1 : 0].CopyToCameraBlock(block);
+        CopyCameraToVfxBlock(m_View.pCameras[m_IsHalf ? 1 : 0], block);
         for (s32 i = 0; i < 3; i++) {
             const auto& m = block.view;
             block.eye[i] = -std::fma(m[2][i], m[2][3], std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
@@ -332,11 +331,11 @@ private:
         block.pGfxContext = &m_Holder;
         block.viewIndex = m_View.viewSlot;
         block.method = kVfxMethod;
-        block.texture = view.textureTables[static_cast<u32>(view.textureTables.size()) > kTextureTable ? static_cast<s32>(kTextureTable) : 0].GetCurrentTexture();
+        block.texture = GetVfxTableSlot(m_View.textureTables[static_cast<u32>(m_View.textureTables.size()) > kTextureTable ? static_cast<s32>(kTextureTable) : 0]);
         block.targetD0 = -1;
         block.targetD4 = -1;
-        block.pGroups = view.pGroups;
-        vfx.DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&m_Holder), view.pGroups->groups, view.pGroups->count, kVfxMethodMask, block, true);
+        block.pGroups = m_View.pShadowHolder;
+        vfx.DrawMethodDispatch(&m_Holder.GetJobHolder(), m_View.pShadowHolder->vfxGroups, m_View.pShadowHolder->vfxGroupCount, kVfxMethodMask, block, true);
     }
 
     /// The stored map's shadow over the whole mask (f_831e5990)
@@ -359,7 +358,7 @@ private:
         const s32 variation = static_cast<s32>((hasOption ? variations.GetOptionStride(1) : 0u) + m_Shadows.storedMapKind * variations.GetOptionStride(0));
         const agl::ShaderProgram& program = *variations.GetVariation(static_cast<u32>(std::max(variation, 0)));
         agl::record::BindProgram(m_Holder, program);
-        BindTexture(m_Holder, program, 0, reinterpret_cast<agl::TextureSamplerData&>(m_Shadows.depthMap.sampler));
+        BindTexture(m_Holder, program, 0, m_Shadows.depthMap.sampler);
         BindTexture(m_Holder, program, 1, GetData(m_Linear));
         BindTexture(m_Holder, program, 2, GetLightTexture());
         BindUniform(m_Holder, program, 0, agl::GetUniformRing().Allocate(&MakeStoredMapValues(), sizeof(StoredMapValues)));
@@ -408,7 +407,7 @@ private:
     }
 
     void DrawQuad() {
-        const auto& quad = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().screenQuad);
+        const auto& quad = agl::record::GetShapeMeshes().screenQuad;
         agl::record::DrawIndices(m_Holder, quad, quad.primitive, 1);
     }
 

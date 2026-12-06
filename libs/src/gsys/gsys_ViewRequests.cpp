@@ -9,25 +9,13 @@
 
 namespace gsys {
 
-void ViewRequestNode::Unlink() {
-    if (pPrev != nullptr) pPrev->pNext = pNext;
-    if (pNext != nullptr) pNext->pPrev = pPrev;
-    pPrev = nullptr;
-    pNext = nullptr;
-}
-
 void ViewRequestSet::View::TakeNewRequests(u32 ringSize) {
     const u32 end = newEnd;
     for (u32 i = newBegin; i != end; i++) {
         const u32 place = ringSize != 0 ? i % ringSize : i;
         ViewRequest*& pNew = ppNew[place < newCount ? place : 0];
-        if (pNew == nullptr || pNew->node.IsLinked()) break;
-        ViewRequestNode* pNode = GetNode(pNew);
-        pNode->pPrev = requests.pPrev;
-        pNode->pNext = &requests;
-        if (requests.pPrev != nullptr) requests.pPrev->pNext = pNode;
-        requests.pPrev = pNode;
-        requestCount++;
+        if (pNew == nullptr || pNew->node.isLinked()) break;
+        requests.pushBack(pNew);
         pNew = nullptr;
     }
     newBegin = end;
@@ -36,12 +24,11 @@ void ViewRequestSet::View::TakeNewRequests(u32 ringSize) {
 void ViewRequestSet::View::UpdateActiveRequests() {
     activeCount = 0;
     activeFlags = 0;
-    for (ViewRequestNode* pNode = requests.pNext; pNode != &requests;) {
-        ViewRequestNode* pNext = pNode->pNext;
-        ViewRequest* pRequest = GetRequest(pNode);
+    for (sead::ListNode* pNode = requests.head.next; pNode != &requests.head;) {
+        sead::ListNode* pNext = pNode->next;
+        ViewRequest* pRequest = requests.itemOf(pNode);
         if (pRequest->state == 0) {
-            pNode->Unlink();
-            requestCount--;
+            requests.erase(pRequest);
         } else {
             if (activeCount < activeCapacity) ppActive[activeCount++] = pRequest;
             activeFlags |= pRequest->flags;

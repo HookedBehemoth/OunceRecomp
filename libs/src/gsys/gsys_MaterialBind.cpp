@@ -21,7 +21,7 @@ namespace gsys {
 namespace {
 
 agl::DrawHolder& HolderOf(const JobContext& ctx) {
-    return *reinterpret_cast<agl::DrawHolder*>(ctx.job);
+    return *ctx.job;
 }
 void* Marked(void* pCmd) {
     static_cast<u8*>(pCmd)[0x10] = 1;
@@ -264,7 +264,7 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
 
     void* pCmd = HolderOf(ctx).pCommands;
     if (Change(ctx.viewLocation, view)) {
-        agl::BindBlock(pCmd, *reinterpret_cast<const agl::UniformBlock*>(ctx.pViewBlock), view, 0);
+        agl::BindBlock(pCmd, *ctx.pViewBlock, view, 0);
     }
     if (Change(ctx.materialLocation, sceneMaterial)) {
         const ModelUnit* pUnit = ctx.pPass->pSceneMaterialUnit;
@@ -291,7 +291,7 @@ void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniforms
         }
         if (Change(ctx.storageTable, program.pStorages->table)) {
             void* pCmd = HolderOf(ctx).pCommands;
-            const agl::UniformBlock* const pBlocks[2] = {ctx.pPass->pBlock538, ctx.pPass->pBlock540};
+            const agl::UniformBlock* const pBlocks[2] = {ctx.pPass->pBlocks538[0], ctx.pPass->pBlocks538[1]};
             for (s32 i = 0; i < 2; ++i) {
                 if (Change(ctx.passLocations[i], pLocations[i])) agl::BindBlock(pCmd, *pBlocks[i], pLocations[i], 0);
             }
@@ -321,7 +321,7 @@ void BindPassTextures(JobContext& ctx, const DrawProgram& program) {
             BindSampler(pCmd, location, ctx.ppPassTextures[i]);
             continue;
         }
-        const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureHandles[i].handle;
+        const u64* pHandle = reinterpret_cast<const u64*>(ctx.tableItem) + ctx.pPass->textureStates[i].tableIndex;
         nn::gfx::CommandBuffer cmd(Marked(pCmd));
         agl::ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
             cmd.BindTexturesDeferred(static_cast<u32>(stage), slot, 1, pHandle);
@@ -376,13 +376,13 @@ void BindPassBlocks(JobContext& ctx, const SetupShapeItem& item) {
 
 /// The item's env block, written by the first draw that binds it
 void BindEnv(JobContext& ctx, const SetupShapeItem& item) {
-    const JobPass& pass = *ctx.pPass;
-    if (pass.pEnvBlocks == nullptr || item.textureListIndex == ctx.boundEnv) return;
+    const RmViewRecord& pass = *ctx.pPass;
+    if (pass.pObject518 == nullptr || item.textureListIndex == ctx.boundEnv) return;
     if (ctx.envLocation == agl::LocationWord::kNone) return;
-    const u32 index = item.textureListIndex < pass.envCount ? item.textureListIndex : 0;
-    JobEnvBlock& env = pass.pEnvs[item.textureListIndex == 0xff ? 0 : index];
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_RELAXED) == 0) {
-        const_cast<RmViewRecord&>(reinterpret_cast<const RmViewRecord&>(pass)).WriteEnvBlock(static_cast<s8>(item.textureListIndex));
+    const u32 index = item.textureListIndex < static_cast<u32>(pass.envBlocks.size()) ? item.textureListIndex : 0;
+    EnvUniformBlock& env = const_cast<EnvUniformBlock&>(pass.envBlocks[item.textureListIndex == 0xff ? 0 : index]);
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_RELAXED) == 0) {
+        const_cast<RmViewRecord&>(pass).WriteEnvBlock(static_cast<s8>(item.textureListIndex));
     }
     agl::BindBlock(HolderOf(ctx).pCommands, env.block, ctx.envLocation, 0);
     ctx.boundEnv = item.textureListIndex;
@@ -500,7 +500,7 @@ void BindShapeInputs(const ShapeResource& shape, void* pCmd, s32 slot) {
         }
     }
 
-    const u8 meshKind = reinterpret_cast<const agl::ShapeResource&>(shape).meshKind;
+    const u8 meshKind = shape.meshKind;
     if (meshKind >= 1 && meshKind <= 3 && program.pStorages->meshIndices != agl::LocationWord::kNone) {
         const auto& file = *reinterpret_cast<const MeshletSource*>(shape.pFile);
         const MeshletSource::Mesh& mesh = file.pMeshes[file.meshletMesh];
@@ -575,7 +575,7 @@ void BindItemResources(const SetupShapeItem& item, agl::DrawHolder& holder, cons
     for (const ShapeLink* pLink = item.pShape->pLinks; pLink != nullptr; pLink = pLink->pNext) {
         const u16 index = reinterpret_cast<const MeshletSource*>(pLink->pTarget)->shapeIndex;
         const nn::g3d::ShapeObj& linked = unit.pShapeEntries[index];
-        DrawShapeLod(*reinterpret_cast<const agl::ShapeResource*>(item.pShape), holder.pCommands, 0, 1);
+        DrawShapeLod(*item.pShape, holder.pCommands, 0, 1);
         BindShapeBlock(pCmd, linked, locations.shape, view, static_cast<s32>(copy));
         BindShapeBlock(pCmd, linked, locations.shapeBefore, view, before);
     }

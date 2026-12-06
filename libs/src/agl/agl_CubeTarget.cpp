@@ -28,7 +28,7 @@ constexpr u32 kFaceCount = 6;
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
 void WaitForTexture(DrawHolder& holder, const RegisteredTextureData& texture) {
-    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void SetWholeViewport(DrawHolder& holder, const RenderBuffer& buffer) {
@@ -50,13 +50,13 @@ void DrawWhole(DrawHolder& holder, const ShaderProgram& program, TextureSamplerD
     // (from the unit rectangle to the screen)
     static constexpr f32 kMatrix[4][4] = {{2.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 2.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 2.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
     static constexpr f32 kWhite[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(sampler));
+    record::BindTexture(holder, program, 0, sampler);
     record::SetConstant(holder, program, kConstant_Matrix, kMatrix, sizeof kMatrix);
     record::SetConstant(holder, program, kConstant_Color, kWhite, sizeof kWhite);
     const s32 isSwizzled = (sampler.flags & kSwizzledBit) != 0 ? 1 : 0;
     record::SetConstant(holder, program, kConstant_IsSwizzled, &isSwizzled, sizeof isSwizzled);
     // (the members' names are guesses: this mesh is the unit rectangle)
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
     record::DrawIndices(holder, indices, indices.primitive, 1);
@@ -144,7 +144,7 @@ void CubeTarget::EndFace(DrawHolder& holder) {
     record::PopTarget(holder);
     if (pFaceBuffer != nullptr) {
         record::Sampler shown(true);
-        auto& data = reinterpret_cast<TextureSamplerData&>(shown.Get());
+        auto& data = shown.Get();
         WaitForTexture(holder, faceColor);
         data.Show(faceColor);
         BeginTarget(holder, cube, static_cast<u32>(level), static_cast<u32>(face + cubeIndex * static_cast<s32>(kFaceCount)), false);
@@ -253,7 +253,7 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     const ShaderProgram& program = isArray ? *variations.pPrograms : *variations.pDefault;
 
     record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
+    record::BindTexture(holder, program, 0, source);
     const auto set = [&](Constant constant, const auto& value) { record::SetConstant(holder, program, constant, &value, sizeof value); };
     const s32 isSwizzled = (source.flags & kSwizzledBit) != 0 ? 1 : 0;
     set(Constant_IsSwizzled, isSwizzled);
@@ -264,7 +264,7 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
     set(Constant_Size, static_cast<f32>(GetSizeAt(source.shape, level)));
     const f32 direction[2] = {isDown ? 0.0f : 1.0f, isDown ? 1.0f : 0.0f};
     set(Constant_Direction, direction);
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
     record::DrawIndices(holder, indices, indices.primitive, 1);
@@ -306,7 +306,7 @@ void CubeTarget::BlurWith(DrawHolder& holder, const BlurStep& step, TextureSampl
 /// (f_80275cc0)
 void CubeTarget::Blur(DrawHolder& holder, const BlurStep& step) {
     record::Sampler shown(true);
-    auto& temporary = reinterpret_cast<TextureSamplerData&>(shown.Get());
+    auto& temporary = shown.Get();
     temporary.desc.magFilter = temporary.desc.minFilter = 1;
     temporary.desc.mipFilter = 0;
     temporary.dirty |= kSamplerDirty_Filter;
@@ -411,7 +411,7 @@ void CubeTarget::GatherSums(DrawHolder& holder, TextureSamplerData& source, u32 
     block.level = static_cast<f32>(sourceLevel);
 
     record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
+    record::BindTexture(holder, program, 0, source);
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, sums, program.GetStorageBlockLocation(0), 0);
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
@@ -490,7 +490,7 @@ void CubeProbeCopy::Draw(DrawHolder& holder) {
                 const f32 size = static_cast<f32>(GetSizeAt(source.shape, level));
                 Viewport viewport;
                 viewport.bounds = {0.0f, 0.0f, size, size, agl::s_ViewportMode, 0.0f, 1.0f};
-                record::SetPlainViewport(holder, viewport, reinterpret_cast<const RenderBuffer&>(target.renderBuffer));
+                record::SetPlainViewport(holder, viewport, target.renderBuffer);
             }
             DrawFace(holder, source, face, level);
             target.EndFace(holder);
@@ -515,7 +515,7 @@ void BeginWhole(DrawHolder& holder, RenderBuffer& buffer, RenderTargetColor& tar
 }
 
 void DrawRectangle(DrawHolder& holder) {
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
     record::DrawIndices(holder, indices, indices.primitive, 1);
@@ -539,8 +539,8 @@ void DrawChangedFace(DrawHolder& holder, const CubeUnit& unit, TextureSamplerDat
     const s32 kind = static_cast<s32>(unit.unk29d0);
     const ShaderProgram& program = kind <= 1 ? *variations.pDefault : *variations.GetVariation(static_cast<u32>(kind - 2));
     record::BindProgram(holder, program);
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
-    record::BindTexture(holder, program, 1, reinterpret_cast<TextureSampler&>(reduced));
+    record::BindTexture(holder, program, 0, source);
+    record::BindTexture(holder, program, 1, reduced);
     SetFaceConstants(holder, program, face, static_cast<f32>(level), size);
     record::SetConstant(holder, program, Constant_5, &unit.unk29d4, sizeof unit.unk29d4);
     record::SetConstant(holder, program, Constant_6, &unit.unk29d8, sizeof unit.unk29d8);
@@ -556,7 +556,7 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
     const ShaderProgram& program = *record::GetSystemProgram(SystemShaderProgram::CubemapHeadExtract).pVariations->pDefault;
     record::LocalColorTarget target;
     target.SetTexture(&to);
-    auto& data = reinterpret_cast<TargetData&>(target.Get());
+    auto& data = target.Get();
     for (u32 face = 0; face < kFaceCount; face++) {
         if (data.layer != face) {
             data.layer = static_cast<u16>(face);
@@ -564,7 +564,7 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
         }
         BeginWhole(holder, buffer, target.Get());
         record::BindProgram(holder, program);
-        record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(source));
+        record::BindTexture(holder, program, 0, source);
         SetFaceConstants(holder, program, face, 0.0f, static_cast<f32>(GetSizeAt(source.shape, 0)));
         DrawRectangle(holder);
         record::PopTarget(holder);
@@ -594,7 +594,7 @@ void CubeTargetRef::Reduce(DrawHolder& holder, const RegisteredTextureData& to) 
         BeginWhole(holder, buffer, target.Get());
         record::BindProgram(holder, program);
         if (!isFirst) drawn.Show(*static_cast<const DynamicTexture*>(pLast));
-        record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(isFirst ? faces : drawn));
+        record::BindTexture(holder, program, 0, isFirst ? faces : drawn);
         const s32 zero = 0;
         const f32 sizeValue = static_cast<f32>(fromSize);
         record::SetConstant(holder, program, Constant_0, &zero, sizeof zero);

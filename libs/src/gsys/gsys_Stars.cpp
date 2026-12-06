@@ -222,10 +222,9 @@ void Stars::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     constexpr f32 kGroundHeight = 10000001024.0f;
     constexpr f32 kDistance = 100000000.0f;
     if (isOn != 1) return;
-    const auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
-    const agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
+    const agl::record::ShownTexture& target = agl::record::GetShown(*view.pViewport->GetRenderTargetColor(0));
     StarContext context;
-    context.pCamera = reinterpret_cast<const Camera*>(targets.pOptions);
+    context.pCamera = reinterpret_cast<const Camera*>(view.pCameras);
     context.toWorld = CalcToWorld(*context.pCamera);
     context.ground[1] = kGroundHeight;
     context.ground[3] = kDistance;

@@ -16,7 +16,7 @@ using engine::TexturePlace;
 constexpr u32 kColorAndDepth = 0x101;                  // (SetUpTargets' targets)
 constexpr agl::record::BarrierStages kBarrier = {2};
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 /// The programs' uniform block (agl's of a depth buffer, with the pass's own values at its end)
 struct Values {
@@ -41,7 +41,7 @@ public:
     Renderer(Reflection& target, agl::DrawHolder& holder, u32 viewSlot, const agl::RenderBuffer& viewBuffer)
         : m_Target(target), m_Holder(holder), m_ViewSlot(viewSlot), m_ViewBuffer(viewBuffer),
           m_Record(target.pRecords[viewSlot < target.recordCount ? viewSlot : 0]),
-          m_Sampler(reinterpret_cast<agl::TextureSamplerData&>(m_Record.texture)),
+          m_Sampler(m_Record.texture),
           m_Format(GetReflectionTargetFormat(target)) {
         MakeValues();
         const f32* area = viewBuffer.GetPhysicalArea();
@@ -153,7 +153,7 @@ private:
         agl::record::BindBlock(m_Holder, block, program.GetUniformBlockLocation(0), 0);
         const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
         const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-        const auto& indices = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+        const auto& indices = meshes.screenQuad;
         agl::record::BindVertexStates(m_Holder, arrays.screenQuad);
         agl::record::BindVertexBuffers(m_Holder, arrays.screenQuad);
         agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
@@ -180,7 +180,7 @@ private:
             GetData(depth).Show(agl::record::GetShown(*static_cast<const agl::DynamicTexture*>(pDepth)));
             constexpr u8 kLinear = 1;
             constexpr u8 kNoMip = 0;
-            reinterpret_cast<ShadowTextureSampler&>(depth.Get()).SetFilter(kLinear, kLinear, kNoMip);
+            depth.Get().SetFilter(kLinear, kLinear, kNoMip);
             agl::record::BindProgram(m_Holder, program);
             BindResult(program);
             depth.Bind(m_Holder, program, 1);
@@ -191,7 +191,7 @@ private:
     }
 
     void BindResult(const agl::ShaderProgram& program) {
-        agl::record::BindTexture(m_Holder, program, 0, reinterpret_cast<agl::TextureSampler&>(m_Sampler));
+        agl::record::BindTexture(m_Holder, program, 0, m_Sampler);
     }
 
     void Reduce() {

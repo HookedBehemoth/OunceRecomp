@@ -442,9 +442,9 @@ void Stretch(agl::DrawHolder& holder, agl::DynamicTexture& texture, agl::Dynamic
     agl::record::BeginTargets(holder, local.buffer, 1);
     agl::record::SetViewport(holder, local.viewport, local.buffer);
     agl::record::Sampler sampler(true);
-    reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()).desc.mipFilter = kNearestLevel;
+    sampler.Get().desc.mipFilter = kNearestLevel;
     sampler.Set(&texture);
-    DrawFullTexture(holder, reinterpret_cast<ShadowTextureSampler&>(sampler.Get()), {});
+    DrawFullTexture(holder, sampler.Get(), {});
     agl::record::PopTarget(holder);
 }
 

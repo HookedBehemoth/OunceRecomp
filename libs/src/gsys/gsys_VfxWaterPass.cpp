@@ -29,10 +29,10 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
         return;
     }
     if (pMgr) SetVfxColorWritesEnabled(false, pGfx);
-    DrawVfxViewKindMethod(view, pGfx, methodA, kind, view.pCameras->view, view.pCameras->projection,
-                          view.pCameras->GetCamera(), -1, pMgr, prims);
-    DrawVfxViewKindMethod(view, pGfx, methodB, kind, view.pCameras->view, view.pCameras->projection,
-                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, methodA, kind, view.pCameras->viewMatrix.m, view.pCameras->frustum.projection.m,
+                          reinterpret_cast<const VfxCullCamera*>(&view.pCameras->frustum), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, methodB, kind, view.pCameras->viewMatrix.m, view.pCameras->frustum.projection.m,
+                          reinterpret_cast<const VfxCullCamera*>(&view.pCameras->frustum), -1, pMgr, prims);
     if (pMgr) SetVfxColorWritesEnabled(true, pGfx);
 }
 
@@ -63,14 +63,14 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     if (!view.IsVfxEnabled() || !pMgr) return;
     const u32 mask = 1u << (method & 31u);
     if ((pMgr->methodEnable & mask) == 0) return;
-    if (!ViewHasEmitters(*pMgr, *view.pGroups, mask)) return;
+    if (!ViewHasEmitters(*pMgr, *view.pShadowHolder, mask)) return;
 
     const s32 core = static_cast<s32>(engine::WorkerIndex());
     pMgr->pSystem->SetCoreSlot(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pWhite2D->descriptorSlot)));
     pMgr->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(prims.pDepth32->descriptorSlot)));
 
     if ((pMgr->methodEnable & mask) == 0) return;
-    const VfxGroupSet* pGroups = view.pGroups;
+    const VfxGroupSet* pGroups = view.pShadowHolder;
     if (!ViewHasEmitters(*pMgr, *pGroups, mask)) return;
 
     nn::vfx::CameraBlock cb{};
@@ -82,7 +82,7 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
     cb.value98 = 0.0f;
     cb.value9c = 0.0f;
     cb.method = VfxDrawMethod_None;
-    cb.viewIndex = view.index;
+    cb.viewIndex = view.viewSlot;
     cb.targetD0 = -1;
     cb.targetD4 = -1;
     cb.pGroups = pGroups;
@@ -128,8 +128,8 @@ void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 met
         cb.value9c = pCamera->value9c;
     }
     cb.pGfxContext = pGfx;
-    const bool includeLastGroup = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pMgr->DrawMethodDispatch(pGfx, pGroups->groups, pGroups->count, mask, cb, includeLastGroup);
+    const bool includeLastGroup = (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0;
+    pMgr->DrawMethodDispatch(pGfx, pGroups->vfxGroups, pGroups->vfxGroupCount, mask, cb, includeLastGroup);
 }
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
@@ -163,10 +163,10 @@ void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const V
 
     const bool colorWritesOff = drawPairs ? (pMgr && pGfx) : pGfx != nullptr;
     if (colorWritesOff) SetVfxColorWritesEnabled(false, pGfx);
-    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneOpaque, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
-                          view.pCameras->GetCamera(), -1, pMgr, prims);
-    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneMask, VfxViewKind::WaterDepth, view.pCameras->view, view.pCameras->projection,
-                          view.pCameras->GetCamera(), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneOpaque, VfxViewKind::WaterDepth, view.pCameras->viewMatrix.m, view.pCameras->frustum.projection.m,
+                          reinterpret_cast<const VfxCullCamera*>(&view.pCameras->frustum), -1, pMgr, prims);
+    DrawVfxViewKindMethod(view, pGfx, VfxDrawMethod_SceneMask, VfxViewKind::WaterDepth, view.pCameras->viewMatrix.m, view.pCameras->frustum.projection.m,
+                          reinterpret_cast<const VfxCullCamera*>(&view.pCameras->frustum), -1, pMgr, prims);
     if (pGfx && pMgr) SetVfxColorWriteMask(&pGfx->commandBuffer, 0xf);
 }
 

@@ -251,7 +251,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
                           selectable ? "Model(ZPrePass/Selectable)" : "Model(ZPrePass)", 0},
                     viewportVtable);
         key.passKind = selectable ? 2 : 3;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         if (HasTargetChannels(format)) SetPassKeyTargetChannels(key, format, config);
         else SetPassKeyChannels(key, config.channelByte, config.channelByte8);
         break;
@@ -259,7 +259,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::ZPrePassBlend:
         InitPassKey(key, {0x20, 2, 0, 4, 0x1800001, "Model(ZPrePass/Blend)", 2}, viewportVtable);
         key.passKind = 6;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         if (HasTargetChannels(format)) SetPassKeyTargetChannels(key, format, config);
         else SetPassKeyChannels(key, config.channelByte, config.channelByte8);
         break;
@@ -268,7 +268,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         InitPassKey(key, {0x10, 3, 0, 7, highlight ? 0x46800001u : 0x06800001u, "Model(GBuffer/Opa+AlphaMask)", 0},
                     viewportVtable);
         key.passKind = 4;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
         key.channelMask = MakeU64(format.gbufferWord);
         key.unk28 = format.gbufferWord28;
@@ -277,7 +277,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::GBufferOpa + 1:
         InitPassKey(key, {0x200, 3, 0, 8, 0x4c00000, "Model(GBuffer/XluSeal)", 2}, viewportVtable);
         key.passKind = 5;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
         key.channelMask = MakeU64(format.gbufferWord);
         key.unk28 = format.gbufferWord28;
@@ -285,7 +285,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::GBufferOpa + 2:
         InitPassKey(key, {0x20, 3, 0, 9, 0x4800001, "Model(GBuffer/Opa+AlphaMask/Blend)", 2}, viewportVtable);
         key.passKind = 6;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
         key.channelMask = MakeU64(format.gbufferBlendWord);
         key.unk28 = format.gbufferBlendWord28;
@@ -293,7 +293,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::GBufferXluToOpa:
         InitPassKey(key, {0x40, 0, 0, 0xa, 0x4841000, "Model(GBuffer/XluToOpa)", 2}, viewportVtable);
         key.passKind = 7;
-        SetPassKeyRects(key, entry.scissorB, entry.viewportB);
+        SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         SetPassKeyTargetChannels(key, format, config);
         break;
     case PassIndex::PreDeferred:
@@ -306,7 +306,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
             const ShadingRecord& record =
                 pShading->pRecords[view.viewSlot < pShading->recordCount ? view.viewSlot : 0];
             key.channelMask = record.queueWord | 1ull << 32;
-            SetPassKeyRects(key, entry.scissorB, entry.viewportB);
+            SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
             std::copy(std::begin(record.channels), std::end(record.channels), key.channels);
         }
         break;
@@ -314,7 +314,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
     case PassIndex::GBufferXlu:
         InitPassKey(key, {0x20, 3, 0, 0xd, 0x4000000, "Model(GBuffer/Xlu)", 2}, viewportVtable);
         key.passKind = 8;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyTargetChannels(key, format, config);
         key.channelMask = MakeU64(format.gbufferBlendWord);
         key.unk28 = format.gbufferBlendWord28;
@@ -329,7 +329,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         InitPassKey(key, {0x20000000, 6, 3, 3, 0, Names[index - PassIndex::ReflectionOpa], 1}, viewportVtable);
         const ReflectionTarget* pTarget = pReflection;
         if (pTarget == nullptr) break;
-        const f32* scissor = entry.scissor;
+        const f32* scissor = entry.targetBuffer.GetPhysicalArea();
         const f32 width = pTarget->scaleX * static_cast<f32>(ConvertToU32Saturated(scissor[2] - scissor[0]));
         const f32 height = pTarget->scaleY * static_cast<f32>(ConvertToU32Saturated(scissor[3] - scissor[1]));
         const f32 x0 = width > 0.0f ? 0.0f : width, x1 = width > 0.0f ? width : 0.0f;
@@ -345,14 +345,14 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         const bool xlu = index == PassIndex::XluWater;
         InitPassKey(key, {xlu ? 0x400u : 0x100u, 0, 0, 0x13, 0x4800000, xlu ? "Model(XluWater)" : "Model(OpaWater)", 2},
                     viewportVtable);
-        if (pOptions->waterReducedTarget != 0) SetPassKeyRects(key, entry.scissorB, entry.viewportB);
-        else SetPassKeyRects(key, entry.scissor, entry.viewport);
+        if (pOptions->waterReducedTarget != 0) SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
+        else SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
     }
     case PassIndex::ReducedBuffer:
         InitPassKey(key, {4, 0, 1, 0x16, 0x4800000, "Model(ReducedBuffer/Xlu)", 3}, viewportVtable);
-        SetPassKeyRects(key, entry.scissorB, entry.viewportB);
+        SetPassKeyRects(key, entry.halfColorBuffer.GetPhysicalArea(), entry.viewportB);
         SetPassKeyChannels(key, static_cast<u32>(config.reducedChannelByte), config.reducedChannelByte8);
         break;
     case PassIndex::ReducedBufferQuat:
@@ -370,10 +370,14 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         if (!toneMapped && (flags2ee1 & Flag2ee1_ToneMapped)) toneMapped = true;
         if (!toneMapped && IsToneTargetOn(view)) toneMapped = true;
         const bool main = toneMapped && (entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) != 0;
-        SetPassKeyRects(key, main ? entry.scissor : entry.preToneScissor, main ? entry.viewport : entry.preToneViewport);
-        const RenderChannelObject* const* ppChannels = main ? entry.channels : entry.preToneChannels;
-        for (s32 j = 0; j < RenderPassConfigEntry::ChannelObjectCount; j++)
-            key.channels[j] = ppChannels[j] ? ppChannels[j]->keyByte : 0;
+        const agl::RenderBuffer& buf = main ? entry.targetBuffer : entry.preToneBuffer;
+        SetPassKeyRects(key, buf.GetPhysicalArea(), main ? entry.viewport : entry.preToneViewport);
+        for (s32 j = 0; j < 8; j++) {
+            const agl::RenderTargetColor* pColor = buf.GetRenderTargetColor(j);
+            key.channels[j] = pColor ? static_cast<u8>(pColor->GetFormat()) : 0;
+        }
+        const agl::RenderTargetDepth* pDepth = buf.GetRenderTargetDepth();
+        key.channels[8] = pDepth ? static_cast<u8>(pDepth->GetFormat()) : 0;
         break;
     }
     case PassIndex::OutlineZOnly:
@@ -382,7 +386,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         InitPassKey(key, {4, zOnly ? 1u : 5u, 0, zOnly ? 0xf : 0x10, zOnly ? 0x800002u : 0x801000u,
                           zOnly ? "Model(Outline/ZOnly)" : "Model(Outline/Opa+AlphaMask)", 2},
                     viewportVtable);
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyChannels(key, config.channelByte, config.channelByte8);
         break;
     }
@@ -431,7 +435,7 @@ void RenderPipeline::InitPass(RmViewRecord& view, s32 index, u64 viewportVtable)
         }
         InitPassKey(key, words, viewportVtable);
         if (index == PassIndex::Opa) key.passKind = 1;
-        SetPassKeyRects(key, entry.scissor, entry.viewport);
+        SetPassKeyRects(key, entry.targetBuffer.GetPhysicalArea(), entry.viewport);
         SetPassKeyChannels(key, config.channelByte, config.channelByte8);
         break;
     }

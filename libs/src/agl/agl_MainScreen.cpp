@@ -154,8 +154,8 @@ private:
 /// The object as a window's owner
 MainScreen::WindowOwner* CastToWindowOwner(void* pObject) {
     // The type's object is made at its first use
-    auto** pType = reinterpret_cast<void**>(engine::pWindowOwnerType);
-    if (*pType == nullptr) *pType = reinterpret_cast<u8*>(engine::pWindowOwnerTypeVtable) + kVirtualTableHeader;
+    const void** pType = &engine::pWindowOwnerType;
+    if (*pType == nullptr) *pType = engine::pWindowOwnerTypeVtable + 2;
     return reinterpret_cast<MainScreen::WindowOwner*>(
         engine::CallVirtual<u64>("runtime_cast", 0, pObject, pType));
 }
@@ -183,19 +183,17 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
         sampler.Set(const_cast<RegisteredTextureData*>(&color));
         sampler.SetNearestMin();
         sampler.Bind(holder, program, 0);
-        record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(
-                                    reinterpret_cast<const RegisteredTextureData&>(sampler.Get()).memory), {kTargetWrites});
+        record::Barrier(holder, sampler.Get().memory, {kTargetWrites});
     }
     record::BeginTargets(holder, buffer, 0);
 
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
-    const auto& quad = reinterpret_cast<const IndexStream&>(
-        static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->screenQuad);
+    const auto& quad = static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes)->screenQuad;
     record::BindVertexStates(holder, arrays.screenQuad);
     record::BindVertexBuffers(holder, arrays.screenQuad);
     record::DrawIndices(holder, quad, quad.primitive, 1);
     record::PopTarget(holder);
-    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(color.memory), {kTargetWrites});
+    record::Barrier(holder, color.memory, {kTargetWrites});
 }
 
 RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
@@ -205,7 +203,7 @@ RenderBuffer* MainScreen::Draw(DrawHolder& holder) const {
     if (renderer.frameInterval != 0 ? renderer.frame % renderer.frameInterval != 0 : renderer.frame != 0) return nullptr;
 
     lyr::LayerDisplay& display = *renderer.ppDisplays[0];
-    auto& buffer = reinterpret_cast<RenderBuffer&>(display.renderBuffer);
+    RenderBuffer& buffer = display.renderBuffer;
     record::BeginTargets(holder, buffer, 0);
     const Viewport viewport = record::MakeViewport(buffer);
     record::SetViewport(holder, viewport, buffer);

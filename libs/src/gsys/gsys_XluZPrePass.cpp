@@ -104,7 +104,7 @@ private:
         const RmViewViewport* pTarget = view.pViewport;
         for (s32 i = 0; i < 4; ++i) {
             const f32 none = i < 2 ? FLT_MAX : -FLT_MAX;
-            key.scissor[i] = pTarget != nullptr ? (&pTarget->minX)[i] : none;
+            key.scissor[i] = pTarget != nullptr ? pTarget->GetPhysicalArea()[i] : none;
         }
         key.viewport.vtable = agl::record::GetViewportVirtuals();
         key.viewport.bounds = {.x0 = FLT_MAX,
@@ -133,7 +133,7 @@ private:
         RenderPassKey key;
         FillKey(key, step, group);
         if (!isQuiet) TellObserver(key, kEvent_Begin);
-        RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), RenderJobRange{.start = 0, .count = -1},
+        RecordPassInline(queue, holder, key, view, RenderJobRange{.start = 0, .count = -1},
                          isQuiet ? kInline_TextureHandles : 0, nullptr, pInlineArg);
         if (!isQuiet) TellObserver(key, kEvent_End);
     }

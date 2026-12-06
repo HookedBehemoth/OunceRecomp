@@ -147,11 +147,11 @@ struct FrameTimer {
 static_assert(NN_OFFSETOF(FrameTimer, step) == 0x10);
 
 /// The object as a class, null: it is not one
-void* Cast(void* pObject, void* pType, void* pTypeVtable, usize virtualIndex) {
+void* Cast(void* pObject, const void*& type, const void* const* pTypeVtable, usize virtualIndex) {
     if (pObject == nullptr) return nullptr;
     // (a type object is made at its first use; it is only its table of virtual functions)
-    *static_cast<void**>(pType) = static_cast<u8*>(pTypeVtable) + agl::kVirtualTableHeader;
-    return engine::CallVirtual<void*>("settings_cast", virtualIndex, pObject, pType);
+    type = pTypeVtable + 2;
+    return engine::CallVirtual<void*>("settings_cast", virtualIndex, pObject, &type);
 }
 
 ViewCameraHolder* GetLayer3D(const PipelineSlot& slot, u32 view) {
@@ -278,26 +278,26 @@ bool IsDemoEnding() {
 
 void UpdateLod(RmScene& scene, u32 consoleMode) {
     constexpr u32 kDemoEnding = 1u << 13;
-    void* pType = engine::pLodParamType;
+    const void*& type = engine::pLodParamType;
     const LodParam& param = *scene.pLodParamResource->pParam;
     const bool isEnding = IsDemoEnding();
     scene.pB78->mode = FocusMode::kDirect;
     auto& quality = *reinterpret_cast<SunShadowQuality*>(scene.pQuality);
     if (isEnding) {
         quality.flags |= kDemoEnding;
-        scene.lodFovy = engine::FindOwner(param, &LodParam::ownDemoFovyScale, pType).demoFovyScale;
+        scene.lodFovy = engine::FindOwner(param, &LodParam::ownDemoFovyScale, type).demoFovyScale;
     } else {
         quality.flags &= ~kDemoEnding;
-        scene.lodFovy = engine::FindOwner(param, &LodParam::ownFovyScale, pType).fovyScale;
+        scene.lodFovy = engine::FindOwner(param, &LodParam::ownFovyScale, type).fovyScale;
     }
     scene.lodReferenceHeight = 1080.0f;
     if (consoleMode == ConsoleMode::Mode_Handheld) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownHandheldUnk, pType).handheldUnk;
+        scene.unkD90 = engine::FindOwner(param, &LodParam::ownHandheldUnk, type).handheldUnk;
         scene.lodReferenceHeight = 720.0f;
         scene.unkE68 = 4.0f / 3.0f;
         scene.unkEf4 = 2.0f / 3.0f;
     } else if (consoleMode == ConsoleMode::Mode_Docked) {
-        scene.unkD90 = engine::FindOwner(param, &LodParam::ownDockedUnk, pType).dockedUnk;
+        scene.unkD90 = engine::FindOwner(param, &LodParam::ownDockedUnk, type).dockedUnk;
         scene.unkE68 = 1.0f;
         scene.unkEf4 = 1.0f;
     }

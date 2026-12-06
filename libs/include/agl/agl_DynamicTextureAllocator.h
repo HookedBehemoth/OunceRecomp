@@ -2,9 +2,29 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
-#include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_TextureFormat.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_OffsetList.h"
+
+namespace agl {
+// A dynamic texture's description (0x38 bytes)
+struct DynamicTextureDesc {
+    const char* pName = nullptr;                            // +0x00
+    TextureFormat format = TextureFormat::Invalid;          // +0x08: an agl texture format
+    u8 reserved09[3] = {};
+    u32 type = 1;                   // +0x0c
+    u32 width = 0;                  // +0x10
+    u32 height = 0;                 // +0x14
+    u32 depth = 1;                  // +0x18
+    u32 mipLevels = 1;              // +0x1c
+    GPUMemAddress* pExtra = nullptr;   // +0x20: gets the memory of the texture's extra part
+    u32 unk28 = 0;                  // +0x28
+    u32 samples = 0;                // +0x2c
+    u32 unk30 = 0;                  // +0x30
+    u32 unk34 = 0;                  // +0x34
+};
+static_assert(sizeof(DynamicTextureDesc) == 0x38);
+}  // namespace agl
 
 // agl::utl::DynamicTextureAllocator: the frame's temporary textures. A pool record's arenas, one per worker, all cover the
 // same memory; a texture is a block of its worker's arena

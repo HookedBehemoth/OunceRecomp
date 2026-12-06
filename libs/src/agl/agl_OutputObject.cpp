@@ -122,7 +122,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
 
     const u32 size = std::max<u32>(tableTexture.shape.width, 1);
     const u32 sliceCount = std::max<u32>(tableTexture.shape.depth, 1);
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    const auto& indices = record::GetShapeMeshes().sphere;
     for (u32 slice = 0; slice < sliceCount; slice += TargetCount) {
         for (u32 i = 0; i < TargetCount; i++) {
             TargetData& target = targets[i];
@@ -134,7 +134,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
                 target.dirty |= TargetData::Dirty_Level;
                 target.level = 0;
             }
-            buffer.SetRenderTargetColor(static_cast<s32>(i), &reinterpret_cast<RenderTargetColor&>(target));
+            buffer.SetRenderTargetColor(static_cast<s32>(i), &target);
         }
         record::BeginTargets(holder, buffer, kAllTargets);
         TableBlock block;
@@ -178,9 +178,9 @@ void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, con
     const UniformBlock& uniforms = GetUniformRing().Allocate(&block, sizeof block);
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, uniforms, program.GetUniformBlockLocation(0), 0);
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(input));
-    record::BindTexture(holder, program, 1, reinterpret_cast<TextureSampler&>(table));
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    record::BindTexture(holder, program, 0, input);
+    record::BindTexture(holder, program, 1, table);
+    const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(holder, record::GetShapeVertexArrays().sphere);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().sphere);
     record::DrawIndices(holder, indices, indices.primitive, 1);

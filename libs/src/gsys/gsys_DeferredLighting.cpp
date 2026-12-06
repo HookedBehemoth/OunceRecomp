@@ -41,7 +41,7 @@ void DrawTriangle(agl::DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).DrawArrays(kTriangles, 0, 3);
 }
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 /// Only the first level is read
 void SetOneLevel(agl::record::Sampler& sampler) {
@@ -77,7 +77,7 @@ void BindStorage(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 /// What the Gauss blur's program reads

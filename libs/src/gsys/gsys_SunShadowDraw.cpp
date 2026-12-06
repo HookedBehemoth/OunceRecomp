@@ -52,33 +52,8 @@ void ReleaseBlocks(SunShadowTarget& target) {
     target.pBlock4E0 = nullptr;
 }
 
-/// A depth target (agl's): its texture's view, as a sampler begins, and what is out of date
-struct DepthTarget {
-    static constexpr u32 Dirty_Level = 1u << 0;
-    static constexpr u32 Dirty_Layer = 1u << 1;
-    static constexpr u32 Dirty_Texture = 1u << 2;
-
-    void* pVtable = nullptr;
-    u8 view[0xd0] = {};   // +0x008
-    u32 dirty = 0;        // +0x0d8
-    u16 layer = 0;        // +0x0dc
-    u8 level = 0;         // +0x0de
-};
-static_assert(NN_OFFSETOF(DepthTarget, dirty) == 0xd8);
-static_assert(NN_OFFSETOF(DepthTarget, level) == 0xde);
-
-void SetTexture(DepthTarget& target, const ShadowViewSource& source) {
-    reinterpret_cast<ShadowTextureSampler*>(target.view)->ApplyView(source);
-    target.dirty |= DepthTarget::Dirty_Texture;
-    if (target.layer != 0) {
-        target.dirty |= DepthTarget::Dirty_Layer;
-        target.layer = 0;
-    }
-    if (target.level != 0) {
-        target.dirty |= DepthTarget::Dirty_Level;
-        target.level = 0;
-    }
-    reinterpret_cast<agl::TargetData&>(target).TellTextureChanged();
+void SetTexture(agl::RenderTargetDepth& target, const ShadowViewSource& source) {
+    target.Show(source, 0, 0);
 }
 
 }  // namespace
@@ -112,7 +87,7 @@ void PopShadowRenderTarget(agl::RenderTarget* pTarget, agl::JobHolder* pHolder) 
 }
 
 void ShadowBarrier(agl::JobHolder* pHolder, u32 bits) {
-    nn::gfx::CommandBuffer(Draw(pHolder).pCommands).Barrier(bits);
+    nn::gfx::CommandBuffer(pHolder->commandBuffer.GetNativeCommandBuffer()).Barrier(bits);
 }
 
 s32 SunShadowTarget::GetNeededLayerCount() {
@@ -128,7 +103,7 @@ s32 SunShadowTarget::GetNeededLayerCount() {
 }
 
 void SunShadowTarget::Release() {
-    FreeTexture(const_cast<ShadowDepthArray*>(pDepthArray));
+    FreeTexture(pDepthArray);
     pDepthArray = nullptr;
     FreeTexture(pVsmTarget);
     pVsmTarget = nullptr;
@@ -160,16 +135,15 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, const void* pHolder, s32 
     desc.mipLevels = levels;
 
     const bool isTransient = (target.viewOverride & 1) == 0;
-    FreeTexture(const_cast<ShadowDepthArray*>(target.pDepthArray));
+    FreeTexture(target.pDepthArray);
     target.pDepthArray = nullptr;
     auto& holder = *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder));
     agl::DynamicTexture* pTexture = &agl::record::AllocateTexture(holder, desc, engine::TexturePlace::SunShadow, isTransient);
-    target.pDepthArray = reinterpret_cast<const ShadowDepthArray*>(pTexture);
+    target.pDepthArray = pTexture;
     target.flags750 = static_cast<u8>((target.flags750 & ~ShadowTargetFlag::Dirty) | target.viewOverride);
 
-    const auto& source = reinterpret_cast<const ShadowViewSource&>(*pTexture);
-    SetTexture(reinterpret_cast<DepthTarget&>(target.reserved5E0), source);
-    target.depthView.ApplyTextureData(source);
+    SetTexture(reinterpret_cast<agl::RenderTargetDepth&>(target.reserved5E0), *pTexture);
+    target.depthView.ApplyTextureData(*pTexture);
     if ((target.flags750 & Flag_Reduced) != 0) {
         agl::AllocateReducedShadow(GetReduced(target), *static_cast<agl::DrawHolder*>(const_cast<void*>(pHolder)), pTexture, 1);
     }
@@ -193,7 +167,7 @@ s32 ShadowEntryObject::GetKind() const {
 
 s32 ShadowEntryObject::GetBoundKind() { return *engine::pShadowEntryKind; }
 
-void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { reinterpret_cast<agl::SystemTextureTable*>(pView)->Write(mode); }
+void WritePassSystemTextureTable(RmViewRecord* pView, u32 mode) { pView->WriteTextureTable(mode); }
 
 namespace {
 
@@ -205,8 +179,8 @@ constexpr usize kDebugRecordMatrixOffset = 0x2a8;
 void DrawDebug(SunShadow& shadow, agl::JobHolder* pHolder, const RmViewRecord& view) {
     const u32 shown = shadow.debugCascades;
     if (shown == 0 || shadow.cascadeCount <= 0) return;
-    const auto* pCamera = reinterpret_cast<const u8*>(view.pCameras);
-    const u8* pProjection = pCamera + kDebugProjectionOffset;
+    const void* pCamera = view.pCameras;
+    const void* pProjection = &view.pCameras->frustum.projection;
     for (u32 k = 0; k != static_cast<u32>(shadow.cascadeCount); k++) {
         ShadowCascadeRecord& record = shadow.pRecords[k < shadow.recordCount ? k : 0u];
         u8* pRecord = reinterpret_cast<u8*>(&record);

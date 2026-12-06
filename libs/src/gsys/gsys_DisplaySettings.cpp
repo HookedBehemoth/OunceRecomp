@@ -134,9 +134,9 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
     constexpr u16 kDefaultValueB = 400;
     constexpr usize kVirtual_Cast = 0;
     // (a type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(engine::pWindowOwnerType) = reinterpret_cast<u8*>(engine::pWindowOwnerTypeVtable) + agl::kVirtualTableHeader;
+    engine::pWindowOwnerType = engine::pWindowOwnerTypeVtable + 2;
     DisplayTarget& target = *static_cast<DisplayTarget*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, engine::pWindowOwnerType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, &engine::pWindowOwnerType));
     const Profile& current = profiles[profile];
     const u32 outputFlags = current.outputs[0].flags;
     const u32 isUnk0 = outputFlags & Output::Flag_Unk0;

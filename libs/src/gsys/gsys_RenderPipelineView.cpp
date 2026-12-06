@@ -117,7 +117,7 @@ void RenderPipeline::BeginView(s32 index) {
     SetEnvObjectView(view);
     SetViewQueues(view);
     if (pListener != nullptr) pListener->OnViewEvent(RenderPipelineListener::Event_ViewBegin, *this, view);
-    shadowModule.BeginView(view, pPassConfig->GetEntry(slot).scissor);
+    shadowModule.BeginView(view, pPassConfig->GetEntry(slot).targetBuffer.GetPhysicalArea());
 }
 
 }  // namespace gsys

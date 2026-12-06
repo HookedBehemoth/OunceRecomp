@@ -57,8 +57,8 @@ const agl::UniformBlock& GetViewBlock(RmViewRecord& view) {
 }
 
 const agl::UniformBlock& GetEnvBlock(RmViewRecord& view) {
-    JobEnvBlock& env = *reinterpret_cast<JobPass&>(view).pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    EnvUniformBlock& env = view.envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
     return env.block;
 }
 
@@ -118,7 +118,7 @@ void ColorCopyPass::DrawLights(const ColorCopyEvent& event) {
     WetMask::Input wet;
     wet.pPipeline = &pipeline;
     wet.pView = &view;
-    wet.pTexture = reinterpret_cast<agl::TextureSamplerData*>(&pNoises->entries.get(NoiseTextureSet::Cellular).sampler);
+    wet.pTexture = &pNoises->entries.get(NoiseTextureSet::Cellular).sampler;
     wet.hasSecondDraw = wetness > 0.0f;
     reinterpret_cast<WetMask*>(pTexturePart)->Draw(holder, viewSlot, wet);
     ssaoEvent.Wait(holder);
@@ -136,7 +136,7 @@ void ColorCopyPass::DrawVolumeFog(const ColorCopyEvent& event) {
     lightEvent.Wait(compute);
     agl::DrawHolder& fogHolder = (listOptions & ListOption_Fog) != 0 ? compute : holder;
     const u32 index = view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u;
-    DrawVolumeFogVolumes(reinterpret_cast<EnvVolumeFog&>(*pVolumeFog), fogHolder, {event.pPipeline, &view, pTexturePart->pViews[index].inputB});
+    DrawVolumeFogVolumes(reinterpret_cast<EnvVolumeFog&>(*pVolumeFog), fogHolder, {event.pPipeline, &view, &pTexturePart->pViews[index].inputB});
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
         const bool isOn = pVolumeFog->isOn == 1;
         const void* pDefault = GetSystemTextures().pFog;
@@ -171,13 +171,13 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     if (pQueue != nullptr && pQueue->recordCount > 0 && (pQueue->presentMask & kItemSumC) != 0 && (pTexturePart->flags & 1) != 0) {
         const TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
         const auto shown = [](const void* pTexture) { return static_cast<const agl::RegisteredTextureData*>(pTexture); };
-        const LightExposure::InputC input = {{shown(depth.quarterLinearDepth), shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
+        const LightExposure::InputC input = {{&depth.quarterLinearDepth, shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
         LightExposure& sum = *static_cast<World*>(hr_pWorld)->pEnvironment->pExposureSum;
         sum.SumC(UsesCompute(ListOption_SumC) ? compute : holder, input);
     }
     {
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
-        const LightExposure::InputB input = {AsSampler(depth.textureB + kTextureB), &viewBlock, &GetEnvBlock(view)};
+        const LightExposure::InputB input = {&depth.textureB[1], &viewBlock, &GetEnvBlock(view)};
         pExposure->SumB(UsesCompute(ListOption_SumB) ? compute : holder, input);
     }
     lightEvent.Wait(compute);
@@ -188,7 +188,7 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
         constexpr u32 kOwnLight = 1u << 0;
         const agl::UniformBlock& viewBlock = GetViewBlock(view);
         const void* pSunLight = (captureFlags & kOwnLight) != 0 ? pLight : GetSystemTextures().pLight;
-        const LightExposure::InputA input = {AsSampler(depth.textureB + kTextureB),
+        const LightExposure::InputA input = {&depth.textureB[1],
                                              AsSampler(GetShadowTexture(pipeline, viewSlot)),
                                              AsSampler(const_cast<void*>(pSunLight)),
                                              AsSampler(const_cast<void*>(GetProjectionTexture(pipeline))),
@@ -214,8 +214,8 @@ void ColorCopyPass::DrawLightPrepass(const ColorCopyEvent& event) {
     auto& receiver = *static_cast<ReceiverWithMode*>(pFogPipeline->shadowModule.pLightReceiver);
     receiver.flags = 1;
     agl::DepthBufferEx& depth = GetDepth(event);
-    u8* pTarget = receiver.depthKind == kReducedDepth ? depth.reducedTextureC : depth.textureC;
-    const agl::record::ShownTexture& shown = AsShown(pTarget + kTargetTexture);
+    agl::RenderTargetDepth& depthTarget = receiver.depthKind == kReducedDepth ? depth.reducedTextureC : depth.textureC;
+    const agl::record::ShownTexture& shown = AsShown(&depthTarget.texture);
     receiver.AllocateTextures(holder, viewSlot, shown.GetWidth(), shown.GetHeight());
 
     void* pTexture = GetDirectionTexture(receiver, viewSlot);
@@ -251,28 +251,17 @@ void ColorCopyPass::DrawSky(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     /// A view's camera (its first part)
-    struct Camera {
-        u8 reserved000[0x60] = {};
-        u8 inverseView[0xa8] = {};       // +0x060: matrices
-        u8 viewMatrix[0xa0] = {};        // +0x108
-        u8 projection[0x80] = {};        // +0x1a8
-        f32 nearDistance = 0.0f;         // +0x228
-        f32 farDistance = 0.0f;          // +0x22c
-    };
-    static_assert(NN_OFFSETOF(Camera, viewMatrix) == 0x108);
-    static_assert(NN_OFFSETOF(Camera, projection) == 0x1a8);
-    static_assert(NN_OFFSETOF(Camera, nearDistance) == 0x228);
-    Camera& camera = reinterpret_cast<Camera&>(*view.pCameras);
+    const agl::ViewCamera& camera = *view.pCameras;
     BeginView(holder, view);
     if ((pSky->flags & Sky::Flags_Drawn) == Sky::Flags_Drawn) {
         SkyCamera skyCamera;
-        skyCamera.nearDistance = camera.nearDistance;
-        skyCamera.farDistance = camera.farDistance;
-        skyCamera.pProjection = reinterpret_cast<const nn::util::MatrixRowMajor4x4f*>(camera.projection);
-        skyCamera.pView = reinterpret_cast<const nn::util::MatrixRowMajor4x3f*>(camera.viewMatrix);
+        skyCamera.nearDistance = camera.frustum.nearZ;
+        skyCamera.farDistance = camera.frustum.farZ;
+        skyCamera.pProjection = &camera.frustum.projection;
+        skyCamera.pView = &camera.frustum.view;
         gsys::DrawSky(*pSky, holder, view.viewSlot, skyCamera, 1.0f, false);
     } else if (pSkyModel != nullptr) {
-        DrawSkyModel(pSkyModelDraw, holder, camera.inverseView, pSkyModel);
+        DrawSkyModel(pSkyModelDraw, holder, &camera.frustum, pSkyModel);
     }
     scene::EndView(holder, view);
 }
@@ -287,9 +276,9 @@ f32 ColorCopyPass::GetShadowValue() const {
             return pNode->value;
         }
         // (the class's type object is made at its first use; it is only its table of virtual functions)
-        *reinterpret_cast<void**>(engine::pSettingsType) = engine::pSettingsTypeVtable + kVtableHeader;
+        engine::pSettingsType = engine::pSettingsTypeVtable + 2;
         void* pTarget = pNode->pLink->pTarget;
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pTarget, engine::pSettingsType);
+        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pTarget, &engine::pSettingsType);
         if (pNext == nullptr) return pNode->value;
         pNode = static_cast<const SettingsNode*>(pNext);
     }
@@ -320,8 +309,8 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
         input.pReflection = AsSampler(GetLightTexture(pipeline));
         input.pReflectionB = AsSampler(pLocalShadows->reflection);
     }
-    input.pTexture0 = AsSampler(depth.textureB + kTextureB);
-    input.pTexture1 = AsSampler(depth.reducedTextureB + kTextureB);
+    input.pTexture0 = &depth.textureB[1];
+    input.pTexture1 = &depth.reducedTextureB[1];
     input.pUniform0 = &GetViewBlock(view);
     input.pUniform1 = &GetEnvBlock(view);
     input.pStorage0 = static_cast<const agl::UniformBlock*>(view.pBlocks538[0]);
@@ -344,10 +333,10 @@ void ColorCopyPass::DrawLighting(const ColorCopyEvent& event) {
 void ColorCopyPass::SetLitTextures(RmViewRecord& view) {
     constexpr s32 kPass = 0x1e;
     TexturePart::View& textures = pTexturePart->pViews[view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u];
-    ShowMeanwhile(view, kTexture_Surfaces, pMiddle->texture);
-    ShowMeanwhile(view, kTexture_PartOutput, textures.output);
-    ShowMeanwhile(view, kTexture_PartB, textures.inputB);
-    reinterpret_cast<agl::SystemTextureTable&>(view).Write(kPass);
+    ShowMeanwhile(view, kTexture_Surfaces, &pMiddle->texture);
+    ShowMeanwhile(view, kTexture_PartOutput, &textures.output);
+    ShowMeanwhile(view, kTexture_PartB, &textures.inputB);
+    view.WriteTextureTable(kPass);
 }
 
 void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
@@ -357,7 +346,7 @@ void ColorCopyPass::DrawFog(const ColorCopyEvent& event) {
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     pDispatchSource->DrawWaterDepth(holder, viewSlot, view, config);
     if (pDispatchSource->IsOn()) {
-        SetTexture(view, kTexture_FogDepth, pDispatchSource->GetView(viewSlot).samplerB);
+        SetTexture(view, kTexture_FogDepth, &pDispatchSource->GetView(viewSlot).samplerB);
     } else if (const void* pDefault = GetSystemTextures().pFluid) {
         SetTexture(view, kTexture_FogDepth, pDefault);
     }
@@ -382,15 +371,15 @@ void ColorCopyPass::DrawShadingRates(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
     const u32 viewSlot = view.viewSlot;
-    const agl::record::ShownTexture& shown = AsShown(GetDepth(event).linearDepth);
+    const agl::record::ShownTexture& shown = AsShown(&GetDepth(event).linearDepth);
     AllocateShadingRateImage(*pOptional, holder, shown.GetWidth(), shown.GetHeight(), viewSlot);
     const void* pDefault = GetSystemTextures().pFluid;
     const void* pTextureB = pDefault;
     const void* pTextureD = pDefault;
     if (pDispatchSource->IsOn()) {
         const SceneDispatchSource::View& textures = pDispatchSource->GetView(viewSlot);
-        pTextureB = textures.samplerB;
-        if (textures.pTextureC != nullptr) pTextureD = textures.samplerD;
+        pTextureB = &textures.samplerB;
+        if (textures.pTextureC != nullptr) pTextureD = &textures.samplerD;
     }
     DrawShadingRateImage(*pOptional, holder, view, *event.pPipeline->pPassConfig, pTextureB, pTextureD, (pMiddle->flags >> kSurfaceBit & 1) != 0);
     FinishShadingRateImage(*pOptional, holder, viewSlot);

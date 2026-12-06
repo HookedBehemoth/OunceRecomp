@@ -40,42 +40,28 @@ void ShadowTextureSampler::ApplyTextureData(const ShadowViewSource& source) {
 }
 
 void ShadowTextureSampler::ApplyView(const ShadowViewSource& source) {
-    view.word00 = source.depthView.word00;
-    view.word08 = source.depthView.word08;
-    view.word10 = source.depthView.word10;
-    view.word18 = source.depthView.word18;
-    view.word20 = source.depthView.word20;
-    view.word28 = source.depthView.word28;
-    view.word30 = source.depthView.word30;
-    view.word38 = source.depthView.word38;
-    view.info = source.depthView.info;
+    memory = source.memory;
+    secondMemory = source.secondMemory;
+    shape = source.shape;
 
-    // The old view released and cleared (its word08 kept), then the source's taken
-    if (viewId != -1) {
-        s_pTextureViewManager->ReleaseView(viewId);
-        viewId = -1;
-        viewDescriptor.word00 = 0;
-        viewDescriptor.word10 = 0;
-        viewDescriptor.word18 = 0;
-        std::memset(viewExtra, 0, sizeof viewExtra);
+    // The old view released and cleared, then the source's taken
+    if (textureId != -1) {
+        s_pTextureViewManager->ReleaseView(textureId);
+        textureId = -1;
+        registeredMemory = {};
+        registeredShape = {};
     }
-    viewId = source.viewId;
-    viewDescriptor.word00 = source.viewDescriptor.word00;
-    viewDescriptor.word08 = source.viewDescriptor.word08;
-    viewDescriptor.word10 = source.viewDescriptor.word10;
-    viewDescriptor.word18 = source.viewDescriptor.word18;
-    std::memcpy(viewExtra, source.viewExtra, sizeof viewExtra);
-    if (viewId != -1) {
-        // (the registration takes a copy of the four words)
+    textureId = source.textureId;
+    registeredMemory = source.registeredMemory;
+    registeredShape = source.registeredShape;
+    if (textureId != -1) {
         ShadowViewDescriptor descriptor;
-        descriptor.word00 = viewDescriptor.word00;
-        descriptor.word08 = viewDescriptor.word08;
-        descriptor.word10 = viewDescriptor.word10;
-        descriptor.word18 = viewDescriptor.word18;
-        viewId = s_pTextureViewManager->ReferenceView(viewId, descriptor, viewExtra);
+        std::memcpy(&descriptor, &registeredMemory, sizeof descriptor);
+        textureId = s_pTextureViewManager->ReferenceView(textureId, descriptor, &registeredShape);
     }
-    viewFlags = source.viewFlags;
-    viewFlagsBA = source.viewFlagsBA;
+    format = source.format;
+    maxLevels = source.maxLevels;
+    state = source.state;
 }
 
 void SunShadowTarget::SyncSampledView() {

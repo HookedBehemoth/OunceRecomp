@@ -68,8 +68,8 @@ const agl::UniformBlock& GetViewBlock(RmViewRecord& view) {
 }
 
 const agl::UniformBlock& GetEnvBlock(RmViewRecord& view) {
-    JobEnvBlock& env = *reinterpret_cast<JobPass&>(view).pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
+    EnvUniformBlock& env = view.envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) view.WriteEnvBlock(0);
     return env.block;
 }
 
@@ -89,7 +89,7 @@ void DrawActorVolume(agl::DrawHolder& holder, const WaterVolumeItem& item, Shape
     const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
     if (shape == Shape_Surface) {
         // (the members' names are guesses: this mesh is the unit rectangle)
-        DrawPrimitive(holder, arrays.sphere, reinterpret_cast<const agl::IndexStream&>(meshes.sphere));
+        DrawPrimitive(holder, arrays.sphere, meshes.sphere);
     } else if (item.shapeKind == PhysicsShape::Kind_WaterA) {
         DrawPrimitive(holder, arrays.box, meshes.boxTriangles);
     } else if (item.shapeKind == PhysicsShape::Kind_WaterB) {
@@ -114,7 +114,7 @@ void DrawModelVolume(agl::DrawHolder& holder, const agl::ShaderProgram& program,
         }
     }
     BindVertexInput(reinterpret_cast<const ShapeResource&>(*pShape->pSlots), holder.pCommands, 0);
-    DrawShapeLod(reinterpret_cast<const agl::ShapeResource&>(*pShape->pSlots), holder.pCommands, 0, 1);
+    DrawShapeLod(reinterpret_cast<const ShapeResource&>(*pShape->pSlots), holder.pCommands, 0, 1);
 }
 
 /// The program of a step and its blocks
@@ -180,8 +180,8 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     constexpr u32 kQueueItems = 0xc0000;   // the water's records of the first queue
     constexpr u32 kDivisor = 4;
 
-    auto& shown = reinterpret_cast<agl::TextureSamplerData&>(texture);
-    shown.Show(reinterpret_cast<const agl::RegisteredTextureData&>(noTexture));
+    auto& shown = texture;
+    shown.Show(noTexture);
     if ((flags & Flag_Enabled) == 0) {
         flags &= ~(Flag_Enabled | Flag_Drawn);
         return;
@@ -195,7 +195,7 @@ void WaterVolumeObject::Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord
     }
     flags |= Flag_Drawn;
 
-    const f32* pArea = config.GetEntry(viewSlot).scissor;
+    const f32* pArea = config.GetEntry(viewSlot).targetBuffer.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]) / kDivisor;
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]) / kDivisor;
     using Place = engine::TexturePlace;

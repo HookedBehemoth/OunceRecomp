@@ -95,7 +95,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
 
     if (pCb->cullPlaneSetIndex != -1) {
         if (r <= 0.0f) return false;
-        const VfxCullScene* pM = pGs->pCullScene;
+        const auto* pM = static_cast<const VfxCullScene*>(pGs->pCullScene);
         const u32 vi = pCb->viewIndex < pM->recordCount ? pCb->viewIndex : 0u;
         const VfxCullRecord* pRec = &pM->pRecords[vi];
         const u32 set = static_cast<u32>(pCb->cullPlaneSetIndex);
@@ -255,7 +255,7 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
     constexpr s32 kFirstCascade = 4;
     constexpr u32 kOffsetFill = 4;
     constexpr nn::gfx::Face kCullFaces[] = {nn::gfx::Face::None, nn::gfx::Face::Back, nn::gfx::Face::Front};
-    const auto& pass = *reinterpret_cast<const JobPass*>(GetGroups(camera).pCullView);
+    const auto& pass = *static_cast<const RmViewRecord*>(GetGroups(camera).pCullView);
     const nn::vfx::ParticleResource* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
     const s32 surface = pResource != nullptr ? pResource->displaySurfaceType : 0;
 
@@ -267,8 +267,10 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
     polygon.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
     polygon.offsetEnables = kOffsetFill;
     cmd.BindPolygonDesc(polygon);
-    const u32* pOffset = pass.polygonOffsets[kFirstCascade + camera.cullPlaneSetIndex];
-    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, std::bit_cast<f32>(pOffset[1]), std::bit_cast<f32>(pOffset[0]), 0.0f);
+    f32 units = 0.0f;
+    f32 factor = 0.0f;
+    pass.GetPolygonOffset(kFirstCascade + camera.cullPlaneSetIndex, units, factor);
+    cmd.GetBackend()->SetPolygonOffsetClamp(pCmd, factor, units, 0.0f);
 }
 
 /// The states of the draw methods that have their own

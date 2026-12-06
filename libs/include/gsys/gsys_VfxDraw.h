@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DrawContext.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_Mutex.h"
@@ -11,16 +12,7 @@
 
 namespace gsys {
 
-struct VfxGfxContext {
-    u8 reserved00[0x08] = {};
-    nn::gfx::CommandBuffer commandBuffer{};  // +0x008 (native cmd buffer at +0x0d8)
-    u8 reservedE0[0x182 - 0x0e0] = {};
-    u8 geometryModeLocked = 0;               // +0x182
-    u8 reserved183[5] = {};
-};
-static_assert(NN_OFFSETOF(VfxGfxContext, commandBuffer) == 0x008);
-static_assert(NN_OFFSETOF(VfxGfxContext, geometryModeLocked) == 0x182);
-static_assert(sizeof(VfxGfxContext) == 0x188);
+using VfxGfxContext = agl::JobHolder;
 
 // The effect draw methods (the renderers' DrawPass values, tools/dump/ptcl.py's names; docs/graphics/vfx.md)
 enum VfxDrawMethod : u32 {
@@ -112,37 +104,10 @@ static_assert(NN_OFFSETOF(VfxPassContext, passKey) == 0x9c);
 static_assert(NN_OFFSETOF(VfxPassContext, texture) == 0xb8);
 static_assert(sizeof(VfxPassContext) == 0xc0);
 
-struct VfxCameraRecord {
-    f32 view[3][4] = {};                          // +0x000
-    u8 reserved030[0x060 - 0x030] = {};
-    u8 cameraExtra[0x1a8 - 0x060] = {};           // +0x060
-    f32 projection[4][4] = {};                    // +0x1a8
-    u8 reserved1e8[0x228 - 0x1e8] = {};
-    f32 nearPlane = 0.0f;                         // +0x228 (the camera object's +0x1c8, as all the fields below)
-    f32 farPlane = 0.0f;                          // +0x22c
-    f32 value90 = 0.0f;                           // +0x230
-    f32 value8c = 0.0f;                           // +0x234
-    u8 reserved238[4] = {};
-    f32 value94 = 0.0f;                           // +0x23c
-    u8 reserved240[8] = {};
-    f32 value98 = 0.0f;                           // +0x248
-    f32 value9c = 0.0f;                           // +0x24c
-    u8 reserved250[0x480 - 0x250] = {};
+using VfxCameraRecord = agl::ViewCamera;
 
-    void CopyToCameraBlock(nn::vfx::CameraBlock& cb) const;
-    // The camera object at +0x60 (its near / far and the values below are the record's fields from +0x228 on)
-    const VfxCullCamera* GetCamera() const { return reinterpret_cast<const VfxCullCamera*>(cameraExtra); }
-};
-static_assert(NN_OFFSETOF(VfxCameraRecord, cameraExtra) == 0x060);
-static_assert(NN_OFFSETOF(VfxCameraRecord, projection) == 0x1a8);
-static_assert(NN_OFFSETOF(VfxCameraRecord, nearPlane) == 0x228);
-static_assert(NN_OFFSETOF(VfxCameraRecord, farPlane) == 0x22c);
-static_assert(NN_OFFSETOF(VfxCameraRecord, value90) == 0x230);
-static_assert(NN_OFFSETOF(VfxCameraRecord, value8c) == 0x234);
-static_assert(NN_OFFSETOF(VfxCameraRecord, value94) == 0x23c);
-static_assert(NN_OFFSETOF(VfxCameraRecord, value98) == 0x248);
-static_assert(NN_OFFSETOF(VfxCameraRecord, value9c) == 0x24c);
-static_assert(sizeof(VfxCameraRecord) == 0x480);
+void CopyCameraToVfxBlock(const agl::ViewCamera& cam, nn::vfx::CameraBlock& cb);
+nn::gfx::DescriptorSlot GetVfxTableSlot(const ViewTextureTable& table);
 
 // The view set record's water object: the masks of the water surfaces in view (low 5 bits)
 struct VfxWaterObject {
@@ -211,32 +176,7 @@ struct VfxTextureTable {
 };
 static_assert(sizeof(VfxTextureTable) == 0x18);
 
-struct VfxDrawView {
-    static constexpr u8 Flag_VfxEnabledA = 1u << 0;
-    static constexpr u8 Flag_VfxEnabledB = 1u << 1;
-    static constexpr u8 Flag_VfxEnabledMask = Flag_VfxEnabledA | Flag_VfxEnabledB;
-    static constexpr u8 Flag_IncludeLastGroup = 1u << 2;
-    static constexpr u8 Flag_AltTarget = 1u << 3;
-
-    u8 reserved0000[0x08] = {};
-    u8 index = 0;                                 // +0x0008
-    u8 reserved0009[0x18 - 0x09] = {};
-    const VfxCameraRecord* pCameras = nullptr;    // +0x0018
-    u8 reserved0020[0x448 - 0x20] = {};
-    sead::Buffer<const VfxTextureTable> textureTables{};  // +0x0448
-    u8 reserved0458[0x5f8 - 0x458] = {};
-    const VfxGroupSet* pGroups = nullptr;         // +0x05f8
-    u8 reserved0600[0x54de - 0x600] = {};
-    u8 flags = 0;                                 // +0x54de
-    u8 reserved54df = 0;
-
-    bool IsVfxEnabled() const { return (flags & Flag_VfxEnabledMask) == Flag_VfxEnabledMask; }
-};
-static_assert(NN_OFFSETOF(VfxDrawView, index) == 0x0008);
-static_assert(NN_OFFSETOF(VfxDrawView, pCameras) == 0x0018);
-static_assert(NN_OFFSETOF(VfxDrawView, textureTables) == 0x0448);
-static_assert(NN_OFFSETOF(VfxDrawView, pGroups) == 0x05f8);
-static_assert(NN_OFFSETOF(VfxDrawView, flags) == 0x54de);
+using VfxDrawView = RmViewRecord;
 
 struct VfxViewSet {
     u8 reserved00[0x08] = {};
@@ -449,8 +389,8 @@ struct VfxManager {
 
 /// Whether a view's groups, or the system's last group, have an emitter of the draw methods in the mask
 inline bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u32 mask) {
-    for (s32 i = 0; i < groups.count; ++i) {
-        if (mgr.pSystem->HasGroupEmitters(groups.groups[i], mask)) return true;
+    for (s32 i = 0; i < groups.vfxGroupCount; ++i) {
+        if (mgr.pSystem->HasGroupEmitters(groups.vfxGroups[i], mask)) return true;
     }
     return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
 }

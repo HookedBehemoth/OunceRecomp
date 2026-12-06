@@ -24,9 +24,9 @@ constexpr u32 kKeep_Both = 3;
 constexpr u8 kBlend_One = 2;
 constexpr u8 kBlend_ConstantColor = 0x61;
 
-agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
-agl::TextureSampler& AsSampler(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
-agl::TextureSamplerData& AsData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
+agl::TextureSampler& AsSampler(ShadowTextureSampler& sampler) { return sampler; }
+agl::TextureSamplerData& AsData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index) {
     return *agl::record::GetSystemProgram(index).pVariations;
@@ -47,7 +47,7 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer, u32 flags) 
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture.memory), {kTargetWrites});
+    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
 
 void SetPlain(agl::DrawState& state) {
@@ -77,7 +77,7 @@ void BindQuad(agl::DrawHolder& holder) {
 
 void DrawQuad(agl::DrawHolder& holder) {
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
@@ -232,7 +232,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         pReduced = &Allocate(holder, "reduce", format, width * 2, height * 2, TexturePlace::BloomReduce);
         Set& set = view.sets[0];
         view.SetSize(width * 2, height * 2);
-        auto& target = reinterpret_cast<agl::TargetData&>(set.target);
+        auto& target = set.target;
         target.Show(*pReduced, 0, target.layer);
         view.buffer.SetRenderTargetColor(0, &set.target);
         ApplyPlain(holder);
@@ -452,10 +452,10 @@ void Bloom::DrawStreaks(agl::DrawHolder& holder, View& view, const BloomContext&
     // over the result
     Set& set = view.sets[0];
     agl::TextureSamplerData& result = AsData(view.sampler);
-    const u32 level = std::min(static_cast<u32>(view.sampler.minLod), result.shape.levels - 1u);
+    const u32 level = std::min(static_cast<u32>(view.sampler.desc.minLod), result.shape.levels - 1u);
     const u32 resultWidth = std::max(static_cast<u32>(result.shape.width) >> level, 1u);
     const u32 resultHeight = std::max(static_cast<u32>(result.shape.height) >> level, 1u);
-    reinterpret_cast<agl::TargetData&>(set.target).Show(result, level, 0);
+    set.target.Show(result, level, 0);
     view.buffer.SetRenderTargetColor(0, &set.target);
     view.SetSize(resultWidth, resultHeight);
     WaitForTexture(holder, AsData(view.sets[1].sampler));

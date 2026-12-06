@@ -23,7 +23,7 @@ constexpr u8 kPassByte_Draw = 0;
 constexpr u8 kPassByte_DepthOnly = 2;
 constexpr u8 kPassByte_WithWater = 3;
 
-agl::DrawHolder& HolderOf(const JobContext& ctx) { return *reinterpret_cast<agl::DrawHolder*>(ctx.job); }
+agl::DrawHolder& HolderOf(const JobContext& ctx) { return *ctx.job; }
 
 RenderPassConfigEntry& GetEntry(RenderPassConfig& config, u32 view) { return config.GetEntry(view); }
 
@@ -84,7 +84,7 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
     if (pJob != nullptr && (pJob->flags & kJobFlag_TextureHandles) != 0) {
         const u32 slot = !readsLinear ? kTexture_RawDepth : isHalf ? kTexture_HalfLinearDepth : kTexture_LinearDepth;
         pTexture = static_cast<const agl::RegisteredTextureData*>(pJob->pPass->pTextures[slot]);
-        handle = static_cast<s8>(pJob->pPass->textureHandles[slot].handle);
+        handle = static_cast<s8>(pJob->pPass->textureStates[slot].tableIndex);
         handles = pJob->tableItem;
     }
 

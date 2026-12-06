@@ -101,7 +101,7 @@ struct SnapshotPass {
     const agl::ShaderProgram* pStrokes = nullptr;            // +0x68
     const agl::ShaderProgram* pAlphaBlur = nullptr;          // +0x70
     const agl::ShaderProgram* pBackgroundStrokes = nullptr;  // +0x78
-    const void* pBlock = nullptr;            // +0x80: a uniform block, null: the default
+    const agl::UniformBlock* pBlock = nullptr;   // +0x80: a uniform block, null: the default
 
 private:
     void DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view, Entry& entry,

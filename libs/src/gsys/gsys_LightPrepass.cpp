@@ -35,7 +35,7 @@ void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
 /// The target shows the texture and is the buffer's first
 void SetTarget(agl::RenderBuffer& buffer, agl::TargetData& target, const agl::DynamicTexture& texture, u32 level, u32 layer) {
     target.Show(texture, level, layer);
-    buffer.SetRenderTargetColor(0, &reinterpret_cast<agl::RenderTargetColor&>(target));
+    buffer.SetRenderTargetColor(0, &target);
 }
 
 agl::DynamicTextureDesc MakeDesc(const ReceiverWithMode& receiver, const char* pName, u32 width, u32 height) {

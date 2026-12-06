@@ -3,6 +3,7 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RenderTarget.h"
 #include "engine/engine_Calls.h"
@@ -127,6 +128,7 @@ struct ViewTargets {
 static_assert(NN_OFFSETOF(ViewTargets, pOptions) == 0x18);
 static_assert(NN_OFFSETOF(ViewTargets, pBuffer) == 0x520);
 void BeginView(DrawHolder& holder, const ViewTargets& view);   // draw_viewport
+void BeginView(DrawHolder& holder, RenderBuffer* pBuffer, const Viewport* pViewport, bool clearsToZero);
 
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances);   // agl_index_mesh_draw
 void BindVertexBuffers(DrawHolder& holder, const VertexArray& array);   // agl_vertex_array_buffers_bind
@@ -150,12 +152,10 @@ struct BarrierStages {
     u32 flags = 0;
 };
 /// What the barrier is for: without a pool there is nothing to wait for
-struct BarrierTarget {
-    u8 unk00[0x10] = {};
-    const void* pPool = nullptr;   // +0x10
-};
-static_assert(NN_OFFSETOF(BarrierTarget, pPool) == 0x10);
-void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages);   // f_809ebc00
+void Barrier(DrawHolder& holder, const GPUMemAddress& address, const BarrierStages& stages);   // f_809ebc00
+inline void Barrier(DrawHolder& holder, const RegisteredTextureData& texture, const BarrierStages& stages) {
+    Barrier(holder, texture.memory, stages);
+}
 void Barrier(DrawHolder& holder, const BarrierStages& stages);   // f_834bb9b0, when there is a stage to wait for
 /// The same for a buffer's targets: without a target there is nothing to wait for (f_809f03f0)
 void Barrier(DrawHolder& holder, const RenderBuffer& buffer, const BarrierStages& stages);

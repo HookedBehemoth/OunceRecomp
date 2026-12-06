@@ -27,8 +27,8 @@ struct WaterSim {
         u8 reserved420[8] = {};
         ShadowViewSource result;         // +0x428: what the simulation makes of them
         u8 reserved4e8[0x528 - 0x4e8] = {};
-        u8 heightSampler[0xf8] = {};     // +0x528: texture samplers
-        u8 velocitySampler[0xf8] = {};   // +0x620
+        agl::TextureSamplerData heightSampler;     // +0x528: texture samplers
+        agl::TextureSamplerData velocitySampler;   // +0x620
         u8 sampler[0xf8] = {};           // +0x718: a texture sampler
         agl::UniformBlock block;         // +0x810
         s32 centerX = 0;                 // +0x898: in units

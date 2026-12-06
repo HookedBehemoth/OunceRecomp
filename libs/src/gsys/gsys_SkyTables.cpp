@@ -21,7 +21,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(holder, quad);
     agl::record::BindVertexBuffers(holder, quad);
-    const auto& mesh = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().screenQuad);
+    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
     agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }
 
@@ -44,7 +44,7 @@ public:
         agl::record::SetViewport(holder, viewport, buffer);
         agl::TargetData& target = view.GetTarget();
         target.Show(texture, 0, 0);
-        buffer.SetRenderTargetColor(0, &reinterpret_cast<agl::RenderTargetColor&>(target));
+        buffer.SetRenderTargetColor(0, &target);
         view.usedTargets |= 1;
         agl::record::BeginTargets(holder, buffer, kAllTargets);
     }
@@ -81,7 +81,7 @@ void BindBlocks(agl::DrawHolder& holder, const agl::ShaderProgram& program, RmSk
     agl::record::BindBlock(holder, view.GetAtmosphereBlock(), program.GetUniformBlockLocation(1), 0);
 }
 
-agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
+agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
 const agl::ShaderProgram& GetSkyProgram(const RmSkyGround& sky) {
     constexpr u32 kOption_Stars = 2;   // (both names are guesses)

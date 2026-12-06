@@ -28,7 +28,7 @@ void OutlineDepth::View::Begin(agl::DrawHolder& holder) {
     agl::DynamicTexture& made = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::OutlineDepth);
     pTexture = &made;
     target.Show(made, target.level, target.layer);
-    buffer.SetRenderTargetDepth(&reinterpret_cast<agl::RenderTargetDepth&>(target));
+    buffer.SetRenderTargetDepth(&target);
     sampler.Show(made);
 
     agl::record::BeginTargets(holder, buffer, kTargetFlags);
@@ -38,7 +38,7 @@ void OutlineDepth::View::Begin(agl::DrawHolder& holder) {
 
 void OutlineDepth::View::End(agl::DrawHolder& holder) {
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(target.texture), {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(holder, target.texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace gsys

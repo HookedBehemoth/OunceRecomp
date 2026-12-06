@@ -25,7 +25,7 @@ inline Size GetSize(const RenderTarget& target) {
 /// A buffer of targets on the stack, and its whole area as a viewport
 struct LocalBuffer {
     LocalBuffer() {
-        *reinterpret_cast<u64*>(&buffer) = reinterpret_cast<u64>(engine::pRenderBufferVtable) + kVirtualTableHeader;
+        buffer.SetVtable(engine::pRenderBufferVtable + 2);
         buffer.SetVirtualSize(1.0f, 1.0f);
         buffer.SetPhysicalArea(0.0f, 0.0f, 1.0f, 1.0f);
     }
@@ -50,34 +50,21 @@ template <typename Target>
 class LocalTarget {
 public:
     explicit LocalTarget(const void* pVirtuals) {
-        m_Storage.pVirtuals = static_cast<u8*>(const_cast<void*>(pVirtuals)) + kVirtualTableHeader;
+        m_Target.pVirtuals = static_cast<const u8*>(pVirtuals) + kVirtualTableHeader;
+        m_Target.texture.maxLevels = 1;
+        if constexpr (sizeof(Target) >= 0x108) m_Target.zcullAlignment = 0x800;
     }
-    ~LocalTarget() { SetShown(m_Storage.texture, ShownTexture{}); }
+    ~LocalTarget() { SetShown(m_Target.texture, ShownTexture{}); }
     LocalTarget(const LocalTarget&) = delete;
     LocalTarget& operator=(const LocalTarget&) = delete;
 
     void SetTexture(const void* pTexture) {
         SetTargetTexture(Get(), GetShown(*static_cast<const DynamicTexture*>(pTexture)));
     }
-    Target& Get() { return reinterpret_cast<Target&>(m_Storage); }
+    Target& Get() { return m_Target; }
 
 private:
-    struct Storage {
-        Storage() { texture.maxLevels = 1; }
-
-        void* pVirtuals = nullptr;
-        ShownTexture texture;   // +0x08
-        u8 view[0x10] = {};             // +0xc8
-        u32 viewUpdate = 0xff;          // +0xd8
-        u16 layer = 0;
-        u8 level = 0;
-        u8 unkdf = 0;
-        u8 unke0[0x28] = {0, 0, 0, 0, 0, 8};
-    };
-    static_assert(NN_OFFSETOF(Storage, viewUpdate) == 0xd8);
-    static_assert(sizeof(Storage) == 0x108);
-
-    Storage m_Storage;
+    Target m_Target;
 };
 
 class LocalColorTarget : public LocalTarget<RenderTargetColor> {

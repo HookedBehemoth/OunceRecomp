@@ -216,7 +216,7 @@ struct RenderManager {
     u8 reserved530[0x968 - 0x530] = {};
     u64 maxImmediateCommandUsed = 0;    // +0x968
     u8 reserved970[0x9a0 - 0x970] = {};
-    const void* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
+    const UniformBlock* pDefaultBlock = nullptr;   // +0x9a0: the views' uniform block when they have none
     u32 storageClassCount = 0;    // +0x9a8
     u32 reserved9ac = 0;
     const TextureStorageClasses* pStorageClasses = nullptr;   // +0x9b0
@@ -343,7 +343,7 @@ struct DrawHolder {
     void* pCommands = nullptr;            // +0x0d8: the NVN command buffer recorded into
     u8 reserved0e0[0x108 - 0xe0] = {};
     DrawHolder* pTargetsOwner = nullptr;  // +0x108
-    u64 boundState = 0;                   // +0x110
+    void* boundState = nullptr;           // +0x110
     s32 targetDepth = 0;                  // +0x118
     s32 targetCapacity = 0;               // +0x11c
     void** ppTargets = nullptr;           // +0x120

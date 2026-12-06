@@ -122,7 +122,7 @@ void ScreenSpaceShadow::AllocateTexture(agl::DrawHolder& holder, u32 width, u32 
     const auto heightF = static_cast<f32>(height);
     buffer.SetVirtualSize(widthF, heightF);
     buffer.SetPhysicalArea(0.0f, 0.0f, widthF, heightF);
-    buffer.SetRenderTargetColor(0, &reinterpret_cast<agl::RenderTargetColor&>(target));
+    buffer.SetRenderTargetColor(0, &target);
 }
 
 void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
@@ -143,7 +143,7 @@ void ScreenSpaceShadow::Dispatch(agl::DrawHolder& holder, void* pDepth) {
     agl::record::BindProgram(holder, program);
     {
         agl::record::Sampler depth(true);
-        agl::SamplerDesc& desc = reinterpret_cast<agl::TextureSamplerData&>(depth.Get()).desc;
+        agl::SamplerDesc& desc = depth.Get().desc;
         desc.magFilter = desc.minFilter = desc.mipFilter = kNearest;
         for (u8& wrap : desc.wrap) wrap = kClampToBorder;
         for (f32& channel : desc.borderColor) channel = 1.0f;

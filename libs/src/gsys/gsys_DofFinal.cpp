@@ -54,15 +54,14 @@ u32 GetTargetHeight(const agl::RenderTarget& target) {
     return target.GetImageDimension() == 3 ? target.GetHeight() : Max1(target.GetHeight());
 }
 
-agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
-const agl::RegisteredTextureData& AsData(const ShadowTextureSampler& sampler) { return reinterpret_cast<const agl::RegisteredTextureData&>(sampler); }
+agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
+const agl::RegisteredTextureData& AsData(const ShadowTextureSampler& sampler) { return sampler; }
 
 void AllocTexture(agl::DrawHolder& holder, DofTexture* pTexture, const agl::DynamicTextureDesc& desc, engine::TexturePlace place) {
-    void* pOld = pTexture->pTexture;
-    agl::record::FreeTexture(pOld);
+    agl::record::FreeTexture(pTexture->pTexture);
     pTexture->pTexture = nullptr;
     const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, place);
-    pTexture->pTexture = reinterpret_cast<agl::TextureData*>(const_cast<agl::DynamicTexture*>(&texture));
+    pTexture->pTexture = const_cast<agl::DynamicTexture*>(&texture);
     AsData(pTexture->sampler).Show(texture);
 }
 
@@ -73,7 +72,7 @@ void FreeTexture(DofTexture* pTexture) {
 }
 
 void ShowInTarget(agl::RenderTarget& target, const agl::RegisteredTextureData& texture) {
-    reinterpret_cast<agl::TargetData&>(target).Show(texture, 0, 0);
+    target.Show(texture, 0, 0);
 }
 
 void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const f32 (&values)[4]) {
@@ -83,14 +82,14 @@ void SetUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 
     agl::record::SetConstant(holder, program, slot, &values, sizeof values);
 }
 
-void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, ShadowTextureSampler& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+void BindSampler(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void EndWithBarrier(agl::DrawHolder& holder, agl::RenderTarget& target) {
     constexpr u32 kTargetWrites = 2;
     agl::record::PopTarget(holder);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(agl::record::GetShown(target).memory), {kTargetWrites});
+    agl::record::Barrier(holder, agl::record::GetShown(target).memory, {kTargetWrites});
 }
 
 /// The variations of one of agl's own programs
@@ -121,7 +120,7 @@ void BeginBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
 
 void EndBuffer(agl::DrawHolder& holder, const agl::RenderBuffer& buffer) {
     agl::record::PopTarget(holder);
-    if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).depthView.word10 == 0) return;
+    if (GetTargetTexture(*buffer.GetRenderTargetColor(0)).memory.pPool == nullptr) return;
     const bool l2 = (GetGraphicsSystemFlags() & kGraphicsFlag_L2Barrier) != 0;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(l2 ? kTextureBarrier | nn::gfx::BarrierBit_InvalidateL2Cache : kTextureBarrier);
 }
@@ -252,7 +251,7 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     // Each other level from the one before
     pProgram = context.pDepthMipmapProgram;
     agl::record::BindProgram(holder, *pProgram);
-    for (u32 level = 1; level < depth.view.info.mipCount; ++level) {
+    for (u32 level = 1; level < depth.shape.levels; ++level) {
         const f32 source = static_cast<f32>(level - 1);
         depth.SetLod(source, source, 0.0f);
         BindSampler(holder, *pProgram, kTextureDepth, depth);
@@ -271,13 +270,13 @@ void DofStage::DrawDepthMipmap(agl::DrawHolder& holder, DofDraw& draw) {
 void DrawScreenQuad(agl::DrawHolder& holder) {
     const auto& arrays = *static_cast<const agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<const agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::BindVertexStates(holder, arrays.screenQuad);
     agl::record::BindVertexBuffers(holder, arrays.screenQuad);
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
-void DrawFullTexture(agl::DrawHolder& holder, ShadowTextureSampler& texture, const TextureDrawArg& arg) {
+void DrawFullTexture(agl::DrawHolder& holder, agl::TextureSamplerData& texture, const TextureDrawArg& arg) {
     constexpr u32 kOption_Type = 0;
     constexpr u32 kOption_Full = 2;
     const agl::ShaderProgramVariations& variations = GetPrograms(agl::SystemShaderProgram::Texture);
@@ -395,7 +394,7 @@ void DofStage::BindFirstMipmap(agl::DrawHolder& holder, const agl::ShaderProgram
     param.texture.SetFilter(kPoint, kPoint, kPoint);
     if (context.IsDepthBlurUsed()) {
         ShadowTextureSampler& depth = param.depthMipmap.sampler;
-        const f32 lod = static_cast<f32>(depth.view.info.mipCount - 1u);
+        const f32 lod = static_cast<f32>(depth.shape.levels - 1u);
         depth.SetLod(lod, lod, 0.0f);
         BindSampler(holder, program, kTextureDepthMipmap, depth);
     }
@@ -433,7 +432,7 @@ void DofStage::DrawBlurMipmap(agl::DrawHolder& holder, DofDraw& draw) {
     agl::record::BindProgram(holder, *pProgram);
     blur.SetFilter(kLinear, kLinear, kLinear);
     weight.SetFilter(kLinear, kLinear, kLinear);
-    const u32 levelCount = blur.view.info.mipCount;
+    const u32 levelCount = blur.shape.levels;
     for (u32 level = 0; level < levelCount; ++level) {
         if (level == 0 && isFull) {
             DrawFullMipmap(holder, param);

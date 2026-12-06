@@ -66,14 +66,14 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     record::Apply(holder, state);
 
-    const auto& shown = reinterpret_cast<const agl::RegisteredTextureData&>(texture);
+    const agl::RegisteredTextureData& shown = texture;
     record::LocalColorTarget target;
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());
-    const auto& indices = reinterpret_cast<const agl::IndexStream&>(record::GetShapeMeshes().screenQuad);
+    const auto& indices = record::GetShapeMeshes().screenQuad;
     const u32 sliceCount = std::max<u32>(shown.shape.depth, 1);
     for (u32 slice = 0; slice < sliceCount; slice++) {
-        reinterpret_cast<agl::TargetData&>(target.Get()).Show(shown, 0, slice);
+        target.Get().Show(shown, 0, slice);
         buffer.SetSize(record::GetSize(target.Get()));
         record::BeginTargets(holder, buffer.buffer, kTargetsUsed);
         record::SetViewport(holder, buffer.viewport, buffer.buffer);
@@ -89,7 +89,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
         record::DrawIndices(holder, indices, indices.primitive, 1);
         record::PopTarget(holder);
     }
-    record::Barrier(holder, reinterpret_cast<const record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
+    record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 void CausticsNoiseTexture::Draw(agl::DrawHolder& holder) const {
@@ -121,8 +121,7 @@ void NoiseTextureSet::Draw(agl::DrawHolder& holder) {
         if (!agl::UpdateDirty(noise.dirty, [](u32) {})) return;
         static_cast<decltype(pKind)>(&noise)->Draw(holder);
         if (entry.memory.pPool == nullptr) return;
-        agl::record::CompressTextureLevels(holder, reinterpret_cast<const agl::RegisteredTextureData&>(noise.texture),
-                                           reinterpret_cast<const agl::RegisteredTextureData&>(entry.compressed));
+        agl::record::CompressTextureLevels(holder, noise.texture, entry.compressed);
     };
     draw(Caustics, static_cast<CausticsNoiseTexture*>(nullptr));
     draw(Cellular, static_cast<CellularNoiseTexture*>(nullptr));

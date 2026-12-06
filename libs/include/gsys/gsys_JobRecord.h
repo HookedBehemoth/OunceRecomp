@@ -2,7 +2,10 @@
 
 #include "sead/sead_Delegate1.h"
 #include "agl/agl_DrawContext.h"
+#include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_Env.h"
+#include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_RenderPassKey.h"
 #include "nn/types.h"
@@ -23,112 +26,11 @@ struct ArenaSlot {
 static_assert(sizeof(ArenaSlot) == 0x18);
 static_assert(NN_OFFSETOF(ArenaSlot, cursor) == 0x10);
 
-struct JobPassView {
-    static constexpr u8 Flag_Used = 1u << 0;   // a draw reads the block
-
-    u8 unk000[0x2d0] = {};            // +0x000
-    const GridOccluder* pOccluder = nullptr;  // +0x2d0
-    u8 unk2d8[0x10] = {};             // +0x2d8
-    s32 occluderIndexThreshold = 0;   // +0x2e8
-    u8 unk2ec[4] = {};                // +0x2ec
-    sead::CameraVolume cullVolume{};  // +0x2f0
-    u8 reservedVolumeEnd[0x3e0 - 0x2f0 - sizeof(sead::CameraVolume)] = {};
-    u8 viewBlock[0x88] = {};          // +0x3e0: the view's uniform block
-    u16 flags468 = 0;                 // +0x468
-    u8 flags = 0;                     // +0x46a
-    u8 unk46b[0x15] = {};             // +0x46b
-};
-static_assert(NN_OFFSETOF(JobPassView, flags468) == 0x468);
-static_assert(sizeof(JobPassView) == 0x480);
-
-struct JobPassTableEntry {
-    u32 count = 0;              // +0x00
-    u32 unk04 = 0;              // +0x04
-    const u64* pItems = nullptr;// +0x08
-    u8 index = 0;               // +0x10
-    u8 unk11[7] = {};           // +0x11
-};
-static_assert(sizeof(JobPassTableEntry) == 0x18);
-
-/// The blocks a program's two groups of locations take (0x70 bytes)
-struct DrawBlockSet {
-    static constexpr u16 Uniforms = 0x00f;   // mask: one bit per block
-    static constexpr u16 Storages = 0xff0;
-
-    u64 unk00 = 0;                                     // +0x00
-    const agl::UniformBlock* pUniforms[4] = {};        // +0x08
-    const agl::UniformBlock* pStorages[8] = {};        // +0x28
-    u16 mask = 0;                                      // +0x68
-    u8 reserved6a[6] = {};
-};
-static_assert(NN_OFFSETOF(DrawBlockSet, mask) == 0x68);
-static_assert(sizeof(DrawBlockSet) == 0x70);
-
-/// A texture slot's place among the handles of a table item
-struct JobPassTextureHandle {
-    u8 reserved00[9] = {};
-    u8 handle = 0;            // +0x09
-    u8 reserved0a[6] = {};
-};
-static_assert(sizeof(JobPassTextureHandle) == 0x10);
-
-/// An env block, written by the first draw that binds it
-struct JobEnvBlock {
-    agl::UniformBlock block;        // +0x00
-    u8 reserved88[0x38] = {};       // +0x88
-    u32 written = 0;                // +0xc0: bit 0
-    u32 reservedc4 = 0;
-};
-static_assert(NN_OFFSETOF(JobEnvBlock, written) == 0xc0);
-static_assert(sizeof(JobEnvBlock) == 0xc8);
-
-struct JobPass {
-    u8 unk00[8] = {};                        // +0x00
-    u8 viewSlot = 0;                         // +0x08
-    u8 modeSelect = 0;                       // +0x09
-    u8 queueFlags = 0;                       // +0x0a
-    s8 mainViewIndex = 0;                    // +0x0b: a draw of this view takes the items' view lists
-    u16 flags = 0;                           // +0x0c
-    s8 firstView = 0;                        // +0x0e: the view the first gated key drew (-1: none yet)
-    u8 unk0f = 0;                            // +0x0f
-    u32 viewCount = 0;                       // +0x10
-    u32 unk14 = 0;                           // +0x14
-    JobPassView* pViews = nullptr;           // +0x18
-    const void* pTextures[44] = {};          // +0x20: by the texture slot (JobPassTexture)
-    JobPassTextureHandle textureHandles[30]; // +0x180
-    u8 unk360[0xe8] = {};                    // +0x360
-    u32 tableCount = 0;                      // +0x448
-    u32 unk44c = 0;                          // +0x44c
-    const JobPassTableEntry* pTable = nullptr;// +0x450
-    DrawBlockSet blocks;                     // +0x458
-    u32 polygonOffsets[10][2] = {};          // +0x4c8: by the polygon offset mode (units, factor)
-    const void* pEnvBlocks = nullptr;        // +0x518: null: no env block is bound
-    u8 unk520[0x18] = {};                    // +0x520
-    const agl::UniformBlock* pBlock538 = nullptr;   // +0x538
-    const agl::UniformBlock* pBlock540 = nullptr;   // +0x540
-    u8 unk548[8] = {};                       // +0x548
-    u32 blendColor[4] = {};                  // +0x550
-    f32 lineWidth = 0.0f;                    // +0x560
-    f32 pointSize = 0.0f;                    // +0x564
-    u8 observer[0x20] = {};                  // +0x568: the draw observer (sead::AnyDelegate1 of JobObserverEvent)
-    const ModelUnit* pSceneMaterialUnit = nullptr;   // +0x588: its first material's block is every draw's
-    u32 envCount = 0;                        // +0x590
-    u32 unk594 = 0;                          // +0x594
-    JobEnvBlock* pEnvs = nullptr;            // +0x598
-    u8 unk5a0[0x28] = {};                    // +0x5a0
-    u64 channelMask = 0;                     // +0x5c8
-};
-static_assert(NN_OFFSETOF(JobPass, tableCount) == 0x448);
-static_assert(NN_OFFSETOF(JobPass, blocks) == 0x458);
-static_assert(NN_OFFSETOF(JobPass, textureHandles) == 0x180);
-static_assert(NN_OFFSETOF(JobPass, pBlock538) == 0x538);
-static_assert(NN_OFFSETOF(JobPass, pEnvs) == 0x598);
-static_assert(NN_OFFSETOF(JobPass, mainViewIndex) == 0x0b);
-static_assert(NN_OFFSETOF(JobPass, firstView) == 0x0e);
-static_assert(NN_OFFSETOF(JobPass, polygonOffsets) == 0x4c8);
-static_assert(NN_OFFSETOF(JobPass, blendColor) == 0x550);
-static_assert(NN_OFFSETOF(JobPass, observer) == 0x568);
-static_assert(NN_OFFSETOF(JobPass, channelMask) == 0x5c8);
+using JobPassView = agl::ViewCamera;
+using JobPassTableEntry = ViewTextureTable;
+using JobPassTextureHandle = RmViewTextureState;
+using JobEnvBlock = EnvUniformBlock;
+using JobPass = RmViewRecord;
 
 struct JobContext {
     u64 passWord = 0;                 // +0x000
@@ -138,8 +40,8 @@ struct JobContext {
     u32 unk14 = 0;                    // +0x014
     const JobPass* pPass = nullptr;   // +0x018
     const void* const* ppPassTextures = nullptr;   // +0x020: JobPass::pTextures
-    u64 job = 0;                      // +0x028
-    const u8* pViewBlock = nullptr;   // +0x030: JobPassView::viewBlock of the current view
+    agl::DrawHolder* job = nullptr;   // +0x028
+    const agl::UniformBlock* pViewBlock = nullptr;   // +0x030: JobPassView::viewBlock of the current view
     u8 viewSlot = 0;                  // +0x038
     u8 passByte = 0;                  // +0x039
     u8 unk3a = 0;                     // +0x03a
@@ -224,7 +126,7 @@ static_assert(NN_OFFSETOF(JobContext, scratch) == 0x168);
 static_assert(sizeof(JobContext) == 0x180);
 
 struct JobContextInputs {
-    u64 job = 0;
+    agl::DrawHolder* job = nullptr;
     u64 unkC0 = 0;
     const ArenaSlot* pSlots = nullptr;
     u32 coreIndex = 0;       // the core index the scratch's slot is picked with

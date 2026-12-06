@@ -57,7 +57,7 @@ struct FluidView {
     ShadowTextureSampler densitySampler;    // +0x1158
     ShadowTextureSampler drawDensitySampler;   // +0x1250
     u8 reserved1348[0xf8] = {};
-    u8 depthSampler[0xf8] = {};             // +0x1440: a texture sampler of pDepthTexture
+    agl::TextureSamplerData depthSampler;   // +0x1440: a texture sampler of pDepthTexture
     agl::UniformBlock block;                // +0x1538: FluidBlock
     void* pDepthTexture = nullptr;          // +0x15c0: the volume's depth, a dynamic texture
     FluidCell cell;                         // +0x15c8: the grid centre's

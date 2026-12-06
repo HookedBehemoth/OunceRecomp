@@ -110,7 +110,7 @@ Viewport CalcTargetArea(const Viewport& viewport, const RenderBuffer& target) {
     const f32 partWidth = pPart[2] - pPart[0];
     const f32 partHeight = pPart[3] - pPart[1];
     Viewport area;
-    area.vtable = reinterpret_cast<u64>(engine::pViewportVtable) + kVtableHeader;
+    area.vtable = record::GetViewportVirtuals();
     area.bounds.x0 = (x * partWidth) / width + pPart[0];
     area.bounds.y0 = (y * partHeight) / height + pPart[1];
     area.bounds.x1 = (partWidth * drawnWidth) / width + area.bounds.x0;
@@ -180,9 +180,9 @@ LayerStep LayerDisplay::MakeItemStep(DrawHolder& holder, s32 step) {
     made.step = step;
     made.displayIndex = index;
     made.pDisplayTarget = pTarget;
-    made.pTarget = renderBuffer;
+    made.pTarget = &renderBuffer;
     made.priority = -1;
-    made.pViewport = viewport;
+    made.pViewport = &viewport;
     made.flag50 = true;
     made.pHolder = &holder;
     return made;
@@ -196,7 +196,7 @@ void LayerDisplay::DrawBegin(DrawHolder& holder) {
     LayerStep step = MakeItemStep(holder, 0);
     DrawItem(pBeginItem, step);
     u32 clear = clearFlags;
-    if (reinterpret_cast<const RenderBuffer*>(renderBuffer)->GetRenderTargetDepth() == nullptr) clear &= ~Clear_Depth;
+    if (renderBuffer.GetRenderTargetDepth() == nullptr) clear &= ~Clear_Depth;
     if (clear == 0) return;
     RenderBufferClearValues values;
     for (auto& color : values.colors) {
@@ -205,8 +205,8 @@ void LayerDisplay::DrawBegin(DrawHolder& holder) {
     values.depth = clearDepth;
     values.stencil = clearStencil;
     const u32 targets = (clear & Clear_Color) | ((clear & Clear_Depth) != 0 ? 1u << kClearFlagDepthShift : 0u);
-    void* pDrawTarget = step.GetTarget();
-    record::SetUpTargets(holder, *static_cast<RenderBuffer*>(pDrawTarget), *static_cast<const Viewport*>(step.pViewport), 0, targets,
+    RenderBuffer* pDrawTarget = step.GetTarget();
+    record::SetUpTargets(holder, *pDrawTarget, *step.pViewport, 0, targets,
                          values);
     record::PopTarget(holder);
 }
@@ -257,7 +257,7 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
     made.step = step;
     made.displayIndex = display.index;
     made.pDisplayTarget = display.pTarget;
-    made.pTarget = display.renderBuffer;
+    made.pTarget = &display.renderBuffer;
     made.pLayer = this;
     made.priority = priority;
     const bool usesAttachment = (flags & (Flag_Unk0 | Flag_Unk5)) != 0 && (flags & Flag_AttachmentOn) != 0;
@@ -268,7 +268,7 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
         made.pCamera = pCamera != nullptr ? pCamera : engine::pDefaultCamera;
         made.pProjection = pProjection != nullptr ? pProjection : engine::pDefaultProjection;
     }
-    made.pViewport = viewport;
+    made.pViewport = &viewport;
     made.flag50 = (flags88 & (Flag88_Unk15 | Flag88_Unk2)) == Flag88_Unk15;
     made.pHolder = &holder;
     return made;
@@ -312,8 +312,8 @@ void Layer::ClearTarget(LayerStep& step) {
     values.depth = clearDepth;
     values.stencil = kClearStencil;
     DrawHolder* pHolder = step.pHolder;
-    record::SetViewport(*pHolder, *static_cast<const Viewport*>(step.pViewport), *static_cast<const RenderBuffer*>(step.GetTarget()));
-    record::SetUpTargets(*pHolder, *static_cast<RenderBuffer*>(step.GetTarget()), *static_cast<const Viewport*>(step.pViewport), 0,
+    record::SetViewport(*pHolder, *step.pViewport, *step.GetTarget());
+    record::SetUpTargets(*pHolder, *step.GetTarget(), *step.pViewport, 0,
                          (clear | clear << 6) & kClearMask, values);
     record::PopTarget(*step.pHolder);
 }
@@ -359,7 +359,7 @@ void Layer::CheckDynamicTextures() {
 }
 
 void Layer::CopyToTarget(LayerStep& step, TextureSamplerData& sampler, const Viewport& area) {
-    auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+    auto& target = *step.GetTarget();
     CopyToArea(*step.pHolder, sampler, area);
     record::PopTarget(*step.pHolder);
 }
@@ -379,7 +379,7 @@ void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewpo
     shown.Set(const_cast<void*>(pTexture));
     record::LocalColorTarget target;
     target.SetTexture(pPauseTexture);
-    const ViewportBounds& bounds = static_cast<const Viewport*>(step.pViewport)->bounds;
+    const ViewportBounds& bounds = step.pViewport->bounds;
     record::LocalBuffer local;
     local.SetSize({bounds.x1 - bounds.x0, bounds.y1 - bounds.y0});
     local.buffer.SetPhysicalArea(std::min(width, 0.0f), std::min(height, 0.0f), std::max(width, 0.0f), std::max(height, 0.0f));
@@ -387,25 +387,25 @@ void Layer::MakePauseTexture(LayerStep& step, const void* pTexture, const Viewpo
     record::BeginTargets(holder, local.buffer, 0);
     record::SetViewport(holder, local.viewport, local.buffer);
     ApplyCopyState(holder);
-    CopyToArea(holder, reinterpret_cast<TextureSamplerData&>(shown.Get()), area);
+    CopyToArea(holder, shown.Get(), area);
     record::PopTarget(holder);
-    record::SetViewport(holder, *static_cast<const Viewport*>(step.pViewport), *static_cast<RenderBuffer*>(step.GetTarget()));
+    record::SetViewport(holder, *step.pViewport, *step.GetTarget());
 }
 
 void Layer::PreDraw(LayerStep& step) {
     DrawHolder& holder = *step.pHolder;
-    const auto& stepViewport = *static_cast<const Viewport*>(step.pViewport);
+    const auto& stepViewport = *step.pViewport;
     if (LayerProfiler* pProfiler = GetProfiler()) {
         pName[nameSize - 1] = 0;
         BeginProfiler(pProfiler, &pName, kProfilerColor);
     }
     dynamicTextureCount = CountDynamicTextures();
 
-    const auto& first = *static_cast<const RenderBuffer*>(step.GetTarget());
+    const auto& first = *step.GetTarget();
     const Viewport area = CalcTargetArea(stepViewport, first);
     RenderTargetColor* pFirstColor = first.GetRenderTargetColor(0);
     Layer* pOwner = hasOwnTarget != 0 && pTargetLayer == nullptr ? this : pTargetLayer;
-    if (pOwner != nullptr && pOwner->hasOwnTarget != 0) step.pOwnTarget = pOwner->ownTarget;
+    if (pOwner != nullptr && pOwner->hasOwnTarget != 0) step.pOwnTarget = &pOwner->ownTarget;
 
     if (pPauseTexture != nullptr) {
         if ((flags884 & Flag884_FreePauseTexture) != 0) {
@@ -413,11 +413,11 @@ void Layer::PreDraw(LayerStep& step) {
         } else {
             record::Sampler shown(true);
             shown.Set(pPauseTexture);
-            auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+            auto& target = *step.GetTarget();
             record::SetViewport(holder, stepViewport, target);
             record::BeginTargets(holder, target, 0);
             ApplyCopyState(holder);
-            CopyToTarget(step, reinterpret_cast<TextureSamplerData&>(shown.Get()), area);
+            CopyToTarget(step, shown.Get(), area);
         }
     }
     if ((flags884 & Flag884_MakePauseTexture) == Flag884_MakePauseTexture) {
@@ -426,9 +426,9 @@ void Layer::PreDraw(LayerStep& step) {
     if (pDither != nullptr) DrawLayerDither(pDither, holder, 0, step.GetTarget(), step.pViewport);
     if ((flags884 & Flag884_StartTexture) != 0 && pStartTexture != nullptr) {
         ApplyCopyState(holder);
-        auto& sampler = reinterpret_cast<TextureSamplerData&>(startSampler);
+        auto& sampler = startSampler;
         sampler.Show(*static_cast<const RegisteredTextureData*>(pStartTexture));
-        auto& target = *static_cast<RenderBuffer*>(step.GetTarget());
+        auto& target = *step.GetTarget();
         record::SetViewport(holder, stepViewport, target);
         record::BeginTargets(holder, target, 0);
         CopyToTarget(step, sampler, area);
@@ -449,14 +449,14 @@ void Layer::PostDraw(LayerStep& step) {
         step.pOwnTarget = nullptr;
     }
     if (pDither != nullptr) {
-        void* pBuffer = hasOwnTarget != 0 ? ownTarget : step.GetTarget();
+        RenderBuffer* pBuffer = hasOwnTarget != 0 ? &ownTarget : step.GetTarget();
         Viewport area;
         if (hasOwnTarget != 0) {
-            area.bounds = CalcViewportBounds(ownTargetSize[0], ownTargetSize[1], agl::s_ViewportMode);
+            area.bounds = CalcViewportBounds(ownTarget.GetVirtualWidth(), ownTarget.GetVirtualHeight(), agl::s_ViewportMode);
         } else {
-            area = *static_cast<const Viewport*>(step.pViewport);
+            area = *step.pViewport;
         }
-        area.vtable = reinterpret_cast<u64>(engine::pViewportVtable) + kVtableHeader;
+        area.vtable = record::GetViewportVirtuals();
         DrawLayerDither(pDither, *step.pHolder, 1, pBuffer, &area);
     }
     const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture);

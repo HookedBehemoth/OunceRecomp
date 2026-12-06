@@ -76,7 +76,7 @@ void* Marked(void* pCmd) {
 }
 
 void* CommandBufferOf(const JobContext& ctx) {
-    return reinterpret_cast<const agl::DrawHolder*>(ctx.job)->pCommands;
+    return ctx.job->pCommands;
 }
 
 void SetRenderEnable(const JobContext& ctx) {
@@ -106,16 +106,16 @@ u64 GetReportAddress(const QueryBlock& block, u32 slot) {
 // ---- The pass's draw observer ---------------------------------------------------
 
 void NotifyObserver(const JobContext& ctx, JobPass& pass, s32 kind, const void* pState) {
-    if (engine::HasVirtuals(pass.observer, engine::pEmptyViewObserver)) return;
+    if (engine::HasVirtuals(&pass.observer, engine::pEmptyViewObserver)) return;
     JobObserverEvent event;
-    event.pHolder = reinterpret_cast<const void*>(ctx.job);
+    event.pHolder = ctx.job;
     event.kind = kind;
     event.passKind = static_cast<s32>(ctx.passKind);
     event.pContext = &ctx;
     event.pState = pState;
     event.pPass = &pass;
     event.pPass2 = nullptr;
-    Invoke(pass.observer, &event);
+    Invoke(&pass.observer, &event);
 }
 
 namespace ObserverEvent {
@@ -486,7 +486,7 @@ JobDraw CalcJobDraw(JobContext& ctx, JobPass& pass, const RenderPassKey& key, co
 void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
                  const RenderJobRange& range, bool flag80, PassInlineArg* pInlineArg) {
     JobContextInputs inputs;
-    inputs.job = reinterpret_cast<u64>(&holder);
+    inputs.job = &holder;
     inputs.unkC0 = reinterpret_cast<u64>(pInlineArg);
     inputs.pSlots = static_cast<const ArenaSlot*>(hr_pArenaSlots);
     inputs.coreIndex = engine::worker_index();
@@ -513,8 +513,7 @@ void EndRecords(JobContext& ctx) {
 
 // ---- An item's draw -------------------------------------------------------------------
 
-void SetGeometryMode(JobContext& ctx, const agl::ShapeResource& shape) {
-    const u8 mode = shape.geometryMode;
+void SetGeometryMode(JobContext& ctx, u8 mode) {
     if (mode == ctx.geometryMode) return;
     ctx.geometryMode = mode;
     nn::gfx::CommandBuffer(CommandBufferOf(ctx)).SetGeometryMode(mode);
@@ -529,7 +528,7 @@ constexpr u8 kMeshKindIndexed = 0;
 constexpr u8 kMeshKindTasks = 1;
 constexpr u8 kMeshKindTaskGroups = 2;
 
-s32 DrawWholeShape(const SetupShapeItem& item, const agl::ShapeResource& shape, const JobContext& ctx, u32 lod) {
+s32 DrawWholeShape(const SetupShapeItem& item, const ShapeResource& shape, const JobContext& ctx, u32 lod) {
     void* pCmd = CommandBufferOf(ctx);
     const ShapeLodCommands& commands = static_cast<const ShapeLodCommands*>(shape.pLodDrawLists)[lod];
     const s32 instances = std::max<s32>(item.instanceCount, 1);
@@ -564,15 +563,15 @@ s32 DrawViewRuns(const ItemSubmeshRuns& list, const nn::g3d::ResShape& resource,
 
 /// The submeshes the view's volume has, and that its occluder does not hide
 s32 DrawVisibleRuns(const SetupShapeItem& item, const JobContext& ctx, u32 lod, u32 path) {
-    const JobPassView& view = ctx.pPass->pViews[ctx.viewIndex];
+    const agl::ViewCamera& view = ctx.pPass->pCameras[ctx.viewIndex];
     const auto& unit = *reinterpret_cast<const ModelUnit*>(item.pModel);
     const nn::g3d::ShapeObj& shape = unit.pShapeEntries[item.shapeIndex];
     const nn::gfx::GpuAddress indices = GetIndexAddress(shape.GetResource()->pMeshArray[lod]);
     nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(ctx);
     if ((path & SubmeshPathFlag::kOccluder) == 0 || ctx.pOccluder == nullptr) {
-        return DrawVisibleSubmeshRuns(&cmd, view.cullVolume, shape, lod, indices);
+        return DrawVisibleSubmeshRuns(&cmd, view.volume, shape, lod, indices);
     }
-    return DrawUnoccludedSubmeshRuns(&cmd, view.cullVolume, *ctx.pOccluder, ctx.occluderIndexThreshold, shape, lod, indices);
+    return DrawUnoccludedSubmeshRuns(&cmd, view.volume, *ctx.pOccluder, ctx.occluderIndexThreshold, shape, lod, indices);
 }
 
 // ---- A job's command list -----------------------------------------------------------------
@@ -618,8 +617,8 @@ void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     const auto* pWorld = static_cast<const EnvPlayer*>(hr_pWorld);
     const RmScene* pScene = pWorld != nullptr ? pWorld->pScene : nullptr;
     const agl::UniformBlock* const pBlocks[4] = {
-        pass.pBlock538,
-        pass.pBlock540,
+        pass.pBlocks538[0],
+        pass.pBlocks538[1],
         static_cast<const agl::UniformBlock*>(hr_pProbeAddresses),
         pScene != nullptr && pScene->pShadingAnalyzer != nullptr ? &pScene->pShadingAnalyzer->tint : nullptr,
     };
@@ -789,10 +788,12 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
     if (ctx.passByte == kPassByteShadow) mode = ctx.cascade + 4u;
     if (mode != ctx.polygonOffsetMode) {
         ctx.polygonOffsetMode = static_cast<u8>(mode);
-        const u32* pOffset = ctx.pPass->polygonOffsets[mode];
+        f32 units = 0.0f;
+        f32 factor = 0.0f;
+        ctx.pPass->GetPolygonOffset(mode, units, factor);
         ctx.offsetClamp = 0;
-        ctx.offsetFactor = pOffset[1];
-        ctx.offsetUnits = pOffset[0];
+        ctx.offsetFactor = std::bit_cast<u32>(factor);
+        ctx.offsetUnits = std::bit_cast<u32>(units);
     }
     if ((word & Word::NoStateWrites) == 0) WriteDrawState(ctx);
     ctx.materialState = -1;
@@ -800,8 +801,8 @@ void BindStateClass(JobContext& ctx, u8 stateClass) {
 
 void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
     if (((item.lodLimitBits & SetupShapeItem::LodLimitField) >> SetupShapeItem::LodLimitShift) <= lod) return;
-    const auto& shape = *reinterpret_cast<const agl::ShapeResource*>(item.pShape);
-    SetGeometryMode(ctx, shape);
+    const ShapeResource& shape = *item.pShape;
+    SetGeometryMode(ctx, shape.geometryMode);
     void* pCmd = CommandBufferOf(ctx);
     if (!BindMaterial(ctx, item)) return;
 
@@ -811,7 +812,7 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     if ((item.pathFlags & SubmeshPathFlag::kGateB) != 0) BindBlendShapeBuffers(item, ctx);
 
     const u32 path = item.pathFlags & drawFlags;
-    const auto& resource = *static_cast<const nn::g3d::ResShape*>(shape.pFshp);
+    const auto& resource = *reinterpret_cast<const nn::g3d::ResShape*>(shape.pFile);
     s32 triangles = 0;
     if ((path & SubmeshPathFlag::kNotWholeMesh) == 0) {
         triangles = DrawWholeShape(item, shape, ctx, lod);
@@ -833,9 +834,9 @@ void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 dra
     ctx.triangleCount += triangles;
 }
 
-void DrawShapeLod(const agl::ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances) {
+void DrawShapeLod(const ShapeResource& shape, void* pNvnCommands, s32 lod, s32 instances) {
     if (shape.meshKind == kMeshKindIndexed) {
-        const LodMesh& mesh = static_cast<const nn::g3d::ResShape*>(shape.pFshp)->pMeshArray[lod];
+        const LodMesh& mesh = reinterpret_cast<const nn::g3d::ResShape*>(shape.pFile)->pMeshArray[lod];
         nn::gfx::CommandBuffer cmd = MakeDrawCommandBuffer(pNvnCommands);
         DrawMeshSubmeshRange(mesh, &cmd, 0, mesh.submeshCount, instances, 0, GetIndexAddress(mesh));
     } else if (shape.meshKind == kMeshKindTaskGroups) {
@@ -877,7 +878,7 @@ static_assert(NN_OFFSETOF(ItemCall, pFunction) == 0x10);
 }  // namespace
 
 void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
-    SetGeometryMode(ctx, *reinterpret_cast<const agl::ShapeResource*>(item.pShape));
+    SetGeometryMode(ctx, item.pShape->geometryMode);
     if (!BindMaterial(ctx, item)) return;
     const auto& shape = *reinterpret_cast<const JobShapeResource*>(item.pShape);
     const ItemDraw draw{&ctx, &item, &shape.slots[GetProgramSlot(ctx, item)], lod, drawFlags};
@@ -942,7 +943,7 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
     const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
     const auto draw = [&](u32 method) {
         const ShadowCascadeRecord& record = shadow.pRecords[cascade < shadow.recordCount ? cascade : 0u];
-        DrawVfxViewKindMethod(reinterpret_cast<const VfxDrawView&>(*ctx.pPass), reinterpret_cast<VfxGfxContext*>(ctx.job), method,
+        DrawVfxViewKindMethod(*ctx.pPass, &ctx.job->GetJobHolder(), method,
                               VfxViewKind::Kind4, record.planesView.m, record.planesProj.m, nullptr, static_cast<s32>(cascade), pManager, textures);
     };
     draw(VfxDrawMethod_SceneOpaque);
@@ -955,10 +956,10 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     if ((model.enabled & 1u) == 0) return;
     reinterpret_cast<const VfxWaterDrawer&>(model).CheckCallbacks();
     auto* pViews = *reinterpret_cast<void* const*>(model.pScene + kSceneEffectViews);
-    void* pHolder = reinterpret_cast<void*>(ctx.job);
+    agl::DrawHolder* pHolder = ctx.job;
     const JobPass* pPass = ctx.pPass;
     const auto drawPass = [&](u32 pass) {
-        DrawVfxSceneMethod(reinterpret_cast<const RmViewRecord&>(*pPass), *static_cast<agl::DrawHolder*>(pHolder),
+        DrawVfxSceneMethod(*pPass, *pHolder,
                            *static_cast<const RenderPassConfig*>(pViews), pass, &ctx);
     };
     switch (kind) {
@@ -967,8 +968,8 @@ void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     case EffectItem::Water: {
         auto* pManager = static_cast<VfxManager*>(hr_pVfxManager);
         const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
-        DrawVfxWaterPassEntry(reinterpret_cast<const VfxWaterDrawer&>(model), static_cast<VfxGfxContext*>(pHolder),
-                              *static_cast<const VfxViewSet*>(pViews), *reinterpret_cast<VfxDrawView*>(const_cast<JobPass*>(pPass)),
+        DrawVfxWaterPassEntry(reinterpret_cast<const VfxWaterDrawer&>(model), &pHolder->GetJobHolder(),
+                              *static_cast<const VfxViewSet*>(pViews), *const_cast<RmViewRecord*>(pPass),
                               ctx.viewSlot, reinterpret_cast<VfxPassContext&>(ctx), *pManager, pManager, textures);
         break;
     }
@@ -995,7 +996,7 @@ void DrawStubItem(const void* pDraw, u16 kind, JobContext& ctx) {
         ctx.blend[0][1] = kOne;
         ctx.blend[0][2] = isBlend ? kOneMinusSrcAlpha : kOne;
         ctx.blend[0][3] = 1;
-        agl::record::Apply(*reinterpret_cast<agl::DrawHolder*>(ctx.job), reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
+        agl::record::Apply(*ctx.job, reinterpret_cast<const agl::DrawState&>(ctx.depthTest));
         return;
     }
     for (const void* pNothing : {engine::addresses.pStubNothingA, engine::addresses.pStubNothingB, engine::addresses.pStubNothingC, engine::addresses.pStubNothingD}) {
@@ -1032,7 +1033,7 @@ struct InstanceDrawing {
     bool storedList, gate, visibleList, lodList, secondBind, modelCondition, queryCondition, counted, countedSecond;
 
     InstanceDrawing(const SetupShapeItem& item, const JobContext& ctx, u32 drawFlags) {
-        const auto& shape = *reinterpret_cast<const agl::ShapeResource*>(item.pShape);
+        const ShapeResource& shape = *item.pShape;
         const u32 path = drawFlags & item.pathFlags;
         storedList = ((path >> SubmeshPathFlag::kStoredListBit) & 1u) != 0;
         gate = (path & SubmeshPathFlag::kGateA) != 0;
@@ -1087,7 +1088,7 @@ public:
     }
 
 private:
-    const agl::ShapeResource& GetShape() const { return *reinterpret_cast<const agl::ShapeResource*>(m_Item.pShape); }
+    const ShapeResource& GetShape() const { return *m_Item.pShape; }
     void SetRestart(bool on) const {
         const u32 index = on ? m_Item.pOcclusionQuery->restartIndex : 0;
         nn::gfx::CommandBuffer(m_pCmd).SetPrimitiveRestart(index != 0, index);
@@ -1096,7 +1097,7 @@ private:
     /// What the instances share; false: the shape has no program in the pass
     bool Begin() {
         if (m_IsBegun) return true;
-        SetGeometryMode(m_Ctx, GetShape());
+        SetGeometryMode(m_Ctx, GetShape().geometryMode);
         if (!BindMaterial(m_Ctx, m_Item)) return false;
         const InstanceLocations& locations = GetInstanceLocations(m_Ctx);
         m_Location = locations.instance;
@@ -1108,7 +1109,7 @@ private:
 
     /// Every instance of the set
     void RunAll(const ModelInstanceSet& set, s32 lod, u32 mask) {
-        const JobPassView& view = m_Ctx.pPass->pViews[m_Ctx.viewIndex];
+        const agl::ViewCamera& view = m_Ctx.pPass->pCameras[m_Ctx.viewIndex];
         const auto& camera = *reinterpret_cast<const ViewCamera*>(reinterpret_cast<const u8*>(&view) + kViewCameraOffset);
         for (u32 i = 0; i < set.count; ++i) {
             const ModelInstance& instance = *set.ppInstances[i];
@@ -1156,9 +1157,9 @@ private:
     }
 
     void DrawLod(const InstanceEntry& entry) {
-        const agl::ShapeResource& shape = GetShape();
+        const ShapeResource& shape = GetShape();
         const u32 slot = GetUnitShapeCount(*reinterpret_cast<const ModelUnit*>(m_Item.pModel)) * m_Ctx.viewSlot + m_Item.shapeIndex;
-        if (entry.lod >= shape.lodCount) return;
+        if (entry.lod >= shape.lodLimit) return;
 
         QueryBlock* pCounted = m_Drawing.counted || m_Drawing.countedSecond ? entry.pQueryBlock : nullptr;
         if (pCounted != nullptr) {

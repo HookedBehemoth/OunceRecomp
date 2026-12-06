@@ -112,7 +112,7 @@ bool HasUndergrowth(const FoliageScene& scene) {
 class Draw {
 public:
     Draw(const FoliageDrawer& drawer, const FoliageShapeDraw& record, u32 viewIndex)
-        : m_Drawer(drawer), m_Record(record), m_Ctx(*record.pContext), m_Holder(*reinterpret_cast<agl::DrawHolder*>(m_Ctx.job)),
+        : m_Drawer(drawer), m_Record(record), m_Ctx(*record.pContext), m_Holder(*m_Ctx.job),
           m_Context(*drawer.pCullContext), m_Scene(*m_Context.pScene), m_Meshes(*m_Context.pMeshObjects),
           m_Manager(*s_pFoliageSystem->pManager), m_View(m_Context.pViews[viewIndex < m_Context.viewCount ? viewIndex : 0]) {
         m_IsShadow = m_Ctx.passByte == PassByte::Shadow || m_Ctx.passByte == PassByte::DepthShadow;

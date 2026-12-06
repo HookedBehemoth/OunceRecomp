@@ -26,10 +26,7 @@ const T* Load(const void* pAddress) {
     return *static_cast<const T* const*>(pAddress);
 }
 
-const agl::RegisteredTextureData& AsTexture(const ShadowViewSource& source) {
-    return reinterpret_cast<const agl::RegisteredTextureData&>(source);
-}
-agl::TextureSamplerData& AsSampler(u8* pSampler) { return *reinterpret_cast<agl::TextureSamplerData*>(pSampler); }
+const agl::RegisteredTextureData& AsTexture(const ShadowViewSource& source) { return source; }
 
 /// The calling thread's record of the frame's time; null: it reads the timer's own (as GetCoreRecord)
 const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
@@ -53,9 +50,9 @@ s32 GetSubStep(const WaterSurfaceParam& first) {
     while ((pParam->ownSubStep & 1) == 0 && pParam->hasParent != 0 && pParam->pParentLink != nullptr &&
            pParam->pParentLink->generation == pParam->linkGeneration && pParam->pParentLink->pObject != nullptr) {
         // (the class's type object is made at its first use; it is only its table of virtual functions)
-        *reinterpret_cast<void**>(engine::pWaterSurfaceType) = engine::pSettingsTypeVtable + kVtableHeader;
+        engine::pWaterSurfaceType = engine::pSettingsTypeVtable + 2;
         void* pObject = const_cast<void*>(static_cast<const void*>(pParam->pParentLink->pObject));
-        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, engine::pWaterSurfaceType);
+        const void* pNext = engine::CallVirtual<void*>("settings_cast", 0, pObject, &engine::pWaterSurfaceType);
         if (pNext == nullptr) break;
         pParam = static_cast<const WaterSurfaceParam*>(pNext);
     }
@@ -75,7 +72,7 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
 void Dispatch(agl::DrawHolder& holder) { nn::gfx::CommandBuffer(holder.pCommands).Dispatch(kGroups, kGroups, 1); }
 
 void WaitForWrite(agl::DrawHolder& holder, const agl::TextureImage& image) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(image),
+    agl::record::Barrier(holder, image,
                          {nn::gfx::BarrierBit_OrderPrimitives});
 }
 
@@ -88,7 +85,7 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
     constexpr u32 kVariation_Result = 5;
     View& view = GetView(record.viewSlot);
     const agl::ShaderProgramVariations& variations = *pProgram->pVariations;
-    agl::TextureSampler& scene = *reinterpret_cast<agl::TextureSampler*>(reinterpret_cast<agl::SystemTextureTable&>(record).pSamplers[kTexture_Scene]);
+    agl::TextureSampler& scene = *static_cast<agl::TextureSampler*>(const_cast<void*>(record.pTextures[kTexture_Scene]));
     agl::record::Image writeHeight(AsTexture(view.height.GetOther()));
     agl::record::Image writeVelocity(AsTexture(view.velocity.GetOther()));
     agl::record::Image readHeight(AsTexture(view.height.GetCurrent()));
@@ -124,8 +121,8 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         BindBlock(holder, program, view.block, 0);
         BindBlock(holder, program, blockA, 1);
         BindBlock(holder, program, blockB, 2);
-        agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(view.heightSampler));
-        agl::record::BindTexture(holder, program, 1, reinterpret_cast<agl::TextureSampler&>(view.velocitySampler));
+        agl::record::BindTexture(holder, program, 0, view.heightSampler);
+        agl::record::BindTexture(holder, program, 1, view.velocitySampler);
         agl::record::BindTexture(holder, program, 2, scene);
         show(writeHeight, view.height.GetOther());
         BindImage(holder, program, writeHeight.Get(), Image_WriteHeight);
@@ -140,8 +137,8 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         WaitForWrite(holder, writeVelocity.Get());
         view.velocity.Flip();
         view.height.Flip();
-        AsSampler(view.heightSampler).Show(AsTexture(view.height.GetCurrent()));
-        AsSampler(view.velocitySampler).Show(AsTexture(view.velocity.GetCurrent()));
+        view.heightSampler.Show(AsTexture(view.height.GetCurrent()));
+        view.velocitySampler.Show(AsTexture(view.velocity.GetCurrent()));
     }
 
     const agl::ShaderProgram& program = *variations.GetVariation(kVariation_Result);

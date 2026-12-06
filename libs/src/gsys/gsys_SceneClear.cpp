@@ -28,7 +28,7 @@ struct Point {
     f32 y = 0.0f;
 };
 
-agl::RenderBuffer& GetTargetBuffer(RenderPassConfigEntry& entry) { return reinterpret_cast<agl::RenderBuffer&>(entry.targetViewport); }
+agl::RenderBuffer& GetTargetBuffer(RenderPassConfigEntry& entry) { return entry.targetBuffer; }
 
 agl::TextureSamplerData& GetRawDepth(RenderPassConfigEntry& entry) {
     return DepthBufferDraw::Get(entry.depthBuffer).levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
@@ -81,12 +81,12 @@ void CopyColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     agl::record::Apply(holder, state);
 
     const agl::RenderBuffer& target = GetTargetBuffer(entry);
-    const auto& source = reinterpret_cast<const agl::RenderBuffer&>(entry.preToneTarget);
+    const auto& source = entry.preToneBuffer;
     const Point corner = GetBottomCorner(entry.viewport.bounds, target);
     const Point size = GetSize(entry.viewport.bounds, target);
     const Point sourceCorner = GetBottomCorner(entry.preToneViewport.bounds, source);
     agl::record::Sampler sampler(false);
-    sampler.Set(&agl::record::GetShown(reinterpret_cast<agl::RenderTarget&>(entry.preToneColorTarget)));
+    sampler.Set(&agl::record::GetShown(entry.preToneColorTarget));
 
     const Point end{corner.x + size.x, corner.y + size.y};
     agl::Viewport viewport;
@@ -174,7 +174,7 @@ void ClearScene(RenderPassConfig& config, agl::DrawHolder& holder, RmViewRecord&
     ClearSceneTargets(config, holder, view.viewSlot, flags, color);
 
     RenderPassConfigEntry& entry = config.GetEntry(view.viewSlot);
-    view.SetTexture(kSlot_Color, entry.blurTextureA);
+    view.SetTexture(kSlot_Color, &entry.blurTextureA);
     view.SetTexture(kSlot_Depth, &GetRawDepth(entry));
 }
 

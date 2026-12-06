@@ -49,41 +49,43 @@ Sampler::Sampler(bool showsDefault) {
     constexpr u8 kLinearMip = 2;
     constexpr u8 kClamp = 7;
     constexpr u8 kChannels[4] = {2, 3, 4, 5};
-    m_Sampler.viewId = kNone;
-    m_Sampler.viewFlags = 0x100;
-    m_Sampler.unkCC = 1.0f;
-    m_Sampler.maxLod = 15.0f;
-    m_Sampler.minFilter = m_Sampler.magFilter = kLinear;
-    m_Sampler.mipFilter = kLinearMip;
-    m_Sampler.wrapU = m_Sampler.wrapV = m_Sampler.wrapW = kClamp;
-    m_Sampler.reservedE2[0] = m_Sampler.reservedE2[1] = 1;
-    for (s32 i = 0; i < 4; ++i) m_Sampler.swizzle[i] = kChannels[i];
+    m_Sampler.textureId = kNone;
+    m_Sampler.format = static_cast<TextureFormat>(0);
+    m_Sampler.maxLevels = 1;
+    m_Sampler.desc.borderColor[3] = 1.0f;
+    m_Sampler.desc.maxLod = 15.0f;
+    m_Sampler.desc.minFilter = m_Sampler.desc.magFilter = kLinear;
+    m_Sampler.desc.mipFilter = kLinearMip;
+    m_Sampler.desc.wrap[0] = m_Sampler.desc.wrap[1] = m_Sampler.desc.wrap[2] = kClamp;
+    m_Sampler.desc.maxAnisotropy = 1;
+    m_Sampler.desc.compareFunc = 1;
+    for (s32 i = 0; i < 4; ++i) m_Sampler.viewSwizzle[i] = kChannels[i];
     m_Sampler.dirty = 0xff;
     m_Sampler.samplerId = kNone;
-    if (showsDefault) reinterpret_cast<TextureSamplerData&>(m_Sampler).ShowDefault();
+    if (showsDefault) m_Sampler.ShowDefault();
 }
 
 Sampler::Sampler(const TextureSamplerData& other) {
-    m_Sampler.viewId = kNone;
+    m_Sampler.textureId = kNone;
     m_Sampler.samplerId = kNone;
-    CopySampler(reinterpret_cast<TextureSamplerData&>(m_Sampler), other);
+    CopySampler(m_Sampler, other);
 }
 
 Sampler::~Sampler() {
     RenderManager& manager = GetRenderManager();
     ReleaseSampler(manager, m_Sampler.samplerId);
-    ReleaseView(manager, m_Sampler.viewId);
+    ReleaseView(manager, m_Sampler.textureId);
 }
 
 void Sampler::Set(const void* pSource) {
-    reinterpret_cast<TextureSamplerData&>(m_Sampler).Show(*static_cast<const RegisteredTextureData*>(pSource));
+    m_Sampler.Show(*static_cast<const RegisteredTextureData*>(pSource));
 }
 
-void Sampler::SetNearestMin() { m_Sampler.SetFilter(0, m_Sampler.magFilter, m_Sampler.mipFilter); }
+void Sampler::SetNearestMin() { m_Sampler.SetFilter(0, m_Sampler.desc.magFilter, m_Sampler.desc.mipFilter); }
 
 void Sampler::SetNearestAll() { m_Sampler.SetFilter(0, 0, 0); }
 
-void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.mipFilter); }
+void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.desc.mipFilter); }
 
 bool Sampler::Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot) { return BindTexture(holder, program, slot, Get()); }
 

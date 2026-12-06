@@ -113,7 +113,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
     BindTexture(holder, program, 0, source);
     BindVertexStates(holder, GetShapeVertexArrays().screenQuad);
     BindVertexBuffers(holder, GetShapeVertexArrays().screenQuad);
-    const auto& indices = reinterpret_cast<const IndexStream&>(GetShapeMeshes().screenQuad);
+    const auto& indices = GetShapeMeshes().screenQuad;
     DrawIndices(holder, indices, indices.primitive, 1);
 }
 
@@ -158,12 +158,12 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const R
     holder.savedFlags = static_cast<u8>(saved & ~DrawHolder::SavedFlag_State);
     holder.stateFlags &= static_cast<u8>(~DrawHolder::StateFlag_Saved);
     if ((saved & DrawHolder::SavedFlag_Label) != 0) holder.stateFlags |= DrawHolder::StateFlag_Saved;
-    Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
+    Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
 void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const RegisteredTextureData& from, const RegisteredTextureData& to,
               const TextureCopyRange& range) {
-    Barrier(holder, reinterpret_cast<const BarrierTarget&>(from), {BarrierStages::OrderMask | BarrierStages::ZCull});
+    Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
     Initialize(state);
     state.depthTest = 0;
@@ -173,7 +173,7 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Regist
 
     Sampler sampler(false);
     sampler.Set(const_cast<RegisteredTextureData*>(&from));
-    auto& data = reinterpret_cast<TextureSamplerData&>(sampler.Get());
+    auto& data = sampler.Get();
     data.desc.magFilter = 0;
     data.desc.minFilter = 0;
     data.desc.mipFilter = 1;

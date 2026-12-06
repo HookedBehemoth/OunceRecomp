@@ -6,6 +6,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_Parameter.h"
 #include "agl/agl_RenderTarget.h"
+#include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_EnvUniformBlock.h"
 #include "gsys/gsys_PointerRing.h"
 #include "gsys/gsys_ResourceLoad.h"
@@ -1127,7 +1128,7 @@ static_assert(NN_OFFSETOF(FoliageDefaultTextures, pTexture) == 0x18);
 struct ProjectionShadowTexture {
     u8 unk000[0x1c0] = {};
     agl::TextureSampler sampler;                 // +0x1c0
-    u8 unk240[0x5d8 - 0x240] = {};
+    u8 unk2b8[0x5d8 - 0x2b8] = {};
 };
 static_assert(NN_OFFSETOF(ProjectionShadowTexture, sampler) == 0x1c0);
 static_assert(sizeof(ProjectionShadowTexture) == 0x5d8);

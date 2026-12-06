@@ -50,13 +50,13 @@ enum ImageSlot : u32 {
 };
 
 const agl::RegisteredTextureData& AsTexture(const ShadowViewSource& source) {
-    return reinterpret_cast<const agl::RegisteredTextureData&>(source);
+    return source;
 }
 
 agl::TextureSampler& AsSampler(const void* pSampler) { return *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)); }
 
 void Show(ShadowTextureSampler& sampler, const ShadowViewSource& source) {
-    reinterpret_cast<agl::TextureSamplerData&>(sampler).Show(AsTexture(source));
+    sampler.Show(AsTexture(source));
 }
 
 class Simulation {
@@ -86,7 +86,7 @@ private:
     void BindImage(const agl::ShaderProgram& program, u32 slot, agl::record::Image& image);
     void Dispatch(s32 groupsY) { nn::gfx::CommandBuffer(m_Holder.pCommands).Dispatch(m_Groups, groupsY, 1); }
     void WaitForWrite(agl::record::Image& image) {
-        agl::record::Barrier(m_Holder, reinterpret_cast<const agl::record::BarrierTarget&>(image.Get()), {1});
+        agl::record::Barrier(m_Holder, image.Get(), {1});
     }
 
     void Start();
@@ -131,7 +131,7 @@ void Simulation::BindBlocks(const agl::ShaderProgram& program, bool hasForces) {
     bind(m_View.block, 0);
     if (!hasForces) return;
     for (u32 i = 0; i < EnvFluid::ForceCount; ++i) {
-        bind(reinterpret_cast<const agl::UniformBlock&>(m_Fluid.forceBlocks[i].block), i + 1);
+        bind(m_Fluid.forceBlocks[i].block, i + 1);
     }
 }
 
@@ -145,7 +145,7 @@ void Simulation::BindAreaTextures(const agl::ShaderProgram& program) {
     const auto& textures = m_Fluid.areaTextures[area < EnvFluid::AreaCount ? area : 0];
     for (u32 i = 0; i < EnvFluid::DrawnTextureCount; ++i) {
         const bool isThere = textures[i].isThere > 0;
-        BindTexture(program, Texture_Area + i, isThere ? static_cast<const void*>(textures[i].sampler) : scene::GetSystemTextures().pFluid);
+        BindTexture(program, Texture_Area + i, isThere ? static_cast<const void*>(&textures[i].sampler) : scene::GetSystemTextures().pFluid);
     }
 }
 

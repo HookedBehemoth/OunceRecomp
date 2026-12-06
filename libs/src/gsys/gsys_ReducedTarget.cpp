@@ -31,7 +31,7 @@ static_assert(NN_OFFSETOF(ReducedTargetEvent, kind) == 0x14);
 static_assert(NN_OFFSETOF(ReducedTargetEvent, pViewport) == 0x20);
 
 agl::RenderBuffer& GetReducedBuffer(Entry& entry) { return entry.reducedBuffer; }
-agl::TextureSamplerData& GetReducedSampler(Entry& entry) { return reinterpret_cast<agl::TextureSamplerData&>(entry.reducedTexture); }
+agl::TextureSamplerData& GetReducedSampler(Entry& entry) { return entry.reducedTexture; }
 agl::DynamicTexture& GetTexture(void* pTexture) { return *static_cast<agl::DynamicTexture*>(pTexture); }
 
 bool HasQuarter(const RenderPassConfig& config, const Entry& entry) {
@@ -70,7 +70,7 @@ void SetUpTargets(const RenderPassConfig& config, agl::DrawHolder& holder, agl::
 }
 
 void WaitForColor(agl::DrawHolder& holder, const agl::record::ShownTexture& texture) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {nn::gfx::BarrierBit_OrderFragments});
+    agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
 }  // namespace
@@ -103,7 +103,7 @@ void EndReducedTarget(RenderPassConfig& config, agl::DrawHolder& holder, u32 vie
     WaitForColor(holder, agl::record::GetShown(*buffer.GetRenderTargetColor(0)));
     Tell(config, holder, viewSlot, ReducedTargetEvent::Kind_ReducedEnd, buffer, entry.reducedViewport);
     agl::DepthBufferDraw::Get(entry.depthBuffer)
-        .DrawSmallColor(holder, false, GetReducedSampler(entry), agl::record::GetShown(entry.blurTextureA),
+        .DrawSmallColor(holder, false, GetReducedSampler(entry), entry.blurTextureA,
                         (config.flags & RenderPassConfig::Flag_ReducedByDepth) != 0);
     buffer.SetRenderTargetDepth(nullptr);
     agl::record::FreeTexture(entry.pReducedTexture);

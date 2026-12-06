@@ -191,8 +191,11 @@ private:
         Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture | (takesL2 ? nn::gfx::BarrierBit_InvalidateL2Cache : 0u));
     }
     void Barrier(u32 bits) { nn::gfx::CommandBuffer(holder.pCommands).Barrier(bits); }
-    void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
-    void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
+    void SetViewport() {
+        const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+        agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
+    }
+    void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
     bool IsHighlighted() const { return (view.flags54dc & RmViewRecord::Flag54dc_Highlight) != 0; }
     RmViewRecord& GetIndexedView() {
@@ -310,7 +313,7 @@ void OpaqueXluStep::DrawReflection() {
     WriteTextures(kTextures_Reflection);
     pipeline.pReflection->Draw(holder, view.viewSlot, *static_cast<const agl::RenderBuffer*>(GetViewTarget()));
     const ReflectionTarget& target = *pipeline.pReflection;
-    view.SetTexture(kSlot_Reflection, GetRecord(target.pRecords, target.recordCount, view.viewSlot).texture);
+    view.SetTexture(kSlot_Reflection, &GetRecord(target.pRecords, target.recordCount, view.viewSlot).texture);
 }
 
 void OpaqueXluStep::DrawDepth() {
@@ -329,7 +332,7 @@ bool OpaqueXluStep::BeginGBuffer() {
         DrawLinearDepthSteps(GetDeferred(), holder, 0, &view);
     }
     if ((pipeline.flags2ef8 & RenderPipeline::Flag2ef8_NoGBuffer) != 0) return false;
-    return gsys::BeginGBuffer(GetFormat(), holder, reinterpret_cast<agl::RenderBuffer&>(GetEntry().targetViewport));
+    return gsys::BeginGBuffer(GetFormat(), holder, GetEntry().targetBuffer);
 }
 
 /// The passes read a softened copy of the depth. False: the options have it off
@@ -339,7 +342,7 @@ bool OpaqueXluStep::MakeSoftEdgeDepth() {
     RmViewTextureState& state = view.textureStates[kSlot_Depth];
     if (state.pSaved == nullptr) {
         state.pSaved = view.pTextures[kSlot_Depth];
-        view.SetTexture(kSlot_Depth, GetEntry().softEdgeDepth);
+        view.SetTexture(kSlot_Depth, &GetEntry().softEdgeDepth);
     }
     CopySoftEdgeDepth(config, holder, view.viewSlot, (options.softEdgeOptions & 1) == 0, (options.softEdgeUnk & 1) != 0);
     return true;
@@ -461,11 +464,10 @@ void OpaqueXluStep::DrawGBufferVfx() {
     }
     auto* pManager = reinterpret_cast<VfxManager*>(GetVfxManager());
     const auto& views = *static_cast<const VfxViewSetHolder*>(GetDeferred());
-    auto& vfxView = reinterpret_cast<VfxDrawView&>(view);
-    auto* pGfx = reinterpret_cast<VfxGfxContext*>(&holder);
+    auto* pGfx = &holder.GetJobHolder();
     const auto& textures = *static_cast<const VfxPrimitiveTextures*>(hr_pSystemTextures);
-    DrawVfxMethods14And15(views, pGfx, vfxView, false, pManager, textures);
-    DrawVfxMethods11And12(views, pGfx, vfxView, false, pManager, textures);
+    DrawVfxMethods14And15(views, pGfx, view, false, pManager, textures);
+    DrawVfxMethods11And12(views, pGfx, view, false, pManager, textures);
     const bool hasBlend = (view.passes[kPass_GBufferXlu].flags & RenderPassEntry::Flag_On) != 0;
     if (hasBlend || (pipeline.flags2ef9 & RenderPipeline::Flag2ef9_GBufferXlu) != 0) {
         agl::record::PopTarget(holder);
@@ -617,7 +619,7 @@ void OpaqueXluStep::DrawDeferredShading() {
 void OpaqueXluStep::DrawOutlines() {
     if ((view.passes[kPass_Outline].flags & RenderPassEntry::Flag_On) == 0 || pipeline.pOutlineDepth->isOn != 1) return;
     EndViewTarget();
-    const f32* pArea = reinterpret_cast<const agl::RenderBuffer&>(GetEntry().targetViewport).GetPhysicalArea();
+    const f32* pArea = GetEntry().targetBuffer.GetPhysicalArea();
     OutlineDepth::View& outline = *pipeline.pOutlineDepth->ppViews[view.viewSlot];
     outline.SetSize(static_cast<s32>(pArea[2] - pArea[0]), static_cast<s32>(pArea[3] - pArea[1]));
     outline.Begin(holder);
@@ -689,8 +691,8 @@ void OpaqueXluStep::ReturnDepth() {
     depthBuffer.pSavedDepth = nullptr;
     if ((entry.flags & RenderPassConfigEntry::Flag_DepthTargetChanged) == 0) return;
     RenderTargetFormat& format = *entry.pFormat;
-    reinterpret_cast<agl::TargetData&>(format.depthTarget)
-        .Show(*reinterpret_cast<const agl::RegisteredTextureData*>(depthBuffer.pDepth), format.depthTargetLevel, format.depthTargetLayer);
+    format.depthTarget.Show(*depthBuffer.pDepth, format.depthTarget.level,
+                            format.depthTarget.layer);
     entry.flags &= ~RenderPassConfigEntry::Flag_DepthTargetChanged;
 }
 

@@ -31,7 +31,7 @@ void BindBlurTexture(void* pTexture, VfxGfxContext& context) {
     constexpr u8 kClamp = 7;
     agl::record::Sampler sampler(true);
     sampler.Set(pTexture);
-    auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+    auto& data = sampler.Get();
     data.desc.magFilter = data.desc.minFilter = kLinear;
     data.desc.mipFilter = kNoMip;
     data.desc.wrap[0] = kRepeat;

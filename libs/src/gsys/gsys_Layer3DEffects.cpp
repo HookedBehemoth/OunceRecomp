@@ -127,8 +127,11 @@ private:
         agl::record::PopTarget(holder);
     }
     void EndViewTarget() { EndTarget(GetViewTarget()); }
-    void SetViewport() { agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view)); }
-    void WriteTextures(s32 pass) { reinterpret_cast<agl::SystemTextureTable&>(view).Write(static_cast<u32>(pass)); }
+    void SetViewport() {
+        const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+        agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
+    }
+    void WriteTextures(s32 pass) { view.WriteTextureTable(static_cast<u32>(pass)); }
     void CallJobs(s32 pass) { CallPassJobs(view, holder, static_cast<u32>(pass)); }
     bool IsPassOn(s32 pass) const { return (view.passes[pass].flags & RenderPassEntry::Flag_On) != 0; }
     RmViewRecord& GetView(u32 index) {
@@ -159,7 +162,7 @@ private:
 
 void EffectStep::MakeHalfColor(bool isFlagSet) {
     DrawHalfColor(*pipeline.pPassConfig, holder, view.viewSlot, isFlagSet ? 0u : 1u);
-    view.SetTexture(kSlot_HalfColor, pipeline.pPassConfig->GetEntry(view.viewSlot).halfColor);
+    view.SetTexture(kSlot_HalfColor, &pipeline.pPassConfig->GetEntry(view.viewSlot).halfColor);
 }
 
 /// The layers drawn into the reduced target, or without one into the view's (pass_scene_layers_b)
@@ -244,10 +247,8 @@ void EffectStep::DrawShadowMaskTemp() {
     const bool isReduced = (flags & ShadowMask::Flag_Reduced) != 0;
     const bool hasReducedTextureB = isReduced && (flags & ShadowMask::Flag_WholeTextureB) == 0;
     auto& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
-    const void* pDepthTarget = isReduced ? static_cast<const void*>(depth.reducedTextureC) : depth.textureC;
-    void* pDepthTexture = hasReducedTextureB ? static_cast<void*>(depth.reducedTextureB) : depth.textureB;
-    shadow.pShadowMask->Draw(holder, view.viewSlot, target, *static_cast<const agl::RenderTargetDepth*>(pDepthTarget),
-                             *static_cast<const agl::RegisteredTextureData*>(pDepthTexture));
+    shadow.pShadowMask->Draw(holder, view.viewSlot, target, isReduced ? depth.reducedTextureC : depth.textureC,
+                             hasReducedTextureB ? depth.reducedTextureB[0] : depth.textureB[0]);
 }
 
 void EffectStep::FreeLightTexture() {
@@ -299,14 +300,13 @@ void EffectStep::DrawDepthOfField() {
         u8 flags = 0;       // +0x2c8
     };
     static_assert(NN_OFFSETOF(Camera, flags) == 0x2c8);
-    auto& targets = reinterpret_cast<agl::record::ViewTargets&>(view);
-    const auto& camera = *reinterpret_cast<const Camera*>(targets.pOptions);
-    agl::RenderTarget* pDepth = targets.pBuffer->GetRenderTargetDepth();
+    const auto& camera = *reinterpret_cast<const Camera*>(view.pCameras);
+    agl::RenderTarget* pDepth = view.pViewport->GetRenderTargetDepth();
     if (!hasTexture && pDepth == nullptr) return;
     const agl::RegisteredTextureData& depth =
-        hasTexture ? *reinterpret_cast<const agl::RegisteredTextureData*>(entry.depthBuffer.textureB) : agl::record::GetShown(*pDepth);
+        hasTexture ? static_cast<const agl::RegisteredTextureData&>(entry.depthBuffer.textureB[0]) : agl::record::GetShown(*pDepth);
     reinterpret_cast<DofStage&>(*helper.pPost70)
-        .Draw(holder, view.viewSlot, *targets.pBuffer, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
+        .Draw(holder, view.viewSlot, *view.pViewport, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
               camera.farZ);
 }
 
@@ -314,20 +314,17 @@ void EffectStep::DrawRadialBlurs() {
     const ViewItemRenderer& items = pipeline.itemRenderer;
     RadialBlur* pBlur = items.pRadialBlur;
     if (pBlur == nullptr || items.pOptions->radialBlur != 1) return;
-    const auto texture = [](void* pTexture) -> const agl::RegisteredTextureData& {
-        return *static_cast<const agl::RegisteredTextureData*>(pTexture);
-    };
     const u32 slot = view.viewSlot;
     RenderPassConfigEntry& entry = GetIndexedEntry();
     agl::RenderBuffer& target = *static_cast<agl::RenderBuffer*>(GetViewTarget());
     if (pBlur->count >= 1) {
-        pBlur->Begin(holder, slot, texture(entry.halfColor));
-        pBlur->DrawObjects(holder, slot, target, texture(entry.halfColor));
+        pBlur->Begin(holder, slot, entry.halfColor);
+        pBlur->DrawObjects(holder, slot, target, entry.halfColor);
         pBlur->End(slot);
     }
     if ((pBlur->viewMask >> (slot & 31u) & 1) == 0) return;
-    pBlur->Begin(holder, slot, texture(entry.halfColor));
-    pBlur->DrawMiddle(holder, slot, target, texture(entry.blurTextureA));
+    pBlur->Begin(holder, slot, entry.halfColor);
+    pBlur->DrawMiddle(holder, slot, target, entry.blurTextureA);
     pBlur->End(slot);
 }
 
@@ -335,8 +332,7 @@ void EffectStep::DrawMotionBlur() {
     const RenderViewHelper& helper = pipeline.viewHelper;
     if (helper.pOptions->motionBlur != 1 || helper.pMotionBlur == nullptr) return;
     RenderPassConfigEntry& entry = GetEntry();
-    const MotionBlur::Textures textures = {reinterpret_cast<const agl::RegisteredTextureData*>(entry.blurTextureB),
-                                           reinterpret_cast<agl::DynamicTexture*>(entry.blurTextureA)};
+    const MotionBlur::Textures textures = {&entry.blurTextureB, &entry.blurTextureA};
     helper.pMotionBlur->Draw(holder, textures);
 }
 
@@ -363,11 +359,11 @@ void EffectStep::DrawVfxMethod(u32 method) {
 void* EffectStep::GetBloomDepth() {
     RenderPassConfigEntry& entry = pipeline.pPassConfig->GetEntry(static_cast<u32>(viewIndex));
     agl::DepthBufferEx& depth = entry.depthBuffer;
-    if ((pipeline.flags2ee0 & RenderPipeline::Flag2ee0_BloomDepth) == 0) return depth.linearDepth;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0) return depth.reducedTextureB;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0) return depth.textureB;
-    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return depth.reducedLinearDepth;
-    return depth.linearDepth;
+    if ((pipeline.flags2ee0 & RenderPipeline::Flag2ee0_BloomDepth) == 0) return &depth.linearDepth;
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedTextureB) != 0) return &depth.reducedTextureB[0];
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_DepthOfField) != 0) return &depth.textureB[0];
+    if ((entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0) return &depth.reducedLinearDepth;
+    return &depth.linearDepth;
 }
 
 /// Whether the translucent models' depth was drawn
@@ -487,19 +483,18 @@ void EffectStep::DrawSmaa(void* pBuffer, const agl::Viewport* pViewport) {
     const bool isReady = !engine::HasVirtuals(&output, engine::pEmptySmaaOutput);
     if (!isReady || (helper.noSmaaOutput & 1) != 0) {
         constexpr agl::record::BarrierStages kStages = {2};
-        agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(entry.blurTextureA), kStages);
-        settings.Draw(holder, view.viewSlot, *static_cast<agl::RenderBuffer*>(pBuffer), *pViewport,
-                      reinterpret_cast<agl::TextureSamplerData&>(entry.blurTextureA));
+        agl::record::Barrier(holder, entry.blurTextureA, kStages);
+        settings.Draw(holder, view.viewSlot, *static_cast<agl::RenderBuffer*>(pBuffer), *pViewport, entry.blurTextureA);
         return;
     }
     const SmaaSettings::View& record = settings.GetView(view.viewSlot);
     SmaaInput input;
     input.pView = &view;
-    input.pColor = entry.blurTextureA;
-    input.pLinearDepth = entry.depthBuffer.linearDepth;
+    input.pColor = &entry.blurTextureA;
+    input.pLinearDepth = &entry.depthBuffer.linearDepth;
     const bool hasReducedDepth = (entry.flags8 & RenderPassConfigEntry::Flag8_ReducedDepth) != 0;
-    input.pReducedDepth = hasReducedDepth ? entry.depthBuffer.reducedLinearDepth : nullptr;
-    input.pTextureB = entry.depthBuffer.textureB;
+    input.pReducedDepth = hasReducedDepth ? &entry.depthBuffer.reducedLinearDepth : nullptr;
+    input.pTextureB = &entry.depthBuffer.textureB[0];
     input.pBuffer = pBuffer;
     input.pViewport = pViewport;
     if ((settings.flags & SmaaSettings::Flag_History) != 0) input.pHistory = record.pHistory;
@@ -529,7 +524,7 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
             EndAntiAliasingColor(config, view.viewSlot);
         } else {
             RenderPassConfigEntry& entry = GetEntry();
-            DrawSmaa(entry.preToneTarget, &entry.preToneViewport);
+            DrawSmaa(&entry.preToneBuffer, &entry.preToneViewport);
         }
         hasOutput = false;
         result = 0;
@@ -544,7 +539,7 @@ void EffectStep::DrawAntiAliasing(bool isToneMapped, u8& result) {
 void EffectStep::DrawAfterToneMapping(bool isToneMapped) {
     if (!IsPassOn(kPass_AfterToneMapping)) return;
     RenderPassConfigEntry& entry = GetEntry();
-    void* pTarget = isToneMapped ? GetViewTarget() : static_cast<void*>(entry.preToneTarget);
+    void* pTarget = isToneMapped ? GetViewTarget() : static_cast<void*>(&entry.preToneBuffer);
     const agl::Viewport* pViewport = isToneMapped ? view.pViewport528 : &entry.preToneViewport;
     agl::record::BeginTargets(holder, *static_cast<agl::RenderBuffer*>(pTarget), 0);
     agl::record::SetViewport(holder, *pViewport, *static_cast<const agl::RenderBuffer*>(pTarget));

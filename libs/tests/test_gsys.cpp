@@ -37,7 +37,7 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 }
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
-void gsys::RefreshDepthView(ShadowDepthViewInfo*, const void*) {}
+void gsys::RefreshDepthView(agl::RegisteredTextureData*, const void*) {}
 void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
@@ -353,8 +353,8 @@ void TestJobRecordHelpers() {
     pview.occluderIndexThreshold = 12;
     gsys::JobPass pass{};
     pass.viewSlot = 1;
-    pass.viewCount = 1;
-    pass.pViews = &pview;
+    pass.cameraCount = 1;
+    pass.pCameras = &pview;
     gsys::RenderPassKey key;
     key.viewIndex = 0;
     key.passByte = 4;
@@ -364,12 +364,12 @@ void TestJobRecordHelpers() {
     key.scissor[3] = 720.0f;
     gsys::ArenaSlot slots[2]{};
     gsys::JobContextInputs in{};
-    in.job = 0xdeadbeefu;
+    in.job = reinterpret_cast<agl::DrawHolder*>(0xdeadbeefu);
     in.pSlots = slots;
     in.coreIndex = 0;
 
     (void)gsys::SetupJobContext(ctx, pass, key, in);
-    NN_TEST_CHECK(ctx.job == 0xdeadbeefu);
+    NN_TEST_CHECK(ctx.job == reinterpret_cast<agl::DrawHolder*>(0xdeadbeefu));
     NN_TEST_CHECK(ctx.viewIndex == 0u);
     NN_TEST_CHECK(ctx.passByte == 4u);
     NN_TEST_CHECK(ctx.rectArea == 1280u * 720u);

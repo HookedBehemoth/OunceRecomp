@@ -29,7 +29,7 @@ void BindUniform(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void CountVisibility(LocalShadowLight& light, agl::DrawHolder& holder, const agl::ShaderProgram& program,

@@ -193,7 +193,7 @@ private:
         const agl::PrimitiveShapeVertexArrays& arrays = agl::record::GetShapeVertexArrays();
         const agl::PrimitiveShapeMeshes& meshes = agl::record::GetShapeMeshes();
         const agl::VertexArray& array = isSphere ? arrays.unk968 : arrays.unkf08;
-        const auto& indices = isSphere ? meshes.spheres[2].triangles : reinterpret_cast<const agl::IndexStream&>(meshes.sphere);
+        const auto& indices = isSphere ? meshes.spheres[2].triangles : meshes.sphere;
         agl::record::BindVertexStates(m_Holder, array);
         agl::record::BindVertexBuffers(m_Holder, array);
         agl::record::DrawIndices(m_Holder, indices, indices.primitive, 1);
@@ -218,9 +218,9 @@ private:
 const BakeLightParam* BakeLightParam::GetParent() const {
     if (pParent == nullptr || pLink == nullptr || pLink->id != linkId || pLink->pTarget == nullptr) return nullptr;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(engine::pBakeLightParamType) = engine::pSettingsTypeVtable + agl::kVirtualTableHeader;
+    engine::pBakeLightParamType = engine::pSettingsTypeVtable + 2;
     void* pTarget = pLink->pTarget;
-    return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, engine::pBakeLightParamType));
+    return static_cast<const BakeLightParam*>(engine::CallVirtual<void*>("settings_cast", 0, pTarget, &engine::pBakeLightParamType));
 }
 
 f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags) const {

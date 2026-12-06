@@ -40,19 +40,27 @@ struct JobHolder {
     u64 reserved00 = 0;
     nn::gfx::CommandBuffer commandBuffer{};        // +0x008 (its state flags +0x009, the NVN buffer +0x0d8)
     u8 reserved0E0[0x30] = {};
-    u64 boundState = 0;                            // +0x110: cleared when a target is popped
+    void* boundState = nullptr;                    // +0x110: cleared when a target is popped
     s32 targetDepth = 0;                           // +0x118: the target stack's depth
     u8 reserved11C[4] = {};
     RenderTarget* const* ppTargets = nullptr;      // +0x120: the target stack
     u8 reserved128[0x40] = {};
     u8 savedFlags = 0;                             // +0x168: bit 0 cleared when a target is popped; bit 1 restored
                                                    // into the command buffer's state flags
+    u8 reserved169[0x182 - 0x169] = {};
+    union {
+        u8 jobKind = 0;                            // +0x182
+        u8 geometryModeLocked;                     // +0x182 (VfxGfxContext)
+    };
+    u8 reserved183[5] = {};
 };
 static_assert(NN_OFFSETOF(JobHolder, commandBuffer) == 0x08);
 static_assert(NN_OFFSETOF(JobHolder, boundState) == 0x110);
 static_assert(NN_OFFSETOF(JobHolder, targetDepth) == 0x118);
 static_assert(NN_OFFSETOF(JobHolder, ppTargets) == 0x120);
 static_assert(NN_OFFSETOF(JobHolder, savedFlags) == 0x168);
+static_assert(NN_OFFSETOF(JobHolder, geometryModeLocked) == 0x182);
+static_assert(sizeof(JobHolder) == 0x188);
 
 /// A shape's program for one pass
 struct ShapePass {

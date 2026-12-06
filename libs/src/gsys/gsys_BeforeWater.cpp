@@ -40,7 +40,7 @@ struct Size {
     bool isHalf = false;
 };
 
-agl::RenderBuffer& GetBuffer(RenderPassConfigEntry& entry) { return reinterpret_cast<agl::RenderBuffer&>(entry.halfColorBuffer); }
+agl::RenderBuffer& GetBuffer(RenderPassConfigEntry& entry) { return entry.halfColorBuffer; }
 
 void SetViewport(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
     agl::record::LocalBuffer local;   // (its viewport alone)
@@ -49,11 +49,10 @@ void SetViewport(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
 }
 
 /// f_80277e30: without a look at whether there are emitters
-void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& viewRecord, RenderPassConfig& config, s32 coreTextureId, u32 method, Size size) {
-    const auto& view = reinterpret_cast<const VfxDrawView&>(viewRecord);
+void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& view, RenderPassConfig& config, s32 coreTextureId, u32 method, Size size) {
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
     if (!view.IsVfxEnabled() || pManager == nullptr) return;
-    const VfxViewRecord& entry = reinterpret_cast<const VfxViewSet&>(config).GetRecord(view.index);
+    const VfxViewRecord& entry = reinterpret_cast<const VfxViewSet&>(config).GetRecord(view.viewSlot);
     const u32 set = size.isHalf ? 1u : 0u;
     const bool hasSets = (pManager->flags & VfxManager::Flag_AltTargets) != 0;
     const VfxRenderTarget& depth = hasSets ? entry.altTargets[set].target : entry.defaultTarget;
@@ -62,22 +61,22 @@ void DrawEffects(agl::DrawHolder& holder, const RmViewRecord& viewRecord, Render
     pManager->pSystem->SetCoreTexture(core, nn::gfx::DescriptorSlot(static_cast<u64>(depth.textureSlot)));
 
     nn::vfx::CameraBlock block{};
-    view.pCameras[0].CopyToCameraBlock(block);
+    CopyCameraToVfxBlock(view.pCameras[0], block);
     const auto& m = block.view;
     for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));
     const nn::util::Float2 area = entry.viewportSlots[set].viewport.GetSize();
     block.width = area.x;
     block.height = area.y;
     block.pGfxContext = &holder;
-    block.viewIndex = view.index;
+    block.viewIndex = view.viewSlot;
     block.method = method;
     block.variation = 1;
-    block.texture = view.textureTables[0].GetCurrentTexture();
+    block.texture = GetVfxTableSlot(view.textureTables[0]);
     block.targetD0 = -1;
     block.targetD4 = -1;
-    block.pGroups = view.pGroups;
-    const bool includesLast = (view.flags & VfxDrawView::Flag_IncludeLastGroup) != 0;
-    pManager->DrawMethodDispatch(reinterpret_cast<VfxGfxContext*>(&holder), view.pGroups->groups, view.pGroups->count, 1u << method, block, includesLast);
+    block.pGroups = view.pShadowHolder;
+    const bool includesLast = (view.vfxFlags & RmViewRecord::Flag_IncludeLastGroup) != 0;
+    pManager->DrawMethodDispatch(&holder.GetJobHolder(), view.pShadowHolder->vfxGroups, view.pShadowHolder->vfxGroupCount, 1u << method, block, includesLast);
 }
 
 /// The translucent models' depth, where the options ask for it
@@ -113,9 +112,9 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
     agl::record::LocalDepthTarget depthTarget;
     void* pDepth = nullptr;
     if (size.isHalf) {
-        buffer.SetRenderTargetDepth(reinterpret_cast<agl::RenderTargetDepth*>(depths.halfTarget));
+        buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
     } else {
-        const auto& picture = reinterpret_cast<const agl::RenderBuffer&>(entry.targetViewport);
+        const auto& picture = entry.targetBuffer;
         const f32* pPicture = picture.GetPhysicalArea();
         buffer.SetPhysicalArea(pPicture[0], pPicture[1], pPicture[2], pPicture[3]);
         buffer.SetVirtualSize(picture.GetVirtualWidth(), picture.GetVirtualHeight());
@@ -135,11 +134,11 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
         agl::record::PopTarget(holder);
         agl::record::BarrierStages stages;
         stages.flags = 10;
-        agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(depth), stages);
+        agl::record::Barrier(holder, depth, stages);
     }
 
     SetViewport(holder, buffer);
-    reinterpret_cast<agl::SystemTextureTable&>(view).Write(kTable);
+    view.WriteTextureTable(kTable);
     agl::record::BeginTargets(holder, buffer, 0);
     const ColorCopyPass::SampledViews& sampled = *pass.pSampledViews;
     const u32 sampledIndex = view.viewSlot < sampled.viewCount ? view.viewSlot : 0u;
@@ -154,7 +153,7 @@ void DrawHalfColorEffects(ColorCopyPass& pass, const BeforeWaterEvent& event, Re
         agl::record::FreeTexture(pDepth);
     }
     if (agl::record::GetShown(*buffer.GetRenderTargetColor(0)).memory.pPool != nullptr) scene::Barrier(holder, kBarrier);
-    scene::SetTexture(view, kTexture_HalfColor, entry.halfColor);
+    scene::SetTexture(view, kTexture_HalfColor, &entry.halfColor);
 }
 
 /// The view's items of one kind, into the bound targets
@@ -170,12 +169,12 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
                u32 item) {
     constexpr u32 kTextureOption = 4;   // (DynamicTextureDesc::unk30, meaning unknown)
     constexpr u32 kTargets = 1u << 0 | 1u << 8;   // the first color and the depth
-    const f32* pArea = entry.scissor;
+    const f32* pArea = entry.targetBuffer.GetPhysicalArea();
     const auto index = static_cast<s32>(view.viewSlot);
     ColorCopyPass::TexturePairs::Pair& pair = pairs.pPairs[index < pairs.count ? index : 0];
     agl::DynamicTextureDesc desc;
     desc.pName = "NavigationColor";
-    desc.format = reinterpret_cast<const agl::TextureSamplerData&>(entry.blurTextureA).format;
+    desc.format = entry.blurTextureA.format;
     desc.width = static_cast<u32>(pArea[2] - pArea[0]);
     desc.height = static_cast<u32>(pArea[3] - pArea[1]);
     desc.unk30 = kTextureOption;
@@ -201,9 +200,9 @@ void DrawArrow(ColorCopyPass::TexturePairs& pairs, agl::DrawHolder& holder, RmVi
     agl::record::PopTarget(holder);
     agl::record::BarrierStages stages;
     stages.flags = 2;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(color), stages);
+    agl::record::Barrier(holder, color, stages);
     stages.flags = 10;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(depth), stages);
+    agl::record::Barrier(holder, depth, stages);
 }
 
 /// The goal's models over the picture and the arrow's into its textures (f_802780d0)
@@ -232,12 +231,12 @@ void DrawHalfColorEffectsAfterWater(const BeforeWaterEvent& event, RenderPassCon
     constexpr u32 kMethods[] = {VfxDrawMethod_SceneTranslucent, VfxDrawMethod_FogPrePass, VfxDrawMethod_AfterDof};
     agl::DrawHolder& holder = *event.pHolder;
     agl::RenderBuffer& buffer = GetBuffer(entry);
-    buffer.SetRenderTargetDepth(reinterpret_cast<agl::RenderTargetDepth*>(reinterpret_cast<EntryDepths&>(entry).halfTarget));
+    buffer.SetRenderTargetDepth(&entry.depthBuffer.reducedTextureC);
     SetViewport(holder, buffer);
     agl::record::BeginTargets(holder, buffer, 0);
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
     for (const u32 method : kMethods) {
-        VfxManager::DrawSceneMethod(reinterpret_cast<const VfxDrawView&>(*event.pView), reinterpret_cast<VfxGfxContext*>(&holder),
+        VfxManager::DrawSceneMethod(*event.pView, &holder.GetJobHolder(),
                                     reinterpret_cast<const VfxViewSet&>(*event.pPipeline->pPassConfig), method, kVariation, nullptr,
                                     VfxViewKind::Methods11And12, pManager, pManager);
     }
@@ -254,7 +253,7 @@ void DrawLastEffects(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     scene::BeginView(holder, view);
     auto* pManager = static_cast<VfxManager*>(scene::GetVfxManager());
-    VfxManager::DrawSceneMethod(reinterpret_cast<const VfxDrawView&>(view), reinterpret_cast<VfxGfxContext*>(&holder),
+    VfxManager::DrawSceneMethod(view, &holder.GetJobHolder(),
                                 reinterpret_cast<const VfxViewSet&>(config), kMethod, 0, nullptr, VfxViewKind::None, pManager, pManager);
     pass.pFogSource->DrawReduced(holder, view.viewSlot, view);
     scene::EndView(holder, view);

@@ -4,6 +4,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureFormat.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Frustum.h"
@@ -58,24 +59,6 @@ static_assert(sizeof(Viewport) == 0x28);
 
 // agl's dynamic texture allocator (dta): the frame's temporary textures
 struct DynamicTextureAllocator;
-
-// A dynamic texture's description (0x38 bytes)
-struct DynamicTextureDesc {
-    const char* pName = nullptr;                            // +0x00
-    TextureFormat format = TextureFormat::Invalid;          // +0x08: an agl texture format
-    u8 reserved09[3] = {};
-    u32 type = 1;                   // +0x0c
-    u32 width = 0;                  // +0x10
-    u32 height = 0;                 // +0x14
-    u32 depth = 1;                  // +0x18
-    u32 mipLevels = 1;              // +0x1c
-    GPUMemAddress* pExtra = nullptr;   // +0x20: gets the memory of the texture's extra part
-    u32 unk28 = 0;                  // +0x28
-    u32 samples = 0;                // +0x2c
-    u32 unk30 = 0;                  // +0x30
-    u32 unk34 = 0;                  // +0x34
-};
-static_assert(sizeof(DynamicTextureDesc) == 0x38);
 
 // The engine's (dta_alloc / dta_free)
 TextureData* AllocDynamicTexture(DynamicTextureAllocator* pAllocator, JobHolder& holder, const DynamicTextureDesc& desc,
@@ -266,20 +249,29 @@ struct DepthBufferEx {
     u8 unk0015[3] = {};
     u32 frame = 0;                               // +0x0018
     u8 unk001c[0x120 - 0x1c] = {};
-    u8 linearDepth[0x408 - 0x120] = {};          // +0x0120: a texture sampler; linearDepth, textureB, textureC: whole size
-    void* pDepth = nullptr;                      // +0x0408: the depth it is made from
-    void* pSavedDepth = nullptr;                 // +0x0410: the one to go back to
+    TextureSamplerData linearDepth;              // +0x0120: a texture sampler; linearDepth, textureB, textureC: whole size
+    u8 reserved0218[0x408 - 0x120 - sizeof(TextureSamplerData)] = {};
+    const RegisteredTextureData* pDepth = nullptr;   // +0x0408: the depth it is made from
+    const RegisteredTextureData* pSavedDepth = nullptr;   // +0x0410: the one to go back to
     u8 unk0418[0x420 - 0x418] = {};
-    u8 textureB[0x920 - 0x420] = {};             // +0x0420: a texture sampler (meaning U)
-    u8 textureC[0xb38 - 0x920] = {};             // +0x0920
-    u8 reducedLinearDepth[0xe38 - 0xb38] = {};   // +0x0b38: the same three of the reduced depth
-    u8 reducedTextureB[0x1218 - 0xe38] = {};     // +0x0e38
+    TextureSamplerData textureB[2];              // +0x0420: a texture sampler (meaning U)
+    u8 reserved0610[0x920 - 0x420 - 2 * sizeof(TextureSamplerData)] = {};
+    RenderTargetDepth textureC;                  // +0x0920
+    u8 reserved0a28[0xb38 - 0x920 - sizeof(RenderTargetDepth)] = {};
+    TextureSamplerData reducedLinearDepth;       // +0x0b38: the same three of the reduced depth
+    u8 reserved0c30[0xe38 - 0xb38 - sizeof(TextureSamplerData)] = {};
+    TextureSamplerData reducedTextureB[2];       // +0x0e38
+    u8 reserved1028[0x1218 - 0xe38 - 2 * sizeof(TextureSamplerData)] = {};
     const void* pReducedLevelPool = nullptr;     // +0x1218: null: there is no such level (meaning U)
     u8 reserved1220[0x1338 - 0x1220] = {};
-    u8 reducedTextureC[0x1550 - 0x1338] = {};    // +0x1338
-    u8 quarterLinearDepth[0x1850 - 0x1550] = {}; // +0x1550: a texture sampler (the name is a guess)
-    u8 unk1850[0x1f68 - 0x1850] = {};
-    u8 unk1f68[0x2a98 - 0x1f68] = {};            // +0x1f68: a texture sampler the occlusion's blur reads (meaning U)
+    RenderTargetDepth reducedTextureC;           // +0x1338
+    u8 reserved1440[0x1550 - 0x1338 - sizeof(RenderTargetDepth)] = {};
+    TextureSamplerData quarterLinearDepth;       // +0x1550: a texture sampler (the name is a guess)
+    u8 reserved1648[0x1850 - 0x1550 - sizeof(TextureSamplerData)] = {};
+    TextureSamplerData unk1850[2];               // +0x1850
+    u8 reserved1a40[0x1f68 - 0x1850 - 2 * sizeof(TextureSamplerData)] = {};
+    TextureSamplerData unk1f68;                  // +0x1f68: a texture sampler the occlusion's blur reads (meaning U)
+    u8 reserved2060[0x2a98 - 0x1f68 - sizeof(TextureSamplerData)] = {};
     UniformBlock viewBlock;                      // +0x2a98: uniform AglDepthBufferExView
     ShaderStorageBlock workBlock;                // +0x2b20: storage AglDepthBufferExWork
     ShaderStorageBlock occlusionData[2];         // +0x2bb0: storage AglOcclusionDepthData

@@ -161,17 +161,12 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
     raiseDelay = find(&ResolutionSetParam::ownRaiseDelay).raiseDelay;
     lowerDelay = find(&ResolutionSetParam::ownLowerDelay).lowerDelay;
 
-    for (ResolutionNode* pNode = levels.pNext; pNode != &levels;) {
-        ResolutionNode* pNext = pNode->pNext;
-        if (pNode->pPrev != nullptr) pNode->pPrev->pNext = pNext;
-        if (pNext != nullptr) pNext->pPrev = pNode->pPrev;
-        pNode->pPrev = nullptr;
-        pNode->pNext = nullptr;
+    while (!levels.empty()) {
+        ResolutionLevel& level = levels.front();
+        levels.pop_front();
         --levelCount;
-        auto* pLevel = reinterpret_cast<ResolutionLevel*>(reinterpret_cast<u8*>(pNode) - NN_OFFSETOF(ResolutionLevel, node));
-        *reinterpret_cast<ResolutionLevel**>(pLevel) = pFreeLevels;
-        pFreeLevels = pLevel;
-        pNode = pNext;
+        level.pNextFree = pFreeLevels;
+        pFreeLevels = &level;
     }
 
     std::vector<const ResolutionLevelList*> lists;
@@ -184,12 +179,10 @@ void ResolutionControl::SetLevels(const ResolutionModesParam& modes, s32 index) 
             const u32 levelIndex = engine::FindOwner(param, &ResolutionLevelParam::ownIndex, engine::pResolutionLevelType).index;
             if (levelCount >= levelCapacity) continue;
             ResolutionLevel* pLevel = pFreeLevels;
-            pFreeLevels = *reinterpret_cast<ResolutionLevel**>(pLevel);
-            pLevel->scale = scale;
-            pLevel->index = levelIndex;
-            pLevel->node = {levels.pPrev, &levels};
-            levels.pPrev = &pLevel->node;
-            if (pLevel->node.pPrev != nullptr) pLevel->node.pPrev->pNext = &pLevel->node;
+            pFreeLevels = pLevel->pNextFree;
+            pLevel->entry.scale = scale;
+            pLevel->entry.index = levelIndex;
+            levels.push_back(*pLevel);
             ++levelCount;
         }
     }

@@ -40,10 +40,10 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
 
     View& fogView = GetView(viewSlot);
     fogView.pTextureC = &texture;
-    auto& target = reinterpret_cast<agl::RenderTargetColor&>(fogView.target);
+    auto& target = fogView.target;
     agl::record::SetTargetTexture(target, agl::record::GetShown(texture));
-    reinterpret_cast<agl::TextureSamplerData&>(fogView.samplerD).Show(texture);
-    auto& buffer = reinterpret_cast<agl::RenderBuffer&>(fogView.buffer);
+    fogView.samplerD.Show(texture);
+    auto& buffer = fogView.buffer;
     buffer.SetRenderTargetColor(0, &target);
 
     agl::record::LocalBuffer local;   // (its viewport alone)
@@ -55,8 +55,8 @@ void SceneDispatchSource::DrawReducePrepass(agl::DrawHolder& holder, u32 viewSlo
     }
     values.depth = 1.0f;
     agl::record::SetUpTargets(holder, buffer, local.viewport, kTargetColor0, kTargetColor0, values);
-    manager.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), reinterpret_cast<VfxGfxContext*>(&holder), viewSlot,
-                         VfxDrawMethod_FogPrePass, reinterpret_cast<const VfxDrawView&>(view),
+    manager.DrawByMethod(reinterpret_cast<const VfxFogSet&>(*this), &holder.GetJobHolder(), viewSlot,
+                         VfxDrawMethod_FogPrePass, view,
                          reinterpret_cast<const VfxViewSet&>(config), desc.width, desc.height);
     agl::record::PopTarget(holder);
 

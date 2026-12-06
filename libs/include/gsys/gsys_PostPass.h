@@ -53,7 +53,7 @@ inline void BindSampler(agl::JobHolder& holder, const agl::ShaderProgram& progra
     const s32 location = program.GetTextureLocation(slot);
     if (location == -1) return;
     sampler.Update();
-    agl::BindTexture(holder, location, &sampler.viewId, &sampler.samplerId);
+    agl::BindTexture(holder, location, &sampler.textureId, &sampler.samplerId);
 }
 
 inline void BindUniforms(agl::JobHolder& holder, const agl::ShaderProgram& program, const void* pData, u64 size) {
@@ -66,18 +66,18 @@ inline void DrawScreenQuad(agl::JobHolder& holder) {
     auto& vertices = const_cast<agl::VertexArray&>(agl::GetPrimitiveShapeVertexArrays().screenQuad);
     vertices.BindAttributes(holder);
     vertices.BindBuffers(holder);
-    const agl::IndexMesh& mesh = agl::GetPrimitiveShapeMeshes().screenQuad;
-    mesh.Draw(holder, mesh.indexCount, 1);
+    const agl::IndexStream& mesh = agl::GetPrimitiveShapeMeshes().screenQuad;
+    mesh.Draw(holder);
 }
 
 /// The size of a mip level of a sampled texture
 inline f32 GetLevelWidth(const ShadowTextureSampler& sampler, u32 level) {
-    return static_cast<f32>(Max1(static_cast<u32>(sampler.view.info.width) >> level));
+    return static_cast<f32>(Max1(static_cast<u32>(sampler.shape.width) >> level));
 }
 
 inline f32 GetLevelHeight(const ShadowTextureSampler& sampler, u32 level) {
-    const ShadowTextureInfo& info = sampler.view.info;
-    const u32 minHeight = info.dimension == ShadowTextureDimension::Array2d ? info.height : 1;
+    const agl::DynamicTextureShape& info = sampler.shape;
+    const u32 minHeight = info.type == agl::DynamicTextureShape::Type_1dArray ? info.height : 1;
     return static_cast<f32>(std::max<u32>(static_cast<u32>(info.height) >> level, minHeight));
 }
 

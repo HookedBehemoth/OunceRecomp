@@ -91,7 +91,7 @@ const agl::TextureSamplerData& GetNoise(const RmScene& scene) {
     constexpr u32 kNoise = 2;
     const SlotObjectBd0& noises = *scene.pBd0;
     const SlotBd0Entry& entry = noises.pEntries[noises.count > kNoise ? kNoise : 0];
-    return reinterpret_cast<const agl::TextureSamplerData&>(entry.pTexture->view);
+    return entry.pTexture->view;
 }
 
 class VolumeDraw {
@@ -165,21 +165,20 @@ const agl::ShaderProgram& VolumeDraw::Bind(Step step, u32 areaStorages, bool occ
 
 /// What three of the steps read (volume_fog_882_bind)
 void VolumeDraw::BindInputs(const agl::ShaderProgram& program) {
-    const auto& inputs = reinterpret_cast<const JobPass&>(m_View);
     u32 slot = Texture_View;
-    for (s32 texture : kViewTextures) BindTexture(program, slot++, inputs.pTextures[texture]);
+    for (s32 texture : kViewTextures) BindTexture(program, slot++, m_View.pTextures[texture]);
     BindTexture(program, Texture_Noise, &GetNoise(m_Scene));
-    BindTexture(program, Texture_Water, m_Scene.pWaterVolumes->texture);
+    BindTexture(program, Texture_Water, &m_Scene.pWaterVolumes->texture);
     BindUniforms(program, Uniform_Context, m_Fog.contextBlock);
-    JobPassView& camera = *inputs.pViews;
-    camera.flags |= 1u;
-    BindUniforms(program, Uniform_Camera, reinterpret_cast<const agl::UniformBlock&>(camera.viewBlock));
-    JobEnvBlock& env = *inputs.pEnvs;
-    if (__atomic_fetch_or(&env.written, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);
+    agl::ViewCamera& camera = *m_View.pCameras;
+    camera.flags46a |= agl::ViewCamera::Flag_Used;
+    BindUniforms(program, Uniform_Camera, camera.viewBlock);
+    EnvUniformBlock& env = m_View.envBlocks[0];
+    if (__atomic_fetch_or(&env.writeClaimed, 1u, __ATOMIC_ACQ_REL) == 0) m_View.WriteEnvBlock(0);
     BindUniforms(program, Uniform_Environment, env.block);
     if (HasFlag(EnvVolumeFog::Flag_AreaStorages) && m_Scene.unk11a5 == 1) {
-        BindStorage(program, Storage_538, *inputs.pBlock538);
-        BindStorage(program, Storage_540, *inputs.pBlock540);
+        BindStorage(program, Storage_538, *m_View.pBlocks538[0]);
+        BindStorage(program, Storage_540, *m_View.pBlocks538[1]);
     }
     if (HasOcclusionData()) BindOcclusionData(program);
 }

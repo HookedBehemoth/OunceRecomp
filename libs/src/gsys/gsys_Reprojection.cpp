@@ -73,7 +73,7 @@ void DrawReprojection(SampledViews& views, agl::DrawHolder& holder, u32 viewSlot
         buffer.buffer.SetRenderTargetColor(0, &targets[i].Get());
         buffer.Begin(holder, 0, cleared, values);
         if ((entry.flags & SampledViews::Entry::Flag_HasLast) != 0) {
-            depth.DrawByCells(holder, reinterpret_cast<agl::TextureSampler&>(entry.texture));
+            depth.DrawByCells(holder, entry.texture);
         }
         agl::record::PopTarget(holder);
     }

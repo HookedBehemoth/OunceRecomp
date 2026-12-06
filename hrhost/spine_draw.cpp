@@ -56,7 +56,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_bind_vertex
     agl::record::BindVertexStates(Holder(holder), *static_cast<const agl::VertexArray*>(array));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_barrier(const void* target, void* holder, const uint32_t* stages) {
-    agl::record::Barrier(Holder(holder), *static_cast<const agl::record::BarrierTarget*>(target), {*stages});
+    agl::record::Barrier(Holder(holder), *static_cast<const agl::GPUMemAddress*>(target), {*stages});
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_set_targets(const void* buffer, void* holder, uint32_t flags, uint32_t keep) {
     agl::record::SetTargets(Holder(holder), *static_cast<const agl::RenderBuffer*>(buffer), flags, keep);

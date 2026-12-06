@@ -2,6 +2,7 @@
 
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "agl/agl_TextureSampling.h"
 #include "nn/types.h"
 
 // The layers a display draws, each in steps recorded by worker threads. A gsys 3D layer is one of them
@@ -42,19 +43,19 @@ struct LayerStep {
     u8 displayIndex = 0;                     // +0x08
     u8 reserved09[7] = {};
     void* pDisplayTarget = nullptr;          // +0x10
-    void* pTarget = nullptr;                 // +0x18: the display's render buffer
-    void* pOwnTarget = nullptr;              // +0x20: drawn into instead (null: none)
+    RenderBuffer* pTarget = nullptr;         // +0x18: the display's render buffer
+    RenderBuffer* pOwnTarget = nullptr;      // +0x20: drawn into instead (null: none)
     Layer* pLayer = nullptr;                 // +0x28
     s32 priority = 0;                        // +0x30
     u8 reserved34[4] = {};
     const void* pCamera = nullptr;           // +0x38
     const void* pProjection = nullptr;       // +0x40
-    void* pViewport = nullptr;               // +0x48
+    Viewport* pViewport = nullptr;           // +0x48
     bool flag50 = false;                     // +0x50: the layer's Flag88_Unk15 without Flag88_Unk2
     u8 reserved51[7] = {};
     DrawHolder* pHolder = nullptr;           // +0x58
 
-    void* GetTarget() const { return pOwnTarget != nullptr ? pOwnTarget : pTarget; }
+    RenderBuffer* GetTarget() const { return pOwnTarget != nullptr ? pOwnTarget : pTarget; }
 };
 static_assert(NN_OFFSETOF(LayerStep, displayIndex) == 0x8);
 static_assert(NN_OFFSETOF(LayerStep, pTarget) == 0x18);
@@ -136,11 +137,12 @@ struct LayerDisplay {
     u8 index = 0;                        // +0x008
     u8 reserved009[7] = {};
     void* pTarget = nullptr;             // +0x010
-    u8 renderBuffer[0x528 - 0x18] = {};  // +0x018
+    RenderBuffer renderBuffer;           // +0x018
+    u8 reservedRenderBuffer[0x528 - 0x18 - sizeof(RenderBuffer)] = {};
     u8 windowBlit[0x798 - 0x528] = {};   // +0x528: begins with an agl::WindowBlit
     ListRecorder* pRecorder = nullptr;   // +0x798
     u8 reserved7a0[8] = {};
-    u8 viewport[0x28] = {};              // +0x7a8: an agl::Viewport
+    Viewport viewport;                   // +0x7a8: an agl::Viewport
     u32 flags = 0;                       // +0x7d0: Flag_*
     u8 reserved7d4[0x7f8 - 0x7d4] = {};
     u32 clearFlags = 0;                  // +0x7f8: Clear_*
@@ -256,7 +258,7 @@ struct Layer {
 
     void* const* pVirtuals = nullptr;                // +0x000
     u8 reserved008[0x50 - 8] = {};
-    u8 viewport[0x28] = {};                          // +0x050: an agl::Viewport
+    Viewport viewport;                               // +0x050: an agl::Viewport
     const void* pCamera = nullptr;                   // +0x078: null: the default one
     const void* pProjection = nullptr;               // +0x080: null: the default one
     u16 flags88 = 0;                                 // +0x088: Flag88_*
@@ -285,15 +287,15 @@ struct Layer {
     Layer* pTargetLayer = nullptr;                   // +0x218: whose own target it draws into
     u8 reserved220[8] = {};
     void* pStartTexture = nullptr;                   // +0x228: copied into the target before the steps (Flag884_StartTexture)
-    u8 startSampler[0x330 - 0x230] = {};             // +0x230: a TextureSamplerData
+    TextureSamplerData startSampler;                 // +0x230
+    u8 reserved328[8] = {};
     char* pTargetName = nullptr;                     // +0x330
     s32 targetNameSize = 0;                          // +0x338
     u8 reserved33c[0x360 - 0x33c] = {};
     void* pDither = nullptr;                         // +0x360
     u8 reserved368[8] = {};
-    u8 ownTarget[8] = {};                            // +0x370: a RenderBuffer
-    f32 ownTargetSize[2] = {};                       // +0x378
-    u8 reserved380[0x878 - 0x380] = {};
+    RenderBuffer ownTarget;                          // +0x370: a RenderBuffer
+    u8 reserved3d8[0x878 - 0x370 - sizeof(RenderBuffer)] = {};
     void* pPauseTexture = nullptr;                   // +0x878: the target's picture, kept while the layer is paused
     u32 dynamicTextureCount = 0;                     // +0x880: what the thread holds before the layer
     u16 flags884 = 0;                                // +0x884: Flag884_*
@@ -357,7 +359,7 @@ static_assert(NN_OFFSETOF(Layer, pPauseTexture) == 0x878);
 static_assert(NN_OFFSETOF(Layer, pTargetName) == 0x330);
 static_assert(NN_OFFSETOF(Layer, pDither) == 0x360);
 static_assert(NN_OFFSETOF(Layer, ownTarget) == 0x370);
-static_assert(NN_OFFSETOF(Layer, ownTargetSize) == 0x378);
+static_assert(NN_OFFSETOF(Layer, ownTarget) == 0x370);
 static_assert(NN_OFFSETOF(Layer, dynamicTextureCount) == 0x880);
 static_assert(NN_OFFSETOF(Layer, flags884) == 0x884);
 static_assert(NN_OFFSETOF(Layer, pPipeline) == 0x888);

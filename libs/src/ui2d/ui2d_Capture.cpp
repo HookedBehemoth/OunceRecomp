@@ -146,9 +146,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     const bool hasTarget = (holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0;
     if (hasTarget) agl::record::PopTarget(holder);
     constexpr u32 kFragments = 1u << 1;
-    agl::record::BarrierTarget barrier;
-    barrier.pPool = this;   // (there is something to wait for)
-    agl::record::Barrier(holder, barrier, {kFragments});
+    agl::record::Barrier(holder, {kFragments});
     agl::BeginLayerCapture(pCapture, holder, drawn.pDynamicTexture);
     agl::DrawState drawState;
     agl::record::Initialize(drawState);
@@ -165,7 +163,7 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     agl::record::Sampler shown(true);
     shown.Set(pCapture->pResult != nullptr ? pCapture->pResult : drawn.pDynamicTexture);
     agl::record::BeginTargets(holder, local.buffer, 0);
-    gsys::DrawFullTexture(holder, reinterpret_cast<gsys::ShadowTextureSampler&>(shown.Get()), {});
+    gsys::DrawFullTexture(holder, shown.Get(), {});
     agl::record::PopTarget(holder);
     agl::record::FreeTexture(pCapture->pResult);
     if ((holder.savedFlags & (agl::DrawHolder::SavedFlag_Label | agl::DrawHolder::SavedFlag_State)) != 0) {

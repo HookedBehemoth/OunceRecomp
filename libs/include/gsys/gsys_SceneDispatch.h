@@ -15,19 +15,20 @@ struct SceneDispatchSource {
         void* pTextureC = nullptr;              // +0x010: null: samplerD shows nothing
         void* pTextureE = nullptr;              // +0x018: a dynamic texture
         void* pTextureB = nullptr;              // +0x020: a dynamic texture
-        u8 sampler[0xf8] = {};                  // +0x028: a texture sampler
-        u8 samplerB[0xf8] = {};                 // +0x120: a texture sampler
-        u8 samplerC[0xf8] = {};                 // +0x218: a texture sampler
-        u8 samplerD[0xf8] = {};                 // +0x310: a texture sampler
-        u8 samplerE[0xf8] = {};                 // +0x408: a texture sampler
+        agl::TextureSamplerData sampler;        // +0x028: a texture sampler
+        agl::TextureSamplerData samplerB;       // +0x120: a texture sampler
+        agl::TextureSamplerData samplerC;       // +0x218: a texture sampler
+        agl::TextureSamplerData samplerD;       // +0x310: a texture sampler
+        agl::TextureSamplerData samplerE;       // +0x408: a texture sampler
         u8 reserved500[0x510 - 0x500] = {};
-        u8 waterBuffer[0x68] = {};              // +0x510: the render buffer before and after the water
-        u8 waterTargetA[0x108] = {};            // +0x578: its color targets
-        u8 waterTargetD[0x108] = {};            // +0x680
-        u8 waterDepthTarget[0x108] = {};        // +0x788: its depth target
-        u8 buffer[0x68] = {};                   // +0x890: the reduced passes' render buffer
-        u8 target[0x108] = {};                  // +0x8f8: its color target
-        u8 depthTarget[0xb90 - 0xa00] = {};     // +0xa00: its depth target
+        agl::RenderBuffer waterBuffer;          // +0x510: the render buffer before and after the water
+        agl::TargetData waterTargetA;           // +0x578: its color targets
+        agl::TargetData waterTargetD;           // +0x680
+        agl::TargetData waterDepthTarget;       // +0x788: its depth target
+        agl::RenderBuffer buffer;               // +0x890: the reduced passes' render buffer
+        agl::TargetData target;                 // +0x8f8: its color target
+        agl::TargetData depthTarget;            // +0xa00: its depth target
+        u8 reservedB08[0xb90 - 0xb08] = {};
     };
     struct Program {
         u8 reserved00[8] = {};
@@ -86,8 +87,8 @@ static_assert(NN_OFFSETOF(SceneDispatchSource, flags) == 0x38);
 
 struct SceneDispatch {
     struct View {
-        u8 storage[0x90] = {};              // +0x000: a storage block
-        u8 uniforms[0x118 - 0x90] = {};     // +0x090: a uniform block
+        agl::ShaderStorageBlock storage;    // +0x000: a storage block
+        agl::UniformBlock uniforms;         // +0x090: a uniform block
     };
     static_assert(NN_OFFSETOF(View, uniforms) == 0x90);
     static_assert(sizeof(View) == 0x118);
@@ -112,10 +113,10 @@ static_assert(NN_OFFSETOF(SceneDispatch, pViews) == 0x10);
 static_assert(NN_OFFSETOF(SceneDispatch, pSource) == 0x20);
 
 /// Every level and layer the two textures share is copied (pass_copy_target)
-void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to);
+void CopyTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& from, const agl::RegisteredTextureData& to);
 
 /// One level and layer of both, with a barrier before and after the copy (0: none)
-void CopyTexture(agl::DrawHolder& holder, const agl::DynamicTexture& from, const agl::DynamicTexture& to, u32 level, u32 layer,
+void CopyTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& from, const agl::RegisteredTextureData& to, u32 level, u32 layer,
                  u32 barrierBits = 0);
 
 }  // namespace gsys

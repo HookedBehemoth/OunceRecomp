@@ -22,7 +22,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
     const agl::VertexArray& quad = agl::record::GetShapeVertexArrays().screenQuad;
     agl::record::BindVertexStates(holder, quad);
     agl::record::BindVertexBuffers(holder, quad);
-    const auto& mesh = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().screenQuad);
+    const auto& mesh = agl::record::GetShapeMeshes().screenQuad;
     agl::record::DrawIndices(holder, mesh, mesh.primitive, 1);
 }
 
@@ -35,7 +35,7 @@ void DrawWholeTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program
     const auto height = static_cast<f32>(std::max<u32>(sampler.shape.height, least));
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     agl::record::SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    agl::record::BindTexture(holder, program, 0, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, 0, sampler);
     DrawScreenQuad(holder);
 }
 
@@ -56,7 +56,7 @@ public:
           m_Holder(holder),
           m_View(view),
           m_Entry(m_Config.GetEntry(view.viewSlot)),
-          m_Target(reinterpret_cast<agl::RenderBuffer&>(m_Entry.preToneTarget)) {}
+          m_Target(m_Entry.preToneBuffer) {}
 
     void Draw(const FrameOutputState& state);
     void FreeTextures();
@@ -70,7 +70,7 @@ private:
     void Copy();
     bool HasAlphaInFormat() const;
     void DrawDepthAsAlpha();
-    agl::TextureSamplerData& GetColor() const { return reinterpret_cast<agl::TextureSamplerData&>(m_Entry.blurTextureA); }
+    agl::TextureSamplerData& GetColor() const { return m_Entry.blurTextureA; }
 
     RenderPipeline& m_Pipeline;
     RenderPassConfig& m_Config;
@@ -101,8 +101,8 @@ void FrameOutput::Draw(const FrameOutputState& state) {
                             (m_Entry.flags & RenderPassConfigEntry::Flag_ToneMappedTarget) == 0;
         if (!isDone) {
             if (state.needsBarrier) {
-                const auto& color = reinterpret_cast<const agl::RenderBuffer*>(m_View.pViewport)->GetRenderTargetColor(0)->GetTexture();
-                agl::record::Barrier(m_Holder, *static_cast<const agl::record::BarrierTarget*>(static_cast<const void*>(color)),
+                const auto& color = m_View.pViewport->GetRenderTargetColor(0)->GetTexture();
+                agl::record::Barrier(m_Holder, *static_cast<const agl::RegisteredTextureData*>(color),
                                      {nn::gfx::BarrierBit_OrderFragments});
             }
             Copy();
@@ -158,7 +158,7 @@ void FrameOutput::Copy() {
     state.flags = 0;
     agl::record::Apply(m_Holder, state);
     agl::record::BindProgram(m_Holder, program);
-    agl::record::BindTexture(m_Holder, program, 0, reinterpret_cast<agl::TextureSampler&>(GetColor()));
+    agl::record::BindTexture(m_Holder, program, 0, GetColor());
     agl::record::ResolveProgram(program.state.lock, program);
     agl::record::BindBlock(m_Holder, m_Entry.halfColorBlock, program.GetUniformBlockLocation(0), 0);
     DrawScreenQuad(m_Holder);
@@ -180,13 +180,14 @@ void FrameOutput::DrawDepthAsAlpha() {
     agl::DrawState state = MakePlainState();
     state.colorMask |= kNoColor;
     agl::record::Apply(m_Holder, state);
-    agl::record::BeginView(m_Holder, reinterpret_cast<const agl::record::ViewTargets&>(m_View));
+    agl::record::BeginView(m_Holder, m_View.pViewport, m_View.pViewport528,
+                           (m_View.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
     const agl::ShaderProgram& copy = *agl::record::GetSystemProgram(agl::SystemShaderProgram::DepthMask).pVariations->pPrograms;
     agl::record::BindProgram(m_Holder, copy);
     DrawWholeTexture(m_Holder, copy, agl::DepthBufferDraw::Get(m_Entry.depthBuffer).levels[0].kinds[agl::DepthLevel::Raw].samplers[1]);
     if (m_View.pViewport != nullptr) agl::record::PopTarget(m_Holder);
     if (HasFilter()) {
-        DrawFilter(*reinterpret_cast<agl::RenderBuffer*>(m_View.pViewport), *m_View.pViewport528);
+        DrawFilter(*m_View.pViewport, *m_View.pViewport528);
     }
 
     agl::record::SetViewport(m_Holder, m_Entry.preToneViewport, m_Target);

@@ -24,8 +24,7 @@ agl::TextureFormat GetReducedFormat(agl::TextureFormat format) {
     }
 }
 
-agl::TextureSamplerData& GetSampler(ShadowTextureSampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
-agl::TextureSamplerData& GetSampler(u8 (&sampler)[0xf8]) { return reinterpret_cast<agl::TextureSamplerData&>(sampler); }
+agl::TextureSamplerData& GetSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
 u32 GetLayers(const Shape& shape) {
     switch (shape.type) {
@@ -54,7 +53,7 @@ struct ReduceDraw {
         constexpr u32 kConstant_Layer = 4;
         agl::record::BindProgram(holder, program);
         if (pLayer != nullptr) agl::record::SetConstant(holder, program, kConstant_Layer, pLayer, sizeof *pLayer);
-        const Shape& shape = reinterpret_cast<const agl::TextureSamplerData&>(source.Get()).shape;
+        const Shape& shape = source.Get().shape;
         const f32 width = std::max<u16>(shape.width, 1);
         const f32 height = std::max<u16>(shape.height, shape.type == Shape::Type_1dArray ? shape.height : 1);
         const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
@@ -85,7 +84,7 @@ struct ReduceDraw {
             if (isDepth) {
                 Draw(agl::record::GetSystemProgram(agl::SystemShaderProgram::Depth2d), nullptr);
             } else {
-                DrawFullTexture(holder, reinterpret_cast<ShadowTextureSampler&>(source.Get()), TextureDrawArg{});
+                DrawFullTexture(holder, source.Get(), TextureDrawArg{});
             }
         } else if (filter <= Filter_B) {
             Draw(agl::record::GetSystemProgram(kPrograms[filter][isDepth]), nullptr);
@@ -109,7 +108,7 @@ void ApplyState(agl::DrawHolder& holder, bool isDepth) {
 
 template <typename Target>
 void ShowLayer(Target& target, const agl::DynamicTexture& texture, u32 layer) {
-    reinterpret_cast<agl::TargetData&>(target).Show(agl::record::GetShown(texture), 0, layer);
+    target.Show(agl::record::GetShown(texture), 0, layer);
 }
 
 }  // namespace
@@ -137,7 +136,7 @@ void SunShadowTarget::DrawReduced(agl::DrawHolder& holder) {
     agl::record::Sampler source(false);
     source.Set(&depthView);
     const u8 filter = reduceFilter != ReduceDraw::Filter_CopyNearest ? kLinear : kNearest;
-    reinterpret_cast<ShadowTextureSampler&>(source.Get()).SetFilter(filter, filter, kNearest);
+    source.Get().SetFilter(filter, filter, kNearest);
 
     const u32 allLayers = GetLayers(depth.shape);
     s32 width = mapWidth;

@@ -137,6 +137,14 @@ struct PhysicsBodyPool {
 };
 static_assert(NN_OFFSETOF(PhysicsBodyPool, pSlots) == 0x40);
 
+struct PhysicsConfig {
+    u8 reserved00[0x228] = {};
+    f32 boxTolerance = 0.0f;       // +0x228
+    f32 minSphereRadius = 0.0f;    // +0x22c
+};
+static_assert(NN_OFFSETOF(PhysicsConfig, boxTolerance) == 0x228);
+static_assert(NN_OFFSETOF(PhysicsConfig, minSphereRadius) == 0x22c);
+
 /// *[g_84c9df00] (its fields are not the engine's)
 struct PhysicsWorld {
     /// The layers a volume's ray hits
@@ -146,10 +154,13 @@ struct PhysicsWorld {
     };
 
     PhysicsBodyPool* pBodies = nullptr;   // [+0x600]+0x108
+    u8 reserved08[0xc0 - sizeof(PhysicsBodyPool*)] = {};
+    const PhysicsConfig* pConfig = nullptr;   // +0xc0
 
     /// The first body between the two points; null: none (the game's ray query)
     PhysicsBody* CastWaterRay(const nn::util::Float3& from, const nn::util::Float3& to, WaterRay ray);
 };
+static_assert(NN_OFFSETOF(PhysicsWorld, pConfig) == 0xc0);
 
 /// A registered volume
 struct WaterVolumeItem {
@@ -256,8 +267,8 @@ struct WaterVolumeObject {
     WaterVolumeItem** ppItems = nullptr;         // +0x0c0
     const Program* pProgram = nullptr;           // +0x0c8
     void* pTexture = nullptr;                    // +0x0d0: the frame's picture, a dynamic texture
-    u8 noTexture[0xc0] = {};                     // +0x0d8: the texture data that is shown without one
-    u8 texture[0xf8] = {};                       // +0x198: a texture sampler: the picture
+    agl::RegisteredTextureData noTexture;        // +0x0d8: the texture data that is shown without one
+    agl::TextureSamplerData texture;             // +0x198: a texture sampler: the picture
     u32 flags = 0;                               // +0x290: Flag_*
     u8 reserved294[4] = {};
     f32 rayStart = 0.0f;                         // +0x298: above a volume's actor
@@ -351,7 +362,7 @@ struct SlotBd0Entry {
     const SlotBd0Texture* pTexture = nullptr;   // +0x00
     u8 reserved08[0xc0] = {};
     SlotTextureView view;                       // +0xc8
-    u8 reservedD0[0x110] = {};
+    u8 reserved1c0[0x20] = {};
 };
 static_assert(NN_OFFSETOF(SlotBd0Entry, view) == 0xc8);
 static_assert(sizeof(SlotBd0Entry) == 0x1e0);
@@ -367,7 +378,7 @@ static_assert(NN_OFFSETOF(SlotObjectBd0, pEntries) == 0x10);
 struct SlotBd8Texture {
     u8 reserved000[0x200] = {};
     SlotTextureView view;         // +0x200
-    u8 reserved208[0xf8] = {};
+    u8 reserved2f8[0x8] = {};
     u8 flags = 0;                 // +0x300: bit 0: the cascades' Flag7338_Unk3
 };
 static_assert(NN_OFFSETOF(SlotBd8Texture, view) == 0x200);
@@ -489,7 +500,6 @@ static_assert(sizeof(WaterSurfaceBlock) == 0x80);
 struct WaterSurfaceRecord {
     u8 reserved000[0x718] = {};
     SlotTextureView output;             // +0x718
-    u8 reserved720[0xf0] = {};
     agl::UniformBlock block;            // +0x810: a WaterSurfaceBlock
     s32 cellX = 0, cellZ = 0;           // +0x898: the grid centre's cell
     s32 originX = 0, originZ = 0;       // +0x8a0: the grid's corner

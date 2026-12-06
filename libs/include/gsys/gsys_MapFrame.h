@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureSampling.h"

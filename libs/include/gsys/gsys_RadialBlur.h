@@ -102,7 +102,7 @@ struct RadialBlur {
     s32 count = 0;                     // +0x0a0: the objects
     u8 reserved0a4[4] = {};
     agl::VertexArray vertices;         // +0x0a8
-    u8 indices[0x68] = {};             // +0x288: an agl::IndexStream
+    agl::IndexStream indices{};        // +0x288
     u32 viewCount = 0;                 // +0x2f0
     u8 reserved2f4[4] = {};
     View* pViews = nullptr;            // +0x2f8

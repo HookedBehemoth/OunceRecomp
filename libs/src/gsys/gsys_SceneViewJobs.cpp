@@ -52,7 +52,7 @@ RmItem& GetItem(RmScene& scene, u32 viewIndex) { return scene.pItems[viewIndex <
 
 /// How much larger a 1920 x 1080 picture is than the view's target, in the direction where it is more
 f32 CalcViewScale(const RenderPipeline& pipeline, u32 viewIndex) {
-    const f32* pRect = pipeline.pPassConfig->GetEntry(viewIndex).scissor;
+    const f32* pRect = pipeline.pPassConfig->GetEntry(viewIndex).targetBuffer.GetPhysicalArea();
     const f32 scaleX = 1920.0f / (pRect[2] - pRect[0]);
     const f32 scaleY = 1080.0f / (pRect[3] - pRect[1]);
     return std::max(scaleX, scaleY);

@@ -301,18 +301,7 @@ struct CubeSurface {
 };
 static_assert(NN_OFFSETOF(CubeSurface, unkC0) == 0xc0);
 
-// A cube target's render buffer (the faces' colour and depth targets)
-struct CubeRenderBuffer {
-    u8 unk00[8] = {};
-    f32 width = 0.0f;                         // +0x08
-    f32 height = 0.0f;                        // +0x0c
-    f32 rect[4] = {};                         // +0x10
-    const CubeSurface* pSurfaces[8] = {};     // +0x20
-};
-static_assert(NN_OFFSETOF(CubeRenderBuffer, width) == 0x08);
-static_assert(NN_OFFSETOF(CubeRenderBuffer, rect) == 0x10);
-static_assert(NN_OFFSETOF(CubeRenderBuffer, pSurfaces) == 0x20);
-static_assert(sizeof(CubeRenderBuffer) == 0x60);
+using CubeRenderBuffer = agl::RenderBuffer;
 
 struct CubeTarget {
     static constexpr u8 Flag_FaceBuffers = 1u << 3;     // the face's buffers are freed at its end
@@ -354,7 +343,6 @@ struct CubeTarget {
     s32 level = NoFace;                       // +0x3b0
     s32 faceSize = NoFace;                    // +0x3b4
     CubeRenderBuffer renderBuffer{};          // +0x3b8
-    u8 unk418[8] = {};
     TargetData colorTarget;                   // +0x420
     TargetData depthTarget;                   // +0x528
     u8 unk630[0x710 - 0x630] = {};
@@ -364,7 +352,7 @@ struct CubeTarget {
     u8 unk7a0[8] = {};
     u8 flags = 0;                             // +0x7a8
 
-    RenderBuffer& GetBuffer() { return reinterpret_cast<RenderBuffer&>(renderBuffer); }
+    RenderBuffer& GetBuffer() { return renderBuffer; }
 
 private:
     void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, TextureFormat format, u8 samples, u32 size);

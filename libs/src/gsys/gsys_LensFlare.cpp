@@ -16,7 +16,7 @@ const agl::ShaderProgramVariations& GetVariations(agl::SystemShaderProgram index
     return *agl::record::GetSystemProgram(index).pVariations;
 }
 
-agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return reinterpret_cast<agl::TextureSampler&>(sampler); }
+agl::TextureSampler& AsSampler(agl::TextureSamplerData& sampler) { return sampler; }
 
 void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& block) {
     agl::record::ResolveProgram(program.state.lock, program);
@@ -30,7 +30,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     constexpr u32 kTargetWrites = 1;
     View& view = GetView(viewIndex);
     const agl::RegisteredTextureData& depth = agl::record::GetShown(depthTarget);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(depth.memory), {kTargetWrites});
+    agl::record::Barrier(holder, depth.memory, {kTargetWrites});
 
     const u32 targets = (flags & Flag_TwoTargets) != 0 ? 3u : 1u;
     agl::record::SetUpTargets(holder, view.buffer, view.viewport, targets, targets,
@@ -55,9 +55,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     agl::record::DrawIndices(holder, points, points.primitive, 1);
     agl::record::PopTarget(holder);
 
-    agl::record::BarrierTarget always;
-    always.pPool = &view.buffer;
-    agl::record::Barrier(holder, always, {kTargetWrites});
+    agl::record::Barrier(holder, {kTargetWrites});
     for (s32 i = 0; i < view.resultCount; ++i) {
         CopyTexture(holder, reinterpret_cast<const agl::DynamicTexture&>(view.pResults[i].drawn), *view.pResults[i].pShown);
     }

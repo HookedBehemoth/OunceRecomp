@@ -1047,7 +1047,8 @@ struct ShapeResource {
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
     u8 reserved5e7[9] = {};                   // +0x5e7
     const void* const* ppVertexInputs = nullptr;   // +0x5f0
-    u8 reserved5f8[0x48] = {};                // +0x5f8
+    u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
+    const void* pLodDrawLists = nullptr;      // +0x638
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
     u8 reserved648[0x24] = {};                // +0x648
     u32 unk66c = 0;                           // +0x66c: into the item's +0x10 (meaning unknown)
@@ -1059,14 +1060,22 @@ struct ShapeResource {
     const char* pName = nullptr;              // +0x680: "<mesh>__<material>"
     u8 reserved688[0x14] = {};                // +0x688
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
-    u8 reserved69d[0x0b] = {};                // +0x69d
+    u8 reserved69d = 0;                       // +0x69d
+    u8 geometryMode = 0;                      // +0x69e
+    u8 meshKind = 0;                          // +0x69f
+    u32 reserved6a0 = 0;                      // +0x6a0
+    u32 meshTaskCount = 0;                    // +0x6a4
     u32 unk6a8 = 0;                           // +0x6a8: its low half into the item's +0x1c (meaning unknown)
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
+static_assert(NN_OFFSETOF(ShapeResource, pLodDrawLists) == 0x638);
 static_assert(NN_OFFSETOF(ShapeResource, pLinks) == 0x640);
 static_assert(NN_OFFSETOF(ShapeResource, unk66c) == 0x66c);
 static_assert(NN_OFFSETOF(ShapeResource, pName) == 0x680);
 static_assert(NN_OFFSETOF(ShapeResource, lodLimit) == 0x69c);
+static_assert(NN_OFFSETOF(ShapeResource, geometryMode) == 0x69e);
+static_assert(NN_OFFSETOF(ShapeResource, meshKind) == 0x69f);
+static_assert(NN_OFFSETOF(ShapeResource, meshTaskCount) == 0x6a4);
 static_assert(NN_OFFSETOF(ShapeResource, unk6a8) == 0x6a8);
 
 /// A shape entry of the unit ([unit+0x100] + 0x70 k)

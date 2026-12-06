@@ -3,25 +3,18 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_OffsetList.h"
 
 // Requests that other threads make for a view, and the view's camera that they are served with (the scene's +0xc40 holds
 // three such sets; what is asked for is U)
 
 namespace gsys {
 
-struct ViewRequestNode {
-    ViewRequestNode* pPrev = nullptr;   // +0x0
-    ViewRequestNode* pNext = nullptr;   // +0x8
-
-    bool IsLinked() const { return pPrev != nullptr || pNext != nullptr; }
-    void Unlink();
-};
-
 struct ViewRequest {
     u8 reserved00[8] = {};
     u8 flags = 0;                       // +0x08
     u8 reserved09[0xf] = {};
-    ViewRequestNode node;               // +0x18
+    sead::ListNode node{};              // +0x18
     u32 state = 0;                      // +0x28: 0: done, it leaves the list
     u8 reserved2c[0xb] = {};
     u8 framesLeft = 0;                  // +0x37
@@ -47,9 +40,7 @@ struct ViewRequestSet {
         u32 newCount = 0;                             // +0x110
         u8 pad114[4] = {};
         ViewRequest** ppNew = nullptr;                // +0x118: a ring
-        ViewRequestNode requests;                     // +0x120: the list's head
-        s32 requestCount = 0;                         // +0x130
-        s32 nodeOffset = 0;                           // +0x134: of a request's node
+        sead::OffsetList<ViewRequest> requests{};     // +0x120
         s32 activeCount = 0;                          // +0x138
         s32 activeCapacity = 0;                       // +0x13c
         ViewRequest** ppActive = nullptr;             // +0x140
@@ -60,12 +51,6 @@ struct ViewRequestSet {
         u8 cameraIndex = 0;                           // +0x155: the camera that is written
         u8 reserved156[2] = {};
 
-        ViewRequest* GetRequest(ViewRequestNode* pNode) const {
-            return reinterpret_cast<ViewRequest*>(reinterpret_cast<u8*>(pNode) - nodeOffset);
-        }
-        ViewRequestNode* GetNode(ViewRequest* pRequest) const {
-            return reinterpret_cast<ViewRequestNode*>(reinterpret_cast<u8*>(pRequest) + nodeOffset);
-        }
         void TakeNewRequests(u32 ringSize);
         void UpdateActiveRequests();
     };

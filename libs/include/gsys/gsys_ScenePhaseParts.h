@@ -62,6 +62,7 @@ inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
 }
 
+inline const agl::record::ShownTexture& AsShown(const agl::RegisteredTextureData* pData) { return *pData; }
 inline const agl::record::ShownTexture& AsShown(const u8* pSampler) {
     return *reinterpret_cast<const agl::record::ShownTexture*>(pSampler);
 }
@@ -71,15 +72,11 @@ inline void Barrier(agl::DrawHolder& holder, u32 bits) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? bits | kL2Cache : bits);
 }
 
-inline void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) {
-    if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) != 0) return;
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    table.pSamplers[slot] = static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTexture));
-    table.slots[slot].flags &= static_cast<u8>(~agl::SystemTextureTable::Slot::Flag_Fallback);
-}
+inline void SetTexture(RmViewRecord& view, s32 slot, const void* pTexture) { view.SetTexture(slot, pTexture); }
 
 inline void BeginView(agl::DrawHolder& holder, const RmViewRecord& view) {
-    agl::record::BeginView(holder, reinterpret_cast<const agl::record::ViewTargets&>(view));
+    const bool clearsToZero = (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0;
+    agl::record::BeginView(holder, view.pViewport, view.pViewport528, clearsToZero);
 }
 
 inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
@@ -89,11 +86,10 @@ inline void EndView(agl::DrawHolder& holder, const RmViewRecord& view) {
 
 /// The slot shows the texture until what it showed is put back; nothing while another is shown like this
 inline void ShowMeanwhile(RmViewRecord& view, s32 slot, const void* pTexture) {
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    auto*& pSaved = reinterpret_cast<agl::TextureSamplerData*&>(table.slots[slot].unk00);
+    const void*& pSaved = view.textureStates[slot].pSaved;
     if (pSaved != nullptr) return;
-    pSaved = table.pSamplers[slot];
-    SetTexture(view, slot, pTexture);
+    pSaved = view.pTextures[slot];
+    view.SetTexture(slot, pTexture);
 }
 
 /// The key of a pass over one of the view's queues, as the game makes it

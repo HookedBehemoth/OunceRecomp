@@ -2,11 +2,18 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "gsys/gsys_DisplaySettings.h"
+#include "nn/util/util_IntrusiveList.h"
 
 namespace gsys {
 
 struct RmScene;
 struct ResolutionModesParam;
+
+struct GpuTimeSource {
+    u8 reserved00[0xc] = {};
+    f32 time = 0.0f;   // +0xc
+};
+static_assert(NN_OFFSETOF(GpuTimeSource, time) == 0xc);
 
 /// What a frame tells the resolution's choice
 struct ResolutionFrame {
@@ -42,15 +49,17 @@ struct ResolutionSample {
 };
 static_assert(sizeof(ResolutionSample) == 0x8);
 
-/// A level's place in the list of levels
-struct ResolutionNode {
-    ResolutionNode* pPrev = nullptr;
-    ResolutionNode* pNext = nullptr;
-};
+/// A level in the resolution control's list (or free list via pNextFree)
 struct ResolutionLevel {
-    f32 scale = 0.0f;       // +0x0
-    u32 index = 0;          // +0x4
-    ResolutionNode node;    // +0x8
+    struct Entry {
+        f32 scale = 0.0f;   // +0x0
+        u32 index = 0;      // +0x4
+    };
+    union {
+        Entry entry{};
+        ResolutionLevel* pNextFree;
+    };
+    nn::util::IntrusiveListNode node;   // +0x8
 };
 static_assert(NN_OFFSETOF(ResolutionLevel, node) == 0x8);
 
@@ -102,7 +111,7 @@ struct ResolutionControl {
     u8 reserved185[3] = {};
     u32 flags = 0;                     // +0x188: Flag_*
     u8 reserved18C[4] = {};
-    ResolutionNode levels;             // +0x190
+    nn::util::IntrusiveList<ResolutionLevel, &ResolutionLevel::node> levels;   // +0x190
     s32 levelCount = 0;                // +0x1a0
     u8 reserved1A4[4] = {};
     ResolutionLevel* pFreeLevels = nullptr;   // +0x1a8: a list: a free level's first 8 bytes are the next one's address

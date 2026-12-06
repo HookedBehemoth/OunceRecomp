@@ -27,10 +27,10 @@ const LightExposureParam* GetParent(const LightExposureParam& param) {
     const agl::utl::ParameterNodeLink* pLink = param.hasParent != 0 ? param.pParentLink : nullptr;
     if (pLink == nullptr || pLink->generation != param.linkGeneration || pLink->pObject == nullptr) return nullptr;
     // (the class's type object is made at its first use; it is only its table of virtual functions)
-    *reinterpret_cast<void**>(engine::pLightExposureType) = engine::pSettingsTypeVtable + agl::kVirtualTableHeader;
+    engine::pLightExposureType = engine::pSettingsTypeVtable + 2;
     void* pTarget = const_cast<void*>(pLink->pObject);
     return static_cast<const LightExposureParam*>(
-        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, engine::pLightExposureType));
+        engine::CallVirtual<void*>("settings_cast", kVirtual_Cast, pTarget, &engine::pLightExposureType));
 }
 
 /// The first of the object and its parents that has the value itself, else the last
@@ -60,7 +60,7 @@ void BindSum(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slo
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, agl::TextureSamplerData& sampler) {
-    agl::record::BindTexture(holder, program, slot, reinterpret_cast<agl::TextureSampler&>(sampler));
+    agl::record::BindTexture(holder, program, slot, sampler);
 }
 
 void BindValues(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const void* pValues, u64 size) {
@@ -130,8 +130,8 @@ void LightExposure::SumC(agl::DrawHolder& holder, const InputC& input) {
     agl::record::Sampler samplers[3] = {agl::record::Sampler(true), agl::record::Sampler(true), agl::record::Sampler(true)};
     constexpr u8 kNearest = 0;
     constexpr u8 kNearestMip = 1;
-    for (agl::record::Sampler& sampler : samplers) reinterpret_cast<ShadowTextureSampler&>(sampler.Get()).SetFilter(kNearest, kNearest, kNearestMip);
-    for (u32 i = 0; i < 3; ++i) reinterpret_cast<agl::TextureSamplerData&>(samplers[i].Get()).Show(*input.pTextures[i]);
+    for (agl::record::Sampler& sampler : samplers) sampler.Get().SetFilter(kNearest, kNearest, kNearestMip);
+    for (u32 i = 0; i < 3; ++i) samplers[i].Get().Show(*input.pTextures[i]);
     for (u32 i = 0; i < 3; ++i) samplers[i].Bind(holder, program, i);
     DispatchOnce(holder);
 }

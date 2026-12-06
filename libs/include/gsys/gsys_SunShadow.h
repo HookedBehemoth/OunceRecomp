@@ -271,21 +271,8 @@ static_assert(sizeof(ShadowViewDescriptor) == 0x20);
 
 /// A texture's data as a sampler takes it (agl's, 0xc0 bytes: the projection shadows have an array of them; not a
 /// ShadowTextureSampler, whose first 0xbb bytes have the same fields).
-struct ShadowViewSource {
-    ShadowDepthViewInfo depthView;             // +0x00
-    s32 viewId = -1;                           // +0x68: the texture view manager's id (-1: none)
-    u8 reserved6C[4] = {};                     // +0x6c
-    ShadowViewDescriptor viewDescriptor;       // +0x70
-    u8 viewExtra[0x28] = {};                   // +0x90
-    u16 viewFlags = 0;                         // +0xb8
-    u8 viewFlagsBA = 0;                        // +0xba
-};
+using ShadowViewSource = agl::RegisteredTextureData;
 static_assert(sizeof(ShadowViewSource) == 0xc0);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewId) == 0x68);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewDescriptor) == 0x70);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewExtra) == 0x90);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewFlags) == 0xb8);
-static_assert(NN_OFFSETOF(ShadowViewSource, viewFlagsBA) == 0xba);
 
 /// A slot of the texture view manager: the view's reference count.
 struct TextureViewSlot {
@@ -351,45 +338,12 @@ const ShadowViewSource& GetShadowViewSource();
 const ShadowViewSource& GetSampledViewSource();
 const void* GetDefaultShadowView();
 /// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
-void RefreshDepthView(ShadowDepthViewInfo* pView, const void* pDefaultView);
+void RefreshDepthView(agl::RegisteredTextureData* pView, const void* pDefaultView);
 
 /// A texture sampler of the shadow objects (agl's, 0xf8 bytes): the texture's view, its registration with the texture
 /// view manager and the sampling state.
-struct ShadowTextureSampler {
+struct ShadowTextureSampler : agl::TextureSamplerData {
     ShadowTextureSampler() = default;
-
-    ShadowDepthViewInfo view;                  // +0x00: the texture's view (descriptor words)
-    s32 viewId = -1;                           // +0x68: the texture manager's view id (-1: none)
-    u8 reserved6C[4] = {};                     // +0x6c
-    ShadowViewDescriptor viewDescriptor;       // +0x70: the descriptor words registered for the view
-    u8 viewExtra[0x28] = {};                   // +0x90: the registered view's copied block
-    u16 viewFlags = 0;                         // +0xb8: copied from the source
-    u8 viewFlagsBA = 0;                        // +0xba: copied from the source
-    u8 reservedBB[0x11] = {};                  // +0xbb
-    f32 unkCC = 0.0f;                          // +0xcc
-    f32 minLod = 0.0f;                         // +0xd0
-    f32 maxLod = 0.0f;                         // +0xd4
-    f32 lodBias = 0.0f;                        // +0xd8
-    u8 minFilter = 0;                          // +0xdc: ShadowSamplerFilter
-    u8 magFilter = 0;                          // +0xdd
-    u8 mipFilter = 0;                          // +0xde
-    u8 wrapU = 0;                              // +0xdf: ShadowSamplerWrap
-    u8 wrapV = 0;                              // +0xe0
-    u8 wrapW = 0;                              // +0xe1
-    u8 reservedE2[6] = {};                     // +0xe2
-    u8 swizzle[4] = {};                        // +0xe8: ShadowTextureChannel: what the red, green, blue, alpha read
-    u32 dirty = 0;                             // +0xec: Dirty_*: the sampler's object is made again
-    u8 flags = 0;                              // +0xf0: Flag_*
-    u8 reservedF1 = 0;                         // +0xf1
-    s16 samplerId = 0;                         // +0xf2: the registered sampler's id (-1: none)
-    u8 reservedF4[4] = {};                     // +0xf4
-
-    static constexpr u32 Dirty_Texture = 1u << 0;
-    static constexpr u32 Dirty_Wrap = 1u << 1;
-    static constexpr u32 Dirty_Filter = 1u << 2;
-    static constexpr u32 Dirty_Lod = 1u << 3;
-    static constexpr u8 Flag_Swizzle = 1u << 1;
-    static constexpr u8 Flag_SwizzleRegistered = 1u << 5;   // the registered view has the swizzle
 
     /// Makes every channel read one channel of the texture (None: each its own; another value changes nothing).
     void SetSwizzle(s32 source);
@@ -398,47 +352,13 @@ struct ShadowTextureSampler {
     void ApplyTextureData(const ShadowViewSource& source);
     /// The same, but the sampler is not marked
     void ApplyView(const ShadowViewSource& source);
-    /// The same of a texture data (which starts as a view source)
-    void ApplyTextureData(const agl::TextureData& data) {
-        ApplyTextureData(reinterpret_cast<const ShadowViewSource&>(data));
-    }
     /// Registers the sampler and the texture's view again when something is dirty; false: nothing done here
     /// (gsys_TextureSamplerUpdate.cpp)
     bool Update();
     /// The engine's constructor (not ported; the members' initializers here are not its state)
     void Construct();
-    void SetWrap(u8 wrap) {
-        wrapU = wrap;
-        wrapV = wrap;
-        wrapW = wrap;
-        dirty |= Dirty_Wrap;
-    }
-    void SetLod(f32 min, f32 max, f32 bias) {
-        minLod = min;
-        maxLod = max;
-        lodBias = bias;
-        dirty |= Dirty_Lod;
-    }
-    void SetFilter(u8 min, u8 mag, u8 mip) {
-        minFilter = min;
-        magFilter = mag;
-        mipFilter = mip;
-        dirty |= Dirty_Filter;
-    }
 };
 static_assert(sizeof(ShadowTextureSampler) == 0xf8);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, minLod) == 0xd0);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, maxLod) == 0xd4);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, swizzle) == 0xe8);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, flags) == 0xf0);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, samplerId) == 0xf2);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, viewId) == 0x68);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, viewDescriptor) == 0x70);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, viewExtra) == 0x90);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, viewFlags) == 0xb8);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, minFilter) == 0xdc);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, wrapU) == 0xdf);
-static_assert(NN_OFFSETOF(ShadowTextureSampler, dirty) == 0xec);
 
 /// The values the shadow objects set; what they select in the sampler is the graphics system's.
 /// The channel a sampler's swizzle reads
@@ -493,15 +413,15 @@ struct SunShadowTarget {
     u8 reserved1B4[0x1c] = {};                 // +0x1b4
     f32 scissorMargin = 0.0f;                  // +0x1d0: widens the scissor rectangle on each side
     u8 reserved1D4[4] = {};                    // +0x1d4
-    void* pSampledView = nullptr;              // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
-    const ShadowDepthArray* pDepthArray = nullptr;  // +0x1e0: the cascades' depth array ("shadow_map_depth")
+    agl::RegisteredTextureData* pSampledView = nullptr;   // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
+    agl::DynamicTexture* pDepthArray = nullptr;   // +0x1e0: the cascades' depth array ("shadow_map_depth")
     ShadowTextureSampler depthView;            // +0x1e8: the depth array's sampler
     void* pVsmTarget = nullptr;                // +0x2e0: the "vsm" target
-    u8 vsmView[0xf8] = {};                     // +0x2e8: its texture view (filled by the view creation)
+    agl::TextureSamplerData vsmView;           // +0x2e8: its texture view (filled by the view creation)
     void* pDepthBlock = nullptr;               // +0x3e0: freed and cleared on reallocation
-    u8 secondTexture[0xf8] = {};               // +0x3e8: the second texture (bound when secondTextureBound bit 0)
+    agl::TextureSamplerData secondTexture;     // +0x3e8: the second texture (bound when secondTextureBound bit 0)
     void* pBlock4E0 = nullptr;                 // +0x4e0: likewise
-    u8 thirdTexture[0xf8] = {};                // +0x4e8: the third texture
+    agl::TextureSamplerData thirdTexture;      // +0x4e8: the third texture
     u8 reserved5E0[8] = {};                    // +0x5e0: sub-object whose address is stored at pBindAddress
     u8 depthArrayQuery[0x10] = {};             // +0x5e8: object the needed-layer-count query takes
     u64 barrierWord = 0;                       // +0x5f8: != 0: the cascade end issues a barrier
@@ -1361,11 +1281,11 @@ struct ShadowMaskView {
     u32 capsuleCapacity = 0;                               // +0x098
     u8 unk09c[4] = {};
     const agl::UniformBlock* pCapsules = nullptr;          // +0x0a0
-    u8 depthSampler[0xf8] = {};                            // +0x0a8
-    u8 maskSampler[0xf8] = {};                             // +0x1a0
+    agl::TextureSamplerData depthSampler;                  // +0x0a8
+    agl::TextureSamplerData maskSampler;                   // +0x1a0
     agl::TargetData colorTarget;                           // +0x298
     agl::RenderBuffer buffer;                              // +0x3a0
-    void* pTexture = nullptr;                              // +0x408: the picture, null between the draws
+    agl::DynamicTexture* pTexture = nullptr;               // +0x408: the picture, null between the draws
     agl::TargetData depthTarget;                           // +0x410: a copy of the view's
 
     void SetUpTargets(agl::DrawHolder& holder, const agl::RenderTargetDepth& depthSource);

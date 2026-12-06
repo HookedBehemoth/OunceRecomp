@@ -87,7 +87,7 @@ constexpr usize kTextureData = 0x8;   // (a target's texture data is behind its 
 void* GetTextureData(RenderTargetColor& source) { return reinterpret_cast<u8*>(&source) + kTextureData; }
 
 bool HasMemory(RenderTargetColor& source) {
-    return static_cast<const record::BarrierTarget*>(GetTextureData(source))->pPool != nullptr;
+    return static_cast<const RegisteredTextureData*>(GetTextureData(source))->memory.pPool != nullptr;
 }
 
 void WaitForSource(void* pCmd) {

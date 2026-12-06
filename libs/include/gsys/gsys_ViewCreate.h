@@ -33,7 +33,7 @@ static_assert(NN_OFFSETOF(SceneViewLayout, unk3a0) == 0x3a0);
 const SceneViewLayout& GetSceneViewLayout();
 s32 GetSystemTextureId(s32 slot);
 const void* GetPrimitiveTexture(s32 index);
-const void* GetDefaultBlock();
+const agl::UniformBlock* GetDefaultBlock();
 /// The setup member's 16 colours, red in the top byte (who sets them: U)
 const u32* GetViewSetupColors();
 u8 GetDepthRangeZeroToOne();

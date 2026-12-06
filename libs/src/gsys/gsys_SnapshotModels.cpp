@@ -45,7 +45,7 @@ void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
 /// Wait until what was drawn into the texture can be read
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
     constexpr u32 kTargetWrites = 2;
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture.memory), {kTargetWrites});
+    agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
 
 void SetPlainState(agl::DrawHolder& holder, agl::DrawState& state) {
@@ -56,7 +56,7 @@ void SetPlainState(agl::DrawHolder& holder, agl::DrawState& state) {
     agl::record::Apply(holder, state);
 }
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 agl::record::TextureDraw MakeDraw(agl::record::Sampler& sampler, const agl::Viewport& viewport) {
     agl::record::TextureDraw draw;
@@ -108,7 +108,7 @@ void SnapshotModels::Spread::Draw(agl::DrawHolder& holder, const agl::DynamicTex
     for (u32 i = 0; i < kPlaceCount; ++i) agl::record::SetConstant(holder, program, i + 1, places[i], sizeof places[i]);
     const auto& arrays = *static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& rectangle = reinterpret_cast<const agl::IndexStream&>(meshes.sphere);   // (as in DrawTexture)
+    const auto& rectangle = meshes.sphere;   // (as in DrawTexture)
     agl::record::BindVertexStates(holder, arrays.sphere);
     agl::record::BindVertexBuffers(holder, arrays.sphere);
     agl::record::DrawIndices(holder, rectangle, rectangle.primitive, 1);
@@ -150,7 +150,7 @@ void SnapshotModels::DrawModels(agl::DrawHolder& holder, RmViewRecord& view, con
     const agl::Viewport viewport = agl::record::MakeViewport(buffer);
     agl::record::SetUpTargets(holder, buffer, viewport, kColorAndDepth, kColorAndDepth, values);
     agl::record::SetViewport(holder, viewport, buffer);
-    reinterpret_cast<agl::SystemTextureTable&>(view).Write(kTable);
+    view.WriteTextureTable(kTable);
 
     PassCallKey key = MakeKey("Model(SnapShot/Opa+AlphaMask)", *pOpaque, kItem, 0, kTable, 0, kCamera);
     DrawPassKey(view, holder, key);

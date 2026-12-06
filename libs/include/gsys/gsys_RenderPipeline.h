@@ -43,7 +43,7 @@ struct RenderTargetChannel {
 
     u32 value = 0;                                // +0x000: the format of its texture
     u8 reserved004[4] = {};
-    u8 colorTarget[0x108] = {};                   // +0x008: the G-buffer's target of the channel
+    agl::TargetData colorTarget;                  // +0x008: the G-buffer's target of the channel
     f32 clearColor[4] = {};                       // +0x110
     s8 slot = 0;                                  // +0x120: the key's channel byte it writes (0..9)
     u8 flags = 0;                                 // +0x121: Flag_*
@@ -90,11 +90,9 @@ struct RenderTargetFormat {
     RenderTargetChannel channels[ChannelCount];   // +0xb40
     agl::UniformBlock mergeBlock;                 // +0x1108: of the merge's program
     u8 reserved1190[0x1228 - 0x1190] = {};
-    u8 colorTarget[0x108] = {};                   // +0x1228: the object of the scene color's texture
-    u8 depthTarget[0x140c - 0x1330] = {};         // +0x1330: the object of the depth target's texture
-    u16 depthTargetLayer = 0;                     // +0x140c (meaning U)
-    u8 depthTargetLevel = 0;                      // +0x140e (meaning U)
-    u8 reserved140f[0x15a8 - 0x140f] = {};
+    agl::TargetData colorTarget;                  // +0x1228: the object of the scene color's texture
+    agl::RenderTargetDepth depthTarget;           // +0x1330: the object of the depth target's texture
+    u8 reserved1438[0x15a8 - 0x1438] = {};
     u32 gbufferWord[2] = {};                      // +0x15a8: the G-buffer keys' queueIndex (passes 7, 8)
     u32 gbufferWord28 = 0;                        // +0x15b0: their unk28
     u32 gbufferBlendWord[2] = {};                 // +0x15b4: the blend and Xlu keys' queueIndex (passes 9, 0xd)
@@ -106,17 +104,12 @@ static_assert(NN_OFFSETOF(RenderTargetFormat, mergeBlock) == 0x1108);
 static_assert(NN_OFFSETOF(RenderTargetFormat, channels) == 0xb40);
 static_assert(NN_OFFSETOF(RenderTargetFormat, colorTarget) == 0x1228);
 static_assert(NN_OFFSETOF(RenderTargetFormat, depthTarget) == 0x1330);
-static_assert(NN_OFFSETOF(RenderTargetFormat, depthTargetLayer) == 0x140c);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferWord) == 0x15a8);
 static_assert(NN_OFFSETOF(RenderTargetFormat, gbufferBlendWord) == 0x15b4);
 static_assert(sizeof(RenderTargetFormat) == 0x15c0);
 
-/// An object of a pass config entry's channel table: one byte read
-struct RenderChannelObject {
-    u8 reserved00[0xc0] = {};
-    u8 keyByte = 0;                               // +0xc0
-};
-static_assert(NN_OFFSETOF(RenderChannelObject, keyByte) == 0xc0);
+/// An object of a pass config entry's channel table: an agl::RenderTarget whose format is the channel's key byte
+using RenderChannelObject = agl::RenderTarget;
 
 /// A view's pass configuration (0x53d8 bytes): the scissors and viewports the keys copy
 struct RenderPassConfigEntry {
@@ -156,55 +149,50 @@ struct RenderPassConfigEntry {
     u32 unk0c[2] = {};                            // +0x000c: the view takes it in the 3D layer's step 4
     u8 reserved0014[4] = {};
     agl::Viewport preToneViewport;                // +0x0018
-    u8 preToneTarget[0x10] = {};                  // +0x0040: an RmViewViewport
-    f32 preToneScissor[4] = {};                   // +0x0050
-    const RenderChannelObject* preToneChannels[ChannelObjectCount] = {};   // +0x0060
-    u8 preToneColorTarget[0x108] = {};            // +0x00a8: a color target
+    agl::RenderBuffer preToneBuffer;              // +0x0040
+    agl::TargetData preToneColorTarget;           // +0x00a8: a color target
     f32 preToneScale[2] = {};                     // +0x01b0: the target's size over the scene's
     agl::TextureFormat colorFormat = agl::TextureFormat::Invalid;   // +0x01b8: agl's
     u8 reserved1b9[3] = {};
     u8 reserved01bc[4] = {};
     agl::DepthBufferEx depthBuffer;               // +0x01c0: the view's occlusion depth (its flags08: DepthFlag_*)
-    u8 targetViewport[0x10] = {};                 // +0x3a00: an RmViewViewport, its rectangle the scissor
-    f32 scissor[4] = {};                          // +0x3a10: the target's rectangle
-    const RenderChannelObject* channels[ChannelObjectCount] = {};          // +0x3a20
-    u8 colorTarget[0x108] = {};                   // +0x3a68: a color target
-    void* pColorTexture = nullptr;                // +0x3b70: a dynamic texture
-    u8 blurTextureA[0xf8] = {};                   // +0x3b78: what the motion and radial blur read (meaning U)
-    void* pMotionTexture = nullptr;               // +0x3c70: the motion buffer's dynamic texture
-    u8 blurTextureB[0xf8] = {};                   // +0x3c78: the motion buffer, a texture sampler
-    u8 motionTarget[0x108] = {};                  // +0x3d70: a color target
+    agl::RenderBuffer targetBuffer;               // +0x3a00: an RmViewViewport, its rectangle the scissor
+    agl::TargetData colorTarget;                  // +0x3a68: a color target
+    agl::DynamicTexture* pColorTexture = nullptr;   // +0x3b70
+    agl::TextureSamplerData blurTextureA;         // +0x3b78: what the motion and radial blur read (meaning U)
+    agl::DynamicTexture* pMotionTexture = nullptr;  // +0x3c70: the motion buffer's dynamic texture
+    agl::TextureSamplerData blurTextureB;         // +0x3c78: the motion buffer, a texture sampler
+    agl::TargetData motionTarget;                 // +0x3d70: a color target
     agl::Viewport viewport;                       // +0x3e78
-    u8 halfColorBuffer[0x10] = {};                // +0x3ea0: a render buffer, its rectangle the scissor B
-    f32 scissorB[4] = {};                         // +0x3eb0
-    u8 reserved3ec0[0x3f00 - 0x3ec0] = {};
-    void* pHalfColorDepthTarget = nullptr;        // +0x3f00
-    u8 halfColorTarget[0x108] = {};               // +0x3f08: a color target
-    void* pHalfColorTexture = nullptr;            // +0x4010: a dynamic texture
-    u8 halfColor[0x300] = {};                     // +0x4018: the half color, a texture sampler
+    agl::RenderBuffer halfColorBuffer;            // +0x3ea0: a render buffer, its rectangle the scissor B
+    agl::TargetData halfColorTarget;              // +0x3f08: a color target
+    agl::DynamicTexture* pHalfColorTexture = nullptr;   // +0x4010
+    agl::TextureSamplerData halfColor;            // +0x4018: the half color, a texture sampler
+    u8 reserved4110[0x4318 - 0x4110] = {};
     agl::Viewport viewportB;                      // +0x4318
     u8 reserved4340[0x10] = {};
     f32 scissorC[4] = {};                         // +0x4350
     u8 reserved4360[0x44b0 - 0x4360] = {};
-    void* pTexture44b0 = nullptr;                 // +0x44b0: a dynamic texture
+    agl::DynamicTexture* pTexture44b0 = nullptr;    // +0x44b0
     u8 reserved44b8[0x47b8 - 0x44b8] = {};
     agl::Viewport viewportC;                      // +0x47b8
     agl::RenderBuffer reducedBuffer;              // +0x47e0: the reduced target's render buffer
     agl::TargetData reducedTarget;                // +0x4848: its color target
-    void* pReducedTexture = nullptr;              // +0x4950: a dynamic texture
-    u8 reducedTexture[0x300] = {};                // +0x4958: a texture sampler
+    agl::DynamicTexture* pReducedTexture = nullptr;   // +0x4950
+    agl::TextureSamplerData reducedTexture;       // +0x4958: a texture sampler
+    u8 reserved4a50[0x4c58 - 0x4a50] = {};
     agl::Viewport reducedViewport;                // +0x4c58
     agl::RenderBuffer quarterBuffer;              // +0x4c80: the quarter target's
     agl::TargetData quarterTarget;                // +0x4ce8: its color target
-    void* pQuarterTexture = nullptr;              // +0x4df0: a dynamic texture
+    agl::DynamicTexture* pQuarterTexture = nullptr;   // +0x4df0
     agl::TextureSamplerData quarterSampler;       // +0x4df8
     u8 reserved4ef0[0x50f8 - 0x4ef0] = {};
     agl::Viewport quarterViewport;                // +0x50f8
-    void* pDepthCopy = nullptr;                   // +0x5120: the depth's copy, a dynamic texture (null: none)
-    u8 softEdgeDepth[0xf8] = {};                  // +0x5128: a texture sampler
+    agl::DynamicTexture* pDepthCopy = nullptr;    // +0x5120: the depth's copy (null: none)
+    agl::TextureSamplerData softEdgeDepth;        // +0x5128: a texture sampler
     agl::ListEvent depthEvent;                    // +0x5220: the depth's copy is made
     u8 reserved5258[8] = {};
-    void* pAntiAliasingTexture = nullptr;         // +0x5260: a dynamic texture
+    agl::DynamicTexture* pAntiAliasingTexture = nullptr;   // +0x5260
     u8 reserved5268[0x5328 - 0x5268] = {};
     f32 renderScale[2] = {};                      // +0x5328: the 3D's size over the target's
     u8 reserved5330[8] = {};
@@ -214,8 +202,8 @@ struct RenderPassConfigEntry {
     f32 farZ = 0.0f;                              // +0x53cc
     u8 reserved53d0[8] = {};
 
-    RmViewViewport* GetTargetViewport() { return reinterpret_cast<RmViewViewport*>(targetViewport); }
-    const RmViewViewport* GetTargetViewport() const { return reinterpret_cast<const RmViewViewport*>(targetViewport); }
+    RmViewViewport* GetTargetViewport() { return &targetBuffer; }
+    const RmViewViewport* GetTargetViewport() const { return &targetBuffer; }
 };
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthEvent) == 0x5220);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pTexture44b0) == 0x44b0);
@@ -226,7 +214,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, quarterViewport) == 0x50f8);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags6) == 0x6);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, unk0c) == 0xc);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, flags8) == 0x8);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneTarget) == 0x40);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneBuffer) == 0x40);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureA) == 0x3b78);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, blurTextureB) == 0x3c78);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, motionTarget) == 0x3d70);
@@ -237,7 +225,6 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, pDepthCopy) == 0x5120);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, colorTarget) == 0x3a68);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pColorTexture) == 0x3b70);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBuffer) == 0x3ea0);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, pHalfColorDepthTarget) == 0x3f00);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorTarget) == 0x3f08);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pHalfColorTexture) == 0x4010);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedBuffer) == 0x47e0);
@@ -247,14 +234,10 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, renderScale) == 0x5328);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBlock) == 0x5340);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScissor) == 0x50);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneChannels) == 0x60);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneScale) == 0x1b0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, depthBuffer) == 0x1c0);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissor) == 0x3a10);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, channels) == 0x3a20);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, targetBuffer) == 0x3a00);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewport) == 0x3e78);
-static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissorB) == 0x3eb0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewportB) == 0x4318);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, scissorC) == 0x4350);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, viewportC) == 0x47b8);
@@ -555,7 +538,8 @@ static_assert(NN_OFFSETOF(ShadingSet, pRecords) == 0x18);
 /// A view's record of the reflection target
 struct ReflectionRecord {
     void* pTexture = nullptr;                     // +0x000: a dynamic texture
-    u8 texture[0x128] = {};                       // +0x008: the reflection's sampler
+    agl::TextureSamplerData texture;              // +0x008: the reflection's sampler
+    u8 reserved100[0x30] = {};
     sead::Frustum frustum;                        // +0x130
 };
 static_assert(NN_OFFSETOF(ReflectionRecord, frustum) == 0x130);

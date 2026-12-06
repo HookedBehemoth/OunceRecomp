@@ -124,16 +124,15 @@ void DrawPicture(Part& part, agl::DrawHolder& holder, RmViewRecord& view, const 
     const auto bindTexture = [&](u32 slot, const void* pSampler) {
         agl::record::BindTexture(holder, program, slot, *static_cast<agl::TextureSampler*>(const_cast<void*>(pSampler)));
     };
-    const auto& textures = reinterpret_cast<const agl::SystemTextureTable&>(view);
-    bindTexture(1, textures.pSamplers[kTexture_B]);
-    bindTexture(0, textures.pSamplers[kTexture_A]);
+    bindTexture(1, view.pTextures[kTexture_B]);
+    bindTexture(0, view.pTextures[kTexture_A]);
     bindTexture(2, pTextureB);
     bindTexture(3, pTextureD);
     const auto& quadArrays = static_cast<agl::PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays)->screenQuad;
     agl::record::BindVertexStates(holder, quadArrays);
     agl::record::BindVertexBuffers(holder, quadArrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 

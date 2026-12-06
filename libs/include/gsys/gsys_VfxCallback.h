@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_PointerRing.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -81,25 +82,9 @@ static_assert(NN_OFFSETOF(VfxCullCamera, farZ) == 0x1cc);
 static_assert(NN_OFFSETOF(VfxCullCamera, value94) == 0x1dc);
 static_assert(NN_OFFSETOF(VfxCullCamera, value9c) == 0x1ec);
 
-struct VfxCullView {
-    u8 reserved000[0x608] = {};
-    GridOccluder occluder;        // +0x608
-};
-static_assert(NN_OFFSETOF(VfxCullView, occluder) == 0x608);
+using VfxCullView = RmViewRecord;
 
-struct VfxGroupSet {
-    const VfxCullScene* pCullScene = nullptr;  // +0x00
-    const VfxCullView* pCullView = nullptr;    // +0x08
-    u8 reserved10[0x68] = {};                  // +0x10
-    s32 groups[32] = {};                       // +0x78
-    s32 count = 0;                             // +0xf8
-    u8 padFc[4] = {};                          // +0xfc
-    const u32* pViewNumber = nullptr;          // +0x100: which of the view's cameras a pass takes
-};
-static_assert(NN_OFFSETOF(VfxGroupSet, pCullView) == 0x08);
-static_assert(NN_OFFSETOF(VfxGroupSet, groups) == 0x78);
-static_assert(NN_OFFSETOF(VfxGroupSet, count) == 0xf8);
-static_assert(NN_OFFSETOF(VfxGroupSet, pViewNumber) == 0x100);
+using VfxGroupSet = RmViewShadowHolder;
 
 struct VfxEmitterTranslation {
     u8 reserved00[0x558] = {};   // +0x000

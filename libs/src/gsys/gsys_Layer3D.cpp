@@ -51,7 +51,7 @@ void UseLastTurn(RenderPipeline& pipeline, agl::lyr::LayerStep& step, RmViewReco
     ViewTurn& turn = GetTurn(pipeline, view.viewSlot);
     if (turn.state == ViewTurn::State_Skipped) {
         auto& layer = *reinterpret_cast<agl::lyr::Layer*>(const_cast<ViewCameraHolder*>(view.pCameraHolder));
-        void* pTarget = layer.hasOwnTarget != 0 ? layer.ownTarget : step.GetTarget();
+        void* pTarget = layer.hasOwnTarget != 0 ? &layer.ownTarget : step.GetTarget();
         CopyTurnedView(pipeline.turns, *step.pHolder, view.viewSlot, pTarget, view.pViewport528);
         return;
     }

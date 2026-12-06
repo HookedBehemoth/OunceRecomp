@@ -182,7 +182,7 @@ void UpdateStars(RmScene& scene, const RenderPipeline& pipeline, f32 frameStep) 
 /// The target's height to 900 lines, at least 1
 void UpdateResolutionRatio(RmScene& scene, const RenderPipeline& pipeline) {
     constexpr f32 kBaseHeight = 900.0f;
-    const f32* pRect = pipeline.pPassConfig->pEntries[0].scissor;
+    const f32* pRect = pipeline.pPassConfig->pEntries[0].targetBuffer.GetPhysicalArea();
     const f32 height = pRect[3] - pRect[1];
     const f32 ratio = height > kBaseHeight ? height * (1.0f / kBaseHeight) : 1.0f;
     SetParamLocked(&scene, scene.pParams978, "p_dynamic_resolution_ratio", ratio);

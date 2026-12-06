@@ -161,7 +161,7 @@ void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::He
     for (f32& value : view.unk4e8) value = 0.0f;
     view.WriteSceneView(0);
 
-    for (const void*& pBlock : view.pBlocks538) pBlock = GetDefaultBlock();
+    for (const agl::UniformBlock*& pBlock : view.pBlocks538) pBlock = GetDefaultBlock();
 }
 
 }  // namespace gsys

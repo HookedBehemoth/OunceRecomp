@@ -106,7 +106,7 @@ public:
     }
 
 private:
-    TargetData& GetData(u32 i) { return reinterpret_cast<TargetData&>(m_Targets[i].Get()); }
+    RenderTargetColor& GetData(u32 i) { return m_Targets[i].Get(); }
 
     const TextureSamplerData* m_pCube;
     u32 m_FirstLayer;
@@ -115,7 +115,7 @@ private:
 };
 
 void DrawRectangle(DrawHolder& holder) {
-    const auto& indices = reinterpret_cast<const IndexStream&>(record::GetShapeMeshes().sphere);
+    const auto& indices = record::GetShapeMeshes().sphere;
     record::BindVertexStates(holder, record::GetShapeVertexArrays().screenQuad);
     record::BindVertexBuffers(holder, record::GetShapeVertexArrays().screenQuad);
     record::DrawIndices(holder, indices, indices.primitive, 1);
@@ -212,7 +212,7 @@ void MakeCubeLevels(DrawHolder& holder, TextureSamplerData& cube, u32 cubeIndex,
     change(8);
     cube.desc.magFilter = cube.desc.minFilter = cube.desc.mipFilter = 1;
     change(4);
-    record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(cube));
+    record::BindTexture(holder, program, 0, cube);
 
     LevelsBlock block;
     std::copy(&kFaceAxes[0][0], &kFaceAxes[0][0] + kFaceCount * 12, &block.axes[0][0]);
@@ -260,7 +260,7 @@ void CubeFilter::Blur(const CubeFilterJob& job) const {
     for (u32 level = 1; level < levels; level++) {
         const s32 asked = static_cast<s32>(level == 1 ? firstSampleCount : sampleCount);
         const u32 count = static_cast<u32>(std::clamp<s32>(asked, 1, static_cast<s32>(kMaxSamples)));
-        record::BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(cube));
+        record::BindTexture(holder, program, 0, cube);
         f32 roughness = std::min(static_cast<f32>(level) / static_cast<f32>(levels - 1), 1.0f);
         if (engine::CallVirtual<bool>("cube_filter_curve_is_on", kVirtual_IsOn, &curve)) {
             engine::CallVirtual<void>("cube_filter_curve", kVirtual_Apply, &curve, static_cast<f32>(roughness), &roughness);

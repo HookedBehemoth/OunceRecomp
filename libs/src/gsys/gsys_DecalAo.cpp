@@ -20,7 +20,7 @@ constexpr u32 kTargetWrites = 2;
 constexpr u32 kKeep = 1;   // BeginTargets' flag (meaning U)
 
 void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture), {kTargetWrites});
+    agl::record::Barrier(holder, texture, {kTargetWrites});
 }
 
 agl::DynamicTextureDesc MakeDesc(const char* pName, agl::TextureFormat format, u32 size) {
@@ -41,7 +41,7 @@ public:
 
     void SetSize(u32 size) { m_Buffer.SetSize({static_cast<f32>(size), static_cast<f32>(size)}); }
     void ShowTarget(const agl::RegisteredTextureData& texture, u32 layer) {
-        reinterpret_cast<agl::TargetData&>(m_Target.Get()).Show(texture, 0, layer);
+        m_Target.Get().Show(texture, 0, layer);
     }
     void ShowTarget(void* pTexture) { m_Target.SetTexture(pTexture); }
     void ShowSource(void* pTexture) { m_Sampler.Set(pTexture); }
@@ -62,7 +62,7 @@ public:
         const agl::VertexArray& shape = agl::record::GetShapeVertexArrays().sphere;
         agl::record::BindVertexStates(m_Holder, shape);
         agl::record::BindVertexBuffers(m_Holder, shape);
-        const auto& mesh = reinterpret_cast<const agl::IndexStream&>(agl::record::GetShapeMeshes().sphere);
+        const auto& mesh = agl::record::GetShapeMeshes().sphere;
         agl::record::DrawIndices(m_Holder, mesh, mesh.primitive, 1);
         End();
     }
@@ -71,7 +71,7 @@ public:
     void DrawBlur(u32 width, bool isFirst) {
         Begin();
         agl::record::TextureDraw draw;
-        draw.pSampler = &reinterpret_cast<agl::TextureSamplerData&>(m_Sampler.Get());
+        draw.pSampler = &m_Sampler.Get();
         draw.pViewport = &m_Buffer.viewport;
         draw.pScale = engine::pBlitUnkA;      // 1, 1
         draw.pPosition = engine::pBlitUnkB;   // 0, 0
@@ -120,7 +120,7 @@ void* DecalAo::DrawDepth(agl::DrawHolder& holder, DecalAoItem& item) {
     void* pDepth = &AllocateTexture(holder, MakeDesc("decalAoTmp", agl::TextureFormat::D32_Float, kSize), TexturePlace::DecalDepth);
     const agl::record::ShownTexture& texture = agl::record::GetShown(pDepth);
     depthTarget.Show(texture, depthTarget.level, depthTarget.layer);
-    buffer.SetRenderTargetDepth(&reinterpret_cast<agl::RenderTargetDepth&>(depthTarget));
+    buffer.SetRenderTargetDepth(&depthTarget);
     buffer.SetRenderTargetColor(0, nullptr);
     constexpr auto kExtent = static_cast<f32>(kSize);
     buffer.SetVirtualSize(kExtent, kExtent);
@@ -179,7 +179,7 @@ void DecalAo::DrawLayer(agl::DrawHolder& holder, DecalAoItem& item, void* pDepth
     draws.DrawShape(variations.pPrograms[index < variations.count ? index : 0]);
     agl::record::FreeTexture(pA);
     agl::record::FreeTexture(pB);
-    holder.boundState = 0;
+    holder.boundState = nullptr;
     constexpr u32 kPrimitivesThenTextures = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_InvalidateTexture;
     const bool takesL2 = (agl::GetRenderManager().barrierFlags & agl::RenderManager::BarrierFlag_L2Cache) != 0;
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kPrimitivesThenTextures | nn::gfx::BarrierBit_InvalidateL2Cache

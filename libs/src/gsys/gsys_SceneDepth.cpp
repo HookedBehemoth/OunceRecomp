@@ -15,9 +15,7 @@ namespace {
 using engine::TexturePlace;
 
 template <typename T>
-agl::TextureSamplerData& GetSampler(T& storage) { return reinterpret_cast<agl::TextureSamplerData&>(storage); }
-
-agl::RenderTargetColor& GetTarget(u8 (&storage)[0x108]) { return reinterpret_cast<agl::RenderTargetColor&>(storage); }
+agl::TextureSamplerData& GetSampler(T& storage) { return storage; }
 
 u32 GetTargetFlags(const agl::DepthLevel& level) {
     return (level.flags & agl::DepthLevel::Flag_GridOption) != 0 ? agl::record::TargetFlag::ClearDepthToZero : 0u;
@@ -27,15 +25,15 @@ agl::DynamicTextureDesc MakeDesc(const RenderPassConfigEntry& entry, const char*
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
-    desc.width = static_cast<u32>(entry.scissor[2] - entry.scissor[0]);
-    desc.height = static_cast<u32>(entry.scissor[3] - entry.scissor[1]);
+    desc.width = static_cast<u32>(entry.targetBuffer.GetPhysicalArea()[2] - entry.targetBuffer.GetPhysicalArea()[0]);
+    desc.height = static_cast<u32>(entry.targetBuffer.GetPhysicalArea()[3] - entry.targetBuffer.GetPhysicalArea()[1]);
     return desc;
 }
 
 /// The camera's values for the programs that make the linear depth
 void WriteCamera(const RenderPassConfig& config, RenderPassConfigEntry& entry, const sead::Frustum& frustum) {
-    const f32 width = entry.scissorB[2] - entry.scissorB[0];
-    const f32 height = entry.scissorB[3] - entry.scissorB[1];
+    const f32 width = entry.halfColorBuffer.GetPhysicalArea()[2] - entry.halfColorBuffer.GetPhysicalArea()[0];
+    const f32 height = entry.halfColorBuffer.GetPhysicalArea()[3] - entry.halfColorBuffer.GetPhysicalArea()[1];
     entry.nearZ = frustum.nearZ;
     entry.farZ = frustum.farZ;
     const f32 range = frustum.farZ - frustum.nearZ;
@@ -67,7 +65,7 @@ void AllocateColor(agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
     agl::DynamicTexture& texture =
         agl::record::AllocateTexture(holder, MakeDesc(entry, "gsys::RenderBuffer::color", entry.colorFormat), TexturePlace::SceneColor);
     entry.pColorTexture = &texture;
-    agl::record::SetTargetTexture(GetTarget(entry.colorTarget), agl::record::GetShown(texture));
+    agl::record::SetTargetTexture(entry.colorTarget, agl::record::GetShown(texture));
 }
 
 void AllocateMotion(const RenderPassConfig& config, agl::DrawHolder& holder, RenderPassConfigEntry& entry) {
@@ -81,11 +79,11 @@ void AllocateMotion(const RenderPassConfig& config, agl::DrawHolder& holder, Ren
     agl::record::FreeTexture(entry.pMotionTexture);
     agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, TexturePlace::MotionBuffer);
     entry.pMotionTexture = &texture;
-    agl::record::SetTargetTexture(GetTarget(entry.motionTarget), agl::record::GetShown(texture));
-    entry.channels[kMotionChannel] = reinterpret_cast<const RenderChannelObject*>(entry.motionTarget);
+    agl::record::SetTargetTexture(entry.motionTarget, agl::record::GetShown(texture));
+    entry.targetBuffer.SetRenderTargetColor(kMotionChannel, &entry.motionTarget);
     agl::record::Sampler sampler(false);
     sampler.Set(&texture);
-    agl::record::CopySampler(GetSampler(entry.blurTextureB), reinterpret_cast<const agl::TextureSamplerData&>(sampler.Get()));
+    agl::record::CopySampler(GetSampler(entry.blurTextureB), sampler.Get());
 }
 
 }  // namespace
@@ -105,16 +103,16 @@ void PrepareSceneDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
     if ((entry.flags4 & Entry::Flag4_BlurAdjust) != 0) depth.flags |= agl::DepthBufferDraw::Flag_BlurAdjust;
     depth.AllocateRaw(holder, 0, (options & SceneDepthOption::GridOption) != 0);
     agl::RenderTargetDepth& depthTarget = depth.levels[0].GetDepthTarget();
-    if (HaveSameSize(depthTarget, GetTarget(entry.preToneColorTarget))) {
-        entry.preToneChannels[kPreToneDepth] = reinterpret_cast<const RenderChannelObject*>(&depthTarget);
+    if (HaveSameSize(depthTarget, entry.preToneColorTarget)) {
+        entry.preToneBuffer.SetRenderTargetDepth(&depthTarget);
     }
 
     if ((entry.flags & Entry::Flag_ToneMappedTarget) != 0) AllocateColor(holder, entry);
-    agl::record::SetSamplerTexture(entry.blurTextureA, agl::record::GetShown(GetTarget(entry.colorTarget)));
+    entry.blurTextureA.Show(agl::record::GetShown(entry.colorTarget));
     if ((config.flags & RenderPassConfig::Flag_MotionBuffer) != 0) {
         AllocateMotion(config, holder, entry);
     } else {
-        entry.channels[kMotionChannel] = nullptr;
+        entry.targetBuffer.SetRenderTargetColor(kMotionChannel, nullptr);
     }
     const bool hasLinear = (options & SceneDepthOption::LinearDepth) != 0;
     entry.flags = (hasLinear ? entry.flags | Entry::Flag_LinearDepth : entry.flags & ~Entry::Flag_LinearDepth) | Entry::Flag_HasSceneDepth;
@@ -161,7 +159,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
     agl::DepthLevel& level = depth.levels[0];
     level.kinds[agl::DepthLevel::Raw].pSavedTexture = level.kinds[agl::DepthLevel::Raw].pTexture;
     depth.SetTexture(0, agl::DepthLevel::Raw, copy);
-    agl::record::BeginTargets(holder, reinterpret_cast<agl::RenderBuffer&>(entry.targetViewport), GetTargetFlags(level));
+    agl::record::BeginTargets(holder, entry.targetBuffer, GetTargetFlags(level));
     CopyTexture(holder, source, copy, 0, 0);
     agl::record::PopTarget(holder);
     if (agl::record::GetShown(level.GetDepthTarget()).memory.pPool != nullptr) {
@@ -170,7 +168,7 @@ void CopyInList(agl::DrawHolder& holder, RenderPassConfigEntry& entry, agl::Dyna
     }
     if (!movesFormat) return;
     entry.flags |= RenderPassConfigEntry::Flag_DepthTargetChanged;
-    auto& target = reinterpret_cast<agl::RenderTarget&>(entry.pFormat->depthTarget);
+    auto& target = entry.pFormat->depthTarget;
     agl::record::SetTargetTexture(target, agl::record::GetShown(copy));
 }
 
@@ -185,7 +183,7 @@ void CopySoftEdgeDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 vi
     agl::DynamicTexture& copy = agl::record::AllocateTexture(holder, desc, TexturePlace::SoftEdgeDepth);
     entry.pDepthCopy = &copy;
     agl::record::CopySampler(GetSampler(entry.softEdgeDepth), raw.samplers[agl::DepthLevel::Sampler_A]);
-    agl::record::SetSamplerTexture(entry.softEdgeDepth, agl::record::GetShown(copy));
+    entry.softEdgeDepth.Show(agl::record::GetShown(copy));
 
     auto& source = *static_cast<agl::DynamicTexture*>(raw.pTexture);
     if (staysInList) {

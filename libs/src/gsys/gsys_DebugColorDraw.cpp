@@ -93,10 +93,10 @@ void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer
     const agl::ShaderProgram& program = GetProgram(mode, comparison);
     agl::record::BindProgram(holder, program);
     agl::record::Sampler sampler(false);
-    auto& data = reinterpret_cast<ShadowTextureSampler&>(sampler.Get());
+    auto& data = sampler.Get();
     data.flags |= ShadowTextureSampler::Flag_Swizzle;
     if (channels < kChannelsCount) {
-        for (s32 i = 0; i < 4; ++i) data.swizzle[i] = kChannels[channels][i];
+        for (s32 i = 0; i < 4; ++i) data.viewSwizzle[i] = kChannels[channels][i];
     }
     data.dirty |= ShadowTextureSampler::Dirty_Texture;
     sampler.Set(&copy);

@@ -41,7 +41,7 @@ void ColorCopyPass::DrawStart(const ColorCopyEvent& event) {
     pTexturePart->DrawDepthProbes(holder, viewSlot, view);
     depthProbesEvent.Signal(holder);
 
-    const void* pBlock = view.pBlocks538[1];
+    const agl::UniformBlock* pBlock = view.pBlocks538[1];
     if ((view.flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0) {
         pLast->Draw(holder, *event.pPipeline, view);
     }
@@ -96,8 +96,8 @@ void ColorCopyPass::DrawStartCompute(const ColorCopyEvent& event, agl::DrawHolde
 void ColorCopyPass::Cull(agl::DrawHolder& holder, agl::DrawHolder& compute, RmViewRecord& view) {
     TexturePart::View& textures = pTexturePart->pViews[view.viewSlot < pTexturePart->viewCount ? view.viewSlot : 0u];
     GpuCull::Input input;
-    input.pTextureA = reinterpret_cast<agl::TextureSampler*>(textures.input);
-    input.pTextureB = reinterpret_cast<agl::TextureSampler*>(textures.inputB);
+    input.pTextureA = &textures.input;
+    input.pTextureB = &textures.inputB;
     input.pView = &view;
     pCull->Dispatch((listOptions & ListOption_Cull) != 0 ? compute : holder, input);
 }
@@ -152,18 +152,18 @@ void ColorCopyPass::DrawShadowCompute(const ColorCopyEvent& event) {
     agl::BeginComputeList(compute, &holder, shadowInCompute || ssaoInCompute ? 1u : 0u, 0, kAnySortKey);
     shadowEvent.Wait(compute);
 
-    u8* pTexture = GetDepthKind(*event.pPipeline) == kReducedDepth ? depth.reducedLinearDepth : depth.linearDepth;
+    agl::TextureSamplerData* pTexture = GetDepthKind(*event.pPipeline) == kReducedDepth ? &depth.reducedLinearDepth : &depth.linearDepth;
     const agl::record::ShownTexture& shown = AsShown(pTexture);
     pScreenSpaceShadow->AllocateTexture(holder, shown.GetWidth(), shown.GetHeight());
     pScreenSpaceShadow->Dispatch(shadowInCompute ? compute : holder, pTexture);
 
     if (pSsao != nullptr) {
         agl::DrawHolder& ssaoHolder = ssaoInCompute ? compute : holder;
-        u8* pReduced = depth.reducedTextureB + kReducedB;
+        agl::TextureSamplerData* pReduced = &depth.reducedTextureB[1];
         const agl::record::ShownTexture& reduced = AsShown(pReduced);
         pSsao->AllocateTexture(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
         pSsao->AllocateWork(holder, reduced.GetWidth(), reduced.GetHeight(), viewSlot);
-        u8* pSource = (switches & kQuarterDepth) != 0 ? depth.unk1850 + kQuarter : pReduced;
+        agl::TextureSamplerData* pSource = (switches & kQuarterDepth) != 0 ? &depth.unk1850[1] : pReduced;
         pSsao->Dispatch(ssaoHolder, AsShown(pSource), viewSlot);
         ssaoEvent.Signal(ssaoHolder);
     }
@@ -223,14 +223,13 @@ void ColorCopyPass::DrawAfterOpaque(const ColorCopyEvent& event) {
         Barrier(holder, kShaderBarrier);
         pDispatch->Dispatch(holder, config);
     }
-    auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
-    const agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
+    const agl::record::ShownTexture& target = agl::record::GetShown(*view.pViewport->GetRenderTargetColor(0));
     if (target.memory.pPool != nullptr) Barrier(holder, kTargetBarrier);
     BeginView(holder, view);
     pDispatchSource->Draw(holder, viewSlot, view);
     scene::EndView(holder, view);
 
-    pSampledViews->DrawFirst(holder, viewSlot, reinterpret_cast<agl::TextureSamplerData&>(config.GetEntry(viewSlot).blurTextureA));
+    pSampledViews->DrawFirst(holder, viewSlot, config.GetEntry(viewSlot).blurTextureA);
     if ((view.viewFlags & RmViewRecord::ViewFlag_KeepTextures) == 0) {
         const u32 index = viewSlot < pSampledViews->viewCount ? viewSlot : 0;
         SetTexture(view, kTexture_Sampled, &pSampledViews->pViews[index].pEntry->texture);
@@ -253,7 +252,7 @@ void ColorCopyPass::DrawIndirectModels(const ColorCopyEvent& event) {
     if (!hasItems(opaque) && !hasItems(translucent)) return;
 
     BeginView(holder, view);
-    reinterpret_cast<agl::SystemTextureTable&>(view).Write(kPass);
+    view.WriteTextureTable(kPass);
     PassCallKey opaqueKey = MakeKey("Model(IndirectOpaAfterOpa)", opaque, kItem, 0, kPass, kFlags);
     DrawPassKey(view, holder, opaqueKey);
     PassCallKey translucentKey = MakeKey("Model(IndirectXluAfterOpa)", translucent, kItem, 0, kPass, kFlags);

@@ -66,7 +66,7 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
 
     const f32 size[4] = {width, height, 1.0f / width, 1.0f / height};
     SetConstant(holder, program, kConstant_Size, size, sizeof size);
-    BindTexture(holder, program, 0, reinterpret_cast<TextureSampler&>(*draw.pSampler));
+    BindTexture(holder, program, 0, *draw.pSampler);
     f32 matrix[4][4];
     CalcMatrix(matrix, draw, width, height);
     SetConstant(holder, program, kConstant_Matrix, matrix, sizeof matrix);
@@ -74,7 +74,7 @@ void DrawTexture(DrawHolder& holder, const ShaderProgram& program, const Texture
     // (the members' names are guesses: this mesh is the unit rectangle)
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& indices = reinterpret_cast<const IndexStream&>(meshes.sphere);
+    const auto& indices = meshes.sphere;
     BindVertexStates(holder, arrays.sphere);
     BindVertexBuffers(holder, arrays.sphere);
     DrawIndices(holder, indices, indices.primitive, 1);
@@ -153,7 +153,7 @@ void FillColor(DrawHolder& holder, const DynamicTextureShape& shape, const f32 (
 
     const auto& arrays = *static_cast<PrimitiveShapeVertexArrays*>(hr_pPrimitiveVertexArrays);
     const auto& meshes = *static_cast<PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& indices = reinterpret_cast<const IndexStream&>(meshes.sphere);
+    const auto& indices = meshes.sphere;
     BindVertexStates(holder, arrays.sphere);
     BindVertexBuffers(holder, arrays.sphere);
     DrawIndices(holder, indices, indices.primitive, 1);

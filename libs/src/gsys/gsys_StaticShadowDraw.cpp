@@ -102,7 +102,7 @@ void StaticShadowDraw::Begin(agl::DrawHolder& holder, agl::TextureFormat format,
     }
 
     const f32 side = static_cast<f32>(size);
-    buffer.SetRenderTargetDepth(&reinterpret_cast<agl::RenderTargetDepth&>(depthTarget));
+    buffer.SetRenderTargetDepth(&depthTarget);
     buffer.SetVirtualSize(side, side);
     buffer.SetPhysicalArea(0.0f, 0.0f, side, side);
     const agl::Viewport viewport = agl::record::MakeViewport(side, side);
@@ -135,7 +135,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
     sourceSampler.Set(pTexture);
     agl::record::Image outputImage(texture, 0, 0);
 
-    const auto& sourceData = reinterpret_cast<const agl::TextureSamplerData&>(sourceSampler.Get());
+    const auto& sourceData = sourceSampler.Get();
     const u32 width = sourceData.GetWidth();
     const u32 height = sourceData.GetHeight();
     StaticShadowConvertBlock uniforms;
@@ -156,7 +156,7 @@ void StaticShadowDraw::ConvertDepth(agl::DrawHolder& holder, const SunShadowModu
     agl::record::BindImage(holder, program, outputImage.Get());
 
     nn::gfx::CommandBuffer(holder.pCommands).Dispatch((width + 15) >> 4, (height + 15) >> 4, 1);
-    agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture),
+    agl::record::Barrier(holder, texture,
                          {nn::gfx::BarrierBit_OrderFragments});
 }
 
@@ -171,23 +171,23 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         ApplyBlurState(holder, nn::gfx::ChannelMask_R);
         agl::record::Sampler srcA(false);
         srcA.Set(&texture);
-        auto& srcAData = reinterpret_cast<agl::TextureSamplerData&>(srcA.Get());
+        auto& srcAData = srcA.Get();
         SetUniformSwizzle(srcAData, swizzleChannel);
         agl::record::BeginTargets(holder, blurBufferA, 1);
         DrawBlurPass(holder, blurBufferA, viewport, srcAData, blurKind, true);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, *static_cast<const agl::record::BarrierTarget*>(pBlurTexture),
+        agl::record::Barrier(holder, *static_cast<const agl::RegisteredTextureData*>(pBlurTexture),
                              {nn::gfx::BarrierBit_OrderFragments});
 
         ApplyBlurState(holder, finalMask);
         agl::record::Sampler srcB(false);
         srcB.Set(pBlurTexture);
-        auto& srcBData = reinterpret_cast<agl::TextureSamplerData&>(srcB.Get());
+        auto& srcBData = srcB.Get();
         SetUniformSwizzle(srcBData, agl::TextureSwizzle::Red);
         agl::record::BeginTargets(holder, blurBufferB, 1);
         DrawBlurPass(holder, blurBufferB, viewport, srcBData, blurKind, false);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, reinterpret_cast<const agl::record::BarrierTarget&>(texture),
+        agl::record::Barrier(holder, texture,
                              {nn::gfx::BarrierBit_OrderFragments});
     }
 }

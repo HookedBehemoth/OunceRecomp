@@ -36,7 +36,7 @@ struct GpuCull {
     static constexpr s32 OptionCount = 4;
 
     u8 reserved000[8] = {};
-    u8 results[0x90] = {};               // +0x008: a storage block
+    agl::ShaderStorageBlock results;     // +0x008: a storage block
     u8 reserved098[0xd0 - 0x98] = {};
     s32 groupCount = 0;                  // +0x0d0
     u8 reserved0d4[4] = {};
@@ -44,12 +44,12 @@ struct GpuCull {
     s64 frame = 0;                       // +0x0e0
     u8 reserved0e8[4] = {};
     s32 cursor = 0;                      // +0x0ec: where the next frame's list begins
-    u8 list[0x90] = {};                  // +0x0f0: a storage block
-    u8 counts[0x90] = {};                // +0x180: a storage block
+    agl::ShaderStorageBlock list;        // +0x0f0: a storage block
+    agl::ShaderStorageBlock counts;      // +0x180: a storage block
     const Program* pProgram = nullptr;   // +0x210
     u8 optionValues[OptionCount] = {};   // +0x218
     u8 reserved21c[0x2a0 - 0x21c] = {};
-    u8 values[0x88] = {};                // +0x2a0: a uniform block
+    agl::UniformBlock values;            // +0x2a0: a uniform block
     u8 isOn = 0;                         // +0x328: 1
 
     /// (cull_gpu_dispatch)

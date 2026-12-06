@@ -49,18 +49,12 @@ static_assert(NN_OFFSETOF(FallbackTextures, pInputB) == 0xc0);
 
 const FallbackTextures& GetFallbacks() { return *static_cast<FallbackTextures*>(hr_pSystemTextures); }
 
-void ShowFallback(u8* pSampler, const void* pTexture) {
-    agl::record::SetSamplerTexture(pSampler, *static_cast<const agl::record::ShownTexture*>(pTexture));
+void ShowFallback(agl::TextureSamplerData& sampler, const void* pTexture) {
+    sampler.Show(*static_cast<const agl::RegisteredTextureData*>(pTexture));
 }
 
 /// What ShowMeanwhile replaced is shown again
-void PutBack(RmViewRecord& view, s32 slot) {
-    auto& table = reinterpret_cast<agl::SystemTextureTable&>(view);
-    auto*& pSaved = reinterpret_cast<agl::TextureSamplerData*&>(table.slots[slot].unk00);
-    if (pSaved == nullptr) return;
-    SetTexture(view, slot, pSaved);
-    pSaved = nullptr;
-}
+void PutBack(RmViewRecord& view, s32 slot) { view.RestoreTexture(slot); }
 
 void FreeDrawnLights(LocalShadowManager& shadows) {
     nn::os::LockMutex(&shadows.mutex);
@@ -78,7 +72,7 @@ void DrawQuad(agl::DrawHolder& holder) {
     agl::record::BindVertexStates(holder, arrays);
     agl::record::BindVertexBuffers(holder, arrays);
     const auto& meshes = *static_cast<agl::PrimitiveShapeMeshes*>(hr_pPrimitiveMeshes);
-    const auto& quad = reinterpret_cast<const agl::IndexStream&>(meshes.screenQuad);
+    const auto& quad = meshes.screenQuad;
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
@@ -164,7 +158,7 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
         view.block.FlushCurrentCopy();
 
         agl::record::Sampler sampler(true);
-        auto& data = reinterpret_cast<agl::TextureSamplerData&>(sampler.Get());
+        auto& data = sampler.Get();
         data.Show(picture);
         data.desc.minLod = data.desc.maxLod = data.desc.lodBias = 0.0f;
         data.desc.mipFilter = 0;
@@ -226,8 +220,7 @@ void ColorCopyPass::DrawEndStart(const ColorCopyEvent& event) {
 void ColorCopyPass::DrawEndTarget(const ColorCopyEvent& event) {
     agl::DrawHolder& holder = *event.pHolder;
     RmViewRecord& view = *event.pView;
-    const auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
-    agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
+    agl::record::ShownTexture& target = agl::record::GetShown(*view.pViewport->GetRenderTargetColor(0));
     pEndTargets->Draw(holder, view.viewSlot, target);
     BeginView(holder, view);
     DrawVfxSceneMethod(view, holder, *event.pPipeline->pPassConfig, kVfxMethod_Target);
@@ -277,8 +270,7 @@ void ColorCopyPass::DrawEndFree(const ColorCopyEvent& event) {
     const u32 viewSlot = view.viewSlot;
     FreeEndTextures(view);
     if (pMiddleTextures != nullptr) {
-        const auto& targets = reinterpret_cast<const agl::record::ViewTargets&>(view);
-        agl::record::ShownTexture& target = agl::record::GetShown(*targets.pBuffer->GetRenderTargetColor(0));
+        agl::record::ShownTexture& target = agl::record::GetShown(*view.pViewport->GetRenderTargetColor(0));
         EnvPost1a48* pPost = event.pPipeline->viewHelper.pPost60;
         const bool hasPost = pPost != nullptr && pPost->isOn == 1 && (pPost->viewMask >> (viewSlot & 0x1f) & 1) != 0;
         void* pInput = hasPost ? &pPost->pViews[viewSlot < pPost->viewCount ? viewSlot : 0u] : nullptr;

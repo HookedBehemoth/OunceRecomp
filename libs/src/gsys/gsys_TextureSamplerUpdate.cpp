@@ -17,7 +17,7 @@ bool ShadowTextureSampler::Update() {
         }
         if ((bits & Dirty_Texture) != 0) {
             if ((flags & Flag_Swizzle) != 0) {
-                RegisterSamplerTexture(*this, swizzle);
+                RegisterSamplerTexture(*this, viewSwizzle);
                 flags |= Flag_SwizzleRegistered;
             } else if ((flags & Flag_SwizzleRegistered) != 0) {
                 RegisterSamplerTexture(*this, nullptr);

@@ -40,15 +40,16 @@ struct DepthLevel {
     u32 width = 0;               // +0x000
     u32 height = 0;              // +0x004
     Kind kinds[2];               // +0x008: by KindIndex
-    u8 colorTarget[0x108] = {};  // +0x7f8: shows the linear depth
-    u8 depthTarget[0x108] = {};  // +0x900: shows the raw depth
+    RenderTargetColor colorTarget;                 // +0x7f8: shows the linear depth
+    u8 reserved8d8[0x28] = {};
+    RenderTargetDepth depthTarget;                 // +0x900: shows the raw depth
     void* pRange = nullptr;      // +0xa08: the nearest and farthest linear depth, a dynamic texture
     f32 scale = 0.0f;            // +0xa10: (meaning U)
     u8 flags = 0;                // +0xa14: Flag_*
     u8 unka15[3] = {};
 
-    RenderTargetColor& GetColorTarget() { return reinterpret_cast<RenderTargetColor&>(colorTarget); }
-    RenderTargetDepth& GetDepthTarget() { return reinterpret_cast<RenderTargetDepth&>(depthTarget); }
+    RenderTargetColor& GetColorTarget() { return colorTarget; }
+    RenderTargetDepth& GetDepthTarget() { return depthTarget; }
 };
 static_assert(NN_OFFSETOF(DepthLevel, kinds) == 0x008);
 static_assert(NN_OFFSETOF(DepthLevel, colorTarget) == 0x7f8);

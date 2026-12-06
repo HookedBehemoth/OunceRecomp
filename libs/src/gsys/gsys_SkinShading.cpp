@@ -38,7 +38,7 @@ void WaitForTexture(agl::DrawHolder& holder, const agl::GPUMemAddress& memory) {
     nn::gfx::CommandBuffer(holder.pCommands).Barrier(takesL2 ? kTargetBarrier | kL2Cache : kTargetBarrier);
 }
 
-agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return reinterpret_cast<agl::TextureSamplerData&>(sampler.Get()); }
+agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler.Get(); }
 
 /// Only the level is read
 void SetLevel(agl::record::Sampler& sampler, u32 level) {
@@ -197,7 +197,7 @@ private:
         const u64 delegate[4] = {reinterpret_cast<u64>(engine::pEmptyShapeDraw), 0, 0, 0};
         std::memcpy(&call.key.perShapeDraw, delegate, sizeof(delegate));
         call.key.registeredMask = m_View.pQueues->registeredMask;
-        SetPassKeyRects(call.key, m_Entry.scissor, m_Entry.viewport);
+        SetPassKeyRects(call.key, m_Entry.targetBuffer.GetPhysicalArea(), m_Entry.viewport);
         SetPassKeyChannels(call.key, m_Config.channelByte, m_Config.channelByte8);
         call.pQueue = m_View.pQueues;
         call.range = kWholeQueue;

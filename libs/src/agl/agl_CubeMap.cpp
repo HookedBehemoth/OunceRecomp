@@ -41,8 +41,8 @@ void WriteFaceKey(gsys::RenderPassKey& key, const CubeEntry& entry, const f32 re
     key.viewport.bounds.depthFar = 1.0f;
     const CubeTarget* pTarget = entry.pTarget->pTarget;
     for (s32 i = 0; i < 8; ++i) {
-        const CubeSurface* pSurface = pTarget->renderBuffer.pSurfaces[i];
-        key.channels[i] = pSurface ? pSurface->unkC0 : 0;
+        const RenderTargetColor* pSurface = pTarget->renderBuffer.GetRenderTargetColor(i);
+        key.channels[i] = pSurface ? static_cast<u8>(pSurface->GetFormat()) : 0;
     }
     key.channels[8] = 0x5c;
 }
@@ -335,8 +335,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                 frustum.UpdateWorld();
 
                 const CubeRenderBuffer& renderBuffer = entry.pTarget->pTarget->renderBuffer;
-                f32 rect[4] = {renderBuffer.rect[0], renderBuffer.rect[1], renderBuffer.rect[2],
-                               renderBuffer.rect[3]};
+                const f32* pArea = renderBuffer.GetPhysicalArea();
+                f32 rect[4] = {pArea[0], pArea[1], pArea[2], pArea[3]};
                 if ((pool.mode & CubeMode::kDoubleSize) != 0) {
                     rect[2] = rect[2] + rect[2];
                     rect[3] = rect[3] + rect[3];

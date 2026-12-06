@@ -30,22 +30,15 @@ struct ResultInput {
 };
 static_assert(sizeof(ResultInput) == 0x40);
 
-/// The table of the cameras' layers (its first part)
-struct CameraLayers {
-    static constexpr u8 Flag_Draw = 1u << 1;
-
-    u8 reserved000[0x1d4] = {};
-    u8 flags = 0;   // +0x1d4
-};
-static_assert(NN_OFFSETOF(CameraLayers, flags) == 0x1d4);
-
 bool AreLayersDrawn() {
-    const auto& layers = **reinterpret_cast<const CameraLayers* const*>(engine::pCameraLayers);
+    const CameraLayers& layers = *engine::pCameraLayers;
     return (layers.flags & CameraLayers::Flag_Draw) != 0;
 }
 
 void BeginView(const ColorCopyEvent& event) {
-    agl::record::BeginView(*event.pHolder, reinterpret_cast<const agl::record::ViewTargets&>(*event.pView));
+    const RmViewRecord& view = *event.pView;
+    agl::record::BeginView(*event.pHolder, view.pViewport, view.pViewport528,
+                           (view.pCameras->flags46a & agl::ViewCamera::Flag46a_ProjectionSign) != 0);
 }
 
 void EndView(const ColorCopyEvent& event) {
@@ -80,7 +73,7 @@ bool ColorCopyPass::GetSwitch(u32 switchBit, u32 debugBit) const {
 void ColorCopyPass::CopyTarget(Copy& copy, const ColorCopyEvent& event, u32 viewSlot) {
     if (!copy.IsAsked(kCopyKind)) return;
     RenderPassConfigEntry& entry = event.pPipeline->pPassConfig->GetEntry(viewSlot);
-    DrawColorCopy(&copy, *event.pHolder, kCopyKind, entry.preToneTarget, &entry.preToneViewport);
+    DrawColorCopy(&copy, *event.pHolder, kCopyKind, &entry.preToneBuffer, &entry.preToneViewport);
 }
 
 void ColorCopyPass::DrawView(const ColorCopyEvent& event) {
@@ -114,7 +107,7 @@ void ColorCopyPass::MakeResult(const ColorCopyEvent& event) {
         RenderViewCamera& camera = *view.pCameras;
         camera.flags46a |= RenderViewCamera::Flag46a_Started;
         ResultInput input;
-        input.pLinearDepth = config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
+        input.pLinearDepth = &config.GetEntry(view.viewSlot).depthBuffer.linearDepth;
         input.pViewBlock = &camera.viewBlock;
         input.viewMatrix = camera.viewMatrix;
         DrawColorCopyResult(pValues, *event.pHolder, view.viewSlot, &input);

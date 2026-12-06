@@ -81,8 +81,8 @@ void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContex
     pDraw->flagA = flagA;
     pDraw->flagB = flagB;
     pDraw->flagC = flagC;
-    reinterpret_cast<agl::TextureSamplerData&>(param.color).Show(agl::record::GetShown(*buffer.GetRenderTargetColor(0)));
-    reinterpret_cast<agl::TextureSamplerData&>(param.texture).Show(texture);
+    param.color.Show(agl::record::GetShown(*buffer.GetRenderTargetColor(0)));
+    param.texture.Show(texture);
 }
 
 void DofOther::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, bool flipDepth, f32 nearZ, f32 farZ) {

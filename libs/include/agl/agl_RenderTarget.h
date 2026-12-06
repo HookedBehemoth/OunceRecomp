@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_TextureFormat.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
@@ -43,49 +44,48 @@ private:
     friend struct RenderTargetLayoutAssert;
 };
 
-/// The common part of RenderTargetColor and RenderTargetDepth.
+/// The common part of RenderTargetColor and RenderTargetDepth (0xe0 bytes).
 class RenderTarget {
 public:
-    virtual ~RenderTarget() = default;
+    static constexpr u32 Dirty_Level = 1u << 0;
+    static constexpr u32 Dirty_Layer = 1u << 1;
+    static constexpr u32 Dirty_Texture = 1u << 2;
+    static constexpr u32 Dirty_Zcull = 1u << 3;
+    static constexpr u8 Flag_Multisample = 1u << 0;
 
-    s32 GetTextureId() const { return m_TextureId; }
-    bool HasTexture() const { return m_TextureId != -1; }
-    void* GetNvnTextureView() { return m_NvnTextureView; }
-    /// The target's texture (starts as a texture view source)
-    const void* GetTexture() const { return m_Reserved08; }
+    s32 GetTextureId() const { return texture.textureId; }
+    bool HasTexture() const { return texture.textureId != -1; }
+    void* GetNvnTextureView() { return view; }
+    /// The target's texture (starts as a registered texture data)
+    const RegisteredTextureData* GetTexture() const { return &texture; }
     /// Its view is made again when it is not 0 (agl_DirtyWord.h)
-    u32& GetViewUpdate() { return m_ViewUpdate; }
-    u16 GetLayer() const { return m_Layer; }
-    u8 GetMipLevel() const { return m_MipLevel; }
-    u16 GetWidth() const { return m_Width; }
-    u16 GetHeight() const { return m_Height; }
-    u16 GetImageDimension() const { return m_ImageDimension; }
+    u32& GetViewUpdate() { return dirty; }
+    u16 GetLayer() const { return layer; }
+    u8 GetMipLevel() const { return level; }
+    u16 GetWidth() const { return texture.shape.width; }
+    u16 GetHeight() const { return texture.shape.height; }
+    u16 GetImageDimension() const { return texture.shape.type; }
     /// The level its view shows (a change makes the view again)
-    void SetMipLevel(u32 level) {
-        if (level == m_MipLevel) return;
-        m_ViewUpdate |= 1;
-        m_MipLevel = static_cast<u8>(level);
+    void SetMipLevel(u32 newLevel) {
+        if (newLevel == level) return;
+        dirty |= 1;
+        level = static_cast<u8>(newLevel);
     }
     /// The texture's agl format
-    TextureFormat GetFormat() const { return m_Format; }
+    TextureFormat GetFormat() const { return texture.format; }
 
-protected:
-    u8 m_Reserved08[0x40] = {};       // +0x08
-    u16 m_Width = 0;                  // +0x48: the texture's (from its TextureData)
-    u16 m_Height = 0;                 // +0x4a
-    u8 m_Reserved4c[6] = {};          // +0x4c
-    u16 m_ImageDimension = 0;         // +0x52 (3: a 2D array, whose height the mip level leaves)
-    u8 m_Reserved54[0x1c] = {};       // +0x54
-    s32 m_TextureId = -1;             // +0x70: the texture's id in the device's texture table, -1: none
-    u8 m_Reserved74[0x4c] = {};       // +0x74
-    TextureFormat m_Format = TextureFormat::Invalid;   // +0xc0
-    u8 m_Reservedc1[7] = {};          // +0xc1
-    u8 m_NvnTextureView[0x10] = {};   // +0xc8: the NVNtextureView bound as the target
-    u32 m_ViewUpdate = 0xff;          // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)
-    u16 m_Layer = 0;                  // +0xdc
-    u8 m_MipLevel = 0;                // +0xde
+    /// Draws into the texture's level and layer
+    void Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer);
+    /// What the target's class keeps of the texture, after it has changed
+    void TellTextureChanged();
 
-    friend struct RenderTargetLayoutAssert;
+    const void* pVirtuals = nullptr;    // +0x00
+    RegisteredTextureData texture;      // +0x08
+    u8 view[0x10] = {};                 // +0xc8: the NVNtextureView bound as the target
+    u32 dirty = 0xff;                   // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)
+    u16 layer = 0;                      // +0xdc
+    u8 level = 0;                       // +0xde
+    u8 flags = 0;                       // +0xdf: Flag_*, of a color target
 };
 
 class RenderTargetColor : public RenderTarget {
@@ -97,7 +97,17 @@ class RenderTargetDepth : public RenderTarget {
 public:
     // The engine's (f_80264e70): the target's view of the texture (its size, dimension and level)
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
+
+    /// On memory that holds nothing yet; pNewVirtuals: the class's
+    void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
+    /// A depth target's memory for what the GPU skips
+    void SetZcullMemory(const GPUMemAddress& newMemory);
+
+    u32 zcullSize = 0;                  // +0xe0: of a depth target
+    u32 zcullAlignment = 0;             // +0xe4
+    GPUMemAddress zcullMemory{};        // +0xe8
 };
+using TargetData = RenderTargetDepth;
 
 class RenderBuffer {
 public:
@@ -105,8 +115,12 @@ public:
 
     RenderTargetColor* GetRenderTargetColor(s32 index) const { return m_pColorTargets[index]; }
     RenderTargetDepth* GetRenderTargetDepth() const { return m_pDepthTarget; }
-    void SetRenderTargetColor(s32 index, RenderTargetColor* pTarget) { m_pColorTargets[index] = pTarget; }
-    void SetRenderTargetDepth(RenderTargetDepth* pTarget) { m_pDepthTarget = pTarget; }
+    void SetRenderTargetColor(s32 index, RenderTarget* pTarget) {
+        m_pColorTargets[index] = static_cast<RenderTargetColor*>(pTarget);
+    }
+    void SetRenderTargetDepth(RenderTarget* pTarget) {
+        m_pDepthTarget = static_cast<RenderTargetDepth*>(pTarget);
+    }
     void SetVirtualSize(f32 width, f32 height) {
         m_VirtualSize[0] = width;
         m_VirtualSize[1] = height;
@@ -128,12 +142,13 @@ public:
     // The engine's (draw_set_render_targets): the targets bound
     void Bind(JobHolder& holder, u32 arg2, u32 arg3) const;
 
+    void SetVtable(const void* pVtable) { m_pVtable = pVtable; }
     f32 GetVirtualWidth() const { return m_VirtualSize[0]; }
     f32 GetVirtualHeight() const { return m_VirtualSize[1]; }
-    const f32* GetPhysicalArea() const { return m_PhysicalArea; }
+    const f32 (&GetPhysicalArea() const)[4] { return m_PhysicalArea; }
 
 private:
-    u8 m_Reserved00[0x08] = {};                                   // +0x00 (the engine object's virtual table)
+    const void* m_pVtable = nullptr;                              // +0x00 (the engine object's virtual table)
     f32 m_VirtualSize[2] = {};                                    // +0x08 (sead::FrameBuffer's)
     f32 m_PhysicalArea[4] = {};                                   // +0x10: min (x, y), max (x, y)
     RenderTargetColor* m_pColorTargets[ColorTargetCount] = {};    // +0x20
@@ -149,29 +164,23 @@ struct RenderTargetLayoutAssert {
     static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
     static_assert(NN_OFFSETOF(TextureData, m_pTextureView) == 0x88);
     static_assert(NN_OFFSETOF(TextureData, m_DescriptorSlot) == 0x90);
-    static_assert(NN_OFFSETOF(RenderTarget, m_Width) == 0x48);
-    static_assert(NN_OFFSETOF(RenderTarget, m_ImageDimension) == 0x52);
-    static_assert(NN_OFFSETOF(RenderTarget, m_TextureId) == 0x70);
-    static_assert(NN_OFFSETOF(RenderTarget, m_NvnTextureView) == 0xc8);
-    static_assert(NN_OFFSETOF(RenderTarget, m_ViewUpdate) == 0xd8);
-    static_assert(NN_OFFSETOF(RenderTarget, m_Layer) == 0xdc);
-    static_assert(NN_OFFSETOF(RenderTarget, m_MipLevel) == 0xde);
+    static_assert(NN_OFFSETOF(RenderTarget, texture) == 0x08);
+    static_assert(NN_OFFSETOF(RenderTarget, view) == 0xc8);
+    static_assert(NN_OFFSETOF(RenderTarget, dirty) == 0xd8);
+    static_assert(NN_OFFSETOF(RenderTarget, layer) == 0xdc);
+    static_assert(NN_OFFSETOF(RenderTarget, level) == 0xde);
+    static_assert(sizeof(RenderTarget) == 0xe0);
+    static_assert(sizeof(RenderTargetColor) == 0xe0);
+    static_assert(NN_OFFSETOF(RenderTargetDepth, zcullSize) == 0xe0);
+    static_assert(sizeof(RenderTargetDepth) == 0x108);
     static_assert(NN_OFFSETOF(RenderBuffer, m_VirtualSize) == 0x08);
     static_assert(NN_OFFSETOF(RenderBuffer, m_PhysicalArea) == 0x10);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pColorTargets) == 0x20);
     static_assert(NN_OFFSETOF(RenderBuffer, m_pDepthTarget) == 0x60);
 };
 
-// agl's texture sampler: a texture data's texture as a program binds it (its size is not established; the texture
-// data's first word at +0)
-class TextureSampler {
-public:
-    // The engine's (inlined where it is used): the sampler over the texture data
-    void ApplyTextureData(const TextureData& data);
-
-private:
-    u8 m_Reserved00[0x80] = {};
-};
+struct TextureSamplerData;
+using TextureSampler = TextureSamplerData;
 
 // The engine's (f_802aa8f0): the render buffer pushed on the holder, by name
 void PushRenderBuffer(JobHolder& holder, const RenderBuffer& renderBuffer, const char* pName);

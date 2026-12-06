@@ -26,7 +26,7 @@ constexpr ChannelTexture kChannelTextures[RenderTargetFormat::ChannelCount] = {
     {"GBuffer(Emission)", TexturePlace::GBufferDrawnEmission, 11},
     {"GBuffer(Shadow)", TexturePlace::GBufferDrawnShadow, 13}};
 
-agl::RenderTargetColor& GetTarget(RenderTargetChannel& channel) { return reinterpret_cast<agl::RenderTargetColor&>(channel.colorTarget); }
+agl::RenderTarget& GetTarget(RenderTargetChannel& channel) { return channel.colorTarget; }
 bool HasChannel(const GBufferSet& set, s32 channel) { return ((set.channelMask >> channel) & 1u) != 0; }
 
 void SetBounds(agl::Viewport& viewport, f32 width, f32 height) {
@@ -64,8 +64,8 @@ bool BeginGBuffer(RenderTargetFormat& format, agl::DrawHolder& holder, agl::Rend
     const f32 width = pArea[2] - pArea[0];
     const f32 height = pArea[3] - pArea[1];
     GBufferSet& drawn = format.drawn;
-    auto& depthTarget = reinterpret_cast<agl::RenderTargetDepth&>(format.depthTarget);
-    auto& colorTarget = reinterpret_cast<agl::RenderTargetColor&>(format.colorTarget);
+    auto& depthTarget = format.depthTarget;
+    auto& colorTarget = format.colorTarget;
     drawn.buffer.SetRenderTargetDepth(&depthTarget);
     SetSize(drawn, target, width, height);
     SetSize(format.merged, target, width * 0.5f, height * 0.5f);

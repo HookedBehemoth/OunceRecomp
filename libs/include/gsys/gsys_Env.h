@@ -466,15 +466,16 @@ static_assert(sizeof(EnvLights) == 0x48);
 
 /// A texture of an area, ready to be read
 struct FluidAreaSampler {
-    u8 sampler[0xf8] = {};   // a texture sampler
-    s32 isThere = 0;         // +0xf8: more than 0
+    agl::TextureSamplerData sampler;   // a texture sampler
+    s32 isThere = 0;                   // +0xf8: more than 0
     u8 reservedfc[4] = {};
 };
 static_assert(sizeof(FluidAreaSampler) == 0x100);
 
 /// Forces on the fluid
 struct FluidForceBlock {
-    u8 block[0x100] = {};    // begins with a uniform block
+    agl::UniformBlock block;   // +0x00
+    u8 reserved88[0x100 - 0x88] = {};
 };
 
 /// The fluid ([scene+0xb68], docs/graphics/fluid.md).
@@ -912,10 +913,8 @@ static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);
 static_assert(NN_OFFSETOF(EnvWaterSurface, timer) == 0x1e4);
 static_assert(NN_OFFSETOF(EnvWaterSurface, pParamHolder) == 0x1e8);
 
-/// A texture's view
-struct SlotTextureView {
-    u8 reserved00[8] = {};
-};
+/// A texture's view (sampler)
+struct SlotTextureView : agl::TextureSamplerData {};
 
 /// [sky+0x528]: the sky's record of one view.
 struct EnvSkyFogSettings {
@@ -1332,15 +1331,25 @@ static_assert(NN_OFFSETOF(RmViewShadowWords, scale) == 0x40);
 static_assert(NN_OFFSETOF(RmViewShadowWords, offset) == 0x44);
 static_assert(sizeof(RmViewShadowWords) == 0x50);
 
+struct RmViewRecord;
+
 struct RmViewShadowHolder {
-    u8 reserved000[0x78] = {};
+    const void* pCullScene = nullptr;                 // +0x000
+    const RmViewRecord* pCullView = nullptr;          // +0x008
+    u8 reserved010[0x78 - 0x10] = {};
     static constexpr s32 MaxVfxGroups = 32;
 
-    s32 vfxGroups[MaxVfxGroups];                    // +0x078: VfxGroupSet's groups, -1: none
-    s32 vfxGroupCount = 0;                // +0x0f8
+    s32 vfxGroups[MaxVfxGroups];                      // +0x078: VfxGroupSet's groups, -1: none
+    s32 vfxGroupCount = 0;                            // +0x0f8
     u8 reserved0fc[4];
-    RmViewShadowWords* pWords = nullptr;  // +0x100
+    union {
+        RmViewShadowWords* pWords = nullptr;          // +0x100
+        const u32* pViewNumber;                       // +0x100
+    };
 };
+static_assert(NN_OFFSETOF(RmViewShadowHolder, pCullView) == 0x08);
+static_assert(NN_OFFSETOF(RmViewShadowHolder, vfxGroups) == 0x78);
+static_assert(NN_OFFSETOF(RmViewShadowHolder, vfxGroupCount) == 0xf8);
 static_assert(NN_OFFSETOF(RmViewShadowHolder, pWords) == 0x100);
 
 struct EnvUniformBlock;   // gsys_EnvUniformBlock.h
@@ -1377,14 +1386,8 @@ struct RmViewTextureState {
 static_assert(NN_OFFSETOF(RmViewTextureState, tableIndex) == 0x09);
 static_assert(sizeof(RmViewTextureState) == 0x10);
 
-/// The view's viewport object ([V+0x520]): its rectangle
-struct RmViewViewport {
-    u8 reserved00[0x10] = {};
-    f32 minX = 0.0f;              // +0x10
-    f32 minY = 0.0f;              // +0x14
-    f32 maxX = 0.0f;              // +0x18
-    f32 maxY = 0.0f;              // +0x1c
-};
+/// The view's viewport object ([V+0x520])
+using RmViewViewport = agl::RenderBuffer;
 
 using RenderViewCamera = agl::ViewCamera;
 
@@ -1442,6 +1445,21 @@ struct ViewHeaps {
     sead::Heap* pDebugHeap = nullptr;    // +0x18: null: none
 };
 
+struct DrawBlockSet {
+    static constexpr u16 Uniforms = 0x00f;   // mask: one bit per block
+    static constexpr u16 Storages = 0xff0;
+
+    u64 unk00 = 0;                                     // +0x00
+    const agl::UniformBlock* pUniforms[4] = {};        // +0x08
+    const agl::UniformBlock* pStorages[8] = {};        // +0x28
+    u16 mask = 0;                                      // +0x68
+    u8 reserved6a[6] = {};
+};
+static_assert(NN_OFFSETOF(DrawBlockSet, mask) == 0x68);
+static_assert(sizeof(DrawBlockSet) == 0x70);
+
+struct ModelUnit;
+
 /// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
 /// setup and the pass calls read)
 struct RmViewRecord {
@@ -1468,16 +1486,33 @@ struct RmViewRecord {
     static constexpr u16 Flag54dc_Unk8 = 1u << 8;              // cleared once the occluder is built
     static constexpr u16 Flag54dc_DrawLists = 3u << 9;          // the view has draw lists
     static constexpr u16 Flag54dc_Queue5 = 1u << 11;            // passes 5, 6 on queue 5 (its registered mask to queue 0)
+    static constexpr u8 Flag_VfxEnabledA = 1u << 0;
+    static constexpr u8 Flag_VfxEnabledB = 1u << 1;
+    static constexpr u8 Flag_VfxEnabledMask = Flag_VfxEnabledA | Flag_VfxEnabledB;
+    static constexpr u8 Flag_IncludeLastGroup = 1u << 2;
+    static constexpr u8 Flag_AltTarget = 1u << 3;
     static constexpr s32 TextureCount = 0x2c;
     static constexpr u16 NoEvent = 0xffff;
 
     u8 reserved00[8] = {};
     u8 viewSlot = 0;                                    // +0x8
-    u8 debugMode = 0;                                   // +0x9: 0, 1, 2 (the debug readback's)
-    u8 viewFlags = 0;                                   // +0xa: ViewFlag_*
-    u8 unk0b = 0;
+    union {
+        u8 debugMode = 0;                               // +0x9: 0, 1, 2 (the debug readback's)
+        u8 modeSelect;                                  // +0x9
+    };
+    union {
+        u8 viewFlags = 0;                               // +0xa: ViewFlag_*
+        u8 queueFlags;                                  // +0xa
+    };
+    union {
+        u8 unk0b = 0;
+        s8 mainViewIndex;                               // +0xb: a draw of this view takes the items' view lists
+    };
     u16 flags = 0;                                      // +0xc: Flag_*
-    u8 unk0e = 0;
+    union {
+        u8 unk0e = 0;
+        s8 firstView;                                   // +0xe: the view the first gated key drew (-1: none yet)
+    };
     u8 reserved0f = 0;
     u32 cameraCount = 0;                                // +0x10: a camera at or past it is the first
     u8 reserved14[4] = {};
@@ -1486,28 +1521,36 @@ struct RmViewRecord {
     RmViewTextureState textureStates[TextureCount] = {};   // +0x180
     u64* pTextureTableWords = nullptr;                  // +0x440: the texture tables' memory: the words used, then they
     sead::Buffer<ViewTextureTable> textureTables{};     // +0x448
-    u8 reserved458[0x4c8 - 0x458] = {};
-    u64 unk4c8 = 0;
+    DrawBlockSet blocks;                                // +0x458
+    union {
+        u64 unk4c8 = 0;
+        f32 unk4c8Pair[2];
+    };
     union {
         f32 splitDistances[6] = {};                     // +0x4d0: the shadow params' split values minus the margins
         f32 depthBias[2];                               // +0x4d0: a local shadow casters' view: the casters' bias pair,
                                                         // reversed ([0] its second word)
     };
     f32 unk4e8[8] = {};                                 // four more pairs, all the same
-    u8 reserved508[0x518 - 0x508] = {};
+    f32 unk508[4] = {};                                 // +0x508
     const void* pObject518 = nullptr;                   // +0x518: an object of the pipeline (its +0x38e0)
     RmViewViewport* pViewport = nullptr;                // +0x520
     agl::Viewport* pViewport528 = nullptr;              // +0x528
     u8 reserved530[8] = {};
-    const void* pBlocks538[3] = {};                     // +0x538: the environment objects' data block, two more; the
+    const agl::UniformBlock* pBlocks538[3] = {};        // +0x538: the environment objects' data block, two more; the
                                                         // default block at first
     nn::util::Float4 debugColor{};                      // +0x550
-    u8 reserved560[8] = {};
+    f32 lineWidth = 0.0f;                               // +0x560
+    f32 pointSize = 0.0f;                               // +0x564
     PassDrawObserver observer;                          // +0x568
-    u8 reserved569[0x590 - 0x569] = {};
+    u8 reserved569[0x588 - 0x569] = {};
+    const ModelUnit* pSceneMaterialUnit = nullptr;      // +0x588: its first material's block is every draw's
     sead::Buffer<EnvUniformBlock> envBlocks{};          // +0x590: Env
     u8 reserved5a0[0x5c8 - 0x5a0] = {};
-    u32 unk5c8[2] = {};                                 // +0x5c8: the pass config entry's unk0c
+    union {
+        u64 channelMask = 0;                            // +0x5c8
+        u32 unk5c8[2];                                  // +0x5c8: the pass config entry's unk0c
+    };
     u32 setupFlags = 0;                                 // +0x5d0: EnvView's; a word of the cameras' blocks
     u32 envUserDataSize = 0;                            // +0x5d4: the user data the env blocks have room for
     u8 reserved5d8[0x5e0 - 0x5d8] = {};
@@ -1547,6 +1590,26 @@ struct RmViewRecord {
     nn::os::MutexType sortedMutex;                      // +0x5528
 
     RenderViewCamera& GetCamera(u32 index) { return pCameras[index < cameraCount ? index : 0]; }
+    bool IsVfxEnabled() const { return (vfxFlags & Flag_VfxEnabledMask) == Flag_VfxEnabledMask; }
+
+    void GetPolygonOffset(u32 mode, f32& units, f32& factor) const {
+        if (mode == 0) {
+            units = unk4c8Pair[0];
+            factor = unk4c8Pair[1];
+        } else if (mode <= 3) {
+            units = splitDistances[(mode - 1) * 2];
+            factor = splitDistances[(mode - 1) * 2 + 1];
+        } else if (mode <= 7) {
+            units = unk4e8[(mode - 4) * 2];
+            factor = unk4e8[(mode - 4) * 2 + 1];
+        } else if (mode <= 9) {
+            units = unk508[(mode - 8) * 2];
+            factor = unk508[(mode - 8) * 2 + 1];
+        } else {
+            units = 0.0f;
+            factor = 0.0f;
+        }
+    }
 
     /// Makes the view of the slot (gsys_ViewCreate.cpp)
     void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
@@ -1585,6 +1648,24 @@ struct RmViewRecord {
         if (textureStates[slot].pSaved == nullptr) return;
         SetTexture(slot, textureStates[slot].pSaved);
         textureStates[slot].pSaved = nullptr;
+    }
+    /// Writes the system texture table `table` for the current frame's copy
+    void WriteTextureTable(u32 table) {
+        constexpr s32 kSystemTextureCount = 30;
+        constexpr usize kHandleCount = 128;
+        bool isWritten[kHandleCount] = {};
+        ViewTextureTable& target = textureTables[table < static_cast<u32>(textureTables.size()) ? static_cast<s32>(table) : 0];
+        u64* pHandles = target.copies[target.copy < static_cast<u32>(target.copies.size()) ? static_cast<s32>(target.copy) : 0];
+        for (s32 i = 0; i < kSystemTextureCount; i++) {
+            const RmViewTextureState& slot = textureStates[i];
+            if (static_cast<s8>(slot.tableIndex) < 0) continue;
+            if (isWritten[static_cast<s8>(slot.tableIndex)] && (slot.flags & RmViewTextureState::Flag_Stale) != 0) continue;
+            auto& sampler = *static_cast<agl::TextureSamplerData*>(const_cast<void*>(pTextures[i]));
+            sampler.Refresh();
+            if (sampler.HasIds()) pHandles[static_cast<s8>(slot.tableIndex)] = sampler.GetHandle();
+            isWritten[static_cast<s8>(slot.tableIndex)] = true;
+        }
+        target.current |= 1;
     }
 };
 static_assert(NN_OFFSETOF(RmViewRecord, viewSlot) == 0x8);

@@ -8,7 +8,7 @@ namespace gsys {
 
 void SunShadowTarget::SyncViews(s32 cascadeCount) {
     if (cascadeCount == 1 && (viewDescriptorSync & 1) == 0) {
-        RefreshDepthView(&depthView.view, GetDefaultShadowView());
+        RefreshDepthView(&depthView, GetDefaultShadowView());
         return;
     }
     depthView.ApplyTextureData(GetShadowViewSource());

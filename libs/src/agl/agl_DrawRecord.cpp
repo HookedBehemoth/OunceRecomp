@@ -123,9 +123,8 @@ bool BindTexture(DrawHolder& holder, const ShaderProgram& program, u32 slot, Tex
     return BindTextureAt(holder, static_cast<u32>(program.GetTextureLocation(slot)), textureSampler);
 }
 
-bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& textureSampler) {
+bool BindTextureAt(DrawHolder& holder, u32 location, TextureSampler& sampler) {
     if (location == LocationWord::kNone) return false;
-    auto& sampler = reinterpret_cast<TextureSamplerData&>(textureSampler);   // (the same, typed)
     sampler.Refresh();
     if (!sampler.HasIds()) return false;
     const u64 handle = sampler.GetHandle();
@@ -258,7 +257,7 @@ void SetViewport(DrawHolder& holder, const Viewport& viewport, const RenderBuffe
 void PopTarget(DrawHolder& holder) {
     nn::gfx::CommandBuffer(holder.pCommands).EndRendering();
     if (holder.targetDepth > 0) holder.targetDepth--;
-    holder.boundState = 0;
+    holder.boundState = nullptr;
     const u8 savedFlags = holder.savedFlags;
     holder.savedFlags = static_cast<u8>(savedFlags & ~DrawHolder::SavedFlag_Label);
     holder.stateFlags = static_cast<u8>((holder.stateFlags & ~DrawHolder::StateFlag_Saved) | (savedFlags & DrawHolder::SavedFlag_State));
@@ -284,13 +283,13 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
     const auto push = [&](void* pTarget) {
         if (holder.targetDepth < holder.targetCapacity) holder.ppTargets[holder.targetDepth++] = pTarget;
     };
-    auto* pCurrent = reinterpret_cast<void*>(holder.boundState);
+    void* pCurrent = holder.boundState;
     if ((holder.savedFlags & (DrawHolder::SavedFlag_Label | DrawHolder::SavedFlag_State)) != 0 && pCurrent != nullptr) {
         PopTarget(holder);
         push(pCurrent);
     }
     if (holder.targetDepth < DrawHolder::MaxTargets) holder.labels[holder.targetDepth] = pName;
-    holder.boundState = reinterpret_cast<u64>(&target);
+    holder.boundState = &target;
     holder.savedFlags |= DrawHolder::SavedFlag_Label;
     holder.stateFlags |= DrawHolder::StateFlag_Saved;
     push(&target);
@@ -498,11 +497,16 @@ void SetUpTargets(DrawHolder& holder, RenderBuffer& buffer, const Viewport& view
     }
 }
 
+void BeginView(DrawHolder& holder, RenderBuffer* pBuffer, const Viewport* pViewport, bool clearsToZero) {
+    if (pBuffer == nullptr) return;
+    SetViewport(holder, *pViewport, *pBuffer);
+    BeginTargets(holder, *pBuffer, clearsToZero ? TargetFlag::ClearDepthToZero : 0u);
+}
+
 void BeginView(DrawHolder& holder, const ViewTargets& view) {
     if (view.pBuffer == nullptr) return;
     const bool clearsToZero = (view.pOptions->flags & ViewTargets::Options::Flag_ClearDepthToZero) != 0;
-    SetViewport(holder, *view.pViewport, *view.pBuffer);
-    BeginTargets(holder, *view.pBuffer, clearsToZero ? TargetFlag::ClearDepthToZero : 0u);
+    BeginView(holder, view.pBuffer, view.pViewport, clearsToZero);
 }
 
 void DrawIndices(DrawHolder& holder, const IndexStream& indices, u32 primitive, u32 instances) {
@@ -550,8 +554,8 @@ bool HasTarget(const RenderBuffer& buffer) {
 
 }  // namespace
 
-void Barrier(DrawHolder& holder, const BarrierTarget& target, const BarrierStages& stages) {
-    if (target.pPool != nullptr) RecordBarrier(holder, stages);
+void Barrier(DrawHolder& holder, const GPUMemAddress& address, const BarrierStages& stages) {
+    if (address.pPool != nullptr) RecordBarrier(holder, stages);
 }
 
 void Barrier(DrawHolder& holder, const BarrierStages& stages) { RecordBarrier(holder, stages); }

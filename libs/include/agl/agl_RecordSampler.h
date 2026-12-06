@@ -2,7 +2,6 @@
 
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_TextureSampling.h"
-#include "gsys/gsys_SunShadow.h"
 
 namespace agl::record {
 
@@ -23,10 +22,10 @@ public:
     void SetNearestAll();   // between the levels too
     void SetNearestMin();   // only where the texture is made smaller
     bool Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot);
-    TextureSampler& Get() { return reinterpret_cast<TextureSampler&>(m_Sampler); }
+    TextureSampler& Get() { return m_Sampler; }
 
 private:
-    gsys::ShadowTextureSampler m_Sampler;
+    TextureSamplerData m_Sampler;
 };
 
 /// An image a shader writes, on the stack. Its reference is given back at its end
