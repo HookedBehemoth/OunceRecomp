@@ -527,7 +527,9 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     const agl::ViewportBounds& bounds = arg.pViewport->bounds;
     f32 viewWidth = bounds.x1 - bounds.x0;
     f32 viewHeight = bounds.y1 - bounds.y0;
-    if (bounds.mode == 1 || bounds.mode == 2) std::swap(viewWidth, viewHeight);
+    if (bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270) {
+        std::swap(viewWidth, viewHeight);
+    }
     const f32* pArea = arg.pBuffer->GetPhysicalArea();
     const f32 fullWidth = (pArea[2] - pArea[0]) * viewWidth / arg.pBuffer->GetVirtualWidth();
     const f32 fullHeight = (pArea[3] - pArea[1]) * viewHeight / arg.pBuffer->GetVirtualHeight();

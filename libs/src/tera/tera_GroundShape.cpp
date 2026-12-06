@@ -94,14 +94,14 @@ bool DrawGlobals::IsTerrainDrawn() const {
 void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     agl::DrawContext* ctx = args.ctx;
     auto& holder = *reinterpret_cast<agl::DrawHolder*>(ctx->pJob);
-    const u8 pass = ctx->passByte;
+    const auto pass = static_cast<TerrainPass>(ctx->passByte);
     const Scene* scene = drawer;
     const DrawerUnit* unit = static_cast<const DrawerUnit*>(scene->view_slots[0]);
     const DrawViewEntry& entry = scene->views[viewIndex < static_cast<u32>(scene->views.size()) ? static_cast<s32>(viewIndex) : 0];
     const DrawView& view = *entry.view;
     const DrawGlobals& globals = *DrawGlobals::GetInstance();
     const TerrainManager& manager = *TerrainManager::GetInstance();
-    GridMesh* const* meshes = pass == static_cast<u8>(TerrainPass::kAltMeshes) ? manager.cube_meshes : view.meshes;
+    GridMesh* const* meshes = pass == TerrainPass::kAltMeshes ? manager.cube_meshes : view.meshes;
 
     if (!globals.IsTerrainDrawn()) return;
     if ((view.flags & DrawView::Flag_NoDraw) != 0 || scene->root == nullptr) return;
@@ -138,7 +138,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     lookup.cascades = globals.config->cascades;
     const RecordMask mask{MaskCacheLookup(lookup)->mask};
 
-    const auto& program = *static_cast<const ShapeProgram*>(args.shape->resource->passes[pass].pProgram);
+    const auto& program = *static_cast<const ShapeProgram*>(args.shape->resource->passes[ctx->passByte].pProgram);
     ShapeTextures bound(program, args.shape->GetMaterial(), holder);
     agl::record::BindBlock(holder, entry.view_block, locations.GetBlockLocation(unit->view_block), 0);
 
@@ -166,7 +166,7 @@ void Drawable::DrawShape(u32 viewIndex, const DrawArgs& args) {
     const u32 patchLocation = locations.GetBlockLocation(unit->patch_block);
     const s32 log2Resolution = 31 - std::countl_zero(meshes[0]->GetCellsX());
 
-    const bool mainPass = pass == static_cast<u8>(TerrainPass::kMain) || pass == static_cast<u8>(TerrainPass::kMain2);
+    const bool mainPass = pass == TerrainPass::kMain || pass == TerrainPass::kMain2;
     const bool blend = mainPass && shape.blend_kind && (shape.class_mask & 1u) != 0;
     if (blend) {
         agl::DrawState state = ctx->GetDrawState();

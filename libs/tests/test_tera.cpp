@@ -79,22 +79,22 @@ void TestOccluderProjectPointsAndViewMask() {
 void TestGroundSelectAndDraw() {
     // ShapeParse & ShapeGate
     tera::ShapeInfo info{};
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x0aNormalNear", 0, &info));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x0aNormalNear", tera::TerrainPass::kMain, &info));
     NN_TEST_CHECK(info.kind == tera::ShapeKind::kNormalNear && info.class_mask == 1u && info.blend_kind);
-    NN_TEST_CHECK(tera::ShapeGate(info, 0, static_cast<u8>(tera::TerrainSceneFlag::kPlain), false));
-    NN_TEST_CHECK(!tera::ShapeGate(info, 0, 0, false));
+    NN_TEST_CHECK(tera::ShapeGate(info, tera::TerrainPass::kMain, static_cast<u8>(tera::TerrainSceneFlag::kPlain), false));
+    NN_TEST_CHECK(!tera::ShapeGate(info, tera::TerrainPass::kMain, 0, false));
 
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x14NormalNearDeformable", 0, &info));
-    NN_TEST_CHECK(!tera::ShapeGate(info, 0, static_cast<u8>(tera::TerrainSceneFlag::kPlain), false));
-    NN_TEST_CHECK(tera::ShapeGate(info, 0, 0, false));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x14NormalNearDeformable", tera::TerrainPass::kMain, &info));
+    NN_TEST_CHECK(!tera::ShapeGate(info, tera::TerrainPass::kMain, static_cast<u8>(tera::TerrainSceneFlag::kPlain), false));
+    NN_TEST_CHECK(tera::ShapeGate(info, tera::TerrainPass::kMain, 0, false));
 
-    NN_TEST_CHECK(!tera::ShapeParse("\x00\x05ZOnly", 0, &info));
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x05ZOnly", static_cast<u8>(tera::TerrainPass::kDepth), &info));
+    NN_TEST_CHECK(!tera::ShapeParse("\x00\x05ZOnly", tera::TerrainPass::kMain, &info));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x05ZOnly", tera::TerrainPass::kDepth, &info));
     NN_TEST_CHECK(info.kind == tera::ShapeKind::kZOnly);
 
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x0b" "DegeneracyX", 0, &info));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x0b" "DegeneracyX", tera::TerrainPass::kMain, &info));
     NN_TEST_CHECK(info.kind == tera::ShapeKind::kSeamX);
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x0b" "DegeneracyY", 0, &info));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x0b" "DegeneracyY", tera::TerrainPass::kMain, &info));
     NN_TEST_CHECK(info.kind == tera::ShapeKind::kSeamZ);
 
     // the placements' binary16 round trip
@@ -210,11 +210,11 @@ void TestGroundSelectAndDraw() {
         meshPtrs[k] = &meshes[k];
     }
 
-    NN_TEST_CHECK(tera::ShapeParse("\x00\x0aNormalNear", 0, &info));
+    NN_TEST_CHECK(tera::ShapeParse("\x00\x0aNormalNear", tera::TerrainPass::kMain, &info));
     u64 mask[4] = {1ull, 0ull, 0ull, 0ull};
     tera::PatchDraw outDraws[4]{};
     const tera::GroundDrawsResult res =
-        tera::BuildGroundDraws(&stage, info, 0, mask, 16u, meshPtrs, outDraws, 4u);
+        tera::BuildGroundDraws(&stage, info, tera::TerrainPass::kMain, mask, 16u, meshPtrs, outDraws, 4u);
     NN_TEST_CHECK(res.blend);
     NN_TEST_CHECK(res.draw_count == 1u);
     NN_TEST_CHECK(res.vertex_total == 98);

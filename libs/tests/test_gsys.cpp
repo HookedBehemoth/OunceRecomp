@@ -142,7 +142,7 @@ void TestSmoothViewFocus() {
     set.viewCount = 2;
     set.pViews = views;
     set.smoothing = 0.5f;
-    set.mode = static_cast<u8>(gsys::FocusMode::kSmoothed);
+    set.mode = gsys::FocusMode::kSmoothed;
 
     // Identity camera translated to eye = (1, 2, 3), forward -Z = (0, 0, -1)
     nn::util::MatrixRowMajor4x3f camView{};

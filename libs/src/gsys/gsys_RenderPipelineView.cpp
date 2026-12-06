@@ -22,7 +22,7 @@ const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(const ViewCameraHolder& 
     sead::Projection& projection = pAttachment != nullptr          ? *pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
-    return projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
+    return projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
 }
 
 void SetEnvObjectBlocks(RmViewRecord& view, const agl::ShaderStorageBlock* pBlock, agl::ShaderStorageBlock* pBounds) {

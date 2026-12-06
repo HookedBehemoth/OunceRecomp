@@ -59,9 +59,8 @@ void SetViewportRect(agl::Viewport& viewport, f32 width, f32 height) {
     viewport.bounds.y1 = bounds.y1;
 }
 
-bool HasViewportRect(s32 mode) {
-    const u32 m = static_cast<u32>(mode);
-    return m == 0 || m - 3u <= 2u || m - 1u < 2u;
+bool HasViewportRect(sead::DeviceRotation mode) {
+    return static_cast<u32>(mode) <= static_cast<u32>(sead::DeviceRotation::kFlipY);
 }
 
 f32 RowLength(const f32 row[4]) {
@@ -148,12 +147,12 @@ void CaptureEnvCubeFace(CubeManager& manager, agl::JobHolder& holder, CubeEntry&
     const agl::ViewCamera& cubeView = manager.views.pViews[static_cast<s32>(index)];
     const nn::util::MatrixRowMajor4x3f viewMatrix = cubeView.viewMatrix;
     sead::DirectProjection projection;
-    projection.SetDirectMatrix(cubeView.frustum.projection, 0, agl::s_ViewportMode, s_DeviceZScale,
-                               s_DeviceZOffset);
-    const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
+    projection.SetDirectMatrix(cubeView.frustum.projection, sead::DeviceRotation::kNone, agl::s_ViewportMode,
+                               s_DeviceZScale, s_DeviceZOffset);
+    const nn::util::MatrixRowMajor4x4f& matrix = projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
     const f32 ratio = RowLength(matrix.m[1]) / RowLength(matrix.m[0]);
     s32 blendCache = -1;
-    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)),
+    DrawEnvCubeBakeLights(ratio, *entry.pUnit, holder, projection.GetProjectionMatrix(agl::GetGraphicsDepthMode()),
                           viewMatrix, blendCache);
 
     if ((flags & CaptureFlag_SecondKeys) != 0) DrawFaceKey(manager, holder, 2 * index + 1, manager.queues[1]);

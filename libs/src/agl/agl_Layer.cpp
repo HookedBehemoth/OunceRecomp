@@ -86,23 +86,25 @@ Viewport CalcTargetArea(const Viewport& viewport, const RenderBuffer& target) {
     f32 x = bounds.x0;
     f32 y = bounds.y0;
     switch (bounds.mode) {
-        case 1:
+        case sead::DeviceRotation::kRot90:
             x = bounds.y0;
             y = (height - sumX) + bounds.x0;
             break;
-        case 2:
+        case sead::DeviceRotation::kRot270:
             x = (bounds.y0 + width) - sumY;
             y = bounds.x0;
             break;
-        case 3:
+        case sead::DeviceRotation::kRot180:
             x = (width - sumX) + bounds.x0;
             y = (bounds.y0 + height) - sumY;
             break;
-        case 4: x = (width - sumX) + bounds.x0; break;
-        case 5: y = (bounds.y0 + height) - sumY; break;
+        case sead::DeviceRotation::kFlipX: x = (width - sumX) + bounds.x0; break;
+        case sead::DeviceRotation::kFlipY: y = (bounds.y0 + height) - sumY; break;
         default: break;
     }
-    if (bounds.mode == 1 || bounds.mode == 2) std::swap(drawnWidth, drawnHeight);
+    if (bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270) {
+        std::swap(drawnWidth, drawnHeight);
+    }
 
     const f32* pPart = target.GetPhysicalArea();
     const f32 partWidth = pPart[2] - pPart[0];

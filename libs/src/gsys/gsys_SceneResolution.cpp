@@ -281,7 +281,7 @@ void UpdateLod(RmScene& scene, u32 consoleMode) {
     void* pType = engine::pLodParamType;
     const auto& param = *reinterpret_cast<const LodParam*>(scene.pLodParamResource->pParam);
     const bool isEnding = IsDemoEnding();
-    const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = static_cast<u8>(FocusMode::kDirect);
+    const_cast<FocusSet*>(reinterpret_cast<const FocusSet*>(scene.pB78))->mode = FocusMode::kDirect;
     auto& quality = *reinterpret_cast<SunShadowQuality*>(scene.pQuality);
     if (isEnding) {
         quality.flags |= kDemoEnding;

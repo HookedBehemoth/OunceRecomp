@@ -37,7 +37,7 @@ void CameraAlphaItem::Draw(agl::DrawHolder& holder, u32 location, bool lines) co
     const agl::VertexArray* pVertexArray;
     const agl::IndexStream* pTriangles;
     const agl::IndexStream* pLines;
-    switch (static_cast<CameraAlphaShape>(shape)) {
+    switch (shape) {
     case CameraAlphaShape::kBox:
         pVertexArray = &vertexArrays.unk1e8;
         pTriangles = &meshes.boxTriangles;

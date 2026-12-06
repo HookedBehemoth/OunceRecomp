@@ -800,7 +800,7 @@ u32 TestOccluderSphere(const GridOccluder& occ, const sead::Sphere3f& viewSphere
                        const OccluderRect& fallbackRect) {
     OccluderRect rect = fallbackRect;
     const f32 r = viewSphere.radius;
-    switch (static_cast<OccluderProjectionMode>(occ.projectionMode)) {
+    switch (occ.projectionMode) {
         case OccluderProjectionMode::kPerspective:
             CalcOccluderRectPerspective(occ.currentProj, rect, viewSphere.center, {r, r, r});
             break;

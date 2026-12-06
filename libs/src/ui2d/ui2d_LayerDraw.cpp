@@ -27,20 +27,20 @@ Rect CalcPixels(const agl::Viewport& viewport, const agl::RenderBuffer& buffer) 
     f32 left = bounds.x0;
     f32 top = bounds.y0;
     switch (bounds.mode) {
-    case 1:
+    case sead::DeviceRotation::kRot90:
         left = bounds.y0;
         top = (virtualHeight - (bounds.x1 + bounds.x0)) + bounds.x0;
         break;
-    case 2:
+    case sead::DeviceRotation::kRot270:
         left = (virtualWidth - (bounds.y1 + bounds.y0)) + bounds.y0;
         top = bounds.x0;
         break;
-    case 3:
+    case sead::DeviceRotation::kRot180:
         left = (virtualWidth - (bounds.x1 + bounds.x0)) + bounds.x0;
         top = (virtualHeight - (bounds.y1 + bounds.y0)) + bounds.y0;
         break;
-    case 4: left = (virtualWidth - (bounds.x1 + bounds.x0)) + bounds.x0; break;
-    case 5: top = (virtualHeight - (bounds.y1 + bounds.y0)) + bounds.y0; break;
+    case sead::DeviceRotation::kFlipX: left = (virtualWidth - (bounds.x1 + bounds.x0)) + bounds.x0; break;
+    case sead::DeviceRotation::kFlipY: top = (virtualHeight - (bounds.y1 + bounds.y0)) + bounds.y0; break;
     default: break;
     }
     const f32* pArea = buffer.GetPhysicalArea();   // (the least x and y, the largest)
@@ -48,7 +48,7 @@ Rect CalcPixels(const agl::Viewport& viewport, const agl::RenderBuffer& buffer) 
     const f32 areaHeight = pArea[3] - pArea[1];
     f32 width = bounds.x1 - bounds.x0;
     f32 height = bounds.y1 - bounds.y0;
-    if (bounds.mode == 1 || bounds.mode == 2) {
+    if (bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270) {
         const f32 turned = width;
         width = height;
         height = turned;

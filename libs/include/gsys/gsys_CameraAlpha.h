@@ -39,7 +39,7 @@ static_assert(sizeof(CameraAlphaView) == 0xa0);
 struct CameraAlphaItem {
     u8 unk00[8] = {};
     u32 mode = 0;                       // +0x08: 0 for a colour item (with a3: the lines after the triangles)
-    u32 shape = 0;                      // +0x0c: CameraAlphaShape
+    CameraAlphaShape shape = CameraAlphaShape::kCylinder;  // +0x0c
     agl::UniformBlock block;            // +0x10: the item's matrix rows, +0x30 its alpha
     u16 listIndex[2] = {};              // +0x98
     u8 unk9c[4] = {};

@@ -64,7 +64,7 @@ void WriteSharedPatchHeader(const GroundStage& stage, BlockT& block, const Recor
 
 }  // namespace
 
-bool ShapeParse(const char* name, u8 pass, ShapeInfo* out) {
+bool ShapeParse(const char* name, TerrainPass pass, ShapeInfo* out) {
     const char* str = ResStringView{name}.c_str();
     auto startsWith = [str](const char* prefix) { return std::strncmp(str, prefix, std::strlen(prefix)) == 0; };
 
@@ -86,7 +86,7 @@ bool ShapeParse(const char* name, u8 pass, ShapeInfo* out) {
     }
 
     if (startsWith("ZOnly")) {
-        if (pass != static_cast<u8>(TerrainPass::kDepth)) return false;
+        if (pass != TerrainPass::kDepth) return false;
         *out = {ShapeKind::kZOnly, 1u, false, str + 5};
         return true;
     }
@@ -107,12 +107,12 @@ bool ShapeParse(const char* name, u8 pass, ShapeInfo* out) {
     return false;
 }
 
-bool ShapeGate(const ShapeInfo& shape, u8 pass, u8 sceneFlags21, bool cascadesDisabled) {
+bool ShapeGate(const ShapeInfo& shape, TerrainPass pass, u8 sceneFlags21, bool cascadesDisabled) {
     const bool plainTerrain = (sceneFlags21 & static_cast<u8>(TerrainSceneFlag::kPlain)) != 0;
     const bool isDeformableShape = std::strstr(shape.rest, "Deformable") != nullptr;
     if (isDeformableShape == plainTerrain) return false;
 
-    if (pass == static_cast<u8>(TerrainPass::kCascade)) {
+    if (pass == TerrainPass::kCascade) {
         const bool cascadesEnabled = (sceneFlags21 & static_cast<u8>(TerrainSceneFlag::kCascades)) != 0;
         if (!cascadesEnabled || cascadesDisabled) return false;
     }
@@ -263,11 +263,10 @@ bool IsSeamDrawn(const Seam& seam, RecordMask mask) {
     return seam.neighbour->IsLeaf() && mask.IsVisible(seam.neighbour->index);
 }
 
-GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u8 pass, const u64* mask,
+GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, TerrainPass pass, const u64* mask,
                                    u32 resolution, GridMesh* const meshes[6], PatchDraw* outDraws, u32 maxDraws) {
     GroundDrawsResult result{};
-    const bool isMainPass =
-        (pass == static_cast<u8>(TerrainPass::kMain) || pass == static_cast<u8>(TerrainPass::kMain2));
+    const bool isMainPass = (pass == TerrainPass::kMain || pass == TerrainPass::kMain2);
     result.blend = shape.blend_kind && isMainPass && ((shape.class_mask & 1u) != 0);
 
     const s32 log2Res = 31 - std::countl_zero(resolution);

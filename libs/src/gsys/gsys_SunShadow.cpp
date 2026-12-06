@@ -254,17 +254,17 @@ constexpr Matrix44 kFlipZ = {{
 }};
 
 /// sead's frustum projection matrix
-Matrix44 CalcFrustumMatrix(f32 nearZ, f32 farZ, f32 top, f32 bottom, f32 left, f32 right, u32 depthMode) {
+Matrix44 CalcFrustumMatrix(f32 nearZ, f32 farZ, f32 top, f32 bottom, f32 left, f32 right, sead::DepthMode depthMode) {
     Matrix44 m = {};
     m.m[0][0] = nearZ * (2.0f / (right - left));
     m.m[0][2] = (right + left) / (right - left);
     m.m[1][1] = nearZ * (2.0f / (top - bottom));
     m.m[1][2] = (bottom + top) / (top - bottom);
     const f32 invRange = 1.0f / (farZ - nearZ);
-    if (depthMode == 0) {
+    if (depthMode == sead::DepthMode::kMinusOneToOne) {
         m.m[2][2] = -((nearZ + farZ) * invRange);
         m.m[2][3] = farZ * -2.0f * invRange * nearZ;
-    } else if (depthMode == 1) {
+    } else if (depthMode == sead::DepthMode::kZeroToOne) {
         m.m[2][2] = -(farZ * invRange);
         m.m[2][3] = -(farZ * invRange) * nearZ;
     }
@@ -432,7 +432,7 @@ bool CalcLispsmProjection(Matrix44* pOut,
         {0.0f, 0.0f, 1.0f, -startZ - n},
         {0.0f, 0.0f, 0.0f, 1.0f},
     }};
-    const Matrix44 frustum = CalcFrustumMatrix(n, f, 1.0f, -1.0f, -1.0f, 1.0f, agl::s_GraphicsDepthMode);
+    const Matrix44 frustum = CalcFrustumMatrix(n, f, 1.0f, -1.0f, -1.0f, 1.0f, agl::GetGraphicsDepthMode());
     record.warpProj = Multiply(Multiply(kFlipZ, frustum), translate);
     *pOut = Multiply(Multiply(Multiply(Multiply(kSwapYZ, record.warpProj), lookAt), kSwapYZ), proj);
     return true;
@@ -739,8 +739,7 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     sead::Projection& projection = hasAttachment                    ? *holder.pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
-    const nn::util::MatrixRowMajor4x4f* pProj =
-        &projection.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
+    const nn::util::MatrixRowMajor4x4f* pProj = &projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
 
     SunShadow& shadow = pShadows[view < shadowCount ? view : 0];
     shadow.target.SyncViews(shadow.GetClampedCascadeCount());

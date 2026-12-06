@@ -200,7 +200,7 @@ u32 GetGraphicsSystemFlags();
 struct ShadowViewport {
     f32 minX = FLT_MAX, minY = FLT_MAX;     // the rectangle (left unset: empty)
     f32 maxX = -FLT_MAX, maxY = -FLT_MAX;
-    s32 rotation = 0;                       // the device rotation
+    sead::DeviceRotation rotation = sead::DeviceRotation::kNone;  // the device rotation
     f32 minZ = 0.0f, maxZ = 1.0f;
 };
 

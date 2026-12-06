@@ -288,7 +288,7 @@ struct FocusSet {
     FocusView* pViews = nullptr;   // +0x10
     f32 smoothing = 0.0f;          // +0x18: the per-step rate
     u8 reserved1C[0x4] = {};       // +0x1c
-    u8 mode = 0;                   // +0x20: FocusMode (else the focus is kept)
+    FocusMode mode = FocusMode::kDirect;  // +0x20 (else the focus is kept)
     u8 flags = 0;                  // +0x21: bit 1: the owner's camera, never its attachment
 };
 static_assert(NN_OFFSETOF(FocusSet, viewCount) == 0x08);

@@ -42,7 +42,7 @@ SPINE_ENTRY void hr_host_spine_item_camera(void* camera, uint32_t copy, const vo
                                                       *static_cast<const nn::util::MatrixRowMajor4x4f*>(projection));
 }
 SPINE_ENTRY void hr_host_spine_cull_camera(void* camera, const void* frustum) {
-    static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::s_GraphicsDepthMode);
+    static_cast<gsys::GpuCullCamera*>(camera)->Update(Frustum(frustum), agl::GetGraphicsDepthMode());
 }
 SPINE_ENTRY void hr_host_spine_ssao_blur(void* ssao) {
     static_cast<gsys::Ssao*>(ssao)->UpdateBlur();

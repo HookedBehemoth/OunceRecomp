@@ -79,10 +79,9 @@ void SunShadowTarget::BeginCascade(agl::JobHolder* pHolder, s32 cascade, const n
     // The viewport (x and y swapped for the device rotations 1 and 2; empty past 5)
     ShadowViewport viewport;
     viewport.rotation = agl::s_ViewportMode;
-    const u32 rotation = static_cast<u32>(viewport.rotation);
-    if (rotation == 1 || rotation == 2) {
+    if (viewport.rotation == sead::DeviceRotation::kRot90 || viewport.rotation == sead::DeviceRotation::kRot270) {
         viewport.minX = viewMinY, viewport.minY = viewMinX, viewport.maxX = viewMaxY, viewport.maxY = viewMaxX;
-    } else if (rotation <= 5) {
+    } else if (static_cast<u32>(viewport.rotation) <= static_cast<u32>(sead::DeviceRotation::kFlipY)) {
         viewport.minX = viewMinX, viewport.minY = viewMinY, viewport.maxX = viewMaxX, viewport.maxY = viewMaxY;
     }
     SetShadowViewport(viewport, pHolder, passTarget);

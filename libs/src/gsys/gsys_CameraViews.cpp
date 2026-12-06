@@ -11,7 +11,7 @@ namespace gsys {
 void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
                    sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData) {
     agl::ViewCamera& record = element.GetCamera(index);
-    agl::UpdateViewCamera(record, view, projection, cullView, *pUserData, static_cast<s32>(agl::s_GraphicsDepthMode));
+    agl::UpdateViewCamera(record, view, projection, cullView, *pUserData, agl::GetGraphicsDepthMode());
 }
 
 void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,

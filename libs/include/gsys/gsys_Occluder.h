@@ -161,7 +161,7 @@ struct GridOccluder {
     u8 reserved6db = 0;                    // +0x6db
     u8 reserved6dc = 0;                    // +0x6dc
     u8 sub = 0;                            // +0x6dd
-    u8 projectionMode = 0;                 // +0x6de
+    OccluderProjectionMode projectionMode = OccluderProjectionMode::kPerspective;  // +0x6de
     u8 cornerPoints = 0;                   // +0x6df
     u64 startTick = 0;                     // +0x6e0
     u32 rectCount = 0;                     // +0x6e8

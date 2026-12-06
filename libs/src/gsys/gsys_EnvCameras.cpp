@@ -49,7 +49,7 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const RmItem::LightAnchor* pLightAn
     if (view.pProjection == nullptr) return;
 
     view.pCamera->getWorldPosByMatrix(&view.position);
-    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)),
+    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(agl::GetGraphicsDepthMode()),
                                                  view.pCamera->getViewMatrix());
     view.halfHeight = std::tan(view.pProjection->GetFovy() * 0.5f);
     view.halfWidth = view.halfHeight * view.pProjection->GetAspect();

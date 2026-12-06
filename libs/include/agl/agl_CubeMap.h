@@ -611,7 +611,7 @@ constexpr u32 kRenderToCube = 1u << 30;   // the faces render into the raw cube 
 
 // The engine globals the frame setup reads
 struct CubeFrameConstants {
-    u32 rotation = 0;                        // the projections' device rotation and the face records'
+    sead::DeviceRotation rotation = sead::DeviceRotation::kNone;  // the projections' device rotation and the face records'
     f32 zScale = 1.0f;                       // the projections' device depth scale
     f32 zOffset = 0.0f;                      // and offset
     u32 depthMode = 0;                       // the global depth mode

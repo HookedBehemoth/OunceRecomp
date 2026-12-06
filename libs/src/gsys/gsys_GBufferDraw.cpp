@@ -30,8 +30,8 @@ agl::RenderTargetColor& GetTarget(RenderTargetChannel& channel) { return reinter
 bool HasChannel(const GBufferSet& set, s32 channel) { return ((set.channelMask >> channel) & 1u) != 0; }
 
 void SetBounds(agl::Viewport& viewport, f32 width, f32 height) {
-    constexpr s32 kModeCount = 6;
-    if (viewport.bounds.mode < 0 || viewport.bounds.mode >= kModeCount) return;
+    constexpr u32 kModeCount = 6;
+    if (static_cast<u32>(viewport.bounds.mode) >= kModeCount) return;
     const agl::ViewportBounds bounds = agl::CalcViewportBounds(width, height, viewport.bounds.mode);
     viewport.bounds.x0 = bounds.x0;
     viewport.bounds.y0 = bounds.y0;

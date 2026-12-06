@@ -35,18 +35,18 @@ public:
 
     /// Brings the attributes (near, far, fovy, aspect, offset) up to date for a projection given by its matrix. The
     /// frustum calls it before it reads them.
-    virtual void UpdateAttributesForDirectProjection(s32 globalDepthMode) {}
+    virtual void UpdateAttributesForDirectProjection(DepthMode globalDepthMode) {}
 
     /// Writes the projection matrix.
-    virtual void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 globalDepthMode) const = 0;
+    virtual void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode globalDepthMode) const = 0;
 
     /// Writes the device matrix from the projection matrix: the rotation, then the device depth scale and offset.
     virtual void DoUpdateDeviceMatrix(nn::util::MatrixRowMajor4x4f* pOut, const nn::util::MatrixRowMajor4x4f& mtx,
-                                      s32 rotation) const;
+                                      DeviceRotation rotation) const;
 
     /// The projection matrix, computed again first when it is dirty (the device matrix with it).
-    const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(s32 globalDepthMode);
-    const nn::util::MatrixRowMajor4x4f& GetDeviceProjectionMatrix(s32 globalDepthMode);
+    const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(DepthMode globalDepthMode);
+    const nn::util::MatrixRowMajor4x4f& GetDeviceProjectionMatrix(DepthMode globalDepthMode);
 
     void SetDirty() {
         m_MatrixDirty = 1;
@@ -64,20 +64,20 @@ public:
     bool IsDepthSwap() const { return m_DepthSwap != 0; }
 
     void SetDepthMode(DepthMode mode) {
-        m_DepthMode = static_cast<s8>(mode);
+        m_DepthMode = mode;
         SetDirty();
     }
-    s8 GetDepthMode() const { return m_DepthMode; }
+    DepthMode GetDepthMode() const { return m_DepthMode; }
     /// The depth mode in effect: the object's own, or the global one when the object's is kGlobal.
-    s32 GetEffectiveDepthMode(s32 globalDepthMode) const {
-        return m_DepthMode == static_cast<s8>(DepthMode::kGlobal) ? globalDepthMode : static_cast<s32>(m_DepthMode);
+    DepthMode GetEffectiveDepthMode(DepthMode globalDepthMode) const {
+        return m_DepthMode == DepthMode::kGlobal ? globalDepthMode : m_DepthMode;
     }
 
-    void SetDeviceRotation(s32 rotation) {
+    void SetDeviceRotation(DeviceRotation rotation) {
         m_DeviceRotation = rotation;
         m_DeviceDirty = 1;
     }
-    s32 GetDeviceRotation() const { return m_DeviceRotation; }
+    DeviceRotation GetDeviceRotation() const { return m_DeviceRotation; }
 
     void SetDeviceDepthScaleOffset(f32 scale, f32 offset) {
         m_DeviceZScale = scale;
@@ -87,7 +87,7 @@ public:
 
     /// The device matrix of `mtx`: rows 0 and 1 by the rotation, row 2 as scale · (row 2 + offset · row 3).
     static void RotateDeviceMatrix(nn::util::MatrixRowMajor4x4f* pOut, const nn::util::MatrixRowMajor4x4f& mtx,
-                                   s32 rotation, f32 zScale, f32 zOffset);
+                                   DeviceRotation rotation, f32 zScale, f32 zOffset);
 
 protected:
     Projection() = default;
@@ -98,10 +98,10 @@ protected:
     u8 m_MatrixDirty = 1;                              // +0x08
     u8 m_DeviceDirty = 1;                              // +0x09
     u8 m_DepthSwap = 0;                                // +0x0a
-    s8 m_DepthMode = 2;                                // +0x0b
+    DepthMode m_DepthMode = DepthMode::kGlobal;        // +0x0b
     nn::util::MatrixRowMajor4x4f m_Matrix = {};        // +0x0c
     nn::util::MatrixRowMajor4x4f m_DeviceMatrix = {};  // +0x4c
-    s32 m_DeviceRotation = 0;                          // +0x8c
+    DeviceRotation m_DeviceRotation = DeviceRotation::kNone;  // +0x8c
     f32 m_DeviceZScale = 1.0f;                         // +0x90
     f32 m_DeviceZOffset = 0.0f;                        // +0x94
 
@@ -140,7 +140,7 @@ public:
     f32 GetFovy() const override { return m_Fovy; }
     f32 GetAspect() const override { return m_Aspect; }
     nn::util::Float2 GetOffset() const override { return m_Offset; }
-    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 globalDepthMode) const override;
+    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode globalDepthMode) const override;
 
 private:
     f32 m_Near = 1.0f;               // +0x98
@@ -170,7 +170,7 @@ public:
     f32 GetFovy() const override { return 0.0f; }
     f32 GetAspect() const override;
     nn::util::Float2 GetOffset() const override;
-    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 globalDepthMode) const override;
+    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode globalDepthMode) const override;
 
     f32 GetTop() const { return m_Top; }
     f32 GetBottom() const { return m_Bottom; }
@@ -197,9 +197,10 @@ public:
 
     /// Sets the matrix, its rows 0 and 1 flipped by `flip` (DeviceRotation's cases, by sign bit), with the given
     /// device rotation and depth scale / offset. The depth mode becomes kGlobal and the attributes dirty.
-    void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip, s32 rotation, f32 zScale, f32 zOffset);
+    void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, DeviceRotation flip, DeviceRotation rotation,
+                         f32 zScale, f32 zOffset);
     /// Sets the matrix alone, its rows 0 and 1 flipped by `flip` as above; the matrix and the attributes dirty.
-    void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip);
+    void SetDirectMatrix(const nn::util::MatrixRowMajor4x4f& mtx, DeviceRotation flip);
     const nn::util::MatrixRowMajor4x4f& GetDirectMatrix() const { return m_DirectMatrix; }
 
     f32 GetNear() const override { return m_Near; }
@@ -207,8 +208,8 @@ public:
     f32 GetFovy() const override { return m_Fovy; }
     f32 GetAspect() const override { return m_Aspect; }
     nn::util::Float2 GetOffset() const override { return m_Offset; }
-    void UpdateAttributesForDirectProjection(s32 globalDepthMode) override;
-    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, s32 globalDepthMode) const override;
+    void UpdateAttributesForDirectProjection(DepthMode globalDepthMode) override;
+    void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode globalDepthMode) const override;
 
     bool IsAttributesDirty() const { return m_AttributesDirty != 0; }
 
@@ -223,7 +224,7 @@ private:
     u8 m_PadF1[7] = {};                                // +0xf1
 
     /// m_DirectMatrix = mtx with rows 0 and 1 flipped by `flip`.
-    void SetFlippedMatrix(const nn::util::MatrixRowMajor4x4f& mtx, s32 flip);
+    void SetFlippedMatrix(const nn::util::MatrixRowMajor4x4f& mtx, DeviceRotation flip);
 
     friend struct ProjectionLayoutAssert;
 };

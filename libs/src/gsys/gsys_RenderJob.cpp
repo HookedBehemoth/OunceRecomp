@@ -638,22 +638,22 @@ void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     f32 x = bounds.x0;
     f32 y = bounds.y0;
     switch (bounds.mode) {
-        case 1:
+        case sead::DeviceRotation::kRot90:
             y = height - bounds.x1;
             x = bounds.y0;
             break;
-        case 2:
+        case sead::DeviceRotation::kRot270:
             x = width - bounds.y1;
             y = bounds.x0;
             break;
-        case 3:
+        case sead::DeviceRotation::kRot180:
             x = -bounds.x0;
             y = -bounds.y0;
             break;
-        case 4:
+        case sead::DeviceRotation::kFlipX:
             x = -bounds.x0;
             break;
-        case 5:
+        case sead::DeviceRotation::kFlipY:
             y = -bounds.y0;
             break;
         default:
@@ -661,7 +661,9 @@ void SetKeyViewport(const RenderPassKey& key, const agl::DrawHolder& holder) {
     }
     f32 spanX = bounds.x1 - bounds.x0;
     f32 spanY = bounds.y1 - bounds.y0;
-    if (bounds.mode == 1 || bounds.mode == 2) std::swap(spanX, spanY);
+    if (bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270) {
+        std::swap(spanX, spanY);
+    }
 
     const f32 targetWidth = key.scissor[2] - key.scissor[0];
     const f32 targetHeight = key.scissor[3] - key.scissor[1];

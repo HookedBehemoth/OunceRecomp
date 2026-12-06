@@ -54,7 +54,7 @@ bool LocalShadowLight::UpdateBox() {
         return true;
 }
 
-void LocalShadowLight::UpdateCamera(s32 globalDepthMode, const nn::util::MatrixRowMajor4x3f& fallbackInverse) {
+void LocalShadowLight::UpdateCamera(sead::DepthMode globalDepthMode, const nn::util::MatrixRowMajor4x3f& fallbackInverse) {
     // The eye at the box's centre (the corners' mean), looking along the direction
     cameraBox = box;
     nn::util::Float3 eye = {0.0f, 0.0f, 0.0f};
@@ -96,7 +96,9 @@ void LocalShadowLight::UpdateCamera(s32 globalDepthMode, const nn::util::MatrixR
 
     // The shadow matrix: the texture bias x P x V
     const nn::util::MatrixRowMajor4x4f& bias =
-        globalDepthMode == 0 ? kBiasDepthMode0 : globalDepthMode == 1 ? kBiasDepthMode1 : kBiasIdentity;
+        globalDepthMode == sead::DepthMode::kMinusOneToOne ? kBiasDepthMode0
+        : globalDepthMode == sead::DepthMode::kZeroToOne   ? kBiasDepthMode1
+                                                           : kBiasIdentity;
     nn::util::MatrixRowMajor4x4f projView;
     nn::util::MatrixMultiply(&projView, proj, view);
     nn::util::MatrixMultiply(&shadowMatrix, bias, projView);
@@ -369,7 +371,7 @@ LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& targ
     return rect;
 }
 
-LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 rotation) {
+LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, sead::DeviceRotation rotation) {
     const f32 width = rect.virtualWidth, height = rect.virtualHeight;
     // The device rectangle (x and y swapped for rotations 1 and 2; empty past 5)
     const u32 r = static_cast<u32>(rotation);
@@ -384,11 +386,11 @@ LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 
     // Its origin by the rotation (mirrored along the flipped axes)
     f32 originY, originX;
     switch (rotation) {
-    case 1: originY = height - x1, originX = y0; break;
-    case 2: originX = width - y1, originY = x0; break;
-    case 3: originX = width - x1, originY = height - y1; break;
-    case 4: originX = width - x1, originY = y0; break;
-    case 5: originY = height - y1, originX = x0; break;
+    case sead::DeviceRotation::kRot90: originY = height - x1, originX = y0; break;
+    case sead::DeviceRotation::kRot270: originX = width - y1, originY = x0; break;
+    case sead::DeviceRotation::kRot180: originX = width - x1, originY = height - y1; break;
+    case sead::DeviceRotation::kFlipX: originX = width - x1, originY = y0; break;
+    case sead::DeviceRotation::kFlipY: originY = height - y1, originX = x0; break;
     default: originY = y0, originX = x0; break;
     }
     const bool swapped = r == 1 || r == 2;

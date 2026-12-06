@@ -7,7 +7,7 @@ namespace {
 
 void TestProjection() {
     sead::PerspectiveProjection persp(0.1f, 100.0f, 1.0f, 16.0f / 9.0f);
-    const auto& mtx = persp.GetProjectionMatrix(0);
+    const auto& mtx = persp.GetProjectionMatrix(sead::DepthMode::kMinusOneToOne);
     NN_TEST_CHECK(mtx.m[0][0] > 0.0f);
     NN_TEST_CHECK(mtx.m[1][1] > 0.0f);
 }

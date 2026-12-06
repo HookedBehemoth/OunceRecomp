@@ -35,10 +35,10 @@ enum class TerrainSceneFlag : u8 {
 /// Parses a bfres terrain shape name (u16 length prefix followed by ASCII name)
 /// into its ShapeKind and distance class mask. Returns false if non-terrain or
 /// inactive for the given pass.
-bool ShapeParse(const char* name, u8 pass, ShapeInfo* out);
+bool ShapeParse(const char* name, TerrainPass pass, ShapeInfo* out);
 
 /// Evaluates the deformable and cascade scene gates for a parsed terrain shape.
-bool ShapeGate(const ShapeInfo& shape, u8 pass, u8 sceneFlags21, bool cascadesDisabled);
+bool ShapeGate(const ShapeInfo& shape, TerrainPass pass, u8 sceneFlags21, bool cascadesDisabled);
 
 // ---- GPU Uniform Block Layouts ----
 
@@ -330,7 +330,7 @@ extern u8 g_ExtraDescriptorIds[3];
 
 /// Emits all visible patch or seam draws for a single terrain shape, writing
 /// per-record and per-seam GPU uniform blocks on first use in the frame.
-GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, u8 pass, const u64* mask,
+GroundDrawsResult BuildGroundDraws(GroundStage* stage, const ShapeInfo& shape, TerrainPass pass, const u64* mask,
                                    u32 resolution, GridMesh* const meshes[6], PatchDraw* outDraws, u32 maxDraws);
 
 }  // namespace tera

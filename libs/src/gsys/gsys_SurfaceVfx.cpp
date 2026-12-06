@@ -75,7 +75,7 @@ void DrawEmitters(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& vie
 
     nn::vfx::CameraBlock block{};
     std::memcpy(block.view, &camera.getViewMatrix(), sizeof block.view);
-    const auto& device = projection.GetDeviceProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode));
+    const auto& device = projection.GetDeviceProjectionMatrix(agl::GetGraphicsDepthMode());
     std::memcpy(block.projection, &device, sizeof block.projection);
     const auto& m = block.view;
     for (s32 i = 0; i < 3; i++) block.eye[i] = std::fma(-m[2][i], m[2][3], -std::fma(m[1][3], m[1][i], m[0][i] * m[0][3]));   // (a zero's sign is the game's)

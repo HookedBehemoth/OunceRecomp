@@ -86,12 +86,12 @@ void EnvAf8::UpdateView(u32 viewIndex, const sead::Frustum& frustum) {
     view.block.FlushCurrentCopy();
 }
 
-void GpuCullCamera::Update(const sead::Frustum& frustum, u32 graphicsDepthMode) {
+void GpuCullCamera::Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode) {
     constexpr s32 Member_Camera = 0;
-    const f32 clipMax = graphicsDepthMode < 2 ? 1.0f : 0.0f;
+    const f32 clipMax = static_cast<u32>(graphicsDepthMode) < 2 ? 1.0f : 0.0f;
     uniform.view = frustum.view;
     uniform.projection = frustum.projection;
-    uniform.clipMin = graphicsDepthMode != 0 ? 0.0f : -1.0f;
+    uniform.clipMin = graphicsDepthMode != sead::DepthMode::kMinusOneToOne ? 0.0f : -1.0f;
     uniform.invClipRange = 1.0f / (clipMax - uniform.clipMin);
     block.FlipCopy();
     u8* pData = block.GetMemberData(Member_Camera);

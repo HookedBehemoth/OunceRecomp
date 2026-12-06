@@ -72,7 +72,7 @@ TargetSize CalcTargetDimensions(u16 width, u16 height, u16 targetType, u8 level)
     return {wi, hi};
 }
 
-ViewportBounds CalcViewportBounds(f32 width, f32 height, s32 viewportMode) {
+ViewportBounds CalcViewportBounds(f32 width, f32 height, sead::DeviceRotation viewportMode) {
     ViewportBounds vp{};
     vp.x0 = FLT_MAX;
     vp.y0 = FLT_MAX;

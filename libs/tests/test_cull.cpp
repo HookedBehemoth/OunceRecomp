@@ -264,7 +264,7 @@ void TestDepthGridAndViewSetup() {
     identityView.m[1][1] = 1.0f;
     identityView.m[2][2] = 1.0f;
     sead::Frustum camFrustum{};
-    camFrustum.Set(identityView, persp, 0);
+    camFrustum.Set(identityView, persp, sead::DepthMode::kMinusOneToOne);
 
     gsys::GridProjEntry prodCols[4] = {}, prodRows[4] = {};
     gsys::GridProjEntry curCols[4] = {}, curRows[4] = {};
@@ -307,7 +307,7 @@ void TestDepthGridAndViewSetup() {
     dbx.gridView.aspect = 1.0f;
     dbx.gridView.fovy = 1.0f;
     dbx.gridView.view = identityView;
-    dbx.gridView.projection = persp.GetProjectionMatrix(0);
+    dbx.gridView.projection = persp.GetProjectionMatrix(sead::DepthMode::kMinusOneToOne);
     dbx.camera = camFrustum;
     dbx.gridX = 4;
     dbx.gridY = 4;

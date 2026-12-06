@@ -48,7 +48,7 @@ struct DofFocus {
         Lens lens;
         Other other = {};
     };
-    s32 type = Type_Lens;   // +0x20
+    Type type = Type_Lens;   // +0x20
 };
 static_assert(sizeof(DofFocus) == 0x24);
 
@@ -114,7 +114,7 @@ struct DofSettings {
     u8 pad0c[4] = {};
     View* pViews = nullptr;                    // +0x10
     DofStage* pStage = nullptr;                // +0x18
-    s32 type = DofFocus::Type_Lens;            // +0x20: DofFocus::Type of the frame
+    DofFocus::Type type = DofFocus::Type_Lens;  // +0x20
     u8 unk24 = 0;                              // +0x24
     u8 unk25 = 0;                              // +0x25
     u8 unk26 = 0;                              // +0x26

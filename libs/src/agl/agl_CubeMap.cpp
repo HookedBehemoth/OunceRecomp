@@ -26,7 +26,7 @@ void InitFaceProjection(sead::PerspectiveProjection& projection, const CubeFrame
                          f32 nearZ, f32 farZ) {
     projection.Set(nearZ, farZ, kHalfPi, 1.0f);
     projection.SetDepthSwap(depthSwap);
-    projection.SetDeviceRotation(static_cast<s32>(k.rotation));
+    projection.SetDeviceRotation(k.rotation);
     projection.SetDeviceDepthScaleOffset(k.zScale, k.zOffset);
 }
 
@@ -36,7 +36,7 @@ void WriteFaceKey(gsys::RenderPassKey& key, const CubeEntry& entry, const f32 re
     key.viewport.bounds.y0 = rect[1];
     key.viewport.bounds.x1 = rect[2];
     key.viewport.bounds.y1 = rect[3];
-    key.viewport.bounds.mode = static_cast<s32>(k.rotation);
+    key.viewport.bounds.mode = k.rotation;
     key.viewport.bounds.depthNear = 0.0f;
     key.viewport.bounds.depthFar = 1.0f;
     const CubeTarget* pTarget = entry.pTarget->pTarget;
@@ -313,7 +313,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
             sead::PerspectiveProjection projection;
             InitFaceProjection(projection, k, depthSwap, pUnit->nearZ, pUnit->farZ);
             sead::Frustum frustum{};
-            frustum.SetProjection(projection, static_cast<s32>(k.depthMode));
+            frustum.SetProjection(projection, static_cast<sead::DepthMode>(k.depthMode));
 
             const s32 begin = entry.faceBegin;
             const s32 end = entry.faceEnd < 6 ? entry.faceEnd : 6;
@@ -351,7 +351,8 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                     ->SetSize(rect[2] - rect[0], rect[3] - rect[1]);
 
                 views.WriteViewPool(camera, &views.pViews[static_cast<s32>(camera)],
-                                    projection.GetProjectionMatrix(static_cast<s32>(k.depthMode)), frustum, 1, 0);
+                                    projection.GetProjectionMatrix(static_cast<sead::DepthMode>(k.depthMode)), frustum,
+                                    1, 0);
 
                 const u32 key = camera * 2;
                 WriteFaceKey(pKeys[key < keyCount ? key : 0u], entry, rect, k);

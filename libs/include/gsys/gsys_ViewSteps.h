@@ -109,7 +109,7 @@ struct GpuCullCamera {
     agl::UniformBlock block;                         // +0x2a0
 
     /// The camera of a view into the block's next copy
-    void Update(const sead::Frustum& frustum, u32 graphicsDepthMode);
+    void Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode);
 };
 static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
 static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);

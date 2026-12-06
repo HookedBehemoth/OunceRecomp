@@ -19,7 +19,7 @@ bool IsSame(const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajo
 }  // namespace
 
 void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& viewMatrix, sead::Projection& projection,
-                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData, s32 globalDepthMode) {
+                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData, sead::DepthMode globalDepthMode) {
     camera.viewMatrix = viewMatrix;
     camera.frustum.Set(frustumCamera, projection, globalDepthMode);
     camera.userData = userData;

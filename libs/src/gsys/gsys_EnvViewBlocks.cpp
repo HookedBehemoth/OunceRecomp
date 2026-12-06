@@ -52,7 +52,7 @@ void EnvSmallViewBlock::UpdateCamera() {
             camera.setByMatrix(view);
         }
     }
-    projection.SetDirectMatrix(perspective.GetProjectionMatrix(static_cast<s32>(agl::s_GraphicsDepthMode)), 0);
+    projection.SetDirectMatrix(perspective.GetProjectionMatrix(agl::GetGraphicsDepthMode()), sead::DeviceRotation::kNone);
     camera.updateViewMatrix();
 }
 

@@ -38,8 +38,6 @@ constexpr u8 kMip_Linear = 2;
 constexpr u32 kUsedTarget0 = 1;
 constexpr u32 kDirty_Filter = 1u << 2;
 constexpr u32 kDirty_Lod = 1u << 3;
-constexpr s32 kDepthMode_MinusOneToOne = 0;
-constexpr s32 kDepthMode_ZeroToOne = 1;
 
 enum Program : s32 {
     Program_Fill = 59,
@@ -162,7 +160,7 @@ void SsOcclusionCamera::Set(const agl::ViewCamera& camera) {
     const f32 offset = projection.m[2][3];
     const bool isProjective = projection.m[3][2] < kPerspective;
     f32 ends[2];   // the distances at the depth's two ends
-    if (agl::s_GraphicsDepthMode == kDepthMode_ZeroToOne) {
+    if (agl::GetGraphicsDepthMode() == sead::DepthMode::kZeroToOne) {
         if (isProjective) {
             const f32 ratio = offset / scale;
             ends[0] = ratio;
@@ -194,17 +192,17 @@ void SsOcclusionCamera::Set(const agl::ViewCamera& camera) {
 f32 SsOcclusionCamera::CalcDepth(f32 distance, bool isReversed) const {
     const f32 zero = isReversed ? farDistance : nearDistance;
     const f32 one = isReversed ? nearDistance : farDistance;
-    const s32 mode = static_cast<s32>(agl::s_GraphicsDepthMode);
+    const sead::DepthMode mode = agl::GetGraphicsDepthMode();
     const f32 range = one - zero;
     if (!isPerspective) {
         const f32 ratio = (distance - zero) / range;
-        if (mode == kDepthMode_MinusOneToOne) return std::fma(ratio, 2.0f, -1.0f);
-        return mode == kDepthMode_ZeroToOne ? ratio : 0.0f;
+        if (mode == sead::DepthMode::kMinusOneToOne) return std::fma(ratio, 2.0f, -1.0f);
+        return mode == sead::DepthMode::kZeroToOne ? ratio : 0.0f;
     }
-    if (mode == kDepthMode_MinusOneToOne) {
+    if (mode == sead::DepthMode::kMinusOneToOne) {
         return std::fma(distance, nearDistance + farDistance, -(one * (zero + zero))) / (distance * range);
     }
-    return mode == kDepthMode_ZeroToOne ? one * (distance - zero) / (distance * range) : 0.0f;
+    return mode == sead::DepthMode::kZeroToOne ? one * (distance - zero) / (distance * range) : 0.0f;
 }
 
 /// A view's draw

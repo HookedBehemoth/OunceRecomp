@@ -114,8 +114,9 @@ void SetState(DrawHolder& holder) {
 Viewport MakeViewport(f32 width, f32 height) {
     Viewport viewport;
     viewport.vtable = record::GetViewportVirtuals();
-    viewport.bounds.mode = static_cast<u32>(agl::s_ViewportMode);
-    const bool isTurned = viewport.bounds.mode == 1 || viewport.bounds.mode == 2;
+    viewport.bounds.mode = agl::s_ViewportMode;
+    const bool isTurned =
+        viewport.bounds.mode == sead::DeviceRotation::kRot90 || viewport.bounds.mode == sead::DeviceRotation::kRot270;
     if (isTurned) std::swap(width, height);
     viewport.bounds.x0 = 0.0f;
     viewport.bounds.y0 = 0.0f;

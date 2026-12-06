@@ -40,12 +40,12 @@ struct ViewportBounds {
     f32 y0 = 0.0f;
     f32 x1 = 0.0f;
     f32 y1 = 0.0f;
-    s32 mode = 0;
+    sead::DeviceRotation mode = sead::DeviceRotation::kNone;
     f32 depthNear = 0.0f;
     f32 depthFar = 1.0f;
 };
 
-ViewportBounds CalcViewportBounds(f32 width, f32 height, s32 viewportMode);
+ViewportBounds CalcViewportBounds(f32 width, f32 height, sead::DeviceRotation viewportMode);
 
 // agl's viewport object. Its vtable word is the engine class's, which the caller gives.
 struct Viewport {
@@ -100,9 +100,13 @@ void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, cons
                        u32 clearFlags, const RenderBufferClearValues& clearValues);
 // The engine's: the frame's dynamic texture allocator and the viewport mode (sead's device rotation)
 DynamicTextureAllocator* GetDynamicTextureAllocator();
-__attribute__((weak)) extern const s32 s_ViewportMode;
+__attribute__((weak)) extern const sead::DeviceRotation s_ViewportMode;
 // The engine's global (g_84ca5858): the clip space depths, 0: -1 to 1, 1: 0 to 1
 __attribute__((weak)) extern const u32 s_GraphicsDepthMode;
+
+inline sead::DepthMode GetGraphicsDepthMode() {
+    return static_cast<sead::DepthMode>(s_GraphicsDepthMode);
+}
 
 struct OcclusionDepthView;
 struct OcclusionQueryContext;

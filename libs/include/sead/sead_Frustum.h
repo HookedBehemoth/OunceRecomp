@@ -80,19 +80,19 @@ struct Frustum {
 
     /// The frustum of the camera (a view matrix) and the projection; brings the projection's attributes and matrices up
     /// to date first.
-    void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, s32 globalDepthMode);
+    void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, DepthMode globalDepthMode);
     /// The frustum of a projection matrix and its attributes, with `inverseView` as it is.
     void SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspectVal,
                            const nn::util::MatrixRowMajor4x4f& projMtx, const nn::util::Float2& offsetVal);
     /// The view matrix, its inverse and its 4x4 transpose.
     void SetView(const nn::util::MatrixRowMajor4x3f& cameraView);
     /// The frustum of the projection (its attributes and matrix brought up to date first), the view as it is.
-    void SetProjection(Projection& proj, s32 globalDepthMode);
+    void SetProjection(Projection& proj, DepthMode globalDepthMode);
     /// The world box and planes from the view-space corners and side planes and the inverse view.
     void UpdateWorld();
     /// The corners as the inverse projection of the depth range's box (depthMode 0: -1..1, 1: 0..1, 2 and up: 0..0)
     /// and the side planes through them.
-    void ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u32 depthMode);
+    void ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, DepthMode depthMode);
 
     bool TestAabb(const BoundBox3f& box) const;
     bool TestAabb5(const BoundBox3f& box) const;

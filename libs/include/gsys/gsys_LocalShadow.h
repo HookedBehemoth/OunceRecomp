@@ -302,7 +302,7 @@ struct LocalShadowLight {
     /// texture bias x P x V), and the box matrix (V's inverse on the projection's volume) with its world bounds.
     /// `fallbackInverse` stands for V's inverse when V is singular (the engine keeps the box matrix of the light
     /// that last ran the camera in the same update).
-    void UpdateCamera(s32 globalDepthMode, const nn::util::MatrixRowMajor4x3f& fallbackInverse);
+    void UpdateCamera(sead::DepthMode globalDepthMode, const nn::util::MatrixRowMajor4x3f& fallbackInverse);
 };
 
 // ---- the manager's lists -----------------------------------------------------------------------------------------
@@ -732,7 +732,7 @@ struct LocalShadowEndRect {
 LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& target);
 /// The pass's closing scissor / viewport: the frame buffer's viewport by the device rotation (x and y swapped for
 /// rotations 1 and 2, mirrored for the others), in pixels.
-LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, s32 rotation);
+LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, sead::DeviceRotation rotation);
 
 /// The engine functions the pass calls (not ported; the view's system texture table is gsys_Env.h's): the targets'
 /// set up (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate
@@ -882,7 +882,7 @@ struct CasterModelBounds {
 
 /// The values the light camera compares with (the projection's global depth mode word)
 struct LightCameraInput {
-    s32 globalDepthMode = 0;                  // the global depth mode (0, 1, else)
+    sead::DepthMode globalDepthMode = sead::DepthMode::kMinusOneToOne;  // the global depth mode (0, 1, else)
 };
 
 // ---- the light's draw: the engine functions it calls (not ported) --------------------------------------------------

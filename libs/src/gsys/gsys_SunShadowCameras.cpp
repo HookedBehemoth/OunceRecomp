@@ -43,7 +43,7 @@ void SunShadowModule::BindCascadeCameras(RmViewRecord& element) {
         sead::DirectProjection& projection =
             pProjections[GetCascadeSlot(view, projectionStride, projectionCount, static_cast<u32>(k))];
         const ShadowCascadeRecord& record = shadow.GetRecord(k);
-        if (!HasNaN(record.planesProj)) projection.SetDirectMatrix(record.planesProj, 0);
+        if (!HasNaN(record.planesProj)) projection.SetDirectMatrix(record.planesProj, sead::DeviceRotation::kNone);
 
         SetCameraView(element, kCascadeCameraViewBase + static_cast<u32>(k), camera.getViewMatrix(), projection,
                       camera.getViewMatrix(), GetCameraViewUserData());

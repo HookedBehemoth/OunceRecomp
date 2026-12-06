@@ -152,29 +152,34 @@ ViewportCorner CalcTurnedCorner(const Viewport& viewport, const RenderBuffer& bu
     f32 left = bounds.x0;
     f32 top = bounds.y0;
     switch (bounds.mode) {
-    case 1:
+    case sead::DeviceRotation::kRot90:
         left = bounds.y0;
         top = virtualHeight - bounds.x1;
         break;
-    case 2:
+    case sead::DeviceRotation::kRot270:
         left = virtualWidth - bounds.y1;
         top = bounds.x0;
         break;
-    case 3:
+    case sead::DeviceRotation::kRot180:
         left = virtualWidth - bounds.x1;
         top = virtualHeight - bounds.y1;
         break;
-    case 4:
+    case sead::DeviceRotation::kFlipX:
         left = virtualWidth - bounds.x1;
         break;
-    case 5:
+    case sead::DeviceRotation::kFlipY:
         top = virtualHeight - bounds.y1;
+        break;
+    default:
         break;
     }
     return {left, top};
 }
 
-bool IsTurned(const Viewport& viewport) { return viewport.bounds.mode == 1 || viewport.bounds.mode == 2; }
+bool IsTurned(const Viewport& viewport) {
+    return viewport.bounds.mode == sead::DeviceRotation::kRot90 ||
+           viewport.bounds.mode == sead::DeviceRotation::kRot270;
+}
 
 namespace {
 

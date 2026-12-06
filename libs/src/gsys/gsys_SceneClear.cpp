@@ -34,7 +34,9 @@ agl::TextureSamplerData& GetRawDepth(RenderPassConfigEntry& entry) {
     return DepthBufferDraw::Get(entry.depthBuffer).levels[0].kinds[DepthLevel::Raw].samplers[DepthLevel::Sampler_A];
 }
 
-bool IsTurned(const agl::ViewportBounds& bounds) { return bounds.mode == 1 || bounds.mode == 2; }
+bool IsTurned(const agl::ViewportBounds& bounds) {
+    return bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270;
+}
 
 /// The viewport's first corner in the buffer's pixels, the screen turned as its mode says (f_802712b0)
 Point GetCorner(const agl::ViewportBounds& bounds, const agl::RenderBuffer& buffer) {
@@ -42,11 +44,11 @@ Point GetCorner(const agl::ViewportBounds& bounds, const agl::RenderBuffer& buff
     const f32 height = buffer.GetVirtualHeight();
     Point corner{bounds.x0, bounds.y0};
     switch (bounds.mode) {
-        case 1: corner = {bounds.y0, (height - (bounds.x1 + bounds.x0)) + bounds.x0}; break;
-        case 2: corner = {(width - (bounds.y1 + bounds.y0)) + bounds.y0, bounds.x0}; break;
-        case 3: corner = {(width - (bounds.x1 + bounds.x0)) + bounds.x0, (height - (bounds.y1 + bounds.y0)) + bounds.y0}; break;
-        case 4: corner = {(width - (bounds.x1 + bounds.x0)) + bounds.x0, bounds.y0}; break;
-        case 5: corner = {bounds.x0, (height - (bounds.y1 + bounds.y0)) + bounds.y0}; break;
+        case sead::DeviceRotation::kRot90: corner = {bounds.y0, (height - (bounds.x1 + bounds.x0)) + bounds.x0}; break;
+        case sead::DeviceRotation::kRot270: corner = {(width - (bounds.y1 + bounds.y0)) + bounds.y0, bounds.x0}; break;
+        case sead::DeviceRotation::kRot180: corner = {(width - (bounds.x1 + bounds.x0)) + bounds.x0, (height - (bounds.y1 + bounds.y0)) + bounds.y0}; break;
+        case sead::DeviceRotation::kFlipX: corner = {(width - (bounds.x1 + bounds.x0)) + bounds.x0, bounds.y0}; break;
+        case sead::DeviceRotation::kFlipY: corner = {bounds.x0, (height - (bounds.y1 + bounds.y0)) + bounds.y0}; break;
         default: break;
     }
     const f32* pArea = buffer.GetPhysicalArea();

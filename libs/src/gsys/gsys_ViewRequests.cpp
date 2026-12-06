@@ -53,14 +53,13 @@ void ViewRequestSet::View::UpdateActiveRequests() {
 
 void ViewRequestSet::UpdateView(const nn::util::MatrixRowMajor4x3f& view,
                                 const nn::util::MatrixRowMajor4x4f& projection, u32 viewIndex) {
-    constexpr s32 kNoFlip = 0;
     nn::os::LockMutex(&mutex);
     View& record = pViews[viewIndex < viewCount ? viewIndex : 0];
     Camera& camera = record.cameras[record.cameraIndex < View::CameraCount ? record.cameraIndex : 0];
 
     sead::DirectProjection direct;
-    direct.SetDirectMatrix(projection, kNoFlip);
-    direct.UpdateAttributesForDirectProjection(static_cast<s32>(agl::s_GraphicsDepthMode));
+    direct.SetDirectMatrix(projection, sead::DeviceRotation::kNone);
+    direct.UpdateAttributesForDirectProjection(agl::GetGraphicsDepthMode());
     camera.nearZ = direct.GetNear();
     camera.farZ = direct.GetFar();
     camera.tanHalfFovy = std::tan(direct.GetFovy() * 0.5f);

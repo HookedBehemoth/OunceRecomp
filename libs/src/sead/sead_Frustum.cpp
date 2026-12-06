@@ -76,9 +76,9 @@ inline f32 PlaneCornerEval(const nn::util::Float4& plane, const BoundBox3f& box)
 
 }  // namespace
 
-void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u32 depthMode) {
-    const f32 zNear = depthMode != 0 ? 0.0f : -1.0f;
-    const f32 zFar = depthMode >= 2u ? 0.0f : 1.0f;
+void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, DepthMode depthMode) {
+    const f32 zNear = depthMode != DepthMode::kMinusOneToOne ? 0.0f : -1.0f;
+    const f32 zFar = static_cast<u32>(depthMode) >= 2u ? 0.0f : 1.0f;
 
     nearCorners[0] = UnprojectCorner(invProj, -1.0f, -1.0f, zNear);
     nearCorners[1] = UnprojectCorner(invProj, -1.0f, 1.0f, zNear);
@@ -96,7 +96,7 @@ void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, u
     sidePlanes[3] = MakeSidePlane(nearCorners[3], nearCorners[0], farCorners[3]);
 }
 
-void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, s32 globalDepthMode) {
+void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, DepthMode globalDepthMode) {
     SetView(cameraView);
     SetProjection(proj, globalDepthMode);
 }
@@ -113,7 +113,7 @@ void Frustum::SetView(const nn::util::MatrixRowMajor4x3f& cameraView) {
     }
 }
 
-void Frustum::SetProjection(Projection& proj, s32 globalDepthMode) {
+void Frustum::SetProjection(Projection& proj, DepthMode globalDepthMode) {
     proj.UpdateAttributesForDirectProjection(globalDepthMode);
     const nn::util::Float2 projOffset = proj.GetOffset();
     const nn::util::MatrixRowMajor4x4f& projMtx = proj.GetProjectionMatrix(globalDepthMode);
@@ -181,7 +181,7 @@ void Frustum::SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspect
         sidePlanes[2] = MakeSidePlane(nearCorners[1], nearCorners[2], farCorners[1]);
         sidePlanes[3] = MakeSidePlane(nearCorners[3], nearCorners[0], farCorners[3]);
     } else {
-        ComputeOrthoCorners(inverseProjection, depthRangeZeroToOne);
+        ComputeOrthoCorners(inverseProjection, depthRangeZeroToOne ? DepthMode::kZeroToOne : DepthMode::kMinusOneToOne);
         invTanHalfFovy = 1.0f;
         const f32 height = nearCorners[1].y - nearCorners[0].y;
         tanFovy = height;
