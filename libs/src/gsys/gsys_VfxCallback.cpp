@@ -283,7 +283,7 @@ void BindMethodState(const nn::vfx::Renderer& renderer, const nn::vfx::CameraBlo
     switch (camera.method) {
         case VfxDrawMethod_SceneOpaque:
         case VfxDrawMethod_SceneMask:
-            if (camera.variation == 0) nn::gfx::CommandBuffer(command).SetDepthStencilState(&GetState().opaqueDepthState);
+            if (camera.variation == 0) nn::gfx::CommandBuffer::Wrap(command).SetDepthStencilState(&GetState().opaqueDepthState);
             break;
         case 0x19:
             SetVfxColorWriteMask(pColors, kRed);
@@ -380,7 +380,7 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
 void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args) {
     const auto& fog = GetState().fogBlendStates;
     const nn::gfx::BlendState* const states[5] = {&fog[0], &fog[1], nullptr, nullptr, &fog[2]};
-    nn::gfx::CommandBuffer command(GetContext(*args.pCamera).commandBuffer);
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(GetContext(*args.pCamera).commandBuffer);
     ApplyVfxBlendOverride(&renderer, passBit, args, &command, states);
 }
 
