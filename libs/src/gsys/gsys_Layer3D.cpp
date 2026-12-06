@@ -77,7 +77,7 @@ void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewR
     shadow.staticShadowDraw.Begin(*pHolder, static_cast<u8>(shadow.staticShadowChannel),
                                   static_cast<u32>(shadow.staticShadowSize));
     CallPassJobs(view, *pHolder, kStaticShadowPass);
-    EndStaticShadow(&shadow.staticShadowDraw, *pHolder);
+    shadow.staticShadowDraw.End(*pHolder, shadow);
 }
 
 void DrawDecalAo(ViewItemRenderer& renderer, agl::DrawHolder* pHolder) {

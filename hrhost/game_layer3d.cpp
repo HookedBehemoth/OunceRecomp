@@ -7,7 +7,6 @@ using hrhost::CallGame;
 
 namespace gsys {
 
-void EndStaticShadow(void* pShadow, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(pass_static_shadow_end), pShadow, &holder); }
 void EndViewObject3100(void* pObject, u32 viewSlot) { CallGame<void>(GAME_FUNCTION(object3100_view_end), pObject, viewSlot); }
 void EndReflectionView(void* pReflection, u32 viewSlot) { CallGame<void>(GAME_FUNCTION(reflection_view_end), pReflection, viewSlot); }
 void EndViewObject90(void* pObject, s32 view) { CallGame<void>(GAME_FUNCTION(view_item_object90_end), pObject, view); }

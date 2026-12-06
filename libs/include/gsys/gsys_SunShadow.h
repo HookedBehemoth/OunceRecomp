@@ -1408,30 +1408,68 @@ void CalcMiddleFrustum(sead::Frustum& out, const sead::Frustum& a, const sead::F
 
 /// The object that draws the static depth shadow (SunShadowModule::staticShadowDraw)
 struct StaticShadowDraw {
-    static constexpr u32 Mode_OwnMemory = 2;   // the texture lies in memory of its own; else it lasts for the pass
+    enum class Mode : u32 {
+        Variance = 0,      // VSM: variance shadow map, blurred and mipmapped
+        Exponential = 1,   // ESM: exponential shadow map, blurred
+        OwnMemory = 2,     // the texture lies in memory of its own; else it lasts for the pass
+        Count = 3,
+    };
 
-    u8 reserved000[0x20] = {};
-    agl::RenderBuffer buffer;                              // +0x020
-    agl::TargetData depthTarget;                           // +0x088
+    u8 reserved000[0x8] = {};
+    StaticDepthShadowArg arg;                              // +0x008: set up with
+    u8 reserved01c[0x20 - 0x1c] = {};
+    agl::RenderBuffer buffer;                              // +0x020: the depth pass's target buffer
+    agl::TargetData depthTarget;                           // +0x088: the depth target
     void* pTexture = nullptr;                              // +0x190: the one that lasts for the pass
-    u8 reserved198[0x480 - 0x198] = {};
+    agl::RenderBuffer blurBufferA;                         // +0x198: the blur temporary's target buffer
+    agl::TargetData blurTargetA;                           // +0x200: the blur temporary's color target
+    void* pBlurTexture = nullptr;                          // +0x308: the blur temporary ("vsm_blur_tmp" / "esm_blur_tmp")
+    agl::RenderBuffer blurBufferB;                         // +0x310: the filtered texture's target buffer
+    agl::TargetData blurTargetB;                           // +0x378: the filtered texture's color target
     agl::TextureSamplerData sampler;                       // +0x480: on the texture in its own memory
-    agl::RegisteredTextureData texture;                    // +0x578
+    agl::RegisteredTextureData texture;                    // +0x578: the filtered (or own-memory depth) texture
     agl::GPUMemAddress memory{};                           // +0x638: the own memory
-    u8 reserved658[0x798 - 0x658] = {};
+    u8 reserved658[0x6e8 - 0x658] = {};
+    sead::OrthoProjection projection;                      // +0x6e8: the static shadow's orthographic projection
     nn::util::MatrixRowMajor4x4f texMatrix = {};           // +0x798: from the world to the map
     u8 reserved7d8[0x7fc - 0x7d8] = {};
-    u32 mode = 0;                                          // +0x7fc
+    Mode mode = Mode::Variance;                            // +0x7fc
 
     /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
     void Begin(agl::DrawHolder& holder, u8 format, u32 size);
+    /// Ends the depth pass; in VSM/ESM modes converts and blurs into the own-memory texture, and updates
+    /// module.staticShadowFlags bit 1 from bit 0 (pass_static_shadow_end)
+    void End(agl::DrawHolder& holder, SunShadowModule& module);
+
+private:
+    enum class SwizzleChannel : u8 {
+        Red = 2,
+        Green = 3,
+    };
+
+    /// Sets up `texture` in `memory` and binds `sampler` to it (f_809e81e0)
+    void SetUpTexture(u8 format, u32 size, u32 mipLevels, u8 shapeFlags);
+    /// Converts the transient depth texture into `texture` (VSM or ESM) via a compute pass (f_83623880)
+    void ConvertDepth(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex);
+    /// Ping-pong blurs `texture` through `pBlurTexture` `blurCount` times (f_83623b10)
+    void Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount, SwizzleChannel swizzleChannel, bool writesX,
+              bool writesY);
+    /// Converts, blurs, and (in VSM mode) mipmaps the static depth shadow (f_836236b0)
+    void Filter(agl::DrawHolder& holder, const SunShadowModule& module, Mode modeIndex);
 };
+static_assert(NN_OFFSETOF(StaticShadowDraw, arg) == 0x8);
 static_assert(NN_OFFSETOF(StaticShadowDraw, buffer) == 0x20);
 static_assert(NN_OFFSETOF(StaticShadowDraw, depthTarget) == 0x88);
 static_assert(NN_OFFSETOF(StaticShadowDraw, pTexture) == 0x190);
+static_assert(NN_OFFSETOF(StaticShadowDraw, blurBufferA) == 0x198);
+static_assert(NN_OFFSETOF(StaticShadowDraw, blurTargetA) == 0x200);
+static_assert(NN_OFFSETOF(StaticShadowDraw, pBlurTexture) == 0x308);
+static_assert(NN_OFFSETOF(StaticShadowDraw, blurBufferB) == 0x310);
+static_assert(NN_OFFSETOF(StaticShadowDraw, blurTargetB) == 0x378);
 static_assert(NN_OFFSETOF(StaticShadowDraw, sampler) == 0x480);
 static_assert(NN_OFFSETOF(StaticShadowDraw, texture) == 0x578);
 static_assert(NN_OFFSETOF(StaticShadowDraw, memory) == 0x638);
+static_assert(NN_OFFSETOF(StaticShadowDraw, projection) == 0x6e8);
 static_assert(NN_OFFSETOF(StaticShadowDraw, texMatrix) == 0x798);
 static_assert(NN_OFFSETOF(StaticShadowDraw, mode) == 0x7fc);
 static_assert(sizeof(StaticShadowDraw) == 0x800);
@@ -1484,10 +1522,13 @@ struct SunShadowModule {
     ShadowPassSlot* pPassSlots = nullptr;                  // +0x600: per core: the pass the cascade jobs call
     StaticShadowDraw staticShadowDraw;                     // +0x608: the object that draws the static depth shadow
     u32 staticShadowChannel = 0;                           // +0xe08: the static depth shadow key's channel 8 byte
-    u8 reservedE0C[0x8] = {};                              // +0xe0c
+    s32 staticShadowBlurKind = 0;                          // +0xe0c: blur kernel kind
+    s32 staticShadowBlurCount = 0;                         // +0xe10: blur iteration count
     s32 staticShadowSize = 0;                              // +0xe14: the static depth shadow map's size
-    u8 reservedE18[0xc] = {};                              // +0xe18
-    f32 unkE24 = 0.0f;                                     // +0xe24
+    u32 staticShadowBlurFormat = 0;                        // +0xe18: filtered texture format
+    u32 staticShadowBlurSize = 0;                          // +0xe1c: filtered texture size
+    u32 staticShadowMipCount = 0;                          // +0xe20: filtered texture mip count (ESM mode)
+    f32 unkE24 = 0.0f;                                     // +0xe24: ESM exponent
     f32 unkE28 = 0.0f;                                     // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on
     u8 reservedE2D[0x3] = {};                              // +0xe2d

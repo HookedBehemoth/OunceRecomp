@@ -126,7 +126,6 @@ GAME_FN(0x83558ab0, none, f_dta_check_leaks, x0);
 GAME_FN(0x8006e970, none, f_profiler_begin, x0, x1, w2);
 GAME_FN(0x8351dda0, none, f_shadow_reduced_allocate, x0, x1, x2, w3);
 GAME_FN(0x8351dd30, none, f_shadow_reduced_release, x0);
-GAME_FN(0x81002bd0, none, f_pass_static_shadow_end, x0, x1);
 GAME_FN(0x835a5a20, none, f_object3100_view_end, x0, w1);
 GAME_FN(0x8360c0a0, none, f_reflection_view_end, x0, w1);
 GAME_FN(0x834c2000, none, f_view_item_object90_end, x0, w1);

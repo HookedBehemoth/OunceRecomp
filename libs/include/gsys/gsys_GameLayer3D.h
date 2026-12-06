@@ -8,7 +8,6 @@ namespace agl { struct DrawHolder; }
 
 namespace gsys {
 
-void EndStaticShadow(void* pShadow, agl::DrawHolder& holder);   // pass_static_shadow_end
 void EndViewObject3100(void* pObject, u32 viewSlot);   // object3100_view_end
 void EndReflectionView(void* pReflection, u32 viewSlot);   // reflection_view_end
 void EndViewObject90(void* pObject, s32 view);   // view_item_object90_end
