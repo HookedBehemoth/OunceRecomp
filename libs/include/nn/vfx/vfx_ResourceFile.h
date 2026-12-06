@@ -4,7 +4,10 @@
 #include <unordered_map>
 #include <vector>
 
+#include "nn/gfx/gfx_MemoryPool.h"
+#include "nn/gfx/gfx_Shader.h"
 #include "nn/types.h"
+#include "nn/util/util_BinaryFormat.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
 #include "nn/vfx/vfx_Primitive.h"
@@ -14,17 +17,18 @@
 namespace nn::vfx {
 
 /// An effect set in an effect file
-struct EmitterSetData {
-    const char* pName = nullptr;
-    u8 reserved08[0x60] = {};
-};
-static_assert(sizeof(EmitterSetData) == 0x68);
+using EmitterSetData = EmitterSetOwnerState;
 
 /// A shader file in an effect file. The shaders' keys, as text: their indices
 struct ShaderFileData {
-    u8 reserved00[0x10] = {};
+    nn::gfx::ResShaderFile* pResShaderFile = nullptr;
+    u8 reserved08[8] = {};
     NameTable shaders{};
+    u64 reserved30 = 0;
+    const char* pPlatform = nullptr;
 };
+static_assert(NN_OFFSETOF(ShaderFileData, shaders) == 0x10);
+static_assert(NN_OFFSETOF(ShaderFileData, pPlatform) == 0x38);
 
 /// Textures in an effect file
 struct TextureFileData {
@@ -91,34 +95,54 @@ struct EmitterSetOwnerInitInfo {
 /// A shader file in use
 struct ShaderFile {
     const ShaderFileData* pData = nullptr;
-    u64 reserved08[3] = {};
+    u64 scratchMemorySize = 0;
+    u64 reserved10 = 0;
+    u32 reserved18 = 0;
+    u8 isInitialized = 0;
+    u8 reserved1d[3] = {};
 
-    /// The engine's, not ported (g3d_material_shader_setup). Init false: no effects
     bool Init(const nn::gfx::Device* pDevice, const u8* pFileData, System* pSystem);
+    void Finalize(const nn::gfx::Device* pDevice, System* pSystem);
+    bool IsInitialized() const { return isInitialized != 0; }
     const nn::gfx::Shader* GetShader(s32 index) const;   // f_81279ec0
 };
 static_assert(sizeof(ShaderFile) == 0x20);
 
 /// A texture file in use
 struct TextureFile {
-    u8 reserved00[0x28] = {};
+    nn::util::BinaryFileHeader header{};
+    u8 reserved20[8] = {};
     const TextureResource* const* ppTextures = nullptr;
+    const nn::util::BinaryBlockHeader* pTextureDataBlock = nullptr;
+    const void* pTextureDic = nullptr;
+    nn::gfx::MemoryPool* pMemoryPool = nullptr;
+    nn::gfx::MemoryPool* pOwnedMemoryPool = nullptr;
+    u64 memoryPoolOffset = 0;
 };
+static_assert(NN_OFFSETOF(TextureFile, ppTextures) == 0x28);
+static_assert(NN_OFFSETOF(TextureFile, pMemoryPool) == 0x40);
+
+struct MeshBufferStorage;
 
 /// A mesh of an effect file
 class FileMesh final : public MeshPrimitive {
 public:
-    /// The engine's, not ported (f_812a9700). false: no effects
     bool Init(const nn::gfx::Device* pDevice, Heap* pHeap, const u8* pMeshData, std::string_view name);
+    void Finalize(const nn::gfx::Device* pDevice, Allocator* pAllocator);
 
 private:
-    u8 m_Reserved30[0x350 - 0x30] = {};
+    static constexpr s32 kMaxInlineVertexBuffers = 6;
+    VertexBufferRecord m_InlineVertexBuffers[kMaxInlineVertexBuffers]{};
+    std::vector<MeshBufferStorage>* m_pVertexBuffersStorage = nullptr;
+    MeshBufferStorage* m_pIndexBufferStorage = nullptr;
+    bool m_OwnsVertexBufferArray = false;
+    u8 m_Reserved101[0x350 - 0x101] = {};
 };
 static_assert(sizeof(FileMesh) == 0x350);
 
-/// The engine's, not ported: puts a file's textures in GPU memory and makes their views
+/// Puts a file's textures in GPU memory and makes their views
 TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile);
-/// The engine's, not ported: a set's owner (f_81271230, f_81271340)
+/// A set's owner
 constexpr u64 EmitterSetOwnerSize = 0x220;
 EmitterSetOwner* ConstructEmitterSetOwner(void* pMemory);
 bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, const EmitterSetOwnerInitInfo& info,
@@ -131,6 +155,7 @@ public:
 
     /// False: no effects. name: for the memory's log
     bool Load(const ResourceData& data, const ResourceLoadInfo& info, u32 id, std::string_view name);
+    void Release(const ResourceLoadInfo& info);
 
     /// Null: not in this file
     const nn::gfx::Shader* FindShader(u64 key) const;          // f_81275060
@@ -169,7 +194,6 @@ private:
     void InitTextures(const ResourceData& data, const ResourceLoadInfo& info);
     bool InitMeshes(const ResourceData& data, const ResourceLoadInfo& info, std::string_view name);
     bool InitEmitterSetOwners(const ResourceData& data, const ResourceLoadInfo& info, std::string_view name);
-    void Release(const ResourceLoadInfo& info);   // the engine's f_81273c00, not ported
 
     static bool AddShaders(ShaderMap* pMap, const ResourceArray<ShaderFile*>& files);
     static const nn::gfx::Shader* Find(const ShaderMap& map, const ResourceArray<ShaderFile*>& files, u64 key);

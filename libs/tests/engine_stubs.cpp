@@ -16,6 +16,7 @@
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/vfx/vfx_EmitterInit.h"
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
 #include "nvn/nvn_ProcList.h"
@@ -33,6 +34,13 @@ CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
 }
 
 }  // namespace engine
+
+namespace nn::vfx {
+
+s32 GetComputeGroupSize(const nn::gfx::Shader*) { return 64; }
+s8 FindComputeSlot(const nn::gfx::Shader*, s32, std::string_view) { return -1; }
+
+}  // namespace nn::vfx
 
 namespace agl {
 

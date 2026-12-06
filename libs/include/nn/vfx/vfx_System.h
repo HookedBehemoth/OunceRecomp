@@ -321,16 +321,22 @@ static_assert(sizeof(PassDrawCallback) == 0x10);
 using AttributeLayout = ResourceList<const struct AttributeChannelDesc*>;
 static_assert(sizeof(AttributeLayout) == 0x10);
 
+class Resource;
 struct EmitterOwner;
+struct EmitterOwnerState;
 struct EmitterSetOwnerState {
-    u8 reserved00[0x10] = {};
-    s32 emitterCount = 0;
-    u8 reserved14[0x28 - 0x14] = {};
-    AttributeLayout layout{};
+    const char* pName = nullptr;                           // +0x00
+    const EmitterOwnerState* const* ppEmitterOwners = nullptr;  // +0x08
+    s32 emitterCount = 0;                                  // +0x10
+    s32 emitterStride = 0;                                 // +0x14
+    u8 reserved18[0x28 - 0x18] = {};
+    AttributeLayout layout{};                              // +0x28
     u8 reserved38[0x5c - 0x38] = {};
-    s32 recordSize = 0;
-    u8 ready = 0;
+    s32 recordSize = 0;                                    // +0x5c
+    u8 ready = 0;                                          // +0x60
+    u8 reserved61[7] = {};
 };
+static_assert(sizeof(EmitterSetOwnerState) == 0x68);
 static_assert(NN_OFFSETOF(EmitterSetOwnerState, ready) == 0x60);
 
 struct EmitterSetOwner {
@@ -339,7 +345,7 @@ struct EmitterSetOwner {
     u64 nameLength = 0;
     EmitterOwner* const* ppEmitterOwners = nullptr;
     u8 reserved30[0x40 - 0x30] = {};
-    u64 unk40 = 0;                     // f_812723a0
+    const Resource* pResource = nullptr;   // +0x40
     const EmitterSetOwnerState* pState = nullptr;
     u8 reserved50 = 0;
     u8 isOccluderCulled = 0;           // +0x51
@@ -349,10 +355,18 @@ struct EmitterSetOwner {
     AlignedSize memorySize{};          // +0x1c0: a set's, without its emitters'
     u8 reserved1d0[0x1e0 - 0x1d0] = {};
     const s32* pDrawOrder = nullptr;   // +0x1e0: the emitters, by index
-    s32 drawOrderCount = 0;
+    s32 drawOrderCount = 0;            // +0x1e8
+    s32 drawOrderCapacity = 0;         // +0x1ec
+    u8 drawOrderSetUp = 0;             // +0x1f0
+    u8 drawOrderFreeNeeded = 0;        // +0x1f1
+    u8 reserved1f2[6] = {};            // +0x1f2
+    void* pEmitterOwnerMemory = nullptr;   // +0x1f8
+    u64 emitterOwnerMemorySize = 0;        // +0x200
+    u8 reserved208[0x220 - 0x208] = {};    // +0x208
 
     bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
 };
+static_assert(sizeof(EmitterSetOwner) == 0x220);
 static_assert(NN_OFFSETOF(EmitterSetOwner, memorySize) == 0x1c0);
 static_assert(NN_OFFSETOF(EmitterSetOwner, pDrawOrder) == 0x1e0);
 static_assert(NN_OFFSETOF(EmitterSetOwner, pState) == 0x48);
@@ -446,7 +460,7 @@ struct AttributeBufferInitInfo {
     ValueSource* pOwner = nullptr;   // an emitter owner, an emitter or a set
     CurveFunctionSource* pCurveFunctions = nullptr;
     u64 unk10 = 0;
-    u64 unk18 = 0;
+    const Resource* pResource = nullptr;
 };
 
 // The emitter's per-particle attribute records (Emitter +0x1f8, RenderInfo::pEmitterField1f8): particle i's record
@@ -1402,12 +1416,150 @@ struct CalcResource {
     CurveFunctionSource* pCurveFunctions = nullptr;   // f_81277290
 };
 
+struct SystemInfo;
+struct TextureResource;
+
+/// Where GPU memory comes from
+class GpuHeap {
+public:
+    virtual s64 Allocate(u64 size, u64 alignment) { return -1; }   // returns where in the pool; < 0: no room
+    virtual void* GetMemoryPool() { return nullptr; }
+    virtual u32 GetMemoryPoolType() { return 0; }
+
+protected:
+    ~GpuHeap() = default;
+};
+
+class HeapBase {
+public:
+    virtual void Reserved0() {}
+
+protected:
+    ~HeapBase() = default;
+};
+class Heap : public HeapBase, public Allocator {
+protected:
+    ~Heap() = default;
+};
+static_assert(sizeof(Heap) == 0x10);
+
+/// Finds a texture that the effect file does not have, by its number
+using TextureFallbackFunction = void (*)(const TextureResource** ppOut, u64 textureId, u64 userData);
+
+/// What every system's effects share
+struct InitContext {
+    const nn::gfx::Device* pDevice = nullptr;
+    Random random{};                                   // +0x08 (f_81277640)
+    u64 unk28 = 0;                                     // f_81277630
+    Heap* pHeap = nullptr;                             // the files and what is made from them (f_8087d9e0)
+    Heap* pSetHeap = nullptr;                          // the sets (f_80ba11b0)
+    GpuHeap* pGpuHeap = nullptr;
+    GpuHeap* pGpuHeap2 = nullptr;
+    u8 reserved50[0x20] = {};
+    TextureFallbackFunction pTextureFallback = nullptr;
+    u8 reserved78[8] = {};
+    u8 ready = 0;
+    u8 reserved81[7] = {};
+
+    bool Init(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const SystemInfo& info,
+              std::string_view name);
+    void Finalize();
+};
+static_assert(sizeof(InitContext) == 0x88);
+static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
+static_assert(NN_OFFSETOF(InitContext, pTextureFallback) == 0x70);
+
 struct SystemGpuInfo {
     u8 reserved00[0x78] = {};
     s32 bufferCount = 0;                // the GPU buffers one after the other
     u32 reserved7c = 0;
 };
 static_assert(sizeof(SystemGpuInfo) == 0x80);
+
+struct SystemInfo {
+    u8 reserved00[0x50] = {};
+    u64 gpuHeapSize = 0;                // +0x50
+    u64 gpuHeap2Size = 0;               // +0x58
+    u64 temporaryBufferSize = 0;        // +0x60
+    u64 sortBufferSize = 0;             // +0x68
+    u64 reserved70 = 0;                 // +0x70
+    s32 bufferCount = 2;                // +0x78
+    s32 groupCount = 0;                 // +0x7c
+    s32 coreCount = 1;                  // +0x80
+    s32 coreCountA = 1;                 // +0x84
+    s32 coreCountB = 1;                 // +0x88
+    u32 reserved8c = 0;                 // +0x8c
+    s32 maxEmitterSetCount = 0;         // +0x90
+    u8 reserved94[0xc8 - 0x94] = {};
+};
+static_assert(sizeof(SystemInfo) == 0xc8);
+
+struct RuntimeManagerInfo {
+    CurveFunctionSource* pCurveFunctions = nullptr;   // +0x00
+    ModuleFactory* pModuleFactory = nullptr;          // +0x08
+};
+static_assert(sizeof(RuntimeManagerInfo) == 0x10);
+
+class RuntimeManager {
+public:
+    bool Initialize(const RuntimeManagerInfo& info);
+    void Finalize();
+    bool IsInitialized() const { return m_IsInitialized != 0; }
+    CurveFunctionSource* GetCurveFunctions() const { return m_pCurveFunctions; }
+    ModuleFactory* GetModuleFactory() const { return m_pModuleFactory; }
+    Heap* GetHeap() { return m_pHeap; }
+    void SetMemory(u8* pMemory, u64 size) {
+        m_pHeapMemory = pMemory;
+        m_HeapMemorySize = size;
+    }
+
+private:
+    struct DefaultHeapState {
+        u8 reserved00[0x10] = {};
+        LinearAllocator allocator{};                   // +0x10..+0x38
+        u8 reserved38[0x80 - 0x38] = {};
+        void* pDefaultHeapImpl = nullptr;             // +0x80
+        u8 reserved88[0x90 - 0x88] = {};
+        u8* pMemory = nullptr;                        // +0x90
+        u8 reserved98[0x118 - 0x98] = {};
+        u8 ready = 0;                                 // +0x118
+        u8 reserved119[7] = {};
+    };
+    static_assert(sizeof(DefaultHeapState) == 0x120);
+
+    struct ResourceRegistry {
+        u8 ready = 0;                                 // +0x00
+        u8 reserved01[7] = {};
+        Heap* pHeap = nullptr;                        // +0x08
+        std::string_view initFunc{};                  // +0x10
+        void* pEntry = nullptr;                       // +0x20
+        u64 reserved28 = 0;
+        Allocator* pAllocator = nullptr;              // +0x30
+    };
+    static_assert(sizeof(ResourceRegistry) == 0x38);
+
+    RuntimeManagerInfo m_Info{};                      // +0x00
+    ModuleFactory* m_pModuleFactory = nullptr;        // +0x10
+    CurveFunctionSource* m_pCurveFunctions = nullptr; // +0x18
+    DefaultHeapState m_DefaultHeap{};                 // +0x20
+    u8* m_pHeapMemory = nullptr;                      // +0x140
+    u64 m_HeapMemorySize = 0;                         // +0x148
+    u8 m_IsInitialized = 0;                           // +0x150
+    u8 m_Reserved151[7] = {};
+    ResourceRegistry m_Registry{};                    // +0x158
+    Heap* m_pHeap = nullptr;                          // +0x190
+
+    friend struct RuntimeManagerLayoutAssert;
+};
+
+struct RuntimeManagerLayoutAssert {
+    static_assert(NN_OFFSETOF(RuntimeManager, m_pModuleFactory) == 0x10);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_pCurveFunctions) == 0x18);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_DefaultHeap) == 0x20);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_pHeapMemory) == 0x140);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_IsInitialized) == 0x150);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_Registry) == 0x158);
+};
 
 class System {
 public:
@@ -1507,6 +1659,13 @@ public:
 
 
 
+    bool Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const CalcResource* pCalcResource,
+                    const SystemInfo& info, std::string_view name);
+    void Finalize();
+    bool IsInitialized() const { return m_IsInitialized != 0; }
+    InitContext& ContextRef() { return m_Context; }
+    const InitContext& ContextRef() const { return m_Context; }
+
     static CallbackDrawArgs BuildCallbackDrawArgs(const RenderInfo& info);
 
 private:
@@ -1534,9 +1693,11 @@ private:
     SystemGpuInfo m_GpuInfo{};          // +0x4f0 (f_812ac540)
     u8 m_Reserved0570[0x5b8 - 0x570] = {};
     const CalcResource* m_pCalcResource = nullptr;
-    u8 m_Reserved05c0[0x700 - 0x5c0] = {};
-    f32 m_Duration = 0.0f;           // f_812ae2e0: the emitters' and sets' duration
-    u8 m_Reserved0704[4] = {};
+    InitContext m_Context{};                 // +0x5c0
+    u8 m_Reserved0648[0x700 - 0x648] = {};
+    f32 m_Duration = 0.0f;                 // f_812ae2e0: the emitters' and sets' duration
+    u8 m_IsInitialized = 0;
+    u8 m_Reserved0705[3] = {};
     s32 m_BufferSlot = 0;
     u8 m_Reserved070c[0x718 - 0x70c] = {};
     CoreRingBuffer* m_pCoreRingBuffers = nullptr;
@@ -1725,6 +1886,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pCalcedSetBits) == 0x10);
     static_assert(NN_OFFSETOF(System, m_GpuInfo) == 0x4f0);
     static_assert(NN_OFFSETOF(System, m_pCalcResource) == 0x5b8);
+    static_assert(NN_OFFSETOF(System, m_Context) == 0x5c0);
     static_assert(NN_OFFSETOF(System, m_EsetState) == 0xbf8);
     static_assert(NN_OFFSETOF(System, m_EmitterGpuWrite) == 0xc40);
     static_assert(NN_OFFSETOF(System, m_EsetCalcBegin) == 0xd78);

@@ -343,7 +343,7 @@ bool Emitter::InitEmitterAttributes(const EmitterInitInfo& info, LinearAllocator
     init.pOwner = this;
     init.pCurveFunctions = info.event.pCurveFunctions;
     init.unk10 = info.event.pContext->unk28;
-    init.unk18 = info.event.unk10;
+    init.pResource = info.event.pResource;
     return m_EmitterAttributes.InitRecords(allocator, m_pEmitterValueMemory, static_cast<u64>(m_EmitterValueMemorySize),
                                            m_pOwnerState->emitterLayout, m_pOwnerState->emitterRecordSize, init, 1,
                                            name);
@@ -366,7 +366,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
 
     ModuleCreateInfo create;
     create.pContext = info.event.pContext;
-    create.unk08 = info.event.unk10;
+    create.pResource = info.event.pResource;
     create.pSystem = info.event.pSystem;
     create.pEmitterSet = info.event.pEmitterSet;
     create.pEmitter = this;
@@ -386,7 +386,7 @@ bool Emitter::CreateModules(const EmitterInitInfo& info, LinearAllocator& alloca
 bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allocator) {
     RendererCreateInfo create;
     create.pContext = info.event.pContext;
-    create.unk08 = info.event.unk10;
+    create.pResource = info.event.pResource;
     create.pSystem = info.event.pSystem;
     create.pGpuInfo = &info.event.pSystem->GpuInfoRef();
     create.pEmitterSet = info.event.pEmitterSet;
@@ -664,7 +664,7 @@ bool Emitter::InitParticles(const EmitterInitInfo& info, LinearAllocator& alloca
     init.pOwner = this;
     init.pCurveFunctions = info.event.pCurveFunctions;
     init.unk10 = info.event.pContext->unk28;
-    init.unk18 = info.event.unk10;
+    init.pResource = info.event.pResource;
     return m_AttributeBuffer.InitRecords(allocator, pRecords, static_cast<u64>(size), m_pOwnerState->particleLayout,
                                          stride, init, count, name);
 }

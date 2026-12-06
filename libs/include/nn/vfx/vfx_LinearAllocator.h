@@ -27,6 +27,11 @@ class Allocator {
 public:
     virtual void* Allocate(u64 size) { return Allocate(size, 16); }
     virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }   // null: no room
+
+    template <typename T>
+    T* Allocate(u64 count = 1, u64 alignment = alignof(T)) {
+        return static_cast<T*>(Allocate(sizeof(T) * count, alignment));
+    }
     virtual u64 GetFreeSize() const { return 0; }
     virtual s32 GetAllocationCount() const { return 0; }
     virtual u64 GetUsedSize() const { return 0; }
@@ -43,6 +48,7 @@ class LinearAllocator : public Allocator {
 public:
     LinearAllocator() = default;
 
+    using Allocator::Allocate;
     void Init(u8* pMemory, u64 size);                   // f_814e65a0
     void* Allocate(u64 size) override { return Allocate(size, 16); }
     void* Allocate(u64 size, u64 alignment) override;   // f_814e65e0; null: no room

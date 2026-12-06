@@ -2,6 +2,7 @@
 
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
+#include "nn/util/util_BinaryFormat.h"
 
 namespace nn::gfx {
 
@@ -9,6 +10,7 @@ class Shader {
 public:
     static constexpr u8 Flag_Separation = 1u << 0;
 
+    bool IsInitialized() const { return m_State != 0; }
     const void* GetProgram() const { return m_pProgram; }
     u32 GetStageBits() const { return m_StageBits; }
     bool IsSeparationEnabled() const { return (m_Flags & Flag_Separation) != 0; }
@@ -21,7 +23,7 @@ public:
     }
 
 private:
-    [[maybe_unused]] u8 m_Reserved00 = 0;      // +0x00
+    u8 m_State = 0;                            // +0x00
     u8 m_Flags = 0;                            // +0x01
     [[maybe_unused]] u8 m_Reserved02[2] = {};  // +0x02
     u32 m_StageBits = 0;                       // +0x04
@@ -30,6 +32,35 @@ private:
     friend struct ShaderLayoutAssert;
 };
 static_assert(sizeof(Shader) == 0x10);
+
+struct ResShaderProgram {
+    u8 reserved00[0x68] = {};
+    Shader* pShader = nullptr;
+};
+static_assert(NN_OFFSETOF(ResShaderProgram, pShader) == 0x68);
+
+struct ResShaderVariation {
+    ResShaderProgram* pPrograms[3]{};
+    u8 reserved18[0x40 - 0x18] = {};
+};
+static_assert(sizeof(ResShaderVariation) == 0x40);
+
+struct ResShaderContainer : nn::util::BinaryBlockHeader {
+    u8 reserved10[0x0c] = {};
+    s32 variationCount = 0;
+    ResShaderVariation* pVariations = nullptr;
+};
+static_assert(NN_OFFSETOF(ResShaderContainer, variationCount) == 0x1c);
+static_assert(NN_OFFSETOF(ResShaderContainer, pVariations) == 0x20);
+
+struct ResShaderFile {
+    nn::util::BinaryFileHeader header{};
+
+    ResShaderContainer* GetContainer() { return static_cast<ResShaderContainer*>(header.GetFirstBlock()); }
+    const ResShaderContainer* GetContainer() const {
+        return static_cast<const ResShaderContainer*>(header.GetFirstBlock());
+    }
+};
 
 struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_Flags) == 0x01);

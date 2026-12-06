@@ -8,7 +8,10 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_VulkanShim.h"
 #include "nn/util/util_Memory.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
+#include "nn/util/util_BinaryFormat.h"
+#include "nn/vfx/vfx_ResourceFile.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
 #include "nn/vfx/vfx_GpuHeap.h"
 #include "nn/vfx/vfx_ModuleFactory.h"
@@ -591,6 +594,249 @@ void TestGsysVfxFactoryAndModules() {
     NN_TEST_CHECK(cbBase.OnEmitterSetState(1.0f, nullptr, *pStateInfo) == nn::vfx::EmitterState_Continue);
 }
 
+void TestResourceLoadAndRelease() {
+    class TestHeap final : public nn::vfx::Heap {
+    public:
+        void* Allocate(u64 size, u64 alignment) override {
+            const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
+            if (aligned + size > sizeof(storage)) return nullptr;
+            used = aligned + size;
+            return storage + aligned;
+        }
+        bool IsFreeNeeded() override { return false; }
+
+        alignas(0x1000) u8 storage[0x40000] = {};
+        u64 used = 0;
+    };
+
+    struct MockResBackend final : nn::gfx::ResourceBackend {
+        u32 GetDeviceInteger(const void*, u32) override { return 0x100; }
+        u64 GetTextureHandle(const void*, s32, s32) override { return 0; }
+        u64 GetImageHandle(const void*, s32) override { return 0; }
+        void MemoryPoolInit(void*, const void*, u32, void*, u64) override { ++poolInitCount; }
+        void MemoryPoolFinalize(void*) override { ++poolFinalizeCount; }
+        u32 MemoryPoolGetFlags(void*) override { return 0x24; }
+        void MemoryPoolFlushMappedRange(void*, s64, u64) override {}
+        void MemoryPoolInvalidateMappedRange(void*, s64, u64) override {}
+        void BufferInit(void*, const void*, void*, s64, u64) override { ++bufferInitCount; }
+        void BufferFinalize(void*) override { ++bufferFinalizeCount; }
+        u64 BufferGetAddress(const void*) override { return 0x12000; }
+        void* BufferMap(const void*) override { return mappedStaging; }
+        void BufferFlushMappedRange(const void*, s64, u64) override {}
+        void BufferInvalidateMappedRange(const void*, s64, u64) override {}
+        void TextureCalcSizes(const void*, const nn::gfx::TextureDesc&, u64*, u64*, u64*, u32*) override {}
+        bool TextureInit(void*, const void*, const nn::gfx::TextureDesc&, void*, s64) override { return true; }
+        void TextureFinalize(void*) override {}
+        u32 TextureGetTarget(const void*) override { return 0; }
+        s32 TextureGetWidth(const void*) override { return 0; }
+        s32 TextureGetHeight(const void*) override { return 0; }
+        s32 TextureGetDepth(const void*) override { return 0; }
+        u32 TextureGetFormat(const void*) override { return 0; }
+        u32 TextureGetFlags(const void*) override { return 0; }
+        u64 TextureGetAddress(const void*) override { return 0; }
+        void TextureWriteTexels(const void*, const void*, const nn::gfx::CopyRegion*, const void*) override {}
+        void TextureViewSetDefaults(void*) override {}
+        void TextureViewSetTarget(void*, u32) override {}
+        void TextureViewSetFormat(void*, u32) override {}
+        void TextureViewSetLevels(void*, s32, s32) override {}
+        void TextureViewSetLayers(void*, s32, s32) override {}
+        void TextureViewSetSwizzle(void*, u32, u32, u32, u32) override {}
+        void TextureViewSetDepthStencilMode(void*, u32) override {}
+        bool TextureViewGetLevels(const void*, s32*, s32*) override { return false; }
+        bool TextureViewGetLayers(const void*, s32*, s32*) override { return false; }
+        bool TextureViewGetTarget(const void*, u32*) override { return false; }
+        bool SamplerInit(void*, const void*, const nn::gfx::SamplerDesc&) override { return true; }
+        void SamplerFinalize(void*) override {}
+        void RegisterTexture(void*, s32, const void*, const void*) override {}
+        void RegisterSampler(void*, s32, const void*) override {}
+        bool ProgramInit(void*, const void*) override { return true; }
+        void ProgramFinalize(void*) override {}
+        bool ProgramSetShaders(void*, s32, const void*) override { return true; }
+        void QueueSubmitCommands(void*, s32, const u64*) override {}
+        void QueueFlush(void*) override {}
+        void QueueFinish(void*) override {}
+        void QueueFenceSync(void*, void*, u32, u32) override {}
+        void QueuePresentTexture(void*, void*, s32) override {}
+        u32 SyncWait(const void*, u64) override { return 1; }
+        void EventSignal(void*, u32, u32) override {}
+
+        s32 poolInitCount = 0;
+        s32 poolFinalizeCount = 0;
+        s32 bufferInitCount = 0;
+        s32 bufferFinalizeCount = 0;
+        alignas(16) u8 mappedStaging[256] = {};
+    };
+
+    MockResBackend backend;
+    nn::gfx::SetResourceBackend(&backend);
+    TestHeap heap;
+
+    // 1. ShaderFile::Init: rejects non-"nvn2", accepts "nvn2" and relocates header
+    struct MockRelocBinary {
+        nn::gfx::ResShaderFile file{};
+        nn::util::RelocationTable reloc{};
+    } shaderBin;
+    shaderBin.file.header.relocationTableOffset = sizeof(nn::util::BinaryFileHeader);
+    shaderBin.reloc.thisOffset = sizeof(nn::util::BinaryFileHeader);
+    nn::vfx::ShaderFileData badShaderData{};
+    badShaderData.pPlatform = "gl";
+    nn::vfx::ShaderFile shaderFile;
+    NN_TEST_CHECK(!shaderFile.Init(nullptr, reinterpret_cast<const u8*>(&badShaderData), nullptr));
+    NN_TEST_CHECK(!shaderFile.IsInitialized());
+
+    nn::vfx::ShaderFileData goodShaderData{};
+    goodShaderData.pResShaderFile = &shaderBin.file;
+    goodShaderData.pPlatform = "nvn2";
+    NN_TEST_CHECK(shaderFile.Init(nullptr, reinterpret_cast<const u8*>(&goodShaderData), nullptr));
+    NN_TEST_CHECK(shaderFile.IsInitialized());
+    NN_TEST_CHECK(shaderBin.file.header.IsRelocated());
+    shaderFile.Finalize(nullptr, nullptr);
+    NN_TEST_CHECK(!shaderFile.IsInitialized());
+
+    // 2. LoadTextureFile: relocates and initializes memory pool
+    struct MockTextureBlock {
+        nn::util::BinaryBlockHeader header{};
+        u8 payload[64] = {};
+    } texBlock;
+    texBlock.header.blockSize = sizeof(MockTextureBlock);
+    nn::gfx::MemoryPool texPool{};
+    struct FullMockTextureFile {
+        nn::vfx::TextureFile file{};
+        nn::util::RelocationTable reloc{};
+    } fullTexFile;
+    fullTexFile.file.header.relocationTableOffset = offsetof(FullMockTextureFile, reloc);
+    fullTexFile.reloc.thisOffset = offsetof(FullMockTextureFile, reloc);
+    fullTexFile.file.pTextureDataBlock = &texBlock.header;
+    fullTexFile.file.pMemoryPool = &texPool;
+    nn::vfx::TextureFile* pLoadedTex = nn::vfx::LoadTextureFile(nullptr, &fullTexFile.file);
+    NN_TEST_CHECK(pLoadedTex == &fullTexFile.file);
+    NN_TEST_CHECK(fullTexFile.file.header.IsRelocated());
+    NN_TEST_CHECK(backend.poolInitCount == 1);
+
+    // 3. FileMesh::Init & Finalize
+    struct MockMeshAttr {
+        const void* pData = nullptr;
+        u8 kind = 0;
+        u8 pad[7] = {};
+    };
+    const f32 positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
+    const f32 uvs[6] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
+    const u32 indices[3] = {0, 1, 2};
+    MockMeshAttr attrs[2] = {{positions, 0, {}}, {uvs, 6, {}}};
+    struct MockMeshData {
+        u8 reserved00[0x10] = {};
+        s32 vertexCount = 3;
+        s32 indexCount = 3;
+        const MockMeshAttr* pAttributes = nullptr;
+        s32 attributeCount = 2;
+        s32 attributeStride = sizeof(MockMeshAttr);
+        const void* pIndexData = nullptr;
+    } meshData;
+    meshData.pAttributes = attrs;
+    meshData.pIndexData = indices;
+
+    nn::vfx::FileMesh mesh;
+    NN_TEST_CHECK(mesh.Init(nullptr, &heap, reinterpret_cast<const u8*>(&meshData), "TriMesh"));
+    NN_TEST_CHECK(mesh.GetVertexBufferCount() == 2);
+    NN_TEST_CHECK(backend.bufferInitCount == 3);
+    mesh.Finalize(nullptr, &heap);
+    NN_TEST_CHECK(mesh.GetVertexBufferCount() == 0);
+    NN_TEST_CHECK(backend.bufferFinalizeCount == 3);
+
+    // 4. Resource::Load & Resource::Release end-to-end
+    const char* emitterName = "SparkSet";
+    nn::vfx::EmitterOwnerState emitterOwnerState{};
+    emitterOwnerState.pName = "SparkEmitter";
+    emitterOwnerState.calcType = 0;
+    const nn::vfx::EmitterOwnerState* emitterOwners[1] = {&emitterOwnerState};
+
+    nn::vfx::EmitterSetData setData{};
+    setData.pName = emitterName;
+    setData.ppEmitterOwners = emitterOwners;
+    setData.emitterCount = 1;
+    setData.emitterStride = sizeof(nn::vfx::EmitterOwnerState*);
+
+    const char* shaderNames[1] = {"101"};
+    const s32 shaderIndices[1] = {0};
+    const u64 shaderHashes[1] = {nn::vfx::CalcNameHash("101")};
+    nn::vfx::ShaderFileData resShaderData{};
+    resShaderData.pPlatform = "nvn2";
+    resShaderData.shaders.ppNames = shaderNames;
+    resShaderData.shaders.pValues = reinterpret_cast<const u8*>(shaderIndices);
+    resShaderData.shaders.pHashes = shaderHashes;
+    resShaderData.shaders.count = 1;
+    resShaderData.shaders.valueStride = sizeof(s32);
+
+    nn::vfx::ResourceData resData{};
+    resData.emitterSets.count = 1;
+    resData.emitterSets.stride = sizeof(nn::vfx::EmitterSetData);
+    resData.emitterSets.pItems = reinterpret_cast<const u8*>(&setData);
+    resData.shaderFiles.count = 1;
+    resData.shaderFiles.stride = sizeof(nn::vfx::ShaderFileData);
+    resData.shaderFiles.pItems = reinterpret_cast<u8*>(&resShaderData);
+
+    class TestModuleFactory final : public nn::vfx::ModuleFactory {};
+    TestModuleFactory modFactory;
+    nn::vfx::ResourceFactories factories{};
+    factories.pModuleFactory = &modFactory;
+
+    nn::vfx::InitContext ctx{};
+    ctx.pHeap = &heap;
+
+    nn::vfx::System system{};
+    nn::vfx::ResourceLoadInfo loadInfo{&factories, &system, &ctx, 0};
+
+    nn::vfx::Resource resource;
+    NN_TEST_CHECK(resource.Load(resData, loadInfo, 42, "TestRes"));
+    NN_TEST_CHECK(resource.IsReady());
+    NN_TEST_CHECK(resource.GetId() == 42u);
+    NN_TEST_CHECK(resource.GetEmitterSetOwners().count == 1);
+    NN_TEST_CHECK(resource.GetEmitterSetOwners().pItems[0]->pName != nullptr);
+    NN_TEST_CHECK(resource.GetEmitterSetNames().count == 1);
+    NN_TEST_CHECK(std::string_view(resource.GetEmitterSetNames().pItems[0].pText,
+                                   resource.GetEmitterSetNames().pItems[0].length) == "SparkSet");
+
+    resource.Release(loadInfo);
+    NN_TEST_CHECK(!resource.IsReady());
+    NN_TEST_CHECK(resource.GetEmitterSetOwners().count == 0);
+
+    // 5. RuntimeManager::Initialize & System::Initialize
+    alignas(16) u8 mgrHeapStorage[0x4000] = {};
+    nn::vfx::RuntimeManagerInfo mgrInfo{};
+    nn::vfx::RuntimeManager runtimeMgr;
+    runtimeMgr.SetMemory(mgrHeapStorage, sizeof(mgrHeapStorage));
+    NN_TEST_CHECK(runtimeMgr.Initialize(mgrInfo));
+    NN_TEST_CHECK(runtimeMgr.IsInitialized());
+    NN_TEST_CHECK(runtimeMgr.GetHeap() != nullptr);
+    NN_TEST_CHECK(runtimeMgr.GetModuleFactory() != nullptr);
+    runtimeMgr.Finalize();
+    NN_TEST_CHECK(!runtimeMgr.IsInitialized());
+
+    nn::vfx::SystemInfo sysInfo{};
+    sysInfo.gpuHeapSize = 0x2000;
+    sysInfo.bufferCount = 2;
+    sysInfo.groupCount = 4;
+    sysInfo.coreCount = 2;
+    sysInfo.coreCountA = 2;
+    sysInfo.coreCountB = 2;
+    sysInfo.maxEmitterSetCount = 16;
+
+    nn::vfx::CalcResource calcRes{};
+    nn::vfx::System initSystem{};
+    NN_TEST_CHECK(initSystem.Initialize(nullptr, &heap, &heap, &calcRes, sysInfo, "TestVfxSystem"));
+    NN_TEST_CHECK(initSystem.IsInitialized());
+    NN_TEST_CHECK(initSystem.GetBufferCount() == 2);
+    NN_TEST_CHECK(initSystem.GetGroupCount() == 4);
+    NN_TEST_CHECK(initSystem.GetDuration() == 1.0f);
+    NN_TEST_CHECK(initSystem.ContextRef().ready == 1);
+    NN_TEST_CHECK(initSystem.ContextRef().pGpuHeap != nullptr);
+    initSystem.Finalize();
+    NN_TEST_CHECK(!initSystem.IsInitialized());
+    NN_TEST_CHECK(initSystem.ContextRef().pGpuHeap == nullptr);
+
+    nn::gfx::SetResourceBackend(nullptr);
+}
+
 }  // namespace
 
 int main() {
@@ -598,5 +844,6 @@ int main() {
     TestEmitterBuffersAndMesh();
     TestGpuHeapAndValueSources();
     TestGsysVfxFactoryAndModules();
+    TestResourceLoadAndRelease();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

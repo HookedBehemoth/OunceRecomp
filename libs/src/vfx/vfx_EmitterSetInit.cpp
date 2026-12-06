@@ -12,7 +12,7 @@ EmitterSetEventInfo MakeEventInfo(const EmitterSetInitInfo& init) {
     EmitterSetEventInfo info;
     info.pContext = init.pContext;
     info.pCurveFunctions = init.pCurveFunctions;
-    info.unk10 = init.unk10;
+    info.pResource = init.pResource;
     info.pSystem = init.pSystem;
     info.unk20 = init.unk28;
     info.groupIndex = init.groupIndex;
@@ -43,7 +43,7 @@ bool EmitterSet::InitValues(LinearAllocator& allocator, const EmitterSetInitInfo
         info.pOwner = this;
         info.pCurveFunctions = init.pCurveFunctions;
         info.unk10 = init.pContext->unk28;
-        info.unk18 = init.unk10;
+        info.pResource = init.pResource;
         if (!m_Attributes.InitRecords(allocator, m_pValueMemory, m_ValueMemorySize, m_pOwner->pState->layout, size, info,
                                       1, name)) {
             return false;
@@ -132,7 +132,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     EmitterSetInitInfo init;
     init.pContext = m_pContext;
     init.pCurveFunctions = info.pCurveFunctions;
-    init.unk10 = m_pOwner->unk40;
+    init.pResource = m_pOwner->pResource;
     init.pSystem = &system;
     init.pCalcedSetBits = m_pCalcedSetBits;
     init.unk28 = m_Value4c0;
@@ -147,7 +147,7 @@ bool EmitterSet::Init(EmitterSetCalcInfo& info) {
     EmitterInitInfo emitterInit;
     emitterInit.event.pContext = init.pContext;
     emitterInit.event.pCurveFunctions = init.pCurveFunctions;
-    emitterInit.event.unk10 = init.unk10;
+    emitterInit.event.pResource = init.pResource;
     emitterInit.event.pSystem = &system;
     emitterInit.event.pEmitterSet = this;
     emitterInit.event.unk28 = m_Value4b8;
@@ -193,7 +193,7 @@ void EmitterSet::InitPendingEmitters(EmitterSetCalcInfo& info) {
     EmitterInitInfo emitterInit;
     emitterInit.event.pContext = m_pContext;
     emitterInit.event.pCurveFunctions = info.pCurveFunctions;
-    emitterInit.event.unk10 = m_pOwner->unk40;
+    emitterInit.event.pResource = m_pOwner->pResource;
     emitterInit.event.pSystem = info.pSystem;
     emitterInit.event.pEmitterSet = this;
     emitterInit.event.unk28 = m_Value4b8;

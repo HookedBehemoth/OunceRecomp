@@ -13,30 +13,6 @@
 
 namespace nn::vfx {
 
-/// Where GPU memory comes from
-class GpuHeap {
-public:
-    virtual s64 Allocate(u64 size, u64 alignment) { return -1; }   // returns where in the pool; < 0: no room
-    virtual void* GetMemoryPool() { return nullptr; }
-    virtual u32 GetMemoryPoolType() { return 0; }
-
-protected:
-    ~GpuHeap() = default;
-};
-
-class HeapBase {
-public:
-    virtual void Reserved0() {}
-
-protected:
-    ~HeapBase() = default;
-};
-class Heap : public HeapBase, public Allocator {
-protected:
-    ~Heap() = default;
-};
-static_assert(sizeof(Heap) == 0x10);
-
 /// False: no room
 template <typename T>
 bool InitArray(ResourceArray<T>* pArray, Allocator& allocator, s32 count, u64 alignment) {
@@ -54,30 +30,11 @@ bool InitArray(ResourceArray<T>* pArray, Allocator& allocator, s32 count, u64 al
     return true;
 }
 
-struct TextureResource;
-
-/// Finds a texture that the effect file does not have, by its number
-using TextureFallbackFunction = void (*)(const TextureResource** ppOut, u64 textureId, u64 userData);
-
-/// What every system's effects share
-struct InitContext {
-    const nn::gfx::Device* pDevice = nullptr;
-    Random random{};                                   // +0x08 (f_81277640)
-    u64 unk28 = 0;                                     // f_81277630
-    Heap* pHeap = nullptr;                             // the files and what is made from them (f_8087d9e0)
-    Heap* pSetHeap = nullptr;                          // the sets (f_80ba11b0)
-    GpuHeap* pGpuHeap = nullptr;
-    u8 reserved48[0x28] = {};
-    TextureFallbackFunction pTextureFallback = nullptr;
-};
-static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
-static_assert(NN_OFFSETOF(InitContext, pTextureFallback) == 0x70);
-
 /// What a set is made with
 struct EmitterSetCreateInfo {
     InitContext* pContext = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk10 = 0;                     // the effect file
+    const Resource* pResource = nullptr;               // the effect file
     System* pSystem = nullptr;
     u64* pCalcedSetBits = nullptr;
     u64 unk28 = 0;
@@ -91,7 +48,7 @@ static_assert(sizeof(EmitterSetCreateInfo) == 0x40);
 struct EmitterSetInitInfo {
     InitContext* pContext = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk10 = 0;
+    const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     u64* pCalcedSetBits = nullptr;
     u64 unk28 = 0;
@@ -105,7 +62,7 @@ static_assert(sizeof(EmitterSetInitInfo) == 0x40);
 struct EmitterSetEventInfo {
     InitContext* pContext = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk10 = 0;
+    const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     u64 unk20 = 0;
     s32 groupIndex = 0;
@@ -118,7 +75,7 @@ static_assert(sizeof(EmitterSetEventInfo) == 0x38);
 struct EmitterEventInfo {
     InitContext* pContext = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
-    u64 unk10 = 0;
+    const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     u64 unk28 = 0;
@@ -140,7 +97,7 @@ static_assert(sizeof(EmitterInitInfo) == 0x68);
 
 struct ModuleCreateInfo {
     InitContext* pContext = nullptr;
-    u64 unk08 = 0;
+    const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     EmitterSet* pEmitterSet = nullptr;
     Emitter* pEmitter = nullptr;
@@ -151,7 +108,7 @@ static_assert(sizeof(ModuleCreateInfo) == 0x38);
 
 struct RendererCreateInfo {
     InitContext* pContext = nullptr;
-    u64 unk08 = 0;
+    const Resource* pResource = nullptr;
     System* pSystem = nullptr;
     SystemGpuInfo* pGpuInfo = nullptr;
     EmitterSet* pEmitterSet = nullptr;
@@ -221,7 +178,7 @@ struct EmitterOwnerInitInfo {
     ModuleFactory* pFactory = nullptr;
     CurveFunctionSource* pCurveFunctions = nullptr;
     SystemGpuInfo* pGpuInfo = nullptr;
-    u64 unk20 = 0;
+    const Resource* pResource = nullptr;
     const EmitterSetOwner* pSetOwner = nullptr;
     u64 unk30 = 0;
     const IndexSpan* pIndices258 = nullptr;
