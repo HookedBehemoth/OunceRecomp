@@ -10,3 +10,7 @@ mark
 stick L 0 1 45
 wait 15
 assert particles[RctFld_WaterSplash_Run] > 0
+# The pictures are compared once Link stands where the save put him again (his house's porch, facing as he was): the
+# forest's fog and light in view by the grass and the pond differ from run to run.
+teleport -46.09 118.44 15.39
+wait 60

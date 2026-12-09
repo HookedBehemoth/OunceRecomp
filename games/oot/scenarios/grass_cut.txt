@@ -14,3 +14,7 @@ assert particles[Wpn_Sword_Slash] > 0
 # Not yet: the break's particles. libs' eset cull (gsys_VfxCallback.cpp CullVfxEmitterSet) refuses the set at its
 # near plane: the camera block's view matrix (+0x108) puts the clump, a metre from Link, 26 m behind the camera.
 # assert particles[Obj_Plant_Grass_A_Break] > 0
+# The pictures are compared once Link stands where the save put him again (his house's porch, facing as he was): the
+# forest's fog and light in view by the grass and the pond differ from run to run.
+teleport -46.09 118.44 15.39
+wait 60

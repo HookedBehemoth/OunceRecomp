@@ -56,3 +56,41 @@ gate_cost = true
 max_glyph_up = 0.5
 set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1",
        "input.script=11:PLUS,14:R,16:R,18:DOWN,19:DOWN,20:A,30:DOWN,32:DOWN,34:UP"]
+
+# Scenario tests (docs/testing.md "Drive a scene with a scenario"): a save with the Kokiri sword (sword_slash's
+# golden folder: user/, the save; overlay/, make_chisel_overlay.py --route load --slot 0 --banc KokiriForest_Child)
+# continued in Kokiri Forest, then the scenario of games/oot/scenarios/ drives Link and asserts what the effects drew.
+# The verdict fails a FAIL line and a scenario that did not reach its end. Pictures are compared once Link stands
+# again. They step game time 1/60 s a frame and seed the boot tick and the effects (input.fixed_step, debug.seed), so
+# Link ends each run where the last did. Not default tests.
+
+# Y swung four times: the sword's slash (Wpn_Sword_Slash_00, its blur module) drawn
+[tests.sword_slash]
+seconds = 35
+smoke_skip = 1080
+smoke_last = 1680
+smoke_window = 240
+scenario = "sword_slash.txt"
+saves = "{golden}/user"
+set = ["fs.overlay={golden}/overlay", "input.fixed_step=60", "debug.seed=1"]
+
+# Swings in a clump of grass: the grass cut (Obj_Plant_Grass_A_Break_02) made, the slash drawn. Catches the blur
+# module's crash on a swing (fixed in 56ae75f3b)
+[tests.grass_cut]
+seconds = 35
+smoke_skip = 1080
+smoke_last = 1680
+smoke_window = 240
+scenario = "grass_cut.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
+
+# Link dropped into shallow water, then running through it: the splashes (RctFld_WaterSplash_*) drawn
+[tests.water_splash]
+seconds = 35
+smoke_skip = 1080
+smoke_last = 1680
+smoke_window = 240
+scenario = "water_splash.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
