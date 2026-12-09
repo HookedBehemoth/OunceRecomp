@@ -296,7 +296,9 @@ private:
     s32 m_RecordCapacity;                       // +0x1f18
     u32 unk1f1c;
     bool m_IsInitialized;                       // +0x1f20
-    bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only
+    bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only (1: the compaction's movers,
+                                                //  still the game's, memcpy each moved block's bytes; the texture
+                                                //  manager's heap has it: docs/direct/texture-streaming.md)
     u8 unk1f22[6];
     u64 m_Start;                                // +0x1f28
     u64 m_Size;                                 // +0x1f30

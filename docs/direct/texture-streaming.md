@@ -19,7 +19,9 @@ and `gfx_texture_` in `games/oot/labels.txt`. It is still the game's code; libs 
   registered. It is destroyed only under memory pressure: when an allocation fails, or when the texture heap has less
   than `TextureCacheRejectionThreshold` (120 MB) free.
 - **Compaction never stops.** The texture heap is compactible. A compaction thread moves blocks every frame, and the
-  frame update re-initializes each moved texture and its aliases at the new address, under the same descriptor id.
+  frame update re-initializes each moved texture and its aliases at the new address, under the same descriptor id. The
+  movers (`texheap_compaction_move_a`, `_b`, `_c`) copy each moved block's bytes with `memcpy` when the heap's byte
+  +0x1f21 is 1, which it is for this heap.
 - **Replace** swaps an already-loaded texture's content for a new file of the same name. No run so far has reached it.
 - **The budget** is one 2,400 MB `TextureHeap` plus a 32 MB compaction work heap, and at most 10,240 textures. The
   values come from romfs parameter files.
@@ -34,11 +36,20 @@ The back end never reads texture storage. It follows the game's own texture even
 |---|---|
 | load with data | the host finds the texture's record in the prepared store and hands it to the back end before `nvnTextureInitialize`; the game's texel copy into its heap is skipped (`games/oot/patches/assets.c`) |
 | load of an alias | the alias's target is read from the alias's own chain and handed over as the same image (`games/oot/patches/tex_dedup.c`) |
-| compaction move | the texture object keeps its identity, so its image and registration follow it; the movers copy no bytes |
+| compaction move | the texture object keeps its identity, so its image and registration follow it; the movers copy the block's bytes as the game does (see below) |
 | released to the cache, taken back | counted; the image stays, because the game may use the texture again without a load |
 | destroyed | its `nvnTextureFinalize` releases the image; the image goes once no texture uses it and the frames that may read it have completed |
 
 The table of texture states lives in `games/oot/patches/texdata.c`. The back end holds no eviction policy of its own.
+
+### The compaction's copies and the process's memory
+
+The movers' copies are the game's and run unchanged, though nothing on the host reads the bytes (a load copies none
+into the heap, so a move copies zeros). Each copy writes pages of the heap's 2,432 MB that were never touched, and the
+host then backs them: in kokiri and kokiri_outdoor, after 30 s, the heap has 1.1-1.4 GB resident (`assets: resident`,
+every 10 s in the log), which is the scenes' peak RSS above a run without the copies. Before libs took over the heap,
+`games/oot/patches/assets.c` cleared the byte at every compaction step, so no block's bytes were copied and the heap
+stayed at about 20 MB resident. Older golden runs show about the same peak RSS as now.
 
 ### Eviction by a texture budget and by free VRAM
 
