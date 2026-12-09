@@ -77,7 +77,7 @@ Other files cite these ids (labels.txt, [water](water.md)).
 | Id | Pass, recorder | Condition | Outputs, programs | libs |
 |---|---|---|---|---|
 | M2 | Stage 0: map hook: `map_frame_hook` 0x8048d2f0 (C-code) | always (HyruleField_Adult / KakarikoVillage branches) |  | `gsys_MapFrame.h` |
-| M7e | Fluid simulation: `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches; recipe in [fluid.md](fluid.md) | `gsys_FluidSim.h` |
+| M7e | Fluid simulation: `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches ([fluid.md](fluid.md)) | `gsys_FluidSim.h` |
 | M9 | Reflection path: `pass_reflection` 0x8360b600, keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` (C-code (off in every capture)) | `[x21+0x30f8] != 0` (branch at B28) | reflection colour, depth, blur; GBuffer | `gsys_Reflection.h` |
 | M23 | Volume mask: `pass_volume_mask` 0x83618e70 ("volume mask", "%d : depth/mask/raw") (C-code (off in s30)) | unless the `[x21+0x2ed8]` entry +1 bit 0 |  | `gsys_VolumeMask.h` |
 | M25 | AO bilateral: `pass_ao_bilateral` 0x80947090 ("ao_buffer", "bilateral(tmp)") (C-code (off in s30)) | the M23 entry flag set |  | `gsys_ScreenSpaceOcclusion.h` |

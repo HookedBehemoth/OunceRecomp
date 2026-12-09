@@ -42,7 +42,7 @@ unread. "libs:" names the port. Marks: C read in the code; I inferred. `f_<addr>
 
 | ID | Game producer (captured value) | Not read yet |
 |---|---|---|
-| `weather` | the weather state and the blend between time-table entries ([palette-chain](palette-chain.md); libs: `gsys_WorldEnv.h`) | see palette-chain |
+| `weather` | the weather state and the blend between time-table entries ([palette-chain](palette-chain.md); libs: `gsys_WorldEnv.h`) | libs: `WorldEnv::SelectPalettes` (`gsys_WorldEnvPalette.cpp`) |
 | `worldparam-defaults` | the `WorldParam` constructor's defaults for absent fields (`VolumeFogStartDistance` 1, `VolumeFogEndDistance` 200 from the Deku Tree capture) | the constructor |
 | `palette-defaults` | the `ResEnvPalette` constructor's defaults (SfParam_far 15000, SfParam_density 0.85, SfParam_oppositionscale 3, the ambient probe scales 1, RainExposureRate and HumidityWetRatio 0) | the constructor |
 | `ev-adapted` | EV' = `scene_env_value_adjusted` `f_803d94b0` (index 0xd) from `exposure_light_readback` 0x80357060's moving averages of the GPU sums (libs: `gsys_SceneShadingAnalyzer.h`, `gsys_LightExposure.h`) | – |
