@@ -73,7 +73,8 @@ const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;
 const VfxManager* const s_pVfxManager = nullptr;
 const ThreadSystem* const s_pThreadSystem = nullptr;
-const ThreadRegistry* const s_pThreadRegistry = nullptr;
+static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
+const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;
 const VolumeFogModeSource* const s_pVolumeFogModeSource = nullptr;
 const VolumeFogHistorySource* const s_pVolumeFogHistorySource = nullptr;
 static const VfxGsysDefaults s_StubVfxGsysDefaults{};

@@ -3,7 +3,11 @@
      on its first use.
    - The handle's release (libs/src/engine/engine_Resource.cpp): texres_handle_release (Handle::Finalize),
      resource_handle_unload (Handle::Unload) and resource_mgr_release_unit (ResourceMgr::ReleaseUnit: the unit's number back on
-     the manager's free ring). The ticket's wait and release (the job queue) are still the game's. */
+     the manager's free ring).
+   - The handle's state (the same file): resource_handle_update (Handle::Update), resource_handle_is_load_done,
+     resource_handle_is_failed, resource_handle_is_ready, resource_handle_report (Handle::ReportStatus) and
+     resource_handle_take_failure. The ticket's wait and release (the job queue) and resource_unit_finish (the making of
+     the resource) are still the game's. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -20,4 +24,28 @@ PATCH_FUNC(0x801b4090, word(0xd503237f), body(0xc69d277f6cc8380c), aapcs, none, 
 }
 PATCH_FUNC(0x80387170, word(0xf9400428), body(0x862b66f68cb1da4c), aapcs, none, res_mgr_release_unit, as(x0, mgr), as(x1, handle)) {
     hr_host_res_mgr_release_unit(GP(mgr), GP(handle));
+}
+
+PATCH_FUNC(0x80383bc0, word(0xd503237f), body(0xe2101e5afeda31ba), aapcs, w0, res_handle_update, as(x0, handle), as(x1, heap)) {
+    return hr_host_res_handle_update(GP(handle), heap ? GP(heap) : NULL);
+}
+
+PATCH_FUNC(0x836d7aa0, word(0x39400008), body(0xe1210414286d9af3), aapcs, w0, res_handle_is_load_done, as(x0, handle)) {
+    return hr_host_res_handle_is_load_done(GP(handle));
+}
+
+PATCH_FUNC(0x80717dd0, word(0xf9400c08), body(0xcb298db3952e49c8), aapcs, w0, res_handle_is_failed, as(x0, handle)) {
+    return hr_host_res_handle_is_failed(GP(handle));
+}
+
+PATCH_FUNC(0x801b13c0, word(0x39400008), body(0x48783b54da92fe56), aapcs, w0, res_handle_is_ready, as(x0, handle)) {
+    return hr_host_res_handle_is_ready(GP(handle));
+}
+
+PATCH_FUNC(0x80387ce0, word(0xd503237f), body(0xac24f62c9c1fa385), aapcs, none, res_handle_report, as(x0, handle)) {
+    hr_host_res_handle_report(GP(handle));
+}
+
+PATCH_FUNC(0x81038b90, word(0xd503237f), body(0x4b09597ea3065e3d), aapcs, none, res_handle_take_failure, as(x0, handle)) {
+    hr_host_res_handle_take_failure(GP(handle));
 }

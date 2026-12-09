@@ -1,10 +1,12 @@
 // The resource system's handles and units (engine_Resource.cpp): a handle let go, its unit back on the manager's free
-// ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring
+// ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring; the
+// handle's queries (settled, done, failed, ready), its update and its report
 #include <atomic>
 #include <cstring>
 #include <memory>
 
 #include "engine/engine_Resource.h"
+#include "nn/os/os_Thread.h"
 #include "test_harness.h"
 
 namespace {
@@ -14,6 +16,11 @@ s32 g_TicketReleases = 0;
 s32 g_Wakes = 0;
 engine::res::ResourceUnit* g_pClearOnWait = nullptr;   // (a handle whose unit the wait takes)
 engine::res::Handle* g_pWaitHandle = nullptr;
+s32 g_Reports = 0;
+s32 g_LastReport = -100;
+const char* g_pLastPath = nullptr;
+s32 g_Finishes = 0;
+sead::Heap* g_pFinishHeap = nullptr;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
@@ -27,6 +34,7 @@ struct Fixture {
     std::unique_ptr<ResourceMgr> pMgr = std::make_unique<ResourceMgr>();
     ResourceUnit units[kUnits] = {};
     UnitRing::Cell cells[kRing] = {};
+    char paths[kUnits][8] = {};
 
     Fixture() {
         std::memset(pMgr.get(), 0, sizeof(ResourceMgr));
@@ -35,6 +43,14 @@ struct Fixture {
         pMgr->freeUnits.capacity = kRing;
         pMgr->freeUnits.pCells = cells;
         for (s32 i = 0; i < kRing; ++i) cells[i].sequence = static_cast<u64>(i);   // empty: each cell's first position
+        for (s32 i = 0; i < kUnits; ++i) {
+            std::memset(paths[i], 'p', sizeof(paths[i]));   // unterminated: the report ends it
+            units[i].pPath = paths[i];
+            units[i].pathCapacity = sizeof(paths[i]);
+        }
+        pMgr->pLoaderThreadsBegin = reinterpret_cast<const void*>(uintptr_t{0x1000});
+        pMgr->pLoaderThreadsEnd = reinterpret_cast<const void*>(uintptr_t{0x2000});
+        nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);   // this thread: not a loader
         engine::res::s_pResourceMgr = pMgr.get();
     }
     ~Fixture() { engine::res::s_pResourceMgr = nullptr; }
@@ -52,6 +68,11 @@ void ResetCounts() {
     g_Wakes = 0;
     g_pClearOnWait = nullptr;
     g_pWaitHandle = nullptr;
+    g_Reports = 0;
+    g_LastReport = -100;
+    g_pLastPath = nullptr;
+    g_Finishes = 0;
+    g_pFinishHeap = nullptr;
 }
 
 // The last holder's unload: state released, the unit's number + 1 pushed, the cell's sequence one more
@@ -182,9 +203,228 @@ void TestNoManager() {
     handle.pUnit = nullptr;
 }
 
+// The unit settles: busy states wait, 6 settles, a reading unit waits for others than the loaders, the second state
+// for a unit that has one; a pending ticket comes first
+void TestSettled() {
+    ResetCounts();
+    Fixture f;
+    ResourceUnit& unit = f.units[0];
+    Handle handle;
+    Fixture::Hold(handle, unit, 1);
+    unit.status = ResourceUnit::Status_Read;
+    NN_TEST_CHECK(handle.IsLoadDone());
+    unit.loadState = 2;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    unit.loadState = ResourceUnit::Load_Settling;
+    NN_TEST_CHECK(handle.IsLoadDone());
+    unit.loadState = 0;
+    unit.status = ResourceUnit::Status_Reading;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    unit.loadState = ResourceUnit::Load_Done;
+    NN_TEST_CHECK(handle.IsLoadDone());
+    unit.loadState = 0;
+    // a loader thread does not wait for the reading
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
+    NN_TEST_CHECK(handle.IsLoadDone());
+    unit.loadState = 3;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x2001);
+    unit.loadState = 0;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    // the second state instead of the status
+    unit.flags04 = ResourceUnit::Flag04_SecondState;
+    unit.secondState = 2;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    unit.secondState = ResourceUnit::Load_Settling;
+    NN_TEST_CHECK(handle.IsLoadDone());
+    // a final handle is not done again; the ticket's pending job comes first
+    handle.flags |= Handle::Flag_Done;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    handle.flags &= static_cast<u8>(~Handle::Flag_Done);
+    s32 job = 0;
+    handle.ticket.pJob = &job;
+    handle.ticket.state = engine::res::ResourceTicket::State_Pending;
+    NN_TEST_CHECK(!handle.IsLoadDone());
+    NN_TEST_CHECK(!handle.IsFailed());
+    handle.ticket = {};
+    handle.pUnit = nullptr;
+}
+
+// Failed: the unit's 9, 12, 15 or the handle's 5..15; ready: a final handle with a ready unit, or a read one with its
+// resource (set up when it needs to be)
+void TestFailedAndReady() {
+    ResetCounts();
+    Fixture f;
+    ResourceUnit& unit = f.units[1];
+    Handle handle;
+    Fixture::Hold(handle, unit, 1);
+    for (s32 s = 0; s < 0x12; ++s) {
+        unit.status = s;
+        NN_TEST_CHECK(handle.IsFailed() == (s == 9 || s == 12 || s == 15));
+    }
+    unit.status = ResourceUnit::Status_Ready;
+    for (s32 s = 0; s < 0x12; ++s) {
+        handle.status = s;
+        NN_TEST_CHECK(handle.IsFailed() == (s >= 5 && s <= 15));
+    }
+    handle.status = 0;
+    NN_TEST_CHECK(!handle.IsReady());   // not final
+    handle.flags |= Handle::Flag_Done;
+    NN_TEST_CHECK(handle.IsReady());
+    unit.status = ResourceUnit::Status_Read;
+    NN_TEST_CHECK(!handle.IsReady());   // no resource
+    s32 resource = 0;
+    unit.pResource = &resource;
+    NN_TEST_CHECK(handle.IsReady());
+    unit.flags0c = ResourceUnit::Flag0c_NeedsSetUp;
+    unit.flags04 = ResourceUnit::Flag04_SetUp;
+    NN_TEST_CHECK(!handle.IsReady());
+    unit.flags04 = 0;
+    NN_TEST_CHECK(handle.IsReady());
+    unit.status = 13;
+    NN_TEST_CHECK(!handle.IsReady());
+    handle.flags = 1;   // not requested
+    NN_TEST_CHECK(!handle.IsReady());
+    NN_TEST_CHECK(!handle.IsFailed());
+    handle.pUnit = nullptr;
+}
+
+// Update: a ready unit; a read one finished; failures reported and unloaded; a quiet kind not reported
+void TestUpdate() {
+    sead::Heap* const pHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x40});
+    {
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        Fixture::Hold(handle, f.units[0], 1);
+        handle.status = 4;
+        f.units[0].status = ResourceUnit::Status_Ready;
+        NN_TEST_CHECK(handle.Update());
+        NN_TEST_CHECK(handle.status == 1);
+        NN_TEST_CHECK((handle.flags & Handle::Flag_Done) != 0);
+        NN_TEST_CHECK(g_Reports == 0);   // (1 is not reported)
+        NN_TEST_CHECK(handle.pUnit == &f.units[0]);
+        f.units[0].status = 12;
+        NN_TEST_CHECK(handle.Update());   // final: nothing more
+        NN_TEST_CHECK(handle.status == 1 && g_Reports == 0);
+        handle.pUnit = nullptr;
+    }
+    {
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        Fixture::Hold(handle, f.units[0], 1);
+        handle.status = 2;
+        f.units[0].status = ResourceUnit::Status_Read;
+        NN_TEST_CHECK(handle.Update(pHeap));
+        NN_TEST_CHECK(g_Finishes == 1 && g_pFinishHeap == pHeap);
+        f.units[0].status = ResourceUnit::Status_Reading;   // still reading: not settled
+        handle.flags = 2;
+        NN_TEST_CHECK(!handle.Update());
+        handle.status = Handle::Status_None;               // nothing asked yet
+        f.units[0].status = ResourceUnit::Status_Ready;
+        NN_TEST_CHECK(!handle.Update());
+        handle.pUnit = nullptr;
+    }
+    {
+        // a unit that failed to be set up: 9, reported, unloaded
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        Fixture::Hold(handle, f.units[2], 0);
+        handle.status = 2;
+        f.units[2].status = 12;
+        NN_TEST_CHECK(handle.Update());
+        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(g_pLastPath == f.paths[2] && f.paths[2][7] == '\0');
+        NN_TEST_CHECK(handle.pUnit == nullptr);
+        NN_TEST_CHECK(f.cells[0].value == 3);
+        NN_TEST_CHECK((handle.flags & Handle::StateMask) == Handle::State_Released);
+        NN_TEST_CHECK((handle.flags & Handle::Flag_Done) != 0);
+    }
+    {
+        // a unit that failed to load: the status from its flags (bit 10: 9); a quiet kind is not reported
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        Fixture::Hold(handle, f.units[1], 1);
+        handle.kind = Handle::Kind_Quiet;
+        handle.status = 2;
+        f.units[1].status = 9;
+        f.units[1].flags0c = (1u << 10) | (1u << 15);
+        NN_TEST_CHECK(handle.Update());
+        NN_TEST_CHECK(handle.status == 9);
+        NN_TEST_CHECK(g_Reports == 0);
+        NN_TEST_CHECK(handle.pUnit == nullptr && f.units[1].users == 0);
+        NN_TEST_CHECK(f.pMgr->freeUnits.tail == 0);
+    }
+    {
+        // the unit's load done (1) or the ticket failed: no unit (0xf)
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        Fixture::Hold(handle, f.units[3], 0);
+        handle.status = 2;
+        f.units[3].loadState = ResourceUnit::Load_Done;
+        f.units[3].status = ResourceUnit::Status_Ready;
+        NN_TEST_CHECK(handle.Update());
+        NN_TEST_CHECK(handle.status == Handle::Status_NoUnit);
+        NN_TEST_CHECK(g_LastReport == Handle::Status_NoUnit);
+        NN_TEST_CHECK(f.cells[0].value == 4);
+    }
+}
+
+// The report: 1..4 and 8 not; 7 marks the source once and the manager's failed kinds, reported unless quiet
+void TestReport() {
+    ResetCounts();
+    Fixture f;
+    engine::res::ResourceSourceInfo audio = {};
+    audio.pName = "Audio/Bank";
+    engine::res::ResourceSourceInfo sound = {};
+    sound.pName = "Sound";
+    engine::res::ResourceSourceInfo model = {};
+    model.pName = "Audi";
+    engine::res::ResourceSource source = {};
+    source.flags = engine::res::ResourceSource::Flag_CountsKind;
+    source.pInfo = &audio;
+    Handle handle;
+    Fixture::Hold(handle, f.units[0], 1);
+    f.units[0].pSource = &source;
+    for (s32 s : {1, 2, 3, 4, 8}) {
+        handle.status = s;
+        handle.ReportStatus();
+    }
+    NN_TEST_CHECK(g_Reports == 0);
+    handle.status = 7;
+    handle.ReportStatus();
+    NN_TEST_CHECK(g_Reports == 1 && g_LastReport == 7);
+    NN_TEST_CHECK(f.pMgr->failedKinds == ResourceMgr::Failed_Audio);
+    NN_TEST_CHECK(source.hasFailed == 1);
+    source.flags |= engine::res::ResourceSource::Flag_Quiet;
+    source.pInfo = &sound;
+    f.pMgr->failedKinds = 0;
+    handle.ReportStatus();
+    NN_TEST_CHECK(g_Reports == 1);
+    NN_TEST_CHECK(f.pMgr->failedKinds == ResourceMgr::Failed_Audio);
+    source.pInfo = &model;
+    handle.ReportStatus();
+    NN_TEST_CHECK(f.pMgr->failedKinds == (ResourceMgr::Failed_Audio | ResourceMgr::Failed_Other));
+    // no unit: the path is "***"; another status is passed on as it is
+    handle.pUnit = nullptr;
+    handle.status = -1;
+    handle.ReportStatus();
+    NN_TEST_CHECK(g_Reports == 2 && g_LastReport == -1 && std::strcmp(g_pLastPath, "***") == 0);
+    handle.status = 7;
+    handle.ReportStatus();
+    NN_TEST_CHECK(g_Reports == 3 && g_LastReport == 7);
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
+static engine::res::ResourceListener s_TestListener;
+engine::res::ResourceListener* engine::res::s_pResourceListener = &s_TestListener;
 
 namespace engine {
 void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
@@ -196,6 +436,15 @@ void WaitTicket(ResourceTicket&) {
     if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
 }
 void ReleaseTicket(ResourceTicket&) { ++g_TicketReleases; }
+void FinishUnit(Handle&, sead::Heap* pHeap) {
+    ++g_Finishes;
+    g_pFinishHeap = pHeap;
+}
+void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32) {
+    ++g_Reports;
+    g_LastReport = status;
+    g_pLastPath = *ppPath;
+}
 }  // namespace engine::res
 
 int main() {
@@ -204,5 +453,9 @@ int main() {
     TestFreeRing();
     TestTicket();
     TestNoManager();
+    TestSettled();
+    TestFailedAndReady();
+    TestUpdate();
+    TestReport();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

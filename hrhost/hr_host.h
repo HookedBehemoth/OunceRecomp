@@ -153,6 +153,12 @@ void *hr_host_res_texture_file_cast(void *file);
 void hr_host_res_handle_finalize(void *handle);
 void hr_host_res_handle_unload(void *handle);
 void hr_host_res_mgr_release_unit(void *mgr, void *handle);
+uint32_t hr_host_res_handle_update(void *handle, void *heap);
+uint32_t hr_host_res_handle_is_load_done(void *handle);
+uint32_t hr_host_res_handle_is_failed(void *handle);
+uint32_t hr_host_res_handle_is_ready(void *handle);
+void hr_host_res_handle_report(void *handle);
+void hr_host_res_handle_take_failure(void *handle);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

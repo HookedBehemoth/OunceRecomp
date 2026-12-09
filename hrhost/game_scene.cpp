@@ -36,8 +36,6 @@ void RestartLightActor(void* pActor) { CallGame<void>(GAME_FUNCTION(light_actor_
 void ReportVfxLightPools(void* pManager) { CallGame<void>(GAME_FUNCTION(vfx_light_pools_report), pManager); }
 void CalcFluidArea(void* pRenderer) { CallGame<void>(GAME_FUNCTION(fluid_area_calc), pRenderer); }
 void UnregisterFluidArea(void* pRenderer) { CallGame<void>(GAME_FUNCTION(fluid_area_unregister), pRenderer); }
-bool UpdateResourceHandle(void* pHandle, u64 unk) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_update), pHandle, unk) & 1) != 0; }
-bool IsResourceFailed(const void* pHandle) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_is_failed), pHandle) & 1) != 0; }
 void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size) { CallGame<void>(GAME_FUNCTION(local_shadow_memory_remake), pManager, pMap, pMemory, size); }
 void WriteLocalShadowHandle(void* pMap) { CallGame<void>(GAME_FUNCTION(local_shadow_handle_write), pMap); }
 

@@ -37,8 +37,6 @@ void RestartLightActor(void* pActor);   // light_actor_restart
 void ReportVfxLightPools(void* pManager);
 void CalcFluidArea(void* pRenderer);         // fluid_area_calc: a volume renderer's area, registered, interpolated
 void UnregisterFluidArea(void* pRenderer);   // fluid_area_unregister: and given back   // f_831e9600: when an effect's light could not be made: counts the pools'
-bool UpdateResourceHandle(void* pHandle, u64 unk);   // resource_handle_update
-bool IsResourceFailed(const void* pHandle);   // resource_handle_is_failed
 void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size);   // local_shadow_memory_remake
 void WriteLocalShadowHandle(void* pMap);   // local_shadow_handle_write
 

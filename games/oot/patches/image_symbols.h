@@ -190,8 +190,6 @@ GAME_FN(0x82e3e830, none, f_light_actor_restart, x0);
 GAME_FN(0x831e9600, none, f_vfx_light_pools_report, x0);
 GAME_FN(0x811417c0, none, f_fluid_area_calc, x0);
 GAME_FN(0x80e0ed90, none, f_fluid_area_unregister, x0);
-GAME_FN(0x80383bc0, w0, f_resource_handle_update, x0, x1);
-GAME_FN(0x80717dd0, w0, f_resource_handle_is_failed, x0);
 GAME_FN(0x80c4f3f0, none, f_local_shadow_memory_remake, x0, x1, x2, w3);
 GAME_FN(0x831e6360, none, f_local_shadow_handle_write, x0);
 
@@ -421,6 +419,8 @@ GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
 GAME_FN(0x801b4260, x0, f_texres_load_file, x0, x1, x2, x3);
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
+IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
+GAME_FN(0x80387710, none, f_resource_unit_finish, x0, x1);
 GAME_FN(0x8071e280, none, f_resource_ticket_wait, x0);
 GAME_FN(0x80d99030, none, f_resource_ticket_release, x0);
 GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);

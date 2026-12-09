@@ -177,8 +177,8 @@ void PrecomputedCulling::RequestBoxFile() {
 
 void PrecomputedCulling::FinishBoxFile() {
     gsys::ResourceLoadHandle& load = pBoxFile->load;
-    if (!gsys::IsResourceLoadDone(load)) return;
-    if (gsys::FinishResourceLoad(load) && !gsys::HasResourceLoadFailed(load) && gsys::IsResourceReady(load)) {
+    if (!load.IsLoadDone()) return;
+    if (load.Update() && !load.IsFailed() && load.IsReady()) {
         pBoxFile->useCount = 0;
         pBoxFile->status = PrecomputedCullingBoxFile::Status_Ready;
         pBoxFile->pTable = static_cast<PrecomputedCullingBoxTable*>(load.pUnit->pResource);

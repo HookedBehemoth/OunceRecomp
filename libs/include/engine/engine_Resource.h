@@ -6,25 +6,87 @@
 #include "engine/engine_Waits.h"
 #include "nn/types.h"
 
+namespace sead {
+class Heap;
+}
+
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
 // (work/handover/asset-loading.md)
 
 namespace engine::res {
 
+/// Its source's (unit +0x18) description
+struct ResourceSourceInfo {
+    u8 unk00[0x20];
+    const char* pName;   // +0x20: "Audio...", "Sound..." mark failures by kind
+};
+static_assert(offsetof(ResourceSourceInfo, pName) == 0x20);
+
+/// What a unit's file comes from (unit +0x18)
+struct ResourceSource {
+    static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported
+    static constexpr u16 Flag_CountsKind = 1u << 2;   // such a load marks the manager's failed kinds
+
+    u8 unk00[0x10];
+    u16 flags;                          // +0x10
+    u8 unk12[6];
+    const ResourceSourceInfo* pInfo;    // +0x18
+    u8 unk20[0x48];
+    s32 hasFailed;                      // +0x68: set once (0 to 1)
+};
+static_assert(offsetof(ResourceSource, flags) == 0x10);
+static_assert(offsetof(ResourceSource, pInfo) == 0x18);
+static_assert(offsetof(ResourceSource, hasFailed) == 0x68);
+
 /// A unit: one loaded (or loading) resource; the manager's array holds them
 struct ResourceUnit {
-    u8 unk00[0x30];
-    void* pResource;   // +0x30: what was made of the file
+    static constexpr s32 Status_Reading = 7;
+    static constexpr s32 Status_Read = 8;          // the file is in; the resource is not made yet
+    static constexpr s32 Status_Ready = 14;
+    static constexpr u32 FailedStatuses = 0x9200;  // 9, 12 and 15
+    static constexpr u8 Load_Done = 1;             // loadState: 0 or 1 settled, 6 settling, others busy
+    static constexpr u8 Load_Settling = 6;
+    static constexpr u8 Flag04_SetUp = 1u << 4;
+    static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with state163 instead of the status
+    static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;
+
+    u8 unk00[4];
+    u8 flags04;                 // +0x04
+    u8 unk05[7];
+    u32 flags0c;                // +0x0c: bits 7..15 why it failed (Handle::TakeFailure); Flag0c_*
+    s32 status;                 // +0x10
+    u8 unk14[4];
+    ResourceSource* pSource;    // +0x18
+    u8 unk20[0x10];
+    void* pResource;            // +0x30: what was made of the file
     u8 unk38[0x94 - 0x38];
-    s32 users;         // +0x94: the handles that hold it, less one
-    u8 unk98[0x398 - 0x98];
+    s32 users;                  // +0x94: the handles that hold it, less one
+    u8 unk98[0xdb - 0x98];
+    u8 loadState;               // +0xdb: Load_*
+    u8 unkdc[0x163 - 0xdc];
+    u8 secondState;             // +0x163: the same, for Flag04_SecondState
+    u8 unk164[0x2e0 - 0x164];
+    char* pPath;                // +0x2e0
+    s32 pathCapacity;           // +0x2e8
+    u8 unk2ec[0x398 - 0x2ec];
 };
+static_assert(offsetof(ResourceUnit, flags04) == 0x04);
+static_assert(offsetof(ResourceUnit, flags0c) == 0x0c);
+static_assert(offsetof(ResourceUnit, status) == 0x10);
+static_assert(offsetof(ResourceUnit, pSource) == 0x18);
 static_assert(offsetof(ResourceUnit, pResource) == 0x30);
 static_assert(offsetof(ResourceUnit, users) == 0x94);
+static_assert(offsetof(ResourceUnit, loadState) == 0xdb);
+static_assert(offsetof(ResourceUnit, secondState) == 0x163);
+static_assert(offsetof(ResourceUnit, pPath) == 0x2e0);
+static_assert(offsetof(ResourceUnit, pathCapacity) == 0x2e8);
 static_assert(sizeof(ResourceUnit) == 0x398);
 
 /// A handle's wait for the job that loads its resource (the engine's job queue)
 struct ResourceTicket {
+    static constexpr s32 State_Pending = 1;
+    static constexpr s32 State_Failed = 3;
+
     s32 state;
     s32 waiters;
     void* pJob;     // +0x08: the job, while there is one
@@ -39,8 +101,28 @@ struct Handle {
     static constexpr u8 State_Released = 4;
     static constexpr u8 Flag_Requested = 1u << 1;   // (State_Loading's bit) a load was asked and not let go
     static constexpr u8 Flag_Done = 1u << 3;        // the state is final
+    static constexpr u8 Kind_Quiet = 3;             // its statuses are not reported
+    static constexpr s32 Status_None = 0;
     static constexpr s32 Status_Busy = 8;
-    static constexpr s32 Status_NoUnit = 0xf;
+    static constexpr s32 Status_UnitFailed = 9;
+    static constexpr s32 Status_NoUnit = 0xf;      // also: the load failed; 5..15 are failures
+
+    /// The load's state made final once it settled: true when it is (f_80383bc0). The resource is made with pHeap.
+    bool Update(sead::Heap* pHeap = nullptr);
+    /// A requested load that settled and is not final yet (f_836d7aa0)
+    bool IsLoadDone() const;
+    /// A load that ended without its resource (f_80717dd0)
+    bool IsFailed() const;
+    /// A final load whose resource is there (f_801b13c0)
+    bool IsReady() const;
+    /// The status to the manager's listener, with the unit's path (f_80387ce0)
+    void ReportStatus();
+    /// The status from why the unit failed, reported; then Unload (f_81038b90)
+    void TakeFailure();
+    /// The ticket's job still runs
+    bool IsTicketPending() const;
+    /// The unit no longer changes under it (inlined by the queries)
+    bool IsUnitSettled() const;
 
     /// Lets the resource go: waits for a pending load's job; the unit goes back to the manager (f_801b4090)
     void Unload();
@@ -84,25 +166,45 @@ static_assert(sizeof(UnitRing) == 0x20);
 /// The resource system's manager (one, s_pResourceMgr)
 class ResourceMgr {
 public:
+    static constexpr u32 Failed_Audio = 0x800;
+    static constexpr u32 Failed_Other = 0x1400;
+
     /// The handle's unit taken from it; when it was its last holder the unit is free again (f_80387170)
     void ReleaseUnit(Handle& handle);
     /// The unit's number in the array, -1 for one outside it
     s32 GetUnitIndex(const ResourceUnit* pUnit) const;
 
-    u8 unk000[0x438];
+    u8 unk000[0x30];
+    u32 failedKinds;          // +0x030: Failed_*
+    u8 unk034[0x98 - 0x34];
+    const void* pLoaderThreadsBegin;   // +0x098: the loader threads (gsys::ThreadObject) lie in [begin, end]
+    const void* pLoaderThreadsEnd;     // +0x0a0
+    u8 unk0a8[0x438 - 0xa8];
     s32 unitCount;            // +0x438
     ResourceUnit* pUnits;     // +0x440
     u8 unk448[0x4d0 - 0x448];
     UnitRing freeUnits;       // +0x4d0
 };
+static_assert(offsetof(ResourceMgr, failedKinds) == 0x30);
+static_assert(offsetof(ResourceMgr, pLoaderThreadsBegin) == 0x98);
 static_assert(offsetof(ResourceMgr, unitCount) == 0x438);
 static_assert(offsetof(ResourceMgr, pUnits) == 0x440);
 static_assert(offsetof(ResourceMgr, freeUnits) == 0x4d0);
 
+/// Hears of the loads' statuses (the manager's +0x40 too)
+class ResourceListener {
+public:
+    /// Its virtual function (not ported)
+    void OnStatus(s32 status, const char* const* ppPath, s32 unk);
+};
+
 __attribute__((weak)) extern ResourceMgr* s_pResourceMgr;
+__attribute__((weak)) extern ResourceListener* s_pResourceListener;
 
-// ---- engine calls (not ported: the job queue) ----
+// ---- engine calls (not ported: the job queue, the making of the resource) ----
 
+/// The unit's resource made from its file once, the others wait for it; then the handle's status (f_80387710)
+void FinishUnit(Handle& handle, sead::Heap* pHeap);
 /// Waits until the ticket's job has run (f_8071e280)
 void WaitTicket(ResourceTicket& ticket);
 /// Lets the ticket's job go (f_80d99030)
