@@ -9,7 +9,6 @@
 #include "gsys/gsys_ScenePhaseParts.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/vfx/vfx_ModulePrimitive.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 
@@ -48,7 +47,7 @@ void BindBlurTexture(void* pTexture, VfxGfxContext& context) {
 
 }  // namespace
 
-void BindVfxMeshResource(const nn::vfx::RendererResource& resource, const nn::vfx::ModulePrimitive* pOverride,
+void BindVfxMeshResource(const nn::vfx::RendererResource& resource, const nn::vfx::Primitive* pOverride,
                          nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info) {
     constexpr u32 kAllStages = 0x1ff;
     const auto& mesh = static_cast<const nn::vfx::MeshResource&>(resource);
@@ -71,7 +70,7 @@ void BindVfxMeshResource(const nn::vfx::RendererResource& resource, const nn::vf
         }
     }
     if (variation.vertexState.IsPresent()) pCmd->SetVertexState(&variation.vertexState);
-    nn::vfx::BindVertexBuffers(pCmd, variation, pOverride, mesh.pPrimitive, info);
+    nn::vfx::BindVertexBuffers(pCmd, variation, pOverride != nullptr ? pOverride : mesh.pPrimitive, info);
 }
 
 void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info) {
@@ -83,11 +82,11 @@ void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer
     if (view.pTexture == nullptr) return;
     BindBlurTexture(view.pTexture, *static_cast<VfxGfxContext*>(camera.pGfxContext));
 
-    const nn::vfx::ModulePrimitive* pOverride = renderer.FindModulePrimitive(info);
+    const nn::vfx::Primitive* pOverride = renderer.FindModulePrimitive(info);
     const s32 count = info.pEmitter->GetLiveCount();
     if (count <= 0) return;
     const nn::vfx::Primitive* pPrimitive = reinterpret_cast<const RadialBlurRenderer&>(renderer).pPrimitive;
-    nn::vfx::DrawPrimitive(pCmd, pOverride, pPrimitive, count, 0, info);
+    nn::vfx::DrawPrimitive(pCmd, pOverride != nullptr ? pOverride : pPrimitive, count, 0, info);
 }
 
 }  // namespace gsys

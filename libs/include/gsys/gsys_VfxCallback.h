@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_PointerRing.h"
@@ -134,7 +135,9 @@ struct VfxGsysState {
     nn::util::Float3 unk478{};               // +0x478
     u8 reserved484[0x60] = {};
     f32 unk4e4 = 0.0f;                       // +0x4e4
-    u8 reserved4e8[0xeea0 - 0x4e8] = {};
+    u8 reserved4e8[0x868 - 0x4e8] = {};
+    VfxBlurPrimitivePool blurPrimitives;     // +0x868: the blur trails' meshes
+    u8 reservedDab0[0xeea0 - 0xdab0] = {};
     u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
     u8 reservedEee4[0xeef8 - 0xeee4] = {};
@@ -162,6 +165,8 @@ static_assert(NN_OFFSETOF(VfxGsysState, translatedViewProjection) == 0x35c);
 static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
 static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
 static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
+static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) == 0x868);
+static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) + NN_OFFSETOF(VfxBlurPrimitivePool, counts) == 0xda68);
 static_assert(NN_OFFSETOF(VfxGsysState, opaqueDepthState) == 0xeef8);
 static_assert(NN_OFFSETOF(VfxGsysState, fogBlendStates) == 0xef18);
 static_assert(NN_OFFSETOF(VfxGsysState, pViewBlocks) == 0xf2c8);

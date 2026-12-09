@@ -24,6 +24,11 @@ public:
     bool IsValid() const { return m_IsValid == 1; }
     void Release() {}   // vfx_ring_buffer_release: ends a Map
     u8* Map(s32 copy) const;
+    /// f_80105e60: where a copy starts on the GPU
+    nn::gfx::GpuAddress GetSlotAddress(s32 copy) const {
+        return nn::gfx::GpuAddress(m_BaseAddress.GetValue() + m_Stride * static_cast<u64>(static_cast<s64>(copy)),
+                                   m_BaseAddress.GetExtra());
+    }
     void Flush() const;
 
     void BindConstantBuffer(nn::gfx::CommandBuffer* pCmd, s32 slot, nn::gfx::ShaderStage stage, s32 copy) const;

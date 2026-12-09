@@ -9,7 +9,6 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_DrawModule.h"
-#include "nn/vfx/vfx_ModulePrimitive.h"
 #include "nn/vfx/vfx_System.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "vfx_PrimitiveDrawInfo.h"
@@ -234,40 +233,33 @@ void BindResource(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& 
 
 }  // namespace
 
-void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& variation, const ModulePrimitive* pOverride,
-                       const Primitive* pPrimitive, const RenderInfo& info) {
-    if ((pOverride == nullptr && pPrimitive == nullptr) || variation.vertexAttributes.isSetUp != 1) return;
+void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& variation, const Primitive* pPrimitive,
+                       const RenderInfo& info) {
+    if (pPrimitive == nullptr || variation.vertexAttributes.isSetUp != 1) return;
     PrimitiveDrawInfo primitiveInfo;
     SetupPrimitiveDrawInfo(&primitiveInfo, info);
     for (s32 i = 0; i < variation.vertexAttributes.count; ++i) {
         const nn::gfx::VertexAttributeStateInfo& attribute = variation.vertexAttributes.pItems[i];
         if (attribute.location < 0) continue;
-        if (pOverride != nullptr) {
-            pOverride->BindVertexBuffer(pCmd, attribute.bufferIndex);
-        } else {
-            // (A renderer's own primitive is always a mesh)
-            static_cast<const MeshPrimitive*>(pPrimitive)->MeshPrimitive::BindVertexBuffer(pCmd, attribute.bufferIndex, primitiveInfo);
-        }
+        pPrimitive->BindVertexBuffer(pCmd, attribute.bufferIndex, primitiveInfo);
     }
 }
 
-void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const ModulePrimitive* pOverride, const Primitive* pPrimitive, s32 instanceCount,
-                   s32 baseInstance, const RenderInfo& info) {
-    if (pOverride != nullptr) {
-        pOverride->DrawInstanced(pCmd, instanceCount, baseInstance);
-    } else if (pPrimitive != nullptr) {
+void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const Primitive* pPrimitive, s32 instanceCount, s32 baseInstance,
+                   const RenderInfo& info) {
+    if (pPrimitive != nullptr) {
         PrimitiveDrawInfo primitiveInfo;
         SetupPrimitiveDrawInfo(&primitiveInfo, info);
-        static_cast<const MeshPrimitive*>(pPrimitive)->MeshPrimitive::DrawInstanced(pCmd, instanceCount, baseInstance, primitiveInfo);
+        pPrimitive->DrawInstanced(pCmd, instanceCount, baseInstance, primitiveInfo);
     } else {
         constexpr s32 kQuadVertexCount = 4;
         pCmd->Draw(nn::gfx::PrimitiveTopology_TriangleStrip, kQuadVertexCount, 0, instanceCount, baseInstance);
     }
 }
 
-ModulePrimitive* Renderer::FindModulePrimitive(RenderInfo& info) const {
+Primitive* Renderer::FindModulePrimitive(RenderInfo& info) const {
     for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::PrimitiveOverride)]) {
-        if (ModulePrimitive* pPrimitive = m_ppModules[index]->FindPrimitive(info)) return pPrimitive;
+        if (Primitive* pPrimitive = m_ppModules[index]->FindPrimitive(info)) return pPrimitive;
     }
     return nullptr;
 }
@@ -321,7 +313,9 @@ void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuff
     command.SetShader(variation.pShader, kAllStages);
     if (!BindParticleState(&resource, variationIndex, &command, info)) return;
 
-    BindVertexBuffers(&command, variation, pRenderer->FindModulePrimitive(info), resource.pPrimitive, info);
+    // A module's mesh, else the renderer's own
+    const Primitive* pModulePrimitive = pRenderer->FindModulePrimitive(info);
+    BindVertexBuffers(&command, variation, pModulePrimitive != nullptr ? pModulePrimitive : resource.pPrimitive, info);
 }
 
 bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
@@ -330,9 +324,9 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
     if (live == 0 || !SetupDraw(pCmd, info)) return false;
 
     // (A mesh that is not ready: a quad. The module is asked in any case: it keeps its mesh from one call to the next)
-    const ModulePrimitive* pModulePrimitive = FindModulePrimitive(info);
-    const ModulePrimitive* pOverride = IsMeshReady() ? pModulePrimitive : nullptr;
-    const Primitive* pPrimitive = IsMeshReady() ? GetPrimitive() : nullptr;
+    const Primitive* pModulePrimitive = FindModulePrimitive(info);
+    const Primitive* pPrimitive = nullptr;
+    if (IsMeshReady()) pPrimitive = pModulePrimitive != nullptr ? pModulePrimitive : GetPrimitive();
     nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
 
     if (IsSorted()) {
@@ -346,11 +340,11 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
         SortParticles(runs, &count, info, CallSort);
         const auto* pEntries = reinterpret_cast<const SortRunEntry*>(info.pSortRunStorage->pBuffer);
         for (s32 i = 0; i < count; ++i) {
-            DrawPrimitive(&command, pOverride, pPrimitive, instanceCount,
+            DrawPrimitive(&command, pPrimitive, instanceCount,
                           static_cast<s32>(pEntries[i].index * static_cast<u32>(instanceCount)), info);
         }
     } else {
-        DrawPrimitive(&command, pOverride, pPrimitive, ModifyInstanceCount(live, info), 0, info);
+        DrawPrimitive(&command, pPrimitive, ModifyInstanceCount(live, info), 0, info);
     }
     return true;
 }

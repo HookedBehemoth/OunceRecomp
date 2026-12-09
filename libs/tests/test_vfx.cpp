@@ -1,5 +1,6 @@
 #include <memory>
 #include <cstring>
+#include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxModuleFactory.h"
 #include "nn/vfx/vfx_Curve.h"
@@ -958,10 +959,42 @@ void TestResourceLoadAndRelease() {
     nn::gfx::SetResourceBackend(nullptr);
 }
 
+// gsys' blur mesh: a record of the game's pool becomes an object of libs with its values; its vertex input
+void TestVfxBlurPrimitive() {
+    static gsys::VfxBlurPrimitiveRecord record;
+    gsys::VfxBlurPrimitiveData data;
+    data.isValid = 1;
+    data.bufferCount = 3;
+    data.vertexCount = 12;
+    data.stride = 0xc;
+    nn::gfx::GpuAddress block[4];
+    data.pAddressBlock = block;
+    std::memcpy(record.primitiveStorage + sizeof(void*), &data, sizeof(data));
+    const gsys::VfxBlurPrimitive* pPrimitive = record.AdoptPrimitive();
+    NN_TEST_CHECK(pPrimitive->GetVertexCount() == 12);
+    NN_TEST_CHECK(pPrimitive->GetVertexBufferCount() == 3);
+    const nn::vfx::Primitive& base = *pPrimitive;
+    NN_TEST_CHECK(base.GetNormal(0).z == 1.0f);
+
+    nn::gfx::VertexAttributeStateInfo attributes[3];
+    nn::gfx::VertexBufferStateInfo buffers[3];
+    for (auto& attribute : attributes) attribute.location = 7;
+    base.GetVertexInput(attributes, 3, buffers, 3, nullptr);
+    NN_TEST_CHECK(attributes[0].format == nn::gfx::AttributeFormat_32_32_32_Float);
+    NN_TEST_CHECK(attributes[2].format == nn::gfx::AttributeFormat_32_32_Float);
+    NN_TEST_CHECK(attributes[2].bufferIndex == 2 && attributes[2].location == 7);
+    NN_TEST_CHECK(buffers[1].stride == 0xc);
+    // too few attributes: nothing
+    buffers[1].stride = 0;
+    base.GetVertexInput(attributes, 2, buffers, 3, nullptr);
+    NN_TEST_CHECK(buffers[1].stride == 0);
+}
+
 }  // namespace
 
 int main() {
     TestTemporaryBufferUpload();
+    TestVfxBlurPrimitive();
     TestEmitterBuffersAndMesh();
     TestGpuHeapAndValueSources();
     TestGsysVfxFactoryAndModules();

@@ -11,7 +11,7 @@ namespace nn::vfx {
 
 class Renderer;
 class DrawModuleResource;
-class ModulePrimitive;
+class Primitive;
 class System;
 class EmitterSet;
 class Emitter;
@@ -78,7 +78,7 @@ public:
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}                // +0x318
     virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}        // +0x320
     virtual void OnGpuWrite(GpuWriteInfo&) {}                          // +0x330
-    virtual ModulePrimitive* FindPrimitive(RenderInfo&) { return nullptr; }       // +0x370: the mesh it makes
+    virtual Primitive* FindPrimitive(RenderInfo&) { return nullptr; }       // +0x370: the mesh it makes
     virtual s32 ModifyInstanceCount(s32 count, RenderInfo&) { return count; }      // +0x378
 
     // Which events it has (+0x380 to +0x3e8, in DrawModuleEvent's order)

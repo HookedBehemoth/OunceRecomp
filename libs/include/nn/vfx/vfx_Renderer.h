@@ -22,7 +22,6 @@ struct DrawModuleCreateInfo;
 struct RendererCreateInfo;
 struct RendererCalcInfo;
 struct RendererPostCalcInfo;
-class ModulePrimitive;
 struct ParticleAttributeBuffer;
 struct ParticleLifeSlot;
 struct ParticleCpuSlot;
@@ -495,7 +494,7 @@ public:
     /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// The mesh a module makes, or null
-    ModulePrimitive* FindModulePrimitive(RenderInfo& info) const;
+    Primitive* FindModulePrimitive(RenderInfo& info) const;
     s32 ModifyInstanceCount(s32 count, RenderInfo& info) const;
 
     virtual void OnCopy(s32 copy) {}
