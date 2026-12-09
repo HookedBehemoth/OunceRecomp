@@ -424,7 +424,6 @@ GAME_FN(0x801b27a0, none, f_resource_ticket_wait_done, x0);
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
-GAME_FN(0x80387710, none, f_resource_unit_finish, x0, x1);
 GAME_FN(0x8071e280, none, f_resource_ticket_wait, x0);
 GAME_FN(0x80d99030, none, f_resource_ticket_release, x0);
 GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);
@@ -434,6 +433,9 @@ IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
 IMAGE_DATA(0x84e41170, uint64_t, g_binary_resource_class);       /* the binary file resource class's description (GOT slot 0x84ca2ac8) */
 IMAGE_DATA(0x84e41178, uint64_t, g_binary_resource_class_guard); /* its guard (GOT slot 0x84ca2ad0) */
 IMAGE_DATA(0x84b38c58, const uint8_t[], g_binary_resource_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2ad8) */
+IMAGE_DATA(0x84e9f4a0, uint64_t, g_paged_heap_class);            /* the paged heap class's description (GOT slot 0x84cb4940) */
+IMAGE_DATA(0x84e9f4a8, uint64_t, g_paged_heap_class_guard);      /* its guard (GOT slot 0x84cb4948) */
+IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cac150) */
 GAME_FN(0x809df700, x0, f_sead_exp_heap_create, x0, x1, x2, w3, w4, w5);
 GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
 GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);

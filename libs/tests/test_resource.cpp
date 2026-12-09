@@ -2,6 +2,7 @@
 // ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring; the
 // handle's queries (settled, done, failed, ready), its update and its report; the manager's request and the handle's wait
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
@@ -22,7 +23,15 @@ engine::res::Handle* g_pWaitHandle = nullptr;
 s32 g_Reports = 0;
 s32 g_LastReport = -100;
 const char* g_pLastPath = nullptr;
-s32 g_Finishes = 0;
+s32 g_Creates = 0;
+sead::Heap* g_pCreateHeap = nullptr;        // the resource's heap while it is made
+bool g_CreateResult = true;
+s32 g_SetUps = 0;
+sead::Heap* g_pSetUpHeap = nullptr;
+bool g_SetUpResult = true;
+engine::res::BinaryResource* g_pBinary = nullptr;   // what the cast gives
+engine::res::PagedHeap* g_pPagedHeap = nullptr;
+u64 g_AllocatorSize = 0;
 s32 g_Requests = 0;
 const char* g_pRequestPath = nullptr;
 engine::res::ResourceUnit* g_pRequestUnit = nullptr;
@@ -46,7 +55,6 @@ engine::res::ThreadContextTable* const g_pTables[3] = {
 };
 void* g_pContexts[3] = {};
 engine::res::ResourceListener g_Listener;
-sead::Heap* g_pFinishHeap = nullptr;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
@@ -62,6 +70,7 @@ struct Fixture {
     std::unique_ptr<ResourceMgr> pMgr = std::make_unique<ResourceMgr>();
     ResourceUnit units[kUnits] = {};
     UnitRing::Cell cells[kRing] = {};
+    UnitRing::Cell countCells[kRing] = {};
     char paths[kUnits][8] = {};
 
     Fixture() {
@@ -71,6 +80,9 @@ struct Fixture {
         pMgr->freeUnits.capacity = kRing;
         pMgr->freeUnits.pCells = cells;
         for (s32 i = 0; i < kRing; ++i) cells[i].sequence = static_cast<u64>(i);   // empty: each cell's first position
+        pMgr->countUnits.capacity = kRing;
+        pMgr->countUnits.pCells = countCells;
+        for (s32 i = 0; i < kRing; ++i) countCells[i].sequence = static_cast<u64>(i);
         for (s32 i = 0; i < kUnits; ++i) {
             std::memset(paths[i], 'p', sizeof(paths[i]));   // unterminated: the report ends it
             units[i].pPath = paths[i];
@@ -79,6 +91,7 @@ struct Fixture {
         for (ResourceUnit& unit : units) {   // the jobs have run
             nn::os::InitializeLightEvent(&unit.loadJob.doneEvent, true, nn::os::EventClearMode_ManualClear);
             nn::os::InitializeLightEvent(&unit.secondJob.doneEvent, true, nn::os::EventClearMode_ManualClear);
+            nn::os::InitializeLightEvent(&unit.madeEvent, true, nn::os::EventClearMode_ManualClear);
         }
         pMgr->ppPriorityContexts = &g_pTables[0];
         pMgr->ppHoldContexts = &g_pTables[1];
@@ -110,8 +123,15 @@ void ResetCounts() {
     g_Reports = 0;
     g_LastReport = -100;
     g_pLastPath = nullptr;
-    g_Finishes = 0;
-    g_pFinishHeap = nullptr;
+    g_Creates = 0;
+    g_pCreateHeap = nullptr;
+    g_CreateResult = true;
+    g_SetUps = 0;
+    g_pSetUpHeap = nullptr;
+    g_SetUpResult = true;
+    g_pBinary = nullptr;
+    g_pPagedHeap = nullptr;
+    g_AllocatorSize = 0;
     g_Requests = 0;
     g_pRequestPath = nullptr;
     g_pRequestUnit = nullptr;
@@ -369,9 +389,18 @@ void TestUpdate() {
         Handle handle;
         Fixture::Hold(handle, f.units[0], 1);
         handle.status = 2;
+        // a read binary resource that needs setting up: made with the heap, set up, its count marked
+        engine::res::BinaryResource binary = {};
+        f.units[0].pResource = &binary;
+        f.units[0].flags0c = ResourceUnit::Flag0c_NeedsSetUp | ResourceUnit::Flag0c_Uncounted;
+        f.units[0].flags04 = ResourceUnit::Flag04_SetUp;
+        g_pBinary = &binary;
         f.units[0].status = ResourceUnit::Status_Read;
         NN_TEST_CHECK(handle.Update(pHeap));
-        NN_TEST_CHECK(g_Finishes == 1 && g_pFinishHeap == pHeap);
+        NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pHeap && g_SetUps == 1 && g_pSetUpHeap == pHeap);
+        NN_TEST_CHECK(binary.pHeap == nullptr && f.units[0].status == ResourceUnit::Status_Ready);
+        NN_TEST_CHECK((f.units[0].flags0c & ResourceUnit::Flag0c_Counted) != 0 && f.units[0].finishers == 1);
+        NN_TEST_CHECK(handle.status == 2 && handle.pUnit == &f.units[0] && g_Reports == 0);
         f.units[0].status = ResourceUnit::Status_Reading;   // still reading: not settled
         handle.flags = 2;
         NN_TEST_CHECK(!handle.Update());
@@ -758,6 +787,182 @@ void TestWaitLoad() {
     handle.ticket.pJob = nullptr;
 }
 
+// FinishUnit: no unit (reported unless shared); a later finisher waits and takes the first's outcome (12 and 15 fail, 13
+// does not); a resource that is not binary is done as it is; a failed make counts (or queues) the memory, lets its holder
+// go and fails the handle (9, reported, unloaded); a failed set-up (15); the unit's own heap for its kinds
+void TestFinishUnit() {
+    sead::Heap* const pHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x40});
+    sead::Heap* const pOwnHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x48});
+    {
+        ResetCounts();
+        Fixture f;
+        Handle handle;
+        handle.status = 0x10;
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(g_Reports == 1 && g_LastReport == 0x10);
+        handle.kind = engine::res::LoadArg::Kind_Shared;
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(g_Reports == 1);
+    }
+    {
+        // a later finisher: the first's outcome
+        ResetCounts();
+        Fixture f;
+        ResourceUnit& unit = f.units[0];
+        unit.finishers = 1;
+        unit.status = ResourceUnit::Status_SettingUp;
+        Handle handle;
+        Fixture::Hold(handle, unit, 1);
+        handle.status = 4;
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(handle.status == 1 && handle.pUnit == &unit && unit.finishers == 2 && f.paths[0][7] == '\0');
+        unit.status = ResourceUnit::Status_SetUpFailed;
+        handle.status = 4;
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed && g_LastReport == Handle::Status_UnitFailed);
+        NN_TEST_CHECK(handle.pUnit == nullptr && (handle.flags & Handle::StateMask) == Handle::State_Released);
+    }
+    {
+        // the first finisher: a resource that is not binary is done as it is; none fails (12)
+        ResetCounts();
+        Fixture f;
+        ResourceUnit& unit = f.units[0];
+        unit.status = ResourceUnit::Status_Read;
+        Handle handle;
+        Fixture::Hold(handle, unit, 1);
+        handle.FinishUnit(pHeap);   // no resource
+        NN_TEST_CHECK(unit.status == ResourceUnit::Status_MakeFailed && handle.status == Handle::Status_UnitFailed);
+        s32 plain = 0;
+        unit.pResource = &plain;
+        unit.status = ResourceUnit::Status_Read;
+        unit.flags04 = ResourceUnit::Flag04_SetUp;
+        unit.flags0c = ResourceUnit::Flag0c_NeedsSetUp;
+        unit.finishers = 0;
+        Handle other;
+        Fixture::Hold(other, unit, 1);
+        other.status = 4;
+        other.FinishUnit(pHeap);
+        NN_TEST_CHECK(unit.status == ResourceUnit::Status_Read && other.status == 1 && g_Creates == 0);
+        other.pUnit = nullptr;
+    }
+    {
+        // a failed make: queued for counting (CountLater), its holder let go, 12, the handle failed
+        ResetCounts();
+        Fixture f;
+        ResourceUnit& unit = f.units[2];
+        engine::res::BinaryResource binary = {};
+        g_pBinary = &binary;
+        g_CreateResult = false;
+        unit.pResource = &binary;
+        unit.status = ResourceUnit::Status_Read;
+        unit.flags04 = ResourceUnit::Flag04_SetUp;
+        unit.flags0c = ResourceUnit::Flag0c_NeedsSetUp | ResourceUnit::Flag0c_CountLater | ResourceUnit::Flag0c_Holds;
+        unit.holders = 2;
+        unit.kind = ResourceUnit::Kind_OwnHeapB;
+        unit.pOwnHeap = pOwnHeap;
+        Handle handle;
+        Fixture::Hold(handle, unit, 1);
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(g_Creates == 1 && g_pCreateHeap == pOwnHeap && unit.status == ResourceUnit::Status_MakeFailed);
+        NN_TEST_CHECK(f.countCells[0].value == 3 && unit.holders == 1 && (unit.flags0c & ResourceUnit::Flag0c_Holds) == 0);
+        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed && handle.pUnit == nullptr);
+    }
+    {
+        // a failed set-up: 15; its memory counted (the allocator's size, twice)
+        ResetCounts();
+        Fixture f;
+        ResourceUnit& unit = f.units[1];
+        engine::res::ResourceSource source = {};
+        engine::res::BinaryResource binary = {};
+        g_pBinary = &binary;
+        g_SetUpResult = false;
+        g_AllocatorSize = 0x3000;
+        s32 allocator = 0;
+        unit.pAllocator = &allocator;
+        unit.pSource = &source;
+        unit.pResource = &binary;
+        unit.status = ResourceUnit::Status_Making;   // (made already: set up only)
+        unit.flags04 = ResourceUnit::Flag04_SetUp;
+        unit.flags0c = ResourceUnit::Flag0c_NeedsSetUp;
+        Handle handle;
+        Fixture::Hold(handle, unit, 1);
+        handle.FinishUnit(pHeap);
+        NN_TEST_CHECK(g_Creates == 0 && g_SetUps == 1 && unit.status == ResourceUnit::Status_SetUpFailed);
+        NN_TEST_CHECK(source.countedSizes[0] == 0x3000 && source.countedSizes[1] == 0x3000);
+        NN_TEST_CHECK((unit.flags0c & (ResourceUnit::Flag0c_CountedFirst | ResourceUnit::Flag0c_CountedSecond)) ==
+                      (ResourceUnit::Flag0c_CountedFirst | ResourceUnit::Flag0c_CountedSecond));
+        NN_TEST_CHECK(handle.status == Handle::Status_UnitFailed);
+    }
+}
+
+// CountMemory: each count once, the second not for a unit marked (+2 bit 0); the owner's paged heap's block: a page's
+// cells (a nibble a cell; none, or past the page: 0), else the tree's block; QueueCount: a unit of the array only
+void TestCountMemory() {
+    ResetCounts();
+    Fixture f;
+    ResourceUnit& unit = f.units[0];
+    engine::res::ResourceSource source = {};
+    unit.pSource = &source;
+    unit.CountMemory();   // no allocator: 0, marked
+    NN_TEST_CHECK(unit.flags0c == (ResourceUnit::Flag0c_CountedFirst | ResourceUnit::Flag0c_CountedSecond));
+    s32 allocator = 0;
+    unit.pAllocator = &allocator;
+    g_AllocatorSize = 0x100;
+    unit.flags0c = 0;
+    unit.unk02 = 1;
+    unit.CountMemory();
+    NN_TEST_CHECK(source.countedSizes[0] == 0x100 && source.countedSizes[1] == 0);
+    unit.CountMemory();
+    NN_TEST_CHECK(source.countedSizes[0] == 0x100);
+
+    // the paged heap
+    auto* pPages = static_cast<u8*>(std::aligned_alloc(0x10000, 0x20000));
+    std::memset(pPages, 0, 0x20000);
+    const uintptr_t page = reinterpret_cast<uintptr_t>(pPages);
+    auto pHeap = std::make_unique<engine::res::PagedHeap>();
+    std::memset(pHeap.get(), 0, sizeof(engine::res::PagedHeap));
+    pHeap->flags = engine::res::PagedHeap::Flag_Locked;
+    g_pPagedHeap = pHeap.get();
+    engine::res::ResourceOwner owner = {};
+    owner.flags = engine::res::ResourceOwner::Flag_PagedHeap;
+    unit.pOwner = &owner;
+    pPages[0x14 + 1] = 0x20;   // cell 3 (the high nibble of byte 1): 2 cells
+    unit.pAllocator = reinterpret_cast<void*>(page + 0x3000);
+    NN_TEST_CHECK(unit.GetMemorySize() == 0x2000);
+    unit.pAllocator = reinterpret_cast<void*>(page + 0x2000);   // cell 2: none
+    NN_TEST_CHECK(unit.GetMemorySize() == 0);
+    pPages[0x14 + 7] = 0x22;   // cells 14 and 15: 2 each
+    unit.pAllocator = reinterpret_cast<void*>(page + 0xe000);
+    NN_TEST_CHECK(unit.GetMemorySize() == 0x2000);
+    unit.pAllocator = reinterpret_cast<void*>(page + 0xf000);   // past the page
+    NN_TEST_CHECK(unit.GetMemorySize() == 0);
+    // a page's start: the tree
+    engine::res::PagedHeap::Block found = {};
+    found.address = page;
+    found.size = 0x50000;
+    engine::res::PagedHeap::Block smaller = {};
+    smaller.address = page - 0x10000;
+    smaller.pRight = &found;
+    engine::res::PagedHeap::Block larger = {};
+    larger.address = page + 0x100000;
+    larger.pLeft = &smaller;
+    pHeap->pBlocks = &larger;
+    unit.pAllocator = pPages;
+    NN_TEST_CHECK(unit.GetMemorySize() == 0x50000);
+    unit.flags0c = ResourceUnit::Flag0c_CountedFirst;
+    unit.unk02 = 0;
+    unit.CountMemory();
+    NN_TEST_CHECK(source.countedSizes[0] == 0x100 && source.countedSizes[1] == 0x50000);
+    std::free(pPages);
+
+    // the count ring
+    ResourceUnit outside = {};
+    f.pMgr->QueueCount(outside);
+    NN_TEST_CHECK(f.countCells[0].value == 0 && f.pMgr->countUnits.tail == 0);
+    f.pMgr->QueueCount(f.units[3]);
+    NN_TEST_CHECK(f.countCells[0].value == 4 && f.pMgr->countUnits.tail == 1);
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
@@ -786,9 +991,21 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
     ++g_ListenerRequests;
     g_pListenerPath = path.cstr();
 }
-void FinishUnit(Handle&, sead::Heap* pHeap) {
-    ++g_Finishes;
-    g_pFinishHeap = pHeap;
+BinaryResource* CastBinaryResource(Resource* pResource) {
+    return g_pBinary != nullptr && pResource == g_pBinary ? g_pBinary : nullptr;
+}
+PagedHeap* CastPagedHeap(void*) { return g_pPagedHeap; }
+u64 GetAllocatorSize(void*) { return g_AllocatorSize; }
+bool Resource::SetUp() {
+    ++g_SetUps;
+    g_pSetUpHeap = pHeap;
+    return g_SetUpResult;
+}
+bool BinaryResource::Create(void* pFileData, u32 fileSize, void*) {
+    ++g_Creates;
+    g_pCreateHeap = pHeap;
+    NN_TEST_CHECK(pFileData == pData && fileSize == size);
+    return g_CreateResult;
 }
 void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32) {
     ++g_Reports;
@@ -836,5 +1053,7 @@ int main() {
     TestFillRequest();
     TestRequestLoad();
     TestWaitLoad();
+    TestFinishUnit();
+    TestCountMemory();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

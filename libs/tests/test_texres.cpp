@@ -49,9 +49,13 @@ void WaitTicket(ResourceTicket&) {}
 void ReleaseTicket(ResourceTicket&) {}
 void WaitTicketDone(ResourceTicket&) {}
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
-void FinishUnit(Handle&, sead::Heap*) {}
 void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
+BinaryResource* CastBinaryResource(Resource*) { return nullptr; }
+PagedHeap* CastPagedHeap(void*) { return nullptr; }
+u64 GetAllocatorSize(void*) { return 0; }
+bool Resource::SetUp() { return false; }
+bool BinaryResource::Create(void*, u32, void*) { return false; }
 }  // namespace engine::res
 namespace engine {
 // the manager's load job: nothing loaded
@@ -73,7 +77,6 @@ engine::res::ResourceMgr* engine::res::s_pResourceMgr = &s_ResourceMgr;
 
 // The engine calls of the tested units: no memory for a new texture, nothing loaded
 namespace agl {
-void* CastBinaryFileResource(void*) { return nullptr; }
 bool IsMemberCallSet(const TextureMemberCall&) { return false; }
 void ResolveTextureName(const TextureNameResolverCall&, sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) {}
 void SendThreadMessage(void*, s32, s32) { ++g_Messages; }

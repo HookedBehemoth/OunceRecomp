@@ -1,6 +1,7 @@
 // The resource system's handles and the manager's units (texres_load_file, texres_handle_release, f_801b4090,
 // f_80387170; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
-// the manager's request (f_80383e80, f_836dc5b0)
+// the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
+// (f_801b6540, f_803875b0)
 #include "engine/engine_Resource.h"
 
 #include <cstring>
@@ -176,10 +177,14 @@ bool Handle::IsReady() const {
     if (IsTicketPending()) return false;
     if (!IsUnitSettled()) return false;
     if ((flags & Flag_Done) == 0 || pUnit == nullptr) return false;
-    const s32 unitStatus = LoadWord(pUnit->status);
-    if (unitStatus == ResourceUnit::Status_Ready) return true;
-    if (unitStatus != ResourceUnit::Status_Read || pUnit->pResource == nullptr) return false;
-    if ((pUnit->flags0c & ResourceUnit::Flag0c_NeedsSetUp) != 0) return (pUnit->flags04 & ResourceUnit::Flag04_SetUp) == 0;
+    return pUnit->IsResourceReady();
+}
+
+bool ResourceUnit::IsResourceReady() const {
+    const s32 unitStatus = LoadWord(status);
+    if (unitStatus == Status_Ready) return true;
+    if (unitStatus != Status_Read || pResource == nullptr) return false;
+    if ((flags0c & Flag0c_NeedsSetUp) != 0) return (flags04 & Flag04_SetUp) == 0;
     return true;
 }
 
@@ -254,7 +259,7 @@ bool Handle::Update(sead::Heap* pHeap) {
         case ResourceUnit::Status_Read:
         case 10:
         case 11:
-        case 13: FinishUnit(*this, pHeap); break;
+        case 13: FinishUnit(pHeap); break;
         case 9: TakeFailure(); break;
         case 12:
         case 15:
@@ -421,6 +426,155 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         pPackOwner->packHandle.Unload();
     }
     return status;
+}
+
+u64 PagedHeap::GetBlockSize(uintptr_t address) {
+    constexpr uintptr_t PageMask = 0xffff;
+    nn::os::MutexType* pLock = (flags & Flag_Locked) != 0 ? &mutex : nullptr;
+    if (pLock != nullptr) nn::os::LockMutex(pLock);
+    u64 size;
+    const uintptr_t offset = address & PageMask;
+    if (offset != 0) {
+        const u32 cell = static_cast<u32>(offset >> 12);   // 1..15: the first cell is the page's table
+        const u8 cells = *reinterpret_cast<const u8*>(((address & ~PageMask) | (offset >> 13)) + 0x14);
+        const u32 count = (cells >> ((cell & 1) * 4)) & 0xf;
+        size = count + cell < 0x11 && count != 0 ? u64{count} << 12 : 0;
+    } else {
+        const Block* const* ppBlock = &pBlocks;
+        for (;;) {
+            const Block* pBlock = *ppBlock;
+            if (pBlock->address > address) {
+                ppBlock = &pBlock->pLeft;
+            } else if (pBlock->address == address) {
+                size = pBlock->size;
+                break;
+            } else {
+                ppBlock = &pBlock->pRight;
+            }
+        }
+    }
+    if (pLock != nullptr) nn::os::UnlockMutex(pLock);
+    return size;
+}
+
+u64 ResourceUnit::GetMemorySize() const {
+    if (pAllocator == nullptr) return 0;
+    const ResourceOwner* pMemoryOwner = pOwner;
+    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceOwner::Flag_PagedHeap) == 0) return GetAllocatorSize(pAllocator);
+    PagedHeap* pHeap = CastPagedHeap(pMemoryOwner->pHeap);
+    return pHeap->GetBlockSize(reinterpret_cast<uintptr_t>(pAllocator));
+}
+
+void ResourceUnit::CountMemory() {
+    ResourceSource* pCounts = pSource;
+    u32 flags = flags0c;
+    if ((flags & Flag0c_CountedFirst) == 0) {
+        const u64 size = GetMemorySize();
+        std::atomic_ref<u64>(pCounts->countedSizes[0]).fetch_add(size, std::memory_order_relaxed);
+        flags = flags0c | Flag0c_CountedFirst;
+        flags0c = flags;
+    }
+    if ((flags & Flag0c_CountedSecond) != 0 || (unk02 & 1) != 0) return;
+    const u64 size = GetMemorySize();
+    std::atomic_ref<u64>(pCounts->countedSizes[1]).fetch_add(size, std::memory_order_relaxed);
+    flags0c |= Flag0c_CountedSecond;
+}
+
+void ResourceMgr::QueueCount(ResourceUnit& unit) {
+    const s32 index = GetUnitIndex(&unit);
+    if (index == -1) return;
+    countUnits.Push(static_cast<u64>(static_cast<s64>(index)) + 1);
+}
+
+void ResourceUnit::CountOrQueue(u32 flagsSeen) {
+    if ((flagsSeen & Flag0c_Uncounted) != 0) {
+        flags0c = flagsSeen | Flag0c_Counted;
+    } else if ((flagsSeen & Flag0c_Counted) == 0 && (flagsSeen & Flag0c_CountLater) != 0) {
+        s_pResourceMgr->QueueCount(*this);
+    } else {
+        CountMemory();
+    }
+}
+
+void ResourceUnit::DropHolder() {
+    const u32 flags = flags0c;
+    if ((flags & Flag0c_Holds) == 0) return;
+    std::atomic_ref<s32>(holders).fetch_sub(1, std::memory_order_relaxed);
+    flags0c = flags & ~Flag0c_Holds;
+}
+
+bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
+    if (pResource == nullptr) {
+        status = Status_MakeFailed;
+        nn::os::SignalLightEvent(&madeEvent);
+        return false;
+    }
+    BinaryResource* pBinary = CastBinaryResource(static_cast<Resource*>(pResource));
+    u32 flags = flags0c;
+    if (pBinary == nullptr || (flags & Flag0c_NeedsSetUp) == 0) {
+        nn::os::SignalLightEvent(&madeEvent);
+        return true;
+    }
+    sead::Heap* pMakeHeap = kind == Kind_OwnHeapB || kind == Kind_OwnHeapA ? pOwnHeap : pHeap;
+    if (status == Status_Read) {
+        status = Status_Making;
+        pBinary->pHeap = pMakeHeap;
+        const bool isMade = pBinary->Create(pBinary->pData, pBinary->size, pAllocator);
+        pBinary->pHeap = nullptr;
+        flags = flags0c;
+        if (!isMade) {
+            CountOrQueue(flags);
+            DropHolder();
+            status = Status_MakeFailed;
+            nn::os::SignalLightEvent(&madeEvent);
+            return false;
+        }
+    }
+    status = Status_SettingUp;
+    auto* pMade = static_cast<Resource*>(pResource);
+    bool isReady = pMade != nullptr;
+    if (isReady) {
+        if ((flags & Flag0c_NeedsSetUp) != 0 && (flags04 & Flag04_SetUp) != 0) {
+            pMade->pHeap = pMakeHeap;
+            isReady = pMade->SetUp();
+            pMade->pHeap = nullptr;
+            status = isReady ? Status_Ready : Status_SetUpFailed;
+            flags = flags0c;
+        } else {
+            status = Status_Ready;
+        }
+    }
+    CountOrQueue(flags);
+    if (!isReady) DropHolder();
+    nn::os::SignalLightEvent(&madeEvent);
+    return isReady;
+}
+
+void Handle::FinishUnit(sead::Heap* pHeap) {
+    ResourceUnit* pMadeUnit = pUnit;
+    if (pMadeUnit == nullptr) {
+        if (kind != LoadArg::Kind_Shared) ReportStatus();
+        return;
+    }
+    if (!pMadeUnit->IsResourceReady()) {
+        pMadeUnit->pPath[pMadeUnit->pathCapacity - 1] = '\0';
+        bool isMade;
+        if (std::atomic_ref<s32>(pMadeUnit->finishers).fetch_add(1, std::memory_order_relaxed) > 0) {
+            nn::os::WaitLightEvent(&pMadeUnit->madeEvent);
+            const s32 madeStatus = pMadeUnit->status;
+            isMade = madeStatus != ResourceUnit::Status_MakeFailed && madeStatus != ResourceUnit::Status_SetUpFailed;
+        } else {
+            isMade = pMadeUnit->MakeResource(pHeap);
+        }
+        if (!isMade) {
+            status = Status_UnitFailed;
+            if (kind != LoadArg::Kind_Shared) ReportStatus();
+            Unload();
+            return;
+        }
+    }
+    if (status == 4) status = 1;
+    if (kind != LoadArg::Kind_Shared) ReportStatus();
 }
 
 }  // namespace engine::res

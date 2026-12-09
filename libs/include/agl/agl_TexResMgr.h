@@ -548,9 +548,6 @@ __attribute__((weak)) extern const u8 s_TextureLoadTarget[];
 
 // ---- engine calls (not ported) ----
 
-/// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
-/// description), or null
-void* CastBinaryFileResource(void* pResource);
 /// A bound member function of the engine's: whether it is set (its virtual function 1)
 bool IsMemberCallSet(const TextureMemberCall& call);
 /// The name resolver's call (its virtual function 0)

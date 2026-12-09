@@ -13,16 +13,6 @@ using hrhost::CallVirtual;
 
 namespace agl {
 
-// The binary file resource class's description the cast checks against: the engine makes it at its first use (a
-// guarded static), and so does this
-void* CastBinaryFileResource(void* pResource) {
-    std::atomic_ref<u64> guard(g_binary_resource_class_guard);
-    if ((guard.load(std::memory_order_acquire) & 1) == 0) {
-        g_binary_resource_class = reinterpret_cast<u64>(g_binary_resource_class_virtuals) + 0x10;
-        guard.fetch_or(1, std::memory_order_release);
-    }
-    return CallVirtual<void*>("binary_file_resource_cast", 0, pResource, &g_binary_resource_class);
-}
 bool IsMemberCallSet(const TextureMemberCall& call) { return CallVirtual<bool>("texres_call_is_set", 1, &call); }
 void ResolveTextureName(const TextureNameResolverCall& call, sead::BufferedSafeString& name, const char** ppFileName,
                         const char** ppTextureName, const ResFileTex* pFile) {

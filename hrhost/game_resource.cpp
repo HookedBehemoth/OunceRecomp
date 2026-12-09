@@ -8,7 +8,23 @@
 #include "nn/gfx/gfx_ResTextureFile.h"
 #include "sead/sead_SafeString.h"
 
+#include <atomic>
+
 using hrhost::CallGame;
+
+namespace {
+
+/// A class description the engine makes at its first use (a guarded static): made the same way here
+const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVirtuals) {
+    std::atomic_ref<u64> guardWord(guard);
+    if ((guardWord.load(std::memory_order_acquire) & 1) == 0) {
+        description = reinterpret_cast<u64>(pVirtuals) + 0x10;
+        guardWord.fetch_or(1, std::memory_order_release);
+    }
+    return &description;
+}
+
+}  // namespace
 
 namespace engine::res {
 
@@ -16,7 +32,27 @@ void WaitTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_
 void ReleaseTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_release), &ticket); }
 void WaitTicketDone(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_wait_done), &ticket); }
 void* GetThreadContext(ThreadContextTable* pTable) { return CallGame<void*>(GAME_FUNCTION(thread_context_get), pTable); }
-void FinishUnit(Handle& handle, sead::Heap* pHeap) { CallGame<void>(GAME_FUNCTION(resource_unit_finish), &handle, pHeap); }
+BinaryResource* CastBinaryResource(Resource* pResource) {
+    const u64* pClass = GetClassDescription(g_binary_resource_class, g_binary_resource_class_guard, g_binary_resource_class_virtuals);
+    return engine::CallVirtual<BinaryResource*>("binary_file_resource_cast", 0, pResource, pClass);
+}
+PagedHeap* CastPagedHeap(void* pHeap) {
+    constexpr usize kVirtual_Cast = 0x10 / sizeof(void*);
+    const u64* pClass = GetClassDescription(g_paged_heap_class, g_paged_heap_class_guard, g_paged_heap_class_virtuals);
+    return engine::CallVirtual<PagedHeap*>("paged_heap_cast", kVirtual_Cast, pHeap, pClass);
+}
+u64 GetAllocatorSize(void* pAllocator) {
+    constexpr usize kVirtual_GetSize = 0x78 / sizeof(void*);
+    return engine::CallVirtual<u64>("resource_allocator_size", kVirtual_GetSize, pAllocator);
+}
+bool Resource::SetUp() {
+    constexpr usize kVirtual_SetUp = 0x58 / sizeof(void*);
+    return engine::CallVirtual<bool>("resource_set_up", kVirtual_SetUp, this);
+}
+bool BinaryResource::Create(void* pFileData, u32 fileSize, void* pAllocator) {
+    constexpr usize kVirtual_Create = 0x48 / sizeof(void*);
+    return engine::CallVirtual<bool>("binary_resource_create", kVirtual_Create, this, pFileData, fileSize, pAllocator);
+}
 
 void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32 unk) {
     constexpr usize kVirtual_OnStatus = 0xa8 / sizeof(void*);
@@ -74,3 +110,12 @@ extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_fill_requ
         *static_cast<const sead::SafeString*>(path), static_cast<const engine::res::LoadArg*>(arg), (checksLoaderThread & 1) != 0);
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_handle_wait_load(void* handle) { return AsHandle(handle).WaitLoad() ? 1 : 0; }
+extern "C" __attribute__((visibility("default"))) void hr_host_res_handle_finish(void* handle, void* heap) {
+    AsHandle(handle).FinishUnit(static_cast<sead::Heap*>(heap));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_queue_count(void* mgr, void* unit) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->QueueCount(*static_cast<engine::res::ResourceUnit*>(unit));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_count_memory(void* unit) {
+    static_cast<engine::res::ResourceUnit*>(unit)->CountMemory();
+}

@@ -7,19 +7,12 @@
 
 namespace agl {
 
-namespace {
-
-constexpr u64 ResourceFileDataOffset = 0x08;   // a binary file resource's file data
-
-}  // namespace
-
 const TexFileData* TextureFile::Load(const sead::SafeString& path, s32& error) {
     void* pResource = m_Handle.Load(path, &m_Arg, &error);
     if (pResource == nullptr) return nullptr;
-    auto* pBinary = static_cast<u8*>(CastBinaryFileResource(pResource));
+    const engine::res::BinaryResource* pBinary = engine::res::CastBinaryResource(static_cast<engine::res::Resource*>(pResource));
     if (pBinary == nullptr) return nullptr;
-    void* pFileData = *reinterpret_cast<void* const*>(pBinary + ResourceFileDataOffset);
-    const nn::gfx::ResTextureFile* pFile = nn::gfx::ResTextureFile::ResCast(pFileData);
+    const nn::gfx::ResTextureFile* pFile = nn::gfx::ResTextureFile::ResCast(pBinary->pData);
     return static_cast<const TexFileData*>(pFile->GetTextureInfo(0));
 }
 

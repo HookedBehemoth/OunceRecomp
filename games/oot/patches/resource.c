@@ -12,8 +12,10 @@
      game's.
    - The handle's state (the same file): resource_handle_update (Handle::Update), resource_handle_is_load_done,
      resource_handle_is_failed, resource_handle_is_ready, resource_handle_report (Handle::ReportStatus) and
-     resource_handle_take_failure. The ticket's wait and release (the job queue) and resource_unit_finish (the making of
-     the resource) are still the game's. */
+     resource_handle_take_failure. The ticket's wait and release (the job queue) are still the game's.
+   - The resource made of the file (the same file): resource_unit_finish (Handle::FinishUnit, with ResourceUnit::
+     MakeResource), resource_unit_count_memory (ResourceUnit::CountMemory) and resource_mgr_queue_count
+     (ResourceMgr::QueueCount). The resource's virtual functions and the class checks are the game's. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -70,4 +72,16 @@ PATCH_FUNC(0x836dc5b0, word(0xd503237f), body(0x71083f541d1636c3), aapcs, none, 
 
 PATCH_FUNC(0x8080c610, word(0xd503237f), body(0xeb79ea8efe88481a), aapcs, w0, res_handle_wait_load, as(x0, handle)) {
     return hr_host_res_handle_wait_load(GP(handle));
+}
+
+PATCH_FUNC(0x80387710, word(0xd503237f), body(0xd57b48aeddcdf27e), aapcs, none, res_handle_finish, as(x0, handle), as(x1, heap)) {
+    hr_host_res_handle_finish(GP(handle), heap ? GP(heap) : NULL);
+}
+
+PATCH_FUNC(0x803875b0, word(0xf9422009), body(0x747d60f75ba5bd29), aapcs, none, res_mgr_queue_count, as(x0, mgr), as(x1, unit)) {
+    hr_host_res_mgr_queue_count(GP(mgr), GP(unit));
+}
+
+PATCH_FUNC(0x801b6540, word(0xd503237f), body(0x5ba0cb483b74e57a), aapcs, none, res_unit_count_memory, as(x0, unit)) {
+    hr_host_res_unit_count_memory(GP(unit));
 }

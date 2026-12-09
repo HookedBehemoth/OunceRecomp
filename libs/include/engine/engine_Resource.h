@@ -26,6 +26,66 @@ struct ResourceSourceInfo {
 };
 static_assert(offsetof(ResourceSourceInfo, pName) == 0x20);
 
+/// What the units' resources are made as (the engine's resource classes; their virtual functions are not ported)
+struct Resource {
+    const void* pVirtuals;
+    void* pData;           // +0x08: the file
+    u32 size;              // +0x10
+    u8 unk14[0x20 - 0x14];
+    sead::Heap* pHeap;     // +0x20: set while the resource is made or set up
+
+    /// Its virtual function +0x58: what the file holds set up (false: failed)
+    bool SetUp();
+};
+static_assert(offsetof(Resource, pData) == 0x08);
+static_assert(offsetof(Resource, pHeap) == 0x20);
+
+/// The engine's binary file resource class
+struct BinaryResource : Resource {
+    /// Its virtual function +0x48: the resource made of the file with the allocator (false: failed)
+    bool Create(void* pFileData, u32 fileSize, void* pAllocator);
+};
+
+/// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class)
+struct PagedHeap {
+    static constexpr u32 Flag_Locked = 1u << 0;
+
+    /// A large block (the tree is ordered by address: smaller ones on the left)
+    struct Block {
+        const Block* pLeft;
+        const Block* pRight;     // +0x08
+        u8 unk10[8];
+        uintptr_t address;       // +0x18
+        u64 size;                // +0x20
+    };
+
+    /// The size of the block at the address: a cell's count (4 KB each) in its page's table at +0x14 (a nibble a cell),
+    /// else the tree's block, which is there
+    u64 GetBlockSize(uintptr_t address);
+
+    u8 unk00[0x88];
+    nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
+    u32 flags;                   // +0xa8
+    u8 unkac[0xf8 - 0xac];
+    const Block* pBlocks;        // +0xf8
+};
+static_assert(offsetof(PagedHeap, mutex) == 0x88);
+static_assert(offsetof(PagedHeap, flags) == 0xa8);
+static_assert(offsetof(PagedHeap, pBlocks) == 0xf8);
+static_assert(offsetof(PagedHeap::Block, address) == 0x18);
+
+/// Whose memory a unit's resource takes (unit +0x20)
+struct ResourceOwner {
+    static constexpr u16 Flag_PagedHeap = 1u << 5;   // its heap is a PagedHeap
+
+    u8 unk00[0x10];
+    u16 flags;           // +0x10
+    u8 unk12[6];
+    void* pHeap;         // +0x18
+};
+static_assert(offsetof(ResourceOwner, flags) == 0x10);
+static_assert(offsetof(ResourceOwner, pHeap) == 0x18);
+
 /// What a unit's file comes from (unit +0x18)
 struct ResourceSource {
     static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported
@@ -37,47 +97,92 @@ struct ResourceSource {
     const ResourceSourceInfo* pInfo;    // +0x18
     u8 unk20[0x48];
     s32 hasFailed;                      // +0x68: set once (0 to 1)
+    u8 unk6c[0xa0 - 0x6c];
+    u64 countedSizes[2];                // +0xa0: its units' allocators' memory (ResourceUnit::CountMemory)
 };
 static_assert(offsetof(ResourceSource, flags) == 0x10);
 static_assert(offsetof(ResourceSource, pInfo) == 0x18);
 static_assert(offsetof(ResourceSource, hasFailed) == 0x68);
+static_assert(offsetof(ResourceSource, countedSizes) == 0xa0);
 
 /// A unit: one loaded (or loading) resource; the manager's array holds them
 struct ResourceUnit {
     static constexpr s32 Status_Reading = 7;
     static constexpr s32 Status_Read = 8;          // the file is in; the resource is not made yet
+    static constexpr s32 Status_Making = 10;
+    static constexpr s32 Status_MakeFailed = 12;
+    static constexpr s32 Status_SettingUp = 13;
     static constexpr s32 Status_Ready = 14;
+    static constexpr s32 Status_SetUpFailed = 15;
     static constexpr u32 FailedStatuses = 0x9200;  // 9, 12 and 15
     static constexpr u8 Flag04_SetUp = 1u << 4;
     static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with the second job instead of the status
-    static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;
+    static constexpr u32 Flag0c_Uncounted = 1u << 0;    // its memory is not counted: marked counted (bit 3) instead
+    static constexpr u32 Flag0c_CountedFirst = 1u << 1;
+    static constexpr u32 Flag0c_CountedSecond = 1u << 2;
+    static constexpr u32 Flag0c_Counted = 1u << 3;
+    static constexpr u32 Flag0c_CountLater = 1u << 18;   // counted by the manager's count ring (+0x448)
+    static constexpr u32 Flag0c_Holds = 1u << 19;        // a failed resource lets one holder go
+    static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;   // a binary resource: made of the file, then set up
+    static constexpr u8 Kind_OwnHeapA = 2;               // kinds whose resource is made with the unit's own heap (+0x70)
+    static constexpr u8 Kind_OwnHeapB = 5;
+
+    /// Ready (14), or read (8) with its resource and set up
+    bool IsResourceReady() const;
+    /// Its resource made of the file and set up, by the first of its handles to finish; the others wait (from
+    /// f_80387710). False when that failed
+    bool MakeResource(sead::Heap* pHeap);
+    /// Its memory counted (or queued for counting, or marked counted) after the resource is made or failed
+    void CountOrQueue(u32 flagsSeen);
+    /// A failed resource lets go of the holder it had (Flag0c_Holds)
+    void DropHolder();
+    /// Its allocator's memory added to its source's counts, each once (f_801b6540)
+    void CountMemory();
+    /// Its allocator's memory: the owner's paged heap's block, else the allocator's own size
+    u64 GetMemorySize() const;
 
     u8 unk00[2];
-    u8 unk02;                   // +0x02: cleared when another handle takes the unit
+    u8 unk02;                   // +0x02: cleared when another handle takes the unit; bit 0: no second count
     u8 unk03;
     u8 flags04;                 // +0x04
-    u8 unk05[7];
+    u8 unk05[2];
+    u8 kind;                    // +0x07: Kind_*
+    u8 unk08[4];
     u32 flags0c;                // +0x0c: bits 7..15 why it failed (Handle::TakeFailure); Flag0c_*
     s32 status;                 // +0x10
     u8 unk14[4];
     ResourceSource* pSource;    // +0x18
-    u8 unk20[0x10];
-    void* pResource;            // +0x30: what was made of the file
-    u8 unk38[0x90 - 0x38];
+    ResourceOwner* pOwner;      // +0x20
+    u8 unk28[8];
+    void* pResource;            // +0x30: what was made of the file (Resource)
+    u8 unk38[0x70 - 0x38];
+    sead::Heap* pOwnHeap;       // +0x70: Kind_OwnHeapA / B's
+    u8 unk78[0x90 - 0x78];
     s32 holders;                // +0x90: the handles given it by a shared load argument
     s32 users;                  // +0x94: the handles that hold it, less one
     u8 unk98[0xd0 - 0x98];
     engine::Job loadJob;        // +0xd0: reads the file
     engine::Job secondJob;      // +0x158
-    u8 unk1e0[0x2e0 - 0x1e0];
+    u8 unk1e0[0x2a8 - 0x1e0];
+    s32 finishers;              // +0x2a8: the handles that finished it (the first makes the resource)
+    u8 unk2ac[0x2d0 - 0x2ac];
+    nn::os::LightEventType madeEvent;   // +0x2d0: the first finisher is done
+    u8 unk2dc[0x2e0 - 0x2dc];
     char* pPath;                // +0x2e0
     s32 pathCapacity;           // +0x2e8
-    u8 unk2ec[0x398 - 0x2ec];
+    u8 unk2ec[0x390 - 0x2ec];
+    void* pAllocator;           // +0x390: the resource's
 };
 static_assert(offsetof(ResourceUnit, flags04) == 0x04);
 static_assert(offsetof(ResourceUnit, flags0c) == 0x0c);
 static_assert(offsetof(ResourceUnit, status) == 0x10);
+static_assert(offsetof(ResourceUnit, kind) == 0x07);
 static_assert(offsetof(ResourceUnit, pSource) == 0x18);
+static_assert(offsetof(ResourceUnit, pOwner) == 0x20);
+static_assert(offsetof(ResourceUnit, pOwnHeap) == 0x70);
+static_assert(offsetof(ResourceUnit, finishers) == 0x2a8);
+static_assert(offsetof(ResourceUnit, madeEvent) == 0x2d0);
+static_assert(offsetof(ResourceUnit, pAllocator) == 0x390);
 static_assert(offsetof(ResourceUnit, pResource) == 0x30);
 static_assert(offsetof(ResourceUnit, holders) == 0x90);
 static_assert(offsetof(ResourceUnit, users) == 0x94);
@@ -140,6 +245,9 @@ struct Handle {
     void ReportStatus();
     /// The status from why the unit failed, reported; then Unload (f_81038b90)
     void TakeFailure();
+    /// The unit's resource made once (MakeResource; the other handles wait for it), then the status reported; a
+    /// failure (status 9) reported and unloaded (f_80387710). The resource is made with pHeap
+    void FinishUnit(sead::Heap* pHeap);
     /// The ticket's job still runs
     bool IsTicketPending() const;
     /// The unit no longer changes under it (inlined by the queries)
@@ -297,6 +405,8 @@ public:
     /// counts a user in *ppPackOwner) (f_836dc5b0)
     void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
                      bool checksLoaderThread);
+    /// The unit's number pushed on the count ring, for the manager to count its memory (f_803875b0)
+    void QueueCount(ResourceUnit& unit);
     /// The handle's unit taken from it; when it was its last holder the unit is free again (f_80387170)
     void ReleaseUnit(Handle& handle);
     /// The unit's number in the array, -1 for one outside it
@@ -329,7 +439,8 @@ public:
     u8 unk368[0x438 - 0x368];
     s32 unitCount;            // +0x438
     ResourceUnit* pUnits;     // +0x440
-    u8 unk448[0x4d0 - 0x448];
+    UnitRing countUnits;      // +0x448: units whose memory is to be counted
+    u8 unk468[0x4d0 - 0x468];
     UnitRing freeUnits;       // +0x4d0
     u8 unk4f0[0x558 - 0x4f0];
     ThreadContextTable* const* ppPackContexts;   // +0x558: a thread's pack (Handle)
@@ -350,6 +461,7 @@ static_assert(offsetof(ResourceMgr, pMainThreadJob) == 0x1a0);
 static_assert(offsetof(ResourceMgr, loadJobGroup) == 0x360);
 static_assert(offsetof(ResourceMgr, unitCount) == 0x438);
 static_assert(offsetof(ResourceMgr, pUnits) == 0x440);
+static_assert(offsetof(ResourceMgr, countUnits) == 0x448);
 static_assert(offsetof(ResourceMgr, freeUnits) == 0x4d0);
 static_assert(offsetof(ResourceMgr, ppPackContexts) == 0x558);
 static_assert(offsetof(ResourceMgr, packHandle) == 0x560);
@@ -376,8 +488,13 @@ __attribute__((weak)) extern const u8 s_LoadJobArgVirtuals[];
 void* GetThreadContext(ThreadContextTable* pTable);
 /// Waits until the ticket's job has signalled that it ran, the waiters counted; the last lets the job go (f_801b27a0)
 void WaitTicketDone(ResourceTicket& ticket);
-/// The unit's resource made from its file once, the others wait for it; then the handle's status (f_80387710)
-void FinishUnit(Handle& handle, sead::Heap* pHeap);
+/// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
+/// description), or null
+BinaryResource* CastBinaryResource(Resource* pResource);
+/// The heap as a PagedHeap (its class check, virtual function +0x10, against the class's description)
+PagedHeap* CastPagedHeap(void* pHeap);
+/// The allocator's size (its virtual function +0x78)
+u64 GetAllocatorSize(void* pAllocator);
 /// Waits until the ticket's job has run (f_8071e280)
 void WaitTicket(ResourceTicket& ticket);
 /// Lets the ticket's job go (f_80d99030)
