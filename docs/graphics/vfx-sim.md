@@ -130,49 +130,16 @@ block of tiles around the nearest corner. Read them with `tools/dump/phive.py`.
   type 1 has 13, 14, 23 (I: sensors, which no ground ray hits).
 - Check (C): the youngest captured `Env_Fog_00` particle (7.31569, 147.95535, 22.64822) lies on tile X8_Z8's word-8 mesh.
 
-### The circle shape with divisions (C unless marked)
+### The circle shape with divisions
 
-The shape module with vtable 0x848953b8 (I: EmitterShapeCircleEvenlyDivided) caches its channels in +0x310
-`f_8128d940` and +0x318 `f_8128da00`:
-
-| Module+ | Channel | Module+ | Channel |
-|---|---|---|---|
-| 0x30 | EmitterRadius (float3) | 0x58 | EmitterEmissionType |
-| 0x38 | EmitterShapeArc | 0x60 | EmitterDivideNum |
-| 0x40 | EmitterShapeStartArc | 0x68 | EmitterDivideNumRandom |
-| 0x48 | IsEmitterShapeStartArcRandomEnabled | 0x70 | EmitterShapeScale |
-| 0x50 | EmitterRandomArc | 0x78 | EmissionPositionRandom |
-
-**Per batch** (+0x3b8 `f_8128df00`, before the particles; [vfx.md](vfx.md) "A new batch" step 2):
-
-1. If type 0 and DivideNumRandom > 0: draw rand01 r; n = DivideNum − trunc(DivideNumRandom / 100 · (r − 1e-6) ·
-   DivideNum), at least 1. Else n = DivideNum. Store n at +0x84.
-2. step = Arc / (n − 1), or Arc / n when int(Arc) == 360; divisor at least 1. Store at +0x88.
-3. Always draw rand01 r: +0x8c = r · 360, the random start arc.
-4. If type 0: set the division counter +0x80 = 0.
-
-**Count** (+0x3b0 `f_8128e010`): particles = (type != 0 ? 1 : n) · the EmissionTimeBased rate. Type 1 emits `rate`
-particles at random divisions; type 0 emits n · rate, one per division in order.
-
-**Per particle** (+0x3c0 `f_8128dc60`):
-
-1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n); type 0 takes i = +0x80.
-2. Draw rand11 q. angle (degrees) = RandomArc · q + start + step · i − Arc / 2. start = +0x8c when
-   IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc. Convert with ·0.017453292,
-   wrap to [−π, π] and take sin / cos with the game's polynomials.
-3. Position (`f_81464360`): draw rand11 u, then rand01 v. With s = sqrt(1 − u²) and φ = 2π·v:
-   x = R.x · S.x · sin(angle) + P · s · cos φ; y = P · u; z = R.z · S.z · cos(angle) + P · s · sin φ.
-   R = EmitterRadius, S = `f_81270fd0(emitter)` · EmitterShapeScale, P = EmissionPositionRandom.
-4. Direction (`f_81464530`) = normalize(sin, 0, cos). No draws.
-5. Type 0: +0x80 += 1, back to 0 at DivideNum.
-
+In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).
+Type 1 emits `rate` particles at random divisions; type 0 emits n · rate, one per division in order. The random start arc
+is drawn every batch, whether it is used or not.
 
 ### One calc frame of an `Env_Fog_0N` emitter
 
-The order is code (`EmissionTimeBasedModule`, `Emitter::EmitParticles`). With RateRandom 30, `Env_Fog_00` draws one random
-number every calc frame; `_01` and `_02` do not. So its stream depends on the number of frames. Per particle: the shape
-(`_00`, type 1: rand01, rand11, rand11, rand01; `_01` / `_02`, type 0: rand11, rand11, rand01), four randoms, the life, then
-EmissionSettings (no draw). A rejected particle has already drawn its randoms. GlobalWind has no particle init hook.
+With RateRandom 30, `Env_Fog_00` draws one random number every calc frame; `_01` and `_02` do not. So its stream depends on
+the number of frames. A rejected particle has already drawn its randoms. GlobalWind has no particle init hook.
 
 ### The captured particle sets (HF, present 1500; C from blockdump)
 
@@ -198,25 +165,17 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
 
 ### Inputs a code-only run needs, and the patch points (C unless marked)
 
-1. **The seed.** RandomType 0: `vfx_random_property_init` 0x8127e430 draws the seed from the system TinyMT (`blr x8` at
-   0x8127e494; stored at module +0x38 at 0x8127e4fc, then `vfx_random_seed` on +0x40). The system TinyMT is seeded
-   0x12345678 once ([vfx.md](vfx.md) "Recipe: randomness"), so the seed depends on every Randomness module created since boot.
-   - Patch: `PATCH_AT(0x8127e494, word(0xd63f0100), instead, x0, …)` returning a known seed in capture mode (for
-     example a hash of the eset and emitter names). x19 = the Randomness module, x20 = the creation context (+0x18 =
-     the parent, used by RandomType 1 at 0x8127e4f0).
-   - `vfx_eset_create` 0x8126f440 also draws one u32 from the system TinyMT (`blr x8` at 0x8126f500, stored at eset
-     +0x3b4, inherited by RandomType 1 children). Patch it the same way when an emitter uses RandomType 1.
-2. **The step and the creation frame.** Log the creation at `vfx_eset_create` or `vfx_emitter_init` 0x8125b9c0.
-   - The callers of `vfx_calc_job` read the step per group from mgr+0x1420 + group·4 (`ldr s8, [x8]` at 0x8007f238,
-     0x8007f930, 0x800803fc). It is 0 when the group's bit is clear, and mgr+0x141c when mgr+0x1360 == 1.
-   - The writer is `vfx_step_write` 0x82bee380: group 1 = T+0x10 (the frame ratio); groups 0
-     and 2 = `frame_seconds_from_ratio` record +0 plus `[[g_84ca2cc0]+0x1c0]` (read and zeroed); group 3 = 0 (1e-4
-     with `[x19+0x2fe]` bit 3).
-   - With `input.fixed_step` = 60 the step is exactly 1.0 (time-scale slots at 1). No step patch is needed.
-3. **The survivors.** Cast the EmissionSettings rays offline against the Phive tiles (`phive.py ray --mask 0x364`). Until
-   convex compound children are cast: take the survivors from the captured s9 records.
-4. **The wind.** GlobalWind WindImpact 0.005; the captured velocities are ~0, so positions are birth positions
-   (I: drift < 0.05 over the lifespans).
+1. **The seeds.** A RandomType 0 module's seed is drawn from the system TinyMT at 0x8127e494 (`vfx_random_property_init`
+   0x8127e430), and `vfx_eset_create` 0x8126f440 draws the eset's seed (+0x3b4, inherited by RandomType 1) at 0x8126f500.
+   The system TinyMT is seeded 0x12345678 once, so both depend on every creation since boot. `debug.seed` replaces them
+   with hashes of the names (`games/oot/patches/determinism.c`).
+2. **The step.** The callers of `vfx_calc_job` read the step per group from mgr+0x1420 + group·4 (`ldr s8, [x8]` at
+   0x8007f238, 0x8007f930, 0x800803fc). It is 0 when the group's bit is clear, and mgr+0x141c when mgr+0x1360 == 1. The
+   writer is `vfx_step_write` 0x82bee380: group 1 = T+0x10 (the frame ratio); groups 0 and 2 =
+   `frame_seconds_from_ratio` record +0 plus `[[g_84ca2cc0]+0x1c0]` (read and zeroed); group 3 = 0 (1e-4 with `[x19+0x2fe]`
+   bit 3). With `input.fixed_step` = 60 the step is exactly 1.0.
+3. **The survivors** of the ground rays can be checked offline against the Phive tiles (`phive.py ray --mask 0x364`);
+   convex compound children are not cast yet.
 
 ## The ELink: which esets are created, with their transforms (C unless marked)
 
@@ -298,9 +257,17 @@ returns **−1.0 when there is no water** on screen. So on dry land every "rate 
 | `FixedSunHigh` (119) | the same three |
 | `Heights` (113), `Gerudo` (117), `GanonCastle` (116) | DeathMountain / Gerudo / Gannon sets (in the file) |
 
-**Which value each scene has:** the writers are not traced; the old renderer's values are in [vfx.md](vfx.md)
-STOPGAP(vfx-camera-area). Unexplained (U): the HF adult capture has no Env_Grass_00, though the tree has no age
-condition.
+**Which value each scene has** (`STOPGAP(vfx-camera-area)`): the writers (`f_80e3a970`, `f_80e90180`, `f_81002c60`,
+`f_80e8dee0`) are not traced. From the captures' draws (I):
+
+| Scene | 環境エフェクトの種類 | 雲環境の種類 |
+|---|---|---|
+| Hyrule Field | `HyruleField` | `HyruleField` |
+| Kokiri Forest | `KokiriForest` | `Kokiri` |
+| Kakariko Village | `KakarikoVillage` | `FixedSunMid` or `FixedSunHigh` |
+
+The captures have clear weather (rates 0), 天候 "Bluesky" and dry land (water rate −1). Unexplained (U): the HF adult
+capture has no Env_Grass_00, though the tree has no age condition.
 
 **Other Camera roots**:
 - `Dm_Title_0000_Fog_01` (call 13), a Blend of Env_Fog_02 / _00 / _01, is the title demo's and not on the HF path.
@@ -342,10 +309,8 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
   0x80000000..0x85800000), C. U: the writer (a struct copy or a pointer computed elsewhere). Take 0.
 - The result goes to `vfx_eset_set_matrix` every frame while the eset is alive.
 
-The old renderer made esets with Matrix 0 and 4, with the offsets from the file: the
-fog, grass and dust esets at the camera matrix (`Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00`
-−3.5), `Env_CloudSetSky_00` (Matrix 4, PositionY −500) and `Env_Basic_Cloud_Final_00` (Matrix 4, PositionY −50).
-The curve-driven params (ref type 2) are below.
+Offsets in the file: `Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00` −3.5. The curve-driven params
+(ref type 2) are below.
 
 ### Curve params (reference type 2), C
 
@@ -413,7 +378,7 @@ ShaderParam2 is not set on either cloud eset: its default is 0. Rotation is in r
 - Red, Green, Blue, Alpha go to eset +0x320..+0x32c, then c14 +0x170 (`vfx_particle_stream_write` 0x81260600). Captured +0x17c:
   1.0 clouds, 0.8 `Env_Fog_02`, 0.425 `Env_Dust_Outside_01`.
 - ShaderParam0..7 go to the cloud FS block u16 (0x40 bytes) at +0x00..+0x1c: (5, 1, 0, 1, 0.75, 15, 1, 1), then
-  (0, 0, 0, 1, 0, 0, 0, 0). I: u16 is `NnVfx3CustomShaderConstantBuffer2`. Its CPU writer and +0x20..+0x3c are U.
+  (0, 0, 0, 1, 0, 0, 0, 0). u16 is custom block 2, gsys's per-eset block (`gsys::BindVfxRenderer`, `MakeSetBlock`).
 
 **The programs** (`static.Nin_Ounce_NVN2.vsetb`, `ptcl.py --keys`; all are DrawPass 5: `_0` in rt 42, `_1` in rt 4
 at 128×128; every key matches a capture draw):
@@ -454,10 +419,9 @@ The `Env_Basic_Cloud_Final_00` emitters draw blend 0 (normal), LEQUAL, no depth 
 
 - The game's reader of the .bphsc section-4 layer byte and of the stand-alone records' word +0x24 (the Phive body
   builder).
-- Convex and other compound children (shape types 0, 2, 3, 5, 9) in `phive.py ray`; many GroundObject props are convex.
 - DestroyOnGroundContact's ray (0x805ec33c..), only if a captured emitter uses it.
-- ELink leftovers ("The ELink"): the 2DVolumeFog and Obj_Sun key emitters, the area and 雲環境の種類 value writers, the
-  curve (ref 2) params, HF adult's missing `Env_Grass_00`.
+- ELink leftovers ("The ELink"): the 2DVolumeFog and Obj_Sun key emitters, the area and 雲環境の種類 value writers, HF
+  adult's missing `Env_Grass_00`.
 - The ZoraRiver waterfall's 30 instances: HF child has no `Land_HrlField_ZoraRiverFar_A_01` placement (only `_A_02_UnBake`
   and `_A_03`).
 - The eset base matrix B: the user's matrix callback (`[l20+0x68]` vfunc +8 in `elink_asset_matrix_update`) and its

@@ -4,6 +4,18 @@ Some actors are drawn before they exist. Until such an actor is created, its pla
 renderer, with one instanced model per actor type. In the Hyrule Field runs, this path drew ShadowBoard and the castle
 gate, and most of the `cull_group_node_add` calls on PlacementMgr came through it.
 
+In libs (`libs/include/game`, `libs/src/game`):
+
+- `game_ActorJudge.h`: `BindPreActor` (`actor_slot_preactor_bind`, Step 1), `ActorJudge::JudgeDisplay`
+  (`actor_display_judge`, Step 2), `JudgePresence` / `JudgePresenceDistance` (`actor_presence_judge`,
+  `actor_presence_distance`), `JudgeLoad`, the reference points `ActorJudgePoints`.
+- `game_PreActorRenderer.h`: `PreActorRenderer` (`actor_preactor_render_update`, Step 3): collect, sort and group the
+  slots, the instance records and their draw bit.
+- `game_PrecomputedCulling.h`: `PrecomputedCulling` (`cull_precomputed`, `pcc_hash_hidden`, the two file parsers).
+
+This page keeps what is not in libs (the gather, the near test, when the display set updates, the create pass and the
+deletion rule) and the facts the code does not show.
+
 Claims are marked C (read from the code), I (inferred) or U (unknown). C unless marked.
 
 ## Recipe: the pre-actor placements
@@ -46,17 +58,10 @@ Claims are marked C (read from the code), I (inferred) or U (unknown). C unless 
   - slot+0x10: an extra display radius (NaN when unused);
   - slot+0xac: a parent index (-1 when the slot has no parent).
 
-### Step 1: eligibility, slot+0x98 bit 13 (`actor_slot_preactor_bind` 0x83b044d0)
+### Step 1: eligibility, slot+0x98 bit 13
 
-Bit 13 (0x2000) is set iff both of these hold (0x83b04504..0x83b04578):
-- info+0xbc bit 15 is set (UsePreActorRenderer);
-- either info+0xbc bit 18 is set, or the type's ModelProjectName is non-empty and its PreActorRenderInfo is loaded
-  (+0x3c bit 8).
-
-  When ModelProjectName is empty, the strings at `[info+0xc8]`+0x58 / +0x78 decide instead.
-
-Otherwise bit 13 is cleared. Bit 21 copies info+0xbe bit 4, and bit 11 (0x800) is set when bit 13 is set
-(0x83b0457c..0x83b045b0).
+`game::BindPreActor` (`actor_slot_preactor_bind` 0x83b044d0). Bit 13 needs UsePreActorRenderer and either info+0xbc bit
+18 or a loaded PreActorRenderInfo.
 
 ### Step 2: the display test, slot+0x98 bit 12
 
@@ -66,75 +71,26 @@ updates" below).
   update+0xa8. The judge J = `[[0x84eb1888]]` is passed in. For a slot whose info+0xbc bit 15 is set, the gather first
   tests point 0 only (0x8036d354..0x8036d438):
   - R0 = LoadRadius (row+0xb4) + UnloadRadiusOffset (row+0xdc) when both are ≥ 0, else −1;
-  - R = `actor_display_radius_scale`(R0, slot) (the scale rule of item 3 below), plus slot+0x10 when it is not NaN;
+  - R = `actor_display_radius_scale`(R0, slot) (the scale rule, libs `ScaleActorRadius`), plus slot+0x10 when it is not NaN;
   - `actor_point_distance_test`(R, P₀, slot+0x18, row+0xb8) must pass, or the slot is not gathered.
 - **The near test.** For each gathered slot, J's vfunc +0x90, `actor_display_judge_any` 0x82c4ee80, runs first
   (0x83b037d8). It returns false when J+0xe8 bit 0 is set or R0 = row+0xa8 < 0. Otherwise it tests the points in order
   0..6 with the scaled radius and returns true on the first pass. When it returns true, slot+0x98 bit 7 is cleared, and
   `slot_presence_notify`(slot) runs when the old (+0x98 & 0x800783) was 0x80.
-- **Test.** For each slot with bit 13 set, bit 12 (0x1000) = J's vfunc +0x48 applied to the slot (0x83b03908..0x83b0394c).
-  The vfunc is called on the slot's "Reference"-linked parent instead when that parent exists and either g_84eb1940+0x268
-  bit 0 is set or info+0xbc bit 23 is set.
+- **Test.** For each slot with bit 13 set, bit 12 (0x1000) = J's vfunc +0x48 applied to the slot (0x83b03908..0x83b0394c):
+  `actor_display_judge` 0x8036e940, libs `game::ActorJudge::JudgeDisplay`. The vfunc is called on the slot's
+  "Reference"-linked parent instead when that parent exists and either g_84eb1940+0x268 bit 0 is set or info+0xbc bit 23
+  is set. (I: J's vtable is 0x84b46a68, the only vtable whose +0x30 slot holds the default that
+  `actor_grid_slots_gather` compares against.)
 
-J+0x48 is `actor_display_judge` 0x8036e940. (I: J's vtable is 0x84b46a68, the only vtable whose +0x30 slot holds the
-default that `actor_grid_slots_gather` compares against.)
-
-1. **Early outs.** Several flag tests return before any distance is computed:
-   - the precomputed culling gate ("Recipe: precomputed culling" below): false;
-   - the word `[info+0]`+0x58 has bit m set, m the mode of `[[g_84c9e898]+0x578]` vfunc +0x38 (0 or 1; 2 counts as
-     0): false (0x8036e968..0x8036e9cc);
-   - slot+0x9c bit 6 set: false;
-   - slot+0x14 bit 2 and slot+0x98 bit 1 both set: false;
-   - slot+0x98 bit 15 set: the branch at 0x8036eb2c. It returns true for a slot whose
-     (+0x98 & 0x803681) == 0x3000.
-2. **The radius.** R0 = DisplayRadius, the float at row+0xa8. If R0 < 0, the slot is displayed (true).
-3. **The scale rule.** With s = slot+0x48..+0x50, the enum at row+0x80 (I: ApplyScaleType, the parser's field before
-   CalcPriority at +0x84) gives R:
-
-   | row+0x80 | R |
-   |---|---|
-   | 0 | R0 · min(max(s), 100) |
-   | 1 | R0 · min(max(s), 10) |
-   | 2 | R0 · min(max(s), 2) |
-   | 4 | R0 · \|s\| |
-   | 5 | R0 + max(s) |
-   | 6 | R0 + \|s\| |
-   | 7 | R0 + sx + sy |
-   | 8 | R0 |
-   | any other | R0 · max(s) |
-
-   When info+0xbc bit 0 is set, slot+0x9c bits 1..3 choose instead:
-   - 1: R0 + |s|;
-   - 0: R0 + max(s);
-   - any other value: the row+0x80 table above.
-
-   Then R += slot+0x10 when slot+0x10 is not NaN.
-4. **The points.** There are seven reference points P_k, double-buffered at J+0x10 + 0xc·(2k + (J+0xb8 bit k)), for
-   k = 0..6. A point whose x has the bit pattern 0x7fc00000 is skipped. See "The reference points" below.
-5. **The distance type.** The type is row+0xac (I: DisplayRadiusDistanceType, the parser's field after DisplayRadius),
-   mapped through the 12-entry table 0x83f10410 = {0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23}; types above 11 become
-   0. With d = P_k − the slot position (slot+0x18 / +0x1c / +0x20):
-   - type 1: d.x² + d.z² ≤ R²;
-   - type 4 (10): |d.x| + |d.y| + |d.z| ≤ R; type 5 (11): |d.x| + |d.z| ≤ R;
-   - type 8 (20): the largest of |d.x|, |d.y|, |d.z| ≤ R; type 9 (21): the larger of |d.x|, |d.z| ≤ R;
-   - any other type: d.x² + d.y² + d.z² ≤ R².
-
-   Point 1 is not tested (0x8036eccc goes from point 0 to point 2). Points 0 and 2..5 use this test inline. Point 6
-   goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), the same test as a function. (C; libs
-   `game::ActorJudge`.)
-6. **The result.** The slot is displayed iff any point passes.
+The test's early outs, the scale rule (`actor_display_radius_scale`, libs `ScaleActorRadius`) and the distance types
+(`actor_point_distance_test` 0x8036d850, libs `TestActorPointDistance`) are in libs. Point 1 is never tested.
 
 ### The reference points
 
-The points live in P = J+8, an object with vtable 0x84bb9818 (J's vfunc +0x98, `f_8036bfd0`, returns J+8). Its
-vfuncs are:
-- +0x20, `actor_judge_point_set` 0x83218680(P, pos, k), for k ≤ 6:
-  - It writes pos into the copy that readers do not use: 2k + 1 − (bit k of P+0xb0, which is J+0xb8).
-  - When pos.x is NaN it writes (0, 0, 0) instead.
-  - It then flips bit k (`ldclr` / `ldset`), so readers see the new value.
-- +0x38, `actor_judge_point_get` 0x8036c550(P, out, k): copy 2k + bit k; false when its x is NaN.
-- +0x40: the count, 7.
-- +0x48, 0x83218780: calls +0x20 with k + 2.
+Seven points, two copies each (libs `game::ActorJudgePoints`: `actor_judge_point_set` 0x83218680 writes the copy readers
+do not use and flips the bit; `actor_judge_point_get` 0x8036c550). They live in P = J+8 (vtable 0x84bb9818; J's vfunc
++0x98, `f_8036bfd0`, returns J+8).
 
 The writer of point 0 is `f_832c4c40` (the player function that also writes the env player words; see
 `blocks-environment.md`). At 0x832c6524 it calls P's vfunc +0x20 with (P, the player position at sp+0x130, 0). P comes
@@ -176,57 +132,17 @@ A point without a value gets the cell −1. Then:
 So with the player standing still and the timer not expired, the display bits keep their last values. This is why
 the judge did not run at p1500 in the HF run.
 
-### Step 3: collection, groups and instance records (`actor_preactor_render_update` 0x83b0a9e0)
+### Step 3: collection, groups and instance records
 
-`actor_preactor_job` calls this function at +0x530 and +0x6d8, which gives the lrs 0x80b1ae84 and 0x80b1b02c.
-
-1. **Collect.** The slots with (slot+0x98 & 0x803681) == 0x3000 go into the list +0x5d0 (0x83b0acc4). That is, bits 12
-   and 13 are set and bits 0, 7, 9, 10 and 23 are clear.
-2. **Sort and group.** The list is heap-sorted by actor type, `[slot+0x58]`+0x10, then by slot address, both descending. It is cut into
-   one group per type at +0x5e0. Each group record is four halfwords:
-   - +0: the type;
-   - +2: the first index;
-   - +4: the count in bits 0..13, bit 15 when any slot has a parent (+0xac != -1), bit 14 kept;
-   - +6: the number of slots with a parent before this group.
-3. **The type's model.** For each group, l12 = `f_83b06a60`(g_84eb1940, type) is the type's model. X = `[l12+0x48]` is its
-   instance set (see `shadows.md`, "Recipe: instanced models"). The buffer half is B = a0 + (~a0+0x528 & 1)·0x280.
-4. **Each slot's instance record** (0x98 bytes):
-   - A slot without a parent takes B+0x68 + i·0x98.
-   - A slot with a parent takes the next record of B+0x78.
-   - The pair {slot, record} goes to B+0x58 + i·0x20.
-
-   The record is filled at 0x83b0bc48..0x83b0bcd0:
-   - +0x30..+0x58, the 3×4:
-     - no parent: the slot's 3×4;
-     - with a parent: the slot's 3×4 composed with the parent's matrices at +0xe8 and +0x1a8 of `[[l12…+0x30]+idx·0x20]`
-       (I: the parent model's bone or world matrix).
-   - +0x60..+0x68: the slot scale × info+0xb0..+0xb8;
-   - +0x86 bit 1 is set.
-
-   The record's draw bit, +0x86 bit 0, is written at 0x83b0b914..0x83b0b958 and 0x83b0bb88. It is set iff
-   (slot+0x98 & 0x800f83) == 0x800: bit 11 set and bits 0, 1, 7, 8, 9, 10 and 23 clear. For a type with info+0xbc
-   bit 17 (row byte +0xe1) it is cleared again, and slot+0x98 bit 14 is set, when the slot has a "Reference" link
-   (the links from slot+0xf4 in `[[g_84eb1940+0x260]+0x28]`, 0x20 bytes each) whose target slot T is one of these:
-   - (T+0x98 & 0x800f83) != 0x800;
-   - T's PreActorRenderInfo (T+0x68) has +0x3c bit 16 and T is in this frame's collected list.
-
-   Otherwise slot+0x98 bit 14 is cleared. A record without the draw bit is not culled per view and not drawn
-   (`shadows.md`, "Recipe: the per-view instance cull", step 2, item 2). In the HF run `verify_hf_seed`, 9 of 1897 instances
-   had the bit clear.
-
-   Then these run:
-   - `model_world_matrix_set_full`(record, X+0x40) when X exists;
-   - `f_83b0d8c0`;
-   - `f_83b0ea10` (the bake words).
-5. **Register.** The model is registered with `cull_group_node_add` at 0x83b0c138.
+`game::PreActorRenderer` (`actor_preactor_render_update` 0x83b0a9e0, called by `actor_preactor_job` at +0x530 and
++0x6d8). It collects the slots with (slot+0x98 & 0x803681) == 0x3000, groups them by type and fills one instance record
+per slot. A record's draw bit (+0x86 bit 0) is set iff (slot+0x98 & 0x800f83) == 0x800; in the HF run
+`verify_hf_seed`, 9 of 1897 instances had it clear. A record without it is not culled per view and not drawn.
 
 The displayed records are then culled per view like any instanced model: near, the 4 side planes and the occluder
 (`shadows.md`, "Recipe: the per-view instance cull"). There is no far test and no other per-instance distance test on
 that path. Which placements reach this point is decided by the display test above, including its precomputed
 culling gate (next recipe): that gate, not the occluder, removes most placements that a radius-only rule keeps.
-
-The first loop of the same function (0x83b0aac4..0x83b0acc0) is separate. It ranks the PreActorRenderInfo loads by J's
-vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 
 ### Open
 
@@ -255,135 +171,28 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
   and its shapes' records, as any non-instanced model (`shadows.md`, "Recipe: the per-view instance cull", last
   paragraph, and "Recipe: the per-cascade CPU cull").
 
-## Recipe: precomputed culling (C unless marked)
+## Recipe: precomputed culling
 
-Each scene ships a precomputed visibility set. `actor_display_judge` 0x8036e9d8..0x8036eab8 (and 0x8036fcec..) hides a
-placement when its Hash is in the culled list of every active box.
+Each scene ships a precomputed visibility set: `PreComputedCulling/<scene>/Boxes.bbox` and one
+`PreComputedCulling/RuntimeId/<box id>.bcul` per box. `actor_display_judge` 0x8036e9d8..0x8036eab8 hides a placement
+when its Hash is in the culled list of every active box. All of it is libs `game::PrecomputedCulling`: the file
+formats, the base positions, the streaming of the lists by box, the gate and its event exceptions. What the code does
+not show:
 
-**The files** (both zstd-compressed in romfs, little-endian).
-
-`PreComputedCulling/<scene>/Boxes.bbox`, read by `pcc_bbox_parse` 0x80bfedf0:
-
-| Offset | Type | Meaning |
-|---|---|---|
-| 0 | u32 | Version. The parser rejects anything but 2 (0x80bfee4c). |
-| 4 | u32 | Box count. It only sizes the pool (40 bytes a box); the parser rejects 0. |
-| 8 | 44 bytes × n | Records, read until the end of the file. |
-
-| Record offset | Type | Meaning |
-|---|---|---|
-| 0 | u64 | The box id. |
-| 8 | 3 floats | Centre c. |
-| 0x14 | 3 floats | Read and dropped (0x80bfefd8..0x80bff000). |
-| 0x20 | 3 floats | Half-extents h. |
-
-The box in memory is id, min = c − h, max = c + h (0x80bff0a0..0x80bff0c0). One box is patched in code: id
-`0x939c55348b5b2455` (Water Temple, centre (34.5, 108, −9.5)) gets h.x + 12 (0x80bff098). In Hyrule Field the boxes
-are 8 units apart with half-extents of 11 in x and z, so a point is in up to four boxes per layer.
-
-`PreComputedCulling/RuntimeId/<id as 16 lowercase hex digits>.bcul`, read by `pcc_bcul_parse` 0x82be0e10:
-
-| Offset | Type | Meaning |
-|---|---|---|
-| 0 | u32 | Version. The parser rejects anything but 2 (0x82be0ea8). |
-| 4 | u64 | The box id (stored, not checked). |
-| 0xc | u32 | Stored, not used (0 in the files). |
-| 0x10 | u32 | Count. It only sizes the set: 2 × max(count, 1) slots. |
-| 0x14 | u64 × n | Placement Hashes hidden from that box, read until the end of the file. |
-
-**The manager** M = `[g_84ca0980]`; `cull_precomputed` 0x82bde830 is its per-frame update. The box file loads once
-per scene (M+0x50 goes 0, 2, 5; the update does nothing else until it is 5). The lists are streamed by box.
-1. **Base positions** (at most 10, 0x82bded84..0x82bdf4bc), in this order:
-   - the camera's eye e, taken from the view matrix of `[[g_84c9e888]+0x268]` (stored at M+0xa0..+0xa8);
-   - (e.x, p.y, e.z), where p is the player position that `f_832c4c40` stores at M+0xac every frame
-     (0x832c62bc). It is added at 0x82bdf3d0..0x82bdf434 only when no event is running
-     (`[[g_84c9e090]+0x68]` is null), the scene name does not start with "CrumblingGanonCastle", neither e.x nor p.x
-     is the NaN marker 0x7fc00000, and the two tests before it pass (a game flag with name hash 0xdca9ed78 and two
-     bytes at +0x9bc / +0x9bd of a player component: I, not traced further);
-   - the positions registered since the last update (M+0xf8, count M+0x108). `pcc_base_pos_add` 0x82be02d0
-     registers the judge's reference points 2..6 when they have a value (`f_8036c3f0`), and scripted positions use
-     the same list ("OneShotAddPreComputedCullingBasePos"). In the Hyrule Field runs those points are empty.
-2. **Active boxes** (M+0x1c0, count M+0x1d0): every box that contains a base position p, with all six compares
-   inclusive: min.x ≤ p.x ≤ max.x, min.y ≤ p.y ≤ max.y and min.z ≤ p.z ≤ max.z (0x82bdf54c..0x82bdf5a4).
-3. **Streaming.** A box becomes a load candidate when its bounds, grown by a margin m in x and z and by 10 in y,
-   contain a base position; m is 10, or 22 while an event runs (0x82bdf4f4..0x82bdf5fc). The candidates are
-   ordered by a priority of 200000 (the box contains the position) or 100000, minus 10 × the distance from the
-   position to the box centre (0x82bdf610..0x82bdf660). Each candidate without an entry gets one from the pool
-   (M+0x198, count M+0x190) and its file is queued for a worker thread (0x82bdf874..0x82bdfadc). Outside events,
-   an entry is released when its box, grown by 20 in x and z and 25 in y, contains no base position
-   (0x82bdf6fc..0x82bdf790, 0x82bdfb10..0x82bdfc90).
-4. **Activation** (0x82bdfcd0..0x82bdff2c). When the active set differs from the previous update's set, the
-   update clears byte +0xc of every entry and sets M+0x4c bit 7. From then on, every update tries to finish: when
-   every active box has a loaded entry it sets byte +0xc = 1 on those entries, sets bit 11 of the placement grid's
-   word G+0xfc (which re-runs the display update) and clears bit 7. When an active box's list is not loaded yet,
-   bit 7 stays set and the next update tries again.
-
-**While a list is still loading, nothing is hidden.** The gate below requires bit 7 clear, so between a change of
-the active set and the arrival of the last list, the gate lets every placement through to the radius test. The
-re-run of the display update is requested only when the lists are complete, so a placement's state changes then
-at the latest. At a settled frame every active list is loaded.
-
-**The set.** `pcc_bcul_parse` puts a file's Hashes into an open-addressing set (index = Hash mod size, linear
-probing, 0x82be15d0..0x82be162c). A Hash below 0x40 sets a bit in a 64-bit mask instead (0x82be1594). A
-duplicate Hash makes the parse fail.
-
-**The hard-coded exceptions.** The parser drops these 35 Hashes from every list (the compare tree at
-0x82be1230..0x82be1588), so these placements are never hidden. The code holds only the constants; the placements
-are large or far-visible scenery, so the list reads as a hand-made correction of the precomputed data (I).
-
-| Hash | Placement file | Gyaml |
-|---|---|---|
-| `0x0b540899e75c7f50` | Graveyard_Adult_Dynamic | Land_RoyalFamilyTomb_Wall_B_03 |
-| `0x26bde1f70b1507c7` | HyruleField_Child_Static | Land_HrlField_DekuTreeFar_A_01 |
-| `0x38d7859c8cdfd532` | HyruleField_Adult_Static | Land_HrlField_MiddleMountain_A_01_UnBake |
-| `0x3eaa6e92d881146c` | SacredForestMeadow_Child_Dynamic | Land_SacredForest_Prop_A_06 |
-| `0x4259f12ec4080833` | HyruleField_Child_Static | Land_HrlField_Middle_Cliff_A_03 |
-| `0x42a98fa446a0626e` | GerudoValley_Adult_Dynamic | Land_GerudoValley_Cliff_M_01 |
-| `0x44fcb5f58bfc8cdd` | DodongoCavern_Dynamic | Land_DodongoCave_FieldProp_A_11 |
-| `0x451eb0c209f8416b` | ForestTemple_Dynamic | Land_ForestTemple_DoorFrame_A_05 |
-| `0x4540f9e12e2525b0` | CrumblingGanonCastle_Static | Land_CrumblingGanonCastle_CollapseTower_B_24 |
-| `0x57d63c31a8017fb8` | Graveyard_Adult_Dynamic | Land_RoyalFamilyTomb_Wall_B_01 |
-| `0x5b8ff90e8ea9ce19` | HyruleField_Adult_Static | Land_HrlField_DekuTreeFar_A_01 |
-| `0x60dbd4c3c9daf7a0` | CrumblingGanonCastle_Static | Land_CrumblingGanonCastle_CollapseTower_B_23 |
-| `0x7555bb5cd3bb3032` | HyruleField_Adult_Dynamic | Land_LakeHrl_LakeBottomRock_A_03 |
-| `0x789ec948c8db9520` | GerudoTrainingGround_Dynamic | Land_GerudoTraining_Carpet_A_01 |
-| `0x7e33df1d6ee28f26` | DodongoCavern_Dynamic | Land_DodongoCave_Prop_A_14 |
-| `0x7fdccb196f146e8a` | HyruleField_Adult_Dynamic | Land_HrlField_Middle_Cliff_A_04 |
-| `0x86308fd0347ff324` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
-| `0x8afbb202ca27d066` | HyruleField_Adult_Dynamic | Land_HrlField_ZoraWaterfall_A_01 |
-| `0x8b2b77dcfebebe13` | GerudoValley_Adult_Static | Land_GerudoValley_Cliff_L_01 |
-| `0x8e7a7af8220dc5f5` | WaterTemple_Dynamic | Land_WaterTemple_DecoBrickWall_A_02 |
-| `0x95d1a47768d727fb` | HyruleField_Child_Dynamic | Land_HrlField_Middle_Cliff_A_04 |
-| `0x9872dd60f74177cf` | ForestTemple_Static | Obj_WaterPlane_A_01 |
-| `0xb291fca5625d69fe` | GerudoValley_Adult_Dynamic | Land_GerudoValley_Landscape_Cliff_I_01 |
-| `0xbff5762958c84414` | WaterTemple_Dynamic | Land_WaterTemple_DecoBrickWall_A_03 |
-| `0xcfab7bc90d9c8249` | GerudoTrainingGround_Dynamic | Land_GerudoTraining_DoorFrame_B_09 |
-| `0xd68d4d262340bf4e` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
-| `0xdbdb7123ffc211f9` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
-| `0xdfcf512b2caf19a6` | DodongoCavern_Dynamic | Land_Goron_Prop_A_44 |
-| `0xdff5b808cda490a0` | HyruleField_Child_Dynamic | Land_HrlField_ZoraWaterfall_A_01 |
-| `0xe7782f5fa5620bee` | DodongoCavern_Dynamic | Land_DodongoCave_02_Step_A_01 |
-| `0xe8a6e818c97bf852` | HyruleField_Adult_Static | Land_HrlField_Middle_Cliff_A_03 |
-| `0xe99e0ba2dc694700` | SacredForestMeadow_Adult_Dynamic | Land_SacredForest_Prop_A_06 |
-| `0xe9fddee5b982baea` | ForestTemple_Static | Obj_WaterPlane_A_01 |
-| `0xfc0faaf5ea14682f` | HyruleField_Adult_Static | Land_HrlField_MiddleMountain_A_01_UnBake |
-| `0xfe04dc2b58c53b37` | DodongoCavern_Dynamic | Land_DodongoCave_02_Step_A_01 |
-
-The whole feature is also off during two events: while an event runs (`[[g_84c9e090]+0x68]` is not null) and its
-name is "Dm_Kokiri_0030" or "Dm_Title_0000", the update sets M+0x4c bit 8 and returns (0x82bde9b8..0x82bdf1a8).
-It clears the bit when no event runs (0x82bde8fc).
-
-**The gate.** It applies when (M+0x48 & 0x1003) == 0x1003, M+0x4c has bit 6 and not bits 7 or 8, M+0x50 == 5 and
-M+0x1d0 != 0. Then the slot is not displayed when its Hash (slot+0x88) is found in the set of every entry of
-M+0x198 whose byte +0xc is 1. One active entry without the Hash, or one whose set is not loaded, lets the slot
-through to the radius test.
-
-**Checked against Hyrule Field** (`verify_hf_batch15`, camera eye (−0.045, 152.0, 28.33), six active boxes; the
-second base position adds no box there for any p.y from 142 up). Of the
-1469 placements that the eligibility, gather and DisplayRadius rules keep, the gate hides 392. The game's instance
-walk holds 949 instances and every one of them is kept by the gate. The other 128 kept placements are all the only
-displayed placement of their type: such a type's model has no instance list in the walk, so their absence there is
-walk coverage, not absence from the game.
+- **The hard-coded exceptions.** The box file parser patches one box (id `0x939c55348b5b2455`, Water Temple: h.x + 12),
+  and `pcc_bcul_parse` drops 35 Hashes from every list, so those placements are never hidden. They are large or
+  far-visible scenery (Hyrule Field cliffs and mountains, Water Temple pillars, Dodongo's Cavern props): I, a hand-made
+  correction of the precomputed data.
+- **While a list is still loading, nothing is hidden.** The gate requires M+0x4c bit 7 clear, so between a change of
+  the active set and the arrival of the last list, the gate lets every placement through to the radius test. At a
+  settled frame every active list is loaded.
+- **Hyrule Field** has boxes 8 units apart with half-extents of 11 in x and z, so a point is in up to four boxes per
+  layer.
+- **Checked against Hyrule Field** (`verify_hf_batch15`, camera eye (−0.045, 152.0, 28.33), six active boxes; the
+  second base position adds no box there for any p.y from 142 up). Of the 1469 placements that the eligibility, gather
+  and DisplayRadius rules keep, the gate hides 392. The game's instance walk holds 949 instances and every one of them is
+  kept by the gate. The other 128 kept placements are all the only displayed placement of their type: such a type's
+  model has no instance list in the walk, so their absence there is walk coverage, not absence from the game.
 
 **Real actors are not gated by their own Hash (C).** The gate above is the pre-actor display test only. A
 placement whose real actor exists is drawn by that actor, whatever the lists say about its Hash. The actor code
@@ -434,19 +243,7 @@ the actor-side box table.
 ## Recipe: the actor presence judge (real actors)
 
 This decides when a placement's real actor is created. It shares the slots, the judge J and the points with the
-pre-actor recipe above.
-
-### The ActorInfo row fields (C, the parser `f_805cb760`)
-
-| Row offset | Field | Stored at |
-|---|---|---|
-| +0x80 | ApplyScaleType | |
-| +0x88, +0x8c | CalcRadius, CalcRadiusDistanceType | 0x805cbc0c |
-| +0x94 | CreateRadiusOffset | 0x805cbc98 |
-| +0xa4 | DeleteRadiusOffset | 0x805cbd20 |
-| +0xa8, +0xac | DisplayRadius, DisplayRadiusDistanceType | 0x805cbd40 |
-| +0xb4, +0xb8 | LoadRadius, LoadRadiusDistanceType | 0x805cbdbc |
-| +0xdc | UnloadRadiusOffset | 0x805cbf24 |
+pre-actor recipe above. The judge itself is in libs (below); the create pass and the deletion rule are not.
 
 ### The deletion rule (`actor_calc_one` 0x800b3ce0, 0x800b46f8..0x800b47f4; C unless marked)
 
@@ -560,55 +357,12 @@ It also has other callers (`f_800b5400`, `f_82c38140` and others), which are U.
 
 ### `actor_presence_judge` 0x800bca80 (J vfunc +0x68)
 
-Returns true when the actor should exist:
-1. **Gates.** It first consults the slot's own conditions; each failure returns false:
-   - the word `[info+0]`+0x58: bit m set returns false, where m is the mode from `[[g_84c9e898]+0x578]` vfunc +0x38
-     (0 or 1; 2 counts as 0; other modes skip this test);
-   - slot+0x14 bit 2: a time-of-day test (`g_84c9e860`, or `g_84c9f680` when +0x14 bit 0 is set) whose result is
-     compared with +0x14 bit 1;
-   - slot+0x14 bit 3: the Hash slot+0x88 found with flag byte 1 in the save table `[[g_84c9e180]+0xc60]` (a binary
-     search over 16-byte entries) sets slot+0x98 bit 0 and returns false.
-
-   These tests also set or clear slot+0x98 bits 0 and 1, calling `f_80713fd0` (I: remove) or `slot_presence_notify` (I: restore).
-2. **J+0xe8 == 1.** It returns false when info+0xbc bit 17 is set or (info+0xbc & 0x108000) == 0x100000, and true
-   otherwise.
-3. Otherwise, when slot+0x98 bits 23 and 2 are clear, the result is `actor_presence_distance` 0x800bcd80(0, J, slot,
-   slot+0x18, 0). Otherwise it is true.
+libs `game::ActorJudge::JudgePresence`: the slot's gates (the world mode word, the time-of-day test, the save table),
+then J+0xe8, then `actor_presence_distance`.
 
 ### `actor_presence_distance` 0x800bcd80
 
-With row = info+0xc8, and with no row giving R = −1:
-
-1. **The radius.**
-   - When slot+0x9c bit 6 is set: R = row+0xa8 (DisplayRadius), with type row+0xac.
-   - Otherwise, with L = CalcRadius (row+0x88), O = CreateRadiusOffset (row+0x94) and C = O + L when O ≥ 0 and
-     L ≥ 0, else −1 (0x800bce0c..0x800bce64):
-     - info+0xbc bit 15 set (pre-actor types): R = CalcRadius + CreateRadiusOffset, with CalcRadiusDistanceType
-       (row+0x8c);
-     - otherwise: R = DisplayRadius + max(C − L, 0), that is DisplayRadius + CreateRadiusOffset, with
-       DisplayRadiusDistanceType (row+0xac).
-
-   When R < 0, the result is true.
-2. **Scale.** R' and the type come from `actor_display_radius_scale`(R, slot) (see Step 2).
-3. **Per-placement offsets.** E is added to R':
-   - When slot+0x9c bit 4 and J+0xe9 bit 0 are both set: E = −250.
-   - Otherwise, by the Hash slot+0x88 (0x800bcf00..0x800bd0d4):
-
-     | Hash | E |
-     |---|---|
-     | 91d23958400ff1b9, b3b35910830a7a39 | −2000 |
-     | 084605cd93612695, 39d722343a4a5761 | 220 |
-     | 3d26c2653580ccd7 | 100 |
-     | bdc498f0b697e4fd, d96d392bfe06391f, e13465e8025641b1, eed3f3ccb08202ab, 297d1f5578fa3632, 38948616355060a4, 6df24fd8024a31a9, 6e921180739f3878 | 120 |
-     | any other | 50 when slot+0x9c bit 12 is set (70 for 37ecab662853c6c8), else 0 |
-
-   Then D = max(0, R' + E + slot+0x10 (0 when NaN)).
-4. **The vertical band.** H is the float at `[info+0]`+0x64 (when `[info+0]` exists). The band is
-   up = H and down = H. When info+0xbc bit 7 is set, up = 2H/3 and down = 4H/3; when bit 8 is set, up = 4H/3 and
-   down = 2H/3. A bound of 0 or less is not tested.
-5. **The points.** Point 0 with D, then points 2, 3, 4, 5 and 6 with D + 40. Point 1 is not tested. For each point
-   with a value:
-   - `actor_point_distance_test`(radius, P, slot+0x18, type) must pass;
-   - when tested, P.y ≤ slot.y + up and P.y ≥ slot.y − down.
-
-   The result is true at the first point that passes, and false otherwise.
+libs `game::ActorJudge::JudgePresenceDistance`. For pre-actor types R = CalcRadius + CreateRadiusOffset with
+CalcRadiusDistanceType; for the others DisplayRadius + CreateRadiusOffset with DisplayRadiusDistanceType; DisplayRadius
+alone while slot+0x9c bit 6 is set. Then the scale rule gives R', hard-coded offsets E for a few Hashes give D = max(0, R' + E + slot+0x10 + a0), then the
+vertical band H = `[info+0]`+0x64 and the points (point 0 with D, points 2..6 with D + 40). U: what `[info+0]` is.
