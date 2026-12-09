@@ -420,6 +420,26 @@ bool ShaderResourceBase::ShareTextures(const RendererData& data, const RendererR
     return true;
 }
 
+void ShaderResourceBase::RegisterVariationTextureViews() {
+    for (s32 v = 0; v < variations.count; ++v) {
+        ResourceArray<TextureListEntry>& textures = variations.pItems[v].textures;
+        for (s32 i = 0; i < textures.count; ++i) {
+            TextureListEntry& entry = textures.pItems[i];
+            if (entry.pTexture != nullptr) entry.texture = TextureSlotRef(*const_cast<TextureResource*>(entry.pTexture));
+        }
+    }
+}
+
+void ShaderResourceBase::RegisterVariationSamplers(const void* pRegister, u64 userData) {
+    for (s32 v = 0; v < variations.count; ++v) {
+        ResourceArray<TextureListEntry>& textures = variations.pItems[v].textures;
+        for (s32 i = 0; i < textures.count; ++i) {
+            TextureListEntry& entry = textures.pItems[i];
+            engine::CallCode<void>("vfx_sampler_register", pRegister, &entry.sampler, &entry.samplerInfo, userData);
+        }
+    }
+}
+
 void ParticleResource::FindValues() {
     // Leaves the pointer as it is when the value has another type
     const auto find = [this](auto** ppOut, auto finder, std::string_view name) {

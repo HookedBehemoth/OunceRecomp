@@ -1749,7 +1749,9 @@ static_assert(sizeof(EmitterSetDestroyInfo) == 0x18);
 
 struct SystemInfo {
     u8 reserved00[0x10] = {};
-    u64 values[8] = {};                 // +0x10..+0x48: Initialize copies them to the System's +0x960
+    // +0x10..+0x48: Initialize copies them to the System's +0x960. [0] the sampler register (game code), [1] its user
+    // data, [2] the texture view register, [3] its user data (System::EntryResource)
+    u64 values[8] = {};
     u64 gpuHeapSize = 0;                // +0x50
     u64 gpuHeap2Size = 0;               // +0x58
     u64 sortBufferSize = 0;             // +0x60: each worker's sort storage (f_812baf30)

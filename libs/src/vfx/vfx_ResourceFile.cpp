@@ -176,6 +176,44 @@ const TextureResource* Resource::FindTexture(u64 textureId) const {
     return (*m_TextureFiles)[it->second.file].pFile->ppTextures[it->second.texture];
 }
 
+namespace {
+
+// f_81272220 / f_812722e0 and f_81269d80 / f_81269f00: each emitter's renderer resources
+template <typename F>
+void ForEachRendererResource(const ResourceArray<EmitterSetOwner*>& setOwners, F&& fn) {
+    for (s32 s = 0; s < setOwners.count; ++s) {
+        const EmitterSetOwner& setOwner = *setOwners.pItems[s];
+        for (s32 e = 0; e < setOwner.emitterOwnerCount; ++e) {
+            const EmitterOwner& owner = *setOwner.ppEmitterOwners[e];
+            for (s32 r = 0; r < owner.rendererResourceCount; ++r) fn(*owner.ppRendererResources[r]);
+        }
+    }
+}
+
+}  // namespace
+
+void Resource::RegisterSamplers(const void* pRegister, u64 userData) {
+    if (!m_IsReady) return;
+    ForEachRendererResource(m_EmitterSetOwners,
+                            [&](RendererResource& resource) { resource.RegisterSamplers(pRegister, userData); });
+}
+
+void Resource::RegisterTextureViews(const void* pRegister, u64 userData) {
+    if (!m_IsReady) return;
+    for (const TextureFileEntry& file : *m_TextureFiles) {
+        if (file.pFile == nullptr || file.pFile->pTextureDic == nullptr) continue;
+        const s32 count = *reinterpret_cast<const s32*>(static_cast<const u8*>(file.pFile->pTextureDic) + 4);
+        for (s32 i = 0; i < count; ++i) {
+            auto* pTexture = const_cast<TextureResource*>(file.pFile->ppTextures[i]);
+            if (pTexture == nullptr) continue;
+            nn::gfx::DescriptorSlot slot{};
+            engine::CallCode<void>("vfx_texture_view_register", pRegister, &slot, GetTextureView(*pTexture), userData);
+            TextureSlotRef(*pTexture) = slot;
+        }
+    }
+    ForEachRendererResource(m_EmitterSetOwners, [](RendererResource& resource) { resource.RegisterTextureViews(); });
+}
+
 Primitive* Resource::FindPrimitive(u64 meshId) const {
     const auto it = m_Primitives->find(meshId);
     return it != m_Primitives->end() ? it->second : nullptr;

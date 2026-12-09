@@ -889,7 +889,14 @@ bool System::EntryResource(const void* pData, s32 id, u64 userData, std::string_
     loadInfo.userData = userData;
 
     if (resource.IsReady()) resource.Release(loadInfo);
-    if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), name)) return true;
+    if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), name)) {
+        // Its descriptor slots, through the registers the system was given (f_812abd60)
+        if (m_InfoValues[0] != 0) resource.RegisterSamplers(reinterpret_cast<const void*>(m_InfoValues[0]), m_InfoValues[1]);
+        if (m_InfoValues[2] != 0) {
+            resource.RegisterTextureViews(reinterpret_cast<const void*>(m_InfoValues[2]), m_InfoValues[3]);
+        }
+        return true;
+    }
     // What a failed load set up goes, as in the engine (f_812abd60: f_81273c00): a later entry sets it up again
     resource.Release(loadInfo);
     return false;

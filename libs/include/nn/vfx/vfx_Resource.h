@@ -38,6 +38,15 @@ struct SlotPair {
 };
 static_assert(sizeof(SlotPair) == 0x02);
 
+/// A texture of a texture file: its view (+0x88) and the descriptor slot the system's register gives the view (+0x90,
+/// Resource::RegisterTextureViews). The renderers' texture lists take the slot from there
+inline const void* GetTextureView(const TextureResource& texture) {
+    return *reinterpret_cast<const void* const*>(reinterpret_cast<const u8*>(&texture) + 0x88);
+}
+inline nn::gfx::DescriptorSlot& TextureSlotRef(TextureResource& texture) {
+    return *reinterpret_cast<nn::gfx::DescriptorSlot*>(reinterpret_cast<u8*>(&texture) + 0x90);
+}
+
 struct TextureListEntry {
     nn::gfx::DescriptorSlot sampler{~0ull};
     nn::gfx::DescriptorSlot texture{~0ull};
@@ -176,6 +185,12 @@ public:
     virtual bool IsReady() const { return false; }
     /// Its program, states and buffers for a draw (+0x358; the base's f_81255280 binds nothing)
     virtual void Bind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) const {}
+    /// Its textures' descriptor slots, taken from the textures once the file is in the system (+0x300); the base's
+    /// (f_81255080) passes it to its draw modules, which have none
+    virtual void RegisterTextureViews() {}
+    /// Its samplers' descriptor slots, each made by the system's register (+0x310): pRegister is game code, called as
+    /// (DescriptorSlot* pOut, const SamplerInfo*, u64 userData); the base's (f_81254f80) passes it to its draw modules
+    virtual void RegisterSamplers(const void* pRegister, u64 userData) {}
 
     // Its values: "<its class>/<name>" among its owner's (vfx_RendererInit.cpp)
     FindResult FindFloat(const f32** ppOut, std::string_view name) override;
@@ -246,6 +261,10 @@ protected:
                        u64* pViewBlockAlignment);
     // Looks elsewhere for the textures that the file does not have, and gives the first variation's to the others
     bool ShareTextures(const RendererData& data, const RendererResourceInitInfo& info);
+    // Every variation's texture list: each texture's descriptor slot from its texture (f_812570e0)
+    void RegisterVariationTextureViews();
+    // Every variation's texture list: each sampler's descriptor slot through the register (f_812572e0)
+    void RegisterVariationSamplers(const void* pRegister, u64 userData);
     // Of "emitter/renderer/channel"
     u64 CalcChannelId(const RendererResourceInitInfo& info, std::string_view channel) const;
     // Gives back the textures from elsewhere, the blend state's memory, the variations and the modules
@@ -289,6 +308,10 @@ struct ParticleResource : public ShaderResourceBase {
     bool Init(const RendererData& data, const RendererResourceInitInfo& info);
 
     bool IsDisabled() const override { return isDisabled != 0; }              // f_81290730
+    void RegisterTextureViews() override { RegisterVariationTextureViews(); }   // f_81290740
+    void RegisterSamplers(const void* pRegister, u64 userData) override {      // f_81290840
+        RegisterVariationSamplers(pRegister, userData);
+    }
     /// vfx_particle_renderer_draw (vfx_Renderer.cpp): the variation's program, states, buffers and mesh
     void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
 
