@@ -818,7 +818,8 @@ void TestResourceLoadAndRelease() {
     nn::gfx::SetResourceBackend(&backend);
     TestHeap heap;
 
-    // 1. ShaderFile::Init: rejects non-"nvn2", accepts "nvn2" and relocates header
+    // 1. ShaderFile::Init: rejects non-"nvn2"; a file without a container is relocated and fails (as the engine's);
+    // without a shader file it succeeds
     struct MockRelocBinary {
         nn::gfx::ResShaderFile file{};
         nn::util::RelocationTable reloc{};
@@ -834,11 +835,21 @@ void TestResourceLoadAndRelease() {
     nn::vfx::ShaderFileData goodShaderData{};
     goodShaderData.pResShaderFile = &shaderBin.file;
     goodShaderData.pPlatform = "nvn2";
-    NN_TEST_CHECK(shaderFile.Init(nullptr, reinterpret_cast<const u8*>(&goodShaderData), nullptr));
+    {
+        nn::vfx::System shaderSystem{};
+        NN_TEST_CHECK(!shaderFile.Init(nullptr, reinterpret_cast<const u8*>(&goodShaderData), &shaderSystem));
+        NN_TEST_CHECK(!shaderFile.IsInitialized());
+        NN_TEST_CHECK(shaderBin.file.header.IsRelocated());
+    }
+    nn::vfx::ShaderFileData emptyShaderData{};
+    emptyShaderData.pPlatform = "nvn2";
+    emptyShaderData.reserved30 = 0x40;
+    NN_TEST_CHECK(shaderFile.Init(nullptr, reinterpret_cast<const u8*>(&emptyShaderData), nullptr));
     NN_TEST_CHECK(shaderFile.IsInitialized());
-    NN_TEST_CHECK(shaderBin.file.header.IsRelocated());
+    NN_TEST_CHECK(shaderFile.reserved10 == 0x40);
     shaderFile.Finalize(nullptr, nullptr);
     NN_TEST_CHECK(!shaderFile.IsInitialized());
+    NN_TEST_CHECK(shaderFile.pData == nullptr && shaderFile.reserved10 == 0);
 
     // 2. LoadTextureFile: relocates and initializes memory pool
     struct MockTextureBlock {

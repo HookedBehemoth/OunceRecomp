@@ -1932,6 +1932,7 @@ public:
     ParticleSortCallback GetParticleSortCallback() const { return m_pParticleSortCallback; }
     ParticleSortCallback& ParticleSortCallbackRef() { return m_pParticleSortCallback; }
     const void* GetWindCalcOverride() const { return m_pWindCalcOverride; }   // f_812ae190
+    const void* GetShaderProgramCallback() const { return m_pShaderProgramCallback; }   // f_812ae1a0
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
 
@@ -2135,7 +2136,8 @@ private:
     // ctor (f_80f6b850, from gsys_vfx_mgr_init) clears the first 0xeb0 bytes and its base ctor (f_80f6beb0) does not
     // store here.
     const void* m_pWindCalcOverride = nullptr;
-    u8 m_Reserved0948[0x950 - 0x948] = {};
+    // +0x948 (f_812ae1a0): code given each shader program before it is made; no setter (the ctor clears it)
+    const void* m_pShaderProgramCallback = nullptr;
     TextureBindCallback m_pTextureBindA = nullptr;
     TextureBindCallback m_pTextureBindB = nullptr;
     u64 m_InfoValues[8] = {};           // +0x960: SystemInfo::values
@@ -2351,6 +2353,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pDrawKeyFunction) == 0x930);
     static_assert(NN_OFFSETOF(System, m_pParticleSortCallback) == 0x938);
     static_assert(NN_OFFSETOF(System, m_pWindCalcOverride) == 0x940);
+    static_assert(NN_OFFSETOF(System, m_pShaderProgramCallback) == 0x948);
     static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
     static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);
     static_assert(NN_OFFSETOF(System, m_PassBind) == 0x9a0);

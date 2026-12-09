@@ -1,7 +1,11 @@
 #include "nn/gfx/gfx_Shader.h"
 
+#include <algorithm>
 #include <cstring>
 
+#include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
+#include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_ResDic.h"
 
 namespace nn::gfx {
@@ -127,6 +131,59 @@ void GetWorkGroupSize(const Shader* pShader, s32* pX, s32* pY, s32* pZ) {
     *pX = Read<s32>(pCompute, 0x40);
     *pY = Read<s32>(pCompute, 0x44);
     *pZ = Read<s32>(pCompute, 0x48);
+}
+
+ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
+    if (!pFile->header.IsRelocated()) pFile->header.GetRelocationTable()->Relocate();
+    return pFile;
+}
+
+void ResShaderContainer::Initialize(const Device* pDevice) {
+    engine::CallCode<void>("gfx_shader_binary_pool_init", engine::addresses.pGfxShaderBinaryPoolInit, this, pDevice,
+                           nullptr, s64{0}, u64{0});
+}
+
+void ResShaderContainer::Finalize(const Device*) {
+    ResShaderMemoryPoolData* pData = pMemoryPoolData;
+    if (pData->pCurrentMemoryPool == pData->pMemoryPool) pData->pCurrentMemoryPool->Finalize();
+    pData->pCurrentMemoryPool = nullptr;
+}
+
+s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
+    return engine::CallCode<s32>("gfx_shader_initialize", engine::addresses.pGfxShaderInitialize, pShader, pDevice,
+                                 pProgram);
+}
+
+void FinalizeShader(Shader* pShader, const Device* pDevice) {
+    engine::CallCode<void>("gfx_shader_finalize", engine::addresses.pGfxShaderFinalize, pShader, pDevice);
+}
+
+u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* const* ppFiles, s32 count) {
+    if (count < 1) return 0;
+    u32 recommended = 0;
+    u32 perWarp = 0;
+    for (s32 i = 0; i < count; ++i) {
+        const ResShaderContainer* pContainer = ppFiles[i]->GetContainer();
+        if (pContainer == nullptr) continue;
+        for (s32 j = 0; j < pContainer->variationCount; ++j) {
+            const ResShaderProgram* pProgram = pContainer->pVariations[j].pPrograms[0];
+            if (pProgram == nullptr) continue;
+            for (const ResShaderCode* pCode : pProgram->pCodes) {
+                if (pCode == nullptr) continue;
+                recommended = std::max(recommended, pCode->scratchMemoryRecommended);
+                perWarp = std::max(perWarp, pCode->scratchMemoryPerWarp);
+            }
+        }
+    }
+    constexpr u32 DeviceInfo_ScratchMemoryScaleFactorMinimum = 0x18;
+    constexpr u32 DeviceInfo_ScratchMemoryGranularity = 0x1a;
+    ResourceBackend& backend = GetResourceBackend();
+    if (recommended == 0) {
+        if (perWarp == 0) return 0;
+        recommended = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryScaleFactorMinimum) * perWarp;
+    }
+    const u32 granularity = backend.GetDeviceInteger(pDevice, DeviceInfo_ScratchMemoryGranularity);
+    return granularity != 0 ? (granularity + recommended - 1) / granularity * granularity : 0;
 }
 
 }  // namespace nn::gfx

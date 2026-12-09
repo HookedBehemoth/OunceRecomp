@@ -343,7 +343,7 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pVfxShaderFileInit, *pVfxShaderFileFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp; };
+struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp; };
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -429,8 +429,9 @@ void frame_spine_init(void) {
     a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
     a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
     a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
-    a.pVfxShaderFileInit = (void *)CODE_PTR(f_g3d_material_shader_setup);
-    a.pVfxShaderFileFinalize = (void *)CODE_PTR(f_vfx_shader_file_finalize);
+    a.pGfxShaderBinaryPoolInit = (void *)CODE_PTR(f_gfx_shader_binary_pool_init);
+    a.pGfxShaderInitialize = (void *)CODE_PTR(f_gfx_shader_initialize);
+    a.pGfxShaderFinalize = (void *)CODE_PTR(f_gfx_shader_finalize);
     a.pVfxTextureInit = (void *)CODE_PTR(f_gfx_texture_initialize);
     a.pVfxTextureViewInfoDefault = (void *)CODE_PTR(f_texview_info_default);
     a.pVfxTextureViewInit = (void *)CODE_PTR(f_gfx_texture_view_initialize);

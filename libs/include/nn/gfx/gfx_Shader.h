@@ -34,10 +34,23 @@ private:
 };
 static_assert(sizeof(Shader) == 0x10);
 
+class Device;
+class MemoryPool;
+
+/// A stage's code in a shader file
+struct ResShaderCode {
+    u8 reserved00[0x28] = {};
+    u32 scratchMemoryRecommended = 0;   // +0x28
+    u32 scratchMemoryPerWarp = 0;       // +0x2c
+};
+
 struct ResShaderProgram {
-    u8 reserved00[0x68] = {};
+    u8 reserved00[0x08] = {};
+    const ResShaderCode* pCodes[9]{};   // +0x08: the stages' codes
+    u8 reserved50[0x18] = {};
     Shader* pShader = nullptr;
 };
+static_assert(NN_OFFSETOF(ResShaderProgram, pCodes) == 0x08);
 static_assert(NN_OFFSETOF(ResShaderProgram, pShader) == 0x68);
 
 struct ResShaderVariation {
@@ -46,13 +59,29 @@ struct ResShaderVariation {
 };
 static_assert(sizeof(ResShaderVariation) == 0x40);
 
+/// The memory pool of a shader file's code
+struct ResShaderMemoryPoolData {
+    u8 info[0x20] = {};                         // the pool's info
+    MemoryPool* pMemoryPool = nullptr;          // +0x20: the file's own pool
+    u8 reserved28[8] = {};
+    MemoryPool* pCurrentMemoryPool = nullptr;   // +0x30: the pool the code is in (the file's own, or one given)
+};
+static_assert(NN_OFFSETOF(ResShaderMemoryPoolData, pCurrentMemoryPool) == 0x30);
+
 struct ResShaderContainer : nn::util::BinaryBlockHeader {
     u8 reserved10[0x0c] = {};
     s32 variationCount = 0;
     ResShaderVariation* pVariations = nullptr;
+    ResShaderMemoryPoolData* pMemoryPoolData = nullptr;   // +0x28
+
+    /// gfx_shader_binary_pool_init (the game's; the host claims the pool): the code's pool, the file's own
+    void Initialize(const Device* pDevice);
+    /// f_812c4040: the file's own pool ended if the code is in it
+    void Finalize(const Device* pDevice);
 };
 static_assert(NN_OFFSETOF(ResShaderContainer, variationCount) == 0x1c);
 static_assert(NN_OFFSETOF(ResShaderContainer, pVariations) == 0x20);
+static_assert(NN_OFFSETOF(ResShaderContainer, pMemoryPoolData) == 0x28);
 
 struct ResShaderFile {
     nn::util::BinaryFileHeader header{};
@@ -61,7 +90,18 @@ struct ResShaderFile {
     const ResShaderContainer* GetContainer() const {
         return static_cast<const ResShaderContainer*>(header.GetFirstBlock());
     }
+    /// f_812bd190: the file, relocated if it was not
+    static ResShaderFile* ResCast(ResShaderFile* pFile);
 };
+
+/// gfx_shader_initialize, gfx_shader_finalize: the game's nn::gfx Shader (with its compiler; the host claims its pool).
+/// 0: made, 1 to 3: why not
+s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+void FinalizeShader(Shader* pShader, const Device* pDevice);
+
+/// f_812c40a0 (nn::gfx's NvnGetMaxRecommendedScratchMemorySize): the scratch memory the files' first programs want,
+/// in the device's granularity
+u32 GetMaxRecommendedScratchMemorySize(const Device* pDevice, ResShaderFile* const* ppFiles, s32 count);
 
 struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_Flags) == 0x01);

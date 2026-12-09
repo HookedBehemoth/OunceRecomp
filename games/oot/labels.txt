@@ -1487,7 +1487,8 @@
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
 81277330 vfx3_pools_create                # games/oot/patches/pools.c survey: NintendoWare Vfx3's pools through f_812bb860 (0x22 88 MB, 0xa4, 0xa)
-81279cd0 g3d_material_shader_setup        # (really vfx ShaderFile::Init) work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (hr/select.h)
+81279cd0 vfx_shader_file_init             # libs/src/vfx/vfx_ResourceFile.cpp: vfx ShaderFile::Init; work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (hr/select.h)
+81279da0 vfx_shader_file_finalize         # libs/src/vfx/vfx_ResourceFile.cpp: vfx ShaderFile::Finalize: each variation's first made shader (gfx_shader_finalize), then gfx_shader_container_finalize
 8127d860 vfx_lifetime_particle_init       # docs/graphics/vfx.md "A new batch": ParticleLifetime vfunc +0x358: infinite (+0x60) and emitter res +0x19 -> life 0x0fffffff, else int((100 - rand01*LifespanRandom)*0.01*ParticleLifespan)*eset scale; into the slot +4 and the channel
 8127e120 vfx_random_resource_init         #docs/graphics/vfx.md "Where the game reads the channels": caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
 8127e430 vfx_random_property_init         # docs/graphics/vfx.md "Recipe: randomness": the Randomness module's seed: channel "RandomType" 0 = a u32 from the system TinyMT (vfunc +0x30 of [ctx]+8), 1 = the parent's seed ([[ctx+0x18]+0x3b4]), 2 = channel "RandomSeed"; seed at +0x38, vfx_random_seed on +0x40
@@ -1554,6 +1555,7 @@
 812bcd60 vfx_ring_buffer_bind_storage     # hr/port/vfx/gfx_bind.cpp: storage bind of a ring buffer's copy (sxtw), its +0x68 bytes
 812bcec0 vfx_emitter_buffer_bind_uniform  # hr/port/vfx/gfx_bind.cpp: uniform bind of an emitter buffer's copy (copy > 0, else 0)
 812bcfd0 vfx_ring_buffer_flush_thunk      # hr/port/vfx/gfx_bind.cpp: b vfx_ring_buffer_flush
+812bd190 gfx_res_shader_file_rescast      # libs/src/gfx/gfx_Shader.cpp: nn::gfx ResShaderFile::ResCast (relocates the file if not yet)
 812bd1d0 gfx_sampler_info_default         # hr/renderer.cpp: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
 812bd450 gfx_buffer_invalidate_cached     # hr/port/block/shape_weights.h: nvnBufferInvalidateMappedRange(+8, x1, x2) when b+1 bit 1
 812bd720 vfx_noise_list_begin             # runtime/render_lists.c: begins the command buffer of vfx_curl_noise_staging's one-shot upload (its only caller), which submits and finishes it
@@ -1571,6 +1573,8 @@
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]
 812c3d60 gfx_shader_binary_pool_init      # games/oot/patches/pools.c: the in-place shader binaries' nn::gfx pools (flags 0x64), claimed host
+812c4040 gfx_shader_container_finalize    # libs/src/gfx/gfx_Shader.cpp: the container's pool data (+0x28): its own pool (+0x20) finalized if current (+0x30), current cleared
+812c40a0 gfx_shader_max_scratch_size      # libs/src/gfx/gfx_Shader.cpp: nn::gfx NvnGetMaxRecommendedScratchMemorySize(device, files, count): the first programs' codes +0x28/+0x2c, device info 0x18/0x1a
 812c42c0 gfx_shader_initialize            # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: nn::gfx Shader::Initialize (NVN2)
 812c4f00 gfx_shader_finalize              # work/assets/native/shader-stream.md: nvnProgramFinalize
 812c6030 vfx_channel_float3_const         # docs/graphics/vfx.md "Where the game reads the channels": a constant Float3 channel's value: kind 0xd inline, 0xe..0x14 int16, 0x15..0x1b vfx_const_table, 0x1c..0x22 payload f32; masks x, y, z, xy, yz, xz, xyz

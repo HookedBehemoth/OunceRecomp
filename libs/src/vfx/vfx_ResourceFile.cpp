@@ -297,37 +297,67 @@ void FinalizeEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetOwnerFinal
     pOwner->pState = nullptr;
 }
 
-bool ShaderFile::Init(const nn::gfx::Device* pDevice, const u8* pFileData, System* pSystem) {
-    if (pFileData == nullptr) return false;
-    if (engine::addresses.pVfxShaderFileInit != nullptr && pDevice != nullptr && pSystem != nullptr) {
-        return engine::CallCode<s32>("vfx_shader_file_init", engine::addresses.pVfxShaderFileInit, this, pDevice,
-                                     pFileData, pSystem) != 0;
+namespace {
+
+// g3d_shader_init_caller: the file's code pool, then each variation's first program that makes its shader (the
+// callback told of each before). 0: all made; 2: no variation; else the last program's reason
+s32 InitializePrograms(const nn::gfx::Device* pDevice, nn::gfx::ResShaderFile* pFile, const void* pCallback) {
+    nn::gfx::ResShaderContainer* pContainer = pFile->GetContainer();
+    if (pContainer == nullptr) return 2;
+    pContainer->Initialize(pDevice);
+    const s32 count = pContainer->variationCount;
+    if (count == 0) return 2;
+    const auto initialize = [&](nn::gfx::ResShaderProgram* pProgram) {
+        if (pCallback != nullptr) engine::CallCode<void>("vfx_shader_program_callback", pCallback, pDevice, pProgram);
+        return nn::gfx::InitializeShader(pProgram->pShader, pDevice, pProgram);
+    };
+    for (s32 i = 0; i < count; ++i) {
+        nn::gfx::ResShaderProgram* const* ppPrograms = pContainer->pVariations[i].pPrograms;
+        if (ppPrograms[0] != nullptr && initialize(ppPrograms[0]) == 0) continue;
+        if (ppPrograms[1] != nullptr && initialize(ppPrograms[1]) == 0) continue;
+        const s32 result = initialize(ppPrograms[2]);
+        if (result == 0) continue;
+        if (static_cast<u32>(result - 1) < 3) return result;
+        std::abort();   // nn::detail::UnexpectedDefaultImpl
     }
+    return 0;
+}
+
+}  // namespace
+
+bool ShaderFile::Init(const nn::gfx::Device* pDevice, const u8* pFileData, System* pSystem) {
     const auto* pShaderData = reinterpret_cast<const ShaderFileData*>(pFileData);
-    if (pShaderData->pPlatform == nullptr || std::strcmp(pShaderData->pPlatform, "nvn2") != 0) return false;
+    if (std::strcmp(pShaderData->pPlatform, "nvn2") != 0) return false;
 
     pData = pShaderData;
-    scratchMemorySize = 0;
+    reserved10 = pShaderData->reserved30;
     reserved18 = 0;
     if (pShaderData->pResShaderFile != nullptr) {
-        nn::util::BinaryFileHeader& header = pShaderData->pResShaderFile->header;
-        if (!header.IsRelocated()) {
-            if (nn::util::RelocationTable* pTable = header.GetRelocationTable()) pTable->Relocate();
-        }
+        nn::gfx::ResShaderFile* pFile = nn::gfx::ResShaderFile::ResCast(pShaderData->pResShaderFile);
+        if (InitializePrograms(pDevice, pFile, pSystem->GetShaderProgramCallback()) != 0) return false;
+        scratchMemorySize = nn::gfx::GetMaxRecommendedScratchMemorySize(pDevice, &pFile, 1);
     }
     isInitialized = 1;
     return true;
 }
 
 void ShaderFile::Finalize(const nn::gfx::Device* pDevice, System* /*pSystem*/) {
-    if (engine::addresses.pVfxShaderFileFinalize != nullptr && pDevice != nullptr) {
-        engine::CallCode<void>("vfx_shader_file_finalize", engine::addresses.pVfxShaderFileFinalize, this, pDevice);
-        return;
+    isInitialized = 0;
+    if (pData->pResShaderFile != nullptr) {
+        nn::gfx::ResShaderContainer* pContainer = nn::gfx::ResShaderFile::ResCast(pData->pResShaderFile)->GetContainer();
+        // Each variation's shader that was made: the first program's whose is
+        for (s32 i = 0; i < pContainer->variationCount; ++i) {
+            for (nn::gfx::ResShaderProgram* pProgram : pContainer->pVariations[i].pPrograms) {
+                if (pProgram == nullptr || !pProgram->pShader->IsInitialized()) continue;
+                nn::gfx::FinalizeShader(pProgram->pShader, pDevice);
+                break;
+            }
+        }
+        pContainer->Finalize(pDevice);
     }
     pData = nullptr;
-    scratchMemorySize = 0;
-    reserved18 = 0;
-    isInitialized = 0;
+    std::atomic_ref<u32>(reserved18).store(0, std::memory_order_release);
+    reserved10 = 0;
 }
 
 const nn::gfx::Shader* ShaderFile::GetShader(s32 index) const {

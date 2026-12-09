@@ -146,8 +146,10 @@ struct Addresses {
     void* pStubNothingB = nullptr;
     void* pStubNothingC = nullptr;
     void* pStubNothingD = nullptr;
-    void* pVfxShaderFileInit = nullptr;
-    void* pVfxShaderFileFinalize = nullptr;
+    // nn::gfx's shader file: its code's pool, a program's shader made and ended
+    void* pGfxShaderBinaryPoolInit = nullptr;
+    void* pGfxShaderInitialize = nullptr;
+    void* pGfxShaderFinalize = nullptr;
     void* pVfxTextureInit = nullptr;
     void* pVfxTextureViewInfoDefault = nullptr;
     void* pVfxTextureViewInit = nullptr;
