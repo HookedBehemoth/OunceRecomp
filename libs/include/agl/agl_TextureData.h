@@ -276,6 +276,7 @@ struct TextureDataMgr {
     static constexpr s32 Result_Found = 2;
     static constexpr u32 Flag_Initialized = 1 << 0;
     static constexpr u32 Flag_Compaction = 1 << 1;
+    static constexpr u32 Flag_CheckTables = 1 << 2;   // the Compaction thread walks the heap's tables after a step
     static constexpr s32 ReplaceFrames = 3;
     static constexpr s32 ThreadMessage_Compaction = 100;
     static constexpr s32 ThreadMessage_Replace = 200;
@@ -355,6 +356,8 @@ struct TextureDataMgr {
     bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, void* pOwner);
     /// The Replace thread's message (texdata_replace_thread)
     void OnReplaceMessage(s64 message);
+    /// The Compaction thread's call (texheap_compaction_thread): a step of the heap's compaction while one is asked for
+    void OnCompactionMessage(s64 message);
     /// agl_texture_heap_create: the heap, its pool and the Replace thread
     void InitializeHeap(const TextureDataMgrArg& arg);
     /// texdata_shutdown
@@ -434,8 +437,6 @@ void DestroyThread(void* pThread);
 GUEST_CALL(texheap_mover_construct) void ConstructHeapMover(HeapMover& mover, sead::Heap* pHeap, s32 jobCount);
 GUEST_CALL(texheap_mover_set_work) void SetHeapMoverWork(HeapMover& mover, u64 address, u64 size);
 GUEST_CALL(texheap_mover_destruct) void DestroyHeapMover(HeapMover& mover);
-/// A step of the heap's compaction (texheap_compaction_worker)
-void RunCompaction(CompactibleHeap& heap, u8 mode);
 /// The game's operator delete (of an object made in a sead heap)
 GUEST_CALL(heap_operator_delete_size) void DeleteObject(void* pObject, u64 size);
 /// The memory pools' page: the granularity of a pool's size and of a Replace's alignment
@@ -450,8 +451,8 @@ GUEST_CALL(sead_disposer_destruct) void DestroyDisposer(void* pDisposer);
 __attribute__((weak)) extern void* s_pTextureDataMgrHolder;
 __attribute__((weak)) extern const u8 s_TextureDataMgrHolderVirtuals[];
 __attribute__((weak)) extern const u8 s_ThreadCallVirtuals[];
-/// The code of the threads' calls (code pointers): the Compaction thread's (texheap_compaction_thread: the heap's
-/// compaction steps) and the Replace thread's (texdata_replace_thread, which is OnReplaceMessage)
+/// The code of the threads' calls (code pointers): the Compaction thread's (texheap_compaction_thread, which is
+/// OnCompactionMessage) and the Replace thread's (texdata_replace_thread, which is OnReplaceMessage)
 const void* GetCompactionThreadFunction();
 const void* GetReplaceThreadFunction();
 

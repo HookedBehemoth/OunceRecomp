@@ -32,7 +32,6 @@ GUEST_CALL(agl_memory_pool_create) void CreateMemoryPool(void* pPool, u64 size, 
 GUEST_CALL(agl_memory_pool_bind_context) void BindMemoryPool(void* pPool, void* pGfxPool);
 GUEST_CALL(gfx_memory_pool_finalize_b) void FinalizeMemoryPool(void* pPool);
 GUEST_CALL(agl_memory_pool_destruct) void DestroyMemoryPool(void* pPool);
-GUEST_CALL(texheap_compaction_worker) u32 RunCompactionWorker(void* pHeap, u32 a, u32 b, u32 c, u32 d, u32 mode);
 GUEST_CALL(sead_disposer_construct) void ConstructDisposer(void* pDisposer, sead::Heap* pHeap, u32 kind);
 
 // ---- the resource system (game_resource.cpp)

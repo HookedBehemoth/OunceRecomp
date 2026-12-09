@@ -116,7 +116,9 @@ void DestroyThread(void*) {}
 void ConstructHeapMover(HeapMover&, sead::Heap*, s32) {}
 void SetHeapMoverWork(HeapMover&, u64, u64) {}
 void DestroyHeapMover(HeapMover&) {}
-void RunCompaction(CompactibleHeap&, u8) {}
+void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
+void CallMoverCopier(void*, u64, u64, u64) {}
+s32 CallMoverComparator(void*, u64 first, u64 second) { return first < second ? -1 : first > second ? 1 : 0; }
 void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }
@@ -335,16 +337,79 @@ struct TestHeapArea {
     alignas(8) u8 area[agl::CompactibleHeap::ObjectSize + 0x818 + 0x4110 + 0xd8 + 0x48 * 16 + 0x10] = {};
     agl::HeapMover mover{};
 
-    agl::CompactibleHeap& Make(u64 start, u64 size, s32 blocks) {
+    agl::CompactibleHeap& Make(u64 start, u64 size, s32 blocks, bool gpuOnly = false) {
         std::memset(static_cast<void*>(&mover), 0, sizeof(mover));
         nn::os::InitializeMutex(&mover.mutex, false, 0);
         nn::os::InitializeMutex(&mover.recordMutex, false, 0);
         const u64 areaSize = agl::CompactibleHeap::CalcRecordAreaSize(blocks, agl::CompactibleHeap::Mode_Texture, true);
         NN_TEST_CHECK(areaSize <= sizeof(area));
         const char* const pName = "TestHeap";
-        return *agl::CompactibleHeap::Create(&pName, area, areaSize, start, size, agl::CompactibleHeap::Mode_Texture, &mover, false);
+        return *agl::CompactibleHeap::Create(&pName, area, areaSize, start, size, agl::CompactibleHeap::Mode_Texture, &mover, gpuOnly);
     }
 };
+
+/// A compaction's step after the frames it waits for, the frame update's moves taken
+bool StepCompaction(agl::CompactibleHeap& heap) {
+    agl::HeapMover& mover = heap.GetMover();
+    mover.movesReady = 0;
+    heap.GetCompaction()->frames += 4;
+    return heap.Compact(3, 3, false, false, 4);
+}
+
+void TestCompaction() {
+    constexpr u64 Size = 0x10000;
+    constexpr u64 WorkSize = 0x4000;
+    constexpr u32 Header = agl::TextureMemory::HeaderSize;
+    constexpr s32 BySize = agl::CompactibleHeap::Search_BySize;
+    alignas(0x1000) static u8 s_Memory[Size + WorkSize];
+    static TestHeapArea s_Area;
+    static agl::HeapMoveJob s_Jobs[4];
+    static agl::HeapMoveRecord s_Records[4];
+    static agl::HeapMoveRecord* s_RecordPtrs[4];
+    static void* s_SortPtrs[4];
+    agl::CompactibleHeap& heap = s_Area.Make(reinterpret_cast<u64>(s_Memory), Size, 8, true);
+    agl::HeapMover& mover = s_Area.mover;
+    std::memset(static_cast<void*>(s_Jobs), 0, sizeof(s_Jobs));
+    for (agl::HeapMoveJob& job : s_Jobs) nn::os::InitializeMutex(&job.mutex, false, 0);
+    mover.pJobs = s_Jobs;
+    mover.jobCapacity = 4;
+    mover.sortBuffer.setBuffer(4, s_SortPtrs);
+    mover.records.setBuffer(4, s_RecordPtrs);
+    mover.pFreeRecords = nullptr;
+    for (agl::HeapMoveRecord& record : s_Records) {
+        *reinterpret_cast<agl::HeapMoveRecord**>(&record) = mover.pFreeRecords;
+        mover.pFreeRecords = &record;
+    }
+    mover.workAddress = reinterpret_cast<u64>(s_Memory) + Size;
+    mover.workSize = WorkSize;
+    heap.GetCompaction()->state = agl::HeapCompaction::State_Idle;
+    // three blocks, the middle one freed: the last one's bytes (a written page, then zeros) move down into its room
+    const u64 a = heap.Allocate(0x1000, 0x1000, Header, BySize, false);
+    const u64 b = heap.Allocate(0x1000, 0x1000, Header, BySize, false);
+    const u64 c = heap.Allocate(0x2000, 0x1000, Header, BySize, false);
+    NN_TEST_CHECK(a != 0 && b != 0 && c != 0 && a < b && b < c);
+    u8* pC = reinterpret_cast<u8*>(c);
+    std::memset(pC, 0, 0x2000 + Header);
+    for (u32 i = 0; i < 0x1000 + Header; ++i) pC[i] = static_cast<u8>(i * 7 + 1);
+    u8 expected[0x2000 + Header];
+    std::memcpy(expected, pC, sizeof(expected));
+    heap.Free(b);
+    NN_TEST_CHECK(heap.CountFreeBlocks() == 2);
+    // the start and its first copy, into the work area; then the new block, and the copy there; then the end
+    NN_TEST_CHECK(StepCompaction(heap) && heap.GetCompaction()->state == 1 && mover.jobCount == 1 && mover.movesReady == 1);
+    const agl::HeapMoveRecord& record = *mover.records.mPtrs[0];
+    NN_TEST_CHECK(mover.records.mPtrNum == 1 && record.oldAddress == c && record.newAddress == mover.workAddress + 0x1000 - Header);
+    NN_TEST_CHECK(std::memcmp(reinterpret_cast<const void*>(record.newAddress), expected, sizeof(expected)) == 0);
+    NN_TEST_CHECK(StepCompaction(heap) && heap.GetCompaction()->state == 2 && record.newAddress == b);
+    NN_TEST_CHECK(std::memcmp(reinterpret_cast<const void*>(b), expected, sizeof(expected)) == 0);
+    NN_TEST_CHECK(StepCompaction(heap) && heap.GetCompaction()->state == agl::HeapCompaction::State_Idle && mover.jobCount == 0);
+    NN_TEST_CHECK(mover.pHeap == nullptr && heap.CountFreeBlocks() == 1 && heap.FindBlock(b)->IsUsed());
+    // nothing left to move: no compaction starts
+    NN_TEST_CHECK(!StepCompaction(heap) && heap.GetCompaction()->state == agl::HeapCompaction::State_Idle);
+    // the largest free parts, by size
+    u64 usable = 0;
+    NN_TEST_CHECK(heap.FindFree(1, &usable, 0) != nullptr && usable == heap.GetFreeSize() && heap.FindFree(1, nullptr, 1) == nullptr);
+}
 
 void TestHeap() {
     static TestHeapArea s_Area;
@@ -560,6 +625,7 @@ int main() {
     TestReferences();
     TestFailedLoads();
     TestHeap();
+    TestCompaction();
     TestMakeAndEvict();
     TestReplace();
     return nn::test::g_Failures == 0 ? 0 : 1;

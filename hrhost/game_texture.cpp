@@ -53,9 +53,9 @@ void DestroyThread(void* pThread) {
     CallVirtual<void>("sead_thread_quit_and_wait", 8, pThread, 0u);
     CallVirtual<void>("sead_thread_delete", 1, pThread);
 }
-void RunCompaction(CompactibleHeap& heap, u8 mode) {
-    // (the worker's arguments as the Compaction thread and the shutdown give them)
-    hrhost::guest::RunCompactionWorker(&heap, 3, 3, 0, 0, mode);
+void CallMoverCopier(void* pCopier, u64 to, u64 from, u64 size) { CallVirtual<void>("texheap_mover_copy", 0, pCopier, to, from, size); }
+s32 CallMoverComparator(void* pComparator, u64 first, u64 second) {
+    return CallVirtual<s32>("texheap_mover_compare", 0, pComparator, first, second);
 }
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
@@ -80,6 +80,7 @@ void OnTextureDestroyed(TextureData& data) { CALL_HOST(texture_destroyed, &data)
 u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) { return CALL_HOST(texture_eviction_threshold, heapFree, threshold); }
 void BeginTexturePools() { CALL_HOST(texture_pools_begin); }
 void EndTexturePools() { CALL_HOST(texture_pools_end); }
+void CopyMovedBytes(u64 to, u64 from, u64 size) { CALL_HOST(texheap_copy, to, from, size); }
 
 }  // namespace agl
 
@@ -160,6 +161,16 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_rep
 extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texdata_make_alias(void* mgr, const void* alias, const void* target,
                                                                                         void* listener, int32_t* result) {
     return Mgr(mgr).MakeAlias(Key(alias), Key(target), Listener(listener), result);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_texdata_compaction_message(void* mgr, int64_t message) {
+    Mgr(mgr).OnCompactionMessage(message);
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_texheap_compact(void* heap, uint32_t direction, uint32_t selection,
+                                                                                        uint32_t fromEnd, uint32_t wholeRange, uint32_t mode) {
+    return static_cast<agl::CompactibleHeap*>(heap)->Compact(direction, selection, (fromEnd & 1) != 0, (wholeRange & 1) != 0,
+                                                             static_cast<u8>(mode))
+               ? 1
+               : 0;
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texres_retry_message(void* mgr, int64_t message) {
     static_cast<agl::TexResMgr*>(mgr)->OnRetryMessage(message);

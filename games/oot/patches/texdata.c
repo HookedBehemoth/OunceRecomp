@@ -119,11 +119,112 @@ void hr_host_texture_moving(const void *nvn_texture) {
     os_atomic_inc(&n_moves);
 }
 
+/* The texture heap's compaction (libs: agl_HeapCompaction.cpp) copies each moved block twice, into its work area and
+   on to the block's new place, with the console's memcpy. Here most of the heap is never written: the back end has the
+   texels (hr_host_texture_load), so a block's bytes are its header and zeros. A memcpy of the zeros made every page it
+   wrote resident, about 2.1 GB after a few scene changes. The copy here gives the same bytes and writes only what is
+   not zero: by destination page, a part whose source is all zero (or unbacked) is left as it is when it already reads
+   zero, released when it is a whole page, else zeroed; any other part is copied. tex.verify_moves checks each copy: the
+   bytes equal, and the pages left or released unbacked still unbacked. */
+static volatile int64_t n_hc_copies, n_hc_bytes, n_hc_copied, n_hc_left, n_hc_released, n_hc_zeroed, n_hc_checked, n_hc_bad;
+static int bytes_zero(const uint8_t *p, size_t n) {
+    for (; n && ((uintptr_t)p & 7); n--, p++) if (*p) return 0;
+    for (; n >= 8; n -= 8, p += 8) if (*(const uint64_t *)p) return 0;
+    for (; n; n--, p++) if (*p) return 0;
+    return 1;
+}
+/* (no page of [p, p + n) backed: it reads zero without being read) */
+static int unbacked(const void *p, size_t n, size_t pg) {
+    const uintptr_t lo = (uintptr_t)p & ~(uintptr_t)(pg - 1), hi = ((uintptr_t)p + n + pg - 1) & ~(uintptr_t)(pg - 1);
+    uint8_t v[4];
+    if ((hi - lo) / pg > sizeof v || os_mem_resident((const void *)lo, (size_t)(hi - lo), v)) return 0;
+    for (size_t i = 0; i < (hi - lo) / pg; i++) if (v[i] & 1) return 0;
+    return 1;
+}
+/* (each page of [p, p + n) unbacked or its part zero: no unbacked page is read, which would map the zero page) */
+static int reads_zero(const uint8_t *p, size_t n, size_t pg) {
+    while (n) {
+        size_t k = pg - ((uintptr_t)p & (pg - 1));
+        if (k > n) k = n;
+        if (!unbacked(p, k, pg) && !bytes_zero(p, k)) return 0;
+        p += k, n -= k;
+    }
+    return 1;
+}
+/* (the same bytes at d and s, d's part within a page, each unbacked page taken as zeros without being read) */
+static int same_bytes(const uint8_t *d, const uint8_t *s, size_t n, size_t pg) {
+    if (unbacked(d, n, pg)) return reads_zero(s, n, pg);
+    while (n) {
+        size_t k = pg - ((uintptr_t)s & (pg - 1));
+        if (k > n) k = n;
+        if (unbacked(s, k, pg) ? !bytes_zero(d, k) : memcmp(d, s, k) != 0) return 0;
+        d += k, s += k, n -= k;
+    }
+    return 1;
+}
+void hr_host_texheap_copy(uint64_t to, uint64_t from, uint64_t size) {
+    static int verify = -1, keep = -1;
+    if (verify < 0) verify = setting_bool(SET_TEX_VERIFY_MOVES), keep = setting_bool(SET_KEEP_FREED_PAGES);
+    if (!size) return;
+    uint8_t *d = (uint8_t *)GP(to);
+    const uint8_t *s = (const uint8_t *)GP(from);
+    os_atomic_inc(&n_hc_copies);
+    os_atomic_add(&n_hc_bytes, (int64_t)size);
+    if (d < s + size && s < d + size) {   /* (the engine's blocks never overlap; if they did, its memcpy's bytes) */
+        memmove(d, s, (size_t)size);
+        return;
+    }
+    const size_t pg = (size_t)os_page_size();
+    int64_t copied = 0, left = 0, released = 0, zeroed = 0, bad = 0;
+    for (uint64_t off = 0; off < size;) {
+        uint8_t *dp = d + off;
+        size_t n = pg - ((uintptr_t)dp & (pg - 1));
+        if (n > size - off) n = (size_t)(size - off);
+        const uint8_t *sp = s + off;
+        off += n;
+        if (!reads_zero(sp, n, pg)) {
+            memcpy(dp, sp, n);
+            copied++;
+        } else {
+            const int was_unbacked = unbacked(dp, n, pg);
+            int release = 0;
+            if (was_unbacked || bytes_zero(dp, n)) {
+                left++;
+            } else if (n == pg && !keep) {
+                hos_mem_discard((uint64_t)(uintptr_t)dp, n);
+                released++;
+                release = 1;
+            } else {
+                memset(dp, 0, n);
+                zeroed++;
+            }
+            /* (the claim: a page left unbacked, or released, is unbacked after the copy) */
+            if (verify && (was_unbacked || release) && !unbacked(dp, n, pg)) bad++;
+        }
+        if (verify && !same_bytes(dp, sp, n, pg)) bad++;
+    }
+    os_atomic_add(&n_hc_copied, copied);
+    os_atomic_add(&n_hc_left, left);
+    os_atomic_add(&n_hc_released, released);
+    os_atomic_add(&n_hc_zeroed, zeroed);
+    if (verify) {
+        os_atomic_inc(&n_hc_checked);
+        if (bad) {
+            os_atomic_add(&n_hc_bad, bad);
+            hos_log("assets: texture heap move %#llx <- %#llx (%llu bytes): %lld checks failed", (unsigned long long)to,
+                    (unsigned long long)from, (unsigned long long)size, (long long)bad);
+        }
+    }
+}
+
 void texdata_line(char *out, size_t cap) {
     snprintf(out, cap, "texture events: created %lld, aliases %lld, moved %lld, released to the cache %lld, taken back %lld, "
-             "destroyed %lld; in the cache now %lld (unknown tds %lld, table full %lld)", (long long)n_created, (long long)n_aliases,
-             (long long)n_moves, (long long)n_to_cache, (long long)n_from_cache, (long long)n_destroyed, (long long)n_cached_now,
-             (long long)n_unknown, (long long)n_full);
+             "destroyed %lld; in the cache now %lld (unknown tds %lld, table full %lld); the heap's compaction copied %lld blocks "
+             "(%lld MB): pages copied %lld, left unbacked or zero %lld, released %lld, zeroed %lld; checked %lld, of them differing %lld",
+             (long long)n_created, (long long)n_aliases, (long long)n_moves, (long long)n_to_cache, (long long)n_from_cache,
+             (long long)n_destroyed, (long long)n_cached_now, (long long)n_unknown, (long long)n_full, (long long)n_hc_copies,
+             (long long)(n_hc_bytes >> 20), (long long)n_hc_copied, (long long)n_hc_left, (long long)n_hc_released,
+             (long long)n_hc_zeroed, (long long)n_hc_checked, (long long)n_hc_bad);
 }
 
 /* The cache eviction driven by VRAM, not by the texture heap's bytes. The manager's per-frame update (libs:

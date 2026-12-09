@@ -114,6 +114,8 @@ void ReleaseReadLock(ReaderWriterLockType* pLock) {
 
 void AcquireWriteLock(ReaderWriterLockType* pLock) { WriteLockImpl(AsFutex(pLock), false); }
 
+bool TryAcquireWriteLock(ReaderWriterLockType* pLock) { return WriteLockImpl(AsFutex(pLock), true); }
+
 void ReleaseWriteLock(ReaderWriterLockType* pLock) {
     FutexRwLock* rw = AsFutex(pLock);
     if (rw->owner.load(std::memory_order_relaxed) != detail::SelfTid()) return;

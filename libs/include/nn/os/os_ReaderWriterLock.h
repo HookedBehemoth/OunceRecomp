@@ -16,6 +16,7 @@ bool IsWriteLockHeldByCurrentThread(const ReaderWriterLockType* pLock);
 void AcquireReadLock(ReaderWriterLockType* pLock);
 void ReleaseReadLock(ReaderWriterLockType* pLock);
 void AcquireWriteLock(ReaderWriterLockType* pLock);
+bool TryAcquireWriteLock(ReaderWriterLockType* pLock);
 void ReleaseWriteLock(ReaderWriterLockType* pLock);
 
 }  // namespace nn::os

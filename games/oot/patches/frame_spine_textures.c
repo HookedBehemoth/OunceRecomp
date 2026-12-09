@@ -93,8 +93,8 @@ PATCH_FUNC(0x83ad1ea0, word(0xd503237f), body(0x913d40c635a552e0), aapcs, none, 
 
 /* ---- agl::TextureDataMgr: libs (agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp). Each of the
    manager's functions the game's code still calls is replaced whole; the ones only these call are reached by nothing. Its
-   heap compacts on its Compaction thread (the game's worker, texheap_compaction_worker), the update sending the thread its
-   message; the frame update rebinds the textures it moved. ---- */
+   heap compacts on its Compaction thread (libs: agl_HeapCompaction.cpp), the update sending the thread its message; the
+   frame update rebinds the textures it moved. ---- */
 /* texdata_mgr_create_instance(heap): gfx_system_init's */
 PATCH_FUNC(0x80d322a0, word(0xd503237f), body(0x9e760a9f534010ec), aapcs, x0, spine_texdata_create_instance, as(x0, heap)) {
     return (uint64_t)(uintptr_t)hr_host_spine_texdata_create_instance(GP(heap));
@@ -159,16 +159,27 @@ PATCH_FUNC(0x807974f0, word(0xd503237f), body(0xe13accaaed24785d), aapcs, x0, sp
 PATCH_FUNC(0x83537580, word(0xf103205f), body(0x02b15bd557b0b061), aapcs, none, spine_texdata_replace_thread, as(x0, mgr), as(x2, message)) {
     hr_host_spine_texdata_replace_message(GP(mgr), (int64_t)message);
 }
+/* texheap_compaction_thread(mgr, thread, message): the Compaction thread's call (libs' TextureDataMgr gives the thread its
+   code pointer, f_texheap_compaction_thread) */
+PATCH_FUNC(0x807da3f0, word(0xd503237f), body(0xf3408a70e29152c1), aapcs, none, spine_texdata_compaction_thread, as(x0, mgr), as(x2, message)) {
+    hr_host_spine_texdata_compaction_message(GP(mgr), (int64_t)message);
+}
 /* texres_retry_thread(mgr, thread, message): the texture manager's retry thread's call (libs' TexResInit gives the thread
    its code pointer, f_texres_retry_thread) */
 PATCH_FUNC(0x83ad18e0, word(0xf101945f), body(0xfa901a4fe65b0055), aapcs, none, spine_texres_retry_thread, as(x0, mgr), as(x2, message)) {
     hr_host_spine_texres_retry_message(GP(mgr), (int64_t)message);
 }
 
-/* ---- aglTextureDataMgr::CompactibleHeap: libs (libs/src/agl/agl_CompactibleHeap.cpp). Its making, its virtual functions
-   (every instance's table is the class's), its blocks' address tables and lookups, and the texture side's calls: each is
-   replaced whole, for the game's other heaps and its compaction (texheap_compaction_worker and its steps, still the
-   game's) as for the manager's. ---- */
+/* ---- aglTextureDataMgr::CompactibleHeap: libs (libs/src/agl/agl_CompactibleHeap.cpp, agl_HeapCompaction.cpp). Its making,
+   its virtual functions (every instance's table is the class's), its blocks' address tables and lookups, its compaction
+   (the worker; its steps are reached only from it) and the texture side's calls: each is replaced whole, for the game's
+   other heaps as for the manager's. ---- */
+/* texheap_compaction_worker(heap, direction, selection, from end, whole range, mode): a step of the heap's compaction (the
+   Compaction thread's, the stream managers' and the shutdown's) */
+PATCH_FUNC(0x807da480, word(0xd503237f), body(0x48b00d906431d21c), aapcs, x0, spine_texheap_compact, as(x0, heap), as(w1, direction), as(w2, selection),
+           as(w3, from_end), as(w4, whole_range), as(w5, mode)) {
+    return hr_host_spine_texheap_compact(GP(heap), direction, selection, from_end, whole_range, mode);
+}
 /* texheap_compactible_create(name, place, record area size, start, size, mode, mover, gpu only) */
 PATCH_FUNC(0x80f6dcf0, word(0xd503237f), body(0x25e65cc8cda026ef), aapcs, x0, spine_texheap_create, as(x0, name), as(x1, place), as(x2, records), as(x3, start), as(x4, size), as(w5, mode), as(x6, mover), as(w7, gpu_only)) {
     return (uint64_t)(uintptr_t)hr_host_spine_texheap_create(GP(name), GP(place), records, start, size, mode, mover ? GP(mover) : NULL, gpu_only);

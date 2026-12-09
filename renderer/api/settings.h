@@ -83,6 +83,7 @@ extern "C" {
     I(FIXED_TIME, "fixed_time", DEV, 0, 0, INT64_MAX, "POSIX seconds: the clock starts there")                                \
     I(MEMORY_MB, "memory_mb", DEV, 0, 0, 65536, "the application's memory in MB (0: the console's)")                         \
     I(TEX_BUDGET_MB, "tex.budget_mb", DEV, 0, 0, 1048576, "OoT: the textures' VRAM in MB above which agl's cache evicts (0: three quarters of the VRAM heap less the rest of the process's use, at least 4378)") \
+    B(TEX_VERIFY_MOVES, "tex.verify_moves", DEV, 0, "OoT: each copy of the texture heap's compaction checked: the bytes the same, never-written pages left unbacked") \
     B(MEM_REAL_USED, "mem.real_used", DEV, 1, "the game is told the memory it really uses (heap and mapped pages); off: program + 16 MB, as before") \
     I(RT_POOL_MB, "rt_pool_mb", DEV, 0, 0, 65536, "the render targets' GPU pool in MB (0: scaled with the output)")           \
     I(RT_SLOTS_MB, "rt_slots_mb", DEV, 0, 0, 65536, "OoT: the render-target slots' arenas in MB (0: the game's)")              \

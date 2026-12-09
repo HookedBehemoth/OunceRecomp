@@ -19,7 +19,10 @@ constexpr s32 HeapAlignment = 8;
 constexpr s32 PoolMemoryAlignment = 0x10000;
 constexpr s32 CacheMinimumDivisor = 8;
 // the Compaction and Replace threads (sead::DelegateThreads)
-constexpr u8 CompactionMode_Shutdown = 4;
+// (the compaction's step as the thread and the shutdown ask for it: either direction, every block, the worker's mode 4)
+constexpr u32 CompactionDirection = 3;
+constexpr u32 CompactionSelection = 3;
+constexpr u8 CompactionMode = 4;
 constexpr u64 ThreadSize = 0xe0;
 constexpr u64 ThreadCallOffset = 0xd8;
 constexpr s32 ThreadBlockType = 0;
@@ -141,7 +144,7 @@ void TextureDataMgr::Shutdown() {
             HeapMover& mover = pHeap->GetMover();
             if (mover.movesReady == 1) mover.movesReady = 0;
             ++compaction.frames;
-            RunCompaction(*pHeap, CompactionMode_Shutdown);
+            pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
         }
         pHeap->Finalize();
         pHeap = nullptr;
@@ -200,6 +203,13 @@ void DeleteTextureDataMgr() {
     // (its memory stays in its heap, which the graphics system destroys next)
     if (TextureDataMgr* pMgr = s_pTextureDataMgr) pMgr->~TextureDataMgr();
     s_pTextureDataMgr = nullptr;
+}
+
+void TextureDataMgr::OnCompactionMessage(s64 message) {
+    if (message != ThreadMessage_Compaction || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
+    const bool ran = pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
+    if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
+    if (ran && (mgrFlags & Flag_CheckTables) != 0) pHeap->WalkTables();
 }
 
 }  // namespace agl

@@ -1007,7 +1007,7 @@
 807d3000 pass_cubemap_filter              # hr/renderer.cpp: the raw env cube's mips: agl_common cubemap_mipmap (program table index 183, USE_CUBEARRAY 0), per mip from arg3: 6-layer MRT, ubo 0x130 (six face bases from constants, +0x120 = layer), ubo 0x10 = (mip - 1)
 807d45e0 pass_cubemap_filter_b            # work/assets/native/engine-frame.md
 807d6550 stream_largest_free # the largest free cpu and gpu parts over all heaps: tera::StreamManager::GetLargestFree
-807d66b0 texheap_find_free # the largest free part that fits; not ported
+807d66b0 texheap_find_free # the largest free part that fits; libs CompactibleHeap::FindFree (agl_HeapCompaction.cpp) for the compaction, the game's other callers (stream_largest_free, f_835386b0) still call this
 807d6ca0 stream_texture_retire            # libs tera::StreamManager::RetireTexture: takes a texture out of use
 807d72b0 stream_job_queue                 # libs tera::StreamManager::QueueJob
 807d7630 stream_job_from_drop             # libs tera::StreamManager::MakeInfo
@@ -1015,13 +1015,13 @@
 807d78e0 stream_name_acquire              # libs tera::StreamManager::AcquireName
 807d82d0 stream_job_remove                # libs tera::StreamManager::RemoveJob
 807d8590 stream_name_release              # libs tera::StreamManager::ReleaseName
-807da3f0 texheap_compaction_thread        # docs/direct/texture-streaming.md: aglTextureDataMgr::Compaction thread handler
-807da480 texheap_compaction_worker        # docs/direct/texture-streaming.md, games/oot/patches/assets.c: the compaction step (states 0-3)
-807da590 texheap_compaction_start         # docs/direct/texture-streaming.md: the policy for starting a new compaction
+807da3f0 texheap_compaction_thread        # docs/direct/texture-streaming.md: aglTextureDataMgr::Compaction thread handler; libs TextureDataMgr::OnCompactionMessage (patched)
+807da480 texheap_compaction_worker        # docs/direct/texture-streaming.md: the compaction step (states 0-3); libs CompactibleHeap::Compact (patched: every caller)
+807da590 texheap_compaction_start         # docs/direct/texture-streaming.md: the policy for starting a new compaction; libs CompactibleHeap::StartCompaction (reached only from the worker)
 807db1e0 stream_cancel                    # libs tera::StreamManager::Cancel: queues a drop
-807db4a0 texheap_compaction_move_c        # docs/direct/texture-streaming.md: state 2
-807dbd60 texheap_compaction_move_a        # docs/direct/texture-streaming.md: states 0/3
-807dbf90 texheap_compaction_move_b        # docs/direct/texture-streaming.md: state 1
+807db4a0 texheap_compaction_move_c        # docs/direct/texture-streaming.md: state 2; libs CompactibleHeap::FinishMoves
+807dbd60 texheap_compaction_move_a        # docs/direct/texture-streaming.md: states 0/3; libs CompactibleHeap::MoveToWork
+807dbf90 texheap_compaction_move_b        # docs/direct/texture-streaming.md: state 1; libs CompactibleHeap::MoveToTargets
 807dc980 stream_texture_load              # loads a job's file: tera::StreamManager::LoadTexture (tera_StreamLoad.cpp)
 807e21b0 elink_event_prop_override        # docs/graphics/vfx-sim.md "The runtime rules": (val, event, idx) per-event property override chain (system +0xc0, head event +0x60)
 807e5bb0 model_list_point_calc            # libs/src/gsys/gsys_ModelList.cpp CalcModelPoint: (list, sphere) the sphere around the units' spheres

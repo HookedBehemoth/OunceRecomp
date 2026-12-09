@@ -145,14 +145,16 @@ struct HeapMover {
     s32 jobCount;                       // +0x50
     u32 unk54;
     sead::PtrArray<void> sortBuffer;    // +0x58
-    void* pComparator;                  // +0x68
+    void* pComparator;                  // +0x68: an engine object (its first virtual function compares two jobs' work
+                                        //  addresses); with one, the moves are placed in its order
     sead::PtrArray<HeapMoveRecord> records;   // +0x70
     HeapMoveRecord* pFreeRecords;       // +0x80
     HeapMoveRecord* pRecordStorage;     // +0x88
-    void* pCopier;                      // +0x90
+    void* pCopier;                      // +0x90: an engine object (its first virtual function copies: to, from, size);
+                                        //  none: the movers copy themselves
     u64 workAddress;                    // +0x98
     u32 workSize;                       // +0xa0
-    u8 unkA4;                           // +0xa4
+    u8 unkA4;                           // +0xa4: bit 0: a started compaction's records ready at once
     u8 minFrames;                       // +0xa5
     u8 movesReady;                      // +0xa6: the frame update has moves to apply
     u8 unkA7;
@@ -253,6 +255,20 @@ public:
     /// The free block whose end fits the allocation, from the highest address (f_83498700); its offset (<= 0)
     HeapBlock* FindFromEnd(u64 size, u32 alignment, u32 headerSize, s64* pOffset);
 
+    // ---- its compaction (agl_HeapCompaction.cpp): the worker's step and the steps it runs ----
+    /// A step of the compaction (texheap_compaction_worker): a new one started when the last is over, else the next of its
+    /// moves. direction: 1 toward the start, 2 toward the end, 3 each in turn by the heap's free space; selection: which used
+    /// blocks move (3 all); fromEnd: a moved block placed from the end of its new room; wholeRange: every block from the
+    /// bound, past the last free one. mode: the worker's, which chooses how long it waits for the heap's lock. True when a
+    /// step ran.
+    bool Compact(u32 direction, u32 selection, bool fromEnd, bool wholeRange, u8 mode);
+    /// The (nth + 1)-th largest free part, its start aligned, of the free blocks of the largest size class that has that
+    /// many (texheap_find_free): its block; pUsable, if given, its bytes
+    HeapBlock* FindFree(u32 alignment, u64* pUsable, s32 nth);
+    /// The address tables walked from their first blocks, as the Compaction thread does after a step when the manager's
+    /// flag asks for it (f_83538650, f_83538970): the reads only, nothing changes
+    void WalkTables();
+
     nn::os::ReaderWriterLockType& GetLock() { return m_Lock; }
     u64 GetStart() const { return m_pHead->address; }
     u64 GetEnd() const { return m_pTail->address; }
@@ -272,6 +288,17 @@ private:
     HeapBlock* FindIn(HeapBlockTable& table, bool sorted, u64 address);
     /// The heap's read lock unless this thread writes it: the lock taken, or null
     nn::os::ReaderWriterLockType* LockToRead();
+    /// The compaction's steps (texheap_compaction_start, texheap_compaction_move_a, _b, _c)
+    bool StartCompaction(u32 direction, u32 selection, bool fromEnd, bool wholeRange);
+    bool MoveToWork();
+    bool MoveToTargets();
+    bool FinishMoves();
+    /// The heap's write lock, asked for again after a wait of the worker's mode until it is had
+    void AcquireWriteLockWaiting();
+    /// A moved allocation's bytes copied, as the movers copy them: through the mover's copier, or when the heap's memory is
+    /// the GPU's (m_IsGpuOnly), by the host (CopyMovedBytes)
+    void CopyMoved(u64 to, u64 from, u64 size);
+    void WalkTablesLocked();
 
     const void* m_pVirtuals;                    // +0x0000
     nn::os::ReaderWriterLockType m_Lock;        // +0x0008
@@ -296,9 +323,9 @@ private:
     s32 m_RecordCapacity;                       // +0x1f18
     u32 unk1f1c;
     bool m_IsInitialized;                       // +0x1f20
-    bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only (1: the compaction's movers,
-                                                //  still the game's, memcpy each moved block's bytes; the texture
-                                                //  manager's heap has it: docs/direct/texture-streaming.md)
+    bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only (1: the compaction's movers copy
+                                                //  each moved block's bytes, without a copier: CopyMovedBytes; the
+                                                //  texture manager's heap has it: docs/direct/texture-streaming.md)
     u8 unk1f22[6];
     u64 m_Start;                                // +0x1f28
     u64 m_Size;                                 // +0x1f30
@@ -324,6 +351,13 @@ struct CompactibleHeapLayout {
     static_assert(NN_OFFSETOF(CompactibleHeap, m_pName) == 0x1f40);
     static_assert(sizeof(CompactibleHeap) == CompactibleHeap::ObjectSize);
 };
+
+/// The host's copy of a moved block's bytes (the movers' memcpy): the bytes at to end up those at from, exactly; the host
+/// may leave pages that were never written unbacked instead of copying their zeros (games/oot/patches/texdata.c)
+void CopyMovedBytes(u64 to, u64 from, u64 size);
+/// The mover's engine objects, called through their tables (hrhost)
+void CallMoverCopier(void* pCopier, u64 to, u64 from, u64 size);
+s32 CallMoverComparator(void* pComparator, u64 first, u64 second);
 
 /// The heap's virtual function tables: the compactible heap's, and its base's (left when it is destroyed)
 __attribute__((weak)) extern const u8 s_CompactibleHeapVirtuals[];

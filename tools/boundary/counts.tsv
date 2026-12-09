@@ -15,7 +15,7 @@ call_virtual	agl	7
 call_virtual	engine	2
 call_virtual	game	2
 call_virtual	gsys	49
-call_virtual	hrhost	70
+call_virtual	hrhost	72
 call_virtual	ui2d	10
 call_virtual	vfx	7
 count_call	patches	163
@@ -39,14 +39,14 @@ guest_call	agl	31
 guest_call	engine	8
 guest_call	game	1
 guest_call	gsys	72
-guest_call	hrhost	13
+guest_call	hrhost	12
 guest_call	sead	7
 guest_fn	patches	30
 has_virtuals	agl	3
 has_virtuals	engine	1
 has_virtuals	gsys	9
-hr_host_entry	hr_host	372
-hr_host_import	hr_host	30
+hr_host_entry	hr_host	374
+hr_host_import	hr_host	31
 hr_p_use	agl	72
 hr_p_use	gsys	155
 hr_p_use	hrhost	7
@@ -59,7 +59,7 @@ is_engine_object	engine	1
 is_engine_object	gsys	4
 patch_at	patches	216
 patch_at_site	patches	39
-patch_func	patches	401
+patch_func	patches	403
 slot_constant	agl	17
 slot_constant	engine	3
 slot_constant	gsys	99

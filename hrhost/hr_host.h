@@ -290,6 +290,8 @@ void *hr_host_spine_texdata_from_info(void *mgr, const void *info, const void *k
 void hr_host_spine_texdata_replace_message(void *mgr, int64_t message);
 void *hr_host_spine_texdata_make_alias(void *mgr, const void *alias, const void *target, void *listener, int32_t *result);
 void hr_host_spine_texres_retry_message(void *mgr, int64_t message);
+void hr_host_spine_texdata_compaction_message(void *mgr, int64_t message);
+uint32_t hr_host_spine_texheap_compact(void* heap, uint32_t direction, uint32_t selection, uint32_t fromEnd, uint32_t wholeRange, uint32_t mode);
 /* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
 void* hr_host_spine_texheap_create(const char* const* name, void* place, uint64_t recordAreaSize, uint64_t start, uint64_t size, uint32_t mode, void* mover, uint32_t gpuOnly);
 uint64_t hr_host_spine_texheap_calc_record_area_size(int32_t count, uint32_t mode, uint32_t hasMover);
@@ -479,7 +481,8 @@ void hr_host_spine_pass_inline(void *queue, void *holder, const void *key, void 
     X(void, hr_host_texture_destroyed, (void* pData), (pData)) \
     X(uint64_t, hr_host_texture_eviction_threshold, (uint64_t heapFree, uint64_t threshold), (heapFree, threshold)) \
     X(void, hr_host_texture_pools_begin, (void), ()) \
-    X(void, hr_host_texture_pools_end, (void), ())
+    X(void, hr_host_texture_pools_end, (void), ()) \
+    X(void, hr_host_texheap_copy, (uint64_t to, uint64_t from, uint64_t size), (to, from, size))   /* a compaction's copy */
 
 #ifdef __cplusplus
 }
