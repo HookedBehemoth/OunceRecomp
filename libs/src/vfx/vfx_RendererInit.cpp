@@ -90,6 +90,14 @@ bool Module::Init(ModuleResource& resource, ModuleCreateInfo& info) {
     return m_IsInitialized != 0;
 }
 
+void Module::Finalize(const ModuleDestroyInfo& info) {
+    m_IsInitialized = 0;
+    OnFinalize(info);
+    m_pEmitter = nullptr;
+    m_pResource = nullptr;
+    m_Unk10 = 0;
+}
+
 std::string_view Module::GetName() const { return m_pResource->GetName(); }
 
 s32 Module::GetPriority() const {
@@ -254,6 +262,51 @@ FindResult Renderer::FindBool(const u8** ppOut, std::string_view name) {
     return m_pEmitter->FindBool(ppOut, JoinChannelPath(m_pResource->GetName(), name));
 }
 void Renderer::FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_pEmitter->FindParticleFloat3(pOut, id); }
+
+// The draw modules are freed without their destructors, as in the engine
+void Renderer::Finalize(const ModuleDestroyInfo& info) {
+    m_IsInitialized = 0;
+    Heap& heap = *info.pContext->GetHostSetHeap();
+    if (m_IsModuleArraySetUp == 1) {
+        const ModuleDestroyInfo local = info;
+        for (s32 i = 0; i < m_ModuleCount; ++i) {
+            DrawModule* pModule = m_ppModules[i];
+            if (pModule == nullptr) continue;
+            if (info.pSystem->HasDrawModuleDestroyCallbacks()) info.pSystem->InvokeDrawModuleDestroy(pModule, local);
+            pModule->Finalize(local);
+            heap.Free(pModule);
+        }
+        if (m_IsModuleArraySetUp == 1) {
+            DrawModule** ppModules = m_ppModules;
+            m_ppModules = nullptr;
+            m_ModuleCount = 0;
+            m_ModuleCapacity = 0;
+            if (ppModules != nullptr) heap.Free(ppModules);
+            m_IsModuleArraySetUp = 0;
+            m_IsModuleArrayFreeNeeded = 0;
+        }
+    }
+    for (ModuleList& list : m_ModuleLists) {
+        if (list.isCountKept != 1) continue;
+        u8* pIndices = list.pIndices;
+        list.pIndices = nullptr;
+        list.count = 0;
+        list.capacity = 0;
+        if ((m_IsAllocatorGiven & 1) == 0) {
+            if (pIndices != nullptr) heap.Free(pIndices);
+            list.unk11 = 0;
+        }
+        list.isCountKept = 0;
+    }
+    m_ModuleEventMask = 0;
+    OnFinalize(info);
+    m_pEmitter = nullptr;
+    m_pResource = nullptr;
+    m_MethodMask = 0;
+    m_VariationBits = 0;
+    m_FlagBits = 0;
+    m_DrawPass = -1;
+}
 
 bool Renderer::Init(RendererResource& resource, RendererCreateInfo& info) {
     m_pEmitter = info.pEmitter;

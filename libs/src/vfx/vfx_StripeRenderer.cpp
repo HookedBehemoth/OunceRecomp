@@ -299,6 +299,57 @@ ParticleStripeList<StripeCPoint> StripeCRenderer::GetList() const {
 void StripeBRenderer::OnCopy(s32 copy) { GetList().Write(vertices, copy); }
 void StripeCRenderer::OnCopy(s32 copy) { GetList().Write(vertices, copy); }
 
+void StripeARenderer::OnFinalize(const ModuleDestroyInfo&) {
+    if (vertices.IsValid()) vertices.Finalize();
+    if (drawBlocks.IsValid()) drawBlocks.Finalize();
+    if (isSourcePointsSetUp == 1) {
+        isSourcePointsSetUp = 0;
+        sourcePointCount = 0;
+        sourcePointCapacity = 0;
+        pSourcePoints = nullptr;
+    }
+    if (isPointsSetUp == 1) {
+        isPointsSetUp = 0;
+        usedPointCount = 0;
+        pointCapacity = 0;
+        pPoints = nullptr;
+    }
+    pStripeResource = nullptr;
+}
+
+namespace {
+
+// The B and C stripes' end (f_812a0e20, f_812a69c0): the vertices finalized, the stripes and their points forgotten
+template <class Point>
+void FinalizeParticleStripes(TemporaryBuffer& vertices, ParticleStripe<Point>*& pStripes, u32& stripeCount,
+                             s32& stripeCapacity, u8& isStripesSetUp) {
+    if (vertices.IsValid()) vertices.Finalize();
+    if (isStripesSetUp != 1) return;
+    for (u32 i = 0; i < stripeCount; ++i) {
+        ParticleStripe<Point>& stripe = pStripes[i];
+        if (stripe.isPointsSetUp != 1) continue;
+        stripe.isPointsSetUp = 0;
+        stripe.pPoints = nullptr;
+        stripe.pointArrayCount = 0;
+        stripe.pointArrayCapacity = 0;
+    }
+    if (isStripesSetUp != 1) return;
+    isStripesSetUp = 0;
+    pStripes = nullptr;
+    stripeCount = 0;
+    stripeCapacity = 0;
+}
+
+}  // namespace
+
+void StripeBRenderer::OnFinalize(const ModuleDestroyInfo&) {
+    FinalizeParticleStripes(vertices, pStripes, stripeCount, stripeCapacity, isStripesSetUp);
+}
+
+void StripeCRenderer::OnFinalize(const ModuleDestroyInfo&) {
+    FinalizeParticleStripes(vertices, pStripes, stripeCount, stripeCapacity, isStripesSetUp);
+}
+
 void StripeBRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!SetupDraw(pCmd, info)) return;
     GetList().Draw(pCmd->GetNativeCommandBuffer(), vertices, info.drawPass, GetStripeSlot(*pStripeResource, info),

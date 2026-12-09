@@ -115,7 +115,7 @@ bool System::RegisterCallbackObjects(CallbackObject* const* ppObjects, u64 count
         {&System::m_RendererAttributeBind, &CallbackObject::UsesRendererAttributeBind},
         {&System::m_RendererDestroy, &CallbackObject::UsesRendererDestroy},
         {&System::m_DrawModuleCreate, &CallbackObject::UsesDrawModuleCreate},
-        {&System::m_Event22, &CallbackObject::UsesEvent22},
+        {&System::m_DrawModuleDestroy, &CallbackObject::UsesDrawModuleDestroy},
         {&System::m_ParticleInit, &CallbackObject::UsesParticleInit},
         {&System::m_ParticleKill, &CallbackObject::UsesParticleKill},
         {&System::m_EsetState, &CallbackObject::UsesEmitterSetState},

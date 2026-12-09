@@ -377,6 +377,26 @@ void TestGpuHeapAndValueSources() {
     renCreate.pContext = &ctx;
     nn::vfx::Renderer* pRen = pRenRes->CreateRenderer(renCreate);
     NN_TEST_CHECK(pRen != nullptr);
+    {
+        // Finalized, a renderer has no resource and no pass, a module no resource
+        nn::vfx::ModuleCreateInfo finalizeCreate;
+        finalizeCreate.pContext = &ctx;
+        moduleData.typeId = static_cast<u64>(nn::vfx::ModuleKind::FadeOut);
+        nn::vfx::Module* pFinalized =
+            factory.CreateModule(&ctx, pModuleDesc, &owner, nullptr, "Test")->CreateModule(finalizeCreate);
+        nn::vfx::ModuleDestroyInfo destroy{};
+        destroy.pContext = &ctx;
+        destroy.pSystem = &system;
+        NN_TEST_CHECK(pFinalized->GetResource() != nullptr);
+        pFinalized->Finalize(destroy);
+        NN_TEST_CHECK(pFinalized->GetResource() == nullptr && pFinalized->GetEmitter() == nullptr);
+        nn::vfx::Renderer* pFinalizedRenderer = pRenRes->CreateRenderer(renCreate);
+        pFinalizedRenderer->SetDrawPass(3);
+        pFinalizedRenderer->SetMethodMask(5);
+        pFinalizedRenderer->Finalize(destroy);
+        NN_TEST_CHECK(pFinalizedRenderer->GetResource() == nullptr && pFinalizedRenderer->GetDrawPass() == -1 &&
+                      pFinalizedRenderer->GetMethodMask() == 0);
+    }
 
     rendererData.typeId = 0x31af0b30cc4431a4ull;  // StripeA
     NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));

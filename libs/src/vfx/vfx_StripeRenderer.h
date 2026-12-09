@@ -37,6 +37,8 @@ public:
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
     /// f_81299720: the frame's vertices
     void OnCopy(s32 copy) override;
+    /// f_812989d0: its buffers finalized, its point arrays forgotten (the memory is the emitter's)
+    void OnFinalize(const ModuleDestroyInfo& info) override;
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;
     bool HasStartEvent() const override { return true; }
     bool HasCalcEvent() const override { return true; }
@@ -211,6 +213,7 @@ public:
     bool OnFinishCheck(RendererPostCalcInfo& info) override;                         // f_812a3d60
     void OnRestart(RendererCalcInfo& info) override;                                  // f_812a4600
     void OnCopy(s32 copy) override;                                                   // f_812a3dc0: the frame's vertices
+    void OnFinalize(const ModuleDestroyInfo& info) override;                          // f_812a0e20
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;              // f_812a4420
     void OnPostCalc(f32 step, RendererPostCalcInfo& info) override;                    // f_812a1880
     bool HasStartEvent() const override { return true; }
@@ -270,6 +273,7 @@ public:
     bool OnFinishCheck(RendererPostCalcInfo& info) override;                         // f_812a8760
     void OnRestart(RendererCalcInfo& info) override;                                  // f_812a8fa0
     void OnCopy(s32 copy) override;                                                   // f_812a87c0: the frame's vertices
+    void OnFinalize(const ModuleDestroyInfo& info) override;                          // f_812a69c0
     void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override;              // f_812a8dc0
     void OnPostCalc(f32 step, RendererPostCalcInfo& info) override;                    // f_812a72e0
     bool HasStartEvent() const override { return true; }

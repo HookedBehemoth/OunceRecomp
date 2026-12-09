@@ -277,6 +277,7 @@ class DrawModule;
 class DrawModuleResource;
 struct DrawModuleCreateInfo;
 struct EmitterDestroyInfo;
+struct ModuleDestroyInfo;
 struct RenderInfo;
 struct ModuleInitInfo;
 struct ModuleStartInfo;
@@ -305,14 +306,14 @@ public:
     virtual bool OnModuleInit(Module*, ModuleResource*, ModuleInitInfo&) { return true; }  // +0x70: ModuleInit
     virtual bool OnModuleStart(Module*, ModuleResource*, ModuleStartInfo&) { return true; }  // +0x78: ModuleStart
     virtual void OnModuleAttributeBind(Module*, ModuleResource*, AttributeBindInfo&) {}  // +0x80: ModuleAttributeBind
-    virtual void OnModuleDestroy(Module*, const EmitterDestroyInfo&) {}  // +0x88: ModuleDestroy
+    virtual void OnModuleDestroy(Module*, const ModuleDestroyInfo&) {}  // +0x88: ModuleDestroy
     virtual bool OnRendererCreate(Renderer*, RendererResource*, RendererCreateInfo&) { return true; }  // +0x90: RendererCreate
     virtual bool OnRendererInit(Renderer*, RendererResource*, RendererInitInfo&) { return true; }  // +0x98: RendererInit
     virtual bool OnRendererStart(Renderer*, RendererResource*, RendererStartInfo&) { return true; }  // +0xa0: RendererStart
     virtual void OnRendererAttributeBind(Renderer*, RendererResource*, AttributeBindInfo&) {}  // +0xa8: RendererAttributeBind
-    virtual void OnRendererDestroy(Renderer*, const EmitterDestroyInfo&) {}  // +0xb0: RendererDestroy
+    virtual void OnRendererDestroy(Renderer*, const ModuleDestroyInfo&) {}  // +0xb0: RendererDestroy
     virtual bool OnDrawModuleCreate(DrawModule*, DrawModuleResource*, DrawModuleCreateInfo&) { return true; }  // +0xb8: f_80c32140
-    virtual void OnEvent22(void*, void*, void*) {}                  // (?) f_81251d80  // +0xc0: Event22
+    virtual void OnDrawModuleDestroy(DrawModule*, const ModuleDestroyInfo&) {}  // +0xc0: DrawModuleDestroy (f_81251d80)
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies  // +0xc8: ParticleInit
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}  // +0xd0: ParticleKill
     virtual EmitterState OnEmitterSetState(f32 step, EmitterSet*, StateCallbackInfo&) { return EmitterState(0); }  // +0xd8: EsetState
@@ -368,7 +369,7 @@ public:
     virtual bool UsesRendererAttributeBind() const { return false; }  // +0x268
     virtual bool UsesRendererDestroy() const { return false; }  // +0x270
     virtual bool UsesDrawModuleCreate() const { return false; }  // +0x278
-    virtual bool UsesEvent22() const { return false; }  // +0x280
+    virtual bool UsesDrawModuleDestroy() const { return false; }  // +0x280
     virtual bool UsesParticleInit() const { return false; }  // +0x288
     virtual bool UsesParticleKill() const { return false; }  // +0x290
     virtual bool UsesEmitterSetState() const { return false; }  // +0x298
@@ -1699,6 +1700,16 @@ struct EmitterDestroyInfo {
 };
 static_assert(sizeof(EmitterDestroyInfo) == 0x20);
 
+/// What an emitter's modules and renderers are finalized with (Emitter::Destroy builds it)
+struct ModuleDestroyInfo {
+    InitContext* pContext = nullptr;   // +0x00
+    System* pSystem = nullptr;         // +0x08
+    EmitterSet* pEmitterSet = nullptr; // +0x10
+    Emitter* pEmitter = nullptr;       // +0x18
+    u64 userData = 0;                  // +0x20: EmitterDestroyInfo::unk18
+};
+static_assert(sizeof(ModuleDestroyInfo) == 0x28);
+
 struct EmitterSetHandle {
     EmitterSet* pSet = nullptr;   // +0x00
     s32 number = -1;              // +0x08
@@ -1870,6 +1881,13 @@ public:
     bool InvokeRendererCreate(Renderer* pRenderer, RendererResource* pResource, RendererCreateInfo& info);
     // f_812ac750, f_812ad3e0: the draw module's creation; false: no renderer
     bool HasDrawModuleCreateCallbacks() const { return m_DrawModuleCreate.count != 0; }
+    // The destroy events of an emitter's parts (f_812ad0c0, f_812ad380, f_812ad480; the counts' tests f_812ac760 ...)
+    bool HasModuleDestroyCallbacks() const { return m_ModuleDestroy.count != 0; }
+    void InvokeModuleDestroy(Module* pModule, const ModuleDestroyInfo& info);
+    bool HasRendererDestroyCallbacks() const { return m_RendererDestroy.count != 0; }
+    void InvokeRendererDestroy(Renderer* pRenderer, const ModuleDestroyInfo& info);
+    bool HasDrawModuleDestroyCallbacks() const { return m_DrawModuleDestroy.count != 0; }
+    void InvokeDrawModuleDestroy(DrawModule* pModule, const ModuleDestroyInfo& info);
     bool InvokeDrawModuleCreate(DrawModule* pModule, DrawModuleResource* pResource, DrawModuleCreateInfo& info);
     bool InvokeRendererInit(Renderer* pRenderer, RendererResource* pResource, RendererInitInfo& info);
     bool InvokeRendererStart(Renderer* pRenderer, RendererResource* pResource, RendererStartInfo& info);
@@ -2127,7 +2145,7 @@ private:
     CallbackList m_RendererAttributeBind{};
     CallbackList m_RendererDestroy{};   // +0xb80
     CallbackList m_DrawModuleCreate{};           // +0xb98
-    CallbackList m_Event22{};
+    CallbackList m_DrawModuleDestroy{};   // +0xbb0
     CallbackList m_ParticleInit{};
     CallbackList m_ParticleKill{};
     CallbackList m_EsetState{};

@@ -19,6 +19,7 @@ namespace nn::vfx {
 
 class DrawModule;
 struct DrawModuleCreateInfo;
+struct ModuleDestroyInfo;
 struct RendererCreateInfo;
 struct RendererCalcInfo;
 struct RendererPostCalcInfo;
@@ -319,6 +320,9 @@ public:
 
     // f_80875f90: its emitter and resource, then its own setup (OnCreate). false: no module
     bool Init(ModuleResource& resource, ModuleCreateInfo& info);
+    /// f_8124df00 (+0x298): its own end (OnFinalize), then no emitter and no resource
+    void Finalize(const ModuleDestroyInfo& info);
+    bool IsAllocatorGiven() const { return m_IsAllocatorGiven != 0; }   // f_82be7370 (+0x2a8)
     s32 GetPriority() const;                                            // the modules' order: smaller first (f_8124df90)
     ModuleResource* GetResource() const { return m_pResource; }         // f_8124df60
     Emitter* GetEmitter() const { return m_pEmitter; }
@@ -342,6 +346,7 @@ public:
     virtual bool OnInit(ModuleInitInfo&) { return true; }               // false: the emitter ends
     virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends
     virtual void OnAttributeBind(AttributeBindInfo&) {}
+    virtual void OnFinalize(const ModuleDestroyInfo&) {}                // +0x478 (f_8124df50)
     virtual bool IsEmissionReplaced() const { return false; }           // the emitter's own rate does not count (?)
     virtual s32 ListEntries(EmitterListEntry* pOut) { return 0; }       // returns how many
     // Which events it has
@@ -459,6 +464,11 @@ public:
     bool Init(RendererResource& resource, RendererCreateInfo& info);
     /// What a kind of renderer takes from its resource first (vtable +0x540)
     virtual bool OnCreate(RendererResource&, RendererCreateInfo&) { return true; }
+    /// f_81251d80 (+0x298): its draw modules finalized and freed, its lists given back, its own end (OnFinalize)
+    void Finalize(const ModuleDestroyInfo& info);
+    /// What a kind of renderer gives back (vtable +0x548; the base's f_81252360 and the particle renderer's are empty)
+    virtual void OnFinalize(const ModuleDestroyInfo&) {}
+    bool IsAllocatorGiven() const { return m_IsAllocatorGiven != 0; }   // f_82bea430 (+0x2a8)
 
     // Its values: "<its resource's class>/<name>" among its emitter's (vfx_renderer_find_float, vtable +0x18 / +0x28
     // / +0x40 / +0x48), and a particle value by its channel's id (+0xd0)

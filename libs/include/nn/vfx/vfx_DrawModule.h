@@ -17,6 +17,7 @@ class EmitterSet;
 class Emitter;
 class Resource;
 struct InitContext;
+struct ModuleDestroyInfo;
 struct RenderInfo;
 struct RendererCalcInfo;
 struct RendererPostCalcInfo;
@@ -73,6 +74,13 @@ public:
         return true;
     }
     std::string_view GetName() const;   // f_812574d0: its resource's class
+    // f_812574a0 (+0x298): no renderer and no resource
+    void Finalize(const ModuleDestroyInfo&) {
+        m_IsInitialized = 0;
+        m_pRenderer = nullptr;
+        m_pResource = nullptr;
+        m_Unk10 = 0;
+    }
 
     virtual bool OnStart(RendererSecondStartInfo&) { return true; }   // +0x310; false: the emitter ends
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}                // +0x318

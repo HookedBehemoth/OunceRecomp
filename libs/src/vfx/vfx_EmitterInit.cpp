@@ -1016,6 +1016,18 @@ bool System::InvokeDrawModuleCreate(DrawModule* pModule, DrawModuleResource* pRe
     return true;
 }
 
+void System::InvokeModuleDestroy(Module* pModule, const ModuleDestroyInfo& info) {
+    for (CallbackObject* pObj : m_ModuleDestroy) pObj->OnModuleDestroy(pModule, info);
+}
+
+void System::InvokeRendererDestroy(Renderer* pRenderer, const ModuleDestroyInfo& info) {
+    for (CallbackObject* pObj : m_RendererDestroy) pObj->OnRendererDestroy(pRenderer, info);
+}
+
+void System::InvokeDrawModuleDestroy(DrawModule* pModule, const ModuleDestroyInfo& info) {
+    for (CallbackObject* pObj : m_DrawModuleDestroy) pObj->OnDrawModuleDestroy(pModule, info);
+}
+
 bool System::InvokeRendererCreate(Renderer* pRenderer, RendererResource* pResource, RendererCreateInfo& info) {
     for (CallbackObject* pObj : m_RendererCreate) {
         if (!pObj->OnRendererCreate(pRenderer, pResource, info)) return false;
