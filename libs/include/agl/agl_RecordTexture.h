@@ -8,7 +8,7 @@
 namespace agl::record {
 
 /// A texture as a sampler or a target holds it, with a reference to its id. A dynamic texture begins with the same fields
-using ShownTexture = RegisteredTextureData;
+using ShownTexture = TextureData;
 
 /// The texture a texture sampler or texture data shows
 inline ShownTexture& GetShown(void* pSampler) { return *static_cast<ShownTexture*>(pSampler); }

@@ -60,7 +60,7 @@ NvnView MakeLevelView(u16 level) {
 
 /// A dynamic texture as a color target
 struct TextureColorView {
-    explicit TextureColorView(const agl::RegisteredTextureData& texture) {
+    explicit TextureColorView(const agl::TextureData& texture) {
         nn::gfx::TextureView::SetDefaults(&nvnView);
         nn::gfx::TextureView::SetFormat(&nvnView, engine::pNvnFormats[static_cast<u8>(texture.format)]);
         nn::gfx::TextureView::SetTarget(&nvnView, kTarget_2d);
@@ -176,19 +176,19 @@ Rect ProjectRect(const Rect& rect, const f32 (&matrix)[4][4], const Viewport& vi
 
 // ---- The frame ------------------------------------------------------------------
 
-void Framebuffer::SetTarget(const agl::RegisteredTextureData& texture) {
+void Framebuffer::SetTarget(const agl::TextureData& texture) {
     const TextureColorView view(texture);
     SetColorTarget(m_GameCommands, &view.view);
 }
 
 void Framebuffer::LeaveTarget() { m_GameCommands.SetTargetsFlag(false); }
 
-void Framebuffer::ClearTexture(const agl::RegisteredTextureData& texture, const f32 color[4]) {
+void Framebuffer::ClearTexture(const agl::TextureData& texture, const f32 color[4]) {
     const TextureColorView view(texture);
     ClearView(m_GameCommands.GetNativeCommandBuffer(), view.view, color);
 }
 
-void Framebuffer::CopyTo(const agl::RegisteredTextureData& texture, const Rect& paneRect) {
+void Framebuffer::CopyTo(const agl::TextureData& texture, const Rect& paneRect) {
     const Rect rect = ProjectRect(paneRect, m_View.block.viewProjection, m_Viewport, false);
     const f32 targetWidth = static_cast<f32>(m_Target.GetWidth());
     const u32 targetRows = m_Target.GetHeight();
@@ -257,7 +257,7 @@ void ViewTargetBinder::End() {
     m_IsBegun = false;
 }
 
-void TextureTargetBinder::Start(Framebuffer& framebuffer, const agl::RegisteredTextureData& texture) {
+void TextureTargetBinder::Start(Framebuffer& framebuffer, const agl::TextureData& texture) {
     m_pFramebuffer = &framebuffer;
     framebuffer.SetTarget(texture);
     m_IsBegun = true;
@@ -324,7 +324,7 @@ void DrawState::SetTarget(const ColorView* pView) {
     m_pTarget = &m_ViewTarget;
 }
 
-void DrawState::SetTarget(Framebuffer& framebuffer, const agl::RegisteredTextureData& texture) {
+void DrawState::SetTarget(Framebuffer& framebuffer, const agl::TextureData& texture) {
     EndTarget();
     m_TextureTarget.Start(framebuffer, texture);
     m_HasViewport = false;

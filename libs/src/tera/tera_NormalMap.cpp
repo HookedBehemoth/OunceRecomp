@@ -51,7 +51,7 @@ agl::DynamicTexture& AllocateUncompressed(agl::DrawHolder& holder, u32 size) {
     return agl::record::AllocateTexture(holder, desc, engine::TexturePlace::TerrainNormalMap);
 }
 
-void DrawFirstLevel(agl::DrawHolder& holder, const agl::RegisteredTextureData& output, const agl::RegisteredTextureData& heights,
+void DrawFirstLevel(agl::DrawHolder& holder, const agl::TextureData& output, const agl::TextureData& heights,
                     const NormalMapBlocks& blocks) {
     namespace record = agl::record;
     record::LocalColorTarget target;
@@ -93,11 +93,11 @@ void WaitForFirstLevel(agl::DrawHolder& holder) {
 
 }  // namespace
 
-void DrawNormalMap(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const agl::RegisteredTextureData& heights, f32 scale) {
+void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, const agl::TextureData& heights, f32 scale) {
     const bool isCompressed = agl::IsCompressed(target.format);
     void* pAllocated = nullptr;
     if (isCompressed) pAllocated = &AllocateUncompressed(holder, std::max<u32>(target.shape.width, 1));
-    const agl::RegisteredTextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
+    const agl::TextureData& output = isCompressed ? agl::record::GetShown(*static_cast<agl::DynamicTexture*>(pAllocated)) : target;
 
     DrawFirstLevel(holder, output, heights, CalcNormalMapBlocks(scale, target.shape.width, heights.shape.width));
     if (!isCompressed && (DrawGlobals::GetInstance()->flags & DrawGlobals::Flag_NoNormalMapLevels) != 0) return;
@@ -111,12 +111,12 @@ void DrawNormalMap(agl::DrawHolder& holder, const agl::RegisteredTextureData& ta
     }
 }
 
-bool NormalMapResource::Draw(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const Resource* const* resources) const {
+bool NormalMapResource::Draw(agl::DrawHolder& holder, const agl::TextureData& target, const Resource* const* resources) const {
     for (; *resources != nullptr; resources++) {
         const Resource& resource = **resources;
         if (resource.kind != kHeightKind) continue;
         if ((resource.flags & static_cast<u32>(ResourceFlag::kUnk13)) == 0) return false;
-        DrawNormalMap(holder, target, reinterpret_cast<const agl::RegisteredTextureData&>(resource.data->map0_offset), m_HeightScale);
+        DrawNormalMap(holder, target, reinterpret_cast<const agl::TextureData&>(resource.data->map0_offset), m_HeightScale);
         return true;
     }
     return false;

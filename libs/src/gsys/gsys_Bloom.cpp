@@ -46,7 +46,7 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer, u32 flags) 
 }
 
 /// Wait until what was drawn into the texture can be read
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
     agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
@@ -192,7 +192,7 @@ void Bloom::SetDetectConstants(agl::DrawHolder& holder, const agl::ShaderProgram
 }
 
 void Bloom::SetDepthConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context,
-                              const View& view, const agl::RegisteredTextureData& picture) const {
+                              const View& view, const agl::TextureData& picture) const {
     const f32 depth = view.farZ - view.nearZ;
     const f32 inverse = 1.0f / depth;
     // (a value as a share of a range: its factor and its offset)
@@ -270,7 +270,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
         agl::RenderTarget* pDepth = arg.pBuffer->GetRenderTargetDepth();
         if (pDepth != nullptr) AsData(depth).Show(agl::record::GetShown(*pDepth));
     } else {
-        AsData(depth).Show(*reinterpret_cast<const agl::RegisteredTextureData*>(arg.pTexture));
+        AsData(depth).Show(*reinterpret_cast<const agl::TextureData*>(arg.pTexture));
     }
 
     agl::DrawState state;
@@ -284,7 +284,7 @@ void Bloom::Detect(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg& a
     {
         agl::record::Sampler info(true);
         if (arg.pBufferInfo != nullptr) {
-            AsData(info).Show(*static_cast<const agl::RegisteredTextureData*>(arg.pBufferInfo));
+            AsData(info).Show(*static_cast<const agl::TextureData*>(arg.pBufferInfo));
             info.Bind(holder, program, 2);
             const f32 values[4] = {unk540 + unk540, 0.0f, 0.0f, 0.0f};
             agl::record::SetConstant(holder, program, 7, values, sizeof values);

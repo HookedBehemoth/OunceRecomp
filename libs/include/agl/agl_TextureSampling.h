@@ -18,7 +18,7 @@ s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc
 void ReleaseSampler(s16& samplerId);
 
 /// agl::TextureSampler
-struct TextureSamplerData : RegisteredTextureData {
+struct TextureSamplerData : TextureData {
     static constexpr u32 Dirty_Texture = 1u << 0;
     static constexpr u32 Dirty_Wrap = 1u << 1;
     static constexpr u32 Dirty_Filter = 1u << 2;
@@ -39,7 +39,7 @@ struct TextureSamplerData : RegisteredTextureData {
     /// A sampler's first state, on memory that holds nothing yet
     void InitializeState();
     /// Samples the texture (texture_sampler_set)
-    void Show(const RegisteredTextureData& texture);
+    void Show(const TextureData& texture);
     /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
     void ShowDefault();
     /// Registers again what changed (f_802a6d70)
@@ -77,7 +77,7 @@ static_assert(sizeof(TextureSamplerData) == 0xf8);
 // TargetData is unified with RenderTarget in agl_RenderTarget.h
 
 /// A level of a texture as an image a shader writes
-struct TextureImage : RegisteredTextureData {
+struct TextureImage : TextureData {
     u32 dirty = 0;      // +0xc0
     u16 layer = 0;      // +0xc4
     u8 level = 0;       // +0xc6
@@ -90,7 +90,7 @@ struct TextureImage : RegisteredTextureData {
     static constexpr u32 Dirty_Texture = 1u << 2;
 
     /// Writes the texture's level and layer (f_802b2020)
-    void Show(const RegisteredTextureData& texture, u32 newLevel, u32 newLayer);
+    void Show(const TextureData& texture, u32 newLevel, u32 newLayer);
 };
 static_assert(NN_OFFSETOF(TextureImage, imageId) == 0xc8);
 

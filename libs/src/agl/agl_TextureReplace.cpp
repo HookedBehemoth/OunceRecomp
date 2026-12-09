@@ -61,7 +61,7 @@ void FillRequest(ReplaceRequest& request, const TexFileData& description) {
 }
 
 /// texdata_replace_brti_copy: the texture's description replaced by the request's
-void TakeDescription(TextureData& data, const TexFileData& description) {
+void TakeDescription(TextureDataUnit& data, const TexFileData& description) {
     TexFileData copy;
     detail::CopyDescription(copy, description, data.pResource);
     detail::SetDescription(data, copy);
@@ -70,7 +70,7 @@ void TakeDescription(TextureData& data, const TexFileData& description) {
 }
 
 /// The request of a texture in a list
-ReplaceRequest* FindRequest(sead::OffsetList<ReplaceRequest>& list, const TextureData& data) {
+ReplaceRequest* FindRequest(sead::OffsetList<ReplaceRequest>& list, const TextureDataUnit& data) {
     for (ReplaceRequest* pRequest : list) {
         if (pRequest->pData == &data) return pRequest;
     }
@@ -91,7 +91,7 @@ void TextureDataMgr::FinalizeRequest(ReplaceRequest& request, bool finished) {
     FreeToHeap(pRequestHeap, &request);
 }
 
-bool TextureDataMgr::DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureData& data) {
+bool TextureDataMgr::DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureDataUnit& data) {
     ReplaceRequest* pRequest = FindRequest(list, data);
     if (pRequest == nullptr) return false;
     list.erase(pRequest);
@@ -100,14 +100,14 @@ bool TextureDataMgr::DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, Textu
     return true;
 }
 
-void TextureDataMgr::DropReplace(TextureData& data) {
+void TextureDataMgr::DropReplace(TextureDataUnit& data) {
     DropReplaceIn(replaceRequests, data);
     if (data.pReplace == nullptr) return;
     if (!DropReplaceIn(replacing, data)) DropReplaceIn(replaceRetired, data);
 }
 
-ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexFileData& description, TextureData& data, void* pOwner) {
-    u64 resourceSize = TextureData::ResourceSize;
+ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexFileData& description, TextureDataUnit& data, void* pOwner) {
+    u64 resourceSize = TextureDataUnit::ResourceSize;
     if (description.pUserDataDic != nullptr && description.pUserDataDic->count != 0) {
         resourceSize += CalcUserDataSize(description.pUserData, description.pUserDataDic->count);
     }
@@ -125,7 +125,7 @@ ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexF
 
 bool TextureDataMgr::StartReplace(sead::Heap* pRequestHeap, const TexNameKey& key, const TexFileData& description, void* pOwner) {
     const ScopedLock scopedLock(mutex);
-    TextureData* pData = FindData(key);
+    TextureDataUnit* pData = FindData(key);
     if (pData == nullptr) return false;
     DropReplaceIn(replaceRequests, *pData);
     ReplaceRequest* pRequest = MakeRequest(pRequestHeap, description, *pData, pOwner);
@@ -141,7 +141,7 @@ bool TextureDataMgr::PutRequestsInPlace() {
     for (auto it = replaceRequests.begin(); it != replaceRequests.end();) {
         ReplaceRequest& request = **it;
         ++it;
-        TextureData& data = *request.pData;
+        TextureDataUnit& data = *request.pData;
         if (data.pReplace == nullptr) {
             data.pReplace = &request;
         } else if (data.pReplace != &request) {
@@ -153,7 +153,7 @@ bool TextureDataMgr::PutRequestsInPlace() {
         }
         if (detail::IsLocked(data.memory)) continue;
         detail::Unregister(data.texture, false);
-        data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
+        data.flags &= static_cast<u8>(~TextureDataUnit::Flag_Registered);
         TakeDescription(data, *request.pDescription);
         // (the host's: the new content, before the texture's objects are made over it) DEVIATION(texture-host-events)
         OnTextureRebind(data, *request.pDescription);
@@ -180,7 +180,7 @@ bool TextureDataMgr::CopyReplaced() {
         }
         if (index < copiesDone) continue;
         if (budget-- <= 0) continue;
-        TextureData& data = *request.pData;
+        TextureDataUnit& data = *request.pData;
         if (detail::IsLocked(data.memory)) continue;
         ++copiesDone;
         const TexFileData& description = *request.pDescription;
@@ -208,7 +208,7 @@ bool TextureDataMgr::RetireRequests() {
             --request.frames;
             continue;
         }
-        TextureData& data = *request.pData;
+        TextureDataUnit& data = *request.pData;
         replaceRetired.erase(&request);
         FinalizeRequest(request, true);
         data.pReplace = nullptr;

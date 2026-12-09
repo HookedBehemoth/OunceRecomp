@@ -62,7 +62,7 @@ u32 GetGroups(u32 size) { return (size + kGroupSize - 1) / kGroupSize; }
 
 }  // namespace
 
-void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture, s32 option) {
+void MakeTextureLevels(DrawHolder& holder, const TextureData& texture, s32 option) {
     constexpr u32 kOrderAfterDispatch = 1;
     constexpr u32 kOrderAtEnd = 2;
     const DynamicTextureShape& shape = texture.shape;
@@ -103,7 +103,7 @@ void MakeTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture,
     Wait(holder, kOrderAtEnd);
 }
 
-void DrawTextureLevels(DrawHolder& holder, const RegisteredTextureData& texture) {
+void DrawTextureLevels(DrawHolder& holder, const TextureData& texture) {
     constexpr BarrierStages kAfterFragments = {nn::gfx::BarrierBit_OrderFragments};
     const DynamicTextureShape& shape = texture.shape;
     if (shape.levels < 2) return;

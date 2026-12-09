@@ -657,7 +657,7 @@ void DrawSsOcclusion(agl::DrawHolder& holder, RmViewRecord& view, RenderPassConf
     if ((entry.flags8 & (isFull ? RenderPassConfigEntry::Flag8_Full : RenderPassConfigEntry::Flag8_ReducedDepth)) == 0) return;
 
     agl::DepthBufferEx& depthBuffer = entry.depthBuffer;
-    const agl::RegisteredTextureData& depth = isFull ? depthBuffer.textureB[0] : depthBuffer.reducedTextureB[0];
+    const agl::TextureData& depth = isFull ? depthBuffer.textureB[0] : depthBuffer.reducedTextureB[0];
     ScreenSpaceOcclusion& occlusion = *shadow.pSsOcclusion;
     const agl::ViewCamera& camera = *view.pCameras;
     ScreenSpaceOcclusionRecord& record = occlusion.GetView(view.viewSlot);

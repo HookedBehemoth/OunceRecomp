@@ -33,7 +33,7 @@ struct ScreenSpaceOcclusionRecord {
     agl::TextureSamplerData reducedSampler;          // +0x400: the depth the search reads
     void* pMask = nullptr;                           // +0x4f8: a dynamic texture
     agl::TextureSamplerData maskSampler;             // +0x500
-    const agl::RegisteredTextureData* pGuide = nullptr;   // +0x5f8: the blur that repeats reads it too (meaning U)
+    const agl::TextureData* pGuide = nullptr;   // +0x5f8: the blur that repeats reads it too (meaning U)
     agl::TextureSamplerData guideSampler;            // +0x600
     agl::RenderBuffer* pGivenBuffer = nullptr;       // +0x6f8: drawn into in place of the record's own; the pass sets null
 };
@@ -72,7 +72,7 @@ struct ScreenSpaceOcclusion : agl::utl::ParameterList {
         u32 viewIndex = 0;
         u32 width = 0;
         u32 height = 0;
-        const agl::RegisteredTextureData* pDepth = nullptr;
+        const agl::TextureData* pDepth = nullptr;
     };
 
     ScreenSpaceOcclusion();   // (engine function, not ported)

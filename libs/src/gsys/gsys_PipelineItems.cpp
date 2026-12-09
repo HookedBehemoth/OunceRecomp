@@ -76,14 +76,14 @@ void ViewItemRenderer::DrawXluDecals(agl::DrawHolder& holder, u32 view, RenderPa
     const bool isHalf = pDecalRenderer->level == 1;
     auto& depth = agl::DepthBufferDraw::Get(GetEntry(config, view).depthBuffer);
     agl::DepthLevel& level = depth.levels[isHalf ? 1 : 0];
-    const agl::RegisteredTextureData* pTexture =
+    const agl::TextureData* pTexture =
         readsLinear ? &level.kinds[agl::DepthLevel::Linear].samplers[0]
                     : &depth.levels[0].kinds[agl::DepthLevel::Raw].samplers[agl::DepthLevel::Sampler_A];
     s32 handle = kNoHandle;
     u64 handles = 0;
     if (pJob != nullptr && (pJob->flags & kJobFlag_TextureHandles) != 0) {
         const u32 slot = !readsLinear ? kTexture_RawDepth : isHalf ? kTexture_HalfLinearDepth : kTexture_LinearDepth;
-        pTexture = static_cast<const agl::RegisteredTextureData*>(pJob->pPass->pTextures[slot]);
+        pTexture = static_cast<const agl::TextureData*>(pJob->pPass->pTextures[slot]);
         handle = static_cast<s8>(pJob->pPass->textureStates[slot].tableIndex);
         handles = pJob->tableItem;
     }

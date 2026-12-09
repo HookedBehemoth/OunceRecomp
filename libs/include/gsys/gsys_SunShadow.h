@@ -271,7 +271,7 @@ static_assert(sizeof(ShadowViewDescriptor) == 0x20);
 
 /// A texture's data as a sampler takes it (agl's, 0xc0 bytes: the projection shadows have an array of them; not a
 /// ShadowTextureSampler, whose first 0xbb bytes have the same fields).
-using ShadowViewSource = agl::RegisteredTextureData;
+using ShadowViewSource = agl::TextureData;
 static_assert(sizeof(ShadowViewSource) == 0xc0);
 
 /// A slot of the texture view manager: the view's reference count.
@@ -338,7 +338,7 @@ const ShadowViewSource& GetShadowViewSource();
 const ShadowViewSource& GetSampledViewSource();
 const void* GetDefaultShadowView();
 /// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
-void RefreshDepthView(agl::RegisteredTextureData* pView, const void* pDefaultView);
+void RefreshDepthView(agl::TextureData* pView, const void* pDefaultView);
 
 /// A texture sampler of the shadow objects (agl's, 0xf8 bytes): the texture's view, its registration with the texture
 /// view manager and the sampling state.
@@ -413,7 +413,7 @@ struct SunShadowTarget {
     u8 reserved1B4[0x1c] = {};                 // +0x1b4
     f32 scissorMargin = 0.0f;                  // +0x1d0: widens the scissor rectangle on each side
     u8 reserved1D4[4] = {};                    // +0x1d4
-    agl::RegisteredTextureData* pSampledView = nullptr;   // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
+    agl::TextureData* pSampledView = nullptr;   // +0x1d8: the shadow's sampled texture (depth view, or the VSM view)
     agl::DynamicTexture* pDepthArray = nullptr;   // +0x1e0: the cascades' depth array ("shadow_map_depth")
     ShadowTextureSampler depthView;            // +0x1e8: the depth array's sampler
     void* pVsmTarget = nullptr;                // +0x2e0: the "vsm" target
@@ -1211,7 +1211,7 @@ struct ShadowMask {
     void ApplyPresets();
     /// Darkens the target by the frame's shapes (pass_shadow_mask_temp_draw)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& target, const agl::RenderTargetDepth& depth,
-              const agl::RegisteredTextureData& depthTexture);
+              const agl::TextureData& depthTexture);
 
     /// A sphere, or a capsule of two ends (0x2c bytes)
     struct Shape {
@@ -1347,7 +1347,7 @@ struct StaticShadowDraw {
     agl::RenderBuffer blurBufferB;                         // +0x310: the filtered texture's target buffer
     agl::TargetData blurTargetB;                           // +0x378: the filtered texture's color target
     agl::TextureSamplerData sampler;                       // +0x480: on the texture in its own memory
-    agl::RegisteredTextureData texture;                    // +0x578: the filtered (or own-memory depth) texture
+    agl::TextureData texture;                    // +0x578: the filtered (or own-memory depth) texture
     agl::GPUMemAddress memory{};                           // +0x638: the own memory
     u8 reserved658[0x6e8 - 0x658] = {};
     sead::OrthoProjection projection;                      // +0x6e8: the static shadow's orthographic projection

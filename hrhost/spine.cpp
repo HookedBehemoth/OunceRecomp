@@ -200,7 +200,7 @@ extern "C" __attribute__((visibility("default"))) int hr_host_spine_terrain_view
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_terrain_normal_map(const void* maker, void* holder, const void* target,
                                                                                             const void* resources) {
-    return static_cast<const tera::NormalMapResource*>(maker)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::RegisteredTextureData*>(target),
+    return static_cast<const tera::NormalMapResource*>(maker)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::TextureData*>(target),
                                                                     static_cast<const tera::Resource* const*>(resources));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_terrain_draw(void* drawable, uint32_t view, const void* args) {

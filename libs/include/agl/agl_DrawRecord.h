@@ -153,7 +153,7 @@ struct BarrierStages {
 };
 /// What the barrier is for: without a pool there is nothing to wait for
 void Barrier(DrawHolder& holder, const GPUMemAddress& address, const BarrierStages& stages);   // f_809ebc00
-inline void Barrier(DrawHolder& holder, const RegisteredTextureData& texture, const BarrierStages& stages) {
+inline void Barrier(DrawHolder& holder, const TextureData& texture, const BarrierStages& stages) {
     Barrier(holder, texture.memory, stages);
 }
 void Barrier(DrawHolder& holder, const BarrierStages& stages);   // f_834bb9b0, when there is a stage to wait for

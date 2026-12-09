@@ -34,7 +34,7 @@ struct MapFrame {
 
     u8 reserved00[8] = {};
     const Programs* pPrograms = nullptr;   // +0x08
-    agl::RegisteredTextureData texture;    // +0x10: the copy
+    agl::TextureData texture;    // +0x10: the copy
     agl::GPUMemBlockBase memory;           // +0xd0: the copy's
     agl::UniformBlock block;               // +0x110: the game's block of the values, not used here
     u8 isNew = 0;                          // +0x198: the scene has a new height map

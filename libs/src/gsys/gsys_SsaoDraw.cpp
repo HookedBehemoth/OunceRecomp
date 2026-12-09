@@ -85,7 +85,7 @@ public:
         m_pSizeBlock = &agl::GetUniformRing().Allocate(size, sizeof size);
     }
 
-    void MakeDepthLevels(const agl::RegisteredTextureData& depth) {
+    void MakeDepthLevels(const agl::TextureData& depth) {
         constexpr s32 kReduce_Lowest = 2;   // (meaning a guess)
         Read(depth, kNearest, kMip_Nearest);
         Write(m_View.pWorkDepth);
@@ -113,7 +113,7 @@ public:
         }
     }
 
-    void Read(const agl::RegisteredTextureData& texture, u8 filter, u8 mipFilter) {
+    void Read(const agl::TextureData& texture, u8 filter, u8 mipFilter) {
         m_View.input.Show(texture);
         SetFilter(m_View.input, filter, mipFilter);
     }
@@ -176,7 +176,7 @@ private:
     u32 m_Height = 0;
 };
 
-void Ssao::Dispatch(agl::DrawHolder& holder, const agl::RegisteredTextureData& depth, u32 viewIndex) {
+void Ssao::Dispatch(agl::DrawHolder& holder, const agl::TextureData& depth, u32 viewIndex) {
     if (isOn != 1) return;
     Recorder recorder(*this, GetView(viewIndex), holder);
     if (hasDepthLevels.ref()) {

@@ -25,7 +25,7 @@ constexpr s32 kTexture_HalfColor = 18;
 /// The depths in a view's pass configuration
 struct EntryDepths {
     u8 reserved0000[0x2e0] = {};
-    agl::RegisteredTextureData full;     // +0x02e0
+    agl::TextureData full;     // +0x02e0
     u8 reserved03a0[0xdb0 - 0x3a0] = {};
     u8 fullFormat = 0;                   // +0x0db0: agl's
     u8 reserved0db1[0x14f8 - 0xdb1] = {};

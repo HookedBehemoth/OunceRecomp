@@ -19,7 +19,7 @@ using engine::TexturePlace;
 constexpr u32 kTargetWrites = 2;
 constexpr u32 kKeep = 1;   // BeginTargets' flag (meaning U)
 
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     agl::record::Barrier(holder, texture, {kTargetWrites});
 }
 
@@ -40,7 +40,7 @@ public:
     }
 
     void SetSize(u32 size) { m_Buffer.SetSize({static_cast<f32>(size), static_cast<f32>(size)}); }
-    void ShowTarget(const agl::RegisteredTextureData& texture, u32 layer) {
+    void ShowTarget(const agl::TextureData& texture, u32 layer) {
         m_Target.Get().Show(texture, 0, layer);
     }
     void ShowTarget(void* pTexture) { m_Target.SetTexture(pTexture); }

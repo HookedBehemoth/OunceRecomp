@@ -243,7 +243,7 @@ void SceneDispatchSource::DrawReduced(agl::DrawHolder& holder, u32 viewSlot, RmV
     agl::record::DrawIndices(holder, quad, quad.primitive, 1);
 }
 
-void CopyTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& from, const agl::RegisteredTextureData& to, u32 level, u32 layer,
+void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,
                  u32 barrierBits) {
     const Region fromRegion = GetRegion(from.shape, level, layer);
     const Region toRegion = GetRegion(to.shape, level, layer);
@@ -259,7 +259,7 @@ void CopyTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& from
     if (barrierBits != 0) cmd.Barrier(barrierBits);
 }
 
-void CopyTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& from, const agl::RegisteredTextureData& to) {
+void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to) {
     const u32 levels = std::min(from.shape.levels, to.shape.levels);
     for (u32 level = 0; level < levels; ++level) {
         const u32 layers = std::min(GetLayerCount(from.shape, level), GetLayerCount(to.shape, level));

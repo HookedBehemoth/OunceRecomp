@@ -102,7 +102,7 @@ static_assert(sizeof(CubeBakeLight) == 0x50);
 struct CubeUnit {
     u8 unk000[0x10] = {};
     const CubeTextureHeader* pTexture = nullptr;   // +0x10 (the raw cube)
-    RegisteredTextureData reduced;                 // +0x18 (one pixel, made of the captured cube when unk29d0 is set)
+    TextureData reduced;                 // +0x18 (one pixel, made of the captured cube when unk29d0 is set)
     u8 unk0d8[0x12c - 0xd8] = {};
     u32 unk12c = 0;                                // +0x12c (2: the scene adds one model only)
     u32 arrayIndex = 0;                            // +0x130 (the unit's layer in an array cube)
@@ -331,13 +331,13 @@ struct CubeTarget {
     void EndDrawing(DrawHolder& holder);
 
     TextureSamplerData sampler;               // +0x000
-    RegisteredTextureData cube;               // +0x0f8
+    TextureData cube;               // +0x0f8
     u8 unk1b8[0x1f8 - 0x1b8] = {};
     void* pFaceBuffer = nullptr;              // +0x1f8: a dynamic texture, or none
-    RegisteredTextureData faceColor;          // +0x200: its memory, at a level's size
+    TextureData faceColor;          // +0x200: its memory, at a level's size
     void* pFaceBuffer2 = nullptr;             // +0x2c0: the depth's dynamic texture, or none
     GPUMemAddress zcullMemory{};              // +0x2c8
-    RegisteredTextureData faceDepth;          // +0x2e8
+    TextureData faceDepth;          // +0x2e8
     s32 cubeIndex = NoFace;                   // +0x3a8: of an array
     s32 face = NoFace;                        // +0x3ac
     s32 level = NoFace;                       // +0x3b0
@@ -355,10 +355,10 @@ struct CubeTarget {
     RenderBuffer& GetBuffer() { return renderBuffer; }
 
 private:
-    void SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, TextureFormat format, u8 samples, u32 size);
+    void SetUpFaceTexture(TextureData& texture, const TextureData& allocated, TextureFormat format, u8 samples, u32 size);
     /// Draws to a texture's layer and level (f_8026fc50)
-    void BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);
-    void BeginColorTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer);
+    void BeginTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer, bool hasDepth);
+    void BeginColorTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer);
     struct BlurStep;
     void Blur(DrawHolder& holder, const BlurStep& step);
     void BlurWith(DrawHolder& holder, const BlurStep& step, TextureSamplerData& temporary);
@@ -392,7 +392,7 @@ struct CubeTargetRef {
 
 private:
     void DrawFaces(DrawHolder& holder, const DynamicTexture& to);
-    void Reduce(DrawHolder& holder, const RegisteredTextureData& to);
+    void Reduce(DrawHolder& holder, const TextureData& to);
 };
 static_assert(NN_OFFSETOF(CubeTargetRef, pTarget) == 0x10);
 static_assert(NN_OFFSETOF(CubeTargetRef, drawn) == 0x138);

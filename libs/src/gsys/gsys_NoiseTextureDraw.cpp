@@ -66,7 +66,7 @@ void NoiseTexture::DrawSlices(agl::DrawHolder& holder, const agl::ShaderProgram&
     state.cullMode = static_cast<u8>(nn::gfx::Face::None);
     record::Apply(holder, state);
 
-    const agl::RegisteredTextureData& shown = texture;
+    const agl::TextureData& shown = texture;
     record::LocalColorTarget target;
     record::LocalBuffer buffer;
     buffer.buffer.SetRenderTargetColor(0, &target.Get());

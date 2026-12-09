@@ -73,7 +73,7 @@ void ViewWorkEndD8::SetColorConstants(agl::DrawHolder& holder, const agl::Shader
 }
 
 void ViewWorkEndD8::DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
-                              const agl::RegisteredTextureData& picture) const {
+                              const agl::TextureData& picture) const {
     constexpr u32 kFlag_KeepTexture = 1u << 0;
     constexpr u32 kBlend = 1u << 0;
     if ((flags & Flag_On) == 0 || mode == Mode_Off || colorOff != 0) return;

@@ -177,10 +177,10 @@ void ColorVisionFilter::Draw(DrawHolder& holder, RenderBuffer& buffer) const {
     record::ResolveProgram(program.state.lock, program);
     record::BindBlock(holder, block, program.GetUniformBlockLocation(0), 0);
 
-    const RegisteredTextureData& color = record::GetShown(*buffer.GetRenderTargetColor(0));
+    const TextureData& color = record::GetShown(*buffer.GetRenderTargetColor(0));
     {
         record::Sampler sampler(false);
-        sampler.Set(const_cast<RegisteredTextureData*>(&color));
+        sampler.Set(const_cast<TextureData*>(&color));
         sampler.SetNearestMin();
         sampler.Bind(holder, program, 0);
         record::Barrier(holder, sampler.Get().memory, {kTargetWrites});

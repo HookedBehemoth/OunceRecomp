@@ -320,7 +320,7 @@ struct DofStage {
     static constexpr s32 FinalType_Level = 2;   // the target shows one mip level
 
     /// Draws the view's depth of field, when it is on for it
-    void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::RegisteredTextureData& depth, bool flagA,
+    void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::TextureData& depth, bool flagA,
               bool flagB, bool flagC, f32 nearZ, f32 farZ);
 
     /// Draws the first version: the temporary textures, their mip levels, the blurred picture, the vignetting.
@@ -367,7 +367,7 @@ struct DofStage {
 private:
     /// What the first version's draw takes, the view's samplers on the depth target and the texture
     static void InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, agl::RenderBuffer& buffer,
-                         const agl::RegisteredTextureData& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
+                         const agl::TextureData& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ);
     void AllocFinalTextures(agl::DrawHolder& holder, const DofDraw& draw, const DofContext& context);
     void FreeFinalTextures(u32 view);
     /// The depth's mip levels, when the near blur reads a blurred depth (dof_depth_mipmap)
@@ -408,7 +408,7 @@ static_assert(NN_OFFSETOF(DofStage, other) == 0x1278);
 struct BloomDrawArg {
     const agl::RenderBuffer* pBuffer = nullptr;   // +0x00
     const agl::Viewport* pViewport = nullptr;     // +0x08: the view's
-    const agl::RegisteredTextureData* pPicture = nullptr;   // +0x10: null: the buffer's color target
+    const agl::TextureData* pPicture = nullptr;   // +0x10: null: the buffer's color target
     const PostTexture* pTexture = nullptr;       // +0x18: the depth
     u8 isOtherFormat = 0;                // +0x20: 1 with a texture whose format is not one of 0x5a..0x5e
     u8 reserved21[7] = {};
@@ -529,7 +529,7 @@ struct Bloom {
         ShadowTextureSampler sampler;    // +0x000: shows the result
         agl::RenderBuffer buffer;        // +0x0f8
         Set sets[2];                     // +0x160: the bloom, the streaks
-        const agl::RegisteredTextureData* pExtra = nullptr;   // +0x5b0: the result is added to it
+        const agl::TextureData* pExtra = nullptr;   // +0x5b0: the result is added to it
         f32 scale = 0.0f;                // +0x5b8
         f32 scale2 = 0.0f;               // +0x5bc
         u8 reserved5c0[0xc] = {};
@@ -591,7 +591,7 @@ private:
     const agl::ShaderProgram& GetDetectProgram(const BloomContext& context, const View& view, bool isOtherFormat) const;
     void SetDetectConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context, const View& view) const;
     void SetDepthConstants(agl::DrawHolder& holder, const agl::ShaderProgram& program, const BloomContext& context, const View& view,
-                           const agl::RegisteredTextureData& picture) const;
+                           const agl::TextureData& picture) const;
     /// The level halved to the next one and blurred there (pass_bloom_blur)
     void Blur(agl::DrawHolder& holder, View& view, u32 level) const;
     void Combine(agl::DrawHolder& holder, View& view, const BloomContext& context, const BloomDrawArg& arg) const;

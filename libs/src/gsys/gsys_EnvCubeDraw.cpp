@@ -166,7 +166,7 @@ void ClearCube(const CubeEntry& entry, agl::DrawHolder& holder) {
         range.layerCount = kFaceCount;
         range.levelCount = unit.pTexture->mipLevels;
         range.toLayer = static_cast<s32>(cubeIndex) * kFaceCount;
-        agl::record::CompressTexture(holder, black, reinterpret_cast<const agl::RegisteredTextureData&>(*unit.pTexture), range);
+        agl::record::CompressTexture(holder, black, reinterpret_cast<const agl::TextureData&>(*unit.pTexture), range);
         return;
     }
     static constexpr f32 kBlack[4] = {0.0f, 0.0f, 0.0f, 1.0f};
@@ -285,7 +285,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
         range.layerCount = kFaceCount;
         range.levelCount = std::min<s32>(target.sampler.shape.levels, unit.pTexture->mipLevels);
         range.toLayer = isArray ? static_cast<s32>(unit.arrayIndex) * kFaceCount : 0;
-        agl::record::CompressTexture(holder, target.sampler, reinterpret_cast<const agl::RegisteredTextureData&>(*unit.pTexture), range);
+        agl::record::CompressTexture(holder, target.sampler, reinterpret_cast<const agl::TextureData&>(*unit.pTexture), range);
     }
     agl::record::FreeTexture(pOwn);
 }

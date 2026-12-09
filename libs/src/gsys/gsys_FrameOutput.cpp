@@ -102,7 +102,7 @@ void FrameOutput::Draw(const FrameOutputState& state) {
         if (!isDone) {
             if (state.needsBarrier) {
                 const auto& color = m_View.pViewport->GetRenderTargetColor(0)->GetTexture();
-                agl::record::Barrier(m_Holder, *static_cast<const agl::RegisteredTextureData*>(color),
+                agl::record::Barrier(m_Holder, *static_cast<const agl::TextureData*>(color),
                                      {nn::gfx::BarrierBit_OrderFragments});
             }
             Copy();

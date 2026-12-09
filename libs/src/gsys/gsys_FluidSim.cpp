@@ -49,7 +49,7 @@ enum ImageSlot : u32 {
     Image_Out3 = 5,
 };
 
-const agl::RegisteredTextureData& AsTexture(const ShadowViewSource& source) {
+const agl::TextureData& AsTexture(const ShadowViewSource& source) {
     return source;
 }
 

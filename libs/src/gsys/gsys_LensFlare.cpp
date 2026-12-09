@@ -29,7 +29,7 @@ void LensFlareOcclusion::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::Rende
     if ((flags & Flag_On) == 0) return;
     constexpr u32 kTargetWrites = 1;
     View& view = GetView(viewIndex);
-    const agl::RegisteredTextureData& depth = agl::record::GetShown(depthTarget);
+    const agl::TextureData& depth = agl::record::GetShown(depthTarget);
     agl::record::Barrier(holder, depth.memory, {kTargetWrites});
 
     const u32 targets = (flags & Flag_TwoTargets) != 0 ? 3u : 1u;

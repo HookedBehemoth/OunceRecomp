@@ -24,7 +24,7 @@ struct CaptureTexture {
     u8 textureView[0x48] = {};          // +0x0f0
     ColorView colorView;                // +0x138
     u8 reserved150[0x30] = {};
-    agl::RegisteredTextureData* pDynamicTexture = nullptr;   // +0x180: the texture, when it has none of its own
+    agl::TextureData* pDynamicTexture = nullptr;   // +0x180: the texture, when it has none of its own
     Viewport viewport;                  // +0x188
     Scissor scissor;                    // +0x1b8
     s32 width = 0;                      // +0x1d8

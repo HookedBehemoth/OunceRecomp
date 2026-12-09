@@ -27,7 +27,7 @@ constexpr u32 kFaceCount = 6;
 
 u32 GetSizeAt(const DynamicTextureShape& shape, u32 level) { return std::max<u32>(shape.width >> (level & 31u), 1); }
 
-void WaitForTexture(DrawHolder& holder, const RegisteredTextureData& texture) {
+void WaitForTexture(DrawHolder& holder, const TextureData& texture) {
     record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
@@ -89,7 +89,7 @@ bool CubeTarget::BeginDrawing(DrawHolder& holder, bool isDoubleSize, bool hasDep
     return true;
 }
 
-void CubeTarget::SetUpFaceTexture(RegisteredTextureData& texture, const RegisteredTextureData& allocated, TextureFormat format,
+void CubeTarget::SetUpFaceTexture(TextureData& texture, const TextureData& allocated, TextureFormat format,
                                   u8 samples, u32 size) {
     texture.format = format;
     texture.SetUpShape(DynamicTextureShape::Type_2d, size, size, 1, 1, 0, samples);
@@ -97,7 +97,7 @@ void CubeTarget::SetUpFaceTexture(RegisteredTextureData& texture, const Register
     texture.Reregister(nullptr, false);
 }
 
-void CubeTarget::BeginTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer, bool hasDepth) {
+void CubeTarget::BeginTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer, bool hasDepth) {
     RenderBuffer& buffer = GetBuffer();
     ClearTargets(buffer);
     colorTarget.Show(texture, textureLevel, layer);
@@ -272,7 +272,7 @@ void DrawBlurredFace(DrawHolder& holder, f32 amount, TextureSamplerData& source,
 
 }  // namespace
 
-void CubeTarget::BeginColorTarget(DrawHolder& holder, const RegisteredTextureData& texture, u32 textureLevel, u32 layer) {
+void CubeTarget::BeginColorTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer) {
     RenderBuffer& buffer = GetBuffer();
     ClearTargets(buffer);
     colorTarget.Show(texture, textureLevel, layer);
@@ -574,7 +574,7 @@ void CubeTargetRef::DrawFaces(DrawHolder& holder, const DynamicTexture& to) {
 }
 
 /// The faces become smaller by four until one pixel is left, which is copied (f_83540bb0)
-void CubeTargetRef::Reduce(DrawHolder& holder, const RegisteredTextureData& to) {
+void CubeTargetRef::Reduce(DrawHolder& holder, const TextureData& to) {
     enum Constant : u32 { Constant_0, Constant_Size };
     RenderBuffer& buffer = pTarget->GetBuffer();
     void* pLast = nullptr;

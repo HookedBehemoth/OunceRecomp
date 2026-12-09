@@ -48,7 +48,7 @@ struct RadialBlur {
         agl::DynamicTexture* pTexture = nullptr;
         agl::GPUMemAddress memory{};   // +0x08
 
-        void Allocate(agl::DrawHolder& holder, const agl::RegisteredTextureData& like, u32 divisor, const char* pName,
+        void Allocate(agl::DrawHolder& holder, const agl::TextureData& like, u32 divisor, const char* pName,
                       engine::TexturePlace place);
         void Free();
     };
@@ -64,7 +64,7 @@ struct RadialBlur {
         u8 reserved024[4] = {};
         const u32* pOrder = nullptr;       // +0x028: the objects as they are drawn
         Texture picture;                   // +0x030
-        agl::RegisteredTextureData blurred;   // +0x058: a size of a texture's memory
+        agl::TextureData blurred;   // +0x058: a size of a texture's memory
         agl::RenderBuffer buffer;          // +0x118
         agl::RenderTargetColor target;     // +0x180
         u8 reserved270[0x288 - 0x180 - sizeof(agl::RenderTargetColor)] = {};
@@ -74,20 +74,20 @@ struct RadialBlur {
         u8 reserved3a9[7] = {};
 
         /// The blurred texture over the memory
-        void ShowMemory(const Texture& memory, const agl::RegisteredTextureData& like, u32 width, u32 height);
+        void ShowMemory(const Texture& memory, const agl::TextureData& like, u32 width, u32 height);
         void BeginBlurred(agl::DrawHolder& holder, u32 width, u32 height);
-        void Reduce(agl::DrawHolder& holder, const agl::RegisteredTextureData& source);
-        void Blur(agl::DrawHolder& holder, const Item& item, const Place& place, const agl::RegisteredTextureData& source);
+        void Reduce(agl::DrawHolder& holder, const agl::TextureData& source);
+        void Blur(agl::DrawHolder& holder, const Item& item, const Place& place, const agl::TextureData& source);
         void DrawBlurred(agl::DrawHolder& holder, const Item& item, const RadialBlur& blur, const Place& place);
     };
 
     /// The temporary textures of the view
-    void Begin(agl::DrawHolder& holder, u32 view, const agl::RegisteredTextureData& color);
+    void Begin(agl::DrawHolder& holder, u32 view, const agl::TextureData& color);
     void End(u32 view);
     /// From each object of the view
-    void DrawObjects(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& target, const agl::RegisteredTextureData& color);
+    void DrawObjects(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& target, const agl::TextureData& color);
     /// From the middle of the view (pass_radial_blur)
-    void DrawMiddle(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& target, const agl::RegisteredTextureData& color);
+    void DrawMiddle(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& target, const agl::TextureData& color);
     View& GetView(u32 view) { return pViews[view < viewCount ? view : 0u]; }
 
     u8 reserved000[8] = {};
@@ -109,7 +109,7 @@ struct RadialBlur {
 
 private:
     void DrawOver(agl::DrawHolder& holder, View& view, const Item& item, const Place& place, agl::RenderBuffer& target,
-                  const agl::RegisteredTextureData& source, bool isObject);
+                  const agl::TextureData& source, bool isObject);
 };
 static_assert(NN_OFFSETOF(RadialBlur::View, middle) == 0x10);
 static_assert(NN_OFFSETOF(RadialBlur::View, picture) == 0x30);

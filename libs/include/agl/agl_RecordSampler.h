@@ -31,7 +31,7 @@ private:
 /// An image a shader writes, on the stack. Its reference is given back at its end
 class Image {
 public:
-    explicit Image(const RegisteredTextureData& texture, u32 level = 0, u32 layer = 0);
+    explicit Image(const TextureData& texture, u32 level = 0, u32 layer = 0);
     ~Image();
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;

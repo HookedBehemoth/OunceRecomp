@@ -9,7 +9,7 @@ uint32_t murmur3_32(const char *key, size_t len, uint32_t seed);
 /* assets.c : the host's asset patches are on (direct mode, and not debug.noassets) */
 int assets_on(void);
 #include "nvn_texels.h"
-/* tex_dedup.c (M6f, game patch): a load with no data, td its agl::TextureData: when it is a UnifyTex alias, its
+/* tex_dedup.c (M6f, game patch): a load with no data, td its agl::TextureDataUnit: when it is a UnifyTex alias, its
    target's NVN texture as an GPU_ASSET_SAME key (1); otherwise 0 */
 int tex_alias(uint64_t td, gpu_asset_key *k);
 /* texdata.c : agl::TextureDataMgr's texture events */

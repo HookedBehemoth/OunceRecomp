@@ -82,7 +82,7 @@ void SceneDispatchSource::DrawHalfDepth(agl::DrawHolder& holder, u32 viewSlot, R
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const agl::RegisteredTextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
+    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
     const f32* pArea = reduced.GetPhysicalArea();
 
     agl::DynamicTextureDesc desc;
@@ -132,7 +132,7 @@ void SceneDispatchSource::DrawWaterFog(agl::DrawHolder& holder, u32 viewSlot, Rm
     View& fogView = GetView(viewSlot);
     RenderPassConfigEntry& entry = config.GetEntry(viewSlot);
     const agl::RenderBuffer& reduced = entry.reducedBuffer;
-    const agl::RegisteredTextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
+    const agl::TextureData& reducedDepth = entry.depthBuffer.reducedLinearDepth;
     const f32* pArea = reduced.GetPhysicalArea();
     const u32 width = static_cast<u32>(pArea[2] - pArea[0]);
     const u32 height = static_cast<u32>(pArea[3] - pArea[1]);

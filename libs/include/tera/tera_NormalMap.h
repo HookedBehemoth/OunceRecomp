@@ -12,7 +12,7 @@ struct Resource;
 class NormalMapResource {
 public:
     /// Draws the normal map from the first of the resources (a null ends them) that is a height map; false: none is ready
-    bool Draw(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const Resource* const* resources) const;
+    bool Draw(agl::DrawHolder& holder, const agl::TextureData& target, const Resource* const* resources) const;
 
 private:
     const void* m_Virtuals;
@@ -26,7 +26,7 @@ struct NormalMapLayoutAssert {
 };
 
 /// Draws a normal map from a height map (tera_normalmap_draw)
-void DrawNormalMap(agl::DrawHolder& holder, const agl::RegisteredTextureData& target, const agl::RegisteredTextureData& heights, f32 scale);
+void DrawNormalMap(agl::DrawHolder& holder, const agl::TextureData& target, const agl::TextureData& heights, f32 scale);
 
 struct NormalMapBlocks {
     f32 block[6][4] = {};

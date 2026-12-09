@@ -33,7 +33,7 @@ struct TargetEntry {
 
     const ColorView* pColorView = nullptr;
     TargetBinder* pBinder = nullptr;
-    const agl::RegisteredTextureData* pTexture = nullptr;
+    const agl::TextureData* pTexture = nullptr;
     const View* pView = nullptr;
     const Pane* pCapturePane = nullptr;
     const LayoutShared* pLayout = nullptr;

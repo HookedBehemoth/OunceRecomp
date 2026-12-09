@@ -427,7 +427,7 @@ void Layer::PreDraw(LayerStep& step) {
     if ((flags884 & Flag884_StartTexture) != 0 && pStartTexture != nullptr) {
         ApplyCopyState(holder);
         auto& sampler = startSampler;
-        sampler.Show(*static_cast<const RegisteredTextureData*>(pStartTexture));
+        sampler.Show(*static_cast<const TextureData*>(pStartTexture));
         auto& target = *step.GetTarget();
         record::SetViewport(holder, stepViewport, target);
         record::BeginTargets(holder, target, 0);

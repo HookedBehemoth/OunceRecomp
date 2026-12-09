@@ -118,7 +118,7 @@ void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSam
 }
 
 /// A layer's level (f_80939d90)
-void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const RegisteredTextureData& from, TextureSampler& source, const RegisteredTextureData& to, u32 toLayer,
+void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, TextureSampler& source, const TextureData& to, u32 toLayer,
                    u32 toLevel, u32 fromLayer, u32 fromLevel) {
     const BlockFormat format = GetBlockFormat(to.format);
     if (!format.isDrawn) return;
@@ -161,7 +161,7 @@ void CompressLevel(DrawHolder& holder, SystemShaderProgram programIndex, const R
     Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
 }
 
-void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const RegisteredTextureData& from, const RegisteredTextureData& to,
+void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const TextureData& from, const TextureData& to,
               const TextureCopyRange& range) {
     Barrier(holder, from, {BarrierStages::OrderMask | BarrierStages::ZCull});
     DrawState state;
@@ -172,7 +172,7 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Regist
     Apply(holder, state);
 
     Sampler sampler(false);
-    sampler.Set(const_cast<RegisteredTextureData*>(&from));
+    sampler.Set(const_cast<TextureData*>(&from));
     auto& data = sampler.Get();
     data.desc.magFilter = 0;
     data.desc.minFilter = 0;
@@ -197,11 +197,11 @@ void Compress(DrawHolder& holder, SystemShaderProgram programIndex, const Regist
 
 }  // namespace
 
-void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const RegisteredTextureData& to, const TextureCopyRange& range) {
+void CompressTexture(DrawHolder& holder, const TextureSamplerData& from, const TextureData& to, const TextureCopyRange& range) {
     Compress(holder, SystemShaderProgram::TextureCompress, from, to, range);
 }
 
-void CompressTextureLevels(DrawHolder& holder, const RegisteredTextureData& from, const RegisteredTextureData& to) {
+void CompressTextureLevels(DrawHolder& holder, const TextureData& from, const TextureData& to) {
     TextureCopyRange range;
     range.layerCount = TextureCopyRange::kAllLayers;
     range.levelCount = std::min<s32>(from.shape.levels, to.shape.levels);

@@ -20,7 +20,7 @@ struct LensFlareOcclusion {
         u8 reserved008[0x48] = {};
         agl::TextureSamplerData sampler;   // +0x050
         u8 reserved148[8] = {};
-        agl::RegisteredTextureData drawn;  // +0x150
+        agl::TextureData drawn;  // +0x150
         u8 reserved210[0x40] = {};
     };
     static_assert(NN_OFFSETOF(Result, sampler) == 0x50);

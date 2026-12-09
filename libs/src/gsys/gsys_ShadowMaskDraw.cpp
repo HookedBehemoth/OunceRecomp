@@ -126,7 +126,7 @@ void ShadowMask::DrawOntoView(agl::DrawHolder& holder, ShadowMaskView& view) {
 }
 
 void ShadowMask::Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& target, const agl::RenderTargetDepth& depth,
-                      const agl::RegisteredTextureData& depthTexture) {
+                      const agl::TextureData& depthTexture) {
     constexpr u32 kColor0 = 1u << 0;
     if ((enabled & Flag_On) == 0) return;
     ShadowMaskView& view = pViews[viewSlot < static_cast<u32>(viewCount) ? viewSlot : 0u];

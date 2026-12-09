@@ -159,7 +159,7 @@ public:
         agl::TextureSamplerData& linear = GetData(m_Linear);
         linear.desc.magFilter = linear.desc.minFilter = linear.desc.mipFilter = 0;
         linear.dirty |= kDirty_Filter;
-        linear.Show(*static_cast<const agl::RegisteredTextureData*>(view.pTextures[m_IsHalf ? kTexture_HalfLinearDepth : kTexture_LinearDepth]));
+        linear.Show(*static_cast<const agl::TextureData*>(view.pTextures[m_IsHalf ? kTexture_HalfLinearDepth : kTexture_LinearDepth]));
     }
 
     void Draw(bool hasPostPass) {

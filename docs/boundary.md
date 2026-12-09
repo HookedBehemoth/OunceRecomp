@@ -68,8 +68,7 @@ GUEST_HOOK(other_label) engine::PatchResult InsteadOf(f32 scale, void* pView, en
 - Two patches of one label are an error. A call of a patched function (a `GUEST_CALL` of the same label) runs the patch;
   the two declarations must agree on the registers. (Better: call libs' function.)
 - A header's shard is its folder's (`libs/include/agl`: `agl`), and a shard is one translation unit of every annotated
-  header in it: a header that gains an annotation must compile beside the others. `agl_WindowBlit.h` declares
-  `RenderTargetColor` rather than include `agl_DrawRecord.h`, which brings `agl_RenderTarget.h`'s own `TextureData`.
+  header in it: a header that gains an annotation must compile beside the others.
 
 The generator writes each patch's entry into the same files as the calls' bodies: `hos_replace_<label>` or
 `hos_hook_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `hrhost/guest_call.h`; the context's
@@ -99,7 +98,7 @@ its prototype go. `tools/boundary/census.py` counts hrhost's casts of an untyped
    holds a `GUEST_CALL(`, a `GUEST_REPLACE(` or a `GUEST_HOOK(`. It uses the clang that ounce links in process (`src/boundary_shim.cpp`), with the flags of
    `hrhost/spine.cpp` from `compile_commands.json`. A release ounce needs no separate libclang or Python.
 2. The headers are parsed one folder at a time (the shards: `agl`, `engine`, `game`, `gsys`, `sead`, `hrhost`), as a
-   translation unit each. libs holds headers that no one source includes together (two `agl::TextureData` classes).
+   translation unit each.
    A shard keeps only its own headers' declarations. A declaration in a folder that is not in the list fails the step:
    add the folder to `boundary_shards` in `hrhost/meson.build`.
 3. The generator classifies each parameter and the result as AAPCS64 does. It writes the bodies

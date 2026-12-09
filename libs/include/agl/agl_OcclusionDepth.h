@@ -251,8 +251,8 @@ struct DepthBufferEx {
     u8 unk001c[0x120 - 0x1c] = {};
     TextureSamplerData linearDepth;              // +0x0120: a texture sampler; linearDepth, textureB, textureC: whole size
     u8 reserved0218[0x408 - 0x120 - sizeof(TextureSamplerData)] = {};
-    const RegisteredTextureData* pDepth = nullptr;   // +0x0408: the depth it is made from
-    const RegisteredTextureData* pSavedDepth = nullptr;   // +0x0410: the one to go back to
+    const TextureData* pDepth = nullptr;   // +0x0408: the depth it is made from
+    const TextureData* pSavedDepth = nullptr;   // +0x0410: the one to go back to
     u8 unk0418[0x420 - 0x418] = {};
     TextureSamplerData textureB[2];              // +0x0420: a texture sampler (meaning U)
     u8 reserved0610[0x920 - 0x420 - 2 * sizeof(TextureSamplerData)] = {};

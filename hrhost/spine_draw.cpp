@@ -106,7 +106,7 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_set
     else target.SetMemory(address, (flags & kNotForced) == 0);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_texture_reregister(void* texture, const void* view, uint32_t forced) {
-    static_cast<agl::RegisteredTextureData*>(texture)->Reregister(view, (forced & 1u) != 0);
+    static_cast<agl::TextureData*>(texture)->Reregister(view, (forced & 1u) != 0);
 }
 extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_texture_view_register(void* manager, const void* memory, const void* shape, const void* view, const char* name) {
     return agl::RegisterTextureView(*static_cast<agl::RenderManager*>(manager), *static_cast<const agl::GPUMemAddress*>(memory), *static_cast<const agl::DynamicTextureShape*>(shape), view, name);
@@ -143,22 +143,22 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_spine_uniform_ri
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_show(void* sampler, const void* texture, uint32_t is_new) {
     auto& target = *static_cast<agl::TextureSamplerData*>(sampler);
     if (is_new != 0) target.InitializeState();
-    target.Show(*static_cast<const agl::RegisteredTextureData*>(texture));
+    target.Show(*static_cast<const agl::TextureData*>(texture));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_show_default(void* sampler) {
     static_cast<agl::TextureSamplerData*>(sampler)->ShowDefault();
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_image_show(void* image, const void* texture, uint32_t level, uint32_t layer) {
-    static_cast<agl::TextureImage*>(image)->Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+    static_cast<agl::TextureImage*>(image)->Show(*static_cast<const agl::TextureData*>(texture), level, layer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_show(void* target, const void* texture, uint32_t level, uint32_t layer) {
-    static_cast<agl::TargetData*>(target)->Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+    static_cast<agl::TargetData*>(target)->Show(*static_cast<const agl::TextureData*>(texture), level, layer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init(void* target, const void* texture, uint32_t level, uint32_t layer, uint32_t is_depth) {
     const void* pTable = is_depth != 0 ? engine::pDepthTargetVirtuals : engine::pColorTargetVirtuals;
     auto& made = *static_cast<agl::TargetData*>(target);
     made.Initialize(static_cast<const uint8_t*>(pTable) + agl::kVirtualTableHeader, level, layer);
-    made.Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
+    made.Show(*static_cast<const agl::TextureData*>(texture), level, layer);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_bind(const void* grid, void* holder, const void* program, int32_t view) {
     static_cast<const agl::record::DepthGridBlocks*>(grid)->Bind(*static_cast<agl::DrawHolder*>(holder),

@@ -171,17 +171,17 @@ void ReleaseTexture(RenderManager& manager, s32 id) {
 
 void UnregisterTexture(RenderManager& manager, s32 id) { ReleaseTexture(manager, id); }
 
-bool RegisteredTextureData::IsRegistered(const GPUMemAddress& withMemory) const {
+bool TextureData::IsRegistered(const GPUMemAddress& withMemory) const {
     return registeredMemory.pPool == withMemory.pPool && registeredMemory.offset == withMemory.offset &&
            registeredMemory.poolSerial == withMemory.poolSerial && shape.IsSame(registeredShape);
 }
 
-bool RegisteredTextureData::IsCompressible() const {
+bool TextureData::IsCompressible() const {
     return (shape.flags & DynamicTextureShape::Flag_Compressible) != 0 && format != TextureFormat::Invalid &&
            !IsCompressed(format);
 }
 
-void RegisteredTextureData::Unregister() {
+void TextureData::Unregister() {
     ReleaseTexture(GetRenderManager(), textureId);
     textureId = NoTexture;
     registeredMemory.offset = 0;
@@ -190,7 +190,7 @@ void RegisteredTextureData::Unregister() {
     registeredShape = {};
 }
 
-void RegisteredTextureData::Reregister(const void* pView, bool isForced) {
+void TextureData::Reregister(const void* pView, bool isForced) {
     RenderManager& manager = GetRenderManager();
     if (memory.pPool == nullptr) {
         if (textureId != NoTexture) Unregister();
@@ -209,15 +209,15 @@ void RegisteredTextureData::Reregister(const void* pView, bool isForced) {
     registeredShape = shape;
 }
 
-u32 RegisteredTextureData::GetWidth() const { return std::max<u32>(shape.width, 1); }
+u32 TextureData::GetWidth() const { return std::max<u32>(shape.width, 1); }
 
-u32 RegisteredTextureData::GetHeight() const {
+u32 TextureData::GetHeight() const {
     constexpr u16 kType_1dArray = 3;
     const u32 least = shape.type == kType_1dArray ? shape.height : 1;
     return std::max<u32>(shape.height, least);
 }
 
-void RegisteredTextureData::Show(const RegisteredTextureData& texture) {
+void TextureData::Show(const TextureData& texture) {
     RenderManager& manager = GetRenderManager();
     memory = texture.memory;
     secondMemory = texture.secondMemory;

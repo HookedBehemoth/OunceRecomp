@@ -6,12 +6,12 @@
 
 namespace gsys {
 
-void DofStage::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::RegisteredTextureData& depth, bool flagA,
+void DofStage::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::TextureData& depth, bool flagA,
                     bool flagB, bool flagC, f32 nearZ, f32 farZ) {
     if (!IsWanted()) return;
     if (enabled != 1 || (viewMask >> (view & 31) & 1) == 0) return;
     constexpr u32 kTargetWrites = 2;
-    const agl::RegisteredTextureData& color = agl::record::GetShown(*buffer.GetRenderTargetColor(0));
+    const agl::TextureData& color = agl::record::GetShown(*buffer.GetRenderTargetColor(0));
     agl::record::Barrier(holder, color.memory, {kTargetWrites});
     if (type == Type_Final) {
         const u32 contextIndex = contextMask & view;

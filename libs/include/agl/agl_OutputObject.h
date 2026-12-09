@@ -66,7 +66,7 @@ struct OutputObject {
     u32 unk1c14 = 0;
     RenderBuffer buffer;                   // +0x1c18: the table's
     TargetData targets[TargetCount];       // +0x1c80: eight slices of the table
-    RegisteredTextureData tableTexture;    // +0x24c0
+    TextureData tableTexture;    // +0x24c0
     TextureSamplerData table;              // +0x2580
     u8 unk2678[0x2698 - 0x2678] = {};
     u32 inputCount = 0;                    // +0x2698
@@ -80,7 +80,7 @@ struct OutputObject {
     void DrawTable(DrawHolder& holder);
 
     /// The picture, over the whole buffer (f_8354c710)
-    void Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const RegisteredTextureData& picture);
+    void Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const TextureData& picture);
 };
 static_assert(NN_OFFSETOF(OutputObject, isOn) == 0x230);
 static_assert(sizeof(OutputObject::LayerSlot) == 0x20);

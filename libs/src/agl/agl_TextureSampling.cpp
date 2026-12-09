@@ -237,22 +237,22 @@ void TextureSamplerData::InitializeState() {
     samplerId = NoSampler;
 }
 
-void TextureSamplerData::Show(const RegisteredTextureData& texture) {
-    RegisteredTextureData::Show(texture);
+void TextureSamplerData::Show(const TextureData& texture) {
+    TextureData::Show(texture);
     dirty |= Dirty_Texture;
 }
 
 void TextureSamplerData::ShowDefault() {
     struct Textures {
         u8 unk00[0x18] = {};
-        const RegisteredTextureData* pBlack = nullptr;
+        const TextureData* pBlack = nullptr;
     };
     const auto* pTextures = static_cast<const Textures*>(hr_pPrimitiveTextures);
     if (pTextures != nullptr) Show(*pTextures->pBlack);
 }
 
-void TextureImage::Show(const RegisteredTextureData& texture, u32 newLevel, u32 newLayer) {
-    RegisteredTextureData::Show(texture);
+void TextureImage::Show(const TextureData& texture, u32 newLevel, u32 newLayer) {
+    TextureData::Show(texture);
     dirty |= Dirty_Texture;
     if (newLayer != layer) {
         dirty |= Dirty_Layer;
@@ -275,7 +275,7 @@ void TargetData::Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer
     }
     texture.shape = {};
     texture.registeredShape = {};
-    texture.textureId = RegisteredTextureData::NoTexture;
+    texture.textureId = TextureData::NoTexture;
     texture.format = TextureFormat::Invalid;
     texture.maxLevels = 1;
     texture.state = 0;
@@ -298,7 +298,7 @@ void TargetData::SetZcullMemory(const GPUMemAddress& newMemory) {
     dirty |= Dirty_Zcull;
 }
 
-void RenderTarget::Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer) {
+void RenderTarget::Show(const TextureData& newTexture, u32 newLevel, u32 newLayer) {
     texture.Show(newTexture);
     dirty |= Dirty_Texture;
     if (newLayer != layer) {
@@ -349,7 +349,7 @@ bool BindImage(DrawHolder& holder, TextureImage& image, u32 location, s32 firstS
         image.Reregister(&view, false);
         image.imageId = image.textureId;
     });
-    if (image.textureId == RegisteredTextureData::NoTexture) return false;
+    if (image.textureId == TextureData::NoTexture) return false;
     const u64 handle = nn::gfx::GetImageHandle(GetGraphicsDevice().pGfxDevice, image.imageId);
     nn::gfx::CommandBuffer cmd(holder.pCommands);
     ForEachStage(location, [&](agl::ShaderStage stage, s32 slot) {

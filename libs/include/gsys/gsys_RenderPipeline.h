@@ -1033,7 +1033,7 @@ struct ViewWorkEndD8 {
     void Update();
     /// Shows the buffer's picture in other colors (debug_object_draw_b, pass_shadow_copy)
     void DrawColor(agl::DrawHolder& holder, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
-                   const agl::RegisteredTextureData& picture) const;
+                   const agl::TextureData& picture) const;
 
     u8 reserved000[0x38] = {};
     s32 viewCount = 0;                       // +0x038

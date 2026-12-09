@@ -1,8 +1,8 @@
 /* (M6f) Game patch, direct mode only: textures the game loads with no data, its UnifyTex aliases.
 
-   agl::TextureData loadImage_ (f_80798690, hooked in assets.c) copies a texture's bytes into its slot in the texture
+   agl::TextureDataUnit loadImage_ (f_80798690, hooked in assets.c) copies a texture's bytes into its slot in the texture
    heap ([td+0x18]+0x10). A texture loaded with no data (src 0; Kokiri: Link's `Player_Child_Hairs_Alb` and 140 more) is an
-   alias of System/Gfx/UnifyTex.Product.100.byml (5,186 names, 333 targets): f_807974f0 gives it a TextureData of its own
+   alias of System/Gfx/UnifyTex.Product.100.byml (5,186 names, 333 targets): f_807974f0 gives it a TextureDataUnit of its own
    that shares its target's slot and copies its target's BRTI, appends it to the target's alias chain (td+0x188 prev,
    td+0x190 next; the head, the target, has prev 0) and initializes its NVN texture over the target's storage
    (docs/direct/texture-streaming.md). On the console, as in the frozen back end, it reads its target's texels.
@@ -21,7 +21,7 @@
 
 static volatile int64_t n_alias, n_none, n_bad;
 
-/* a load with no data, td its TextureData: its target's NVN texture as an GPU_ASSET_SAME key (1); no alias chain (0) */
+/* a load with no data, td its TextureDataUnit: its target's NVN texture as an GPU_ASSET_SAME key (1); no alias chain (0) */
 int tex_alias(uint64_t td, gpu_asset_key *k) {
     if (!hos_guest_range(td + 0x188, 0x10)) return os_atomic_inc(&n_bad), 0;
     uint64_t node = td + 0x188, head = 0;

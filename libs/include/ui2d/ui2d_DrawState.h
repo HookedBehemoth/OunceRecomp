@@ -71,19 +71,19 @@ protected:
 /// The frame: what the layouts are drawn into, and where in it
 class Framebuffer {
 public:
-    Framebuffer(nn::gfx::CommandBuffer& gameCommands, const agl::RegisteredTextureData& target, const Viewport& viewport, const View& view)
+    Framebuffer(nn::gfx::CommandBuffer& gameCommands, const agl::TextureData& target, const Viewport& viewport, const View& view)
         : m_GameCommands(gameCommands), m_Target(target), m_Viewport(viewport), m_View(view) {}
 
     /// A dynamic texture as the target
-    void SetTarget(const agl::RegisteredTextureData& texture);
+    void SetTarget(const agl::TextureData& texture);
     void LeaveTarget();
-    void ClearTexture(const agl::RegisteredTextureData& texture, const f32 color[4]);
+    void ClearTexture(const agl::TextureData& texture, const f32 color[4]);
     /// What is behind the rectangle copied to the texture
-    void CopyTo(const agl::RegisteredTextureData& texture, const Rect& rect);
+    void CopyTo(const agl::TextureData& texture, const Rect& rect);
 
 private:
     nn::gfx::CommandBuffer& m_GameCommands;
-    const agl::RegisteredTextureData& m_Target;
+    const agl::TextureData& m_Target;
     const Viewport& m_Viewport;
     const View& m_View;
 };
@@ -123,7 +123,7 @@ class TextureTargetBinder final : public TargetBinder {
 public:
     void Begin() override;
     void End() override;
-    void Start(Framebuffer& framebuffer, const agl::RegisteredTextureData& texture);
+    void Start(Framebuffer& framebuffer, const agl::TextureData& texture);
 
 private:
     Framebuffer* m_pFramebuffer = nullptr;
@@ -147,7 +147,7 @@ public:
 
     void SetTarget(TargetBinder* pBinder);
     void SetTarget(const ColorView* pView);
-    void SetTarget(Framebuffer& framebuffer, const agl::RegisteredTextureData& texture);
+    void SetTarget(Framebuffer& framebuffer, const agl::TextureData& texture);
     void BeginTarget();
     void EndTarget();
     /// The drawn or copied texture can be read

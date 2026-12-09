@@ -55,7 +55,7 @@ u32 GetTargetHeight(const agl::RenderTarget& target) {
 }
 
 agl::TextureSamplerData& AsData(ShadowTextureSampler& sampler) { return sampler; }
-const agl::RegisteredTextureData& AsData(const ShadowTextureSampler& sampler) { return sampler; }
+const agl::TextureData& AsData(const ShadowTextureSampler& sampler) { return sampler; }
 
 void AllocTexture(agl::DrawHolder& holder, DofTexture* pTexture, const agl::DynamicTextureDesc& desc, engine::TexturePlace place) {
     agl::record::FreeTexture(pTexture->pTexture);
@@ -71,7 +71,7 @@ void FreeTexture(DofTexture* pTexture) {
     pTexture->pTexture = nullptr;
 }
 
-void ShowInTarget(agl::RenderTarget& target, const agl::RegisteredTextureData& texture) {
+void ShowInTarget(agl::RenderTarget& target, const agl::TextureData& texture) {
     target.Show(texture, 0, 0);
 }
 

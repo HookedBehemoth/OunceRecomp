@@ -124,25 +124,25 @@ const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }
 const void* GetRetryThreadFunction() { return nullptr; }
 u64 GetPoolPageSize() { return 0x1000; }
-bool OnTextureLoad(TextureData&, const void*, bool) { return false; }
-void OnTextureInitialized(TextureData&, const void*, bool) {}
-void OnTextureRebind(TextureData&, const TexData&) { ++g_Rebinds; }
+bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
+void OnTextureRebind(TextureDataUnit&, const TexData&) { ++g_Rebinds; }
 void SetTextureMoving(const void*) { ++g_Moving; }
-void OnTextureCached(TextureData&, bool) {}
-void OnTextureDestroyed(TextureData&) { ++g_Evicted; }
+void OnTextureCached(TextureDataUnit&, bool) {}
+void OnTextureDestroyed(TextureDataUnit&) { ++g_Evicted; }
 u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
 }  // namespace agl
 
 namespace {
 
-using Node = sead::TreeMap<agl::TexNameKey, agl::TextureData*>::Node;
+using Node = sead::TreeMap<agl::TexNameKey, agl::TextureDataUnit*>::Node;
 alignas(8) u8 g_Nodes[sizeof(Node) * 8];
-agl::TextureData g_Data[4];
+agl::TextureDataUnit g_Data[4];
 
 /// A texture in the manager: ready, its references none and in the cache
-agl::TextureData& AddTexture(s32 index, const char* pName) {
-    agl::TextureData& data = g_Data[index];
-    data.flags = agl::TextureData::Flag_Ready;
+agl::TextureDataUnit& AddTexture(s32 index, const char* pName) {
+    agl::TextureDataUnit& data = g_Data[index];
+    data.flags = agl::TextureDataUnit::Flag_Ready;
     data.memory.heapAndFlags = agl::TextureMemory::Flag_Evictable;
     Node* pNode = g_Textures.textures.Insert(agl::TexNameKey::Make(pName));
     pNode->value = &data;
@@ -153,7 +153,7 @@ agl::TextureData& AddTexture(s32 index, const char* pName) {
 void SetUp() {
     g_Textures.textures.freeNodes.setWork(g_Nodes, sizeof(Node), 8);
     g_Textures.textures.capacity = 8;
-    g_Textures.cache.offset = static_cast<s32>(NN_OFFSETOF(agl::TextureData, cacheLink));
+    g_Textures.cache.offset = static_cast<s32>(NN_OFFSETOF(agl::TextureDataUnit, cacheLink));
     AddTexture(0, "Tree_Alb");
     AddTexture(1, "Error");
     AddTexture(2, "Default");
@@ -190,7 +190,7 @@ void TestUnifyTable() {
 }
 
 void TestReferences() {
-    agl::TextureData& data = g_Data[0];
+    agl::TextureDataUnit& data = g_Data[0];
     const agl::TexNameKey key = agl::TexNameKey::Make("Tree_Alb");
     NN_TEST_CHECK(data.cacheLink.isLinked());
     NN_TEST_CHECK(g_Textures.Take(key, nullptr) == &data);
@@ -494,7 +494,7 @@ agl::TextureDataMgr& MakeManager() {
 u8 g_Texels[4][PoolSize];
 
 /// A texture of the size made from an engine texture info (its texels: the byte)
-agl::TextureData* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u64 size, u8 fill) {
+agl::TextureDataUnit* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u64 size, u8 fill) {
     std::memset(g_Texels[fill & 3], fill, size);
     agl::TextureInfoArg info;
     info.pName = pName;
@@ -507,26 +507,26 @@ agl::TextureData* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u64 s
     info.unk30 = 1;
     info.dimension = 1;
     info.pTexels = g_Texels[fill & 3];
-    agl::TextureData* pData = mgr.AllocateData(agl::TextureData::ResourceSize);
+    agl::TextureDataUnit* pData = mgr.AllocateData(agl::TextureDataUnit::ResourceSize);
     if (pData == nullptr) return nullptr;
     const s32 result = mgr.CreateFromInfo(pData, info, info.pTexels, agl::TexNameKey::Make(pName), nullptr);
     return result == agl::TextureDataMgr::Result_Made ? pData : nullptr;
 }
 
-const u8* TexelsOf(const agl::TextureData& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureMemory::HeaderSize; }
+const u8* TexelsOf(const agl::TextureDataUnit& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureMemory::HeaderSize; }
 
 void TestMakeAndEvict() {
     agl::TextureDataMgr& mgr = MakeManager();
     const u64 free = mgr.pHeap->GetFreeSize();
     const s32 registrations = g_Registrations;
-    agl::TextureData* pA = MakeTexture(mgr, "Tex_A", 0x1000, 0xa1);
-    agl::TextureData* pB = MakeTexture(mgr, "Tex_B", 0x1000, 0xb2);
+    agl::TextureDataUnit* pA = MakeTexture(mgr, "Tex_A", 0x1000, 0xa1);
+    agl::TextureDataUnit* pB = MakeTexture(mgr, "Tex_B", 0x1000, 0xb2);
     NN_TEST_CHECK(pA != nullptr && pB != nullptr);
     if (pA == nullptr || pB == nullptr) return;
     // in the heap's pool with their texels, registered, ready and taken once
     NN_TEST_CHECK(mgr.pHeap->Contains(pA->memory.GetAddress()) && TexelsOf(*pA)[0] == 0xa1 && TexelsOf(*pA)[0xfff] == 0xa1);
     NN_TEST_CHECK(TexelsOf(*pB)[0] == 0xb2 && g_Registrations == registrations + 2);
-    NN_TEST_CHECK(pA->references == 1 && (pA->flags & agl::TextureData::Flag_Ready) != 0 && (pA->flags & agl::TextureData::Flag_Registered) != 0);
+    NN_TEST_CHECK(pA->references == 1 && (pA->flags & agl::TextureDataUnit::Flag_Ready) != 0 && (pA->flags & agl::TextureDataUnit::Flag_Registered) != 0);
     NN_TEST_CHECK(pA->pins == 0 && !agl::detail::IsLocked(pA->memory));
     NN_TEST_CHECK(mgr.Find(agl::TexNameKey::Make("Tex_A")) == &pA->texture);
     NN_TEST_CHECK(mgr.pHeap->GetFreeSize() < free - 0x2000);
@@ -553,7 +553,7 @@ void TestMakeAndEvict() {
 
     // full: a new texture evicts the cached ones for its memory
     NN_TEST_CHECK(mgr.Release(agl::TexNameKey::Make("Tex_B"), nullptr) == 0);
-    agl::TextureData* pD = MakeTexture(mgr, "Tex_D", PoolSize - 0x1000, 0xd3 & 0xfc);
+    agl::TextureDataUnit* pD = MakeTexture(mgr, "Tex_D", PoolSize - 0x1000, 0xd3 & 0xfc);
     NN_TEST_CHECK(pD != nullptr && mgr.Find(agl::TexNameKey::Make("Tex_B")) == nullptr);
     // and none left to evict: no texture
     NN_TEST_CHECK(MakeTexture(mgr, "Tex_E", 0x1000, 0xe1) == nullptr && mgr.Find(agl::TexNameKey::Make("Tex_E")) == nullptr);
@@ -566,7 +566,7 @@ void TestMakeAndEvict() {
 void TestReplace() {
     agl::TextureDataMgr& mgr = MakeManager();
     const u64 free = mgr.pHeap->GetFreeSize();
-    agl::TextureData* pData = MakeTexture(mgr, "Tex_R", 0x1000, 0x41);
+    agl::TextureDataUnit* pData = MakeTexture(mgr, "Tex_R", 0x1000, 0x41);
     NN_TEST_CHECK(pData != nullptr);
     if (pData == nullptr) return;
     const u64 oldBlock = pData->memory.GetAddress();

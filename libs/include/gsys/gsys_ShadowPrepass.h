@@ -56,7 +56,7 @@ struct ShadowPrepassRecord {
     agl::RenderBuffer levelBuffer;                // +0xbb0: of the texture's second level
     agl::TargetData levelTarget;                  // +0xc18
     u8 reservedd20[0xe28 - 0xd20] = {};
-    const agl::RegisteredTextureData* pMap = nullptr;   // +0xe28: the sun shadow's map
+    const agl::TextureData* pMap = nullptr;   // +0xe28: the sun shadow's map
     agl::TextureSamplerData* pStaticMap = nullptr;      // +0xe30
     agl::TextureSamplerData* pUnke38 = nullptr;         // +0xe38: both or none
     agl::TextureSamplerData* pUnke40 = nullptr;         // +0xe40

@@ -268,7 +268,7 @@ struct WaterVolumeObject {
     WaterVolumeItem** ppItems = nullptr;         // +0x0c0
     const Program* pProgram = nullptr;           // +0x0c8
     void* pTexture = nullptr;                    // +0x0d0: the frame's picture, a dynamic texture
-    agl::RegisteredTextureData noTexture;        // +0x0d8: the texture data that is shown without one
+    agl::TextureData noTexture;        // +0x0d8: the texture data that is shown without one
     agl::TextureSamplerData texture;             // +0x198: a texture sampler: the picture
     u32 flags = 0;                               // +0x290: Flag_*
     u8 reserved294[4] = {};

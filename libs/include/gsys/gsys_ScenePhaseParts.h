@@ -62,7 +62,7 @@ inline s32 GetDepthKind(const RenderPipeline& pipeline) {
     return static_cast<const ReceiverWithMode*>(pipeline.shadowModule.pLightReceiver)->depthKind;
 }
 
-inline const agl::record::ShownTexture& AsShown(const agl::RegisteredTextureData* pData) { return *pData; }
+inline const agl::record::ShownTexture& AsShown(const agl::TextureData* pData) { return *pData; }
 inline const agl::record::ShownTexture& AsShown(const u8* pSampler) {
     return *reinterpret_cast<const agl::record::ShownTexture*>(pSampler);
 }

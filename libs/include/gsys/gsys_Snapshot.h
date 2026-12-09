@@ -29,8 +29,8 @@ struct Snapshot {
     };
 
     u8 reserved000[8] = {};
-    agl::RegisteredTextureData texture;   // +0x008
-    agl::RegisteredTextureData copy;      // +0x0c8
+    agl::TextureData texture;   // +0x008
+    agl::TextureData copy;      // +0x0c8
     u8 reserved188[0x1ac - 0x188] = {};
     f32 clearColor[4] = {};               // +0x1ac
     u8 reserved1bc[0x250 - 0x1bc] = {};

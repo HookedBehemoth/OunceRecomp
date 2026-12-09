@@ -26,7 +26,7 @@ const T* Load(const void* pAddress) {
     return *static_cast<const T* const*>(pAddress);
 }
 
-const agl::RegisteredTextureData& AsTexture(const ShadowViewSource& source) { return source; }
+const agl::TextureData& AsTexture(const ShadowViewSource& source) { return source; }
 
 /// The calling thread's record of the frame's time; null: it reads the timer's own (as GetCoreRecord)
 const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {

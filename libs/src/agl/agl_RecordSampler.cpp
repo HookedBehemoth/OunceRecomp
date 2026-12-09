@@ -78,7 +78,7 @@ Sampler::~Sampler() {
 }
 
 void Sampler::Set(const void* pSource) {
-    m_Sampler.Show(*static_cast<const RegisteredTextureData*>(pSource));
+    m_Sampler.Show(*static_cast<const TextureData*>(pSource));
 }
 
 void Sampler::SetNearestMin() { m_Sampler.SetFilter(0, m_Sampler.desc.magFilter, m_Sampler.desc.mipFilter); }
@@ -89,7 +89,7 @@ void Sampler::SetNearest() { m_Sampler.SetFilter(0, 0, m_Sampler.desc.mipFilter)
 
 bool Sampler::Bind(DrawHolder& holder, const ShaderProgram& program, u32 slot) { return BindTexture(holder, program, slot, Get()); }
 
-Image::Image(const RegisteredTextureData& texture, u32 level, u32 layer) {
+Image::Image(const TextureData& texture, u32 level, u32 layer) {
     constexpr u32 kAllDirty = 0xff;
     m_Image.maxLevels = 1;
     m_Image.dirty = kAllDirty;
@@ -105,7 +105,7 @@ void BindImage(DrawHolder& holder, const ShaderProgram& program, TextureImage& i
 
 void CopySampler(TextureSamplerData& sampler, const TextureSamplerData& other) {
     constexpr u32 kAllDirty = 0x7fffffff;
-    sampler.RegisteredTextureData::Show(other);
+    sampler.TextureData::Show(other);
     sampler.desc = other.desc;
     for (s32 i = 0; i < 4; ++i) sampler.viewSwizzle[i] = other.viewSwizzle[i];
     sampler.dirty = kAllDirty;

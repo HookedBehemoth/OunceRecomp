@@ -46,7 +46,7 @@ void Free(const agl::DynamicTexture* pConst) {
 
 constexpr u32 kTargetOrder = 1;
 constexpr u32 kTargetWrites = 2;
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture, u32 stages) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture, u32 stages) {
     agl::record::Barrier(holder, texture.memory, {stages});
 }
 
@@ -54,14 +54,14 @@ agl::TextureSamplerData& GetData(agl::record::Sampler& sampler) { return sampler
 
 /// A sampler that shows a texture
 struct TextureSource {
-    explicit TextureSource(const agl::RegisteredTextureData& texture) { GetData(sampler).Show(texture); }
+    explicit TextureSource(const agl::TextureData& texture) { GetData(sampler).Show(texture); }
 
     agl::record::Sampler sampler{false};
 };
 
 /// A buffer whose one target is a texture
 struct TextureTarget {
-    TextureTarget(const agl::RegisteredTextureData& texture, u32 width, u32 height) {
+    TextureTarget(const agl::TextureData& texture, u32 width, u32 height) {
         agl::record::SetTargetTexture(target.Get(), texture);
         buffer.buffer.SetRenderTargetColor(0, &target.Get());
         buffer.SetSize({static_cast<f32>(width), static_cast<f32>(height)});
@@ -237,7 +237,7 @@ void SnapshotPass::DrawEntry(agl::DrawHolder& holder, RenderPipeline& pipeline, 
     agl::DynamicTexture* pColor = nullptr;
     if (hasStrokes) pColor = &Allocate(holder, "SnapshotColor", agl::TextureFormat::R8_G8_B8_A8_Unorm, width, height, TexturePlace::SnapshotColor);
     const agl::DynamicTexture& depth = Allocate(holder, "SnapshotDepth", agl::TextureFormat::D32_Float, width, height, TexturePlace::SnapshotDepth);
-    const agl::RegisteredTextureData& drawn = hasStrokes ? *pColor : snapshot.texture;
+    const agl::TextureData& drawn = hasStrokes ? *pColor : snapshot.texture;
     {
         agl::record::LocalDepthTarget depthTarget;
         TextureTarget target(drawn, width, height);

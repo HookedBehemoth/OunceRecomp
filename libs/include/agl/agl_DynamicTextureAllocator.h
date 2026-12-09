@@ -246,8 +246,9 @@ struct DynamicTextureLane {
 static_assert(sizeof(DynamicTextureLane) == 0x288);
 static_assert(NN_OFFSETOF(DynamicTextureLane, flags) == 0x280);
 
-/// What agl::TextureData and the samplers begin with: a texture's memory and shape, and its registration
-struct RegisteredTextureData {
+/// agl::TextureData: a texture's memory and shape, and its registration. A render target holds one at +0x08 (its
+/// ApplyTextureData copies one in), a sampler begins with one.
+struct TextureData {
     static constexpr s32 NoTexture = -1;
 
     GPUMemAddress memory{};              // +0x00
@@ -268,7 +269,7 @@ struct RegisteredTextureData {
     u32 GetWidth() const;
     u32 GetHeight() const;
     /// The other's texture, and a reference of its registration; the one had before is given back
-    void Show(const RegisteredTextureData& texture);
+    void Show(const TextureData& texture);
     /// A texture of the format it has, without memory (gfx_texture_info_init)
     void SetUpShape(u16 type, u32 width, u32 height, u32 depth, u32 mipLevels, u8 shapeFlags, u8 samples);
 
@@ -278,12 +279,12 @@ protected:
     bool IsRegistered(const GPUMemAddress& withMemory) const;
     bool IsCompressible() const;
 };
-static_assert(NN_OFFSETOF(RegisteredTextureData, registeredMemory) == 0x70);
-static_assert(NN_OFFSETOF(RegisteredTextureData, format) == 0xb8);
-static_assert(sizeof(RegisteredTextureData) == 0xc0);
+static_assert(NN_OFFSETOF(TextureData, registeredMemory) == 0x70);
+static_assert(NN_OFFSETOF(TextureData, format) == 0xb8);
+static_assert(sizeof(TextureData) == 0xc0);
 
-/// A texture the allocator gives out: agl::TextureData with the allocator's fields
-struct DynamicTexture : RegisteredTextureData {
+/// A texture the allocator gives out: an agl::TextureData with the allocator's fields
+struct DynamicTexture : TextureData {
     static constexpr u8 StateFlags_All = 3;
     static constexpr u8 StateFlag_Transient = 1u << 0;
 

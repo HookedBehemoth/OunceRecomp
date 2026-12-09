@@ -152,7 +152,7 @@ void OutputObject::DrawTable(DrawHolder& holder) {
     record::Barrier(holder, buffer, {nn::gfx::BarrierBit_OrderFragments});
 }
 
-void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const RegisteredTextureData& picture) {
+void OutputObject::Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const TextureData& picture) {
     if (isOn == 0) return;
     TextureSamplerData& input = pInputs[index < inputCount ? index : 0];
     input.Show(picture);

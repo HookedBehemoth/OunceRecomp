@@ -43,7 +43,7 @@ void SetSize(agl::RenderBuffer& buffer, u32 width, u32 height) {
 }
 
 /// Wait until what was drawn into the texture can be read
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
     agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }

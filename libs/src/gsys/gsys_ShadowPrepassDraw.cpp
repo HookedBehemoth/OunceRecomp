@@ -47,7 +47,7 @@ void WaitForFragments(agl::DrawHolder& holder) {
     scene::Barrier(holder, nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
 }
 
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     agl::record::Barrier(holder, texture, {nn::gfx::BarrierBit_OrderFragments});
 }
 
@@ -103,7 +103,7 @@ void PrepassDraw::SetSun(const SunShadow& sun, f32 splitOffset) {
             FromView(isUsed ? sun.GetRecord(i).texMatrix : nn::util::MatrixRowMajor4x4f{}, m_Record.viewToWorld);
         m_Record.values.splits[i] = isUsed ? sun.pCascadeNear[i + 1] - splitOffset : 0.0f;
     }
-    m_Record.pMap = static_cast<const agl::RegisteredTextureData*>(sun.target.pSampledView);
+    m_Record.pMap = static_cast<const agl::TextureData*>(sun.target.pSampledView);
     m_Record.cascadeCount = sun.cascadeCount;
     GetTexelSize(m_Record.values.mapTexelSize, GetShownTexture(m_Record.pMap));
 }

@@ -31,7 +31,7 @@ struct DecalAo {
     u8 reserved01c1[3] = {};
     s32 drawCount = 0;                   // +0x01c4: of the frame; only the first draws
     u8 reserved01c8[0xaa0] = {};
-    agl::RegisteredTextureData texture;  // +0x0c68: a layer an item
+    agl::TextureData texture;  // +0x0c68: a layer an item
     u8 reserved0d28[0x100] = {};
     u8 variation = 0;                    // +0x0e28: of the program that draws the result
     u8 reserved0e29[7] = {};

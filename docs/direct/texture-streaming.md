@@ -88,7 +88,7 @@ This patch can destroy a texture still sampled by draws of the same present; it 
 
 | Key | Stable across | Changes at |
 |---|---|---|
-| the `TextureData` pointer | moves, alias retargets, Replace | destroy (the memory is reused) |
+| the `TextureDataUnit` pointer | moves, alias retargets, Replace | destroy (the memory is reused) |
 | the NVN texture object | the texture's life | re-initialized in place by every move and Replace step |
 | the descriptor id | moves | Replace, alias retarget, destroy; a freed id is reused after a delay |
 | the name | always | never; an alias's name is not a file name, its target's is |

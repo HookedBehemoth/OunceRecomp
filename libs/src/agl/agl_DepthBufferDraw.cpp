@@ -373,7 +373,7 @@ void DepthBufferDraw::DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf
     if (makesPyramid) pyramid.state = DepthPyramid::State_AfterHalf;
 }
 
-void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const RegisteredTextureData& target,
+void DepthBufferDraw::DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const TextureData& target,
                                      bool byDepth) {
     constexpr s32 kOption_FromQuarter = 0;
     constexpr s32 kOption_ByDepth = 1;

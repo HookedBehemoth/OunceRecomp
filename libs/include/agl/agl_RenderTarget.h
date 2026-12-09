@@ -5,10 +5,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
 
-// agl's textures and render targets as OoT's code reads them:
-//  - TextureData (texdata_init_nvn_texture): the nn::gfx texture info at +0x10, the Texture and TextureView it made at
-//    +0x80 / +0x88, the texture's id in the device's texture descriptor pool at +0x90 (desc_register_texture; -1 when
-//    registration failed). Its size is not established.
+// agl's render targets as OoT's code reads them (a target's texture is an agl::TextureData, agl_DynamicTextureAllocator.h):
 //  - RenderTargetColor / RenderTargetDepth (draw_set_render_targets): the target's texture id at +0x70, the
 //    NVNtextureView the render target binding passes at +0xc8, a pending view update at +0xd8 (its high bit a lock),
 //    the layer at +0xdc and the mip level at +0xde the update sets on that view (virtual +0x18 otherwise).
@@ -17,32 +14,6 @@
 namespace agl {
 
 struct JobHolder;
-
-class TextureData {
-public:
-    nn::gfx::Texture* GetTexture() const { return m_pTexture; }
-    nn::gfx::TextureView* GetTextureView() const { return m_pTextureView; }
-    u16 GetWidth() const { return m_Width; }
-    u16 GetHeight() const { return m_Height; }
-    /// The least height a level can have: a 2D array's own, 1 for the others
-    u32 GetMinHeight() const { return m_ImageDimension == 3 ? m_Height : 1; }
-    s64 GetDescriptorSlot() const { return m_DescriptorSlot; }
-    bool IsRegistered() const { return m_DescriptorSlot != -1; }
-
-private:
-    u8 m_Reserved00[0x10] = {};                   // +0x00
-    u8 m_TextureInfo[0x30] = {};                  // +0x10: the nn::gfx::TextureInfo's first part (not typed here)
-    u16 m_Width = 0;                              // +0x40
-    u16 m_Height = 0;                             // +0x42
-    u8 m_Reserved44[6] = {};                      // +0x44
-    u16 m_ImageDimension = 0;                     // +0x4a (3: a 2D array)
-    u8 m_Reserved4c[0x34] = {};                   // +0x4c
-    nn::gfx::Texture* m_pTexture = nullptr;       // +0x80
-    nn::gfx::TextureView* m_pTextureView = nullptr;  // +0x88
-    s64 m_DescriptorSlot = -1;                    // +0x90
-
-    friend struct RenderTargetLayoutAssert;
-};
 
 /// The common part of RenderTargetColor and RenderTargetDepth (0xe0 bytes).
 class RenderTarget {
@@ -57,7 +28,7 @@ public:
     bool HasTexture() const { return texture.textureId != -1; }
     void* GetNvnTextureView() { return view; }
     /// The target's texture (starts as a registered texture data)
-    const RegisteredTextureData* GetTexture() const { return &texture; }
+    const TextureData* GetTexture() const { return &texture; }
     /// Its view is made again when it is not 0 (agl_DirtyWord.h)
     u32& GetViewUpdate() { return dirty; }
     u16 GetLayer() const { return layer; }
@@ -75,12 +46,12 @@ public:
     TextureFormat GetFormat() const { return texture.format; }
 
     /// Draws into the texture's level and layer
-    void Show(const RegisteredTextureData& newTexture, u32 newLevel, u32 newLayer);
+    void Show(const TextureData& newTexture, u32 newLevel, u32 newLayer);
     /// What the target's class keeps of the texture, after it has changed
     void TellTextureChanged();
 
     const void* pVirtuals = nullptr;    // +0x00
-    RegisteredTextureData texture;      // +0x08
+    TextureData texture;                // +0x08
     u8 view[0x10] = {};                 // +0xc8: the NVNtextureView bound as the target
     u32 dirty = 0xff;                   // +0xd8: (all of it at first) non-zero: the view needs the layer / level below (bit 31: a lock)
     u16 layer = 0;                      // +0xdc
@@ -158,12 +129,6 @@ private:
 };
 
 struct RenderTargetLayoutAssert {
-    static_assert(NN_OFFSETOF(TextureData, m_TextureInfo) == 0x10);
-    static_assert(NN_OFFSETOF(TextureData, m_Width) == 0x40);
-    static_assert(NN_OFFSETOF(TextureData, m_ImageDimension) == 0x4a);
-    static_assert(NN_OFFSETOF(TextureData, m_pTexture) == 0x80);
-    static_assert(NN_OFFSETOF(TextureData, m_pTextureView) == 0x88);
-    static_assert(NN_OFFSETOF(TextureData, m_DescriptorSlot) == 0x90);
     static_assert(NN_OFFSETOF(RenderTarget, texture) == 0x08);
     static_assert(NN_OFFSETOF(RenderTarget, view) == 0xc8);
     static_assert(NN_OFFSETOF(RenderTarget, dirty) == 0xd8);

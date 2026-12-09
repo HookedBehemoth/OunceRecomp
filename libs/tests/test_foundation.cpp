@@ -283,7 +283,7 @@ void TestGpuMemoryAndTargets() {
     buffer.SetRenderTargetColor(3, &color);
     NN_TEST_CHECK(buffer.GetRenderTargetColor(3) == &color && buffer.GetRenderTargetDepth() == nullptr);
     agl::TextureData texture;
-    NN_TEST_CHECK(!texture.IsRegistered() && texture.GetTexture() == nullptr);
+    NN_TEST_CHECK(texture.textureId == agl::TextureData::NoTexture);
 }
 
 }  // namespace

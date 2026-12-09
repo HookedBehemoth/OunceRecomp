@@ -50,7 +50,7 @@ static_assert(NN_OFFSETOF(FallbackTextures, pInputB) == 0xc0);
 const FallbackTextures& GetFallbacks() { return *static_cast<FallbackTextures*>(hr_pSystemTextures); }
 
 void ShowFallback(agl::TextureSamplerData& sampler, const void* pTexture) {
-    sampler.Show(*static_cast<const agl::RegisteredTextureData*>(pTexture));
+    sampler.Show(*static_cast<const agl::TextureData*>(pTexture));
 }
 
 /// What ShowMeanwhile replaced is shown again
@@ -119,7 +119,7 @@ void ColorCopyPass::EndTargets::FreeTexture(View& view) {
     agl::record::FreeTexture(view.pTexture);
 }
 
-void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RegisteredTextureData& picture) {
+void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureData& picture) {
     constexpr f32 kPi = 3.14159274f;
     constexpr u32 kOption = 4;   // (meaning U)
     constexpr u8 kWrap = 6;

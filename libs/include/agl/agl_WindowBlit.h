@@ -1,12 +1,10 @@
 #pragma once
 
+#include "agl/agl_DrawRecord.h"
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace agl {
-
-struct DrawHolder;
-class RenderTargetColor;
 
 /// The window's texture and where on it the picture goes
 struct BlitWindow {

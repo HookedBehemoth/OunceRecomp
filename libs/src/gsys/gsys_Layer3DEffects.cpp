@@ -76,8 +76,8 @@ static_assert(NN_OFFSETOF(VfxDrawManager, methods) == 0x13ec);
 struct DebugDrawValues {
     agl::RenderBuffer* pBuffer = nullptr;
     const agl::Viewport* pViewport = nullptr;
-    const agl::RegisteredTextureData* pColor = nullptr;   // the buffer's textures
-    const agl::RegisteredTextureData* pDepth = nullptr;
+    const agl::TextureData* pColor = nullptr;   // the buffer's textures
+    const agl::TextureData* pDepth = nullptr;
     u64 unk20 = 0;
 };
 
@@ -303,8 +303,8 @@ void EffectStep::DrawDepthOfField() {
     const auto& camera = *reinterpret_cast<const Camera*>(view.pCameras);
     agl::RenderTarget* pDepth = view.pViewport->GetRenderTargetDepth();
     if (!hasTexture && pDepth == nullptr) return;
-    const agl::RegisteredTextureData& depth =
-        hasTexture ? static_cast<const agl::RegisteredTextureData&>(entry.depthBuffer.textureB[0]) : agl::record::GetShown(*pDepth);
+    const agl::TextureData& depth =
+        hasTexture ? static_cast<const agl::TextureData&>(entry.depthBuffer.textureB[0]) : agl::record::GetShown(*pDepth);
     reinterpret_cast<DofStage&>(*helper.pPost70)
         .Draw(holder, view.viewSlot, *view.pViewport, depth, hasTexture, (camera.flags & 1) != 0, (camera.flags & 2) != 0, camera.nearZ,
               camera.farZ);

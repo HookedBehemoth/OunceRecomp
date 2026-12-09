@@ -111,11 +111,11 @@ private:
     bool HasOcclusionData() const {
         return HasFlag(EnvVolumeFog::Flag_OcclusionData) && (m_Depth.flags08 & agl::DepthBufferEx::Flag08_ReadDepthGrid) != 0;
     }
-    const agl::RegisteredTextureData& GetCurrent(const agl::RegisteredTextureData* pVolumes) const {
+    const agl::TextureData& GetCurrent(const agl::TextureData* pVolumes) const {
         const u32 index = static_cast<u32>(m_Fog.imageIndex);
         return pVolumes[index < EnvVolumeFog::ImageCount ? index : 0];
     }
-    const agl::RegisteredTextureData& GetOther(const agl::RegisteredTextureData* pVolumes) const {
+    const agl::TextureData& GetOther(const agl::TextureData* pVolumes) const {
         const s32 index = (m_Fog.imageIndex + 1) % EnvVolumeFog::ImageCount;
         return pVolumes[std::max(index, 0)];
     }

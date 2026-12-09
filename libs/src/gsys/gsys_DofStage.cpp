@@ -68,7 +68,7 @@ void EndTiledCache(agl::DrawHolder& holder) {
 }  // namespace
 
 void DofStage::InitDraw(DofDraw* pDraw, u32 view, DofViewParam& param, DofContext* pContext, agl::RenderBuffer& buffer,
-                        const agl::RegisteredTextureData& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ) {
+                        const agl::TextureData& texture, bool flagA, bool flagB, bool flagC, f32 nearZ, f32 farZ) {
     pDraw->view = view;
     pDraw->pass = DofDraw::Pass_Mipmap;
     pDraw->pParam = &param;

@@ -85,7 +85,7 @@ struct LightExposure {
         const agl::UniformBlock* pEnvBlock = nullptr;
     };
     struct InputC {
-        const agl::RegisteredTextureData* pTextures[3] = {};
+        const agl::TextureData* pTextures[3] = {};
         const agl::UniformBlock* pViewBlock = nullptr;
     };
 

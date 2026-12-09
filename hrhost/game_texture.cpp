@@ -67,16 +67,16 @@ void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
 }
 
 // ---- the host's texture events (the executable's: games/oot/patches/texdata.c) ----
-bool OnTextureLoad(TextureData& data, const void* pTexels, bool madeByGame) {
+bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) {
     return CALL_HOST(texture_load, &data, pTexels, static_cast<u32>(madeByGame)) != 0;
 }
-void OnTextureInitialized(TextureData& data, const void* pTexels, bool madeByGame) {
+void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame) {
     CALL_HOST(texture_initialized, &data, pTexels, static_cast<u32>(madeByGame));
 }
-void OnTextureRebind(TextureData& data, const TexData& description) { CALL_HOST(texture_rebind, &data, &description); }
+void OnTextureRebind(TextureDataUnit& data, const TexData& description) { CALL_HOST(texture_rebind, &data, &description); }
 void SetTextureMoving(const void* pNvnTexture) { CALL_HOST(texture_moving, pNvnTexture); }
-void OnTextureCached(TextureData& data, bool cached) { CALL_HOST(texture_cached, &data, static_cast<u32>(cached)); }
-void OnTextureDestroyed(TextureData& data) { CALL_HOST(texture_destroyed, &data); }
+void OnTextureCached(TextureDataUnit& data, bool cached) { CALL_HOST(texture_cached, &data, static_cast<u32>(cached)); }
+void OnTextureDestroyed(TextureDataUnit& data) { CALL_HOST(texture_destroyed, &data); }
 u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) { return CALL_HOST(texture_eviction_threshold, heapFree, threshold); }
 void BeginTexturePools() { CALL_HOST(texture_pools_begin); }
 void EndTexturePools() { CALL_HOST(texture_pools_end); }
@@ -181,7 +181,7 @@ namespace {
 agl::CompactibleHeap& Heap(void* pHeap) { return *static_cast<agl::CompactibleHeap*>(pHeap); }
 agl::HeapBlock& Block(void* pBlock) { return *static_cast<agl::HeapBlock*>(pBlock); }
 agl::HeapBlockTable& Table(void* pTable) { return *static_cast<agl::HeapBlockTable*>(pTable); }
-agl::TextureData& Data(void* pData) { return *static_cast<agl::TextureData*>(pData); }
+agl::TextureDataUnit& Data(void* pData) { return *static_cast<agl::TextureDataUnit*>(pData); }
 agl::TextureMemory& Memory(void* pMemory) { return *static_cast<agl::TextureMemory*>(pMemory); }
 }  // namespace
 extern "C" __attribute__((visibility("default"))) void* hr_host_spine_texheap_create(const char* const* name, void* place, uint64_t recordAreaSize, uint64_t start, uint64_t size, uint32_t mode, void* mover, uint32_t gpuOnly) {

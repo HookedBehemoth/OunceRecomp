@@ -37,7 +37,7 @@ const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
 }
 const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
 const void* gsys::GetDefaultShadowView() { return nullptr; }
-void gsys::RefreshDepthView(agl::RegisteredTextureData*, const void*) {}
+void gsys::RefreshDepthView(agl::TextureData*, const void*) {}
 void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, void*) {}
 void gsys::SetupShadowRenderTarget(void*, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}

@@ -135,9 +135,9 @@ struct ColorCopyPass {
 
         View& GetView(u32 viewSlot) { return pViews[viewSlot < viewCount ? viewSlot : 0u]; }
         /// The texture (pass_bilateral_grid)
-        void MakeTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& picture, u32 viewSlot);
+        void MakeTexture(agl::DrawHolder& holder, const agl::TextureData& picture, u32 viewSlot);
         /// Its contents (pass_bilateral_grid_compute). pMask null: one of the system's textures
-        void Dispatch(agl::DrawHolder& holder, agl::RegisteredTextureData& picture, agl::TextureSampler* pPost,
+        void Dispatch(agl::DrawHolder& holder, agl::TextureData& picture, agl::TextureSampler* pPost,
                       const agl::TextureSamplerData* pMask, u32 viewSlot);
     };
     static_assert(NN_OFFSETOF(MiddleTexturePart, isOn) == 0x1e8);
@@ -191,7 +191,7 @@ struct ColorCopyPass {
         u8 reserved14[4] = {};
         View* const* ppViews = nullptr;      // +0x18
 
-        void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RegisteredTextureData& picture);
+        void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureData& picture);
         static void FreeTexture(View& view);
     };
     static_assert(NN_OFFSETOF(EndTargets, ppViews) == 0x18);

@@ -35,7 +35,7 @@ void InitializeMutex(nn::os::MutexType& mutex) { nn::os::InitializeMutex(&mutex,
 }  // namespace
 
 TextureDataMgr::TextureDataMgr() {
-    cache.init(NN_OFFSETOF(TextureData, cacheLink));
+    cache.init(NN_OFFSETOF(TextureDataUnit, cacheLink));
     ConstructPoolContext(pool);
     replaceRequests.init(NN_OFFSETOF(ReplaceRequest, link));
     replacing.init(NN_OFFSETOF(ReplaceRequest, link));

@@ -860,7 +860,7 @@ fn write_if_changed(p: &Path, text: &str) -> Result<(), String> {
 pub const USAGE: &str = "tool boundary --compdb <compile_commands.json> --flags-of <source> --scan <dir>... --shards <name,...> --out-dir <dir> [--labels <labels.txt>] [--inventory <out.tsv>] [--depfile <out.d>] [--root <checkout>]";
 
 /// `ounce tool boundary ...`: the headers are parsed a shard at a time (a translation unit each, as the bodies are
-/// compiled: libs holds headers no one source includes together), the bodies of shard <name> written to
+/// compiled), the bodies of shard <name> written to
 /// <out-dir>/guest_calls_<name>.cpp
 pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let (mut compdb, mut flags_of, mut scans, mut labels, mut out_dir, mut inv, mut depfile) = (None, None, Vec::new(), None, None, None, None);

@@ -451,7 +451,7 @@ struct LocalShadowMap {
     u8 bufferData[0x68] = {};                        // +0x1b0: agl::RenderBuffer
     u8 targetData[0x108] = {};                       // +0x218: agl::RenderTargetDepth
     agl::DynamicTexture* pDynamicTexture = nullptr;  // +0x320: with State_Dynamic
-    u8 ownTexture[0xc0] = {};                        // +0x328: agl::RegisteredTextureData
+    u8 ownTexture[0xc0] = {};                        // +0x328: agl::TextureData
     agl::TextureSamplerData sampler;                 // +0x3e8
     u64* pTextureHandle = nullptr;                   // +0x4e0: gets the sampler's handle
     s32 size = 0;                                    // +0x4e8

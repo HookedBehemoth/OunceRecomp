@@ -17,11 +17,11 @@ inline u32 Max1(u32 size) {
 }
 
 inline f32 GetWidth(const agl::TextureData& texture) {
-    return static_cast<f32>(Max1(texture.GetWidth()));
+    return static_cast<f32>(texture.GetWidth());
 }
 
 inline f32 GetHeight(const agl::TextureData& texture) {
-    return static_cast<f32>(std::max<u32>(texture.GetHeight(), texture.GetMinHeight()));
+    return static_cast<f32>(texture.GetHeight());
 }
 
 inline f32 GetWidth(const agl::RenderTarget& target) {

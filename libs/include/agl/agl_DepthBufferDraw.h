@@ -178,7 +178,7 @@ struct DepthBufferDraw {
     /// The last step of the view (what it makes is not known)
     void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
     /// A picture of half the size (fromQuarter: a quarter) is drawn over one of the size above, by the depths of both
-    void DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const RegisteredTextureData& target,
+    void DrawSmallColor(DrawHolder& holder, bool fromQuarter, TextureSamplerData& small, const TextureData& target,
                         bool byDepth);                                     // f_8351d6f0
     /// The ranges are given up, and the grid's compute list ends
     void FinishGrid(DrawHolder& holder);                                   // depth_buffer_frame_end

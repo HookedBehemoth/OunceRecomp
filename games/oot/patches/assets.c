@@ -5,7 +5,7 @@
    The store: prepared=<folder> (default the game folder's prepared/, which every ounce build makes): <folder>/tex is
    the texture store the back end maps (gpu_assets_open).
 
-   Texture loads (agl::TextureData, libs code: libs/src/agl/agl_TextureData.cpp), each tied to its BNTX record and handed
+   Texture loads (agl::TextureDataUnit, libs code: libs/src/agl/agl_TextureData.cpp), each tied to its BNTX record and handed
    to the back end (gpu_asset_load) before the texture's nvnTextureInitialize, which then makes the image from the store:
      - hr_host_texture_load(td, src, made by the game): the BNTX is found back from src (its data in the decompressed
        file), the texture by its name, descriptor and place there; the NVN texture is [td+0xd8]+0x10. The copy into the

@@ -73,7 +73,7 @@ struct Ssao {
     /// The textures in between (pass_ssao_work)
     void AllocateWork(agl::DrawHolder& holder, u32 width, u32 height, u32 viewIndex);
     /// The search and the blur, from a depth texture (pass_ssao_chain)
-    void Dispatch(agl::DrawHolder& holder, const agl::RegisteredTextureData& depth, u32 viewIndex);
+    void Dispatch(agl::DrawHolder& holder, const agl::TextureData& depth, u32 viewIndex);
 
     u8 reserved000[0x1c0] = {};
     u32 viewCount = 0;                            // +0x1c0

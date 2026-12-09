@@ -9,8 +9,8 @@ namespace gsys {
 /// Blurs the picture along what moved
 struct MotionBlur {
     struct Textures {
-        const agl::RegisteredTextureData* pWaitedFor = nullptr;
-        agl::RegisteredTextureData* pColor = nullptr;   // +0x08: drawn over
+        const agl::TextureData* pWaitedFor = nullptr;
+        agl::TextureData* pColor = nullptr;   // +0x08: drawn over
     };
 
     /// (pass_motion_blur)

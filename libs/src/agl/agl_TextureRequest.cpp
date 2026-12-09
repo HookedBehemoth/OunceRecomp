@@ -11,7 +11,7 @@ namespace agl {
 namespace {
 
 TexData* TakeTexture(const TexNameKey& key, TextureListener* pListener) {
-    TextureData* pData = GetTextureDataMgr().Take(key, pListener);
+    TextureDataUnit* pData = GetTextureDataMgr().Take(key, pListener);
     return pData ? &pData->texture : nullptr;
 }
 
@@ -173,7 +173,7 @@ TextureRequestResult TexResMgr::Request(const TexRequest& req, u32 flags) {
     const TexNameKey nameKey = TexNameKey::Make(req.pName);
     const TexNameKey fileKey = TexNameKey::Make(FindUnifiedName(req.pName));
     if ((req.second & 1) == 0) {
-        if (TextureData* pData = GetTextureDataMgr().Take(nameKey, req.pListener)) {
+        if (TextureDataUnit* pData = GetTextureDataMgr().Take(nameKey, req.pListener)) {
             // the texture it stands for is in use as well
             if (!(fileKey == nameKey)) GetTextureDataMgr().Take(fileKey, nullptr);
             const TexData* pFallback = fallbackTexture.pTexture;

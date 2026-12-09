@@ -28,7 +28,7 @@ void DrawScreenQuad(agl::DrawHolder& holder) {
 /// Draws into one of the view's textures (f_802a41f0 and what follows it)
 class TableTarget {
 public:
-    TableTarget(agl::DrawHolder& holder, EnvSkyFogSettings& view, const agl::RegisteredTextureData& texture)
+    TableTarget(agl::DrawHolder& holder, EnvSkyFogSettings& view, const agl::TextureData& texture)
         : m_Holder(holder), m_View(view) {
         constexpr u32 kAllTargets = 0xff;
         agl::RenderBuffer& buffer = view.GetBuffer();

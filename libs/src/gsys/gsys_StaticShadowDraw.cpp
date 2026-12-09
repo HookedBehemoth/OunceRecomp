@@ -176,7 +176,7 @@ void StaticShadowDraw::Blur(agl::DrawHolder& holder, s32 blurKind, s32 blurCount
         agl::record::BeginTargets(holder, blurBufferA, 1);
         DrawBlurPass(holder, blurBufferA, viewport, srcAData, blurKind, true);
         agl::record::PopTarget(holder);
-        agl::record::Barrier(holder, *static_cast<const agl::RegisteredTextureData*>(pBlurTexture),
+        agl::record::Barrier(holder, *static_cast<const agl::TextureData*>(pBlurTexture),
                              {nn::gfx::BarrierBit_OrderFragments});
 
         ApplyBlurState(holder, finalMask);

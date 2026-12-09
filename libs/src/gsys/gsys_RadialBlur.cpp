@@ -35,7 +35,7 @@ void BeginBuffer(agl::DrawHolder& holder, agl::RenderBuffer& buffer) {
 }
 
 /// Wait until what was drawn into the texture can be read
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
     agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }
@@ -75,7 +75,7 @@ agl::DrawState RadialBlur::Item::MakeState() const {
     return state;
 }
 
-void RadialBlur::Texture::Allocate(agl::DrawHolder& holder, const agl::RegisteredTextureData& like, u32 divisor, const char* pName,
+void RadialBlur::Texture::Allocate(agl::DrawHolder& holder, const agl::TextureData& like, u32 divisor, const char* pName,
                                    engine::TexturePlace place) {
     Free();
     agl::DynamicTextureDesc desc;
@@ -93,7 +93,7 @@ void RadialBlur::Texture::Free() {
     pTexture = nullptr;
 }
 
-void RadialBlur::View::ShowMemory(const Texture& memory, const agl::RegisteredTextureData& like, u32 width, u32 height) {
+void RadialBlur::View::ShowMemory(const Texture& memory, const agl::TextureData& like, u32 width, u32 height) {
     const u8 flags = memory.pTexture->shape.flags;
     if (blurred.GetWidth() != width || blurred.GetHeight() != height || blurred.format != like.format || blurred.shape.flags != flags) {
         blurred.format = like.format;
@@ -111,7 +111,7 @@ void RadialBlur::View::BeginBlurred(agl::DrawHolder& holder, u32 width, u32 heig
     BeginBuffer(holder, buffer);
 }
 
-void RadialBlur::View::Reduce(agl::DrawHolder& holder, const agl::RegisteredTextureData& source) {
+void RadialBlur::View::Reduce(agl::DrawHolder& holder, const agl::TextureData& source) {
     const u32 width = source.shape.width / 2u;
     const u32 height = source.GetHeight() / 2;
     ShowMemory(half, source, width, height);
@@ -134,7 +134,7 @@ void RadialBlur::View::Reduce(agl::DrawHolder& holder, const agl::RegisteredText
     WaitForTexture(holder, blurred);
 }
 
-void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Place& place, const agl::RegisteredTextureData& source) {
+void RadialBlur::View::Blur(agl::DrawHolder& holder, const Item& item, const Place& place, const agl::TextureData& source) {
     const agl::DynamicTexture& memory = *picture.pTexture;
     const auto scaled = [&](u32 size, u32 largest) {
         const s32 value = static_cast<s32>(item.scale * static_cast<f32>(size));
@@ -189,14 +189,14 @@ void RadialBlur::View::DrawBlurred(agl::DrawHolder& holder, const Item& item, co
     agl::record::DrawIndices(holder, stream, stream.primitive, 1);
 }
 
-void RadialBlur::Begin(agl::DrawHolder& holder, u32 view, const agl::RegisteredTextureData& color) {
+void RadialBlur::Begin(agl::DrawHolder& holder, u32 view, const agl::TextureData& color) {
     GetView(view).picture.Allocate(holder, color, 1, "radial_blur", engine::TexturePlace::RadialBlur);
 }
 
 void RadialBlur::End(u32 view) { GetView(view).picture.Free(); }
 
 void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item, const Place& place, agl::RenderBuffer& buffer,
-                          const agl::RegisteredTextureData& source, bool isObject) {
+                          const agl::TextureData& source, bool isObject) {
     SetPlainState(holder);
     view.Blur(holder, item, place, source);
     BeginBuffer(holder, buffer);
@@ -209,7 +209,7 @@ void RadialBlur::DrawOver(agl::DrawHolder& holder, View& view, const Item& item,
 }
 
 void RadialBlur::DrawObjects(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer,
-                             const agl::RegisteredTextureData& color) {
+                             const agl::TextureData& color) {
     const s32 depthMode = static_cast<s32>(agl::s_GraphicsDepthMode);
     const f32 nearest = depthMode != 0 ? 0.0f : -1.0f;
     const f32 farthest = static_cast<u32>(depthMode) > 1 ? 0.0f : 1.0f;
@@ -224,7 +224,7 @@ void RadialBlur::DrawObjects(agl::DrawHolder& holder, u32 viewIndex, agl::Render
 }
 
 void RadialBlur::DrawMiddle(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer,
-                            const agl::RegisteredTextureData& color) {
+                            const agl::TextureData& color) {
     View& view = GetView(viewIndex);
     view.half.Allocate(holder, color, 2, "radial_blur_HalfBuffer", engine::TexturePlace::RadialBlurHalf);
     view.Reduce(holder, color);

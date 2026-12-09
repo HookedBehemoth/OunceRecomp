@@ -171,7 +171,7 @@ void ColorCopyPass::DrawExposureSums(const ColorCopyEvent& event, agl::DrawHolde
     const RenderQueue* pQueue = view.pQueues;
     if (pQueue != nullptr && pQueue->recordCount > 0 && (pQueue->presentMask & kItemSumC) != 0 && (pTexturePart->flags & 1) != 0) {
         const TexturePart::View& textures = pTexturePart->pViews[viewSlot < pTexturePart->viewCount ? viewSlot : 0];
-        const auto shown = [](const void* pTexture) { return static_cast<const agl::RegisteredTextureData*>(pTexture); };
+        const auto shown = [](const void* pTexture) { return static_cast<const agl::TextureData*>(pTexture); };
         const LightExposure::InputC input = {{&depth.quarterLinearDepth, shown(textures.pTextureA), shown(textures.pTextureB)}, &GetViewBlock(view)};
         LightExposure& sum = *static_cast<World*>(hr_pWorld)->pEnvironment->pExposureSum;
         sum.SumC(UsesCompute(ListOption_SumC) ? compute : holder, input);

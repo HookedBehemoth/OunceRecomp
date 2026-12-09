@@ -29,7 +29,7 @@ const agl::ShaderProgram& GetProgram(const MotionBlur& blur) {
     return *variations.GetVariation(index < 1 ? 0u : static_cast<u32>(index));
 }
 
-void WaitForTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForTexture(agl::DrawHolder& holder, const agl::TextureData& texture) {
     constexpr u32 kTargetWrites = 2;
     agl::record::Barrier(holder, texture.memory, {kTargetWrites});
 }

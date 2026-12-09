@@ -805,13 +805,13 @@ struct EnvVolumeFog {
     u32 flags = 0;                             // +0x24
     s32 imageIndex = 0;                        // +0x28: 0 and 1 in turn
     u8 reserved002c[4] = {};
-    agl::RegisteredTextureData volumesA[ImageCount];   // +0x30
-    agl::RegisteredTextureData volumesB[ImageCount];   // +0x1b0
-    agl::RegisteredTextureData volumesC[ImageCount];   // +0x330
-    agl::RegisteredTextureData mediumA;        // +0x4b0: of half the size
-    agl::RegisteredTextureData mediumB;        // +0x570
-    agl::RegisteredTextureData density;        // +0x630
-    agl::RegisteredTextureData filtered;       // +0x6f0
+    agl::TextureData volumesA[ImageCount];   // +0x30
+    agl::TextureData volumesB[ImageCount];   // +0x1b0
+    agl::TextureData volumesC[ImageCount];   // +0x330
+    agl::TextureData mediumA;        // +0x4b0: of half the size
+    agl::TextureData mediumB;        // +0x570
+    agl::TextureData density;        // +0x630
+    agl::TextureData filtered;       // +0x6f0
     agl::TextureSamplerData textureA;          // +0x7b0: the shown volumes
     agl::TextureSamplerData textureB;          // +0x8a8
     agl::TextureSamplerData textureC;          // +0x9a0

@@ -307,8 +307,6 @@ kind	tree	place	what	section	when it can go	note
 5 declared twice	gsys models	libs/include/gsys/gsys_ModelActorInfo.h:153	ActorParam	I	check	same name in 2 files: views of one game object
 5 declared twice	agl	libs/include/agl/agl_DynamicTextureAllocator.h:35	FrameCounter	M	check	same name in 2 files: views of one game object
 5 declared twice	agl	libs/src/agl/agl_GpuEvent.cpp:21	FrameCounter	A	check	same name in 2 files: views of one game object
-5 declared twice	agl	libs/include/agl/agl_RenderTarget.h:21	TextureData	-	check	same name in 2 files: views of one game object
-5 declared twice	agl	libs/include/agl/agl_TextureData.h:64	TextureData	P	check	same name in 2 files: views of one game object
 5 declared twice	tera	libs/include/tera/tera_Node.h:457	MaterialTextureRef	F	check	same name in 2 files: views of one game object
 5 declared twice	gsys models	libs/include/gsys/gsys_ModelInit.h:40	MaterialTextureRef	I	check	same name in 2 files: views of one game object
 5 declared twice	agl	libs/src/agl/agl_CompressedCopy.cpp:25	TextureView	-	check	same name in 5 files: a helper or a different thing is possible, not compared

@@ -315,7 +315,7 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::FindSlot(const DynamicTextureB
 }
 
 void DynamicTexturePlaces::Give(const DynamicTexture& texture) {
-    if (texture.pBlock == nullptr || texture.textureId == RegisteredTextureData::NoTexture) return;
+    if (texture.pBlock == nullptr || texture.textureId == TextureData::NoTexture) return;
     const RegisteredTexture& registered = GetRenderManager().GetTexture(texture.textureId);
     if (registered.references < 1 || registered.pHandle == nullptr || registered.pHandle->pObject == nullptr) return;
     u64 address = 0;

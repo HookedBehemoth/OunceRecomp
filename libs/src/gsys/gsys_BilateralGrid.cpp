@@ -30,7 +30,7 @@ enum BlurVariation : u32 {
     BlurVariation_Z = 3,
 };
 
-u32 GetDepth(const agl::RegisteredTextureData& texture) {
+u32 GetDepth(const agl::TextureData& texture) {
     constexpr u32 kTypesWithLayers = 0x350;   // (a bit for each texture type)
     constexpr u16 kTypes = 10;
     const u16 type = texture.shape.type;
@@ -58,13 +58,13 @@ void BindBlock(agl::DrawHolder& holder, const agl::ShaderProgram& program, const
     agl::record::BindBlock(holder, block, program.GetUniformBlockLocation(slot), 0);
 }
 
-void WaitForWrite(agl::DrawHolder& holder, const agl::RegisteredTextureData& texture) {
+void WaitForWrite(agl::DrawHolder& holder, const agl::TextureData& texture) {
     if (texture.memory.pPool != nullptr) Barrier(holder, kShaderBarrier);
 }
 
 /// A step from one 3D texture to the other
 void Step(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl::UniformBlock& values, agl::DynamicTexture& from,
-          agl::DynamicTexture& to, const agl::RegisteredTextureData& size) {
+          agl::DynamicTexture& to, const agl::TextureData& size) {
     agl::record::BindProgram(holder, program);
     BindBlock(holder, program, values, 0);
     {
@@ -82,7 +82,7 @@ void Step(agl::DrawHolder& holder, const agl::ShaderProgram& program, const agl:
 
 }  // namespace
 
-void MiddleTexturePart::MakeTexture(agl::DrawHolder& holder, const agl::RegisteredTextureData& picture, u32 viewSlot) {
+void MiddleTexturePart::MakeTexture(agl::DrawHolder& holder, const agl::TextureData& picture, u32 viewSlot) {
     if (isOn != 1) return;
     View& view = GetView(viewSlot);
     agl::DynamicTextureDesc desc;
@@ -98,12 +98,12 @@ void MiddleTexturePart::MakeTexture(agl::DrawHolder& holder, const agl::Register
     agl::record::SetSamplerTexture(view.sampler, agl::record::GetShown(view.pTexture));
 }
 
-void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::RegisteredTextureData& picture, agl::TextureSampler* pPost,
+void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::TextureData& picture, agl::TextureSampler* pPost,
                                  const agl::TextureSamplerData* pMask, u32 viewSlot) {
     if (isOn != 1) return;
     View& view = GetView(viewSlot);
     auto& grid = *static_cast<agl::DynamicTexture*>(view.pTexture);
-    const agl::RegisteredTextureData& gridData = grid;
+    const agl::TextureData& gridData = grid;
     agl::DynamicTextureDesc desc;
     desc.pName = "bilateral_grid_tmp";
     desc.format = gridData.format;
@@ -113,7 +113,7 @@ void MiddleTexturePart::Dispatch(agl::DrawHolder& holder, agl::RegisteredTexture
     desc.depth = GetDepth(gridData);
     desc.unk30 = kTextureOption;
     agl::DynamicTexture& temporary = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::BilateralGridTemporary);
-    const agl::RegisteredTextureData& size = temporary;
+    const agl::TextureData& size = temporary;
 
     GridValues values;
     values.gridTexel[0] = 1.0f / static_cast<f32>(size.GetWidth());
