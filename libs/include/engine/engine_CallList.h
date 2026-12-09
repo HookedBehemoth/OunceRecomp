@@ -305,6 +305,9 @@
     ENGINE_DATA(pCylinderQueryVtable) \
     ENGINE_DATA(pBoxQueryVtable) \
     ENGINE_DATA(pSphereQueryVtable) \
+    ENGINE_DATA(pRayQueryVtable) \
+    ENGINE_DATA(pCollisionFilterVtable) \
+    ENGINE_DATA(pPhysicsSystem) \
     ENGINE_DATA(pFoliageStageType) \
     ENGINE_DATA(pNoBindingEntry) \
     ENGINE_DATA(pDeviceDepthScale) \

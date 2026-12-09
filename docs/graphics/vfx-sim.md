@@ -47,6 +47,9 @@ ZoraArea, 7 the clouds, 3 DeathMountain clouds, 1 `Obj_Sun`. ZoraRiver's `*_Onet
 ### EmissionSettings: the particle-init hook (C unless marked)
 
 EmissionSettings is a gsys module. Its vtable starts at 0x84b3ae30 (set by `f_80875dc0` at 0x80875e3c / 0x80875ed8).
+In libs: `gsys_VfxEmissionSettings.cpp` (custom module 0). It ports the ground ray, the fixed height, the actor's
+velocity and the contact ray with its per-frame kill. DisableIndoors' upward ray (a shape query built in a frame heap
+on the stack) and the XLink at a ground contact are not ported.
 
 | Slot | Function | Role |
 |---|---|---|

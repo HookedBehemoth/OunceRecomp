@@ -5,6 +5,7 @@
 
 #include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxEmissionSettings.h"
 #include "gsys/gsys_VfxLightRenderer.h"
 #include "gsys/gsys_VfxVolumeRenderer.h"
 
@@ -222,7 +223,7 @@ nn::vfx::ModuleResource* VfxModuleFactory::CreateModule(nn::vfx::InitContext* pC
                                                         nn::vfx::SystemGpuInfo* pGpuInfo, std::string_view name) {
     if (auto* pBase = DefaultModuleFactory::CreateModule(pContext, pName, pOwner, pGpuInfo, name)) return pBase;
     switch (static_cast<CustomModuleKind>(ReadTypeId(pName))) {
-        case CustomModuleKind::Custom0:
+        case CustomModuleKind::Custom0: return CreateVfxEmissionSettingsResource(pContext);
         case CustomModuleKind::Custom1:
         case CustomModuleKind::Custom2:
         case CustomModuleKind::Custom3:

@@ -278,6 +278,11 @@ IMAGE_DATA(0x84cb4fa0, void *, hr_pStorageBlockFlush);
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);
 IMAGE_ALIAS(0x84c22cb8, engine::pSphereQueryVtable);
+/* the effects' ground rays (gsys_VfxEmissionSettings.cpp): the ray query's vtable (GOT slot 0x84c9e370), its filter
+   info's (GOT slot 0x84cd7580) and the physics system's pointer (GOT slot 0x84c9df00) */
+IMAGE_ALIAS(0x8499fb90, engine::pRayQueryVtable);
+IMAGE_ALIAS(0x84c51460, engine::pCollisionFilterVtable);
+IMAGE_ALIAS(0x84ea7ff0, engine::pPhysicsSystem);
 IMAGE_DATA(0x84ca3030, void *, hr_pFoliageObjectDispatch);
 IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
 IMAGE_ALIAS(0x84e41e60, engine::pFoliageStageType);
