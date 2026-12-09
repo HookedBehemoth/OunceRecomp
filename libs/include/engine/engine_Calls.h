@@ -41,6 +41,9 @@ __attribute__((weak)) extern const void* const pRenderBufferVtable[];
 __attribute__((weak)) extern unsigned char pColorTargetVtable[];
 __attribute__((weak)) extern const f32 pClearColor[];
 __attribute__((weak)) extern const void* const pRenderBufferTypeVtable[];
+__attribute__((weak)) extern const void* pVfxPointLightType;     // the effects' lights' runtime types (f_82bea690)
+__attribute__((weak)) extern const void* pVfxNaviLightType;
+__attribute__((weak)) extern const void* const pVfxLightTypeVtable[];
 __attribute__((weak)) extern const void* pWindowOwnerType;
 __attribute__((weak)) extern const void* const pWindowOwnerTypeVtable[];
 __attribute__((weak)) extern const f32 pBlitUnkA[];

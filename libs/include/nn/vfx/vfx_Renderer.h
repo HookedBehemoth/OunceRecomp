@@ -484,6 +484,9 @@ public:
     FindResult FindInt(const s32** ppOut, std::string_view name);
     FindResult FindBool(const u8** ppOut, std::string_view name);
     void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id);
+    // A channel's range and animation by the same name (f_81254870 / f_81254a30, its vtable +0x210 / +0x220)
+    FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);
+    FindResult FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name);
 
     /// The modules' events (vtable +0x4d0 to +0x4f0): the start of those with it, then each list's
     bool StartModules(RendererSecondStartInfo& info);

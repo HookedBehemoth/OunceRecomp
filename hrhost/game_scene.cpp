@@ -33,6 +33,7 @@ bool HasVfxMethod(const void* pView, u32 method) { return (CallGame<u32>(GAME_FU
 void FilterCubeMap(void* pEntry, agl::DrawHolder& holder) { CallGame<void>(GAME_FUNCTION(pass_cubemap_filter_caller), pEntry, &holder); }
 void ReleaseEnvCubeEntry(void* pEntry, u32 keeps) { CallGame<void>(GAME_FUNCTION(env_cube_entry_release), pEntry, keeps); }
 void RestartLightActor(void* pActor) { CallGame<void>(GAME_FUNCTION(light_actor_restart), pActor); }
+void ReportVfxLightPools(void* pManager) { CallGame<void>(GAME_FUNCTION(vfx_light_pools_report), pManager); }
 bool UpdateResourceHandle(void* pHandle, u64 unk) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_update), pHandle, unk) & 1) != 0; }
 bool IsResourceFailed(const void* pHandle) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_is_failed), pHandle) & 1) != 0; }
 void ReleaseResourceHandle(void* pHandle) { CallGame<void>(GAME_FUNCTION(resource_handle_release), pHandle); }

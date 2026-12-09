@@ -68,6 +68,7 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_RendererInit.cpp',
     'src/gsys/gsys_VfxMeshRenderer.cpp',
     'src/gsys/gsys_VfxModuleFactory.cpp',
+    'src/gsys/gsys_VfxLightRenderer.cpp',
     'src/vfx/vfx_ComputeProgram.cpp',
     'src/vfx/vfx_Random.cpp',
     'src/vfx/vfx_EmitterMatrix.cpp',

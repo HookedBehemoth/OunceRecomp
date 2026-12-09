@@ -286,6 +286,7 @@ struct GameBancParamResource;
 // words' meaning is unknown (unkXX, named by offset).
 
 namespace EnvRenderFlag {   // RmScene::renderFlags
+constexpr u64 Lights = 1ull << 1;              // the effects can make lights (f_82bea580)
 constexpr u64 SkipD60Update = 1ull << 13;      // the D60 records' sampled view is not synced
 constexpr s32 C10Unk2cBit = 23;                // EnvC10::unk2c unless EnvFlag::C10FromEnv
 constexpr u64 FrameFlagUnk0 = 1ull << 26;      // with the view state: EnvFrameFlag::Unk0
@@ -640,7 +641,9 @@ struct EnvBa0 {
     nn::os::MutexType mutex;                     // +0x8
     const RmModelScene* pModelScene = nullptr;   // +0x28
     u32 flags = 0;                               // +0x30: Flag_*
-    u8 reserved34[0xec] = {};
+    u8 reserved34[0x24] = {};
+    void* pLightPools[5] = {};                   // +0x58: the pools the effects' lights come from (f_82bea580)
+    u8 reserved80[0xa0] = {};
     nn::os::MutexType attachmentMutex;           // +0x120
     u8 reserved140[0x10] = {};
     sead::PtrArray<ActorAttachment> freeAttachments{};   // +0x150: the next one last
@@ -704,6 +707,8 @@ private:
     void WriteLight(LocalShadowLight& light, const LocalShadowManager& manager);
 };
 
+static_assert(NN_OFFSETOF(EnvBa0, pLightPools) == 0x58);
+static_assert(NN_OFFSETOF(EnvBa0, attachmentMutex) == 0x120);
 static_assert(NN_OFFSETOF(EnvBa0::View, position) == 0x20);
 static_assert(NN_OFFSETOF(EnvBa0::View, viewProjection) == 0x2c);
 static_assert(NN_OFFSETOF(EnvBa0::View, halfHeight) == 0x6c);

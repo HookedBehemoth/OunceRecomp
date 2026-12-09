@@ -282,6 +282,9 @@
     ENGINE_DATA(pColorTargetVtable) \
     ENGINE_DATA(pClearColor) \
     ENGINE_DATA(pRenderBufferTypeVtable) \
+    ENGINE_DATA(pVfxPointLightType) \
+    ENGINE_DATA(pVfxNaviLightType) \
+    ENGINE_DATA(pVfxLightTypeVtable) \
     ENGINE_DATA(pWindowOwnerType) \
     ENGINE_DATA(pWindowOwnerTypeVtable) \
     ENGINE_DATA(pViewportMode) \

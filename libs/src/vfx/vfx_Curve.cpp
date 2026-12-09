@@ -239,6 +239,13 @@ void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs&) {
     }
 }
 
+f32 FloatChannelRef::Evaluate() const {
+    if (pAnimation->kind == AnimationKind_ConstantFloat) return *static_cast<const f32*>(pAnimation->pState);
+    f32 result = 0.0f;
+    EvaluateKind<FloatKey>(&result, *pAnimation, AnimationKind_Float, AnimationKind_FloatLooped);
+    return result;
+}
+
 nn::util::Float3 Float3ChannelRef::Evaluate() const {
     if (pAnimation->kind == AnimationKind_ConstantFloat3) return *static_cast<const nn::util::Float3*>(pAnimation->pState);
     nn::util::Float3 result{};

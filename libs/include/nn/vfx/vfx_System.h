@@ -1146,6 +1146,8 @@ public:
     bool IsSetUp() const { return (m_IsInitialized & 1) != 0; }
     bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
     f32 GetTime() const { return m_Time; }
+    f32 GetFadeValue() const { return m_FadeValue; }   // f_805ea900
+    f32 GetFadeScale() const { return m_FadeScale; }   // f_805e9fb0
     f32 GetTimeSinceCopy() const { return m_TimeSinceCopy; }   // f_81262090
     void SetRandom(Random* pRandom) { m_pRandom = pRandom; }   // vfx_emitter_set_random
     f32 GetLastEmitTime() const { return m_LastEmitTime; }

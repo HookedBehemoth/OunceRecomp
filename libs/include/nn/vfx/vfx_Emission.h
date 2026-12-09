@@ -27,6 +27,9 @@ private:
 struct FloatChannelRef {
     f32 range[2] = {};
     const ChannelAnimation* pAnimation = nullptr;
+
+    /// Its value now (f_812c6660; vfx_Curve.cpp, for the ways the game's effect files use)
+    f32 Evaluate() const;
 };
 struct Float3ChannelRef {
     nn::util::Float3 range[2] = {};

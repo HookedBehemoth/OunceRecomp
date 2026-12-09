@@ -262,6 +262,24 @@ FindResult Renderer::FindBool(const u8** ppOut, std::string_view name) {
     return m_pEmitter->FindBool(ppOut, JoinChannelPath(m_pResource->GetName(), name));
 }
 void Renderer::FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_pEmitter->FindParticleFloat3(pOut, id); }
+FindResult Renderer::FindFloatChannel(FloatChannelRef* pOut, std::string_view name) {
+    const AttributeChannel* pChannel = nullptr;
+    const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float);
+    if (result != FindResult::Found) return result;
+    pOut->pAnimation = &pChannel->value.animation;
+    ReadFloatRange(pOut->range, *pChannel->pDesc);
+    return result;
+}
+FindResult Renderer::FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name) {
+    const AttributeChannel* pChannel = nullptr;
+    const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float3);
+    if (result != FindResult::Found) return result;
+    pOut->pAnimation = &pChannel->value.animation;
+    ReadFloat3Range(pOut->range, *pChannel->pDesc);
+    return result;
+}
 
 // The draw modules are freed without their destructors, as in the engine
 void Renderer::Finalize(const ModuleDestroyInfo& info) {

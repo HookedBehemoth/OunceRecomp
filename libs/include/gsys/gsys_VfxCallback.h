@@ -141,7 +141,9 @@ struct VfxGsysState {
     static constexpr u32 Flag_Rebase = 1u << 9;   // flags: the fluid's grid moves with the camera
     static constexpr u32 NoFocus = 0x7fc00000;    // focusBits when there is none
 
-    u8 reserved000[0x2fc] = {};
+    u8 reserved000[0x2f8] = {};
+    u8 areLightsOn = 0;                      // +0x2f8: 1: the effects' lights are updated and released (f_82bea690)
+    u8 reserved2f9[3] = {};
     u32 flags = 0;                           // +0x2fc
     u8 cullFlags = 0;                        // +0x300
     u8 reserved301[0x0b] = {};
@@ -314,11 +316,15 @@ static_assert(NN_OFFSETOF(VfxSetUserDataOwner, flags50) == 0x50);
 
 /// The game's data of a set (EmitterSet::GetUserData)
 struct VfxSetUserData {
+    static constexpr u32 Flag_LightAlpha = 1u << 23;   // flags: lightAlpha replaces the set's alpha (f_82bea690)
+
     VfxSetUserDataOwner* pOwner = nullptr;   // +0x00
     u32 flags = 0;                           // +0x08
     f32 facingHeight = 0.0f;                 // +0x0c: the translation's y of the matrix that faces direction
     nn::util::Float3 direction{};            // +0x10: where that matrix's Y axis points
-    u8 reserved1c[0x50 - 0x1c] = {};
+    u8 reserved1c[0x40 - 0x1c] = {};
+    f32 lightAlpha = 0.0f;                   // +0x40: with Flag_LightAlpha, the lights' alpha instead of the set's
+    u8 reserved44[0x50 - 0x44] = {};
     nn::util::Float3 velocity{};             // +0x50
     f32 exponent = 0.0f;                     // +0x5c: of the time in the motion; 0: none
     f32 startTime = 0.0f;                    // +0x60

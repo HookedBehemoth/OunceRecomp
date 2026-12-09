@@ -120,6 +120,7 @@ ModelVisibleEntry* s_pArenaCursor = nullptr;
 const u32 s_FrameParity = 0;
 static const ArenaGlobals s_StubArenaGlobals{};
 const ArenaGlobals* const s_pArena = &s_StubArenaGlobals;
+void ReportVfxLightPools(void*) {}
 
 }  // namespace gsys
 
@@ -166,6 +167,9 @@ alignas(16) unsigned char hr_pRenderBufferVtable[4096] = {};
 alignas(16) unsigned char hr_pColorTargetVtable[4096] = {};
 const f32 hr_pClearColor[64] = {};
 alignas(16) unsigned char hr_pRenderBufferTypeVtable[4096] = {};
+alignas(16) unsigned char hr_pVfxPointLightType[4096] = {};
+alignas(16) unsigned char hr_pVfxNaviLightType[4096] = {};
+alignas(16) unsigned char hr_pVfxLightTypeVtable[4096] = {};
 alignas(16) unsigned char hr_pWindowOwnerType[4096] = {};
 alignas(16) unsigned char hr_pWindowOwnerTypeVtable[4096] = {};
 alignas(16) unsigned char hr_pTerrainDescriptor[4096] = {};

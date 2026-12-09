@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "gsys/gsys_VfxBlurModule.h"
+#include "gsys/gsys_VfxLightRenderer.h"
 
 #include <memory>
 
@@ -57,40 +58,6 @@ public:
         return InitModules(*reinterpret_cast<const nn::vfx::RendererData*>(pName), info);
     }
     void Finalize(const nn::vfx::RendererFinalizeInfo& info) override { FinalizeModules(info); }   // f_8087fa20
-};
-
-class CustomRendererLightResource final : public nn::vfx::RendererResource {
-public:
-    bool Init(const char*, nn::vfx::RendererResourceInitInfo& info) override {
-        CacheOptional(info.pOwner, &pLightType, "LightType", &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pAlphaWaveType, "AlphaFluctuation/WaveType", &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pRotationType, "ParticleRotationEulerAngles/RotationType",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pFluctWaveX, "ParticleRotationEulerAngles/FluctuationWaveTypeX",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pFluctWaveY, "ParticleRotationEulerAngles/FluctuationWaveTypeY",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pFluctWaveZ, "ParticleRotationEulerAngles/FluctuationWaveTypeZ",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pStartChangeDist, "AmplifierStartChangeDist", &nn::vfx::ValueSource::FindFloat);
-        CacheOptional(info.pOwner, &pEndChangeDist, "AmplifierEndChangeDist", &nn::vfx::ValueSource::FindFloat);
-        CacheOptional(info.pOwner, &pScaleBase, "ParticleScaleBasic/ParticleScaleBaseValue",
-                      &nn::vfx::ValueSource::FindFloat);
-        CacheOptional(info.pOwner, &pScaleRandom, "ParticleScaleBasic/ParticleScaleRandomness",
-                      &nn::vfx::ValueSource::FindFloat);
-        return true;
-    }
-
-    const s32* pLightType = nullptr;
-    const s32* pAlphaWaveType = nullptr;
-    const s32* pRotationType = nullptr;
-    const s32* pFluctWaveX = nullptr;
-    const s32* pFluctWaveY = nullptr;
-    const s32* pFluctWaveZ = nullptr;
-    const f32* pStartChangeDist = nullptr;
-    const f32* pEndChangeDist = nullptr;
-    const f32* pScaleBase = nullptr;
-    const f32* pScaleRandom = nullptr;
 };
 
 class GsysPostRendererResource final : public nn::vfx::RendererResource {
@@ -185,7 +152,7 @@ nn::vfx::RendererResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext
     if (auto* pBase = DefaultModuleFactory::CreateRenderer(pContext, pName, pGpuInfo, name)) return pBase;
     switch (static_cast<CustomRendererKind>(ReadTypeId(pName))) {
         case CustomRendererKind::Light:
-            return AllocateFromContext<CustomRendererLightResource>(pContext);
+            return CreateVfxLightResource(pContext);
         case CustomRendererKind::Volume:
         case CustomRendererKind::RadialBlur:
             return AllocateFromContext<GsysPostRendererResource>(pContext);
