@@ -1,5 +1,5 @@
 // The job queue's tickets, a job's wait and the pool's jobs given back (f_8071e280, f_801b27a0, f_80d99030,
-// f_80036920, f_8002f420, f_801b6120)
+// f_80036920, f_8002f420, f_801b6120, f_836e9890)
 #include "engine/engine_Job.h"
 
 #include <atomic>
@@ -41,7 +41,7 @@ void WaitJob(Job& job) {
     const bool wasFirst = pFront != nullptr && &job == queued.itemOf(pFront);
     queued.erase(&job);
     job.pThread = nullptr;
-    job.unk30 = 0;
+    job.pDoneListener = nullptr;
     JobRunMessage::Info info = {job.tag};
     JobRunMessage message = {s_JobRunMessageVirtuals, &job, &info};
     if (void* pListener = job.pRunListener; pListener != nullptr) {
@@ -95,6 +95,15 @@ void PoolJob::Release() {
         }
     }
     pRunner->Unlock();
+}
+
+void PoolJob::SettleTicket() {
+    if (pTicket != nullptr) {
+        pTicket->state = JobTicket::State_Done;
+    } else if (pPool != nullptr) {
+        pPool->Return(*this);
+    }
+    if (JobTicket* pSettled = pTicket; pSettled != nullptr && pSettled->pQueue != nullptr) pSettled->Release();
 }
 
 void JobTicket::Release() {

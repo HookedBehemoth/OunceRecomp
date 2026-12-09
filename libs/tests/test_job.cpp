@@ -1,5 +1,5 @@
-// The job queue as libs code: a job queued by priority, the threads' level moved and woken, the queue's signal, and
-// a submit from a pool (libs/src/engine/engine_JobQueue.cpp)
+// The job queue as libs code: a job queued by priority, the threads' level moved and woken, the queue's signal, a
+// submit from a pool, and the queue threads' loop (libs/src/engine/engine_JobQueue.cpp, engine_JobThread.cpp)
 #include <cstddef>
 #include <cstdio>
 #include <initializer_list>
@@ -17,9 +17,26 @@ s32 g_Locks = 0;
 s32 g_Unlocks = 0;
 s32 g_Fills = 0;
 engine::Job* g_pFilled = nullptr;
-s32 g_HereRuns = 0;
-engine::Job* g_pHereJob = nullptr;
-engine::JobThread* g_pHereThread = nullptr;
+s32 g_Invokes = 0;
+engine::Job* g_pInvoked = nullptr;
+engine::JobThread* g_pInvokedOn = nullptr;   // the job's thread while it runs
+u8 g_InvokedUnk0a = 0;
+s32 g_LocksAtInvoke = 0;
+s32 g_OnInvokes = 0;
+s32 g_LockedAtOnInvoke = 0;                   // the queue's holds at its OnInvoked
+s32 g_Finishes = 0;
+engine::Job* g_pFinished = nullptr;
+s32 g_DoneTells = 0;
+engine::JobDoneMessage g_DoneMessage{};
+u64 g_DoneTag = 0;
+bool g_Resubmits = false;
+s32 g_Picks = 0;
+engine::JobPickArg g_PickArg{};
+engine::JobCursor g_PickFirst{};
+engine::JobCursor g_PickEnd{};
+engine::Job* g_pPicked = nullptr;
+s32 g_PhysicsTells = 0;
+void* g_pPhysicsMember = nullptr;
 bool g_CastsPool = true;
 s32 g_Sends = 0;
 engine::JobThread* g_pLastSent = nullptr;
@@ -32,9 +49,23 @@ void ResetCounts() {
     g_Unlocks = 0;
     g_Fills = 0;
     g_pFilled = nullptr;
-    g_HereRuns = 0;
-    g_pHereJob = nullptr;
-    g_pHereThread = nullptr;
+    g_Invokes = 0;
+    g_pInvoked = nullptr;
+    g_pInvokedOn = nullptr;
+    g_InvokedUnk0a = 0;
+    g_LocksAtInvoke = 0;
+    g_OnInvokes = 0;
+    g_LockedAtOnInvoke = 0;
+    g_Finishes = 0;
+    g_pFinished = nullptr;
+    g_DoneTells = 0;
+    g_DoneMessage = {};
+    g_DoneTag = 0;
+    g_Resubmits = false;
+    g_Picks = 0;
+    g_pPicked = nullptr;
+    g_PhysicsTells = 0;
+    g_pPhysicsMember = nullptr;
     g_CastsPool = true;
     g_Sends = 0;
     g_pLastSent = nullptr;
@@ -61,7 +92,7 @@ struct TestQueue {
     engine::JobLevel levels[kLevels] = {};
     engine::JobThread threads[2] = {};
     engine::JobThread* pThreads[2] = {&threads[0], &threads[1]};
-    engine::JobThreadState states[2] = {{0, 1}, {0, 1}};
+    engine::JobThreadState states[2] = {{0, 1, 0, 0}, {0, 1, 0, 0}};
     engine::JobThreadState* pStates[2] = {&states[0], &states[1]};
     engine::JobThread* pLevel0[2] = {&threads[0], &threads[1]};
     u64 messageBuffers[2][4] = {};
@@ -104,10 +135,37 @@ void Job::Fill(const JobArg&) {
     ++g_Fills;
     g_pFilled = this;
 }
-void RunJobOnThread(Job& job, JobThread& thread) {
-    ++g_HereRuns;
-    g_pHereJob = &job;
-    g_pHereThread = &thread;
+void Job::Invoke() {
+    ++g_Invokes;
+    g_pInvoked = this;
+    g_pInvokedOn = pThread;
+    g_InvokedUnk0a = unk0a;
+    g_LocksAtInvoke = g_Locks - g_Unlocks;
+}
+void Job::OnInvoked() {
+    ++g_OnInvokes;
+    g_LockedAtOnInvoke = g_Locks - g_Unlocks;
+}
+void Job::Finish() {
+    ++g_Finishes;
+    g_pFinished = this;
+}
+void TellDoneListener(void*, JobDoneResult& result, JobDoneMessage& message) {
+    ++g_DoneTells;
+    g_DoneMessage = message;
+    g_DoneTag = message.pInfo->tag;
+    result.isResubmitted = g_Resubmits ? 1 : 0;
+}
+Job* JobPicker::Pick(const JobPickArg& arg) {
+    ++g_Picks;
+    g_PickArg = arg;
+    g_PickFirst = *arg.pFirst;
+    g_PickEnd = *arg.pEnd;
+    return g_pPicked;
+}
+void TellPhysicsMember(void* pMember) {
+    ++g_PhysicsTells;
+    g_pPhysicsMember = pMember;
 }
 PoolJob* CastPoolJob(Job* pJob) { return g_CastsPool ? static_cast<PoolJob*>(pJob) : nullptr; }
 bool JobThread::SendMessage(u64 message, s32 blockType) {
@@ -115,7 +173,7 @@ bool JobThread::SendMessage(u64 message, s32 blockType) {
     g_pLastSent = this;
     NN_TEST_CHECK(message == Message_Wake && blockType == 1);
     if (g_pSignalOnSend != nullptr) nn::os::SignalLightEvent(g_pSignalOnSend);
-    if (!g_SendResult && g_pStopOnRefusal != nullptr) g_pStopOnRefusal->isWaiting = 0;
+    if (!g_SendResult && g_pStopOnRefusal != nullptr) g_pStopOnRefusal->isActive = 0;
     return g_SendResult;
 }
 }  // namespace engine
@@ -209,10 +267,10 @@ void TestWakeThreads() {
     SetCurrentThread(&q.threads[1]);
     q.queue.WakeThreads(0, &q.threads[1]);
     NN_TEST_CHECK(g_Sends == 1 && g_pLastSent == &q.threads[0]);
-    q.states[0].isWaiting = 0;
+    q.states[0].isActive = 0;
     q.queue.WakeThreads(0, nullptr);
     NN_TEST_CHECK(g_Sends == 2 && g_pLastSent == &q.threads[1]);
-    q.states[0].isWaiting = 1;
+    q.states[0].isActive = 1;
 
     for (const u64 pending : {u64{1}, u64{2}, u64{3}, kQuit}) {
         nn::os::SendLightMessageQueue(&q.threads[0].messages, pending);
@@ -230,23 +288,23 @@ void TestWakeThreads() {
 
     // a waiting state other than 1 is not woken; the lists read under a second hold of the lock (GuardsThreads)
     ResetCounts();
-    q.states[0].isWaiting = 3;
-    q.states[1].isWaiting = 0;
+    q.states[0].isActive = 3;
+    q.states[1].isActive = 0;
     q.queue.flags = engine::JobQueue::Flag_GuardsThreads;
     q.queue.WakeThreads(0, nullptr);
     NN_TEST_CHECK(g_Sends == 0 && g_Locks == 1 && g_Unlocks == 1);
 
     // a refused wake: yields and retries while the thread waits; it stopped waiting: given up
     ResetCounts();
-    q.states[0].isWaiting = 1;
+    q.states[0].isActive = 1;
     g_SendResult = false;
     g_pStopOnRefusal = &q.states[0];
     q.queue.WakeThread(&q.threads[0], nullptr);
-    NN_TEST_CHECK(g_Sends == 1 && q.states[0].isWaiting == 0);
+    NN_TEST_CHECK(g_Sends == 1 && q.states[0].isActive == 0);
 
     // a thread not in the queue's list: its state read before the list (index -1, as the engine's)
     ResetCounts();
-    engine::JobThreadState before = {0, 0};
+    engine::JobThreadState before = {0, 0, 0, 0};
     engine::JobThreadState* pStates[3] = {&before, &q.states[0], &q.states[1]};
     q.queue.threadStates.setBuffer(2, &pStates[1]);
     engine::JobThread stranger{};
@@ -346,7 +404,8 @@ void TestSubmit() {
     SetCurrentThread(&q.threads[1]);   // a queue thread: run here
     engine::SubmitJob(&p.pool, submit);
     NN_TEST_CHECK(p.pool.side == 1 && p.pool.lists[1].size() == 0 && submit.pJob == nullptr);
-    NN_TEST_CHECK(g_HereRuns == 1 && g_pHereJob == &p.jobs[0] && g_pHereThread == &q.threads[1]);
+    NN_TEST_CHECK(g_Invokes == 1 && g_pInvoked == &p.jobs[0] && g_pInvokedOn == &q.threads[1] && g_Finishes == 1);
+    NN_TEST_CHECK(p.jobs[0].state == engine::Job::State_Settling && p.jobs[0].pThread == nullptr);
     NN_TEST_CHECK(!p.jobs[0].queueNode.isLinked() && (p.jobs[0].flags & engine::Job::Flag_Synchronous) != 0);
 
     // a waited job of another thread: queued and waited for (a worker signals it)
@@ -357,7 +416,7 @@ void TestSubmit() {
     g_pSignalOnSend = &given.doneEvent;
     submit.pJob = &given;
     engine::SubmitJob(&p.pool, submit);
-    NN_TEST_CHECK(submit.pJob == &given && given.queueNode.isLinked() && g_Sends == 2 && g_HereRuns == 0);
+    NN_TEST_CHECK(submit.pJob == &given && given.queueNode.isLinked() && g_Sends == 2 && g_Invokes == 0);
     NN_TEST_CHECK((given.flags & engine::Job::Flag_Signals) != 0);
 
     // in a list already: a given job kept; a pool's job back on the pool (the other side)
@@ -391,12 +450,284 @@ void TestSubmit() {
     NN_TEST_CHECK(submit.pJob == nullptr && g_Fills == 0);
 }
 
+// TakeJob: the first job of the highest priority with jobs, its slot's first moved on; none below the next
+// threshold; a held slot passed over; the picker asked for a slot's jobs (to the next lower one's first, else the
+// list's end); the idle event when nothing is queued and no thread is busy; a thread off the queue's level takes none
+void TestTakeJob() {
+    ResetCounts();
+    TestQueue q;
+    SetCurrentThread(&q.threads[1]);
+    q.queue.flags = 0;
+    engine::Job a{}, b{}, c{};
+    q.queue.Push({2, &a});
+    q.queue.Push({2, &b});
+    q.queue.Push({1, &c});
+    engine::Job* pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == &a && a.state == engine::Job::State_Taken && !a.queueNode.isLinked());
+    NN_TEST_CHECK(q.slots[2].pHead == &b && q.queue.queued.size() == 2 && q.At(0) == &b);
+    pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == &b && q.slots[2].pHead == nullptr && q.slots[1].pHead == &c);
+
+    q.queue.nextThreshold = 2;
+    pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == nullptr && c.queueNode.isLinked());
+    q.queue.nextThreshold = 0;
+    engine::Job d{};
+    q.queue.Push({2, &d});
+    q.slots[2].flags = engine::JobSlot::Flag_Held;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == &c && q.slots[1].pHead == nullptr && q.slots[2].pHead == &d);
+    q.slots[2].flags = 0;
+
+    engine::Job e{};
+    q.queue.Push({0, &e});   // d (2), e (0)
+    engine::JobPicker picker{};
+    q.queue.pPicker = &picker;
+    g_pPicked = &d;
+    pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(g_Picks == 1 && pTaken == &d && g_PickArg.priority == 2 && g_PickFirst.pJob == &d && g_PickEnd.pJob == &e);
+    NN_TEST_CHECK(g_PickFirst.linkOffset == kQueueLink && q.slots[2].pHead == nullptr);
+    g_pPicked = nullptr;
+    pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(g_Picks == 2 && pTaken == nullptr && g_PickArg.priority == 0 && g_PickFirst.pJob == &e);
+    NN_TEST_CHECK(g_PickEnd.pJob == q.queue.queued.itemOf(&q.queue.queued.head) && e.queueNode.isLinked());
+    q.queue.pPicker = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == &e && q.queue.queued.size() == 0);
+
+    nn::os::ClearLightEvent(&q.queue.idleEvent);
+    q.threads[1].flags = engine::JobThread::Flag_Busy;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(!nn::os::TryWaitLightEvent(&q.queue.idleEvent));
+    q.threads[1].flags = 0;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&q.queue.idleEvent));
+
+    engine::Job f{};
+    q.queue.Push({1, &f});
+    q.queue.flags = engine::JobQueue::Flag_MovesLevel;
+    q.queue.level = 1;
+    pTaken = nullptr;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);   // the thread is on level 0
+    NN_TEST_CHECK(pTaken == nullptr);
+    q.states[0].level = 1;
+    q.states[0].isActive = 0;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == nullptr);
+    q.states[0].isActive = 1;
+    q.queue.TakeJob(&pTaken, &q.threads[0]);
+    NN_TEST_CHECK(pTaken == &f);
+}
+
+// OnJobTaken / OnJobRan: a job of Flag_Unk10 pairs the thread with its partner (both active), another unpairs it (the
+// partner inactive); the level's threshold raised to a taken job's priority, after a run set to the highest its
+// threads run (none: 0xff); the level moved down after a take, up after a run; nothing without MovesLevel
+void TestJobLevels() {
+    ResetCounts();
+    TestQueue q;
+    SetCurrentThread(&q.threads[1]);
+    q.queue.flags = engine::JobQueue::Flag_MovesLevel;
+    q.states[0].partner = 1;
+    q.states[1].partner = 0;
+    engine::Job paired{};
+    paired.flags = engine::Job::Flag_Unk10;
+    paired.priority = 2;
+    bool moved = true;
+    s32 partner = -1;
+    q.queue.OnJobTaken(&moved, &partner, &paired, &q.threads[0]);
+    NN_TEST_CHECK(partner == 1 && q.states[0].isActive == 1 && q.states[0].isPaired == 1);
+    NN_TEST_CHECK(q.states[1].isActive == 1 && q.states[1].isPaired == 1);
+    NN_TEST_CHECK(q.levels[0].threshold == 2 && !moved && q.queue.nextThreshold == 0);
+    engine::Job single{};
+    single.priority = 1;
+    partner = -1;
+    q.queue.OnJobTaken(&moved, &partner, &single, &q.threads[0]);
+    NN_TEST_CHECK(partner == -1 && q.states[0].isActive == 1 && q.states[0].isPaired == 0);
+    NN_TEST_CHECK(q.states[1].isActive == 0 && q.states[1].isPaired == 0 && q.levels[0].threshold == 2);
+    q.queue.level = 2;
+    q.queue.OnJobTaken(&moved, &partner, nullptr, &q.threads[0]);   // nothing queued: down to 0
+    NN_TEST_CHECK(moved && q.queue.level == 0 && q.queue.nextThreshold == 0);
+
+    engine::Job running{};
+    running.priority = 1;
+    q.threads[1].pJob = &running;
+    q.levels[0].threshold = 2;
+    q.queue.OnJobRan(&moved, 2, &q.threads[0]);
+    NN_TEST_CHECK(q.levels[0].threshold == 1 && !moved);
+    q.threads[1].pJob = nullptr;
+    q.queue.OnJobRan(&moved, 3, &q.threads[0]);   // not its threshold: kept
+    NN_TEST_CHECK(q.levels[0].threshold == 1);
+    q.queue.OnJobRan(&moved, 1, &q.threads[0]);
+    NN_TEST_CHECK(q.levels[0].threshold == 0xff);
+
+    engine::Job first{};
+    q.queue.Push({2, &first});
+    q.queue.level = 0;
+    q.levels[0].threshold = 0;
+    q.states[0].isPaired = 1;
+    q.queue.OnJobRan(&moved, 5, &q.threads[0]);   // the first job is not of Flag_Unk10: unpaired; the level up to 2
+    NN_TEST_CHECK(q.states[0].isPaired == 0 && moved && q.queue.level == 2 && q.queue.nextThreshold == 2);
+
+    q.queue.flags = 0;
+    moved = true;
+    partner = -1;
+    q.queue.OnJobRan(&moved, 0, &q.threads[0]);
+    NN_TEST_CHECK(!moved);
+    moved = true;
+    q.queue.OnJobTaken(&moved, &partner, &paired, &q.threads[0]);
+    NN_TEST_CHECK(moved && partner == -1);
+}
+
+namespace {
+engine::PhysicsSystem g_Physics{};
+}  // namespace
+
+engine::PhysicsSystem* const engine::s_pPhysicsSystem = &g_Physics;
+
+// Calc: each queued job taken, run (its thread set, outside the lock), told its run under the lock, completed and
+// settled, until none is left (the idle event); a resubmitted job not settled; paused until resumed; a pending pause
+// or quit message stops it; the resource thread's physics message
+void TestCalc() {
+    ResetCounts();
+    TestQueue q;
+    q.queue.flags = 0;
+    engine::JobThread& thread = q.threads[0];
+    SetCurrentThread(&thread);
+    nn::os::InitializeLightEvent(&thread.pauseEvent, false, nn::os::EventClearMode_ManualClear);
+    s32 listener = 0;
+    engine::Job first{}, second{};
+    InitJob(first);
+    InitJob(second);
+    first.flags = engine::Job::Flag_Signals | engine::Job::Flag_Waited;
+    first.tag = 0x55;
+    first.pDoneListener = &listener;
+    q.queue.Push({1, &first});
+    q.queue.Push({2, &second});
+    thread.unkd6 = 1;
+    thread.yieldInterval = 1;
+    ResetCounts();
+    thread.Calc(0);
+    NN_TEST_CHECK(g_Invokes == 2 && g_pInvoked == &first && g_pInvokedOn == &thread && g_OnInvokes == 2 && g_Finishes == 2);
+    NN_TEST_CHECK(g_LocksAtInvoke == 0 && g_LockedAtOnInvoke == 1 && g_Locks == g_Unlocks);
+    NN_TEST_CHECK(g_InvokedUnk0a == engine::Job::Flag0a_Unk0 && (first.unk0a & engine::Job::Flag0a_Unk0) == 0);
+    NN_TEST_CHECK(g_DoneTells == 1 && g_DoneMessage.pJob == &first && g_DoneMessage.isWaited == 1 && g_DoneTag == 0x55);
+    NN_TEST_CHECK(first.pDoneListener == nullptr && first.pRunListener == nullptr);
+    NN_TEST_CHECK(first.state == engine::Job::State_Settling && second.state == engine::Job::State_Settling);
+    NN_TEST_CHECK((first.flags & engine::Job::Flag_Ran) != 0 && (first.flags & engine::Job::Flag_Waited) == 0);
+    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&first.doneEvent) && !nn::os::TryWaitLightEvent(&second.doneEvent));
+    NN_TEST_CHECK(first.pThread == nullptr && thread.pJob == nullptr && thread.flags == 0);
+    NN_TEST_CHECK(q.queue.queued.size() == 0 && nn::os::TryWaitLightEvent(&q.queue.idleEvent));
+
+    engine::Job again{};
+    InitJob(again);
+    again.pDoneListener = &listener;
+    q.queue.Push({0, &again});
+    ResetCounts();
+    g_Resubmits = true;
+    thread.Calc(0);
+    NN_TEST_CHECK(g_Invokes == 1 && g_DoneTells == 1 && g_Finishes == 0);
+    NN_TEST_CHECK(again.state == engine::Job::State_Running && (again.flags & engine::Job::Flag_Ran) == 0);
+
+    engine::Job later{};
+    InitJob(later);
+    q.queue.Push({0, &later});
+    ResetCounts();
+    thread.Calc(engine::JobThread::Message_Pause);
+    NN_TEST_CHECK((thread.flags & engine::JobThread::Flag_Paused) != 0 && nn::os::TryWaitLightEvent(&thread.pauseEvent));
+    nn::os::ClearLightEvent(&thread.pauseEvent);
+    thread.Calc(0);
+    NN_TEST_CHECK(g_Invokes == 0 && later.queueNode.isLinked());
+    thread.Calc(engine::JobThread::Message_Resume);
+    NN_TEST_CHECK((thread.flags & engine::JobThread::Flag_Paused) == 0 && nn::os::TryWaitLightEvent(&thread.pauseEvent));
+    NN_TEST_CHECK(g_Invokes == 1 && later.state == engine::Job::State_Settling);
+
+    engine::Job held{};
+    InitJob(held);
+    q.queue.Push({0, &held});
+    ResetCounts();
+    for (const u64 pending : {kQuit, engine::JobThread::Message_Pause}) {
+        nn::os::SendLightMessageQueue(&thread.messages, pending);
+        thread.Calc(0);
+        NN_TEST_CHECK(g_Invokes == 0 && g_Locks == 0 && held.queueNode.isLinked() && thread.flags == 0);
+        u64 taken = 0;
+        nn::os::ReceiveLightMessageQueue(&taken, &thread.messages);
+    }
+    nn::os::SendLightMessageQueue(&thread.messages, engine::JobThread::Message_Wake);   // a wake does not stop it
+    thread.Calc(0);
+    NN_TEST_CHECK(g_Invokes == 1 && held.state == engine::Job::State_Settling);
+
+    engine::ResourceThread resource{};
+    nn::os::InitializeLightEvent(&resource.physicsEvent, false, nn::os::EventClearMode_ManualClear);
+    g_Physics.pUnk10 = &listener;
+    ResetCounts();
+    resource.Calc(engine::ResourceThread::Message_Physics);
+    NN_TEST_CHECK(g_PhysicsTells == 1 && g_pPhysicsMember == &listener && nn::os::TryWaitLightEvent(&resource.physicsEvent));
+}
+
+// RunJobOnThread: run on the thread, told under the lock, completed and settled under the lock (not when
+// resubmitted); a pool job's finish: its ticket settled and released (the job back on its pool), no ticket: back on
+// the pool, a ticket without a queue: settled only
+void TestRunOnThread() {
+    ResetCounts();
+    TestQueue q;
+    TestPool p;
+    engine::PoolJob job{};
+    InitJob(job);
+    job.flags = engine::Job::Flag_Signals;
+    engine::RunJobOnThread(job, q.threads[1]);
+    NN_TEST_CHECK(g_Invokes == 1 && g_pInvokedOn == &q.threads[1] && g_LocksAtInvoke == 0 && g_OnInvokes == 1);
+    NN_TEST_CHECK(g_LockedAtOnInvoke == 1 && g_Finishes == 1 && g_Locks == 3 && g_Unlocks == 3);
+    NN_TEST_CHECK(job.state == engine::Job::State_Settling && job.pThread == nullptr && (job.flags & engine::Job::Flag_Ran) != 0);
+    NN_TEST_CHECK(nn::os::TryWaitLightEvent(&job.doneEvent));
+    ResetCounts();
+    s32 listener = 0;
+    g_Resubmits = true;
+    job.pDoneListener = &listener;
+    job.flags = 0;
+    engine::RunJobOnThread(job, q.threads[1]);
+    NN_TEST_CHECK(g_DoneTells == 1 && g_Finishes == 0 && job.state == engine::Job::State_Running && g_Locks == 2);
+
+    ResetCounts();
+    engine::PoolJob& pooled = p.jobs[0];
+    p.pool.lists[0].erase(&pooled);
+    engine::JobTicket ticket{};
+    ticket.state = engine::JobTicket::State_Pending;
+    ticket.waiters = 1;
+    ticket.pJob = &pooled;
+    ticket.pQueue = &q.queue;
+    pooled.pTicket = &ticket;
+    pooled.pQueue = &q.queue;
+    pooled.SettleTicket();
+    NN_TEST_CHECK(ticket.state == engine::JobTicket::State_Done && ticket.waiters == 0 && ticket.pJob == nullptr);
+    NN_TEST_CHECK(pooled.pTicket == nullptr && p.pool.lists[1].size() == 1 && *p.pool.lists[1].begin() == &pooled);
+    p.pool.lists[1].erase(&pooled);
+    pooled.SettleTicket();
+    NN_TEST_CHECK(p.pool.lists[1].size() == 1);
+    p.pool.lists[1].erase(&pooled);
+    engine::JobTicket lone{};
+    lone.waiters = 1;
+    lone.pJob = &pooled;
+    pooled.pTicket = &lone;
+    pooled.SettleTicket();
+    NN_TEST_CHECK(lone.state == engine::JobTicket::State_Done && lone.waiters == 1 && pooled.pTicket == &lone);
+    NN_TEST_CHECK(p.pool.lists[1].size() == 0);
+}
+
 int main() {
     TestPush();
     TestMoveLevel();
     TestWakeThreads();
     TestSignal();
     TestSubmit();
+    TestTakeJob();
+    TestJobLevels();
+    TestCalc();
+    TestRunOnThread();
     if (nn::test::g_Failures != 0) {
         std::fprintf(stderr, "%d failures\n", nn::test::g_Failures);
         return 1;

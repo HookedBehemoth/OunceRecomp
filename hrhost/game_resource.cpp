@@ -1,6 +1,6 @@
 // The engine's resource system: its entry points that are libs code (games/oot/patches/resource.c) and the game's
-// functions libs still calls (a job's virtual functions, the worker's run, the per-thread tables, the making of the
-// resource);
+// functions libs still calls (a job's virtual functions, its listeners and picker, the per-thread tables, the making
+// of the resource);
 // work/handover/asset-loading.md
 #include "engine/engine_Resource.h"
 #include "engine/engine_Virtual.h"
@@ -66,7 +66,6 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
 
 namespace engine {
 
-void RunJobOnThread(Job& job, JobThread& thread) { CallGame<void>(GAME_FUNCTION(job_run_on_thread), &job, &thread); }
 PoolJob* CastPoolJob(Job* pJob) {
     const u64* pClass = GetClassDescription(g_pool_job_class, g_pool_job_class_guard, g_pool_job_class_virtuals);
     return engine::CallVirtual<PoolJob*>("pool_job_cast", 0, pJob, pClass);
@@ -78,6 +77,26 @@ void Job::Fill(const JobArg& arg) {
 bool JobThread::SendMessage(u64 message, s32 blockType) {
     constexpr usize kVirtual_SendMessage = 0x10 / sizeof(void*);
     return engine::CallVirtual<bool>("job_thread_send", kVirtual_SendMessage, this, message, blockType);
+}
+void Job::Invoke() {
+    constexpr usize kVirtual_Invoke = 0x30 / sizeof(void*);
+    engine::CallVirtual<void>("job_invoke", kVirtual_Invoke, this);
+}
+void Job::OnInvoked() {
+    constexpr usize kVirtual_OnInvoked = 0x38 / sizeof(void*);
+    engine::CallVirtual<void>("job_on_invoked", kVirtual_OnInvoked, this);
+}
+void Job::Finish() {
+    constexpr usize kVirtual_Finish = 0x40 / sizeof(void*);
+    engine::CallVirtual<void>("job_finish", kVirtual_Finish, this);
+}
+void TellDoneListener(void* pListener, JobDoneResult& result, JobDoneMessage& message) {
+    engine::CallVirtual<void>("job_done_listener", 0, pListener, &result, &message);
+}
+Job* JobPicker::Pick(const JobPickArg& arg) { return engine::CallVirtual<Job*>("job_picker_pick", 0, this, &arg); }
+void TellPhysicsMember(void* pMember) {
+    constexpr usize kVirtual_Tell = 0x20 / sizeof(void*);
+    engine::CallVirtual<void>("physics_member_resource_thread", kVirtual_Tell, pMember);
 }
 void RunJob(Job& job) {
     constexpr usize kVirtual_Run = 0x48 / sizeof(void*);
@@ -178,4 +197,36 @@ extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_thread_is
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_event_timed_wait(void* event, int64_t ticks) {
     return static_cast<engine::JobEvent*>(event)->TimedWait(ticks) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_thread_calc(void* thread, uint64_t message) {
+    static_cast<engine::JobThread*>(thread)->Calc(message);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_resource_thread_calc(void* thread, uint64_t message) {
+    static_cast<engine::ResourceThread*>(thread)->Calc(message);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_take(void* queue, void* job, void* thread) {
+    static_cast<engine::JobQueue*>(queue)->TakeJob(static_cast<engine::Job**>(job), static_cast<const engine::JobThread*>(thread));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_on_taken(void* queue, void* moved, void* partner, void* job, void* thread) {
+    static_cast<engine::JobQueue*>(queue)->OnJobTaken(static_cast<bool*>(moved), static_cast<s32*>(partner), static_cast<engine::Job*>(job),
+                                                      static_cast<const engine::JobThread*>(thread));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_on_ran(void* queue, void* moved, uint32_t priority, void* thread) {
+    static_cast<engine::JobQueue*>(queue)->OnJobRan(static_cast<bool*>(moved), static_cast<u8>(priority), static_cast<const engine::JobThread*>(thread));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_wake_thread_at(void* queue, uint32_t index, void* thread) {
+    static_cast<engine::JobQueue*>(queue)->WakeThreadAt(index, static_cast<const engine::JobThread*>(thread));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_wake_thread(void* queue, void* thread, uint32_t index, void* except) {
+    static_cast<engine::JobQueue*>(queue)->WakeThread(static_cast<engine::JobThread*>(thread), static_cast<s32>(index),
+                                                      static_cast<const engine::JobThread*>(except));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_execute(void* job) { static_cast<engine::Job*>(job)->Execute(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_complete(void* job, void* result) {
+    static_cast<engine::Job*>(job)->Complete(*static_cast<engine::JobDoneResult*>(result));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_settle(void* job) { static_cast<engine::Job*>(job)->Settle(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_settle_ticket(void* job) { static_cast<engine::PoolJob*>(job)->SettleTicket(); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_run_on_thread(void* job, void* thread) {
+    engine::RunJobOnThread(*static_cast<engine::Job*>(job), *static_cast<engine::JobThread*>(thread));
 }

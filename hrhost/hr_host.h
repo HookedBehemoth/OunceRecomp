@@ -179,6 +179,18 @@ void hr_host_job_queue_wake_threads(void *queue, uint32_t level, void *thread);
 void hr_host_job_queue_signal(void *queue);
 uint32_t hr_host_job_thread_is_wakeable(void *thread);
 uint32_t hr_host_job_event_timed_wait(void *event, int64_t ticks);
+void hr_host_job_thread_calc(void *thread, uint64_t message);
+void hr_host_resource_thread_calc(void *thread, uint64_t message);
+void hr_host_job_queue_take(void *queue, void *job, void *thread);
+void hr_host_job_queue_on_taken(void *queue, void *moved, void *partner, void *job, void *thread);
+void hr_host_job_queue_on_ran(void *queue, void *moved, uint32_t priority, void *thread);
+void hr_host_job_queue_wake_thread_at(void *queue, uint32_t index, void *thread);
+void hr_host_job_queue_wake_thread(void *queue, void *thread, uint32_t index, void *except);
+void hr_host_job_execute(void *job);
+void hr_host_job_complete(void *job, void *result);
+void hr_host_job_settle(void *job);
+void hr_host_job_settle_ticket(void *job);
+void hr_host_job_run_on_thread(void *job, void *thread);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

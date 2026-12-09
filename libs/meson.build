@@ -47,6 +47,7 @@ nn_lib = static_library('nn', files(
     'src/gfx/gfx_ResTextureFile.cpp',
     'src/engine/engine_Job.cpp',
     'src/engine/engine_JobQueue.cpp',
+    'src/engine/engine_JobThread.cpp',
     'src/engine/engine_Resource.cpp',
     'src/gfx/gfx_StateInfo.cpp',
     'src/gfx/gfx_VulkanShim.cpp',

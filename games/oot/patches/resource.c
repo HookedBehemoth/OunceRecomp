@@ -24,8 +24,14 @@
      one taken from the pool, tied to its ticket and queued; a waited one waited for), job_queue_push (JobQueue::Push),
      job_queue_move_level (JobQueue::MoveLevel), job_queue_wake_threads (JobQueue::WakeThreads), job_queue_signal
      (JobQueue::Signal), job_thread_is_wakeable (JobThread::IsWakeable) and job_event_timed_wait (JobEvent::TimedWait).
-     The queue's lock, the thread's send, the job's fill and run, and a job run on its queue's thread (the worker's)
-     are the game's. */
+     The queue's lock, the thread's send and the job's fill are the game's.
+   - The queue threads' loop (libs/src/engine/engine_JobThread.cpp, the queue's part in engine_JobQueue.cpp):
+     job_thread_calc (JobThread::Calc), resource_thread_calc (ResourceThread::Calc: the same loop with the job's
+     functions inlined in the game, and the physics message), job_queue_take (JobQueue::TakeJob), job_queue_on_taken
+     (JobQueue::OnJobTaken), job_queue_on_ran (JobQueue::OnJobRan), job_queue_wake_thread_at (JobQueue::WakeThreadAt),
+     job_queue_wake_thread (JobQueue::WakeThread), job_execute (Job::Execute), job_complete (Job::Complete), job_settle
+     (Job::Settle), job_settle_ticket (PoolJob::SettleTicket) and job_run_on_thread (RunJobOnThread). The job's
+     virtual functions (its work, its finish, its listeners) and the queue's picker are the game's. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -146,4 +152,52 @@ PATCH_FUNC(0x801c26c0, word(0x39435008), body(0x217f1f283369fee2), aapcs, w0, jo
 
 PATCH_FUNC(0x80d98ff0, word(0xd503237f), body(0x2b7635e46d6f1a88), aapcs, w0, job_event_timed_wait, as(x0, event), as(x1, ticks)) {
     return hr_host_job_event_timed_wait(GP(event), (int64_t)ticks);
+}
+
+PATCH_FUNC(0x836e9140, word(0xd503237f), body(0x5057bfe4c19ef544), aapcs, none, job_thread_calc, as(x0, thread), as(x1, message)) {
+    hr_host_job_thread_calc(GP(thread), message);
+}
+
+PATCH_FUNC(0x801be6e0, word(0xd503237f), body(0x36f1d1efc0e055d7), aapcs, none, resource_thread_calc, as(x0, thread), as(x1, message)) {
+    hr_host_resource_thread_calc(GP(thread), message);
+}
+
+PATCH_FUNC(0x801bf890, word(0xd503237f), body(0xf084beff64fc865f), aapcs, none, job_queue_take, as(x0, queue), as(x1, job), as(x2, thread)) {
+    hr_host_job_queue_take(GP(queue), GP(job), thread ? GP(thread) : NULL);
+}
+
+PATCH_FUNC(0x801bf640, word(0x39402008), body(0x29578e4efd1103f4), aapcs, none, job_queue_on_taken, as(x0, queue), as(x1, moved), as(x2, partner), as(x3, job), as(x4, thread)) {
+    hr_host_job_queue_on_taken(GP(queue), moved ? GP(moved) : NULL, partner ? GP(partner) : NULL, job ? GP(job) : NULL, thread ? GP(thread) : NULL);
+}
+
+PATCH_FUNC(0x801be400, word(0xd503237f), body(0xce8c02f0f9fd9344), aapcs, none, job_queue_on_ran, as(x0, queue), as(x1, moved), as(w2, priority), as(x3, thread)) {
+    hr_host_job_queue_on_ran(GP(queue), moved ? GP(moved) : NULL, priority, thread ? GP(thread) : NULL);
+}
+
+PATCH_FUNC(0x801be320, word(0xd503237f), body(0x97e03741c3787c73), aapcs, none, job_queue_wake_thread_at, as(x0, queue), as(w1, index), as(x2, thread)) {
+    hr_host_job_queue_wake_thread_at(GP(queue), index, thread ? GP(thread) : NULL);
+}
+
+PATCH_FUNC(0x801c2630, word(0xeb03003f), body(0x90dc7797cd287707), aapcs, none, job_queue_wake_thread, as(x0, queue), as(x1, thread), as(w2, index), as(x3, except)) {
+    hr_host_job_queue_wake_thread(GP(queue), GP(thread), index, except ? GP(except) : NULL);
+}
+
+PATCH_FUNC(0x801b8730, word(0xd503237f), body(0xe6caafdfa7adb4bb), aapcs, none, job_execute, as(x0, job)) {
+    hr_host_job_execute(GP(job));
+}
+
+PATCH_FUNC(0x801bce70, word(0xd503237f), body(0x6cf27ee1c14eba1c), aapcs, none, job_complete, as(x0, job), as(x1, result)) {
+    hr_host_job_complete(GP(job), GP(result));
+}
+
+PATCH_FUNC(0x836e9bf0, word(0xd503237f), body(0xf82cf45866f30d8b), aapcs, none, job_settle, as(x0, job)) {
+    hr_host_job_settle(GP(job));
+}
+
+PATCH_FUNC(0x836e9890, word(0xd503237f), body(0x71afcd02c242fa94), aapcs, none, job_settle_ticket, as(x0, job)) {
+    hr_host_job_settle_ticket(GP(job));
+}
+
+PATCH_FUNC(0x801aee20, word(0xd503237f), body(0xb9dc456287f907d5), aapcs, none, job_run_on_thread, as(x0, job), as(x1, thread)) {
+    hr_host_job_run_on_thread(GP(job), GP(thread));
 }

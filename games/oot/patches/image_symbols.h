@@ -418,11 +418,13 @@ GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
 GAME_FN(0x801b3f60, x0, f_thread_context_get, x0);
-GAME_FN(0x801aee20, none, f_job_run_on_thread, x0, x1);
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
 IMAGE_DATA(0x84ea2fc8, uint64_t, g_pool_job_class_guard);      /* its guard (GOT slot 0x84cb6040) */
 IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb6048) */
 IMAGE_ALIAS(0x84c37d90, engine::s_JobRunMessageVirtuals);   /* a job's run listener's message's table */
+IMAGE_ALIAS(0x84c37ab0, engine::s_JobDoneMessageVirtuals);  /* a job's done listener's message's table (GOT slot 0x84cb60d0, + 0x10) */
+IMAGE_ALIAS(0x84c37c88, engine::s_JobDoneResultVirtuals);   /* its answer's table (GOT slot 0x84cb6110, + 0x10) */
+IMAGE_ALIAS(0x84ea7ff0, engine::s_pPhysicsSystem);          /* the physics system* (GOT slot 0x84c9df00) */
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
