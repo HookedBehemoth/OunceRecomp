@@ -435,23 +435,11 @@ bool SimpleCollisionModule::OnStart(ModuleStartInfo& info) {
     const s32* pBounceCount = nullptr;
     FindInt(&pBounceCount, "BounceCount");
     FindFloat(&m_pFriction, "FrictionCoefficient");
-    const s32* pFollow = nullptr;
-    info.pEmitter->FindInt(&pFollow, "ParticleFollowType/ParticleFollowType");
-    if (!pWorld || !pType || !m_pCoordinate || !m_pBounceRate || !pBounceCount || !m_pFriction || !pFollow) {
-        return false;
-    }
+    if (!pWorld || !pType || !m_pCoordinate || !m_pBounceRate || !pBounceCount || !m_pFriction) return false;
     m_IsWorldCoordinates = *pWorld != 0;
     m_CollisionType = *pType;
     m_BounceCount = *pBounceCount;
-    m_FollowType = *pFollow;
-    return true;
-}
-
-void SimpleCollisionModule::OnAttributeBind(AttributeBindInfo& info) {
-    if (info.pAttributes != nullptr && info.pEmitter != nullptr && info.pEmitter->GetOwner() != nullptr) {
-        const u64 id = info.pEmitter->GetOwner()->CalcChannelId("SimpleCollision/CurrentBounceCount");
-        info.pAttributes->FindChannel(&m_CurrentBounceAttr, id, AttributeType_Int, 1);
-    }
+    return FindParticleInt(&m_CurrentBounceAttr, "CurrentBounceCount") == FindResult::Found;
 }
 
 bool SimpleCollisionModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo&) {
@@ -462,38 +450,49 @@ bool SimpleCollisionModule::OnParticleInit(ParticleAccessor& particle, ParticleI
 void SimpleCollisionModule::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
     nn::util::Float3 pos = particle.pCpuSlot->position;
     nn::util::Float3 vel = particle.pCpuSlot->velocity;
-    s32 currentBounce = m_FollowType == 2 ? *reinterpret_cast<const s32*>(reinterpret_cast<const u8*>(particle.pLifeSlot) + 4)
-                                          : GetParticleInt(particle, m_CurrentBounceAttr);
+    const f32 birthTime = particle.pLifeSlot->birthTime;
+    // the count by its attribute's source: the life slot's lifespan, or the attribute buffer's record
+    s32 currentBounce = 0;
+    if (m_CurrentBounceAttr.source == ParticleAttributeSource_Lifespan) {
+        currentBounce = particle.pLifeSlot->lifespan;
+    } else {
+        const ParticleAttributeBuffer* pBuffer = particle.pAttributes;
+        currentBounce = *reinterpret_cast<const s32*>(pBuffer->pData + static_cast<s64>(particle.index) * pBuffer->stride +
+                                                      m_CurrentBounceAttr.offset);
+    }
     if (m_BounceCount != -1 && currentBounce >= m_BounceCount) return;
 
-    const nn::util::MatrixColumnMajor4x3f mtx = GetWorldMatrix(*info.pEmitter);
+    const nn::util::MatrixColumnMajor4x3f mtx = info.pEmitter->CalcParticleEmitterMatrix(particle);
     if (m_IsWorldCoordinates) {
-        pos = TransformPoint(mtx, pos);
-        vel = TransformVec3(mtx, vel);
+        const nn::util::Float3 rotated = ApplyAxes(AxesOf(mtx), pos);
+        pos = {rotated.x + mtx.c[3].x, rotated.y + mtx.c[3].y, rotated.z + mtx.c[3].z};
+        vel = ApplyAxes(AxesOf(mtx), vel);
     }
-    if (pos.y >= *m_pCoordinate) return;
 
-    ++currentBounce;
+    // (no collision, or a NaN: the same writes with the count unchanged)
     bool kill = false;
-    if (m_CollisionType == 1) {
-        pos.y = *m_pCoordinate + 0.001f;
-        vel.y = std::abs(-vel.y * (*m_pBounceRate));
-        vel.x *= *m_pFriction;
-        vel.y *= *m_pFriction;
-        vel.z *= *m_pFriction;
-    } else if (m_CollisionType == 0) {
-        kill = true;
+    if (pos.y < *m_pCoordinate) {
+        ++currentBounce;
+        if (m_CollisionType == 1) {
+            pos.y = *m_pCoordinate + 0.001f;
+            const f32 bounce = vel.y * -*m_pBounceRate;
+            vel.y = 0.0f > bounce ? -bounce : bounce;
+            vel.x *= *m_pFriction;
+            vel.y *= *m_pFriction;
+            vel.z *= *m_pFriction;
+        } else if (m_CollisionType == 0) {
+            kill = true;
+        }
     }
     if (m_IsWorldCoordinates) {
-        const auto inv = InvertRigidOrAffine(mtx);
-        pos = TransformPoint(inv, pos);
-        vel = TransformVec3(inv, vel);
+        pos = InverseTransformPoint(mtx, pos);
+        vel = ApplyAxes(InvertAxes(AxesOf(mtx)), vel);
     }
     particle.SetFloat3(info.pEmitter->GetPositionAttribute(), pos);
     particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
     particle.SetInt(m_CurrentBounceAttr, currentBounce);
     if (kill) {
-        const s32 life = static_cast<s32>(std::lround(info.pEmitter->GetTime() - particle.pLifeSlot->birthTime));
+        const s32 life = static_cast<s32>(std::ceil(info.pEmitter->GetTime() - birthTime));
         particle.SetInt(info.pEmitter->GetLifespanAttribute(), life);
     }
 }

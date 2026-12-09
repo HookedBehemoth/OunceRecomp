@@ -335,6 +335,7 @@ public:
     FindResult FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name);   // f_8124fea0
     void FindIntChannel(IntChannelRef* pOut, u64 id);
     void FindParticleInt(ParticleAttributeRef* pOut, u64 id);
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name);   // f_8124f500 (its vtable +0xb0)
     virtual bool OnCreate(ModuleResource&, ModuleCreateInfo&) { return true; }   // false: no module
     virtual bool OnInit(ModuleInitInfo&) { return true; }               // false: the emitter ends
     virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends

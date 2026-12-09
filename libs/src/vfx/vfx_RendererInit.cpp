@@ -139,6 +139,9 @@ void Module::FindIntChannel(IntChannelRef* pOut, u64 id) {
 void Module::FindParticleInt(ParticleAttributeRef* pOut, u64 id) {
     m_pEmitter->FindParticleInt(pOut, id);
 }
+FindResult Module::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
+    return m_pEmitter->FindParticleInt(pOut, JoinChannelPath(GetName(), name));
+}
 
 FindResult Module::FindWritableFloat(f32** ppOut, std::string_view name) {
     return m_pEmitter->FindWritableFloat(ppOut, JoinChannelPath(GetName(), name));

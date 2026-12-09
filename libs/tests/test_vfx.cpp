@@ -623,7 +623,7 @@ void TestGsysVfxFactoryAndModules() {
     NN_TEST_CHECK(!divideRes.Init(kTestRecord, resInit));   // its two values are needed
 
     nn::vfx::SimpleCollisionModule collisionMod;
-    NN_TEST_CHECK(collisionMod.HasAttributeBindEvent());
+    NN_TEST_CHECK(!collisionMod.HasAttributeBindEvent());
     NN_TEST_CHECK(collisionMod.HasParticleInitEvent());
     NN_TEST_CHECK(collisionMod.HasParticleCalcEvent());
 

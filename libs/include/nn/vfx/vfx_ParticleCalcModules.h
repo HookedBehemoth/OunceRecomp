@@ -117,11 +117,9 @@ private:
 class SimpleCollisionModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnAttributeBind(AttributeBindInfo& info) override;
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasAttributeBindEvent() const override { return true; }
     bool HasParticleInitEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
@@ -131,7 +129,6 @@ private:
     const f32* m_pCoordinate = nullptr;
     const f32* m_pBounceRate = nullptr;
     ParticleAttributeRef m_CurrentBounceAttr{};
-    s32 m_FollowType = 0;
     s32 m_BounceCount = -1;
     const f32* m_pFriction = nullptr;
 };
