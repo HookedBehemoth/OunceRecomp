@@ -1,4 +1,5 @@
 #include "agl/agl_TexResMgr.h"
+#include "agl/agl_TextureFile.h"
 
 #include <new>
 
@@ -189,22 +190,11 @@ TextureRequestResult TexResMgr::Request(const TexRequest& req, u32 flags) {
     path.format("%s/%s.bntx", pFolder, fileKey.pName);
     path.terminate();
 
-    TextureFileHandle handle;
-    const TextureFileLoadArg arg(req.second);
+    TextureFile file(req.second);
     s32 error = -1;
-    const TexFileData* pDescription = nullptr;
-    if (void* pResource = LoadResource(handle, path, arg, error)) {
-        if (const auto* pFile = static_cast<const u8*>(CastTextureFileResource(pResource))) {
-            // (the resource's file data, +0x08; the texture file's textures, +0x28)
-            const void* pFileData = *reinterpret_cast<const void* const*>(pFile + 8);
-            const auto* pTextures = static_cast<const u8*>(GetResTextureFile(pFileData));
-            pDescription = **reinterpret_cast<const TexFileData* const* const*>(pTextures + 0x28);
-        }
-    }
+    const TexFileData* pDescription = file.Load(path, error);
     const TextureFileRequest fileRequest{this, &fileKey, &nameKey, &req};
-    const TextureRequestResult result = RegisterTextureFile(fileRequest, pDescription, error);
-    ReleaseTextureFile(handle);
-    return result;
+    return RegisterTextureFile(fileRequest, pDescription, error);
 }
 
 }  // namespace agl

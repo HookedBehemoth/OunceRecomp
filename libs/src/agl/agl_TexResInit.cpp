@@ -1,6 +1,7 @@
 #include <cstring>
 
 #include "agl/agl_TexResMgr.h"
+#include "agl/agl_TextureFile.h"
 #include "engine/engine_Calls.h"
 
 namespace agl {
@@ -102,20 +103,14 @@ SystemTexture MakeSystemTexture(const SystemTextureArg& arg) {
             return made;
         }
         // (the engine checks nothing here: a system texture's file is there)
-        TextureFileHandle handle;
-        const TextureFileLoadArg loadArg(0);
+        TextureFile file(0);
         s32 error = -1;
         const sead::SafeString path(arg.pName);
-        void* pResource = LoadResource(handle, path, loadArg, error);
-        const auto* pFile = static_cast<const u8*>(CastTextureFileResource(pResource));
-        const void* pFileData = *reinterpret_cast<const void* const*>(pFile + 8);
-        const auto* pTextures = static_cast<const u8*>(GetResTextureFile(pFileData));
-        const TexFileData& description = ***reinterpret_cast<const TexFileData* const* const*>(pTextures + 0x28);
+        const TexFileData& description = *file.Load(path, error);
         TexNameKey key;
         key.pName = NameOf(description);
         key.hash = CalcHash(key.pName);
         pTexture = GetTextureDataMgr().Acquire(description, key, nullptr, nullptr);
-        ReleaseTextureFile(handle);
     }
     if (pTexture == nullptr) {
         made.key.hash = 0xffffffffu;
