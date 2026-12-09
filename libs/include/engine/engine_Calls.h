@@ -136,59 +136,9 @@ ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
 
 struct Addresses {
-    void* pImageBegin = nullptr;   // the game's image
-    void* pImageEnd = nullptr;
-    void* pShadowBias = nullptr;         // the same (LocalShadowManager::DrawBiasPerShape)
-    void* pDebugShapeDraw = nullptr;     // the same (the debug passes')
-    void* pVfxBindFunction = nullptr;    // the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem)
-    void* pScenePrepare = nullptr;       // the code of members of the scene that the pipeline's lists call, translated here
-    void* pSceneBeforeWater = nullptr;
-    void* pScenePhase = nullptr;
-    void* pSceneEnd = nullptr;
-    void* pSceneColorCopy = nullptr;
-    void* pStaticShadowBias = nullptr;   // the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
-    // Code of the game, to compare with
-    void* pCascadeJobCall = nullptr;   // the sun shadow's: a cascade's jobs called
-    void* pObserverNothing = nullptr;   // function objects' functions that do nothing
-    void* pVfxNothingA = nullptr;
-    void* pVfxNothingB = nullptr;
-    void* pDirectCameraUpdate = nullptr;   // the code of a camera whose matrix is given
-    void* pNotBoundA = nullptr;   // the empty function object classes' test
-    void* pNotBoundB = nullptr;
-    void* pNotBoundC = nullptr;
-    void* pStubShapeCount = nullptr;   // stub models' count of items
-    void* pStubBlendDraw = nullptr;   // ... their draws: a blend state, and those that draw nothing
-    void* pStubNothingA = nullptr;
-    void* pStubNothingB = nullptr;
-    void* pStubNothingC = nullptr;
-    void* pStubNothingD = nullptr;
-    // nn::gfx's shader file: its code's pool, a program's shader made and ended
-    void* pGfxShaderBinaryPoolInit = nullptr;
-    void* pGfxShaderInitialize = nullptr;
-    void* pGfxShaderFinalize = nullptr;
-    void* pVfxTextureInit = nullptr;
-    void* pVfxTextureViewInfoDefault = nullptr;
-    void* pVfxTextureViewInit = nullptr;
-    void* pVfxTextureFinalize = nullptr;
-    void* pVfxTextureViewFinalize = nullptr;
-    // The game's links to procs (game::ProcLink), and what gsys' blur module asks the game
-    void* pProcLinkCopy = nullptr;
-    void* pProcLinkAcquire = nullptr;
-    void* pProcLinkRelease = nullptr;
-    void* pAnimationName = nullptr;
-    void* pMatrixSlerp = nullptr;
-    // gsys' EmissionSettings: DisableIndoors' up-ray (a frame heap, the query's context made and ended, the cast) and a
-    // ground contact's XLink event
-    void* pFrameHeapCreate = nullptr;
-    void* pQueryContextInit = nullptr;
-    void* pQueryContextEnd = nullptr;
-    void* pEmissionRayCast = nullptr;
-    void* pXLinkEmit = nullptr;
-    // gsys' model renderer: an effect model's resource asked for (found, else its load started), a model of the scene's
-    // pool made and given back
-    void* pEffectModelRequest = nullptr;
-    void* pEffectModelCreate = nullptr;
-    void* pEffectModelRelease = nullptr;
+#define ENGINE_ADDRESS(name) void* name = nullptr;
+    ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
+#undef ENGINE_ADDRESS
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture

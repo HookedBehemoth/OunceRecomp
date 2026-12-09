@@ -190,6 +190,64 @@
     ENGINE_PLACE(TerrainNormalMap) \
     ENGINE_PLACE(SmaaTwoStep)
 
+// The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
+// (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two
+// cannot drift apart: a row without its fill is a fatal at start, a fill without its row a compile error
+#define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
+    ENGINE_ADDRESS(pImageBegin) /* the game's image */ \
+    ENGINE_ADDRESS(pImageEnd) \
+    ENGINE_ADDRESS(pShadowBias) /* the same (LocalShadowManager::DrawBiasPerShape) */ \
+    ENGINE_ADDRESS(pDebugShapeDraw) /* the same (the debug passes') */ \
+    ENGINE_ADDRESS(pVfxBindFunction) /* the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem) */ \
+    ENGINE_ADDRESS(pScenePrepare) /* the code of members of the scene that the pipeline's lists call, translated here */ \
+    ENGINE_ADDRESS(pSceneBeforeWater) \
+    ENGINE_ADDRESS(pScenePhase) \
+    ENGINE_ADDRESS(pSceneEnd) \
+    ENGINE_ADDRESS(pSceneColorCopy) \
+    ENGINE_ADDRESS(pStaticShadowBias) /* the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape) */ \
+    /* Code of the game, to compare with */ \
+    ENGINE_ADDRESS(pCascadeJobCall) /* the sun shadow's: a cascade's jobs called */ \
+    ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
+    ENGINE_ADDRESS(pVfxNothingA) \
+    ENGINE_ADDRESS(pVfxNothingB) \
+    ENGINE_ADDRESS(pDirectCameraUpdate) /* the code of a camera whose matrix is given */ \
+    ENGINE_ADDRESS(pNotBoundA) /* the empty function object classes' test */ \
+    ENGINE_ADDRESS(pNotBoundB) \
+    ENGINE_ADDRESS(pNotBoundC) \
+    ENGINE_ADDRESS(pStubShapeCount) /* stub models' count of items */ \
+    ENGINE_ADDRESS(pStubBlendDraw) /* ... their draws: a blend state, and those that draw nothing */ \
+    ENGINE_ADDRESS(pStubNothingA) \
+    ENGINE_ADDRESS(pStubNothingB) \
+    ENGINE_ADDRESS(pStubNothingC) \
+    ENGINE_ADDRESS(pStubNothingD) \
+    /* nn::gfx's shader file: its code's pool, a program's shader made and ended */ \
+    ENGINE_ADDRESS(pGfxShaderBinaryPoolInit) \
+    ENGINE_ADDRESS(pGfxShaderInitialize) \
+    ENGINE_ADDRESS(pGfxShaderFinalize) \
+    ENGINE_ADDRESS(pVfxTextureInit) \
+    ENGINE_ADDRESS(pVfxTextureViewInfoDefault) \
+    ENGINE_ADDRESS(pVfxTextureViewInit) \
+    ENGINE_ADDRESS(pVfxTextureFinalize) \
+    ENGINE_ADDRESS(pVfxTextureViewFinalize) \
+    /* The game's links to procs (game::ProcLink), and what gsys' blur module asks the game */ \
+    ENGINE_ADDRESS(pProcLinkCopy) \
+    ENGINE_ADDRESS(pProcLinkAcquire) \
+    ENGINE_ADDRESS(pProcLinkRelease) \
+    ENGINE_ADDRESS(pAnimationName) \
+    ENGINE_ADDRESS(pMatrixSlerp) \
+    /* gsys' EmissionSettings: DisableIndoors' up-ray (a frame heap, the query's context made and ended, the cast) and a */ \
+    /* ground contact's XLink event */ \
+    ENGINE_ADDRESS(pFrameHeapCreate) \
+    ENGINE_ADDRESS(pQueryContextInit) \
+    ENGINE_ADDRESS(pQueryContextEnd) \
+    ENGINE_ADDRESS(pEmissionRayCast) \
+    ENGINE_ADDRESS(pXLinkEmit) \
+    /* gsys' model renderer: an effect model's resource asked for (found, else its load started), a model of the scene's */ \
+    /* pool made and given back */ \
+    ENGINE_ADDRESS(pEffectModelRequest) \
+    ENGINE_ADDRESS(pEffectModelCreate) \
+    ENGINE_ADDRESS(pEffectModelRelease)
+
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \
     ENGINE_SLOT(pMemoryCallback) \

@@ -352,7 +352,11 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp, *pFrameHeapCreate, *pQueryContextInit, *pQueryContextEnd, *pEmissionRayCast, *pXLinkEmit, *pEffectModelRequest, *pEffectModelCreate, *pEffectModelRelease; };
+struct spine_addresses {   /* engine::Addresses: the one list, engine_CallList.h */
+#define ENGINE_ADDRESS(name) void *name;
+    ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
+#undef ENGINE_ADDRESS
+};
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -422,8 +426,8 @@ static void log_lost_patches(void) {
 
 void frame_spine_init(void) {
     static spine_addresses a;
-    a.image_begin = IMG_PTR(hos_image_base), a.image_end = IMG_PTR(hos_image_end), a.shadow_bias = (void *)CODE_PTR(f_draw_bias_per_shape), a.debug_shape_draw = (void *)CODE_PTR(f_debug_shape_draw), a.vfx_bind_function = (void *)CODE_PTR(f_vfx_gsys_bind), a.static_shadow_bias = (void *)CODE_PTR(f_static_shadow_bias);
-    a.scene_prepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.scene_before_water = (void *)CODE_PTR(f_pass_water_depth_copy), a.scene_phase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.scene_end = (void *)CODE_PTR(f_pass_vrs_bilateral), a.scene_color_copy = (void *)CODE_PTR(f_pass_copy_color_buffer);
+    a.pImageBegin = IMG_PTR(hos_image_base), a.pImageEnd = IMG_PTR(hos_image_end), a.pShadowBias = (void *)CODE_PTR(f_draw_bias_per_shape), a.pDebugShapeDraw = (void *)CODE_PTR(f_debug_shape_draw), a.pVfxBindFunction = (void *)CODE_PTR(f_vfx_gsys_bind), a.pStaticShadowBias = (void *)CODE_PTR(f_static_shadow_bias);
+    a.pScenePrepare = (void *)CODE_PTR(f_pass_vegetation_compute), a.pSceneBeforeWater = (void *)CODE_PTR(f_pass_water_depth_copy), a.pScenePhase = (void *)CODE_PTR(f_pass_scene_pipeline_entry), a.pSceneEnd = (void *)CODE_PTR(f_pass_vrs_bilateral), a.pSceneColorCopy = (void *)CODE_PTR(f_pass_copy_color_buffer);
     a.pCascadeJobCall = (void *)CODE_PTR(f_sun_shadow_cascade_job_call);
     a.pObserverNothing = (void *)CODE_PTR(f_observer_nothing);
     a.pVfxNothingA = (void *)CODE_PTR(f_vfx_nothing_a);
@@ -459,6 +463,10 @@ void frame_spine_init(void) {
     a.pEffectModelRequest = (void *)CODE_PTR(f_res_effect_model_request);
     a.pEffectModelCreate = (void *)CODE_PTR(f_model_effect_model_create);
     a.pEffectModelRelease = (void *)CODE_PTR(f_model_effect_model_release);
+#define ENGINE_ADDRESS(name) \
+    if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
+    ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
+#undef ENGINE_ADDRESS
     extern uint8_t hr_pInlineCommands[];
     const uint32_t inlined = *(const uint32_t *)hr_pInlineCommands;
     if (inlined)

@@ -1,5 +1,4 @@
 mechanism	subsystem	count
-address_field	engine_Calls	46
 addresses_use	engine	8
 addresses_use	game	3
 addresses_use	gfx	3
@@ -19,6 +18,7 @@ call_virtual	hrhost	6
 call_virtual	ui2d	10
 call_virtual	vfx	7
 count_call	patches	163
+engine_address	engine_CallList	46
 engine_call	engine_CallList	12
 engine_p_use	agl	38
 engine_p_use	engine	1
