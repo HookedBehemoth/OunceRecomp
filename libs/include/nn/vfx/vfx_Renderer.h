@@ -17,6 +17,7 @@
 
 namespace nn::vfx {
 
+enum class AttributeType : s32;   // vfx_System.h
 class DrawModule;
 struct DrawModuleCreateInfo;
 struct ModuleDestroyInfo;
@@ -334,8 +335,9 @@ public:
     FindResult FindBool(const u8** ppOut, std::string_view name);
     FindResult FindWritableFloat(f32** ppOut, std::string_view name);
     FindResult FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name);   // f_8124ecb0 (+0x1b8)
-    // A particle value of an engine attribute type (f_8124f340, its vtable +0xa0, asks for type 5)
-    FindResult FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, s32 type);
+    // A particle value of one type: the engine has one finder for each (vtable +0x88 Float f_8124f0a0, +0x90 Float2,
+    // +0x98 Float3, +0xa0 Float4 f_8124f340, +0xa8 Matrix, +0xb0 Int f_8124f500, +0xb8 Bool)
+    FindResult FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type);
     // Its animated values by id, among its emitter's (f_81250300, f_81250340, f_81250350, f_8124f710); unchanged when
     // there is none
     void FindFloatChannel(FloatChannelRef* pOut, u64 id);
