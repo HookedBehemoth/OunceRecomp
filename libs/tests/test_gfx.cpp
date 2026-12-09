@@ -1,9 +1,12 @@
+#include <cstring>
+
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "nn/gfx/gfx_ResTextureFile.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_State.h"
@@ -310,11 +313,64 @@ void TestResourceBackendAndQueue() {
     nn::gfx::SetResourceBackend(nullptr);
 }
 
+// A texture file's relocation (ResTextureFile::ResCast): the table's two sections, the first based on the file, the
+// second on its own pointer; null offsets and padding stay; a second cast changes nothing
+void TestResTextureFileRelocation() {
+    alignas(8) static u8 file[0x200] = {};
+    alignas(8) static u8 other[0x40] = {};
+    auto put32 = [](u32 at, u32 v) { std::memcpy(file + at, &v, sizeof v); };
+    auto put64 = [](u32 at, u64 v) { std::memcpy(file + at, &v, sizeof v); };
+    auto get64 = [](u32 at) { u64 v; std::memcpy(&v, file + at, sizeof v); return v; };
+    put32(0x18, 0x100);         // the relocation table
+    put32(0x20, 0x2020584e);    // 'NX  '
+    put32(0x24, 1);
+    put64(0x28, 0x40);          // the textures' table
+    put64(0x40, 0x60);          // texture 0
+    put64(0x48, 0x1234);        // (padding: kept)
+    put64(0x50, 0);             // null: kept
+    put64(0x58, 0x8);           // in the second section's space
+    put32(0x100, 0x544c4552);   // 'RELT'
+    put32(0x104, 0x100);
+    put32(0x108, 2);
+    const u64 otherBase = reinterpret_cast<u64>(other);
+    // sections (+0x110, 0x18 each): {base, position, size, first entry, entries}
+    put64(0x110, 0);
+    put32(0x118, 0);
+    put32(0x11c, 0x100);
+    put32(0x120, 0);
+    put32(0x124, 2);
+    put64(0x128, otherBase + 0x10);
+    put32(0x130, 0x10);
+    put32(0x134, 0x30);
+    put32(0x138, 2);
+    put32(0x13c, 1);
+    // entries (+0x140, 8 each): {position, structs, offsets, padding}
+    const u8 entries[3][8] = {{0x28, 0, 0, 0, 1, 0, 1, 0}, {0x40, 0, 0, 0, 2, 0, 1, 1}, {0x58, 0, 0, 0, 1, 0, 1, 0}};
+    std::memcpy(file + 0x140, entries, sizeof entries);
+
+    const u64 base = reinterpret_cast<u64>(file);
+    nn::gfx::ResTextureFile* pFile = nn::gfx::ResTextureFile::ResCast(file);
+    NN_TEST_CHECK(reinterpret_cast<u64>(pFile) == base);
+    NN_TEST_CHECK(pFile->fileHeader.IsRelocated());
+    NN_TEST_CHECK(get64(0x28) == base + 0x40);
+    NN_TEST_CHECK(get64(0x40) == base + 0x60);
+    NN_TEST_CHECK(get64(0x48) == 0x1234);
+    NN_TEST_CHECK(get64(0x50) == 0);
+    NN_TEST_CHECK(get64(0x58) == otherBase + 0x8);
+    NN_TEST_CHECK(pFile->textureCount == 1);
+    NN_TEST_CHECK(reinterpret_cast<u64>(pFile->GetTextureInfo(0)) == base + 0x60);
+
+    nn::gfx::ResTextureFile::ResCast(file);
+    NN_TEST_CHECK(get64(0x40) == base + 0x60);
+    NN_TEST_CHECK(get64(0x58) == otherBase + 0x8);
+}
+
 }  // namespace
 
 int main() {
     TestEnumConversions();
     TestCommandBuffer();
     TestResourceBackendAndQueue();
+    TestResTextureFileRelocation();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

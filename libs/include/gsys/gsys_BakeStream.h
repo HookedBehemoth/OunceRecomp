@@ -117,7 +117,6 @@ struct BakeFileRequest {
     void* unk38 = nullptr;                     // +0x038
     BakeFileHandle handles[2];                 // +0x040
     ResourceLoadHandle load;                   // +0x080
-    u8 reserved090[0x18] = {};
     void* pObject = nullptr;                   // +0x0a8
     BakeFileOwner* pOwner = nullptr;           // +0x0b0
     BakeFileOwner* pDefaultOwner = nullptr;    // +0x0b8
@@ -369,7 +368,7 @@ struct BakeLightResourceManager {
     nn::os::MutexType mutex;   // +0x08
     s32 state = 0;             // +0x28: 0: nothing is loaded
     u8 pad2c[4] = {};
-    u8 handle[0x28] = {};      // +0x30: the resource's
+    engine::res::Handle handle = {};   // +0x30: the resource's
 };
 static_assert(NN_OFFSETOF(BakeLightResourceManager, state) == 0x28);
 

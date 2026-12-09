@@ -39,15 +39,23 @@ void* Allocate(u64 size, s32 alignment) {
 
 agl::TextureDataMgr* agl::s_pTextureDataMgr = &g_Textures;
 
+// The resource system's job queue and the game's waits (a texture file's handle is let go: nothing is pending)
+namespace engine {
+void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
+void WakeWaiters(std::atomic_ref<u64>, u64&) {}
+}  // namespace engine
+namespace engine::res {
+void WaitTicket(ResourceTicket&) {}
+void ReleaseTicket(ResourceTicket&) {}
+}  // namespace engine::res
+
 // The engine calls of the tested units: no memory for a new texture, nothing loaded
 namespace agl {
 void* LoadResource(TextureFileHandle&, const sead::SafeString&, const TextureFileLoadArg&, s32& error) {
     error = 0xf;
     return nullptr;
 }
-const void* CastTextureFileResource(void*) { return nullptr; }
-const void* GetResTextureFile(const void*) { return nullptr; }
-void ReleaseTextureFile(TextureFileHandle&) {}
+void* CastBinaryFileResource(void*) { return nullptr; }
 bool IsMemberCallSet(const TextureMemberCall&) { return false; }
 void ResolveTextureName(const TextureNameResolverCall&, sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) {}
 void SendThreadMessage(void*, s32, s32) { ++g_Messages; }

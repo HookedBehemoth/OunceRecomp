@@ -5,12 +5,12 @@
 namespace agl {
 
 /// A texture file (a BNTX) held open through the engine's resource system: all the texture manager asks of asset
-/// loading. Its engine calls (LoadResource, CastTextureFileResource, ReleaseTextureFile: the resource system's handle,
-/// generic to every resource type) are the boundary a later port of asset loading replaces.
+/// loading: the resource system's handle (engine::res::Handle, generic to every resource type; its release is libs
+/// code), its load (LoadResource) and the cast (CastBinaryFileResource) are still engine calls.
 class TextureFile {
 public:
     explicit TextureFile(u8 secondRequest) : m_Arg(secondRequest) {}
-    ~TextureFile() { ReleaseTextureFile(m_Handle); }
+    ~TextureFile() { m_Handle.Finalize(); }
     TextureFile(const TextureFile&) = delete;
     TextureFile& operator=(const TextureFile&) = delete;
 

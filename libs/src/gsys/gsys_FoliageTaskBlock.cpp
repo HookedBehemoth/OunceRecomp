@@ -105,7 +105,7 @@ void FoliageUnitRecord::Fill(ResourceLoadHandle& handle, sead::Heap* pHeap, cons
         FlushCurrentCopy(block);
         flags |= 1u;
     }
-    ReleaseResourceLoad(handle);
+    handle.Unload();
     if (IsFilled()) return;
 
     // No file: a block of no units

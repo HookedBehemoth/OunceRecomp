@@ -7,6 +7,7 @@
 #include "agl/agl_TexData.h"
 #include "agl/agl_TexNameLock.h"
 #include "agl/agl_TextureData.h"
+#include "engine/engine_Resource.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/types.h"
@@ -259,14 +260,7 @@ struct TextureRetryCall : TextureMemberCall {
 struct TextureNameResolverCall : TextureMemberCall {};
 
 /// A file of the resource system, held open
-struct TextureFileHandle {
-    u8 flags = 1;       // +0x00
-    u8 unk01 = 0;
-    u8 unk02[2] = {};
-    u32 error = 0;      // +0x04
-    u8 unk08[0x20] = {};
-};
-static_assert(sizeof(TextureFileHandle) == 0x28);
+using TextureFileHandle = engine::res::Handle;
 
 /// How the resource system is asked for a texture file (the engine's load argument class)
 struct TextureFileLoadArg {
@@ -580,12 +574,9 @@ __attribute__((weak)) extern const u8 s_TextureLoadTarget[];
 
 /// The resource system's load of a file: the resource made of it, or null; error is its result
 void* LoadResource(TextureFileHandle& handle, const sead::SafeString& path, const TextureFileLoadArg& arg, s32& error);
-/// The resource as the engine's texture file resource (its class's check), or null
-const void* CastTextureFileResource(void* pResource);
-/// The file's textures (nn::gfx::ResTextureFile)
-const void* GetResTextureFile(const void* pFileData);
-/// The resource system lets the handle's load go
-void ReleaseTextureFile(TextureFileHandle& handle);
+/// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
+/// description), or null
+void* CastBinaryFileResource(void* pResource);
 /// A bound member function of the engine's: whether it is set (its virtual function 1)
 bool IsMemberCallSet(const TextureMemberCall& call);
 /// The name resolver's call (its virtual function 0)

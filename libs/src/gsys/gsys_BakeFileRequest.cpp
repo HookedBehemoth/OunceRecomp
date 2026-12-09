@@ -25,7 +25,7 @@ void BakeFileRequest::Unload() {
     pObject = nullptr;
     unk38 = nullptr;
     for (BakeFileHandle& handle : handles) handle.Release();
-    ReleaseResourceLoad(load);
+    load.Unload();
 }
 
 bool BakeFileRequest::Request(const sead::BufferedSafeString& path) {

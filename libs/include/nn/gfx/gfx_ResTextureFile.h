@@ -1,0 +1,26 @@
+#pragma once
+
+#include <cstddef>
+
+#include "nn/util/util_BinaryFormat.h"
+
+namespace nn::gfx {
+
+/// A texture file (BNTX) in memory: the binary file header, then its texture container ('NX  '): the count of the
+/// textures and the table of their descriptions (the pointers relocated with the rest of the file)
+struct ResTextureFile {
+    nn::util::BinaryFileHeader fileHeader;
+    u32 containerSignature;
+    u32 textureCount;
+    const void* const* ppTextureInfos;
+
+    /// The file at pFile, relocated the first time (its relocation table applied, the header marked relocated)
+    static ResTextureFile* ResCast(void* pFile);
+
+    const void* GetTextureInfo(s32 index) const { return ppTextureInfos[index]; }
+};
+static_assert(offsetof(ResTextureFile, containerSignature) == 0x20);
+static_assert(offsetof(ResTextureFile, textureCount) == 0x24);
+static_assert(offsetof(ResTextureFile, ppTextureInfos) == 0x28);
+
+}  // namespace nn::gfx

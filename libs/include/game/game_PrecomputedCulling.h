@@ -59,8 +59,7 @@ struct PrecomputedCullingEntry {
     s32 useCount = Use_None;                        // +0x08: below 0: not to be used (Use_*)
     u8 isActive = 0;                                // +0x0c
     const PrecomputedCullingSet* pSet = nullptr;    // +0x10
-    gsys::ResourceLoadHandle load{.state = 1};      // +0x18
-    u8 reserved28[0x18] = {};
+    gsys::ResourceLoadHandle load{};                // +0x18
     u64 boxId = 0;                                  // +0x40
     sead::FixedSafeString<0x80> path;               // +0x48
 

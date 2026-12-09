@@ -44,7 +44,7 @@ PrecomputedCullingEntry* PrecomputedCullingEntryList::Add() {
 }
 
 void PrecomputedCullingEntryList::Free(PrecomputedCullingEntry* pEntry) {
-    gsys::CloseResourceLoad(pEntry->load);
+    pEntry->load.Finalize();
     Node* pNode = reinterpret_cast<Node*>(pEntry);
     pNode->pNextFree = pFree;
     pFree = pNode;
@@ -109,7 +109,7 @@ void PrecomputedCulling::ReleaseLists() {
         PrecomputedCullingEntry& entry = *entries.ppEntries[i];
         if (keptBoxes.Contains(entry.boxId)) continue;
         const s32 use = entry.Drop();
-        if (use == 0) gsys::ReleaseResourceLoad(entry.load);
+        if (use == 0) entry.load.Unload();
         if (use == 0 || use == PrecomputedCullingEntry::Use_Queued || use == PrecomputedCullingEntry::Use_Dropped) {
             queue.Remove(&entry);
         }

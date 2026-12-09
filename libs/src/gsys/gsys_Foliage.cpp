@@ -1763,13 +1763,14 @@ void LoadFoliageUnitPlacementFile(FoliageUnitRecord& record, ResourceLoadHandle&
     char label[0x100];
     std::snprintf(label, sizeof(label), "Foliage:%s(%s)", GetFoliagePlacementKindName(record.kind), pBanc);
 
-    if ((handle.state & ResourceLoadHandle::State_Pending) != 0) {
+    if ((handle.flags & ResourceLoadHandle::Flag_Requested) != 0) {
         handle.status = ResourceLoadHandle::Status_Busy;
         return;
     }
     handle.status = 0;
-    handle.state = static_cast<u8>((handle.state & ~ResourceLoadHandle::StateMask) | ResourceLoadHandle::State_Pending);
-    handle.isRequested = 1;
+    handle.flags = static_cast<u8>((handle.flags & ~(ResourceLoadHandle::StateMask | ResourceLoadHandle::Flag_Done)) |
+                                   ResourceLoadHandle::State_Loading);
+    handle.kind = 1;
     RequestResourceLoad(handle, path, label);
 }
 

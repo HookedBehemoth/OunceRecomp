@@ -44,6 +44,8 @@ nn_lib = static_library('nn', files(
     'src/gfx/gfx_Memory.cpp',
     'src/gfx/gfx_NvnBackend.cpp',
     'src/gfx/gfx_Shader.cpp',
+    'src/gfx/gfx_ResTextureFile.cpp',
+    'src/engine/engine_Resource.cpp',
     'src/gfx/gfx_StateInfo.cpp',
     'src/gfx/gfx_VulkanShim.cpp',
     'src/g3d/g3d_ResShaderParam.cpp',
@@ -474,7 +476,7 @@ nn_dep = declare_dependency(
   link_with: [nn_lib, ounce_lib],
   include_directories: nn_inc)
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp'],
       cpp_args: nn_cpp_args,

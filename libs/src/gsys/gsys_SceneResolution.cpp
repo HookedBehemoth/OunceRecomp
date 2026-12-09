@@ -451,10 +451,10 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
     constexpr s32 kState_Loading = 1;
     constexpr s32 kState_Loaded = 2;
     nn::os::LockMutex(&bake.mutex);
-    const bool isReady = bake.state == kState_Loading && UpdateResourceHandle(bake.handle, 0);
-    const bool isFailed = isReady && IsResourceFailed(bake.handle);
+    const bool isReady = bake.state == kState_Loading && UpdateResourceHandle(&bake.handle, 0);
+    const bool isFailed = isReady && IsResourceFailed(&bake.handle);
     if (bake.state == BakeLightResourceManager::State_Release || isFailed) {
-        ReleaseResourceHandle(bake.handle);
+        bake.handle.Unload();
         bake.state = 0;
     } else if (isReady) {
         bake.state = kState_Loaded;

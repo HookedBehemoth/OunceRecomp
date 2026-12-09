@@ -148,6 +148,11 @@ void hr_host_spine_textures_drain(void *manager, uint32_t list);
 void hr_host_spine_texture_measure(void *shape);
 void hr_host_spine_texture_reset_swizzle(void *texture);
 void hr_host_spine_texture_set_memory(void *texture, const void *memory, uint32_t flags);
+/* (the resource system: game_resource.cpp) */
+void *hr_host_res_texture_file_cast(void *file);
+void hr_host_res_handle_finalize(void *handle);
+void hr_host_res_handle_unload(void *handle);
+void hr_host_res_mgr_release_unit(void *mgr, void *handle);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

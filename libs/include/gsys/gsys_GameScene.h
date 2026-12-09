@@ -39,7 +39,6 @@ void CalcFluidArea(void* pRenderer);         // fluid_area_calc: a volume render
 void UnregisterFluidArea(void* pRenderer);   // fluid_area_unregister: and given back   // f_831e9600: when an effect's light could not be made: counts the pools'
 bool UpdateResourceHandle(void* pHandle, u64 unk);   // resource_handle_update
 bool IsResourceFailed(const void* pHandle);   // resource_handle_is_failed
-void ReleaseResourceHandle(void* pHandle);   // resource_handle_release
 void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size);   // local_shadow_memory_remake
 void WriteLocalShadowHandle(void* pMap);   // local_shadow_handle_write
 

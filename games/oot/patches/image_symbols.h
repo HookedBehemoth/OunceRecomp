@@ -192,7 +192,6 @@ GAME_FN(0x811417c0, none, f_fluid_area_calc, x0);
 GAME_FN(0x80e0ed90, none, f_fluid_area_unregister, x0);
 GAME_FN(0x80383bc0, w0, f_resource_handle_update, x0, x1);
 GAME_FN(0x80717dd0, w0, f_resource_handle_is_failed, x0);
-GAME_FN(0x801b4090, none, f_resource_handle_release, x0);
 GAME_FN(0x80c4f3f0, none, f_local_shadow_memory_remake, x0, x1, x2, w3);
 GAME_FN(0x831e6360, none, f_local_shadow_handle_write, x0);
 
@@ -421,15 +420,16 @@ GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
 GAME_FN(0x801b4260, x0, f_texres_load_file, x0, x1, x2, x3);
-GAME_FN(0x80792df0, x0, f_gfx_res_texture_file, x0);
-GAME_FN(0x8080b4c0, none, f_texres_handle_release, x0);
+IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
+GAME_FN(0x8071e280, none, f_resource_ticket_wait, x0);
+GAME_FN(0x80d99030, none, f_resource_ticket_release, x0);
 GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84b38d20, agl::s_TextureLoadArgVirtuals);       /* a texture file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
 IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
-IMAGE_DATA(0x84e41170, uint64_t, g_texture_file_class);       /* the texture file resource's class description (GOT slot 0x84ca2ac8) */
-IMAGE_DATA(0x84e41178, uint64_t, g_texture_file_class_guard); /* its guard (GOT slot 0x84ca2ad0) */
-IMAGE_DATA(0x84b38c58, const uint8_t[], g_texture_file_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2ad8) */
+IMAGE_DATA(0x84e41170, uint64_t, g_binary_resource_class);       /* the binary file resource class's description (GOT slot 0x84ca2ac8) */
+IMAGE_DATA(0x84e41178, uint64_t, g_binary_resource_class_guard); /* its guard (GOT slot 0x84ca2ad0) */
+IMAGE_DATA(0x84b38c58, const uint8_t[], g_binary_resource_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2ad8) */
 GAME_FN(0x809df700, x0, f_sead_exp_heap_create, x0, x1, x2, w3, w4, w5);
 GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
 GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);

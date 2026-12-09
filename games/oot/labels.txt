@@ -220,7 +220,8 @@
 801a6720 foliage_low_tree_shootleaf_impostor_draw # hr/foliage.cpp: low_tree_shootleaf_impostor draw method (was mesh_drawer_e): guard bit 1, instances a+0x2a8 (+0x210 in the cascades), record cascade+1
 801a6a40 mesh_bind_name5                  # docs/direct/jobs.md, games/oot/patches/mesh_binds.c: binds resource name 5 (ctx, item, 5, ..)
 801b1a30 bake_light_lists  # libs: BakeLightDraw: the loaded bake light file's lists, null when it is not loaded
-801b4260 texres_load_file                 # docs/direct/texture-streaming.md: loads Tex/<name>.bntx through the resource system
+801b4090 resource_handle_unload           # libs/src/engine/engine_Resource.cpp Handle::Unload (replaced: games/oot/patches/resource.c): a requested handle's state set released (4); waits for its ticket's job; no unit: status 0xf; else the manager's ReleaseUnit inlined
+801b4260 texres_load_file                 # work/handover/asset-loading.md: Handle::Load(handle, path, arg, &status): the generic resource handle's load (any resource; agl's texture files among 64 calls); the resource or null
 801be6e0 thread_resource_calc             # Resource Control/Memory and ARes Loading's calc_
 801d99a0 model_anim_eval_large           # the largest function of the player's calc before actor_update_a (string UseRotatedTranslate) # ? animation, inferred
 801e9390 shape_item_submesh_count         # libs/src/gsys/gsys_ModelItems.cpp: (item, lod) shape items' vfunc +0x30: 1 without LODs, else h[[FSHP+0x18]+0x38*lod+0x34]
@@ -462,6 +463,7 @@
 8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
 80380230 g3d_res_bind_textures            # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindResTextures (replaced: frame_spine_textures.c): every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and g3d_res_unbind_textures runs
 80382f90 anim_curve_eval_int             # libs/src/agl/agl_AnimCurve.cpp ResAnimCurve::EvalInt: (s0 frame, curve, cache) wrap, then the type's reader (table g_84cb4d88: step int, baked int, step bool, baked bool)
+80387170 resource_mgr_release_unit        # libs/src/engine/engine_Resource.cpp ResourceMgr::ReleaseUnit (replaced: games/oot/patches/resource.c): handle +8 cleared, unit +0x94 users less one; the last: the unit's index + 1 pushed on the free ring (mgr +0x4d0)
 80388c00 foliage_placement_file_load      # hr/foliage.h: formats "Foliage/Placement/%s/%s.%s.%s.flnt" (kind name from the table at 0x83f10000 by [arg0+0x30], e.g. "Undergrowth4") and posts the file load; 6 calls from cull_scene_blocks_init (one per placement kind)
 80399ca0 proc_link_use                    # libs/src/gsys/gsys_VfxEmissionSettings.cpp: (x0 a proc link, x8 the result {proc, counted byte}): the link's proc with its use count +0x1b8 raised (not when -1), under the holder's lock unless on a proc thread; the caller drops the count again
 803a1360 model_bone_world_matrix_get      # docs/graphics/injection.md "What hr must answer": ModelUnit +0x78, [[mu+0xf8]+0x20] + 0x40 x bone, cell offset added back with h[mu+0x2fc] bit 8; 26 inlined sites (table 0x84ca30b0)
@@ -856,6 +858,7 @@
 80711ce0 slot_presence_notify             # docs/graphics/pre-actor.md "Open": marks the slot Hash present for listeners and groups (f_80542ac0 ..., 1)
 80715ae0 phys_phive_static_compound       # work/assets/native/engine-layers.md
 80718040 phys_phive_volume_stats          # work/assets/native/engine-layers.md: Phive volume stats / static compound
+8071e280 resource_ticket_wait             # work/handover/asset-loading.md: (ticket = handle +0x10) with a job (+8) and a queue (+0x10): waits for the job (f_80036920) under the queue's lock, the waiters (+4) counted; the last lets the job go (f_8002f420)
 80722da0 res_gsys_package_lists_load      # tools/shadercensus/shadermap.py (scene loads): reads gsys.gapkginfo and gsys.gapkglist, registers each package's shader_%02d, agl_sharc_%02d and bfres_%02d entries (f_80723d70)
 80723ef0 gfx_param_nodes_ctor             # docs/graphics/shadows.md "The depth bias": [scene+0x168]'s ctor, 0x20-byte nodes with inline-hashed names; +0x1c38 0.2, +0x1c58 2.7 (the cascade bias defaults)
 80730cc0 sun_light_fit_set                # hr/port/shadow/sun_shadow_view_update.cpp: the fit state's light view (LookAt from the origin along the light direction, up from the cross with (0, 0, -1) or a fallback) and projection (identity, [2][2] = -1)
@@ -888,7 +891,7 @@
 80792270 ui_pane_capture_alloc            # docs/direct/render-targets.md: "SaveLoadIcon_00" (a UI pane captured to a small R8 target) # ?
 807923a0 ui_screen_name                   # (found for the menus' mouse, since removed): a screen's name (obj+128 -> +248 -> +24)
 80792bd0 texdata_load_in_place_b          # docs/direct/texture-streaming.md, games/oot/patches/assets.c: BNTX in place (in-place files)
-80792df0 gfx_res_texture_file             # work/assets/native/asset-path.md: the ResTextureFile of a ui2d file
+80792df0 gfx_res_texture_file             # libs/src/gfx/gfx_ResTextureFile.cpp nn::gfx::ResTextureFile::ResCast (replaced: games/oot/patches/resource.c): the BNTX relocated on its first use
 80792e30 gfx_memory_pool_init             # work/assets/native/shader-stream.md, work/assets/native/asset-loading.md: nn::gfx MemoryPool init (in-place pools: bfsha, BNSH, BFRES)
 80794330 ui2d_canvas_setup                # games/oot/patches/oot_probes.c hos_oot_wide_hud: the 2D canvas setup, the layout's projection rows (HUD site 0x80794368); runs when a screen is made, not each frame; stores projection x view at canvas + 8 and its y-negated copy at + 72
 80794b00 ui_text_skip                     # games/oot/patches/oot_probes.c (text speed): the game's own skip on A
@@ -953,7 +956,7 @@
 807fae20 tera_ground_lod_ranges_get       # libs/include/tera/tera_Node.h: the Ground stage's vfunc +0x20: the LOD ranges at stage + 0x18
 807fb000 tera_ground_node_test            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
 80809f50 model_group_scene_set           # docs/graphics/injection.md "What makes a model draw": (g, scene) leaves the old scene (f_80809a60), sets [g+0x60], then f_80809cb0
-8080b4c0 texres_handle_release            # docs/direct/texture-streaming.md: the resource handle released after registration
+8080b4c0 texres_handle_release            # libs/src/engine/engine_Resource.cpp Handle::Finalize (replaced: games/oot/patches/resource.c): resource_handle_unload, then the ticket's wait and release
 80822260 cull_grid_occluder               # docs/direct/frame-loop.md: the grid's CPU occluder: one view's grid from the GPU depth grid (f_80365f00) and its camera
 808226e0 cull_cpu_objects                 # docs/direct/frame-loop.md: the grid occluder's math (under f_80822260): one call a frame, ~0.5 ms on one thread
 80823e00 cull_occluder_proj_setup         # libs/docs/gsys-culling.md: the occluder's W, H, near, far and pixel scale / offset (+0x20..+0x40 of O+0x5a0) from its projection # ? the two loops before them (per-column and per-row planes) are not read
@@ -1297,6 +1300,7 @@
 80d5ba00 zstd_get_error_code              # work/assets/zstd.md
 80d666a0 ui_item_key_resolve              # (found for the menus' mouse, since removed): (key, 0): the key's string object
 80d7e090 terrain_tera_polish              # docs/direct/terrain-texels.md: tera polish
+80d99030 resource_ticket_release          # work/handover/asset-loading.md: (ticket) under its queue's lock: waiters (+4) less one; at 0 with a job, the job let go (f_8002f420) and +8 cleared
 80d99f10 event_make_arg                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
 80d9a820 event_request                    # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
 80db8770 volume_fog_common_param_ctor      # slice 57 (implementer): VolumeFogCommonParam, 0xa8 bytes

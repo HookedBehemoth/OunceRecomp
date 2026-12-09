@@ -42,7 +42,7 @@ bool PrecomputedCullingBoxFile::Close() {
 }
 
 void PrecomputedCullingBoxFile::Reset() {
-    gsys::ReleaseResourceLoad(load);
+    load.Unload();
     status = Status_None;
     useCount = Use_None;
 }
@@ -181,7 +181,7 @@ void PrecomputedCulling::FinishBoxFile() {
     if (gsys::FinishResourceLoad(load) && !gsys::HasResourceLoadFailed(load) && gsys::IsResourceReady(load)) {
         pBoxFile->useCount = 0;
         pBoxFile->status = PrecomputedCullingBoxFile::Status_Ready;
-        pBoxFile->pTable = static_cast<PrecomputedCullingBoxTable*>(load.pLoad->pObject);
+        pBoxFile->pTable = static_cast<PrecomputedCullingBoxTable*>(load.pUnit->pResource);
         if (pBoxFile->pTable != nullptr) {
             state = State_Loaded;
             return;
@@ -198,7 +198,7 @@ void PrecomputedCulling::ClearLists() {
     for (s32 i = 0; i < entries.count && !isAnyUsed; ++i) {
         PrecomputedCullingEntry& entry = *entries.ppEntries[i];
         const s32 use = entry.Drop();
-        if (use == 0) gsys::ReleaseResourceLoad(entry.load);
+        if (use == 0) entry.load.Unload();
         isAnyUsed = use != 0 && use != PrecomputedCullingEntry::Use_Queued && use != PrecomputedCullingEntry::Use_Dropped;
     }
     if (!isAnyUsed) {
