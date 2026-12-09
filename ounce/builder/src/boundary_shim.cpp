@@ -7,6 +7,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Driver/CreateInvocationFromArgs.h"
@@ -111,7 +112,7 @@ std::string shape(ASTContext &ctx, QualType t) {
 struct Visitor : RecursiveASTVisitor<Visitor> {
     ASTContext &ctx;
     std::string &out;
-    std::set<const FunctionDecl *> seen;
+    std::set<std::pair<const FunctionDecl *, std::string>> seen;   // (a declaration may carry several: one patch of two labels)
     Visitor(ASTContext &c, std::string &o) : ctx(c), out(o) {}
 
     std::string type(QualType t) {
@@ -122,17 +123,26 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
         return t.getCanonicalType().getAsString(pp);
     }
 
+    // T of an engine::HookResult<T>& (engine_Boundary.h), else a null type
+    static QualType hook_result(QualType t) {
+        const auto *ref = t.getCanonicalType()->getAs<LValueReferenceType>();
+        if (!ref) return {};
+        const auto *spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(ref->getPointeeType()->getAsCXXRecordDecl());
+        if (!spec || spec->getQualifiedNameAsString() != "engine::HookResult" || spec->getTemplateArgs().size() != 1) return {};
+        return spec->getTemplateArgs()[0].getAsType();
+    }
+
     bool VisitFunctionDecl(FunctionDecl *fd) {
         const FunctionDecl *first = fd->getCanonicalDecl();
         for (const auto *a : fd->specific_attrs<AnnotateAttr>()) {
             llvm::StringRef s = a->getAnnotation();
             if (!s.starts_with("hookshot.")) continue;
-            if (!seen.insert(first).second) return true;
+            if (!seen.insert({first, s.str()}).second) continue;
             SourceManager &sm = ctx.getSourceManager();
             PresumedLoc at = sm.getPresumedLoc(sm.getFileLoc(first->getLocation()));
             std::string method = "-";
             if (const auto *md = dyn_cast<CXXMethodDecl>(first); md && !md->isStatic()) {
-                method = md->isVirtual() ? "virtual" : md->isConst() ? "const" : "plain";
+                method = md->isVirtual() ? (md->isConst() ? "virtualconst" : "virtual") : md->isConst() ? "const" : "plain";
                 if (md->getRefQualifier() != RQ_None) method = "refqualified";
             }
             const auto *proto = first->getType()->getAs<FunctionProtoType>();
@@ -140,8 +150,14 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
                    "\t" + std::to_string(at.isValid() ? at.getLine() : 0) + "\t" + method + "\t" +
                    (first->isVariadic() ? "1" : "0") + "\t" + (proto && proto->isNothrow() ? "1" : "0") + "\t" +
                    (first->isTemplated() ? "1" : "0") + "\n";
-            for (const ParmVarDecl *p : first->parameters())
+            for (const ParmVarDecl *p : first->parameters()) {
+                // (a hook's engine::HookResult<T>&: the game function's result is T)
+                if (const QualType v = hook_result(p->getType()); !v.isNull()) {
+                    out += "hookresult\t" + type(v) + "\t" + shape(ctx, v) + "\n";
+                    continue;
+                }
                 out += "param\t" + type(p->getType()) + "\t" + shape(ctx, p->getType()) + "\n";
+            }
             QualType r = first->getReturnType();
             out += r->isVoidType() ? std::string("result\tvoid\tvoid\t0\t0\t0\t0\n") : "result\t" + type(r) + "\t" + shape(ctx, r) + "\n";
         }

@@ -647,6 +647,19 @@ mod tests {
     }
 
     #[test]
+    fn patches_against_the_summaries() {
+        // (a replacement's result and arguments against the game's function, as a call's are)
+        let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tt_get\t0x80001000\ts0\tx0\t0\thrhost::Get\tfloat(void *)\tt.h:1\n";
+        let b = base(&[("g/boundary.tsv", inv)]);
+        let (n, errs) = b.image_names(&b.ps);
+        assert!(errs.is_empty(), "{errs:?}");
+        assert!(n.fns.is_empty(), "a patch names no f_<label>: {:?}", n.fns);
+        let errs = guest_check(&n, &|_| Some((1, true, 0b11)));
+        assert!(errs[0].contains("GUEST_REPLACE hrhost::Get t_get") && errs[0].contains("does not write v0 on every path"), "{errs:?}");
+        assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
+    }
+
+    #[test]
     fn typed_calls_against_the_summaries() {
         let b = base(&[("g/p.c", "GUEST_FN(0x80001000, s0, t_get, as(x1, uint64_t, a));")]);
         let n = b.image_names(&b.ps).0;

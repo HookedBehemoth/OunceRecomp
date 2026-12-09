@@ -9,6 +9,10 @@ extern "C" {
 #endif
 
 struct GuestContext;
+/* (the context's registers as a patch's entry reads and writes them (hrhost/guest_call.h PatchEntry): x0-x31 from
+   HOS_CTX_X, eight bytes each; v0-v31 from HOS_CTX_V, sixteen each. hos_hostcall.c asserts them against a64.h) */
+#define HOS_CTX_X 0
+#define HOS_CTX_V 0x110
 /* (the registers the caller sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3 and x1) */
 typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
 typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; uint64_t x1; } HosGuestRet;

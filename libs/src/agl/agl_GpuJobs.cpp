@@ -146,17 +146,22 @@ void GpuJobs::SubmitWaiting() {
 }
 
 void GpuJobs::SubmitWaitingAndHandle(void* pQueue, const u64* pHandle) {
-    SubmitWaiting();
+    GetGpuJobs().SubmitWaiting();
     nn::gfx::Queue::SubmitCommands(pQueue, 1, pHandle);
 }
 
 void GpuJobs::SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes) {
-    if (count <= 0 || !kinds[kind].CanSubmit()) return;
+    Kind& queue = GetGpuJobs().kinds[kind];
+    if (count <= 0 || !queue.CanSubmit()) return;
     Handles handles;
     for (s32 i = 0; i < count; ++i) handles.Add(*ppLists[i]);
     if (handles.count <= 0) return;
     Count(g_SubmitCounts.layerSubmits);
-    kinds[kind].Submit(handles.count, handles.values, flushes, finishes);
+    queue.Submit(handles.count, handles.values, flushes, finishes);
+}
+
+void SubmitLayerList(const lyr::LayerList* pList, u32 kind, bool flushes, bool finishes) {
+    GpuJobs::SubmitLists(kind, &pList, 1, flushes, finishes);
 }
 
 void EndComputeList(DrawHolder& holder) {

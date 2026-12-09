@@ -445,7 +445,9 @@ fn funcs() {
     let name = re(r"^hos_func_(0x[0-9a-f]{8}|sym_\w+)$");
     let mut funcs: Vec<&String> = h.funcs.keys().filter(|n| name.is_match(n)).collect();
     funcs.sort();
-    let decl: BTreeMap<&str, &Func> = scan().ps.funcs.iter().map(|f| (f.name.as_str(), f)).collect();
+    // (the boundary's patches, GUEST_REPLACE and GUEST_HOOK, are hrhost's entries: the generator writes them from the
+    // declared registers, docs/boundary.md)
+    let decl: BTreeMap<&str, &Func> = scan().ps.funcs.iter().filter(|f| f.kind.starts_with("PATCH_FUNC")).map(|f| (f.name.as_str(), f)).collect();
     assert!(funcs.len() > 20, "{} replaced functions", funcs.len());
     assert_eq!(funcs.iter().map(|s| s.as_str()).collect::<Vec<_>>(), decl.keys().copied().collect::<Vec<_>>(), "each one declared");
     for name in funcs {
@@ -472,7 +474,8 @@ enum Decl {
 fn guest_calls_declared() {
     let (h, s) = (host(), scan());
     let mut roots: BTreeMap<String, (String, Decl)> = BTreeMap::new();
-    for f in &s.ps.funcs {
+    // (a GUEST_REPLACE or GUEST_HOOK's entry is hrhost's, the generator's: libs/tests/test_boundary.cpp checks it)
+    for f in s.ps.funcs.iter().filter(|f| f.kind.starts_with("PATCH_FUNC")) {
         // (its adapter, which calls it)
         let what = format!("no declaration (the PATCH_FUNC of {} at {}:{}): call it through a GUEST_FN", f.fname, f.at.0, f.at.1);
         roots.insert(f.name.clone(), (what, Decl::Typed));

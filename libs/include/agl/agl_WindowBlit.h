@@ -1,9 +1,12 @@
 #pragma once
 
-#include "agl/agl_DrawRecord.h"
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace agl {
+
+struct DrawHolder;
+class RenderTargetColor;
 
 /// The window's texture and where on it the picture goes
 struct BlitWindow {
@@ -42,11 +45,11 @@ struct BlitWindow {
     u8 formatDirty = 0;                           // +0xc8
 
     const void* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
-    void SetPresentInterval(u8 interval);         // f_80f69970
-    void SetNumActiveTextures(u8 count);          // f_81207c80
+    GUEST_REPLACE(window_interval) void SetPresentInterval(u8 interval);
+    GUEST_REPLACE(window_active_textures) void SetNumActiveTextures(u8 count);
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
     void ApplyCropIfDirty();
-    void RecreateIfDirty();                       // f_80547fc0
+    GUEST_REPLACE(window_recreate) void RecreateIfDirty();
     void InitBuffers(void* pHeap);                // display_buffers_pool_init
 };
 static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);

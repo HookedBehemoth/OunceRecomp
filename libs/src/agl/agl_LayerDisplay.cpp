@@ -68,7 +68,7 @@ void LayerDisplay::CallEachList(DrawHolder& holder, s32 split) {
         LayerList* pList = ppCalled[i];
         if ((pList->flags & LayerList::Flag_Kind) != 0) {
             const bool isLast = isSplit && (split == calledCount || split == i);
-            SubmitLayerList(pList, holder.jobKind, isLast ? 1u : 0u, 0);
+            SubmitLayerList(pList, holder.jobKind, isLast, false);
         } else {
             CallLayerLists(holder.GetJobHolder(), &pList, 1);
         }

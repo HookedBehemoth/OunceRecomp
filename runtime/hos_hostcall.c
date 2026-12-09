@@ -120,6 +120,8 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
 }
 
 /* A call of a GUEST_CALL declaration (hrhost/guest_call.h): stack_size bytes of stack arguments, a multiple of 16 */
+/* (the registers a patch's entry in hrhost reads and writes, hos_guest.h) */
+_Static_assert(offsetof(Ctx, x) == HOS_CTX_X && offsetof(Ctx, vreg) == HOS_CTX_V, "hos_guest.h: HOS_CTX_X / HOS_CTX_V");
 void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r) {
     if (stack_size & 15 || stack_size > CALL_STACK_SIZE / 2) hos_fatal(hos_ctx(), "%s: %u bytes of stack arguments", who, stack_size);
     guest_run(who, 0, 0, fn, a, stack, stack_size, r);

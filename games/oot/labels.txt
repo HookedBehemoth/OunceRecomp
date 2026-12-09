@@ -374,6 +374,7 @@
 8028a7f0 pass_fog_prepass_depth           # docs/graphics/frame-passes.md M27i: " Depth For FogPrePass " (fog view +0x20, cleared 1.0), key draws FogPrePass::OpaWaterDepth / XluWaterDepth ([x20+0x600], +0x100): the fog composite's cWaterDepth
 8028b110 pass_fog_water                   # docs/graphics/frame-passes.md M27j: "FogPrePass AfterWater" (fog view +8) and "FogPrePass BeforeWataer" (fog view +0), 960x540 RGBA16F, RT at fog view +0x510 cleared to fog +0x28 (0,0,0,1); then the vfx (f_8027bfe0 5), the fluid fog f_80295650, the vfx (3); pass_fluid_depth first when fog +0x19 == 1 and the fluid object is set
 8028c510 pass_depth_copy_gate  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: with b[x0+8 -> +0x620] 1: f_8028c690, f_8067acb0, the view's texture 19 (docs/graphics/state-audit.md) # ? the name
+8028c690 wait_view_depth                   # replaced by libs' gsys::RenderPassConfig::WaitDepthEvent (GUEST_REPLACE)
 8028ca00 pass_skin_shading                # work/assets/native/engine-frame.md: "Blur0", "Blur1", "Reduce", "skin_shading"
 8028f500 pass_rt_setup                    # work/assets/native/nvn-callpaths.md, work/assets/native/engine-jobs.md: render targets (SET_RT, clears)
 8028f770 pass_sun_shadow_cascade_caller   # work/assets/native/engine-frame.md: (its caller)
@@ -733,6 +734,7 @@
 80522910 ubo_object_block_alloc_b         # docs/direct/pool-users.md: ubo_object_block_alloc, then the block's alignment into +0x38
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
 80524c50 sead_file_device_mgr_get_path_without_drive # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetPathWithoutDrive (replaced: games/oot/patches/resource.c): (out path, path) cleared; the path after "://" (copyAt 0), the whole path without one
+80527e90 submit_waiting_and_handle         # replaced by libs' agl::GpuJobs::SubmitWaitingAndHandle (GUEST_REPLACE)
 80527f00 frame_submit_queues              # work/assets/native/command-lists.md, work/assets/native/engine-frame.md: Presentation thread: submits compute + heads
 805283d0 proj_shadow_items_update         # libs/docs/gsys-shadows.md: per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
 80528860 proj_shadow_bias_animate         # libs/docs/gsys-shadows.md: scroll / rotation / swing += dt, then proj_shadow_bias_rows
@@ -741,6 +743,7 @@
 80528d80 layer_suspend_apply              # docs/graphics/injection.md "Retiring the engine's frame": +0x118 bit 0 disables, bit 1 enables the layers of mask +0x110 (layer_enable_set); bit 2 -> layer+0x8e9 bit 3
 805378b0 thread_play_reporter_calc        # PlayReporter's calc_
 80547f20 frame_queue_present              # work/assets/native/engine-frame.md: QueuePresentTexture
+80547fc0 window_recreate                   # replaced by libs' agl::BlitWindow::RecreateIfDirty (GUEST_REPLACE)
 80553cd0 pass_view_passes_create          # hr/port/render/pass_setup.h: (L, E) a view's passes in the engine's order (the cascades, 0, 0xf/0x11, 5/6, 7..9, ... 0x20), then the probe set's job cuts and the listener's event 3
 80554440 render_pass_desc_init            # docs/graphics/frame-passes.md "Pass keys": (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
 805559f0 pass_key_target_channels         # hr/port/render/pass_setup.h: (X, C, set) a key's 10 channel bytes from the target format's slots
@@ -1304,6 +1307,7 @@
 80c4d6e0 agl_ssb_set_storage              # docs/direct/pool-users.md: an agl buffer (NVN buffer at +0x50) over a block span, as DKB's agl_ssb_set_storage
 80c4da80 agl_dynamic_block_alloc_c        # work/assets/native/engine-layers.md: (same group)
 80c4df00 agl_span_invalidate              # docs/direct/pool-users.md: InvalidateMappedRange over a block span when its pool is CPU-cached
+80c4df80 list_end_commands                 # replaced by libs' agl::lyr::LayerList::EndRecordedCommands (GUEST_REPLACE)
 80c4e250 storage_block_create             # docs/graphics/light-probes.md "Open questions": the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80c4e570 bake_records_first_index         # docs/graphics/light-probes.md "Open questions": the manager's vtable +0x48 (ptr 0x84c7d5a8): [x0+0x118]*a1 + [x0+0x11c]*a2 + 1, the first record of slot a1, data element a2 (x0 = the manager + 8, so R and R*S # ?)
 80c4e590 bake_records_register            # docs/graphics/light-probes.md "Open questions": the bake-records manager's vtable +0x10: checks a bkres's counts, takes the first free slot (+0x68 == 0), requests its textures (f_80c4ee30), writes element 0 (sub +8) and 1 (sub +0x38) records; returns the slot
@@ -1504,6 +1508,7 @@
 80f5b5a0 wm_world_type_parse              # docs/graphics/shadows.md "The rendering mode": WorldParam WorldType name hash -> index (g_83e7a8e0: 0 None, 1 MainField, 2 Dungeon, 3 unnamed); not the rendering mode
 80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4; docs/graphics/shadows.md "The rendering mode": index 0 MainField, 1 Dungeon, 2 Viewer
 80f69040 sead_device_queue_pools          # work/assets/native/engine-layers.md, games/oot/patches/pools.c: the queue, the display's buffers, the events' pool (0x12, 4 KB), the command memory (0x12) with 32-byte mapped buffers at its end, the shader scratch memory (0x21)
+80f69970 window_interval                   # replaced by libs' agl::BlitWindow::SetPresentInterval (GUEST_REPLACE)
 80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
 80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
@@ -1560,6 +1565,7 @@
 811cc790 occl_query_decide                # games/oot/patches/oot_probes.c (occlusion off): loads the byte that decides the occlusion queries, at six places
 811ef5b0 config_create_ndsr_get           # games/oot/patches/ndsr.c: gsys::ModelSceneConfigParam's CreateNdsr (+0x588, set flag +0x618, inherited through +0x10)
 81207a50 frame_wait_present_acquire       # waits for the previous present, nvnWindowAcquireTexture
+81207c80 window_active_textures            # replaced by libs' agl::BlitWindow::SetNumActiveTextures (GUEST_REPLACE)
 8121d820 phys_query_cast                 # docs/graphics/vfx-sim.md "The collision filter": the ray query object's vfunc +0x70: casts through the hknp world ([[[g_84c9df00]+0xc0]+200]+0xe0, vfunc +0x448) with the query as the filter user data
 8121f060 actor_condition_enable_table_init      # docs/graphics/run-requests.md "Start states": the per-type enable callables at 0x84e4e280 + type * 0x20
 81222cd0 sys_nn_main                      # tools/re/image.py exports (main): nnMain
@@ -2172,7 +2178,10 @@
 8348be50 sead_framework_graphics_init     # docs/direct/boot-to-main-loop.md: the framework's graphics init: NVN device, vi, the window textures, the Presentation Thread
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
+8348c9b0 frame_present_b                   # replaced by libs' agl::DisplayFrame::Present (GUEST_REPLACE)
+8348cb20 frame_timestamps_a                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 8348d430 frame_proc_reset                 # reset requests
+83490800 primary_signal                    # games/oot/patches/frame_submit.c: signals the primary list's event (hr_host_spine_primary_signal)
 8349fef0 zstd_dict_file_read              # work/assets/zstd.md: fills a buffer from the dict file
 834a2e50 thread_sead_entry                # work/assets/native/engine-layers.md: sead thread entry
 834a3060 sead_message_queue_receive       # docs/direct/frame-loop.md, runtime/bench.c: sead's message-queue receive (queue, w1 0: blocking, else a try); where every idle worker thread waits (lr 0x834a3084)
@@ -2200,6 +2209,8 @@
 834bb770 cull_pass_mark                   # hr/port/foliage/cull_dispatch.h: (cmd, on) around cull_pass_calls_a when C+0x138 bit 7: sets cmd+0x183, calls [g_84cad8d8](cmd+0x188, n) unless [g_84ca2dd8] # ?
 834bb830 gfx_immediate_begin              # runtime/render_lists.c: locks the shared immediate command buffer (global+0x500, mutex +0x4e0) and begins it through agl_cmdbuf_begin
 834bb8a0 draw_holder_wait  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+834bbd40 list_event_signal                 # replaced by libs' agl::ListEvent::Signal (GUEST_REPLACE)
+834bbe40 list_event_wait                   # replaced by libs' agl::ListEvent::Wait (GUEST_REPLACE)
 834bc040 storage_block_barrier             # agl::ShaderStorageBlock vfunc +0x58 (vtables 0x84c1ab08, 0x84c52470): nvnCommandBufferBarrier (bits 0x21 for the arg's +4 = 1) when the block's +0x30 is set
 834bc100 ssb_object_name                  # docs/direct/engine-classes.md: agl::ShaderStorageBlock's getName virtual ("agl::ShaderStorageBlock")
 834bc140 ssb_invalidate_none              # games/oot/patches/cull_lists.c: an empty virtual (ret), the blocks' vtable +0x40 the culling code skips when it is this one (an invalidate hook) # ?
@@ -2209,11 +2220,13 @@
 834bcd60 cull_occluder_rect_test          # hr/port/terrain/view_mask.cpp: an occluder cell rectangle through the depth pyramid then the depth grid; 0 = proven visible
 834bcf00 cull_occluder_box_test           # hr/port/terrain/view_mask.cpp: a view-space box's 8 corners through cull_occluder_rect_points, then cull_occluder_rect_test
 834bd0e0 grid_occluder_draw  # libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp: x0 = the view's GridOccluder (+0x608)
+834bf260 conservative_raster               # replaced by libs' agl::RenderManager::SetConservativeRaster (GUEST_REPLACE)
 834bf510 sampler_pool_check  # named by its place in libs (agl_RecordSampler.cpp, agl_WindowBlit.cpp)
 834bf750 desc_register_view               # docs/direct/texture-streaming.md: a texture object of the manager's own over a TextureData copy, initialized and registered: a new id (local shadows, sun cascades)
 834bf9b0 desc_id_release                  # docs/direct/texture-streaming.md: an id's count down; at 0 onto the deferred list (+0xa00 by +0xa60) that f_80557420 drains
 834bfb20 cull_geometry_store_address       # games/oot/patches/pools.c: stores base + offset (a slice's GPU address) into a view's address array: the only CPU write of the array; never runs in OoT (pools.c stops the game if it does)
 834c0540 holder_submit  # libs/src/gsys/gsys_Layer3DEffects.cpp or agl_LayerDisplay.cpp: named by its place there
+834c0660 jobs_begin_list                   # replaced by libs' agl::GpuJobs::BeginList (GUEST_REPLACE)
 834c0e00 star_field_draw  # libs/src/gsys/gsys_Stars.cpp
 834c1070 texture_sampler_refresh       # libs/src/gsys/gsys_MaterialBind.cpp BindSampler: the sampler and the view of a texture whose state word is set are registered anew
 834c1e80 volume_mask_models_draw  # named by its place in libs (gsys_VolumeMask.cpp, gsys_Stars.cpp)
@@ -2561,6 +2574,7 @@
 83b6e7b0 frame_step_getter_a              # nx2/step_readers.py: returns a step of the frame-time object in s0
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
 83b6ea90 frame_global_step                # games/oot/patches/oot_probes.c: the global step the engine reads
+83b6eb50 frame_timestamps_b                # replaced by libs' agl::DisplayFrame::ReadGpuTimestamps (GUEST_REPLACE)
 83b70320 layer_suspend_mask_collect       # docs/graphics/injection.md "Retiring the engine's frame": enabled layers with hash 0x62a726db into +0x110, request +0x118 bit 0 (SeqExecuteSuspend3DLayer and 6 more)
 83b73dc0 lyr_hook_table_ctor_b            # work/assets/native/engine-layers.md 6.1: constructor that takes the hook vtable
 83b73e50 lyr_hook_28                      # work/assets/native/engine-layers.md 6.1: hook slot +0x28

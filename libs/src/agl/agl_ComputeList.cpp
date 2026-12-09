@@ -14,7 +14,7 @@ constexpr u32 kJob_Last = 5;
 constexpr s32 kOwnNumber = -1;
 
 s16 BeginList(GpuJobs& jobs, DrawHolder& holder, u32 kind, s32 sortKey) {
-    return static_cast<s16>(jobs.BeginList(holder, kind, sortKey));
+    return static_cast<s16>(jobs.BeginList(holder, kind, sortKey, false));
 }
 
 /// Whether the parent's dispatches may overlap what the new list does
@@ -54,6 +54,8 @@ void BeginComputeList(DrawHolder& holder, DrawHolder* pParent, u32 kind, u32 opt
     }
     holder.flags187 |= DrawHolder::Flag187_Submit;
 }
+
+s32 GpuJobs::BeginList(DrawHolder& holder, u32 kind, s32 sortKey) { return BeginList(holder, kind, sortKey, true); }
 
 s32 GpuJobs::BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool isHead) {
     __atomic_fetch_add(&kinds[kind].listCount, 1, __ATOMIC_ACQ_REL);

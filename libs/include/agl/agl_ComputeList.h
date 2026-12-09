@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawHolder.h"
+#include "engine/engine_Boundary.h"
 #include "agl/agl_LayerList.h"
 
 namespace agl {
@@ -93,20 +94,22 @@ struct GpuJobs {
     u8 unk440[0x480 - 0x440] = {};
     u8 overlapMode = 0;                          // +0x480: the usual one
 
-    /// Begins a list of GpuJobs (f_834c0660)
-    s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool isHead = false);
-    /// Begins the frame's head lists across all queue kinds (frame_head_begin)
-    void BeginHead(DrawHolder* pHolder);
-    /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced (job_gpu_sync)
-    void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
-    /// Submits what the holder has recorded so far and records on (holder_submit)
-    void Submit(DrawHolder& holder, bool flushes, bool finishes);
-    /// All kinds' waiting lists, by their sort keys (frame_submit_queues)
-    void SubmitWaiting();
-    /// Flushes waiting lists, then submits one handle to the queue (f_80527e90)
-    void SubmitWaitingAndHandle(void* pQueue, const u64* pHandle);
-    /// The lists that have commands (layer_lists_submit)
-    void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
+    /// Begins a list of GpuJobs
+    s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey, bool isHead);
+    /// The game's: BeginList(holder, kind, sortKey, true)
+    GUEST_REPLACE(jobs_begin_list) s32 BeginList(DrawHolder& holder, u32 kind, s32 sortKey);
+    /// Begins the frame's head lists across all queue kinds
+    GUEST_REPLACE(frame_head_begin) void BeginHead(DrawHolder* pHolder);
+    /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced
+    GUEST_REPLACE(job_gpu_sync) void EndList(DrawHolder& holder, u32 kind, s32 listIndex, bool submitsNow);
+    /// Submits what the holder has recorded so far and records on
+    GUEST_REPLACE(holder_submit) void Submit(DrawHolder& holder, bool flushes, bool finishes);
+    /// All kinds' waiting lists, by their sort keys
+    GUEST_REPLACE(frame_submit_queues) void SubmitWaiting();
+    /// Flushes waiting lists, then submits one handle to the queue (the jobs the device's: GetGpuJobs())
+    GUEST_REPLACE(submit_waiting_and_handle) static void SubmitWaitingAndHandle(void* pQueue, const u64* pHandle);
+    /// The lists that have commands (the jobs the device's: GetGpuJobs())
+    GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 kind, const lyr::LayerList* const* ppLists, s32 count, bool flushes, bool finishes);
 
 private:
     void SubmitNow(const DrawHolder& holder, const lyr::LayerList& list, u32 kind);
@@ -150,5 +153,7 @@ struct SubmitCounts {
 extern SubmitCounts g_SubmitCounts;
 
 GpuJobs& GetGpuJobs();
+/// Submits one list (GpuJobs::SubmitLists of it alone)
+GUEST_REPLACE(layer_list_submit) void SubmitLayerList(const lyr::LayerList* pList, u32 kind, bool flushes, bool finishes);
 
 }  // namespace agl

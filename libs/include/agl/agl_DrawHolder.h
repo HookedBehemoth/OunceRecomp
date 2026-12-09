@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawContext.h"
+#include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
@@ -271,7 +272,7 @@ struct RenderManager {
         const u32 index = static_cast<u32>(id) - firstTextureId;
         return pTextures[index < textureCount ? index : 0u];
     }
-    void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;   // f_834bf260
+    GUEST_REPLACE(conservative_raster) void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
 static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
@@ -333,8 +334,8 @@ struct DrawHolder {
     void* GetCommands() { return nvnCommands; }
     /// Records no list any more: what comes goes to the device's own command buffer
     void Detach();
-    void SetRecordingMode(u8 mode);   // cull_pass_mark
-    void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);   // gfx_immediate_end
+    GUEST_REPLACE(cull_pass_mark) void SetRecordingMode(u8 mode);
+    GUEST_REPLACE(gfx_immediate_end) void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
 
     void* pVtable = nullptr;              // +0x000
     u8 stateKind = 0;                     // +0x008: 2: live

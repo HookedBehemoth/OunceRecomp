@@ -35,7 +35,29 @@ GUEST_CALL(test_late) bool Late(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, 
 
 struct Object {
     GUEST_CALL(test_method) u32 Get(u32 index, f32 scale) const;
+    GUEST_REPLACE(test_member) u32 Add(u32 more);
     u32 value = 0;
+};
+
+// The patches: their entries (hos_replace_<label>, hos_hook_<label>) read the arguments from a game call's context and
+// write the result there; test_boundary.cpp defines the functions and calls the entries with a stand-in context
+GUEST_REPLACE(test_replace) f32 Replaced(u64 a, u32 b, f32 c, bool d, const Vec3& v, f64 e, s8 f);
+GUEST_REPLACE(test_replace_big) GUEST_REPLACE(test_replace_big_b) Big ReplacedBig(u64 a, Pair p);
+GUEST_HOOK(test_hook) engine::PatchResult Hooked(void* p);
+GUEST_HOOK(test_hook_result) engine::PatchResult HookedResult(u32 a, engine::HookResult<u64>& result);
+
+// (members as libs declares them: const, an overload, static, virtual; narrow parameters read as AAPCS64 defines them)
+struct Patched {
+    GUEST_REPLACE(test_const) u32 Peek(u32 more) const;
+    GUEST_REPLACE(test_overload) u32 Pick(u8 small, bool flag, u16 mid, s8 tiny);
+    u32 Pick(u32 big);   // (not the patched one: the entry calls the overload of the declared types)
+    GUEST_REPLACE(test_static) static u32 Twice(u16 half);
+    GUEST_REPLACE(test_virtual) virtual u32 Kind() const;
+    virtual ~Patched() = default;
+    u32 value = 0;
+};
+struct PatchedChild : Patched {
+    u32 Kind() const override;
 };
 
 }  // namespace boundary_test

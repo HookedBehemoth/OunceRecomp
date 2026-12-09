@@ -1,8 +1,10 @@
 #pragma once
-// The calls of the game's functions that libs and hrhost declare with GUEST_CALL (libs/include/engine/engine_Boundary.h).
-// ounce tool boundary writes their bodies (guest_calls.cpp in the build folder; docs/boundary.md): each puts its
-// arguments where AAPCS64 places them through a GuestCall, runs the lifted function, and reads the result where AAPCS64
-// returns it. The classification is the generator's (ounce/builder/src/boundary.rs); this only moves bytes
+// The calls of the game's functions that libs and hrhost declare with GUEST_CALL, and the patches they declare with
+// GUEST_REPLACE and GUEST_HOOK (libs/include/engine/engine_Boundary.h). ounce tool boundary writes their code
+// (guest_calls_<shard>.cpp in the build folder; docs/boundary.md): a call puts its arguments where AAPCS64 places them
+// through a GuestCall, runs the lifted function, and reads the result where AAPCS64 returns it; a patch's entry reads its
+// arguments from the game's call through a PatchEntry and writes its result there. The classification is the
+// generator's (ounce/builder/src/boundary.rs); this only moves bytes
 
 #include <bit>
 #include <cstddef>
@@ -42,6 +44,17 @@ uint64_t ToWord(T value) {
     else if constexpr (std::is_enum_v<T>) return ToWord(static_cast<std::underlying_type_t<T>>(value));
     else if constexpr (sizeof(T) <= sizeof(uint32_t)) return static_cast<uint32_t>(value);
     else return static_cast<uint64_t>(value);
+}
+/// the same register read as a parameter of type T: a reference names the memory at its address, a bool is its lowest
+/// bit, a narrower whole number the register's low bits (AAPCS64 leaves the bits above them undefined)
+template <typename T>
+T FromWord(uint64_t word) {
+    if constexpr (std::is_reference_v<T>) return *reinterpret_cast<std::remove_reference_t<T>*>(word);
+    else if constexpr (std::is_same_v<T, bool>) return (word & 1) != 0;
+    else if constexpr (std::is_null_pointer_v<T>) return nullptr;
+    else if constexpr (std::is_pointer_v<T>) return reinterpret_cast<T>(word);
+    else if constexpr (std::is_enum_v<T>) return static_cast<T>(static_cast<std::underlying_type_t<T>>(word));
+    else return static_cast<T>(word);
 }
 }  // namespace detail
 
@@ -144,6 +157,70 @@ public:
 
 private:
     alignas(T) unsigned char m_Bytes[sizeof(T)] = {};
+};
+
+/// A patch's entry: the game's call of a function that libs replaces (GUEST_REPLACE) or runs before (GUEST_HOOK), its
+/// arguments read from the call's context and its result written there, where AAPCS64 puts them. Nothing else of the
+/// context is written: the caller sees the registers PATCH_FUNC's adapter leaves (runtime/patch.h). The context's layout:
+/// hos_guest.h HOS_CTX_X and HOS_CTX_V, which the runtime checks against its own
+class PatchEntry {
+public:
+    explicit PatchEntry(GuestContext* pContext) : m_pBytes(reinterpret_cast<unsigned char*>(pContext)) {}
+
+    /// x<reg> as a parameter of type T (a whole number, an enum, a bool, a pointer or a reference)
+    template <typename T>
+    T Whole(int reg) const {
+        return detail::FromWord<T>(X(reg));
+    }
+    /// a float or a double from v<reg>
+    template <typename T>
+    T Fraction(int reg) const {
+        return detail::FromBytes<T>(V(reg));
+    }
+    /// a homogeneous aggregate: count members of elem bytes, one a register from v<reg>
+    template <typename T>
+    T Fractions(int reg, int count, size_t elem) const {
+        unsigned char bytes[sizeof(T)] = {};
+        for (int i = 0; i < count; i++) std::memcpy(bytes + i * elem, V(reg + i), elem);
+        return detail::FromBytes<T>(bytes);
+    }
+    /// a composite of 16 bytes or fewer: its bytes in order in x<reg> and the next
+    template <typename T>
+    T Words(int reg) const {
+        static_assert(sizeof(T) <= 16);
+        const uint64_t words[2] = {X(reg), sizeof(T) > 8 ? X(reg + 1) : 0};
+        return detail::FromBytes<T>(words);
+    }
+
+    /// the result in x0: a whole number of 4 bytes or fewer zero-extended from 32 bits (w0), a bool 0 or 1
+    template <typename T>
+    void SetWhole(T value) {
+        const uint64_t word = detail::ToWord(value);
+        std::memcpy(m_pBytes + HOS_CTX_X, &word, sizeof word);
+    }
+    /// the result in v0 (s0 or d0), the rest of the register zero
+    template <typename T>
+    void SetFraction(T value) {
+        static_assert(std::is_floating_point_v<T>);
+        std::memset(m_pBytes + HOS_CTX_V, 0, 16);
+        std::memcpy(m_pBytes + HOS_CTX_V, &value, sizeof value);
+    }
+    /// a result larger than 16 bytes: written to the memory the caller gave in x8
+    template <typename T>
+    void SetMemory(const T& value) {
+        static_assert(IsPlain<T>);
+        std::memcpy(reinterpret_cast<void*>(X(8)), &value, sizeof value);
+    }
+
+private:
+    uint64_t X(int reg) const {
+        uint64_t word;
+        std::memcpy(&word, m_pBytes + HOS_CTX_X + 8 * reg, sizeof word);
+        return word;
+    }
+    const unsigned char* V(int reg) const { return m_pBytes + HOS_CTX_V + 16 * reg; }
+
+    unsigned char* m_pBytes;
 };
 
 }  // namespace hrhost

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawHolder.h"
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 // The events a list waits on and a job signals on the GPU
@@ -70,8 +71,8 @@ struct ListEvent {
     /// Its number and value are to be taken again
     void Begin();
     bool IsOfThisFrame() const;
-    void Signal(DrawHolder& holder);   // f_834bbd40
-    void Wait(DrawHolder& holder);     // f_834bbe40
+    GUEST_REPLACE(list_event_signal) void Signal(DrawHolder& holder);
+    GUEST_REPLACE(list_event_wait) void Wait(DrawHolder& holder);
 
 private:
     void Take();

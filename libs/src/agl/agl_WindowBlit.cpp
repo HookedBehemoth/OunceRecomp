@@ -1,4 +1,6 @@
 #include "agl/agl_WindowBlit.h"
+
+#include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 
 #include "agl/agl_GameLayer.h"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include "engine/engine_Boundary.h"
 
 #include "agl/agl_OutputObject.h"
 #include "agl/agl_RenderTarget.h"
@@ -277,7 +278,7 @@ struct RenderPassConfig {
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
 
-    void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;   // f_8028c690
+    GUEST_REPLACE(wait_view_depth) void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;
     u8 reserved40[4] = {};
     agl::TextureFormat reducedChannelByte = agl::TextureFormat::Invalid;   // +0x44: the water and reduced keys' channel 0 byte
     u8 reserved45[3] = {};

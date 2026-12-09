@@ -31,9 +31,13 @@ USES = [
     ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
     ("slot_constant", r"\bk(?:Virtual_\w+|Slot\w*)\s*="),
 ]
+# (hrhost's wrappers: a cast of an untyped pointer to a libs type, which a function declared with libs' types needs not;
+# a patch goes on the libs declaration itself, docs/boundary.md)
+HRHOST_CAST = ("hrhost_cast", r"\b(?:static|reinterpret)_cast\s*<\s*(?:const\s+)?(?:agl|gsys|sead|engine|tera|game|nn)::[\w:]+\s*(?:const\s*)?[*&]+\s*>")
 PATCHES = "games/oot/patches"
 IMAGE_SYMBOLS = f"{PATCHES}/image_symbols.h"
-# (the game functions libs and hrhost call by a GUEST_CALL declaration: the inventory ounce tool boundary writes)
+# (the game functions libs and hrhost call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE or
+# GUEST_HOOK one: the inventory ounce tool boundary writes)
 BOUNDARY = "games/oot/boundary.tsv"
 CALL_LIST = "libs/include/engine/engine_CallList.h"
 CALLS = "libs/include/engine/engine_Calls.h"
@@ -66,7 +70,7 @@ def count(repo):
                 continue
             rel = p.relative_to(repo).as_posix()
             code = strip(p.read_text(encoding="utf-8", errors="replace"))
-            for name, pattern in USES:
+            for name, pattern in USES + ([HRHOST_CAST] if rel.startswith("hrhost/") else []):
                 n = len(re.findall(pattern, code))
                 if n:
                     out[name, subsystem(rel)] += n
@@ -77,13 +81,14 @@ def count(repo):
         out[kind.lower(), "image_symbols"] = len(re.findall(rf"^\s*{kind}\(", image, re.M))
     by_address = collections.Counter(re.findall(r"^\s*(?:IMAGE_FN|IMAGE_DATA|IMAGE_ALIAS)\((0x[0-9a-fA-F]+)", image, re.M))
     out["extra_name", "image_symbols"] = sum(n - 1 for n in by_address.values())
-    # (a guest call per subsystem of the header that declares it: its declared column, file:line)
+    # (a guest call, and a patch (replace, hook), per subsystem of the header that declares it: its declared column,
+    # file:line)
     inventory = repo / BOUNDARY
     if inventory.exists():
         for line in inventory.read_text(encoding="utf-8").splitlines():
             cols = line.split("\t")
-            if cols[0] == "guest_call" and len(cols) == 9:
-                out["guest_call", subsystem(cols[8].rsplit(":", 1)[0])] += 1
+            if cols[0] in ("guest_call", "replace", "hook") and len(cols) == 9:
+                out[cols[0], subsystem(cols[8].rsplit(":", 1)[0])] += 1
 
     call_list = read(CALL_LIST)
     for kind in ("ENGINE_CALL", "ENGINE_SLOT", "ENGINE_DATA", "ENGINE_PLACE", "ENGINE_ADDRESS"):

@@ -16,6 +16,7 @@ host function's prototype. The authoritative description of every macro, mode an
 | Watch every call of a function without changing it | `PATCH_AT` at the function's entry with mode `before` and result `none` | No |
 | Replace a guest function | `PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, [orig,] operand...) { ... }` | No |
 | Replace a function the image exports by name | `PATCH_FUNC_SYM(symbol, aapcs, result, fn, ...) { ... }` | No |
+| Replace a game function with a libs function, or run one before it | `GUEST_REPLACE(label)` or `GUEST_HOOK(label)` on libs' declaration ([the typed boundary](boundary.md#patches)) | No |
 | Implement an SDK function the game imports | `HLE(symbol, effect...) { ... }` | Yes |
 | Answer an SDK function with a constant (no host code: each direct call becomes the constant) | `PATCH_ANSWER(symbol, value, "why");` | Yes |
 | Implement an NVN proc | `NV(name, effect...) { ... }` in `runtime/nvn_native.c` | No |
@@ -34,8 +35,10 @@ PATCH_FUNC_SYM(strlen, aapcs, x0, hos_strlen, as(x0, s)) { return strlen((const 
 PATCH_ANSWER(_ZN2nn3aoc17CountAddOnContentEv, 0, "0: no add-on content");
 ```
 
-To run an engine function as `libs/` code, replace it with a `PATCH_FUNC` whose body calls into `hrhost/`
-(`games/oot/patches/frame_spine*.c`, `frame_submit.c`). `hrhost/` calls the game code that `libs/` does not port
+To run an engine function as `libs/` code, annotate the libs function that does it with `GUEST_REPLACE(label)`
+([the typed boundary](boundary.md#patches)): the build writes the entry and the lift replaces the function. The older
+form, a `PATCH_FUNC` in `games/oot/patches/frame_spine*.c` whose body calls an `extern "C"` entry of `hrhost/`, remains for
+the patches not moved yet. `hrhost/` calls the game code that `libs/` does not port
 through `GUEST_CALL` declarations ([the typed boundary](boundary.md)). See [libs](../libs/README.md) and
 [the module](graphics/hr-in-process.md).
 

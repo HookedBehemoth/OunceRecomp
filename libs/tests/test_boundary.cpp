@@ -1,6 +1,7 @@
 // The boundary's bodies against AAPCS64: the bodies of boundary_fixture.h's GUEST_CALL declarations, written by ounce
 // tool boundary as hrhost's are (libs/meson.build), run against a stand-in for the call (hos_guest_call) that keeps
 // the registers and the stack it is given and answers with the result a case sets
+#include <bit>
 #include <cstring>
 
 #include "boundary_fixture.h"
@@ -62,6 +63,21 @@ void hos_guest_call(const char* pWho, uint64_t, const HosGuestArgs* pArgs, const
     if (g_pIndirect != nullptr) std::memcpy(reinterpret_cast<void*>(pArgs->x[8]), g_pIndirect, g_IndirectSize);
     *pRet = g_Ret;
 }
+// (the game's bodies of the hooked functions: each says it ran)
+int g_OrigRan = 0;
+void hos_orig_test_hook(GuestContext*) { g_OrigRan |= 1; }
+void hos_orig_test_hook_result(GuestContext*) { g_OrigRan |= 2; }
+// (the patches' entries the generator wrote)
+void hos_replace_test_replace(GuestContext*);
+void hos_replace_test_replace_big(GuestContext*);
+void hos_replace_test_replace_big_b(GuestContext*);
+void hos_replace_test_member(GuestContext*);
+void hos_hook_test_hook(GuestContext*);
+void hos_hook_test_hook_result(GuestContext*);
+void hos_replace_test_const(GuestContext*);
+void hos_replace_test_overload(GuestContext*);
+void hos_replace_test_static(GuestContext*);
+void hos_replace_test_virtual(GuestContext*);
 // (the lifted functions the bodies name; the stand-in runs none)
 void f_test_hfa(GuestContext*) {}
 void f_test_big(GuestContext*) {}
@@ -72,6 +88,60 @@ void f_test_even(GuestContext*) {}
 void f_test_late(GuestContext*) {}
 void f_test_method(GuestContext*) {}
 }
+
+// The patches' side: the functions the entries call, and a stand-in for a game call's context (hos_guest.h's layout)
+namespace boundary_test {
+u64 g_A = 0;
+u32 g_B = 0;
+f32 g_C = 0;
+bool g_D = false;
+const Vec3* g_pV = nullptr;
+f64 g_E = 0;
+s8 g_F = 0;
+f32 Replaced(u64 a, u32 b, f32 c, bool d, const Vec3& v, f64 e, s8 f) {
+    g_A = a, g_B = b, g_C = c, g_D = d, g_pV = &v, g_E = e, g_F = f;
+    return 2.5f;
+}
+Big ReplacedBig(u64 a, Pair p) { return Big{a, p.a, p.b}; }
+u32 Object::Add(u32 more) { return value += more; }
+engine::PatchResult g_Hook = engine::PatchResult::Continue;
+void* g_pHooked = nullptr;
+engine::PatchResult Hooked(void* p) {
+    g_pHooked = p;
+    return g_Hook;
+}
+engine::PatchResult HookedResult(u32 a, engine::HookResult<u64>& result) {
+    result.value = 0x1122334455667788 + a;
+    return g_Hook;
+}
+u32 Patched::Peek(u32 more) const { return value + more; }
+u32 Patched::Pick(u8 small, bool flag, u16 mid, s8 tiny) { return value = small + (flag ? 0x1000u : 0u) + (u32(mid) << 16) + u32(tiny + 100); }
+u32 Patched::Pick(u32 big) { return value = big; }
+u32 Patched::Twice(u16 half) { return 2u * half; }
+u32 Patched::Kind() const { return 1; }
+u32 PatchedChild::Kind() const { return 2; }
+}  // namespace boundary_test
+
+namespace {
+struct Context {
+    alignas(16) unsigned char bytes[HOS_CTX_V + 32 * 16];
+    GuestContext* Get() { return reinterpret_cast<GuestContext*>(bytes); }
+    void SetX(int reg, u64 x) { std::memcpy(bytes + HOS_CTX_X + 8 * reg, &x, 8); }
+    u64 GetX(int reg) const {
+        u64 x;
+        std::memcpy(&x, bytes + HOS_CTX_X + 8 * reg, 8);
+        return x;
+    }
+    template <typename T>
+    void SetV(int reg, T v) { std::memcpy(bytes + HOS_CTX_V + 16 * reg, &v, sizeof v); }
+    template <typename T>
+    T GetV(int reg) const {
+        T v;
+        std::memcpy(&v, bytes + HOS_CTX_V + 16 * reg, sizeof v);
+        return v;
+    }
+};
+}  // namespace
 
 int main() {
     // an HFA in s0-s2, a float after it in s3, a reference in x0; the HFA result from s0-s2
@@ -145,6 +215,79 @@ int main() {
     const u32 got = object.Get(4, 0.5f);
     NN_TEST_CHECK(g_Args.xs == 0x3 && g_Args.x[0] == reinterpret_cast<u64>(&object) && g_Args.x[1] == 4);
     NN_TEST_CHECK(g_Args.vs == 0x1 && S(0) == 0.5f && got == 5);
+
+    // a replacement: whole numbers from x (w: the low 32 bits; a bool its low byte; s8 the low byte), a reference
+    // from x, floats from v; a float result in s0, the rest of v0 zero, no other register written
+    Context c;
+    std::memset(c.bytes, 0xee, sizeof c.bytes);
+    const Vec3 v{1, 2, 3};
+    c.SetX(0, 0x0102030405060708), c.SetX(1, 0xffffffff00000009), c.SetX(2, 0x100), c.SetX(3, reinterpret_cast<u64>(&v));
+    c.SetX(4, 0xfffffffffffffffe);
+    c.SetV(0, 7.5f), c.SetV(1, 8.25);
+    hos_replace_test_replace(c.Get());
+    NN_TEST_CHECK(g_A == 0x0102030405060708 && g_B == 9 && g_C == 7.5f && !g_D && g_pV == &v && g_E == 8.25 && g_F == -2);
+    u64 upper = 1;
+    std::memcpy(&upper, c.bytes + HOS_CTX_V + 8, 8);
+    NN_TEST_CHECK(c.GetV<f32>(0) == 2.5f && c.GetV<u64>(0) == std::bit_cast<u32>(2.5f) && upper == 0 && c.GetV<f64>(1) == 8.25);
+    NN_TEST_CHECK(c.GetX(0) == 0x0102030405060708 && c.GetX(5) == 0xeeeeeeeeeeeeeeee);
+
+    // a result above 16 bytes: written to the memory x8 names; a 16-byte composite from x1-x2; one function for
+    // two labels
+    void (*const entries[])(GuestContext*) = {&hos_replace_test_replace_big, &hos_replace_test_replace_big_b};
+    for (auto* pEntry : entries) {
+        Big filled{};
+        c.SetX(0, 4), c.SetX(1, 0xaaaaaaaa00000005), c.SetX(2, 6), c.SetX(8, reinterpret_cast<u64>(&filled));
+        pEntry(c.Get());
+        NN_TEST_CHECK(filled.a == 4 && filled.b == 5 && filled.c == 6);
+    }
+
+    // a member function: the object from x0; a w0 result zero-extended into x0
+    Object counter;
+    counter.value = 0xfffffff0;
+    c.SetX(0, reinterpret_cast<u64>(&counter)), c.SetX(1, 0x7);
+    hos_replace_test_member(c.Get());
+    NN_TEST_CHECK(counter.value == 0xfffffff7 && c.GetX(0) == 0xfffffff7);
+
+    // a const member; an overload by the declared types, its narrow parameters only their low bits (a bool its lowest);
+    // a static member, no object; a virtual member as declared, not the object's override
+    Patched patched;
+    patched.value = 40;
+    c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0xffffffff00000002);
+    hos_replace_test_const(c.Get());
+    NN_TEST_CHECK(c.GetX(0) == 42 && patched.value == 40);
+    c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0xabcdef05), c.SetX(2, 0xfe), c.SetX(3, 0x77770003), c.SetX(4, 0x1ff);
+    hos_replace_test_overload(c.Get());
+    NN_TEST_CHECK(patched.value == 0x5 + 0 + (0x3u << 16) + 99 && c.GetX(0) == patched.value);
+    c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0x01), c.SetX(2, 0x3), c.SetX(3, 0), c.SetX(4, 0);
+    hos_replace_test_overload(c.Get());
+    NN_TEST_CHECK(patched.value == 0x1 + 0x1000 + 100);
+    c.SetX(0, 0x123450007);
+    hos_replace_test_static(c.Get());
+    NN_TEST_CHECK(c.GetX(0) == 14);
+    PatchedChild child;
+    c.SetX(0, reinterpret_cast<u64>(&child));
+    hos_replace_test_virtual(c.Get());
+    NN_TEST_CHECK(c.GetX(0) == 1 && child.Kind() == 2);
+
+    // a hook: Continue runs the game's body after it, the context as the call left it; Replace returns at once
+    g_OrigRan = 0, g_Hook = engine::PatchResult::Continue;
+    c.SetX(0, 0x1234);
+    hos_hook_test_hook(c.Get());
+    NN_TEST_CHECK(g_OrigRan == 1 && g_pHooked == reinterpret_cast<void*>(0x1234) && c.GetX(0) == 0x1234);
+    g_OrigRan = 0, g_Hook = engine::PatchResult::Replace;
+    hos_hook_test_hook(c.Get());
+    NN_TEST_CHECK(g_OrigRan == 0);
+
+    // a hook with a result: a Replace writes HookResult's value where the function returns it; a Continue leaves x0 to
+    // the game's body
+    g_OrigRan = 0, g_Hook = engine::PatchResult::Replace;
+    c.SetX(0, 1);
+    hos_hook_test_hook_result(c.Get());
+    NN_TEST_CHECK(g_OrigRan == 0 && c.GetX(0) == 0x1122334455667789);
+    g_Hook = engine::PatchResult::Continue;
+    c.SetX(0, 1);
+    hos_hook_test_hook_result(c.Get());
+    NN_TEST_CHECK(g_OrigRan == 2 && c.GetX(0) == 1);
 
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

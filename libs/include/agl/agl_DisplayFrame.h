@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agl/agl_DrawHolder.h"
+#include "engine/engine_Boundary.h"
 #include "agl/agl_WindowBlit.h"
 #include "nn/types.h"
 
@@ -92,13 +93,13 @@ struct DisplayFrame {
         return presentMode == PresentMode::Window && pWindow != nullptr && pWindow->isDrawn == 1;
     }
 
-    void Present();                                         // frame_queue_present / f_8348c9b0
-    void ReadGpuTimestamps();                               // f_8348cb20 / f_83b6eb50
-    void SubmitPresent();                                   // frame_present_submit
-    void EndWaitAndGate();                                  // frame_end_wait_and_gate
-    void WaitPresentAcquire();                              // frame_wait_present_acquire
+    GUEST_REPLACE(frame_queue_present) GUEST_REPLACE(frame_present_b) void Present();
+    GUEST_REPLACE(frame_timestamps_a) GUEST_REPLACE(frame_timestamps_b) void ReadGpuTimestamps();
+    GUEST_REPLACE(frame_present_submit) void SubmitPresent();
+    GUEST_REPLACE(frame_end_wait_and_gate) void EndWaitAndGate();
+    GUEST_REPLACE(frame_wait_present_acquire) void WaitPresentAcquire();
     void WaitVsync();                                       // frame_wait_vsync
-    void ProcDraw();                                        // frame_proc_draw
+    GUEST_REPLACE(frame_proc_draw) void ProcDraw();
 };
 static_assert(NN_OFFSETOF(DisplayFrame, pDrawTree) == 0x040);
 static_assert(NN_OFFSETOF(DisplayFrame, presentMode) == 0x050);

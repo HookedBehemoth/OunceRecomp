@@ -1150,15 +1150,20 @@ pub struct PatchSet {
     pub image_fns: Vec<ImageFn>,
     pub vtables: Vec<Vtable>,
     pub guest_fns: Vec<GuestFnDecl>,
-    /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too
+    /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too; and its patches'
+    /// registers (each is one of funcs too), checked against the summaries as the calls are
     pub game_fns: Vec<GuestFnDecl>,
 }
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
-/// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; its columns
-/// kind, label, address, result, registers, stack, symbol, signature, declared
-pub fn boundary_rows(text: &str, rel: &str) -> Res<Vec<GuestFnDecl>> {
+/// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; a replace or
+/// a hook row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK): the function replaced as a PATCH_FUNC replaces it, by the
+/// entry hos_<kind>_<label> the generator wrote (a hook's with orig: hos_orig_<label>, the game's body, runs after it
+/// unless it replaced it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. Columns: kind, label, address, result, registers,
+/// stack, symbol, signature, declared
+pub fn boundary_rows(text: &str, rel: &str) -> Res<(Vec<GuestFnDecl>, Vec<(GuestFnDecl, Func)>)> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
+    let mut patches: Vec<(GuestFnDecl, Func)> = Vec::new();
     let mut header = false;
     for (i, line) in text.lines().enumerate() {
         let at = Where(rel.to_string(), i as u32 + 1);
@@ -1173,8 +1178,8 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<Vec<GuestFnDecl>> {
             header = true;
             continue;
         }
-        if c.len() != 9 || c[0] != "guest_call" {
-            return fail(&at, format!("a row of 9 columns of the kind guest_call, not {line:?}"));
+        if c.len() != 9 || !["guest_call", "replace", "hook"].contains(&c[0]) {
+            return fail(&at, format!("a row of 9 columns of the kind guest_call, replace or hook, not {line:?}"));
         }
         let (label, at) = (c[1], Where(format!("{rel} ({})", c[8]), i as u32 + 1));
         if label.len() == 10 && label.starts_with("f_") && label[2..].chars().all(|ch| ch.is_ascii_hexdigit()) {
@@ -1197,13 +1202,40 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<Vec<GuestFnDecl>> {
             }
             ops.push(GuestOp { reg: reg.to_string(), ty: String::new(), name: String::new() });
         }
+        let result = (result != "none").then(|| result.to_string());
+        if c[0] != "guest_call" {
+            let (kind, hook) = if c[0] == "hook" { ("GUEST_HOOK", true) } else { ("GUEST_REPLACE", false) };
+            if result.as_deref().is_some_and(|r| r.contains('_')) {
+                return fail(&at, format!("{label}: a patch's result is one register, not {}", result.unwrap()));
+            }
+            if patches.iter().any(|p| p.1.addr == Some(addr)) {
+                return fail(&at, format!("{label}: patched twice (the generator refuses it)"));
+            }
+            let func = Func {
+                kind,
+                at: at.clone(),
+                addr: Some(addr),
+                word: None,
+                body: None,
+                symbol: None,
+                name: format!("hos_{}_{label}", c[0]),
+                orig_name: format!("hos_orig_{label}"),
+                result: result.clone(),
+                // (one function may patch two labels: each has an entry of its own)
+                fname: format!("hos_{}_{label}", c[0]),
+                orig: hook,
+                args: ops.iter().map(|o| o.reg.clone()).collect(),
+            };
+            patches.push((GuestFnDecl { kind, at, addr: Some(addr), result, name: format!("{} {}", c[6], label), ops }, func));
+            continue;
+        }
         let name = format!("f_{label}");
         if out.iter().any(|o| o.name == name) {
             continue; // (one function that two declarations call: the generator checked they agree)
         }
-        out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result: (result != "none").then(|| result.to_string()), name, ops });
+        out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result, name, ops });
     }
-    Ok(out)
+    Ok((out, patches))
 }
 
 /// patch_scan.scan_texts: [(file name, text)]
@@ -1216,9 +1248,14 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
         if rel.ends_with(".tsv") {
-            for g in boundary_rows(text, rel)? {
+            let (calls, patches) = boundary_rows(text, rel)?;
+            for g in calls {
                 image_fns.push(ImageFn { at: g.at.clone(), addr: g.addr.unwrap(), name: g.name.clone() });
                 game_fns.push(g);
+            }
+            for (g, f) in patches {
+                game_fns.push(g);
+                funcs.push(f);
             }
             continue;
         }
@@ -1862,7 +1899,9 @@ pub fn func_errors<'a>(ps: &'a PatchSet, exports: &[(String, u64)], bodies: &dyn
         };
         match a {
             Some(a) => {
-                found.insert(a, f);
+                if let Some(o) = found.insert(a, f) {
+                    errs.push((f.at.clone(), format!("{} at {a:#x}: {} ({}:{}) replaces it too", f.kind, o.kind, o.at.0, o.at.1)));
+                }
             }
             None => errs.push((f.at.clone(), format!("{}: the image exports no {}", f.kind, f.symbol.as_deref().unwrap_or("")))),
         }
@@ -2130,7 +2169,21 @@ mod tests {
         assert_eq!((g.image_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "f_b", 1 | 2 | 1 << 36, 7 << 36));
         assert_eq!((g.game_fns[1].result.as_deref(), g.game_fns[1].reads(), g.game_fns[1].writes()), (None, 1 | 1 << 8, 0));
         assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
+        // (a patch's rows: a PATCH_FUNC by its label's entry, a hook's with the game's body as orig; a call of a patched
+        // function too)
+        let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
+                   replace\tb\t0x8002a580\tw0\tx0,s0\t0\thrhost::B\tunsigned int(void *, float)\thrhost/b.h:3\n\
+                   guest_call\tb\t0x8002a580\tw0\tx0,s0\t0\tgsys::B\tunsigned int(void *, float)\tlibs/include/b.h:3\n\
+                   hook\tc\t0x8002a590\tnone\tx0\t0\thrhost::C\tengine::PatchResult(void *)\thrhost/b.h:4\n";
+        let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
+        assert_eq!((g.funcs.len(), g.image_fns.len(), g.game_fns.len()), (2, 1, 3));
+        let (r, h) = (&g.funcs[0], &g.funcs[1]);
+        assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_b", Some("w0"), false, "x0,s0".into()));
+        assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_c", "hos_orig_c", None, true));
+        assert_eq!((r.word, r.body), (None, None));
         let bad = |row: &str| e(&[("b.tsv", &format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n{row}"))]);
+        assert!(bad("replace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
+        assert!(bad("replace\tb\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1\nhook\tc\t0x8002a580\tnone\tx0\t0\tC\tv()\tb.h:2").contains("patched twice"));
         assert!(bad("guest_call\tb\t0x8002a580\tnone\tx0,w0\t0\tB\tv()\tb.h:1").contains("given twice"));
         assert!(bad("guest_call\tb\t0x8002a580\ts1_s2\tx0\t0\tB\tv()\tb.h:1").contains("the result s1_s2"));
         assert!(bad("guest_call\tf_8002a580\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1").contains("label the function"));

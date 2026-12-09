@@ -10,7 +10,6 @@ namespace agl { struct DrawHolder; }
 
 namespace agl {
 
-GUEST_CALL(layer_list_submit) void SubmitLayerList(void* pList, u32 kind, u32 isLast, u32 unk);
 GUEST_CALL(draw_holder_wait) void WaitForHolder(void* pHolder);
 GUEST_CALL(draw_holder_finish) void FinishHolder(void* pHolder);
 GUEST_CALL(layer_display_restart) void RestartLayerDisplay(void* pDisplay);
