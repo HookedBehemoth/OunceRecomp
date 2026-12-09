@@ -554,6 +554,9 @@ enum AttributeType : s32 {
 
 class Emitter;
 
+// The bytes a value of this attribute type takes in a record (vfx_Channel.cpp)
+u32 CalcRecordSize(s32 attributeType);
+
 // What an attribute buffer is set up for (vfx_attr_buffer_init)
 struct AttributeBufferInitInfo {
     ValueSource* pOwner = nullptr;   // an emitter owner, an emitter or a set

@@ -139,11 +139,17 @@ FindResult ParticleAttributeBuffer::FindValue(const void** ppOut, u64 id, Attrib
     return FindResult::Found;
 }
 
+// f_812f07b0: a value the caller writes is copied to the GPU from then on, so its bytes join the dirty range
 FindResult ParticleAttributeBuffer::FindWritableValue(void** ppOut, u64 id, AttributeType type, s32 kind) {
-    const void* pValue = nullptr;
-    const FindResult result = FindValue(&pValue, id, type, kind);
-    if (result == FindResult::Found) *ppOut = const_cast<void*>(pValue);
-    return result;
+    const AttributeChannel* pChannel = nullptr;
+    const FindResult result = FindChannelEntry(&pChannel, id, type, kind);
+    if (result != FindResult::Found) return result;
+    if (pChannel->value.pValue == nullptr) return FindResult::NotFound;
+    *ppOut = const_cast<void*>(pChannel->value.pValue);
+    const u32 begin = pChannel->pDesc->GetOffset();
+    dirtyByteBegin = std::min(dirtyByteBegin, begin);
+    dirtyByteEnd = std::max(dirtyByteEnd, begin + CalcRecordSize(pChannel->pDesc->GetType()));
+    return FindResult::Found;
 }
 
 FindResult ParticleAttributeBuffer::FindFloat(const f32** ppOut, u64 id) const {

@@ -530,13 +530,13 @@ s32 ToValueType(s32 attributeType) {
     }
 }
 
+}  // namespace
+
 // The bytes a value takes in the record (the types 4 to 7 of the file are larger or smaller)
 u32 CalcRecordSize(s32 attributeType) {
     constexpr u32 Sizes[] = {4, 8, 12, 16, 48, 64, 4, 1};
     return attributeType < static_cast<s32>(std::size(Sizes)) ? Sizes[attributeType] : 4;
 }
-
-}  // namespace
 
 u64 CalcNameHash(std::string_view name) { return nn::util::CalculateFarmHashXo64(name.data(), name.size()); }
 
