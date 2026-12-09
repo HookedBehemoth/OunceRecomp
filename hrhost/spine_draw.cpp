@@ -67,11 +67,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_targe
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_begin_view(const void* view, void* holder) {
     agl::record::BeginView(Holder(holder), *static_cast<const agl::record::ViewTargets*>(view));
 }
-extern "C" __attribute__((visibility("default"))) void* hr_host_spine_dta_alloc(void* dta, void* holder, const void* desc, uint32_t flags,
-                                                                               uint64_t caller) {
-    return static_cast<agl::DynamicTextureAllocator*>(dta)->Allocate(static_cast<agl::DrawHolder*>(holder),
-                                                                     *static_cast<const agl::DynamicTextureDesc*>(desc), flags, caller);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_dta_free(void* dta, void* texture) {
     static_cast<agl::DynamicTextureAllocator*>(dta)->Free(*static_cast<agl::DynamicTexture*>(texture));
 }
@@ -133,9 +128,6 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_sampler_
     const int32_t id = agl::RegisterSampler(*static_cast<agl::RenderManager*>(manager), *static_cast<const agl::SamplerDesc*>(desc), name);
     return id == -1 ? 0xffff : id;
 }
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_sampler_register_at(void* manager, uint32_t index, const void* desc, uint32_t hash, const char* name) {
-    return agl::RegisterSamplerAt(*static_cast<agl::RenderManager*>(manager), index, *static_cast<const agl::SamplerDesc*>(desc), static_cast<uint16_t>(hash), name);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_sampler_release(int16_t* id) {
     agl::ReleaseSampler(*id);
 }
@@ -168,12 +160,6 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_target_init
     made.Initialize(static_cast<const uint8_t*>(pTable) + agl::kVirtualTableHeader, level, layer);
     made.Show(*static_cast<const agl::RegisteredTextureData*>(texture), level, layer);
 }
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_compute_list_begin(void* holder, void* parent, uint32_t kind, uint32_t options, int32_t sort_key) {
-    agl::BeginComputeList(*static_cast<agl::DrawHolder*>(holder), static_cast<agl::DrawHolder*>(parent), kind, options, sort_key);
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_end(void* buffer, void* holder, uint32_t has_xlu) {
-    static_cast<agl::DepthBufferDraw*>(buffer)->DispatchEnd(*static_cast<agl::DrawHolder*>(holder), (has_xlu & 1) != 0);
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_depth_grid_bind(const void* grid, void* holder, const void* program, int32_t view) {
     static_cast<const agl::record::DepthGridBlocks*>(grid)->Bind(*static_cast<agl::DrawHolder*>(holder),
                                                                  *static_cast<const agl::ShaderProgram*>(program), view);
@@ -195,8 +181,4 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_blit_copy(v
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_texture(void* holder, const void* program, const void* draw) {
     agl::record::DrawTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::ShaderProgram*>(program),
                              *static_cast<const agl::record::TextureDraw*>(draw));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_draw_reduced_texture(void* holder, const void* draw, uint32_t reduction, float value) {
-    agl::record::DrawReducedTexture(*static_cast<agl::DrawHolder*>(holder), *static_cast<const agl::record::TextureDraw*>(draw), reduction,
-                                    value);
 }
