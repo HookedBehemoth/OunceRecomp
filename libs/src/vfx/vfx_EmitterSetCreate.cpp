@@ -49,8 +49,8 @@ bool CreateList(Emitter*** pppOut, LinearAllocator& allocator, s32 count) {
 Emitter::Emitter(const EmitterOwner* pOwner)
     : m_pParticleAttributes(&m_AttributeBuffer),
       m_pEmitterValueAttributes(&m_EmitterAttributes),
-      m_IsFirstCalc(1),
-      m_IsEmissionStopped(1),
+      m_IsFirstCalc(1),        // f_8125af80: the word at +0x80 is 0x01000001
+      m_IsEmissionEnabled(1),
       m_pOwner(pOwner),
       m_ParticleTail(-1),
       m_Duration(3000000.0f) {

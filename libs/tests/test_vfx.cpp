@@ -1004,7 +1004,7 @@ void TestResourceLoadAndRelease() {
     NN_TEST_CHECK(initSystem.IsInitialized());
     NN_TEST_CHECK(initSystem.GetBufferCount() == 2);
     NN_TEST_CHECK(initSystem.GetGroupCount() == 4);
-    NN_TEST_CHECK(initSystem.GetDuration() == 1.0f);
+    NN_TEST_CHECK(initSystem.GetDuration() == 3000000.0f);
     NN_TEST_CHECK(initSystem.ContextRef().ready == 1);
     NN_TEST_CHECK(initSystem.ContextRef().pGpuHeap != nullptr);
     initSystem.Finalize();

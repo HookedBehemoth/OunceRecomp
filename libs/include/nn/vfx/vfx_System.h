@@ -2108,7 +2108,7 @@ private:
     EmitterSetPool m_EmitterSetPool{};       // +0x648
     ResourceTable m_ResourceTable{};         // +0x670
     DeferredReferenceCountQueue m_DeferredRefQueue{}; // +0x6a8
-    f32 m_Duration = 0.0f;                 // f_812ae2e0: the emitters' and sets' duration
+    f32 m_Duration = 3000000.0f;           // f_812ae2e0: the emitters' and sets' duration (the constructor's, f_80f6beb0)
     u8 m_IsInitialized = 0;
     u8 m_Reserved0705[3] = {};
     s32 m_BufferSlot = 0;

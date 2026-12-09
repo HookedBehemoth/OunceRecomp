@@ -765,8 +765,6 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         }
     }
 
-    m_Duration = 1.0f;
-
     m_IsInitialized = 1;
     return true;
 }
