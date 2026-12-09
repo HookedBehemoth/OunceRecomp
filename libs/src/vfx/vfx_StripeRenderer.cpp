@@ -286,6 +286,7 @@ void StripeARenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
         }
         cmd.DrawArrays(nn::gfx::ToNvnPrimitive(nn::gfx::PrimitiveTopology_TriangleStrip), 0, vertexCount * 2);
     }
+    AfterDraw(pCmd, info);
 }
 
 ParticleStripeList<StripeBPoint> StripeBRenderer::GetList() const {
@@ -354,12 +355,14 @@ void StripeBRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!SetupDraw(pCmd, info)) return;
     GetList().Draw(pCmd->GetNativeCommandBuffer(), vertices, info.drawPass, GetStripeSlot(*pStripeResource, info),
                    *pOptionType == 1);
+    AfterDraw(pCmd, info);
 }
 
 void StripeCRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!SetupDraw(pCmd, info)) return;
     GetList().Draw(pCmd->GetNativeCommandBuffer(), vertices, info.drawPass, GetStripeSlot(*pStripeResource, info),
                    *pOptionType == 1);
+    AfterDraw(pCmd, info);
 }
 
 namespace {
