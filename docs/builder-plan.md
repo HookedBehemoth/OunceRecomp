@@ -54,11 +54,11 @@ A rebuild with nothing changed takes 8 to 10 s, most of it the lift.
 
 ## The game folder
 
-`ounce tool build <out> --direct <ounce_renderer.so> [--module <hookshot_hrhost.so>] --ffmpeg <dir> --dump <file.nup|folder>` makes it:
+`ounce build <game> --out <dir> --dump <file.nup|folder>` makes it (`ounce tool build` underneath; its usage is in `ounce help`):
 
 | Path | What |
 |---|---|
-| the executable (game.toml's `exe`), `ounce_renderer.so`, `image.bin` | the game, its renderer and its image |
+| the executable (game.toml's `exe`), `image.bin` | the game, with the renderer, `libs/` and `hrhost/` linked in, and its image |
 | `romfs/` | the dump's romfs; texture files keep their headers, their texels are zeroed |
 | `prepared/tex/`, `prepared/hollowed.txt` | the texture store, and the romfs files whose texels it holds |
 | `shaders.pack`, `ounce_renderer_*.bin` and `.idx`, `ounce_renderer_shaders.stamp` | [shaders](#shaders) |
@@ -79,8 +79,11 @@ A rebuild with nothing changed takes 8 to 10 s, most of it the lift.
 
 ## The link
 
-The renderer and the executable bind to each other before `main`: the executable exports exactly the rows of
-`renderer/api/host_exports.h`, the renderer only its API (`renderer/meson/ounce_renderer.ver`). Every reference must resolve
+On Linux, `ounce build` links the renderer, `libs/` and `hrhost/` into the executable as static libraries
+(`--static-lib`, `commands.rs` `renderer`). Linked as shared libraries instead (`--direct`, `--module`: Windows' DLL,
+and the release's prebuilt files, `appdir.rs`), the renderer and the executable bind to each other before `main`: the
+executable exports exactly the rows of `renderer/api/host_exports.h` (and, for the module, `link.rs`
+`module_exports`), the renderer only its API (`renderer/meson/ounce_renderer.ver`). Every reference must resolve
 (no `--allow-shlib-undefined`). `checks.rs` says the same before the compiles. The labels rename `f_<address>` to
 `<label>.f_<address>` in the symbol table only.
 

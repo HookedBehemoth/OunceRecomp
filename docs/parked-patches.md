@@ -157,10 +157,8 @@ return address.
 
 - **Idle thread dump.** `stats_after`'s thread dump skipped threads whose last return address was `0x825c6844`,
   where MKW's idle threads wait.
-- **Occlusion grid reader.** The hook on OoT's `agl::utl::DepthBufferEx` reader (`0x80365f00`) declined at once for
-  MKW, which has other code there.
 
-Both were parked for the same reason as the pacer and would come back the same way.
+It was parked for the same reason as the pacer and would come back the same way.
 
 ## TOTK's stand-ins
 
@@ -186,13 +184,13 @@ fused-weapon icon answered "not found" (`hos_blank_cached_icon`), ultrawide HUD 
 ## Present without waiting
 
 **What it did.** `HOS_PRESENT_NOWAIT=1` made `nvnEventGetValue` answer "signaled" at once when called from OoT's
-present poll in `f_805902c0` (`frame_present_submit`, return addresses `0x805904a0` and `0x80590530`; the loop
-`while (nvnEventGetValue(e) != 1) SleepThread(...)` at `0x80590500`). The game could then go on to the next frame
-while this one was replayed. No measurement was recorded.
+present poll in `frame_present_submit` (the loop `while (nvnEventGetValue(e) != 1) SleepThread(...)`). The game could
+then go on to the next frame while this one was replayed. No measurement was recorded.
 
 **Why parked.** Behavior keyed on a return address is not kept.
 
-**To rebuild.** An `instead` row at the poll's call of `nvnEventGetValue`.
+**To rebuild.** The poll is now `libs/` code: `agl::DisplayFrame::SubmitPresent` (`libs/src/agl/agl_DisplayFrame.cpp`),
+under `waitsGpuEvent`. Skip it there behind a setting.
 
 ## Shorter guest sleeps
 

@@ -60,6 +60,9 @@ goldens, recordings) `%LOCALAPPDATA%\ounce\data`. The game folder holds `<exe>.e
 
 ## Known problems
 
+- **OoT does not run on Windows now.** `hrhost/` is not built there (`ounce/builder/src/commands.rs` `renderer`),
+  and OoT needs it. What is missing is in [the module](graphics/hr-in-process.md). The notes below are
+  from before.
 - **3D scenes are slow (about 5 fps in Kokiri Forest on the RTX 3500 laptop).** The picture is right, but a few
   async-compute programs (OoT's light sums, `frame_compute_list_begin`) loop over CPU-visible pools with loads and
   atomics, and on this GPU a shader's access to system memory costs 4.5 times a VRAM load and 75 times a VRAM atomic on a

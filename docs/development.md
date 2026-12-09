@@ -62,7 +62,7 @@ ounce build oot
 ounce run oot
 ```
 
-`ounce build` builds the renderer with Meson, then lifts the game, compiles it and links it, and prepares the game's
+`ounce build` builds the renderer and `libs/` with Meson, then lifts the game, compiles it and links it, and prepares the game's
 texture store from the dump. A rebuild does only what changed: the renderer through Ninja, the code through the object
 cache, and the store only when the dump or the encoder changed. The first build of a game converts its textures,
 which takes several minutes. `ounce run` opens a window with sound and
@@ -82,7 +82,7 @@ To test a change, see [Test OunceRecomp](testing.md). To work on the lifter, see
 
 | Path | What it holds |
 |---|---|
-| `work/<game>/game/` | The game folder: the executable, `ounce_renderer.so`, OoT's `hookshot_hrhost.so`, `image.bin`, the shader caches, and `prepared/`, the texture store |
+| `work/<game>/game/` | The game folder: the executable (the renderer, `libs/` and `hrhost/` linked in), `image.bin`, the shader caches, and `prepared/`, the texture store |
 | `work/<game>/lift/` | The lift's files for the reverse-engineering tools, and the link map |
 | `work/<game>/runs/<name>/` | One run: the log, the timeline and the screenshots |
 | `work/renderer/` | The renderer's Meson build, shared by the games |
@@ -140,6 +140,8 @@ you want. RADV writes the capture to `/tmp`.
 | `ounce/` | `ounce` itself (`ounce/builder`), the lifter (`ounce/lift`), the window (`ounce/gui`) and the game-free checks (`ounce/tests`) |
 | `runtime/` | Horizon, the NVN2 layer, and the hook points a game's patches fill; `runtime/os` is the operating-system layer, `runtime/media` the window, sound and controllers |
 | `renderer/` | The direct back end ([Renderer docs](direct/README.md)) |
+| `libs/` | The game's engine renderer code rebuilt as typed C++ ([libs](../libs/README.md), [reference pages](../libs/docs/README.md)) |
+| `hrhost/` | What connects `libs/` to the game: the calls the patches make into it, and its calls back ([the module](graphics/hr-in-process.md)) |
 | `games/<game>/` | A game: its description, its patches, its labels and its smoke tests |
 | `tools/` | Readers for the game's files (`tools/dump`), reverse-engineering tools (`tools/re`), the shader tools, and the run readers (`crit_path.py`, `launch_time.py`, `direct_picture_check.py`) and the save copier (`oot_saves.py`) |
 | `third_party/` | Upstream code with its own licenses |

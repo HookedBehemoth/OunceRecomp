@@ -19,7 +19,7 @@ PC, from your own copy of the game**.
 
 You need a dump of the game's program `0400486024DEC000`, update v131072, build `e0f3ccfa`; other versions do not work.
 A build takes tens of minutes and about 60 GB of disk; a run uses about 10 GB of RAM. The tools it needs are listed
-in the [development guide](docs/development.md#set-up).
+in the [development guide](docs/development.md#install).
 
 ```sh
 cargo build --release -p ounce --manifest-path ounce/Cargo.toml
@@ -30,7 +30,7 @@ ounce run oot                                           # a window, sound and yo
 ```
 
 The build writes the game folder `work/oot/game`: the game's executable (game.toml's `exe`, `Ocarina of Time`),
-`ounce_renderer.so` and `image.bin`. `ounce run` starts it with the dump's RomFS and a folder for the saves; started by
+with the renderer and the rebuilt engine code (`libs/`, `hrhost/`) linked in, and `image.bin`. `ounce run` starts it with the dump's RomFS and a folder for the saves; started by
 hand it takes these arguments:
 
 | Argument | What it does |

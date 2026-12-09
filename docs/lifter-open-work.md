@@ -13,7 +13,7 @@ Every item must stay correct for these cases:
   reloading every register.
 - **Host functions.** Replaced functions and SDK replacements are counted by their declarations' effects.
 - **Frame readers.** The host sites that read a lifted function's frame (see the constraints table).
-- **Indirect entry.** Any function can still be entered through the function table.
+- **Indirect entry.** A function a code pointer names can be entered from any BLR or BR.
 
 ## Call boundaries
 
@@ -48,8 +48,9 @@ functions at every exit of a full-summary function; it has to come back before t
 
 ## Indirect calls
 
-**Profile-guided promotion.** The runtime's site profiler (`A64_SITE_PROFILE`) writes each BLR site's targets and
-counts. A script turns that into a site-to-dominant-target map, and the lifter emits `target == K ? call f_K : call
+**Profile-guided promotion.** A site profiler records each BLR site's targets and counts (the runtime's
+`A64_SITE_PROFILE` went with the guest-address path in ee842d67f and has to come back). A script turns that into a
+site-to-dominant-target map, and the lifter emits `target == K ? call f_K : call
 target`. The direct path then gets the call-boundary work and inlining.
 
 Sources:
@@ -86,9 +87,8 @@ guaranteed. First step: the leaf subset, on/off.
 - **STLR as a release store**: see the constraints table for its experiment.
 - **The null-call skip before every BLR and BR** (`hos_null_call`, `hos_null_jump`, `runtime/hos_hostcall.c`) exists for a
   game site nobody has identified. Find the site and patch it there, then drop the test.
-- **The render-target slot family key hashes the caller's return address** (`games/oot/patches/rt_slots.c`). It ties
-  the host to the guest's return addresses; a row at the calling site would say it explicitly.
-- **Split `runtime/`** into the OS layer, the renderer's host side and a per-game folder.
+- **Split the renderer's host side out of `runtime/`** (`nvn_native.c` and its helpers). The OS layer is already
+  `runtime/os`, and each game's code is in `games/<game>/patches`.
 - **Build.** `-fsplit-machine-functions` with a profile, hot and cold wrappers, and 2 MB text pages for the lifted code.
   None measured.
 

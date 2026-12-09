@@ -26,8 +26,7 @@ or says *unproven* and names the experiment that decides it.
    store. Few sites are hot.
 6. **A null test before every BLR and BR.** The game reaches a zeroed callback once (see
    [Open lifter work](lifter-open-work.md)); the test is a compare and a predicted branch. Removed by: patching that
-   site. (The guest-address path behind every BLR and the table of every function went after a long play session logged
-   zero guest-address calls but longjmp's, now lifted as `hos_longjmp`.)
+   site.
 7. **Opaque indirect calls.** About one call edge in five is a BLR or BR, mostly through vtables. Each calls a host
    pointer through a register with no promotion, so LLVM cannot inline or keep registers across it. Removed by
    profile-guided promotion.
@@ -48,7 +47,7 @@ or says *unproven* and names the experiment that decides it.
 | Constraint | Why | Status and deciding experiment |
 |---|---|---|
 | Stores before calls to code that reads the context | The callee's inputs, `a64_svc`, the exclusive monitor, the indirect-call path, setjmp stubs, unknown callees and replaced functions read registers from the context | Needed at those sites; elsewhere unproven |
-| Frame pointer chains and guest frames | The host hashes a pool's creation call chain through `x29` (`NV(nvnMemoryPoolInitialize, reads(x29, ...))`); guest calls from host code run below the SP they are given | Needed in those functions; for every other function unproven. Experiment: delete the pairs of full-summary functions, then a verification run |
+| Frame pointer chains and guest frames | Some `NV` procs walk the caller's `x29` chain to name the caller in an error or a log line (`reads(x29, ...)` in `runtime/nvn_native.c`: pools, textures, lists); guest calls from host code run below the SP they are given | Needed in those functions; for every other function unproven. Experiment: delete the pairs of full-summary functions, then a verification run |
 | The cycle barrier | The SDK has count-bounded spin-waits on a plain byte load; a hoisted load would wait out the count instead of seeing the flag | Evidence; keep |
 | STLR stays sequentially consistent | An STLR followed by an LDAR of another address keeps ARM's order only with `xchg` | Unproven: no store-then-load-acquire pattern was looked for. Experiment: emit a release store behind a lift-time switch, then the smoke test and the market benchmark |
 | Unprovable jump tables switch on the offset | An index switch needs the table's facts | Keep until discovery proves more tables |

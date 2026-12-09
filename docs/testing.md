@@ -23,7 +23,7 @@ only, name part of their path, for example `cargo test --manifest-path ounce/Car
 | `audio` | The mixer's deadline, the output section, the voices' filters and wave buffers, which SDL the sound loads |
 | `frame` | Frame pacing above 60 fps, the benchmark mode, the movie count, the widescreen shapes, DLSS's camera math |
 | `input` | Key bindings, rumble, motion, the mouse camera, the sticks' rest, headless shutdown |
-| `nvn` | The NVN layer's pools, buffers, textures and host tables, the render-target slots, host copies into guest memory |
+| `nvn` | The NVN layer's pools, buffers, textures and host tables, the render-target pool's size, host copies into guest memory |
 | `os` | The operating-system layer, the guest FPCR, `setjmp` calls, threads' cores, mutexes and multi-waits, the file system's links |
 | `renderer` | The claims' regions, strict mode, the register-pressure pass, Sirit's SPIR-V, the translator's subgroup IR operations |
 | `host_reads` | What the host reads of the guest context against what its patch declarations say |
@@ -41,6 +41,8 @@ needs it. The SPIR-V headers are `OUNCE_SPIRV_HEADERS`, by default `third_party/
 To add a check, add a `#[test]` to the module of its area. Use the helpers in `ounce/tests/src/lib.rs` to cut source
 text, compile a fixture, and run it. A check of a Python tool stays in Python, in `ounce/tests/py`, and gets a
 one-line test in `python`. Keep checks fast: the whole run takes seconds.
+
+The tests of `libs/` run under Meson, not cargo: see [libs](../libs/README.md#build-and-test).
 
 ## Run the game
 

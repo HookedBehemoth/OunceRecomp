@@ -1,7 +1,7 @@
 # Write a patch
 
 This page shows you how to change what the game does: run host code at a guest instruction, replace a guest function,
-or stand in for an SDK function. Read it before you add or change a declaration in `runtime/`.
+or stand in for an SDK function. Read it before you add or change a declaration in `runtime/` or `games/<game>/patches`.
 
 A patch is a C declaration at file scope in a host source file, next to the host function it runs. The lifter reads
 the declarations with a fixed-grammar scanner (`ounce/lift/src/patch.rs`); the compiler expands the same text into the
@@ -27,12 +27,17 @@ A few real declarations, one per kind:
 
 ```c
 PATCH_AT(0x8009a474, word(0x94ef225b), instead, none, hos_oot_calc_sleep, as(x0, ns), as(k(0x8009a478), lr)) { ... }
-PATCH_AT(0x802640a0, word(0xd503237f), before, none, rt_slots_shadow, as(x0, obj)) { shadow_obj = obj; }
+PATCH_AT(0x8005e9a4, word(0x94d17fa7), before, none, pools_heap_block) { nvn_pool_role_begin(NVN_POOL_ROLE_HEAP, "..."); }
 PATCH_FUNC(0x8005ed00, word(0xd503237f), body(0xa0d86942ab307816), aapcs, x0, spine_dta_alloc,
            orig, as(x0, dta), as(x2, desc), as(x3, flags), as(x30, lr)) { ... }
 PATCH_FUNC_SYM(strlen, aapcs, x0, hos_strlen, as(x0, s)) { return strlen((const char *)GP(s)); }
 PATCH_ANSWER(_ZN2nn3aoc17CountAddOnContentEv, 0, "0: no add-on content");
 ```
+
+To run an engine function as `libs/` code, replace it with a `PATCH_FUNC` whose body calls into `hrhost/`
+(`games/oot/patches/frame_spine*.c`, `frame_submit.c`). `hrhost/` calls the game code that `libs/` does not port
+through `GAME_FN` (`hrhost/game_call.h`, below). See [libs](../libs/README.md) and
+[the module](graphics/hr-in-process.md).
 
 ## Write the declaration
 
@@ -129,8 +134,7 @@ include it. The header uses `#pragma once`, not an include guard: a declaration 
 ```c
 IMAGE_DATA(0x84e5e258, uint64_t, g_scene_owner);    /* extern uint64_t g_scene_owner: the image's bytes there */
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);          /* the lifted function: vt[5] == CODE_PTR(f_ubo_alignment_get) */
-GUEST_VTABLE(JobItem, slot(0x10, none, run));       /* JobItemVt, JobItem; JobItem_run(item), C++ item->run() */
-IMAGE_DATA(0x84c227d0, const JobItemVt, job_item_vtbl_scheduler);   /* item->vt == &job_item_vtbl_scheduler */
+GUEST_VTABLE(T, slot(0x10, none, run));             /* TVt, T; T_run(obj), C++ obj->run() (no OoT header uses it now) */
 ```
 
 - `IMAGE_DATA` is the data itself, read and written in place: name the global, not the GOT slot that points to it.
@@ -148,9 +152,9 @@ IMAGE_DATA(0x84c227d0, const JobItemVt, job_item_vtbl_scheduler);   /* item->vt 
 `GUEST_FN` declares a typed stub for one guest function, in the patch file that calls it:
 
 ```c
-GUEST_FN(0x831cd830, x0, exposure_param_len_a, as(x0, uint64_t, params));
+GUEST_FN(0x8022d9c0, w0, gamedata_get_bool, as(x0, const void *, table), as(x1, uint8_t *, out), as(w2, uint32_t, hash));
 ...
-average(&o->avg[0], a, exposure_param_len_a(params));
+return gamedata_get_bool(table, out, hash);
 ```
 
 The stub sets the declared registers, calls the lifted function directly (no lookup), puts every register back and

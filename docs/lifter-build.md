@@ -8,8 +8,8 @@ inspect and test what the lifter produced. For the general build and run loop, s
 
 | You changed | Run | Typical time |
 |---|---|---|
-| A file in `runtime/`, including `PATCH_AT`, `PATCH_FUNC` and `NV` declarations | `ounce build <game>` | Seconds; plus the partitions a declaration touches |
-| A file in `renderer/` | `ounce build <game>` | The renderer's files, then the link |
+| A file in `runtime/` or `games/<game>/patches`, including `PATCH_AT`, `PATCH_FUNC` and `NV` declarations | `ounce build <game>` | Seconds; plus the partitions a declaration touches |
+| A file in `renderer/`, `libs/` or `hrhost/` | `ounce build <game>` | Those files (Ninja), then the link |
 | The lifter (`ounce/lift`) | `ounce build <game>` | Every partition whose IR changed is compiled again: up to three minutes |
 | The hot list, the dump or the toolchain | `ounce build <game>` | The same: every build lifts, and the cache finds what changed |
 

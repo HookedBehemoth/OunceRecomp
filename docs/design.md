@@ -19,9 +19,12 @@ image: modules loaded at 0x80000000 and relocated, imports bound, replaced SDK f
 lifter: AArch64 -> typed SSA IR -> LLVM IR, one module per partition                          (ounce/lift)
       |  ounce build: LLVM and clang in one process, then lld
       v
-<exe>               the lifted game + runtime/ (Horizon: threads, memory, files, input, audio, display, NVN2)
-ounce_renderer.so  the direct back end (renderer), loaded by the host at start
+<exe>     the lifted game + runtime/ (Horizon: threads, memory, files, input, audio, display, NVN2),
+          linked with the direct back end (renderer/) and, for OoT, the rebuilt engine code (libs/, hrhost/)
 ```
+
+On Linux the back end, `libs/` and `hrhost/` are static libraries of the executable (`ounce/builder/src/commands.rs`
+`renderer`). Windows differs ([Windows](windows.md)); `hrhost/` is not built there yet.
 
 - **The game is a parameter.** Every lift, build and lifter tool takes one game description, `games/oot/game.toml`,
   which names the dump's identity, the title and icon, the function labels, the hot list and the game's patch files. Another dump or another
@@ -60,6 +63,13 @@ through the interface in `renderer/api/`. The back end replays them on Vulkan 1.
 SPIR-V by a fork of Eden's shader recompiler. Its design is in [the back end's architecture](direct/architecture.md),
 its rules and open work in the [direct back end plan](direct-backend-plan.md).
 
+In OoT the engine's own renderer code (gsys, agl, nn::gfx, nn::g3d, nn::vfx, the terrain) is rebuilt as typed C++ in
+`libs/` and runs through `hrhost/`. The game's patches replace the engine functions with `PATCH_FUNC`s that call
+`hrhost/` (`games/oot/patches/frame_spine*.c`, `frame_submit.c`); it calls back into the game through `GAME_FN` and
+`hrhost/spine_system.cpp`. OoT does not run without it. See
+[libs](../libs/README.md), its [reference pages](../libs/docs/README.md) and
+[the module in the game's process](graphics/hr-in-process.md).
+
 ## Rules
 
 - **No game files, keys, or anything made from them leave your PC or enter the repository.** That covers the dump,
@@ -73,8 +83,8 @@ its rules and open work in the [direct back end plan](direct-backend-plan.md).
 - **The CPU saturates first.** The game's threads, the replay and pipeline compiles share the CPU, and extra helper
   threads have lowered the frame rate before. Measure thread counts (with a system profiler) rather than
   raising them by default.
-- **The back end's interface is versioned.** A change to `MkwVkHost` or `MkwVkRenderer` in `renderer/api/vk_api.h` bumps
-  a shared C ABI because the host and `ounce_renderer.so` are built and deployed together; there is no runtime version negotiation.
+- **The back end's interface is one C ABI.** `MkwVkHost` and `MkwVkRenderer` in `renderer/api/vk_api.h` are shared by
+  the host and the back end, which are built and shipped together; there is no runtime version negotiation.
 - **Generated files are regenerated, not edited.** The SPIR-V headers in `renderer/shaders/` (`*_spv.h`) are compiled
   from the shader beside them with glslang; an edit by hand is lost at the next regeneration.
 - **`third_party/` stays as upstream ships it.** Its parts keep their own licenses and notices; add a folder rather than
