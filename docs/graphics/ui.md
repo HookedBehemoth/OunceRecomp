@@ -2,8 +2,7 @@
 
 The HUD, menus and fades are layouts: trees of panes (pictures, texts, groups, captures). libs draws them and writes what
 the shaders read ([libs/docs/ui2d.md](../../libs/docs/ui2d.md)); the hooks are in `games/oot/patches/ui_spine.c`. The game
-still loads layouts, animates them, shapes texts and chooses shaders. With the translated frame off, the game
-draws all of it.
+still loads layouts, animates them, shapes texts and chooses shaders.
 
 - A layer's item `f_802f3ae0` 0x802f3ae0 draws one layout. In Hyrule Field the hearts go when it is left out, and nothing
   of a HUD stays. Only hearts were on the screen there; other elements were not tried this way.
@@ -14,4 +13,4 @@ draws all of it.
 - Every UI layer seen has a 3840 × 2160 space, origin in the center, Y up.
 - The scene fader has a target of its own ("rndr_FaderLayer", made by `f_809ec490`). Who draws into it is not read.
 
-How it meets hr's picture is in [presenting](seam/presenting.md).
+How it meets the 3D picture is in [presenting](seam/presenting.md).

@@ -1,42 +1,33 @@
-# Water: stand-ins, the simulation pass and open questions
+# Water: open questions
 
-How the parts in libs work: [gsys: water](../../libs/docs/gsys-water.md). The old renderer drew the volumes
-but not the surface simulation. This page keeps the sources of the stand-ins, the engine's
-simulation, and what was measured.
+How water volumes and the surface simulation work: [gsys: water](../../libs/docs/gsys-water.md) (`gsys_Water.h`:
+`BuildWaterVolumeViewList`, `WaterVolumeItem`, `UpdateWaterSurface`, `WaterSurfaceBlock`, `WriteViewSystemSlotsEnv`;
+`gsys_SurfaceVfx.h`: the gate, the disturbance and the compute chain). This page keeps the engine code that makes the
+simulation's objects, the surface shader's inputs, and open questions.
 
 Marks: C = read in the game's code; D = seen in a capture; I = inferred; U = unknown. Capture:
 `work/oot/runs/sample_hyrulefield_child`.
 
-## STOPGAP(water-view-test): the per-view list
+## The volumes
 
-The game's list is `gsys::BuildWaterVolumeViewList` (`water_volume_view_list_build` 0x8034cea0). The old renderer drew every
-instance with water-volume shapes: 14 in HF where the game draws 2 (rows 128-175 of the targets differ by the 12 extra;
-where both draw, the texels are equal, D). To fix it, gate a volume by the same per-view bits as its instance's other
-draws (I). Passes: each clears depth to 1 (not the addition pass) and colour to 50000 (surface), 0 / 0 (front info,
-front depth), 0 (addition), (50000, 50000, 0, 0) (merge) (D).
-
-## STOPGAP(water-volume-index): the volume's index
-
-Row 6 of the block and the storage entry hold the index; `gsys::WaterVolumeItem`. The old renderer numbered the volumes 0x40 + k
-(I: only the pairing matters). `water_front_info` therefore differs on every covered texel (HF: 95 against 68). HF
-entries: 94 (0, 1, 0, 145.5), 95 (0, 1, 0, 147.6); 62 (1, 1, 0, 132.8) is not drawn. The registration order is game
-state. Pools: `water_volume_items_init` 0x80c61ad0 (0x40 at obj+0x68, 0x20 at obj+0x18), `f_80c61a10` numbers them.
-
-## STOPGAP(water-sim): view slot 13
-
-`WriteViewSystemSlotsEnv` stores the simulation's output into slot 13 (`gsys_gbuffer_shadow`) while the timer +0x1e4 is
-above 0, else a default. In HF it is id872, 256×256 RGBA16F, x ≈ 0, y and z within ±0.8 (D; I: a ripple gradient). The
-surface program `8303d6314a008f98` samples it. The old renderer bound BlackOpaque, so its water was flat and grey.
+- STOPGAP(water-view-test): the per-view list is `BuildWaterVolumeViewList` (`water_volume_view_list_build` 0x8034cea0).
+  HF draws 2 of the 14 instances with water-volume shapes. Clears (D): depth 1 (not the addition pass), colour 50000
+  (surface), 0 / 0 (front info, front depth), 0 (addition), (50000, 50000, 0, 0) (merge).
+- STOPGAP(water-volume-index): the index is the volume's place in its pool (`WaterVolumeItem`; the rule is in the
+  reference). Pools: `water_volume_items_init` 0x80c61ad0 (0x40 at obj+0x68, 0x20 at obj+0x18), `f_80c61a10` numbers
+  them. HF entries: 94 (0, 1, 0, 145.5), 95 (0, 1, 0, 147.6); 62 (1, 1, 0, 132.8) is not drawn.
+- STOPGAP(water-sim): `WriteViewSystemSlotsEnv` stores the simulation's output into view slot 13 (`gsys_gbuffer_shadow`)
+  while the timer +0x1e4 is above 0, else a default. In HF it is id872, 256×256 RGBA16F, x ≈ 0, y and z within ±0.8 (D; I:
+  a ripple gradient). The surface program `8303d6314a008f98` samples it.
 
 ## STOPGAP(lightmap-slots)
 
 Sampler names 30 and 31 (`gsys_lightmap_diffuse`, `_specular`) are matched by the shading-model set-up but not by
-`draw_material_bind`'s 30 slots ([blocks-environment.md](blocks-environment.md)). Their binder is U; the old renderer bound
-black.
+`draw_material_bind`'s 30 slots ([blocks-environment.md](blocks-environment.md)). Their binder is U.
 
-## Recipe: the water surface simulation (`[scene+0xc58]`)
+## The water surface simulation (`[scene+0xc58]`)
 
-### The object (C)
+### The object (C, engine code)
 
 `water_surface_sim_ctor` 0x80ecc740, `water_surface_sim_init` 0x809e58d0 (from `texdata_model_procedural`). Program
 "water_surface_simulation" in AglShader. Per view (+0x28, stride 0x8b8): velocity pair +8 / +0xc8 (select +0x208) RG16F;
@@ -48,62 +39,29 @@ Velocity, 1 Height, 2, 3 OutImage.
 
 ### The gate (C)
 
-`water_surface_sim_gate` 0x80067160 (`pass_scene_pipeline` +0xccc, +0x3040): returns unless +0xc is 1 and flag bit 3 is
-set (cleared). With any of bits 0x1c0 it sets the timer to 3.0 and runs; below 0 it sets bit 0 (reset request); else it
-subtracts dt and runs. **Disturbance:** `water_surface_vfx_draw` 0x80278650 draws group 0x10000 ("countup") into the
-current velocity texture when `vfx_group_has_emitters` says so (bit 8 of +8); it does nothing while bit 4 is set.
+`water_surface_sim_gate` 0x80067160: returns unless +0xc is 1 and flag bit 3 is set (cleared). With any of bits 0x1c0 it
+sets the timer to 3.0 and runs; below 0 it sets bit 0 (reset request); else it subtracts dt and runs. The chain
+(`pass_mip_chain_compute` 0x800672e0): a reset with bit 0, then SubStep × frames substeps (TYPE 2, then TYPE 1), then
+TYPE 5 writes +0x428 from the height and the height map. HF (D): `27e4d19777b634e0` ×1, `48590e0b8589d6ca` ×5,
+`2872d9926efb8a87` ×1. `water_surface_vfx_draw` 0x80278650 draws the disturbance (group 0x10000, "countup").
 
-### The compute chain: `pass_mip_chain_compute` 0x800672e0 (C)
+### The cUBO
 
-Reset entry with bit 0 (32×32×1), then n = SubStep × (int) frame-time record = 6 substeps: the variation is 1 for the
-first, else 0; with bit 2: 3, 2; TYPE 2, then TYPE 1; velocity and height switch each step. Final: variation 4 (TYPE 5)
-writes +0x428 from the height and the height map. HF (D): `27e4d19777b634e0` ×1, `48590e0b8589d6ca` ×5,
-`2872d9926efb8a87` ×1; velocity RG16F, height R16F, id872 RGBA16F.
+`gsys::UpdateWaterSurface` writes `WaterSurfaceBlock`; all its words matched the HF capture. 0x7c is not written. The
+ripple blocks are all zero in HF; their writer is U.
 
-### The cUBO: `gsys::UpdateWaterSurface` (C)
-
-Words are in `WaterSurfaceBlock`; HF values: 0x00 / 0x04 0 / 0; 0x08 / 0x0c −144 / 448; 0x10 0.9985; 0x14 0.988; 0x18
-1.5; 0x1c 1; 0x20 1626; 0x24 0.04; 0x28 0.02; 0x2c 1; 0x30 800; 0x38 0.045; 0x3c 10; 0x50 (−500, −40, 100, 0.5); 0x60
-(1/900, 1/690, 100, 0); 0x70 (−0.045, 150.61, 36.33). The stage scale: `gsys::CalcStageScale`. 0x7c is not written.
-Ripple blocks: all zero in HF; writer U.
-
-### Steps
-
-Make the textures and blocks; run the gate each frame; run the reset, the n substeps and the final pass; bind the output
-while the timer runs. With no disturbers the ripple blocks are zero.
-
-## The surface colour, measured (HF, `Land_HrlField_ZoraRiver_A_03`, FS `4618c6bbcae37d84`)
+## The surface colour (HF, `Land_HrlField_ZoraRiver_A_03`, FS `4618c6bbcae37d84`)
 
 out.rgb = X.rgb × U.w + U.rgb, U = `gsys_user5` (fog pre-pass's AfterWater: (0, 0, 0, 1) here); X = C blended with the
 volume fog (about 1 %); C = A + (B − A) × t; A = R × c5 +0x1a8 + S; R = h × (`gsys_color_buffer` × c5 +0x80..+0x88) + c5
-+0xc0 × k; S = specular: probe cube (c2+0x98, #469) × c3 +0x400 / +0x404 × c7 +0x24. Probes `%9529 / %9534 / %9539` C;
-`%9504 / %9519 / %9484` A.g, (B − A).g, S.g.
++0xc0 × k; S = specular: probe cube (c2+0x98, #469) × c3 +0x400 / +0x404 × c7 +0x24. S depends on the probe cube, which
+the game blends over frames ([frame-passes](frame-passes.md) W6 / W7).
 
 - The water planes' depth programs (fs `8c76bc51`) are drawn only in `pass_fog_prepass_depth` (D), not in the prepass.
-- S is about twice as high in the game as in the old renderer. Cause: the probe cube. cube.g is 0.308 / 0.146 (right river, game / old renderer)
-  and 0.224 / 0.127 (left); mip 0 layer 0 (0.044, 0.055, 0.068) / (0.090, 0.075, 0.072). It filled the cube once;
-  the game blends faces over frames (frame-passes W6 / W7).
-- Output: right 0.131 0.160 0.195 (game) against 0.056 0.073 0.114; left 0.135 0.140 0.144 against 0.071 0.083
-  0.120.
-
-## The surface colour draw: inputs that differ (D: list 261408 draw 1)
-
-`Land_HrlField_ZoraRiver_A_04`, VS `e7d552678e8e86c2`, FS `8303d6314a008f98`. All VS words and 206 of 223 FS words are
-equal.
-
-| Input | Game | Old renderer | Feeds |
-|---|---|---|---|
-| env 0x408 | 1 | 0 | the cascade lookup (gate: != 0 and the slot-18 texel) |
-| env 0x40c | 1 | 0 | the clustered lights |
-| env 0x3d0, 0x3d4 | 0, 0.02 | 1e30, 0 | the cloud projection's fade-in |
-| slot 5, env 0x290..0x29c | the sim image; (−0.5625, 1.75, 0.0625, 0.0625) | BlackOpaque; 0 | ripple normal, uv = world xz × (0x298, 0x29c) − (0x290, 0x294) |
-| env 0x430..0x438, 0x70c | 0.001, 0.0005, 2; 1 | 0 | receiver offset |
-| slot 11 `gsys_user5` | #4205 | BlackOpaque | 840 texels differ in HF |
-| c7 +0x24 | 1.00822 | 1 | reflection |
-
-State: cull back, LEQUAL with depth write, no blend, 4,062 indices. Env words:
-[blocks-environment.md](blocks-environment.md). Projection textures (slots 7 / 8) are `ShadowClouds.ftxb` (id895) and
-`ShadowHyrule_Child.ftxb` (id898) in HF (`f_8357e250`, `f_8357f660`); the old renderer bound white.
+- `Land_HrlField_ZoraRiver_A_04` (VS `e7d552678e8e86c2`, FS `8303d6314a008f98`): the ripple normal reads slot 5 at
+  uv = world xz × (env 0x298, 0x29c) − (0x290, 0x294), HF (−0.5625, 1.75, 0.0625, 0.0625). Env 0x408 gates the cascade
+  lookup, 0x40c the clustered lights, 0x3d0 / 0x3d4 the cloud projection's fade-in. Projection textures (slots 7 / 8)
+  are `ShadowClouds.ftxb` and `ShadowHyrule_Child.ftxb` in HF (`f_8357e250`, `f_8357f660`).
 
 ## Open questions
 
@@ -111,8 +69,6 @@ State: cull back, LEQUAL with depth write, no blend, 4,062 indices. Env words:
   bits in `RenderPassKey`).
 - The setter of item +0xb8 / +0xc8 / +0xd0 (I: `o_water_volume` shapes; counts match); the model path's parameter tables
   (keys 0x97ec0313, 0x3f97d6c6).
-- The depth format 0x5c of the volume pass (the old renderer used D32F, I). Kokiri's primitive volumes (`g_84ca9c38` /
-  `g_84ca9c30`) are not built.
 - The sim: the ripple lists' writer, bit 7 of the flags, `[a1]+0x1b30` (written by `dynres_a` 0x8034def0),
   `[g_84c9e090]+0x68`, `f_8048f450`.
-- Fog view +0x8a8's base (I: +0x1b0; the old renderer bound set A's MulA).
+- Fog view +0x8a8's base (I: +0x1b0).

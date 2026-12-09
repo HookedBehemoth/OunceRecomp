@@ -31,10 +31,10 @@ bake 6, dynamic_projection 7, dynamic_reflection 8, override_shader 9 (names wit
 
 - **The `_override` set (k 0)**, tried first when render state +0x90 bit 9 is set (`gsys_override_shader`).
 - **A forced set:** byte `[x0+0x2dd]` of the material's owner, when not −1 (C; the setter is not traced).
-- **`computemesh`:** bit 4 adds `<model>_meshlet_mesh_override` as k 3 (I). The old renderer treated it as `mesh`.
+- **`computemesh`:** bit 4 adds `<model>_meshlet_mesh_override` as k 3 (I).
 - **Meshlet options:** k 0 adds `gsys_index_stream_format` (`[[shape+0x18]+0x28]`: v + 1 when v < 3, else 0); k 1
   `gsys_meshlet_process_type` = `_passthrough`, k 3 `_use_prepass`; k 1..3 the attribute bit masks
-  `gsys_meshlet_vertex_attribute_bitmask_0/1/2` = the bytes of shape resource +0x6a0 (C). The old renderer left them free.
+  `gsys_meshlet_vertex_attribute_bitmask_0/1/2` = the bytes of shape resource +0x6a0 (C).
 - **The draw side** (`draw_binding_entries_init` 0x80521a70, `draw_material_bind` 0x8008fc00, C): 23 slot → entry bytes
   (+0x5d0) go to binding +0x3b, and +0x2c..+0x3a are 0..14. The slot is ctx+0x62, or `binding+0x2c[ctx+0x39]`, so slots
   15..22 come only through the override (I). The four shape-list variants pick a recorded list, not a program.

@@ -1,19 +1,17 @@
 # Sky: what is not in libs
 
-The sky's blocks are code: [gsys: environment](../../libs/docs/gsys-environment.md), `gsys_SkyAtmosphere.h`. This page keeps the `STOPGAP` sources, captures and
-open questions. Marks: C = read; I = inferred; U = unknown. `[ca0]` is the cube sky, `[c98]` the main sky.
-
-## `ground_color`
-
-`gsys::ApplySceneRenderingMode` overwrites it in both skies: rgb 0, alpha 1 in modes 1 and 6, else 0. The block's +0x60 is
-rgb and 1 − alpha: (0, 0, 0, 1) outdoors (every capture), (0, 0, 0, 0) in a dungeon (I). SkyParam's file value
-(MainField: (0.5, 0.4, 0.3, 1)) and the constructor's (0.2, 0.2, 0.2, 0) are never drawn. The bake does not use it.
+The sky's blocks, tables and draws are code: [gsys: environment](../../libs/docs/gsys-environment.md),
+`gsys_SkyAtmosphere.h`, `gsys_SkyTables.h` (`pass_sky_lut`, `sky_bake_on_demand`), `gsys_SkyDraw.cpp`, `gsys_Stars.h`
+(`pass_stars`). The ground colour is overwritten in `ApplySceneRenderingMode`; wm+0xb5c is the twilight
+(`WorldEnv`, `CalcTwilight`). This page keeps facts the code does not show and open questions. Marks: C = read;
+I = inferred; U = unknown. `[ca0]` is the cube sky, `[c98]` the main sky.
 
 ## STOPGAP(palette-defaults): values a palette chain lacks
 
-When no palette has a field, the game takes the root struct's value. Its constructor is not found (U).
+When no palette has a field, the game takes the root struct's value. Its constructor is not found (U). Values the
+captures imply:
 
-| Field | Old renderer's default | Evidence |
+| Field | Value | Evidence |
 |---|---|---|
 | `SfParam_far` | 15000 | volume_fog_scene (I) |
 | `SfParam_density` | 0.85 | volume_fog_scene (I) |
@@ -22,10 +20,10 @@ When no palette has a field, the game takes the root struct's value. Its constru
 
 ## The cube sky does not get the SkyParam file
 
-`sky_param_list_apply` 0x80f04250 writes the file's 48 fields (by crc32) into the sky at `[binding+0x18]`, and that is
-`[c98]` only (`texdata_model_procedural` 0x80ddae48). So `[ca0]` keeps `DynamicModifySunColor` (+0x740) = 0 (C, the
-capture). No code stores `[ca0]` into a binding's +0x18. The per-frame copy in `UpdateSceneEnv` copies +0x6c0.. and other
-fields, not +0x638 and +0xa48.
+`sky_param_list_apply` 0x80f04250 (engine code) writes the file's 48 fields (by crc32) into the sky at
+`[binding+0x18]`, and that is `[c98]` only (`texdata_model_procedural` 0x80ddae48). So `[ca0]` keeps
+`DynamicModifySunColor` (+0x740) = 0 (C, the capture). No code stores `[ca0]` into a binding's +0x18. The per-frame copy
+in `UpdateSceneEnv` copies +0x6c0.. and other fields, not +0x638 and +0xa48.
 
 ### Recipe: `WmGlobalParam` writes the static fields of both skies
 
@@ -46,8 +44,7 @@ watch run saw `[ca0]`+0x638 go 0.004 → 0.0018 (HF's `static_mie`). The functio
 ## What stands between the sky draw and the scene target
 
 The sky (`92d275bc`) is not tinted later. Only the fog composite changes its pixels, through the fog pre-pass pair's alpha
-([fog](fog.md)). Clouds are DrawPass 5 effects drawn into that pair. HF (`verify_hf_batch15`), mean of the top 300 rows:
-after the sky (0.096, 0.447, 1.307), after opaque (0.094, 0.380, 1.087), after the composite (0.278, 0.563, 0.943).
+([fog](fog.md)). Clouds are DrawPass 5 effects drawn into that pair.
 
 ## How the clouds are shaded (C, the fragment program `6ede931b`)
 
@@ -61,7 +58,7 @@ The seven HF cloud draws have no shadow pass. The self-shadow is baked into two 
 | A noise texture | c2 +0x68 | a scales the lit colour by 1 + (a − 1) × u7 +0xb0 |
 | Sky table, two froxel volumes, water volume | c2 +0x80, +0x90, +0x98, +0xe0 | fog, sky fade |
 | `gsys_user1` | FS storage 0 (c0 +0x540) | the sky's SH |
-| u7 | sun direction +0x00, colour +0x40, tints +0x80, +0x90, scalars +0x8c.. | STOPGAP(vfx-cb3) |
+| u7 | sun direction +0x00, colour +0x40, tints +0x80, +0x90, scalars +0x8c.. | STOPGAP(vfx-cb3) in [vfx](vfx.md) |
 | u16 | +0x1c (ShaderParam7) | scales the sun and horizon terms |
 
 - **Sun term:** the sun's travel in the sheet's tangent frame. A negative component times LgtA, a positive times LgtB; sums
@@ -70,23 +67,14 @@ The seven HF cloud draws have no shadow pass. The self-shadow is baked into two 
   clamped, times LgtA or LgtB; + 5 × luminance of the sum × the ambient tint.
 - **Alpha:** sat(Texture0.a × Generic6.w × Generic9.x) × Generic9.x; discarded at 0.
 
-All uniform words of the seven draws equal what the old renderer computed. Not compared: the ambient record, the volumes, the water result.
-
-## Stars and the system blocks
-
-- `pass_stars` 0x80663980 (stage 0x10) records only when `[[scene+0xc38]+0x700] == 1`; no capture has one (needs night).
-- agl, vfx, sky and post programs get the view's blocks from `sysbind_system` 0x80101ec0: c7 the per-view small block,
-  c12 `gsys_context` (`view+0x3e0`), c15 `gsys_environment` (`[ctx+0x598]`, sets its first-bind flag). Effects read c12 and
-  c15; sky programs do not. It also binds the textures "SkyInscatter" (location 12) and 流体密度, 流体速度, 水面速度, 室内マスク.
-
 ## Open questions
 
 - **`[sky+0xbc0]` bits 0–2:** no writer found (0x1130060 at construction; bit 2 set for the cube sky). The Sage Room bakes
   the table but records no sky draw.
-- **wm+0xb5c** (sky +0x860): `f_83445180` over the palette's time window; not read. The old renderer kept 0 (I).
 - **wm+0xcf8 bit 0** zeroes SfParam_density. Its writer is not read.
 - **FogStart / FogEnd blend paths** (0x803daf..0x803db10c): not read; a still scene does not take them (I).
 
 ## Old section names
 
-"the rendering-mode apply" and STOPGAP(sky-ground): `ground_color`. "WmGlobalParam writes the static fields": the recipe above.
+"the rendering-mode apply" and STOPGAP(sky-ground): the ground colour, now `ApplySceneRenderingMode`.
+"WmGlobalParam writes the static fields": the recipe above.

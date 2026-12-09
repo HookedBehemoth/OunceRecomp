@@ -44,7 +44,7 @@ work/venv/bin/python -I tools/dump/pass_manifest.py join work/oot/runs/manifest 
 
 ## The frame's passes
 
-This table is the pass order for the step-by-step verifier. Each row is one pass of present 1500 in the three captures
+This table is the game's pass order. Each row is one pass of present 1500 in the three captures
 that log a call chain for every record: `work/oot/runs/seed_kokiri_day` (K), `seed_dekutree` (D) and
 `seed_hyrulefield_child` (H). A row's pass is the first function in the record's `bt` chain that owns the work. A helper
 such as `pass_draw_inline`, `pass_key_draw` or `pass_rt_setup` is never the owner. Job draws join their `job call` by
@@ -60,76 +60,75 @@ How to read the table:
   comes from the events in `work/assets/native/engine-frame.md` section 5, not from the row order.
 - **Work.** Counts for K / D / H: `d` draws, `j` job draws, `x` dispatches, "—" not in that frame.
 - **Target.** Format and size where known.
-- **hr.** The step of the deleted old renderer that drew the pass; "—" means it did not draw it.
 
-| # | List | Pass (owner, address) | Work K / D / H | Programs | Target | hr |
-|---|---|---|---|---|---|---|
-| 1 | W k5 | `cull_grass_cut_dispatch` 0x80582be0 | 1x / 1x / 1x | `383a5669` (K), `b6122162` | storage | — |
-| 2 | W k5 | `cull_dispatch_lists` 0x80583e70 | 2x / 2x / 2x | `44511d69`, `4247f1b4` | storage | step 2 |
-| 3 | W k5 | `vegetation_mesh_placement` 0x808833e0 | 7x / 7x / 9x | `d5a9475f`, `521f8ef5`, … | storage | step 2 |
-| 4 | W k5 | `cull_dispatch_lists`, second call | 2x / 2x / 2x | `cb2e06dd`, `f0fed2bb` | storage | step 2 |
-| 5 | W | `pass_occlusion_depth` 0x802ad740 | 1d / 1d / 1d | `d31709d4` | occlusion depth 256×144 | — |
-| 6 | W | Occlusion queries, `f_80684a40` | 58d / 11d / 41d | `950563ab` |  | — |
-| 7 | W | `f_80291fc0` | 1x / 1x / 1x | `6ccba775` | — | — |
-| 8 | W | 80×45 pair, `f_80292ef0` then `f_80291fc0` | — / 1d + 78d / — | `02887b95`, `0777e778` | colour, depth | — |
-| 9 | W | `pass_sky_lut` 0x802a1ab0 | 2d / 2d / 2d | `37178ba0` | sky LUTs 256×256 | step 3 |
-| 10 | W | sky_analyze, dispatched at 0x80291768 (`pass_vegetation_compute`) | 1x / 1x / 1x | `499dbfd0` | storage | step 3 |
-| 11 | W | `pass_env_cube_capture_face` 0x80288e50: key jobs, `sky_draw`, vfx (`scene_listener_draw` 0x80279e10), `bake_light_cube_draw` 0x8098bff0 | 73j + 8d / 85j + 37d / 143j + 64d | key jobs; `92d275bc`; `1db60f10`, `b3478a14` | cube face colour, depth | step 4, partial |
-| 12 | W k5 | `view_frustum_cluster_dispatch` 0x80295f30 | 2x / 2x / 2x | `138596a0`, `7984161d` | storage | — |
-| 13 | W | `pass_env_cubemap` 0x8025fee0 | 16d / 16d / 16d | `1edafd48` | probe cube 128×128×6 mips | step 4 |
-| 14 | M | `water_surface_vfx_draw` | — / 1d / — | `a4183d92` | water sim 256×256 | — |
-| 15 | M | `pass_depth_probes` 0x802867f0 | 6j + 1d / — / 10j + 1d | `9516beb5`, `9b758a5b` | depth 480×270; RG32F | — |
-| 16 | M | `pass_sky_a` 0x802b8eb0 (vfx draw) | 1d / 3d / — | `156c6f1c` | 512×512 RGBA16F | — |
-| 17 | M k5 | `vfx_compute_2x1` 0x81260fc0 | 5x / 7x / 1x | `cc627640`, `76b54f5b`, … | storage | — |
-| 18 | M k5 | `pass_mip_chain_compute` 0x800672e0 (water surface) | 7x / 7x / 7x | `48590e0b` ×5, `27e4d197`, `2872d992` | 256×256 | — |
-| 19 | M k5 | `env_cube_exposure_pass` 0x802952b0 | 1x / 1x / 1x | `ab7699ee` | storage | step 4 |
-| 20 | M k5 | `cull_gpu_dispatch` 0x80364080 | 1x / 1x / 1x | `4b03b304` | storage | — (CPU bake) |
-| 21 | M k5 | `pass_fluid_sim` 0x802adf20 | 7x / 7x / 5x | `6f2a263d`, `0f3a461a`, `45ab4d73`, … | 512×512 | — |
-| 22 | M k5 | `vfx_compute_2x1`, second batch | 45x / — / 106x | `755a777a`, … | storage | — |
-| 23 | M | `pass_compute_12x1` 0x8067ffb0 | clear + 1x, all three | `f78bce74` | clears scene colour and depth | — |
-| 24 | M | `job_occlusion_grid_dispatch` 0x8067c310 | 1x / 1x / 1x | `3237af3d` | storage | — |
-| 25 | M | `pass_opaque` 0x806685b0 (ZPrePass keys 5, 6) | 491j / 243j / 861j | `9516beb5`, … | scene depth | step 5 |
-| 26 | M | `pass_sun_occlusion_clear` 0x80660190 | 1x / 1x / 1x | `82a3a0b9` | storage | step 6 |
-| 27 | M | `pass_linear_depth` 0x802a9520 | 1d / 1d / 1d | `cd9a8335` | linear depth R32F | step 7 |
-| 28 | M | `pass_half_nld_max` 0x802a48b0 | 2d / 2d / 2d | `f2ba477f`, `a336b54d` | 960×540 half depths; 480×270 | step 7 |
-| 29 | M | `pass_occlusion_grid_gather` 0x8067d890 | 3x / 3x / 3x | `8df993dd`, `3018813b`, `fd958faa` | storage | — |
-| 30 | M k5 | `f_8065e9a0` | — / — / 1x | `ba798e13` | R8 1920×1080 | — |
-| 31 | M k5 | `pass_ssao_chain` 0x802a0590 | 5x / 5x / 5x | `de8569e5`, `bf75a630`, `171c34b2` | R8 960×540 | step 8 |
-| 32 | M | `pass_closest_surface` 0x80299510 (draws at `f_8029fef0`) | 30d / — / 10d | `3953931c`, `d7203064`, … | 480×270; result RGBA32F | step 10, partial |
-| 33 | M | `pass_sun_shadow` 0x80668fc0 (keys 1–4) | 109j / — / 376j | key jobs | D16 1600×1600×3 | step 9 |
-| 34 | M k5 | `volume_fog_chain_record` 0x802b22a0 | 4x / 4x / 4x | `ee7764a6`, `735456b1`, `27ee9883`, `1e2fcee3` | volumes | step 11 |
-| 35 | M k5 | `exposure_pass_sum_c` 0x802b69c0, `_b` 0x80294720, `_a` 0x80293f10 | 3x / 1x / 3x | `aba5e6af`, `435a0138`, `59207944` | storage | — |
-| 36 | M k5 | `light_visibility_pass` 0x80658660 | 1x / 1x / 1x | `6214a97b`, `612a27de` (D) | storage | — |
-| 37 | M | `pass_local_shadow` 0x80255be0, `pass_local_shadow_depth` 0x802640a0 | 1 light, 19d / 4 lights, 25d / 2 lights, 22d | depth draws; resolve `bd776aa6` (K), `a3823aaf` (D), `616e54fd` (H) | depth 1024²; shadow mask RGBA8 | — |
-| 38 | M | `sky_draw` 0x802a5e20 | 1d / 1d / 1d | `92d275bc` | clears 480×270; scene colour | step 12 |
-| 39 | M | `pass_wet_mask` 0x80669b80 | 1d / — / 1d | `8f46e44a` (K), `0df05371` (H) | RGBA8 480×270 | — |
-| 40 | M | `pass_deferred_lighting` 0x8066bec0 | 1d / 1d / 1d | `f398b3f8` (K), `dba8de00` (D), `7501e066` (H) | shadow mask | step 9, the mask only |
-| 41 | M | `pass_deferred_lighting`, second group | — / 3d + 1d / — | `eb4da9fa`, `ac9ead36`, `1a06cf19`; `3a537638` | 960×540 | — |
-| 42 | M | `pass_fog_prepass_depth` 0x8028a7f0 | 5d / — / 6d | `82d6442d`, `6393d9f1` | FogPrePass depth | step 13, the clear only |
-| 43 | M | `pass_skin_shading` 0x8028ca00, blurs at `f_8028fd90` | 9d / 6d / 6d | `493d45d6`, `baa8a431`, `1a291c2d`, `f049ae0c`; `fd111287`, `8a5ced89`, `6bb1b84c` | RGBA8; 480×270 | — |
-| 44 | M | `pass_fog_half_depth` 0x80289590 | 5d / — / 5d | `82d6442d`, `6393d9f1` | depth 960×540 | — |
-| 45 | M | `pass_reduce_prepass` 0x8027a310 (vfx) | 6d / — / 3d | `3adaa2cc`, … | RGBA16F 960×540 | — |
-| 46 | M | `pass_fog_water` 0x8028b110, with `pass_fluid_depth` 0x802ad020 and `pass_fluid_fog` 0x80295650 | 16d / 2d / 200d | `7732511a`, `0e5d6287`, `128f711b`, vfx | BeforeWater, AfterWater; fluid depth | step 13, partial |
-| 47 | M | `f_802a81e0` | 1d / 1d / 1d | `d930e2ba`, `b565bc4f` (D) | 120×68 | — |
-| 48 | M | `pass_opaque_xlu` 0x80a47660 colour keys (0x14–0x17) | 434j / 227j / 862j | `18852c40`, … | scene colour | step 12 |
-| 49 | M | `pass_scene_dispatch` 0x8065fa70 | 1x / 1x / 1x | `600f56f6` | storage | — |
-| 50 | M | `f_802a7380` | 1d / 1d / 1d | `1c3387c4` | scene colour | step 13 |
-| 51 | M | `f_802ab030`, then occlusion queries `f_80684b20` | 1d + 58d / 1d + 11d / 1d + 41d | `3a537638`, `950563ab` | 480×270 | — |
-| 52 | M | `pass_half_color` 0x802a3700 | 1d / 1d / 1d | `ba5be890` | 960×540 | step 12 |
-| 53 | M | `pass_water_depth_copy` (vfx) | 4d / — / 2d | `eb5d8904`, `3bc546b9`, `b26602e2`, `88d8dec2` | half colour | — |
-| 54 | M | `pass_scene_layers_b` 0x80668370 (keys 0x18, 0x19) | 5j / — / 6j | `3fa847b7`, `dbecf016`, … | scene colour | step 12 |
-| 55 | M | `layer_scene_layers` 0x80070350, first job group | 21j / 0j / 20j | `cbb53b25`, `978ec177`, … | scene colour | step 12 |
-| 56 | M | `pass_half_color`, second | 1d / — / 1d | `ba5be890` | 960×540 | — |
-| 57 | M | `layer_scene_layers`, second job group (key 0x1d by count, I) | 5j / 6j / 15j | `56a351bf`, … | scene colour | — |
-| 58 | M | `pass_vrs_bilateral` 0x802740c0: k5 `f_8067e030`; draw at `f_802757d0` | 2x / 2x / 2x + 1d | `0ba2f076`, `53fcaee4`; `d0cc4f48` | storage | — |
-| 59 | M | `pass_dof` 0x80280270 | 2d / 2d / 2d | `65ecafe5`, `fde3faeb` | 960×540; then scene colour | present |
-| 60 | M | `pass_fog_type3` 0x802a54e0 | 1d / 1d / 1d | `1371acdc` | scene colour | — |
-| 61 | M | Vfx at `f_8027c330` (`layer_post_effects`) | 9d / 7d / 7d | `9cc0bbc4`, `3c7a05d5`, … | scene colour | — |
-| 62 | M | `pass_bloom_detect` 0x8026a9e0, `pass_bloom_blur` 0x80267200 | 16d / 16d / 16d | `3d60e929`; `0ec6887a`, `90fcf91a`, `3fd7fda7`; `327d63b5` | 480×270 down to 30×16, then up | present |
-| 63 | M | `f_8027f3a0`: `f_809ed4d0`, `f_809d0690` | — / — / 1d + 11d | `e598b4cf`; `ed2f2161`, `85cafcc3`, … | 1×1 | — |
-| 64 | M | `pass_copy_aa` 0x802abe30 | 1d / 1d / 1d | `e3e07e0e` (hdr_compose) |  | present, the tonemap |
-| 65 | M | `smaa_ndsr_blend_dispatch` 0x81503720 | 3x / 3x / 3x | `26fe0c70`, `685adb41`, `e7a39928` | edges, weights, result #649 | present, SMAA |
-| 66 | G | `pass_final_blit` 0x80285b00 | 1d / 1d / 1d | `3a537638` | window, reads #649 | present |
+| # | List | Pass (owner, address) | Work K / D / H | Programs | Target |
+|---|---|---|---|---|---|
+| 1 | W k5 | `cull_grass_cut_dispatch` 0x80582be0 | 1x / 1x / 1x | `383a5669` (K), `b6122162` | storage |
+| 2 | W k5 | `cull_dispatch_lists` 0x80583e70 | 2x / 2x / 2x | `44511d69`, `4247f1b4` | storage |
+| 3 | W k5 | `vegetation_mesh_placement` 0x808833e0 | 7x / 7x / 9x | `d5a9475f`, `521f8ef5`, … | storage |
+| 4 | W k5 | `cull_dispatch_lists`, second call | 2x / 2x / 2x | `cb2e06dd`, `f0fed2bb` | storage |
+| 5 | W | `pass_occlusion_depth` 0x802ad740 | 1d / 1d / 1d | `d31709d4` | occlusion depth 256×144 |
+| 6 | W | Occlusion queries, `f_80684a40` | 58d / 11d / 41d | `950563ab` |  |
+| 7 | W | `f_80291fc0` | 1x / 1x / 1x | `6ccba775` | — |
+| 8 | W | 80×45 pair, `f_80292ef0` then `f_80291fc0` | — / 1d + 78d / — | `02887b95`, `0777e778` | colour, depth |
+| 9 | W | `pass_sky_lut` 0x802a1ab0 | 2d / 2d / 2d | `37178ba0` | sky LUTs 256×256 |
+| 10 | W | sky_analyze, dispatched at 0x80291768 (`pass_vegetation_compute`) | 1x / 1x / 1x | `499dbfd0` | storage |
+| 11 | W | `pass_env_cube_capture_face` 0x80288e50: key jobs, `sky_draw`, vfx (`scene_listener_draw` 0x80279e10), `bake_light_cube_draw` 0x8098bff0 | 73j + 8d / 85j + 37d / 143j + 64d | key jobs; `92d275bc`; `1db60f10`, `b3478a14` | cube face colour, depth |
+| 12 | W k5 | `view_frustum_cluster_dispatch` 0x80295f30 | 2x / 2x / 2x | `138596a0`, `7984161d` | storage |
+| 13 | W | `pass_env_cubemap` 0x8025fee0 | 16d / 16d / 16d | `1edafd48` | probe cube 128×128×6 mips |
+| 14 | M | `water_surface_vfx_draw` | — / 1d / — | `a4183d92` | water sim 256×256 |
+| 15 | M | `pass_depth_probes` 0x802867f0 | 6j + 1d / — / 10j + 1d | `9516beb5`, `9b758a5b` | depth 480×270; RG32F |
+| 16 | M | `pass_sky_a` 0x802b8eb0 (vfx draw) | 1d / 3d / — | `156c6f1c` | 512×512 RGBA16F |
+| 17 | M k5 | `vfx_compute_2x1` 0x81260fc0 | 5x / 7x / 1x | `cc627640`, `76b54f5b`, … | storage |
+| 18 | M k5 | `pass_mip_chain_compute` 0x800672e0 (water surface) | 7x / 7x / 7x | `48590e0b` ×5, `27e4d197`, `2872d992` | 256×256 |
+| 19 | M k5 | `env_cube_exposure_pass` 0x802952b0 | 1x / 1x / 1x | `ab7699ee` | storage |
+| 20 | M k5 | `cull_gpu_dispatch` 0x80364080 | 1x / 1x / 1x | `4b03b304` | storage |
+| 21 | M k5 | `pass_fluid_sim` 0x802adf20 | 7x / 7x / 5x | `6f2a263d`, `0f3a461a`, `45ab4d73`, … | 512×512 |
+| 22 | M k5 | `vfx_compute_2x1`, second batch | 45x / — / 106x | `755a777a`, … | storage |
+| 23 | M | `pass_compute_12x1` 0x8067ffb0 | clear + 1x, all three | `f78bce74` | clears scene colour and depth |
+| 24 | M | `job_occlusion_grid_dispatch` 0x8067c310 | 1x / 1x / 1x | `3237af3d` | storage |
+| 25 | M | `pass_opaque` 0x806685b0 (ZPrePass keys 5, 6) | 491j / 243j / 861j | `9516beb5`, … | scene depth |
+| 26 | M | `pass_sun_occlusion_clear` 0x80660190 | 1x / 1x / 1x | `82a3a0b9` | storage |
+| 27 | M | `pass_linear_depth` 0x802a9520 | 1d / 1d / 1d | `cd9a8335` | linear depth R32F |
+| 28 | M | `pass_half_nld_max` 0x802a48b0 | 2d / 2d / 2d | `f2ba477f`, `a336b54d` | 960×540 half depths; 480×270 |
+| 29 | M | `pass_occlusion_grid_gather` 0x8067d890 | 3x / 3x / 3x | `8df993dd`, `3018813b`, `fd958faa` | storage |
+| 30 | M k5 | `f_8065e9a0` | — / — / 1x | `ba798e13` | R8 1920×1080 |
+| 31 | M k5 | `pass_ssao_chain` 0x802a0590 | 5x / 5x / 5x | `de8569e5`, `bf75a630`, `171c34b2` | R8 960×540 |
+| 32 | M | `pass_closest_surface` 0x80299510 (draws at `f_8029fef0`) | 30d / — / 10d | `3953931c`, `d7203064`, … | 480×270; result RGBA32F |
+| 33 | M | `pass_sun_shadow` 0x80668fc0 (keys 1–4) | 109j / — / 376j | key jobs | D16 1600×1600×3 |
+| 34 | M k5 | `volume_fog_chain_record` 0x802b22a0 | 4x / 4x / 4x | `ee7764a6`, `735456b1`, `27ee9883`, `1e2fcee3` | volumes |
+| 35 | M k5 | `exposure_pass_sum_c` 0x802b69c0, `_b` 0x80294720, `_a` 0x80293f10 | 3x / 1x / 3x | `aba5e6af`, `435a0138`, `59207944` | storage |
+| 36 | M k5 | `light_visibility_pass` 0x80658660 | 1x / 1x / 1x | `6214a97b`, `612a27de` (D) | storage |
+| 37 | M | `pass_local_shadow` 0x80255be0, `pass_local_shadow_depth` 0x802640a0 | 1 light, 19d / 4 lights, 25d / 2 lights, 22d | depth draws; resolve `bd776aa6` (K), `a3823aaf` (D), `616e54fd` (H) | depth 1024²; shadow mask RGBA8 |
+| 38 | M | `sky_draw` 0x802a5e20 | 1d / 1d / 1d | `92d275bc` | clears 480×270; scene colour |
+| 39 | M | `pass_wet_mask` 0x80669b80 | 1d / — / 1d | `8f46e44a` (K), `0df05371` (H) | RGBA8 480×270 |
+| 40 | M | `pass_deferred_lighting` 0x8066bec0 | 1d / 1d / 1d | `f398b3f8` (K), `dba8de00` (D), `7501e066` (H) | shadow mask |
+| 41 | M | `pass_deferred_lighting`, second group | — / 3d + 1d / — | `eb4da9fa`, `ac9ead36`, `1a06cf19`; `3a537638` | 960×540 |
+| 42 | M | `pass_fog_prepass_depth` 0x8028a7f0 | 5d / — / 6d | `82d6442d`, `6393d9f1` | FogPrePass depth |
+| 43 | M | `pass_skin_shading` 0x8028ca00, blurs at `f_8028fd90` | 9d / 6d / 6d | `493d45d6`, `baa8a431`, `1a291c2d`, `f049ae0c`; `fd111287`, `8a5ced89`, `6bb1b84c` | RGBA8; 480×270 |
+| 44 | M | `pass_fog_half_depth` 0x80289590 | 5d / — / 5d | `82d6442d`, `6393d9f1` | depth 960×540 |
+| 45 | M | `pass_reduce_prepass` 0x8027a310 (vfx) | 6d / — / 3d | `3adaa2cc`, … | RGBA16F 960×540 |
+| 46 | M | `pass_fog_water` 0x8028b110, with `pass_fluid_depth` 0x802ad020 and `pass_fluid_fog` 0x80295650 | 16d / 2d / 200d | `7732511a`, `0e5d6287`, `128f711b`, vfx | BeforeWater, AfterWater; fluid depth |
+| 47 | M | `f_802a81e0` | 1d / 1d / 1d | `d930e2ba`, `b565bc4f` (D) | 120×68 |
+| 48 | M | `pass_opaque_xlu` 0x80a47660 colour keys (0x14–0x17) | 434j / 227j / 862j | `18852c40`, … | scene colour |
+| 49 | M | `pass_scene_dispatch` 0x8065fa70 | 1x / 1x / 1x | `600f56f6` | storage |
+| 50 | M | `f_802a7380` | 1d / 1d / 1d | `1c3387c4` | scene colour |
+| 51 | M | `f_802ab030`, then occlusion queries `f_80684b20` | 1d + 58d / 1d + 11d / 1d + 41d | `3a537638`, `950563ab` | 480×270 |
+| 52 | M | `pass_half_color` 0x802a3700 | 1d / 1d / 1d | `ba5be890` | 960×540 |
+| 53 | M | `pass_water_depth_copy` (vfx) | 4d / — / 2d | `eb5d8904`, `3bc546b9`, `b26602e2`, `88d8dec2` | half colour |
+| 54 | M | `pass_scene_layers_b` 0x80668370 (keys 0x18, 0x19) | 5j / — / 6j | `3fa847b7`, `dbecf016`, … | scene colour |
+| 55 | M | `layer_scene_layers` 0x80070350, first job group | 21j / 0j / 20j | `cbb53b25`, `978ec177`, … | scene colour |
+| 56 | M | `pass_half_color`, second | 1d / — / 1d | `ba5be890` | 960×540 |
+| 57 | M | `layer_scene_layers`, second job group (key 0x1d by count, I) | 5j / 6j / 15j | `56a351bf`, … | scene colour |
+| 58 | M | `pass_vrs_bilateral` 0x802740c0: k5 `f_8067e030`; draw at `f_802757d0` | 2x / 2x / 2x + 1d | `0ba2f076`, `53fcaee4`; `d0cc4f48` | storage |
+| 59 | M | `pass_dof` 0x80280270 | 2d / 2d / 2d | `65ecafe5`, `fde3faeb` | 960×540; then scene colour |
+| 60 | M | `pass_fog_type3` 0x802a54e0 | 1d / 1d / 1d | `1371acdc` | scene colour |
+| 61 | M | Vfx at `f_8027c330` (`layer_post_effects`) | 9d / 7d / 7d | `9cc0bbc4`, `3c7a05d5`, … | scene colour |
+| 62 | M | `pass_bloom_detect` 0x8026a9e0, `pass_bloom_blur` 0x80267200 | 16d / 16d / 16d | `3d60e929`; `0ec6887a`, `90fcf91a`, `3fd7fda7`; `327d63b5` | 480×270 down to 30×16, then up |
+| 63 | M | `f_8027f3a0`: `f_809ed4d0`, `f_809d0690` | — / — / 1d + 11d | `e598b4cf`; `ed2f2161`, `85cafcc3`, … | 1×1 |
+| 64 | M | `pass_copy_aa` 0x802abe30 | 1d / 1d / 1d | `e3e07e0e` (hdr_compose) |  |
+| 65 | M | `smaa_ndsr_blend_dispatch` 0x81503720 | 3x / 3x / 3x | `26fe0c70`, `685adb41`, `e7a39928` | edges, weights, result #649 |
+| 66 | G | `pass_final_blit` 0x80285b00 | 1d / 1d / 1d | `3a537638` | window, reads #649 |
 
 `sample_hyrulefield_adult` and `sample_kakariko_child` have no seed capture. Their drawlogs have no call chains, pass
 keys, job draws or targets, so their passes match the rows above by program only (I). They also show groups that no seed
@@ -170,9 +169,6 @@ ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name ve
   each job to the list and pass that ran it.
 - `tools/shaders/cbufreads` (built by `tools/shaders/build.sh`) lists the uniform words each shader stage reads.
 - Compute outputs (SMAA, the fog volumes) are not dumped.
-- Measured on `verify_hf_batch15`: two game-drawn placements are not in the model walk: Land_HrlField_Torch_A_01
-  `0xd5dabcfbe6d9f638` (back with the real-actor bypass) and Land_LakeHrl_HouseOutside_A_01 `0x719631a8f17955f3`. The
-  house's game draws belong to Land_LakeHrl_HouseOutside_A_04 `0xdb26d4d3541ac4e5`, which shares its world.
 
 `debug.fsprobe=<fs code key hex>:<N>=<opcode>[,<N>=<opcode>[,<N>=<opcode>]]` writes up to three values of one fragment
 stage to its colour target 0, in place of its own colour: one value as (v, v, v, 1), two or three as (v0, v1, v2 or 0, 1).
