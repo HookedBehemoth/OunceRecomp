@@ -7,6 +7,7 @@
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_Vector.h"
+#include "nn/util/util_ResDic.h"
 #include "test_harness.h"
 
 namespace {
@@ -221,6 +222,24 @@ void TestMemory() {
 
 }  // namespace
 
+/// A dictionary built over keys finds each of them, and no other
+void TestResDic() {
+    struct Key {
+        u16 length;
+        char text[14];
+    };
+    static const Key s_Keys[] = {{0, ""}, {4, "Abcd"}, {4, "Abce"}, {2, "Ab"}, {7, "Texture"}, {1, "T"}, {5, "Tex_A"}};
+    constexpr s32 Count = static_cast<s32>(sizeof(s_Keys) / sizeof(s_Keys[0])) - 1;
+    alignas(8) u8 storage[sizeof(nn::util::ResDic) + sizeof(nn::util::ResDic::Entry) * Count] = {};
+    auto& dic = *reinterpret_cast<nn::util::ResDic*>(storage);
+    dic.count = Count;
+    for (s32 i = 0; i <= Count; ++i) dic.entries[i].pKey = reinterpret_cast<const nn::util::ResString*>(&s_Keys[i]);
+    dic.Build();
+    for (s32 i = 1; i <= Count; ++i) NN_TEST_CHECK(dic.FindIndex(s_Keys[i].text, s_Keys[i].length) == i - 1);
+    NN_TEST_CHECK(dic.FindIndex("Abc", 3) == nn::util::ResDic::Npos);
+    NN_TEST_CHECK(dic.FindIndex("Tex_B", 5) == nn::util::ResDic::Npos);
+}
+
 int main() {
     TestBitUtil();
     TestBitArray();
@@ -229,5 +248,6 @@ int main() {
     TestMatrixInverse();
     TestReciprocal();
     TestMemory();
+    TestResDic();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

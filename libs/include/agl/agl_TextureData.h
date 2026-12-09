@@ -4,54 +4,49 @@
 
 #include "agl/agl_TexData.h"
 #include "agl/agl_TexNameLock.h"
+#include "agl/agl_TextureHeap.h"
 #include "nn/os/os_Mutex.h"
-#include "nn/os/os_ReaderWriterLock.h"
+#include "nn/util/util_ResDic.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_TreeMap.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace agl {
 
-/// The texture heap's blocks, one after another; the sizes count 8-byte units
-struct TextureHeapBlock {
-    static constexpr u32 Free = 0xd15ab1edu;
-    u32 state = 0;
-    s32 size = 0;
-};
-
-/// The heap the textures' texels are in. A thread moves its blocks together.
-struct TextureHeap {
-    u8 unk00[8] = {};
-    nn::os::ReaderWriterLockType lock;         // +0x08
-    u8 unk38[0x1ed0 - 0x38] = {};
-    const TextureHeapBlock* pFirst = nullptr;  // +0x1ed0
-    u8 unk1ed8[8] = {};
-    const TextureHeapBlock* pEnd = nullptr;    // +0x1ee0
-
-    s32 CountFreeBlocks();
-};
-static_assert(NN_OFFSETOF(TextureHeap, pFirst) == 0x1ed0);
-static_assert(NN_OFFSETOF(TextureHeap, pEnd) == 0x1ee0);
+struct TextureData;
+struct TextureDataMgr;
 
 /// A texture's part of the heap
 struct TextureMemory {
-    void* pAddress = nullptr;   // +0x00
-    u64 heapAndFlags = 0;       // +0x08: the heap's address, and three bits of this texture's own
-    u32 owner = 0;              // +0x10
-    u32 size = 0;               // +0x14
-
+    static constexpr u64 Flag_Locked = 1 << 0;      // its texture is being written
+    static constexpr u64 Flag_Evictable = 1 << 1;   // its texture is in the cache
+    static constexpr u64 Flag_Unk2 = 1 << 2;
     static constexpr u64 OwnFlags = 7;
+
+    void* pAddress = nullptr;   // +0x00: the block (its header, then the texels)
+    u64 heapAndFlags = 0;       // +0x08: the heap's address, and three bits of this texture's own
+    u32 owner = 0;              // +0x10: the texture's place in the manager, in 8 bytes
+    u32 size = 0;               // +0x14: the block's bytes
+
+    TextureHeap* GetHeap() const { return reinterpret_cast<TextureHeap*>(heapAndFlags & ~OwnFlags); }
+    u64 GetAddress() const { return reinterpret_cast<u64>(pAddress); }
     /// The same memory for another texture, which keeps its own flags and its place as the owner
     void Share(const TextureMemory& other);
+    /// Takes the other's memory, which is left empty (f_83537100)
+    void Take(TextureMemory& other);
+    /// The block back to its heap (f_80696330)
+    void Free();
+    void SetOwner(u32 newOwner);
+    /// Lets the heap take a memory back when it needs some, or no longer (texheap_mark_evictable)
+    void SetEvictable(bool evictable);
 };
 static_assert(sizeof(TextureMemory) == 0x18);
 
-/// Told when a texture's object is made anew
-struct TextureUser {
-    virtual void OnTextureChanged(TexData& texture, void* pArg) = 0;
-
-protected:
-    ~TextureUser() = default;
-};
+/// Told when a texture's object is made anew: one of the game's objects, called through its virtual function 0
+struct TextureUser;
 
 struct TextureListener {
     sead::ListNode link{};         // +0x00
@@ -60,34 +55,137 @@ struct TextureListener {
 };
 static_assert(sizeof(TextureListener) == 0x20);
 
+/// A texture's resource container, as a BNTX file's (the ResTextureFile's 'NX' header) holds one: the texture's
+/// description points at it
+struct TexContainer {
+    u32 signature = 0;                        // +0x00
+    s32 count = 0;                            // +0x04: 1
+    TexData* const* ppTextures = nullptr;     // +0x08
+    void* pMemory = nullptr;                  // +0x10: the texture's block
+    nn::util::ResDic* pDic = nullptr;         // +0x18
+    struct TexturePoolContext* pPool = nullptr;      // +0x20
+    struct TexturePoolContext* pCurrentPool = nullptr;   // +0x28: the pool the texture is initialized in
+    s64 offset = 0;                           // +0x30: the texels' offset in it
+};
+static_assert(sizeof(TexContainer) == 0x38);
+
+/// The memory pool a texture's texels are in: an nn::gfx memory pool, then agl's around it (the manager's, and a
+/// Replace's own)
+struct TexturePoolContext {
+    u8 gfxPool[0x120] = {};         // +0x000: nn::gfx::MemoryPool
+    u8 aglPool[0x128] = {};         // +0x120: agl's memory pool (+0x08 its offset base, +0x10 the NVN pool)
+    u8 unk248[0x38] = {};
+    u64 base = 0;                   // +0x280: the pool's first byte
+    u64 end = 0;                    // +0x288
+
+    void* GetNvnPool() const { return *reinterpret_cast<void* const*>(aglPool + 0x10); }
+    u64 GetOffsetBase() const { return *reinterpret_cast<const u64*>(aglPool + 0x08); }
+    bool IsGpuOnly() const { return (aglPool[0x3a] >> 3 & 1) != 0; }
+};
+static_assert(NN_OFFSETOF(TexturePoolContext, aglPool) == 0x120);
+static_assert(NN_OFFSETOF(TexturePoolContext, base) == 0x280);
+static_assert(sizeof(TexturePoolContext) == 0x290);
+
+struct ReplaceRequest;
+
 /// agl::TextureData: a texture by name. Textures may share one memory (an alias has its target's).
 struct TextureData {
+    static constexpr u8 Flag_OwnMemory = 1 << 0;   // its memory is its own block (destroyed with it)
+    static constexpr u8 Flag_Registered = 1 << 1;  // its object has a descriptor
+    static constexpr u8 Flag_InMap = 1 << 2;
     static constexpr u8 Flag_Ready = 1 << 3;
+    static constexpr u64 ResourceSize = 0x1d0;     // the resource's bytes after the object, without user data
+    static constexpr u32 NameCapacity = 0x7e;
+
     u16 references = 0;                          // +0x00
     std::atomic<u8> flags{0};                    // +0x02
     u8 unk03 = 0;
-    std::atomic<s32> unk04{0};
-    u8 unk08[0x10] = {};
+    std::atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
+    std::atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
+    s32 pinDepth = 0;                            // +0x10
+    u8 unk14[4] = {};
     TextureMemory memory;                        // +0x18
     sead::OffsetList<TextureListener> listeners{};   // +0x30
     sead::ListNode cacheLink{};                  // +0x48: while no one has a reference
-    TexData texture;                             // +0x58
-    u8 unkF0[0x98] = {};
-    sead::ListNode shareLink{};                  // +0x188: the textures of one memory; a chain, not a ring
-    u8 unk198[0x78] = {};
+    TexFileData texture;                         // +0x58: its description (the dictionary pointer after it)
+    u16 nameLength = 0;                          // +0xf8: the name, a ResString
+    char name[NameCapacity] = {};                // +0xfa
+    u8* pResource = nullptr;                     // +0x178: the resource's bytes after this object
+    u64 resourceSize = 0;                        // +0x180
+    sead::ListNode shareLink{};                  // +0x188: the textures of one memory; a chain, not a ring (prev: to its owner)
+    ReplaceRequest* pReplace = nullptr;          // +0x198
+    void* pUnk1a0 = nullptr;                     // +0x1a0: &unk1b8
+    u64 unk1a8 = 0;                              // +0x1a8: 4
+    u32 unk1b0 = 0;
+    u8 unk1b4[0x24] = {};
+    TexData* pTextureArray = nullptr;            // +0x1d8: the container's one texture
+    nn::util::ResDic dic{};                      // +0x1e0: the container's dictionary: the root, then the name
+    nn::util::ResDic::Entry nameEntry{};         // +0x1f8
+    u8 unk208[8] = {};
 
     bool SharesMemory() const { return shareLink.isLinked(); }
+    /// The first texture of its memory's chain (which owns the memory)
+    TextureData& GetMemoryOwner();
     /// Puts this texture at the end of the other's chain, with its memory
     void ShareMemory(TextureData& other);
+    /// Out of its memory's chain; the next texture becomes the memory's owner (f_83537030 / texdata_destroy)
+    void LeaveMemory();
+    /// The texels are being written: the memory may not move (the engine's pin, f_807997a0)
+    void Pin();
+    void Unpin();
+    void UpdateLock();
+    TexContainer& GetContainer() { return *reinterpret_cast<TexContainer*>(pResource); }
 };
 static_assert(NN_OFFSETOF(TextureData, flags) == 0x02);
-static_assert(NN_OFFSETOF(TextureData, unk04) == 0x04);
+static_assert(NN_OFFSETOF(TextureData, pins) == 0x04);
+static_assert(NN_OFFSETOF(TextureData, pinDepth) == 0x10);
 static_assert(NN_OFFSETOF(TextureData, memory) == 0x18);
 static_assert(NN_OFFSETOF(TextureData, listeners) == 0x30);
 static_assert(NN_OFFSETOF(TextureData, cacheLink) == 0x48);
 static_assert(NN_OFFSETOF(TextureData, texture) == 0x58);
+static_assert(NN_OFFSETOF(TextureData, nameLength) == 0xf8);
+static_assert(NN_OFFSETOF(TextureData, pResource) == 0x178);
 static_assert(NN_OFFSETOF(TextureData, shareLink) == 0x188);
+static_assert(NN_OFFSETOF(TextureData, pReplace) == 0x198);
+static_assert(NN_OFFSETOF(TextureData, pTextureArray) == 0x1d8);
+static_assert(NN_OFFSETOF(TextureData, dic) == 0x1e0);
+static_assert(NN_OFFSETOF(TextureData, nameEntry) == 0x1f8);
 static_assert(sizeof(TextureData) == 0x210);
+
+/// A Replace: a texture's new content, loaded beside it into a pool of its own, then put in its place (the
+/// texture uses the request's pool), then copied into the heap (the texture uses its block)
+struct ReplaceRequest {
+    TexturePoolContext pool;                     // +0x000
+    TexFileData* pDescription = nullptr;         // +0x290: &description
+    TexContainer* pContainer = nullptr;          // +0x298: &container
+    u64 resourceSize = 0;                        // +0x2a0
+    u64 pTexels = 0;                             // +0x2a8: the pool's first byte less the block header
+    u64 storageSize = 0;                         // +0x2b0
+    sead::Heap* pHeap = nullptr;                 // +0x2b8
+    sead::ListNode link{};                       // +0x2c0
+    s8 frames = 0;                               // +0x2d0: frames to wait before the next step
+    u8 unk2d1[7] = {};
+    TextureData* pData = nullptr;                // +0x2d8
+    void* pOwner = nullptr;                      // +0x2e0: told when it is done (its virtual function 0)
+    TexFileData description;                     // +0x2e8
+    // +0x388: the resource's bytes (the container first), then the pool's storage
+
+    u8* GetResource() { return reinterpret_cast<u8*>(this) + sizeof(ReplaceRequest); }
+};
+static_assert(NN_OFFSETOF(ReplaceRequest, pDescription) == 0x290);
+static_assert(NN_OFFSETOF(ReplaceRequest, link) == 0x2c0);
+static_assert(NN_OFFSETOF(ReplaceRequest, pData) == 0x2d8);
+static_assert(NN_OFFSETOF(ReplaceRequest, description) == 0x2e8);
+static_assert(sizeof(ReplaceRequest) == 0x388);
+
+/// A memory freed some frames later (Replace's old memory, a replaced alias's)
+struct DelayedFree {
+    sead::ListNode link{};       // +0x00
+    TextureMemory memory;        // +0x10
+    s8 frames = 0;               // +0x28
+    u8 unk29[7] = {};
+};
+static_assert(sizeof(DelayedFree) == 0x30);
 
 /// What a texture is made of without a file (texdata_from_texture_info's argument)
 struct TextureInfoArg {
@@ -96,13 +194,15 @@ struct TextureInfoArg {
     u32 height = 0;                // +0x0c
     u32 unk10 = 1;
     u32 depth = 0;                 // +0x14
-    u32 unk18 = 0;
-    u64 unk20 = 0;
-    u64 unk28 = 0;
+    u32 mipCount = 0;              // +0x18
+    u8 unk1c[4] = {};
+    u32 alignment = 0;             // +0x20
+    u8 unk24[4] = {};
+    u64 imageSize = 0;             // +0x28
     u32 unk30 = 0;
     u32 dimension = 0;             // +0x34
     u32 unk38[4] = {};
-    const void* pTexels = nullptr; // +0x48
+    const void* pTexels = nullptr; // +0x48: mip 0, then the others' (+0x48 + 8 i)
     const void* pTexels2 = nullptr;   // +0x50
     u8 unk58[0x68] = {};
     u32 unkC0 = 1;
@@ -113,6 +213,9 @@ struct TextureInfoArg {
     u8 unkD5[0xb] = {};
 };
 static_assert(NN_OFFSETOF(TextureInfoArg, depth) == 0x14);
+static_assert(NN_OFFSETOF(TextureInfoArg, mipCount) == 0x18);
+static_assert(NN_OFFSETOF(TextureInfoArg, alignment) == 0x20);
+static_assert(NN_OFFSETOF(TextureInfoArg, imageSize) == 0x28);
 static_assert(NN_OFFSETOF(TextureInfoArg, dimension) == 0x34);
 static_assert(NN_OFFSETOF(TextureInfoArg, pTexels) == 0x48);
 static_assert(NN_OFFSETOF(TextureInfoArg, unkC0) == 0xc0);
@@ -120,72 +223,257 @@ static_assert(NN_OFFSETOF(TextureInfoArg, pUserData) == 0xc8);
 static_assert(NN_OFFSETOF(TextureInfoArg, unkD4) == 0xd4);
 static_assert(sizeof(TextureInfoArg) == 0xe0);
 
+/// agl_texture_heap_create's argument
+struct TextureDataMgrArg {
+    sead::Heap* pHeap = nullptr;   // +0x00
+    sead::Heap* pDebugHeap = nullptr;   // +0x08: for the engine's heap view (not made)
+    s32 textureCount = 0;          // +0x10
+    u8 unk14[4] = {};
+    u64 heapSize = 0;              // +0x18: the texture heap's bytes
+    u64 compactionSize = 0;        // +0x20: the engine's compaction area (not made)
+    s32 compactionCores = 0;       // +0x28
+    s32 compactionPriority = 0;    // +0x2c
+    u32 compactionAffinity = 0;    // +0x30
+    s32 replacePriority = 0;       // +0x34
+    u32 replaceAffinity = 0;       // +0x38
+    s32 cacheMinimum = 0;          // +0x3c: 0: the texture count / 8
+    u64 cacheThreshold = 0;        // +0x40: the free bytes the cache leaves the heap
+    u8 hasReplaceThread = 0;       // +0x48
+};
+static_assert(NN_OFFSETOF(TextureDataMgrArg, heapSize) == 0x18);
+static_assert(NN_OFFSETOF(TextureDataMgrArg, compactionAffinity) == 0x30);
+static_assert(NN_OFFSETOF(TextureDataMgrArg, cacheThreshold) == 0x40);
+static_assert(NN_OFFSETOF(TextureDataMgrArg, hasReplaceThread) == 0x48);
+
+/// A sead::Delegate of the engine: an object and its member function (the threads' work)
+struct ThreadCall {
+    const void* pVirtuals = nullptr;   // +0x00
+    void* pObject = nullptr;           // +0x08
+    const void* pFunction = nullptr;   // +0x10
+    u64 adjustment = 0;                // +0x18
+};
+static_assert(sizeof(ThreadCall) == 0x20);
+
 /// agl::TextureDataMgr: the textures by name. Without references a texture stays, in the cache, until memory is needed.
 struct TextureDataMgr {
     static constexpr s32 Result_NotFound = -2;
     static constexpr s32 Result_NoUnit = -1;
+    static constexpr s32 Result_Made = 1;
+    static constexpr s32 Result_Found = 2;
+    static constexpr u32 Flag_Initialized = 1 << 0;
+    static constexpr u32 Flag_Compaction = 1 << 1;
+    static constexpr s32 ReplaceFrames = 3;
+    static constexpr s32 ThreadMessage_Replace = 200;
 
     sead::TreeMap<TexNameKey, TextureData*> textures;   // +0x00
-    sead::OffsetList<TextureData> cache{};              // +0x20
-    u8 unk38[8] = {};
+    sead::OffsetList<TextureData> cache{};              // +0x20: the least recently used first
+    sead::Heap* pUnitHeap = nullptr;                    // +0x38: the textures' objects, Replace requests
     TextureHeap* pHeap = nullptr;                       // +0x40
-    u8 unk48[0x3d0 - 0x48] = {};
+    void* pCompaction = nullptr;                        // +0x48: (the engine's compaction mover; none)
+    TexturePoolContext pool;                            // +0x50
+    ThreadCall compactionCall{};                // +0x2e0
+    void* pCompactionThread = nullptr;                  // +0x300: (none)
+    u32 compactionRequested = 0;                        // +0x308
+    u8 unk30c[4] = {};
+    ThreadCall replaceCall{};                   // +0x310
+    void* pReplaceThread = nullptr;                     // +0x330: a sead::DelegateThread, or none: the update does the work
+    std::atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
+    s32 cacheMinimum = 0;                               // +0x33c
+    u64 cacheThreshold = 0;                             // +0x340: the free bytes the cache leaves the heap
+    void* pPoolMemory = nullptr;                        // +0x348
+    sead::OffsetList<ReplaceRequest> replaceRequests{};   // +0x350
+    sead::OffsetList<ReplaceRequest> replacing{};       // +0x368: in place, the texels still in the request's pool
+    sead::OffsetList<ReplaceRequest> replaceRetired{};  // +0x380: copied, the request's pool waits for its frames
+    s32 copiesDone = 0;                                 // +0x398
+    s32 copiesPerFrame = 5;                             // +0x39c
+    sead::OffsetList<DelayedFree> delayedFrees{};       // +0x3a0
+    sead::Heap* pManagerHeap = nullptr;                 // +0x3b8
+    u32 mgrFlags = 0;                                   // +0x3c0
+    u8 unk3c4[4] = {};
+    void* pDebugView = nullptr;                         // +0x3c8: (the engine's heap view; none)
     nn::os::MutexType mutex;                            // +0x3d0
+    nn::os::MutexType delayedFreeMutex;                 // +0x3f0
+    nn::os::MutexType updateMutex;                      // +0x410
 
-    static constexpr s32 Result_Found = 2;
+    TextureDataMgr();
+    ~TextureDataMgr();
 
     TexData* Find(const char* pName);
     /// The texture of the key, without a reference
     TexData* Find(const TexNameKey& key);
     /// Takes a reference to a texture; waits until it is ready, unless the thread holds the manager. Null when there is none.
     TextureData* Take(const TexNameKey& key, TextureListener* pListener);
+    /// f_809ef1e0: Take's texture description
+    TexData* TakeTexture(const TexNameKey& key, TextureListener* pListener);
     /// texres_acquire: the texture of the key with a reference (Result_Found), or one made of the file's description
     /// (what making it gave: positive when it was made; Result_NoUnit without memory)
     TexData* Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, s32* pResult);
     /// texres_release: gives a reference back. Without references a texture goes to the cache, and one that shares
     /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
     s32 Release(const TexNameKey& key, TextureListener* pListener);
-    /// A second name for a texture, which has the texture's memory. A texture that has the name already gets the
-    /// memory instead of its own, and its listeners are told. The result is positive when the texture was made.
     /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
     TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, s32* pResult);
+    /// A second name for a texture, which has the texture's memory. A texture that has the name already gets the
+    /// memory instead of its own, and its listeners are told. The result is positive when the texture was made.
     TexData* MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult);
+    /// f_83537f20 / f_83537fc0: keeps a texture's memory locked, or lets it go; false for an unknown name
+    bool Pin(const TexNameKey& key);
+    bool Unpin(const TexNameKey& key);
+
+    /// texdata_alloc: an object for a texture whose resource has the size, evicting cached textures for room
+    TextureData* AllocateData(u64 resourceSize);
+    /// texdata_create: the texture's object of a description, with texels or without, in the manager. Another
+    /// texture of the name may take its place (Result_Found).
+    s32 Create(TextureData*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
+    /// texdata_from_texture_info
+    s32 CreateFromInfo(TextureData*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key, TextureListener* pListener);
+    /// texdata_evict: out of the manager, its object destroyed, its memory freed
+    void Evict(TextureData& data);
+    /// texdata_evict_all: the cache emptied
+    void EvictAll();
+    /// texdata_cache_reject_per_frame: the Replace steps, and the cache evicted while the heap is short of free bytes
+    void Update();
+    /// texdata_replace_start: the texture's content replaced by a newly loaded file's; true when it was started
+    bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, void* pOwner);
+    /// The Replace thread's message (texdata_replace_thread)
+    void OnReplaceMessage(s64 message);
+    /// agl_texture_heap_create: the heap, its pool and the Replace thread
+    void InitializeHeap(const TextureDataMgrArg& arg);
+    /// texdata_shutdown
+    void Shutdown();
 
 private:
     TextureData* FindData(const TexNameKey& key) const;
     void AddReference(TextureData& data, TextureListener* pListener);
+    void Insert(TextureData& data);
+    bool EvictOldest();
+    TextureData* TakeOtherOf(const TexNameKey& key, TextureData*& pData, TextureListener* pListener, bool held);
+    bool AllocateMemory(TextureData& data, u64 size, u32 alignment);
+    void DestroyData(TextureData& data, bool unregister);
+    void DropReplace(TextureData& data);
+    bool DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureData& data);
+    void FreeMemoryLater(TextureData& data);
+    void FinalizeRequest(ReplaceRequest& request, bool finished);
+    ReplaceRequest* MakeRequest(sead::Heap* pHeap, const TexFileData& description, TextureData& data, void* pOwner);
+    bool RunReplaceSteps();
+    bool PutRequestsInPlace();
+    bool CopyReplaced();
+    bool RetireRequests();
+    bool RunDelayedFrees();
 };
 static_assert(NN_OFFSETOF(TextureDataMgr, cache) == 0x20);
 static_assert(NN_OFFSETOF(TextureDataMgr, pHeap) == 0x40);
+static_assert(NN_OFFSETOF(TextureDataMgr, pool) == 0x50);
+static_assert(NN_OFFSETOF(TextureDataMgr, compactionCall) == 0x2e0);
+static_assert(NN_OFFSETOF(TextureDataMgr, replaceCall) == 0x310);
+static_assert(NN_OFFSETOF(TextureDataMgr, replacePending) == 0x338);
+static_assert(NN_OFFSETOF(TextureDataMgr, cacheThreshold) == 0x340);
+static_assert(NN_OFFSETOF(TextureDataMgr, replaceRequests) == 0x350);
+static_assert(NN_OFFSETOF(TextureDataMgr, copiesDone) == 0x398);
+static_assert(NN_OFFSETOF(TextureDataMgr, delayedFrees) == 0x3a0);
+static_assert(NN_OFFSETOF(TextureDataMgr, pManagerHeap) == 0x3b8);
 static_assert(NN_OFFSETOF(TextureDataMgr, mutex) == 0x3d0);
+static_assert(NN_OFFSETOF(TextureDataMgr, updateMutex) == 0x410);
+static_assert(sizeof(TextureDataMgr) == 0x430);
 
 /// The engine's texture data manager
-__attribute__((weak)) extern TextureDataMgr* const s_pTextureDataMgr;
+__attribute__((weak)) extern TextureDataMgr* s_pTextureDataMgr;
 inline TextureDataMgr& GetTextureDataMgr() { return *s_pTextureDataMgr; }
 
 /// The bytes a texture's user data takes beside it (nn::gfx::ResUserData's entries, 0x40 bytes each)
 u64 CalcUserDataSize(const void* pUserData, s32 count);
 
+// ---- the instance (agl_TextureDataMgrInit.cpp) ----
+
+/// The manager's function after its holder (f_80d322a0): made once, in the heap
+TextureDataMgr* CreateTextureDataMgr(sead::Heap* pHeap);
+/// f_83536ec0: the manager deleted; f_83536e30: its holder's destructor (the heap that holds it is destroyed)
+void DeleteTextureDataMgr();
+void DestroyTextureDataMgrHolder(void* pHolder);
+
 // ---- engine calls (not ported) ----
 
-/// Memory for a texture's object and its resource's data of a size; null when there is none
-TextureData* AllocateTextureData(TextureDataMgr& mgr, u64 resourceSize);
-/// Makes the texture's object from a description, with texels or without, and puts it into the manager. It may take
-/// another object of the name in its place. Positive when it was made.
-s32 CreateTexture(TextureDataMgr& mgr, TextureData*& pData, const TexData& description, const void* pTexels, const TexNameKey& key,
-                  TextureListener* pListener);
-void DestroyTexture(TextureData& data, bool unk);
-void DropTextureReplace(TextureDataMgr& mgr, TextureData& data);
-/// Frees the texture's memory some frames later
-void FreeTextureMemoryLater(TextureDataMgr& mgr, TextureData& data);
-/// Lets the heap take a memory back when it needs some, or no longer
-void MarkTextureMemoryEvictable(TextureMemory& memory, bool evictable);
-/// Destroys a texture without references: out of the manager, its memory freed
-void EvictTexture(TextureDataMgr& mgr, TextureData& data);
-/// The texture's object made of a texture info (texdata_from_texture_info): positive when it was made
-s32 CreateTextureFromInfo(TextureDataMgr& mgr, TextureData*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key,
-                          TextureListener* pListener);
-/// Starts the Replace of a texture's content with a newly loaded file's; true when it was started
-bool StartTextureReplace(TextureDataMgr& mgr, void* pDevice, const TexNameKey& key, const TexFileData& description, u64 owner);
+/// The game object's function 0 (texdata_rebind's call of each listener)
+void NotifyTextureUser(const TextureListener& listener, TexData& texture);
+/// A Replace's owner told that it is done (its function 0: the key's hash, the description, whether it was copied)
+void NotifyReplaceOwner(void* pOwner, const u32& hash, TexData& texture, bool finished);
+/// nn::gfx::Texture's Initialize from a texture's info (gfx_texture_initialize)
+void InitializeGfxTexture(nn::gfx::Texture& texture, void* pDevice, const void* pInfo, void* pPool, s64 offset, u32 size);
+/// nn::gfx::TextureView's Initialize (gfx_texture_view_initialize)
+void InitializeGfxTextureView(nn::gfx::TextureView& view, void* pDevice, const void* pViewInfo);
+/// The pool context's objects made, and its pool over the memory (f_80450a30, agl's memory pool and f_80f6cf10)
+void ConstructPoolContext(TexturePoolContext& pool);
+void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory);
+void FinalizePoolContext(TexturePoolContext& pool);
+/// Frees a sead heap's memory (its virtual function 7)
+void FreeToHeap(sead::Heap* pHeap, void* pMemory);
+/// Destroys a sead heap (its virtual function 4)
+void DestroyHeap(sead::Heap* pHeap);
+/// The thread object's quit (its function 8) and deletion (function 1)
+void DestroyThread(void* pThread);
+/// The memory pools' page: the granularity of a pool's size and of a Replace's alignment
+u64 GetPoolPageSize();
+/// The pool context's objects destroyed (after FinalizePoolContext)
+void DestroyPoolContext(TexturePoolContext& pool);
+/// sead::IDisposer's construction for the manager's holder, and its destruction
+void ConstructDisposer(void* pDisposer, sead::Heap* pHeap);
+void DestroyDisposer(void* pDisposer);
+
+// (the engine's: the manager's holder's global, the holder's table, sead's member delegate table, the
+// Replace thread's function: its delegate calls texdata_replace_thread, which is OnReplaceMessage)
+__attribute__((weak)) extern void* s_pTextureDataMgrHolder;
+__attribute__((weak)) extern const u8 s_TextureDataMgrHolderVirtuals[];
+__attribute__((weak)) extern const u8 s_ThreadCallVirtuals[];
+__attribute__((weak)) extern const u8 s_ReplaceThreadFunction[];
+
+// ---- the host's texture events (the back end) ----
+
+/// A texture's texels: true when the back end has them, and nothing is copied into the heap
+bool OnTextureLoad(TextureData& data, const void* pTexels, bool madeByGame);
+/// After the texture's objects were made (the texels a game-made texture's back end copies now)
+void OnTextureInitialized(TextureData& data, const void* pTexels, bool madeByGame);
+/// A texture initialized again from a description (a Replace)
+void OnTextureRebind(TextureData& data, const TexData& description);
+/// A texture's object initialized again with its memory elsewhere, its image the same (null: done)
+void SetTextureMoving(const void* pNvnTexture);
+/// Into the cache, or out of it
+void OnTextureCached(TextureData& data, bool cached);
+void OnTextureDestroyed(TextureData& data);
+/// The heap's free bytes the cache is evicted down to this frame (the threshold, or more when VRAM is short)
+u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold);
+/// The manager's pools hold texture storage only (none on the GPU): around their making
+void BeginTexturePools();
+void EndTexturePools();
+
+// ---- the manager's parts the other sources use (agl_TextureData.cpp) ----
+namespace detail {
+
+class ScopedLock {
+public:
+    explicit ScopedLock(nn::os::MutexType& mutex) : m_Mutex(mutex) { nn::os::LockMutex(&m_Mutex); }
+    ~ScopedLock() { nn::os::UnlockMutex(&m_Mutex); }
+    ScopedLock(const ScopedLock&) = delete;
+    ScopedLock& operator=(const ScopedLock&) = delete;
+
+private:
+    nn::os::MutexType& m_Mutex;
+};
+
+/// A description's copy over a resource: its container, mips' pointers, objects and user data there (f_83537190)
+void CopyDescription(TexFileData& to, const TexFileData& from, u8* pResource);
+/// The container's one texture and dictionary, the view's owner, the description in place (the slot kept)
+void SetDescription(TextureData& data, TexFileData& description);
+/// The mips' pointers over a block (its texels after the block's header)
+void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block);
+/// texdata_unregister: the id released and the objects finalized; forget: the id and view forgotten too
+void Unregister(TexData& texture, bool forget);
+/// texdata_rebind: the objects over a block of a pool, and the listeners told
+void Rebind(TextureData& data, u64 block, const TexData& description, TexturePoolContext& pool);
+/// The memory is locked (being written)
+bool IsLocked(const TextureMemory& memory);
+/// crc32 of a texture's own name
+u32 HashOf(const TextureData& data);
+
+}  // namespace detail
 
 }  // namespace agl

@@ -1,23 +1,31 @@
 #include "agl/agl_TextureData.h"
 
+#include <cstring>
+#include <new>
+
+#include "agl/agl_DrawHolder.h"
+#include "agl/agl_TexResMgr.h"
+#include "agl/agl_TextureRegistry.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/os/os_Tick.h"
+#include "nn/util/util_Hash.h"
 
 namespace agl {
 
-namespace {
-
-class ScopedLock {
-public:
-    explicit ScopedLock(nn::os::MutexType& mutex) : m_Mutex(mutex) { nn::os::LockMutex(&m_Mutex); }
-    ~ScopedLock() { nn::os::UnlockMutex(&m_Mutex); }
-    ScopedLock(const ScopedLock&) = delete;
-    ScopedLock& operator=(const ScopedLock&) = delete;
-
-private:
-    nn::os::MutexType& m_Mutex;
-};
+namespace detail {
 
 constexpr s64 WaitsPerSecond = 10000;
+constexpr u64 MinUnitSize = 0x300;
+constexpr u32 ContainerSignature = 0x4349445f;   // '_DIC'
+constexpr u64 MaxNameLength = 0x3ffffc;
+constexpr u64 ContainerTexturesOffset = 0x38;    // the resource: the container, the mips' pointers,
+constexpr u64 ContainerTextureOffset = 0xb0;     // the nn::gfx::Texture,
+constexpr u64 ContainerViewOffset = 0x188;       // the nn::gfx::TextureView,
+constexpr u64 ContainerUserDataOffset = 0x1d0;   // then the user data
+constexpr u64 ViewOwnerOffset = 0x40;            // the view's texture description
+
+// the dictionaries' root key: an empty ResString
+const u64 s_EmptyName = 0;
 
 void WaitUntilReady(const TextureData& data) {
     while ((data.flags & TextureData::Flag_Ready) == 0) {
@@ -26,7 +34,347 @@ void WaitUntilReady(const TextureData& data) {
     }
 }
 
-}  // namespace
+TextureData* DataOfShareLink(sead::ListNode* pLink) {
+    return reinterpret_cast<TextureData*>(reinterpret_cast<u8*>(pLink) - NN_OFFSETOF(TextureData, shareLink));
+}
+
+/// The key of a texture's own name (its hash, its text)
+TexNameKey KeyOf(const TextureData& data) {
+    const char* pText = reinterpret_cast<const char*>(data.texture.pName) + 2;
+    return TexNameKey::Make(pText);
+}
+
+TexData*& ViewOwner(const TexData& texture) {
+    return *reinterpret_cast<TexData**>(reinterpret_cast<u8*>(const_cast<nn::gfx::TextureView*>(texture.pView)) + ViewOwnerOffset);
+}
+
+/// A ResString's copy, 8-byte aligned: its length, its text and its end; the bytes it took
+u64 CopyResString(u8* pTo, const u8* pString) {
+    const char* pText = reinterpret_cast<const char*>(pString + 2);
+    u64 taken = 8;
+    if (pText[0] != '\0') {
+        u64 length = 0;
+        while (length != MaxNameLength && pText[1 + length] != '\0') ++length;
+        taken = ((length == MaxNameLength ? 0 : length + 1) + 0xa) & 0x7ffffff8;
+    }
+    const u64 length = std::strlen(pText);
+    *reinterpret_cast<u16*>(pTo) = static_cast<u16>(length);
+    if (length != 0) std::memmove(pTo + 2, pText, length);
+    const u64 pad = 2 - (length & 1);
+    std::memset(pTo + 2 + (length & 0xffff), 0, pad);
+    return taken;
+}
+
+/// The user data's entries copied beside the texture, with their names and values, and a dictionary of them
+/// (f_8079d540)
+void CopyUserData(TexFileData& to, const void* pUserData, s32 count, u8* pAt) {
+    struct Entry {
+        const u8* pName;
+        void* pValues;
+        s32 count;
+        u8 type;
+        u8 unk15[0x2b];
+    };
+    static_assert(sizeof(Entry) == 0x40);
+    auto* pEntries = reinterpret_cast<Entry*>((reinterpret_cast<u64>(pAt) + 7) & ~u64{7});
+    to.pUserData = pEntries;
+    auto* pDic = reinterpret_cast<nn::util::ResDic*>(pEntries + count);
+    u8* pNext = reinterpret_cast<u8*>(pDic) + static_cast<u64>(count) * 0x10 + 0x1c;
+    to.pUserDataDic = pDic;
+    std::memset(pDic, 0, static_cast<u64>(count) * 0x10 + 0x18);
+    pDic->signature = ContainerSignature;
+    pDic->count = count;
+    pDic->entries[0].pKey = reinterpret_cast<const nn::util::ResString*>(pNext - 4);
+    const auto* pFrom = static_cast<const Entry*>(pUserData);
+    for (s32 i = 0; i < count; ++i) {
+        Entry& entry = pEntries[i];
+        std::memcpy(&entry, &pFrom[i], sizeof(Entry));
+        u8* pName = reinterpret_cast<u8*>((reinterpret_cast<u64>(pNext) + 7) & ~u64{7});
+        entry.pName = pName;
+        const u64 nameSize = CopyResString(pName, pFrom[i].pName);
+        pNext = reinterpret_cast<u8*>((nameSize + reinterpret_cast<u64>(pName) + 7) & ~u64{7});
+        pDic->entries[1 + i].pKey = reinterpret_cast<const nn::util::ResString*>(entry.pName);
+        entry.pValues = pNext;
+        const s64 values = pFrom[i].count;
+        switch (pFrom[i].type) {
+        case 2: {
+            auto** ppStrings = static_cast<u8**>(entry.pValues);
+            pNext += values * 8;
+            for (s64 v = 0; v < values; ++v) {
+                ppStrings[v] = pNext;
+                pNext += CopyResString(pNext, static_cast<const u8* const*>(pFrom[i].pValues)[v]);
+            }
+            break;
+        }
+        case 0:
+        case 1:
+            std::memcpy(pNext, pFrom[i].pValues, static_cast<u64>(values) * 4);
+            pNext += values * 4;
+            break;
+        case 3:
+            std::memcpy(pNext, pFrom[i].pValues, static_cast<u32>(pFrom[i].count));
+            pNext += static_cast<u32>(pFrom[i].count);
+            break;
+        default:
+            break;
+        }
+    }
+    pDic->Build();
+}
+
+/// A description's copy over a resource: its container, mips' pointers, objects and user data there (f_83537190)
+void CopyDescription(TexFileData& to, const TexFileData& from, u8* pResource) {
+    std::memcpy(&to, &from, sizeof(TexFileData));
+    to.pContainer = reinterpret_cast<TexContainer*>(pResource);
+    to.ppMips = reinterpret_cast<const u8* const*>(pResource + ContainerTexturesOffset);
+    to.pTexture = reinterpret_cast<nn::gfx::Texture*>(pResource + ContainerTextureOffset);
+    to.pView = reinterpret_cast<const nn::gfx::TextureView*>(pResource + ContainerViewOffset);
+    std::memcpy(pResource, from.pContainer, sizeof(TexContainer));
+    if (from.pUserDataDic != nullptr && from.pUserDataDic->count != 0) {
+        CopyUserData(to, from.pUserData, from.pUserDataDic->count, pResource + ContainerUserDataOffset);
+    }
+}
+
+/// The mips' pointers over a block (its texels after the block's header)
+void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block) {
+    auto** ppMips = const_cast<const u8**>(texture.ppMips);
+    const u64 first = reinterpret_cast<u64>(ppFrom[0]);
+    for (u16 i = 0; i < count; ++i) {
+        ppMips[i] = reinterpret_cast<const u8*>(block - first + TextureHeap::HeaderSize + reinterpret_cast<u64>(ppFrom[i]));
+    }
+}
+
+/// The container's memory and pool: the texels' offset in the pool
+void PlaceContainer(TexData& texture, u64 block, TexturePoolContext& pool) {
+    TexContainer& container = *texture.pContainer;
+    container.pMemory = reinterpret_cast<void*>(block);
+    container.pPool = &pool;
+    container.pCurrentPool = &pool;
+    container.offset = static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0]) - pool.base);
+}
+
+/// The view's description of its texture: all its levels and layers (texview_info_default, then the texture's)
+struct ViewInfo {
+    u8 dimension = 1;          // +0x00
+    u8 unk01 = 0;
+    u8 unk02[2] = {};
+    u32 format = 0;            // +0x04
+    u8 swizzle[4] = {2, 3, 4, 5};   // +0x08
+    u32 unk0c = 0;
+    u16 firstLevel = 0;        // +0x10
+    u16 levels = 1;            // +0x12
+    u8 unk14[0xc] = {};
+    u32 firstLayer = 0;        // +0x20
+    u32 layers = 1;            // +0x24
+    u8 unk28[8] = {};
+    nn::gfx::Texture* pTexture = nullptr;   // +0x30
+};
+static_assert(sizeof(ViewInfo) == 0x38);
+
+template <typename T>
+T ReadAt(const TexData& texture, u64 offset) {
+    T value;
+    std::memcpy(&value, reinterpret_cast<const u8*>(&texture) + offset, sizeof(T));
+    return value;
+}
+
+void FinalizeTexture(nn::gfx::Texture& texture) {
+    nn::gfx::Texture::Finalize(texture.GetNvnTexture());
+    static_cast<nn::gfx::TextureObject&>(texture).SetFinalized();
+}
+
+/// texdata_finalize_texture, texdata_finalize_view
+void FinalizeObjects(TexData& texture) {
+    FinalizeTexture(*texture.pTexture);
+    static_cast<nn::gfx::TextureViewObject*>(const_cast<nn::gfx::TextureView*>(texture.pView))->Finalize();
+}
+
+/// texdata_init_nvn_texture: the texture's objects over its memory, registered by its name
+void InitializeObjects(TexData& texture) {
+    ViewOwner(texture) = &texture;
+    RenderManager& manager = GetRenderManager();
+    TexContainer& container = *texture.pContainer;
+    const s64 offset = container.offset - static_cast<s64>(reinterpret_cast<u64>(container.pMemory)) +
+                       static_cast<s64>(reinterpret_cast<u64>(texture.ppMips[0])) - static_cast<s64>(TextureHeap::HeaderSize);
+    InitializeGfxTexture(*texture.pTexture, manager.pDevice, texture.info, container.pCurrentPool, offset, texture.imageSize);
+    ViewInfo info;
+    info.dimension = ReadAt<u8>(texture, 0x5c);
+    info.format = ReadAt<u32>(texture, 0x1c);
+    std::memcpy(info.swizzle, reinterpret_cast<const u8*>(&texture) + 0x58, 4);
+    info.levels = texture.mipCount;
+    info.layers = ReadAt<u32>(texture, 0x30);
+    info.pTexture = texture.pTexture;
+    auto& view = *const_cast<nn::gfx::TextureView*>(texture.pView);
+    InitializeGfxTextureView(view, manager.pDevice, &info);
+    const char* pName = reinterpret_cast<const char*>(texture.pName) + 2;
+    const s32 id = RegisterTexture(manager, view.GetNvnTexture(), view.GetNvnTextureView(), pName);
+    if (id == -1) FinalizeObjects(texture);
+    texture.slot = nn::gfx::DescriptorSlot{static_cast<u64>(static_cast<s64>(id))};
+}
+
+bool IsRegisteredSlot(const TexData& texture) { return texture.slot.IsValid(); }
+
+/// texdata_unregister: the texture's id released and its objects finalized; forget: the id and view forgotten too
+void Unregister(TexData& texture, bool forget) {
+    if (forget) ViewOwner(texture) = nullptr;
+    if (IsRegisteredSlot(texture)) {
+        UnregisterTexture(GetRenderManager(), static_cast<s32>(texture.slot.GetIndex()));
+        FinalizeObjects(texture);
+    }
+    if (forget) texture.slot = nn::gfx::DescriptorSlot{~u64{0}};
+}
+
+void SetRegistered(TextureData& data) {
+    if (IsRegisteredSlot(data.texture)) {
+        data.flags |= TextureData::Flag_Registered;
+    } else {
+        data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
+    }
+}
+
+/// texdata_copy_texels: the texels into the texture's block (unless the back end has them), then its objects
+void LoadTexels(TextureData& data, TexturePoolContext& pool, const void* pSource, bool madeByGame) {
+    const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;
+    if (pTexels != nullptr) {
+        u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureHeap::HeaderSize;
+        const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
+        const u32 size = data.texture.imageSize;
+        std::memcpy(pTo, pTexels, size);
+        if (void* pNvnPool = pool.GetNvnPool()) {
+            nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+            if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) {
+                const u64 first = offset & ~u64{0x3f};
+                backend.MemoryPoolFlushMappedRange(pNvnPool, static_cast<s64>(first), ((offset + size + 0x3f) & ~u64{0x3f}) - first);
+            }
+        }
+    }
+    InitializeObjects(data.texture);
+    SetRegistered(data);
+    OnTextureInitialized(data, pSource, madeByGame);
+}
+
+/// texdata_rebind: the texture's objects over a block of a pool (its mips' pointers from the description), and its
+/// listeners told
+void Rebind(TextureData& data, u64 block, const TexData& description, TexturePoolContext& pool) {
+    OnTextureRebind(data, description);
+    PlaceMips(data.texture, description.ppMips, description.mipCount, block);
+    PlaceContainer(data.texture, block, pool);
+    if ((data.flags & TextureData::Flag_Registered) == 0) {
+        InitializeObjects(data.texture);
+        SetRegistered(data);
+    } else {
+        // the same object and id over the new memory
+        GraphicsDevice& device = GetGraphicsDevice();
+        auto& view = *const_cast<nn::gfx::TextureView*>(data.texture.pView);
+        SetTextureMoving(view.GetNvnTexture());
+        nn::os::LockMutex(&device.texturePoolMutex);
+        FinalizeTexture(*data.texture.pTexture);
+        InitializeGfxTexture(*data.texture.pTexture, GetRenderManager().pDevice, data.texture.info, &pool, data.texture.pContainer->offset,
+                             data.texture.imageSize);
+        nn::gfx::RegisterTexture(device.texturePool, static_cast<s32>(data.texture.slot.GetIndex()), view.GetNvnTexture(),
+                                 view.GetNvnTextureView());
+        nn::os::UnlockMutex(&device.texturePoolMutex);
+        SetTextureMoving(nullptr);
+    }
+    for (TextureListener* pListener : data.listeners) NotifyTextureUser(*pListener, data.texture);
+}
+
+
+/// The texture's name, a ResString of its own, and its container's dictionary header (f_809eeec0)
+void SetName(TextureData& data, const char* pName) {
+    u64 length = 0;
+    if (pName != nullptr) {
+        while (length < MaxNameLength && pName[length] != '\0') ++length;
+        if (length == MaxNameLength) length = 0;
+    }
+    if (length > TextureData::NameCapacity - 2) length = TextureData::NameCapacity - 2;
+    data.nameLength = static_cast<u16>(length);
+    if (length != 0) std::memmove(data.name, pName, length);
+    std::memset(data.name + length, 0, 2 - (length & 1));
+    data.dic.signature = ContainerSignature;
+    data.dic.count = 1;
+    data.dic.entries[0].pKey = reinterpret_cast<const nn::util::ResString*>(&s_EmptyName);
+}
+
+/// The container's one texture, its dictionary built, the view's owner, and the description in place: the slot kept
+void SetDescription(TextureData& data, TexFileData& description) {
+    description.pName = reinterpret_cast<const u8*>(&data.nameLength);
+    TexContainer& container = *description.pContainer;
+    container.pDic = &data.dic;
+    container.count = 1;
+    container.ppTextures = &data.pTextureArray;
+    data.dic.Build();
+    *reinterpret_cast<TexData**>(reinterpret_cast<u8*>(const_cast<nn::gfx::TextureView*>(description.pView)) + ViewOwnerOffset) = &data.texture;
+    description.slot = data.texture.slot;
+    std::memcpy(&data.texture, &description, sizeof(TexFileData));
+}
+
+// a texture info's format and dimensions as nn::gfx's (f_809ef1a0 and its tables)
+constexpr u32 InfoFormats[] = {
+    0x0201, 0x0203, 0x0202, 0x0204, 0x0a01, 0x0a03, 0x0a02, 0x0a04, 0x0a05, 0x0901, 0x0903, 0x0902, 0x0904, 0x0701, 0x0601, 0x0301,
+    0x0501, 0x1403, 0x1404, 0x1405, 0x1201, 0x1203, 0x1202, 0x1204, 0x1205, 0x0f05, 0x0d05, 0x0000, 0x0000, 0x0b01, 0x0b03, 0x0b02,
+    0x0b04, 0x0b06, 0x0e01, 0x0e03, 0x1703, 0x1704, 0x1705, 0x1501, 0x1503, 0x1502, 0x1504, 0x1505, 0x1903, 0x1904, 0x1905, 0x1a01,
+    0x1a06, 0x1b01, 0x1b06, 0x1c01, 0x1c06, 0x1d01, 0x1d02, 0x1e01, 0x1e02, 0x1f05, 0x1f0a, 0x2001, 0x2006, 0x2d01, 0x2d06, 0x2e01,
+    0x2e06, 0x2f01, 0x2f06, 0x3001, 0x3006, 0x3101, 0x3106, 0x3201, 0x3206, 0x3301, 0x3306, 0x3401, 0x3406, 0x3501, 0x3506, 0x3601,
+    0x3606, 0x3701, 0x3706, 0x3801, 0x3806, 0x3901, 0x3906, 0x3a01, 0x3a06, 0x0a07, 0x0000, 0x1407, 0x1307, 0x1607,
+};
+static_assert(sizeof(InfoFormats) / sizeof(InfoFormats[0]) == 0x5e);
+constexpr u8 InfoStorageDimensions[10] = {1, 2, 3, 1, 2, 2, 2, 0, 2, 2};
+constexpr u8 InfoViewDimensions[10] = {0, 1, 2, 4, 5, 6, 7, 1, 3, 8};
+
+template <typename T>
+void WriteAt(TexData& texture, u64 offset, T value) {
+    std::memcpy(reinterpret_cast<u8*>(&texture) + offset, &value, sizeof(T));
+}
+
+/// A description of a texture info (f_809eef80, f_809ef070)
+void MakeDescriptionOfInfo(TextureData& data, const TextureInfoArg& info) {
+    TexFileData description;
+    std::memset(&description, 0, sizeof(description));
+    u8* pResource = data.pResource;
+    description.pContainer = reinterpret_cast<TexContainer*>(pResource);
+    description.ppMips = reinterpret_cast<const u8* const*>(pResource + ContainerTexturesOffset);
+    description.pTexture = reinterpret_cast<nn::gfx::Texture*>(pResource + ContainerTextureOffset);
+    description.pView = reinterpret_cast<const nn::gfx::TextureView*>(pResource + ContainerViewOffset);
+    if (info.pUserData != nullptr && info.userDataCount != 0) {
+        CopyUserData(description, info.pUserData, info.userDataCount, pResource + ContainerUserDataOffset);
+    }
+    const auto* pInfo = reinterpret_cast<const u8*>(&info);
+    WriteAt<u64>(description, 0x00, 0x49545242);   // 'BRTI'
+    WriteAt<u64>(description, 0x08, 0);
+    const u32 format = info.unk30 - 1 < 0x5e ? InfoFormats[info.unk30 - 1] : 0;
+    WriteAt<u32>(description, 0x1c, format);
+    WriteAt<u32>(description, 0x24, info.width);
+    WriteAt<u32>(description, 0x28, info.height);
+    WriteAt<u32>(description, 0x2c, info.unk10);
+    WriteAt<u32>(description, 0x30, info.depth);
+    description.mipCount = static_cast<u16>(info.mipCount);
+    WriteAt<u16>(description, 0x18, static_cast<u16>(info.unkC0));
+    WriteAt<u8>(description, 0x11, info.dimension < 10 ? InfoStorageDimensions[info.dimension] : 0);
+    WriteAt<u16>(description, 0x12, info.unkD4);
+    WriteAt<u32>(description, 0x20, 0x21);
+    WriteAt<u8>(description, 0x10, pInfo[0xd5]);
+    u64 unkD6;
+    std::memcpy(&unkD6, pInfo + 0xd6, sizeof(unkD6));
+    WriteAt<u64>(description, 0x34, unkD6);
+    description.imageSize = static_cast<u32>(info.imageSize);
+    description.alignment = info.alignment;
+    WriteAt<u8>(description, 0x5c, info.dimension < 10 ? InfoViewDimensions[info.dimension] : 1);
+    for (u64 i = 0; i < 4; ++i) WriteAt<u8>(description, 0x58 + i, static_cast<u8>(info.unk38[i] > 5 ? 0 : info.unk38[i]));
+    reinterpret_cast<u8*>(&description)[0x10] |= 8;
+    SetDescription(data, description);
+}
+
+}  // namespace detail
+
+using namespace detail;
+
+bool detail::IsLocked(const TextureMemory& memory) {
+    if (TextureHeap* pHeap = memory.GetHeap()) return pHeap->IsLocked(memory.GetAddress());
+    return (memory.heapAndFlags & TextureMemory::Flag_Locked) != 0;
+}
+
+u32 detail::HashOf(const TextureData& data) { return KeyOf(data).hash; }
 
 u64 CalcUserDataSize(const void* pUserData, s32 count) {
     // An entry: its name (a ResString), its values (+0x08), their count (+0x10) and their type (+0x14): 0 integers,
@@ -75,18 +423,8 @@ u64 CalcUserDataSize(const void* pUserData, s32 count) {
     return size;
 }
 
-s32 TextureHeap::CountFreeBlocks() {
-    const bool needsLock = !nn::os::IsWriteLockHeldByCurrentThread(&lock);
-    if (needsLock) nn::os::AcquireReadLock(&lock);
-    s32 count = 0;
-    const TextureHeapBlock* pBlock = pFirst;
-    do {
-        if (pBlock->state == TextureHeapBlock::Free) ++count;
-        pBlock = pBlock->size != 0 ? pBlock + pBlock->size : nullptr;
-    } while (pBlock != pEnd);
-    if (needsLock) nn::os::ReleaseReadLock(&lock);
-    return count;
-}
+
+// ---- TextureMemory ----
 
 void TextureMemory::Share(const TextureMemory& other) {
     pAddress = other.pAddress;
@@ -94,13 +432,80 @@ void TextureMemory::Share(const TextureMemory& other) {
     heapAndFlags = (other.heapAndFlags & ~OwnFlags) | (heapAndFlags & OwnFlags);
 }
 
+void TextureMemory::Take(TextureMemory& other) {
+    pAddress = other.pAddress;
+    other.pAddress = nullptr;
+    heapAndFlags = other.heapAndFlags;
+    other.heapAndFlags = 0;
+    owner = other.owner;
+    other.owner = 0;
+    size = other.size;
+    other.size = 0;
+}
+
+void TextureMemory::Free() {
+    if (TextureHeap* pHeap = GetHeap()) pHeap->Free(GetAddress());
+    size = 0;
+    pAddress = nullptr;
+    heapAndFlags &= OwnFlags;
+}
+
+void TextureMemory::SetOwner(u32 newOwner) {
+    if (TextureHeap* pHeap = GetHeap()) pHeap->SetOwner(GetAddress(), newOwner);
+    owner = newOwner;
+}
+
+void TextureMemory::SetEvictable(bool evictable) {
+    if (TextureHeap* pHeap = GetHeap()) pHeap->SetFlag(GetAddress(), TextureHeap::BlockFlag_Evictable, evictable);
+    heapAndFlags = (heapAndFlags & ~Flag_Evictable) | (evictable ? Flag_Evictable : 0);
+}
+
+// ---- TextureData ----
+
+TextureData& TextureData::GetMemoryOwner() {
+    sead::ListNode* pLink = &shareLink;
+    while (pLink->prev != nullptr) pLink = pLink->prev;
+    return *DataOfShareLink(pLink);
+}
+
 void TextureData::ShareMemory(TextureData& other) {
     sead::ListNode* pLast = &other.shareLink;
     while (pLast->next) pLast = pLast->next;
     shareLink.insertAfter(*pLast);
     memory.Share(other.memory);
-    unk04.exchange(0);
+    pins.exchange(0);
 }
+
+void TextureData::LeaveMemory() {
+    if (shareLink.prev == nullptr && shareLink.next != nullptr) {
+        // the next texture owns the memory now
+        TextureData& next = *DataOfShareLink(shareLink.next);
+        next.memory.SetOwner(next.memory.owner);
+        next.pins.store(pins.load());
+    }
+    shareLink.unlink();
+    memory.size = 0;
+    memory.pAddress = nullptr;
+    memory.heapAndFlags = 0;
+}
+
+void TextureData::Pin() {
+    TextureData& owner = GetMemoryOwner();
+    if (owner.pins.fetch_add(1) == 0) owner.UpdateLock();
+}
+
+void TextureData::Unpin() {
+    TextureData& owner = GetMemoryOwner();
+    if (owner.pins.fetch_sub(1) == 1) owner.UpdateLock();
+}
+
+void TextureData::UpdateLock() {
+    const bool locked = pins.load() != 0;
+    if (TextureHeap* pHeap = memory.GetHeap()) pHeap->SetFlag(memory.GetAddress(), TextureHeap::BlockFlag_Locked, locked);
+    memory.heapAndFlags = (memory.heapAndFlags & ~TextureMemory::Flag_Locked) | (locked ? TextureMemory::Flag_Locked : 0);
+}
+
+// ---- TextureDataMgr: finding and references ----
 
 TextureData* TextureDataMgr::FindData(const TexNameKey& key) const {
     const auto* pNode = textures.Find(key);
@@ -119,27 +524,11 @@ TexData* TextureDataMgr::Find(const TexNameKey& key) {
     return pData ? &pData->texture : nullptr;
 }
 
-}  // namespace agl
-extern "C" void (*g_texdiag)(const char*);
-void (*g_texdiag)(const char*) = nullptr;
-#include <cstdio>
-namespace agl {
-static void TexDiag(const char* what, const TextureData* pData, const TextureListener* pListener, const char* pKeyName) {
-    if (g_texdiag == nullptr || pListener == nullptr) return;
-    char line[320];
-    std::snprintf(line, sizeof line, "TEXDIAG %s td %p '%s' L %p (prev %p next %p user %p [%llx] arg %p) refs %u listeners %u", what, (const void*)pData,
-                  pKeyName ? pKeyName : "?", (const void*)pListener, (void*)pListener->link.prev, (void*)pListener->link.next,
-                  (void*)pListener->pUser, pListener->pUser ? (unsigned long long)*reinterpret_cast<const u64*>(pListener->pUser) : 0ull, pListener->pArg, pData ? pData->references : 0u, pData ? pData->listeners.size() : 0u);
-    g_texdiag(line);
-}
 void TextureDataMgr::AddReference(TextureData& data, TextureListener* pListener) {
-    static bool once = false;
-    if (!once && g_texdiag && pListener) { once = true; char l[128]; std::snprintf(l, sizeof l, "TEXDIAG tdm %p", (void*)this); g_texdiag(l); }
-    TexDiag(pListener && (pListener->link.prev || pListener->link.next) ? "add ALREADY-LINKED" : "add", &data, pListener,
-            data.texture.pName ? reinterpret_cast<const char*>(data.texture.pName) + 2 : nullptr);
     if (data.references++ == 0 && data.cacheLink.isLinked()) {
-        if (data.shareLink.prev == nullptr) MarkTextureMemoryEvictable(data.memory, false);
+        if (data.shareLink.prev == nullptr) data.memory.SetEvictable(false);
         cache.erase(&data);
+        OnTextureCached(data, false);
     }
     if (pListener) data.listeners.pushBack(pListener);
 }
@@ -157,29 +546,26 @@ TextureData* TextureDataMgr::Take(const TexNameKey& key, TextureListener* pListe
     return pData;
 }
 
+TexData* TextureDataMgr::TakeTexture(const TexNameKey& key, TextureListener* pListener) {
+    TextureData* pData = Take(key, pListener);
+    return pData ? &pData->texture : nullptr;
+}
+
 TexData* TextureDataMgr::Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, s32* pResult) {
-    const bool held = nn::os::IsMutexLockedByCurrentThread(&mutex);
-    nn::os::LockMutex(&mutex);
-    if (TextureData* pFound = FindData(key)) {
-        AddReference(*pFound, pListener);
-        nn::os::UnlockMutex(&mutex);
-        if (!held) WaitUntilReady(*pFound);
+    if (TextureData* pFound = Take(key, pListener)) {
         if (pResult) *pResult = Result_Found;
         return &pFound->texture;
     }
-    nn::os::UnlockMutex(&mutex);
-
-    constexpr u64 ResourceSize = 0x1d0;
-    u64 size = ResourceSize;
+    u64 size = TextureData::ResourceSize;
     if (description.pUserDataDic && description.pUserDataDic->count != 0) {
-        size = CalcUserDataSize(description.pUserData, description.pUserDataDic->count) + ResourceSize;
+        size = CalcUserDataSize(description.pUserData, description.pUserDataDic->count) + TextureData::ResourceSize;
     }
-    TextureData* pData = AllocateTextureData(*this, size);
+    TextureData* pData = AllocateData(size);
     if (pData == nullptr) {
         if (pResult) *pResult = Result_NoUnit;
         return nullptr;
     }
-    const s32 result = CreateTexture(*this, pData, description, description.ppMips[0], key, pListener);
+    const s32 result = Create(pData, description, description.ppMips[0], key, pListener);
     if (pResult) *pResult = result;
     return result >= 1 ? &pData->texture : nullptr;
 }
@@ -189,15 +575,14 @@ TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, const TexNa
         if (pResult) *pResult = Result_Found;
         return &pFound->texture;
     }
-    constexpr u64 ResourceSize = 0x1d0;
-    u64 size = ResourceSize;
-    if (info.pUserData) size = CalcUserDataSize(info.pUserData, info.userDataCount) + ResourceSize;
-    TextureData* pData = AllocateTextureData(*this, size);
+    u64 size = TextureData::ResourceSize;
+    if (info.pUserData) size = CalcUserDataSize(info.pUserData, info.userDataCount) + TextureData::ResourceSize;
+    TextureData* pData = AllocateData(size);
     if (pData == nullptr) {
         if (pResult) *pResult = Result_NoUnit;
         return nullptr;
     }
-    const s32 result = CreateTextureFromInfo(*this, pData, info, info.pTexels, key, pListener);
+    const s32 result = CreateFromInfo(pData, info, info.pTexels, key, pListener);
     if (pResult) *pResult = result;
     return result >= 1 ? &pData->texture : nullptr;
 }
@@ -205,7 +590,6 @@ TexData* TextureDataMgr::AcquireFromInfo(const TextureInfoArg& info, const TexNa
 s32 TextureDataMgr::Release(const TexNameKey& key, TextureListener* pListener) {
     const ScopedLock scopedLock(mutex);
     TextureData* pData = FindData(key);
-    TexDiag(pData == nullptr ? "rel MISSING" : pData->cacheLink.isLinked() ? "rel CACHED" : "rel", pData, pListener, key.pName);
     if (pData == nullptr || pData->cacheLink.isLinked()) return -1;
     if (pListener) pData->listeners.erase(pListener);
     if (--pData->references != 0) return pData->references;
@@ -214,14 +598,250 @@ s32 TextureDataMgr::Release(const TexNameKey& key, TextureListener* pListener) {
         pData->references = static_cast<u16>(pData->listeners.size());
         return pData->references;
     }
-    if (!pData->shareLink.isLinked()) MarkTextureMemoryEvictable(pData->memory, true);
+    if (!pData->shareLink.isLinked()) pData->memory.SetEvictable(true);
     if (pData->shareLink.prev != nullptr) {
         // (an alias: its memory is its target's)
-        EvictTexture(*this, *pData);
+        Evict(*pData);
         return 0;
     }
     cache.pushBack(pData);
+    OnTextureCached(*pData, true);
     return pData->references;
+}
+
+bool TextureDataMgr::Pin(const TexNameKey& key) {
+    const ScopedLock scopedLock(mutex);
+    TextureData* pData = FindData(key);
+    if (pData == nullptr) return false;
+    pData->Pin();
+    return true;
+}
+
+bool TextureDataMgr::Unpin(const TexNameKey& key) {
+    const ScopedLock scopedLock(mutex);
+    TextureData* pData = FindData(key);
+    if (pData == nullptr) return false;
+    pData->Unpin();
+    return true;
+}
+
+// ---- making and destroying ----
+
+bool TextureDataMgr::EvictOldest() {
+    if (cache.size() == 0) return false;
+    TextureData* pOldest = *cache.begin();
+    cache.erase(pOldest);
+    Evict(*pOldest);
+    return true;
+}
+
+TextureData* TextureDataMgr::AllocateData(u64 resourceSize) {
+    const ScopedLock scopedLock(mutex);
+    const u64 wanted = resourceSize + sizeof(TextureData);
+    const u64 size = wanted < MinUnitSize ? MinUnitSize : wanted;
+    // (a large one from the heap's end)
+    const s32 alignment = wanted > MinUnitSize ? -8 : 8;
+    for (;;) {
+        if (void* pMemory = TryAllocate(pUnitHeap, size, alignment)) {
+            auto* pData = new (pMemory) TextureData;
+            pData->listeners.init(0);
+            pData->pResource = reinterpret_cast<u8*>(pData) + sizeof(TextureData);
+            pData->resourceSize = size - sizeof(TextureData);
+            std::memset(pData->pResource, 0, pData->resourceSize);
+            pData->pUnk1a0 = reinterpret_cast<u8*>(pData) + 0x1b8;
+            pData->unk1a8 = 4;
+            pData->pTextureArray = &pData->texture;
+            pData->dic.count = 1;
+            pData->nameEntry.pKey = reinterpret_cast<const nn::util::ResString*>(&pData->nameLength);
+            pData->memory.owner = static_cast<u32>((reinterpret_cast<u64>(pData) - reinterpret_cast<u64>(this)) >> 3);
+            return pData;
+        }
+        if (!EvictOldest()) return nullptr;
+    }
+}
+
+bool TextureDataMgr::AllocateMemory(TextureData& data, u64 size, u32 alignment) {
+    TextureHeap& heap = *pHeap;
+    if (data.memory.pAddress == nullptr) {
+        data.Pin();
+        const u64 block = heap.Allocate(size + TextureHeap::HeaderSize, alignment);
+        if (block != 0) {
+            data.memory.pAddress = reinterpret_cast<void*>(block);
+            data.memory.heapAndFlags = reinterpret_cast<u64>(&heap) | (data.memory.heapAndFlags & TextureMemory::OwnFlags);
+            data.memory.size = static_cast<u32>(size + TextureHeap::HeaderSize);
+            heap.SetOwner(block, data.memory.owner);
+            data.UpdateLock();
+            return true;
+        }
+        data.Unpin();
+        return false;
+    }
+    // (a Replace: a new block for the texture and its aliases; the old one is freed)
+    const u64 block = heap.Allocate(size + TextureHeap::HeaderSize, alignment);
+    if (block == 0) return false;
+    TextureMemory fresh;
+    fresh.pAddress = reinterpret_cast<void*>(block);
+    fresh.heapAndFlags = reinterpret_cast<u64>(&heap) | TextureMemory::Flag_Locked | (data.memory.heapAndFlags & TextureMemory::Flag_Evictable) |
+                         (data.memory.heapAndFlags & TextureMemory::Flag_Unk2);
+    fresh.owner = data.memory.owner;
+    fresh.size = static_cast<u32>(size + TextureHeap::HeaderSize);
+    heap.SetOwner(block, fresh.owner);
+    heap.SetFlag(block, TextureHeap::BlockFlag_Locked, true);
+    if (!data.SharesMemory()) {
+        data.memory.Free();
+    } else {
+        data.LeaveMemory();
+    }
+    data.memory.Take(fresh);
+    data.pins.exchange(1);
+    return true;
+}
+
+void TextureDataMgr::Insert(TextureData& data) {
+    const TexNameKey key = KeyOf(data);
+    if (auto* pNode = textures.Insert(key)) {
+        pNode->value = &data;
+    } else if (auto* pFound = textures.Find(key)) {
+        pFound->value = &data;
+    }
+    data.flags |= TextureData::Flag_InMap;
+}
+
+TextureData* TextureDataMgr::TakeOtherOf(const TexNameKey& key, TextureData*& pData, TextureListener* pListener, bool held) {
+    TextureData* pOther = FindData(key);
+    if (pOther == nullptr) return nullptr;
+    AddReference(*pOther, pListener);
+    Evict(*pData);
+    pData = pOther;
+    nn::os::UnlockMutex(&mutex);
+    if (!held) WaitUntilReady(*pOther);
+    return pOther;
+}
+
+s32 TextureDataMgr::Create(TextureData*& pData, const TexFileData& description, const void* pTexels, const TexNameKey& key,
+                           TextureListener* pListener) {
+    TextureData& data = *pData;
+    const bool held = nn::os::IsMutexLockedByCurrentThread(&mutex);
+    if (data.memory.pAddress == nullptr) {
+        for (;;) {
+            const bool allocated = AllocateMemory(data, description.imageSize, description.alignment);
+            if (allocated) {
+                data.flags |= TextureData::Flag_OwnMemory;
+                break;
+            }
+            data.flags &= static_cast<u8>(~TextureData::Flag_OwnMemory);
+            nn::os::LockMutex(&mutex);
+            // (another thread made it meanwhile)
+            if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+            if (!EvictOldest()) {
+                Evict(data);
+                nn::os::UnlockMutex(&mutex);
+                return Result_NotFound;
+            }
+            nn::os::UnlockMutex(&mutex);
+        }
+    } else {
+        data.flags |= TextureData::Flag_OwnMemory;
+    }
+
+    SetName(data, key.pName);
+    TexFileData copy;
+    CopyDescription(copy, description, data.pResource);
+    SetDescription(data, copy);
+    data.texture.imageSize = description.imageSize;
+    data.texture.alignment = description.alignment;
+    const u64 block = data.memory.GetAddress();
+    if (description.mipCount != 0) PlaceMips(data.texture, description.ppMips, description.mipCount, block);
+    PlaceContainer(data.texture, block, pool);
+    LoadTexels(data, pool, pTexels, false);
+
+    nn::os::LockMutex(&mutex);
+    if ((data.flags & TextureData::Flag_InMap) == 0) {
+        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+        Insert(data);
+    }
+    AddReference(data, pListener);
+    if (pTexels != nullptr || data.SharesMemory()) {
+        if (!data.SharesMemory()) data.Unpin();
+        data.flags |= TextureData::Flag_Ready;
+    }
+    nn::os::UnlockMutex(&mutex);
+    return Result_Made;
+}
+
+s32 TextureDataMgr::CreateFromInfo(TextureData*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key,
+                                   TextureListener* pListener) {
+    TextureData& data = *pData;
+    const bool held = nn::os::IsMutexLockedByCurrentThread(&mutex);
+    for (;;) {
+        bool placed = true;
+        if (data.memory.pAddress == nullptr) {
+            placed = AllocateMemory(data, info.imageSize, info.alignment);
+            data.flags = static_cast<u8>((data.flags & ~TextureData::Flag_OwnMemory) | (placed ? TextureData::Flag_OwnMemory : 0));
+        } else {
+            data.flags |= TextureData::Flag_OwnMemory;
+        }
+        if (placed) break;
+        nn::os::LockMutex(&mutex);
+        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+        if (!EvictOldest()) {
+            Evict(data);
+            nn::os::UnlockMutex(&mutex);
+            return Result_NotFound;
+        }
+        nn::os::UnlockMutex(&mutex);
+    }
+    SetName(data, key.pName);
+    MakeDescriptionOfInfo(data, info);
+    const u64 block = data.memory.GetAddress();
+    const auto* ppFrom = reinterpret_cast<const u8* const*>(&info.pTexels);
+    if (info.mipCount != 0) PlaceMips(data.texture, ppFrom, static_cast<u16>(info.mipCount), block);
+    PlaceContainer(data.texture, block, pool);
+    LoadTexels(data, pool, pTexels, true);
+
+    nn::os::LockMutex(&mutex);
+    if ((data.flags & TextureData::Flag_InMap) == 0) {
+        if (TakeOtherOf(key, pData, pListener, held)) return Result_Found;
+        Insert(data);
+    }
+    AddReference(data, pListener);
+    if (pTexels != nullptr || data.SharesMemory()) {
+        if (!data.SharesMemory()) data.Unpin();
+        data.flags |= TextureData::Flag_Ready;
+    }
+    nn::os::UnlockMutex(&mutex);
+    return Result_Made;
+}
+
+void TextureDataMgr::DestroyData(TextureData& data, bool unregister) {
+    const u8 was = data.flags.fetch_and(static_cast<u8>(~TextureData::Flag_OwnMemory));
+    if ((was & TextureData::Flag_Registered) != 0) {
+        Unregister(data.texture, unregister);
+        data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
+    }
+    if (data.memory.pAddress == nullptr) return;
+    if (!data.SharesMemory()) {
+        data.memory.Free();
+        return;
+    }
+    data.LeaveMemory();
+}
+
+void TextureDataMgr::Evict(TextureData& data) {
+    OnTextureDestroyed(data);
+    DropReplace(data);
+    if ((data.flags & TextureData::Flag_InMap) != 0) {
+        if (auto* pNode = textures.Find(KeyOf(data))) textures.Erase(*pNode);
+    }
+    if ((data.flags & TextureData::Flag_OwnMemory) != 0) DestroyData(data, true);
+    data.~TextureData();
+    FreeToHeap(pUnitHeap, &data);
+}
+
+void TextureDataMgr::EvictAll() {
+    const ScopedLock scopedLock(mutex);
+    while (EvictOldest()) {
+    }
 }
 
 TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult) {
@@ -236,23 +856,54 @@ TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& ta
     TextureData* pData = FindData(alias);
     const bool known = pData != nullptr;
     if (known) {
-        DropTextureReplace(*this, *pData);
-        if (pData->memory.pAddress && !pData->SharesMemory() && pData->references != 0) FreeTextureMemoryLater(*this, *pData);
-        DestroyTexture(*pData, false);
+        DropReplace(*pData);
+        if (pData->memory.pAddress && !pData->SharesMemory() && pData->references != 0) FreeMemoryLater(*pData);
+        DestroyData(*pData, false);
     } else {
-        constexpr u64 AliasResourceSize = 0x1d0;
-        pData = AllocateTextureData(*this, AliasResourceSize);
+        pData = AllocateData(TextureData::ResourceSize);
         if (pData == nullptr) {
             *pResult = Result_NoUnit;
             return nullptr;
         }
     }
     pData->ShareMemory(*pTarget);
-    *pResult = CreateTexture(*this, pData, pTarget->texture, nullptr, alias, pListener);
+    *pResult = Create(pData, pTarget->texture, nullptr, alias, pListener);
     if (known) {
-        for (TextureListener* pItem : pData->listeners) pItem->pUser->OnTextureChanged(pData->texture, pItem->pArg);
+        for (TextureListener* pItem : pData->listeners) NotifyTextureUser(*pItem, pData->texture);
     }
     return *pResult > 0 ? &pData->texture : nullptr;
+}
+
+void TextureDataMgr::FreeMemoryLater(TextureData& data) {
+    const ScopedLock scopedLock(delayedFreeMutex);
+    auto* pRecord = static_cast<DelayedFree*>(AllocateObject(sizeof(DelayedFree), pUnitHeap, -8));
+    new (pRecord) DelayedFree;
+    pRecord->memory.Take(data.memory);
+    pRecord->frames = ReplaceFrames;
+    pRecord->memory.SetOwner(0);
+    delayedFrees.pushBack(pRecord);
+    data.memory.SetOwner(static_cast<u32>((reinterpret_cast<u64>(&data) - reinterpret_cast<u64>(this)) >> 3));
+    replacePending.exchange(1);
+}
+
+// ---- the update ----
+
+void TextureDataMgr::Update() {
+    if ((mgrFlags & Flag_Initialized) == 0) return;
+    const ScopedLock updateLock(updateMutex);
+    if (replacePending.load() != 0) {
+        if (pReplaceThread != nullptr) {
+            SendThreadMessage(pReplaceThread, ThreadMessage_Replace, 1);
+        } else if (RunReplaceSteps()) {
+            replacePending.store(0);
+        }
+    }
+    const u64 threshold = GetTextureEvictionThreshold(pHeap->GetFreeSize(), cacheThreshold);
+    if (pHeap->GetFreeSize() < threshold && cache.size() != 0) {
+        const ScopedLock scopedLock(mutex);
+        while (pHeap->GetFreeSize() < threshold && EvictOldest()) {
+        }
+    }
 }
 
 }  // namespace agl

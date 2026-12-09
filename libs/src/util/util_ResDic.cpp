@@ -12,7 +12,49 @@ u32 GetKeyBit(const char* pKey, u32 length, s32 refBit) {
     return (static_cast<u8>(pKey[length - 1 - fromEnd]) >> (refBit & 7)) & 1u;
 }
 
+constexpr ResString EmptyKey{0, {'\0'}};
+
+/// The lowest bit that differs between two keys (counted as GetKeyBit counts them)
+s32 FirstDifferentBit(const ResString& a, const ResString& b) {
+    const u32 longest = a.length > b.length ? a.length : b.length;
+    for (s32 bit = 0; bit < static_cast<s32>(longest * 8); ++bit) {
+        if (GetKeyBit(a.text, a.length, bit) != GetKeyBit(b.text, b.length, bit)) return bit;
+    }
+    return -1;
+}
+
 }  // namespace
+
+void ResDic::Build() {
+    Entry& root = entries[0];
+    root.refBit = Npos;
+    root.children[0] = 0;
+    root.children[1] = 0;
+    for (s32 index = 1; index <= count; ++index) {
+        Entry& entry = entries[index];
+        const ResString& key = *entry.pKey;
+        // the entry the key leads to now
+        const Entry* pParent = &root;
+        const Entry* pFound = &entries[root.children[0]];
+        while (pParent->refBit < pFound->refBit) {
+            pParent = pFound;
+            pFound = &entries[pFound->children[GetKeyBit(key.text, key.length, pFound->refBit)]];
+        }
+        const s32 bit = FirstDifferentBit(key, pFound->pKey != nullptr ? *pFound->pKey : EmptyKey);
+        // its place: below the last entry that tests a lower bit
+        Entry* pAbove = &root;
+        u16 below = root.children[0];
+        while (pAbove->refBit < entries[below].refBit && entries[below].refBit < bit) {
+            pAbove = &entries[below];
+            below = pAbove->children[GetKeyBit(key.text, key.length, pAbove->refBit)];
+        }
+        entry.refBit = bit;
+        const u32 side = GetKeyBit(key.text, key.length, bit);
+        entry.children[side] = static_cast<u16>(index);
+        entry.children[side ^ 1] = below;
+        pAbove->children[pAbove == &root ? 0 : GetKeyBit(key.text, key.length, pAbove->refBit)] = static_cast<u16>(index);
+    }
+}
 
 s32 ResDic::FindIndex(const char* pKey, u32 length) const {
     const Entry* pParent = &entries[0];

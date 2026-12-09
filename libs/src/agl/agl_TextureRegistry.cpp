@@ -169,6 +169,8 @@ void ReleaseTexture(RenderManager& manager, s32 id) {
 
 }  // namespace
 
+void UnregisterTexture(RenderManager& manager, s32 id) { ReleaseTexture(manager, id); }
+
 bool RegisteredTextureData::IsRegistered(const GPUMemAddress& withMemory) const {
     return registeredMemory.pPool == withMemory.pPool && registeredMemory.offset == withMemory.offset &&
            registeredMemory.poolSerial == withMemory.poolSerial && shape.IsSame(registeredShape);

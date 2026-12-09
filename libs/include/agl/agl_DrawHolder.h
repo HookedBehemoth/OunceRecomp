@@ -208,7 +208,8 @@ struct RenderManager {
     static constexpr u8 BarrierFlag_L2Cache = 1u << 1;   // a barrier on textures takes the L2 cache too
 
     u8 reserved000[0x28] = {};
-    u8 jobs[0x4c0 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    u8 jobs[0x4b8 - 0x28] = {};   // +0x028: the jobs the CPU submits and may wait for
+    void* pDevice = nullptr;      // +0x4b8: the nn::gfx::Device
     nn::os::MutexType programMutex;   // +0x4c0: for the shaders of programs made again
     nn::os::MutexType immediateMutex;   // +0x4e0: for the immediate command buffer
     u8 reserved500[0x52c - 0x500] = {};
@@ -273,6 +274,7 @@ struct RenderManager {
     void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;   // f_834bf260
 };
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
+static_assert(NN_OFFSETOF(RenderManager, pDevice) == 0x4b8);
 static_assert(NN_OFFSETOF(RenderManager, programMutex) == 0x4c0);
 static_assert(NN_OFFSETOF(RenderManager, pDefaultBlock) == 0x9a0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassCount) == 0x9a8);

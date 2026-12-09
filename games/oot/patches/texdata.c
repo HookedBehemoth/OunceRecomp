@@ -1,26 +1,26 @@
-/* agl::TextureDataMgr's own texture events, hooked (direct mode only; docs/direct/texture-streaming.md).
-   One table keyed by the TextureData (td), written only by these hooks:
-     - created with data, or as a UnifyTex alias: f_80798690 loadImage_ (assets.c calls texdata_created; an
-       alias's target is the head of its chain, tex_dedup.c);
-     - moved by compaction (the frame update f_80797da0 -> f_807981f0(td, ctx) for each moved texture and each alias):
-       the rebind's nvnTextureFinalize + nvnTextureInitialize of the td's own NVN object reach the back end as nothing at
-       all: the object keeps its serial, so its image (keyed by its record or plain image, never by storage) and its
+/* agl::TextureDataMgr's texture events, for the back end (direct mode only; docs/direct/texture-streaming.md). The manager
+   is libs code (libs/src/agl/agl_TextureData.cpp); it tells the host (hr_host.h HR_HOST_EXE_IMPORTS, hr_host_texture_*):
+     - created with data, or as a UnifyTex alias: hr_host_texture_load (assets.c calls texdata_created; an alias's target
+       is the head of its chain, tex_dedup.c);
+     - initialized again over other memory (a Replace's copy into the heap, hr_host_texture_moving around it): the
+       rebind's nvnTextureFinalize + nvnTextureInitialize of the td's own NVN object reach the back end as nothing at all:
+       the object keeps its serial, so its image (keyed by its record or plain image, never by storage) and its
        registration follow it (nvn_native.c asks game_texture_moving);
-     - released to the LRU cache / taken back from it: f_8079aa20(&td->slot, 1 / 0), called from the release f_80517d80 and
-       the acquire paths; the back end is told (gpu_texture_cached), which counts the cached textures' images;
-     - destroyed: f_8079bbe0(mgr, td) (eviction, or a lost load race): its nvnTextureFinalize follows and releases as before.
-   What frees VRAM is the game's own destroy: f_8079bbe0 -> f_8079c220 finalizes the texture's NVN object (an alias at its
-   release, f_80517d80, likewise), and that finalize releases the texture's hold on its image; an image (shared by every
-   texture of its content) is destroyed, with its views and heap entries, once its last texture is gone and the frames
-   that may still read it have completed (vk_image.cpp, image_sweep). Released to the LRU cache is not a free: the
-   game may take the texture back without a load, so its image stays. The back end has no eviction policy of its own (the
-   user: no own eviction, no async upload). */
+     - released to the LRU cache / taken back from it (hr_host_texture_cached); the back end is told (gpu_texture_cached),
+       which counts the cached textures' images;
+     - destroyed (hr_host_texture_destroyed): its nvnTextureFinalize follows and releases as before.
+   What frees VRAM is the manager's destroy, which finalizes the texture's NVN object, and that finalize releases the
+   texture's hold on its image; an image (shared by every texture of its content) is destroyed, with its views and heap
+   entries, once its last texture is gone and the frames that may still read it have completed (vk_image.cpp,
+   image_sweep). Released to the LRU cache is not a free: the game may take the texture back without a load, so its image
+   stays. The back end has no eviction policy of its own (the user: no own eviction, no async upload). */
 #include "hos.h"
 #include "patches.h"
 #include "rx_nvn.h"
 #include <stdio.h>
 #include <string.h>
 #include "os.h"
+#include "../../../hrhost/hr_host.h"
 
 extern volatile int64_t hos_present_count;
 
@@ -59,12 +59,11 @@ void texdata_created(uint64_t td, int alias) {
     os_atomic_inc(alias ? &n_aliases : &n_created);
 }
 
-/* f_8079aa20(&td->slot, evictable): released to the LRU cache (1), taken back from it (0) */
-PATCH_AT(0x8079aa20, word(0xd503237f), before, none, texdata_evictable, as(x0, slot), as(x1, evictable)) {
+/* released to the LRU cache (cached 1), taken back from it (0) */
+void hr_host_texture_cached(void *data, uint32_t cached) {
     if (!assets_on()) return;
-    const uint64_t td = slot - 0x18;
-    const int to_cache = (evictable & 1) != 0;
-    if (!hos_guest_range(td, 0x1d0)) return;
+    const uint64_t td = (uint64_t)(uintptr_t)data;
+    const int to_cache = (cached & 1) != 0;
     int known = 0, changed = 0;
     os_mutex_lock(&lock);
     const int i = td_slot(td, 0);
@@ -88,9 +87,10 @@ PATCH_AT(0x8079aa20, word(0xd503237f), before, none, texdata_evictable, as(x0, s
     if (changed && t) gpu_texture_cached(t, to_cache);
 }
 
-/* f_8079bbe0(mgr, td): destroyed (its NVN texture is finalized inside, and released as any finalize) */
-PATCH_AT(0x8079bbe0, word(0xd503237f), before, none, texdata_destroyed, as(x1, td)) {
+/* destroyed (its NVN texture is finalized next, and released as any finalize) */
+void hr_host_texture_destroyed(void *data) {
     if (!assets_on()) return;
+    const uint64_t td = (uint64_t)(uintptr_t)data;
     int was_cached = 0;
     os_mutex_lock(&lock);
     const int i = td_slot(td, 0);
@@ -105,19 +105,18 @@ PATCH_AT(0x8079bbe0, word(0xd503237f), before, none, texdata_destroyed, as(x1, t
     if (was_cached && t) gpu_texture_cached(t, 0);
 }
 
-/* f_807981f0(td, ctx): a move (compaction apply, each alias after its head). Its body runs from here, with the td's NVN
-   object noted for this thread: nvn_native.c then keeps the object's serial through the rebind's Finalize + Initialize
-   and tells the back end nothing (its image and registration follow the object). */
+/* the td's NVN object initialized again over other memory (null: done): nvn_native.c then keeps the object's serial
+   through its Finalize + Initialize and tells the back end nothing (its image and registration follow the object) */
 static _Thread_local const void *tl_moving;
 const void *game_texture_moving(void) { return tl_moving; }
-PATCH_FUNC(0x807981f0, word(0xd503237f), body(0xd8e8d96c2812b6c3), aapcs, x0, texdata_move, orig, as(x0, td)) {
-    if (!assets_on()) return guest_orig(orig);
-    const nvn_tex *t = hos_guest_range(td, 0x1d0) ? tex_of(td) : NULL;
-    tl_moving = t && t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial ? (const void *)t : NULL;
-    const uint64_t r = guest_orig(orig);
-    tl_moving = NULL;
+void hr_host_texture_moving(const void *nvn_texture) {
+    const nvn_tex *t = (const nvn_tex *)nvn_texture;
+    if (!t || !assets_on()) {
+        tl_moving = NULL;
+        return;
+    }
+    tl_moving = t->magic == NVN_MAGIC('T', 'E', 'X', 0) && t->serial ? (const void *)t : NULL;
     os_atomic_inc(&n_moves);
-    return r;
 }
 
 void texdata_line(char *out, size_t cap) {
@@ -127,18 +126,16 @@ void texdata_line(char *out, size_t cap) {
              (long long)n_unknown, (long long)n_full);
 }
 
-/* (game patch) The cache eviction driven by VRAM, not by the texture heap's bytes. agl's per-frame update
-   f_80797240(mgr) destroys cached (count 0) textures, through its own f_8079bbe0, while the heap's free bytes
-   ([mgr+0x40]+0x1ee8) are under mgr+0x340 (TextureCacheRejectionThreshold, 120 MB) and compaction is idle
-   (docs/direct/texture-streaming.md). The heap's bytes say nothing about VRAM here (the store's BC images are 1-2x the
-   console's bytes, the console's texels are never copied). So for that one call the threshold is raised: the game then
-   evicts LRU textures until its heap has that many more bytes free (or nothing is cached), in its own order and through its
-   own destroy; the value is put back after the call, so the game's own heap-pressure path (and its allocation-failure
-   eviction, f_83537760) is unchanged. The back end has no policy: it reports its figures and frees what the game destroys.
-   Two triggers, the larger raise wins:
+/* The cache eviction driven by VRAM, not by the texture heap's bytes. The manager's per-frame update (libs:
+   agl::TextureDataMgr::Update) destroys cached (count 0) textures while the heap's free bytes are under the threshold
+   it asks for here (TextureCacheRejectionThreshold, 120 MB, unless VRAM is short; docs/direct/texture-streaming.md). The
+   heap's bytes say nothing about VRAM here (the store's BC images are 1-2x the console's bytes, the console's texels are
+   never copied). So the threshold is raised: the manager then evicts LRU textures until its heap has that many more bytes
+   free (or nothing is cached), in its own order and through its own destroy. The back end has no policy: it reports its
+   figures and frees what the manager destroys. Two triggers, the larger raise wins:
    - The budget: this process's texture images (gpu_vram_textures: the store's images, less those waiting to be destroyed)
      against tex.budget_mb, by default three quarters of the VRAM heap less the rest of this process's use of it (targets,
-     pool buffers, the driver's), never below kBudgetFloor. Over it, the game evicts until the textures are kBudgetSlack
+     pool buffers, the driver's), never below kBudgetFloor. Over it, the manager evicts until the textures are kBudgetSlack
      under it (hysteresis: a scene that sits at the budget does not evict and reload every frame). Without it the cache
      filled until the card was nearly full, as far as other processes left room.
    - Free VRAM: the driver's budget minus usage of the heap (other processes count), plus images already waiting to be
@@ -158,14 +155,17 @@ static int64_t budget_of(const int64_t f[3]) {
     const int64_t room = f[1] / 4 * 3 - (f[2] - f[0]);
     return room > kBudgetFloor ? room : kBudgetFloor;
 }
-PATCH_FUNC(0x80797240, word(0xd503237f), body(0x99d8ac1665d1c349), aapcs, x0, texdata_update, orig, as(x0, mgr)) {
-    if (!assets_on()) return guest_orig(orig);
-    if (!hos_guest_range(mgr + 0x340, 8) || !hos_guest_range(G64(mgr + 0x40) + 0x1ee8, 8)) return guest_orig(orig);
+uint64_t hr_host_texture_eviction_threshold(uint64_t heap_free, uint64_t game_thr) {
+    static int64_t raised_at = -1;   /* (n_destroyed when the last raise was answered: its evictions are counted at the next call) */
+    if (raised_at >= 0) {
+        os_atomic_add(&n_vram_evicted, n_destroyed - raised_at);
+        raised_at = -1;
+    }
+    if (!assets_on()) return game_thr;
     const int64_t vf = gpu_vram_free();
     int64_t f[3] = {-1, -1, -1};
     gpu_vram_textures(f);
     last_free_vram = vf;
-    const uint64_t game_thr = G64(mgr + 0x340), heap_free = G64(G64(mgr + 0x40) + 0x1ee8);
     const int64_t budget = budget_of(f);
     static int evicting;   /* (over the budget: until kBudgetSlack under it) */
     if (budget > 0 && f[0] >= 0) evicting = f[0] > budget || (evicting && f[0] > budget - kBudgetSlack);
@@ -173,23 +173,17 @@ PATCH_FUNC(0x80797240, word(0xd503237f), body(0x99d8ac1665d1c349), aapcs, x0, te
     if (evicting && n_cached_now > 0) want = heap_free + (uint64_t)(f[0] - (budget - kBudgetSlack));
     if (vf >= 0 && vf < kVramMargin && n_cached_now > 0 && heap_free + (uint64_t)(kVramMargin - vf) > want)
         want = heap_free + (uint64_t)(kVramMargin - vf);
-    int raised = 0;
-    if (want > game_thr) G64(mgr + 0x340) = want, raised = 1;
-    const int64_t d0 = n_destroyed;
-    const uint64_t r = guest_orig(orig);
-    if (raised) {
-        G64(mgr + 0x340) = game_thr;
-        os_atomic_add(&n_vram_evicted, n_destroyed - d0);
-        os_atomic_inc(&n_vram_frames);
-        if (evicting) os_atomic_inc(&n_budget_frames);
-    }
     if (hos_present_count / 600 != last_line / 600) {
         last_line = hos_present_count;
-        hos_log("assets: VRAM eviction patch: textures %lld MB of a budget of %lld MB (%s), free VRAM %lld MB (margin %lld MB), "
-                "textures in agl's cache %lld, evicted by the patch %lld in %lld frames (%lld of them over the budget)",
+        hos_log("assets: VRAM eviction: textures %lld MB of a budget of %lld MB (%s), free VRAM %lld MB (margin %lld MB), "
+                "textures in agl's cache %lld, evicted for VRAM %lld in %lld frames (%lld of them over the budget)",
                 (long long)(f[0] >> 20), (long long)(budget >> 20), setting_int(SET_TEX_BUDGET_MB) ? "tex.budget_mb" : "derived",
                 (long long)(vf >> 20), (long long)(kVramMargin >> 20), (long long)n_cached_now, (long long)n_vram_evicted,
                 (long long)n_vram_frames, (long long)n_budget_frames);
     }
-    return r;
+    if (want <= game_thr) return game_thr;
+    raised_at = n_destroyed;
+    os_atomic_inc(&n_vram_frames);
+    if (evicting) os_atomic_inc(&n_budget_frames);
+    return want;
 }

@@ -429,12 +429,15 @@ struct TexResMgr {
     u8 unk254[4] = {};
     TextureMemberCall retryThreadCall;            // +0x258: the retry thread's member function (develop)
     void* pRetryThread = nullptr;                 // +0x278: the retry thread, told of each missing name
-    u8 unk280[8] = {};
+    std::atomic<u32> retryBusy{0};                // +0x280: the retry thread's request runs (left set when it made one)
+    u8 unk284[4] = {};
     TexResOwner selfOwner;                        // +0x288
     u8 unk298[0x10] = {};
     u8 isInitialized = 0;                         // +0x2a8
     u8 useUnifyTable = 0;                         // +0x2a9: 1
-    u8 unk2aa[6] = {};
+    u8 retryNoWait = 0;                           // +0x2aa: bit 0: the retry thread does not wait for the Replaces
+    u8 unk2ab = 0;
+    u32 retryByteLimit = 0;                       // +0x2ac: the bytes of Replaces the retry thread waits under
     std::atomic<u32> replacedBytes{0};            // +0x2b0: what the Replaces of selfOwner's requests brought
     u8 unk2b4[4] = {};
 
@@ -461,6 +464,9 @@ struct TexResMgr {
 
     /// g3d_res_bind_textures: 1, or 0 after a texture that could not be bound (and the rollback)
     u32 BindResTextures(const BindTexturesArg& arg);
+    /// The retry thread's member function (f_83ad18e0): on a missing name's message, the oldest missing name requested
+    /// again as a Replace (agl_TextureRetry.cpp)
+    void OnRetryMessage(s64 message);
 
 private:
     bool IsNameResolverEnabled() const;
@@ -496,6 +502,9 @@ static_assert(NN_OFFSETOF(TexResMgr, missingNamesCap) == 0x248);
 static_assert(NN_OFFSETOF(TexResMgr, missingNamesCount) == 0x250);
 static_assert(NN_OFFSETOF(TexResMgr, retryThreadCall) == 0x258);
 static_assert(NN_OFFSETOF(TexResMgr, pRetryThread) == 0x278);
+static_assert(NN_OFFSETOF(TexResMgr, retryBusy) == 0x280);
+static_assert(NN_OFFSETOF(TexResMgr, retryNoWait) == 0x2aa);
+static_assert(NN_OFFSETOF(TexResMgr, retryByteLimit) == 0x2ac);
 static_assert(NN_OFFSETOF(TexResMgr, selfOwner) == 0x288);
 static_assert(NN_OFFSETOF(TexResMgr, isInitialized) == 0x2a8);
 static_assert(NN_OFFSETOF(TexResMgr, useUnifyTable) == 0x2a9);

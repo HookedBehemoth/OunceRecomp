@@ -22,6 +22,8 @@ s32 RegisterTextureView(RenderManager& manager, const GPUMemAddress& memory, con
                         const char* pName);
 /// Makes the objects of released textures usable again (desc_deferred_free_drain)
 void DrainReleasedTextures(RenderManager& manager, u32 list);
+/// Gives up a registration's reference: once none is left, its id is released (with the frames that may use it)
+void UnregisterTexture(RenderManager& manager, s32 id);
 /// Gives up a handle and its reference of its object; under the manager's lock
 void ReleaseTextureHandle(RenderManager& manager, TextureHandle& handle);
 /// Clears the texture when textures are cleared at their first use (f_834bf140)

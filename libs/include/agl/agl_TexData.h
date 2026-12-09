@@ -7,22 +7,31 @@
 
 namespace agl {
 
+struct TexContainer;
+
 /// nn::gfx::ResTexture's data
 struct TexData {
-    u8 unk00[0x24] = {};
+    u8 unk00[0x10] = {};
+    u8 info[0x6] = {};                        // +0x10: the nn::gfx::TextureInfo (to +0x50)
+    u16 mipCount = 0;                         // +0x16
+    u8 unk18[0xc] = {};
     u32 width = 0;                            // +0x24
     u8 unk28[0x28] = {};
     u32 imageSize = 0;                        // +0x50: the texels' bytes
-    u8 unk54[0xc] = {};
+    u32 alignment = 0;                        // +0x54
+    u8 unk58[0x8] = {};
     const u8* pName = nullptr;                // +0x60: a ResString (its length's u16, then its text)
-    u8 unk68[8] = {};
+    struct TexContainer* pContainer = nullptr;   // +0x68: the resource container
     const u8* const* ppMips = nullptr;        // +0x70: the mip levels' texels
     const void* pUserData = nullptr;          // +0x78: the user data entries (0x40 bytes each)
-    u8 unk80[8] = {};
+    nn::gfx::Texture* pTexture = nullptr;     // +0x80
     const nn::gfx::TextureView* pView = nullptr;   // +0x88
     nn::gfx::DescriptorSlot slot{};           // +0x90
 };
+static_assert(NN_OFFSETOF(TexData, mipCount) == 0x16);
 static_assert(NN_OFFSETOF(TexData, width) == 0x24);
+static_assert(NN_OFFSETOF(TexData, pContainer) == 0x68);
+static_assert(NN_OFFSETOF(TexData, pTexture) == 0x80);
 static_assert(NN_OFFSETOF(TexData, imageSize) == 0x50);
 static_assert(NN_OFFSETOF(TexData, pUserData) == 0x78);
 static_assert(NN_OFFSETOF(TexData, ppMips) == 0x70);

@@ -5,19 +5,17 @@
    The store: prepared=<folder> (default the game folder's prepared/, which every ounce build makes): <folder>/tex is
    the texture store the back end maps (gpu_assets_open).
 
-   Texture loads (agl::TextureData), each tied to its BNTX record and handed to the back end (gpu_asset_load) before the
-   texture's nvnTextureInitialize, which then makes the image from the store:
-     - f_80798690 loadImage_(td, ctx, src): the BNTX is found back from src (its data in the decompressed file), the
-       texture by its name, descriptor and place there; the NVN texture is [td+0xd8]+0x10. The copy into the asset heap
-       (pool 127) is skipped (x2 = 0: no memcpy, memmove or flush; f_807987d0 still runs): the back end never reads
+   Texture loads (agl::TextureData, libs code: libs/src/agl/agl_TextureData.cpp), each tied to its BNTX record and handed
+   to the back end (gpu_asset_load) before the texture's nvnTextureInitialize, which then makes the image from the store:
+     - hr_host_texture_load(td, src, made by the game): the BNTX is found back from src (its data in the decompressed
+       file), the texture by its name, descriptor and place there; the NVN texture is [td+0xd8]+0x10. The copy into the
+       asset heap is skipped (1: the manager copies nothing; it still initializes the texture): the back end never reads
        texture storage, so for a texture with no record too.
      - f_80798b60 (ui2d) and f_80792bd0 (in-place BNTX) note their file (x0 / x1) for this thread while they run; at
        f_80798920 (nn::gfx TextureImpl::Initialize(obj, device, info, ...)) inside them, info - 0x10 is the file's own
        BRTI and obj + 0x10 the NVN texture.
-     - f_807982f0 rebind_(td, ...) (compaction's move, Replace's swap): the object is initialized again: the same record.
-     - f_807da480, the compaction step: the movers copy a moved texture's bytes only when byte [worker+0x1f21] is 1 (and
-       no copier object is set); it is cleared at every step, so compaction moves no texels (nothing reads them).
-     - f_83537d90 replaceLoad_: counted (its copy is not skipped; none was seen in A0's trace).
+     - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. (The
+       manager's heap does not compact: nothing moves.)
    Game patches (texels no NVN call carries), as region uploads into the texture's image (gpu_texels):
      - terrain: f_80c17040+0x544, the memcpy of a tile record's GPU blob B (x1, x2 bytes) into the tile texture's storage
        (x0): B is the storage's block-linear bytes; its level 0 is deswizzled (nvn_tex_level0_linear) and uploaded instead.
@@ -32,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
+#include "../../../hrhost/hr_host.h"
 
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 int nvn_tex_live_containing(uint64_t gpu, nvn_tex *out);
@@ -39,8 +38,7 @@ int nvn_fmt_bpb(int format, int *bw, int *bh);
 extern const char *hos_romfs_dir;
 extern volatile int64_t hos_present_count;   /* display.c */
 
-static volatile int64_t n_loads, n_load_skipped, n_load_bytes, n_inplace, n_rebind, n_compaction, n_compaction_cleared,
-    n_replace, n_tiles_unconv, n_tile_notex, n_tile_badsite,
+static volatile int64_t n_loads, n_load_skipped, n_load_bytes, n_inplace, n_rebind, n_tiles_unconv, n_tile_notex, n_tile_badsite,
     n_rebind_logged, n_tile_inside, n_tile_held, n_tile_held_max, n_tile_dropped,
     n_tile_kept_given, n_tile_kept_other, n_tile_freed;
 
@@ -90,15 +88,14 @@ static void mem_line(void *arg) {
         }
         free(v);
         hos_log("assets: resident: the asset heap %llu of %llu MB, guest memory %llu MB; copies skipped: loads %lld of %lld "
-                "(%lld MB), compaction steps %lld (copy flag cleared %lld); in-place textures %lld, rebinds "
-                "%lld, replaced %lld; terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
+                "(%lld MB); in-place textures %lld, rebinds "
+                "%lld; terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
                 "%lld odd sites, held for their texture %lld (storage addresses kept %ld now, %lld at most, %lld dropped, %lld let go as their "
                 "storage was reused or its pool finalized; given to textures initialized there %lld, a texture of another size there %lld)%s",
                 (unsigned long long)(heap_res * (uint64_t)pg >> 20), (unsigned long long)((heap_hi - heap_lo) >> 20),
                 (unsigned long long)(guest_res_bytes >> 20), (long long)n_load_skipped,
                 (long long)n_loads, (long long)(n_load_bytes >> 20),
-                (long long)n_compaction, (long long)n_compaction_cleared, (long long)n_inplace, (long long)n_rebind,
-                (long long)n_replace, (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6,
+                (long long)n_inplace, (long long)n_rebind, (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6,
                 tiles_bl.max_ns / 1e6, (long long)n_tiles_unconv,
                 (long long)n_tile_notex, (long long)n_tile_badsite, (long long)n_tile_held, assets_tiles_pending, (long long)n_tile_held_max,
                 (long long)n_tile_dropped, (long long)n_tile_freed, (long long)n_tile_kept_given, (long long)n_tile_kept_other,
@@ -182,26 +179,25 @@ static int index_in(uint64_t bntx, uint64_t brti, const char *nm, uint32_t nl, u
     return -1;
 }
 
-/* texdata_from_texture_info (agl::TextureDataMgr's TextureData from a TextureInfo): the game's code made the texture and
-   its texels (gfx_system_init's DummyTextureForEvent): its load is GPU_ASSET_CPU, and the texels go to the image after
-   the load initialized the texture (cpu_texels) */
+/* a texture's load (libs: the manager's texdata_copy_texels): 1 when the back end has its texels, and the manager copies
+   nothing into the heap. made_by_game: the game's code made the texture and its texels from a TextureInfo (gfx_system_init's
+   DummyTextureForEvent): its load is GPU_ASSET_CPU, and the texels go to the image after the load initialized the texture
+   (hr_host_texture_initialized, nvn_texels_cpu_made) */
 static _Thread_local int tl_cpu_made;
-PATCH_FUNC(0x809ee930, word(0xd503237f), body(0x6ea86342c03d505e), aapcs, x0, assets_texture_info, orig) {
-    tl_cpu_made++;
-    const uint64_t r = guest_orig(orig);
-    tl_cpu_made--;
-    return r;
-}
-/* TextureData::loadImage_(td, ctx, src): the game's load (orig), without src when the back end takes the texels from
-   the store or, for a texture the game's code made, from src after the load (nvn_texels_cpu_made) */
 void diag_nodata_load(uint64_t td, uint64_t src, uint64_t lr);   /* (M4g: debug.nodata, either back end) */
 static int load_image(uint64_t td, uint64_t src);
-PATCH_FUNC(0x80798690, word(0xd503237f), body(0xd3402c5c84ac23f3), aapcs, x0, assets_load_image,
-           orig, as(x0, td), as(x1, ctx), as(x2, src), as(x30, lr)) {
-    diag_nodata_load(td, src, lr);
-    const uint64_t r = guest_orig(orig, td, ctx, load_image(td, src) ? 0 : src);   /* (x2 changed: x0-x2 passed) */
-    if (tl_cpu_made && assets_on() && hos_guest_range(td, 0x100) && G64(td + 0xd8)) nvn_texels_cpu_made(GP(G64(td + 0xd8) + 0x10), src);
-    return r;
+uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game) {
+    const uint64_t td = (uint64_t)(uintptr_t)data, src = (uint64_t)(uintptr_t)texels;
+    diag_nodata_load(td, src, 0);
+    tl_cpu_made += made_by_game != 0;
+    const int r = load_image(td, src);
+    tl_cpu_made -= made_by_game != 0;
+    return (uint32_t)r;
+}
+void hr_host_texture_initialized(void *data, const void *texels, uint32_t made_by_game) {
+    const uint64_t td = (uint64_t)(uintptr_t)data;
+    if (made_by_game && assets_on() && hos_guest_range(td, 0x100) && G64(td + 0xd8))
+        nvn_texels_cpu_made(GP(G64(td + 0xd8) + 0x10), (uint64_t)(uintptr_t)texels);
 }
 /* 1: the back end has the texture's texels; its src is not copied into the heap */
 static int load_image(uint64_t td, uint64_t src) {
@@ -236,8 +232,9 @@ static int load_image(uint64_t td, uint64_t src) {
     return 0;
 }
 
-/* TextureData::rebind_(td, newBase, res, ctx) */
-PATCH_AT(0x807982f0, word(0xd503237f), before, none, assets_rebind, as(x0, td), as(x1, base), as(x2, res)) {
+/* the manager's texdata_rebind(td, res): res the description the texture is made from now */
+void hr_host_texture_rebind(void *data, const void *description) {
+    const uint64_t td = (uint64_t)(uintptr_t)data, res = (uint64_t)(uintptr_t)description;
     if (!ready()) return;
     if (!hos_guest_range(td, 0x100)) return;
     const uint64_t gfx = G64(td + 0xd8);
@@ -257,8 +254,8 @@ PATCH_AT(0x807982f0, word(0xd503237f), before, none, assets_rebind, as(x0, td), 
         if (nm) k.name = nm, k.name_len = nl;
         if (mip0 && hos_guest_range(mip0, 1)) k.data = GP(mip0);
         if (os_atomic_inc(&n_rebind_logged) <= 12)
-            hos_log("assets: rebind td %#llx new base %#llx res %#llx '%.*s' mip 0 %#llx (in the heap: %d)", (unsigned long long)td,
-                    (unsigned long long)base, (unsigned long long)res, nm ? (int)nl : 0, nm ? nm : "", (unsigned long long)mip0,
+            hos_log("assets: rebind td %#llx res %#llx '%.*s' mip 0 %#llx (in the heap: %d)", (unsigned long long)td,
+                    (unsigned long long)res, nm ? (int)nl : 0, nm ? nm : "", (unsigned long long)mip0,
                     mip0 >= heap_lo && mip0 < heap_hi);
     }
     gpu_asset_load(&k);
@@ -317,33 +314,10 @@ PATCH_AT(0x80798920, word(0xd503237f), before, none, assets_inplace_init, as(x0,
     os_atomic_inc(&n_inplace);
 }
 
-/* the compaction step (worker): its movers copy only with [worker+0x1f21] == 1 */
-PATCH_AT(0x807da480, word(0xd503237f), before, none, assets_compaction, as(x0, w)) {
-    if (!ready()) return;
-    os_atomic_inc(&n_compaction);
-    if (hos_guest_range(w + 0x1f21, 1) && *(uint8_t *)GP(w + 0x1f21) == 1) {
-        *(uint8_t *)GP(w + 0x1f21) = 0;
-        if (os_atomic_inc(&n_compaction_cleared) == 1)
-            hos_log("assets: compaction (worker %#llx): its texel copies are off (byte +0x1f21 was 1)", (unsigned long long)w);
-    }
-}
-
-/* TextureDataMgr replaceLoad_(replacer, td, src, size, align): counted */
-PATCH_AT(0x83537d90, word(0xd503237f), before, none, assets_replace_load, as(x1, td), as(x3, size)) {
-    if (!ready()) return;
-    if (os_atomic_inc(&n_replace) <= 10)
-        hos_log("assets: a Replace load (td %#llx, %llu bytes): its copy into the heap is not skipped", (unsigned long long)td,
-                (unsigned long long)size);
-}
-
-/* agl::TextureDataMgr::InitializeHeap (f_80f6c580): its pools, the texture heap (pool 127, 2.4 GB) and the others the
-   manager makes, hold texture storage only: the images role (renderer/api/nvn_pool_role.h), so nothing backs them on the GPU */
-PATCH_FUNC(0x80f6c580, word(0xd503237f), body(0xd879562121f32735), aapcs, x0, assets_heap_init, orig) {
-    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "agl::TextureDataMgr::InitializeHeap");
-    const uint64_t r = guest_orig(orig);
-    nvn_pool_role_end();
-    return r;
-}
+/* agl::TextureDataMgr::InitializeHeap (libs): its pool, the texture heap (2.4 GB), holds texture storage only: the
+   images role (renderer/api/nvn_pool_role.h), so nothing backs it on the GPU */
+void hr_host_texture_pools_begin(void) { nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "agl::TextureDataMgr::InitializeHeap"); }
+void hr_host_texture_pools_end(void) { nvn_pool_role_end(); }
 
 /* ---- the tiles' bytes, kept by storage address ----
    The memcpy below writes nothing (the direct back end never reads texture storage), so the bytes it would have left in

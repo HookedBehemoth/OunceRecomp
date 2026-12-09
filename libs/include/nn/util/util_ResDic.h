@@ -25,6 +25,8 @@ struct ResDic {
 
     /// The key's index, or Npos
     s32 FindIndex(const char* pKey, u32 length) const;
+    /// The tree over the entries' keys (the root's key, the empty one, and the others set): nn::util::ResDic::Build
+    void Build();
 };
 static_assert(sizeof(ResDic::Entry) == 0x10);
 static_assert(NN_OFFSETOF(ResDic, entries) == 0x08);

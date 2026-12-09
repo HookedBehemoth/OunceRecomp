@@ -2620,3 +2620,18 @@
 857ec2f0 std_cxa_guard_release            # the heavy-functions analysis (agent/heavy-funcs): the PLT f_83c61cb0's target, called after that init (role)
 857f1880 libc_unwind_jumpto_owner         # docs/lifter2-abi-census.md: libunwind code ending in the register-restoring jump (SP and x30 loaded from the context) # ?
 857f49c0 libc_unw_getcontext              # docs/lifter2-abi-census.md: libunwind's unw_getcontext: every register to the argument
+80c4bd70 agl_memory_pool_construct        # libs/include/agl/agl_TextureData.h ConstructPoolContext: agl memory pool constructor (TextureDataMgr ctor, its +0x170)
+80b5b7a0 agl_memory_pool_destruct         # libs/include/agl/agl_TextureData.h DestroyPoolContext: agl memory pool destructor (TextureDataMgr dtor, its +0x170)
+80f6cf10 agl_memory_pool_bind_context     # libs/include/agl/agl_TextureData.h InitializePoolContext: after agl_memory_pool_create, (agl pool, gfx pool) # ? role from the call only
+80fb4290 sead_disposer_construct          # libs/src/agl/agl_TextureDataMgrInit.cpp: sead::IDisposer constructor (holder, heap, 3)
+80ed9bf0 sead_disposer_destruct           # libs/src/agl/agl_TextureDataMgrInit.cpp: sead::IDisposer destructor
+80d322a0 texdata_mgr_create_instance      # libs/src/agl/agl_TextureDataMgrInit.cpp CreateTextureDataMgr: the TextureDataMgr in its holder (gfx_system_init)
+80d32320 texdata_mgr_construct            # libs/src/agl/agl_TextureDataMgrInit.cpp: TextureDataMgr constructor
+83537220 texdata_mgr_destruct             # libs/src/agl/agl_TextureDataMgrInit.cpp: TextureDataMgr destructor (shutdown when initialized)
+83536e30 texdata_mgr_holder_destruct      # libs/src/agl/agl_TextureDataMgrInit.cpp DestroyTextureDataMgrHolder: the holder (sead::IDisposer) destructor
+83536ec0 texdata_mgr_delete_instance      # libs/src/agl/agl_TextureDataMgrInit.cpp DeleteTextureDataMgr
+83537f20 texdata_pin_by_key               # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Pin
+83537fc0 texdata_unpin_by_key             # libs/src/agl/agl_TextureData.cpp TextureDataMgr::Unpin
+809ef1e0 texdata_take_texture             # libs/src/agl/agl_TextureData.cpp TextureDataMgr::TakeTexture: (mgr, key, listener) the TexData taken, waiting until ready
+809ee770 texdata_add_reference            # libs/src/agl/agl_TextureData.cpp TextureDataMgr::AddReference: (mgr, td, listener)
+83537810 texdata_from_texture_info_by_name # libs: (mgr, info, listener, result) texdata_from_texture_info_caller with the crc32 key of info name

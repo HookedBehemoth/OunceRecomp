@@ -158,6 +158,21 @@ uint32_t hr_host_spine_texres_bind_anim(void *mgr, const void *anim, int32_t ind
                                         uint64_t arg40, uint64_t dummy_owner);
 void hr_host_spine_texres_unbind(void *mgr, const void *arg, uint32_t bound);
 void hr_host_spine_texres_anim_release(void *mgr, const void *anim, int32_t index, const void *file, void *listener);
+/* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
+void *hr_host_spine_texdata_create_instance(void *heap);
+void hr_host_spine_texdata_delete_instance(void);
+void hr_host_spine_texdata_holder_destruct(void *holder);
+void hr_host_spine_texdata_destruct(void *mgr);
+void hr_host_spine_texdata_heap_create(void *mgr, const void *arg);
+void hr_host_spine_texdata_shutdown(void *mgr);
+void hr_host_spine_texdata_update(void *mgr);
+void hr_host_spine_texdata_evict_all(void *mgr);
+uint32_t hr_host_spine_texdata_pin(void *mgr, const void *key, uint32_t pin);
+void *hr_host_spine_texdata_take(void *mgr, const void *key, void *listener);
+void *hr_host_spine_texdata_from_info(void *mgr, const void *info, const void *key, void *listener, int32_t *result);
+void hr_host_spine_texdata_replace_message(void *mgr, int64_t message);
+void *hr_host_spine_texdata_make_alias(void *mgr, const void *alias, const void *target, void *listener, int32_t *result);
+void hr_host_spine_texres_retry_message(void *mgr, int64_t message);
 void hr_host_spine_texture_reregister(void *texture, const void *view, uint32_t forced);
 int32_t hr_host_spine_texture_view_register(void *manager, const void *memory, const void *shape, const void *view, const char *name);
 uint32_t hr_host_spine_image_bind(void *image, void *holder, uint32_t location, int32_t slot);
@@ -306,7 +321,17 @@ void hr_host_spine_pass_inline(void *queue, void *holder, const void *key, void 
     X(uint32_t, hr_host_park_fill, (void), ()) \
     X(uint32_t, hr_host_local_shadow_rounding, (void), ()) \
     X(float, hr_host_local_shadow_scale, (void), ()) \
-    X(void, hr_host_fatal, (const char* pMessage), (pMessage))
+    X(void, hr_host_fatal, (const char* pMessage), (pMessage)) \
+    /* the texture manager's events for the back end (games/oot/patches/texdata.c; libs/include/agl/agl_TextureData.h) */ \
+    X(uint32_t, hr_host_texture_load, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \
+    X(void, hr_host_texture_initialized, (void* pData, const void* pTexels, uint32_t madeByGame), (pData, pTexels, madeByGame)) \
+    X(void, hr_host_texture_rebind, (void* pData, const void* pDescription), (pData, pDescription)) \
+    X(void, hr_host_texture_moving, (const void* pNvnTexture), (pNvnTexture)) \
+    X(void, hr_host_texture_cached, (void* pData, uint32_t cached), (pData, cached)) \
+    X(void, hr_host_texture_destroyed, (void* pData), (pData)) \
+    X(uint64_t, hr_host_texture_eviction_threshold, (uint64_t heapFree, uint64_t threshold), (heapFree, threshold)) \
+    X(void, hr_host_texture_pools_begin, (void), ()) \
+    X(void, hr_host_texture_pools_end, (void), ())
 
 #ifdef __cplusplus
 }

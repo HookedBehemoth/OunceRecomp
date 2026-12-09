@@ -1,0 +1,246 @@
+// agl::TextureDataMgr's Replace: a texture's content replaced by a newly loaded file's, in three steps a few frames
+// apart (texdata_replace_start, texdata_replace_request, texdata_replace_copy, texdata_replace_retire), and the memory
+// freed some frames later (texdata_slot_delayed_free_run)
+#include <climits>
+#include <cstring>
+#include <new>
+
+#include "agl/agl_TexResMgr.h"
+#include "agl/agl_TextureData.h"
+#include "nn/gfx/gfx_ResourceBackend.h"
+
+namespace agl {
+
+using detail::ScopedLock;
+
+namespace {
+
+/// The bytes after a request's header: its resource's, then its storage's alignment slack
+constexpr u64 RequestPadding = 0x10;
+
+u64 AlignUp(u64 value, u64 alignment) { return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment; }
+
+/// texdata_replace_request_pool: a request with a pool of its own for the texels
+ReplaceRequest* AllocateRequest(sead::Heap* pHeap, u64 resourceSize, u64 imageSize, u64 alignment) {
+    const u64 storageSize = AlignUp(imageSize, alignment);
+    const u64 size = resourceSize + alignment + storageSize + sizeof(ReplaceRequest) + RequestPadding;
+    void* pMemory = TryAllocate(pHeap, size, 8);
+    if (pMemory == nullptr) return nullptr;
+    std::memset(pMemory, 0, size);
+    auto* pRequest = new (pMemory) ReplaceRequest;
+    ConstructPoolContext(pRequest->pool);
+    pRequest->link = {};
+    pRequest->pHeap = pHeap;
+    pRequest->resourceSize = resourceSize;
+    pRequest->storageSize = storageSize;
+    pRequest->pDescription = &pRequest->description;
+    pRequest->pContainer = reinterpret_cast<TexContainer*>(pRequest->GetResource());
+    const u64 resourceEnd = reinterpret_cast<u64>(pRequest->GetResource()) + resourceSize + alignment + 0xf;
+    const u64 base = alignment == 0 ? 0 : resourceEnd / alignment * alignment;
+    pRequest->pool.base = base;
+    pRequest->pTexels = base - TextureHeap::HeaderSize;
+    pRequest->pool.end = base + storageSize;
+    InitializePoolContext(pRequest->pool, storageSize, reinterpret_cast<void*>(base));
+    return pRequest;
+}
+
+/// f_83537920: the request's description over its resource, its texels in its pool
+void FillRequest(ReplaceRequest& request, const TexFileData& description) {
+    const u32 size = description.imageSize;
+    const nn::gfx::DescriptorSlot slot = request.description.slot;
+    detail::CopyDescription(request.description, description, request.GetResource());
+    if (description.mipCount != 0) detail::PlaceMips(request.description, description.ppMips, description.mipCount, request.pTexels);
+    request.description.pContainer->pMemory = reinterpret_cast<void*>(request.pTexels);
+    void* pTo = reinterpret_cast<void*>(request.pTexels + TextureHeap::HeaderSize);
+    std::memcpy(pTo, description.ppMips[0], size);
+    if (void* pNvnPool = request.pool.GetNvnPool()) {
+        nn::gfx::ResourceBackend& backend = nn::gfx::GetResourceBackend();
+        if ((backend.MemoryPoolGetFlags(pNvnPool) >> 2 & 1) != 0) backend.MemoryPoolFlushMappedRange(pNvnPool, 0, AlignUp(size, 0x40));
+    }
+    request.description.slot = slot;
+}
+
+/// texdata_replace_brti_copy: the texture's description replaced by the request's
+void TakeDescription(TextureData& data, const TexFileData& description) {
+    TexFileData copy;
+    detail::CopyDescription(copy, description, data.pResource);
+    detail::SetDescription(data, copy);
+    data.texture.imageSize = description.imageSize;
+    data.texture.alignment = description.alignment;
+}
+
+/// The request of a texture in a list
+ReplaceRequest* FindRequest(sead::OffsetList<ReplaceRequest>& list, const TextureData& data) {
+    for (ReplaceRequest* pRequest : list) {
+        if (pRequest->pData == &data) return pRequest;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+void TextureDataMgr::FinalizeRequest(ReplaceRequest& request, bool finished) {
+    if (request.pOwner != nullptr) {
+        const u32 hash = detail::HashOf(*request.pData);
+        NotifyReplaceOwner(request.pOwner, hash, request.pData->texture, finished);
+    }
+    sead::Heap* pRequestHeap = request.pHeap;
+    FinalizePoolContext(request.pool);
+    DestroyPoolContext(request.pool);
+    request.~ReplaceRequest();
+    FreeToHeap(pRequestHeap, &request);
+}
+
+bool TextureDataMgr::DropReplaceIn(sead::OffsetList<ReplaceRequest>& list, TextureData& data) {
+    ReplaceRequest* pRequest = FindRequest(list, data);
+    if (pRequest == nullptr) return false;
+    list.erase(pRequest);
+    FinalizeRequest(*pRequest, false);
+    if (data.pReplace == pRequest) data.pReplace = nullptr;
+    return true;
+}
+
+void TextureDataMgr::DropReplace(TextureData& data) {
+    DropReplaceIn(replaceRequests, data);
+    if (data.pReplace == nullptr) return;
+    if (!DropReplaceIn(replacing, data)) DropReplaceIn(replaceRetired, data);
+}
+
+ReplaceRequest* TextureDataMgr::MakeRequest(sead::Heap* pRequestHeap, const TexFileData& description, TextureData& data, void* pOwner) {
+    u64 resourceSize = TextureData::ResourceSize;
+    if (description.pUserDataDic != nullptr && description.pUserDataDic->count != 0) {
+        resourceSize += CalcUserDataSize(description.pUserData, description.pUserDataDic->count);
+    }
+    if (data.resourceSize < resourceSize) return nullptr;
+    const u64 page = GetPoolPageSize();
+    const u64 alignment = description.alignment > page ? description.alignment : page;
+    ReplaceRequest* pRequest = AllocateRequest(pRequestHeap, resourceSize, description.imageSize, alignment);
+    if (pRequest == nullptr) return nullptr;
+    pRequest->pData = &data;
+    pRequest->pOwner = pOwner;
+    pRequest->frames = 0;
+    FillRequest(*pRequest, description);
+    return pRequest;
+}
+
+bool TextureDataMgr::StartReplace(sead::Heap* pRequestHeap, const TexNameKey& key, const TexFileData& description, void* pOwner) {
+    const ScopedLock scopedLock(mutex);
+    TextureData* pData = FindData(key);
+    if (pData == nullptr) return false;
+    DropReplaceIn(replaceRequests, *pData);
+    ReplaceRequest* pRequest = MakeRequest(pRequestHeap, description, *pData, pOwner);
+    if (pRequest == nullptr) return false;
+    replaceRequests.pushBack(pRequest);
+    replacePending.store(1);
+    return true;
+}
+
+bool TextureDataMgr::PutRequestsInPlace() {
+    if (replaceRequests.size() == 0) return false;
+    const ScopedLock scopedLock(mutex);
+    for (auto it = replaceRequests.begin(); it != replaceRequests.end();) {
+        ReplaceRequest& request = **it;
+        ++it;
+        TextureData& data = *request.pData;
+        if (data.pReplace == nullptr) {
+            data.pReplace = &request;
+        } else if (data.pReplace != &request) {
+            continue;
+        }
+        if (request.frames >= 1) {
+            --request.frames;
+            continue;
+        }
+        if (detail::IsLocked(data.memory)) continue;
+        detail::Unregister(data.texture, false);
+        data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
+        TakeDescription(data, *request.pDescription);
+        detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
+        replaceRequests.erase(&request);
+        replacing.pushBack(&request);
+        request.frames = ReplaceFrames;
+    }
+    return true;
+}
+
+bool TextureDataMgr::CopyReplaced() {
+    if (replacing.size() == 0) return false;
+    const ScopedLock scopedLock(mutex);
+    if (static_cast<s32>(replacing.size()) <= copiesDone) copiesDone = 0;
+    s32 budget = copiesPerFrame > 0 ? copiesPerFrame : INT_MAX;
+    s32 index = 0;
+    for (auto it = replacing.begin(); it != replacing.end(); ++index) {
+        ReplaceRequest& request = **it;
+        ++it;
+        if (request.frames >= 1) {
+            --request.frames;
+            continue;
+        }
+        if (index < copiesDone) continue;
+        if (budget-- <= 0) continue;
+        TextureData& data = *request.pData;
+        if (detail::IsLocked(data.memory)) continue;
+        ++copiesDone;
+        const TexFileData& description = *request.pDescription;
+        // texdata_replace: a block of the heap, the texels copied into it
+        if (!AllocateMemory(data, description.imageSize, description.alignment)) continue;
+        std::memcpy(static_cast<u8*>(data.memory.pAddress) + TextureHeap::HeaderSize,
+                    reinterpret_cast<const void*>(request.pTexels + TextureHeap::HeaderSize), data.memory.size - TextureHeap::HeaderSize);
+        data.Unpin();
+        // texdata_rebind_copy: the texture over its block
+        detail::Rebind(data, data.memory.GetAddress(), data.texture, pool);
+        replacing.erase(&request);
+        replaceRetired.pushBack(&request);
+        request.frames = ReplaceFrames;
+    }
+    return true;
+}
+
+bool TextureDataMgr::RetireRequests() {
+    if (replaceRetired.size() == 0) return false;
+    const ScopedLock scopedLock(mutex);
+    for (auto it = replaceRetired.begin(); it != replaceRetired.end();) {
+        ReplaceRequest& request = **it;
+        ++it;
+        if (request.frames >= 1) {
+            --request.frames;
+            continue;
+        }
+        TextureData& data = *request.pData;
+        replaceRetired.erase(&request);
+        FinalizeRequest(request, true);
+        data.pReplace = nullptr;
+    }
+    return true;
+}
+
+bool TextureDataMgr::RunDelayedFrees() {
+    if (delayedFrees.size() == 0) return false;
+    const ScopedLock scopedLock(delayedFreeMutex);
+    for (auto it = delayedFrees.begin(); it != delayedFrees.end();) {
+        DelayedFree& record = **it;
+        ++it;
+        if (record.frames >= 1) {
+            --record.frames;
+            continue;
+        }
+        record.memory.Free();
+        delayedFrees.erase(&record);
+        FreeToHeap(pUnitHeap, &record);
+    }
+    return true;
+}
+
+bool TextureDataMgr::RunReplaceSteps() {
+    const bool retired = RetireRequests();
+    const bool copied = CopyReplaced();
+    const bool placed = PutRequestsInPlace();
+    const bool freed = RunDelayedFrees();
+    return !(retired || copied || placed || freed);
+}
+
+void TextureDataMgr::OnReplaceMessage(s64 message) {
+    if (message == ThreadMessage_Replace && replacePending.load() != 0 && RunReplaceSteps()) replacePending.store(0);
+}
+
+}  // namespace agl

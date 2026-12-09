@@ -68,7 +68,7 @@ TexData* StartReplace(TexResMgr& mgr, const TexNameKey& key, const TexRequest& r
         nn::os::UnlockMutex(&textures.mutex);
         return nullptr;
     }
-    if (StartTextureReplace(textures, mgr.pDevice, key, description, req.arg40) &&
+    if (textures.StartReplace(static_cast<sead::Heap*>(mgr.pDevice), key, description, reinterpret_cast<void*>(req.arg40)) &&
         req.arg40 == reinterpret_cast<u64>(&mgr.selfOwner)) {
         mgr.replacedBytes.fetch_add(description.imageSize);
     }

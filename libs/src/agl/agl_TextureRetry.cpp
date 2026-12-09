@@ -23,15 +23,10 @@ TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
     TexRequest again = req;
     again.pPrefix = "Tex";
     again.dummyOwner = 0;
-    TextureRequestResult result;
-    for (s32 i = 0; i < MaxTries; ++i) {
-        result = pTexResMgr->Request(again, 0);
-        if (result.pTexture || result.status == 0) return result;
-        if (GetTextureDataMgr().pHeap->CountFreeBlocks() < MinFreeBlocks) break;
-        static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
-        nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 2}));
-    }
-    flags.fetch_or(Flag_LoadFailed);
+    // (the engine asked again, up to five times half a second apart, while its heap had three free blocks or more: its
+    // compaction could still join them into room for the texture. This heap does not compact: waiting makes no room)
+    const TextureRequestResult result = pTexResMgr->Request(again, 0);
+    if (result.pTexture == nullptr && result.status != 0) flags.fetch_or(Flag_LoadFailed);
     return result;
 }
 
@@ -48,6 +43,44 @@ TextureRequestResult TextureRetry::Request(const TexRequest& req) {
         result.status = TextureRequestResult::Status_Ready;
     }
     return result;
+}
+
+void TexResMgr::OnRetryMessage(s64 message) {
+    constexpr s64 Message_Missing = 0x65;
+    constexpr s32 Block_Blocking = 1;
+    if (message != Message_Missing) return;
+    static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
+    // (while the Replaces it started are over the limit, and one runs)
+    if ((retryNoWait & 1) == 0) {
+        do {
+            if (replacedBytes.load() < retryByteLimit || retryBusy.load() == 0) break;
+            nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 10000}));
+        } while (retryNoWait != 1);
+    }
+    sead::FixedSafeString<0x100> name;
+    nn::os::LockMutex(&missingNamesMutex);
+    if (missingNamesCount == 0) {
+        nn::os::UnlockMutex(&missingNamesMutex);
+        return;
+    }
+    name.copy(pMissingNames[missingNamesStart].cstr());
+    if (++missingNamesStart >= missingNamesCap) missingNamesStart = 0;
+    --missingNamesCount;
+    nn::os::UnlockMutex(&missingNamesMutex);
+
+    retryBusy.store(1);
+    pPath[pathCap - 1] = '\0';
+    TexRequest req;
+    req.pPrefix = pPath;
+    req.pName = name.cstr();
+    req.second = 1;
+    req.arg40 = reinterpret_cast<u64>(&selfOwner);
+    const TextureRequestResult result = Request(req, RequestFlag_Retry);
+    if (result.pTexture == nullptr) {
+        retryBusy.store(0);
+        if (result.status != 0) nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 1000}));
+    }
+    if (missingNamesCount != 0) SendThreadMessage(pRetryThread, Message_Missing, Block_Blocking);
 }
 
 }  // namespace agl
