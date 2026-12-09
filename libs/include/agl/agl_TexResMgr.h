@@ -572,11 +572,12 @@ void StartThread(void* pThread);
 void AdjustHeap(sead::Heap* pHeap);
 /// The member call's virtual function 3, before it is set again (TexResMgr::selfOwner)
 void ResetOwner(TexResOwner& owner);
+/// The code of the retry thread's call (a code pointer: f_83ad18e0, which is OnRetryMessage)
+const void* GetRetryThreadFunction();
 
-/// The engine's objects texres_init names: the retry thread's member call's table and its function (f_83ad18e0), the
-/// thread's table (sead::DelegateThread) and the manager's owner's table
+/// The engine's objects texres_init names: the retry thread's member call's table, the thread's table
+/// (sead::DelegateThread) and the manager's owner's table
 __attribute__((weak)) extern const u8 s_RetryThreadCallVirtuals[];
-__attribute__((weak)) extern const u8 s_RetryThreadMain[];
 __attribute__((weak)) extern const u8 s_DelegateThreadVirtuals[];
 __attribute__((weak)) extern const u8 s_TexResOwnerVirtuals[];
 

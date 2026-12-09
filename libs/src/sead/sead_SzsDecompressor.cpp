@@ -1,9 +1,9 @@
 // The SZS (Yaz0) decompressor's load: the file's first chunk read into the workspace, decoded at once when it is the
 // whole file, else chunk by chunk by the decoding thread while the next chunk is read into the workspace's other half
-#include <cstdlib>
 #include <new>
 
 #include "engine/engine_Resource.h"
+#include "engine/engine_System.h"
 #include "nn/os/os_LightEvent.h"
 #include "sead/sead_Decompressor.h"
 #include "sead/sead_Delegate1.h"
@@ -106,7 +106,8 @@ s32 SzsDecompressor::Decomp(u8* pOutput, u32 outputSize, const u8* pSource) {
     if (ReadBigEndian32(pSource) != kYaz0Magic) return kDecomp_NotYaz0;
     const u32 size = ReadBigEndian32(pSource + 4);
     if (outputSize < size) return kDecomp_OutputTooSmall;
-    if (Decode(pOutput, pSource) < 0) std::abort();   // (nn::diag::detail::AbortImpl)
+    // (the game: nn::diag::detail::AbortImpl, which stops the game as engine::Fatal does)
+    if (Decode(pOutput, pSource) < 0) engine::Fatal("the game aborted: sead::SzsDecompressor's Yaz0 data does not decode");
     return static_cast<s32>(size);
 }
 

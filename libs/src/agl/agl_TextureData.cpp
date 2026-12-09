@@ -236,7 +236,7 @@ void SetRegistered(TextureData& data) {
 
 /// texdata_copy_texels: the texels into the texture's block (unless the back end has them), then its objects
 void LoadTexels(TextureData& data, TexturePoolContext& pool, const void* pSource, bool madeByGame) {
-    const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;
+    const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;   // DEVIATION(texture-texels-host-store)
     if (pTexels != nullptr) {
         u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize;
         const u64 offset = reinterpret_cast<u64>(pTo) - pool.base;
@@ -252,7 +252,7 @@ void LoadTexels(TextureData& data, TexturePoolContext& pool, const void* pSource
     }
     InitializeObjects(data.texture);
     SetRegistered(data);
-    OnTextureInitialized(data, pSource, madeByGame);
+    OnTextureInitialized(data, pSource, madeByGame);   // DEVIATION(texture-host-events)
 }
 
 /// texdata_rebind: the texture's objects over a block of a pool (its mips' pointers from the description), and its
@@ -267,7 +267,7 @@ void Rebind(TextureData& data, u64 block, const TexData& description, TexturePoo
         // the same object and id over the new memory
         GraphicsDevice& device = GetGraphicsDevice();
         auto& view = *const_cast<nn::gfx::TextureView*>(data.texture.pView);
-        SetTextureMoving(view.GetNvnTexture());
+        SetTextureMoving(view.GetNvnTexture());   // DEVIATION(texture-host-events)
         nn::os::LockMutex(&device.texturePoolMutex);
         FinalizeTexture(*data.texture.pTexture);
         InitializeGfxTexture(*data.texture.pTexture, GetRenderManager().pDevice, data.texture.info, &pool, data.texture.pContainer->offset,
@@ -584,7 +584,7 @@ void TextureDataMgr::AddReference(TextureData& data, TextureListener* pListener)
     if (data.references++ == 0 && data.cacheLink.isLinked()) {
         if (data.shareLink.prev == nullptr) data.memory.SetEvictable(false);
         cache.erase(&data);
-        OnTextureCached(data, false);
+        OnTextureCached(data, false);   // DEVIATION(texture-host-events)
     }
     if (pListener) data.listeners.pushBack(pListener);
 }
@@ -661,7 +661,7 @@ s32 TextureDataMgr::Release(const TexNameKey& key, TextureListener* pListener) {
         return 0;
     }
     cache.pushBack(pData);
-    OnTextureCached(*pData, true);
+    OnTextureCached(*pData, true);   // DEVIATION(texture-host-events)
     return pData->references;
 }
 
@@ -895,7 +895,7 @@ void TextureDataMgr::DestroyData(TextureData& data, bool unregister) {
 }
 
 void TextureDataMgr::Evict(TextureData& data) {
-    OnTextureDestroyed(data);
+    OnTextureDestroyed(data);   // DEVIATION(texture-host-events)
     DropReplace(data);
     if ((data.flags & TextureData::Flag_InMap) != 0) {
         if (auto* pNode = textures.Find(KeyOf(data))) textures.Erase(*pNode);
@@ -972,7 +972,7 @@ bool TextureDataMgr::Update() {
     }
     bool moved = false;
     if (pHeap->GetMover().movesReady == 1) moved = ApplyMoves();
-    // (the host's: more free bytes asked for while VRAM is short)
+    // (the host's: more free bytes asked for while VRAM is short) DEVIATION(texture-eviction-vram)
     const u64 threshold = GetTextureEvictionThreshold(pHeap->GetFreeSize(), cacheThreshold);
     if (pHeap->GetCompaction()->state == HeapCompaction::State_Idle && pHeap->GetFreeSize() < threshold && cache.size() != 0) {
         const ScopedLock scopedLock(mutex);

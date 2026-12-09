@@ -120,6 +120,7 @@ void RunCompaction(CompactibleHeap&, u8) {}
 void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }
+const void* GetRetryThreadFunction() { return nullptr; }
 u64 GetPoolPageSize() { return 0x1000; }
 bool OnTextureLoad(TextureData&, const void*, bool) { return false; }
 void OnTextureInitialized(TextureData&, const void*, bool) {}

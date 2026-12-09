@@ -239,7 +239,7 @@ static_assert(sizeof(TextureInfoArg) == 0xe0);
 /// agl_texture_heap_create's argument
 struct TextureDataMgrArg {
     sead::Heap* pHeap = nullptr;   // +0x00
-    sead::Heap* pDebugHeap = nullptr;   // +0x08: for the engine's heap view (not made)
+    sead::Heap* pDebugHeap = nullptr;   // +0x08: for the engine's heap view (not made: DEVIATION(texture-debug-heap-view))
     s32 textureCount = 0;          // +0x10
     u8 unk14[4] = {};
     u64 heapSize = 0;              // +0x18: the texture heap's bytes

@@ -1,7 +1,6 @@
 // agl::TextureDataMgr's making and ending: the instance in its holder (f_80d322a0, f_83536ec0, f_83536e30), its
 // construction (f_80d32320), its heap, mover and threads (agl_texture_heap_create) and its shutdown (texdata_shutdown, f_83537220)
 #include <new>
-#include <vector>
 
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
@@ -70,7 +69,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const u64 used = arg.heapSize + arg.compactionSize;
     const u64 poolSize = page == 0 ? used : (used + page - 1) / page * page;
     pool.end = pool.base + poolSize;
-    BeginTexturePools();
+    BeginTexturePools();   // DEVIATION(texture-host-events)
     InitializePoolContext(pool, poolSize, pMemory);
     EndTexturePools();
     const char* const pHeapName = "aglTextureDataMgr::CompactibleHeap";
@@ -97,7 +96,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     cacheThreshold = arg.cacheThreshold;
     cacheMinimum = arg.cacheMinimum != 0 ? arg.cacheMinimum : textures.capacity / CacheMinimumDivisor;
     AdjustHeap(pManagerHeap);
-    // (the engine's heap view, made for arg.pDebugHeap, is not)
+    // (the engine's heap view, made for arg.pDebugHeap, is not) DEVIATION(texture-debug-heap-view)
 }
 
 void* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity) {
@@ -129,22 +128,11 @@ void TextureDataMgr::Shutdown() {
         FreeToHeap(pUnitHeap, pRecord);
     }
     EvictAll();
-    // every texture left
+    // every texture left: on the cache list (empty now) in the tree's order, then each taken off its front and evicted
     if (textures.count != 0) {
-        std::vector<TextureData*> left;
-        std::vector<sead::TreeNode*> pending{textures.pRoot};
-        while (!pending.empty()) {
-            sead::TreeNode* pNode = pending.back();
-            pending.pop_back();
-            if (pNode == nullptr) continue;
-            left.push_back(static_cast<decltype(textures)::Node*>(pNode)->value);
-            pending.push_back(pNode->pLess);
-            pending.push_back(pNode->pGreater);
-        }
-        for (TextureData* pData : left) {
-            if (pData->cacheLink.isLinked()) cache.erase(pData);
-            Evict(*pData);
-        }
+        for (sead::TreeNode* pNode = textures.First(); pNode != nullptr; pNode = sead::TreeBase::Next(pNode))
+            cache.pushBack(static_cast<decltype(textures)::Node*>(pNode)->value);
+        while (cache.size() != 0) Evict(*cache.popFront());
     }
     if (pHeap != nullptr) {
         // the compaction run to its end

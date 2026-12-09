@@ -2489,6 +2489,7 @@
 83ac9fd0 tera_system_has_file             # libs/src/tera/tera_SceneFolders.cpp
 83acfb90 actor_baseproc_stage_late        # the second BaseProc step of stage C, with its join (inferred)
 83ad0bf0 thread_baseproc_create_delete_calc  # BaseProcCreateAndDeleteThread's calc_
+83ad18e0 texres_retry_thread              # libs/src/agl/agl_TextureRetry.cpp TexResMgr::OnRetryMessage (replaced: frame_spine_textures.c): the TextureResourceMgr::Retry thread's call (texres_init's member call +0x258); message 0x65 retries the missing names
 83ad1c90 texres_bind_anim_texture         # libs/src/agl/agl_TexResMgr.cpp TexResMgr::BindMaterialAnimTexture (replaced: frame_spine_textures.c)
 83ad1ea0 texres_anim_texture_release      # libs/src/agl/agl_TextureRollback.cpp TexResMgr::ReleaseMaterialAnimTexture (replaced: frame_spine_textures.c)
 83ad22d0 texres_fallback_alias            # libs/src/agl/agl_TextureRequest.cpp TexResMgr::FindFallbackAlias: alias to the fallback key (mgr+0x208), the name into the missing-names ring (+0x240) and a message 0x65 to the retry thread (+0x278); the names are "" in retail (gfx_system_init)

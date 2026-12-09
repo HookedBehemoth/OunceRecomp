@@ -1258,7 +1258,7 @@ __attribute__((weak)) extern const u8 s_LoadJobArgVirtuals[];
 __attribute__((weak)) extern const u8 s_SharedLoadArgVirtuals[];
 /// The class table of the cache clear's tag (the "ClearCaches" job's)
 __attribute__((weak)) extern const u8 s_ClearCachesTagVirtuals[];
-/// An empty string of the resource code's (not the engine's)
+/// The resource code's own empty string (the engine has another one)
 __attribute__((weak)) extern const char s_EmptyPath[];
 /// The units' trees' lock (recursive) and the lock of their kinds' heaps
 __attribute__((weak)) extern nn::os::MutexType s_UnitTreeMutex;
@@ -1294,7 +1294,8 @@ void ChangeUnitHolders(ResourceUnit& unit, s32 count);
 /// on the unload ring (a full ring: not) (f_801bc650)
 void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 
-// ---- engine calls (not ported: the job queue, the per-thread tables, the making of the resource) ----
+// ---- engine calls (still the game's code: the per-thread tables, the job queue's cancel and move, the casts, the heaps'
+// and the resources' virtual functions) ----
 
 /// The calling thread's object of the table made (a free node, or a tree's own made) and put in the tree, kept in the
 /// TLS slot when caches (f_80dbd050)

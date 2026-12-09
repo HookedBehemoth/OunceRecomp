@@ -16,7 +16,9 @@
        BRTI and obj + 0x10 the NVN texture.
      - hr_host_texture_rebind(td, res) (a Replace's swap): the object is initialized again: the same record. A move (the
        heap's compaction, a Replace's copy into the heap: texdata_rebind_copy) is no rebind: the object is initialized
-       again over its new block inside hr_host_texture_moving, its image kept (texdata.c).
+       again over its new block inside hr_host_texture_moving, its image kept (texdata.c). The compaction's movers still
+       copy a moved block's bytes, as the game does: the heap's pages they write become resident
+       (docs/direct/texture-streaming.md).
    Game patches (texels no NVN call carries), as region uploads into the texture's image (gpu_texels):
      - terrain: f_80c17040+0x544, the memcpy of a tile record's GPU blob B (x1, x2 bytes) into the tile texture's storage
        (x0): B is the storage's block-linear bytes; its level 0 is deswizzled (nvn_tex_level0_linear) and uploaded instead.
@@ -187,7 +189,7 @@ static int index_in(uint64_t bntx, uint64_t brti, const char *nm, uint32_t nl, u
 static _Thread_local int tl_cpu_made;
 void diag_nodata_load(uint64_t td, uint64_t src, uint64_t lr);   /* (M4g: debug.nodata, either back end) */
 static int load_image(uint64_t td, uint64_t src);
-uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game) {
+uint32_t hr_host_texture_load(void *data, const void *texels, uint32_t made_by_game) {   /* DEVIATION(texture-texels-host-store) */
     const uint64_t td = (uint64_t)(uintptr_t)data, src = (uint64_t)(uintptr_t)texels;
     diag_nodata_load(td, src, 0);
     tl_cpu_made += made_by_game != 0;

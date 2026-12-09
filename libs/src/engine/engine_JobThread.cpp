@@ -3,6 +3,7 @@
 // job_pool_run) and its groups (job_function_group_tell, job_member_group_tell)
 #include <atomic>
 
+#include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
@@ -184,7 +185,7 @@ void JobThread::Calc(u64 message) {
 
 void ResourceThread::Calc(u64 message) {
     if (message == Message_Physics) {
-        TellPhysicsMember(s_pPhysicsSystem->pUnk10);
+        TellPhysicsMember(static_cast<const PhysicsSystem*>(pPhysicsSystem)->pUnk10);
         nn::os::SignalLightEvent(&physicsEvent);
         return;
     }

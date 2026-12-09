@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_MessageQueue.h"
@@ -620,7 +621,7 @@ namespace {
 engine::PhysicsSystem g_Physics{};
 }  // namespace
 
-engine::PhysicsSystem* const engine::s_pPhysicsSystem = &g_Physics;
+void* const engine::pPhysicsSystem = &g_Physics;
 
 // Calc: each queued job taken, run (its thread set, outside the lock), told its run under the lock, completed and
 // settled, until none is left (the idle event); a resubmitted job not settled; paused until resumed; a pending pause

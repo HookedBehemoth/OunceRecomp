@@ -115,13 +115,12 @@ static_assert(offsetof(JobThread, yieldInterval) == 0xe0);
 static_assert(offsetof(JobThread, pauseEvent) == 0x108);
 static_assert(offsetof(JobThread, pQueue) == 0x118);
 
-/// The physics system the engine keeps (gsys's PhysicsWorld is its object): a resource thread's message 4 tells its
-/// member +0x10
+/// The physics system the engine keeps (engine::pPhysicsSystem, engine_Calls.h; gsys's PhysicsWorld is its object): a
+/// resource thread's message 4 tells its member +0x10
 struct PhysicsSystem {
     u8 unk00[0x10];
     void* pUnk10;   // +0x10: told by a resource thread's message 4 (its virtual function +0x20)
 };
-__attribute__((weak)) extern PhysicsSystem* const s_pPhysicsSystem;
 
 /// The resource system's threads ("Resource Control", "Resource Memory", "ARes Loading"): a queue thread with a
 /// message of its own

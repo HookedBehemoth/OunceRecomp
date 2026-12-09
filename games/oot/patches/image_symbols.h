@@ -427,7 +427,6 @@ IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its tab
 IMAGE_ALIAS(0x84c37d90, engine::s_JobRunMessageVirtuals);   /* a job's run listener's message's table */
 IMAGE_ALIAS(0x84c37ab0, engine::s_JobDoneMessageVirtuals);  /* a job's done listener's message's table (GOT slot 0x84cb60d0, + 0x10) */
 IMAGE_ALIAS(0x84c37c88, engine::s_JobDoneResultVirtuals);   /* its answer's table (GOT slot 0x84cb6110, + 0x10) */
-IMAGE_ALIAS(0x84ea7ff0, engine::s_pPhysicsSystem);          /* the physics system* (GOT slot 0x84c9df00) */
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
@@ -511,7 +510,6 @@ GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
 GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);
 GAME_FN(0x80ed84a0, none, f_sead_thread_set_affinity, x0, x1);
 IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* texres_init's +0x258 member call table */
-IMAGE_ALIAS(0x83ad18e0, agl::s_RetryThreadMain);           /* the retry thread's member function */
 IMAGE_ALIAS(0x84c188d0, agl::s_DelegateThreadVirtuals);    /* sead::DelegateThread's table (f_8069db80) */
 IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owner (+0x288) */
 /* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureDataMgrInit.cpp, agl_TextureReplace.cpp) */
@@ -520,6 +518,7 @@ IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
 IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): frame_spine_textures.c, libs' OnReplaceMessage */
 IMAGE_FN(0x807da3f0, f_texheap_compaction_thread);            /* the Compaction thread's call (+0x2e0) */
+IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture manager's retry thread's call (+0x258): frame_spine_textures.c, libs' OnRetryMessage */
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
 IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
 IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */

@@ -155,7 +155,7 @@ bool TextureDataMgr::PutRequestsInPlace() {
         detail::Unregister(data.texture, false);
         data.flags &= static_cast<u8>(~TextureData::Flag_Registered);
         TakeDescription(data, *request.pDescription);
-        // (the host's: the new content, before the texture's objects are made over it)
+        // (the host's: the new content, before the texture's objects are made over it) DEVIATION(texture-host-events)
         OnTextureRebind(data, *request.pDescription);
         detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
         replaceRequests.erase(&request);

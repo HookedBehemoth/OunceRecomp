@@ -27,6 +27,24 @@ static_assert(sizeof(TreeNode) == 0x18);
 struct TreeBase {
     TreeNode* pRoot = nullptr;
 
+    /// The least node, null when the tree is empty
+    TreeNode* First() const {
+        TreeNode* pNode = pRoot;
+        while (pNode != nullptr && pNode->pLess != nullptr) pNode = pNode->pLess;
+        return pNode;
+    }
+    /// The node after one in the tree's order, null after the last (the iterator's step, f_835375d0)
+    static TreeNode* Next(const TreeNode* pNode) {
+        if (pNode->pGreater != nullptr) {
+            TreeNode* pNext = pNode->pGreater;
+            while (pNext->pLess != nullptr) pNext = pNext->pLess;
+            return pNext;
+        }
+        for (TreeNode* pParent = pNode->GetParent(); pParent != nullptr; pNode = pParent, pParent = pParent->GetParent())
+            if (pParent->pLess == pNode) return pParent;
+        return nullptr;
+    }
+
     /// Puts a new node below a parent (null for the root)
     void Link(TreeNode& node, TreeNode* pParent, bool less);
     void Unlink(TreeNode& node);

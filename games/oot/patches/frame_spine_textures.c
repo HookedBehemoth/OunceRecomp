@@ -9,7 +9,8 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-/* texres_request(mgr, request, flags) at each call: x0 the texture, x1 its status */
+/* texres_request(mgr, request, flags) at each call: x0 the texture, x1 its status (the calls in g3d_res_bind_textures and
+   texres_bind_anim_texture are not patched: both functions are replaced whole, below) */
 static uint64_t texres_request(uint64_t mgr, uint64_t req, uint32_t flags, uint64_t *status) {
     uint32_t s = 0;
     void *texture = hr_host_spine_texres_request(GP(mgr), GP(req), flags, &s);
@@ -26,18 +27,6 @@ PATCH_AT(0x83397444, word(0x9748ba17), instead, x0, spine_texres_request_8339744
     return texres_request(x0, x1, w2, &io->x1);
 }
 PATCH_AT(0x83397664, word(0x9748b98f), instead, x0, spine_texres_request_83397664, guest(computed), x0, x1, w2, io(x1)) {   /* f_83397280+0x3e4 */
-    return texres_request(x0, x1, w2, &io->x1);
-}
-PATCH_AT(0x80380410, word(0x94091624), instead, x0, spine_texres_request_80380410, guest(computed), x0, x1, w2, io(x1)) {   /* g3d_res_bind_textures+0x1e0 */
-    return texres_request(x0, x1, w2, &io->x1);
-}
-PATCH_AT(0x80380460, word(0x94091610), instead, x0, spine_texres_request_80380460, guest(computed), x0, x1, w2, io(x1)) {   /* g3d_res_bind_textures+0x230 */
-    return texres_request(x0, x1, w2, &io->x1);
-}
-PATCH_AT(0x83ad1de4, word(0x972bcfaf), instead, x0, spine_texres_request_83ad1de4, guest(computed), x0, x1, w2, io(x1)) {   /* texres_bind_anim_texture+0x154 */
-    return texres_request(x0, x1, w2, &io->x1);
-}
-PATCH_AT(0x83ad1e2c, word(0x972bcf9d), instead, x0, spine_texres_request_83ad1e2c, guest(computed), x0, x1, w2, io(x1)) {   /* texres_bind_anim_texture+0x19c */
     return texres_request(x0, x1, w2, &io->x1);
 }
 PATCH_AT(0x803fb0a4, word(0x94072aff), instead, x0, spine_texres_request_803fb0a4, guest(computed), x0, x1, w2, io(x1)) {   /* f_803fb030+0x74 */
@@ -170,7 +159,8 @@ PATCH_FUNC(0x807974f0, word(0xd503237f), body(0xe13accaaed24785d), aapcs, x0, sp
 PATCH_FUNC(0x83537580, word(0xf103205f), body(0x02b15bd557b0b061), aapcs, none, spine_texdata_replace_thread, as(x0, mgr), as(x2, message)) {
     hr_host_spine_texdata_replace_message(GP(mgr), (int64_t)message);
 }
-/* f_83ad18e0(mgr, thread, message): the texture manager's retry thread's call */
+/* texres_retry_thread(mgr, thread, message): the texture manager's retry thread's call (libs' TexResInit gives the thread
+   its code pointer, f_texres_retry_thread) */
 PATCH_FUNC(0x83ad18e0, word(0xf101945f), body(0xfa901a4fe65b0055), aapcs, none, spine_texres_retry_thread, as(x0, mgr), as(x2, message)) {
     hr_host_spine_texres_retry_message(GP(mgr), (int64_t)message);
 }

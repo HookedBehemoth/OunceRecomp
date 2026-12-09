@@ -83,6 +83,7 @@ void RunCompaction(CompactibleHeap& heap, u8 mode) {
 }
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
+const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }
 void DeleteObject(void* pObject, u64 size) { CallGame<void>(GAME_FUNCTION(heap_operator_delete_size), pObject, size); }
 u64 GetPoolPageSize() { return g_texture_pool_page; }
 void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {

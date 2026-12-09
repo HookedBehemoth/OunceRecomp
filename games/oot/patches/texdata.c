@@ -155,7 +155,7 @@ static int64_t budget_of(const int64_t f[3]) {
     const int64_t room = f[1] / 4 * 3 - (f[2] - f[0]);
     return room > kBudgetFloor ? room : kBudgetFloor;
 }
-uint64_t hr_host_texture_eviction_threshold(uint64_t heap_free, uint64_t game_thr) {
+uint64_t hr_host_texture_eviction_threshold(uint64_t heap_free, uint64_t game_thr) {   /* DEVIATION(texture-eviction-vram) */
     static int64_t raised_at = -1;   /* (n_destroyed when the last raise was answered: its evictions are counted at the next call) */
     if (raised_at >= 0) {
         os_atomic_add(&n_vram_evicted, n_destroyed - raised_at);
