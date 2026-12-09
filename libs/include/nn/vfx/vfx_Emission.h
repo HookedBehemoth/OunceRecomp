@@ -318,10 +318,14 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
-/// The birth time and the emitter's matrix at the particle's birth
+/// The birth time and the emitter's matrix at the particle's birth (OnAttributeBind f_8128d0c0, OnParticleInit
+/// vfx_matrix_per_particle_init)
 class EmitterMatrixPerParticleModule : public Module {
 public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    void OnAttributeBind(AttributeBindInfo& info) override;
+    bool HasAttributeBindEvent() const override { return true; }
+    bool HasParticleInitEvent() const override { return true; }
 
 private:
     ParticleAttributeRef m_RowAttributes[3] = {};
@@ -329,10 +333,14 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
-/// Emits from a point: a random offset on a sphere, and an unrelated random direction
+/// Emits from a point: a random offset on a sphere, and an unrelated random direction (OnStart f_812821b0, OnEmitShape
+/// f_81282230)
 class EmitterShapePointModule : public Module {
 public:
+    bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
+    bool HasEmitShapeEvent() const override { return true; }
 
 private:
     const f32* m_pRandomPositionRadius = nullptr;

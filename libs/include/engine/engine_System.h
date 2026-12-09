@@ -37,6 +37,9 @@ void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u
 u32 LocalShadowRounding();   // 0: the maps' own sizes, 1: the size classes, more: multiples of it
 f32 LocalShadowScale();   // the player's setting
 void CountStep(s32 step);
+// The vfx work done (ounce_Diagnostics.cpp): the log shows each count at 1, 10, 100, ...
+enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, ParticlesDrawn, StripesDrawn };
+void CountVfx(VfxCount count, s64 amount = 1);
 void NameJobList(const void* pKeyRecord);
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
 void Fatal(const char* pMessage);

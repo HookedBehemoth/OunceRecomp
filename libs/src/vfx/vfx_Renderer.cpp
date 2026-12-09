@@ -5,6 +5,7 @@
 #include <cstdlib>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxMeshRenderer.h"
@@ -245,6 +246,7 @@ void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& vari
 
 void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const Primitive* pPrimitive, s32 instanceCount, s32 baseInstance,
                    const RenderInfo& info) {
+    engine::CountVfx(engine::VfxCount::ParticlesDrawn, instanceCount);
     if (pPrimitive != nullptr) {
         PrimitiveDrawInfo primitiveInfo;
         SetupPrimitiveDrawInfo(&primitiveInfo, info);

@@ -167,16 +167,12 @@ FindResult EmitterOwner::FindParticleInt(ParticleAttributeRef* pOut, std::string
     return attributes.FindParticleAttribute(pOut, CalcChannelId(name), AttributeType_Int);
 }
 
-namespace {
-
-// A set owner's channel is named by itself (f_81272430: strncpy of 0x100 bytes)
+// A set's and a set owner's channel is named by itself (f_81271210, f_81272430: strncpy of 0x100 bytes)
 u64 CalcSetChannelId(std::string_view channel) {
     const usize length = std::min<usize>(channel.size(), 0x100);
     const usize end = std::min<usize>(channel.substr(0, length).find('\0'), length);
     return CalcNameHash(channel.substr(0, end));
 }
-
-}  // namespace
 
 FindResult EmitterSetOwner::FindFloat(const f32** ppOut, std::string_view name) {
     return FindOwnerValue(attributes, CalcSetChannelId(name), ppOut, AttributeType_Float);

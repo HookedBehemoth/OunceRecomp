@@ -40,6 +40,7 @@ class PositionAddonModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
 private:
@@ -52,6 +53,7 @@ class SpinModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
 private:
@@ -92,6 +94,7 @@ class WindModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
 private:
@@ -106,6 +109,7 @@ class RandomPositionModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
 private:
@@ -138,6 +142,7 @@ class ConvergeModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasParticleCalcEvent() const override { return true; }
 
 private:

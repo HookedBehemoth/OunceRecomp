@@ -193,6 +193,8 @@ s32 GetComputeGroupSize(const nn::gfx::Shader* pShader);
 s8 FindComputeSlot(const nn::gfx::Shader* pShader, s32 kind, std::string_view name);
 /// vfx_Channel.cpp: the hash of a channel's name, and what a layout's records take beside them (f_812ef780)
 u64 CalcNameHash(std::string_view name);
+/// vfx_EmitterOwner.cpp: the hash a set and its owner find a channel by, of its name alone
+u64 CalcSetChannelId(std::string_view channel);
 AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices);
 /// The memory of a layout's channel table, count records and their states (f_812ef120)
 AlignedSize CalcAttributeMemorySize(const AttributeLayout& layout, const IndexSpan& indices, s64 recordSize, s32 count);

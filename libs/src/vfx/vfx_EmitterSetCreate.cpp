@@ -13,22 +13,25 @@
 namespace nn::vfx {
 namespace {
 
-u64 CalcSetChannelId(const EmitterSetOwner* pOwner, std::string_view channel) {
-    char path[0x200] = {};
-    char* pOut = std::copy_n(pOwner->pName, std::min<u64>(pOwner->nameLength, 0xff), path);
-    *pOut++ = '/';
-    pOut = std::copy(channel.begin(), channel.end(), pOut);
-    return CalcNameHash(std::string_view(path, static_cast<usize>(pOut - path)));
+// The set's own value, else (none of that name) its owner's (f_8126a1a0 ... f_8126aba0: [this+8], then [this+0x10]'s
+// same slot)
+template <typename T, typename OwnerFind>
+FindResult FindSetValue(const ParticleAttributeBuffer& attributes, const EmitterSetOwner* pOwner, T** ppOut,
+                        std::string_view name, AttributeType type, OwnerFind ownerFind) {
+    const void* pValue = nullptr;
+    const FindResult result = attributes.FindValue(&pValue, CalcSetChannelId(name), type, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<T*>(const_cast<void*>(pValue));
+    if (result != FindResult::NotFound || pOwner == nullptr) return result;
+    return (const_cast<EmitterSetOwner*>(pOwner)->*ownerFind)(ppOut, name);
 }
 
-template <typename T>
-FindResult FindSetValue(const ParticleAttributeBuffer* pAttributes, const EmitterSetOwner* pOwner, const T** ppOut,
-                        std::string_view name, AttributeType type) {
-    if (pAttributes == nullptr || pOwner == nullptr) return FindResult::NotFound;
-    const void* pValue = nullptr;
-    const FindResult result = pAttributes->FindValue(&pValue, CalcSetChannelId(pOwner, name), type, 1);
-    if (result == FindResult::Found) *ppOut = static_cast<const T*>(pValue);
-    return result;
+template <typename OwnerFind>
+FindResult FindSetParticleValue(ParticleAttributeBuffer& attributes, const EmitterSetOwner* pOwner,
+                                ParticleAttributeRef* pOut, std::string_view name, AttributeType type,
+                                OwnerFind ownerFind) {
+    const FindResult result = attributes.FindParticleAttribute(pOut, CalcSetChannelId(name), type);
+    if (result != FindResult::NotFound || pOwner == nullptr) return result;
+    return (const_cast<EmitterSetOwner*>(pOwner)->*ownerFind)(pOut, name);
 }
 
 // A list of count pointers, empty
@@ -79,38 +82,34 @@ EmitterSet::EmitterSet()
 }
 
 FindResult EmitterSet::FindFloat(const f32** ppOut, std::string_view name) {
-    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float, &ValueSource::FindFloat);
 }
 
 FindResult EmitterSet::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
-    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float3);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float3, &ValueSource::FindFloat3);
 }
 
 FindResult EmitterSet::FindInt(const s32** ppOut, std::string_view name) {
-    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Int);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Int, &ValueSource::FindInt);
 }
 
 FindResult EmitterSet::FindBool(const u8** ppOut, std::string_view name) {
-    return FindSetValue(m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Bool);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Bool, &ValueSource::FindBool);
 }
 
 FindResult EmitterSet::FindWritableFloat(f32** ppOut, std::string_view name) {
-    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
-    void* pValue = nullptr;
-    const FindResult result =
-        m_pValueAttributes->FindWritableValue(&pValue, CalcSetChannelId(m_pValueOwner, name), AttributeType_Float, 1);
-    if (result == FindResult::Found) *ppOut = static_cast<f32*>(pValue);
-    return result;
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float,
+                        &ValueSource::FindWritableFloat);
 }
 
 FindResult EmitterSet::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
-    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
-    return m_pValueAttributes->FindParticleAttribute(pOut, CalcSetChannelId(m_pValueOwner, name), AttributeType_Float);
+    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType_Float,
+                                &ValueSource::FindParticleFloat);
 }
 
 FindResult EmitterSet::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
-    if (m_pValueAttributes == nullptr || m_pValueOwner == nullptr) return FindResult::NotFound;
-    return m_pValueAttributes->FindParticleAttribute(pOut, CalcSetChannelId(m_pValueOwner, name), AttributeType_Int);
+    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType_Int,
+                                &ValueSource::FindParticleInt);
 }
 
 // The set's lists, and each emitter's part of the memory

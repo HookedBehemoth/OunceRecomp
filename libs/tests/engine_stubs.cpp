@@ -33,6 +33,8 @@ CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
     std::abort();
 }
 
+void CountVfx(VfxCount, s64) {}
+
 }  // namespace engine
 
 namespace agl {

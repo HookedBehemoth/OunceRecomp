@@ -6,6 +6,7 @@
 #include <iterator>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Memory.h"
@@ -268,6 +269,7 @@ void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, Me
 
     if (!CheckEmitterSet(*mi.pSystem, *this, ei)) return;
 
+    engine::CountVfx(engine::VfxCount::EmitterSetDrawn);
     EmitterInfo emi;
     nn::util::FillMemory(&emi, 0, sizeof(emi));
     emi.textures = mi.textures;
@@ -334,6 +336,7 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
         PrepareRenderer(*ri.pSystem, *pR, ri);
         if (pR->CheckModules(ri) && CheckRenderer(*ri.pSystem, *pR, ri) && pR->CheckCommandModules(pCmd, ri) &&
             CheckRendererCommand(*ri.pSystem, pCmd, *pR, ri)) {
+            engine::CountVfx(engine::VfxCount::RendererDrawn);
             pR->Draw(pCmd, ri);
         }
     }
@@ -985,6 +988,7 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
         }
     }
 
+    engine::CountVfx(engine::VfxCount::EmitterSetCreated);
     handle.pSet = pSet;
     handle.number = setSlot;
     handle.groupIndex = groupIndex;
@@ -1042,6 +1046,7 @@ EmitterSetHandle System::RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s3
     pSet->SetMatrix(savedMatrix);
     pSet->SetRecreated();
 
+    engine::CountVfx(engine::VfxCount::EmitterSetCreated);
     handle.pSet = pSet;
     handle.number = pSet->GetNumber();
     handle.groupIndex = savedGroup;

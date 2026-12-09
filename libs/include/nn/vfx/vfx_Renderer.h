@@ -527,9 +527,11 @@ public:
 
     virtual void OnCopy(s32 copy) {}
     virtual void OnGpuWrite(GpuWriteInfo&) {}
-    virtual u64 GetCalcMethodMask() { return 0; }
-    virtual bool HasMaskA0() { return false; }
-    virtual bool HasMaskA8() { return false; }
+    // The draw methods its emitter is drawn in, and whether it reads the frame / depth buffer (+0x3c0 f_812523f0,
+    // +0x3d8 f_81252370, +0x3e0 f_81252380)
+    virtual u64 GetCalcMethodMask() { return m_MethodMask; }
+    virtual bool HasMaskA0() { return m_UsesFrameBuffer != 0; }
+    virtual bool HasMaskA8() { return m_UsesDepthBuffer != 0; }
     virtual void OnCalcBegin(f32 step, RendererCalcInfo&) {}
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}
     virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}

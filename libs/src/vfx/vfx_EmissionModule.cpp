@@ -4,6 +4,7 @@
 
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
+#include "nn/vfx/vfx_StatefulModules.h"
 #include "vfx_VectorEst.h"
 
 namespace nn::vfx {
@@ -85,6 +86,13 @@ bool RandomnessModule::OnParticleInit(ParticleAccessor& particle, ParticleInitIn
     return true;
 }
 
+// The emitter's three matrix rows
+void EmitterMatrixPerParticleModule::OnAttributeBind(AttributeBindInfo& info) {
+    m_RowAttributes[0] = info.pEmitter->GetEmitterMatrixRow0Attribute();
+    m_RowAttributes[1] = info.pEmitter->GetEmitterMatrixRow1Attribute();
+    m_RowAttributes[2] = info.pEmitter->GetEmitterMatrixRow2Attribute();
+}
+
 bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) {
     particle.pLifeSlot->birthTime = info.pEmitter->GetTime();
 
@@ -100,6 +108,15 @@ bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, 
     for (s32 i = 0; i < 3; ++i) {
         particle.SetFloat4(m_RowAttributes[i], {rows.m[i][0], rows.m[i][1], rows.m[i][2], rows.m[i][3]});
     }
+    return true;
+}
+
+// Shape type 0; the radius its resource found, else its own
+bool EmitterShapePointModule::OnStart(ModuleStartInfo& info) {
+    info.pEmitter->SetShapeType(0);
+    const auto& res = static_cast<const RandomEmissionPositionResource&>(*GetResource());
+    m_pRandomPositionRadius = res.pRandomPositionRadius;
+    if (m_pRandomPositionRadius == nullptr) FindFloat(&m_pRandomPositionRadius, "RandomEmissionPositionRadius");
     return true;
 }
 

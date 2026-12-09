@@ -9,6 +9,7 @@
 #include <memory>
 #include <type_traits>
 
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Trigonometric.h"
@@ -262,6 +263,7 @@ void ParticleStripeList<Point>::Draw(void* pNvnCommands, const TemporaryBuffer& 
         const s32 count = GetVertexCount(stripe.pointCount);
         if (stripe.isDrawn != 1 || count <= 1) continue;
         // (crossed: the second stripe, and the two vertices between them)
+        engine::CountVfx(engine::VfxCount::StripesDrawn);
         cmd.Draw(nn::gfx::PrimitiveTopology_TriangleStrip, isCrossed ? count * 4 + 2 : count * 2, 0, 1, 0);
     }
 }

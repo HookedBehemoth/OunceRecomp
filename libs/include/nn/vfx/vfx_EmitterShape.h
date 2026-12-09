@@ -17,6 +17,7 @@ class EmitterShapeCircleFillModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -33,6 +34,7 @@ class EmitterShapeDiscModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -50,6 +52,7 @@ class EmitterShapeCircleModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -66,6 +69,7 @@ class EmitterShapeCylinderModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -83,6 +87,7 @@ class EmitterShapeLineModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -97,6 +102,7 @@ class EmitterShapeBoxSurfaceModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -110,6 +116,7 @@ class EmitterShapeBoxModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -123,6 +130,7 @@ class EmitterShapeBoxFillModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -137,6 +145,7 @@ class EmitterShapeSphereModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:
@@ -156,6 +165,7 @@ class EmitterShapeSphereFillModule : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
+    bool HasStartEvent() const override { return true; }
     bool HasEmitShapeEvent() const override { return true; }
 
 private:

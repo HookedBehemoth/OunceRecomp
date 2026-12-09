@@ -47,6 +47,7 @@ void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u
 u32 LocalShadowRounding() { return CALL_HOST(local_shadow_rounding); }
 f32 LocalShadowScale() { return CALL_HOST(local_shadow_scale); }
 void CountStep(s32 step) { ounce::CountStep(step); }
+void CountVfx(VfxCount count, s64 amount) { ounce::CountVfx(static_cast<s32>(count), amount); }
 void NameJobList(const void* pKeyRecord) { ounce::NameJobList(pKeyRecord); }
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
 void Fatal(const char* pMessage) { CALL_HOST(fatal, pMessage); }

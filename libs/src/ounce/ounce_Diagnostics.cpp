@@ -17,4 +17,17 @@ void CountStep(s32 step) {
     if (k % 100 == 1) hos_log("frame spine: %s: %d calls by libs", kNames[step], k);
 }
 
+// Logged when a count reaches the next power of ten, so a run says whether (and how much) vfx were made and drawn
+void CountVfx(s32 count, s64 amount) {
+    static std::atomic<s64> totals[5]{};
+    static const char* const kNames[5] = {
+        "emitter sets created", "emitter sets drawn", "renderer draws", "particles drawn", "stripe draws",
+    };
+    if (count < 0 || count >= 5 || amount <= 0) return;
+    const s64 before = totals[count].fetch_add(amount, std::memory_order_relaxed);
+    s64 next = 1;
+    while (next <= before) next *= 10;
+    if (before + amount >= next) hos_log("vfx count: %s %lld", kNames[count], static_cast<long long>(before + amount));
+}
+
 }  // namespace ounce
