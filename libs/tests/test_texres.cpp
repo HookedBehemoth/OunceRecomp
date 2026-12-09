@@ -61,7 +61,7 @@ void RunJob(Job&) {}
 void TellRunListener(void*, JobRunMessage&) {}
 void JobQueue::Signal() {}
 void JobQueue::MoveLevel(bool*, s32) {}
-void JobQueue::WakeThreads(u8, uintptr_t) {}
+void JobQueue::WakeThreads(s8, const JobThread*) {}
 void JobQueue::Lock() {}
 void JobQueue::Unlock() {}
 }  // namespace engine

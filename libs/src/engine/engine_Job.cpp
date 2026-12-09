@@ -31,7 +31,7 @@ void WaitJob(Job& job) {
 
     // still queued: taken off its slot and the queue, run here
     sead::OffsetList<Job>& queued = pQueue->queued;
-    JobSlot& slot = pQueue->pSlots[job.priority < pQueue->slotCount ? job.priority : 0];
+    JobSlot& slot = pQueue->slots.get(job.priority);
     if (slot.pHead == &job) {
         sead::ListNode* pNext = queued.nodeOf(&job)->next;
         Job* pNextJob = pNext != &queued.head ? queued.itemOf(pNext) : nullptr;
@@ -40,7 +40,7 @@ void WaitJob(Job& job) {
     sead::ListNode* pFront = static_cast<s32>(queued.count) > 0 ? queued.head.next : nullptr;
     const bool wasFirst = pFront != nullptr && &job == queued.itemOf(pFront);
     queued.erase(&job);
-    job.unk28 = 0;
+    job.pThread = nullptr;
     job.unk30 = 0;
     JobRunMessage::Info info = {job.tag};
     JobRunMessage message = {s_JobRunMessageVirtuals, &job, &info};
@@ -66,10 +66,10 @@ void WaitJob(Job& job) {
     }
     bool moved = false;
     if ((pQueue->flags & JobQueue::Flag_MovesLevel) != 0) pQueue->MoveLevel(&moved, 2);
-    const u8 threadLevel = pQueue->level;
+    const s8 threadLevel = pQueue->level;
     pQueue->Unlock();
     if (moved) {
-        pQueue->WakeThreads(threadLevel, static_cast<uintptr_t>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot)));
+        pQueue->WakeThreads(threadLevel, reinterpret_cast<const JobThread*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot)));
     }
 }
 

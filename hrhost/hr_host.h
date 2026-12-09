@@ -172,6 +172,13 @@ void hr_host_job_ticket_release(void *ticket);
 void hr_host_job_release(void *job);
 void hr_host_job_pool_return(void *pool, void *job);
 void hr_host_job_wait(void *job);
+void hr_host_job_submit(void *pool, void *submit);
+uint32_t hr_host_job_queue_push(void *queue, void *push);
+void hr_host_job_queue_move_level(void *queue, void *moved, uint32_t direction);
+void hr_host_job_queue_wake_threads(void *queue, uint32_t level, void *thread);
+void hr_host_job_queue_signal(void *queue);
+uint32_t hr_host_job_thread_is_wakeable(void *thread);
+uint32_t hr_host_job_event_timed_wait(void *event, int64_t ticks);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

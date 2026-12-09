@@ -1,5 +1,6 @@
 // The engine's resource system: its entry points that are libs code (games/oot/patches/resource.c) and the game's
-// functions libs still calls (the job queue's, the per-thread tables, the making of the resource);
+// functions libs still calls (a job's virtual functions, the worker's run, the per-thread tables, the making of the
+// resource);
 // work/handover/asset-loading.md
 #include "engine/engine_Resource.h"
 #include "engine/engine_Virtual.h"
@@ -65,11 +66,18 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
 
 namespace engine {
 
-void SubmitJob(JobPool* pPool, JobSubmit& submit) { CallGame<void>(GAME_FUNCTION(job_queue_submit), pPool, &submit); }
-void JobQueue::Signal() { CallGame<void>(GAME_FUNCTION(job_queue_signal), this); }
-void JobQueue::MoveLevel(bool* pMoved, s32 direction) { CallGame<void>(GAME_FUNCTION(job_queue_move_level), this, pMoved, direction); }
-void JobQueue::WakeThreads(u8 threadLevel, uintptr_t thread) {
-    CallGame<void>(GAME_FUNCTION(job_queue_wake_threads), this, threadLevel, thread);
+void RunJobOnThread(Job& job, JobThread& thread) { CallGame<void>(GAME_FUNCTION(job_run_on_thread), &job, &thread); }
+PoolJob* CastPoolJob(Job* pJob) {
+    const u64* pClass = GetClassDescription(g_pool_job_class, g_pool_job_class_guard, g_pool_job_class_virtuals);
+    return engine::CallVirtual<PoolJob*>("pool_job_cast", 0, pJob, pClass);
+}
+void Job::Fill(const JobArg& arg) {
+    constexpr usize kVirtual_Fill = 0x28 / sizeof(void*);
+    engine::CallVirtual<void>("job_fill", kVirtual_Fill, this, &arg);
+}
+bool JobThread::SendMessage(u64 message, s32 blockType) {
+    constexpr usize kVirtual_SendMessage = 0x10 / sizeof(void*);
+    return engine::CallVirtual<bool>("job_thread_send", kVirtual_SendMessage, this, message, blockType);
 }
 void RunJob(Job& job) {
     constexpr usize kVirtual_Run = 0x48 / sizeof(void*);
@@ -152,3 +160,22 @@ extern "C" __attribute__((visibility("default"))) void hr_host_job_pool_return(v
     static_cast<engine::JobPool*>(pool)->Return(*static_cast<engine::PoolJob*>(job));
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_job_wait(void* job) { engine::WaitJob(*static_cast<engine::Job*>(job)); }
+extern "C" __attribute__((visibility("default"))) void hr_host_job_submit(void* pool, void* submit) {
+    engine::SubmitJob(static_cast<engine::JobPool*>(pool), *static_cast<engine::JobSubmit*>(submit));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_queue_push(void* queue, void* push) {
+    return static_cast<engine::JobQueue*>(queue)->Push(*static_cast<const engine::JobPush*>(push)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_move_level(void* queue, void* moved, uint32_t direction) {
+    static_cast<engine::JobQueue*>(queue)->MoveLevel(static_cast<bool*>(moved), static_cast<s32>(direction));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_wake_threads(void* queue, uint32_t level, void* thread) {
+    static_cast<engine::JobQueue*>(queue)->WakeThreads(static_cast<s8>(level), static_cast<const engine::JobThread*>(thread));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_queue_signal(void* queue) { static_cast<engine::JobQueue*>(queue)->Signal(); }
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_thread_is_wakeable(void* thread) {
+    return static_cast<const engine::JobThread*>(thread)->IsWakeable() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_event_timed_wait(void* event, int64_t ticks) {
+    return static_cast<engine::JobEvent*>(event)->TimedWait(ticks) ? 1 : 0;
+}

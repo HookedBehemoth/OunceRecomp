@@ -99,6 +99,9 @@ void SignalLightEvent(LightEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearLightEvent(LightEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitLightEvent(LightEventType* pEvent) { WaitImpl(AsFutex(pEvent), 0, false); }
 bool TryWaitLightEvent(LightEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
+bool TimedWaitLightEvent(LightEventType* pEvent, s64 timeout) {
+    return timeout > 0 ? WaitImpl(AsFutex(pEvent), timeout, false) : TryWaitImpl(AsFutex(pEvent));
+}
 
 }  // namespace nn::os
 

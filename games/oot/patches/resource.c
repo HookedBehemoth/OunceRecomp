@@ -19,8 +19,13 @@
    - The job queue's tickets (libs/src/engine/engine_Job.cpp): resource_ticket_wait (JobTicket::Wait),
      resource_ticket_wait_done (JobTicket::WaitDone), resource_ticket_release (JobTicket::Release), job_release
      (PoolJob::Release: a settled ticket's job back on its pool), job_pool_return (JobPool::Return) and job_wait
-     (WaitJob: a queued job run on the waiting thread). The queue's lock, its signal, its threads' level and wake, and
-     the job's run are the game's. */
+     (WaitJob: a queued job run on the waiting thread).
+   - The job queue (libs/src/engine/engine_JobQueue.cpp): job_submit (SubmitJob: a job filled from its description, or
+     one taken from the pool, tied to its ticket and queued; a waited one waited for), job_queue_push (JobQueue::Push),
+     job_queue_move_level (JobQueue::MoveLevel), job_queue_wake_threads (JobQueue::WakeThreads), job_queue_signal
+     (JobQueue::Signal), job_thread_is_wakeable (JobThread::IsWakeable) and job_event_timed_wait (JobEvent::TimedWait).
+     The queue's lock, the thread's send, the job's fill and run, and a job run on its queue's thread (the worker's)
+     are the game's. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -113,4 +118,32 @@ PATCH_FUNC(0x801b6120, word(0xd503237f), body(0x7a5283eb83f63e6a), aapcs, none, 
 
 PATCH_FUNC(0x80036920, word(0xd503237f), body(0x6b491b9817993fe6), aapcs, none, job_wait, as(x0, job)) {
     hr_host_job_wait(GP(job));
+}
+
+PATCH_FUNC(0x801b5590, word(0xd503237f), body(0x4cd9e291f47def0a), aapcs, none, job_submit, as(x0, pool), as(x1, submit)) {
+    hr_host_job_submit(GP(pool), GP(submit));
+}
+
+PATCH_FUNC(0x801b5b60, word(0xd503237f), body(0xacf468771dfe4ffc), aapcs, w0, job_queue_push, as(x0, queue), as(x1, push)) {
+    return hr_host_job_queue_push(GP(queue), GP(push));
+}
+
+PATCH_FUNC(0x836e8be0, word(0x12001c48), body(0xd248159e3168acab), aapcs, none, job_queue_move_level, as(x0, queue), as(x1, moved), as(w2, direction)) {
+    hr_host_job_queue_move_level(GP(queue), moved ? GP(moved) : NULL, direction);
+}
+
+PATCH_FUNC(0x801bf3f0, word(0xd503237f), body(0xfb94899ae0a38aea), aapcs, none, job_queue_wake_threads, as(x0, queue), as(w1, level), as(x2, thread)) {
+    hr_host_job_queue_wake_threads(GP(queue), level, thread ? GP(thread) : NULL);
+}
+
+PATCH_FUNC(0x80036550, word(0xd503237f), body(0x24f8501ce28e1d02), aapcs, none, job_queue_signal, as(x0, queue)) {
+    hr_host_job_queue_signal(GP(queue));
+}
+
+PATCH_FUNC(0x801c26c0, word(0x39435008), body(0x217f1f283369fee2), aapcs, w0, job_thread_is_wakeable, as(x0, thread)) {
+    return hr_host_job_thread_is_wakeable(GP(thread));
+}
+
+PATCH_FUNC(0x80d98ff0, word(0xd503237f), body(0x2b7635e46d6f1a88), aapcs, w0, job_event_timed_wait, as(x0, event), as(x1, ticks)) {
+    return hr_host_job_event_timed_wait(GP(event), (int64_t)ticks);
 }

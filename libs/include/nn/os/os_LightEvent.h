@@ -17,5 +17,7 @@ void SignalLightEvent(LightEventType* pEvent);
 void ClearLightEvent(LightEventType* pEvent);
 void WaitLightEvent(LightEventType* pEvent);
 bool TryWaitLightEvent(LightEventType* pEvent);
+/// Waits at most the time span (ns); whether it was signalled
+bool TimedWaitLightEvent(LightEventType* pEvent, s64 timeout);
 
 }  // namespace nn::os

@@ -413,7 +413,7 @@ public:
     u8 unk048[0x70 - 0x48];
     s32 holdCount;                 // +0x070
     const LoadHold* const* ppHolds;   // +0x078
-    const void* pMainThread;       // +0x080: its loads fill the manager's own job (+0x1a0)
+    engine::JobThread* pMainThread;   // +0x080: its loads fill the manager's own job (+0x1a0)
     u8 unk088[0x98 - 0x88];
     const void* pLoaderThreadsBegin;   // +0x098: the loader threads (gsys::ThreadObject) lie in [begin, end]
     const void* pLoaderThreadsEnd;     // +0x0a0

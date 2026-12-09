@@ -107,7 +107,7 @@ struct Fixture {
         pMgr->pListener = &g_Listener;
         pMgr->pJobPool = reinterpret_cast<engine::JobPool*>(uintptr_t{0x90});
         pMgr->pMainThreadJob = reinterpret_cast<engine::Job*>(uintptr_t{0xa0});
-        pMgr->pMainThread = reinterpret_cast<const void*>(uintptr_t{0x3000});
+        pMgr->pMainThread = reinterpret_cast<engine::JobThread*>(uintptr_t{0x3000});
         pMgr->pLoaderThreadsBegin = reinterpret_cast<const void*>(uintptr_t{0x1000});
         pMgr->pLoaderThreadsEnd = reinterpret_cast<const void*>(uintptr_t{0x2000});
         nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);   // this thread: not a loader
@@ -130,8 +130,7 @@ struct TestQueue {
     engine::JobSlot slot{};
 
     TestQueue() {
-        queue.slotCount = 1;
-        queue.pSlots = &slot;
+        queue.slots.setBuffer(1, &slot);
         queue.queued.init(kQueueLink);
     }
     void Push(engine::Job& job) {
@@ -825,7 +824,7 @@ void TestRequestLoad() {
         NN_TEST_CHECK(g_Requests == 1 && g_pSubmitPool == mgr.pJobPool && g_Submit.pTicket == &handle.ticket);
         NN_TEST_CHECK(g_Submit.pJob == nullptr && g_Job.priority == 3 && g_Job.pThread == mgr.pMainThread);
         NN_TEST_CHECK(g_Job.pGroup == mgr.loadJobGroup && std::strcmp(g_Job.pName, "Load(ForSync)") == 0);
-        NN_TEST_CHECK(g_Job.isWaited == 1 && g_Job.unk08 == 1 && g_Job.pHandle == &handle && !g_Job.isOwned);
+        NN_TEST_CHECK(g_Job.isWaited == 1 && g_Job.signals == 1 && g_Job.pHandle == &handle && !g_Job.isOwned);
         NN_TEST_CHECK(g_ListenerRequests == 1 && (handle.flags & Handle::Flag_Done) != 0);
         // raised: priority 4; on the main thread: the manager's job
         PriorityContext raised = {};
@@ -1174,7 +1173,7 @@ void JobQueue::MoveLevel(bool* pMoved, s32 direction) {
     g_LevelDirection = direction;
     *pMoved = g_LevelMoved;
 }
-void JobQueue::WakeThreads(u8 threadLevel, uintptr_t) {
+void JobQueue::WakeThreads(s8 threadLevel, const JobThread*) {
     ++g_ThreadWakes;
     g_WokenLevel = threadLevel;
 }
