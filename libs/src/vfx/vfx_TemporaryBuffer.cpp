@@ -1,6 +1,7 @@
 #include "nn/vfx/vfx_TemporaryBuffer.h"
 
 #include "nn/util/util_BitUtil.h"
+#include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/util/util_Memory.h"
 
 namespace nn::vfx {
@@ -72,6 +73,30 @@ bool TemporaryBuffer::UploadBlock(nn::gfx::GpuAddress* pOutAddress, u64* pCursor
         m_BaseAddress.GetValue() + m_Stride * static_cast<u64>(static_cast<s64>(slot)) + offset,
         m_BaseAddress.GetExtra());
     return true;
+}
+
+u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 size, s32 copyCount, u32 gpuAccess) {
+    const u64 bufferSize =
+        static_cast<u64>(CalcGpuBufferSize(pDevice, static_cast<s64>(size), copyCount, gpuAccess));
+    const u64 granularity = nn::gfx::MemoryPool::GetPoolMemorySizeGranularity(pDevice, poolProperty);
+    return (bufferSize + granularity - 1) & ~(granularity - 1);
+}
+
+void CoreRingBuffer::Init(const nn::gfx::Device* pDevice, u32 poolProperty, void* pMemory, u64 memorySize, u64 size,
+                          s32 copyCount, u32 gpuAccess, std::string_view name) {
+    nn::gfx::MemoryPoolInfoData poolInfo;
+    poolInfo.flags = poolProperty;
+    poolInfo.size = static_cast<u32>(memorySize);
+    poolInfo.pMemory = pMemory;
+    poolInfo.largeSize = memorySize;
+    pool.Init(pDevice, poolInfo);
+    buffer.Init(pDevice, &pool, poolProperty, 0, size, copyCount, gpuAccess, name);
+}
+
+void CoreRingBuffer::Finalize(const nn::gfx::Device*) {
+    if (!buffer.IsValid()) return;
+    buffer.Finalize();
+    pool.Finalize();
 }
 
 }  // namespace nn::vfx

@@ -364,7 +364,7 @@ bool ParticleResource::InitVertexInput(VariationRecord& variation, const Rendere
     constexpr u64 VertexBufferInfoAlignment = 4;
     constexpr u64 VertexStateAlignment = 8;
     Allocator& allocator = *info.pContext->GetHostHeap();
-    const s32 bufferCount = pPrimitive->GetVertexBufferInfoCount();
+    const s32 bufferCount = pPrimitive->GetVertexBufferCount();
     if (!InitArray(&variation.vertexBuffers, allocator, bufferCount, VertexBufferInfoAlignment)) return false;
     const s32 attributeCount = pPrimitive->GetVertexAttributeCount(variation.pShader);
     if (!InitArray(&variation.vertexAttributes, allocator, attributeCount,

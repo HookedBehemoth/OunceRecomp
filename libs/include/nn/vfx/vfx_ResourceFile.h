@@ -122,32 +122,6 @@ struct TextureFile {
 static_assert(NN_OFFSETOF(TextureFile, ppTextures) == 0x28);
 static_assert(NN_OFFSETOF(TextureFile, pMemoryPool) == 0x40);
 
-struct MeshBufferStorage;
-
-/// A mesh of an effect file
-class FileMesh final : public MeshPrimitive {
-public:
-    bool Init(const nn::gfx::Device* pDevice, Heap* pHeap, const u8* pMeshData, std::string_view name);
-    void Finalize(const nn::gfx::Device* pDevice, Heap* pAllocator);
-    nn::util::Float3 GetPosition(s32 index) const override;
-    nn::util::Float3 GetNormal(s32 index) const override;
-    nn::util::Float4 GetColor0(s32 index) const override;
-
-private:
-    static constexpr s32 kMaxInlineVertexBuffers = 6;
-    VertexBufferRecord m_InlineVertexBuffers[kMaxInlineVertexBuffers]{};
-    std::vector<MeshBufferStorage>* m_pVertexBuffersStorage = nullptr;
-    MeshBufferStorage* m_pIndexBufferStorage = nullptr;
-    bool m_OwnsVertexBufferArray = false;
-    // the file's data of the attributes named NnVfx3VertexAttrPosition0, Normal0 and Color0 (the engine's +0xf8,
-    // +0x100, +0x118)
-    const f32* m_pPositions = nullptr;
-    const f32* m_pNormals = nullptr;
-    const f32* m_pColors0 = nullptr;
-    u8 m_Reserved120[0x350 - 0x120] = {};
-};
-static_assert(sizeof(FileMesh) == 0x350);
-
 /// Puts a file's textures in GPU memory and makes their views
 TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile);
 /// A set's owner
@@ -259,7 +233,7 @@ private:
     u64 m_ShaderFileMemorySize = 0;
     void* m_pOwnerMemory = nullptr;
     u64 m_OwnerMemorySize = 0;
-    ResourceArray<FileMesh> m_Meshes{};
+    ResourceArray<MeshPrimitive> m_Meshes{};
     ResourceArray<void*> m_Unke8{};   // engine: objects with a virtual finalize, freed at release; never filled here
     ContainerSlot<ShaderMap> m_Shaders;
     ContainerSlot<ShaderMap> m_ComputeShaders;

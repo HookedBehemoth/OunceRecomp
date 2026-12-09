@@ -66,10 +66,19 @@ struct TemporaryBufferLayoutAssert {
     static_assert(NN_OFFSETOF(TemporaryBuffer, m_FlushSize) == 0x88);
 };
 
+/// f_8087b860: a pool's size for a buffer of copies (the buffer's size rounded to the pool's granularity)
+u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 size, s32 copyCount, u32 gpuAccess);
+
 struct CoreRingBuffer {
     TemporaryBuffer buffer{};                     // +0x000
     nn::gfx::MemoryPool pool{};                   // +0x090: its own, over CorePoolMemory
     u8 reserved1a8[0x1d0 - 0x090 - sizeof(nn::gfx::MemoryPool)] = {};
+
+    /// f_8087b8b0: the pool over the memory, and the buffer at its start
+    void Init(const nn::gfx::Device* pDevice, u32 poolProperty, void* pMemory, u64 memorySize, u64 size,
+              s32 copyCount, u32 gpuAccess, std::string_view name);
+    /// f_812bcf50: the buffer and its pool, when the buffer is valid
+    void Finalize(const nn::gfx::Device* pDevice);
 };
 static_assert(NN_OFFSETOF(CoreRingBuffer, pool) == 0x90);
 

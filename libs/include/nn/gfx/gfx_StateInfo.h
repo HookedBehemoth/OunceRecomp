@@ -119,7 +119,8 @@ struct SamplerInfo {
 static_assert(sizeof(SamplerInfo) == 0x20);
 
 struct VertexAttributeStateInfo {
-    u16 reserved00 = 0;
+    u8 reserved00 = 0;
+    u8 reserved01 = 0;
     s16 location = 0;
     u16 bufferIndex = 0;
     u16 reserved06 = 0;
@@ -127,6 +128,16 @@ struct VertexAttributeStateInfo {
     s32 format = 0;
     const char* pName = nullptr;   // finds the location in a shader
     u64 reserved18[2] = {};
+
+    /// f_80020200 (location -1)
+    void SetDefault() {
+        reserved00 = 0;
+        offset = 0;
+        format = 0;
+        pName = nullptr;
+        location = -1;
+        bufferIndex = 0;
+    }
 };
 static_assert(sizeof(VertexAttributeStateInfo) == 0x28);
 
@@ -134,6 +145,12 @@ struct VertexBufferStateInfo {
     s32 stride = 0;
     s32 divisor = 0;
     u64 reserved08 = 0;
+
+    /// f_800201f0
+    void SetDefault() {
+        stride = 0;
+        divisor = 0;
+    }
 };
 static_assert(sizeof(VertexBufferStateInfo) == 0x10);
 

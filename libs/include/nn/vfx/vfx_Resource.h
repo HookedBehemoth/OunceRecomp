@@ -9,11 +9,11 @@
 #include "nn/types.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
-#include "nn/vfx/vfx_Primitive.h"
 #include "nn/vfx/vfx_ValueSource.h"
 
 namespace nn::vfx {
 
+class Primitive;
 class Renderer;
 class DrawModule;
 struct DrawModuleCreateInfo;

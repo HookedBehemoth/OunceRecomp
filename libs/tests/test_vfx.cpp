@@ -187,11 +187,11 @@ void TestEmitterBuffersAndMesh() {
     public:
         void Setup(s32 subs, u32 idxCount, nn::gfx::GpuAddress idxBuf, const nn::vfx::VertexBufferRecord* pVbs,
                    s32 vbCount) {
-            m_SubCount = subs;
+            m_VertexCount = subs;
             m_IndexCount = idxCount;
-            m_IndexBuffer = idxBuf;
-            m_pVertexBuffers = pVbs;
-            m_VertexBufferCount = vbCount;
+            m_IndexAddress = idxBuf;
+            m_Records.pItems = const_cast<nn::vfx::VertexBufferRecord*>(pVbs);
+            m_Records.count = vbCount;
         }
     };
 
@@ -786,7 +786,7 @@ void TestResourceLoadAndRelease() {
     NN_TEST_CHECK(fullTexFile.file.header.IsRelocated());
     NN_TEST_CHECK(backend.poolInitCount == 1);
 
-    // 3. FileMesh::Init & Finalize
+    // 3. MeshPrimitive::Init & Finalize
     // (the engine's layout: an attribute names its data's slot in the header, its buffer's and its record's formats)
     struct MockMeshAttr {
         const char* pName = nullptr;
@@ -820,11 +820,14 @@ void TestResourceLoadAndRelease() {
     meshData.attributeData[0].pData = positions;
     meshData.attributeData[6].pData = uvs;
 
-    nn::vfx::FileMesh mesh;
-    NN_TEST_CHECK(mesh.Init(nullptr, &heap, reinterpret_cast<const u8*>(&meshData), "TriMesh"));
+    nn::vfx::MeshPrimitive mesh;
+    NN_TEST_CHECK(mesh.Init(nullptr, &heap, reinterpret_cast<const nn::vfx::MeshFileHeader*>(&meshData), "TriMesh",
+                            "TriMesh"));
     NN_TEST_CHECK(mesh.GetVertexBufferCount() == 3);
     NN_TEST_CHECK(backend.bufferInitCount == 3);
-    const nn::vfx::VertexBufferRecord* pRecords = mesh.VertexBuffersRef();
+    const nn::vfx::VertexBufferRecord* pRecords = mesh.GetVertexBufferRecords();
+    NN_TEST_CHECK(mesh.GetPosition(1).x == 1.0f && mesh.GetUv0(2).y == 1.0f && mesh.GetColor0(0).w == 1.0f);
+    NN_TEST_CHECK(mesh.GetNormal(0).z == 1.0f && mesh.GetTangent(0).x == 1.0f && mesh.GetBinormal(0).y == 1.0f);
     NN_TEST_CHECK(pRecords[0].size == sizeof(positions) && pRecords[0].stride == 12 && pRecords[0].format == 0x1805);
     NN_TEST_CHECK(pRecords[1].size == sizeof(uvs) && pRecords[1].stride == 8 && pRecords[1].format == 0x1705);
     NN_TEST_CHECK(pRecords[2].size == 0 && pRecords[2].stride == 16 && pRecords[2].format == 0x1905);

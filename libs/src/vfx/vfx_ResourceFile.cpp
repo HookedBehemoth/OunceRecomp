@@ -114,14 +114,17 @@ void Resource::InitTextures(const ResourceData& data, const ResourceLoadInfo& in
 bool Resource::InitMeshes(const ResourceData& data, const ResourceLoadInfo& info, std::string_view name) {
     s32 meshCount = 0;
     for (s32 i = 0; i < data.meshFiles.count; ++i) meshCount += data.meshFiles[i].meshCount;
-    if (!InitArray(&m_Meshes, *info.pContext->GetHostHeap(), meshCount, alignof(FileMesh))) return false;
+    if (!InitArray(&m_Meshes, *info.pContext->GetHostHeap(), meshCount, alignof(MeshPrimitive))) return false;
 
     for (s32 fileIndex = 0; fileIndex < data.meshFiles.count; ++fileIndex) {
         const MeshFileData& file = data.meshFiles[fileIndex];
         // Every file's meshes start at the first one, as in the engine
         for (s32 i = 0; i < file.meshCount; ++i) {
-            const u8* pMesh = file.pMeshes + static_cast<s64>(file.meshStride) * i;
-            if (!m_Meshes.pItems[i].Init(info.pContext->pDevice, info.pContext->GetHostHeap(), pMesh, name)) return false;
+            const auto* pMesh =
+                reinterpret_cast<const MeshFileHeader*>(file.pMeshes + static_cast<s64>(file.meshStride) * i);
+            if (!m_Meshes.pItems[i].Init(info.pContext->pDevice, info.pContext->GetHostHeap(), pMesh, name, name)) {
+                return false;
+            }
         }
         const NameTable& table = file.meshes;
         for (s32 i = 0; i < table.count; ++i) {

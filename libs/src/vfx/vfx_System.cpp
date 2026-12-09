@@ -655,24 +655,15 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         const u32 access = static_cast<u32>(info.ringBufferGpuAccess);
         for (s32 i = 0; i < ringBufferCount; ++i) {
             if (pDevice != nullptr) {   // (no device: the host tests)
-                const u64 bufferSize = static_cast<u64>(
-                    CalcGpuBufferSize(pDevice, static_cast<s64>(info.temporaryBufferSize), info.bufferCount, access));
-                const u64 granularity = nn::gfx::MemoryPool::GetPoolMemorySizeGranularity(pDevice, property);
-                const u64 poolSize = (bufferSize + granularity - 1) & ~(granularity - 1);
+                const u64 poolSize =
+                    CalcPoolMemorySize(pDevice, property, info.temporaryBufferSize, info.bufferCount, access);
                 const u64 alignment =
                     std::max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, property), 0x10);
                 void* pMemory = alloc.Allocate(poolSize, alignment);
                 if (pMemory == nullptr) return false;
                 m_pCorePoolMemories[i] = {pMemory, poolSize};
-                nn::gfx::MemoryPoolInfoData poolInfo;
-                poolInfo.flags = property;
-                poolInfo.size = static_cast<u32>(poolSize);
-                poolInfo.pMemory = pMemory;
-                poolInfo.largeSize = poolSize;
-                CoreRingBuffer& ring = m_pCoreRingBuffers[i];
-                ring.pool.Init(pDevice, poolInfo);
-                ring.buffer.Init(pDevice, &ring.pool, property, 0, info.temporaryBufferSize, info.bufferCount, access,
-                                 "CoreRingBuffer");
+                m_pCoreRingBuffers[i].Init(pDevice, property, pMemory, poolSize, info.temporaryBufferSize,
+                                           info.bufferCount, access, "CoreRingBuffer");
             }
             CoreCursorTable& cursors = m_pCoreCursors[i];
             cursors.pCursors = alloc.Allocate<u64>(static_cast<u64>(std::max(info.bufferCount, 0)), 8);
