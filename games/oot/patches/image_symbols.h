@@ -72,6 +72,13 @@ IMAGE_FN(0x831f1f00, f_stub_nothing_a);
 IMAGE_FN(0x82c230e0, f_stub_nothing_b);
 IMAGE_FN(0x83acbd40, f_stub_nothing_c);
 IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
+IMAGE_FN(0x81279cd0, f_g3d_material_shader_setup);
+IMAGE_FN(0x81279da0, f_vfx_shader_file_finalize);
+IMAGE_FN(0x80798920, f_gfx_texture_initialize);
+IMAGE_FN(0x807988f0, f_texview_info_default);
+IMAGE_FN(0x80798a20, f_gfx_texture_view_initialize);
+IMAGE_FN(0x8079c480, f_texdata_finalize_texture);
+IMAGE_FN(0x8079c470, f_texdata_finalize_view);
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
 GAME_FN(0x815020a0, none, f_smaa_graphics, x0, x1, x2);
@@ -218,6 +225,9 @@ IMAGE_DATA(0x84ea1b98, void *, hr_pPrimitiveMeshes);
 IMAGE_ALIAS(0x83f28f8c, engine::pBlitUnkA);
 IMAGE_ALIAS(0x83f0e464, engine::pBlitUnkB);
 IMAGE_ALIAS(0x83f47408, engine::pSkyTableFill);
+IMAGE_ALIAS(0x83e480e0, engine::pCurlNoiseTable);
+IMAGE_ALIAS(0x83e41ad8, engine::pDivide32Vertices);
+IMAGE_ALIAS(0x83e41f6c, engine::pDivide64Vertices);
 IMAGE_DATA(0x84ea1878, void *, hr_pBlitOverlay);
 IMAGE_ALIAS(0x83f04f8c, engine::pEmptyString);
 IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);

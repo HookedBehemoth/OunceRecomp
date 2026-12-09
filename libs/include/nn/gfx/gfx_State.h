@@ -5,6 +5,13 @@
 
 namespace nn::gfx {
 
+class Device;
+class Shader;
+struct BlendStateInfo;
+struct DepthStencilStateInfo;
+struct RasterizerStateInfo;
+struct VertexStateInfo;
+
 struct BlendTargetState {
     u64 raw;
 };
@@ -48,6 +55,7 @@ private:
     u8 m_TargetCount = 0;                          // +0x25
     [[maybe_unused]] u8 m_Pad26[2] = {};           // +0x26
 
+    friend void InitializeState(BlendState*, const Device*, const BlendStateInfo&);
     friend struct StateLayoutAssert;
 };
 static_assert(sizeof(BlendState) == 0x28);
@@ -72,6 +80,7 @@ private:
     [[maybe_unused]] u8 m_Reserved18[2] = {};  // +0x18
     u16 m_Flags = 0;                           // +0x1a
 
+    friend void InitializeState(DepthStencilState*, const Device*, const DepthStencilStateInfo&);
     friend struct StateLayoutAssert;
 };
 static_assert(sizeof(DepthStencilState) == 0x1c);
@@ -107,6 +116,7 @@ private:
     u8 m_Flags = 0;                          // +0x2d
     [[maybe_unused]] u8 m_Pad2e[2] = {};     // +0x2e
 
+    friend void InitializeState(RasterizerState*, const Device*, const RasterizerStateInfo&);
     friend struct StateLayoutAssert;
 };
 static_assert(sizeof(RasterizerState) == 0x30);
@@ -132,6 +142,7 @@ private:
     const void* m_pStreams = nullptr;    // +0x10
     const void* m_pAttribs = nullptr;    // +0x18
 
+    friend void InitializeState(VertexState*, const Device*, const VertexStateInfo&, const Shader*);
     friend struct StateLayoutAssert;
 };
 static_assert(sizeof(VertexState) == 0x20);

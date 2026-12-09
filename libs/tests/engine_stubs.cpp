@@ -35,13 +35,6 @@ CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
 
 }  // namespace engine
 
-namespace nn::vfx {
-
-s32 GetComputeGroupSize(const nn::gfx::Shader*) { return 64; }
-s8 FindComputeSlot(const nn::gfx::Shader*, s32, std::string_view) { return -1; }
-
-}  // namespace nn::vfx
-
 namespace agl {
 
 const sead::DeviceRotation s_ViewportMode = sead::DeviceRotation::kNone;
@@ -175,6 +168,9 @@ alignas(16) unsigned char hr_pTerrainDescriptor[4096] = {};
 const f32 hr_pBlitUnkA[64] = {};
 const f32 hr_pBlitUnkB[64] = {};
 const f32 hr_pSkyTableFill[64] = {};
+const s8 hr_pCurlNoiseTable[32 * 32 * 32 * 3] = {};
+const f32 hr_pDivide32Vertices[87 * 3] = {};
+const f32 hr_pDivide64Vertices[2079 * 3] = {};
 const char hr_pEmptyString[64] = {};
 alignas(16) unsigned char hr_pDefaultCamera[4096] = {};
 alignas(16) unsigned char hr_pDefaultProjection[4096] = {};

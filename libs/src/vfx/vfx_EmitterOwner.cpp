@@ -92,7 +92,7 @@ void AddItemLists(MemorySizeCounter& counter, s32 count) {
     for (s32 i = 0; i < 9; ++i) counter.Add(static_cast<u64>(static_cast<s64>(count)), 1);
 }
 
-IndexSpan MakeSpan(const u16* pIndices, s32 count) {
+IndexSpan MakeSpan(u16* pIndices, s32 count) {
     IndexSpan span;
     span.pIndices = pIndices;
     span.count = count;
@@ -146,6 +146,48 @@ FindResult EmitterOwner::FindParticleFloat(ParticleAttributeRef* pOut, std::stri
 
 FindResult EmitterOwner::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
     return attributes.FindParticleAttribute(pOut, CalcChannelId(name), AttributeType_Int);
+}
+
+namespace {
+
+// A set owner's channel is named by itself (f_81272430: strncpy of 0x100 bytes)
+u64 CalcSetChannelId(std::string_view channel) {
+    const usize length = std::min<usize>(channel.size(), 0x100);
+    const usize end = std::min<usize>(channel.substr(0, length).find('\0'), length);
+    return CalcNameHash(channel.substr(0, end));
+}
+
+}  // namespace
+
+FindResult EmitterSetOwner::FindFloat(const f32** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcSetChannelId(name), ppOut, AttributeType_Float);
+}
+
+FindResult EmitterSetOwner::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcSetChannelId(name), ppOut, AttributeType_Float3);
+}
+
+FindResult EmitterSetOwner::FindInt(const s32** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcSetChannelId(name), ppOut, AttributeType_Int);
+}
+
+FindResult EmitterSetOwner::FindBool(const u8** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcSetChannelId(name), ppOut, AttributeType_Bool);
+}
+
+FindResult EmitterSetOwner::FindWritableFloat(f32** ppOut, std::string_view name) {
+    void* pValue = nullptr;
+    const FindResult result = attributes.FindWritableValue(&pValue, CalcSetChannelId(name), AttributeType_Float, 1);
+    if (result == FindResult::Found) *ppOut = static_cast<f32*>(pValue);
+    return result;
+}
+
+FindResult EmitterSetOwner::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
+    return attributes.FindParticleAttribute(pOut, CalcSetChannelId(name), AttributeType_Float);
+}
+
+FindResult EmitterSetOwner::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
+    return attributes.FindParticleAttribute(pOut, CalcSetChannelId(name), AttributeType_Int);
 }
 
 bool EmitterOwner::CalcChannelIds() {
@@ -432,9 +474,9 @@ bool EmitterOwner::CreateRenderers(const EmitterOwnerInitInfo& info, LinearAlloc
     for (s32 i = 0; i < pState->rendererNames.count; ++i) {
         const char* pRendererName = pState->rendererNames[i];
         if (!info.pFactory->IsRenderer(pRendererName)) continue;
-        RendererModuleResource* pResource =
+        RendererResource* pResource =
             info.pFactory->CreateRenderer(info.pContext, pRendererName, info.pGpuInfo, name);
-        const_cast<RendererModuleResource**>(ppRendererResources)[index++] = pResource;
+        const_cast<RendererResource**>(ppRendererResources)[index++] = pResource;
         if (pResource == nullptr || !pResource->Init(pRendererName, init)) return false;
     }
     return true;
@@ -474,6 +516,78 @@ void EmitterOwner::FindComputeBuffers() {
     FindBufferSlot(&computeEmitterSlots, pShader, "NnVfx3EmitterInstanceChannel");
     FindBufferSlot(&computeBlockSlots, pShader, "NnVfx3EmitterInstanceNativeChannel");
     FindBufferSlot(&computeBuffer288Slots, pShader, "NnVfx3ParticleChannel");
+}
+
+void EmitterOwner::Finalize(const EmitterOwnerFinalizeInfo& info) {
+    InitContext& context = *info.pContext;
+    Heap& heap = *context.GetHostHeap();
+    const ModuleFinalizeInfo moduleInfo{info.pContext, info.userData};
+    if (isModuleResourceCountKept == 1) {
+        for (s32 i = 0; i < moduleResourceCount; ++i) {
+            ModuleResource* pResource = ppModuleResources[i];
+            if (pResource == nullptr) continue;
+            pResource->Finalize(moduleInfo);
+            heap.Free(pResource);
+        }
+        isModuleResourceCountKept = 0;
+        ppModuleResources = nullptr;
+        moduleResourceCount = 0;
+        moduleResourceCapacity = 0;
+    }
+    const RendererFinalizeInfo rendererInfo{info.pContext, this, info.userData};
+    if (isRendererResourceCountKept == 1) {
+        for (s32 i = 0; i < rendererResourceCount; ++i) {
+            RendererResource* pResource = ppRendererResources[i];
+            if (pResource == nullptr) continue;
+            pResource->Finalize(rendererInfo);
+            heap.Free(pResource);
+        }
+        isRendererResourceCountKept = 0;
+        ppRendererResources = nullptr;
+        rendererResourceCount = 0;
+        rendererResourceCapacity = 0;
+    }
+    if (buffer.IsValid()) buffer.Finalize();
+    if (isInPool & 1) {
+        context.pGpuHeap->Free(bufferPoolOffset);
+        isInPool = 0;
+        bufferPoolOffset = 0;
+        bufferPoolSize = 0;
+    }
+    if (isComputeShaderCountKept == 1) {
+        isComputeShaderCountKept = 0;
+        ppComputeShaders = nullptr;
+        computeShaderCount = 0;
+        computeShaderCapacity = 0;
+    }
+    if (attributes.IsValid()) attributes.Reset();
+    if (valueMemorySize != 0) {
+        pValueMemory = nullptr;
+        valueMemorySize = 0;
+    }
+    if (isComputeVariationCountKept == 1) {
+        isComputeVariationCountKept = 0;
+        pComputeVariations = nullptr;
+        computeVariationCount = 0;
+        computeVariationCapacity = 0;
+    }
+    if (isCount258Kept == 1) {
+        isCount258Kept = 0;
+        pIndices258 = nullptr;
+        count258 = 0;
+        capacity258 = 0;
+    }
+    if (isCount270Kept == 1) {
+        isCount270Kept = 0;
+        pIndices270 = nullptr;
+        count270 = 0;
+        capacity270 = 0;
+    }
+    memorySize = {};
+    gpuMemorySize = {};
+    isSetUp = 0;
+    pState = nullptr;
+    pSetOwner = nullptr;
 }
 
 bool EmitterOwner::Init(const EmitterOwnerState& state, const EmitterOwnerInitInfo& info, std::string_view name) {

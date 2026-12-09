@@ -91,7 +91,7 @@ void Apply(DrawHolder& holder, const DrawState& state) {
 
     nn::gfx::PolygonDesc polygon;
     polygon.cullMode = state.cullMode;
-    polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Ccw);
+    polygon.frontFace = static_cast<u32>(nn::gfx::FrontFace::Cw);
     polygon.polygonMode = state.polygonMode;
     polygon.offsetEnables =
         (state.polygonOffset & DrawState::PolygonOffsetFlag_Enable) != 0 ? nn::gfx::PolygonOffsetEnable_All : 0u;

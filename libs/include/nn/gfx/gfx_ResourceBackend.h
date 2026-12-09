@@ -66,6 +66,39 @@ public:
     virtual void ProgramFinalize(void* pProgram) = 0;
     virtual bool ProgramSetShaders(void* pProgram, s32 count, const void* pShaders) = 0;
 
+    // The fixed-function states' native objects (gfx_StateInfo.cpp builds them)
+    virtual void BlendStateSetDefaults(void*) {}
+    virtual void BlendStateSetBlendTarget(void*, s32) {}
+    virtual void BlendStateSetBlendFunc(void*, u32, u32, u32, u32) {}
+    virtual void BlendStateSetBlendEquation(void*, u32, u32) {}
+    virtual void ColorStateSetDefaults(void*) {}
+    virtual void ColorStateSetBlendEnable(void*, s32, u32) {}
+    virtual void ColorStateSetLogicOp(void*, u32) {}
+    virtual void ChannelMaskStateSetDefaults(void*) {}
+    virtual void ChannelMaskStateSetChannelMask(void*, s32, u32, u32, u32, u32) {}
+    virtual void DepthStencilStateSetDefaults(void*) {}
+    virtual void DepthStencilStateSetDepthTestEnable(void*, u32) {}
+    virtual void DepthStencilStateSetDepthWriteEnable(void*, u32) {}
+    virtual void DepthStencilStateSetDepthFunc(void*, u32) {}
+    virtual void DepthStencilStateSetStencilTestEnable(void*, u32) {}
+    virtual void DepthStencilStateSetStencilFunc(void*, u32, u32) {}
+    virtual void DepthStencilStateSetStencilOp(void*, u32, u32, u32, u32) {}
+    virtual void PolygonStateSetDefaults(void*) {}
+    virtual void PolygonStateSetCullFace(void*, u32) {}
+    virtual void PolygonStateSetFrontFace(void*, u32) {}
+    virtual void PolygonStateSetPolygonMode(void*, u32) {}
+    virtual void PolygonStateSetPolygonOffsetEnables(void*, u32) {}
+    virtual void MultisampleStateSetDefaults(void*) {}
+    virtual void MultisampleStateSetMultisampleEnable(void*, u32) {}
+    virtual void MultisampleStateSetSamples(void*, s32) {}
+    virtual void MultisampleStateSetAlphaToCoverageEnable(void*, u32) {}
+    virtual void VertexStreamStateSetDefaults(void*) {}
+    virtual void VertexStreamStateSetStride(void*, s64) {}
+    virtual void VertexStreamStateSetDivisor(void*, s32) {}
+    virtual void VertexAttribStateSetDefaults(void*) {}
+    virtual void VertexAttribStateSetFormat(void*, u32, s64) {}
+    virtual void VertexAttribStateSetStreamIndex(void*, s32) {}
+
     // Queue & Sync & Event & Window
     virtual void QueueSubmitCommands(void* pQueue, s32 count, const u64* pHandles) = 0;
     virtual void QueueFlush(void* pQueue) = 0;

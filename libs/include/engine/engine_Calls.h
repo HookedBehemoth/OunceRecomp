@@ -46,6 +46,9 @@ __attribute__((weak)) extern const void* const pWindowOwnerTypeVtable[];
 __attribute__((weak)) extern const f32 pBlitUnkA[];
 __attribute__((weak)) extern const f32 pBlitUnkB[];
 __attribute__((weak)) extern const f32 pSkyTableFill[];
+__attribute__((weak)) extern const s8 pCurlNoiseTable[];   // 32 x 32 x 32 cells of 3 (CurlNoise)
+__attribute__((weak)) extern const f32 pDivide32Vertices[];   // the tables of 2, 3, 4, 6, 8, 12, 20, 32 xyz (EmitterDivide32)
+__attribute__((weak)) extern const f32 pDivide64Vertices[];   // the tables of 2..64 xyz (EmitterDivide64)
 __attribute__((weak)) extern const char pEmptyString[];
 __attribute__((weak)) extern unsigned char pDefaultCamera[];
 __attribute__((weak)) extern unsigned char pDefaultProjection[];
@@ -143,6 +146,13 @@ struct Addresses {
     void* pStubNothingB = nullptr;
     void* pStubNothingC = nullptr;
     void* pStubNothingD = nullptr;
+    void* pVfxShaderFileInit = nullptr;
+    void* pVfxShaderFileFinalize = nullptr;
+    void* pVfxTextureInit = nullptr;
+    void* pVfxTextureViewInfoDefault = nullptr;
+    void* pVfxTextureViewInit = nullptr;
+    void* pVfxTextureFinalize = nullptr;
+    void* pVfxTextureViewFinalize = nullptr;
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture

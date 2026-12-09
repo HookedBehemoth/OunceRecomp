@@ -67,6 +67,7 @@ constexpr s32 MaxCurveKeyCount = 32;
 constexpr s32 CurveKindCount = MaxCurveKeyCount - MinCurveKeyCount + 1;
 
 // ChannelAnimation::kind: of these, the number of keys above the smallest is added
+constexpr s32 AnimationKind_ConstantFloat3 = 2;
 constexpr s32 AnimationKind_ConstantInt = 5;
 constexpr s32 AnimationKind_Float = 0x292;
 constexpr s32 AnimationKind_FloatLooped = 0x2b1;

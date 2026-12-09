@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Random.h"
@@ -11,15 +12,24 @@
 namespace nn::vfx {
 namespace {
 
-constexpr f32 kPi = 3.14159265358979323846f;
-constexpr f32 kDegToRad = kPi / 180.0f;
-constexpr f32 kRadToDeg = 180.0f / kPi;
+constexpr f32 Pi = 3.1415927f;
+constexpr f32 DegreesToRadians = 0.017453292f;
+constexpr f32 MinRadiusSq = 1e-06f;
 
 nn::util::Float3 NormalizeOr(const nn::util::Float3& v, const nn::util::Float3& fallback) {
     const f32 lenSq = v.x * v.x + v.y * v.y + v.z * v.z;
     if (lenSq <= 0.0f) return fallback;
     const f32 inv = 1.0f / std::sqrt(lenSq);
     return {v.x * inv, v.y * inv, v.z * inv};
+}
+
+// Normalized, or a random direction when it is zero (+y when that is zero too)
+nn::util::Float3 NormalizeOrRandom(const nn::util::Float3& v, Random* pRandom) {
+    if (v.x != 0.0f || v.y != 0.0f || v.z != 0.0f) return NormalizeOr(v, {0.0f, 0.0f, 0.0f});
+    const f32 x = pRandom->GetF32Signed();
+    const f32 y = pRandom->GetF32Signed();
+    const f32 z = pRandom->GetF32Signed();
+    return NormalizeOr({x, (x == 0.0f && y == 0.0f && z == 0.0f) ? 1.0f : y, z}, {0.0f, 0.0f, 0.0f});
 }
 
 void AddJitter(nn::util::Float3* pOutPosition, Random* pRandom, f32 jitter) {
@@ -33,74 +43,118 @@ nn::util::Float3 MulScale(const nn::util::Float3& a, const nn::util::Float3& b, 
     return {a.x * b.x * c.x, a.y * b.y * c.y, a.z * b.z * c.z};
 }
 
-f32 SampleArcAngleRad(Random* pRandom, bool isStartRandom, f32 batchRandom, f32 startArcDeg, f32 arcDeg) {
-    const f32 baseDeg = isStartRandom ? (batchRandom * 2.0f * kPi * kRadToDeg) : startArcDeg;
-    return (baseDeg + (pRandom->GetF32() - 0.5f) * arcDeg) * kDegToRad;
+// f_814642f0: an angle of the arc in degrees, from the batch's start when that is random
+f32 CalcArcDegrees(f32 batchRandom, f32 arc, f32 startArc, bool isStartRandom, Random* pRandom) {
+    const f32 start = isStartRandom ? (batchRandom * Pi + batchRandom * Pi) * 57.295776f : startArc;
+    return std::fma(pRandom->GetF32(), arc, start) + arc * -0.5f;
 }
 
-void CalcRingPosition(nn::util::Float3* pOutPosition, Random* pRandom, f32 sinA, f32 cosA,
-                      const nn::util::Float3& scaledRadius, f32 jitter) {
-    const nn::util::Float3 unit = GetRandomUnitVector(pRandom);
-    pOutPosition->x = sinA * scaledRadius.x + jitter * unit.x;
-    pOutPosition->y = jitter * unit.y;
-    pOutPosition->z = cosA * scaledRadius.z + jitter * unit.z;
+void SinCosDegrees(f32* pSin, f32* pCos, f32 degrees) {
+    nn::util::VectorSinCosEst(pSin, pCos, degrees * DegreesToRadians);
 }
 
-void CalcRingRim(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info,
-                 const nn::util::Float3& radius, const nn::util::Float3& shapeScale, f32 startArcDeg, f32 arcDeg,
-                 bool isStartRandom, f32 jitter, nn::util::Float3* pOutTotalScale = nullptr) {
-    const nn::util::Float4& emitterScale = info.pEmitterSet->GetVector2c0();
-    const nn::util::Float3 totalScale = {shapeScale.x * emitterScale.x, shapeScale.y * emitterScale.y,
-                                         shapeScale.z * emitterScale.z};
-    if (pOutTotalScale != nullptr) *pOutTotalScale = totalScale;
-    const f32 angle = SampleArcAngleRad(info.pRandom, isStartRandom, info.batchRandom, startArcDeg, arcDeg);
-    const f32 sinA = std::sin(angle);
-    const f32 cosA = std::cos(angle);
-    const nn::util::Float3 scaledRadius = {radius.x * totalScale.x, radius.y * totalScale.y, radius.z * totalScale.z};
-    CalcRingPosition(pOutPosition, info.pRandom, sinA, cosA, scaledRadius, jitter);
-    *pOutDirection = NormalizeOr({sinA, 0.0f, cosA}, {0.0f, 0.0f, 0.0f});
+// f_81464b40: the fraction of the radius a filled shape's point is at
+f32 CalcFillRadius(f32 voidRatio, Random* pRandom) {
+    const f32 ratio = voidRatio * 0.01f;
+    const f32 random = pRandom->GetF32();
+    const f32 square = std::fma(ratio * ratio, 1.0f - random, random);
+    return square > 0.0f ? std::sqrt(square) : 0.0f;
 }
 
-void CalcDisc(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info,
-              const nn::util::Float3& radius, const nn::util::Float3& shapeScale, f32 startArcDeg, f32 arcDeg,
-              bool isStartRandom, f32 voidRatioPct, f32 jitter, nn::util::Float3* pOutTotalScale = nullptr) {
-    const nn::util::Float4& emitterScale = info.pEmitterSet->GetVector2c0();
-    const nn::util::Float3 totalScale = {shapeScale.x * emitterScale.x, shapeScale.y * emitterScale.y,
-                                         shapeScale.z * emitterScale.z};
-    if (pOutTotalScale != nullptr) *pOutTotalScale = totalScale;
-    const f32 angle = SampleArcAngleRad(info.pRandom, isStartRandom, info.batchRandom, startArcDeg, arcDeg);
-    const f32 sinA = std::sin(angle);
-    const f32 cosA = std::cos(angle);
-    const f32 vr = voidRatioPct * 0.01f;
-    const f32 u = info.pRandom->GetF32();
-    const f32 rSq = u * (1.0f - vr * vr) + vr * vr;
-    const f32 r = rSq > 0.0f ? std::sqrt(rSq) : 0.0f;
-    const nn::util::Float3 scaledRadius = {radius.x * totalScale.x, radius.y * totalScale.y, radius.z * totalScale.z};
-    CalcRingPosition(pOutPosition, info.pRandom, sinA * r, cosA * r, scaledRadius, jitter);
+// f_81464360: a point of the ring, and a random point of a ball around it
+void CalcRingPosition(nn::util::Float3* pOut, f32 sinA, f32 cosA, const nn::util::Float3& radius,
+                      const nn::util::Float3& scale, f32 jitter, Random* pRandom) {
+    const f32 height = pRandom->GetF32Signed();
+    const f32 ring = std::sqrt(std::fma(-height, height, 1.0f));
+    const f32 turn = pRandom->GetF32();
+    f32 sin = 0.0f;
+    f32 cos = 0.0f;
+    nn::util::VectorSinCosEst(&sin, &cos, (turn + turn) * Pi);
+    pOut->z = jitter * ring * sin + radius.z * scale.z * cosA;
+    pOut->x = jitter * ring * cos + radius.x * scale.x * sinA;
+    pOut->y = jitter * height + 0.0f;
+}
 
-    if (scaledRadius.x * scaledRadius.x < 1e-6f) {
-        *pOutDirection = {0.0f, 0.0f, cosA > 0.0f ? 1.0f : -1.0f};
-    } else if (scaledRadius.z * scaledRadius.z < 1e-6f) {
-        *pOutDirection = {sinA > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f};
+// f_814645e0: a point of the arc's rim, outward
+void CalcRingRim(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info, f32 arc,
+                 f32 startArc, bool isStartRandom, const nn::util::Float3& radius, const nn::util::Float3& scale,
+                 f32 jitter) {
+    f32 sin = 0.0f;
+    f32 cos = 0.0f;
+    SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, arc, startArc, isStartRandom, info.pRandom));
+    CalcRingPosition(pOutPosition, sin, cos, radius, scale, jitter, info.pRandom);
+    *pOutDirection = NormalizeOr(NormalizeOr({sin, 0.0f, cos}, {0.0f, 0.0f, 0.0f}), {0.0f, 0.0f, 0.0f});   // f_81464530
+}
+
+// f_81464840: a point of the arc's disc, outward from the ellipse
+void CalcDisc(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info, f32 arc,
+              f32 startArc, bool isStartRandom, const nn::util::Float3& radius, f32 voidRatio,
+              const nn::util::Float3& scale, f32 jitter) {
+    f32 sin = 0.0f;
+    f32 cos = 0.0f;
+    SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, arc, startArc, isStartRandom, info.pRandom));
+    const f32 fill = CalcFillRadius(voidRatio, info.pRandom);
+    CalcRingPosition(pOutPosition, sin * fill, cos * fill, radius, scale, jitter, info.pRandom);
+    const f32 radiusX = radius.x * scale.x;
+    const f32 radiusZ = radius.z * scale.z;
+    if (radiusX * radiusX < MinRadiusSq) {
+        *pOutDirection = {0.0f, 0.0f, cos > 0.0f ? 1.0f : -1.0f};
+    } else if (radiusZ * radiusZ < MinRadiusSq) {
+        *pOutDirection = {sin > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f};
     } else {
-        *pOutDirection = NormalizeOr({scaledRadius.z * sinA, 0.0f, scaledRadius.x * cosA}, {0.0f, 0.0f, 0.0f});
+        *pOutDirection = NormalizeOr({radiusX * sin, 0.0f, radiusZ * cos}, {0.0f, 0.0f, 0.0f});
     }
 }
 
-void RotateLatitudeAxis(nn::util::Float3* pVec, s32 axisType) {
-    const nn::util::Float3 v = *pVec;
-    switch (axisType) {
-        case 0: break;
-        case 1: *pVec = {v.x, -v.y, -v.z}; break;
-        case 2: *pVec = {v.y, -v.x, v.z}; break;
-        case 3: *pVec = {-v.y, v.x, v.z}; break;
-        case 4: *pVec = {v.x, -v.z, v.y}; break;
-        case 5: *pVec = {v.x, v.z, -v.y}; break;
-        default: break;
+// A point of the sphere: a longitude of the arc and a height, or within the latitude arc about the axis
+nn::util::Float3 CalcSpherePoint(EmitShapeInfo& info, s32 arcOpeningType, f32 longitudeArc, f32 startArc,
+                                 bool isStartRandom, s32 latitudeAxisType, f32 latitudeArc, const f32* pVoidRatio,
+                                 const f32* pLatitudeVoidRatio) {
+    Random* pRandom = info.pRandom;
+    f32 sin = 0.0f;
+    f32 cos = 0.0f;
+    if (arcOpeningType != 0) {
+        SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, 360.0f, 0.0f, false, pRandom));
+        const f32 fill = pLatitudeVoidRatio != nullptr ? CalcFillRadius(*pLatitudeVoidRatio, pRandom) : 1.0f;
+        // (linear in the angle in this binary, f_8127fb40, unlike the SDK's cosine)
+        const f32 height = std::fma(latitudeArc / 180.0f * -2.0f, pRandom->GetF32(), 1.0f);
+        const f32 ring = std::sqrt(std::fma(-height, height, 1.0f));
+        nn::util::Float3 point{fill * sin * ring, height, fill * cos * ring};
+        RotateYToAxis(&point, latitudeAxisType);
+        return point;
     }
+    SinCosDegrees(&sin, &cos, CalcArcDegrees(info.batchRandom, longitudeArc, startArc, isStartRandom, pRandom));
+    const f32 fill = pVoidRatio != nullptr ? CalcFillRadius(*pVoidRatio, pRandom) : 1.0f;
+    const f32 height = pRandom->GetF32Signed();
+    const f32 ring = std::sqrt(std::fma(-height, height, 1.0f));
+    return {fill * sin * ring, height, fill * cos * ring};
 }
 
 }  // namespace
+
+// f_81464bc0: turns +y to the axis (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z) by the shortest rotation
+void RotateYToAxis(nn::util::Float3* pVector, s32 axisType) {
+    constexpr nn::util::Float3 Axes[] = {{1.0f, 0.0f, 0.0f}, {-1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+                                         {0.0f, -1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -1.0f}};
+    if (axisType < 0 || axisType > 5) return;
+    const nn::util::Float3& axis = Axes[axisType];
+    if (axis.z == 0.0f && axis.x == 0.0f && axis.y == 1.0f) return;
+    const f32 dotPlusOne = axis.y + 1.0f;
+    f32 qx = 1.0f, qy = 0.0f, qz = 0.0f, qw = 0.0f;   // half a turn about x
+    if (dotPlusOne > 1.1920929e-07f) {
+        const f32 s = std::sqrt(dotPlusOne + dotPlusOne);
+        qx = axis.z / s;
+        qz = -axis.x / s;
+        qw = s * 0.5f;
+    }
+    const nn::util::Float3 v = *pVector;
+    const f32 xx = qx * qx, yy = qy * qy, zz = qz * qz;
+    const f32 xy = qx * qy, xz = qx * qz, yz = qy * qz;
+    const f32 wx = qw * qx, wy = qw * qy, wz = qw * qz;
+    pVector->x = (1.0f - 2.0f * (yy + zz)) * v.x + 2.0f * (xy - wz) * v.y + 2.0f * (xz + wy) * v.z;
+    pVector->y = 2.0f * (xy + wz) * v.x + (1.0f - 2.0f * (xx + zz)) * v.y + 2.0f * (yz - wx) * v.z;
+    pVector->z = 2.0f * (xz - wy) * v.x + 2.0f * (yz + wx) * v.y + (1.0f - 2.0f * (xx + yy)) * v.z;
+}
 
 // --- EmitterShapeCircleFillModule ---
 
@@ -117,8 +171,11 @@ bool EmitterShapeCircleFillModule::OnStart(ModuleStartInfo& info) {
 
 bool EmitterShapeCircleFillModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                                EmitShapeInfo& info) {
-    CalcRingRim(pOutPosition, pOutDirection, info, *m_pRadius, *m_pShapeScale, *m_pStartArc, *m_pArc,
-                *m_pIsStartArcRandom != 0, *m_pJitter);
+    const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+    const nn::util::Float3 scale{setScale.x * m_pShapeScale->x, setScale.y * m_pShapeScale->y,
+                                 setScale.z * m_pShapeScale->z};
+    CalcRingRim(pOutPosition, pOutDirection, info, *m_pArc, *m_pStartArc, *m_pIsStartArcRandom != 0, *m_pRadius, scale,
+                *m_pJitter);
     return true;
 }
 
@@ -138,8 +195,11 @@ bool EmitterShapeDiscModule::OnStart(ModuleStartInfo& info) {
 
 bool EmitterShapeDiscModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                          EmitShapeInfo& info) {
-    CalcDisc(pOutPosition, pOutDirection, info, *m_pRadius, *m_pShapeScale, *m_pStartArc, *m_pArc,
-             *m_pIsStartArcRandom != 0, *m_pVoidRatio, *m_pJitter);
+    const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+    const nn::util::Float3 scale{setScale.x * m_pShapeScale->x, setScale.y * m_pShapeScale->y,
+                                 setScale.z * m_pShapeScale->z};
+    CalcDisc(pOutPosition, pOutDirection, info, *m_pArc, *m_pStartArc, *m_pIsStartArcRandom != 0, *m_pRadius,
+             *m_pVoidRatio, scale, *m_pJitter);
     return true;
 }
 
@@ -158,10 +218,12 @@ bool EmitterShapeCircleModule::OnStart(ModuleStartInfo& info) {
 
 bool EmitterShapeCircleModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                            EmitShapeInfo& info) {
-    nn::util::Float3 totalScale{};
-    CalcRingRim(pOutPosition, pOutDirection, info, *m_pRadius, *m_pScale, *m_pStartArc, *m_pArc,
-                *m_pIsStartArcRandom != 0, *m_pJitter, &totalScale);
-    pOutPosition->y += m_pRadius->y * totalScale.y * info.pRandom->GetF32Signed();
+const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+    const nn::util::Float3 scale{setScale.x * m_pScale->x, setScale.y * m_pScale->y, setScale.z * m_pScale->z};
+    CalcRingRim(pOutPosition, pOutDirection, info, *m_pArc, *m_pStartArc, *m_pIsStartArcRandom != 0, *m_pRadius, scale,
+                *m_pJitter);
+    // and a random height
+    pOutPosition->y += info.pRandom->GetF32Signed() * m_pRadius->y * setScale.y * m_pScale->y;
     return true;
 }
 
@@ -181,10 +243,11 @@ bool EmitterShapeCylinderModule::OnStart(ModuleStartInfo& info) {
 
 bool EmitterShapeCylinderModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                              EmitShapeInfo& info) {
-    nn::util::Float3 totalScale{};
-    CalcDisc(pOutPosition, pOutDirection, info, *m_pRadius, *m_pScale, *m_pStartArc, *m_pArc,
-             *m_pIsStartArcRandom != 0, *m_pVoidRatio, *m_pJitter, &totalScale);
-    pOutPosition->y += m_pRadius->y * totalScale.y * info.pRandom->GetF32Signed();
+const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+    const nn::util::Float3 scale{setScale.x * m_pScale->x, setScale.y * m_pScale->y, setScale.z * m_pScale->z};
+    CalcDisc(pOutPosition, pOutDirection, info, *m_pArc, *m_pStartArc, *m_pIsStartArcRandom != 0, *m_pRadius,
+             *m_pVoidRatio, scale, *m_pJitter);
+    pOutPosition->y += info.pRandom->GetF32Signed() * m_pRadius->y * setScale.y * m_pScale->y;
     return true;
 }
 
@@ -201,9 +264,9 @@ bool EmitterShapeLineModule::OnStart(ModuleStartInfo& info) {
 
 bool EmitterShapeLineModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                          EmitShapeInfo& info) {
-    const f32 len = *m_pLength * m_pScale->z * info.pEmitterSet->GetVector2c0().z;
-    const f32 z = info.pRandom->GetF32() * len + (-0.5f * (len + *m_pCenterPosition * len));
-    *pOutPosition = {0.0f, 0.0f, z};
+    const f32 length = *m_pLength * m_pScale->z * info.pEmitterSet->GetVector2c0().z;
+    const f32 random = info.pRandom->GetF32();
+    *pOutPosition = {0.0f, 0.0f, (length + length * *m_pCenterPosition) * -0.5f + length * random};
     AddJitter(pOutPosition, info.pRandom, *m_pJitter);
     *pOutDirection = {0.0f, 0.0f, 1.0f};
     return true;
@@ -219,18 +282,20 @@ bool EmitterShapeBoxSurfaceModule::OnStart(ModuleStartInfo& info) {
     return m_pSideLength && m_pScale && m_pJitter;
 }
 
+// A point of the four sides about y
 bool EmitterShapeBoxSurfaceModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                                EmitShapeInfo& info) {
-    const nn::util::Float4& emitterScale = info.pEmitterSet->GetVector2c0();
-    const f32 hx = m_pSideLength->x * m_pScale->x * emitterScale.x;
-    const f32 hz = m_pSideLength->z * m_pScale->z * emitterScale.z;
-    const f32 edge = info.pRandom->GetF32();
-    const f32 s1 = info.pRandom->GetF32Signed();
-    const f32 s2 = info.pRandom->GetF32Signed();
-    if (edge < 0.5f) {
-        *pOutPosition = {hx * s2, 0.0f, s1 > 0.0f ? hz : -hz};
+    const nn::util::Float4& setScale = info.pEmitterSet->GetVector2c0();
+    const f32 halfX = m_pSideLength->x * m_pScale->x * setScale.x;
+    const f32 halfZ = m_pSideLength->z * m_pScale->z * setScale.z;
+    const f32 side = info.pRandom->GetF32();
+    const f32 sign = info.pRandom->GetF32Signed();
+    const f32 alongX = info.pRandom->GetF32Signed();
+    const f32 alongZ = info.pRandom->GetF32Signed();
+    if (side >= 0.5f) {
+        *pOutPosition = {sign <= 0.0f ? -halfX : halfX, 0.0f, halfZ * alongZ};
     } else {
-        *pOutPosition = {s1 > 0.0f ? hx : -hx, 0.0f, hz * s2};
+        *pOutPosition = {halfX * alongX, 0.0f, sign <= 0.0f ? -halfZ : halfZ};
     }
     AddJitter(pOutPosition, info.pRandom, *m_pJitter);
     *pOutDirection = NormalizeOr(*pOutPosition, {0.0f, 0.0f, 0.0f});
@@ -247,21 +312,24 @@ bool EmitterShapeBoxModule::OnStart(ModuleStartInfo& info) {
     return m_pSideLength && m_pScale && m_pJitter;
 }
 
+// A point of one of the six faces
 bool EmitterShapeBoxModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                         EmitShapeInfo& info) {
-    const nn::util::Float3 h = MulScale(*m_pSideLength, *m_pScale, info.pEmitterSet->GetVector2c0());
-    const f32 face = info.pRandom->GetF32();
-    const f32 sign = info.pRandom->GetF32Signed();
-    const f32 u = info.pRandom->GetF32Signed();
-    const f32 v = info.pRandom->GetF32Signed();
-    if (face < (1.0f / 3.0f)) {
-        *pOutPosition = {h.x * u, h.y * v, sign > 0.0f ? h.z : -h.z};
-    } else if (face < (2.0f / 3.0f)) {
-        *pOutPosition = {h.x * u, sign > 0.0f ? h.y : -h.y, h.z * v};
+    const nn::util::Float3 half = MulScale(*m_pSideLength, *m_pScale, info.pEmitterSet->GetVector2c0());
+    Random* pRandom = info.pRandom;
+    const f32 face = pRandom->GetF32();
+    const f32 sign = pRandom->GetF32Signed();
+    const f32 a = pRandom->GetF32Signed();
+    const f32 b = pRandom->GetF32Signed();
+    const f32 c = pRandom->GetF32Signed();
+    if (face < 0.33333334f) {
+        *pOutPosition = {half.x * a, half.y * b, sign > 0.0f ? half.z : -half.z};
+    } else if (face < 0.6666667f) {
+        *pOutPosition = {half.x * a, sign > 0.0f ? half.y : -half.y, half.z * c};
     } else {
-        *pOutPosition = {sign > 0.0f ? h.x : -h.x, h.y * v, h.z * u};
+        *pOutPosition = {sign > 0.0f ? half.x : -half.x, half.y * b, half.z * c};
     }
-    AddJitter(pOutPosition, info.pRandom, *m_pJitter);
+    AddJitter(pOutPosition, pRandom, *m_pJitter);
     *pOutDirection = NormalizeOr(*pOutPosition, {0.0f, 1.0f, 0.0f});
     return true;
 }
@@ -277,25 +345,29 @@ bool EmitterShapeBoxFillModule::OnStart(ModuleStartInfo& info) {
     return m_pSideLength && m_pVoidRatio && m_pScale && m_pJitter;
 }
 
+// A point between the void and a face; the depth is drawn signed, as the engine does
 bool EmitterShapeBoxFillModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                             EmitShapeInfo& info) {
-    const nn::util::Float3 h = MulScale(*m_pSideLength, *m_pScale, info.pEmitterSet->GetVector2c0());
-    f32 vr = *m_pVoidRatio * 0.01f;
-    if (vr == 1.0f) vr = 0.998f;
-    const f32 face = info.pRandom->GetF32();
-    const f32 sign = info.pRandom->GetF32Signed();
-    const f32 u = info.pRandom->GetF32Signed();
-    const f32 v = info.pRandom->GetF32Signed();
-    const f32 w = info.pRandom->GetF32();
-    const f32 depth = vr + w * (1.0f - vr);
-    if (face < (1.0f / 3.0f)) {
-        *pOutPosition = {h.x * u, h.y * v, sign > 0.0f ? h.z * depth : -h.z * depth};
-    } else if (face < (2.0f / 3.0f)) {
-        *pOutPosition = {h.x * u, sign > 0.0f ? h.y * depth : -h.y * depth, h.z * v};
+    const nn::util::Float3 half = MulScale(*m_pSideLength, *m_pScale, info.pEmitterSet->GetVector2c0());
+    f32 ratio = *m_pVoidRatio * 0.01f;
+    if (ratio == 1.0f) ratio = 0.999f;
+    Random* pRandom = info.pRandom;
+    const f32 face = pRandom->GetF32();
+    const f32 sign = pRandom->GetF32Signed();
+    const f32 a = pRandom->GetF32Signed();
+    const f32 b = pRandom->GetF32Signed();
+    const f32 c = pRandom->GetF32Signed();
+    if (face < 0.33333334f) {
+        const f32 depth = std::fma(c, 1.0f - ratio, ratio);
+        *pOutPosition = {half.x * a, half.y * b, sign <= 0.0f ? -(half.z * depth) : half.z * depth};
+    } else if (face < 0.6666667f) {
+        const f32 depth = std::fma(b, 1.0f - ratio, ratio);
+        *pOutPosition = {half.x * a, sign <= 0.0f ? -(half.y * depth) : half.y * depth, half.z * c};
     } else {
-        *pOutPosition = {sign > 0.0f ? h.x * depth : -h.x * depth, h.y * v, h.z * u};
+        const f32 depth = std::fma(a, 1.0f - ratio, ratio);
+        *pOutPosition = {sign <= 0.0f ? -(half.x * depth) : half.x * depth, half.y * b, half.z * c};
     }
-    AddJitter(pOutPosition, info.pRandom, *m_pJitter);
+    AddJitter(pOutPosition, pRandom, *m_pJitter);
     *pOutDirection = NormalizeOr(*pOutPosition, {0.0f, 1.0f, 0.0f});
     return true;
 }
@@ -320,39 +392,25 @@ bool EmitterShapeSphereModule::OnStart(ModuleStartInfo& info) {
 bool EmitterShapeSphereModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                            EmitShapeInfo& info) {
     const nn::util::Float3 scaled = MulScale(*m_pRadius, *m_pShapeScale, info.pEmitterSet->GetVector2c0());
-    nn::util::Float3 dir{};
-    if (*m_pArcOpeningType != 0) {
-        const f32 lonRad =
-            SampleArcAngleRad(info.pRandom, false, info.batchRandom, 0.0f, 360.0f);
-        const f32 latFrac = *m_pLatitudeArc / 180.0f;
-        const f32 cosPhi = 1.0f - 2.0f * latFrac * info.pRandom->GetF32();
-        const f32 sinPhi = std::sqrt(std::max(0.0f, 1.0f - cosPhi * cosPhi));
-        dir = {std::sin(lonRad) * sinPhi, cosPhi, std::cos(lonRad) * sinPhi};
-        RotateLatitudeAxis(&dir, *m_pLatitudeAxisType);
-    } else {
-        const f32 lonRad = SampleArcAngleRad(info.pRandom, *m_pIsStartArcRandom != 0, info.batchRandom, *m_pStartArc,
-                                             *m_pLongitudeArc);
-        const f32 cosPhi = info.pRandom->GetF32Signed();
-        const f32 sinPhi = std::sqrt(std::max(0.0f, 1.0f - cosPhi * cosPhi));
-        dir = {std::sin(lonRad) * sinPhi, cosPhi, std::cos(lonRad) * sinPhi};
-    }
-    *pOutPosition = {dir.x * scaled.x, dir.y * scaled.y, dir.z * scaled.z};
-    AddJitter(pOutPosition, info.pRandom, *m_pJitter);
-    nn::util::Float3 fallback{0.0f, 1.0f, 0.0f};
-    if (pOutPosition->x == 0.0f && pOutPosition->y == 0.0f && pOutPosition->z == 0.0f) {
-        fallback = NormalizeOr({info.pRandom->GetF32Signed(), info.pRandom->GetF32Signed(), info.pRandom->GetF32Signed()},
-                               {0.0f, 1.0f, 0.0f});
-        *pOutDirection = fallback;
-    } else {
-        *pOutDirection = NormalizeOr(*pOutPosition, fallback);
-    }
+    const nn::util::Float3 point =
+        CalcSpherePoint(info, *m_pArcOpeningType, *m_pLongitudeArc, *m_pStartArc, *m_pIsStartArcRandom != 0,
+                        *m_pLatitudeAxisType, *m_pLatitudeArc, nullptr, nullptr);
+    const nn::util::Float3 unit = GetRandomUnitVector(info.pRandom);
+    const f32 jitter = *m_pJitter;
+    *pOutPosition = {std::fma(point.x, scaled.x, jitter * unit.x), std::fma(point.y, scaled.y, jitter * unit.y),
+                     std::fma(point.z, scaled.z, jitter * unit.z)};
+    // (the engine adds the jitter to the direction a second time)
+    *pOutDirection = NormalizeOrRandom({std::fma(unit.x, jitter, pOutPosition->x),
+                                        std::fma(unit.y, jitter, pOutPosition->y),
+                                        std::fma(unit.z, jitter, pOutPosition->z)},
+                                       info.pRandom);
     return true;
 }
 
 // --- EmitterShapeSphereFillModule ---
 
 bool EmitterShapeSphereFillModule::OnStart(ModuleStartInfo& info) {
-    info.pEmitter->SetShapeType(5);
+    info.pEmitter->SetShapeType(7);
     FindFloat3(&m_pRadius, "EmitterRadius");
     FindInt(&m_pArcOpeningType, "EmitterShapeArcOpeningType");
     FindFloat(&m_pLongitudeArc, "EmitterLongitudeShapeArc");
@@ -364,35 +422,22 @@ bool EmitterShapeSphereFillModule::OnStart(ModuleStartInfo& info) {
     FindFloat(&m_pLatitudeVoidRatio, "EmitterLatitudeVoidRatio");
     FindFloat3(&m_pShapeScale, "EmitterShapeScale");
     FindFloat(&m_pJitter, "EmissionPositionRandom");
-    return m_pRadius && m_pArcOpeningType && m_pLongitudeArc && m_pStartArc && m_pIsStartArcRandom &&
-           m_pLongitudeVoidRatio && m_pLatitudeAxisType && m_pLatitudeArc && m_pLatitudeVoidRatio && m_pShapeScale &&
-           m_pJitter;
+    return true;
 }
 
+// The point's height is not scaled by the fill radius
 bool EmitterShapeSphereFillModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
                                                EmitShapeInfo& info) {
     const nn::util::Float3 scaled = MulScale(*m_pRadius, *m_pShapeScale, info.pEmitterSet->GetVector2c0());
-    nn::util::Float3 dir{};
-    if (*m_pArcOpeningType != 0) {
-        const f32 lonRad = SampleArcAngleRad(info.pRandom, false, info.batchRandom, 0.0f, 360.0f);
-        const f32 latFrac = *m_pLatitudeArc / 180.0f;
-        const f32 cosPhi = 1.0f - 2.0f * latFrac * info.pRandom->GetF32();
-        const f32 sinPhi = std::sqrt(std::max(0.0f, 1.0f - cosPhi * cosPhi));
-        dir = {std::sin(lonRad) * sinPhi, cosPhi, std::cos(lonRad) * sinPhi};
-        RotateLatitudeAxis(&dir, *m_pLatitudeAxisType);
-    } else {
-        const f32 lonRad = SampleArcAngleRad(info.pRandom, *m_pIsStartArcRandom != 0, info.batchRandom, *m_pStartArc,
-                                             *m_pLongitudeArc);
-        const f32 cosPhi = info.pRandom->GetF32Signed();
-        const f32 sinPhi = std::sqrt(std::max(0.0f, 1.0f - cosPhi * cosPhi));
-        dir = {std::sin(lonRad) * sinPhi, cosPhi, std::cos(lonRad) * sinPhi};
-    }
-    const f32 vr = *m_pLongitudeVoidRatio * 0.01f;
-    const f32 vr3 = vr * vr * vr;
-    const f32 r = std::cbrt(info.pRandom->GetF32() * (1.0f - vr3) + vr3);
-    *pOutPosition = {dir.x * scaled.x * r, dir.y * scaled.y * r, dir.z * scaled.z * r};
-    AddJitter(pOutPosition, info.pRandom, *m_pJitter);
-    *pOutDirection = NormalizeOr(*pOutPosition, {0.0f, 1.0f, 0.0f});
+    const nn::util::Float3 point =
+        CalcSpherePoint(info, *m_pArcOpeningType, *m_pLongitudeArc, *m_pStartArc, *m_pIsStartArcRandom != 0,
+                        *m_pLatitudeAxisType, *m_pLatitudeArc, m_pLongitudeVoidRatio, m_pLatitudeVoidRatio);
+    *pOutDirection = NormalizeOrRandom(point, info.pRandom);
+    const nn::util::Float3 unit = GetRandomUnitVector(info.pRandom);
+    const f32 jitter = *m_pJitter;
+    pOutPosition->x = jitter * unit.x + scaled.x * point.x;
+    pOutPosition->y = jitter * unit.y + scaled.y * point.y;
+    pOutPosition->z = jitter * unit.z + scaled.z * point.z;
     return true;
 }
 

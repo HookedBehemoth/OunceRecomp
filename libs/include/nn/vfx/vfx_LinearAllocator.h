@@ -22,25 +22,27 @@ private:
     u64 m_Count = 0;
 };
 
-/// Where CPU memory comes from
+/// Where CPU memory comes from (the engine's allocator interface, vtable slot by slot). It frees nothing: a heap frees
+/// through its own interface (HeapBase::Free)
 class Allocator {
 public:
-    virtual void* Allocate(u64 size) { return Allocate(size, 16); }
-    virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }   // null: no room
+    virtual ~Allocator() = default;                                         // +0x00, +0x08
+    virtual void* Allocate(u64 size) { return Allocate(size, 0x10); }      // +0x10
+    virtual void* Allocate(u64 size, u64 alignment) { return nullptr; }    // +0x18; null: no room
+    virtual u64 GetFreeSize() const { return 0; }                           // +0x20
+    virtual s32 GetAllocationCount() const { return 0; }                    // +0x28
+    virtual u64 GetUsedSize() const { return 0; }                           // +0x30
+    virtual u64 GetSize() const { return 0; }                               // +0x38
+    virtual u64 GetTotalFreeSize() const { return GetFreeSize(); }          // +0x40
+    virtual u64 GetLogCounter() const { return static_cast<u64>(GetAllocationCount()); }   // +0x48
+    virtual void LogAllocation() {}                                         // +0x50: empty
+    virtual void Dump() const {}                                            // +0x58
+    virtual bool IsFreeNeeded() { return false; }                           // +0x60: whether what it gives must be given back
 
     template <typename T>
     T* Allocate(u64 count = 1, u64 alignment = alignof(T)) {
         return static_cast<T*>(Allocate(sizeof(T) * count, alignment));
     }
-    virtual u64 GetFreeSize() const { return 0; }
-    virtual s32 GetAllocationCount() const { return 0; }
-    virtual u64 GetUsedSize() const { return 0; }
-    virtual u64 GetSize() const { return 0; }
-    virtual bool IsFreeNeeded() { return false; }                         // (?)
-    virtual void Free(void*) {}
-
-protected:
-    ~Allocator() = default;
 };
 
 /// Hands out a block of memory part after part.
@@ -50,14 +52,11 @@ public:
 
     using Allocator::Allocate;
     void Init(u8* pMemory, u64 size);                   // f_814e65a0
-    void* Allocate(u64 size) override { return Allocate(size, 16); }
     void* Allocate(u64 size, u64 alignment) override;   // f_814e65e0; null: no room
-    u64 GetFreeSize() const override { return m_Size - m_UsedSize; }
+    u64 GetFreeSize() const override { return m_Size - m_UsedSize; }   // f_814e6630
     s32 GetAllocationCount() const override { return m_AllocationCount; }
     u64 GetUsedSize() const override { return m_UsedSize; }
     u64 GetSize() const override { return m_Size; }
-    bool IsFreeNeeded() override { return false; }
-
     u8* GetMemory() const { return m_pMemory; }
 
 private:

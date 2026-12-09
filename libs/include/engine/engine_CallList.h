@@ -289,6 +289,9 @@
     ENGINE_DATA(pBlitUnkA) \
     ENGINE_DATA(pBlitUnkB) \
     ENGINE_DATA(pSkyTableFill) \
+    ENGINE_DATA(pCurlNoiseTable) \
+    ENGINE_DATA(pDivide32Vertices) \
+    ENGINE_DATA(pDivide64Vertices) \
     ENGINE_DATA(pEmptyString) \
     ENGINE_DATA(pDefaultCamera) \
     ENGINE_DATA(pDefaultProjection) \

@@ -1,5 +1,9 @@
 // The compute program of a GPU emitter. Its own translation unit: the vfx_compute test replays the result instead.
 #include "nn/util/util_Memory.h"
+
+#include <string>
+
+#include "nn/gfx/gfx_Shader.h"
 #include "nn/vfx/vfx_System.h"
 
 namespace nn::vfx {
@@ -45,6 +49,21 @@ const nn::gfx::Shader* EmitterOwner::BindComputeState(nn::gfx::CommandBuffer* pC
                                    info.textures.samplerC);
     }
     return pShader;
+}
+
+// f_812c5600: the work group's width
+s32 GetComputeGroupSize(const nn::gfx::Shader* pShader) {
+    s32 x = 0;
+    s32 y = 0;
+    s32 z = 0;
+    nn::gfx::GetWorkGroupSize(pShader, &x, &y, &z);
+    return x;
+}
+
+// f_812bd0f0, f_812bd130: in the compute stage
+s8 FindComputeSlot(const nn::gfx::Shader* pShader, s32 kind, std::string_view name) {
+    const std::string text(name);
+    return static_cast<s8>(nn::gfx::FindInterfaceSlot(pShader, nn::gfx::ShaderStage_Compute, kind, text.c_str()));
 }
 
 }  // namespace nn::vfx

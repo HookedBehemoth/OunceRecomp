@@ -200,15 +200,68 @@ bool CheckVfxRenderer(const nn::vfx::Renderer& renderer, const nn::vfx::RenderIn
 void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& info, const nn::gfx::CommandBuffer& command);
 void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::CallbackDrawArgs& args);
 
-/// gsys::VfxSystemCallback: game-specific nn::vfx::CallbackObject overrides.
+/// What gsys keeps for an effect set (EmitterSet +0x380): its owner, shared by the owner's sets
+struct VfxSetUserDataOwner {
+    u8 reserved00[0x4c] = {};
+    s32 referenceCount = 0;   // +0x4c: of the sets that keep it
+};
+static_assert(NN_OFFSETOF(VfxSetUserDataOwner, referenceCount) == 0x4c);
+
+struct VfxSetUserData {
+    VfxSetUserDataOwner* pOwner = nullptr;   // +0x00
+};
+
+/// gsys' callback object (vtable g_84b3ffb8, 0x3a8 bytes, at the effect manager's +0x353f0). The game makes it, with
+/// its two buffers, and registers it (f_8087a760); the host takes it over there, keeping what the game made
 class VfxSystemCallback final : public nn::vfx::CallbackObject {
 public:
-    bool OnEmitterSetValuesInit(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetOwner& owner,
-                                nn::vfx::EmitterSetEventInfo& info) override;
-    bool OnEmitterModulesInit(nn::vfx::Emitter* pEmitter, const nn::vfx::EmitterOwner& owner,
-                              nn::vfx::EmitterEventInfo& info) override;
+    VfxSystemCallback() {}   // leaves the game's buffers as they are
+
+    s32 GetPriority() const override { return 1000; }   // f_82bf0f30
+
+    void OnEmitterSetDestroy(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetDestroyInfo& info) override;
+    bool OnRendererCreate(nn::vfx::Renderer* pRenderer, nn::vfx::RendererResource* pResource,
+                          nn::vfx::RendererCreateInfo& info) override;
+    bool OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::RendererResource* pResource,
+                         nn::vfx::RendererStartInfo& info) override;
     nn::vfx::EmitterState OnEmitterSetState(f32 step, nn::vfx::EmitterSet* pSet,
                                             nn::vfx::StateCallbackInfo& info) override;
+    nn::vfx::EmitterState OnEmitterState(f32, nn::vfx::Emitter*, nn::vfx::StateCallbackInfo&) override {
+        return nn::vfx::EmitterState(0);   // f_82bf1010
+    }
+    bool CheckEmitterSetDraw(nn::vfx::EmitterSet* pSet, nn::vfx::EmitterSetInfo& info) override;
+    void OnRendererPrepare(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
+    bool CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
+    void OnProgramBind(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::RenderInfo&) override {}
+    void OnProgramBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::CallbackDrawArgs&) override {}
+    void OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
+    void OnRendererBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, s32, u64, nn::vfx::CallbackDrawArgs&) override {}
+    void OnPassBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer, s32 drawPass, u64 passBit,
+                    nn::vfx::CallbackDrawArgs& args) override;
+    void OnEmitterSetDrawBegin(nn::gfx::CommandBuffer*, nn::vfx::EmitterSet*, nn::vfx::EmitterSetInfo&) override {}
+    void OnEmitterSetDrawEnd(nn::gfx::CommandBuffer*, nn::vfx::EmitterSet*, nn::vfx::EmitterSetInfo&) override {}
+    void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::RenderInfo&) override {}
+    void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::RenderInfo&) override {}
+
+    bool UsesPassBind() const override { return true; }
+    bool UsesEmitterSetDestroy() const override { return true; }
+    bool UsesRendererCreate() const override { return true; }
+    bool UsesRendererStart() const override { return true; }
+    bool UsesEmitterSetState() const override { return true; }
+    bool UsesEmitterState() const override { return true; }
+    bool UsesEmitterSetDrawCheck() const override { return true; }
+    bool UsesRendererPrepare() const override { return true; }
+    bool UsesRendererDrawCheck() const override { return true; }
+    bool UsesProgramBind() const override { return true; }
+    bool UsesRendererBind() const override { return true; }
+    bool UsesEmitterSetDrawBegin() const override { return true; }
+    bool UsesEmitterSetDrawEnd() const override { return true; }
+    bool UsesEmitterDrawBegin() const override { return true; }
+    bool UsesEmitterDrawEnd() const override { return true; }
+
+private:
+    u8 m_Buffers[2][0x1d0];   // +0x08, +0x1d8: the game's (f_8087b710), finished by its destructor (f_82bf0b10)
 };
+static_assert(sizeof(VfxSystemCallback) == 0x3a8);
 
 }  // namespace gsys

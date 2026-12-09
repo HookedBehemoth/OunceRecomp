@@ -115,7 +115,8 @@ void EmitterBlock::Init(const nn::gfx::Device* pDevice, u8* pMapped, const nn::g
     m_IsValid = 1;
 }
 
-FindResult ParticleAttributeBuffer::FindValue(const void** ppOut, u64 id, AttributeType type, s32 kind) const {
+FindResult ParticleAttributeBuffer::FindChannelEntry(const AttributeChannel** ppOut, u64 id, AttributeType type,
+                                                     s32 kind) const {
     if (isChannelTableReady != 1) return FindResult::NotFound;
     const AttributeChannel* pBegin = pChannels;
     const AttributeChannel* pEnd = pBegin + channelCount;
@@ -125,6 +126,14 @@ FindResult ParticleAttributeBuffer::FindValue(const void** ppOut, u64 id, Attrib
     const AttributeChannelDesc& desc = *pChannel->pDesc;
     if (desc.GetKind() < kind) return FindResult::WrongKind;
     if (desc.GetType() != type) return FindResult::WrongType;
+    *ppOut = pChannel;
+    return FindResult::Found;
+}
+
+FindResult ParticleAttributeBuffer::FindValue(const void** ppOut, u64 id, AttributeType type, s32 kind) const {
+    const AttributeChannel* pChannel = nullptr;
+    const FindResult result = FindChannelEntry(&pChannel, id, type, kind);
+    if (result != FindResult::Found) return result;
     if (pChannel->value.pValue == nullptr) return FindResult::NotFound;
     *ppOut = pChannel->value.pValue;
     return FindResult::Found;
@@ -158,6 +167,28 @@ FindResult ParticleAttributeBuffer::FindParticleAttribute(ParticleAttributeRef* 
     pOut->source = ParticleAttributeSource(0);
     return FindResult::Found;
 }
+
+FindResult Emitter::FindChannel(const AttributeChannel** ppOut, u64 id, AttributeType type) const {
+    for (const ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
+        if (pBuffer == nullptr) continue;
+        const FindResult result = pBuffer->FindChannelEntry(ppOut, id, type);
+        if (result != FindResult::NotFound) return result;
+    }
+    if (m_pInitOwner == nullptr) return FindResult::NotFound;
+    return m_pInitOwner->attributes.FindChannelEntry(ppOut, id, type);
+}
+
+FindResult Emitter::FindParticleInt(ParticleAttributeRef* pOut, u64 id) {
+    for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
+        if (pBuffer == nullptr) continue;
+        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType_Int);
+        if (result != FindResult::NotFound) return result;
+    }
+    if (m_pInitOwner == nullptr) return FindResult::NotFound;
+    return const_cast<EmitterOwner*>(m_pInitOwner)->attributes.FindParticleAttribute(pOut, id, AttributeType_Int);
+}
+
+u64 Emitter::CalcChannelId(std::string_view name) const { return m_pInitOwner->CalcChannelId(name); }
 
 template <typename T, typename ParentFn>
 FindResult FindEmitterValue(const ParticleAttributeBuffer* pPrimary, const ParticleAttributeBuffer* pSecondary,
@@ -236,15 +267,37 @@ FindResult Emitter::FindParticleInt(ParticleAttributeRef* pOut, std::string_view
     return const_cast<EmitterOwner*>(m_pInitOwner)->FindParticleInt(pOut, name);
 }
 
-FindResult Emitter::FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const {
+FindResult Emitter::FindRendererValue(const void** ppOut, const RendererData& renderer, std::string_view name,
+                                      AttributeType type) const {
     std::string channel(renderer.pTypeName);
     channel.append("/").append(name);
     const u64 id = m_pOwner->CalcChannelId(channel);
     for (const ParticleAttributeBuffer* pValues : {&m_AttributeBuffer, &m_EmitterAttributes, &m_pOwner->attributes}) {
-        const FindResult result = pValues->FindFloat(ppOut, id);
+        const FindResult result = pValues->FindValue(ppOut, id, type, 1);
         if (result != FindResult::NotFound) return result;
     }
     return FindResult::NotFound;   // (the set's owner, which the game asks last, has no values of a renderer)
+}
+
+FindResult Emitter::FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const {
+    const void* pValue = nullptr;
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Float);
+    if (result == FindResult::Found) *ppOut = static_cast<const f32*>(pValue);
+    return result;
+}
+
+FindResult Emitter::FindRendererInt(const s32** ppOut, const RendererData& renderer, std::string_view name) const {
+    const void* pValue = nullptr;
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Int);
+    if (result == FindResult::Found) *ppOut = static_cast<const s32*>(pValue);
+    return result;
+}
+
+FindResult Emitter::FindRendererBool(const u8** ppOut, const RendererData& renderer, std::string_view name) const {
+    const void* pValue = nullptr;
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Bool);
+    if (result == FindResult::Found) *ppOut = static_cast<const u8*>(pValue);
+    return result;
 }
 
 void ParticleAttributeBuffer::FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind) {
@@ -409,7 +462,7 @@ bool Emitter::CreateRenderers(const EmitterInitInfo& info, LinearAllocator& allo
     }
 
     for (s32 i = 0; i < count; ++i) {
-        RendererModuleResource* pResource = m_pInitOwner->ppRendererResources[i];
+        RendererResource* pResource = m_pInitOwner->ppRendererResources[i];
         if (pResource == nullptr) return false;
         Renderer* pRenderer = pResource->CreateRenderer(create);
         if (pRenderer == nullptr) return false;
@@ -511,7 +564,7 @@ bool Emitter::InitModules(const EmitterInitInfo& info) {
         init.pEmitter = this;
         init.unk28 = info.event.unk28;
         if (!pRenderer->OnInit(init)) return false;
-        if (!system.InvokeRendererInit(pRenderer, pRenderer->GetModuleResource(), init)) return false;
+        if (!system.InvokeRendererInit(pRenderer, pRenderer->GetResource(), init)) return false;
     }
     EmitterEventInfo event = info.event;
     return system.InvokeEmitterModulesInit(this, *m_pInitOwner, event);
@@ -711,8 +764,8 @@ bool Emitter::StartModules(const EmitterInitInfo& info, EmitterGpuMemory& gpu) {
         second.pAttributes = &m_AttributeBuffer;
         second.pRenderer = pRenderer;
         second.unk30 = info.event.unk28;
-        if (!pRenderer->OnSecondStart(second)) return false;
-        if (!system.InvokeRendererStart(pRenderer, pRenderer->GetModuleResource(), start)) return false;
+        if (!pRenderer->StartModules(second)) return false;
+        if (!system.InvokeRendererStart(pRenderer, pRenderer->GetResource(), start)) return false;
     }
     EmitterEventInfo event = info.event;
     return system.InvokeEmitterStart(this, *m_pInitOwner, event);
@@ -817,7 +870,7 @@ void Emitter::BindModuleAttributes(const EmitterInitInfo& info) {
         if (!pRenderer->HasEvent(ModuleEvent_AttributeBind)) continue;
         AttributeBindInfo bind = makeInfo();
         pRenderer->OnAttributeBind(bind);
-        system.InvokeRendererAttributeBind(pRenderer, pRenderer->GetModuleResource(), bind);
+        system.InvokeRendererAttributeBind(pRenderer, pRenderer->GetResource(), bind);
     }
     EmitterEventInfo event = info.event;
     system.InvokeEmitterAttributeBind(this, *m_pInitOwner, event);
@@ -956,28 +1009,35 @@ void System::InvokeModuleAttributeBind(Module* pModule, ModuleResource* pResourc
     }
 }
 
-bool System::InvokeRendererCreate(Renderer* pRenderer, RendererModuleResource* pResource, RendererCreateInfo& info) {
+bool System::InvokeDrawModuleCreate(DrawModule* pModule, DrawModuleResource* pResource, DrawModuleCreateInfo& info) {
+    for (CallbackObject* pObj : m_DrawModuleCreate) {
+        if (!pObj->OnDrawModuleCreate(pModule, pResource, info)) return false;
+    }
+    return true;
+}
+
+bool System::InvokeRendererCreate(Renderer* pRenderer, RendererResource* pResource, RendererCreateInfo& info) {
     for (CallbackObject* pObj : m_RendererCreate) {
         if (!pObj->OnRendererCreate(pRenderer, pResource, info)) return false;
     }
     return true;
 }
 
-bool System::InvokeRendererInit(Renderer* pRenderer, RendererModuleResource* pResource, RendererInitInfo& info) {
+bool System::InvokeRendererInit(Renderer* pRenderer, RendererResource* pResource, RendererInitInfo& info) {
     for (CallbackObject* pObj : m_RendererInit) {
         if (!pObj->OnRendererInit(pRenderer, pResource, info)) return false;
     }
     return true;
 }
 
-bool System::InvokeRendererStart(Renderer* pRenderer, RendererModuleResource* pResource, RendererStartInfo& info) {
+bool System::InvokeRendererStart(Renderer* pRenderer, RendererResource* pResource, RendererStartInfo& info) {
     for (CallbackObject* pObj : m_RendererStart) {
         if (!pObj->OnRendererStart(pRenderer, pResource, info)) return false;
     }
     return true;
 }
 
-void System::InvokeRendererAttributeBind(Renderer* pRenderer, RendererModuleResource* pResource,
+void System::InvokeRendererAttributeBind(Renderer* pRenderer, RendererResource* pResource,
                                          AttributeBindInfo& info) {
     for (CallbackObject* pObj : m_RendererAttributeBind) {
         pObj->OnRendererAttributeBind(pRenderer, pResource, info);

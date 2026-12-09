@@ -153,7 +153,7 @@ struct ModuleFactory {
         return nullptr;
     }
     virtual bool IsRenderer(const char* pName) { return false; }
-    virtual RendererModuleResource* CreateRenderer(InitContext*, const char* pName, SystemGpuInfo*, std::string_view name) {
+    virtual RendererResource* CreateRenderer(InitContext*, const char* pName, SystemGpuInfo*, std::string_view name) {
         return nullptr;
     }
     // A renderer's modules
@@ -166,11 +166,6 @@ protected:
     ~ModuleFactory() = default;
 };
 
-struct IndexSpan {
-    const u16* pIndices = nullptr;
-    s32 count = 0;
-    u32 reserved0c = 0;
-};
 
 /// What an emitter owner is set up with (EmitterOwner::Init)
 struct EmitterOwnerInitInfo {
@@ -191,7 +186,7 @@ static_assert(NN_OFFSETOF(EmitterOwnerInitInfo, pMemory) == 0x48);
 // How the owners' buffers are used (nn::gfx::GpuAccess: constant buffers)
 constexpr u32 OwnerBufferUsage = 0x10;
 
-/// The engine's, not ported: a compute shader by its key (f_812723c0), its group's size (f_812c5600), and a resource's
+/// A compute shader by its key (f_812723c0), its group's size (f_812c5600), and a resource's
 /// slot in it (f_812bd080; < 0: none)
 const nn::gfx::Shader* FindComputeShader(const EmitterSetOwner& setOwner, u64 key);
 s32 GetComputeGroupSize(const nn::gfx::Shader* pShader);
@@ -199,6 +194,29 @@ s8 FindComputeSlot(const nn::gfx::Shader* pShader, s32 kind, std::string_view na
 /// vfx_Channel.cpp: the hash of a channel's name, and what a layout's records take beside them (f_812ef780)
 u64 CalcNameHash(std::string_view name);
 AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices);
+/// The memory of a layout's channel table, count records and their states (f_812ef120)
+AlignedSize CalcAttributeMemorySize(const AttributeLayout& layout, const IndexSpan& indices, s64 recordSize, s32 count);
+/// vfx_Channel.cpp: a layout's span (f_812eed00; false: no room), and giving it back
+bool InitIndexSpan(IndexSpan* pSpan, Heap& allocator, const AttributeLayout& layout);
+void FreeIndexSpan(IndexSpan* pSpan, Heap& allocator);
+
+/// What module and renderer resources are given back with (f_81269920)
+struct ModuleFinalizeInfo {
+    InitContext* pContext = nullptr;
+    u64 userData = 0;
+};
+struct RendererFinalizeInfo {
+    InitContext* pContext = nullptr;
+    EmitterOwner* pOwner = nullptr;
+    u64 userData = 0;
+};
+/// What an emitter owner is given back with (f_81271f80)
+struct EmitterOwnerFinalizeInfo {
+    InitContext* pContext = nullptr;
+    u64 reserved08 = 0;
+    const EmitterSetOwner* pSetOwner = nullptr;
+    u64 userData = 0;
+};
 /// A channel's largest whole number (f_812c6510)
 s32 GetMaxInt(const AttributeChannelDesc& desc);
 
@@ -206,7 +224,22 @@ s32 GetMaxInt(const AttributeChannelDesc& desc);
 class ModuleResource {
 public:
     virtual Module* CreateModule(ModuleCreateInfo&) { return nullptr; }
-    virtual bool Init(const char* pName, ModuleResourceInitInfo&) { return true; }   // false: no effect
+    // f_812503b0: its record and owner, then its own setup (OnInit). false: no effect
+    bool Init(const char* pData, ModuleResourceInitInfo& info);
+    // f_81250400
+    void Finalize(const ModuleFinalizeInfo& info);
+    std::string_view GetName() const;                         // the record's name (f_81250420)
+    const char* GetData() const { return m_pData; }           // f_812504d0
+    EmitterOwner* GetOwner() const { return m_pOwner; }       // f_812504c0
+    bool IsInitialized() const { return m_IsInitialized != 0; }
+    // Its values: "<its name>/<name>" among its owner's (f_81250540 ...)
+    FindResult FindFloat(const f32** ppOut, std::string_view name);
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name);
+    FindResult FindInt(const s32** ppOut, std::string_view name);
+    FindResult FindBool(const u8** ppOut, std::string_view name);
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name);
+    // The id of its channel "<its name>/<name>" (the owner's channel id of that path)
+    u64 CalcChannelId(std::string_view name) const;
     virtual const ModuleDesc* GetDesc() const { return nullptr; }
     virtual AlignedSize GetModuleSize() { return {}; }
     virtual s32 GetListEntryCount() { return 0; }
@@ -218,22 +251,16 @@ public:
     virtual s32 ChangeMaxParticleCount(const MaxParticleArgs&, s32 count) const { return count; }
 
 protected:
+    virtual bool OnInit(const char* pData, ModuleResourceInitInfo&) { return true; }   // engine vtable +0x340
+    virtual void OnFinalize(const ModuleFinalizeInfo&) {}                              // engine vtable +0x348
     ~ModuleResource() = default;
-};
 
-/// What a renderer is made from
-class RendererModuleResource {
-public:
-    virtual Renderer* CreateRenderer(RendererCreateInfo&) { return nullptr; }
-    virtual AlignedSize GetGpuMemorySize() { return {}; }
-    virtual bool Init(const char* pName, RendererResourceInitInfo&) { return true; }   // false: no effect
-    virtual AlignedSize GetRendererSize() { return {}; }
-    virtual s32 GetModuleCount() { return 0; }
-    virtual s32 GetListEntryCount() { return 0; }
-
-protected:
-    ~RendererModuleResource() = default;
+    const char* m_pData = nullptr;      // +0x08: its record (name at +0x20)
+    EmitterOwner* m_pOwner = nullptr;   // +0x10
+    u8 m_IsInitialized = 0;             // +0x18
 };
+static_assert(sizeof(ModuleResource) == 0x20);
+
 
 struct ModuleInitInfo {
     InitContext* pContext = nullptr;

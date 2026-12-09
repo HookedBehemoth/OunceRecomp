@@ -8,7 +8,7 @@
 #include "gsys/gsys_VfxMeshRenderer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_Memory.h"
-#include "nn/vfx/vfx_GameModule.h"
+#include "nn/vfx/vfx_DrawModule.h"
 #include "nn/vfx/vfx_ModulePrimitive.h"
 #include "nn/vfx/vfx_System.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -181,7 +181,7 @@ bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx
     const VariationRecord& rec = pRes->variations.pItems[variationIndex];
     if (!BindViewBlock(pCmd, info, rec.viewSlots, pRes->viewBlockAlignment)) return false;
 
-    BindRenderState(pCmd, &pRes->blendState, &pRes->depthStencilState, &pRes->rasterizerState);
+    BindRenderState(pCmd, &pRes->states.blendState, &pRes->states.depthStencilState, &pRes->states.rasterizerState);
     BindSystemTextures(pCmd, info, rec.frameBufferSlots, rec.depthBufferSlots, rec.curlNoiseSlots);
     BindEmitterC14Buffers(pCmd, info, rec, info.drawPass);
     BindResourceTextures(pCmd, rec.textures, rec.textureSlots.pItems);
@@ -285,7 +285,12 @@ bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     BindResource(pCmd, *this, info);
 
     System& system = *info.pSystem;
-    for (s32 i = 0; i < system.RendererBindCallbacksRef().size(); ++i) gsys::BindVfxRenderer(*this, info, *pCmd);
+    // vfx_callback_renderer_bind: each object's two binds, the second with the draw's arguments
+    for (CallbackObject* pObj : system.RendererBindCallbacksRef()) {
+        pObj->OnRendererBind(pCmd, this, info);
+        CallbackDrawArgs args = System::BuildCallbackDrawArgs(info);
+        pObj->OnRendererBindArgs(pCmd, this, info.drawPass, info.methodMask, args);
+    }
     if (system.IsPassDrawEnabled(info.rendererPass)) {
         PassDrawArgs args{
             info.pSystem, info.pEmitterSet, info.pEmitter, this, info.pCamera, info.rendererPass, info.variation,
@@ -297,9 +302,10 @@ bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
         }
     }
     if (system.HasPassBindCallbacks()) {
-        const CallbackDrawArgs args = System::BuildCallbackDrawArgs(info);
+        // vfx_callback_pass_bind
+        CallbackDrawArgs args = System::BuildCallbackDrawArgs(info);
         const u64 bit = 1ull << (static_cast<u32>(info.rendererPass) & 63u);
-        for (s32 i = 0; i < system.PassBindCallbacksRef().size(); ++i) gsys::BindVfxPass(*this, bit, args);
+        for (CallbackObject* pObj : system.PassBindCallbacksRef()) pObj->OnPassBind(pCmd, this, info.drawPass, bit, args);
     }
     return true;
 }
@@ -352,16 +358,9 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
 void Renderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     const RendererKind kind = GetRendererKind(*m_pResource);
     if (kind == RendererKind::Other) return;
-    if (kind == RendererKind::Particle) {
-        static_cast<ParticleRenderer&>(*this).DrawParticles(pCmd, info);
-        return;
-    }
     if (!SetupDraw(pCmd, info)) return;
     void* pNvnCommands = pCmd->GetNativeCommandBuffer();
     switch (kind) {
-        case RendererKind::StripeA: reinterpret_cast<const StripeARenderer&>(*this).Draw(pNvnCommands, info); break;
-        case RendererKind::StripeB: reinterpret_cast<const StripeBRenderer&>(*this).Draw(pNvnCommands, info); break;
-        case RendererKind::StripeC: reinterpret_cast<const StripeCRenderer&>(*this).Draw(pNvnCommands, info); break;
         case RendererKind::RadialBlur: {
             nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
             gsys::DrawVfxRadialBlur(*this, &command, info);

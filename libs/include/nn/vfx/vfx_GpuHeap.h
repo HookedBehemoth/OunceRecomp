@@ -23,11 +23,10 @@ public:
               u8 deferredFrameCount);
 
     s64 Allocate(u64 size, u64 alignment) override;
+    void Free(s64 offset) override;
+    void Swap() override;
     void* GetMemoryPool() override { return &m_MemoryPool; }
     u32 GetMemoryPoolType() override { return m_MemoryPoolType; }
-
-    void Free(s64 offset);
-    void Swap();
 
     u64 GetTotalSize() const { return m_PoolSize; }
     u64 GetUsedSize() const { return m_UsedSize; }

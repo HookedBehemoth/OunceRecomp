@@ -10,8 +10,11 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "gsys/gsys_VfxDraw.h"
+#include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxModuleFactory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_ResourceFile.h"
+#include "nn/vfx/vfx_Renderer.h"
 #include "gsys/gsys_BeforeWater.h"
 #include "gsys/gsys_SurfaceVfx.h"
 #include "gsys/gsys_DeferredLighting.h"
@@ -303,31 +306,136 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_buffer_finalize(void* buffer) {
     static_cast<nn::vfx::TemporaryBuffer*>(buffer)->Finalize();
 }
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_set_create(void* set, const void* owner, int32_t number, const void* info) {
-    return static_cast<nn::vfx::EmitterSet*>(set)->Create(*static_cast<const nn::vfx::EmitterSetOwner*>(owner), number,
-                                                          *static_cast<const nn::vfx::EmitterSetCreateInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_set_init(void* set, void* info) {
-    return static_cast<nn::vfx::EmitterSet*>(set)->Init(*static_cast<nn::vfx::EmitterSetCalcInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_init_pending(void* set, void* info) {
-    static_cast<nn::vfx::EmitterSet*>(set)->InitPendingEmitters(*static_cast<nn::vfx::EmitterSetCalcInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_set_write(void* set, int32_t copy, void* info) {
-    static_cast<nn::vfx::EmitterSet*>(set)->WriteEngineGpuData(copy, *static_cast<const nn::vfx::SetGpuWriteInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_emitter_calc(void* emitter, float step, void* info) {
-    static_cast<nn::vfx::Emitter*>(emitter)->Calc(step, *static_cast<nn::vfx::EmitterCalcInfo*>(info));
-}
-extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute(void* emitter, void* command, void* info) {
-    static_cast<nn::vfx::Emitter*>(emitter)->DispatchCompute(*static_cast<nn::gfx::CommandBuffer*>(command), *static_cast<nn::vfx::ComputeInfo*>(info));
-}
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_scene_method(void* view, void* holder, void* views, uint32_t method,
                                                                                        uint32_t variation, void* context, int32_t kind) {
     auto* pManager = static_cast<gsys::VfxManager*>(hr_pVfxManager);
     gsys::VfxManager::DrawSceneMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(holder),
                                       *static_cast<const gsys::VfxViewSet*>(views), method, variation,
                                       static_cast<gsys::VfxPassContext*>(context), static_cast<gsys::VfxViewKind>(kind), pManager, pManager);
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_init(void* system, const void* device, void* heap, void* set_heap,
+                                                                                        const void* calc_resource, const void* info,
+                                                                                        const char* name, uint64_t name_len) {
+    // (the heaps are the game's: the system wraps them)
+    return static_cast<nn::vfx::System*>(system)->InitializeOverEngineHeaps(
+               static_cast<const nn::gfx::Device*>(device), static_cast<nn::vfx::Heap*>(heap), static_cast<nn::vfx::Heap*>(set_heap),
+               static_cast<const nn::vfx::CalcResource*>(calc_resource), *static_cast<const nn::vfx::SystemInfo*>(info),
+               std::string_view(name, name_len))
+               ? 1
+               : 0;
+}
+// The game's factories are objects of one vtable pointer: the standard one in the gsys manager (+0x2230, f_80f6b850),
+// given to RuntimeManager::Initialize, and gsys's own (f_80eeaac0), given to SetModuleFactory later (f_8087b4c0). Ours
+// take their places (until the gsys manager's init is ported).
+static_assert(sizeof(nn::vfx::DefaultModuleFactory) == 8);
+static_assert(sizeof(gsys::VfxModuleFactory) == 8);
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_runtime_mgr_init(void* mgr, const void* info) {
+    nn::vfx::RuntimeManagerInfo managerInfo = *static_cast<const nn::vfx::RuntimeManagerInfo*>(info);
+    if (managerInfo.pModuleFactory != nullptr) {
+        managerInfo.pModuleFactory =
+            std::construct_at(reinterpret_cast<nn::vfx::DefaultModuleFactory*>(managerInfo.pModuleFactory));
+    }
+    return static_cast<nn::vfx::RuntimeManager*>(mgr)->Initialize(managerInfo) ? 1 : 0;
+}
+// The game's callback objects (gsys' one) become the host's, keeping what the game made in them; then the system's
+// lists of them are built
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_register_callbacks(void* system, void* objects,
+                                                                                                   uint64_t count) {
+    auto** ppObjects = static_cast<nn::vfx::CallbackObject**>(objects);
+    for (uint64_t i = 0; i < count; ++i) {
+        if (ppObjects[i] != nullptr) std::construct_at(reinterpret_cast<gsys::VfxSystemCallback*>(ppObjects[i]));
+    }
+    static_cast<nn::vfx::System*>(system)->RegisterCallbackObjects(ppObjects, count);
+}
+
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_runtime_mgr_set_factory(void* mgr, void* factory) {
+    nn::vfx::ModuleFactory* pFactory = nullptr;
+    if (factory != nullptr) pFactory = std::construct_at(static_cast<gsys::VfxModuleFactory*>(factory));
+    static_cast<nn::vfx::RuntimeManager*>(mgr)->SetModuleFactory(pFactory);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_destroy(void* set, const void* info) {
+    static_cast<nn::vfx::EmitterSet*>(set)->Destroy(*static_cast<const nn::vfx::EmitterSetDestroyInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_swap(void* system) {
+    static_cast<nn::vfx::System*>(system)->Swap();
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_spine_vfx_system_entry_resource(void* system, const void* data, int32_t id,
+                                                                                                  const char* name, uint64_t name_len,
+                                                                                                  uint64_t user_data) {
+    return static_cast<nn::vfx::System*>(system)->EntryResource(
+               data, id, user_data,
+               name != nullptr ? std::string_view(name, name_len) : std::string_view())
+               ? 1
+               : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_clear_resource(void* system, int32_t id, uint64_t user_data) {
+    static_cast<nn::vfx::System*>(system)->ClearResource(id, user_data);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_eset_create_id(
+    void* system, int32_t res_id, int32_t set_id, int32_t group, uint64_t user_data, void* out) {
+    *static_cast<nn::vfx::EmitterSetHandle*>(out) =
+        static_cast<nn::vfx::System*>(system)->CreateEmitterSet(res_id, set_id, group, user_data);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_method_dispatch(
+    void* mgr, void* gfx, const int32_t* groups, int32_t group_count, uint32_t method_mask, void* cb, uint32_t include_last) {
+    static_cast<gsys::VfxManager*>(mgr)->DrawMethodDispatch(
+        static_cast<gsys::VfxGfxContext*>(gfx), groups, group_count, method_mask,
+        *static_cast<nn::vfx::CameraBlock*>(cb), (include_last & 1u) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_calc_job(
+    void* system, float step, void* eset, uint64_t group_mask, int32_t core) {
+    static_cast<nn::vfx::System*>(system)->CalcEmitterSet(step, static_cast<nn::vfx::EmitterSet*>(eset), group_mask, core);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_particle_renderer_draw(
+    const void* resource, void* cmd, void* renderer, void* info) {
+    nn::vfx::BindParticleResource(*static_cast<const nn::vfx::ParticleResource*>(resource),
+                                  static_cast<nn::gfx::CommandBuffer*>(cmd), static_cast<nn::vfx::Renderer*>(renderer),
+                                  *static_cast<nn::vfx::RenderInfo*>(info));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
+    const auto* h = static_cast<const nn::vfx::EmitterSetHandle*>(handle);
+    if (!h->pSet) return 0u;
+    return (h->pSet->GetNumber() == h->number && h->pSet->IsAlive() && !h->pSet->IsFinished()) ? 1u : 0u;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_set_matrix(void* eset, const void* matrix) {
+    static_cast<nn::vfx::EmitterSet*>(eset)->SetMatrix(*static_cast<const nn::util::MatrixColumnMajor4x3f*>(matrix));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_eset_fade(void* eset, uint32_t immediate) {
+    static_cast<nn::vfx::EmitterSet*>(eset)->Fade((immediate & 1u) != 0);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_by_method(
+    const void* fog, void* gfx, uint32_t index, uint32_t method, const void* view, const void* views, uint32_t width,
+    uint32_t height) {
+    static_cast<gsys::VfxManager*>(hr_pVfxManager)
+        ->DrawByMethod(*static_cast<const gsys::VfxFogSet*>(fog), static_cast<gsys::VfxGfxContext*>(gfx), index, method,
+                       *static_cast<const gsys::VfxDrawView*>(view), *static_cast<const gsys::VfxViewSet*>(views), width,
+                       height);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_draw_view_kind_method(
+    const void* view, void* gfx, uint32_t method, int32_t kind, const void* view_rows, const void* projection,
+    const void* camera, int32_t cull_plane_set_index) {
+    gsys::DrawVfxViewKindMethod(*static_cast<const gsys::VfxDrawView*>(view), static_cast<gsys::VfxGfxContext*>(gfx),
+                                method, static_cast<gsys::VfxViewKind>(kind),
+                                static_cast<const f32 (*)[4]>(view_rows),
+                                static_cast<const f32 (*)[4]>(projection),
+                                static_cast<const gsys::VfxCullCamera*>(camera), cull_plane_set_index,
+                                static_cast<gsys::VfxManager*>(hr_pVfxManager),
+                                *static_cast<const gsys::VfxPrimitiveTextures*>(hr_pSystemTextures));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_write_group_gpu_data(void* system, int32_t group,
+                                                                                              int32_t copy) {
+    static_cast<nn::vfx::System*>(system)->WriteGroupGpuData(group, copy);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_compute_pass(
+    void* system, void* command, int32_t program, int32_t copy, uint64_t method_mask, const void* view, int32_t core) {
+    static_cast<nn::vfx::System*>(system)->DispatchCompute(static_cast<nn::gfx::CommandBuffer*>(command), program, copy,
+                                                           method_mask, *static_cast<const nn::vfx::ComputeView*>(view),
+                                                           core);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_system_eset_recreate(
+    void* system, void* set, int32_t res_id, int32_t set_id, void* out) {
+    *static_cast<nn::vfx::EmitterSetHandle*>(out) =
+        static_cast<nn::vfx::System*>(system)->RecreateEmitterSet(static_cast<nn::vfx::EmitterSet*>(set), res_id, set_id);
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_tone_mapping(void* pass, void* holder, void* input) {
     static_cast<const gsys::ToneMapping*>(pass)->Draw(*static_cast<agl::DrawHolder*>(holder), *static_cast<const gsys::ToneMapping::Input*>(input));

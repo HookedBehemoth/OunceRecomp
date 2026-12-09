@@ -4,7 +4,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
 
+#include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/util/util_Memory.h"
@@ -21,11 +24,11 @@ bool Resource::Load(const ResourceData& data, const ResourceLoadInfo& info, u32 
     m_Unk31 = 0;
     m_pData = &data;
     m_Id = id;
-    Allocator& allocator = *info.pContext->pHeap;
+    Heap& allocator = *info.pContext->GetHostHeap();
     if (!InitNames(data, allocator)) return false;
     if (!InitShaderFiles(data, info)) return false;
-    if (!AddShaders(&m_Shaders, m_ShaderFiles)) return false;
-    if (!AddShaders(&m_ComputeShaders, m_ComputeShaderFiles)) return false;
+    if (!AddShaders(&*m_Shaders, m_ShaderFiles)) return false;
+    if (!AddShaders(&*m_ComputeShaders, m_ComputeShaderFiles)) return false;
     InitTextures(data, info);
     if (!InitMeshes(data, info, name)) return false;
     if (!InitEmitterSetOwners(data, info, name)) return false;
@@ -36,7 +39,7 @@ bool Resource::Load(const ResourceData& data, const ResourceLoadInfo& info, u32 
 
 // The sets' names, cut to the size
 bool Resource::InitNames(const ResourceData& data, Allocator& allocator) {
-    if (!InitArray(&m_Names, allocator, data.emitterSets.count, alignof(Name))) return false;
+    if (!InitArray(&m_Names, allocator, data.emitterSets.count, 8)) return false;
     if (!InitArray(&m_NameViews, allocator, data.emitterSets.count, alignof(char*))) return false;
     for (s32 i = 0; i < m_Names.count; ++i) {
         const char* pName = data.emitterSets[i].pName;
@@ -50,7 +53,7 @@ bool Resource::InitNames(const ResourceData& data, Allocator& allocator) {
 }
 
 bool Resource::InitShaderFiles(const ResourceData& data, const ResourceLoadInfo& info) {
-    Allocator& allocator = *info.pContext->pHeap;
+    Heap& allocator = *info.pContext->GetHostHeap();
     const s32 shaderCount = data.shaderFiles.count;
     const s32 computeCount = data.computeShaderFiles.count;
     if (shaderCount != 0 && !InitArray(&m_ShaderFiles, allocator, shaderCount, alignof(ShaderFile*))) return false;
@@ -98,12 +101,12 @@ bool Resource::AddShaders(ShaderMap* pMap, const ResourceArray<ShaderFile*>& fil
 void Resource::InitTextures(const ResourceData& data, const ResourceLoadInfo& info) {
     for (s32 fileIndex = 0; fileIndex < data.textureFiles.count; ++fileIndex) {
         const TextureFileData& file = data.textureFiles[fileIndex];
-        m_TextureFiles.push_back({file.fileId, LoadTextureFile(info.pContext->pDevice, file.pFile)});
+        m_TextureFiles->push_back({file.fileId, LoadTextureFile(info.pContext->pDevice, file.pFile)});
         const NameTable& table = file.textures;
         for (s32 i = 0; i < table.count; ++i) {
             const s32 found = table.Find(table.ppNames[i]);
             const s32 texture = found >= 0 ? table.GetValue<s32>(found) : -1;
-            m_Textures.try_emplace(ParseNumber(table.ppNames[i]), TextureIndex{file.fileId, fileIndex, texture});
+            m_Textures->try_emplace(ParseNumber(table.ppNames[i]), TextureIndex{file.fileId, fileIndex, texture});
         }
     }
 }
@@ -111,26 +114,26 @@ void Resource::InitTextures(const ResourceData& data, const ResourceLoadInfo& in
 bool Resource::InitMeshes(const ResourceData& data, const ResourceLoadInfo& info, std::string_view name) {
     s32 meshCount = 0;
     for (s32 i = 0; i < data.meshFiles.count; ++i) meshCount += data.meshFiles[i].meshCount;
-    if (!InitArray(&m_Meshes, *info.pContext->pHeap, meshCount, alignof(FileMesh))) return false;
+    if (!InitArray(&m_Meshes, *info.pContext->GetHostHeap(), meshCount, alignof(FileMesh))) return false;
 
     for (s32 fileIndex = 0; fileIndex < data.meshFiles.count; ++fileIndex) {
         const MeshFileData& file = data.meshFiles[fileIndex];
         // Every file's meshes start at the first one, as in the engine
         for (s32 i = 0; i < file.meshCount; ++i) {
             const u8* pMesh = file.pMeshes + static_cast<s64>(file.meshStride) * i;
-            if (!m_Meshes.pItems[i].Init(info.pContext->pDevice, info.pContext->pHeap, pMesh, name)) return false;
+            if (!m_Meshes.pItems[i].Init(info.pContext->pDevice, info.pContext->GetHostHeap(), pMesh, name)) return false;
         }
         const NameTable& table = file.meshes;
         for (s32 i = 0; i < table.count; ++i) {
             const s32 mesh = table.GetValue<s32>(table.Find(table.ppNames[i]));
-            m_Primitives.try_emplace(ParseNumber(table.ppNames[i]), &m_Meshes.pItems[mesh]);
+            m_Primitives->try_emplace(ParseNumber(table.ppNames[i]), &m_Meshes.pItems[mesh]);
         }
     }
     return true;
 }
 
 bool Resource::InitEmitterSetOwners(const ResourceData& data, const ResourceLoadInfo& info, std::string_view name) {
-    Allocator& allocator = *info.pContext->pHeap;
+    Heap& allocator = *info.pContext->GetHostHeap();
     const s32 count = data.emitterSets.count;
     if (!InitArray(&m_EmitterSetOwners, allocator, count, alignof(EmitterSetOwner*))) return false;
     if (count == 0) return true;
@@ -158,25 +161,25 @@ const nn::gfx::Shader* Resource::Find(const ShaderMap& map, const ResourceArray<
     return it != map.end() ? files.pItems[it->second.file]->GetShader(it->second.shader) : nullptr;
 }
 
-const nn::gfx::Shader* Resource::FindShader(u64 key) const { return Find(m_Shaders, m_ShaderFiles, key); }
+const nn::gfx::Shader* Resource::FindShader(u64 key) const { return Find(*m_Shaders, m_ShaderFiles, key); }
 
 const nn::gfx::Shader* Resource::FindComputeShader(u64 key) const {
-    return Find(m_ComputeShaders, m_ComputeShaderFiles, key);
+    return Find(*m_ComputeShaders, m_ComputeShaderFiles, key);
 }
 
 const TextureResource* Resource::FindTexture(u64 textureId) const {
-    const auto it = m_Textures.find(textureId);
-    if (it == m_Textures.end()) return nullptr;
-    return m_TextureFiles[it->second.file].pFile->ppTextures[it->second.texture];
+    const auto it = m_Textures->find(textureId);
+    if (it == m_Textures->end()) return nullptr;
+    return (*m_TextureFiles)[it->second.file].pFile->ppTextures[it->second.texture];
 }
 
 Primitive* Resource::FindPrimitive(u64 meshId) const {
-    const auto it = m_Primitives.find(meshId);
-    return it != m_Primitives.end() ? it->second : nullptr;
+    const auto it = m_Primitives->find(meshId);
+    return it != m_Primitives->end() ? it->second : nullptr;
 }
 
 template <typename T>
-void FreeArray(ResourceArray<T>* pArray, Allocator& allocator) {
+void FreeArray(ResourceArray<T>* pArray, Heap& allocator) {
     if (pArray->isSetUp != 0 && pArray->pItems != nullptr) {
         std::destroy_n(pArray->pItems, pArray->count);
         allocator.Free(pArray->pItems);
@@ -184,78 +187,119 @@ void FreeArray(ResourceArray<T>* pArray, Allocator& allocator) {
     *pArray = {};
 }
 
-u64 CalcEmitterOwnerMemorySize(const EmitterOwnerState& state, const EmitterSetOwnerInitInfo& info) {
+namespace {
+
+// What an emitter owner takes, itself first (f_812679a0)
+AlignedSize CalcEmitterOwnerMemorySize(const EmitterOwnerState& state, const IndexSpan& ownerIndices,
+                                       ModuleFactory& factory) {
     MemorySizeCounter counter;
-    counter.Add(sizeof(EmitterOwner), alignof(EmitterOwner));
-    const s32 count = state.ownerLayout.count;
-    if (count > 0) counter.Add(static_cast<u64>(count) * 0x30, alignof(void*));
+    counter.Add(sizeof(EmitterOwner), 8);
+    const s32 channelCount = state.ownerLayout.count;
+    if (channelCount != 0) counter.Add(static_cast<u64>(static_cast<s64>(channelCount)) * sizeof(AttributeChannel), 8);
     if (state.shaderCount > 0) {
-        counter.Add(sizeof(void*), alignof(void*));
-        counter.Add(0x58, alignof(void*));
+        counter.Add(sizeof(void*), 8);
+        counter.Add(0x58, 8);
     }
-    if (state.ownerRecordSize > 0) counter.Add(static_cast<u64>(state.ownerRecordSize), 0x10);
-    if (count > 0) {
-        // Reserve space for channel records and module/renderer pointer tables.
-        counter.Add(static_cast<u64>(count) * 0x40, alignof(void*));
+    if (channelCount != 0) {
+        counter.Add(static_cast<u64>(static_cast<s64>(state.ownerRecordSize)), 0x10);
+        const AlignedSize states = CalcRecordMemorySize(state.ownerLayout, ownerIndices);
+        counter.Add(states.size, states.alignment);
     }
     s32 moduleCount = 0;
-    for (s32 i = 0; i < state.moduleNames.count; ++i) {
-        moduleCount += info.pFactory->IsModule(state.moduleNames[i]) ? 1 : 0;
-    }
-    counter.Add(static_cast<u64>(moduleCount) * sizeof(ModuleResource*), alignof(ModuleResource*));
+    for (s32 i = 0; i < state.moduleNames.count; ++i) moduleCount += factory.IsModule(state.moduleNames[i]) ? 1 : 0;
+    counter.Add(static_cast<u64>(static_cast<s64>(moduleCount)) * sizeof(ModuleResource*), 8);
     s32 rendererCount = 0;
     for (s32 i = 0; i < state.rendererNames.count; ++i) {
-        rendererCount += info.pFactory->IsRenderer(state.rendererNames[i]) ? 1 : 0;
+        rendererCount += factory.IsRenderer(state.rendererNames[i]) ? 1 : 0;
     }
-    counter.Add(static_cast<u64>(rendererCount) * sizeof(RendererModuleResource*), alignof(RendererModuleResource*));
-    counter.Add(512, 0x10);
-    return counter.Get().size;
-}
-
-AlignedSize CalcSetMemorySize(const EmitterSetOwner& owner) {
-    MemorySizeCounter counter;
-    const s32 count = owner.pState != nullptr ? owner.pState->emitterCount : 0;
-    if (count > 0) {
-        counter.Add(static_cast<u64>(count) * 0x30, alignof(void*));
-        counter.Add(static_cast<u64>(count) * sizeof(Emitter*), alignof(Emitter*));
-        counter.Add(static_cast<u64>(count) * sizeof(Emitter*), alignof(Emitter*));
-        counter.Add(static_cast<u64>(count) * sizeof(Emitter*), alignof(Emitter*));
-    }
-    if (owner.pState != nullptr && owner.pState->recordSize > 0) {
-        counter.Add(static_cast<u64>(owner.pState->recordSize), 0x10);
-    }
+    counter.Add(static_cast<u64>(static_cast<s64>(rendererCount)) * sizeof(RendererResource*), 8);
+    counter.Add(static_cast<u64>(static_cast<s64>(state.emitterLayout.count)) * sizeof(u16), alignof(u16));
+    counter.Add(static_cast<u64>(static_cast<s64>(state.particleLayout.count)) * sizeof(u16), alignof(u16));
     return counter.Get();
 }
 
-void FinalizeEmitterSetOwner(EmitterSetOwner* pOwner, Allocator& allocator) {
-    if (pOwner == nullptr) return;
-    if (pOwner->ppEmitterOwners != nullptr) {
-        const s32 count = pOwner->pState != nullptr ? pOwner->pState->emitterCount : 0;
-        for (s32 i = 0; i < count; ++i) {
-            if (pOwner->ppEmitterOwners[i] != nullptr) pOwner->ppEmitterOwners[i]->EmitterOwner::~EmitterOwner();
-        }
-        allocator.Free(const_cast<EmitterOwner**>(pOwner->ppEmitterOwners));
-        pOwner->ppEmitterOwners = nullptr;
+// What a set takes beside its emitters (f_8126ea70)
+AlignedSize CalcSetMemorySize(const EmitterSetOwner& owner) {
+    MemorySizeCounter counter;
+    const u64 count = static_cast<u64>(static_cast<s64>(owner.pState->emitterCount));
+    counter.Add(count * sizeof(EmitterSlot), 8);
+    counter.Add(count * sizeof(Emitter*), 8);
+    counter.Add(count * sizeof(Emitter*), 8);
+    counter.Add(count * sizeof(Emitter*), 8);
+    const AlignedSize values =
+        CalcAttributeMemorySize(owner.pState->layout, owner.recordIndices, owner.pState->recordSize, 1);
+    counter.Add(values.size, values.alignment);
+    return counter.Get();
+}
+
+// Whether an emitter has a renderer that draws something (f_81271340)
+bool IsDrawn(const EmitterOwner& owner) {
+    for (s32 i = 0; i < owner.rendererResourceCount; ++i) {
+        if (!owner.ppRendererResources[i]->IsDisabled()) return true;
     }
-    if (pOwner->pEmitterOwnerMemory != nullptr) {
+    return false;
+}
+
+}  // namespace
+
+void FinalizeEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetOwnerFinalizeInfo& info) {
+    InitContext& context = *info.pContext;
+    Heap& allocator = *context.GetHostHeap();
+    const EmitterOwnerFinalizeInfo ownerInfo{info.pContext, 0, pOwner, info.userData};
+    if (pOwner->isEmitterOwnerListSetUp == 1) {
+        for (s32 i = 0; i < pOwner->emitterOwnerCount; ++i) {
+            EmitterOwner* pEmitterOwner = pOwner->ppEmitterOwners[i];
+            if (pEmitterOwner == nullptr) continue;
+            pEmitterOwner->Finalize(ownerInfo);
+            std::destroy_at(pEmitterOwner);
+        }
+        EmitterOwner** ppOwners = pOwner->ppEmitterOwners;
+        pOwner->ppEmitterOwners = nullptr;
+        pOwner->emitterOwnerCount = 0;
+        pOwner->emitterOwnerCapacity = 0;
+        if (ppOwners != nullptr) allocator.Free(ppOwners);
+        pOwner->isEmitterOwnerListSetUp = 0;
+        pOwner->isEmitterOwnerListFreeNeeded = 0;
+    }
+    if (pOwner->emitterOwnerMemorySize != 0) {
         allocator.Free(pOwner->pEmitterOwnerMemory);
         pOwner->pEmitterOwnerMemory = nullptr;
         pOwner->emitterOwnerMemorySize = 0;
     }
-    if (pOwner->drawOrderSetUp != 0 && pOwner->pDrawOrder != nullptr) {
-        allocator.Free(const_cast<s32*>(pOwner->pDrawOrder));
+    if (pOwner->drawOrderSetUp == 1) {
+        s32* pDrawOrder = pOwner->pDrawOrder;
         pOwner->pDrawOrder = nullptr;
         pOwner->drawOrderCount = 0;
         pOwner->drawOrderCapacity = 0;
+        if (pDrawOrder != nullptr) allocator.Free(pDrawOrder);
         pOwner->drawOrderSetUp = 0;
+        pOwner->drawOrderFreeNeeded = 0;
     }
+    FreeIndexSpan(&pOwner->recordIndices, allocator);
     if (pOwner->buffer.IsValid()) pOwner->buffer.Finalize();
-    pOwner->pState = nullptr;
+    if (pOwner->isInPool & 1) {
+        context.pGpuHeap->Free(pOwner->bufferPoolOffset);
+        pOwner->isInPool = 0;
+        pOwner->bufferPoolOffset = 0;
+        pOwner->bufferPoolSize = 0;
+    }
+    if (pOwner->attributes.IsValid()) pOwner->attributes.Finalize(allocator);
+    if (pOwner->valueMemorySize != 0) {
+        allocator.Free(pOwner->pValueMemory);
+        pOwner->pValueMemory = nullptr;
+        pOwner->valueMemorySize = 0;
+    }
+    pOwner->isReady = 0;
     pOwner->pResource = nullptr;
+    pOwner->pState = nullptr;
 }
 
-bool ShaderFile::Init(const nn::gfx::Device* /*pDevice*/, const u8* pFileData, System* /*pSystem*/) {
+bool ShaderFile::Init(const nn::gfx::Device* pDevice, const u8* pFileData, System* pSystem) {
     if (pFileData == nullptr) return false;
+    if (engine::addresses.pVfxShaderFileInit != nullptr && pDevice != nullptr && pSystem != nullptr) {
+        return engine::CallCode<s32>("vfx_shader_file_init", engine::addresses.pVfxShaderFileInit, this, pDevice,
+                                     pFileData, pSystem) != 0;
+    }
     const auto* pShaderData = reinterpret_cast<const ShaderFileData*>(pFileData);
     if (pShaderData->pPlatform == nullptr || std::strcmp(pShaderData->pPlatform, "nvn2") != 0) return false;
 
@@ -272,7 +316,11 @@ bool ShaderFile::Init(const nn::gfx::Device* /*pDevice*/, const u8* pFileData, S
     return true;
 }
 
-void ShaderFile::Finalize(const nn::gfx::Device* /*pDevice*/, System* /*pSystem*/) {
+void ShaderFile::Finalize(const nn::gfx::Device* pDevice, System* /*pSystem*/) {
+    if (engine::addresses.pVfxShaderFileFinalize != nullptr && pDevice != nullptr) {
+        engine::CallCode<void>("vfx_shader_file_finalize", engine::addresses.pVfxShaderFileFinalize, this, pDevice);
+        return;
+    }
     pData = nullptr;
     scratchMemorySize = 0;
     reserved18 = 0;
@@ -289,6 +337,23 @@ const nn::gfx::Shader* ShaderFile::GetShader(s32 index) const {
         if (pProgram->pShader != nullptr && pProgram->pShader->IsInitialized()) return pProgram->pShader;
     }
     return nullptr;
+}
+
+// f_8126a080, f_8126a090, f_80881400: the owner's set's file's (f_812723b0, f_812723d0, f_812723e0)
+const nn::gfx::Shader* FindDrawShader(const EmitterOwner& owner, u64 key) {
+    return owner.pSetOwner->pResource->FindShader(key);
+}
+const TextureResource* FindTexture(const EmitterOwner& owner, u64 textureId) {
+    return owner.pSetOwner->pResource->FindTexture(textureId);
+}
+Primitive* FindPrimitive(const EmitterOwner& owner, u64 meshId) {
+    return owner.pSetOwner->pResource->FindPrimitive(meshId);
+}
+
+// f_812bd080
+s8 FindShaderSlot(const nn::gfx::Shader* pShader, nn::gfx::ShaderStage stage, s32 kind, std::string_view name) {
+    const std::string text(name);
+    return static_cast<s8>(nn::gfx::FindInterfaceSlot(pShader, stage, kind, text.c_str()));
 }
 
 const nn::gfx::Shader* FindComputeShader(const EmitterSetOwner& setOwner, u64 key) {
@@ -312,6 +377,38 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile) 
             pTexFile->memoryPoolOffset = 0;
         }
     }
+    if (engine::addresses.pVfxTextureInit != nullptr && engine::addresses.pVfxTextureViewInfoDefault != nullptr &&
+        engine::addresses.pVfxTextureViewInit != nullptr && pDevice != nullptr &&
+        pTexFile->pTextureDic != nullptr && pTexFile->ppTextures != nullptr) {
+        const s32 count = *reinterpret_cast<const s32*>(static_cast<const u8*>(pTexFile->pTextureDic) + 4);
+        for (s32 i = 0; i < count; ++i) {
+            const u8* pRaw = reinterpret_cast<const u8*>(pTexFile->ppTextures[i]);
+            if (pRaw == nullptr) continue;
+            void* pTexture = *reinterpret_cast<void* const*>(pRaw + 0x80);
+            void* pTextureView = *reinterpret_cast<void* const*>(pRaw + 0x88);
+            const void* pTexInfo = pRaw + 0x10;
+            const u32 dataSize = *reinterpret_cast<const u32*>(pRaw + 0x50);
+            const u8* pOwner = *reinterpret_cast<const u8* const*>(pRaw + 0x68);
+            const u64* pMipOffset = *reinterpret_cast<const u64* const*>(pRaw + 0x70);
+            void* pPool = *reinterpret_cast<void* const*>(pOwner + 0x28);
+            const u8* pBase = *reinterpret_cast<const u8* const*>(pOwner + 0x10);
+            const u8* pBlock = *reinterpret_cast<const u8* const*>(pOwner + 0x30);
+            const s64 offset = static_cast<s64>((pBlock - pBase) + *pMipOffset - 0x10);
+            engine::CallCode<void>("vfx_tex_init", engine::addresses.pVfxTextureInit, pTexture, pDevice, pTexInfo,
+                                   pPool, offset, dataSize);
+
+            u8 viewInfo[0x48]{};
+            engine::CallCode<void>("vfx_texview_default", engine::addresses.pVfxTextureViewInfoDefault, viewInfo);
+            viewInfo[0x00] = pRaw[0x5c];
+            std::memcpy(viewInfo + 0x04, pRaw + 0x1c, sizeof(u32));
+            std::memcpy(viewInfo + 0x08, pRaw + 0x58, sizeof(u32));
+            std::memcpy(viewInfo + 0x12, pRaw + 0x16, sizeof(u16));
+            std::memcpy(viewInfo + 0x24, pRaw + 0x30, sizeof(u32));
+            std::memcpy(viewInfo + 0x30, &pTexture, sizeof(pTexture));
+            engine::CallCode<void>("vfx_texview_init", engine::addresses.pVfxTextureViewInit, pTextureView, pDevice,
+                                   viewInfo);
+        }
+    }
     return pTexFile;
 }
 
@@ -321,76 +418,180 @@ EmitterSetOwner* ConstructEmitterSetOwner(void* pMemory) {
 
 bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, const EmitterSetOwnerInitInfo& info,
                          std::string_view name) {
-    if (pOwner == nullptr || info.pContext == nullptr || info.pContext->pHeap == nullptr) return false;
-    Allocator& allocator = *info.pContext->pHeap;
+    InitContext& context = *info.pContext;
+    Heap& allocator = *context.GetHostHeap();
+    const nn::gfx::Device* pDevice = context.pDevice;
+    GpuHeap& gpuHeap = *context.pGpuHeap;
 
+    pOwner->valueMemorySize = 0;
+    pOwner->pValueMemory = nullptr;
     pOwner->pResource = info.pResource;
     pOwner->pState = &data;
     pOwner->pName = data.pName;
-    pOwner->nameLength = data.pName != nullptr ? std::strlen(data.pName) : 0;
+    pOwner->nameLength = std::strlen(data.pName);
 
+    // The set's own values
+    if (!pOwner->attributes.InitChannels(allocator, data.ownerLayout, name)) return false;
+    if (!pOwner->attributes.IsEmpty()) {
+        const s32 size = data.ownerRecordSize;
+        auto* pMemory = static_cast<u8*>(allocator.Allocate(static_cast<u64>(static_cast<s64>(size)), 0x10));
+        if (pMemory == nullptr) return false;
+        pOwner->pValueMemory = pMemory;
+        pOwner->valueMemorySize = static_cast<u64>(static_cast<s64>(size));
+        AttributeBufferInitInfo init;
+        init.pOwner = pOwner;
+        init.pCurveFunctions = info.pCurveFunctions;
+        init.unk10 = context.unk28;
+        init.pResource = info.pResource;
+        if (!pOwner->attributes.InitRecords(allocator, pOwner->pValueMemory, pOwner->valueMemorySize, data.ownerLayout,
+                                            size, init, 1, name)) {
+            return false;
+        }
+    }
+    if (pOwner->attributes.size != 0) {
+        const s32 bufferCount = info.pGpuInfo->bufferCount;
+        const s64 size =
+            CalcGpuBufferSize(pDevice, static_cast<s64>(pOwner->attributes.size), bufferCount, OwnerBufferUsage);
+        const s64 offset = gpuHeap.Allocate(static_cast<u64>(size), GetGpuBufferAlignment(pDevice, OwnerBufferUsage));
+        if (offset < 0) return false;
+        pOwner->bufferPoolOffset = offset;
+        pOwner->bufferPoolSize = static_cast<u64>(size);
+        pOwner->isInPool = 1;
+        pOwner->buffer.Init(pDevice, gpuHeap.GetMemoryPool(), gpuHeap.GetMemoryPoolType(), pOwner->bufferPoolOffset,
+                            pOwner->attributes.size, bufferCount, OwnerBufferUsage, name);
+    }
+
+    // The emitter owners
     const s32 count = data.emitterCount;
-    if (count > 0) {
-        auto** ppOwners = allocator.Allocate<EmitterOwner*>(count);
+    EmitterOwner** ppOwners = nullptr;
+    if (count != 0) {
+        ppOwners = static_cast<EmitterOwner**>(
+            allocator.Allocate(static_cast<u64>(static_cast<s64>(count)) * sizeof(EmitterOwner*), 8));
         if (ppOwners == nullptr) return false;
-        std::fill_n(ppOwners, count, nullptr);
-        pOwner->ppEmitterOwners = ppOwners;
-
-        MemorySizeCounter totalCounter;
-        for (s32 i = 0; i < count; ++i) {
-            totalCounter.Add(CalcEmitterOwnerMemorySize(*data.ppEmitterOwners[i], info), alignof(EmitterOwner));
-        }
-        const AlignedSize totalSize = totalCounter.Get();
-        void* pMem = allocator.Allocate(totalSize.size, totalSize.alignment);
-        if (pMem == nullptr) {
-            FinalizeEmitterSetOwner(pOwner, allocator);
-            return false;
-        }
-        pOwner->pEmitterOwnerMemory = pMem;
-        pOwner->emitterOwnerMemorySize = totalSize.size;
-
-        LinearAllocator ownerMem;
-        ownerMem.Init(static_cast<u8*>(pMem), totalSize.size);
-        for (s32 i = 0; i < count; ++i) {
-            auto* pEmitterOwner = std::construct_at(ownerMem.Allocate<EmitterOwner>());
-            ppOwners[i] = pEmitterOwner;
-            const u64 subSize = CalcEmitterOwnerMemorySize(*data.ppEmitterOwners[i], info) - sizeof(EmitterOwner);
-            u8* pSubMem = ownerMem.Allocate<u8>(subSize, 0x10);
-            static constexpr IndexSpan kEmptySpan{};
-            const EmitterOwnerInitInfo ownerInit{info.pContext, info.pFactory, info.pCurveFunctions, info.pGpuInfo,
-                                                 info.pResource, pOwner, 0, &kEmptySpan, &kEmptySpan, pSubMem, subSize};
-            if (!pEmitterOwner->Init(*data.ppEmitterOwners[i], ownerInit, name)) {
-                FinalizeEmitterSetOwner(pOwner, allocator);
-                return false;
-            }
-        }
     }
+    pOwner->ppEmitterOwners = ppOwners;
+    pOwner->emitterOwnerCount = count;
+    pOwner->emitterOwnerCapacity = count;
+    pOwner->isEmitterOwnerListFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
+    pOwner->isEmitterOwnerListSetUp = 1;
+    if (count != 0) std::fill_n(ppOwners, count, nullptr);
 
-    pOwner->memorySize = CalcSetMemorySize(*pOwner);
+    // Each emitter's spans of its owner's, its own and its particles' channels, for the time it is set up
+    IndexSpan* pSpans = nullptr;
     if (count > 0) {
-        auto* pDrawOrder = allocator.Allocate<s32>(count);
-        if (pDrawOrder == nullptr) {
-            FinalizeEmitterSetOwner(pOwner, allocator);
-            return false;
-        }
-        for (s32 i = 0; i < count; ++i) pDrawOrder[i] = i;
-        pOwner->pDrawOrder = pDrawOrder;
-        pOwner->drawOrderCount = count;
-        pOwner->drawOrderCapacity = count;
-        pOwner->drawOrderSetUp = 1;
-        pOwner->drawOrderFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
+        pSpans = static_cast<IndexSpan*>(
+            allocator.Allocate(static_cast<u64>(count) * 3 * sizeof(IndexSpan), alignof(IndexSpan)));
+        if (pSpans == nullptr) return false;
+        std::uninitialized_value_construct_n(pSpans, static_cast<usize>(count) * 3);
     }
-    return true;
+    const auto finish = [&](bool result) {
+        for (s32 i = 0; i < count * 3; ++i) FreeIndexSpan(&pSpans[i], allocator);
+        if (pSpans != nullptr) allocator.Free(pSpans);
+        return result;
+    };
+    for (s32 i = 0; i < count; ++i) {
+        const EmitterOwnerState& state = *data.ppEmitterOwners[i];
+        if (!InitIndexSpan(&pSpans[i * 3], allocator, state.ownerLayout) ||
+            !InitIndexSpan(&pSpans[i * 3 + 1], allocator, state.emitterLayout) ||
+            !InitIndexSpan(&pSpans[i * 3 + 2], allocator, state.particleLayout)) {
+            return finish(false);
+        }
+    }
+    MemorySizeCounter counter;
+    for (s32 i = 0; i < count; ++i) {
+        const AlignedSize size = CalcEmitterOwnerMemorySize(*data.ppEmitterOwners[i], pSpans[i * 3], *info.pFactory);
+        counter.Add(size.size, size.alignment);
+    }
+    const AlignedSize total = counter.Get();
+    if (total.size != 0) {
+        void* pMemory = allocator.Allocate(total.size, total.alignment);
+        if (pMemory == nullptr) return finish(false);
+        pOwner->pEmitterOwnerMemory = pMemory;
+        pOwner->emitterOwnerMemorySize = total.size;
+    }
+    LinearAllocator memory;
+    if (pOwner->emitterOwnerMemorySize != 0) {
+        memory.Init(static_cast<u8*>(pOwner->pEmitterOwnerMemory), pOwner->emitterOwnerMemorySize);
+    }
+    for (s32 i = 0; i < count; ++i) {
+        const EmitterOwnerState& state = *data.ppEmitterOwners[i];
+        const AlignedSize size = CalcEmitterOwnerMemorySize(state, pSpans[i * 3], *info.pFactory);
+        auto* pMemory = static_cast<u8*>(memory.Allocate(size.size, size.alignment));
+        if (pMemory == nullptr) return finish(false);
+        EmitterOwner* pEmitterOwner = std::construct_at(reinterpret_cast<EmitterOwner*>(pMemory));
+        ppOwners[i] = pEmitterOwner;
+        const EmitterOwnerInitInfo init{info.pContext,  info.pFactory, info.pCurveFunctions, info.pGpuInfo,
+                                        info.pResource, pOwner,        info.userData,        &pSpans[i * 3 + 1],
+                                        &pSpans[i * 3 + 2], pMemory + sizeof(EmitterOwner),
+                                        size.size - sizeof(EmitterOwner)};
+        if (!pEmitterOwner->Init(state, init, name)) return finish(false);
+    }
+
+    // What sets read from it
+    const ParticleAttributeBuffer& values = pOwner->attributes;
+    values.FindValue(reinterpret_cast<const void**>(&pOwner->pIsBoundingDisabled),
+                     CalcNameHash("BoundingSphereInfo/IsBoundingDisabled"), AttributeType_Bool, 1);
+    values.FindValue(reinterpret_cast<const void**>(&pOwner->pBoundingRadius),
+                     CalcNameHash("BoundingSphereInfo/BoundingRadius"), AttributeType_Float, 1);
+    values.FindValue(reinterpret_cast<const void**>(&pOwner->pBoundingOffset),
+                     CalcNameHash("BoundingSphereInfo/BoundingOffset"), AttributeType_Float3, 1);
+    values.FindValue(reinterpret_cast<const void**>(&pOwner->pSortingOffset),
+                     CalcNameHash("EmitterSetRenderSettings/SortingOffset"), AttributeType_Float, 1);
+    if (!InitIndexSpan(&pOwner->recordIndices, allocator, data.layout)) return finish(false);
+    pOwner->memorySize = CalcSetMemorySize(*pOwner);
+    pOwner->gpuMemorySize = {};
+
+    bool isOccluderCulled = false;
+    for (s32 i = 0; i < pOwner->emitterOwnerCount; ++i) {
+        const EmitterOwner& owner = *pOwner->ppEmitterOwners[i];
+        if (((owner.isEndless ^ 1) | owner.isEndlessIgnored) & 1) {
+            isOccluderCulled = true;
+            break;
+        }
+    }
+    pOwner->isOccluderCulled = isOccluderCulled ? 1 : 0;
+
+    // The emitters that something draws (f_81271e80 makes the list)
+    s32 drawnCount = 0;
+    for (s32 i = 0; i < count; ++i) drawnCount += IsDrawn(*ppOwners[i]) ? 1 : 0;
+    if (drawnCount > 0) {
+        auto* pDrawOrder = static_cast<s32*>(
+            allocator.Allocate(static_cast<u64>(drawnCount) * sizeof(s32), alignof(s32)));
+        if (pDrawOrder == nullptr) return finish(false);
+        pOwner->pDrawOrder = pDrawOrder;
+        pOwner->drawOrderCount = drawnCount;
+        pOwner->drawOrderCapacity = drawnCount;
+        pOwner->drawOrderFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
+        pOwner->drawOrderSetUp = 1;
+        s32 index = 0;
+        for (s32 i = 0; i < count; ++i) {
+            if (IsDrawn(*ppOwners[i])) pDrawOrder[index++] = i;
+        }
+    }
+    pOwner->isReady = 1;
+    return finish(true);
+}
+
+void ReleaseShaderFiles(ResourceArray<ShaderFile*>& files, Heap& allocator, const nn::gfx::Device* pDevice,
+                        System* pSystem) {
+    if (files.isSetUp == 0) return;
+    for (s32 i = 0; i < files.count; ++i) {
+        if (files.pItems[i] != nullptr && files.pItems[i]->IsInitialized()) {
+            files.pItems[i]->Finalize(pDevice, pSystem);
+        }
+    }
+    FreeArray(&files, allocator);
 }
 
 void Resource::Release(const ResourceLoadInfo& info) {
     m_IsReady = false;
-    Allocator& allocator = *info.pContext->pHeap;
+    Heap& allocator = *info.pContext->GetHostHeap();
 
     if (m_EmitterSetOwners.isSetUp != 0) {
+        const EmitterSetOwnerFinalizeInfo ownerInfo{info.pContext, this, info.userData};
         for (s32 i = 0; i < m_EmitterSetOwners.count; ++i) {
             if (m_EmitterSetOwners.pItems[i] != nullptr) {
-                FinalizeEmitterSetOwner(m_EmitterSetOwners.pItems[i], allocator);
+                FinalizeEmitterSetOwner(m_EmitterSetOwners.pItems[i], ownerInfo);
                 std::destroy_at(m_EmitterSetOwners.pItems[i]);
             }
         }
@@ -410,44 +611,46 @@ void Resource::Release(const ResourceLoadInfo& info) {
         }
         FreeArray(&m_Meshes, allocator);
     }
-    m_Primitives.clear();
-    m_Textures.clear();
-    for (TextureFileEntry& entry : m_TextureFiles) {
+    m_Primitives->clear();
+    m_Textures->clear();
+    for (TextureFileEntry& entry : *m_TextureFiles) {
+        if (entry.pFile != nullptr && engine::addresses.pVfxTextureFinalize != nullptr &&
+            engine::addresses.pVfxTextureViewFinalize != nullptr && info.pContext != nullptr &&
+            info.pContext->pDevice != nullptr && entry.pFile->pTextureDic != nullptr &&
+            entry.pFile->ppTextures != nullptr) {
+            const s32 count = *reinterpret_cast<const s32*>(static_cast<const u8*>(entry.pFile->pTextureDic) + 4);
+            for (s32 i = 0; i < count; ++i) {
+                const u8* pRaw = reinterpret_cast<const u8*>(entry.pFile->ppTextures[i]);
+                if (pRaw == nullptr) continue;
+                void* pTexture = *reinterpret_cast<void* const*>(pRaw + 0x80);
+                void* pTextureView = *reinterpret_cast<void* const*>(pRaw + 0x88);
+                engine::CallCode<void>("vfx_texview_finalize", engine::addresses.pVfxTextureViewFinalize, pTextureView,
+                                       info.pContext->pDevice);
+                engine::CallCode<void>("vfx_tex_finalize", engine::addresses.pVfxTextureFinalize, pTexture,
+                                       info.pContext->pDevice);
+            }
+        }
         if (entry.pFile != nullptr && entry.pFile->pMemoryPool != nullptr &&
             entry.pFile->pMemoryPool == entry.pFile->pOwnedMemoryPool) {
             entry.pFile->pMemoryPool->Finalize();
             entry.pFile->pOwnedMemoryPool = nullptr;
         }
     }
-    m_TextureFiles.clear();
+    m_TextureFiles->clear();
 
     FreeArray(&m_NameViews, allocator);
     FreeArray(&m_Names, allocator);
 
-    if (m_ShaderFiles.isSetUp != 0) {
-        for (s32 i = 0; i < m_ShaderFiles.count; ++i) {
-            if (m_ShaderFiles.pItems[i] != nullptr && m_ShaderFiles.pItems[i]->IsInitialized()) {
-                m_ShaderFiles.pItems[i]->Finalize(info.pContext->pDevice, info.pSystem);
-            }
-        }
-        FreeArray(&m_ShaderFiles, allocator);
-    }
-    if (m_ComputeShaderFiles.isSetUp != 0) {
-        for (s32 i = 0; i < m_ComputeShaderFiles.count; ++i) {
-            if (m_ComputeShaderFiles.pItems[i] != nullptr && m_ComputeShaderFiles.pItems[i]->IsInitialized()) {
-                m_ComputeShaderFiles.pItems[i]->Finalize(info.pContext->pDevice, info.pSystem);
-            }
-        }
-        FreeArray(&m_ComputeShaderFiles, allocator);
-    }
+    ReleaseShaderFiles(m_ShaderFiles, allocator, info.pContext->pDevice, info.pSystem);
+    ReleaseShaderFiles(m_ComputeShaderFiles, allocator, info.pContext->pDevice, info.pSystem);
     if (m_pShaderFileMemory != nullptr) {
         allocator.Free(m_pShaderFileMemory);
         m_pShaderFileMemory = nullptr;
         m_ShaderFileMemorySize = 0;
     }
 
-    m_Shaders.clear();
-    m_ComputeShaders.clear();
+    m_Shaders->clear();
+    m_ComputeShaders->clear();
     m_ReferenceCount = 0;
     m_pData = nullptr;
     m_Unk31 = 0;

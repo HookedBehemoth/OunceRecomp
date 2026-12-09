@@ -220,7 +220,7 @@ void WriteDrawState(const JobContext& ctx) {
 
     nn::gfx::PolygonDesc polygon;
     polygon.cullMode = ctx.cullFace;
-    polygon.frontFace = Value(nn::gfx::FrontFace::Ccw);
+    polygon.frontFace = Value(nn::gfx::FrontFace::Cw);
     polygon.polygonMode = ctx.polygonMode;
     polygon.offsetEnables = (ctx.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
     cmd.BindPolygonDesc(polygon);

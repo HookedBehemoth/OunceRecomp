@@ -1,5 +1,7 @@
 #pragma once
 
+#include "nn/gfx/gfx_MemoryPool.h"
+
 #include <string_view>
 
 #include "nn/gfx/gfx_Buffer.h"
@@ -66,13 +68,26 @@ struct TemporaryBufferLayoutAssert {
 
 struct CoreRingBuffer {
     TemporaryBuffer buffer{};                     // +0x000
-    u8 reserved090[0x1d0 - 0x090] = {};
+    nn::gfx::MemoryPool pool{};                   // +0x090: its own, over CorePoolMemory
+    u8 reserved1a8[0x1d0 - 0x090 - sizeof(nn::gfx::MemoryPool)] = {};
 };
+static_assert(NN_OFFSETOF(CoreRingBuffer, pool) == 0x90);
+
+/// A ring buffer's pool's memory (from the system's heap)
+struct CorePoolMemory {
+    void* pMemory = nullptr;
+    u64 size = 0;
+};
+static_assert(sizeof(CorePoolMemory) == 0x10);
 static_assert(sizeof(CoreRingBuffer) == 0x1d0);
 
 struct CoreCursorTable {
-    u64* pCursors = nullptr;                      // +0x00
-    u8 reserved08[0x10] = {};
+    u64* pCursors = nullptr;                      // +0x00: one per buffer copy
+    s32 count = 0;
+    s32 capacity = 0;
+    u8 isSetUp = 0;
+    u8 isFreeNeeded = 0;
+    u8 reserved12[6] = {};
 };
 static_assert(sizeof(CoreCursorTable) == 0x18);
 

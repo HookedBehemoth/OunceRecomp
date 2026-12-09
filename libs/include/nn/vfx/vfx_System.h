@@ -6,9 +6,13 @@
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_Shader.h"
+#include "nn/gfx/gfx_Texture.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_EmitterBuffer.h"
+#include "nn/vfx/vfx_Heap.h"
 #include "nn/vfx/vfx_LinearAllocator.h"
+#include "nn/vfx/vfx_StandardHeap.h"
 #include "nn/vfx/vfx_ParticleAttribute.h"
 #include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_Renderer.h"
@@ -27,6 +31,7 @@ struct DrawEntry {
 static_assert(sizeof(DrawEntry) == 0x10);
 
 class Heap;
+class EngineHeap;
 
 struct DrawEntryVector {
     DrawEntry* pBegin = nullptr;
@@ -37,6 +42,8 @@ struct DrawEntryVector {
 
     /// (vfx_draw_list_add: its memory is the game's)
     DrawEntry& Add(const DrawEntry& entry);
+    /// f_812b9ab0: room for count entries
+    void Reserve(usize count);
 
     usize size() const { return pEnd >= pBegin ? static_cast<usize>(pEnd - pBegin) : 0; }
     bool empty() const { return pBegin == pEnd; }
@@ -70,14 +77,15 @@ void SortDrawEntries(DrawEntry* pBegin, DrawEntry* pEnd);
 
 struct CoreDrawList {
     DrawEntryVector* pEntries = nullptr;
-    u8 reserved08[0x10] = {};
+    DrawEntryVector* pEntriesCopy = nullptr;   // +0x08: the same vector
+    Heap* pHeap = nullptr;                     // +0x10
 };
 static_assert(sizeof(CoreDrawList) == 0x18);
 
 struct GroupRange {
     s32 begin = 0;
     s32 end = 0;
-    u32 reserved08 = 0;
+    u32 count = 0;
 };
 static_assert(sizeof(GroupRange) == 0x0c);
 
@@ -114,7 +122,11 @@ static_assert(sizeof(CoreCalcResult) == 0x80);
 
 struct ComputeGroup {
     Emitter** ppEmitters = nullptr;
-    u8 reserved08[0x10] = {};
+    s32 count = 0;
+    s32 capacity = 0;
+    u8 ready = 0;
+    u8 isFreeNeeded = 0;
+    u8 reserved12[6] = {};
 };
 static_assert(sizeof(ComputeGroup) == 0x18);
 
@@ -260,45 +272,144 @@ struct EmitterEventInfo;
 struct ModuleCreateInfo;
 struct RendererCreateInfo;
 
+struct EmitterSetDestroyInfo;
+class DrawModule;
+class DrawModuleResource;
+struct DrawModuleCreateInfo;
+struct EmitterDestroyInfo;
+struct RenderInfo;
+struct ModuleInitInfo;
+struct ModuleStartInfo;
+struct RendererInitInfo;
+struct RendererStartInfo;
+struct AttributeBindInfo;
+
+// The engine's callback object (its vtable is the game's gsys one, 0x370 bytes). A system keeps one list of objects
+// for each event (System::RegisterCallbackObjects): an object is in the list when its Uses* answers true, and the
+// lists are ordered by GetPriority. The slot of each event is the engine's; vfx_test_callback_layout checks them
 class CallbackObject {
 public:
-    virtual void OnEmitterSetCalcBegin(EmitterSet*, EmitterSetCalcInfo&) {}
-    virtual void OnEmitterSetCalcEnd(EmitterSet*, EmitterSetCalcInfo&) {}
-    virtual EmitterState OnEmitterSetState(f32 step, EmitterSet*, StateCallbackInfo&) { return EmitterState(0); }
-    virtual EmitterState OnEmitterState(f32 step, Emitter*, StateCallbackInfo&) { return EmitterState(0); }
-    virtual void OnEmitterGpuWrite(Emitter*, EmitterGpuWriteInfo&) {}
-    // A set's setup; false: the set ends
-    virtual bool OnEmitterSetInit(EmitterSet*, const EmitterSetOwner&, EmitterSetInitInfo&) { return true; }
-    virtual bool OnEmitterSetValuesInit(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) { return true; }
-    virtual bool OnEmitterSetEmittersInit(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) { return true; }
-    virtual void OnEmitterSetInitEnd(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) {}
-    // An emitter's setup; false: the emitter ends
-    virtual bool OnEmitterInit(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }
-    virtual bool OnEmitterModulesInit(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }
-    virtual bool OnEmitterStart(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }
-    virtual void OnEmitterAttributeBind(Emitter*, const EmitterOwner&, EmitterEventInfo&) {}
-    virtual bool OnModuleCreate(Module*, ModuleResource*, ModuleCreateInfo&) { return true; }
-    virtual bool OnModuleInit(Module*, ModuleResource*, ModuleInitInfo&) { return true; }
-    virtual bool OnModuleStart(Module*, ModuleResource*, ModuleStartInfo&) { return true; }
-    virtual void OnModuleAttributeBind(Module*, ModuleResource*, AttributeBindInfo&) {}
-    virtual bool OnRendererCreate(Renderer*, RendererModuleResource*, RendererCreateInfo&) { return true; }
-    virtual bool OnRendererInit(Renderer*, RendererModuleResource*, RendererInitInfo&) { return true; }
-    virtual bool OnRendererStart(Renderer*, RendererModuleResource*, RendererStartInfo&) { return true; }
-    virtual void OnRendererAttributeBind(Renderer*, RendererModuleResource*, AttributeBindInfo&) {}
-    virtual void OnEmitterCalcBegin(Emitter*, EmitterCalcInfo&) {}
-    virtual void OnEmitterCalcEnd(Emitter*, EmitterCalcInfo&) {}
-    virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
-    virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
-
-protected:
-    ~CallbackObject() = default;
+    virtual ~CallbackObject() = default;   // +0x00, +0x08
+    virtual s32 GetPriority() const { return 0; }   // +0x10: smaller first
+    virtual bool OnEmitterSetInit(EmitterSet*, const EmitterSetOwner&, EmitterSetInitInfo&) { return true; }  // +0x18: EsetInit
+    virtual bool OnEmitterSetValuesInit(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) { return true; }  // +0x20: EsetValuesInit
+    virtual bool OnEmitterSetEmittersInit(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) { return true; }  // +0x28: EsetEmittersInit
+    virtual void OnEmitterSetInitEnd(EmitterSet*, const EmitterSetOwner&, EmitterSetEventInfo&) {}  // +0x30: EsetInitEnd
+    virtual void OnEmitterSetDestroy(EmitterSet*, const EmitterSetDestroyInfo&) {}  // +0x38: EsetDestroy
+    virtual bool OnEmitterInit(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }  // +0x40: EmitterInit
+    virtual bool OnEmitterModulesInit(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }  // +0x48: EmitterModulesInit
+    virtual bool OnEmitterStart(Emitter*, const EmitterOwner&, EmitterEventInfo&) { return true; }  // +0x50: EmitterStart
+    virtual void OnEmitterAttributeBind(Emitter*, const EmitterOwner&, EmitterEventInfo&) {}  // +0x58: EmitterAttributeBind
+    virtual void OnEmitterDestroy(Emitter*, const EmitterDestroyInfo&) {}  // +0x60: EmitterDestroy
+    virtual bool OnModuleCreate(Module*, ModuleResource*, ModuleCreateInfo&) { return true; }  // +0x68: ModuleCreate
+    virtual bool OnModuleInit(Module*, ModuleResource*, ModuleInitInfo&) { return true; }  // +0x70: ModuleInit
+    virtual bool OnModuleStart(Module*, ModuleResource*, ModuleStartInfo&) { return true; }  // +0x78: ModuleStart
+    virtual void OnModuleAttributeBind(Module*, ModuleResource*, AttributeBindInfo&) {}  // +0x80: ModuleAttributeBind
+    virtual void OnModuleDestroy(Module*, const EmitterDestroyInfo&) {}  // +0x88: ModuleDestroy
+    virtual bool OnRendererCreate(Renderer*, RendererResource*, RendererCreateInfo&) { return true; }  // +0x90: RendererCreate
+    virtual bool OnRendererInit(Renderer*, RendererResource*, RendererInitInfo&) { return true; }  // +0x98: RendererInit
+    virtual bool OnRendererStart(Renderer*, RendererResource*, RendererStartInfo&) { return true; }  // +0xa0: RendererStart
+    virtual void OnRendererAttributeBind(Renderer*, RendererResource*, AttributeBindInfo&) {}  // +0xa8: RendererAttributeBind
+    virtual void OnRendererDestroy(Renderer*, const EmitterDestroyInfo&) {}  // +0xb0: RendererDestroy
+    virtual bool OnDrawModuleCreate(DrawModule*, DrawModuleResource*, DrawModuleCreateInfo&) { return true; }  // +0xb8: f_80c32140
+    virtual void OnEvent22(void*, void*, void*) {}                  // (?) f_81251d80  // +0xc0: Event22
+    virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies  // +0xc8: ParticleInit
+    virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}  // +0xd0: ParticleKill
+    virtual EmitterState OnEmitterSetState(f32 step, EmitterSet*, StateCallbackInfo&) { return EmitterState(0); }  // +0xd8: EsetState
+    virtual EmitterState OnEmitterState(f32 step, Emitter*, StateCallbackInfo&) { return EmitterState(0); }  // +0xe0: EmitterState
+    virtual void OnEvent27(void*, void*, void*) {}  // +0xe8: Event27
+    virtual void OnEmitterGpuWrite(Emitter*, EmitterGpuWriteInfo&) {}  // +0xf0: EmitterGpuWrite
+    virtual bool CheckEmitterSetDraw(EmitterSet*, EmitterSetInfo&) { return true; }  // +0xf8: EsetCheck
+    virtual bool CheckEmitterDraw(Emitter*, EmitterInfo&) { return true; }  // +0x100: EmitterCheck
+    virtual void OnRendererPrepare(Renderer*, RenderInfo&) {}  // +0x108: RendererPrepare
+    virtual bool CheckRendererDraw(Renderer*, RenderInfo&) { return true; }  // +0x110: RendererCheck
+    virtual bool CheckRendererCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }  // +0x118: RendererCheckCmd
+    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, void* pProgram, RenderInfo&) {}  // +0x120: ProgramBind
+    virtual void OnProgramBindArgs(nn::gfx::CommandBuffer*, Renderer*, void* pProgram, CallbackDrawArgs&) {}  // +0x128: ProgramBind
+    virtual void OnRendererBind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}  // +0x130: RendererBind
+    virtual void OnRendererBindArgs(nn::gfx::CommandBuffer*, Renderer*, s32 drawPass, u64 methodMask, CallbackDrawArgs&) {}  // +0x138: RendererBind
+    virtual void OnPassBind(nn::gfx::CommandBuffer*, Renderer*, s32 drawPass, u64 passBit, CallbackDrawArgs&) {}  // +0x140: PassBind
+    virtual void OnRendererPost(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}  // +0x148: RendererPost
+    virtual bool CheckCompute(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) { return true; }  // +0x150: ComputeCheck
+    virtual void OnComputeProgram(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x158: ComputeProgram
+    virtual void OnComputeBind(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x160: ComputeBind
+    virtual void OnComputePost(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x168: ComputePost
+    virtual void OnEmitterSetCalcBegin(EmitterSet*, EmitterSetCalcInfo&) {}  // +0x170: EsetCalcBegin
+    virtual void OnEmitterSetCalcEnd(EmitterSet*, EmitterSetCalcInfo&) {}  // +0x178: EsetCalcEnd
+    virtual void OnEmitterCalcBegin(Emitter*, EmitterCalcInfo&) {}  // +0x180: EmitterCalcBegin
+    virtual void OnEmitterCalcEnd(Emitter*, EmitterCalcInfo&) {}  // +0x188: EmitterCalcEnd
+    virtual void OnEmitterSetDrawBegin(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}  // +0x190: EsetBegin
+    virtual void OnEmitterSetDrawEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}  // +0x198: EsetEnd
+    virtual void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, Emitter*, RenderInfo&) {}  // +0x1a0: EmitterBegin
+    virtual void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, Emitter*, RenderInfo&) {}  // +0x1a8: EmitterEnd
+    virtual void OnEvent49(void*, void*, void*) {}  // +0x1b0: Event49
+    virtual void OnEvent50(void*, void*, void*) {}  // +0x1b8: Event50
+    virtual void OnComputeBegin(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x1c0: ComputeBegin
+    virtual void OnComputeEnd(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x1c8: ComputeEnd
+    virtual bool UsesPassBind() const { return false; }  // +0x1d0
+    virtual bool UsesEmitterSetInit() const { return false; }  // +0x1d8
+    virtual bool UsesEmitterSetValuesInit() const { return false; }  // +0x1e0
+    virtual bool UsesEmitterSetEmittersInit() const { return false; }  // +0x1e8
+    virtual bool UsesEmitterSetInitEnd() const { return false; }  // +0x1f0
+    virtual bool UsesEmitterSetDestroy() const { return false; }  // +0x1f8
+    virtual bool UsesEmitterInit() const { return false; }  // +0x200
+    virtual bool UsesEmitterModulesInit() const { return false; }  // +0x208
+    virtual bool UsesEmitterStart() const { return false; }  // +0x210
+    virtual bool UsesEmitterAttributeBind() const { return false; }  // +0x218
+    virtual bool UsesEmitterDestroy() const { return false; }  // +0x220
+    virtual bool UsesModuleCreate() const { return false; }  // +0x228
+    virtual bool UsesModuleInit() const { return false; }  // +0x230
+    virtual bool UsesModuleStart() const { return false; }  // +0x238
+    virtual bool UsesModuleAttributeBind() const { return false; }  // +0x240
+    virtual bool UsesModuleDestroy() const { return false; }  // +0x248
+    virtual bool UsesRendererCreate() const { return false; }  // +0x250
+    virtual bool UsesRendererInit() const { return false; }  // +0x258
+    virtual bool UsesRendererStart() const { return false; }  // +0x260
+    virtual bool UsesRendererAttributeBind() const { return false; }  // +0x268
+    virtual bool UsesRendererDestroy() const { return false; }  // +0x270
+    virtual bool UsesDrawModuleCreate() const { return false; }  // +0x278
+    virtual bool UsesEvent22() const { return false; }  // +0x280
+    virtual bool UsesParticleInit() const { return false; }  // +0x288
+    virtual bool UsesParticleKill() const { return false; }  // +0x290
+    virtual bool UsesEmitterSetState() const { return false; }  // +0x298
+    virtual bool UsesEmitterState() const { return false; }  // +0x2a0
+    virtual bool UsesEvent27() const { return false; }  // +0x2a8
+    virtual bool UsesEmitterGpuWrite() const { return false; }  // +0x2b0
+    virtual bool UsesEmitterSetDrawCheck() const { return false; }  // +0x2b8
+    virtual bool UsesEmitterDrawCheck() const { return false; }  // +0x2c0
+    virtual bool UsesRendererPrepare() const { return false; }  // +0x2c8
+    virtual bool UsesRendererDrawCheck() const { return false; }  // +0x2d0
+    virtual bool UsesRendererCommandCheck() const { return false; }  // +0x2d8
+    virtual bool UsesProgramBind() const { return false; }  // +0x2e0
+    virtual bool UsesRendererBind() const { return false; }  // +0x2e8
+    virtual bool UsesRendererPost() const { return false; }  // +0x2f0
+    virtual bool UsesComputeCheck() const { return false; }  // +0x2f8
+    virtual bool UsesComputeProgram() const { return false; }  // +0x300
+    virtual bool UsesComputeBind() const { return false; }  // +0x308
+    virtual bool UsesComputePost() const { return false; }  // +0x310
+    virtual bool UsesEmitterSetCalcBegin() const { return false; }  // +0x318
+    virtual bool UsesEmitterSetCalcEnd() const { return false; }  // +0x320
+    virtual bool UsesEmitterCalcBegin() const { return false; }  // +0x328
+    virtual bool UsesEmitterCalcEnd() const { return false; }  // +0x330
+    virtual bool UsesEmitterSetDrawBegin() const { return false; }  // +0x338
+    virtual bool UsesEmitterSetDrawEnd() const { return false; }  // +0x340
+    virtual bool UsesEmitterDrawBegin() const { return false; }  // +0x348
+    virtual bool UsesEmitterDrawEnd() const { return false; }  // +0x350
+    virtual bool UsesEvent49() const { return false; }  // +0x358
+    virtual bool UsesEvent50() const { return false; }  // +0x360
+    virtual bool UsesComputeBegin() const { return false; }  // +0x368
+    virtual bool UsesComputeEnd() const { return false; }  // +0x370
 };
 static_assert(sizeof(CallbackObject) == 0x08);
 
+// One event's callback objects (f_812b1720 and its siblings make one)
 struct CallbackList {
-    CallbackObject* const* ppItems = nullptr;
+    CallbackObject** ppItems = nullptr;
     s32 count = 0;
-    u8 reserved0c[0x0c] = {};
+    s32 capacity = 0;
+    u8 isSetUp = 0;
+    u8 isFreeNeeded = 0;
+    u8 reserved12[6] = {};
 
     bool IsPresent() const { return count != 0; }
     s32 size() const { return count > 0 ? count : 0; }
@@ -308,6 +419,7 @@ struct CallbackList {
 };
 static_assert(sizeof(CallbackList) == 0x18);
 static_assert(NN_OFFSETOF(CallbackList, count) == 0x08);
+static_assert(NN_OFFSETOF(CallbackList, isSetUp) == 0x10);
 
 using PassDrawFunction = void (*)(nn::gfx::CommandBuffer* pCmd, PassDrawArgs& args);
 
@@ -321,6 +433,18 @@ static_assert(sizeof(PassDrawCallback) == 0x10);
 using AttributeLayout = ResourceList<const struct AttributeChannelDesc*>;
 static_assert(sizeof(AttributeLayout) == 0x10);
 
+// The indices of a layout's channels, one for each id, larger ids first (f_812eed00: InitIndexSpan). count is the
+// layout's, also when ids repeat
+struct IndexSpan {
+    u16* pIndices = nullptr;
+    s32 count = 0;
+    s32 capacity = 0;
+    u8 isSetUp = 0;
+    u8 isFreeNeeded = 0;
+    u8 reserved12[6] = {};
+};
+static_assert(sizeof(IndexSpan) == 0x18);
+
 class Resource;
 struct EmitterOwner;
 struct EmitterOwnerState;
@@ -329,9 +453,11 @@ struct EmitterSetOwnerState {
     const EmitterOwnerState* const* ppEmitterOwners = nullptr;  // +0x08
     s32 emitterCount = 0;                                  // +0x10
     s32 emitterStride = 0;                                 // +0x14
-    u8 reserved18[0x28 - 0x18] = {};
-    AttributeLayout layout{};                              // +0x28
-    u8 reserved38[0x5c - 0x38] = {};
+    AttributeLayout ownerLayout{};                         // +0x18: the set owner's channels
+    AttributeLayout layout{};                              // +0x28: each set's
+    mutable s32 referenceCount = 0;                        // +0x38
+    u8 reserved3c[0x58 - 0x3c] = {};
+    s32 ownerRecordSize = 0;                               // +0x58
     s32 recordSize = 0;                                    // +0x5c
     u8 ready = 0;                                          // +0x60
     u8 reserved61[7] = {};
@@ -339,38 +465,7 @@ struct EmitterSetOwnerState {
 static_assert(sizeof(EmitterSetOwnerState) == 0x68);
 static_assert(NN_OFFSETOF(EmitterSetOwnerState, ready) == 0x60);
 
-struct EmitterSetOwner {
-    u8 reserved00[0x18] = {};
-    const char* pName = nullptr;
-    u64 nameLength = 0;
-    EmitterOwner* const* ppEmitterOwners = nullptr;
-    u8 reserved30[0x40 - 0x30] = {};
-    const Resource* pResource = nullptr;   // +0x40
-    const EmitterSetOwnerState* pState = nullptr;
-    u8 reserved50 = 0;
-    u8 isOccluderCulled = 0;           // +0x51
-    u8 reserved52[0xe8 - 0x52] = {};
-    TemporaryBuffer buffer{};
-    u8 reserved178[0x1c0 - 0x178] = {};
-    AlignedSize memorySize{};          // +0x1c0: a set's, without its emitters'
-    u8 reserved1d0[0x1e0 - 0x1d0] = {};
-    const s32* pDrawOrder = nullptr;   // +0x1e0: the emitters, by index
-    s32 drawOrderCount = 0;            // +0x1e8
-    s32 drawOrderCapacity = 0;         // +0x1ec
-    u8 drawOrderSetUp = 0;             // +0x1f0
-    u8 drawOrderFreeNeeded = 0;        // +0x1f1
-    u8 reserved1f2[6] = {};            // +0x1f2
-    void* pEmitterOwnerMemory = nullptr;   // +0x1f8
-    u64 emitterOwnerMemorySize = 0;        // +0x200
-    u8 reserved208[0x220 - 0x208] = {};    // +0x208
 
-    bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
-};
-static_assert(sizeof(EmitterSetOwner) == 0x220);
-static_assert(NN_OFFSETOF(EmitterSetOwner, memorySize) == 0x1c0);
-static_assert(NN_OFFSETOF(EmitterSetOwner, pDrawOrder) == 0x1e0);
-static_assert(NN_OFFSETOF(EmitterSetOwner, pState) == 0x48);
-static_assert(NN_OFFSETOF(EmitterSetOwner, buffer) == 0xe8);
 
 
 struct EmitterOwnerState {
@@ -435,6 +530,9 @@ struct ChannelValue {
     u32 reserved0c = 0;
     ChannelAnimation animation{};
 };
+
+static_assert(NN_OFFSETOF(ChannelValue, animation) == 0x10);
+static_assert(NN_OFFSETOF(ChannelValue, animation) + NN_OFFSETOF(ChannelAnimation, kind) == 0x18);
 
 struct AttributeChannel {
     u64 id = 0;
@@ -508,10 +606,13 @@ struct ParticleAttributeBuffer {
 
     bool IsEmpty() const { return channelCount == 0; }   // f_812f0110
     /// vfx_Channel.cpp (f_812ef8c0): its table of channels
-    bool InitChannels(LinearAllocator& allocator, const AttributeLayout& layout, std::string_view name);
+    bool InitChannels(Allocator& allocator, const AttributeLayout& layout, std::string_view name);
     /// vfx_Channel.cpp (f_812efb80): its records, with the channels' first values
-    bool InitRecords(LinearAllocator& allocator, u8* pBuffer, u64 bufferSize, const AttributeLayout& layout,
+    bool InitRecords(Allocator& allocator, u8* pBuffer, u64 bufferSize, const AttributeLayout& layout,
                      s64 recordStride, const AttributeBufferInitInfo& info, s32 count, std::string_view name);
+    /// vfx_Channel.cpp: forgets its memory (f_812f0060), or gives it back to where it came from (f_812eff80)
+    void Reset();
+    void Finalize(Heap& allocator);
     /// Where a channel of this type is (unchanged when there is none). kind: at least this one
     void FindChannel(ParticleAttributeRef* pOut, u64 id, AttributeType type, s32 kind);
     /// A value that all of them share (vfx_channel_table_find)
@@ -519,6 +620,8 @@ struct ParticleAttributeBuffer {
     FindResult FindWritableValue(void** ppOut, u64 id, AttributeType type, s32 kind = 1);
     FindResult FindFloat(const f32** ppOut, u64 id) const;
     FindResult FindParticleAttribute(ParticleAttributeRef* pOut, u64 id, AttributeType type);
+    /// The channel itself (f_814640c0)
+    FindResult FindChannelEntry(const AttributeChannel** ppOut, u64 id, AttributeType type, s32 kind = 1) const;
 
 private:
     static const AttributeChannel& GetChannel(const ChannelValue& value) {
@@ -539,6 +642,72 @@ static_assert(NN_OFFSETOF(ParticleAttributeBuffer, channelCount) == 0x70);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, stride) == 0x10);
 static_assert(NN_OFFSETOF(ParticleAttributeBuffer, dirtyBegin) == 0x20);
 static_assert(sizeof(ParticleAttributeBuffer) == 0x90);
+
+// The engine's set owner (f_81271230; f_81271340 sets it up, f_81271f80 releases it). Its values are
+// found by the channel's own name, and with no parent to ask after it
+struct EmitterSetOwner final : public ValueSource {
+    FindResult FindFloat(const f32** ppOut, std::string_view name) override;
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name) override;
+    FindResult FindInt(const s32** ppOut, std::string_view name) override;
+    FindResult FindBool(const u8** ppOut, std::string_view name) override;
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
+    FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+
+    ParticleAttributeBuffer* pValues = &attributes;   // +0x08
+    ValueSource* pParent = nullptr;                    // +0x10: none
+    const char* pName = nullptr;                       // +0x18
+    u64 nameLength = 0;
+    EmitterOwner** ppEmitterOwners = nullptr;          // +0x28
+    s32 emitterOwnerCount = 0;
+    s32 emitterOwnerCapacity = 0;
+    u8 isEmitterOwnerListSetUp = 0;                    // +0x38
+    u8 isEmitterOwnerListFreeNeeded = 0;
+    u8 reserved3a[6] = {};
+    const Resource* pResource = nullptr;               // +0x40
+    const EmitterSetOwnerState* pState = nullptr;
+    u8 isReady = 0;                                    // +0x50
+    u8 isOccluderCulled = 0;                           // +0x51: an emitter ends, or its end is ignored
+    u8 reserved52[6] = {};
+    ParticleAttributeBuffer attributes;                // +0x58: the set's own values
+    TemporaryBuffer buffer{};                          // +0xe8
+    s64 bufferPoolOffset = 0;                          // +0x178
+    u64 bufferPoolSize = 0;
+    u8 isInPool = 0;                                   // +0x188
+    u8 reserved189[7] = {};
+    const u8* pIsBoundingDisabled = nullptr;           // +0x190: null when the file has none
+    const f32* pBoundingRadius = nullptr;
+    const nn::util::Float3* pBoundingOffset = nullptr;
+    const f32* pSortingOffset = nullptr;
+    u8* pValueMemory = nullptr;                        // +0x1b0
+    u64 valueMemorySize = 0;
+    AlignedSize memorySize{};          // +0x1c0: a set's, without its emitters' (f_8126ea70)
+    AlignedSize gpuMemorySize{};       // +0x1d0: none (f_8126eb50)
+    s32* pDrawOrder = nullptr;         // +0x1e0: the emitters a renderer draws, by index
+    s32 drawOrderCount = 0;            // +0x1e8
+    s32 drawOrderCapacity = 0;         // +0x1ec
+    u8 drawOrderSetUp = 0;             // +0x1f0
+    u8 drawOrderFreeNeeded = 0;        // +0x1f1
+    u8 reserved1f2[6] = {};            // +0x1f2
+    void* pEmitterOwnerMemory = nullptr;   // +0x1f8
+    u64 emitterOwnerMemorySize = 0;        // +0x200
+    IndexSpan recordIndices{};             // +0x208: of the sets' channels (EmitterSetOwnerState::layout)
+
+    bool IsReady() const { return pState ? ((pState->ready & 1u) != 0) : false; }
+};
+static_assert(sizeof(EmitterSetOwner) == 0x220);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pName) == 0x18);
+static_assert(NN_OFFSETOF(EmitterSetOwner, ppEmitterOwners) == 0x28);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pState) == 0x48);
+static_assert(NN_OFFSETOF(EmitterSetOwner, attributes) == 0x58);
+static_assert(NN_OFFSETOF(EmitterSetOwner, buffer) == 0xe8);
+static_assert(NN_OFFSETOF(EmitterSetOwner, bufferPoolOffset) == 0x178);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pIsBoundingDisabled) == 0x190);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pValueMemory) == 0x1b0);
+static_assert(NN_OFFSETOF(EmitterSetOwner, memorySize) == 0x1c0);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pDrawOrder) == 0x1e0);
+static_assert(NN_OFFSETOF(EmitterSetOwner, pEmitterOwnerMemory) == 0x1f8);
+static_assert(NN_OFFSETOF(EmitterSetOwner, recordIndices) == 0x208);
 
 // The slots of one compute program's binds
 struct ComputeVariation {
@@ -576,7 +745,7 @@ struct ModuleFactory;
 struct EmitterOwnerInitInfo;
 struct MaxParticleArgs;
 
-struct EmitterOwner : public ValueSource {
+struct EmitterOwner final : public ValueSource {
     FindResult FindFloat(const f32** ppOut, std::string_view name) override;
     FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name) override;
     FindResult FindInt(const s32** ppOut, std::string_view name) override;
@@ -617,7 +786,7 @@ struct EmitterOwner : public ValueSource {
     u8 isModuleResourceCountKept = 0;
     u8 unka9 = 0;
     u8 reservedaa[6] = {};
-    RendererModuleResource* const* ppRendererResources = nullptr;
+    RendererResource* const* ppRendererResources = nullptr;
     s32 rendererResourceCount = 0;
     s32 rendererResourceCapacity = 0;
     u8 isRendererResourceCountKept = 0;
@@ -684,6 +853,8 @@ struct EmitterOwner : public ValueSource {
 
     /// f_81267bc0 (vfx_EmitterOwner.cpp): its values, modules, renderers and compute shader. False: no effect.
     bool Init(const EmitterOwnerState& state, const EmitterOwnerInitInfo& info, std::string_view name);
+    /// f_81269920 (vfx_EmitterOwner.cpp): gives back its modules, renderers and GPU buffer
+    void Finalize(const struct EmitterOwnerFinalizeInfo& info);
     s32 CalcLifespan() const;                                           // f_812686a0
     s32 CalcParticleCapacity(s32 lifespan) const;                       // f_812687a0
     s32 CountListEntries() const;                                       // f_81269860
@@ -831,12 +1002,25 @@ public:
     FindResult FindWritableFloat(f32** ppOut, std::string_view name) override;
     FindResult FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) override;
     FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
+    // A particle value by its channel's id (vtable +0xd0)
+    /// The channel with this id among its values, then its owner's (f_81265670, f_812657b0, f_81265990, f_81263ff0)
+    FindResult FindChannel(const AttributeChannel** ppOut, u64 id, AttributeType type) const;
+    FindResult FindParticleInt(ParticleAttributeRef* pOut, u64 id);   // f_81263ff0
+    u64 CalcChannelId(std::string_view name) const;
+    void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_AttributeBuffer.FindChannel(pOut, id, AttributeType_Float3, 1); }
 
     EmitterCalcType GetCalcType() const { return m_CalcType; }
     bool IsCpuEmitter() const { return m_CalcType == EmitterCalcType_Cpu; }
     bool IsComputeEmitter() const { return m_CalcType == EmitterCalcType_Compute; }
     /// A value of one of its renderers (vfx_renderer_find_float). Its own values first, then its owner's
+    // A value of one of its renderers: "<the renderer's class>/<name>" in its own, its emitter and its owner's values
+    // (the renderer's vtable +0x18 / +0x40 / +0x48)
+    FindResult FindRendererValue(const void** ppOut, const RendererData& renderer, std::string_view name,
+                                 AttributeType type) const;
     FindResult FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const;
+    FindResult FindRendererInt(const s32** ppOut, const RendererData& renderer, std::string_view name) const;
+    FindResult FindRendererBool(const u8** ppOut, const RendererData& renderer, std::string_view name) const;
+    void SetComputeMask(u64 mask) { m_ComputeMask = mask; }   // f_8055a200
     u64 GetMethodMask() const { return m_MethodMask; }
     s32 GetLiveCount() const { return m_LiveCount; }
     s32 GetParticleCapacity() const { return m_ComputeParticleCount; }   // the particle record count (the ring's size)
@@ -845,6 +1029,8 @@ public:
     ParticleAttributeRef GetLifespanAttribute() const { return m_LifespanAttribute; }     // f_805eabc0
     ParticleAttributeRef GetPositionAttribute() const { return m_PositionAttribute; }     // f_8003d220
     void SetShapeType(s32 type) { m_ShapeType = type; }   // f_81262890
+    void SetShapeMeshId(u64 id) { m_ShapeMeshId = id; }   // f_812628a0
+    void Destroy(const struct EmitterDestroyInfo& info);   // f_8125e860
     s32 GetShapeType() const { return m_ShapeType; }
     const ParticleAttributeBuffer& GetAttributeBuffer() const { return m_AttributeBuffer; }
     const ParticleLifeSlot* GetLifeSlots() const { return m_pLifeSlots; }
@@ -885,8 +1071,11 @@ public:
     }
 
     ParticleAttributeRef GetDirectionAttribute() const { return m_DirectionAttribute; }   // f_805ec900
+    ParticleAttributeRef GetDeltaAttribute() const { return m_DeltaAttribute; }           // f_812605d0
     ParticleAttributeRef GetRandomMomentumAttribute() const { return m_RandomMomentumAttribute; }
     bool IsFadingIn() const { return m_IsFadingIn != 0; }   // f_81262850
+    bool IsStopping() const { return m_IsStopping != 0; }   // f_81260450
+    bool IsEmissionStopped() const { return m_IsEmissionStopped != 0; }   // f_81262860
     ParticleAttributeRef GetSlot18Attribute() const { return m_Slot18Attribute; }         // f_805e9f90
     ParticleAttributeRef GetSlot1cAttribute() const { return m_Slot1cAttribute; }         // f_805ea930
     ParticleAttributeRef GetSlot20Attribute() const { return m_Slot20Attribute; }         // f_805e9f70
@@ -909,6 +1098,11 @@ public:
     /// The emitter's scale, rotation and translation, without its set's matrix
     nn::util::MatrixColumnMajor4x3f CalcLocalMatrix() const;
     nn::util::MatrixColumnMajor4x3f CalcLocalUnitMatrix() const;   // without the scale
+    /// f_812620e0: a particle's emitter matrix by the emitter's follow type: the kept set matrix times the local one
+    /// now, or the rows the particle kept (PosOnly: at the emitter's position now)
+    nn::util::MatrixColumnMajor4x3f CalcParticleEmitterMatrix(const ParticleAccessor& particle) const;
+    /// f_81262490: the same with its axes made unit length (all four lanes of each; a zero axis stays zero)
+    nn::util::MatrixColumnMajor4x3f CalcParticleEmitterRotation(const ParticleAccessor& particle) const;
     /// The first particle record from start on (around the ring) whose particle is dead; -1: all live
     s32 FindDeadRecord(s32 start) const;
     /// Emits a batch of particles. False when the records ran out.
@@ -1148,7 +1342,8 @@ private:
     nn::util::MatrixColumnMajor4x3f m_SetMatrix{};    // +0xac0: the set's matrix the emitter keeps (f_812620c0)
     nn::util::MatrixColumnMajor4x3f m_PreviousSetMatrix{};
     s32 m_ShapeType = 0;   // +0xb40
-    u8 m_Reservedb44[0xc] = {};
+    u32 m_Reservedb44 = 0;
+    u64 m_ShapeMeshId = 0;   // +0xb48: the mesh shape's mesh
 
     friend struct SystemLayoutAssert;
 };
@@ -1172,6 +1367,9 @@ struct EmitterSlot {
     u32 reserved2c = 0;
 };
 static_assert(sizeof(EmitterSlot) == 0x30);
+static_assert(NN_OFFSETOF(EmitterSlot, gpuOffset) == 0x10);
+static_assert(NN_OFFSETOF(EmitterSlot, hasGpuMemory) == 0x20);
+static_assert(NN_OFFSETOF(EmitterSlot, startDelay) == 0x28);
 
 class EmitterSet : public ValueSource {
 public:
@@ -1186,7 +1384,13 @@ public:
     FindResult FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) override;
 
     bool IsAlive() const { return m_Alive == 1u; }
+    bool IsInitPending() const { return m_IsInitPending != 0; }   // +0x19
     bool IsFinished() const { return (m_IsFinished & 1u) != 0; }
+    s32 GetNumber() const { return m_Number; }
+    void SetIndex(s32 index) { m_Index = index; }
+    s32 GetGroupIndex() const { return m_GroupIndex; }
+    bool IsFading() const { return m_IsFading != 0; }
+    void SetRecreated() { m_Value0b8 = 1; }
     bool IsOwnerGated() const { return (m_OwnerGated & 1u) != 0; }
     bool IsOccluderCullEnabled() const { return m_OccluderCull == 1u; }
     bool IsViewCullEnabled() const { return m_ViewCull == 1u; }
@@ -1218,6 +1422,9 @@ public:
     const f32 (*GetWorldMatrix() const)[4] { return m_World; }
     const f32* GetScale() const { return m_Scale; }
     const u8* GetCullState() const { return m_pCullState; }
+    // The game's data for the set (gsys::VfxSetUserData; the cull state's bytes are its)
+    void* GetUserData() const { return const_cast<u8*>(m_pCullState); }
+    void SetUserData(void* pData) { m_pCullState = static_cast<const u8*>(pData); }   // f_81271150
     u64 GetValue360() const { return m_Value360; }
     f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
     f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
@@ -1249,13 +1456,14 @@ public:
     /// vfx_eset_create (vfx_EmitterSetCreate.cpp): its memory, its emitters' objects and its first values. Init comes
     /// later, on a calculation thread. False: no room.
     bool Create(const EmitterSetOwner& owner, s32 number, const struct EmitterSetCreateInfo& info);
+    void Destroy(const struct EmitterSetDestroyInfo& info);   // f_81270220
     /// vfx_eset_init (vfx_EmitterSetInit.cpp): its values' buffers, its emitters. False: the set ends.
     bool Init(EmitterSetCalcInfo& info);
     /// f_8126ff40: its emitters that start later
     void InitPendingEmitters(EmitterSetCalcInfo& info);
 
     /// Adds an emitter's frame to the set's counts and masks
-    void AddCalcedEmitter(const Emitter& emitter);
+    void AddCalcedEmitter(Emitter& emitter, const EmitterCalcInfo& info);
     void AddToResult(CoreCalcResult& result) const;
     /// Whether an end that waited can be carried out now, and which
     bool TakePendingFinish(bool* pOutIsFinish);
@@ -1271,7 +1479,7 @@ public:
         return matrix;
     }
     nn::util::Float4 GetColor() const { return m_Color; }       // vfx_eset_color_get
-    nn::util::Float4 GetVector330() const { return m_Vector330; }
+    nn::util::Float4 GetVector330() const { return m_Vector330; }   // f_812710b0: the magnets' target
     const nn::util::Float4& GetParticleScale() const { return m_ParticleScale; }
     const nn::util::Float4& GetAxisLengths() const { return m_AxisLengths; }
     const nn::util::Float4& GetVector2c0() const { return m_Vector2c0; }
@@ -1406,126 +1614,170 @@ private:
     u64 m_Value4c0 = 0;
     s32 m_Value4c8 = 0;
     u32 m_Reserved4cc = 0;
+    u8 m_Reserved4d0[0x10] = {};
 
     friend struct SystemLayoutAssert;
 };
 
-// What the calc jobs get from the system's resource at +0x5b8
+// What the calc jobs get from the system's resource at +0x5b8 (RuntimeManager)
 struct CalcResource {
     u8 reserved00[0x10] = {};
-    CurveFunctionSource* pCurveFunctions = nullptr;   // f_81277290
+    CurveFunctionSource* pCurveFunctions = nullptr;   // +0x10 (f_81277290)
+    ModuleFactory* pModuleFactory = nullptr;          // +0x18
 };
 
 struct SystemInfo;
 struct TextureResource;
 
 /// Where GPU memory comes from
+/// GPU memory: places in a memory pool. The engine's interface (DefaultMemoryPoolHeap's vtable), the slots libs calls;
+/// the others (+0x28 all frees done, +0x30 every deferred free now, +0x40..+0x50 and +0x60 its sizes) have no caller
 class GpuHeap {
 public:
-    virtual s64 Allocate(u64 size, u64 alignment) { return -1; }   // returns where in the pool; < 0: no room
-    virtual void* GetMemoryPool() { return nullptr; }
-    virtual u32 GetMemoryPoolType() { return 0; }
-
-protected:
-    ~GpuHeap() = default;
+    virtual ~GpuHeap() = default;                                       // +0x00, +0x08
+    virtual s64 Allocate(u64 size, u64 alignment) { return -1; }        // +0x10: where in the pool; < 0: no room
+    virtual void Free(s64) {}                                           // +0x18
+    virtual void Swap() {}                                              // +0x20
+    virtual void* GetMemoryPool() { return nullptr; }                   // +0x38
+    virtual u32 GetMemoryPoolType() { return 0; }                       // +0x58
 };
 
-class HeapBase {
-public:
-    virtual void Reserved0() {}
-
-protected:
-    ~HeapBase() = default;
-};
-class Heap : public HeapBase, public Allocator {
-protected:
-    ~Heap() = default;
-};
-static_assert(sizeof(Heap) == 0x10);
 
 /// Finds a texture that the effect file does not have, by its number
-using TextureFallbackFunction = void (*)(const TextureResource** ppOut, u64 textureId, u64 userData);
+/// The game's code that finds a texture a file lacks, called as (const TextureResource** ppOut, u64 textureId, u64
+/// userData): the game puts it in the context itself
+using TextureFallbackFunction = const void*;
+using TextureReleaseFunction = const void*;
 
 /// What every system's effects share
 struct InitContext {
     const nn::gfx::Device* pDevice = nullptr;
     Random random{};                                   // +0x08 (f_81277640)
     u64 unk28 = 0;                                     // f_81277630
-    Heap* pHeap = nullptr;                             // the files and what is made from them (f_8087d9e0)
-    Heap* pSetHeap = nullptr;                          // the sets (f_80ba11b0)
+    // The heaps as the engine sees them (the game reads them back: f_8087d9e0, f_80ba11b0). Libs allocates through
+    // GetHostHeap / GetHostSetHeap, never through these
+    Heap* pHeap = nullptr;                             // the files and what is made from them
+    Heap* pSetHeap = nullptr;                          // the sets
     GpuHeap* pGpuHeap = nullptr;
     GpuHeap* pGpuHeap2 = nullptr;
     u8 reserved50[0x20] = {};
     TextureFallbackFunction pTextureFallback = nullptr;
-    u8 reserved78[8] = {};
+    TextureReleaseFunction pTextureRelease = nullptr;   // +0x78 (f_81277670): gives back what the fallback gave
     u8 ready = 0;
     u8 reserved81[7] = {};
 
     bool Init(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const SystemInfo& info,
               std::string_view name);
     void Finalize();
+    /// The heaps libs allocates from: its system's (a context is only ever its system's member, System +0x5c0)
+    Heap* GetHostHeap() const;
+    Heap* GetHostSetHeap() const;
 };
 static_assert(sizeof(InitContext) == 0x88);
 static_assert(NN_OFFSETOF(InitContext, pGpuHeap) == 0x40);
 static_assert(NN_OFFSETOF(InitContext, pTextureFallback) == 0x70);
 
-struct SystemGpuInfo {
-    u8 reserved00[0x78] = {};
-    s32 bufferCount = 0;                // the GPU buffers one after the other
-    u32 reserved7c = 0;
+struct EmitterDestroyInfo {
+    InitContext* pContext = nullptr;   // +0x00
+    System* pSystem = nullptr;         // +0x08
+    EmitterSet* pEmitterSet = nullptr; // +0x10
+    u64 unk18 = 0;                     // +0x18
 };
-static_assert(sizeof(SystemGpuInfo) == 0x80);
+static_assert(sizeof(EmitterDestroyInfo) == 0x20);
+
+struct EmitterSetHandle {
+    EmitterSet* pSet = nullptr;   // +0x00
+    s32 number = -1;              // +0x08
+    s32 groupIndex = -1;          // +0x0c
+    s32 resourceId = -1;          // +0x10
+    u32 reserved14 = 0;           // +0x14
+};
+static_assert(sizeof(EmitterSetHandle) == 0x18);
+
+struct EmitterSetDestroyInfo {
+    InitContext* pContext = nullptr;   // +0x00
+    System* pSystem = nullptr;         // +0x08
+    u64 unk10 = 0;                     // +0x10
+};
+static_assert(sizeof(EmitterSetDestroyInfo) == 0x18);
 
 struct SystemInfo {
-    u8 reserved00[0x50] = {};
+    u8 reserved00[0x10] = {};
+    u64 values[8] = {};                 // +0x10..+0x48: Initialize copies them to the System's +0x960
     u64 gpuHeapSize = 0;                // +0x50
     u64 gpuHeap2Size = 0;               // +0x58
-    u64 temporaryBufferSize = 0;        // +0x60
-    u64 sortBufferSize = 0;             // +0x68
-    u64 reserved70 = 0;                 // +0x70
+    u64 sortBufferSize = 0;             // +0x60: each worker's sort storage (f_812baf30)
+    u64 sortBufferAlignment = 0;        // +0x68 (f_812baf40)
+    u64 temporaryBufferSize = 0;        // +0x70: each worker's ring buffer, one copy
     s32 bufferCount = 2;                // +0x78
     s32 groupCount = 0;                 // +0x7c
     s32 coreCount = 1;                  // +0x80
     s32 coreCountA = 1;                 // +0x84
     s32 coreCountB = 1;                 // +0x88
-    u32 reserved8c = 0;                 // +0x8c
-    s32 maxEmitterSetCount = 0;         // +0x90
-    u8 reserved94[0xc8 - 0x94] = {};
+    s32 maxEmitterSetCount = 0;         // +0x8c (f_8087bec0)
+    s32 maxResourceCount = 0;           // +0x90 (f_812baed0)
+    s32 internalResourceCount = 0;      // +0x94 (f_812baf50)
+    s32 ringBufferPoolProperty = 0;     // +0x98: the ring buffers' memory pools' flags (f_812baf60)
+    s32 ringBufferGpuAccess = 0;        // +0x9c: the ring buffers' use (f_812baf70)
+    u8 reservedA0[0xc4 - 0xa0] = {};
+    u8 ringBuffersForBothCores = 0;     // +0xc4: a ring buffer for each core of A and of B, else max(A, B) (f_812baf80)
+    u8 sortStoragesForBothCores = 0;    // +0xc5: a sort storage for each core of A and of B, else max(cores, R)
+    u8 reservedC6[2] = {};              // (Initialize copies 0xc6 bytes)
 };
 static_assert(sizeof(SystemInfo) == 0xc8);
+static_assert(NN_OFFSETOF(SystemInfo, values) == 0x10);
+static_assert(NN_OFFSETOF(SystemInfo, ringBuffersForBothCores) == 0xc4);
+static_assert(NN_OFFSETOF(SystemInfo, temporaryBufferSize) == 0x70);
+static_assert(NN_OFFSETOF(SystemInfo, ringBufferPoolProperty) == 0x98);
 
+/// The System's copy of its SystemInfo (+0x4f0)
+struct SystemGpuInfo : SystemInfo {};
+static_assert(sizeof(SystemGpuInfo) == 0xc8);
+
+// What RuntimeManager::Initialize (f_80f6bcb0) is given; a null one is made (f_81277300, f_81277310)
 struct RuntimeManagerInfo {
-    CurveFunctionSource* pCurveFunctions = nullptr;   // +0x00
-    ModuleFactory* pModuleFactory = nullptr;          // +0x08
+    ModuleFactory* pModuleFactory = nullptr;          // +0x00
+    CurveFunctionSource* pCurveFunctions = nullptr;   // +0x08
 };
 static_assert(sizeof(RuntimeManagerInfo) == 0x10);
 
 class RuntimeManager {
 public:
     bool Initialize(const RuntimeManagerInfo& info);
+    /// f_812772a0: the factory from now on; a default one the manager made goes back to its heap
+    void SetModuleFactory(ModuleFactory* pFactory);
     void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }
     CurveFunctionSource* GetCurveFunctions() const { return m_pCurveFunctions; }
     ModuleFactory* GetModuleFactory() const { return m_pModuleFactory; }
-    Heap* GetHeap() { return m_pHeap; }
+    Heap* GetHeap() { return m_DefaultHeap.ready != 0 ? &m_DefaultHeap : nullptr; }
     void SetMemory(u8* pMemory, u64 size) {
         m_pHeapMemory = pMemory;
         m_HeapMemorySize = size;
     }
 
 private:
-    struct DefaultHeapState {
-        u8 reserved00[0x10] = {};
-        LinearAllocator allocator{};                   // +0x10..+0x38
-        u8 reserved38[0x80 - 0x38] = {};
-        void* pDefaultHeapImpl = nullptr;             // +0x80
-        u8 reserved88[0x90 - 0x88] = {};
-        u8* pMemory = nullptr;                        // +0x90
-        u8 reserved98[0x118 - 0x98] = {};
+    // The heap the manager makes in its memory (ctor f_80f6bc20, Initialize f_814e5540): its allocator part is at
+    // +0x28, where the engine's defaults are allocated from. It hands out the primary heap's memory.
+    class DefaultHeap final : public Heap {
+    public:
+        StandardHeap primary;                         // +0x10: over the manager's memory
+        void* pObject = nullptr;                      // +0x80: a 0x48-byte object made when the secondary heap has memory
+        u8 reserved88[0x10] = {};                     // +0x88: {vtable, pointer} (users not known)
+        StandardHeap secondary;                       // +0x98: never given memory by the manager
+        u8 reserved108[0x10] = {};                    // +0x108: {vtable, pointer}
         u8 ready = 0;                                 // +0x118
         u8 reserved119[7] = {};
+
+        void Free(void* pPtr) override { primary.Free(pPtr); }
+        void* Allocate(u64 size, u64 alignment) override { return primary.Allocate(size, alignment); }
+        u64 GetFreeSize() const override { return primary.GetAllocatableSize(); }
+        s32 GetAllocationCount() const override { return primary.GetAllocationCount(); }
+        u64 GetUsedSize() const override { return primary.GetUsedSize(); }
+        u64 GetSize() const override { return primary.GetSize(); }
+        bool IsFreeNeeded() override { return true; }
     };
-    static_assert(sizeof(DefaultHeapState) == 0x120);
+    static_assert(sizeof(DefaultHeap) == 0x120);
 
     struct ResourceRegistry {
         u8 ready = 0;                                 // +0x00
@@ -1539,26 +1791,26 @@ private:
     static_assert(sizeof(ResourceRegistry) == 0x38);
 
     RuntimeManagerInfo m_Info{};                      // +0x00
-    ModuleFactory* m_pModuleFactory = nullptr;        // +0x10
-    CurveFunctionSource* m_pCurveFunctions = nullptr; // +0x18
-    DefaultHeapState m_DefaultHeap{};                 // +0x20
+    CurveFunctionSource* m_pCurveFunctions = nullptr; // +0x10
+    ModuleFactory* m_pModuleFactory = nullptr;        // +0x18
+    DefaultHeap m_DefaultHeap{};                      // +0x20
     u8* m_pHeapMemory = nullptr;                      // +0x140
     u64 m_HeapMemorySize = 0;                         // +0x148
     u8 m_IsInitialized = 0;                           // +0x150
     u8 m_Reserved151[7] = {};
-    ResourceRegistry m_Registry{};                    // +0x158
-    Heap* m_pHeap = nullptr;                          // +0x190
+    ResourceRegistry m_Registry{};                    // +0x158; the gsys manager's factory follows at +0x190
 
     friend struct RuntimeManagerLayoutAssert;
 };
 
 struct RuntimeManagerLayoutAssert {
-    static_assert(NN_OFFSETOF(RuntimeManager, m_pModuleFactory) == 0x10);
-    static_assert(NN_OFFSETOF(RuntimeManager, m_pCurveFunctions) == 0x18);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_pCurveFunctions) == 0x10);
+    static_assert(NN_OFFSETOF(RuntimeManager, m_pModuleFactory) == 0x18);
     static_assert(NN_OFFSETOF(RuntimeManager, m_DefaultHeap) == 0x20);
     static_assert(NN_OFFSETOF(RuntimeManager, m_pHeapMemory) == 0x140);
     static_assert(NN_OFFSETOF(RuntimeManager, m_IsInitialized) == 0x150);
     static_assert(NN_OFFSETOF(RuntimeManager, m_Registry) == 0x158);
+    static_assert(sizeof(RuntimeManager) == 0x190);
 };
 
 class System {
@@ -1601,10 +1853,13 @@ public:
     bool InvokeModuleInit(Module* pModule, ModuleResource* pResource, ModuleInitInfo& info);
     bool InvokeModuleStart(Module* pModule, ModuleResource* pResource, ModuleStartInfo& info);
     void InvokeModuleAttributeBind(Module* pModule, ModuleResource* pResource, AttributeBindInfo& info);
-    bool InvokeRendererCreate(Renderer* pRenderer, RendererModuleResource* pResource, RendererCreateInfo& info);
-    bool InvokeRendererInit(Renderer* pRenderer, RendererModuleResource* pResource, RendererInitInfo& info);
-    bool InvokeRendererStart(Renderer* pRenderer, RendererModuleResource* pResource, RendererStartInfo& info);
-    void InvokeRendererAttributeBind(Renderer* pRenderer, RendererModuleResource* pResource, AttributeBindInfo& info);
+    bool InvokeRendererCreate(Renderer* pRenderer, RendererResource* pResource, RendererCreateInfo& info);
+    // f_812ac750, f_812ad3e0: the draw module's creation; false: no renderer
+    bool HasDrawModuleCreateCallbacks() const { return m_DrawModuleCreate.count != 0; }
+    bool InvokeDrawModuleCreate(DrawModule* pModule, DrawModuleResource* pResource, DrawModuleCreateInfo& info);
+    bool InvokeRendererInit(Renderer* pRenderer, RendererResource* pResource, RendererInitInfo& info);
+    bool InvokeRendererStart(Renderer* pRenderer, RendererResource* pResource, RendererStartInfo& info);
+    void InvokeRendererAttributeBind(Renderer* pRenderer, RendererResource* pResource, AttributeBindInfo& info);
     void InvokeEmitterCalcBegin(Emitter* pEmitter, EmitterCalcInfo& info);
     void InvokeEmitterCalcEnd(Emitter* pEmitter, EmitterCalcInfo& info);
     bool HasParticleInitCallbacks() const { return m_ParticleInit.IsPresent(); }
@@ -1633,9 +1888,13 @@ public:
     DrawKeyFunction& DrawKeyFunctionRef() { return m_pDrawKeyFunction; }
     ParticleSortCallback GetParticleSortCallback() const { return m_pParticleSortCallback; }
     ParticleSortCallback& ParticleSortCallbackRef() { return m_pParticleSortCallback; }
+    const void* GetWindCalcOverride() const { return m_pWindCalcOverride; }   // f_812ae190
     TextureBindCallback& TextureBindCallbackARef() { return m_pTextureBindA; }
     TextureBindCallback& TextureBindCallbackBRef() { return m_pTextureBindB; }
 
+    // Builds every event's list of the objects that use it, ordered by priority (f_8087a760). The lists' memory is the
+    // context heap's
+    bool RegisterCallbackObjects(CallbackObject* const* ppObjects, u64 count);
     CallbackList& PassBindCallbacksRef() { return m_PassBind; }
     CallbackList& EsetCheckCallbacksRef() { return m_EsetCheck; }
     CallbackList& EmitterCheckCallbacksRef() { return m_EmitterCheck; }
@@ -1655,13 +1914,32 @@ public:
     void BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core);
     void SortDrawList(s32 core);
     void DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, const DrawContext& ctx, s32 core);
+    void DispatchCompute(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask, const ComputeView& view,
+                         s32 core);
 
 
 
 
+    /// Initialize over the heaps the game built (gsys' VfxSystem, engine objects): the context keeps them, libs
+    /// allocates through their wrappers (GetHostHeap)
+    bool InitializeOverEngineHeaps(const nn::gfx::Device* pDevice, Heap* pGameHeap, Heap* pGameSetHeap,
+                                   const CalcResource* pCalcResource, const SystemInfo& info, std::string_view name);
+    /// The heaps libs allocates from: the wrappers of the game's heaps, or (set up over host heaps) the context's own
+    Heap* GetHostHeap() const;
+    Heap* GetHostSetHeap() const;
+    /// The system a context belongs to
+    static System& FromContext(const InitContext& context);
     bool Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const CalcResource* pCalcResource,
                     const SystemInfo& info, std::string_view name);
     void Finalize();
+    void Swap();
+    /// f_80e64da0: every live set ends now
+    void FinishAllEmitterSets();
+    void WriteGroupGpuData(s32 group, s32 copy);
+    bool EntryResource(const void* pData, s32 id, u64 userData, std::string_view name = "");
+    void ClearResource(s32 id, u64 userData);
+    EmitterSetHandle CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex, u64 userData);
+    EmitterSetHandle RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s32 emitterSetId);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     InitContext& ContextRef() { return m_Context; }
     const InitContext& ContextRef() const { return m_Context; }
@@ -1685,67 +1963,162 @@ private:
     u8 m_Reserved0074[0x80 - 0x74] = {};
     PassDrawCallback m_PassDraw[0x40] = {};
     u8 m_PassDrawEnabled[0x40] = {};
-    ComputeGroup* m_pComputeGroups = nullptr;
+    ComputeGroup* m_pComputeGroups = nullptr;   // +0x4c0: one per core
     s32 m_ComputeGroupCount = 0;
-    u8 m_Reserved04cc[0x4d8 - 0x4cc] = {};
-    s32* m_pComputeCounts = nullptr;
-    u8 m_Reserved04e0[0x4f0 - 0x4e0] = {};
-    SystemGpuInfo m_GpuInfo{};          // +0x4f0 (f_812ac540)
-    u8 m_Reserved0570[0x5b8 - 0x570] = {};
+    s32 m_ComputeGroupCapacity = 0;
+    u8 m_IsComputeGroupsReady = 0;
+    u8 m_IsComputeGroupsFreeNeeded = 0;
+    u8 m_Reserved04d2[0x4d8 - 0x4d2] = {};
+    s32* m_pComputeCounts = nullptr;            // +0x4d8: one per core
+    s32 m_ComputeCountCount = 0;
+    s32 m_ComputeCountCapacity = 0;
+    u8 m_IsComputeCountsReady = 0;
+    u8 m_IsComputeCountsFreeNeeded = 0;
+    u8 m_Reserved04ea[0x4f0 - 0x4ea] = {};
+    SystemGpuInfo m_GpuInfo{};          // +0x4f0 (f_812ac540): the SystemInfo
     const CalcResource* m_pCalcResource = nullptr;
+    struct EmitterSetPool {
+        Heap* pHeap = nullptr;          // +0x00
+        u8 ready = 0;                   // +0x08
+        u8 reserved09[3] = {};
+        s32 nextCursor = 0;             // +0x0c
+        EmitterSet* pSets = nullptr;    // +0x10
+        s32 count = 0;                  // +0x18
+        s32 capacity = 0;               // +0x1c
+        u8 arrayReady = 0;              // +0x20
+        u8 isFreeNeeded = 0;            // +0x21
+        u8 reserved22[6] = {};
+    };
+    static_assert(sizeof(EmitterSetPool) == 0x28);
+
+    struct ResourceTable {
+        Resource* pResources = nullptr; // +0x00
+        s32 count = 0;                  // +0x08
+        s32 capacity = 0;               // +0x0c
+        u8 arrayReady = 0;              // +0x10
+        u8 isFreeNeeded = 0;            // +0x11
+        u8 reserved12[6] = {};
+        s32* pSlotMap = nullptr;        // +0x18
+        s32 mapCount = 0;               // +0x20
+        s32 mapCapacity = 0;            // +0x24
+        u8 mapReady = 0;                // +0x28
+        u8 mapFreeNeeded = 0;           // +0x29
+        u8 reserved2a[6] = {};
+        s32 internalCount = 0;          // +0x30
+        u8 ready = 0;                   // +0x34
+        u8 reserved35[3] = {};
+    };
+    static_assert(sizeof(ResourceTable) == 0x38);
+
+    struct DeferredReferenceCountQueue {
+        struct EntryArray {
+            u64* pEntries = nullptr;    // +0x00
+            s32 count = 0;              // +0x08
+            s32 capacity = 0;           // +0x0c
+            u8 ready = 0;               // +0x10
+            u8 isFreeNeeded = 0;        // +0x11
+            u8 reserved12[6] = {};
+        };
+        static_assert(sizeof(EntryArray) == 0x18);
+
+        EntryArray* pQueues = nullptr;  // +0x00
+        s32 queueCount = 0;             // +0x08
+        s32 queueCapacity = 0;          // +0x0c
+        u8 queuesReady = 0;             // +0x10
+        u8 queuesFreeNeeded = 0;        // +0x11
+        u8 reserved12[6] = {};
+        s32* pCounts = nullptr;         // +0x18
+        s32 count = 0;                  // +0x20
+        s32 capacity = 0;               // +0x24
+        u8 countsReady = 0;             // +0x28
+        u8 countsFreeNeeded = 0;        // +0x29
+        u8 reserved2a[6] = {};
+        nn::os::MutexType mutex{};      // +0x30
+        u8 writeIndex = 0;              // +0x50
+        u8 readIndex = 0;               // +0x51
+        u8 ready = 0;                   // +0x52
+        u8 reserved53[5] = {};
+
+        void Push(EmitterSetOwnerState* pState);
+        void Swap();
+    };
+    static_assert(sizeof(DeferredReferenceCountQueue) == 0x58);
+
     InitContext m_Context{};                 // +0x5c0
-    u8 m_Reserved0648[0x700 - 0x648] = {};
+    EmitterSetPool m_EmitterSetPool{};       // +0x648
+    ResourceTable m_ResourceTable{};         // +0x670
+    DeferredReferenceCountQueue m_DeferredRefQueue{}; // +0x6a8
     f32 m_Duration = 0.0f;                 // f_812ae2e0: the emitters' and sets' duration
     u8 m_IsInitialized = 0;
     u8 m_Reserved0705[3] = {};
     s32 m_BufferSlot = 0;
-    u8 m_Reserved070c[0x718 - 0x70c] = {};
-    CoreRingBuffer* m_pCoreRingBuffers = nullptr;
-    u8 m_Reserved0720[0x748 - 0x720] = {};
-    CoreCursorTable* m_pCoreCursors = nullptr;
-    u8 m_Reserved0750[0x760 - 0x750] = {};
-    CoreSortRunStorage* m_pCoreSortRunStorage = nullptr;
-    u8 m_Reserved0768[0x8a8 - 0x768] = {};
+    u8 m_Reserved070c[0x710 - 0x70c] = {};
+    EngineHeap* m_pEngineHeaps = nullptr;              // +0x710 (ours: not the engine's): the game's heap and set heap as libs sees them
+    CoreRingBuffer* m_pCoreRingBuffers = nullptr;      // +0x718: one per worker (R, see Initialize)
+    s32 m_CoreRingBufferCount = 0;
+    u8 m_Reserved0724[0x730 - 0x724] = {};
+    CorePoolMemory* m_pCorePoolMemories = nullptr;     // +0x730: the ring buffers' pools' memory
+    s32 m_CorePoolMemoryCount = 0;
+    u8 m_Reserved073c[0x748 - 0x73c] = {};
+    CoreCursorTable* m_pCoreCursors = nullptr;         // +0x748: one per ring buffer
+    s32 m_CoreCursorCount = 0;
+    u8 m_Reserved0754[0x760 - 0x754] = {};
+    CoreSortRunStorage* m_pCoreSortRunStorage = nullptr;   // +0x760: one per worker (S)
+    s32 m_CoreSortRunStorageCount = 0;
+    u8 m_Reserved076c[0x778 - 0x76c] = {};
+    nn::gfx::TextureObject m_CurlNoiseTexture{};       // +0x778: 32x32x32 RGBA8, in the second GPU heap
+    nn::gfx::TextureViewObject m_CurlNoiseTextureView{}; // +0x850
+    s64 m_CurlNoiseOffset = 0;          // +0x898: in the second GPU heap
+    u64 m_CurlNoiseStorageSize = 0;     // +0x8a0: the curl-noise 3D texture's storage, added to the second GPU heap
     nn::gfx::DescriptorSlot m_TextureC{};
     nn::gfx::DescriptorSlot m_SamplerAB{};
     nn::gfx::DescriptorSlot m_SamplerC{};
-    u8 m_Reserved08c0[0x900 - 0x8c0] = {};
+    nn::gfx::SamplerInfo m_SamplerInfoA{};   // +0x8c0: wrap mode 2, linear
+    nn::gfx::SamplerInfo m_SamplerInfoB{};   // +0x8e0: wrap mode 1, linear
     nn::gfx::DescriptorSlot* m_pCoreTexturesA = nullptr;
     u8 m_Reserved0908[0x918 - 0x908] = {};
     nn::gfx::DescriptorSlot* m_pCoreTexturesB = nullptr;
     u8 m_Reserved0920[0x930 - 0x920] = {};
     DrawKeyFunction m_pDrawKeyFunction = nullptr;
     ParticleSortCallback m_pParticleSortCallback = nullptr;
-    u8 m_Reserved0940[0x950 - 0x940] = {};
+    // +0x940: Wind's override of its particle calc (WindModule::OnStart reads it, through f_812ae190; calc calls it in
+    // place of the default when it is set). The engine has a getter but no setter, and no code stores to it: the game
+    // sets +0x930 and +0x938 (f_812ae160, f_812ae170, from vfx_step_write) and leaves this null: the game's System
+    // ctor (f_80f6b850, from gsys_vfx_mgr_init) clears the first 0xeb0 bytes and its base ctor (f_80f6beb0) does not
+    // store here.
+    const void* m_pWindCalcOverride = nullptr;
+    u8 m_Reserved0948[0x950 - 0x948] = {};
     TextureBindCallback m_pTextureBindA = nullptr;
     TextureBindCallback m_pTextureBindB = nullptr;
-    u8 m_Reserved0960[0x9a0 - 0x960] = {};
+    u64 m_InfoValues[8] = {};           // +0x960: SystemInfo::values
     CallbackList m_PassBind{};
     CallbackList m_EsetInit{};          // +0x9b8
     CallbackList m_EsetValuesInit{};
     CallbackList m_EsetEmittersInit{};
     CallbackList m_EsetInitEnd{};
-    u8 m_Reserved0a18[0xa30 - 0xa18] = {};
+    CallbackList m_EsetDestroy{};       // +0xa18
     CallbackList m_EmitterInit{};       // +0xa30
     CallbackList m_EmitterModulesInit{};
     CallbackList m_EmitterStart{};
     CallbackList m_EmitterAttributeBind{};
-    u8 m_Reserved0a90[0xaa8 - 0xa90] = {};
+    CallbackList m_EmitterDestroy{};    // +0xa90
     CallbackList m_ModuleCreate{};      // +0xaa8
     CallbackList m_ModuleInit{};
     CallbackList m_ModuleStart{};
     CallbackList m_ModuleAttributeBind{};
-    u8 m_Reserved0b08[0xb20 - 0xb08] = {};
+    CallbackList m_ModuleDestroy{};     // +0xb08
     CallbackList m_RendererCreate{};    // +0xb20
     CallbackList m_RendererInit{};
     CallbackList m_RendererStart{};
     CallbackList m_RendererAttributeBind{};
-    u8 m_Reserved0b80[0xbc8 - 0xb80] = {};
+    CallbackList m_RendererDestroy{};   // +0xb80
+    CallbackList m_DrawModuleCreate{};           // +0xb98
+    CallbackList m_Event22{};
     CallbackList m_ParticleInit{};
     CallbackList m_ParticleKill{};
     CallbackList m_EsetState{};
     CallbackList m_EmitterState{};
-    u8 m_Reserved0c28[0xc40 - 0xc28] = {};
+    CallbackList m_Event27{};           // +0xc28
     CallbackList m_EmitterGpuWrite{};
     CallbackList m_EsetCheck{};
     CallbackList m_EmitterCheck{};
@@ -1767,7 +2140,8 @@ private:
     CallbackList m_EsetEnd{};
     CallbackList m_EmitterBegin{};
     CallbackList m_EmitterEnd{};
-    u8 m_Reserved0e38[0xe68 - 0xe38] = {};
+    CallbackList m_Event49{};           // +0xe38
+    CallbackList m_Event50{};
     CallbackList m_ComputeBegin{};
     CallbackList m_ComputeEnd{};
     u8 m_Reserved0e98[8] = {};
@@ -1863,6 +2237,7 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(EmitterSet, m_Color) == 0x320);
     static_assert(NN_OFFSETOF(EmitterSet, m_Value360) == 0x360);
     static_assert(NN_OFFSETOF(EmitterSet, m_IsFinishPending) == 0x1b);
+    static_assert(NN_OFFSETOF(EmitterSet, m_IsInitPending) == 0x19);
     static_assert(NN_OFFSETOF(EmitterSet, m_pCalcedSetBits) == 0x48);
     static_assert(NN_OFFSETOF(EmitterSet, m_Index) == 0x5c);
     static_assert(NN_OFFSETOF(EmitterSet, m_IsFadePending) == 0xb2);
@@ -1885,6 +2260,15 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_CopyRenderers) == 0x578);
     static_assert(NN_OFFSETOF(System, m_pCalcedSetBits) == 0x10);
     static_assert(NN_OFFSETOF(System, m_GpuInfo) == 0x4f0);
+    static_assert(NN_OFFSETOF(System, m_CurlNoiseStorageSize) == 0x8a0);
+    static_assert(NN_OFFSETOF(System, m_pCorePoolMemories) == 0x730);
+    static_assert(NN_OFFSETOF(System, m_CurlNoiseTexture) == 0x778);
+    static_assert(NN_OFFSETOF(System, m_CurlNoiseTextureView) == 0x850);
+    static_assert(NN_OFFSETOF(System, m_CurlNoiseOffset) == 0x898);
+    static_assert(NN_OFFSETOF(System, m_SamplerInfoA) == 0x8c0);
+    static_assert(NN_OFFSETOF(System, m_SamplerInfoB) == 0x8e0);
+    static_assert(NN_OFFSETOF(System, m_pCoreTexturesA) == 0x900);
+    static_assert(NN_OFFSETOF(System, m_IsInitialized) == 0x704);
     static_assert(NN_OFFSETOF(System, m_pCalcResource) == 0x5b8);
     static_assert(NN_OFFSETOF(System, m_Context) == 0x5c0);
     static_assert(NN_OFFSETOF(System, m_EsetState) == 0xbf8);
@@ -1915,9 +2299,14 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_pCoreTexturesB) == 0x918);
     static_assert(NN_OFFSETOF(System, m_pDrawKeyFunction) == 0x930);
     static_assert(NN_OFFSETOF(System, m_pParticleSortCallback) == 0x938);
+    static_assert(NN_OFFSETOF(System, m_pWindCalcOverride) == 0x940);
     static_assert(NN_OFFSETOF(System, m_pTextureBindA) == 0x950);
     static_assert(NN_OFFSETOF(System, m_pTextureBindB) == 0x958);
     static_assert(NN_OFFSETOF(System, m_PassBind) == 0x9a0);
+    static_assert(NN_OFFSETOF(System, m_DrawModuleCreate) == 0xb98);
+    static_assert(NN_OFFSETOF(System, m_Event27) == 0xc28);
+    static_assert(NN_OFFSETOF(System, m_Event49) == 0xe38);
+    static_assert(NN_OFFSETOF(System, m_ComputeEnd) == 0xe80);
     static_assert(NN_OFFSETOF(System, m_EsetCheck) == 0xc58);
     static_assert(NN_OFFSETOF(System, m_EsetInit) == 0x9b8);
     static_assert(NN_OFFSETOF(System, m_EmitterInit) == 0xa30);
@@ -1932,6 +2321,10 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(System, m_EmitterEnd) == 0xe20);
     static_assert(NN_OFFSETOF(System, m_ComputeBegin) == 0xe68);
     static_assert(NN_OFFSETOF(System, m_ComputeEnd) == 0xe80);
+    static_assert(sizeof(EmitterSet) == 0x4e0);
+    static_assert(NN_OFFSETOF(System, m_EmitterSetPool) == 0x648);
+    static_assert(NN_OFFSETOF(System, m_ResourceTable) == 0x670);
+    static_assert(NN_OFFSETOF(System, m_DeferredRefQueue) == 0x6a8);
     static_assert(NN_OFFSETOF(System, m_DrawPass) == 0x2238);
     static_assert(NN_OFFSETOF(System, m_ViewParamFinishS0) == 0x22d0);
 };

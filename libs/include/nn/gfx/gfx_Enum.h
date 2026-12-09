@@ -174,6 +174,7 @@ enum ImageFormat : u32 {
     ImageFormat_R16_Unorm = MakeFormatValue(ChannelFormat_R16, TypeFormat_Unorm),
     ImageFormat_R16_Float = MakeFormatValue(ChannelFormat_R16, TypeFormat_Float),
     ImageFormat_R8_G8_B8_A8_Unorm = MakeFormatValue(ChannelFormat_R8_G8_B8_A8, TypeFormat_Unorm),
+    ImageFormat_R8_G8_B8_A8_Snorm = MakeFormatValue(ChannelFormat_R8_G8_B8_A8, TypeFormat_Snorm),
     ImageFormat_R8_G8_B8_A8_UnormSrgb = MakeFormatValue(ChannelFormat_R8_G8_B8_A8, TypeFormat_UnormSrgb),
     ImageFormat_B8_G8_R8_A8_Unorm = MakeFormatValue(ChannelFormat_B8_G8_R8_A8, TypeFormat_Unorm),
     ImageFormat_R10_G10_B10_A2_Unorm = MakeFormatValue(ChannelFormat_R10_G10_B10_A2, TypeFormat_Unorm),
@@ -445,9 +446,9 @@ enum class Face : u32 {
     FrontAndBack = 3,
 };
 
-enum class FrontFace : u32 {
-    Cw = 0,
-    Ccw = 1,
+enum class FrontFace : u32 {   // the gfx numbers (NVN's are the other way: f_812c3450)
+    Ccw = 0,
+    Cw = 1,
 };
 
 enum class PolygonMode : u32 {

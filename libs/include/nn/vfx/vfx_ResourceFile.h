@@ -128,7 +128,10 @@ struct MeshBufferStorage;
 class FileMesh final : public MeshPrimitive {
 public:
     bool Init(const nn::gfx::Device* pDevice, Heap* pHeap, const u8* pMeshData, std::string_view name);
-    void Finalize(const nn::gfx::Device* pDevice, Allocator* pAllocator);
+    void Finalize(const nn::gfx::Device* pDevice, Heap* pAllocator);
+    nn::util::Float3 GetPosition(s32 index) const override;
+    nn::util::Float3 GetNormal(s32 index) const override;
+    nn::util::Float4 GetColor0(s32 index) const override;
 
 private:
     static constexpr s32 kMaxInlineVertexBuffers = 6;
@@ -136,7 +139,12 @@ private:
     std::vector<MeshBufferStorage>* m_pVertexBuffersStorage = nullptr;
     MeshBufferStorage* m_pIndexBufferStorage = nullptr;
     bool m_OwnsVertexBufferArray = false;
-    u8 m_Reserved101[0x350 - 0x101] = {};
+    // the file's data of the attributes named NnVfx3VertexAttrPosition0, Normal0 and Color0 (the engine's +0xf8,
+    // +0x100, +0x118)
+    const f32* m_pPositions = nullptr;
+    const f32* m_pNormals = nullptr;
+    const f32* m_pColors0 = nullptr;
+    u8 m_Reserved120[0x350 - 0x120] = {};
 };
 static_assert(sizeof(FileMesh) == 0x350);
 
@@ -145,8 +153,17 @@ TextureFile* LoadTextureFile(const nn::gfx::Device* pDevice, const void* pFile);
 /// A set's owner
 constexpr u64 EmitterSetOwnerSize = 0x220;
 EmitterSetOwner* ConstructEmitterSetOwner(void* pMemory);
+/// f_81271340: false leaves what it set up for FinalizeEmitterSetOwner
 bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, const EmitterSetOwnerInitInfo& info,
                          std::string_view name);
+/// What a set owner is given back with (f_81273c00 makes it)
+struct EmitterSetOwnerFinalizeInfo {
+    InitContext* pContext = nullptr;
+    const Resource* pResource = nullptr;
+    u64 userData = 0;
+};
+/// f_81271f80
+void FinalizeEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetOwnerFinalizeInfo& info);
 
 /// An effect file in use: its sets, and its shaders, textures and meshes by their numbers
 class Resource {
@@ -162,6 +179,13 @@ public:
     const nn::gfx::Shader* FindComputeShader(u64 key) const;   // f_812751a0
     const TextureResource* FindTexture(u64 textureId) const;   // f_812752e0
     Primitive* FindPrimitive(u64 meshId) const;                // f_812753e0
+    const EmitterSetOwner* FindEmitterSetOwner(s32 index) const {   // f_81274f70
+        if (index < 0 || !m_IsReady || index >= m_EmitterSetOwners.count) return nullptr;
+        if (m_BoundResources.pItems != nullptr && m_BoundResources.pItems[index] != nullptr) {
+            return static_cast<const EmitterSetOwner*>(m_BoundResources.pItems[index]);
+        }
+        return m_EmitterSetOwners.pItems != nullptr ? m_EmitterSetOwners.pItems[index] : nullptr;
+    }
 
     const ResourceArray<EmitterSetOwner*>& GetEmitterSetOwners() const { return m_EmitterSetOwners; }
     const ResourceArray<EmitterSetName>& GetEmitterSetNames() const { return m_NameViews; }
@@ -189,6 +213,28 @@ private:
     };
     using ShaderMap = std::unordered_map<u64, ShaderIndex>;
 
+    /// The place of one of the engine's allocator-holding containers (0x18: the container, its allocator). Ours holds
+    /// a host container, made with the resource. Engine code that walks the engine's container must not see it.
+    template <typename T>
+    class ContainerSlot {
+    public:
+        ContainerSlot() : m_pContainer(new T()) {}
+        ~ContainerSlot() { delete m_pContainer; }
+        ContainerSlot(const ContainerSlot&) = delete;
+        ContainerSlot& operator=(const ContainerSlot&) = delete;
+
+        T& operator*() { return *m_pContainer; }
+        const T& operator*() const { return *m_pContainer; }
+        T* operator->() { return m_pContainer; }
+        const T* operator->() const { return m_pContainer; }
+
+    private:
+        T* m_pContainer;
+        u64 m_Reserved08 = 0;
+        void* m_pAllocator = nullptr;   // engine: the container's allocator
+    };
+    struct ReservedContainer {};
+
     bool InitNames(const ResourceData& data, Allocator& allocator);
     bool InitShaderFiles(const ResourceData& data, const ResourceLoadInfo& info);
     void InitTextures(const ResourceData& data, const ResourceLoadInfo& info);
@@ -214,11 +260,14 @@ private:
     void* m_pOwnerMemory = nullptr;
     u64 m_OwnerMemorySize = 0;
     ResourceArray<FileMesh> m_Meshes{};
-    ShaderMap m_Shaders;
-    ShaderMap m_ComputeShaders;
-    std::vector<TextureFileEntry> m_TextureFiles;
-    std::unordered_map<u64, TextureIndex> m_Textures;
-    std::unordered_map<u64, Primitive*> m_Primitives;
+    ResourceArray<void*> m_Unke8{};   // engine: objects with a virtual finalize, freed at release; never filled here
+    ContainerSlot<ShaderMap> m_Shaders;
+    ContainerSlot<ShaderMap> m_ComputeShaders;
+    ContainerSlot<ReservedContainer> m_Unk130;   // engine: a vector of 0x20-byte entries (ShaderVariationRefInfo?)
+    ContainerSlot<ReservedContainer> m_Unk148;   // engine: a map whose values own memory (ShaderVariationRefInfo?)
+    ContainerSlot<std::vector<TextureFileEntry>> m_TextureFiles;
+    ContainerSlot<std::unordered_map<u64, TextureIndex>> m_Textures;
+    ContainerSlot<std::unordered_map<u64, Primitive*>> m_Primitives;
 
     friend struct ResourceLayoutAssert;
 };
@@ -230,6 +279,15 @@ struct ResourceLayoutAssert {
     static_assert(NN_OFFSETOF(Resource, m_ShaderFiles) == 0x80);
     static_assert(NN_OFFSETOF(Resource, m_pShaderFileMemory) == 0xb0);
     static_assert(NN_OFFSETOF(Resource, m_Meshes) == 0xd0);
+    static_assert(NN_OFFSETOF(Resource, m_Unke8) == 0xe8);
+    static_assert(NN_OFFSETOF(Resource, m_Shaders) == 0x100);
+    static_assert(NN_OFFSETOF(Resource, m_ComputeShaders) == 0x118);
+    static_assert(NN_OFFSETOF(Resource, m_Unk130) == 0x130);
+    static_assert(NN_OFFSETOF(Resource, m_Unk148) == 0x148);
+    static_assert(NN_OFFSETOF(Resource, m_TextureFiles) == 0x160);
+    static_assert(NN_OFFSETOF(Resource, m_Textures) == 0x178);
+    static_assert(NN_OFFSETOF(Resource, m_Primitives) == 0x190);
 };
+static_assert(sizeof(Resource) == 0x1a8);
 
 }  // namespace nn::vfx

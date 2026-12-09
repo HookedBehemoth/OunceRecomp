@@ -3,6 +3,7 @@
 #include "agl/agl_DrawContext.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/gfx/gfx_State.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_Renderer.h"
@@ -215,11 +216,6 @@ struct VfxManagerConfig {
 };
 static_assert(sizeof(VfxManagerConfig) == 0x48);
 
-// f_8087cbe0: an empty list, five words
-struct VfxManagerList {
-    u64 unk00[5] = {};
-};
-static_assert(sizeof(VfxManagerList) == 0x28);
 
 // f_8087c530: names of 0x100 and 0x80 characters, and numbers
 struct VfxManagerNames {
@@ -261,12 +257,13 @@ static_assert(NN_OFFSETOF(VfxManagerNames, pNameA) == 0x98);
 static_assert(NN_OFFSETOF(VfxManagerNames, pNameB) == 0x1a8);
 static_assert(sizeof(VfxManagerNames) == 0x248);
 
-struct VfxManagerFlags {
+// A blend state's target-state memory (one target: 8 of its bytes used)
+struct VfxBlendTargetMemory {
     u16 unk00 = 0;
     u8 unk02 = 0;
     u8 reserved03[0x1d] = {};
 };
-static_assert(sizeof(VfxManagerFlags) == 0x20);
+static_assert(sizeof(VfxBlendTargetMemory) == 0x20);
 
 struct PipelineEffects;
 
@@ -308,8 +305,8 @@ struct VfxManager {
     nn::vfx::System* pSystem = nullptr;           // +0x1030
     u64 unk1038 = 0;
     VfxManagerNames names{};                      // +0x1040
-    VfxManagerList lists[3] = {};                 // +0x1288
-    VfxManagerFlags flagGroups[3] = {};           // +0x1300
+    nn::gfx::BlendState blendStates[3] = {};                 // +0x1288: alpha, additive, max/min (InitBlendStates)
+    VfxBlendTargetMemory blendTargetMemory[3] = {};          // +0x1300: their target states
     s32 unk1360 = 0;
     u8 unk1364 = 1;
     u8 reserved1365[0xb] = {};
@@ -368,6 +365,8 @@ struct VfxManager {
 
     /// vfx_manager_init f_8087c1d0, the constructor without the vtable pointer
     void Init(const VfxManagerConfig& startConfig);
+    /// f_80880350: the three blend states (alpha, additive, max/min), on the global gfx device (from gsys_vfx_mgr_init)
+    void InitBlendStates(const nn::gfx::Device* pDevice);
 
 
     /// The frame's single calc: every emitter group (gsys_VfxCalc.cpp)
@@ -407,7 +406,8 @@ static_assert(NN_OFFSETOF(VfxManager, profileStart) == 0x19b0);
 static_assert(NN_OFFSETOF(VfxManager, profileSlot) == 0x19e0);
 static_assert(NN_OFFSETOF(VfxManager, profileOff) == 0x19f8);
 static_assert(NN_OFFSETOF(VfxManager, names) == 0x1040);
-static_assert(NN_OFFSETOF(VfxManager, flagGroups) == 0x1300);
+static_assert(NN_OFFSETOF(VfxManager, blendStates) == 0x1288);
+static_assert(NN_OFFSETOF(VfxManager, blendTargetMemory) == 0x1300);
 static_assert(NN_OFFSETOF(VfxManager, unk1394) == 0x1394);
 static_assert(NN_OFFSETOF(VfxManager, groups) == 0x1460);
 static_assert(NN_OFFSETOF(VfxManager, calcStart) == 0x1a10);

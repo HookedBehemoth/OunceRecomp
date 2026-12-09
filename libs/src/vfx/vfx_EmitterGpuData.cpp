@@ -115,7 +115,7 @@ void Emitter::WriteBuffers(const EmitterGpuWriteInfo& info) {
 // (of the engine's modules, renderers and callback objects only the stripes have something to write)
 void Emitter::WriteEngineGpuData(const EmitterGpuWriteInfo& info) {
     WriteBuffers(info);
-    for (const u8 index : m_CopyRenderers) WriteStripes(*m_ppRenderers[index], info.copy);
+    for (const u8 index : m_CopyRenderers) m_ppRenderers[index]->OnCopy(info.copy);
 }
 
 void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
@@ -129,7 +129,7 @@ void Emitter::WriteGpuData(EmitterGpuWriteInfo& info) {
     for (const u8 index : m_GpuWriteModules) m_ppModules[index]->OnGpuWrite(write);
     for (const u8 index : m_CopyRenderers) m_ppRenderers[index]->OnCopy(info.copy);
     for (const u8 index : m_GpuWriteRenderers) m_ppRenderers[index]->OnGpuWrite(write);
-    for (const u8 index : m_GpuWriteSecondRenderers) m_ppRenderers[index]->OnGpuWriteSecond(write);
+    for (const u8 index : m_GpuWriteSecondRenderers) m_ppRenderers[index]->WriteModules(write);
     info.pSystem->InvokeEmitterGpuWrite(this, info);
 }
 

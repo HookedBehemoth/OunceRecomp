@@ -62,7 +62,7 @@ void EmissionTimeBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
 
 // Two batches, and a batch for every emission a particle lives through
 s32 EmissionTimeBasedModule::CalcMaxParticleCount(const MaxParticleArgs& args) const {
-    const f32 rate = args.isRateIgnored != 0 ? 1.0f : m_MaxEmissionRate;
+    const f32 rate = args.isRateIgnored != 0 ? 1.0f : m_EmissionRateRange.range[0];
     const f32 interval = static_cast<f32>(static_cast<s32>(m_EmissionInterval));
     const f32 duration = m_EmissionDuration == 0 ? 1.0f : static_cast<f32>(m_EmissionDuration);
     const s32 durationEmissions = static_cast<s32>(std::ceil(duration / interval));
@@ -98,12 +98,6 @@ bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, 
     for (s32 i = 0; i < 3; ++i) {
         particle.SetFloat4(m_RowAttributes[i], {rows.m[i][0], rows.m[i][1], rows.m[i][2], rows.m[i][3]});
     }
-    return true;
-}
-
-bool PhysicsModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo&) {
-    const f32 range = m_RandomMomentumRange;
-    particle.SetFloat(m_MomentumAttribute, range + 1.0f + range * particle.pCpuSlot->random0 * -2.0f);
     return true;
 }
 

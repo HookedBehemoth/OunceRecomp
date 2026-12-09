@@ -21,7 +21,7 @@ static_assert(sizeof(GpuAddress) == 0x10);
 
 class DescriptorSlot {
 public:
-    constexpr DescriptorSlot() : m_Value(0) {}
+    constexpr DescriptorSlot() : m_Value(~0ull) {}   // invalid, as the SDK's (0 is a valid slot)
     constexpr explicit DescriptorSlot(u64 value) : m_Value(value) {}
 
     constexpr u32 GetIndex() const { return static_cast<u32>(m_Value); }

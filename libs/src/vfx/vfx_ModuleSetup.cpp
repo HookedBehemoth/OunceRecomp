@@ -20,7 +20,7 @@ bool EmissionTimeBasedModule::OnInit(ModuleInitInfo& info) {
     const s32* pDuration = resource.pDuration;
     if (pDuration == nullptr) FindInt(&pDuration, "EmissionDuration");
     m_EmissionDuration = *pDuration;
-    CalcMaxFloat(&m_MaxEmissionRate, resource.rateId);
+    FindFloatChannel(&m_EmissionRateRange, resource.rateId);
     const s32* pInterval = resource.pInterval;
     if (pInterval == nullptr) FindInt(&pInterval, "EmissionInterval");
     m_EmissionInterval = static_cast<f32>(*pInterval);
@@ -88,7 +88,7 @@ bool EmissionDistanceBasedModule::OnStart(ModuleStartInfo& info) {
 
 bool LifetimeModule::OnStart(ModuleStartInfo& info) {
     const auto& resource = static_cast<const LifetimeResource&>(*GetResource());
-    FindIntRange(&m_LifespanRange, resource.lifespanId);
+    FindParticleInt(&m_LifespanAttribute, resource.lifespanId);
     FindIntChannel(&m_Lifespan, resource.lifespanId);
     if (resource.pRandom != nullptr) m_pRandomPercent = resource.pRandom;
     else FindFloat(&m_pRandomPercent, "LifespanRandom");
@@ -141,6 +141,42 @@ void InheritVelocityModule::OnCalcBegin(f32 step, ModuleCalcBeginInfo& info) {
     m_Step = info.pEmitter->GetTimeSinceCopy();
 }
 
+// f_81288f30: whether it fades anything
+bool FadeOutModule::OnInit(ModuleInitInfo& info) {
+    const auto& resource = static_cast<const FadeOutResource&>(*GetResource());
+    const s32* pAlphaType = resource.pAlphaFadeOutType;
+    if (pAlphaType == nullptr) FindInt(&pAlphaType, "AlphaFadeOutType");
+    m_AlphaFadeOutType = *pAlphaType;
+    const s32* pScaleType = resource.pScaleFadeOutType;
+    if (pScaleType == nullptr) FindInt(&pScaleType, "ScaleFadeOutType");
+    m_ScaleFadeOutType = *pScaleType;
+    *info.pIsEmissionStopped = m_AlphaFadeOutType != 0 || m_ScaleFadeOutType != 0 ? 1 : 0;
+    return true;
+}
+
+// f_81289020
+bool FadeOutModule::OnStart(ModuleStartInfo&) {
+    const auto& resource = static_cast<const FadeOutResource&>(*GetResource());
+    const s32* pTime = resource.pFadeOutTime;
+    if (pTime == nullptr) FindInt(&pTime, "FadeOutTime");
+    m_FadeOutTime = static_cast<f32>(*pTime);
+    const u8* pIsStopping = resource.pIsStoppingEmission;
+    if (pIsStopping == nullptr) FindBool(&pIsStopping, "IsStoppingEmissionEnabled");
+    m_IsStoppingEmission = *pIsStopping;
+    return true;
+}
+
+// f_812890f0: once the emitter stops, it may emit no more, and its fade scale goes to 0 over the fade time
+void FadeOutModule::OnCalc(f32 step, ModuleCalcInfo& info) {
+    Emitter& emitter = *info.pEmitter;
+    if (!emitter.IsStopping()) return;
+    if (m_IsStoppingEmission == 1) *const_cast<u8*>(info.pIsEmissionEnabled) = 0;
+    if (!emitter.IsEmissionStopped()) return;
+    if (m_FadeOutTime <= 0.0f) *info.pFadeScale = 0.0f;
+    else *info.pFadeScale = *info.pFadeScale - step / m_FadeOutTime;
+    if (*info.pFadeScale <= 1.1920929e-07f) emitter.Finish();
+}
+
 // The module's random numbers become the emitter's
 bool RandomnessModule::OnCreate(ModuleResource&, ModuleCreateInfo& info) {
     const auto& resource = static_cast<const RandomnessResource&>(*GetResource());
@@ -188,83 +224,84 @@ void RandomnessModule::OnAttributeBind(AttributeBindInfo& info) {
 
 namespace {
 
+// A value the resource finds once (Found: it, NotFound: null; else unchanged)
 template <typename T, typename Fn>
-void CacheOptional(EmitterOwner* pOwner, const T** ppOut, std::string_view name, Fn findFn) {
-    if (pOwner == nullptr) {
-        *ppOut = nullptr;
-        return;
-    }
+void CacheOptional(ModuleResource& resource, const T** ppOut, std::string_view name, Fn findFn) {
     const T* pFound = nullptr;
-    const FindResult result = (pOwner->*findFn)(&pFound, name);
+    const FindResult result = (resource.*findFn)(&pFound, name);
     if (result == FindResult::Found) *ppOut = pFound;
     else if (result == FindResult::NotFound) *ppOut = nullptr;
 }
 
 }  // namespace
 
-bool EmissionTimeBasedResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pDuration, "EmissionTimeBased/EmissionDuration", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pInterval, "EmissionTimeBased/EmissionInterval", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pStartFrame, "EmissionTimeBased/StartFrame", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pRandomInterval, "EmissionTimeBased/RandomEmissionInterval", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pIsOneTime, "EmissionTimeBased/IsOneTimeEnabled", &ValueSource::FindBool);
-    CacheOptional(pOwner, &pRate, "EmissionTimeBased/EmissionRate", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pRateRandom, "EmissionTimeBased/EmissionRateRandom", &ValueSource::FindFloat);
-    if (pOwner != nullptr) rateId = pOwner->CalcChannelId("EmissionTimeBased/EmissionRate");
+bool EmissionTimeBasedResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pDuration, "EmissionDuration", &ModuleResource::FindInt);
+    CacheOptional(*this, &pInterval, "EmissionInterval", &ModuleResource::FindInt);
+    CacheOptional(*this, &pStartFrame, "StartFrame", &ModuleResource::FindInt);
+    CacheOptional(*this, &pRandomInterval, "RandomEmissionInterval", &ModuleResource::FindInt);
+    CacheOptional(*this, &pIsOneTime, "IsOneTimeEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pRate, "EmissionRate", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pRateRandom, "EmissionRateRandom", &ModuleResource::FindFloat);
+    rateId = CalcChannelId("EmissionRate");
     return true;
 }
 
-bool EmissionDistanceBasedResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pMaxParticleCount, "EmissionDistanceBased/MaxEmissionParticleCount", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pDuration, "EmissionDistanceBased/EmissionDuration", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pStartFrame, "EmissionDistanceBased/StartFrame", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pIsOneTime, "EmissionDistanceBased/IsOneTimeEnabled", &ValueSource::FindBool);
-    CacheOptional(pOwner, &pInterval, "EmissionDistanceBased/EmissionInterval", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pMaxDelta, "EmissionDistanceBased/MaxDeltaDistance", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pMinDelta, "EmissionDistanceBased/MinDeltaDistance", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pCutOff, "EmissionDistanceBased/CutOffThreshold", &ValueSource::FindFloat);
+bool EmissionDistanceBasedResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pMaxParticleCount, "MaxEmissionParticleCount", &ModuleResource::FindInt);
+    CacheOptional(*this, &pDuration, "EmissionDuration", &ModuleResource::FindInt);
+    CacheOptional(*this, &pStartFrame, "StartFrame", &ModuleResource::FindInt);
+    CacheOptional(*this, &pIsOneTime, "IsOneTimeEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pInterval, "EmissionInterval", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pMaxDelta, "MaxDeltaDistance", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pMinDelta, "MinDeltaDistance", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pCutOff, "CutOffThreshold", &ModuleResource::FindFloat);
     if (pIsOneTime != nullptr && info.pIsEndless != nullptr) *info.pIsEndless &= *pIsOneTime;
     return true;
 }
 
-bool LifetimeResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pIsInfinite, "ParticleLifetime/IsInfiniteLifespanEnabled", &ValueSource::FindBool);
-    CacheOptional(pOwner, &pRandom, "ParticleLifetime/LifespanRandom", &ValueSource::FindFloat);
-    if (pOwner != nullptr) lifespanId = pOwner->CalcChannelId("ParticleLifetime/ParticleLifespan");
+bool LifetimeResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pIsInfinite, "IsInfiniteLifespanEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pRandom, "LifespanRandom", &ModuleResource::FindFloat);
+    lifespanId = CalcChannelId("ParticleLifespan");
     if (pIsInfinite != nullptr && info.pIsEndlessIgnored != nullptr) *info.pIsEndlessIgnored |= *pIsInfinite;
     return true;
 }
 
-bool StartingVelocityResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pIsWorldDirection, "StartingVelocity/IsApplyingInWorldCoordinatesEnabled",
-                  &ValueSource::FindBool);
-    CacheOptional(pOwner, &pOutwardSpeed, "StartingVelocity/AllDirectionInitialVelocity", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pHorizontalSpeed, "StartingVelocity/YAxisInitialDiffusionVelocity",
-                  &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pDirectionalSpeed, "StartingVelocity/SpecifiedDirectionInitialVelocity",
-                  &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pConeAngle, "StartingVelocity/SpecifiedDirectionDispersionAngle", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pRandom, "StartingVelocity/InitialVelocityRandom", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pDirection, "StartingVelocity/SpecifiedDirection", &ValueSource::FindFloat3);
-    CacheOptional(pOwner, &pSpread, "StartingVelocity/InitialDiffusionVelocity", &ValueSource::FindFloat3);
+bool StartingVelocityResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pIsWorldDirection, "IsApplyingInWorldCoordinatesEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pOutwardSpeed, "AllDirectionInitialVelocity", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pHorizontalSpeed, "YAxisInitialDiffusionVelocity", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pDirectionalSpeed, "SpecifiedDirectionInitialVelocity", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pConeAngle, "SpecifiedDirectionDispersionAngle", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pRandom, "InitialVelocityRandom", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pDirection, "SpecifiedDirection", &ModuleResource::FindFloat3);
+    CacheOptional(*this, &pSpread, "InitialDiffusionVelocity", &ModuleResource::FindFloat3);
     return true;
 }
 
-bool InheritVelocityResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pRate, "InheritVelocity/InheritedEmitterVelocityRatio", &ValueSource::FindFloat);
-    CacheOptional(pOwner, &pMaxSpeed, "InheritVelocity/MaxInheritedEmitterVelocity", &ValueSource::FindFloat);
+bool InheritVelocityResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pRate, "InheritedEmitterVelocityRatio", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pMaxSpeed, "MaxInheritedEmitterVelocity", &ModuleResource::FindFloat);
     return true;
 }
 
-bool RandomnessResource::Init(const char*, ModuleResourceInitInfo& info) {
-    EmitterOwner* pOwner = info.pOwner;
-    CacheOptional(pOwner, &pRandomType, "Randomness/RandomType", &ValueSource::FindInt);
-    CacheOptional(pOwner, &pSeed, "Randomness/RandomSeed", &ValueSource::FindInt);
+// f_81288c60, then: a fade out that changes something and lasts under a frame makes a stop finish the emitter
+bool FadeOutResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pAlphaFadeOutType, "AlphaFadeOutType", &ModuleResource::FindInt);
+    CacheOptional(*this, &pScaleFadeOutType, "ScaleFadeOutType", &ModuleResource::FindInt);
+    CacheOptional(*this, &pFadeOutTime, "FadeOutTime", &ModuleResource::FindInt);
+    CacheOptional(*this, &pIsStoppingEmission, "IsStoppingEmissionEnabled", &ModuleResource::FindBool);
+    if (info.pIsFinishedByStop != nullptr && pAlphaFadeOutType != nullptr && pScaleFadeOutType != nullptr &&
+        pFadeOutTime != nullptr && (*pAlphaFadeOutType != 0 || *pScaleFadeOutType != 0)) {
+        *info.pIsFinishedByStop = *pFadeOutTime < 1 ? 1 : 0;
+    }
+    return true;
+}
+
+bool RandomnessResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pRandomType, "RandomType", &ModuleResource::FindInt);
+    CacheOptional(*this, &pSeed, "RandomSeed", &ModuleResource::FindInt);
     return true;
 }
 

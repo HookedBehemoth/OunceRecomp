@@ -8,6 +8,39 @@
 
 namespace nn::vfx {
 
+/// An animated integer
+class IntChannel {
+public:
+    struct Args {
+        const Module* pModule = nullptr;
+        s32 particleIndex = 0;
+    };
+    /// f_812c9aa0 (vfx_Curve.cpp, for the ways the game's effect files use)
+    s32 Evaluate(const Args& args) const;
+
+private:
+    ChannelAnimation m_Animation{};
+};
+
+// What a module finds an animated value with: the smallest and largest it gets, and how it is computed
+// (f_812c5d80, f_812c5fb0, f_812c6510)
+struct FloatChannelRef {
+    f32 range[2] = {};
+    const ChannelAnimation* pAnimation = nullptr;
+};
+struct Float3ChannelRef {
+    nn::util::Float3 range[2] = {};
+    const ChannelAnimation* pAnimation = nullptr;
+
+    /// Its value now (f_812c8760; vfx_Curve.cpp, for the ways the game's effect files use)
+    nn::util::Float3 Evaluate() const;
+};
+struct IntChannelRef {
+    s32 range[2] = {};
+    const IntChannel* pChannel = nullptr;
+};
+static_assert(sizeof(Float3ChannelRef) == 0x20);
+
 /// What a module emits a batch with (Emitter::EmitParticles)
 struct EmitInfo {
     System* pSystem = nullptr;
@@ -91,7 +124,7 @@ struct ModuleCalcInfo {
     s32 core = 0;
     u32 reserved2c = 0;
     f32* pFadeValue = nullptr;
-    const f32* pFadeScale = nullptr;
+    f32* pFadeScale = nullptr;                 // +0x38: the fade out lowers it (FadeOutModule)
     const u8* pIsEmissionEnabled = nullptr;
 };
 static_assert(NN_OFFSETOF(ModuleCalcInfo, pIsEmissionEnabled) == 0x40);
@@ -121,10 +154,8 @@ public:
 private:
     f32 CalcEmissionCount(f32 step, f32 time, f32 rate, f32 randomScale, f32* pPhase);
 
-    u8 m_Reserved10[0x20] = {};
     const f32* m_pEmissionRate = nullptr;
-    f32 m_MaxEmissionRate = 0.0f;
-    u8 m_Reserved3c[0x48 - 0x3c] = {};
+    FloatChannelRef m_EmissionRateRange{};             // range[0]: what the particle count is sized for
     u8 m_IsOneTime = 0;
     u8 m_IsInfiniteLifespan = 0;
     u8 m_Reserved4a[2] = {};
@@ -158,7 +189,6 @@ public:
     bool HasRestartEvent() const override { return true; }
 
 private:
-    u8 m_Reserved10[0x20] = {};
     const f32* m_pDistancePerParticle = nullptr;
     const f32* m_pMaxDistance = nullptr;               // counted for a frame, at most
     const f32* m_pMinDistance = nullptr;               // and at least
@@ -175,28 +205,8 @@ private:
     friend struct EmissionModuleLayoutAssert;
 };
 
-/// An animated integer
-class IntChannel {
-public:
-    struct Args {
-        const Module* pModule = nullptr;
-        s32 particleIndex = 0;
-    };
-    /// f_812c9aa0 (vfx_Curve.cpp, for the ways the game's effect files use)
-    s32 Evaluate(const Args& args) const;
 
-private:
-    ChannelAnimation m_Animation{};
-};
 
-// What a module finds an animated integer with
-struct IntChannelRef {
-    u64 unk00 = 0;
-    const IntChannel* pChannel = nullptr;
-};
-struct IntRange {
-    u64 unk00[3] = {};
-};
 
 /// How long the particle lives
 class LifetimeModule : public Module {
@@ -207,9 +217,8 @@ public:
     bool HasParticleInitEvent() const override { return true; }
 
 private:
-    u8 m_Reserved10[0x20] = {};
     IntChannelRef m_Lifespan{};
-    IntRange m_LifespanRange{};
+    ParticleAttributeRef m_LifespanAttribute{};
     const f32* m_pRandomPercent = nullptr;             // taken off, at most
     u8 m_IsInfinite = 0;                               // with an endless emitter
 
@@ -230,7 +239,6 @@ public:
 private:
     nn::util::Float3 CalcDirection(const ParticleInitInfo& info) const;
 
-    u8 m_Reserved10[0x20] = {};
     const nn::util::Float3* m_pDirection = nullptr;
     const f32* m_pOutwardSpeed = nullptr;
     const f32* m_pHorizontalSpeed = nullptr;
@@ -259,13 +267,32 @@ public:
     bool HasRestartEvent() const override { return true; }
 
 private:
-    u8 m_Reserved10[0x20] = {};
     const f32* m_pRate = nullptr;
     const f32* m_pMaxSpeed = nullptr;
     u8 m_Reserved40[0x10] = {};
     f32 m_Step = 1.0f;                                 // the frame's step
     u8 m_Reserved54[4] = {};
     ParticleAttributeRef m_VelocityAttribute{};
+
+    friend struct EmissionModuleLayoutAssert;
+};
+
+/// FadeOut (0x4a4ffd72046d5cbc; vtable f_81288f30 OnInit, f_81289020 OnStart, f_812890f0 OnCalc): once its emitter
+/// fades out, the fade scale goes down to 0 over the fade time and the emitter finishes
+class FadeOutModule : public Module {
+public:
+    bool OnInit(ModuleInitInfo& info) override;
+    bool OnStart(ModuleStartInfo& info) override;
+    void OnCalc(f32 step, ModuleCalcInfo& info) override;
+    bool HasInitEvent() const override { return true; }
+    bool HasStartEvent() const override { return true; }
+    bool HasCalcEvent() const override { return true; }
+
+private:
+    s32 m_AlphaFadeOutType = 0;      // +0x2c
+    s32 m_ScaleFadeOutType = 0;      // +0x30
+    f32 m_FadeOutTime = 0.0f;        // +0x34
+    u8 m_IsStoppingEmission = 0;     // +0x38
 
     friend struct EmissionModuleLayoutAssert;
 };
@@ -283,7 +310,6 @@ public:
     Random& RandomRef() { return m_Random; }
 
 private:
-    u8 m_Reserved10[0x20] = {};
     const s32* m_pRandomType = nullptr;
     u32 m_Seed = 0;
     u8 m_Reserved3c[4] = {};
@@ -299,22 +325,7 @@ public:
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
 
 private:
-    u8 m_Reserved10[0x20] = {};
     ParticleAttributeRef m_RowAttributes[3] = {};
-
-    friend struct EmissionModuleLayoutAssert;
-};
-
-/// The particle's random momentum: 1 + range - 2 range u
-class PhysicsModule : public Module {
-public:
-    bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
-
-private:
-    u8 m_Reserved10[0x4c - 0x10] = {};
-    f32 m_RandomMomentumRange = 0.0f;
-    u8 m_Reserved50[0x80 - 0x50] = {};
-    ParticleAttributeRef m_MomentumAttribute{};
 
     friend struct EmissionModuleLayoutAssert;
 };
@@ -325,13 +336,15 @@ public:
     bool OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection, EmitShapeInfo& info) override;
 
 private:
-    u8 m_Reserved10[0x20] = {};
     const f32* m_pRandomPositionRadius = nullptr;
 
     friend struct EmissionModuleLayoutAssert;
 };
 
 struct EmissionModuleLayoutAssert {
+    static_assert(NN_OFFSETOF(FadeOutModule, m_AlphaFadeOutType) == 0x2c);
+    static_assert(NN_OFFSETOF(FadeOutModule, m_IsStoppingEmission) == 0x38);
+    static_assert(sizeof(FadeOutModule) == 0x40);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_pDirection) == 0x30);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_IsWorldDirection) == 0x60);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_VelocityAttribute) == 0x70);
@@ -351,8 +364,6 @@ struct EmissionModuleLayoutAssert {
     static_assert(NN_OFFSETOF(RandomnessModule, m_pRandomType) == 0x30);
     static_assert(NN_OFFSETOF(RandomnessModule, m_ValueAttributes) == 0x60);
     static_assert(NN_OFFSETOF(EmitterMatrixPerParticleModule, m_RowAttributes) == 0x30);
-    static_assert(NN_OFFSETOF(PhysicsModule, m_RandomMomentumRange) == 0x4c);
-    static_assert(NN_OFFSETOF(PhysicsModule, m_MomentumAttribute) == 0x80);
     static_assert(NN_OFFSETOF(EmitterShapePointModule, m_pRandomPositionRadius) == 0x30);
 };
 

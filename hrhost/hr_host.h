@@ -106,13 +106,33 @@ void hr_host_spine_vfx_emitter_buffer_init(void *buffer, void *device, void *map
 void hr_host_spine_vfx_buffer_init(void *buffer, void *device, void *pool, uint32_t type, int64_t offset, uint64_t size, int32_t copies,
                                    uint32_t usage);
 void hr_host_spine_vfx_buffer_finalize(void *buffer);
-int32_t hr_host_spine_vfx_set_create(void *set, const void *owner, int32_t number, const void *info);
-int32_t hr_host_spine_vfx_set_init(void *set, void *info);
-void hr_host_spine_vfx_set_init_pending(void *set, void *info);
-void hr_host_spine_vfx_set_write(void *set, int32_t copy, void *info);
-void hr_host_spine_vfx_emitter_calc(void *emitter, float step, void *info);
-void hr_host_spine_vfx_compute(void *emitter, void *command, void *info);
 void hr_host_spine_vfx_scene_method(void *view, void *holder, void *views, uint32_t method, uint32_t variation, void *context, int32_t kind);
+int32_t hr_host_spine_vfx_system_init(void *system, const void *device, void *heap, void *set_heap, const void *calc_resource, const void *info,
+                                      const char *name, uint64_t name_len);
+int32_t hr_host_spine_vfx_runtime_mgr_init(void *mgr, const void *info);
+void hr_host_spine_vfx_runtime_mgr_set_factory(void *mgr, void *factory);
+void hr_host_spine_vfx_system_register_callbacks(void *system, void *objects, uint64_t count);
+void hr_host_spine_vfx_eset_destroy(void *set, const void *info);
+void hr_host_spine_vfx_system_swap(void *system);
+int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
+                                                  uint64_t user_data);
+void hr_host_spine_vfx_system_clear_resource(void *system, int32_t id, uint64_t user_data);
+void hr_host_spine_vfx_system_eset_create_id(void *system, int32_t res_id, int32_t set_id, int32_t group, uint64_t user_data, void *out);
+void hr_host_spine_vfx_draw_method_dispatch(void *mgr, void *gfx, const int32_t *groups, int32_t group_count, uint32_t method_mask,
+                                            void *cb, uint32_t include_last);
+void hr_host_spine_vfx_calc_job(void *system, float step, void *eset, uint64_t group_mask, int32_t core);
+void hr_host_spine_vfx_particle_renderer_draw(const void *resource, void *cmd, void *renderer, void *info);
+uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
+void hr_host_spine_vfx_eset_set_matrix(void *eset, const void *matrix);
+void hr_host_spine_vfx_eset_fade(void *eset, uint32_t immediate);
+void hr_host_spine_vfx_draw_by_method(const void *fog, void *gfx, uint32_t index, uint32_t method, const void *view,
+                                      const void *views, uint32_t width, uint32_t height);
+void hr_host_spine_vfx_draw_view_kind_method(const void *view, void *gfx, uint32_t method, int32_t kind, const void *view_rows,
+                                             const void *projection, const void *camera, int32_t cull_plane_set_index);
+void hr_host_spine_vfx_write_group_gpu_data(void *system, int32_t group, int32_t copy);
+void hr_host_spine_vfx_compute_pass(void *system, void *command, int32_t program, int32_t copy, uint64_t method_mask,
+                                    const void *view, int32_t core);
+void hr_host_spine_vfx_system_eset_recreate(void *system, void *set, int32_t res_id, int32_t set_id, void *out);
 void hr_host_spine_tone_mapping(void *pass, void *holder, void *input);
 uint64_t hr_host_spine_main_screen(void *screen, void *holder);
 void hr_host_spine_window_blit(void *blit, void *holder, void *window);

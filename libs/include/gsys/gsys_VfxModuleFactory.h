@@ -39,7 +39,7 @@ public:
                                           nn::vfx::EmitterOwner* pOwner, nn::vfx::SystemGpuInfo* pGpuInfo,
                                           std::string_view name) override;
     bool IsRenderer(const char* pName) override;
-    nn::vfx::RendererModuleResource* CreateRenderer(nn::vfx::InitContext* pContext, const char* pName,
+    nn::vfx::RendererResource* CreateRenderer(nn::vfx::InitContext* pContext, const char* pName,
                                                     nn::vfx::SystemGpuInfo* pGpuInfo, std::string_view name) override;
     bool IsDrawModule(const char* pName) override;
     nn::vfx::DrawModuleResource* CreateDrawModule(nn::vfx::InitContext* pContext, const char* pName,

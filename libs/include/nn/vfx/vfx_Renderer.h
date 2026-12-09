@@ -17,7 +17,11 @@
 
 namespace nn::vfx {
 
-class GameModule;
+class DrawModule;
+struct DrawModuleCreateInfo;
+struct RendererCreateInfo;
+struct RendererCalcInfo;
+struct RendererPostCalcInfo;
 class ModulePrimitive;
 struct ParticleAttributeBuffer;
 struct ParticleLifeSlot;
@@ -228,8 +232,10 @@ struct ParticleCalcInfo;
 struct EmitterStateInfo;
 struct GpuWriteInfo;
 enum EmitterState : s32;
+struct FloatChannelRef;
+struct Float3ChannelRef;
 struct IntChannelRef;
-struct IntRange;
+struct ParticleAttributeRef;
 struct ModuleCreateInfo;
 struct ModuleInitInfo;
 struct ModuleStartInfo;
@@ -239,7 +245,6 @@ struct RendererStartInfo;
 struct RendererSecondStartInfo;
 struct EmitterListEntry;
 class ModuleResource;
-class RendererModuleResource;
 
 // An event a module or a renderer can have: its bit in the event mask (the 64 bits from +0x08)
 enum ModuleEvent : u32 {
@@ -310,17 +315,26 @@ public:
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
-    virtual s32 GetPriority() const { return 0; }                       // the modules' order: smaller first
-    virtual ModuleResource* GetResource() const { return nullptr; }
-    // Its values, by the name the effect file has for them in the module. The result stays null when there is none.
-    virtual void FindFloat(const f32** ppOut, std::string_view name) {}
-    virtual void FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {}
-    virtual void FindInt(const s32** ppOut, std::string_view name) {}
-    virtual void FindBool(const u8** ppOut, std::string_view name) {}
-    virtual void FindWritableFloat(f32** ppOut, std::string_view name) {}
-    virtual void CalcMaxFloat(f32* pOut, u64 id) {}                     // the largest an animated value gets (?)
-    virtual void FindIntChannel(IntChannelRef* pOut, u64 id) {}
-    virtual void FindIntRange(IntRange* pOut, u64 id) {}
+    // f_80875f90: its emitter and resource, then its own setup (OnCreate). false: no module
+    bool Init(ModuleResource& resource, ModuleCreateInfo& info);
+    s32 GetPriority() const;                                            // the modules' order: smaller first (f_8124df90)
+    ModuleResource* GetResource() const { return m_pResource; }         // f_8124df60
+    Emitter* GetEmitter() const { return m_pEmitter; }
+    std::string_view GetName() const;                                   // its resource's (f_8124df80)
+    // Its values: "<its resource's name>/<name>" among its emitter's (f_8124e380 ...). The result stays null when there
+    // is none.
+    FindResult FindFloat(const f32** ppOut, std::string_view name);
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name);
+    FindResult FindInt(const s32** ppOut, std::string_view name);
+    FindResult FindBool(const u8** ppOut, std::string_view name);
+    FindResult FindWritableFloat(f32** ppOut, std::string_view name);
+    // Its animated values by id, among its emitter's (f_81250300, f_81250340, f_81250350, f_8124f710); unchanged when
+    // there is none
+    void FindFloatChannel(FloatChannelRef* pOut, u64 id);
+    void FindFloat3Channel(Float3ChannelRef* pOut, u64 id);
+    FindResult FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name);   // f_8124fea0
+    void FindIntChannel(IntChannelRef* pOut, u64 id);
+    void FindParticleInt(ParticleAttributeRef* pOut, u64 id);
     virtual bool OnCreate(ModuleResource&, ModuleCreateInfo&) { return true; }   // false: no module
     virtual bool OnInit(ModuleInitInfo&) { return true; }               // false: the emitter ends
     virtual bool OnStart(ModuleStartInfo&) { return true; }             // false: the emitter ends
@@ -379,14 +393,22 @@ protected:
     u8 m_Reserved0b = 0;
     u8 m_RestartEvents = 0;    // +0x0c (RestartEvent)
     u8 m_Reserved0d[3] = {};
+    u64 m_Unk10 = 0;                         // +0x10: cleared by Init (?)
+    Emitter* m_pEmitter = nullptr;           // +0x18
+    ModuleResource* m_pResource = nullptr;   // +0x20
+    u8 m_IsInitialized = 0;                  // +0x28: OnCreate's result
+    u8 m_IsAllocatorGiven = 0;               // +0x29: made in the emitter's memory
 
     friend struct ModuleLayoutAssert;
 };
-static_assert(sizeof(Module) == 0x10);
+static_assert(sizeof(Module) == 0x30);
 
 struct ModuleLayoutAssert {
     static_assert(NN_OFFSETOF(Module, m_ParticleEvents) == 0x09);
     static_assert(NN_OFFSETOF(Module, m_EmitEvents) == 0x0a);
+    static_assert(NN_OFFSETOF(Module, m_pEmitter) == 0x18);
+    static_assert(NN_OFFSETOF(Module, m_pResource) == 0x20);
+    static_assert(NN_OFFSETOF(Module, m_IsAllocatorGiven) == 0x29);
 };
 
 struct ModuleList {
@@ -426,15 +448,32 @@ using ParticleSortCallback = void (*)(SortRunEntry* pEntries, s32* pCount, Parti
 
 class Renderer {
 public:
-    RendererResource* GetResource() const { return m_pResource; }
-    RendererResource*& ResourceRef() { return m_pResource; }
-    GameModule* const*& ModulesRef() { return m_ppModules; }
+    RendererResource* GetResource() const { return m_pResource; }   // vtable +0x2d0
     ModuleList (&ModuleListsRef())[13] { return m_ModuleLists; }
-    const u32*& MeshReadyRef() { return m_pMeshReady; }
-    Primitive*& PrimitiveRef() { return m_pPrimitive; }
-    const u32*& SortEnabledRef() { return m_pSortEnabled; }
-    const s32*& FollowTypeRef() { return m_pFollowType; }
-    s32 GetDrawPass() const { return m_DrawPass; }
+
+    /// f_80c32140: its modules and its lists of them, its pass and its variations, from its resource. false: no
+    /// renderer
+    bool Init(RendererResource& resource, RendererCreateInfo& info);
+    /// What a kind of renderer takes from its resource first (vtable +0x540)
+    virtual bool OnCreate(RendererResource&, RendererCreateInfo&) { return true; }
+
+    // Its values: "<its resource's class>/<name>" among its emitter's (vfx_renderer_find_float, vtable +0x18 / +0x28
+    // / +0x40 / +0x48), and a particle value by its channel's id (+0xd0)
+    FindResult FindFloat(const f32** ppOut, std::string_view name);
+    FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name);
+    FindResult FindInt(const s32** ppOut, std::string_view name);
+    FindResult FindBool(const u8** ppOut, std::string_view name);
+    void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id);
+
+    /// The modules' events (vtable +0x4d0 to +0x4f0): the start of those with it, then each list's
+    bool StartModules(RendererSecondStartInfo& info);
+    void CalcModules(f32 step, RendererCalcInfo& info);
+    void PostCalcModules(f32 step, RendererPostCalcInfo& info);
+    void WriteModules(GpuWriteInfo& info);
+    s32 GetDrawPass() const { return m_DrawPass; }   // vtable +0x3b0
+    void SetDrawPass(s32 pass) { m_DrawPass = pass; }   // vtable +0x3b8
+    u64 GetMethodMask() const { return m_MethodMask; }
+    void SetMethodMask(u64 mask) { m_MethodMask = mask; }
 
     bool TestFlag(s32 bit) const { return TestBit64(m_FlagBits, bit); }
     void SetFlag(s32 bit, bool enabled) {
@@ -447,39 +486,31 @@ public:
         return ((m_VariationBits >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
     }
 
-    /// The draw of its kind
-    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// The draw of its kind (vtable +0x2b8); the base draws what gsys' renderers and the stripes B and C draw
+    virtual void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// The mesh a module makes, or null
     ModulePrimitive* FindModulePrimitive(RenderInfo& info) const;
     s32 ModifyInstanceCount(s32 count, RenderInfo& info) const;
-    Primitive* GetPrimitive() const { return m_pPrimitive; }
-    bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
-    bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }
 
     virtual void OnCopy(s32 copy) {}
     virtual void OnGpuWrite(GpuWriteInfo&) {}
-    virtual void OnGpuWriteSecond(GpuWriteInfo&) {}
     virtual u64 GetCalcMethodMask() { return 0; }
     virtual bool HasMaskA0() { return false; }
     virtual bool HasMaskA8() { return false; }
     virtual void OnCalcBegin(f32 step, RendererCalcInfo&) {}
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}
-    virtual void OnCalcSecond(f32 step, RendererCalcInfo&) {}
     virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}
-    virtual void OnPostCalcSecond(f32 step, RendererPostCalcInfo&) {}
     virtual void OnParticleCalc(f32 step, ParticleAccessor&, ParticleCalcInfo&) {}
     virtual bool OnFinishCheck(RendererPostCalcInfo&) { return true; }   // false: not yet
     virtual void OnRestart(RendererCalcInfo&) {}
     virtual bool OnParticleInit(ParticleAccessor&, ParticleInitInfo&) { return true; }   // false: the particle dies
     virtual void OnParticleKill(ParticleAccessor&, ParticleKillInfo&) {}
 
-    virtual s32 GetPriority() const { return 0; }                       // the renderers' order: smaller first
-    virtual RendererModuleResource* GetModuleResource() const { return nullptr; }
+    s32 GetPriority() const;   // f_812523a0: the renderers' order, smaller first
     virtual bool OnInit(RendererInitInfo&) { return true; }             // false: the emitter ends
     virtual bool OnStart(RendererStartInfo&) { return true; }           // false: the emitter ends
-    virtual bool OnSecondStart(RendererSecondStartInfo&) { return true; }
     virtual void OnAttributeBind(AttributeBindInfo&) {}
     virtual s32 ListEntries(EmitterListEntry* pOut) { return 0; }       // returns how many
     // Which events it has
@@ -497,8 +528,8 @@ public:
     virtual bool HasParticleKillEvent() const { return false; }
     virtual bool HasGpuWriteEvent() const { return false; }
     virtual bool HasComputeEvent() const { return false; }
-    virtual bool HasCopyEvent() const { return false; }
-    virtual bool HasGpuWriteSecondEvent() const { return false; }
+    virtual bool HasCopyEvent() const { return true; }   // f_81252600 (the particle renderer's is false)
+    virtual bool HasGpuWriteSecondEvent() const { return m_HasModuleGpuWrite != 0; }   // f_81252610
     virtual bool HasRestartEvent() const { return false; }
 
     /// Asks for each event whether it has it. Returns the event mask.
@@ -529,34 +560,39 @@ protected:
     u8 m_RestartEvents = 0;    // +0x0c (RestartEvent)
     u8 m_Reserved00d[3] = {};
     s32 m_DrawPass = 0;
-    u8 m_Reserved014[0x24 - 0x14] = {};
+    u8 m_Reserved014[4] = {};
+    u64 m_MethodMask = 0;      // +0x18: the draw methods it is drawn in (vtable +0x3c0 / +0x3c8)
+    u8 m_IsInitialized = 0;    // +0x20
+    u8 m_UsesFrameBuffer = 0;
+    u8 m_UsesDepthBuffer = 0;
+    u8 m_HasModuleGpuWrite = 0;   // +0x23: a module has DrawModuleEvent_GpuWrite
     u32 m_VariationBits = 0;
     u64 m_FlagBits = 0;
-    GameModule* const* m_ppModules = nullptr;
-    u8 m_Reserved038[0x50 - 0x38] = {};
-    ModuleList m_ModuleLists[13] = {};
-    u8 m_Reserved188[0x190 - 0x188] = {};
+    DrawModule** m_ppModules = nullptr;   // +0x30
+    s32 m_ModuleCount = 0;
+    s32 m_ModuleCapacity = 0;
+    u8 m_IsModuleArraySetUp = 0;          // +0x40
+    u8 m_IsModuleArrayFreeNeeded = 0;
+    u8 m_Reserved042[6] = {};
+    u64 m_ModuleEventMask = 0;            // +0x48: the modules' events (DrawModuleEvent)
+    ModuleList m_ModuleLists[13] = {};    // the modules with each event from DrawModuleEvent_Calc
+    Emitter* m_pEmitter = nullptr;        // +0x188: where its values are
     RendererResource* m_pResource = nullptr;
-    u8 m_Reserved198[8] = {};
-    const nn::util::Float3* m_pParticleRotate = nullptr;               // +0x1a0: a new particle's rotation
-    const nn::util::Float3* m_pParticleScale = nullptr;                // and scale
-    const nn::util::Float3* m_pParticleScaleRandomPercent = nullptr;   // the scale's part a random number takes off
-    ParticleAttributeRef m_RotateAttribute{};
-    ParticleAttributeRef m_ScaleAttribute{};
-    u8 m_Reserved1e8[8] = {};
-    const u32* m_pMeshReady = nullptr;
-    Primitive* m_pPrimitive = nullptr;
-    const s32* m_pFollowType = nullptr;   // the particles' EmitterFollowType (other values: the identity matrix)
-    u8 m_Reserved208[0x218 - 0x208] = {};
-    const u32* m_pSortEnabled = nullptr;   // the particle sort kind (ParticleSortKind; 0: unsorted)
+    u8 m_IsAllocatorGiven = 0;            // +0x198: made in the emitter's memory
+    u8 m_Reserved199[7] = {};
 
     friend struct RendererLayoutAssert;
 };
-static_assert(sizeof(Renderer) == 0x220);
+static_assert(sizeof(Renderer) == 0x1a0);
 
 class ParticleRenderer : public Renderer {
 public:
+    bool OnCreate(RendererResource& resource, RendererCreateInfo&) override;   // f_81290f00
+    bool OnStart(RendererStartInfo& info) override;                            // vfx_particle_renderer_inst_setup
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
+    bool HasStartEvent() const override { return true; }          // f_81292110
+    bool HasCalcEvent() const override { return true; }           // f_81292120
+    bool HasParticleInitEvent() const override { return true; }   // f_81292130
     /// vfx_particle_renderer_inst_draw
     bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     using SortCaller = void (*)(ParticleSortCallback pFunction, SortRunEntry* pEntries, s32* pCount, ParticleSortArgs* pArgs);
@@ -564,9 +600,35 @@ public:
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records
     nn::util::MatrixColumnMajor4x3f CalcParticleMatrix(RenderInfo& info, s32 particle);
+    void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) override { DrawParticles(pCmd, info); }
+    bool HasCopyEvent() const override { return false; }   // f_81292100
+
+    const u32*& MeshReadyRef() { return m_pMeshReady; }
+    Primitive*& PrimitiveRef() { return m_pPrimitive; }
+    const u32*& SortEnabledRef() { return m_pSortEnabled; }
+    const s32*& FollowTypeRef() { return m_pFollowType; }
+    Primitive* GetPrimitive() const { return m_pPrimitive; }
+    bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
+    bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }
 
 protected:
     ~ParticleRenderer() = default;
+
+    const nn::util::Float3* m_pParticleRotate = nullptr;               // +0x1a0: a new particle's rotation
+    const nn::util::Float3* m_pParticleScale = nullptr;                // and scale
+    const nn::util::Float3* m_pParticleScaleRandomPercent = nullptr;   // the scale's part a random number takes off
+    ParticleAttributeRef m_RotateAttribute{};
+    ParticleAttributeRef m_ScaleAttribute{};
+    const u8* m_pIsRenderingEnabled = nullptr;   // +0x1e8
+    const u32* m_pMeshReady = nullptr;            // ParticleSettings/ParticleShapeType
+    Primitive* m_pPrimitive = nullptr;
+    const s32* m_pFollowType = nullptr;   // the particles' EmitterFollowType (other values: the identity matrix)
+    const s32* m_pRepeatCount = nullptr;  // +0x208
+    u8 m_HasRepeatCount = 0;
+    u8 m_Reserved211[7] = {};
+    const u32* m_pSortEnabled = nullptr;   // the particle sort kind (ParticleSortKind; 0: unsorted)
+
+    friend struct RendererLayoutAssert;
 };
 static_assert(sizeof(ParticleRenderer) == 0x220);
 
@@ -588,18 +650,25 @@ bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx
 void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
 
 struct RendererLayoutAssert {
-    static_assert(NN_OFFSETOF(Renderer, m_pParticleRotate) == 0x1a0);
-    static_assert(NN_OFFSETOF(Renderer, m_ScaleAttribute) == 0x1d0);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pParticleRotate) == 0x1a0);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_ScaleAttribute) == 0x1d0);
     static_assert(NN_OFFSETOF(Renderer, m_DrawPass) == 0x10);
     static_assert(NN_OFFSETOF(Renderer, m_VariationBits) == 0x24);
     static_assert(NN_OFFSETOF(Renderer, m_FlagBits) == 0x28);
     static_assert(NN_OFFSETOF(Renderer, m_ppModules) == 0x30);
     static_assert(NN_OFFSETOF(Renderer, m_ModuleLists) == 0x50);
     static_assert(NN_OFFSETOF(Renderer, m_pResource) == 0x190);
-    static_assert(NN_OFFSETOF(Renderer, m_pMeshReady) == 0x1f0);
-    static_assert(NN_OFFSETOF(Renderer, m_pPrimitive) == 0x1f8);
-    static_assert(NN_OFFSETOF(Renderer, m_pFollowType) == 0x200);
-    static_assert(NN_OFFSETOF(Renderer, m_pSortEnabled) == 0x218);
+    static_assert(NN_OFFSETOF(Renderer, m_IsInitialized) == 0x20);
+    static_assert(NN_OFFSETOF(Renderer, m_ModuleCount) == 0x38);
+    static_assert(NN_OFFSETOF(Renderer, m_ModuleEventMask) == 0x48);
+    static_assert(NN_OFFSETOF(Renderer, m_pEmitter) == 0x188);
+    static_assert(NN_OFFSETOF(Renderer, m_IsAllocatorGiven) == 0x198);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pIsRenderingEnabled) == 0x1e8);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pRepeatCount) == 0x208);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pMeshReady) == 0x1f0);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pPrimitive) == 0x1f8);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pFollowType) == 0x200);
+    static_assert(NN_OFFSETOF(ParticleRenderer, m_pSortEnabled) == 0x218);
 };
 
 }  // namespace nn::vfx

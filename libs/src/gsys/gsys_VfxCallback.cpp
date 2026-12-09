@@ -1,7 +1,9 @@
 // What gsys' callback object adds to the effects' draws. It is the game's only one, and its other functions do nothing.
 #include "gsys/gsys_VfxCallback.h"
+#include "nn/vfx/vfx_EmitterInit.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -256,14 +258,14 @@ void BindCascadeOffset(const nn::vfx::Renderer& renderer, const nn::vfx::CameraB
     constexpr u32 kOffsetFill = 4;
     constexpr nn::gfx::Face kCullFaces[] = {nn::gfx::Face::None, nn::gfx::Face::Back, nn::gfx::Face::Front};
     const auto& pass = *static_cast<const RmViewRecord*>(GetGroups(camera).pCullView);
-    const nn::vfx::ParticleResource* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
+    const nn::vfx::ShaderResourceBase* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
     const s32 surface = pResource != nullptr ? pResource->displaySurfaceType : 0;
 
     void* pCmd = GetContext(camera).commandBuffer.GetNativeCommandBuffer();
     nn::gfx::CommandBuffer cmd(pCmd);
     nn::gfx::PolygonDesc polygon;
     if (static_cast<u32>(surface) < std::size(kCullFaces)) polygon.cullMode = static_cast<u8>(kCullFaces[surface]);
-    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Ccw);
+    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Cw);
     polygon.polygonMode = static_cast<u8>(nn::gfx::PolygonMode::Fill);
     polygon.offsetEnables = kOffsetFill;
     cmd.BindPolygonDesc(polygon);
@@ -366,7 +368,7 @@ void BindVfxRenderer(const nn::vfx::Renderer& renderer, nn::vfx::RenderInfo& inf
         BindVfxDepthTexture(camera);
     }
 
-    const nn::vfx::ParticleResource* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
+    const nn::vfx::ShaderResourceBase* pResource = nn::vfx::GetCommonResource(*renderer.GetResource());
     if (pResource == nullptr) return;
     const s8 variation = pResource->variationIndex[info.variation];
     const nn::vfx::SlotPair& slots = pResource->variations.pItems[variation].customConstantBufferSlots[kCustomBlock];
@@ -384,42 +386,85 @@ void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::Callba
     ApplyVfxBlendOverride(&renderer, passBit, args, &command, states);
 }
 
-bool VfxSystemCallback::OnEmitterSetValuesInit(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetOwner&,
-                                               nn::vfx::EmitterSetEventInfo&) {
-    if (pSet == nullptr) return true;
-    const u8* pEnabled = nullptr;
-    pSet->FindBool(&pEnabled, "IsUserDataEnabled");
+namespace {
+
+constexpr u64 kSurfaceRendererTag = 0xd6588e7ca18f9c7e;   // the renderers the game's surface settings are for
+
+nn::vfx::Heap& GetSetHeap() {
+    return *static_cast<VfxManager*>(hr_pVfxManager)->pSystem->GetHostSetHeap();
+}
+
+}  // namespace
+
+// f_82bf0f40: gives the set's data back, and its owner's when no set keeps it any more
+void VfxSystemCallback::OnEmitterSetDestroy(nn::vfx::EmitterSet* pSet, const nn::vfx::EmitterSetDestroyInfo&) {
+    if (!pSet->IsAlive()) return;
+    auto* pData = static_cast<VfxSetUserData*>(pSet->GetUserData());
+    if (pData == nullptr) return;
+    VfxSetUserDataOwner* pOwner = pData->pOwner;
+    const s32 count = std::atomic_ref<s32>(pOwner->referenceCount).fetch_sub(1);
+    if (count == 1 && pOwner->referenceCount == 0) GetSetHeap().Free(pOwner);
+    pData->pOwner = nullptr;
+    GetSetHeap().Free(pData);
+    pSet->SetUserData(nullptr);
+}
+
+// f_80559ea0: a surface renderer of these passes is drawn in these methods
+bool VfxSystemCallback::OnRendererCreate(nn::vfx::Renderer* pRenderer, nn::vfx::RendererResource*,
+                                         nn::vfx::RendererCreateInfo&) {
+    if (!nn::vfx::HasRendererTag(*pRenderer->GetResource(), kSurfaceRendererTag)) return true;
+    pRenderer->SetFlag(0, true);
+    u64 mask = 0;
+    switch (pRenderer->GetDrawPass()) {
+        case 7:
+        case 0x1c: mask = 0xc0; break;
+        case 0x1a: mask = 2; break;
+        case 0x15: mask = 0x400000; break;
+        default: return true;
+    }
+    pRenderer->SetMethodMask(mask);
     return true;
 }
 
-bool VfxSystemCallback::OnEmitterModulesInit(nn::vfx::Emitter* pEmitter, const nn::vfx::EmitterOwner&,
-                                             nn::vfx::EmitterEventInfo&) {
-    if (pEmitter == nullptr) return true;
-    const u8* pDisableAfterDof = nullptr;
-    pEmitter->FindBool(&pDisableAfterDof, "NSurface/DisableAfterDofAutoSwitch");
-    const s32* pBlendType = nullptr;
-    pEmitter->FindInt(&pBlendType, "RenderSettings/BlendType");
-    const s32* pUnderwater = nullptr;
-    pEmitter->FindInt(&pUnderwater, "NSurface/UnderwaterDrawType");
-    const u8* pDisableCube = nullptr;
-    pEmitter->FindBool(&pDisableCube, "NSurface/DisableCubeMapDraw");
-    const u8* pWetAll = nullptr;
-    pEmitter->FindBool(&pWetAll, "NSurface/EnableWetToAllModel");
+// f_80559f70: the surface renderer's settings, as flags and its pass
+bool VfxSystemCallback::OnRendererStart(nn::vfx::Renderer* pRenderer, nn::vfx::RendererResource*,
+                                        nn::vfx::RendererStartInfo& info) {
+    const auto* pSetData = static_cast<const u8*>(info.pEmitterSet->GetUserData());
+    const s32 pass = pRenderer->GetDrawPass();
+    if ((pass & ~1) == 0xc) info.pEmitter->SetComputeMask(2);
+    if (!pRenderer->TestFlag(0)) return true;
 
-    nn::vfx::Renderer* const* ppRenderers = pEmitter->RenderersRef();
-    const s32 rendererCount = pEmitter->GetRendererCount();
-    for (s32 i = 0; i < rendererCount; ++i) {
-        nn::vfx::Renderer* pRenderer = ppRenderers[i];
-        if (pRenderer == nullptr) continue;
-        if (pDisableAfterDof != nullptr) pRenderer->SetFlag(3, (*pDisableAfterDof & 1u) != 0);
-        if (pUnderwater != nullptr) pRenderer->SetFlag(1, *pUnderwater == 3);
-        if (pDisableCube != nullptr) pRenderer->SetFlag(2, (*pDisableCube & 1u) != 0);
-        if (pWetAll != nullptr) pRenderer->SetFlag(7, (*pWetAll & 1u) != 0);
-        if (pBlendType != nullptr) {
-            if (*pBlendType == 0) pRenderer->SetFlag(4, true);
-            else if (*pBlendType == 1) pRenderer->SetFlag(5, true);
-            else if (*pBlendType == 4) pRenderer->SetFlag(6, true);
-        }
+    const auto findBool = [&](std::string_view name) -> u8 {
+        const u8* pValue = nullptr;
+        pRenderer->FindBool(&pValue, name);
+        return pValue != nullptr ? *pValue : 0;
+    };
+    s32 newPass = -1;
+    switch (pass) {
+        case 0xf: pRenderer->SetFlag(7, (findBool("NSurface/EnableWetToAllModel") & 1) != 0); break;
+        case 5: pRenderer->SetFlag(2, (findBool("NSurface/DisableCubeMapDraw") & 1) != 0); break;
+        case 0x1a: newPass = 1; break;
+        case 0x15: newPass = 0x16; break;
+        case 0x1c: newPass = 7; break;
+        default: break;
+    }
+    if (newPass >= 0) {
+        pRenderer->SetDrawPass(newPass);
+        const s32* pUnderwater = nullptr;
+        pRenderer->FindInt(&pUnderwater, "NSurface/UnderwaterDrawType");
+        pRenderer->SetFlag(1, pUnderwater != nullptr && *pUnderwater == 3);
+    }
+    u8 stays = findBool("NSurface/DisableAfterDofAutoSwitch");
+    if (pSetData != nullptr) stays |= (pSetData[0xb] & 0x40) >> 6;
+    pRenderer->SetFlag(3, (stays & 1) != 0);
+
+    const s32* pBlendType = nullptr;
+    pRenderer->FindInt(&pBlendType, "RenderSettings/BlendType");
+    switch (*pBlendType) {   // (the game does not check that there is one)
+        case 0: pRenderer->SetFlag(4, true); break;
+        case 1: pRenderer->SetFlag(5, true); break;
+        case 4: pRenderer->SetFlag(6, true); break;
+        default: break;
     }
     return true;
 }
@@ -427,6 +472,33 @@ bool VfxSystemCallback::OnEmitterModulesInit(nn::vfx::Emitter* pEmitter, const n
 nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::EmitterSet* pSet, nn::vfx::StateCallbackInfo&) {
     if (pSet == nullptr) return nn::vfx::EmitterState_Continue;
     return nn::vfx::EmitterState_Continue;
+}
+
+// vfx_gsys_eset_cull
+bool VfxSystemCallback::CheckEmitterSetDraw(nn::vfx::EmitterSet* pSet, nn::vfx::EmitterSetInfo& info) {
+    return CheckVfxEmitterSet(*pSet, info);
+}
+
+// vfx_gsys_renderer_pass_switch
+void VfxSystemCallback::OnRendererPrepare(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) {
+    PrepareVfxRenderer(*pRenderer, info);
+}
+
+// vfx_gsys_renderer_draw_check
+bool VfxSystemCallback::CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) {
+    return CheckVfxRenderer(*pRenderer, info);
+}
+
+// f_80105170
+void VfxSystemCallback::OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
+                                       nn::vfx::RenderInfo& info) {
+    BindVfxRenderer(*pRenderer, info, *pCmd);
+}
+
+// vfx_gsys_blend_override
+void VfxSystemCallback::OnPassBind(nn::gfx::CommandBuffer*, nn::vfx::Renderer* pRenderer, s32, u64 passBit,
+                                   nn::vfx::CallbackDrawArgs& args) {
+    BindVfxPass(*pRenderer, passBit, args);
 }
 
 }  // namespace gsys

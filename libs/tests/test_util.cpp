@@ -1,3 +1,6 @@
+#include <cmath>
+#include <cstring>
+
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_BitArray.h"
 #include "nn/util/util_BitUtil.h"
@@ -183,6 +186,30 @@ void TestMatrixInverse() {
     NN_TEST_NEAR(prod.c[3].z, 0.0f, 1e-5f);
 }
 
+// The architecture's estimates for a few inputs, as bits
+u32 Bits(f32 x) {
+    u32 b;
+    std::memcpy(&b, &x, sizeof(b));
+    return b;
+}
+
+void TestReciprocal() {
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(1.0f)) == 0x3f7f8000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(3.0f)) == 0x3eaa8000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(-2.0f)) == 0xbeff8000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(0.0f)) == 0x7f800000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalEst(-0.0f)) == 0xff800000u);
+    NN_TEST_CHECK(nn::util::ReciprocalEst(INFINITY) == 0.0f);
+    NN_TEST_NEAR(nn::util::VectorReciprocal(3.0f), 1.0f / 3.0f, 1e-7f);
+    NN_TEST_NEAR(nn::util::VectorReciprocal(-0.125f), -8.0f, 1e-5f);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalSqrtEst(1.0f)) == 0x3f7f8000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalSqrtEst(4.0f)) == 0x3eff8000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalSqrtEst(2.0f)) == 0x3f348000u);
+    NN_TEST_CHECK(Bits(nn::util::ReciprocalSqrtEst(0.0f)) == 0x7f800000u);
+    NN_TEST_CHECK(nn::util::ReciprocalSqrtEst(INFINITY) == 0.0f);
+    NN_TEST_NEAR(nn::util::VectorReciprocalSqrt(2.0f), 0.70710678f, 1e-6f);
+}
+
 void TestMemory() {
     u8 src[4] = {1, 2, 3, 4};
     u8 dst[4] = {};
@@ -200,6 +227,7 @@ int main() {
     TestArithmetic();
     TestVectorAndLookAt();
     TestMatrixInverse();
+    TestReciprocal();
     TestMemory();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

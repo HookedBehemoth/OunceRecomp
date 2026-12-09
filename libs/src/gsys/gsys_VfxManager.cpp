@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "gsys/gsys_VfxDraw.h"
+#include "nn/gfx/gfx_StateInfo.h"
 #include "nn/vfx/vfx_Renderer.h"
 
 namespace gsys {
@@ -52,10 +53,10 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     pSystem = nullptr;
     unk1038 = 0;
     names.Init();
-    for (VfxManagerList& list : lists) std::fill(std::begin(list.unk00), std::end(list.unk00), 0);
-    for (VfxManagerFlags& group : flagGroups) {
-        group.unk00 = 0;
-        group.unk02 = 0;
+    for (nn::gfx::BlendState& state : blendStates) state = nn::gfx::BlendState{};   // (f_8087cbe0)
+    for (VfxBlendTargetMemory& memory : blendTargetMemory) {
+        memory.unk00 = 0;
+        memory.unk02 = 0;
     }
     unk1360 = 0;
     unk1364 = 1;
@@ -105,6 +106,41 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk1ae8[1] = 0;
     unk1af8 = -1;
     config = startConfig;
+}
+
+void VfxManager::InitBlendStates(const nn::gfx::Device* pDevice) {
+    using nn::gfx::BlendFactor;
+    using nn::gfx::BlendFunction;
+    struct Factors {
+        BlendFactor sourceColor, destinationColor;
+        BlendFunction colorFunction;
+        BlendFactor sourceAlpha, destinationAlpha;
+        BlendFunction alphaFunction;
+    };
+    static constexpr Factors kFactors[3] = {
+        {BlendFactor::SourceAlpha, BlendFactor::OneMinusSourceAlpha, BlendFunction::Add, BlendFactor::Zero,
+         BlendFactor::OneMinusSourceAlpha, BlendFunction::Add},
+        {BlendFactor::SourceAlpha, BlendFactor::One, BlendFunction::Add, BlendFactor::Zero, BlendFactor::One,
+         BlendFunction::Add},
+        {BlendFactor::One, BlendFactor::One, BlendFunction::Max, BlendFactor::One, BlendFactor::One, BlendFunction::Min},
+    };
+    constexpr u16 Flag_IndependentBlend = 1u << 2;
+    for (s32 i = 0; i < 3; ++i) {
+        nn::gfx::BlendStateInfo info{};
+        nn::gfx::BlendTargetStateInfo target{};
+        target.flags |= nn::gfx::BlendTargetStateInfo::Flag_Blend;
+        info.pTargets = &target;
+        info.targetCount = 1;
+        info.flags &= ~Flag_IndependentBlend;
+        target.sourceColor = kFactors[i].sourceColor;
+        target.destinationColor = kFactors[i].destinationColor;
+        target.colorFunction = kFactors[i].colorFunction;
+        target.sourceAlpha = kFactors[i].sourceAlpha;
+        target.destinationAlpha = kFactors[i].destinationAlpha;
+        target.alphaFunction = kFactors[i].alphaFunction;
+        blendStates[i].SetMemory(&blendTargetMemory[i], info.CalcMemorySize());
+        nn::gfx::InitializeState(&blendStates[i], pDevice, info);
+    }
 }
 
 }  // namespace gsys

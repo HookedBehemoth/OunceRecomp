@@ -48,7 +48,6 @@ struct ConstantMemory {
     };
 
     nn::gfx::MemoryPool pool;             // +0x000
-    u8 reserved118[8] = {};
     nn::gfx::Buffer buffers[FrameCount];  // +0x120
     ConstantRing rings[FrameCount];       // +0x1b0
     Scratch scratch;                      // +0x210

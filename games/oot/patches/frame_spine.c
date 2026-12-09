@@ -7,6 +7,7 @@
 #include "image_symbols.h"
 #include "os.h"
 #include "patches.h"
+#include "nvn_pool_role.h"
 #include "renderer.h"
 #include "settings.h"
 #include "ounce/ounce_TexturePlaces.h"
@@ -342,7 +343,7 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD; };
+struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pVfxShaderFileInit, *pVfxShaderFileFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize; };
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -428,6 +429,13 @@ void frame_spine_init(void) {
     a.pStubNothingB = (void *)CODE_PTR(f_stub_nothing_b);
     a.pStubNothingC = (void *)CODE_PTR(f_stub_nothing_c);
     a.pStubNothingD = (void *)CODE_PTR(f_stub_nothing_d);
+    a.pVfxShaderFileInit = (void *)CODE_PTR(f_g3d_material_shader_setup);
+    a.pVfxShaderFileFinalize = (void *)CODE_PTR(f_vfx_shader_file_finalize);
+    a.pVfxTextureInit = (void *)CODE_PTR(f_gfx_texture_initialize);
+    a.pVfxTextureViewInfoDefault = (void *)CODE_PTR(f_texview_info_default);
+    a.pVfxTextureViewInit = (void *)CODE_PTR(f_gfx_texture_view_initialize);
+    a.pVfxTextureFinalize = (void *)CODE_PTR(f_texdata_finalize_texture);
+    a.pVfxTextureViewFinalize = (void *)CODE_PTR(f_texdata_finalize_view);
     extern uint8_t hr_pInlineCommands[];
     const uint32_t inlined = *(const uint32_t *)hr_pInlineCommands;
     if (inlined)
@@ -483,31 +491,99 @@ PATCH_FUNC(0x8027c330, word(0xd503237f), body(0x93aac19729585dd9), aapcs, none, 
     count_call(&n, "vfx_scene_method");
     hr_host_spine_vfx_scene_method(GP(view), GP(holder), GP(views), method, variation, context ? GP(context) : NULL, kind);
 }
-PATCH_FUNC(0x81260fc0, word(0xbd40dc00), body(0xad40b66bb332ce26), aapcs, none, vfx_compute_2x1, as(x0, emitter),
-           as(x1, command), as(x2, info)) {
-    static volatile int32_t n;
-    count_call(&n, "vfx_compute_2x1");
-    hr_host_spine_vfx_compute(GP(emitter), GP(command), GP(info));
-}
 extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
-PATCH_FUNC(0x8126f440, word(0xd503237f), body(0x3aa31e13389830ea), aapcs, w0, vfx_set_create, as(x0, set), as(x1, owner), as(w2, number), as(x3, info)) {
-    const uint32_t libs = (uint32_t)hr_host_spine_vfx_set_create(GP(set), GP(owner), number, GP(info)) & 1;
-    if (libs) G32(set + 0x3b4) = determinism_eset_seed(set, owner, G32(set + 0x3b4));
-    return libs;
+PATCH_FUNC(0x81270220, word(0xf941b808), body(0xefee2123a747d7b0), aapcs, none, vfx_eset_destroy, as(x0, set), as(x1, info)) {
+    hr_host_spine_vfx_eset_destroy(GP(set), GP(info));
 }
-PATCH_FUNC(0x8126f660, word(0xd503237f), body(0x4cd196115e77c5f1), aapcs, w0, vfx_set_init, as(x0, set), as(x1, info)) {
-    return (uint32_t)hr_host_spine_vfx_set_init(GP(set), GP(info));
+PATCH_FUNC(0x807642a0, word(0xd503237f), body(0xaf54abda97b392c3), aapcs, none, vfx_system_swap, as(x0, system)) {
+    hr_host_spine_vfx_system_swap(GP(system));
 }
-/* (the emitters that start later) */
-PATCH_FUNC(0x8126ff40, word(0xb9401c08), body(0x21596c1dffdd6914), aapcs, none, vfx_set_init_pending, as(x0, set), as(x1, info)) {
-    hr_host_spine_vfx_set_init_pending(GP(set), GP(info));
+PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vfx_system_entry_resource, as(x0, system), as(x1, data),
+           as(w2, id), as(x3, name), as(x4, name_len), as(x5, user_data)) {
+    nvn_pool_role_begin(NVN_POOL_ROLE_SHARED, "vfx_system_entry_resource");
+    uint32_t r = (uint32_t)hr_host_spine_vfx_system_entry_resource(GP(system), GP(data), id, name ? GP(name) : NULL, name_len,
+                                                             user_data);
+    nvn_pool_role_end();
+    return r;
 }
-/* (a set's copies to the GPU's buffers in a frame; on the calculation's threads) */
-PATCH_FUNC(0x81270c20, word(0x39406008), body(0x71939235155fbdc4), aapcs, none, vfx_set_write, as(x0, set), as(w1, copy), as(x2, info)) {
-    hr_host_spine_vfx_set_write(GP(set), copy, GP(info));
+PATCH_FUNC(0x812ac160, word(0xd503237f), body(0xd7db5aa710cdf1de), aapcs, none, vfx_system_clear_resource, as(x0, system), as(w1, id),
+           as(x2, user_data)) {
+    hr_host_spine_vfx_system_clear_resource(GP(system), id, user_data);
 }
-PATCH_FUNC(0x8125f0e0, word(0xd503237f), body(0xf0693df25d98a119), aapcs, none, vfx_emitter_calc, as(s0, step), as(x0, emitter), as(x1, info)) {
-    hr_host_spine_vfx_emitter_calc(GP(emitter), step, GP(info));
+PATCH_FUNC(0x81236160, word(0xd503237f), body(0x170edbcdf7c65c90), aapcs, w0, vfx_system_init, as(x0, system), as(x1, device), as(x2, heap),
+           as(x3, set_heap), as(x4, calc_resource), as(x5, info), as(x6, name), as(x7, name_len)) {
+    static volatile int32_t n;
+    count_call(&n, "vfx_system_init");
+    return (uint32_t)hr_host_spine_vfx_system_init(GP(system), GP(device), GP(heap), GP(set_heap), GP(calc_resource), GP(info),
+                                                   GP(name), name_len);
+}
+PATCH_FUNC(0x80f6bcb0, word(0xd503237f), body(0xabb831dd86407219), aapcs, w0, vfx_runtime_mgr_init, as(x0, mgr), as(x1, info)) {
+    static volatile int32_t n;
+    count_call(&n, "vfx_runtime_mgr_init");
+    return (uint32_t)hr_host_spine_vfx_runtime_mgr_init(GP(mgr), GP(info));
+}
+/* gsys' callback registration (f_8087a760): the host takes the objects over and builds the system's lists */
+PATCH_FUNC(0x8087a760, word(0xd503237f), body(0x6e20b53be36dc43f), aapcs, none, vfx_system_register_callbacks,
+           as(x0, system), as(x1, objects), as(x2, count)) {
+    hr_host_spine_vfx_system_register_callbacks(GP(system), GP(objects), count);
+}
+
+PATCH_FUNC(0x812772a0, word(0xd503237f), body(0xd80f93084239696e), aapcs, none, vfx_runtime_mgr_set_factory, as(x0, mgr),
+           as(x1, factory)) {
+    hr_host_spine_vfx_runtime_mgr_set_factory(GP(mgr), GP(factory));
+}
+PATCH_FUNC(0x812ac220, word(0xd503237f), body(0x76017971aaefbcba), aapcs, none, vfx_system_eset_create_id, as(x0, system), as(w1, res_id),
+           as(w2, set_id), as(w3, group), as(x4, user_data), as(x8, out)) {
+    hr_host_spine_vfx_system_eset_create_id(GP(system), res_id, set_id, group, user_data, GP(out));
+}
+PATCH_FUNC(0x8027c9e0, word(0xd503237f), body(0x5fa5e2aad756d3ba), aapcs, none, vfx_draw_method_dispatch, as(x0, mgr), as(x1, gfx),
+           as(x2, groups), as(w3, group_count), as(w4, method_mask), as(x5, cb), as(w6, include_last)) {
+    hr_host_spine_vfx_draw_method_dispatch(GP(mgr), GP(gfx), GP(groups), group_count, method_mask, GP(cb), include_last);
+}
+PATCH_FUNC(0x8007f340, word(0xd503237f), body(0xc2d32f517cb449cc), aapcs, none, vfx_calc_job, as(x0, system), as(s0, step),
+           as(x1, eset), as(x2, group_mask), as(w3, core)) {
+    hr_host_spine_vfx_calc_job(GP(system), step, GP(eset), group_mask, core);
+}
+PATCH_FUNC(0x812902e0, word(0xd503237f), body(0xb16f98a24363de61), aapcs, none, vfx_particle_renderer_draw, as(x0, resource),
+           as(x1, cmd), as(x2, renderer), as(x3, info)) {
+    hr_host_spine_vfx_particle_renderer_draw(GP(resource), GP(cmd), GP(renderer), GP(info));
+}
+PATCH_FUNC(0x8012b940, word(0xf9400008), body(0xe6c87c741cfe4834), aapcs, w0, vfx_handle_is_alive, as(x0, handle)) {
+    return hr_host_spine_vfx_handle_is_alive(GP(handle));
+}
+PATCH_FUNC(0x8012ba70, word(0xf940042b), body(0xcc2667a499fc6eee), aapcs, none, vfx_eset_set_matrix, as(x0, eset), as(x1, matrix)) {
+    hr_host_spine_vfx_eset_set_matrix(GP(eset), GP(matrix));
+}
+PATCH_FUNC(0x8012f6e0, word(0x3942c408), body(0xe2ba26cb3e0b9625), aapcs, none, vfx_eset_fade, as(x0, eset), as(w1, immediate)) {
+    hr_host_spine_vfx_eset_fade(GP(eset), immediate);
+}
+PATCH_FUNC(0x8027bfe0, word(0xd503237f), body(0xd9caa5b1542e4f0d), aapcs, none, vfx_draw_by_method, as(x0, fog), as(x1, gfx),
+           as(w2, index), as(w3, method), as(x4, view), as(x5, views), as(w6, width), as(w7, height)) {
+    hr_host_spine_vfx_draw_by_method(GP(fog), GP(gfx), index, method, GP(view), GP(views), width, height);
+}
+PATCH_FUNC(0x8027b740, word(0xd503237f), body(0xcd0dcd69498e2751), aapcs, none, vfx_draw_view_kind_method, as(x0, view), as(x1, gfx),
+           as(w2, method), as(w3, kind), as(x4, view_rows), as(x5, projection), as(x6, camera), as(w7, cull_plane_set_index)) {
+    hr_host_spine_vfx_draw_view_kind_method(GP(view), GP(gfx), method, kind, GP(view_rows), GP(projection),
+                                            camera ? GP(camera) : NULL, cull_plane_set_index);
+}
+PATCH_FUNC(0x8002a590, word(0xf9400000), body(0x89e31f14ebffdb63), aapcs, x0, vfx_handle_eset, as(x0, handle)) {
+    return G64(handle);
+}
+PATCH_FUNC(0x8012f400, word(0xaa1f03e4), body(0xf0fe1d2dd079d2cc), aapcs, none, ptcl_eset_create_id, as(x0, system), as(w1, res_id),
+           as(w2, set_id), as(w3, group), as(x8, out)) {
+    hr_host_spine_vfx_system_eset_create_id(GP(system), res_id, set_id, group, 0, GP(out));
+}
+PATCH_FUNC(0x800ad840, word(0xd503237f), body(0x3989b6c942d52102), aapcs, none, vfx_write_group_gpu_data, as(x0, system), as(w1, group),
+           as(w2, copy)) {
+    hr_host_spine_vfx_write_group_gpu_data(GP(system), group, copy);
+}
+PATCH_FUNC(0x80664620, word(0xd503237f), body(0x188337f2c04deb4d), aapcs, none, vfx_compute_pass, as(x0, system), as(x1, command),
+           as(w2, program), as(w3, copy), as(x4, method_mask), as(x5, view), as(w6, core)) {
+    hr_host_spine_vfx_compute_pass(GP(system), GP(command), program, copy, method_mask, GP(view), core);
+}
+PATCH_FUNC(0x812abfa0, word(0xd503237f), body(0x02e43f502a0f48c6), aapcs, none, vfx_system_eset_recreate, as(x0, system), as(x1, set),
+           as(w2, res_id), as(w3, set_id), as(x8, out)) {
+    hr_host_spine_vfx_system_eset_recreate(GP(system), GP(set), res_id, set_id, GP(out));
 }
 PATCH_FUNC(0x809edb50, word(0xd503237f), body(0x7196ec962997c078), aapcs, none, pass_copy_target,
            as(x0, from), as(x1, holder), as(x2, to)) {

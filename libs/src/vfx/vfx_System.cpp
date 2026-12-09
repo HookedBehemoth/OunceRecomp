@@ -2,45 +2,154 @@
 // checks or prepares a draw.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/util/util_Memory.h"
+#include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/vfx/vfx_EngineHeap.h"
+#include "nn/vfx/vfx_Curve.h"
 #include "nn/vfx/vfx_GpuHeap.h"
+#include "nn/vfx/vfx_ModuleFactory.h"
 #include "nn/vfx/vfx_System.h"
+
+#include "vfx_CurlNoiseData.h"
+
+#include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
+#include "nn/vfx/vfx_ResourceFile.h"
 
 namespace nn::vfx {
 namespace {
 
 constexpr f32 kAlphaEpsilon = 0x1p-23f;
+// The pools' buffer count: the sizing struct's +0x10 (f_81279cc0), which System::Initialize leaves at 3
+constexpr s32 PoolBufferCount = 3;
 
 f32 GetDrawKey(DrawKeyFunction pFunction, EmitterSet* pSet, const DrawKeyArgs& args) {
     return engine::CallCode<f32>("vfx_draw_key", reinterpret_cast<void*>(pFunction), pSet, &args);
 }
 
-// The game has one callback object, gsys'. Of a draw's callbacks it has these, and those of a renderer's set-up
+// The draw's callbacks (vfx_callback_eset_draw_check, vfx_callback_renderer_prepare, vfx_callback_renderer_check)
 
 bool CheckEmitterSet(System& system, EmitterSet& emitterSet, EmitterSetInfo& info) {
-    for (s32 i = 0; i < system.EsetCheckCallbacksRef().size(); ++i) {
-        if (!gsys::CheckVfxEmitterSet(emitterSet, info)) return false;
+    for (CallbackObject* pObj : system.EsetCheckCallbacksRef()) {
+        if (!pObj->CheckEmitterSetDraw(&emitterSet, info)) return false;
     }
     return true;
 }
 
 void PrepareRenderer(System& system, Renderer& renderer, RenderInfo& info) {
-    for (s32 i = 0; i < system.RendererPrepareCallbacksRef().size(); ++i) gsys::PrepareVfxRenderer(renderer, info);
+    for (CallbackObject* pObj : system.RendererPrepareCallbacksRef()) pObj->OnRendererPrepare(&renderer, info);
 }
 
 bool CheckRenderer(System& system, Renderer& renderer, RenderInfo& info) {
-    for (s32 i = 0; i < system.RendererCheckCallbacksRef().size(); ++i) {
-        if (!gsys::CheckVfxRenderer(renderer, info)) return false;
+    for (CallbackObject* pObj : system.RendererCheckCallbacksRef()) {
+        if (!pObj->CheckRendererDraw(&renderer, info)) return false;
     }
     return true;
 }
 
 }  // namespace
+
+namespace {
+
+// Makes one event's list: the objects that use it, in priority order (f_812b1720 and the 52 like it)
+bool BuildCallbackList(CallbackList& list, Heap* pHeap, CallbackObject* const* ppObjects, u64 count,
+                       bool (CallbackObject::*uses)() const) {
+    s32 used = 0;
+    for (u64 i = 0; i < count; ++i) {
+        if (ppObjects[i] != nullptr && (ppObjects[i]->*uses)()) ++used;
+    }
+    Allocator* pAllocator = pHeap;
+    CallbackObject** ppItems = nullptr;
+    if (used != 0) {
+        ppItems = static_cast<CallbackObject**>(pAllocator->Allocate(static_cast<u64>(used) * sizeof(CallbackObject*), 8));
+        if (ppItems == nullptr) return false;
+    }
+    list.ppItems = ppItems;
+    list.count = used;
+    list.capacity = used;
+    list.isFreeNeeded = pAllocator->IsFreeNeeded() ? 1 : 0;
+    list.isSetUp = 1;
+    s32 index = 0;
+    for (u64 i = 0; i < count; ++i) {
+        if ((ppObjects[i]->*uses)()) list.ppItems[index++] = ppObjects[i];
+    }
+    std::sort(list.ppItems, list.ppItems + list.count,
+              [](const CallbackObject* pA, const CallbackObject* pB) { return pA->GetPriority() < pB->GetPriority(); });
+    return true;
+}
+
+}  // namespace
+
+bool System::RegisterCallbackObjects(CallbackObject* const* ppObjects, u64 count) {
+    struct Event {
+        CallbackList System::*pList;
+        bool (CallbackObject::*uses)() const;
+    };
+    static constexpr Event kEvents[] = {
+        {&System::m_PassBind, &CallbackObject::UsesPassBind},
+        {&System::m_EsetInit, &CallbackObject::UsesEmitterSetInit},
+        {&System::m_EsetValuesInit, &CallbackObject::UsesEmitterSetValuesInit},
+        {&System::m_EsetEmittersInit, &CallbackObject::UsesEmitterSetEmittersInit},
+        {&System::m_EsetInitEnd, &CallbackObject::UsesEmitterSetInitEnd},
+        {&System::m_EsetDestroy, &CallbackObject::UsesEmitterSetDestroy},
+        {&System::m_EmitterInit, &CallbackObject::UsesEmitterInit},
+        {&System::m_EmitterModulesInit, &CallbackObject::UsesEmitterModulesInit},
+        {&System::m_EmitterStart, &CallbackObject::UsesEmitterStart},
+        {&System::m_EmitterAttributeBind, &CallbackObject::UsesEmitterAttributeBind},
+        {&System::m_EmitterDestroy, &CallbackObject::UsesEmitterDestroy},
+        {&System::m_ModuleCreate, &CallbackObject::UsesModuleCreate},
+        {&System::m_ModuleInit, &CallbackObject::UsesModuleInit},
+        {&System::m_ModuleStart, &CallbackObject::UsesModuleStart},
+        {&System::m_ModuleAttributeBind, &CallbackObject::UsesModuleAttributeBind},
+        {&System::m_ModuleDestroy, &CallbackObject::UsesModuleDestroy},
+        {&System::m_RendererCreate, &CallbackObject::UsesRendererCreate},
+        {&System::m_RendererInit, &CallbackObject::UsesRendererInit},
+        {&System::m_RendererStart, &CallbackObject::UsesRendererStart},
+        {&System::m_RendererAttributeBind, &CallbackObject::UsesRendererAttributeBind},
+        {&System::m_RendererDestroy, &CallbackObject::UsesRendererDestroy},
+        {&System::m_DrawModuleCreate, &CallbackObject::UsesDrawModuleCreate},
+        {&System::m_Event22, &CallbackObject::UsesEvent22},
+        {&System::m_ParticleInit, &CallbackObject::UsesParticleInit},
+        {&System::m_ParticleKill, &CallbackObject::UsesParticleKill},
+        {&System::m_EsetState, &CallbackObject::UsesEmitterSetState},
+        {&System::m_EmitterState, &CallbackObject::UsesEmitterState},
+        {&System::m_Event27, &CallbackObject::UsesEvent27},
+        {&System::m_EmitterGpuWrite, &CallbackObject::UsesEmitterGpuWrite},
+        {&System::m_EsetCheck, &CallbackObject::UsesEmitterSetDrawCheck},
+        {&System::m_EmitterCheck, &CallbackObject::UsesEmitterDrawCheck},
+        {&System::m_RendererPrepare, &CallbackObject::UsesRendererPrepare},
+        {&System::m_RendererCheck, &CallbackObject::UsesRendererDrawCheck},
+        {&System::m_RendererCheckCmd, &CallbackObject::UsesRendererCommandCheck},
+        {&System::m_ProgramBind, &CallbackObject::UsesProgramBind},
+        {&System::m_RendererBind, &CallbackObject::UsesRendererBind},
+        {&System::m_RendererPost, &CallbackObject::UsesRendererPost},
+        {&System::m_ComputeCheck, &CallbackObject::UsesComputeCheck},
+        {&System::m_ComputeProgram, &CallbackObject::UsesComputeProgram},
+        {&System::m_ComputeBind, &CallbackObject::UsesComputeBind},
+        {&System::m_ComputePost, &CallbackObject::UsesComputePost},
+        {&System::m_EsetCalcBegin, &CallbackObject::UsesEmitterSetCalcBegin},
+        {&System::m_EsetCalcEnd, &CallbackObject::UsesEmitterSetCalcEnd},
+        {&System::m_EmitterCalcBegin, &CallbackObject::UsesEmitterCalcBegin},
+        {&System::m_EmitterCalcEnd, &CallbackObject::UsesEmitterCalcEnd},
+        {&System::m_EsetBegin, &CallbackObject::UsesEmitterSetDrawBegin},
+        {&System::m_EsetEnd, &CallbackObject::UsesEmitterSetDrawEnd},
+        {&System::m_EmitterBegin, &CallbackObject::UsesEmitterDrawBegin},
+        {&System::m_EmitterEnd, &CallbackObject::UsesEmitterDrawEnd},
+        {&System::m_Event49, &CallbackObject::UsesEvent49},
+        {&System::m_Event50, &CallbackObject::UsesEvent50},
+        {&System::m_ComputeBegin, &CallbackObject::UsesComputeBegin},
+        {&System::m_ComputeEnd, &CallbackObject::UsesComputeEnd},
+    };
+    Heap* pHeap = GetHostHeap();
+    for (const Event& event : kEvents) BuildCallbackList(this->*event.pList, pHeap, ppObjects, count, event.uses);
+    return true;
+}
 
 DrawEntry& DrawEntryVector::Add(const DrawEntry& entry) {
     if (pEnd == pCapacity) {
@@ -55,6 +164,18 @@ DrawEntry& DrawEntryVector::Add(const DrawEntry& entry) {
     }
     *pEnd = entry;
     return *pEnd++;
+}
+
+void DrawEntryVector::Reserve(usize count) {
+    if (count <= static_cast<usize>(pCapacity - pBegin)) return;
+    const usize used = size();
+    auto* pEntries = static_cast<DrawEntry*>(pHeap->Allocate(count * sizeof(DrawEntry), 8));
+    if (pEntries == nullptr) return;
+    std::copy(pBegin, pEnd, pEntries);
+    if (pBegin != nullptr) pHeap->Free(pBegin);
+    pBegin = pEntries;
+    pEnd = pEntries + used;
+    pCapacity = pEntries + count;
 }
 
 CallbackDrawArgs System::BuildCallbackDrawArgs(const RenderInfo& info) {
@@ -96,6 +217,18 @@ void System::SortDrawList(s32 core) {
     DrawEntryVector* pList = m_pDrawLists[core].pEntries;
     if (pList->empty()) return;
     SortDrawEntries(pList->pBegin, pList->pEnd);
+}
+
+void System::WriteGroupGpuData(s32 group, s32 copy) {
+    if (!m_pGroupRanges || !m_pGroupEsets || group < 0 || group >= m_GroupCount) return;
+    const SetGpuWriteInfo info{this, 0};
+    const GroupRange& range = m_pGroupRanges[group];
+    EmitterSet* const* ppSets = m_pGroupEsets[group].ppEmitterSets;
+    for (s32 i = range.begin; i < range.end; ++i) {
+        EmitterSet* pSet = ppSets[i];
+        if (!pSet || !pSet->IsAlive() || pSet->IsFinished()) continue;
+        pSet->WriteEngineGpuData(copy, info);
+    }
 }
 
 void EmitterSet::Draw(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, MethodInfo& mi, s32 core) {
@@ -249,6 +382,68 @@ void System::DrawMethod(nn::gfx::CommandBuffer* pCmd, s32 pass, u64 methodMask, 
     }
 }
 
+namespace {
+
+// The curl noise's 3D texture: 32x32x32 signed RGBA8 (nn::gfx ImageFormat_R8_G8_B8_A8_Snorm, 0xb02), one level.
+// TextureDesc takes NVN's value: the engine's table maps 0xb02 to RGBA8_SNORM
+nn::gfx::TextureDesc MakeCurlNoiseDesc() {
+    constexpr u32 Format_Rgba8Snorm = 0x26;
+    constexpr u32 Target_3D = 2;
+    nn::gfx::TextureDesc desc{};
+    desc.target = Target_3D;
+    desc.width = CurlNoiseSize;
+    desc.height = CurlNoiseSize;
+    desc.depth = CurlNoiseSize;
+    desc.levels = 1;
+    desc.format = Format_Rgba8Snorm;
+    return desc;
+}
+
+// f_812abb60: the counts and the group masks cleared
+void ResetCoreCalcResult(CoreCalcResult& result, s32 groupCount) {
+    result.pCurveFunctions = nullptr;
+    result.unk08 = 0;
+    result.reserved10 = 0;
+    result.emitterSetCount = result.emitterCount = 0;
+    result.cpuParticleCount = result.computeParticleCount = result.gpuParticleCount = 0;
+    result.emitterSetCalcCount = result.emitterCalcCount = 0;
+    for (u64* pMasks : {result.pGroupMasks, result.pGroupRendererMasksA0, result.pGroupRendererMasksA8}) {
+        if (pMasks != nullptr && groupCount > 0) std::memset(pMasks, 0, static_cast<u64>(groupCount) * sizeof(u64));
+    }
+}
+
+GpuHeap* CreatePoolHeap(const nn::gfx::Device* pDev, Allocator& alloc, u32 flags, u64 size, s32 bufferCount) {
+    if (size == 0) return nullptr;
+    auto* pPool = std::construct_at(alloc.Allocate<DefaultMemoryPoolHeap>());
+    if (pPool == nullptr) return nullptr;
+    if (!pPool->Init(pDev, alloc, flags, size, 0x1000, static_cast<u8>(bufferCount))) return nullptr;
+    return pPool;
+}
+
+void DestroyPoolHeap(GpuHeap*& pHeapSlot, Heap* pCpuHeap) {
+    if (pHeapSlot == nullptr || pCpuHeap == nullptr) return;
+    auto* pPool = static_cast<DefaultMemoryPoolHeap*>(pHeapSlot);
+    std::destroy_at(pPool);
+    pCpuHeap->Free(pPool);
+    pHeapSlot = nullptr;
+}
+
+template <typename T>
+T* AllocateAndConstruct(Allocator& alloc, s32 count) {
+    T* pItems = alloc.Allocate<T>(count);
+    if (pItems == nullptr) return nullptr;
+    for (s32 i = 0; i < count; ++i) std::construct_at(&pItems[i]);
+    return pItems;
+}
+
+u64* AllocateZeroedWords(Allocator& alloc, s32 count) {
+    u64* pWords = alloc.Allocate<u64>(count);
+    if (pWords != nullptr) std::fill_n(pWords, count, 0ull);
+    return pWords;
+}
+
+}  // namespace
+
 bool InitContext::Init(const nn::gfx::Device* pDev, Heap* pCpuHeap, Heap* pSetCpuHeap, const SystemInfo& info,
                        std::string_view /*name*/) {
     if (pCpuHeap == nullptr) return false;
@@ -257,62 +452,153 @@ bool InitContext::Init(const nn::gfx::Device* pDev, Heap* pCpuHeap, Heap* pSetCp
     pSetHeap = pSetCpuHeap;
     random.Seed(0x12345678u);
 
-    Allocator& alloc = *pCpuHeap;
+    Allocator& alloc = *GetHostHeap();
+    constexpr u32 kPoolFlags = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
     if (info.gpuHeapSize > 0) {
-        auto* pPool = std::construct_at(alloc.Allocate<DefaultMemoryPoolHeap>());
-        if (pPool == nullptr) return false;
-        constexpr u32 kPoolFlags = nn::gfx::MemoryPoolProperty_CpuUncached | nn::gfx::MemoryPoolProperty_GpuCached;
-        if (!pPool->Init(pDev, alloc, kPoolFlags, info.gpuHeapSize, 0x1000, static_cast<u8>(info.bufferCount))) {
-            return false;
-        }
-        pGpuHeap = pPool;
+        pGpuHeap = CreatePoolHeap(pDev, alloc, kPoolFlags, info.gpuHeapSize, info.bufferCount);
+        if (pGpuHeap == nullptr) return false;
     }
     if (info.gpuHeap2Size > 0) {
-        auto* pPool2 = std::construct_at(alloc.Allocate<DefaultMemoryPoolHeap>());
-        if (pPool2 == nullptr) return false;
-        constexpr u32 kPool2Flags = 0xa4;
-        if (!pPool2->Init(pDev, alloc, kPool2Flags, info.gpuHeap2Size, 0x1000, static_cast<u8>(info.bufferCount))) {
-            return false;
-        }
-        pGpuHeap2 = pPool2;
+        pGpuHeap2 = CreatePoolHeap(pDev, alloc, 0xa4, info.gpuHeap2Size, info.bufferCount);
+        if (pGpuHeap2 == nullptr) return false;
     }
     ready = 1;
     return true;
 }
 
 void InitContext::Finalize() {
-    if (pGpuHeap != nullptr && pHeap != nullptr) {
-        auto* pPool = static_cast<DefaultMemoryPoolHeap*>(pGpuHeap);
-        std::destroy_at(pPool);
-        pHeap->Free(pPool);
-        pGpuHeap = nullptr;
-    }
-    if (pGpuHeap2 != nullptr && pHeap != nullptr) {
-        auto* pPool2 = static_cast<DefaultMemoryPoolHeap*>(pGpuHeap2);
-        std::destroy_at(pPool2);
-        pHeap->Free(pPool2);
-        pGpuHeap2 = nullptr;
-    }
+    DestroyPoolHeap(pGpuHeap, GetHostHeap());
+    DestroyPoolHeap(pGpuHeap2, GetHostHeap());
     ready = 0;
 }
 
 bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetHeap, const CalcResource* pCalcResource,
                         const SystemInfo& info, std::string_view name) {
     if (pHeap == nullptr) return false;
-    Allocator& alloc = *pHeap;
-    m_GpuInfo.bufferCount = info.bufferCount;
+    std::copy(std::begin(info.values), std::end(info.values), m_InfoValues);
     m_pCalcResource = pCalcResource;
-    if (!m_Context.Init(pDevice, pHeap, pSetHeap, info, name)) return false;
+    std::memcpy(static_cast<void*>(&m_GpuInfo), &info, 0xc6);   // (the last two bytes stay)
+    std::fill(std::begin(m_PassDrawEnabled), std::end(m_PassDrawEnabled), u8{0});
+
+    // (f_812c58a0) The storage of a 32x32x32 RGBA8 3D texture (the curl noise's, nn::gfx format 0xb02); the second GPU
+    // heap gets room for it
+    const nn::gfx::TextureDesc curlNoiseDesc = MakeCurlNoiseDesc();
+    u64 curlNoiseAlignment = 0;
+    m_CurlNoiseStorageSize = 0;
+    if (pDevice != nullptr) {
+        nn::gfx::Texture::CalcSizes(pDevice, curlNoiseDesc, &m_CurlNoiseStorageSize, &curlNoiseAlignment);
+    }
+    SystemInfo poolInfo = info;
+    poolInfo.gpuHeap2Size = info.gpuHeap2Size + m_CurlNoiseStorageSize;
+    if (!m_Context.Init(pDevice, pHeap, pSetHeap, poolInfo, name)) return false;
+
+    Heap& heap = *GetHostHeap();
+    Allocator& alloc = heap;
+
+    // The emitters each core's calc hands to the compute pass
+    if (info.coreCount > 0) {
+        m_pComputeGroups = alloc.Allocate<ComputeGroup>(info.coreCount);
+        if (m_pComputeGroups == nullptr) return false;
+        m_ComputeGroupCount = info.coreCount;
+        m_ComputeGroupCapacity = info.coreCount;
+        for (s32 i = 0; i < info.coreCount; ++i) {
+            ComputeGroup& group = *std::construct_at(&m_pComputeGroups[i]);
+            if (info.maxEmitterSetCount > 0) {
+                group.ppEmitters = alloc.Allocate<Emitter*>(info.maxEmitterSetCount);
+                if (group.ppEmitters == nullptr) return false;
+                std::fill_n(group.ppEmitters, info.maxEmitterSetCount, nullptr);
+            }
+            group.count = info.maxEmitterSetCount;
+            group.capacity = info.maxEmitterSetCount;
+            group.ready = 1;
+            group.isFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+        }
+        m_pComputeCounts = alloc.Allocate<s32>(info.coreCount);   // (not cleared)
+        if (m_pComputeCounts == nullptr) return false;
+        m_ComputeCountCount = info.coreCount;
+        m_ComputeCountCapacity = info.coreCount;
+    }
+    m_IsComputeGroupsReady = 1;
+    m_IsComputeGroupsFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+    m_IsComputeCountsReady = 1;
+    m_IsComputeCountsFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+
+    const s32 totalResources = info.maxResourceCount + info.internalResourceCount;
+    m_ResourceTable.internalCount = info.internalResourceCount;
+    if (totalResources > 0) {
+        m_ResourceTable.pResources = AllocateAndConstruct<Resource>(alloc, totalResources);
+        m_ResourceTable.pSlotMap = alloc.Allocate<s32>(totalResources);
+        if (m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return false;
+        for (s32 i = 0; i < totalResources; ++i) m_ResourceTable.pSlotMap[i] = i;
+        m_ResourceTable.count = totalResources;
+        m_ResourceTable.capacity = totalResources;
+        m_ResourceTable.mapCount = totalResources;
+        m_ResourceTable.mapCapacity = totalResources;
+    }
+    m_ResourceTable.arrayReady = 1;
+    m_ResourceTable.mapReady = 1;
+    m_ResourceTable.ready = 1;
+
+    // (f_812ba3e0) A queue for each of the pools' buffers, each room for two references per set; the entries are not
+    // cleared
+    constexpr s32 DeferredQueueCount = PoolBufferCount;
+    const s32 entriesPerQueue = info.maxEmitterSetCount * 2;
+    m_DeferredRefQueue.pQueues = alloc.Allocate<DeferredReferenceCountQueue::EntryArray>(DeferredQueueCount);
+    if (m_DeferredRefQueue.pQueues == nullptr) return false;
+    m_DeferredRefQueue.queueCount = DeferredQueueCount;
+    m_DeferredRefQueue.queueCapacity = DeferredQueueCount;
+    for (s32 i = 0; i < DeferredQueueCount; ++i) {
+        DeferredReferenceCountQueue::EntryArray& queue = *std::construct_at(&m_DeferredRefQueue.pQueues[i]);
+        if (entriesPerQueue > 0) {
+            queue.pEntries = alloc.Allocate<u64>(entriesPerQueue);
+            if (queue.pEntries == nullptr) return false;
+            queue.count = entriesPerQueue;
+            queue.capacity = entriesPerQueue;
+        }
+        queue.ready = 1;
+        queue.isFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+    }
+    m_DeferredRefQueue.queuesReady = 1;
+    m_DeferredRefQueue.queuesFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+    m_DeferredRefQueue.pCounts = alloc.Allocate<s32>(DeferredQueueCount);
+    if (m_DeferredRefQueue.pCounts == nullptr) return false;
+    std::fill_n(m_DeferredRefQueue.pCounts, DeferredQueueCount, 0);
+    m_DeferredRefQueue.count = DeferredQueueCount;
+    m_DeferredRefQueue.capacity = DeferredQueueCount;
+    m_DeferredRefQueue.countsReady = 1;
+    m_DeferredRefQueue.countsFreeNeeded = alloc.IsFreeNeeded() ? 1 : 0;
+    nn::os::InitializeMutex(&m_DeferredRefQueue.mutex, false, 0);
+    m_DeferredRefQueue.writeIndex = 0;
+    m_DeferredRefQueue.readIndex = static_cast<u8>(DeferredQueueCount - 1);
+    m_DeferredRefQueue.ready = 1;
+
+    m_EmitterSetPool.pHeap = pHeap;
+    m_EmitterSetPool.ready = 1;
+    m_EmitterSetPool.nextCursor = 0;
+    if (info.maxEmitterSetCount > 0) {
+        m_EmitterSetPool.pSets = AllocateAndConstruct<EmitterSet>(alloc, info.maxEmitterSetCount);
+        if (m_EmitterSetPool.pSets == nullptr) return false;
+        m_EmitterSetPool.count = info.maxEmitterSetCount;
+        m_EmitterSetPool.capacity = info.maxEmitterSetCount;
+    }
+    m_EmitterSetPool.arrayReady = 1;
+
+    if (info.maxEmitterSetCount > 0) {
+        const s32 bitWordCount = (info.maxEmitterSetCount + 63) / 64;
+        m_pCopiedSetBits = AllocateZeroedWords(alloc, bitWordCount);
+        if (m_pCopiedSetBits == nullptr) return false;
+        std::memset(m_pCopiedSetBits, 0xff, static_cast<u64>(bitWordCount) * sizeof(u64));
+        m_pCalcedSetBits = AllocateZeroedWords(alloc, bitWordCount);
+        if (m_pCalcedSetBits == nullptr) return false;
+    }
 
     m_GroupCount = info.groupCount;
     if (info.groupCount > 0) {
-        m_pGroupEsets = alloc.Allocate<GroupEsets>(info.groupCount);
-        m_pGroupRanges = alloc.Allocate<GroupRange>(info.groupCount);
+        m_pGroupEsets = AllocateAndConstruct<GroupEsets>(alloc, info.groupCount);
+        m_pGroupRanges = AllocateAndConstruct<GroupRange>(alloc, info.groupCount);
         if (m_pGroupEsets == nullptr || m_pGroupRanges == nullptr) return false;
-        for (s32 i = 0; i < info.groupCount; ++i) {
-            std::construct_at(&m_pGroupEsets[i]);
-            std::construct_at(&m_pGroupRanges[i]);
-            if (info.maxEmitterSetCount > 0) {
+        if (info.maxEmitterSetCount > 0) {
+            for (s32 i = 0; i < info.groupCount; ++i) {
                 m_pGroupEsets[i].ppEmitterSets = alloc.Allocate<EmitterSet*>(info.maxEmitterSetCount);
                 if (m_pGroupEsets[i].ppEmitterSets == nullptr) return false;
                 std::fill_n(m_pGroupEsets[i].ppEmitterSets, info.maxEmitterSetCount, nullptr);
@@ -320,125 +606,634 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
         }
     }
 
-    if (info.maxEmitterSetCount > 0) {
-        const s32 bitWordCount = (info.maxEmitterSetCount + 63) / 64;
-        m_pCopiedSetBits = alloc.Allocate<u64>(bitWordCount);
-        m_pCalcedSetBits = alloc.Allocate<u64>(bitWordCount);
-        if (m_pCopiedSetBits == nullptr || m_pCalcedSetBits == nullptr) return false;
-        std::fill_n(m_pCopiedSetBits, bitWordCount, 0ull);
-        std::fill_n(m_pCalcedSetBits, bitWordCount, 0ull);
-    }
-
+    // (1) The draw lists: a vector per core, room for every set
     m_MaskEntryCount = info.coreCount;
     if (info.coreCount > 0) {
-        m_pCoreCalcResults = alloc.Allocate<CoreCalcResult>(info.coreCount);
-        m_pDrawLists = alloc.Allocate<CoreDrawList>(info.coreCount);
-        m_pCoreRingBuffers = alloc.Allocate<CoreRingBuffer>(info.coreCount);
-        m_pCoreCursors = alloc.Allocate<CoreCursorTable>(info.coreCount);
-        m_pCoreSortRunStorage = alloc.Allocate<CoreSortRunStorage>(info.coreCount);
-        if (m_pCoreCalcResults == nullptr || m_pDrawLists == nullptr || m_pCoreRingBuffers == nullptr ||
-            m_pCoreCursors == nullptr || m_pCoreSortRunStorage == nullptr) {
-            return false;
-        }
+        m_pDrawLists = AllocateAndConstruct<CoreDrawList>(alloc, info.coreCount);
+        if (m_pDrawLists == nullptr) return false;
         for (s32 i = 0; i < info.coreCount; ++i) {
-            std::construct_at(&m_pCoreCalcResults[i]);
-            std::construct_at(&m_pDrawLists[i]);
-            std::construct_at(&m_pCoreRingBuffers[i]);
-            std::construct_at(&m_pCoreCursors[i]);
-            std::construct_at(&m_pCoreSortRunStorage[i]);
-
-            auto* pVec = std::construct_at(alloc.Allocate<DrawEntryVector>());
-            if (pVec == nullptr) return false;
-            pVec->pHeap = pHeap;
-            m_pDrawLists[i].pEntries = pVec;
-
-            if (info.groupCount > 0) {
-                m_pCoreCalcResults[i].pGroupMasks = alloc.Allocate<u64>(info.groupCount);
-                m_pCoreCalcResults[i].pGroupRendererMasksA0 = alloc.Allocate<u64>(info.groupCount);
-                m_pCoreCalcResults[i].pGroupRendererMasksA8 = alloc.Allocate<u64>(info.groupCount);
-                if (m_pCoreCalcResults[i].pGroupMasks == nullptr ||
-                    m_pCoreCalcResults[i].pGroupRendererMasksA0 == nullptr ||
-                    m_pCoreCalcResults[i].pGroupRendererMasksA8 == nullptr) {
-                    return false;
-                }
-                std::fill_n(m_pCoreCalcResults[i].pGroupMasks, info.groupCount, 0ull);
-                std::fill_n(m_pCoreCalcResults[i].pGroupRendererMasksA0, info.groupCount, 0ull);
-                std::fill_n(m_pCoreCalcResults[i].pGroupRendererMasksA8, info.groupCount, 0ull);
-            }
-
-            if (info.bufferCount > 0) {
-                m_pCoreCursors[i].pCursors = alloc.Allocate<u64>(info.bufferCount);
-                if (m_pCoreCursors[i].pCursors == nullptr) return false;
-                std::fill_n(m_pCoreCursors[i].pCursors, info.bufferCount, 0ull);
-            }
+            m_pDrawLists[i].pHeap = &heap;
+            auto* pVector = alloc.Allocate<DrawEntryVector>();
+            if (pVector == nullptr) return false;
+            std::construct_at(pVector);
+            pVector->pHeap = &heap;
+            pVector->Reserve(static_cast<usize>(std::max(info.maxEmitterSetCount, 0)));
+            m_pDrawLists[i].pEntries = pVector;
+            m_pDrawLists[i].pEntriesCopy = pVector;
         }
     }
 
+    // The workers: R ring buffers (one per core of A and of B, or as many as the larger), S sort storages
+    const s32 ringBufferCount = info.ringBuffersForBothCores != 0 ? info.coreCountA + info.coreCountB
+                                                                  : std::max(info.coreCountA, info.coreCountB);
+    const s32 sortStorageCount = info.sortStoragesForBothCores != 0 ? info.coreCountA + info.coreCountB
+                                                                    : std::max(info.coreCount, ringBufferCount);
+
+    // (2) The sort storages, cleared
+    m_CoreSortRunStorageCount = sortStorageCount;
+    if (sortStorageCount > 0) {
+        m_pCoreSortRunStorage = AllocateAndConstruct<CoreSortRunStorage>(alloc, sortStorageCount);
+        if (m_pCoreSortRunStorage == nullptr) return false;
+        for (s32 i = 0; i < sortStorageCount; ++i) {
+            auto* pMemory = static_cast<u8*>(alloc.Allocate(info.sortBufferSize, info.sortBufferAlignment));
+            if (pMemory == nullptr) return false;
+            std::memset(pMemory, 0, info.sortBufferSize);
+            m_pCoreSortRunStorage[i] = {pMemory, info.sortBufferSize};
+        }
+    }
+
+    // (3) The ring buffers, each in its own memory pool over the heap's memory, and their cursors (not cleared)
+    m_CoreRingBufferCount = ringBufferCount;
+    m_CorePoolMemoryCount = ringBufferCount;
+    m_CoreCursorCount = ringBufferCount;
+    if (ringBufferCount > 0) {
+        m_pCoreRingBuffers = AllocateAndConstruct<CoreRingBuffer>(alloc, ringBufferCount);
+        m_pCorePoolMemories = AllocateAndConstruct<CorePoolMemory>(alloc, ringBufferCount);
+        m_pCoreCursors = AllocateAndConstruct<CoreCursorTable>(alloc, ringBufferCount);
+        if (m_pCoreRingBuffers == nullptr || m_pCorePoolMemories == nullptr || m_pCoreCursors == nullptr) return false;
+        const u32 property = static_cast<u32>(info.ringBufferPoolProperty);
+        const u32 access = static_cast<u32>(info.ringBufferGpuAccess);
+        for (s32 i = 0; i < ringBufferCount; ++i) {
+            if (pDevice != nullptr) {   // (no device: the host tests)
+                const u64 bufferSize = static_cast<u64>(
+                    CalcGpuBufferSize(pDevice, static_cast<s64>(info.temporaryBufferSize), info.bufferCount, access));
+                const u64 granularity = nn::gfx::MemoryPool::GetPoolMemorySizeGranularity(pDevice, property);
+                const u64 poolSize = (bufferSize + granularity - 1) & ~(granularity - 1);
+                const u64 alignment =
+                    std::max<u64>(nn::gfx::MemoryPool::GetPoolMemoryAlignment(pDevice, property), 0x10);
+                void* pMemory = alloc.Allocate(poolSize, alignment);
+                if (pMemory == nullptr) return false;
+                m_pCorePoolMemories[i] = {pMemory, poolSize};
+                nn::gfx::MemoryPoolInfoData poolInfo;
+                poolInfo.flags = property;
+                poolInfo.size = static_cast<u32>(poolSize);
+                poolInfo.pMemory = pMemory;
+                poolInfo.largeSize = poolSize;
+                CoreRingBuffer& ring = m_pCoreRingBuffers[i];
+                ring.pool.Init(pDevice, poolInfo);
+                ring.buffer.Init(pDevice, &ring.pool, property, 0, info.temporaryBufferSize, info.bufferCount, access,
+                                 "CoreRingBuffer");
+            }
+            CoreCursorTable& cursors = m_pCoreCursors[i];
+            cursors.pCursors = alloc.Allocate<u64>(static_cast<u64>(std::max(info.bufferCount, 0)), 8);
+            if (cursors.pCursors == nullptr) return false;
+            cursors.count = cursors.capacity = info.bufferCount;
+            cursors.isSetUp = 1;
+            cursors.isFreeNeeded = alloc.IsFreeNeeded();
+        }
+    }
+
+    // (4) The samplers
+    m_SamplerInfoA.SetDefault();
+    m_SamplerInfoA.addressU = m_SamplerInfoA.addressV = m_SamplerInfoA.addressW = 2;
+    m_SamplerInfoA.filterMode = 0x2a;
+    m_SamplerInfoB.SetDefault();
+    m_SamplerInfoB.addressU = m_SamplerInfoB.addressV = m_SamplerInfoB.addressW = 1;
+    m_SamplerInfoB.filterMode = 0x2a;
+
+    // (5) The curl noise's texture in the second GPU heap, and (6) its texels from the table (A = 0)
+    if (pDevice != nullptr && m_Context.pGpuHeap2 != nullptr) {
+        m_CurlNoiseOffset = m_Context.pGpuHeap2->Allocate(m_CurlNoiseStorageSize, curlNoiseAlignment);
+        if (m_CurlNoiseOffset < 0) return false;
+        if (!nn::gfx::Texture::Init(m_CurlNoiseTexture.GetStorage(), pDevice, curlNoiseDesc,
+                                    m_Context.pGpuHeap2->GetMemoryPool(), m_CurlNoiseOffset)) {
+            return false;
+        }
+        m_CurlNoiseTexture.SetInitialized();
+        void* pView = m_CurlNoiseTextureView.GetStorage();
+        nn::gfx::TextureView::SetDefaults(pView);
+        nn::gfx::TextureView::SetTarget(pView, curlNoiseDesc.target);
+        nn::gfx::TextureView::SetFormat(pView, curlNoiseDesc.format);
+        nn::gfx::TextureView::SetLevels(pView, 0, 1);
+        nn::gfx::TextureView::SetLayers(pView, 0, 1);
+        nn::gfx::TextureView::SetSwizzle(pView, 2, 3, 4, 5);
+        nn::gfx::TextureView::SetDepthStencilMode(pView, 0);
+        m_CurlNoiseTextureView.SetInitialized(m_CurlNoiseTexture.GetNvnTexture());
+
+        constexpr u64 TexelBytes = 4ull * CurlNoiseSize * CurlNoiseSize * CurlNoiseSize;   // 0x20000
+        auto* pTexels = static_cast<u8*>(alloc.Allocate(TexelBytes, 0x10));
+        if (pTexels == nullptr) return false;
+        for (u64 texel = 0; texel < TexelBytes / 4; ++texel) {
+            pTexels[texel * 4 + 0] = CurlNoiseRgb8[texel * 3 + 0];
+            pTexels[texel * 4 + 1] = CurlNoiseRgb8[texel * 3 + 1];
+            pTexels[texel * 4 + 2] = CurlNoiseRgb8[texel * 3 + 2];
+            pTexels[texel * 4 + 3] = 0;
+        }
+        nn::gfx::CopyRegion region;
+        region.width = region.height = region.depth = CurlNoiseSize;
+        nn::gfx::Texture::WriteTexels(m_CurlNoiseTexture.GetNvnTexture(), nullptr, &region, pTexels);
+        heap.Free(pTexels);
+    }
+
+    // (7) The cores' texture slots, all ones
     const s32 texSlotCount = std::max(info.coreCountA, info.coreCountB);
     if (texSlotCount > 0) {
         m_pCoreTexturesA = alloc.Allocate<nn::gfx::DescriptorSlot>(texSlotCount);
         m_pCoreTexturesB = alloc.Allocate<nn::gfx::DescriptorSlot>(texSlotCount);
         if (m_pCoreTexturesA == nullptr || m_pCoreTexturesB == nullptr) return false;
-        std::fill_n(m_pCoreTexturesA, texSlotCount, nn::gfx::DescriptorSlot{});
-        std::fill_n(m_pCoreTexturesB, texSlotCount, nn::gfx::DescriptorSlot{});
+        std::memset(static_cast<void*>(m_pCoreTexturesA), 0xff, sizeof(nn::gfx::DescriptorSlot) * texSlotCount);
+        std::memset(static_cast<void*>(m_pCoreTexturesB), 0xff, sizeof(nn::gfx::DescriptorSlot) * texSlotCount);
+    }
+
+    // (8) The calc results: a mask per group in each, cleared
+    if (info.coreCount > 0) {
+        m_pCoreCalcResults = AllocateAndConstruct<CoreCalcResult>(alloc, info.coreCount);
+        if (m_pCoreCalcResults == nullptr) return false;
+        if (info.groupCount > 0) {
+            for (s32 i = 0; i < info.coreCount; ++i) {
+                m_pCoreCalcResults[i].pGroupMasks = AllocateZeroedWords(alloc, info.groupCount);
+                m_pCoreCalcResults[i].pGroupRendererMasksA0 = AllocateZeroedWords(alloc, info.groupCount);
+                m_pCoreCalcResults[i].pGroupRendererMasksA8 = AllocateZeroedWords(alloc, info.groupCount);
+                if (m_pCoreCalcResults[i].pGroupMasks == nullptr ||
+                    m_pCoreCalcResults[i].pGroupRendererMasksA0 == nullptr ||
+                    m_pCoreCalcResults[i].pGroupRendererMasksA8 == nullptr) {
+                    return false;
+                }
+            }
+        }
     }
 
     m_Duration = 1.0f;
+
     m_IsInitialized = 1;
     return true;
 }
 
+void System::DeferredReferenceCountQueue::Push(EmitterSetOwnerState* pState) {
+    if (ready != 1 || pState == nullptr) return;
+    nn::os::LockMutex(&mutex);
+    if (pQueues != nullptr && pCounts != nullptr && writeIndex < queueCount) {
+        EntryArray& queue = pQueues[writeIndex];
+        s32& entryCount = pCounts[writeIndex];
+        if (entryCount < queue.count && queue.pEntries != nullptr) {
+            queue.pEntries[entryCount++] = reinterpret_cast<u64>(pState);
+        }
+    }
+    nn::os::UnlockMutex(&mutex);
+}
+
+void System::DeferredReferenceCountQueue::Swap() {
+    if (ready != 1) return;
+    nn::os::LockMutex(&mutex);
+    if (pQueues != nullptr && pCounts != nullptr && readIndex < queueCount && queueCount > 0) {
+        EntryArray& queue = pQueues[readIndex];
+        s32& entryCount = pCounts[readIndex];
+        for (s32 i = 0; i < entryCount; ++i) {
+            auto* pState = reinterpret_cast<EmitterSetOwnerState*>(queue.pEntries[i]);
+            if (pState != nullptr && pState->referenceCount > 0) --pState->referenceCount;
+            queue.pEntries[i] = 0;
+        }
+        entryCount = 0;
+        writeIndex = static_cast<u8>((writeIndex + 1) % queueCount);
+        readIndex = static_cast<u8>((readIndex + 1) % queueCount);
+    }
+    nn::os::UnlockMutex(&mutex);
+}
+
+void System::Swap() {
+    if (m_Context.pGpuHeap != nullptr) m_Context.pGpuHeap->Swap();
+    if (m_Context.pGpuHeap2 != nullptr) m_Context.pGpuHeap2->Swap();
+    m_DeferredRefQueue.Swap();
+
+    if (m_MaskEntryCount > 0) {
+        const u64 byteCount = static_cast<u64>(m_MaskEntryCount) * sizeof(u64);
+        if (m_pCopiedSetBits != nullptr) std::memset(m_pCopiedSetBits, 0xff, byteCount);
+        if (m_pCalcedSetBits != nullptr) std::memset(m_pCalcedSetBits, 0, byteCount);
+    }
+
+    EmitterSetDestroyInfo destroyInfo{};
+    destroyInfo.pContext = &m_Context;
+    destroyInfo.pSystem = this;
+
+    for (s32 g = 0; g < m_GroupCount; ++g) {
+        GroupEsets& group = m_pGroupEsets[g];
+        GroupRange& range = m_pGroupRanges[g];
+        if (group.ppEmitterSets == nullptr) continue;
+
+        s32 newFirst = 0;
+        s32 newEnd = 0;
+        s32 aliveCount = 0;
+        for (s32 i = range.begin; i < range.end; ++i) {
+            EmitterSet* pSet = group.ppEmitterSets[i];
+            if (pSet == nullptr) continue;
+            ProcessPendingFinish(pSet);   // (f_812abbf0, inlined)
+            if (!pSet->IsAlive() || pSet->IsFinished()) {
+                pSet->Destroy(destroyInfo);
+                group.ppEmitterSets[i] = nullptr;
+                continue;
+            }
+            if (aliveCount == 0) newFirst = i;
+            newEnd = i + 1;
+            ++aliveCount;
+        }
+        range.begin = newFirst;
+        range.end = newEnd;
+        range.count = static_cast<u32>(aliveCount);
+
+        // The sets still to be set up first (f_812ae300: std::sort, not stable)
+        if (aliveCount > 1) {
+            const auto isInitPending = [](const EmitterSet* pSet) {
+                return pSet != nullptr && pSet->IsAlive() && pSet->IsInitPending();
+            };
+            std::sort(group.ppEmitterSets + newFirst, group.ppEmitterSets + newEnd,
+                      [&](const EmitterSet* pA, const EmitterSet* pB) { return isInitPending(pA) && !isInitPending(pB); });
+        }
+    }
+
+    if (m_ComputeCountCount != 0) {
+        std::memset(m_pComputeCounts, 0, static_cast<u64>(m_ComputeCountCount) * sizeof(s32));
+    }
+
+    // The calc results start again (f_812abb60)
+    for (s32 i = 0; i < m_MaskEntryCount && m_pCoreCalcResults != nullptr; ++i) {
+        ResetCoreCalcResult(m_pCoreCalcResults[i], m_GroupCount);
+    }
+}
+
+void System::FinishAllEmitterSets() {
+    for (s32 g = 0; g < m_GroupCount; ++g) {
+        const GroupRange& range = m_pGroupRanges[g];
+        for (s32 i = range.begin; i < range.end; ++i) {
+            EmitterSet* pSet = m_pGroupEsets[g].ppEmitterSets[i];
+            if (pSet != nullptr && pSet->IsAlive() && !pSet->IsFinished()) pSet->Finish(true);
+        }
+    }
+}
+
+bool System::EntryResource(const void* pData, s32 id, u64 userData, std::string_view name) {
+    if (pData == nullptr || m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return false;
+    if (id < 0 || id >= m_ResourceTable.count - m_ResourceTable.internalCount) return false;
+
+    const s32 slot = m_ResourceTable.pSlotMap[id];
+    if (slot < 0 || slot >= m_ResourceTable.count) return false;
+    Resource& resource = m_ResourceTable.pResources[slot];
+
+    ResourceFactories factories{};
+    if (m_pCalcResource != nullptr) {
+        factories.pModuleFactory = m_pCalcResource->pModuleFactory;
+        factories.pCurveFunctions = m_pCalcResource->pCurveFunctions;
+    }
+
+    // (f_812abd60: the system's own context, as every load)
+    ResourceLoadInfo loadInfo{};
+    loadInfo.pFactories = &factories;
+    loadInfo.pSystem = this;
+    loadInfo.pContext = &m_Context;
+    loadInfo.userData = userData;
+
+    if (resource.IsReady()) resource.Release(loadInfo);
+    if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), name)) return true;
+    // What a failed load set up goes, as in the engine (f_812abd60: f_81273c00): a later entry sets it up again
+    resource.Release(loadInfo);
+    return false;
+}
+
+void System::ClearResource(s32 id, u64 userData) {
+    if (m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return;
+    if (id < 0 || id >= m_ResourceTable.count) return;
+    const s32 slot = m_ResourceTable.pSlotMap[id];
+    if (slot < 0 || slot >= m_ResourceTable.count) return;
+    Resource& resource = m_ResourceTable.pResources[slot];
+    if (!resource.IsReady()) return;
+
+    ResourceFactories factories{};
+    if (m_pCalcResource != nullptr) {
+        factories.pModuleFactory = m_pCalcResource->pModuleFactory;
+        factories.pCurveFunctions = m_pCalcResource->pCurveFunctions;
+    }
+
+    ResourceLoadInfo loadInfo{};
+    loadInfo.pFactories = &factories;
+    loadInfo.pSystem = this;
+    loadInfo.pContext = &m_Context;
+    loadInfo.userData = userData;
+    resource.Release(loadInfo);
+}
+
+EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex, u64 userData) {
+    EmitterSetHandle handle{};
+    if (m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return handle;
+    if (resourceId < 0 || resourceId >= m_ResourceTable.count) return handle;
+    if (groupIndex < 0 || groupIndex >= m_GroupCount) return handle;
+
+    const s32 resSlot = m_ResourceTable.pSlotMap[resourceId];
+    if (resSlot < 0 || resSlot >= m_ResourceTable.count) return handle;
+    const Resource& resource = m_ResourceTable.pResources[resSlot];
+    const EmitterSetOwner* pOwner = resource.FindEmitterSetOwner(emitterSetId);
+    if (pOwner == nullptr || pOwner->pState == nullptr) return handle;
+
+    if (m_EmitterSetPool.pSets == nullptr || m_EmitterSetPool.count <= 0) return handle;
+    EmitterSet* pSet = nullptr;
+    s32 setSlot = m_EmitterSetPool.nextCursor;
+    for (s32 attempt = 0; attempt < m_EmitterSetPool.count; ++attempt) {
+        const s32 candidate = (m_EmitterSetPool.nextCursor + attempt) % m_EmitterSetPool.count;
+        if (!m_EmitterSetPool.pSets[candidate].IsAlive()) {
+            pSet = &m_EmitterSetPool.pSets[candidate];
+            setSlot = candidate;
+            break;
+        }
+    }
+    if (pSet == nullptr) return handle;
+    m_EmitterSetPool.nextCursor = (setSlot + 1) % m_EmitterSetPool.count;
+
+    EmitterSetCreateInfo createInfo{};
+    createInfo.pContext = &m_Context;
+    createInfo.pResource = &resource;
+    createInfo.pSystem = this;
+    createInfo.pCalcedSetBits = m_pCalcedSetBits;
+    createInfo.unk28 = userData;
+    createInfo.groupIndex = groupIndex;
+
+    if (!pSet->Create(*pOwner, setSlot, createInfo)) {
+        EmitterSetDestroyInfo destroyInfo{};
+        destroyInfo.pContext = &m_Context;
+        destroyInfo.pSystem = this;
+        pSet->Destroy(destroyInfo);
+        return handle;
+    }
+
+    ++pOwner->pState->referenceCount;
+    GroupEsets& group = m_pGroupEsets[groupIndex];
+    GroupRange& range = m_pGroupRanges[groupIndex];
+    if (group.ppEmitterSets != nullptr) {
+        for (s32 i = 0; i < m_EmitterSetPool.count; ++i) {
+            if (group.ppEmitterSets[i] == nullptr) {
+                group.ppEmitterSets[i] = pSet;
+                if (range.count == 0) {
+                    range.begin = i;
+                    range.end = i + 1;
+                } else {
+                    range.begin = std::min(range.begin, i);
+                    range.end = std::max(range.end, i + 1);
+                }
+                ++range.count;
+                break;
+            }
+        }
+    }
+
+    handle.pSet = pSet;
+    handle.number = setSlot;
+    handle.groupIndex = groupIndex;
+    handle.resourceId = resourceId;
+    return handle;
+}
+
+EmitterSetHandle System::RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s32 emitterSetId) {
+    EmitterSetHandle handle{};
+    if (!pSet || m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return handle;
+    if (resourceId < 0 || resourceId >= m_ResourceTable.mapCapacity) return handle;
+    const s32 resSlot = m_ResourceTable.pSlotMap[resourceId];
+    if (resSlot < 0 || resSlot >= m_ResourceTable.capacity) return handle;
+
+    const Resource& resource = m_ResourceTable.pResources[resSlot];
+    const EmitterSetOwner* pOwner = resource.FindEmitterSetOwner(emitterSetId);
+    if (pOwner == nullptr || pOwner->pState == nullptr) return handle;
+
+    ++pOwner->pState->referenceCount;
+
+    const nn::util::MatrixColumnMajor4x3f savedMatrix = pSet->GetMatrix();
+    const s32 savedIndex = pSet->GetIndex();
+    const s32 savedGroup = pSet->GetGroupIndex();
+    const bool wasFading = pSet->IsFading();
+    const s32 savedNumber = pSet->GetNumber();
+
+    EmitterSetDestroyInfo destroyInfo{};
+    destroyInfo.pContext = &m_Context;
+    destroyInfo.pSystem = this;
+    pSet->Destroy(destroyInfo);
+
+    EmitterSetCreateInfo createInfo{};
+    createInfo.pContext = &m_Context;
+    createInfo.pCurveFunctions = m_pCalcResource != nullptr ? m_pCalcResource->pCurveFunctions : nullptr;
+    createInfo.pResource = &resource;
+    createInfo.pSystem = this;
+    createInfo.pCalcedSetBits = m_pCalcedSetBits;
+    createInfo.unk28 = (static_cast<u64>(static_cast<u32>(emitterSetId)) << 32) | static_cast<u32>(resourceId);
+    createInfo.groupIndex = savedGroup;
+
+    if (!pSet->Create(*pOwner, savedNumber, createInfo)) {
+        pSet->Destroy(destroyInfo);
+        --pOwner->pState->referenceCount;
+        return handle;
+    }
+
+    pSet->SetIndex(savedIndex);
+    if (wasFading) {
+        const s32 idx = pSet->GetIndex();
+        if (m_pCalcedSetBits != nullptr && idx >= 0) {
+            m_pCalcedSetBits[idx >> 6] &= ~(1ull << (idx & 63));
+        }
+        pSet->Fade(true);
+    }
+    pSet->SetMatrix(savedMatrix);
+    pSet->SetRecreated();
+
+    handle.pSet = pSet;
+    handle.number = pSet->GetNumber();
+    handle.groupIndex = savedGroup;
+    handle.resourceId = resourceId;
+    return handle;
+}
+
 void System::Finalize() {
+    EmitterSetDestroyInfo destroyInfo{};
+    destroyInfo.pContext = &m_Context;
+    destroyInfo.pSystem = this;
+    if (m_EmitterSetPool.pSets != nullptr) {
+        for (s32 i = 0; i < m_EmitterSetPool.count; ++i) {
+            if (m_EmitterSetPool.pSets[i].IsAlive()) m_EmitterSetPool.pSets[i].Destroy(destroyInfo);
+        }
+    }
+
+    if (m_ResourceTable.pResources != nullptr) {
+        ResourceLoadInfo loadInfo{};
+        loadInfo.pSystem = this;
+        loadInfo.pContext = &m_Context;
+        for (s32 i = 0; i < m_ResourceTable.count; ++i) {
+            if (m_ResourceTable.pResources[i].IsReady()) m_ResourceTable.pResources[i].Release(loadInfo);
+            std::destroy_at(&m_ResourceTable.pResources[i]);
+        }
+    }
+
+    if (m_DeferredRefQueue.ready == 1) {
+        m_DeferredRefQueue.Swap();
+        nn::os::FinalizeMutex(&m_DeferredRefQueue.mutex);
+        m_DeferredRefQueue.ready = 0;
+    }
+
+    Heap* pHeap = GetHostHeap();
+    if (pHeap != nullptr) {
+        if (m_pGroupEsets != nullptr) {
+            for (s32 i = 0; i < m_GroupCount; ++i) {
+                if (m_pGroupEsets[i].ppEmitterSets != nullptr) pHeap->Free(m_pGroupEsets[i].ppEmitterSets);
+            }
+            pHeap->Free(m_pGroupEsets);
+        }
+        if (m_pGroupRanges != nullptr) pHeap->Free(m_pGroupRanges);
+        if (m_pCopiedSetBits != nullptr) pHeap->Free(m_pCopiedSetBits);
+        if (m_pCalcedSetBits != nullptr) pHeap->Free(m_pCalcedSetBits);
+        if (m_pDrawLists != nullptr) {
+            for (s32 i = 0; i < m_MaskEntryCount; ++i) {
+                if (m_pDrawLists[i].pEntries != nullptr) {
+                    if (m_pDrawLists[i].pEntries->pBegin != nullptr) pHeap->Free(m_pDrawLists[i].pEntries->pBegin);
+                    pHeap->Free(m_pDrawLists[i].pEntries);
+                }
+            }
+            pHeap->Free(m_pDrawLists);
+        }
+        if (m_pCoreCalcResults != nullptr) {
+            for (s32 i = 0; i < m_MaskEntryCount; ++i) {
+                if (m_pCoreCalcResults[i].pGroupMasks != nullptr) pHeap->Free(m_pCoreCalcResults[i].pGroupMasks);
+                if (m_pCoreCalcResults[i].pGroupRendererMasksA0 != nullptr) pHeap->Free(m_pCoreCalcResults[i].pGroupRendererMasksA0);
+                if (m_pCoreCalcResults[i].pGroupRendererMasksA8 != nullptr) pHeap->Free(m_pCoreCalcResults[i].pGroupRendererMasksA8);
+            }
+            pHeap->Free(m_pCoreCalcResults);
+        }
+        if (m_pCoreCursors != nullptr) {
+            for (s32 i = 0; i < m_CoreCursorCount; ++i) {
+                if (m_pCoreCursors[i].pCursors != nullptr) pHeap->Free(m_pCoreCursors[i].pCursors);
+            }
+            pHeap->Free(m_pCoreCursors);
+        }
+        if (m_pCoreRingBuffers != nullptr) {
+            for (s32 i = 0; i < m_CoreRingBufferCount; ++i) {
+                if (m_pCoreRingBuffers[i].buffer.IsValid()) m_pCoreRingBuffers[i].buffer.Finalize();
+                if (m_pCoreRingBuffers[i].pool.GetHandle() != nullptr) m_pCoreRingBuffers[i].pool.Finalize();
+            }
+            pHeap->Free(m_pCoreRingBuffers);
+        }
+        if (m_pCorePoolMemories != nullptr) {
+            for (s32 i = 0; i < m_CorePoolMemoryCount; ++i) {
+                if (m_pCorePoolMemories[i].pMemory != nullptr) pHeap->Free(m_pCorePoolMemories[i].pMemory);
+            }
+            pHeap->Free(m_pCorePoolMemories);
+        }
+        if (m_pCoreSortRunStorage != nullptr) {
+            for (s32 i = 0; i < m_CoreSortRunStorageCount; ++i) {
+                if (m_pCoreSortRunStorage[i].pBuffer != nullptr) pHeap->Free(m_pCoreSortRunStorage[i].pBuffer);
+            }
+            pHeap->Free(m_pCoreSortRunStorage);
+        }
+        if (m_pCoreTexturesA != nullptr) pHeap->Free(m_pCoreTexturesA);
+        if (m_pCoreTexturesB != nullptr) pHeap->Free(m_pCoreTexturesB);
+        if (m_EmitterSetPool.pSets != nullptr) pHeap->Free(m_EmitterSetPool.pSets);
+        if (m_ResourceTable.pResources != nullptr) pHeap->Free(m_ResourceTable.pResources);
+        if (m_ResourceTable.pSlotMap != nullptr) pHeap->Free(m_ResourceTable.pSlotMap);
+        if (m_DeferredRefQueue.pQueues != nullptr) {
+            for (s32 i = 0; i < m_DeferredRefQueue.queueCount; ++i) {
+                if (m_DeferredRefQueue.pQueues[i].pEntries != nullptr) pHeap->Free(m_DeferredRefQueue.pQueues[i].pEntries);
+            }
+            pHeap->Free(m_DeferredRefQueue.pQueues);
+        }
+        if (m_DeferredRefQueue.pCounts != nullptr) pHeap->Free(m_DeferredRefQueue.pCounts);
+    }
+
+    m_CurlNoiseTextureView.Finalize();
+    if (m_CurlNoiseTexture.IsInitialized()) {
+        nn::gfx::Texture::Finalize(m_CurlNoiseTexture.GetNvnTexture());
+        m_CurlNoiseTexture.SetFinalized();
+    }
+
     m_Context.Finalize();
+    // (the wrappers go last: the context gave its pools back through them)
+    delete[] m_pEngineHeaps;
+    m_pEngineHeaps = nullptr;
     m_IsInitialized = 0;
 }
 
 bool RuntimeManager::Initialize(const RuntimeManagerInfo& info) {
     m_Info = info;
-    if (m_pHeapMemory != nullptr && m_HeapMemorySize != 0) {
-        m_DefaultHeap.allocator.Init(m_pHeapMemory, m_HeapMemorySize);
-        m_DefaultHeap.pMemory = m_pHeapMemory;
+    if (m_pHeapMemory == nullptr || m_HeapMemorySize == 0) return false;
+    std::destroy_at(&m_DefaultHeap);
+    std::construct_at(&m_DefaultHeap);
+    // (f_814e5540)
+    m_DefaultHeap.primary.Initialize(m_pHeapMemory, m_HeapMemorySize);
+    if (m_DefaultHeap.secondary.GetSize() != 0) {
+        // the 0x48-byte object: only its place is ported (no user reads it)
+        Allocator& secondary = m_DefaultHeap.secondary;
+        void* pObject = secondary.Allocate(0x48, 8);
+        if (pObject == nullptr) {
+            m_DefaultHeap.pObject = nullptr;
+            return false;
+        }
+        std::memset(pObject, 0, 0x48);
+        m_DefaultHeap.pObject = pObject;
     }
     m_DefaultHeap.ready = 1;
+    Heap& heap = m_DefaultHeap;
 
-    struct DefaultHeapWrapper final : Heap {
-        LinearAllocator* pAlloc = nullptr;
-        void* Allocate(u64 size) override { return pAlloc != nullptr ? pAlloc->Allocate(size) : nullptr; }
-        void* Allocate(u64 size, u64 alignment) override {
-            return pAlloc != nullptr ? pAlloc->Allocate(size, alignment) : nullptr;
-        }
-        u64 GetFreeSize() const override { return pAlloc != nullptr ? pAlloc->GetFreeSize() : 0; }
-        s32 GetAllocationCount() const override { return pAlloc != nullptr ? pAlloc->GetAllocationCount() : 0; }
-        u64 GetUsedSize() const override { return pAlloc != nullptr ? pAlloc->GetUsedSize() : 0; }
-        u64 GetSize() const override { return pAlloc != nullptr ? pAlloc->GetSize() : 0; }
-        bool IsFreeNeeded() override { return false; }
-    };
-
-    if (m_DefaultHeap.allocator.GetSize() != 0) {
-        auto* pWrapper = std::construct_at(m_DefaultHeap.allocator.Allocate<DefaultHeapWrapper>());
-        if (pWrapper == nullptr) return false;
-        pWrapper->pAlloc = &m_DefaultHeap.allocator;
-        m_pHeap = pWrapper;
-    }
-
-    m_Registry.pHeap = m_pHeap;
+    m_Registry.pHeap = &heap;
     m_Registry.initFunc = "bool nn::vfx3::RuntimeManager::Initialize(const InfoType &)";
-    m_Registry.pAllocator = m_pHeap;
+    m_Registry.pAllocator = &heap;
+    // (f_814e52a0) its entry: only its place is ported (no user reads it): {0, 0, 0, vtable, &pAllocator}
+    struct RegistryEntry {
+        u64 reserved00[3] = {};
+        const void* pVtable = nullptr;   // +0x18
+        Allocator** ppAllocator = nullptr;   // +0x20
+    };
+    static_assert(sizeof(RegistryEntry) == 0x28);
+    void* pEntryMemory = m_Registry.pAllocator->Allocate(sizeof(RegistryEntry), 8);
+    if (pEntryMemory == nullptr) return false;
+    RegistryEntry* pEntry = std::construct_at(static_cast<RegistryEntry*>(pEntryMemory));
+    pEntry->ppAllocator = &m_Registry.pAllocator;
+    m_Registry.pEntry = pEntry;
     m_Registry.ready = 1;
 
-    m_pCurveFunctions = info.pCurveFunctions;
+    // The engine's defaults: the standard module factory and the curve functions (the engine's vtables g_84882258, g_84898ce0)
     m_pModuleFactory = info.pModuleFactory;
-    if (m_pModuleFactory == nullptr && m_pHeap != nullptr) {
-        m_pModuleFactory = std::construct_at(m_pHeap->Allocate<ModuleFactory>());
+    if (m_pModuleFactory == nullptr) {
+        if (void* pMemory = heap.Allocate(sizeof(DefaultModuleFactory), 8)) {
+            m_pModuleFactory = std::construct_at(static_cast<DefaultModuleFactory*>(pMemory));
+        }
+    }
+    m_pCurveFunctions = info.pCurveFunctions;
+    if (m_pCurveFunctions == nullptr) {
+        if (void* pMemory = heap.Allocate(sizeof(CurveFunctionSource), 8)) {
+            m_pCurveFunctions = std::construct_at(static_cast<CurveFunctionSource*>(pMemory));
+        }
     }
     m_IsInitialized = 1;
     return true;
 }
 
+// The context keeps the game's heaps (the game reads them back from it: f_8087d9e0, f_80ba11b0); libs allocates through
+// their wrappers, made once here and kept as long as the system
+bool System::InitializeOverEngineHeaps(const nn::gfx::Device* pDevice, Heap* pGameHeap, Heap* pGameSetHeap,
+                                       const CalcResource* pCalcResource, const SystemInfo& info, std::string_view name) {
+    delete[] m_pEngineHeaps;
+    m_pEngineHeaps = new EngineHeap[2]{EngineHeap(pGameHeap), EngineHeap(pGameSetHeap)};
+    return Initialize(pDevice, pGameHeap, pGameSetHeap, pCalcResource, info, name);
+}
+
+Heap* System::GetHostHeap() const {
+    if (m_pEngineHeaps != nullptr) return m_Context.pHeap != nullptr ? &m_pEngineHeaps[0] : nullptr;
+    return m_Context.pHeap;
+}
+
+Heap* System::GetHostSetHeap() const {
+    if (m_pEngineHeaps != nullptr) return m_Context.pSetHeap != nullptr ? &m_pEngineHeaps[1] : nullptr;
+    return m_Context.pSetHeap;
+}
+
+System& System::FromContext(const InitContext& context) {
+    return *reinterpret_cast<System*>(reinterpret_cast<uintptr_t>(&context) - NN_OFFSETOF(System, m_Context));
+}
+
+Heap* InitContext::GetHostHeap() const { return System::FromContext(*this).GetHostHeap(); }
+Heap* InitContext::GetHostSetHeap() const { return System::FromContext(*this).GetHostSetHeap(); }
+
+void RuntimeManager::SetModuleFactory(ModuleFactory* pFactory) {
+    if (m_Info.pModuleFactory == nullptr && m_pModuleFactory != nullptr) {
+        m_DefaultHeap.Free(m_pModuleFactory);
+    }
+    m_pModuleFactory = pFactory;
+}
+
 void RuntimeManager::Finalize() {
-    m_DefaultHeap = {};
+    m_DefaultHeap.primary.Finalize();
+    m_DefaultHeap.ready = 0;
     m_Registry = {};
-    m_pHeap = nullptr;
     m_pCurveFunctions = nullptr;
     m_pModuleFactory = nullptr;
     m_IsInitialized = 0;

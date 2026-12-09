@@ -4,6 +4,9 @@
 
 namespace nn::vfx {
 
+/// f_81464bc0: turns +y to the axis (0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z) by the shortest rotation
+void RotateYToAxis(nn::util::Float3* pVector, s32 axisType);
+
 /// EmitterShapeCircleFillModule (0x9bdf2ec70b0fa1d1, f_81288030 / f_81288160).
 class EmitterShapeCircleFillModule : public Module {
 public:

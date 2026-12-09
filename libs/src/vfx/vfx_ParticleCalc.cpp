@@ -1,6 +1,7 @@
 // The particles of an emitter the CPU computes (Emitter::CalcCpuParticles).
 #include <cmath>
 
+#include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 
@@ -10,8 +11,16 @@ namespace {
 constexpr f32 MinMove = 1e-5f;       // a shorter move has no direction of its own
 constexpr f32 SmallMove = 0.01f;
 
-f32 CalcLength(const nn::util::Float3& v) {
-    return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+// The squared length as the engine adds it: (x² + z²) + y²
+f32 CalcLengthSquared(const nn::util::Float3& v) {
+    return (v.x * v.x + v.z * v.z) + v.y * v.y;
+}
+
+// The vector over its length, by the refined reciprocal square root estimate; zero when the length is
+nn::util::Float3 NormalizeEst(const nn::util::Float3& v, f32 lengthSquared) {
+    if (lengthSquared == 0.0f) return {0.0f, 0.0f, 0.0f};
+    const f32 inverse = nn::util::VectorReciprocalSqrt(lengthSquared);
+    return {v.x * inverse, v.y * inverse, v.z * inverse};
 }
 
 nn::util::Float3 Scale(const nn::util::Float3& v, f32 scale) {
@@ -20,22 +29,27 @@ nn::util::Float3 Scale(const nn::util::Float3& v, f32 scale) {
 
 // The particle's move this frame. A move too short to have a direction gets one: last frame's, or a tiny step along
 // the velocity, the old velocity or the position.
-nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const ParticleCalcInfo& before,
-                           const nn::util::Float3& lastDelta, f32 age, f32 step) {
-    const nn::util::Float3 delta = {now.position.x - before.position.x, now.position.y - before.position.y,
-                                    now.position.z - before.position.z};
-    const f32 length = CalcLength(delta);
-    const f32 speed = CalcLength(now.velocity);
+nn::util::Float3 CalcDelta(const ParticleCpuSlot& now, const nn::util::Float3& beforePosition,
+                           const nn::util::Float3& beforeVelocity, const nn::util::Float3& lastDelta, f32 age, f32 step) {
+    const nn::util::Float3 delta = {now.position.x - beforePosition.x, now.position.y - beforePosition.y,
+                                    now.position.z - beforePosition.z};
+    const f32 length = std::sqrt(CalcLengthSquared(delta));
+    const f32 speedSquared = CalcLengthSquared(now.velocity);
     if (length < MinMove) {
-        if (age >= 1.0f) return lastDelta;
-        const nn::util::Float3 directions[] = {now.velocity, before.velocity, now.position};
-        for (const nn::util::Float3& direction : directions) {
-            const f32 directionLength = CalcLength(direction);
-            if (directionLength != 0.0f) return Scale(direction, MinMove / directionLength);
+        if (!(age < 1.0f)) return lastDelta;
+        nn::util::Float3 direction{};
+        if (speedSquared != 0.0f) {
+            direction = NormalizeEst(now.velocity, speedSquared);
+        } else if (const f32 beforeSquared = CalcLengthSquared(beforeVelocity); beforeSquared != 0.0f) {
+            direction = NormalizeEst(beforeVelocity, beforeSquared);
+        } else if (const f32 positionSquared = CalcLengthSquared(now.position); positionSquared != 0.0f) {
+            direction = NormalizeEst(now.position, positionSquared);
+        } else {
+            return {0.0f, 0.0f, 0.0f};
         }
-        return {0.0f, 0.0f, 0.0f};
+        return Scale(direction, MinMove);
     }
-    const f32 expected = step * speed;
+    const f32 expected = step * std::sqrt(speedSquared);
     if (expected < SmallMove && length < SmallMove && expected > 0.0f) return Scale(now.velocity, step);
     return delta;
 }
@@ -73,6 +87,8 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
         const f32 age = time - particle.pLifeSlot->birthTime;
         calc.position = particle.pCpuSlot->position;
         calc.velocity = particle.pCpuSlot->velocity;
+        const nn::util::Float3 beforePosition = calc.position;
+        const nn::util::Float3 beforeVelocity = calc.velocity;
         const nn::util::Float3 lastDelta = particle.pCpuSlot->lastDelta;
         m_pLiveList[liveCount].record = i;
 
@@ -93,7 +109,7 @@ void Emitter::CalcCpuParticles(f32 step, EmitterCalcInfo& info) {
         const nn::util::Float3 position = particle.pCpuSlot->position;
         const nn::util::Float3 velocity = particle.pCpuSlot->velocity;
         const s32 lifespan = particle.pLifeSlot->lifespan;
-        const nn::util::Float3 delta = CalcDelta(*particle.pCpuSlot, calc, lastDelta, age, step);
+        const nn::util::Float3 delta = CalcDelta(*particle.pCpuSlot, beforePosition, beforeVelocity, lastDelta, age, step);
         ++liveCount;
 
         particle.SetFloat3(m_DeltaAttribute, delta);

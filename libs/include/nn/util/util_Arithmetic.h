@@ -15,5 +15,11 @@ f32 Pow(f32 x, f32 y);
 void SinCos(f32* pOutSin, f32* pOutCos, f32 radian);
 void SinCosEst(f32* pOutSin, f32* pOutCos, f32 radian);
 f32 Tan(f32 radian);
+// The hardware's 8-bit reciprocal estimate, and that estimate refined by two Newton steps (the SDK's vector divide)
+f32 ReciprocalEst(f32 x);
+f32 VectorReciprocal(f32 x);
+// The hardware's 8-bit reciprocal square root estimate, and that estimate refined by two Newton steps
+f32 ReciprocalSqrtEst(f32 x);
+f32 VectorReciprocalSqrt(f32 x);
 
 }  // namespace nn::util

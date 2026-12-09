@@ -1,3 +1,5 @@
+#include <memory>
+#include <cstring>
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxModuleFactory.h"
 #include "nn/vfx/vfx_Curve.h"
@@ -215,6 +217,7 @@ void TestEmitterBuffersAndMesh() {
 void TestGpuHeapAndValueSources() {
     class TestAllocator final : public nn::vfx::Allocator {
     public:
+        using nn::vfx::Allocator::Allocate;
         void* Allocate(u64 size, u64 alignment) override {
             const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
             if (aligned + size > sizeof(storage)) return nullptr;
@@ -319,6 +322,7 @@ void TestGpuHeapAndValueSources() {
 
     class TestHeap final : public nn::vfx::Heap {
     public:
+        using nn::vfx::Allocator::Allocate;
         void* Allocate(u64 size, u64 alignment) override {
             const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
             if (aligned + size > sizeof(storage)) return nullptr;
@@ -332,21 +336,24 @@ void TestGpuHeapAndValueSources() {
     };
 
     TestHeap heap;
-    nn::vfx::InitContext ctx;
+    nn::vfx::System system{};   // (a context is only ever its system's member)
+    nn::vfx::InitContext& ctx = system.ContextRef();
     ctx.pHeap = &heap;
     ctx.pSetHeap = &heap;
     nn::vfx::DefaultModuleFactory factory;
+    // Set up over host heaps, the system allocates through the context's own; a context finds its system
+    NN_TEST_CHECK(&nn::vfx::System::FromContext(ctx) == &system);
+    NN_TEST_CHECK(ctx.GetHostHeap() == &heap && ctx.GetHostSetHeap() == &heap);
 
     nn::vfx::RendererData moduleData;
     const char* pModuleDesc = reinterpret_cast<const char*>(&moduleData);
     for (const nn::vfx::ModuleKind kind : {
-             nn::vfx::ModuleKind::Physics,
+             nn::vfx::ModuleKind::Unnamed219e,
+             nn::vfx::ModuleKind::FadeOut,
+             nn::vfx::ModuleKind::ParticleLifetime,
              nn::vfx::ModuleKind::EmissionDistanceBased,
-             nn::vfx::ModuleKind::Lifetime,
-             nn::vfx::ModuleKind::Randomness,
-             nn::vfx::ModuleKind::InheritVelocity,
-             nn::vfx::ModuleKind::EmissionTimeBased,
-             nn::vfx::ModuleKind::StartingVelocity,
+             nn::vfx::ModuleKind::InitialVelocitySetting,
+             nn::vfx::ModuleKind::InheritEmitterVelocity,
          }) {
         moduleData.typeId = static_cast<u64>(kind);
         NN_TEST_CHECK(factory.IsModule(pModuleDesc));
@@ -362,7 +369,7 @@ void TestGpuHeapAndValueSources() {
     rendererData.typeId = 0xbf374c673874f3e1ull;
     const char* pRendererDesc = reinterpret_cast<const char*>(&rendererData);
     NN_TEST_CHECK(factory.IsRenderer(pRendererDesc));
-    nn::vfx::RendererModuleResource* pRenRes = factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test");
+    nn::vfx::RendererResource* pRenRes = factory.CreateRenderer(&ctx, pRendererDesc, nullptr, "Test");
     NN_TEST_CHECK(pRenRes != nullptr);
     nn::vfx::RendererCreateInfo renCreate;
     renCreate.pContext = &ctx;
@@ -386,25 +393,43 @@ void TestGpuHeapAndValueSources() {
     modInit.pIsEndless = &isEndless;
     modInit.pIsEndlessIgnored = &isEndlessIgnored;
 
+    // A module's record: its name at +0x20, the first part of its channels' names
+    struct ModuleRecord {
+        u8 reserved00[0x20] = {};
+        const char* pName = nullptr;
+    };
+    const auto record = [](const char* pName) {
+        ModuleRecord r;
+        r.pName = pName;
+        return r;
+    };
+    const ModuleRecord timeRec = record("EmissionTimeBased"), distRec = record("EmissionDistanceBased"),
+                       lifeRec = record("ParticleLifetime"), velRec = record("InitialVelocitySetting"),
+                       inheritRec = record("InheritEmitterVelocity"), randRec = record("Randomness");
+    const auto data = [](const ModuleRecord& r) { return reinterpret_cast<const char*>(&r); };
+
     nn::vfx::EmissionTimeBasedResource timeRes;
-    NN_TEST_CHECK(timeRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(timeRes.Init(data(timeRec), modInit));
     NN_TEST_CHECK(timeRes.rateId != 0);
 
     nn::vfx::EmissionDistanceBasedResource distRes;
-    NN_TEST_CHECK(distRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(distRes.Init(data(distRec), modInit));
 
     nn::vfx::LifetimeResource lifeRes;
-    NN_TEST_CHECK(lifeRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(lifeRes.Init(data(lifeRec), modInit));
     NN_TEST_CHECK(lifeRes.lifespanId != 0);
 
     nn::vfx::StartingVelocityResource velRes;
-    NN_TEST_CHECK(velRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(velRes.Init(data(velRec), modInit));
 
     nn::vfx::InheritVelocityResource inheritRes;
-    NN_TEST_CHECK(inheritRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(inheritRes.Init(data(inheritRec), modInit));
 
     nn::vfx::RandomnessResource randRes;
-    NN_TEST_CHECK(randRes.Init(nullptr, modInit));
+    NN_TEST_CHECK(randRes.Init(data(randRec), modInit));
+    NN_TEST_CHECK(randRes.GetName() == "Randomness");
+    NN_TEST_CHECK(randRes.GetOwner() == &owner);
+    NN_TEST_CHECK(randRes.IsInitialized());
 }
 
 void TestGsysVfxFactoryAndModules() {
@@ -417,6 +442,7 @@ void TestGsysVfxFactoryAndModules() {
 
     class LocalHeap final : public nn::vfx::Heap {
     public:
+        using nn::vfx::Allocator::Allocate;
         void* Allocate(u64 size, u64 alignment) override {
             const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
             if (aligned + size > sizeof(storage)) return nullptr;
@@ -430,7 +456,8 @@ void TestGsysVfxFactoryAndModules() {
     };
 
     LocalHeap heap;
-    nn::vfx::InitContext ctx;
+    nn::vfx::System system{};   // (a context is only ever its system's member)
+    nn::vfx::InitContext& ctx = system.ContextRef();
     ctx.pHeap = &heap;
     ctx.pSetHeap = &heap;
 
@@ -444,14 +471,15 @@ void TestGsysVfxFactoryAndModules() {
              nn::vfx::ModuleKind::RandomEmissionPosition,
              nn::vfx::ModuleKind::PositionAddon,
              nn::vfx::ModuleKind::RandomPosition,
-             nn::vfx::ModuleKind::Fluctuation,
+             nn::vfx::ModuleKind::GpuNoise,
              nn::vfx::ModuleKind::EmitterShapeBoxSurface,
-             nn::vfx::ModuleKind::Gravity,
-             nn::vfx::ModuleKind::Random2,
+             nn::vfx::ModuleKind::Vfx2Physics,
+             nn::vfx::ModuleKind::Magnet,
+             nn::vfx::ModuleKind::Randomness,
              nn::vfx::ModuleKind::CurlNoise,
              nn::vfx::ModuleKind::EmitterShapeCylinder,
              nn::vfx::ModuleKind::EmitterShapeSphereFill,
-             nn::vfx::ModuleKind::EmitterEvent,
+             nn::vfx::ModuleKind::EmitterShapeMesh,
              nn::vfx::ModuleKind::SimpleCollision,
              nn::vfx::ModuleKind::EmitterShapeBoxFill,
              nn::vfx::ModuleKind::FadeIn,
@@ -466,7 +494,7 @@ void TestGsysVfxFactoryAndModules() {
              nn::vfx::ModuleKind::EmitterShapePoint,
              nn::vfx::ModuleKind::EmitterMatrixPerParticle,
              nn::vfx::ModuleKind::VelocityDelta,
-             nn::vfx::ModuleKind::EmissionTimeBased2,
+             nn::vfx::ModuleKind::EmissionTimeBased,
              nn::vfx::ModuleKind::EmitterShapeCircle,
              nn::vfx::ModuleKind::EmitterDivideCircle,
              nn::vfx::ModuleKind::Converge,
@@ -477,9 +505,27 @@ void TestGsysVfxFactoryAndModules() {
         NN_TEST_CHECK(gsysFactory.IsModule(pDesc));
         nn::vfx::ModuleResource* pRes = gsysFactory.CreateModule(&ctx, pDesc, &owner, nullptr, "Test");
         NN_TEST_CHECK(pRes != nullptr);
+        // Its record: the name at +0x20 (none of its values are in the owner)
+        struct ModuleRecord {
+            u8 reserved00[0x20] = {};
+            const char* pName = "Test";
+        } record;
+        nn::vfx::ModuleResourceInitInfo resInit;
+        resInit.pOwner = &owner;
+        // (the divided and mesh shapes need their emission type, which the owner does not have)
+        const bool isDivided = kind == nn::vfx::ModuleKind::EmitterShapeMesh ||
+                               kind == nn::vfx::ModuleKind::EmitterDivide16 ||
+                               kind == nn::vfx::ModuleKind::EmitterDivide32 ||
+                               kind == nn::vfx::ModuleKind::EmitterDivide64 ||
+                               kind == nn::vfx::ModuleKind::EmitterDivideCircle;
+        NN_TEST_CHECK(pRes->Init(reinterpret_cast<const char*>(&record), resInit) != isDivided);
+        // (Randomness draws its seed when it is made: by the RandomType the file has)
+        if (kind == nn::vfx::ModuleKind::Randomness) continue;
         nn::vfx::ModuleCreateInfo createInfo;
         createInfo.pContext = &ctx;
-        NN_TEST_CHECK(pRes->CreateModule(createInfo) != nullptr);
+        nn::vfx::Module* pModule = pRes->CreateModule(createInfo);
+        NN_TEST_CHECK(pModule != nullptr);
+        NN_TEST_CHECK(pModule->GetResource() == pRes);
     }
 
     for (const gsys::CustomModuleKind kind : {
@@ -515,13 +561,41 @@ void TestGsysVfxFactoryAndModules() {
     NN_TEST_CHECK(gsysFactory.IsDrawModule(pDesc));
     NN_TEST_CHECK(gsysFactory.CreateDrawModule(&ctx, pDesc, nullptr, "Test") != nullptr);
 
-    gsys::VfxSystemCallback cb;
-    nn::vfx::CallbackObject& cbBase = cb;
-    nn::vfx::EmitterSetEventInfo esetEvent{};
-    nn::vfx::EmitterSetOwner esetOwner{};
-    NN_TEST_CHECK(cbBase.OnEmitterSetValuesInit(nullptr, esetOwner, esetEvent));
-    nn::vfx::EmitterEventInfo emitterEvent{};
-    NN_TEST_CHECK(cbBase.OnEmitterModulesInit(nullptr, owner, emitterEvent));
+    // The engine's callback slots (a virtual's member pointer is its vtable offset + 1)
+    const auto slot = [](auto pMember) {
+        u64 raw = 0;
+        std::memcpy(&raw, &pMember, sizeof(raw));
+        return raw - 1;
+    };
+    using CB = nn::vfx::CallbackObject;
+    NN_TEST_CHECK(slot(&CB::GetPriority) == 0x10);
+    NN_TEST_CHECK(slot(&CB::OnEmitterSetInit) == 0x18);
+    NN_TEST_CHECK(slot(&CB::OnEmitterSetDestroy) == 0x38);
+    NN_TEST_CHECK(slot(&CB::OnRendererCreate) == 0x90);
+    NN_TEST_CHECK(slot(&CB::OnRendererStart) == 0xa0);
+    NN_TEST_CHECK(slot(&CB::OnEmitterSetState) == 0xd8);
+    NN_TEST_CHECK(slot(&CB::OnEmitterState) == 0xe0);
+    NN_TEST_CHECK(slot(&CB::CheckEmitterSetDraw) == 0xf8);
+    NN_TEST_CHECK(slot(&CB::OnRendererPrepare) == 0x108);
+    NN_TEST_CHECK(slot(&CB::CheckRendererDraw) == 0x110);
+    NN_TEST_CHECK(slot(&CB::OnProgramBind) == 0x120);
+    NN_TEST_CHECK(slot(&CB::OnRendererBind) == 0x130);
+    NN_TEST_CHECK(slot(&CB::OnRendererBindArgs) == 0x138);
+    NN_TEST_CHECK(slot(&CB::OnPassBind) == 0x140);
+    NN_TEST_CHECK(slot(&CB::OnRendererPost) == 0x148);
+    NN_TEST_CHECK(slot(&CB::CheckCompute) == 0x150);
+    NN_TEST_CHECK(slot(&CB::OnEmitterSetDrawBegin) == 0x190);
+    NN_TEST_CHECK(slot(&CB::OnEmitterDrawEnd) == 0x1a8);
+    NN_TEST_CHECK(slot(&CB::OnComputeBegin) == 0x1c0);
+    NN_TEST_CHECK(slot(&CB::OnComputeEnd) == 0x1c8);
+    NN_TEST_CHECK(slot(&CB::UsesPassBind) == 0x1d0);
+    NN_TEST_CHECK(slot(&CB::UsesEmitterSetState) == 0x298);
+    NN_TEST_CHECK(slot(&CB::UsesComputeEnd) == 0x370);
+    alignas(gsys::VfxSystemCallback) static u8 cbMemory[sizeof(gsys::VfxSystemCallback)];
+    auto* pCb = std::construct_at(reinterpret_cast<gsys::VfxSystemCallback*>(cbMemory));
+    CB& cbBase = *pCb;
+    NN_TEST_CHECK(cbBase.GetPriority() == 1000);
+    NN_TEST_CHECK(cbBase.UsesRendererBind() && !cbBase.UsesRendererPost());
 
     struct TestCurveSource final : nn::vfx::CurveFunctionSource {};
     TestCurveSource curveSource;
@@ -529,18 +603,24 @@ void TestGsysVfxFactoryAndModules() {
 
     nn::vfx::ModuleResourceInitInfo resInit;
     resInit.pOwner = &owner;
+    // A module's record: its name at +0x20 (none of its values are in the owner)
+    struct ModuleRecord {
+        u8 reserved00[0x20] = {};
+        const char* pName = "Test";
+    } const testRecord;
+    const char* const kTestRecord = reinterpret_cast<const char*>(&testRecord);
     nn::vfx::VelocityDeltaResource velDeltaRes;
-    NN_TEST_CHECK(velDeltaRes.Init(nullptr, resInit));
+    NN_TEST_CHECK(velDeltaRes.Init(kTestRecord, resInit));
     NN_TEST_CHECK(velDeltaRes.velocityDeltaId != 0);
 
     nn::vfx::FadeInResource fadeInRes;
-    NN_TEST_CHECK(fadeInRes.Init(nullptr, resInit));
-    nn::vfx::GravityResource gravityRes;
-    NN_TEST_CHECK(gravityRes.Init(nullptr, resInit));
-    nn::vfx::FluctuationResource fluctRes;
-    NN_TEST_CHECK(fluctRes.Init(nullptr, resInit));
-    nn::vfx::EmissionDivideResource divideRes;
-    NN_TEST_CHECK(divideRes.Init(nullptr, resInit));
+    NN_TEST_CHECK(fadeInRes.Init(kTestRecord, resInit));
+    nn::vfx::Vfx2PhysicsResource gravityRes;
+    NN_TEST_CHECK(gravityRes.Init(kTestRecord, resInit));
+    nn::vfx::GpuNoiseResource fluctRes;
+    NN_TEST_CHECK(fluctRes.Init(kTestRecord, resInit));
+    nn::vfx::EmitterDivideCircleResource divideRes;
+    NN_TEST_CHECK(!divideRes.Init(kTestRecord, resInit));   // its two values are needed
 
     nn::vfx::SimpleCollisionModule collisionMod;
     NN_TEST_CHECK(collisionMod.HasAttributeBindEvent());
@@ -556,30 +636,22 @@ void TestGsysVfxFactoryAndModules() {
     NN_TEST_CHECK(fadeInMod.HasStartEvent());
     NN_TEST_CHECK(fadeInMod.HasCalcEvent());
 
-    // EmissionDivideModuleT variants: EmitCount + EmitShape
-    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide16> div16;
-    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide32> div32;
-    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::Divide64> div64;
-    nn::vfx::EmissionDivideModuleT<nn::vfx::DivideShapeKind::DivideCircle> divCircle;
-    NN_TEST_CHECK(div16.HasStartEvent());
-    NN_TEST_CHECK(div16.HasEmitCountEvent());
-    NN_TEST_CHECK(div16.HasEmitShapeEvent());
-    NN_TEST_CHECK(div32.IsEmissionReplaced());
-    nn::vfx::EmitBatchInfo batchInfo{};
-    NN_TEST_CHECK(div64.ModifyEmitCount(batchInfo, 4) == 4);
+    // The divided shapes: their events
+    nn::vfx::EmitterDivide16Module div16;
+    nn::vfx::EmitterDivide32Module div32;
+    nn::vfx::EmitterDivide64Module div64;
+    nn::vfx::EmitterDivideCircleModule divCircle;
+    NN_TEST_CHECK(div16.HasStartEvent() && div16.HasCalcEvent() && div16.HasEmitCountEvent() && div16.HasEmitShapeEvent());
+    NN_TEST_CHECK(div32.HasCalcEvent() && div32.HasEmitShapeEvent());
+    NN_TEST_CHECK(div64.HasCalcEvent() && div64.HasEmitShapeEvent());
+    NN_TEST_CHECK(divCircle.HasEmitBatchEvent() && !divCircle.HasCalcEvent());
     nn::vfx::EmitShapeInfo shapeInfo{};
     nn::util::Float3 pos{};
     nn::util::Float3 dir{};
-    NN_TEST_CHECK(div16.OnEmitShape(&pos, &dir, shapeInfo));
-    NN_TEST_CHECK(div32.OnEmitShape(&pos, &dir, shapeInfo));
-    NN_TEST_CHECK(div64.OnEmitShape(&pos, &dir, shapeInfo));
-    NN_TEST_CHECK(divCircle.OnEmitShape(&pos, &dir, shapeInfo));
 
-    // EmitterEventModule
-    nn::vfx::EmitterEventModule eventMod;
-    NN_TEST_CHECK(eventMod.HasStartEvent());
-    NN_TEST_CHECK(eventMod.HasEmitShapeEvent());
-    NN_TEST_CHECK(eventMod.OnEmitShape(&pos, &dir, shapeInfo));
+    // The mesh shape without a mesh: a random point of the ball, a unit direction
+    nn::vfx::EmitterShapeMeshModule meshMod;
+    NN_TEST_CHECK(meshMod.HasInitEvent() && meshMod.HasEmitShapeEvent() && meshMod.HasEmitCountEvent());
 
     // gsys::VfxModuleFactory CreateModule -> CreateModule() returns a valid Module
     desc.typeId = static_cast<u64>(gsys::CustomModuleKind::Custom0);
@@ -597,6 +669,7 @@ void TestGsysVfxFactoryAndModules() {
 void TestResourceLoadAndRelease() {
     class TestHeap final : public nn::vfx::Heap {
     public:
+        using nn::vfx::Allocator::Allocate;
         void* Allocate(u64 size, u64 alignment) override {
             const u64 aligned = (used + alignment - 1) & ~(alignment - 1);
             if (aligned + size > sizeof(storage)) return nullptr;
@@ -714,31 +787,47 @@ void TestResourceLoadAndRelease() {
     NN_TEST_CHECK(backend.poolInitCount == 1);
 
     // 3. FileMesh::Init & Finalize
+    // (the engine's layout: an attribute names its data's slot in the header, its buffer's and its record's formats)
     struct MockMeshAttr {
-        const void* pData = nullptr;
-        u8 kind = 0;
-        u8 pad[7] = {};
+        const char* pName = nullptr;
+        u8 slot = 0;
+        u8 bufferFormat = 0;
+        u8 attributeFormat = 0;
+        u8 pad[5] = {};
     };
     const f32 positions[9] = {0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
     const f32 uvs[6] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f};
     const u32 indices[3] = {0, 1, 2};
-    MockMeshAttr attrs[2] = {{positions, 0, {}}, {uvs, 6, {}}};
+    MockMeshAttr attrs[3] = {{"NnVfx3VertexAttrPosition0", 0, 2, 2, {}},
+                             {"NnVfx3VertexAttrUv0", 6, 1, 1, {}},
+                             {"NnVfx3VertexAttrColor0", 4, 4, 3, {}}};   // no buffer
     struct MockMeshData {
         u8 reserved00[0x10] = {};
         s32 vertexCount = 3;
         s32 indexCount = 3;
         const MockMeshAttr* pAttributes = nullptr;
-        s32 attributeCount = 2;
+        s32 attributeCount = 3;
         s32 attributeStride = sizeof(MockMeshAttr);
         const void* pIndexData = nullptr;
+        u8 reserved30[8] = {};
+        struct {
+            const void* pData = nullptr;
+            u64 reserved = 0;
+        } attributeData[10];
     } meshData;
     meshData.pAttributes = attrs;
     meshData.pIndexData = indices;
+    meshData.attributeData[0].pData = positions;
+    meshData.attributeData[6].pData = uvs;
 
     nn::vfx::FileMesh mesh;
     NN_TEST_CHECK(mesh.Init(nullptr, &heap, reinterpret_cast<const u8*>(&meshData), "TriMesh"));
-    NN_TEST_CHECK(mesh.GetVertexBufferCount() == 2);
+    NN_TEST_CHECK(mesh.GetVertexBufferCount() == 3);
     NN_TEST_CHECK(backend.bufferInitCount == 3);
+    const nn::vfx::VertexBufferRecord* pRecords = mesh.VertexBuffersRef();
+    NN_TEST_CHECK(pRecords[0].size == sizeof(positions) && pRecords[0].stride == 12 && pRecords[0].format == 0x1805);
+    NN_TEST_CHECK(pRecords[1].size == sizeof(uvs) && pRecords[1].stride == 8 && pRecords[1].format == 0x1705);
+    NN_TEST_CHECK(pRecords[2].size == 0 && pRecords[2].stride == 16 && pRecords[2].format == 0x1905);
     mesh.Finalize(nullptr, &heap);
     NN_TEST_CHECK(mesh.GetVertexBufferCount() == 0);
     NN_TEST_CHECK(backend.bufferFinalizeCount == 3);
@@ -780,10 +869,10 @@ void TestResourceLoadAndRelease() {
     nn::vfx::ResourceFactories factories{};
     factories.pModuleFactory = &modFactory;
 
-    nn::vfx::InitContext ctx{};
+    nn::vfx::System system{};   // (a context is only ever its system's member)
+    nn::vfx::InitContext& ctx = system.ContextRef();
     ctx.pHeap = &heap;
 
-    nn::vfx::System system{};
     nn::vfx::ResourceLoadInfo loadInfo{&factories, &system, &ctx, 0};
 
     nn::vfx::Resource resource;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_ResourceBackend.h"
 #include "nn/types.h"
 #include "nn/util/util_BinaryFormat.h"
@@ -67,6 +68,12 @@ struct ShaderLayoutAssert {
     static_assert(NN_OFFSETOF(Shader, m_StageBits) == 0x04);
     static_assert(NN_OFFSETOF(Shader, m_pProgram) == 0x08);
 };
+
+/// A resource's slot in a shader's stage (f_812c4fa0), from its reflection: kind 0 an input, 1 an output, 2 a
+/// sampler, 3 a constant buffer, 4 a storage buffer, 5 to 8 images and others. -1: none
+s32 FindInterfaceSlot(const Shader* pShader, ShaderStage stage, s32 kind, const char* pName);
+/// A compute shader's work group size (f_812c5600)
+void GetWorkGroupSize(const Shader* pShader, s32* pX, s32* pY, s32* pZ);
 
 class ShaderProgram {
 public:

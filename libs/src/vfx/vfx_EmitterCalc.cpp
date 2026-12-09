@@ -231,7 +231,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
         renderer.core = info.core;
         for (const u8 index : m_CalcRenderers) {
             m_ppRenderers[index]->OnCalc(step, renderer);
-            m_ppRenderers[index]->OnCalcSecond(step, renderer);
+            m_ppRenderers[index]->CalcModules(step, renderer);
         }
 
         const bool isCalcedByCpu = IsCpuEmitter() || (info.isCatchUp == 1 && IsComputeEmitter());
@@ -259,7 +259,7 @@ void Emitter::Calc(f32 step, EmitterCalcInfo& info) {
         rendererPost.core = info.core;
         for (const u8 index : m_PostCalcRenderers) {
             m_ppRenderers[index]->OnPostCalc(step, rendererPost);
-            m_ppRenderers[index]->OnPostCalcSecond(step, rendererPost);
+            m_ppRenderers[index]->PostCalcModules(step, rendererPost);
         }
 
         const bool isEndless = (m_pOwner->isEndless & 1) != 0 && (m_pOwner->isEndlessIgnored & 1) == 0;

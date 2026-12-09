@@ -362,6 +362,38 @@ public:
 
 class NvnResourceBackend final : public ResourceBackend {
 public:
+    void BlendStateSetDefaults(void* pState) override { nvn::BlendStateSetDefaults(pState); }
+    void BlendStateSetBlendTarget(void* pState, s32 target) override { nvn::BlendStateSetBlendTarget(pState, target); }
+    void BlendStateSetBlendFunc(void* pState, u32 srcColor, u32 dstColor, u32 srcAlpha, u32 dstAlpha) override { nvn::BlendStateSetBlendFunc(pState, srcColor, dstColor, srcAlpha, dstAlpha); }
+    void BlendStateSetBlendEquation(void* pState, u32 color, u32 alpha) override { nvn::BlendStateSetBlendEquation(pState, color, alpha); }
+    void ColorStateSetDefaults(void* pState) override { nvn::ColorStateSetDefaults(pState); }
+    void ColorStateSetBlendEnable(void* pState, s32 target, u32 enable) override { nvn::ColorStateSetBlendEnable(pState, target, enable); }
+    void ColorStateSetLogicOp(void* pState, u32 op) override { nvn::ColorStateSetLogicOp(pState, op); }
+    void ChannelMaskStateSetDefaults(void* pState) override { nvn::ChannelMaskStateSetDefaults(pState); }
+    void ChannelMaskStateSetChannelMask(void* pState, s32 target, u32 r, u32 g, u32 b, u32 a) override { nvn::ChannelMaskStateSetChannelMask(pState, target, r, g, b, a); }
+    void DepthStencilStateSetDefaults(void* pState) override { nvn::DepthStencilStateSetDefaults(pState); }
+    void DepthStencilStateSetDepthTestEnable(void* pState, u32 enable) override { nvn::DepthStencilStateSetDepthTestEnable(pState, enable); }
+    void DepthStencilStateSetDepthWriteEnable(void* pState, u32 enable) override { nvn::DepthStencilStateSetDepthWriteEnable(pState, enable); }
+    void DepthStencilStateSetDepthFunc(void* pState, u32 func) override { nvn::DepthStencilStateSetDepthFunc(pState, func); }
+    void DepthStencilStateSetStencilTestEnable(void* pState, u32 enable) override { nvn::DepthStencilStateSetStencilTestEnable(pState, enable); }
+    void DepthStencilStateSetStencilFunc(void* pState, u32 faces, u32 func) override { nvn::DepthStencilStateSetStencilFunc(pState, faces, func); }
+    void DepthStencilStateSetStencilOp(void* pState, u32 faces, u32 fail, u32 depthFail, u32 depthPass) override { nvn::DepthStencilStateSetStencilOp(pState, faces, fail, depthFail, depthPass); }
+    void PolygonStateSetDefaults(void* pState) override { nvn::PolygonStateSetDefaults(pState); }
+    void PolygonStateSetCullFace(void* pState, u32 face) override { nvn::PolygonStateSetCullFace(pState, face); }
+    void PolygonStateSetFrontFace(void* pState, u32 face) override { nvn::PolygonStateSetFrontFace(pState, face); }
+    void PolygonStateSetPolygonMode(void* pState, u32 mode) override { nvn::PolygonStateSetPolygonMode(pState, mode); }
+    void PolygonStateSetPolygonOffsetEnables(void* pState, u32 enables) override { nvn::PolygonStateSetPolygonOffsetEnables(pState, enables); }
+    void MultisampleStateSetDefaults(void* pState) override { nvn::MultisampleStateSetDefaults(pState); }
+    void MultisampleStateSetMultisampleEnable(void* pState, u32 enable) override { nvn::MultisampleStateSetMultisampleEnable(pState, enable); }
+    void MultisampleStateSetSamples(void* pState, s32 samples) override { nvn::MultisampleStateSetSamples(pState, samples); }
+    void MultisampleStateSetAlphaToCoverageEnable(void* pState, u32 enable) override { nvn::MultisampleStateSetAlphaToCoverageEnable(pState, enable); }
+    void VertexStreamStateSetDefaults(void* pState) override { nvn::VertexStreamStateSetDefaults(pState); }
+    void VertexStreamStateSetStride(void* pState, s64 stride) override { nvn::VertexStreamStateSetStride(pState, stride); }
+    void VertexStreamStateSetDivisor(void* pState, s32 divisor) override { nvn::VertexStreamStateSetDivisor(pState, divisor); }
+    void VertexAttribStateSetDefaults(void* pState) override { nvn::VertexAttribStateSetDefaults(pState); }
+    void VertexAttribStateSetFormat(void* pState, u32 format, s64 offset) override { nvn::VertexAttribStateSetFormat(pState, format, offset); }
+    void VertexAttribStateSetStreamIndex(void* pState, s32 index) override { nvn::VertexAttribStateSetStreamIndex(pState, index); }
+
     u32 GetDeviceInteger(const void* pDevice, u32 info) override {
         s32 value = 0;
         nvn::DeviceGetInteger(GetNvnDevice(pDevice), info, &value);

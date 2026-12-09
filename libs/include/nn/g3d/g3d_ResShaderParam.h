@@ -63,7 +63,7 @@ public:
         Type_Float4x4 = 0x1a,
         Type_Srt2d = 0x1c,
         Type_Srt3d = 0x1d,
-        Type_TexSrt = 0x1e,
+        Type_TexSrt = 0x1e,   // the last with a converter: the engine's table has 0x1c..0x1e and its walk no upper bound
     };
 
     using ConvertCallback = u32 (*)(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);

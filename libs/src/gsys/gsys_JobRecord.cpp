@@ -304,7 +304,7 @@ void WriteStateClass(nn::gfx::CommandBuffer& cmd, const JobStateBindContext& sb)
 
     nn::gfx::PolygonDesc polygon;
     polygon.cullMode = sb.cullFace;
-    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Ccw);
+    polygon.frontFace = static_cast<u8>(nn::gfx::FrontFace::Cw);
     polygon.polygonMode = sb.polygonMode;
     polygon.offsetEnables = (sb.polygonOffsetEnables & 1u) != 0 ? 7u : 0u;
     cmd.BindPolygonDesc(polygon);

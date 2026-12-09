@@ -1,3 +1,4 @@
+#include <cstring>
 #include "nn/util/util_Arithmetic.h"
 
 #include <cmath>
@@ -781,6 +782,122 @@ f32 Tan(f32 radian) {
     f64 y = 0.0;
     const s32 n = RemPio2(radian, &y);
     return TanKernel(y, n & 1);
+}
+
+// The estimate as the architecture defines it: 1 / x to 8 bits, from the top 8 bits of x's fraction
+f32 ReciprocalEst(f32 x) {
+    u32 bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+    const u32 sign = bits & 0x80000000u;
+    s32 exponent = static_cast<s32>((bits >> 23) & 0xff);
+    u64 fraction = static_cast<u64>(bits & 0x7fffffu) << 29;   // as a 52-bit fraction
+    u32 out;
+    if (exponent == 0xff) {
+        if (fraction != 0) return x + x;                         // a NaN, quieted
+        out = sign;                                              // 1 / inf
+    } else if (exponent == 0 && (fraction >> 50) == 0) {
+        out = sign | 0x7f800000u;                                // zero, or too small: inf
+    } else {
+        if (exponent == 0) {
+            if (((fraction >> 51) & 1) == 0) {
+                exponent = -1;
+                fraction = (fraction << 2) & ((1ull << 52) - 1);
+            } else {
+                fraction = (fraction << 1) & ((1ull << 52) - 1);
+            }
+        }
+        const u32 scaled = 0x100u | static_cast<u32>(fraction >> 44);
+        const u32 a = scaled * 2 + 1;
+        const u32 estimate = ((1u << 19) / a + 1) / 2;
+        s32 resultExponent = 253 - exponent;
+        u64 resultFraction = static_cast<u64>(estimate & 0xff) << 44;
+        if (resultExponent == 0) {
+            resultFraction = (1ull << 51) | (resultFraction >> 1);
+        } else if (resultExponent == -1) {
+            resultFraction = (1ull << 50) | (resultFraction >> 2);
+            resultExponent = 0;
+        }
+        out = sign | (static_cast<u32>(resultExponent & 0xff) << 23) | static_cast<u32>(resultFraction >> 29);
+    }
+    f32 result;
+    std::memcpy(&result, &out, sizeof(result));
+    return result;
+}
+
+namespace {
+
+// One Newton step's factor, 2 - a * b fused (infinity times zero gives 2)
+f32 ReciprocalStep(f32 a, f32 b) {
+    if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 2.0f;
+    return std::fma(-a, b, 2.0f);
+}
+
+}  // namespace
+
+f32 VectorReciprocal(f32 x) {
+    f32 r = ReciprocalEst(x);
+    r = r * ReciprocalStep(r, x);
+    r = r * ReciprocalStep(r, x);
+    return r;
+}
+
+// The estimate as the architecture defines it: 1 / sqrt(x) to 8 bits, from x's exponent parity and fraction
+f32 ReciprocalSqrtEst(f32 x) {
+    u32 bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+    const u32 sign = bits & 0x80000000u;
+    s32 exponent = static_cast<s32>((bits >> 23) & 0xff);
+    u64 fraction = static_cast<u64>(bits & 0x7fffffu) << 29;
+    u32 out;
+    if (exponent == 0xff && fraction != 0) return x + x;               // NaN
+    if (exponent == 0 && fraction == 0) {
+        out = sign | 0x7f800000u;                                        // ±0: ±inf
+    } else if (sign != 0) {
+        out = 0x7fc00000u;                                               // negative: the default NaN
+    } else if (exponent == 0xff) {
+        out = 0;                                                         // inf: +0
+    } else {
+        if (exponent == 0) {
+            while (((fraction >> 51) & 1) == 0) {
+                fraction <<= 1;
+                exponent -= 1;
+            }
+            fraction = (fraction << 1) & ((1ull << 52) - 1);
+        }
+        u32 a = (exponent & 1) == 0 ? (0x100u | static_cast<u32>(fraction >> 44))
+                                    : (0x80u | static_cast<u32>(fraction >> 45));
+        if (a < 256) {
+            a = a * 2 + 1;
+        } else {
+            a = (a >> 1) << 1;
+            a = (a + 1) * 2;
+        }
+        u32 b = 512;
+        while (static_cast<u64>(a) * (b + 1) * (b + 1) < (1ull << 28)) ++b;
+        const u32 estimate = (b + 1) / 2;
+        const s32 resultExponent = (380 - exponent) / 2;
+        out = (static_cast<u32>(resultExponent & 0xff) << 23) | ((estimate & 0xff) << 15);
+    }
+    f32 result;
+    std::memcpy(&result, &out, sizeof(result));
+    return result;
+}
+
+namespace {
+
+// One Newton step's factor, (3 - a * b) / 2 fused (infinity times zero gives 1.5)
+f32 ReciprocalSqrtStep(f32 a, f32 b) {
+    if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 1.5f;
+    return std::fma(-a, b, 3.0f) * 0.5f;
+}
+
+}  // namespace
+
+f32 VectorReciprocalSqrt(f32 x) {
+    f32 e = ReciprocalSqrtEst(x);
+    e = e * ReciprocalSqrtStep(e, x * e);
+    e = e * ReciprocalSqrtStep(e, x * e);
+    return e;
 }
 
 }  // namespace nn::util

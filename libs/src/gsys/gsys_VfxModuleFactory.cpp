@@ -2,6 +2,10 @@
 
 #include <memory>
 
+#include "gsys/gsys_VfxBlurModule.h"
+
+#include <memory>
+
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -15,8 +19,8 @@ u64 ReadTypeId(const char* pData) {
 
 template <typename T>
 T* AllocateFromContext(nn::vfx::InitContext* pContext) {
-    if (pContext == nullptr || pContext->pHeap == nullptr) return nullptr;
-    void* pMemory = pContext->pHeap->Allocate(sizeof(T), alignof(T));
+    if (pContext == nullptr || pContext->GetHostHeap() == nullptr) return nullptr;
+    void* pMemory = pContext->GetHostHeap()->Allocate(sizeof(T), alignof(T));
     return pMemory != nullptr ? std::construct_at(static_cast<T*>(pMemory)) : nullptr;
 }
 
@@ -32,14 +36,30 @@ class CustomNoopModule final : public nn::vfx::Module {};
 class CustomModuleResource final : public nn::vfx::ModuleResource {
 public:
     nn::vfx::Module* CreateModule(nn::vfx::ModuleCreateInfo& info) override {
-        if (info.pContext == nullptr || info.pContext->pHeap == nullptr) return nullptr;
-        void* pMemory = info.pContext->pHeap->Allocate(sizeof(CustomNoopModule), alignof(CustomNoopModule));
-        return pMemory != nullptr ? std::construct_at(static_cast<CustomNoopModule*>(pMemory)) : nullptr;
+        if (info.pContext == nullptr || info.pContext->GetHostHeap() == nullptr) return nullptr;
+        void* pMemory = info.pContext->GetHostHeap()->Allocate(sizeof(CustomNoopModule), alignof(CustomNoopModule));
+        if (pMemory == nullptr) return nullptr;
+        CustomNoopModule* pModule = std::construct_at(static_cast<CustomNoopModule*>(pMemory));
+        return pModule->Init(*this, info) ? pModule : nullptr;
     }
     nn::vfx::AlignedSize GetModuleSize() override { return {sizeof(CustomNoopModule), alignof(CustomNoopModule)}; }
 };
 
-class CustomRendererLightResource final : public nn::vfx::RendererModuleResource {
+// Custom4's module resource: the base's, which makes no module (f_8087d550)
+class BaseModuleResource final : public nn::vfx::ModuleResource {};
+
+// Custom3's and Custom4's renderer resources (vtables g_84b3e3b0, g_84b3c458): the base's Init and Finalize, no
+// renderer
+class BaseRendererResource final : public nn::vfx::ShaderResourceBase {
+public:
+    using nn::vfx::RendererResource::Init;
+    bool Init(const char* pName, nn::vfx::RendererResourceInitInfo& info) override {   // f_8087fec0
+        return InitModules(*reinterpret_cast<const nn::vfx::RendererData*>(pName), info);
+    }
+    void Finalize(const nn::vfx::RendererFinalizeInfo& info) override { FinalizeModules(info); }   // f_8087fa20
+};
+
+class CustomRendererLightResource final : public nn::vfx::RendererResource {
 public:
     bool Init(const char*, nn::vfx::RendererResourceInitInfo& info) override {
         CacheOptional(info.pOwner, &pLightType, "LightType", &nn::vfx::ValueSource::FindInt);
@@ -73,7 +93,7 @@ public:
     const f32* pScaleRandom = nullptr;
 };
 
-class GsysPostRendererResource final : public nn::vfx::RendererModuleResource {
+class GsysPostRendererResource final : public nn::vfx::RendererResource {
 public:
     bool Init(const char*, nn::vfx::RendererResourceInitInfo& info) override {
         CacheOptional(info.pOwner, &pIsZBufferTestEnabled, "RenderSettings/IsZBufferTestEnabled",
@@ -99,9 +119,25 @@ public:
     const s32* pDrawPass = nullptr;
 };
 
-class CustomDrawModuleResource final : public nn::vfx::DrawModuleResource {};
+// The blur module's resource (vtable g_84b3f600): made initialised
+class BlurDrawModuleResource final : public nn::vfx::DrawModuleResource {
+public:
+    nn::vfx::DrawModule* CreateModule(nn::vfx::DrawModuleCreateInfo& info) override;   // f_80ba1070
+
+private:
+    u8 m_IsInitialized = 1;   // +0x18 (f_8087c970)
+};
+static_assert(sizeof(BlurDrawModuleResource) == 0x20);
 
 }  // namespace
+
+nn::vfx::DrawModule* BlurDrawModuleResource::CreateModule(nn::vfx::DrawModuleCreateInfo& info) {
+    void* pMemory = info.pContext->GetHostSetHeap()->Allocate(sizeof(VfxBlurDrawModule), 8);
+    if (pMemory == nullptr) return nullptr;
+    VfxBlurDrawModule* pModule = std::construct_at(static_cast<VfxBlurDrawModule*>(pMemory));
+    pModule->Init(this, info);
+    return pModule;
+}
 
 bool VfxModuleFactory::IsModule(const char* pName) {
     if (DefaultModuleFactory::IsModule(pName)) return true;
@@ -125,8 +161,8 @@ nn::vfx::ModuleResource* VfxModuleFactory::CreateModule(nn::vfx::InitContext* pC
         case CustomModuleKind::Custom1:
         case CustomModuleKind::Custom2:
         case CustomModuleKind::Custom3:
-        case CustomModuleKind::Custom4:
         case CustomModuleKind::Custom5: return AllocateFromContext<CustomModuleResource>(pContext);
+        case CustomModuleKind::Custom4: return AllocateFromContext<BaseModuleResource>(pContext);
         default: return nullptr;
     }
 }
@@ -143,7 +179,7 @@ bool VfxModuleFactory::IsRenderer(const char* pName) {
     }
 }
 
-nn::vfx::RendererModuleResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext* pContext, const char* pName,
+nn::vfx::RendererResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext* pContext, const char* pName,
                                                                   nn::vfx::SystemGpuInfo* pGpuInfo,
                                                                   std::string_view name) {
     if (auto* pBase = DefaultModuleFactory::CreateRenderer(pContext, pName, pGpuInfo, name)) return pBase;
@@ -152,9 +188,10 @@ nn::vfx::RendererModuleResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitC
             return AllocateFromContext<CustomRendererLightResource>(pContext);
         case CustomRendererKind::Volume:
         case CustomRendererKind::RadialBlur:
+            return AllocateFromContext<GsysPostRendererResource>(pContext);
         case CustomRendererKind::Custom3:
         case CustomRendererKind::Custom4:
-            return AllocateFromContext<GsysPostRendererResource>(pContext);
+            return AllocateFromContext<BaseRendererResource>(pContext);
         default: return nullptr;
     }
 }
@@ -169,7 +206,7 @@ nn::vfx::DrawModuleResource* VfxModuleFactory::CreateDrawModule(nn::vfx::InitCon
                                                                   std::string_view name) {
     if (auto* pBase = DefaultModuleFactory::CreateDrawModule(pContext, pName, pGpuInfo, name)) return pBase;
     if (static_cast<CustomDrawModuleKind>(ReadTypeId(pName)) == CustomDrawModuleKind::Custom0) {
-        return AllocateFromContext<CustomDrawModuleResource>(pContext);
+        return AllocateFromContext<BlurDrawModuleResource>(pContext);
     }
     return nullptr;
 }

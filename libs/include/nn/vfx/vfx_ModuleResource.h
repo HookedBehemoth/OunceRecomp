@@ -7,9 +7,8 @@ namespace nn::vfx {
 // What the module resources have found of their modules' values already (null: the module looks for it)
 
 struct EmissionTimeBasedResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x18] = {};
     const s32* pDuration = nullptr;                    // +0x20
     const s32* pInterval = nullptr;
     const s32* pStartFrame = nullptr;
@@ -23,9 +22,8 @@ struct EmissionTimeBasedResource : public ModuleResource {
 static_assert(NN_OFFSETOF(EmissionTimeBasedResource, rateId) == 0x78);
 
 struct EmissionDistanceBasedResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x18] = {};
     const s32* pMaxParticleCount = nullptr;            // +0x20
     const s32* pDuration = nullptr;
     const s32* pStartFrame = nullptr;
@@ -38,9 +36,9 @@ struct EmissionDistanceBasedResource : public ModuleResource {
 static_assert(NN_OFFSETOF(EmissionDistanceBasedResource, pCutOff) == 0x58);
 
 struct LifetimeResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x20] = {};
+    u8 reserved20[8] = {};
     const u8* pIsInfinite = nullptr;                   // +0x28
     const f32* pRandom = nullptr;
     u8 reserved38[0x20] = {};
@@ -49,9 +47,9 @@ struct LifetimeResource : public ModuleResource {
 static_assert(NN_OFFSETOF(LifetimeResource, lifespanId) == 0x58);
 
 struct StartingVelocityResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x20] = {};
+    u8 reserved20[8] = {};
     const u8* pIsWorldDirection = nullptr;             // +0x28
     const f32* pOutwardSpeed = nullptr;
     const f32* pHorizontalSpeed = nullptr;
@@ -65,13 +63,25 @@ struct StartingVelocityResource : public ModuleResource {
 static_assert(NN_OFFSETOF(StartingVelocityResource, pSpread) == 0x68);
 
 struct InheritVelocityResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x28] = {};
+    u8 reserved20[0x10] = {};
     const f32* pRate = nullptr;                        // +0x30
     const f32* pMaxSpeed = nullptr;
 };
 static_assert(NN_OFFSETOF(InheritVelocityResource, pMaxSpeed) == 0x38);
+
+/// FadeOut (0x4a4ffd72046d5cbc, f_81288bf0 / f_81288c60)
+struct FadeOutResource : public ModuleResource {
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
+    AlignedSize GetModuleSize() override { return {0x40, 8}; }   // f_81288be0
+
+    const s32* pAlphaFadeOutType = nullptr;            // +0x20
+    const s32* pScaleFadeOutType = nullptr;
+    const s32* pFadeOutTime = nullptr;
+    const u8* pIsStoppingEmission = nullptr;           // +0x38
+};
+static_assert(NN_OFFSETOF(FadeOutResource, pIsStoppingEmission) == 0x38);
 
 // Where the random numbers' seed comes from
 enum RandomType : s32 {
@@ -81,9 +91,8 @@ enum RandomType : s32 {
 };
 
 struct RandomnessResource : public ModuleResource {
-    bool Init(const char* pName, ModuleResourceInitInfo& info) override;
+    bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
 
-    u8 reserved08[0x18] = {};
     const s32* pRandomType = nullptr;                  // +0x20
     const s32* pSeed = nullptr;
 };

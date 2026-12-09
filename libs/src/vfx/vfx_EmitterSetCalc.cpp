@@ -127,16 +127,18 @@ void Emitter::CalcInSet(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcI
         if (IsComputeEmitter()) setInfo.pComputeGroup->ppEmitters[(*setInfo.pComputeCount)++] = this;
     }
     Calc(step, info);
-    pEmitterSet->AddCalcedEmitter(*this);
-    if (IsFinished()) KillAllParticles(info);
+    pEmitterSet->AddCalcedEmitter(*this, info);
 }
 
-void EmitterSet::AddCalcedEmitter(const Emitter& emitter) {
+// A finished emitter is emptied before its live count is summed
+void EmitterSet::AddCalcedEmitter(Emitter& emitter, const EmitterCalcInfo& info) {
     ++m_EmitterCalcCount;
     if (!emitter.IsFinished()) {
         m_MethodMask |= emitter.GetMethodMask();
         m_RendererMaskA0 |= emitter.GetRendererMaskA0();
         m_RendererMaskA8 |= emitter.GetRendererMaskA8();
+    } else {
+        emitter.KillAllParticles(info);
     }
     ++m_CalcedEmitterCount;
     const s32 liveCount = emitter.GetLiveCount();
@@ -168,7 +170,13 @@ void EmitterSet::CalcStep(f32 step, EmitterSetCalcInfo& info, s32 core, bool isC
         m_Duration = info.pSystem->GetDuration();
     }
     m_Time += step;
-    if (m_InitPendingEmitterCount <= 0 && AreAllEmittersFinished()) Finish(true);
+    if (m_InitPendingEmitterCount > 0 || !AreAllEmittersFinished()) return;
+    if ((m_IsFinished & 1) != 0) return;
+    m_IsFinished = 1;
+    if (m_AllEmitterCount == 0 || (m_IsEmitterListReady & 1) == 0) return;
+    for (s32 i = 0; i < m_AllEmitterCount; ++i) {
+        if (m_ppAllEmitters[i] != nullptr) m_ppAllEmitters[i]->Finish();
+    }
 }
 
 void EmitterSet::Calc(f32 step, EmitterSetCalcInfo& info, s32 core) {
@@ -199,7 +207,7 @@ void EmitterSet::Calc(f32 step, EmitterSetCalcInfo& info, s32 core) {
             // up to the next whole frame, then whole frames, then the rest
             const f32 fraction = std::fmod(m_Time, 1.0f);
             if (fraction > 0.0f) {
-                const f32 first = std::fmin(m_CatchUpTime, 1.0f - fraction);
+                const f32 first = (1.0f - fraction <= m_CatchUpTime) ? 1.0f - fraction : m_CatchUpTime;
                 CalcStep(first, info, core, true);
                 m_CatchUpTime -= first;
                 info.isFirstCalc = 0;

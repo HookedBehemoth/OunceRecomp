@@ -32,6 +32,9 @@ public:
     }
 
     static void Finalize(void* pPool) { GetResourceBackend().MemoryPoolFinalize(pPool); }
+    /// f_80f6a910 / f_80f6a920: what a pool's size is a multiple of, and its memory's alignment (on NVN both a page)
+    static u64 GetPoolMemorySizeGranularity(const Device*, u32 /*flags*/) { return 0x1000; }
+    static u64 GetPoolMemoryAlignment(const Device*, u32 /*flags*/) { return 0x1000; }
     static u32 GetFlags(void* pPool) { return GetResourceBackend().MemoryPoolGetFlags(pPool); }
     static void FlushMappedRange(void* pPool, s64 offset, u64 size) {
         GetResourceBackend().MemoryPoolFlushMappedRange(pPool, offset, size);
@@ -49,12 +52,15 @@ private:
     u8 m_IsInitialized = 0;
     u8 m_Flags = 0;
     u8 m_Reserved112[6] = {};
+    void* m_pUserPtr = nullptr;   // +0x118
 
     friend struct MemoryPoolLayoutAssert;
 };
 struct MemoryPoolLayoutAssert {
     static_assert(NN_OFFSETOF(MemoryPool, m_Pool) == 0x10);
     static_assert(NN_OFFSETOF(MemoryPool, m_IsInitialized) == 0x110);
+    static_assert(NN_OFFSETOF(MemoryPool, m_pUserPtr) == 0x118);
+    static_assert(sizeof(MemoryPool) == 0x120);
 };
 
 }  // namespace nn::gfx

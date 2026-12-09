@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "nn/util/util_Matrix.h"
+#include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -18,26 +19,27 @@ nn::util::Float3 TransformVec3(const nn::util::MatrixColumnMajor4x3f& m, const n
     };
 }
 
+// A value the resource finds once: "<its name>/<name>" among its owner's
 template <typename T, typename Fn>
-void CacheOptional(EmitterOwner* pOwner, const T** ppOut, const char* pName, Fn fn) {
-    if (pOwner != nullptr) (pOwner->*fn)(ppOut, pName);
+void CacheOptional(ModuleResource& resource, const T** ppOut, const char* pName, Fn fn) {
+    (resource.*fn)(ppOut, pName);
 }
 
 }  // namespace
 
 // --- RandomEmissionPositionResource ---
 
-bool RandomEmissionPositionResource::Init(const char*, ModuleResourceInitInfo& info) {
-    CacheOptional(info.pOwner, &pRandomPositionRadius, "RandomEmissionPositionRadius", &ValueSource::FindFloat);
+bool RandomEmissionPositionResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pRandomPositionRadius, "RandomEmissionPositionRadius", &ModuleResource::FindFloat);
     return true;
 }
 
 // --- FadeInResource / FadeInModule ---
 
-bool FadeInResource::Init(const char*, ModuleResourceInitInfo& info) {
-    CacheOptional(info.pOwner, &pAlphaFadeInType, "AlphaFadeInType", &ValueSource::FindInt);
-    CacheOptional(info.pOwner, &pScaleFadeInType, "ScaleFadeInType", &ValueSource::FindInt);
-    CacheOptional(info.pOwner, &pFadeInTime, "FadeInTime", &ValueSource::FindFloat);
+bool FadeInResource::OnInit(const char*, ModuleResourceInitInfo& info) {
+    CacheOptional(*this, &pAlphaFadeInType, "AlphaFadeInType", &ModuleResource::FindInt);
+    CacheOptional(*this, &pScaleFadeInType, "ScaleFadeInType", &ModuleResource::FindInt);
+    CacheOptional(*this, &pFadeInTime, "FadeInTime", &ModuleResource::FindFloat);
     return true;
 }
 
@@ -61,55 +63,19 @@ void FadeInModule::OnCalc(f32, ModuleCalcInfo& info) {
     *info.pFadeValue = std::min(1.0f, info.pEmitter->GetTime() / (*m_pFadeInTime));
 }
 
-// --- GravityResource / GravityModule ---
+// --- Vfx2PhysicsResource (f_812812b0) ---
 
-bool GravityResource::Init(const char*, ModuleResourceInitInfo& info) {
-    CacheOptional(info.pOwner, &pIsWorldCoordinates, "IsApplyingInWorldCoordinatesEnabled", &ValueSource::FindBool);
-    CacheOptional(info.pOwner, &pGravity, "Gravity", &ValueSource::FindFloat);
-    CacheOptional(info.pOwner, &pAirResistance, "AirResistance", &ValueSource::FindFloat);
-    CacheOptional(info.pOwner, &pGravityDirection, "GravityDirection", &ValueSource::FindFloat3);
+bool Vfx2PhysicsResource::OnInit(const char*, ModuleResourceInitInfo&) {
+    CacheOptional(*this, &pIsWorldCoordinates, "IsApplyingInWorldCoordinatesEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pGravity, "Gravity", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pAirResistance, "AirResistance", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pGravityDirection, "GravityDirection", &ModuleResource::FindFloat3);
     return true;
-}
-
-bool GravityModule::OnStart(ModuleStartInfo&) {
-    const auto& res = static_cast<const GravityResource&>(*GetResource());
-    const u8* pWorld = res.pIsWorldCoordinates;
-    if (pWorld == nullptr) FindBool(&pWorld, "IsApplyingInWorldCoordinatesEnabled");
-    m_pGravity = res.pGravity;
-    if (m_pGravity == nullptr) FindFloat(&m_pGravity, "Gravity");
-    m_pAirResistance = res.pAirResistance;
-    if (m_pAirResistance == nullptr) FindFloat(&m_pAirResistance, "AirResistance");
-    m_pGravityDirection = res.pGravityDirection;
-    if (m_pGravityDirection == nullptr) FindFloat3(&m_pGravityDirection, "GravityDirection");
-    if (!pWorld || !m_pGravity || !m_pAirResistance || !m_pGravityDirection) return false;
-    m_IsWorldCoordinates = *pWorld != 0;
-    return true;
-}
-
-void GravityModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
-    nn::util::Float3 pos = particle.pCpuSlot->position;
-    nn::util::Float3 vel = particle.pCpuSlot->velocity;
-    const f32 g = *m_pGravity;
-    const f32 air = *m_pAirResistance;
-    nn::util::Float3 dir = *m_pGravityDirection;
-    if (m_IsWorldCoordinates) {
-        const nn::util::MatrixColumnMajor4x3f& m = info.pEmitter->GetSetMatrix();
-        dir = TransformVec3(m, dir);
-    }
-    const f32 damp = std::max(0.0f, 1.0f - air * step);
-    vel.x = vel.x * damp + dir.x * g * step;
-    vel.y = vel.y * damp + dir.y * g * step;
-    vel.z = vel.z * damp + dir.z * g * step;
-    pos.x += vel.x * step;
-    pos.y += vel.y * step;
-    pos.z += vel.z * step;
-    particle.SetFloat3(info.pEmitter->GetPositionAttribute(), pos);
-    particle.SetFloat3(info.pEmitter->GetDirectionAttribute(), vel);
 }
 
 // --- VelocityDeltaResource / VelocityDeltaModule ---
 
-bool VelocityDeltaResource::Init(const char*, ModuleResourceInitInfo& info) {
+bool VelocityDeltaResource::OnInit(const char*, ModuleResourceInitInfo& info) {
     if (info.pOwner != nullptr) {
         velocityDeltaId = info.pOwner->CalcChannelId("ParticleVelocityDelta");
     }
@@ -136,142 +102,143 @@ void VelocityDeltaModule::OnParticleCalc(f32, ParticleAccessor& particle, Partic
     particle.SetFloat3(m_VelocityDeltaAttr, {vel.x - prev.x, vel.y - prev.y, vel.z - prev.z});
 }
 
-// --- FluctuationResource / FluctuationModule ---
+// --- GpuNoiseResource / GpuNoiseModule ---
 
-bool FluctuationResource::Init(const char*, ModuleResourceInitInfo& info) {
-    CacheOptional(info.pOwner, &pFundamentalPeriod, "FundamentalPeriod", &ValueSource::FindFloat);
-    CacheOptional(info.pOwner, &pIsAirResistanceEnabled, "IsAirResistanceEnabled", &ValueSource::FindBool);
-    CacheOptional(info.pOwner, &pSpeed, "Speed", &ValueSource::FindFloat);
-    CacheOptional(info.pOwner, &pDistribution, "Distribution", &ValueSource::FindFloat);
-    CacheOptional(info.pOwner, &pNoiseStrength, "NoiseStrength", &ValueSource::FindFloat);
+namespace {
+
+constexpr const char* WaveCycleRateNames[4] = {"WaveCycleRate0", "WaveCycleRate1", "WaveCycleRate2", "WaveCycleRate3"};
+constexpr const char* WaveAddParamNames[4] = {"WaveAddParam0", "WaveAddParam1", "WaveAddParam2", "WaveAddParam3"};
+
+// Each axis' phase, in fundamental periods (g_83e40320)
+constexpr f32 AxisPhases[3] = {0.0f, 0.31415f, 0.92653f};
+
+f32 Sin(f32 radian) { return nn::util::VectorSinEst(radian); }
+
+// The change of one fixed wave between two of its phases' pairs (f_81286ed0)
+f32 CalcWaveStep(f32 from, f32 to, f32 startFrom, f32 startTo, f32 rate, f32 weight) {
+    return weight * (((Sin(to * rate) - Sin(from * rate)) + Sin(startFrom * rate)) - Sin(startTo * rate));
+}
+
+// The change of the four fixed waves between two phases (f_81287130)
+f32 CalcFixedWavesStep(f32 from, f32 to) {
+    const auto step = [&](f32 rate) { return Sin(to * rate) - Sin(from * rate); };
+    const f32 third = step(4.347826f);
+    return step(1.6666666f) * 4.0f + step(2.3809524f) * 3.0f + third + third + step(6.6666665f) * 1.5f;
+}
+
+}  // namespace
+
+bool GpuNoiseResource::OnInit(const char*, ModuleResourceInitInfo&) {
+    CacheOptional(*this, &pFundamentalPeriod, "FundamentalPeriod", &ModuleResource::FindInt);
+    CacheOptional(*this, &pIsAirResistanceEnabled, "IsAirResistanceEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pIsRandomUnifiedPhaseEnabled, "IsRandomUnifiedPhaseEnabled", &ModuleResource::FindBool);
+    CacheOptional(*this, &pIsRandomDetailedOptionEnabled, "IsRandomDetailedOptionEnabled", &ModuleResource::FindBool);
+    for (s32 i = 0; i < 4; ++i) CacheOptional(*this, &pWaveCycleRates[i], WaveCycleRateNames[i], &ModuleResource::FindFloat);
+    for (s32 i = 0; i < 4; ++i) CacheOptional(*this, &pWaveAddParams[i], WaveAddParamNames[i], &ModuleResource::FindFloat);
+    CacheOptional(*this, &pSpeed, "Speed", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pDistribution, "Distribution", &ModuleResource::FindFloat);
+    CacheOptional(*this, &pNoiseStrength, "NoiseStrength", &ModuleResource::FindFloat3);
     return true;
 }
 
-bool FluctuationModule::OnStart(ModuleStartInfo&) {
-    const auto& res = static_cast<const FluctuationResource&>(*GetResource());
-    m_pSpeed = res.pSpeed;
-    if (m_pSpeed == nullptr) FindFloat(&m_pSpeed, "Speed");
-    m_pNoiseStrength = res.pNoiseStrength;
-    if (m_pNoiseStrength == nullptr) FindFloat(&m_pNoiseStrength, "NoiseStrength");
-    return m_pSpeed != nullptr && m_pNoiseStrength != nullptr;
-}
-
-void FluctuationModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
-    const f32 t = info.pEmitter->GetTime() * (*m_pSpeed) + particle.pCpuSlot->random0 * 6.2831853f;
-    const f32 s = (*m_pNoiseStrength) * step;
-    nn::util::Float3 pos = particle.pCpuSlot->position;
-    pos.x += std::sin(t) * s;
-    pos.y += std::cos(t * 1.3f) * s;
-    pos.z += std::sin(t * 0.7f) * s;
-    particle.SetFloat3(info.pEmitter->GetPositionAttribute(), pos);
-}
-
-// --- EmissionDivideResource ---
-
-bool EmissionDivideResource::Init(const char*, ModuleResourceInitInfo& info) {
-    CacheOptional(info.pOwner, &pEmissionType, "EmitterEmissionType", &ValueSource::FindInt);
-    if (pEmissionType == nullptr) {
-        CacheOptional(info.pOwner, &pEmissionType, "EmitterDivide64EmissionType", &ValueSource::FindInt);
+bool GpuNoiseModule::OnStart(ModuleStartInfo& info) {
+    const auto& resource = static_cast<const GpuNoiseResource&>(*GetResource());
+    if (resource.pNoiseStrength != nullptr) m_pNoiseStrength = resource.pNoiseStrength;
+    else FindFloat3(&m_pNoiseStrength, "NoiseStrength");
+    const s32* pPeriod = resource.pFundamentalPeriod;
+    if (pPeriod == nullptr) FindInt(&pPeriod, "FundamentalPeriod");
+    m_FundamentalPeriod = *pPeriod;
+    const u8* pFlag = resource.pIsAirResistanceEnabled;
+    if (pFlag == nullptr) FindBool(&pFlag, "IsAirResistanceEnabled");
+    m_IsAirResistanceEnabled = *pFlag;
+    pFlag = resource.pIsRandomUnifiedPhaseEnabled;
+    if (pFlag == nullptr) FindBool(&pFlag, "IsRandomUnifiedPhaseEnabled");
+    m_IsRandomUnifiedPhaseEnabled = *pFlag;
+    pFlag = resource.pIsRandomDetailedOptionEnabled;
+    if (pFlag == nullptr) FindBool(&pFlag, "IsRandomDetailedOptionEnabled");
+    m_IsRandomDetailedOptionEnabled = *pFlag;
+    for (s32 i = 0; i < 4; ++i) {
+        if (resource.pWaveCycleRates[i] != nullptr) m_pWaveCycleRates[i] = resource.pWaveCycleRates[i];
+        else FindFloat(&m_pWaveCycleRates[i], WaveCycleRateNames[i]);
     }
-    CacheOptional(info.pOwner, &pDivisionNum, "EmitterDivideNum", &ValueSource::FindInt);
-    if (pDivisionNum == nullptr) {
-        CacheOptional(info.pOwner, &pDivisionNum, "EmitterDivisionNum", &ValueSource::FindInt);
+    for (s32 i = 0; i < 4; ++i) {
+        if (resource.pWaveAddParams[i] != nullptr) m_pWaveAddParams[i] = resource.pWaveAddParams[i];
+        else FindFloat(&m_pWaveAddParams[i], WaveAddParamNames[i]);
     }
-    if (pDivisionNum == nullptr) {
-        CacheOptional(info.pOwner, &pDivisionNum, "EmitterDivisionNumType", &ValueSource::FindInt);
+    if (resource.pSpeed != nullptr) m_pSpeed = resource.pSpeed;
+    else FindFloat(&m_pSpeed, "Speed");
+    if (resource.pDistribution != nullptr) m_pDistribution = resource.pDistribution;
+    else FindFloat(&m_pDistribution, "Distribution");
+    Emitter& emitter = *info.pEmitter;
+    m_pAirResistance = emitter.GetOwner()->pAirResistance;
+    if (m_pAirResistance == nullptr) emitter.FindFloat(&m_pAirResistance, "Vfx2Physics/AirResistance");
+    return FindFloat3Channel(&m_NoiseStrength, "NoiseStrength") == FindResult::Found;
+}
+
+f32 GpuNoiseModule::CalcWaveSum(f32 phase, f32 frequency) const {
+    const f32 angle = phase * frequency;
+    f32 sum = 0.0f;
+    for (s32 i = 0; i < 4; ++i) sum += *m_pWaveAddParams[i] * Sin(angle / *m_pWaveCycleRates[i]);
+    return sum;
+}
+
+void GpuNoiseModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+    const ParticleCpuSlot& slot = *particle.pCpuSlot;
+    const nn::util::Float3 strength = m_NoiseStrength.Evaluate();
+    const f32 time = info.pEmitter->GetTime();
+    const f32 speed = *m_pSpeed;
+    const f32 distribution = *m_pDistribution;
+    // the particle's age; with air resistance, the distance a unit speed goes in it
+    f32 age = time - particle.pLifeSlot->birthTime;
+    if (m_IsAirResistanceEnabled == 1) {
+        const f32 air = *m_pAirResistance;
+        const f32 damping = std::fma(1.0f - air, 1.0f - step, air);
+        if (damping != 1.0f) age = (1.0f - std::pow(damping, age)) / (1.0f - damping);
     }
-    return true;
-}
-
-bool EmissionDivideModule::OnStart(ModuleStartInfo&) {
-    const auto& res = static_cast<const EmissionDivideResource&>(*GetResource());
-    m_EmissionType = res.pEmissionType != nullptr ? *res.pEmissionType : 0;
-    m_DivisionNum = (res.pDivisionNum != nullptr && *res.pDivisionNum > 0) ? *res.pDivisionNum : 1;
-    m_Index = 0;
-    FindFloat3(&m_pScale, "EmitterScale");
-    FindFloat(&m_pRandomRadius, "RandomRadius");
-    return true;
-}
-
-s32 EmissionDivideModule::ModifyEmitCount(EmitBatchInfo&, s32 count) {
-    return (m_EmissionType == 0 && m_DivisionNum > 0) ? count * m_DivisionNum : count;
-}
-
-bool EmissionDivideModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
-                                       EmitShapeInfo& info) {
-    const s32 n = m_DivisionNum > 0 ? m_DivisionNum : 1;
-    s32 idx = m_Index;
-    if (m_EmissionType == 1 && info.pRandom != nullptr) {
-        idx = static_cast<s32>(info.pRandom->GetF32() * static_cast<f32>(n)) % n;
+    const f32 period = static_cast<f32>(m_FundamentalPeriod);
+    const f32 random[3] = {slot.random0, slot.random1, slot.random2};
+    f32 delta[3];
+    if (m_IsRandomUnifiedPhaseEnabled == 1) {
+        // the phases: the axis' own, the speed's share of the time, and a random spread around them
+        const f32 speedPeriods = speed / 100.0f * period;
+        const f32 spread = distribution / 100.0f * period;
+        const f32 speedStep = step * speedPeriods;
+        const f32 shift = speedPeriods * time - spread;
+        const f32 frequency = 6.2831855f / period;
+        for (s32 axis = 0; axis < 3; ++axis) {
+            const f32 start = std::fma(spread + spread, random[axis], AxisPhases[axis] * period + shift);
+            const f32 phase = age + start;
+            if (m_IsRandomDetailedOptionEnabled == 1) {
+                delta[axis] = (CalcWaveSum(speedStep + (step + phase), frequency) - CalcWaveSum(phase, frequency)) -
+                              (CalcWaveSum(speedStep + start, frequency) - CalcWaveSum(start, frequency));
+            } else {
+                const f32 from = frequency * phase;
+                const f32 to = speedStep * frequency + std::fma(step, frequency, from);
+                const f32 startFrom = frequency * start;
+                const f32 startTo = speedStep * frequency + startFrom;
+                // the engine passes the second wave's rate to the last three
+                delta[axis] = CalcWaveStep(from, to, startFrom, startTo, 1.6666666f, 4.0f) +
+                              CalcWaveStep(from, to, startFrom, startTo, 2.3809524f, 3.0f) +
+                              CalcWaveStep(from, to, startFrom, startTo, 2.3809524f, 2.0f) +
+                              CalcWaveStep(from, to, startFrom, startTo, 2.3809524f, 1.5f);
+            }
+        }
     } else {
-        m_Index = (m_Index + 1) % n;
+        const f32 frequency = 6.2831855f / period;
+        for (s32 axis = 0; axis < 3; ++axis) {
+            const f32 phase = random[axis] * period + age;
+            if (m_IsRandomDetailedOptionEnabled == 1) {
+                delta[axis] = CalcWaveSum(step + phase, frequency) - CalcWaveSum(phase, frequency);
+            } else {
+                const f32 from = frequency * phase;
+                delta[axis] = CalcFixedWavesStep(from, std::fma(step, frequency, from));
+            }
+        }
     }
-
-    nn::util::Float3 pt{0.0f, 1.0f, 0.0f};
-    if (m_Kind == DivideShapeKind::Divide16) {
-        const f32 t = n > 1 ? (static_cast<f32>(idx) / static_cast<f32>(n - 1)) - 0.5f : 0.0f;
-        pt = {0.0f, 0.0f, t};
-    } else if (m_Kind == DivideShapeKind::DivideCircle) {
-        const f32 angle = (6.2831853f * static_cast<f32>(idx)) / static_cast<f32>(n);
-        pt = {std::sin(angle), 0.0f, std::cos(angle)};
-    } else {
-        // Fibonacci sphere distribution matching f_81464bc0 / f_81464ec0
-        const f32 y = 1.0f - (2.0f * (static_cast<f32>(idx) + 0.5f)) / static_cast<f32>(n);
-        const f32 r = std::sqrt(std::max(1.0f - y * y, 0.0f));
-        const f32 phi = static_cast<f32>(idx) * 2.39996323f;
-        pt = {std::cos(phi) * r, y, std::sin(phi) * r};
-    }
-
-    const nn::util::Float3 scale = m_pScale != nullptr ? *m_pScale : nn::util::Float3{1.0f, 1.0f, 1.0f};
-    nn::util::Float3 pos{pt.x * scale.x, pt.y * scale.y, pt.z * scale.z};
-    if (m_pRandomRadius != nullptr && *m_pRandomRadius != 0.0f && info.pRandom != nullptr) {
-        const f32 u = info.pRandom->GetF32() * 6.2831853f;
-        const f32 r = *m_pRandomRadius * info.pRandom->GetF32();
-        pos.x += std::cos(u) * r;
-        pos.z += std::sin(u) * r;
-    }
-    *pOutPosition = pos;
-
-    nn::util::Float3 dir = m_Kind == DivideShapeKind::Divide16 ? nn::util::Float3{0.0f, 0.0f, 1.0f} : pt;
-    const f32 len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
-    if (len > 1e-6f) {
-        dir.x /= len;
-        dir.y /= len;
-        dir.z /= len;
-    } else {
-        dir = {0.0f, 1.0f, 0.0f};
-    }
-    *pOutDirection = dir;
-    return true;
-}
-
-// --- EmitterEventModule ---
-
-bool EmitterEventModule::OnStart(ModuleStartInfo&) {
-    const s32* pType = nullptr;
-    FindInt(&pType, "EmitterEmissionType");
-    m_EmissionType = pType != nullptr ? *pType : 0;
-    FindFloat3(&m_pScale, "EmitterScale");
-    FindFloat(&m_pRandomOffset, "RandomOffset");
-    return true;
-}
-
-bool EmitterEventModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::util::Float3* pOutDirection,
-                                     EmitShapeInfo& info) {
-    nn::util::Float3 pos{0.0f, 0.0f, 0.0f};
-    if (m_pRandomOffset != nullptr && *m_pRandomOffset != 0.0f && info.pRandom != nullptr) {
-        const f32 a = info.pRandom->GetF32() * 6.2831853f;
-        pos.x = std::cos(a) * (*m_pRandomOffset);
-        pos.z = std::sin(a) * (*m_pRandomOffset);
-    }
-    if (m_pScale != nullptr) {
-        pos.x *= m_pScale->x;
-        pos.y *= m_pScale->y;
-        pos.z *= m_pScale->z;
-    }
-    *pOutPosition = pos;
-    *pOutDirection = {0.0f, 1.0f, 0.0f};
-    return true;
+    const nn::util::Float3 position{std::fma(delta[0], strength.x, slot.position.x),
+                                    std::fma(delta[1], strength.y, slot.position.y),
+                                    std::fma(delta[2], strength.z, slot.position.z)};
+    particle.SetFloat3(info.pEmitter->GetPositionAttribute(), position);
 }
 
 }  // namespace nn::vfx

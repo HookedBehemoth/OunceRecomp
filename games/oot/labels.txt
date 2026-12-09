@@ -973,7 +973,14 @@
 8086e790 pass_cubemap_filter_caller       # docs/graphics/ambient-probe.md "Open questions": after the sixth face (pass_env_cube_face_end) or a range end > 6: [entry+0x1b0] vfuncs (the cubemap_mipmap filter object) else pass_cubemap_gaussian_caller; then entry +0x1a0 = 1
 8087b9b0 gsys_vfx_mgr_init                # games/oot/patches/pools.c: "gsysVfxMgr": makes an "EffectModel" heap and NintendoWare vfx3's system (f_81236160), whose pools (vfx3_pools_create) hold six dynamic 2 MB buffers (0x24) and an 88 MB pool (0x22)
 8087c1d0 vfx_manager_init                 # hr/port/vfx/README.md: the vfx manager's ctor (from f_8087c140, which stores it in g_84ea2ea8): +0x1030 = 0, +0x1400 = 800.0f, +0x1404 = 1, +0x1408 = 1, +0x140c = -1 (0x8087c2cc / 0x8087c2d4)
+8087cbe0 gfx_blend_state_ctor             # work/vfx-queue/todo/091: zeroes a BlendState (0x28)
 80880160 vfx_gsys_blend_states_init       # docs/graphics/fog.md "Recipe: the blend states of the fog targets": builds the three 3-target blend states at mgr+0xef18 (SRC_ALPHA, 1-SRC_ALPHA; alpha ZERO, 1-SRC_ALPHA), +0xef40 (SRC_ALPHA, ONE; alpha ZERO, ONE), +0xef68 (ONE, ONE, MAX; alpha ONE, ONE, MIN)
+80880350 gsys_vfx_mgr_blend_states_init   # work/vfx-queue/todo/091: the VfxManager's three BlendStates (+0x1288/+0x12b0/+0x12d8, target memory +0x1300/+0x1320/+0x1340)
+80880740 gfx_blend_state_info_default     # work/vfx-queue/todo/091: nn::gfx BlendStateInfo SetDefault
+80880770 gfx_blend_target_state_info_default # work/vfx-queue/todo/091: nn::gfx BlendTargetStateInfo SetDefault
+808807a0 gfx_blend_state_set_memory       # work/vfx-queue/todo/091: BlendState target memory and size (+0x20)
+80881410 gfx_blend_state_memory_size      # work/vfx-queue/todo/091: BlendStateInfo targetCount * 8
+80881780 gfx_blend_state_init             # work/vfx-queue/todo/091: nn::gfx BlendState Initialize (libs gfx InitializeState)
 80882590 cityhash64                       # hr/vfx.h; docs/graphics/vfx.md "Where the game reads the channels": CityHash64 v1.1 (x0 data, x1 length); Vfx3 channel paths, 103 callers
 808832f0 cull_pass_vegetation             # games/oot/patches/cull_lists.c: pass_vegetation_compute's second culling call: vegetation_mesh_placement
 808833e0 vegetation_mesh_placement        # hr/port/foliage/mesh_placement.cpp: the foliage mesh placement compute passes (turf, grid leaf groups, LowTree, Ornament leaf meshes; two STEP passes), binds and indirect dispatches; work/assets/native/engine-layers.md: SsboMeshPlacement
@@ -1386,6 +1393,7 @@
 80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4; docs/graphics/shadows.md "The rendering mode": index 0 MainField, 1 Dungeon, 2 Viewer
 80f69040 sead_device_queue_pools          # work/assets/native/engine-layers.md, games/oot/patches/pools.c: the queue, the display's buffers, the events' pool (0x12, 4 KB), the command memory (0x12) with 32-byte mapped buffers at its end, the shader scratch memory (0x21)
 80f6a7e0 memory_pool_allocator_heap_init  # games/oot/patches/pools.c survey: "MemoryPoolAllocatorMgrHeap": a gfx_memory_pool_init pool (0xa2, 8 MB) under a NumberLineAllocator
+80f6b850 gsys_vfx_system_ctor             # libs/include/nn/vfx/vfx_System.h: the game's vfx System (0x22e0 bytes, from gsys_vfx_mgr_init): memset of the first 0xeb0 bytes, base ctor f_80f6beb0, vtable 0x84c1fd38 at +0; then System::Initialize is f_81236160
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
 80f6c9d0 agl_memory_pool_create           # docs/direct/texture-streaming.md: agl's generic pool wrapper, five callers; an At row before its nvnMemoryPoolInitialize (0x80f6cb18) names the pool (games/oot/patches/assets.c direct_assets_agl_pool)
@@ -1474,12 +1482,13 @@
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
 81277330 vfx3_pools_create                # games/oot/patches/pools.c survey: NintendoWare Vfx3's pools through f_812bb860 (0x22 88 MB, 0xa4, 0xa)
-81279cd0 g3d_material_shader_setup        # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (hr/select.h)
+81279cd0 g3d_material_shader_setup        # (really vfx ShaderFile::Init) work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (hr/select.h)
 8127d860 vfx_lifetime_particle_init       # docs/graphics/vfx.md "A new batch": ParticleLifetime vfunc +0x358: infinite (+0x60) and emitter res +0x19 -> life 0x0fffffff, else int((100 - rand01*LifespanRandom)*0.01*ParticleLifespan)*eset scale; into the slot +4 and the channel
 8127e120 vfx_random_resource_init         #docs/graphics/vfx.md "Where the game reads the channels": caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
 8127e430 vfx_random_property_init         # docs/graphics/vfx.md "Recipe: randomness": the Randomness module's seed: channel "RandomType" 0 = a u32 from the system TinyMT (vfunc +0x30 of [ctx]+8), 1 = the parent's seed ([[ctx+0x18]+0x3b4]), 2 = channel "RandomSeed"; seed at +0x38, vfx_random_seed on +0x40
 8127e560 vfx_randomness_emitter_values    # hr/vfx.cpp; docs/graphics/vfx.md "Recipe: randomness": Randomness vfunc +0x318 (emitter start): EmitterRandomValueX..W = four vfx_random_f32 (the emitter TinyMT's draws 6-9, s11 +0x60)
 8127e720 vfx_randomness_particle_values   # hr/vfx.cpp; docs/graphics/vfx.md "A new batch": (Randomness module, particle) four vfx_random_f32 draws from the module's TinyMT (+0x40) written to the particle channels at +0x60/+0x78/+0x90/+0xa8 (Glow: record +0xdc/+0xe0/+0xe4/+0xe8); a vtable slot (0x848870e0)
+8127fb40 vfx_emit_shape_sphere            # work/vfx-queue/todo/089: the sphere emit shape (latitude height linear in the angle)
 81281620 vfx_physics_res_init             # hr/vfx.h: the physics resource's init (+0x4c)
 81281db0 vfx_physics_particle_init        # hr/vfx.h; docs/graphics/vfx.md "A new batch": a particle's physics init (RandomMomentum)
 81282230 vfx_shape_point_emit             # docs/graphics/vfx.md "A new batch": EmitterShapePoint vfunc +0x3c0: position = RandomEmissionPositionRadius * vfx_random_unit_vector, direction = normalize(3 x rand11): 5 draws
@@ -1525,6 +1534,9 @@
 812adfe0 vfx_callback_eset_end            # hr/port/vfx/system_callbacks.cpp: system list +0xdf0, slot +0x198 per object
 812ae060 vfx_callback_emitter_begin       # hr/port/vfx/system_callbacks.cpp: system list +0xe08, slot +0x1a0 per object
 812ae0e0 vfx_callback_emitter_end         # hr/port/vfx/system_callbacks.cpp: system list +0xe20, slot +0x1a8 per object
+812ae160 vfx_system_draw_key_fn_set        # libs/include/nn/vfx/vfx_System.h: str x1, [sys+0x930] (only caller vfx_step_write)
+812ae170 vfx_system_particle_sort_cb_set   # libs/include/nn/vfx/vfx_System.h: str x1, [sys+0x938] (only caller vfx_step_write)
+812ae190 vfx_system_wind_calc_override_get # libs/include/nn/vfx/vfx_System.h: ldr [sys+0x940] (only caller Wind's start f_81288400); the engine has no setter and no code stores to +0x940
 812ae1e0 vfx_callback_pass_bind           # hr/port/vfx/system_callbacks.cpp: system list +0x9a0, slot +0x140 with the DrawPass bit
 812afcc0 std_sort_vfx_draw_entries        # zoo/main.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
 812bb500 util_hash64_block                # hr/renderer.cpp: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
@@ -1628,6 +1640,7 @@
 814f26c0 g3d_shader_program_setup_cb      # work/assets/formats.md (FSHA), docs/graphics/program-selection.md "The call chain": the program set-up callback g3d_shader_archive_setup stores (its only reference): gfx_shader_initialize for three variation slots, then f_814f15c0; called through [archive+0x28] by g3d_shader_program_update
 814f2c80 ubo_param_dirty_write            # docs/direct/pool-claims.md: writes a block's changed parameters (a dirty bit mask over its parameter table; each through its own writer or a memcpy) into its uniform memory; memwatch saw it write +0x1b0 of a 0x100 block in a gpu_pool_create 1 MB pool during the next frame's calc jobs (job_calc_runner -> f_8009b7b0) # ? which objects
 814f9460 anim_blend_apply_records        # docs/graphics/injection.md "Where a pose crosses the seam": (blend buffer, records) the blended pose into the records
+814fd300 g3d_material_anim_bind           # work/vfx-queue/todo/086: MaterialAnimObj::Bind(ResModel); ResModel+0x40 is the material ResDic
 814ffe20 shape_billboard_matrix           # hr/port/shape_billboard_matrix.h: (skel, out, V, bone, a4) V^-1 mode(V W) (W^-1 unless a4 bit 0), mode = h[bone+0x2e] & 7
 81500200 ubo_shape_block_write            # work/assets/native/uniform-buffers.md, work/assets/native/cpu-to-gpu.md: shape / material / skeleton pool writer
 81501860 shape_billboard_mode_apply       # hr/port/shape_billboard_matrix.h: g_8489ab30[mode - 2](M, V, W, R) then M's columns times |W.c_k|

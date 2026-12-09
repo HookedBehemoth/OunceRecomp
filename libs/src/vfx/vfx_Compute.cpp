@@ -2,6 +2,7 @@
 // dispatch.
 #include <cmath>
 
+#include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -39,6 +40,50 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info
     }
     m_ComputeEmitCount = 0.0f;
     m_ComputeCounterE0 = m_Time;
+}
+
+void System::DispatchCompute(nn::gfx::CommandBuffer* pCmd, s32 program, s32 copy, u64 methodMask,
+                             const ComputeView& view, s32 core) {
+    if (!pCmd || m_ComputeGroupCount <= 0 || !m_pComputeCounts || !m_pComputeGroups) return;
+
+    ComputeInfo info{};
+    info.textures.textureA = m_pCoreTexturesA[core];
+    info.textures.textureB = m_pCoreTexturesB[core];
+    info.textures.textureC = m_TextureC;
+    info.textures.samplerAB = m_SamplerAB;
+    info.textures.samplerC = m_SamplerC;
+    info.methodMask = methodMask;
+    info.pView = view.pView;
+    info.pSystem = this;
+    info.pCamera = view.pCamera;
+    info.core = core;
+    info.program = program;
+    info.copy = copy;
+    info.cacheViewSlot0 = -1;
+    info.pCoreRingBuffer = &m_pCoreRingBuffers[core].buffer;
+    info.pCoreCursor = m_pCoreCursors[core].pCursors + m_BufferSlot;
+    info.bufferSlot = static_cast<u32>(m_BufferSlot);
+
+    for (s32 group = 0; group < m_ComputeGroupCount; ++group) {
+        const s32 count = m_pComputeCounts[group];
+        if (count < 1) continue;
+        Emitter* const* ppEmitters = m_pComputeGroups[group].ppEmitters;
+        for (s32 i = 0; i < count; ++i) {
+            Emitter* pEmitter = ppEmitters[i];
+            if (!pEmitter->IsComputeActive()) continue;
+            for (CallbackObject* pCb : m_ComputeBegin) pCb->OnComputeBegin(pCmd, pEmitter, info);
+            bool skip = false;
+            if (!m_ComputeCheck.empty()) {
+                bool allAllow = true;
+                for (CallbackObject* pCb : m_ComputeCheck) allAllow = allAllow && pCb->CheckCompute(pCmd, pEmitter, info);
+                skip = allAllow;
+            }
+            if (!skip && pEmitter->IsComputeEmitter()) {
+                pEmitter->DispatchCompute(*pCmd, info);
+            }
+            for (CallbackObject* pCb : m_ComputeEnd) pCb->OnComputeEnd(pCmd, pEmitter, info);
+        }
+    }
 }
 
 }  // namespace nn::vfx

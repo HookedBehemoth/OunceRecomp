@@ -16,7 +16,7 @@ struct ResModel {
     const ResShape* pShapeArray = nullptr;       // +0x28
     u8 reserved30[0x08] = {};                    // +0x30
     const ResMaterial* pMaterialArray = nullptr; // +0x38
-    const nn::util::ResDic* pMaterialDic = nullptr;   // +0x40
+    const nn::util::ResDic* pMaterialDic = nullptr;   // +0x40 in this binary (f_814fd300); the 9.2 SDK header has reserved1 here and the dictionary at +0x48
     u8 reserved48[0x18] = {};                    // +0x48
     void* pUserPtr = nullptr;                    // +0x60
     u8 reserved68[0x02] = {};                    // +0x68

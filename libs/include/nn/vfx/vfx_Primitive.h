@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "nn/util/util_MathTypes.h"
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/gfx/gfx_StateInfo.h"
 #include "nn/types.h"
@@ -33,7 +34,8 @@ struct VertexBufferRecord {
     nn::gfx::GpuAddress address{};  // +0x00
     u32 size = 0;                   // +0x10
     s32 stride = 0;                 // +0x14
-    u8 reserved18[8] = {};          // +0x18
+    u32 format = 0;                 // +0x18: nn::gfx AttributeFormat
+    u32 reserved1c = 0;
 };
 static_assert(sizeof(VertexBufferRecord) == 0x20);
 static_assert(NN_OFFSETOF(VertexBufferRecord, size) == 0x10);
@@ -50,6 +52,11 @@ public:
     virtual void GetVertexInput(nn::gfx::VertexAttributeStateInfo* pAttributes, s32 attributeCount,
                                 nn::gfx::VertexBufferStateInfo* pBuffers, s32 bufferCount,
                                 const nn::gfx::Shader* pShader) const {}
+    // A vertex's values in the file, for the mesh shape (f_812aab10, f_812aabe0, f_812aac10, f_812aaca0)
+    virtual s32 GetVertexCount() const { return m_SubCount; }
+    virtual nn::util::Float3 GetPosition(s32) const { return {0.0f, 0.0f, 0.0f}; }
+    virtual nn::util::Float3 GetNormal(s32) const { return {0.0f, 0.0f, 1.0f}; }
+    virtual nn::util::Float4 GetColor0(s32) const { return {1.0f, 1.0f, 1.0f, 1.0f}; }
 
     const VertexBufferRecord*& VertexBuffersRef() { return m_pVertexBuffers; }
     s32 GetVertexBufferCount() const { return m_VertexBufferCount; }

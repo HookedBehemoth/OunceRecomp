@@ -7,7 +7,9 @@
 
 namespace nn::vfx {
 
-/// How an effect file stores a channel's value. The engine knows 125 kinds. These are the ones the game's files use.
+/// How an effect file stores a channel's value (desc bits 0..9). The engine knows the kinds 0 to 0x7c: the constants
+/// (0 to 0x32), the kinds whose state is a function the curve source gives (FloatFunction and the six after it), and
+/// the curves and lists (the others from 0x3b), each with its own builder.
 /// A constant number comes from one of three places: the description's argument, a table in the program, or the file.
 enum class ChannelKind : u32 {
     FloatFile = 0,
@@ -21,11 +23,22 @@ enum class ChannelKind : u32 {
     Float3Whole = 14,         // 7 kinds: for x, y, z, xy, yz, xz, xyz
     Float3Table = 21,
     Float3File = 28,
+    Float4 = 35,              // all four in the file
+    Float4WholeX = 36,        // 5 kinds: for x, y, z, w, xyzw
     Float4Whole = 40,         // for xyzw
+    Float4FileW = 41,         // 5 kinds, one number in the file: for w, x, y, z, xyzw
+    Matrix = 46,              // 16 numbers in the file
     IntFile = 47,
     IntWhole = 48,
     Bool = 49,
     Empty = 50,               // a Float4 that the program sets
+    FloatFunction = 58,       // the state is a function the curve source gives for the id in the file
+    Float2Function = 70,
+    Float3Function = 76,
+    Float4Function = 82,
+    MatrixFunction = 88,
+    IntFunction = 94,
+    BoolFunction = 109,
     FloatCurve = 69,
     Float2Curve = 75,
     Float3Pick = 80,          // one of a list, picked with a random number
@@ -149,6 +162,12 @@ enum class CurveInputKind : s32 {
     ParticleAgeLooped,
     ParticleLifeLooped,
 };
+/// A channel's smallest and largest values: of its curve, or its constant twice (vfx_Channel.cpp). Unchanged for
+/// other kinds
+void ReadFloatRange(f32* pOut, const AttributeChannelDesc& desc);
+void ReadFloat3Range(nn::util::Float3* pOut, const AttributeChannelDesc& desc);
+void ReadIntRange(s32* pOut, const AttributeChannelDesc& desc);
+
 constexpr s32 AnimationKind_Empty = 0x98;
 constexpr s32 AnimationKind_Float3Pick = 0x15b;
 

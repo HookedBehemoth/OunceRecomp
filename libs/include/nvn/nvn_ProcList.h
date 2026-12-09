@@ -73,6 +73,19 @@
     NVN_PROC(void, PolygonStateSetFrontFace, (void* pState, uint32_t face), pState, face) \
     NVN_PROC(void, PolygonStateSetPolygonMode, (void* pState, uint32_t mode), pState, mode) \
     NVN_PROC(void, PolygonStateSetPolygonOffsetEnables, (void* pState, uint32_t enables), pState, enables) \
+    NVN_PROC(void, DepthStencilStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, ChannelMaskStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, PolygonStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, MultisampleStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, MultisampleStateSetMultisampleEnable, (void* pState, uint32_t enable), pState, enable) \
+    NVN_PROC(void, MultisampleStateSetSamples, (void* pState, int32_t samples), pState, samples) \
+    NVN_PROC(void, MultisampleStateSetAlphaToCoverageEnable, (void* pState, uint32_t enable), pState, enable) \
+    NVN_PROC(void, VertexStreamStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, VertexStreamStateSetStride, (void* pState, int64_t stride), pState, stride) \
+    NVN_PROC(void, VertexStreamStateSetDivisor, (void* pState, int32_t divisor), pState, divisor) \
+    NVN_PROC(void, VertexAttribStateSetDefaults, (void* pState), pState) \
+    NVN_PROC(void, VertexAttribStateSetFormat, (void* pState, uint32_t format, int64_t offset), pState, format, offset) \
+    NVN_PROC(void, VertexAttribStateSetStreamIndex, (void* pState, int32_t index), pState, index) \
     NVN_PROC(void, CommandBufferBindBlendState, (void* pCmd, const void* pState), pCmd, pState) \
     NVN_PROC(void, CommandBufferBindColorState, (void* pCmd, const void* pState), pCmd, pState) \
     NVN_PROC(void, CommandBufferSetBlendColor, (void* pCmd, const float* pColor), pCmd, pColor) \

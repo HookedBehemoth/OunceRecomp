@@ -24,7 +24,7 @@ enum class BlendFactor : u8 {
     SourceAlpha = 6,
     OneMinusSourceAlpha = 7,
 };
-enum class BlendFunction : u8 { Add, Subtract, ReverseSubtract };
+enum class BlendFunction : u8 { Add, Subtract, ReverseSubtract, Min, Max };
 
 struct StencilFaceInfo {
     u8 failOperation = 0;
@@ -112,10 +112,11 @@ struct SamplerInfo {
     f32 minLod = 0.0f;
     f32 maxLod = 0.0f;
     f32 lodBias = 0.0f;
+    u8 reserved14[0xc] = {};   // (SetDefault leaves it)
 
     void SetDefault();   // f_812bd1d0
 };
-static_assert(sizeof(SamplerInfo) == 0x14);
+static_assert(sizeof(SamplerInfo) == 0x20);
 
 struct VertexAttributeStateInfo {
     u16 reserved00 = 0;
@@ -150,7 +151,7 @@ struct VertexStateInfo {
 };
 static_assert(sizeof(VertexStateInfo) == 0x18);
 
-/// The engine's, not ported: the states themselves (f_808815d0, f_80881780, f_80880530, f_80442be0)
+/// The states themselves (f_808815d0, f_80881780, f_80880530, f_80442be0)
 void InitializeState(DepthStencilState* pState, const Device* pDevice, const DepthStencilStateInfo& info);
 void InitializeState(BlendState* pState, const Device* pDevice, const BlendStateInfo& info);
 void InitializeState(RasterizerState* pState, const Device* pDevice, const RasterizerStateInfo& info);

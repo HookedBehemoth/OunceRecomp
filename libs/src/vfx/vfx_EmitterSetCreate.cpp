@@ -7,6 +7,9 @@
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/util/util_BitUtil.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/vfx/vfx_Renderer.h"
+#include "engine/engine_Calls.h"
+#include "engine/engine_Virtual.h"
 
 namespace nn::vfx {
 namespace {
@@ -123,23 +126,23 @@ bool EmitterSet::CreateLists(const EmitterSetOwner& owner, LinearAllocator& setA
     }
     m_EmitterSlotCount = count;
     m_EmitterSlotCapacity = count;
-    m_IsEmitterSlotsFreeNeeded = 0;
+    m_IsEmitterSlotsFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
     m_IsEmitterSlotsReady = 1;
     if (!CreateList(&m_ppAllEmitters, allocator, count)) return false;
     m_AllEmitterCount = count;
     m_AllEmitterCapacity = count;
     m_IsEmitterListReady = 1;
-    m_IsEmitterListFreeNeeded = 0;
+    m_IsEmitterListFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
     if (!CreateList(&m_ppDrawOrder, allocator, count)) return false;
     m_DrawOrderSize = count;
     m_DrawOrderCapacity = count;
     m_IsDrawOrderReady = 1;
-    m_IsDrawOrderFreeNeeded = 0;
+    m_IsDrawOrderFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
     if (!CreateList(&m_ppEmitters, allocator, count)) return false;
     m_EmittersSize = count;
     m_EmittersCapacity = count;
     m_IsEmittersReady = 1;
-    m_IsEmittersFreeNeeded = 0;
+    m_IsEmittersFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
 
     for (s32 i = 0; i < count; ++i) {
         const AlignedSize size = owner.ppEmitterOwners[i]->memorySize;
@@ -160,7 +163,7 @@ bool EmitterSet::CreateMemory(const EmitterSetOwner& owner, const EmitterSetCrea
     }
     const AlignedSize total = counter.Get();
     if (total.size == 0) return true;
-    auto* pMemory = static_cast<u8*>(info.pContext->pSetHeap->Allocate(total.size, total.alignment));
+    auto* pMemory = static_cast<u8*>(info.pContext->GetHostSetHeap()->Allocate(total.size, total.alignment));
     if (pMemory == nullptr) return false;
     m_pMemory = pMemory;
     m_MemorySize = total.size;
@@ -186,7 +189,7 @@ bool EmitterSet::CreateGpuMemory(const EmitterSetOwner& owner, const EmitterSetC
         if (m_EmitterGpuPoolOffset < 0) return false;
         void* pPool = heap.GetMemoryPool();
         const u32 poolType = heap.GetMemoryPoolType();
-        m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage, {});
+        m_EmitterGpuBuffer.Init(pDevice, pPool, poolType, m_EmitterGpuPoolOffset, total.size, 1, EmitterBufferUsage, "m_EmitterGpuBuffer");
         if (!m_EmitterGpuBuffer.IsValid()) return false;
     }
     const s32 recordSize = owner.pState->recordSize;
@@ -296,6 +299,143 @@ bool EmitterSet::Create(const EmitterSetOwner& owner, s32 number, const EmitterS
     m_SetupMemorySize = allocator.GetSize() - allocator.GetUsedSize();
     m_Value4b8 = info.unk38;
     return true;
+}
+
+void Emitter::Destroy(const EmitterDestroyInfo& info) {
+    if (m_ppRenderers != nullptr) {
+        for (s32 i = 0; i < m_RendererCount; ++i) {
+            Renderer* pRenderer = m_ppRenderers[i];
+            if (pRenderer == nullptr) continue;
+            if (engine::IsEngineObject(pRenderer)) {
+                engine::CallVirtual<void>("nn::vfx::Renderer::~Renderer", 0, pRenderer);
+            }
+        }
+        m_ppRenderers = nullptr;
+    }
+    m_RendererCount = 0;
+
+    if (m_ppModules != nullptr) {
+        for (s32 i = 0; i < m_ModuleCount; ++i) {
+            Module* pModule = m_ppModules[i];
+            if (pModule == nullptr) continue;
+            if (engine::IsEngineObject(pModule)) {
+                engine::CallVirtual<void>("nn::vfx::Module::~Module", 0, pModule);
+            }
+        }
+        m_ppModules = nullptr;
+    }
+    m_ModuleCount = 0;
+
+    m_OwnGpuBuffer.Finalize();
+
+    // f_8125e860 +0x5d0, +0x64c: both value buffers go, so the next Init starts with no channels
+    if (m_EmitterAttributes.IsValid()) m_EmitterAttributes.Reset();
+    if (m_AttributeBuffer.IsValid()) m_AttributeBuffer.Reset();
+
+    m_pListEntries = nullptr;
+    m_ListEntryCount = 0;
+    m_pLifeSlots = nullptr;
+    m_LifeSlotCount = 0;
+    m_pCpuSlots = nullptr;
+    m_CpuSlotCount = 0;
+    m_pEmitterValueMemory = nullptr;
+    m_EmitterValueMemorySize = 0;
+    m_pParticleMemory = nullptr;
+    m_ParticleMemorySize = 0;
+    m_LiveCount = 0;
+    m_IsInitialized = 0;
+    (void)info;
+}
+
+void EmitterSet::Destroy(const EmitterSetDestroyInfo& info) {
+    if (m_pContext == nullptr) return;
+    m_IsInitPending = 0;
+    m_pSetupMemory = nullptr;
+    m_SetupMemorySize = 0;
+    m_Value4b8 = 0;
+
+    Heap* pSetHeap = m_pContext->GetHostSetHeap();
+    GpuHeap* pGpuHeap = m_pContext->pGpuHeap;
+
+    EmitterDestroyInfo emitterInfo{};
+    emitterInfo.pContext = info.pContext;
+    emitterInfo.pSystem = info.pSystem;
+    emitterInfo.pEmitterSet = this;
+    emitterInfo.unk18 = info.unk10;
+
+    if (m_IsEmittersReady == 1 && m_EmittersSize > 0 && m_ppEmitters != nullptr) {
+        for (s32 i = 0; i < m_EmittersSize; ++i) {
+            Emitter* pEmitter = m_ppEmitters[i];
+            if (pEmitter == nullptr) continue;
+            pEmitter->Destroy(emitterInfo);
+            if (engine::IsEngineObject(pEmitter)) {
+                engine::CallVirtual<void>("nn::vfx::Emitter::~Emitter", 0, pEmitter);
+            }
+            m_ppEmitters[i] = nullptr;
+        }
+    }
+    m_ppEmitters = nullptr;
+    m_EmittersSize = 0;
+    m_EmittersCapacity = 0;
+    m_IsEmittersReady = 0;
+
+    m_ppDrawOrder = nullptr;
+    m_DrawOrderSize = 0;
+    m_DrawOrderCapacity = 0;
+    m_IsDrawOrderReady = 0;
+
+    m_ppAllEmitters = nullptr;
+    m_AllEmitterCount = 0;
+    m_AllEmitterCapacity = 0;
+    m_IsEmitterListReady = 0;
+
+    m_Buffer.Finalize();
+    if (m_BufferPoolOffset >= 0 && pGpuHeap != nullptr) {
+        pGpuHeap->Free(m_BufferPoolOffset);
+        m_BufferPoolOffset = -1;
+    }
+    // f_81270220 +0x12c: the set's values go, so the next Init starts with no channels
+    if (m_Attributes.IsValid()) m_Attributes.Reset();
+
+    m_pValueMemory = nullptr;
+    m_ValueMemorySize = 0;
+
+    if (m_IsEmitterSlotsReady == 1 && m_pEmitterSlots != nullptr) {
+        for (s32 i = 0; i < m_EmitterSlotCount; ++i) {
+            m_pEmitterSlots[i].pMemory = nullptr;
+            m_pEmitterSlots[i].memorySize = 0;
+            m_pEmitterSlots[i].gpuOffset = 0;
+            m_pEmitterSlots[i].gpuSize = 0;
+            m_pEmitterSlots[i].hasGpuMemory = 0;
+        }
+    }
+    m_pEmitterSlots = nullptr;
+    m_EmitterSlotCount = 0;
+    m_EmitterSlotCapacity = 0;
+    m_IsEmitterSlotsReady = 0;
+
+    if (m_EmitterGpuBuffer.IsValid()) {
+        if (m_EmitterGpuPoolOffset >= 0 && pGpuHeap != nullptr) pGpuHeap->Free(m_EmitterGpuPoolOffset);
+        m_EmitterGpuBuffer.Finalize();
+        m_EmitterGpuPoolOffset = -1;
+    }
+
+    if (m_pMemory != nullptr && pSetHeap != nullptr) {
+        pSetHeap->Free(m_pMemory);
+        m_pMemory = nullptr;
+        m_MemorySize = 0;
+    }
+
+    m_RandomSeed = 0;
+    m_Alive = 0;
+    m_IsFinished = 0;
+    m_IsFinishPending = 0;
+    m_pCalcedSetBits = nullptr;
+    m_pContext = nullptr;
+    m_pOwner = nullptr;
+    m_pValueOwner = nullptr;
+    m_InitPendingEmitterCount = 0;
+    m_Index = -1;
 }
 
 }  // namespace nn::vfx

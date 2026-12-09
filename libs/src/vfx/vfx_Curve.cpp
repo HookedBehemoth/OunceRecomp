@@ -2,7 +2,9 @@
 // an animated integer (IntChannel::Evaluate, f_812c9aa0). The engine has one case per number of keys, and cases for values
 // that nothing in the game's effect files uses: only the curves by keys are here.
 #include <cmath>
+#include <cstdlib>
 
+#include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Curve.h"
 #include "nn/vfx/vfx_Emission.h"
 
@@ -165,11 +167,47 @@ bool EvaluateKind(decltype(Key::value)* pOut, const ChannelAnimation& animation,
     return false;
 }
 
+// The engine's value is a variant: a curve of another type than the value's aborts
 template <typename Key>
-void UpdateKind(const ChannelValue& value, s32 firstKind, s32 firstLoopedKind) {
+void UpdateKind(const ChannelValue& value, s32 firstKind, s32 firstLoopedKind, ValueType type) {
     decltype(Key::value) result{};
     if (!EvaluateKind<Key>(&result, value.animation, firstKind, firstLoopedKind)) return;
+    if (value.type != static_cast<s32>(type)) std::abort();
     *static_cast<decltype(Key::value)*>(value.pValue) = result;
+}
+
+// The kinds whose state is only a function (FloatFunction, IntFunction, BoolFunction): it gets the value and gives the
+// number. True: the kind is one of them
+bool UpdateFunctionKind(const ChannelValue& value) {
+    constexpr s32 FloatFunctionKind = 0x7;
+    constexpr s32 IntFunctionKind = 0x4b;
+    constexpr s32 BoolFunctionKind = 0x70;
+    const s32 kind = value.animation.kind;
+    if (kind != FloatFunctionKind && kind != IntFunctionKind && kind != BoolFunctionKind) return false;
+    const AnyCurveFunction pFunction = *static_cast<const AnyCurveFunction*>(value.animation.pState);
+    // (our curve source has no functions for these ids yet: it gives null)
+    if (pFunction == nullptr) return true;
+    switch (kind) {
+    case FloatFunctionKind: {
+        const f32 result = reinterpret_cast<f32 (*)(const ChannelValue*)>(pFunction)(&value);
+        if (value.type != static_cast<s32>(ValueType::Float)) std::abort();
+        *static_cast<f32*>(value.pValue) = result;
+        break;
+    }
+    case IntFunctionKind: {
+        const s32 result = reinterpret_cast<s32 (*)(const ChannelValue*)>(pFunction)(&value);
+        if (value.type != static_cast<s32>(ValueType::Int)) std::abort();
+        *static_cast<s32*>(value.pValue) = result;
+        break;
+    }
+    default: {
+        const bool result = reinterpret_cast<bool (*)(const ChannelValue*)>(pFunction)(&value);
+        if (value.type != static_cast<s32>(ValueType::Bool)) std::abort();
+        *static_cast<u8*>(value.pValue) = result ? 1 : 0;
+        break;
+    }
+    }
+    return true;
 }
 
 }  // namespace
@@ -186,11 +224,19 @@ void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs&) {
     if (isAnimatedValueListReady != 1) return;
     for (s32 i = 0; i < animatedValueCount; ++i) {
         const ChannelValue& value = *ppAnimatedValues[i];
-        UpdateKind<FloatKey>(value, AnimationKind_Float, AnimationKind_FloatLooped);
-        UpdateKind<Float2Key>(value, AnimationKind_Float2, AnimationKind_Float2Looped);
-        UpdateKind<Float3Key>(value, AnimationKind_Float3, AnimationKind_Float3Looped);
-        UpdateKind<IntKey>(value, AnimationKind_Int, AnimationKind_IntLooped);
+        if (UpdateFunctionKind(value)) continue;
+        UpdateKind<FloatKey>(value, AnimationKind_Float, AnimationKind_FloatLooped, ValueType::Float);
+        UpdateKind<Float2Key>(value, AnimationKind_Float2, AnimationKind_Float2Looped, ValueType::Float2);
+        UpdateKind<Float3Key>(value, AnimationKind_Float3, AnimationKind_Float3Looped, ValueType::Float3);
+        UpdateKind<IntKey>(value, AnimationKind_Int, AnimationKind_IntLooped, ValueType::Int);
     }
+}
+
+nn::util::Float3 Float3ChannelRef::Evaluate() const {
+    if (pAnimation->kind == AnimationKind_ConstantFloat3) return *static_cast<const nn::util::Float3*>(pAnimation->pState);
+    nn::util::Float3 result{};
+    EvaluateKind<Float3Key>(&result, *pAnimation, AnimationKind_Float3, AnimationKind_Float3Looped);
+    return result;
 }
 
 s32 IntChannel::Evaluate(const Args&) const {

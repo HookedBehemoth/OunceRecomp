@@ -1,9 +1,10 @@
 // The channels of an effect: their table, the memory they need, and the values they start with
 // (ParticleAttributeBuffer::InitChannels f_812ef8c0, InitRecords f_812efb80). The engine has a function for each number of
-// keys of a curve. Here one function does all of them. Only the channel kinds that the game's effect files use are here.
+// keys of a curve. Here one function does all of them. The curve and list kinds other than the game's are not here yet.
 #include "nn/vfx/vfx_Channel.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 
@@ -36,6 +37,24 @@ const f32 ConstantTable[] = {
 // Which components a constant sets: a bit for each, by the kind's place in its group
 constexpr u8 Float2Masks[] = {1, 2, 3};
 constexpr u8 Float3Masks[] = {1, 2, 4, 3, 6, 5, 7};
+// The one-number Float4 kinds: by whole number (x, y, z, w, xyzw), and by number in the file (w, x, y, z, xyzw)
+constexpr u8 Float4WholeMasks[] = {1, 2, 4, 8, 0xf};
+constexpr u8 Float4FileMasks[] = {8, 1, 2, 4, 0xf};
+constexpr u64 MatrixSize = 0x40;
+
+// The kinds whose state is only a function, and the animation kind each gets
+constexpr struct {
+    ChannelKind kind;
+    s32 animationKind;
+} FunctionKinds[] = {
+    {ChannelKind::FloatFunction, 0x7},   {ChannelKind::Float2Function, 0x23}, {ChannelKind::Float3Function, 0x2d},
+    {ChannelKind::Float4Function, 0x37}, {ChannelKind::MatrixFunction, 0x41}, {ChannelKind::IntFunction, 0x4b},
+    {ChannelKind::BoolFunction, 0x70},
+};
+
+bool IsFunctionKind(ChannelKind kind) {
+    return std::any_of(std::begin(FunctionKinds), std::end(FunctionKinds), [&](const auto& e) { return e.kind == kind; });
+}
 
 constexpr ChannelKind operator+(ChannelKind kind, s32 offset) {
     return ChannelKind(static_cast<s32>(kind) + offset);
@@ -99,6 +118,25 @@ nn::util::Float3 ReadFloat3(const AttributeChannelDesc& desc) {
     return {v[0], v[1], v[2]};
 }
 
+nn::util::Float4 ReadFloat4(const AttributeChannelDesc& desc) {
+    const ChannelKind kind = desc.GetChannelKind();
+    f32 number = 0.0f;
+    u8 mask = 0;
+    if (IsInGroup(kind, ChannelKind::Float4WholeX, 5)) {
+        number = ReadWhole(desc);
+        mask = Float4WholeMasks[static_cast<s32>(kind) - static_cast<s32>(ChannelKind::Float4WholeX)];
+    } else if (IsInGroup(kind, ChannelKind::Float4FileW, 5)) {
+        number = ReadFile(desc);
+        mask = Float4FileMasks[static_cast<s32>(kind) - static_cast<s32>(ChannelKind::Float4FileW)];
+    } else {
+        const f32* p = AsFloats(desc).values;
+        return {p[0], p[1], p[2], p[3]};
+    }
+    f32 v[4];
+    for (s32 i = 0; i < 4; ++i) v[i] = (mask >> i & 1) != 0 ? number : 0.0f;
+    return {v[0], v[1], v[2], v[3]};
+}
+
 // The space after the keys that a curve's inputs take
 template <typename FileKey>
 u64 CalcInputSize(const CurveDesc<FileKey>& desc) {
@@ -147,14 +185,17 @@ u64 CalcPickSize(s32 valueCount) {
 }
 
 // What a channel's state takes
+// (f_812ef2a0)
 AlignedSize CalcStateSize(const AttributeChannelDesc& desc) {
     const ChannelKind kind = desc.GetChannelKind();
     if (kind <= ChannelKind::FloatTable) return {sizeof(f32), alignof(f32)};
     if (kind < ChannelKind::Float3) return {sizeof(nn::util::Float2), alignof(f32)};
-    if (kind < ChannelKind::Float3File + static_cast<s32>(std::size(Float3Masks))) return {sizeof(nn::util::Float3), alignof(f32)};
+    if (kind < ChannelKind::Float4) return {sizeof(nn::util::Float3), alignof(f32)};
+    if (kind < ChannelKind::Matrix) return {sizeof(nn::util::Float4), alignof(f32)};
+    if (IsFunctionKind(kind)) return {sizeof(AnyCurveFunction), alignof(AnyCurveFunction)};
     switch (kind) {
-    case ChannelKind::Float4Whole:
-        return {sizeof(nn::util::Float4), alignof(f32)};
+    case ChannelKind::Matrix:
+        return {MatrixSize, alignof(f32)};
     case ChannelKind::IntFile:
     case ChannelKind::IntWhole:
         return {sizeof(s32), alignof(s32)};
@@ -180,15 +221,13 @@ AlignedSize CalcStateSize(const AttributeChannelDesc& desc) {
 }
 
 // Whether a channel has a value for the whole emitter that changes from frame to frame
+// (f_812c65d0) The lists, and the curves read with a particle's age or life, change per particle
 bool IsAnimated(const AttributeChannelDesc& desc) {
     if (desc.IsConstant()) return false;
-    switch (desc.GetChannelKind()) {
-    case ChannelKind::Float3Pick:
+    switch (static_cast<u32>(desc.GetChannelKind())) {
+    case 0x44: case 0x4a: case 0x50: case 0x56: case 0x5c: case 0x6b: case 0x7b:
         return false;
-    case ChannelKind::FloatCurve:
-    case ChannelKind::Float2Curve:
-    case ChannelKind::Float3Curve:
-    case ChannelKind::IntCurve: {
+    case 0x45: case 0x4b: case 0x51: case 0x57: case 0x5d: case 0x6c: case 0x7c: {
         const CurveInputType input = CurveInputType(desc.GetArgument());
         return input != CurveInputType::ParticleAge && input != CurveInputType::ParticleLife;
     }
@@ -385,13 +424,27 @@ void MakeAnimation(ChannelAnimation& animation, const AttributeChannelDesc& desc
     if (kind < ChannelKind::Float3) {
         return MakeConstant(animation, info.allocator, ReadFloat2(desc), ValueType::Float2);
     }
-    if (kind < ChannelKind::Float3File + static_cast<s32>(std::size(Float3Masks))) {
+    if (kind < ChannelKind::Float4) {
         return MakeConstant(animation, info.allocator, ReadFloat3(desc), ValueType::Float3);
     }
+    if (kind < ChannelKind::Matrix) {
+        return MakeConstant(animation, info.allocator, ReadFloat4(desc), ValueType::Float4);
+    }
+    for (const auto& entry : FunctionKinds) {
+        if (entry.kind != kind) continue;
+        auto* pState = static_cast<AnyCurveFunction*>(info.allocator.Allocate(sizeof(AnyCurveFunction), alignof(AnyCurveFunction)));
+        *pState = info.functions.Find(static_cast<const CurveDesc<FloatFileKey>&>(desc).functionId, kind);
+        animation.pState = pState;
+        animation.kind = entry.animationKind;
+        return;
+    }
     switch (kind) {
-    case ChannelKind::Float4Whole: {
-        const f32 number = ReadWhole(desc);
-        return MakeConstant(animation, info.allocator, nn::util::Float4{number, number, number, number}, ValueType::Float4);
+    case ChannelKind::Matrix: {
+        auto* pState = static_cast<f32*>(info.allocator.Allocate(MatrixSize, alignof(f32)));
+        std::copy_n(AsFloats(desc).values, MatrixSize / sizeof(f32), pState);
+        animation.pState = pState;
+        animation.kind = static_cast<s32>(ValueType::Matrix);
+        return;
     }
     case ChannelKind::IntFile:
     case ChannelKind::IntWhole:
@@ -456,8 +509,10 @@ u32 CalcRecordSize(s32 attributeType) {
 
 u64 CalcNameHash(std::string_view name) { return nn::util::CalculateFarmHashXo64(name.data(), name.size()); }
 
-AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices) {
-    MemorySizeCounter counter;
+namespace {
+
+// The channels' states and the list of the animated ones (f_812ef780, f_812ef120)
+void AddStateSizes(MemorySizeCounter& counter, const AttributeLayout& layout, const IndexSpan& indices) {
     u64 animatedCount = 0;
     for (s32 i = 0; i < indices.count; ++i) {
         const AttributeChannelDesc& desc = *layout[indices.pIndices[i]];
@@ -466,7 +521,140 @@ AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan&
         animatedCount += IsAnimated(desc) ? 1 : 0;
     }
     counter.Add(animatedCount * sizeof(ChannelValue*), alignof(ChannelValue*));
+}
+
+}  // namespace
+
+AlignedSize CalcRecordMemorySize(const AttributeLayout& layout, const IndexSpan& indices) {
+    MemorySizeCounter counter;
+    AddStateSizes(counter, layout, indices);
     return counter.Get();
+}
+
+AlignedSize CalcAttributeMemorySize(const AttributeLayout& layout, const IndexSpan& indices, s64 recordSize, s32 count) {
+    MemorySizeCounter counter;
+    if (layout.count != 0) {
+        counter.Add(static_cast<u64>(static_cast<s64>(layout.count)) * sizeof(AttributeChannel), alignof(AttributeChannel));
+    }
+    counter.Add(static_cast<u64>(recordSize * count), 0x10);
+    AddStateSizes(counter, layout, indices);
+    return counter.Get();
+}
+
+bool InitIndexSpan(IndexSpan* pSpan, Heap& allocator, const AttributeLayout& layout) {
+    const s32 count = layout.count;
+    if (count == 0) return true;
+    auto* pIndices = static_cast<u16*>(allocator.Allocate(static_cast<u64>(count) * sizeof(u16), alignof(u16)));
+    if (pIndices == nullptr) return false;
+    // The engine leaves the indices that no id fills as they were
+    std::fill_n(pIndices, count, u16{0});
+    pSpan->pIndices = pIndices;
+    pSpan->count = count;
+    pSpan->capacity = count;
+    pSpan->isFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
+    pSpan->isSetUp = 1;
+
+    // The ids, as the channel table has them (InitChannels)
+    const u64 tableSize = static_cast<u64>(count) * sizeof(AttributeChannel);
+    auto* pTable = static_cast<AttributeChannel*>(allocator.Allocate(tableSize, alignof(AttributeChannel)));
+    if (pTable == nullptr) return false;
+    std::memset(static_cast<void*>(pTable), 0, tableSize);
+    s32 used = 0;
+    for (s32 i = 0; i < count; ++i) {
+        const AttributeChannelDesc* pDesc = layout[i];
+        if (pDesc->id == 0) continue;
+        AttributeChannel* pEnd = pTable + used;
+        if (std::any_of(pTable, pEnd, [&](const AttributeChannel& channel) { return channel.id == pDesc->id; })) continue;
+        ++used;
+        pEnd->id = pDesc->id;
+        pEnd->pDesc = pDesc;
+    }
+    if (used != 0) {
+        std::sort(pTable, pTable + std::min(used, count),
+                  [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
+        s32 written = 0;
+        for (s32 i = 0; i < used; ++i) {
+            for (s32 j = 0; j < count; ++j) {
+                if (layout[j]->id == pTable[i].pDesc->id) {
+                    pIndices[written++] = static_cast<u16>(j);
+                    break;
+                }
+            }
+        }
+    }
+    allocator.Free(pTable);
+    return true;
+}
+
+void FreeIndexSpan(IndexSpan* pSpan, Heap& allocator) {
+    if (pSpan->isSetUp != 1) return;
+    u16* pIndices = pSpan->pIndices;
+    pSpan->pIndices = nullptr;
+    pSpan->count = 0;
+    pSpan->capacity = 0;
+    if (pIndices != nullptr) allocator.Free(pIndices);
+    pSpan->isSetUp = 0;
+    pSpan->isFreeNeeded = 0;
+}
+
+void ParticleAttributeBuffer::Reset() {
+    if (isAnimatedValueListReady == 1) {
+        isAnimatedValueListReady = 0;
+        ppAnimatedValues = nullptr;
+        animatedValueCount = 0;
+        animatedValueCapacity = 0;
+    }
+    if (isChannelTableReady == 1) {
+        isChannelTableReady = 0;
+        pChannels = nullptr;
+        channelCapacity = 0;
+        allocatedChannelCount = 0;
+        isChannelTableChanging = 0;
+        channelCount = 0;
+    }
+    pStateMemory = nullptr;
+    stateMemorySize = 0;
+    if (channelMemorySize != 0) {
+        pChannelMemory = nullptr;
+        channelMemorySize = 0;
+    }
+    if (size != 0) {
+        pData = nullptr;
+        size = 0;
+    }
+    isValid = 0;
+}
+
+void ParticleAttributeBuffer::Finalize(Heap& allocator) {
+    if (isAnimatedValueListReady == 1) {
+        isAnimatedValueListReady = 0;
+        ppAnimatedValues = nullptr;
+        animatedValueCount = 0;
+        animatedValueCapacity = 0;
+    }
+    if (isChannelTableReady == 1) {
+        isChannelTableReady = 0;
+        pChannels = nullptr;
+        channelCapacity = 0;
+        allocatedChannelCount = 0;
+        isChannelTableChanging = 0;
+        channelCount = 0;
+    }
+    if (stateMemorySize != 0) {
+        allocator.Free(pStateMemory);
+        pStateMemory = nullptr;
+        stateMemorySize = 0;
+    }
+    if (channelMemorySize != 0) {
+        allocator.Free(pChannelMemory);
+        pChannelMemory = nullptr;
+        channelMemorySize = 0;
+    }
+    if (size != 0) {
+        pData = nullptr;
+        size = 0;
+    }
+    isValid = 0;
 }
 
 s32 GetMaxInt(const AttributeChannelDesc& desc) {
@@ -474,12 +662,16 @@ s32 GetMaxInt(const AttributeChannelDesc& desc) {
     return ReadInt(desc);
 }
 
-bool ParticleAttributeBuffer::InitChannels(LinearAllocator& allocator, const AttributeLayout& layout, std::string_view) {
+bool ParticleAttributeBuffer::InitChannels(Allocator& allocator, const AttributeLayout& layout, std::string_view) {
     const s32 count = layout.count;
     if (count != 0) {
         const u64 size = static_cast<u64>(static_cast<s64>(count)) * sizeof(AttributeChannel);
         auto* pMemory = static_cast<AttributeChannel*>(allocator.Allocate(size, alignof(AttributeChannel)));
         if (pMemory == nullptr) return false;
+        if (channelMemorySize != 0) {
+            pChannelMemory = nullptr;
+            channelMemorySize = 0;
+        }
         pChannelMemory = pMemory;
         channelMemorySize = size;
         pChannels = pMemory;
@@ -536,6 +728,8 @@ void ParticleAttributeBuffer::CopyConstants() {
         const ChannelValue& value = pChannels[i].value;
         const s32 kind = value.animation.kind;
         if (kind < 0 || kind >= static_cast<s32>(std::size(ConstantSizes)) || value.animation.pState == nullptr) continue;
+        // The engine visits a variant of the value's type: another type aborts
+        if (value.type != kind) std::abort();
         nn::util::CopyMemory(value.pValue, value.animation.pState, ConstantSizes[kind]);
     }
 }
@@ -572,7 +766,7 @@ void ParticleAttributeBuffer::InitAnimatedBytes() {
     }
 }
 
-bool ParticleAttributeBuffer::InitRecords(LinearAllocator& allocator, u8* pBuffer, u64 bufferSize,
+bool ParticleAttributeBuffer::InitRecords(Allocator& allocator, u8* pBuffer, u64 bufferSize,
                                           const AttributeLayout& layout, s64 recordStride,
                                           const AttributeBufferInitInfo& info, s32 count, std::string_view) {
     stride = static_cast<u64>(recordStride);
@@ -613,6 +807,42 @@ bool ParticleAttributeBuffer::InitRecords(LinearAllocator& allocator, u8* pBuffe
         InitAnimatedBytes();
     }
     return true;
+}
+
+// ---- A channel's smallest and largest values ------------------------------------------------------------------------
+
+void ReadFloatRange(f32* pOut, const AttributeChannelDesc& desc) {   // f_812c5d80
+    const ChannelKind kind = desc.GetChannelKind();
+    if (kind <= ChannelKind::FloatTable) {
+        pOut[0] = pOut[1] = ReadFloat(desc);
+    } else if (kind == ChannelKind::FloatCurve + -1 || kind == ChannelKind::FloatCurve) {
+        const auto& curve = static_cast<const CurveDesc<FloatFileKey>&>(desc);
+        pOut[0] = curve.minimum;
+        pOut[1] = curve.maximum;
+    }
+}
+
+void ReadFloat3Range(nn::util::Float3* pOut, const AttributeChannelDesc& desc) {   // f_812c5fb0
+    const ChannelKind kind = desc.GetChannelKind();
+    if (IsInGroup(kind, ChannelKind::Float3, 22)) {
+        pOut[0] = pOut[1] = ReadFloat3(desc);
+    } else if (kind == ChannelKind::Float3Pick || kind == ChannelKind::Float3Curve) {
+        // the engine reads both as a curve's
+        const auto& curve = static_cast<const CurveDesc<Float3FileKey>&>(desc);
+        pOut[0] = curve.minimum;
+        pOut[1] = curve.maximum;
+    }
+}
+
+void ReadIntRange(s32* pOut, const AttributeChannelDesc& desc) {   // f_812c6510
+    const ChannelKind kind = desc.GetChannelKind();
+    if (kind == ChannelKind::IntFile || kind == ChannelKind::IntWhole) {
+        pOut[0] = pOut[1] = ReadInt(desc);
+    } else if (kind == ChannelKind::IntCurve + -1 || kind == ChannelKind::IntCurve) {
+        const auto& curve = static_cast<const CurveDesc<IntFileKey>&>(desc);
+        pOut[0] = curve.minimum;
+        pOut[1] = curve.maximum;
+    }
 }
 
 }  // namespace nn::vfx
