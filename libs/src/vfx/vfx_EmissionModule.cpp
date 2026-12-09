@@ -4,25 +4,36 @@
 
 #include "nn/util/util_Matrix.h"
 #include "nn/vfx/vfx_Emission.h"
+#include "vfx_VectorEst.h"
 
 namespace nn::vfx {
+namespace {
+
+// The set matrix's columns times (x, y, z), all four lanes: the first product, then the other two fused on
+nn::util::Float4 CombineColumns(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float4& v) {
+    const auto lane = [&](f32 a, f32 b, f32 c) { return std::fma(c, v.z, std::fma(b, v.y, a * v.x)); };
+    return {lane(m.c[0].x, m.c[1].x, m.c[2].x), lane(m.c[0].y, m.c[1].y, m.c[2].y),
+            lane(m.c[0].z, m.c[1].z, m.c[2].z), lane(m.c[0].w, m.c[1].w, m.c[2].w)};
+}
+
+}  // namespace
 
 // The particles owed this frame. The first emission's frame counts from the start time.
 f32 EmissionTimeBasedModule::CalcEmissionCount(f32 step, f32 time, f32 rate, f32 randomScale, f32* pPhase) {
     f32 count = 0.0f;
     const s32 intervals = static_cast<s32>(m_Phase / m_CurrentInterval);
-    for (s32 i = 0; i < intervals; ++i) count += randomScale * rate;
+    for (s32 i = 0; i < intervals; ++i) count = std::fma(randomScale, rate, count);
 
     if ((m_IsFirstEmissionDone & 1) != 0) return count;
     m_IsFirstEmissionDone = 1;
-    if (m_CurrentInterval >= step) return std::max(count, 1.0f);
+    if (!(m_CurrentInterval < step)) return std::fmax(count, 1.0f);
 
     f32 end = time + step;
     if (m_IsOneTime) end = std::min(end, m_EndTime);
     const f32 elapsed = (end - m_StartTime) / m_CurrentInterval;
     *pPhase += elapsed - std::floor(elapsed);
     count = rate * elapsed;
-    if (m_IsOneTime) count = std::max(count, rate);
+    if (m_IsOneTime) count = rate < count ? count : rate;
     return count;
 }
 
@@ -91,8 +102,13 @@ bool RandomnessModule::OnParticleInit(ParticleAccessor& particle, ParticleInitIn
 bool EmitterMatrixPerParticleModule::OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) {
     particle.pLifeSlot->birthTime = info.pEmitter->GetTime();
 
+    // (fused per column, and no + 0 on the first three)
+    const nn::util::MatrixColumnMajor4x3f& set = info.setMatrix;
+    const nn::util::MatrixColumnMajor4x3f& local = info.emitterMatrix;
     nn::util::MatrixColumnMajor4x3f matrix;
-    nn::util::MatrixMultiply(&matrix, info.setMatrix, info.emitterMatrix);
+    for (s32 i = 0; i < 3; ++i) matrix.c[i] = CombineColumns(set, local.c[i]);
+    const nn::util::Float4 moved = CombineColumns(set, local.c[3]);
+    matrix.c[3] = {set.c[3].x + moved.x, set.c[3].y + moved.y, set.c[3].z + moved.z, set.c[3].w + moved.w};
     nn::util::MatrixRowMajor4x3f rows;
     nn::util::MatrixConvert(&rows, matrix);
     for (s32 i = 0; i < 3; ++i) {
@@ -105,15 +121,13 @@ bool EmitterShapePointModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::ut
                                            EmitShapeInfo& info) {
     const nn::util::Float3 offset = GetRandomUnitVector(info.pRandom);
     const f32 radius = *m_pRandomPositionRadius;
-    *pOutPosition = {offset.x * radius, offset.y * radius, offset.z * radius};
+    *pOutPosition = {std::fma(radius, offset.x, 0.0f), std::fma(radius, offset.y, 0.0f), std::fma(radius, offset.z, 0.0f)};
 
     nn::util::Float3 direction;
     direction.x = info.pRandom->GetF32Signed();
     direction.y = info.pRandom->GetF32Signed();
     direction.z = info.pRandom->GetF32Signed();
-    const f32 length = std::sqrt(direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
-    const f32 inverse = length > 0.0f ? 1.0f / length : 0.0f;
-    *pOutDirection = {direction.x * inverse, direction.y * inverse, direction.z * inverse};
+    *pOutDirection = NormalizeEst(NormalizeEst(direction));
     return true;
 }
 

@@ -9,15 +9,17 @@ namespace nn::vfx {
 
 namespace {
 
+// a + (b - a) * t, fused
 nn::util::Float4 Lerp(const nn::util::Float4& a, const nn::util::Float4& b, f32 t) {
-    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, a.w + (b.w - a.w) * t};
+    return {std::fma(b.x - a.x, t, a.x), std::fma(b.y - a.y, t, a.y), std::fma(b.z - a.z, t, a.z),
+            std::fma(b.w - a.w, t, a.w)};
 }
 
+// c3 + fma(c2, z, fma(c1, y, c0 * x)), all four lanes
 nn::util::Float4 TransformPoint(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float4& p) {
-    return {m.c[0].x * p.x + m.c[1].x * p.y + m.c[2].x * p.z + m.c[3].x,
-            m.c[0].y * p.x + m.c[1].y * p.y + m.c[2].y * p.z + m.c[3].y,
-            m.c[0].z * p.x + m.c[1].z * p.y + m.c[2].z * p.z + m.c[3].z,
-            m.c[0].w * p.x + m.c[1].w * p.y + m.c[2].w * p.z + m.c[3].w};
+    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return d + std::fma(c, p.z, std::fma(b, p.y, a * p.x)); };
+    return {lane(m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x), lane(m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y),
+            lane(m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z), lane(m.c[0].w, m.c[1].w, m.c[2].w, m.c[3].w)};
 }
 
 }  // namespace
@@ -39,7 +41,7 @@ void EmissionDistanceBasedModule::OnCalc(f32 step, ModuleCalcInfo& info) {
         return;
     }
     const nn::util::Float4 move = {position.x - last.x, position.y - last.y, position.z - last.z, position.w - last.w};
-    const f32 moved = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z + move.w * move.w);
+    const f32 moved = std::sqrt((move.x * move.x + move.z * move.z) + (move.y * move.y + move.w * move.w));
     const f32 frames = std::fabs(step);
     if (moved < frames * *m_pIgnoredDistance) return;
     const f32 minDistance = frames * *m_pMinDistance;
