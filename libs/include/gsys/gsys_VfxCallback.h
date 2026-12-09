@@ -137,6 +137,55 @@ struct VfxNameFilter {
 static_assert(NN_OFFSETOF(VfxNameFilter, recordCount) == 0x48);
 static_assert(sizeof(VfxNameFilter) == 0x58);
 
+/// One of the scene's effect models (the scene's model pool hands them out, f_836d4de0): what gsys' model renderer moves
+struct VfxSceneModel {
+    static constexpr u16 Flag_Moved = 1u << 0;     // flags: a particle moved it this frame
+    static constexpr u16 Flag_Written = 1u << 1;   // its matrix was written straight into it (not queued)
+
+    u8 reserved00[0x48] = {};
+    f32 matrix[3][4] = {};          // +0x48: rows, the translation in the last column
+    nn::util::Float3 scale{};       // +0x78
+    u8 reserved84[0x1a] = {};
+    u16 flags = 0;                  // +0x9e
+};
+static_assert(NN_OFFSETOF(VfxSceneModel, matrix) == 0x48);
+static_assert(NN_OFFSETOF(VfxSceneModel, scale) == 0x78);
+static_assert(NN_OFFSETOF(VfxSceneModel, flags) == 0x9e);
+
+/// The effect models' matrices of the frame (VfxGsysState +0xdb98): up to 64, each with its model
+struct VfxModelMatrixQueue {
+    static constexpr u32 Capacity = 64;
+
+    struct Entry {
+        VfxSceneModel* pModel = nullptr;   // +0x00
+        f32 matrix[3][4] = {};             // +0x08
+        nn::util::Float3 scale{};          // +0x38
+    };
+    static_assert(sizeof(Entry) == 0x48);
+
+    u8 reserved00[8] = {};
+    Entry entries[Capacity];   // +0x08
+    u32 count = 0;             // +0x1208: counts on past the capacity, then kept at it
+
+    /// f_82beda40: false when full (the caller then writes the model itself)
+    bool Push(VfxSceneModel* pModel, const f32 (&matrix)[3][4], const nn::util::Float3& scale) {
+        const u32 index = count++;
+        if (index >= Capacity) {
+            count = Capacity;
+            return false;
+        }
+        Entry& entry = entries[index];
+        entry.pModel = pModel;
+        for (s32 i = 0; i < 3; ++i) {
+            for (s32 j = 0; j < 4; ++j) entry.matrix[i][j] = matrix[i][j];
+        }
+        entry.scale = scale;
+        return true;
+    }
+};
+static_assert(NN_OFFSETOF(VfxModelMatrixQueue, count) == 0x1208);
+static_assert(sizeof(VfxModelMatrixQueue) == 0x1210);
+
 struct VfxGsysState {
     static constexpr u32 Flag_Rebase = 1u << 9;   // flags: the fluid's grid moves with the camera
     static constexpr u32 NoFocus = 0x7fc00000;    // focusBits when there is none
@@ -171,7 +220,9 @@ struct VfxGsysState {
     u8 reserved4e8[0x868 - 0x4e8] = {};
     VfxBlurPrimitivePool blurPrimitives;     // +0x868: the blur trails' meshes
     VfxNameFilter nameFilter;                // +0xdaa0: the names of the actors whose sets are hidden
-    u8 reservedDaf8[0xeea0 - 0xdaf8] = {};
+    u8 reservedDaf8[0xdb98 - 0xdaf8] = {};
+    VfxModelMatrixQueue modelMatrices;       // +0xdb98: gsys' model renderer's (f_82be9d40)
+    u8 reservedEda8[0xeea0 - 0xeda8] = {};
     u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
     u8 isBlurDisabled = 0;                   // +0xeee4: 1: the blur modules turn themselves off
@@ -212,6 +263,7 @@ static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
 static_assert(NN_OFFSETOF(VfxGsysState, isBlurDisabled) == 0xeee4);
 static_assert(NN_OFFSETOF(VfxGsysState, nameFilter) == 0xdaa0);
 static_assert(NN_OFFSETOF(VfxGsysState, noSetCull) == 0xeef0);
+static_assert(NN_OFFSETOF(VfxGsysState, modelMatrices) == 0xdb98);
 static_assert(NN_OFFSETOF(VfxGsysState, cullPlanes) == 0xf018);
 static_assert(NN_OFFSETOF(VfxGsysState, cullView) == 0xf118);
 static_assert(NN_OFFSETOF(VfxGsysState, cullNear) == 0xf1d8);
@@ -228,9 +280,11 @@ struct VfxGsysDefaults {
     void* pBlurHeap = nullptr;               // +0x120: the heap of the blur modules' meshes
     u8 reserved128[0x13c - 0x128] = {};
     f32 defaultCullRadius = 0.0f;            // +0x13c
+    void* pEffectModelResources = nullptr;   // +0x140: the effect models' resources (gsys' model renderer asks for its)
 };
 static_assert(NN_OFFSETOF(VfxGsysDefaults, pBlurHeap) == 0x120);
 static_assert(NN_OFFSETOF(VfxGsysDefaults, defaultCullRadius) == 0x13c);
+static_assert(NN_OFFSETOF(VfxGsysDefaults, pEffectModelResources) == 0x140);
 
 __attribute__((weak)) extern const VfxGsysDefaults* const s_pVfxGsysDefaults;
 

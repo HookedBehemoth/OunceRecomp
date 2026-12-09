@@ -11,6 +11,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_VfxCallback.h"
+#include "gsys/gsys_VfxParticleValue.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -316,24 +317,6 @@ f32 Clamp01(f32 value) {   // a NaN gives 0
 }
 
 bool IsNan3(const nn::util::Float3& v) { return std::isnan(v.x) || std::isnan(v.y) || std::isnan(v.z); }
-
-// A particle's value by where it is kept
-const u8* GetParticleValue(const nn::vfx::ParticleAccessor& particle, const nn::vfx::ParticleAttributeRef& attr) {
-    const auto* pCpu = reinterpret_cast<const u8*>(particle.pCpuSlot);
-    switch (attr.source) {
-        case nn::vfx::ParticleAttributeSource_LifeSlot: return reinterpret_cast<const u8*>(particle.pLifeSlot);
-        case nn::vfx::ParticleAttributeSource_CpuSlot00: return pCpu;
-        case nn::vfx::ParticleAttributeSource_CpuSlot0c: return pCpu + 0x0c;
-        case nn::vfx::ParticleAttributeSource_CpuSlot28: return pCpu + 0x28;
-        case nn::vfx::ParticleAttributeSource_CpuSlot18: return pCpu + 0x18;
-        case nn::vfx::ParticleAttributeSource_CpuSlot1c: return pCpu + 0x1c;
-        case nn::vfx::ParticleAttributeSource_CpuSlot20: return pCpu + 0x20;
-        case nn::vfx::ParticleAttributeSource_CpuSlot24: return pCpu + 0x24;
-        default:
-            return particle.pAttributes->pData + static_cast<s64>(particle.index) * particle.pAttributes->stride +
-                   attr.offset;
-    }
-}
 
 // A Float4's lane k (x, y or z)
 f32 Lane(const nn::util::Float4& v, s32 k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; }

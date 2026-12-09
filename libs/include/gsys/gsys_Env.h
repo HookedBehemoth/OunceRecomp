@@ -1745,7 +1745,9 @@ struct RmModelScene {
     u8 reserved1af8[0x30] = {};
     EnvB28* pB28 = nullptr;                   // +0x1b28
     f32 waterTimeStep = 0.0f;                 // +0x1b30: the step the water surface tests
-    u8 reserved1b34[0x3c] = {};
+    u8 reserved1b34[0xc] = {};
+    void* pEffectModels = nullptr;            // +0x1b40: the effect models' pool (gsys' model renderer)
+    u8 reserved1b48[0x28] = {};
     EnvFrameViewRecordList* pFrameViewRecords = nullptr;  // +0x1b70
     u8 reserved1b78[0x1360] = {};
     RmL2ed8* pObj2ed8 = nullptr;              // +0x2ed8
@@ -1774,6 +1776,7 @@ static_assert(NN_OFFSETOF(RmModelScene, pObj19c0) == 0x19c0);
 static_assert(NN_OFFSETOF(RmModelScene, pA58) == 0x1a58);
 static_assert(NN_OFFSETOF(RmModelScene, pObj1a70) == 0x1a70);
 static_assert(NN_OFFSETOF(RmModelScene, pB28) == 0x1b28);
+static_assert(NN_OFFSETOF(RmModelScene, pEffectModels) == 0x1b40);
 static_assert(NN_OFFSETOF(RmModelScene, pFrameViewRecords) == 0x1b70);
 static_assert(NN_OFFSETOF(RmModelScene, pObj2ed8) == 0x2ed8);
 static_assert(NN_OFFSETOF(RmModelScene, flags2ee2) == 0x2ee2);

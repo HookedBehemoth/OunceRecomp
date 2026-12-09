@@ -232,6 +232,31 @@ particle value `BasicChannels/DefaultParticleAttribute`.
   pre-calc moves the particles onto them. That is the game's own state at the engine's calc point (the calc is
   entered through the engine's vfx_calc_job), not a port difference.
 
+### The model renderer (custom renderer 4), C
+
+No effect file has it: a census of every `romfs/Effect` blob finds no renderer of type id 0x35db81ac5d6d8ecf (the
+Custom3 renderer's id only on modules; the grass breaking files `Obj_Plant_Grass_A_01` and the like use particle
+renderers). libs `gsys_VfxModelRenderer.cpp`; resource vtable g_84b3c458 (Init f_8087fec0, the base), renderer
+g_84b3c820 (0x1c0 bytes: +0x1a0 model index, +0x1a8 the main scene). Draw is empty; OnCalc, OnCreate and OnFinalize
+are the base's.
+
+- OnStart (f_82be9970): fails without an emitter or a main scene (`*s_pRmRoot->ppMainScene`). The model is fixed:
+  archive `Obj_Plant_A`, model `Obj_Plant_Grass_A_02_Brk_D_Fxmdl`; with the set's name plus `.eset` (0x7f characters
+  at most) it goes to res_effect_model_request (0x83b50540, on `[s_pVfxGsysDefaults]+0x140`): the entry of that
+  (archive, model), else one of its 64 free entries with the load started; null when none is free. +0x14 of the
+  entry is the model's index in the scene's pool. (f_83b508d0 looks the entry up once before; its result is dropped.)
+- Particle init (f_82be9b50): the set's actor's link tested (only the holder's lock is left), then a model of the
+  pool `[scene+0x1b40]` by index (model_effect_model_create 0x836d4de0, no name) into the particle's user data; none:
+  the particle dies. The model gets +0x9e bit 1, an identity 3x4 at +0x48 and scale 1 at +0x78.
+- Particle calc (f_82be9d40), with `[g_84c9e870]+0x2f8 == 1` (the flag the light renderer also tests): +0x9e bit 0;
+  the particle's position through the set's matrix, then through the emitter's own transform (EmitterTransform scale,
+  rotation in degrees as Rz·Ry·Rx with the vector sin/cos, translation), as BoneEmission's L·S. The model gets that
+  position with no rotation and scale 1 (the engine normalises the unit axes). The matrix is queued at
+  `[g_84c9e870]+0xdb98` (f_82beda40: 64 entries of 0x48 from +8, count +0x1208); when the queue is full the model is
+  written directly with +0x9e bit 1.
+- Particle kill (f_82bea1b0): the link tested again, then the model back to the pool (model_effect_model_release
+  0x836d50b0).
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).

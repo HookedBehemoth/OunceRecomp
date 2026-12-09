@@ -346,7 +346,7 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp, *pFrameHeapCreate, *pQueryContextInit, *pQueryContextEnd, *pEmissionRayCast, *pXLinkEmit; };
+struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pGfxShaderBinaryPoolInit, *pGfxShaderInitialize, *pGfxShaderFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp, *pFrameHeapCreate, *pQueryContextInit, *pQueryContextEnd, *pEmissionRayCast, *pXLinkEmit, *pEffectModelRequest, *pEffectModelCreate, *pEffectModelRelease; };
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -450,6 +450,9 @@ void frame_spine_init(void) {
     a.pQueryContextEnd = (void *)CODE_PTR(f_shape_query_context_end);
     a.pEmissionRayCast = (void *)CODE_PTR(f_vfx_emission_ray_cast);
     a.pXLinkEmit = (void *)CODE_PTR(f_xlink_emit_event);
+    a.pEffectModelRequest = (void *)CODE_PTR(f_res_effect_model_request);
+    a.pEffectModelCreate = (void *)CODE_PTR(f_model_effect_model_create);
+    a.pEffectModelRelease = (void *)CODE_PTR(f_model_effect_model_release);
     extern uint8_t hr_pInlineCommands[];
     const uint32_t inlined = *(const uint32_t *)hr_pInlineCommands;
     if (inlined)

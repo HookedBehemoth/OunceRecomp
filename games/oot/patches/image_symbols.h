@@ -91,6 +91,10 @@ IMAGE_FN(0x803bd550, f_shape_query_context_init);
 IMAGE_FN(0x805efbc0, f_vfx_emission_ray_cast);
 IMAGE_FN(0x803bd8d0, f_shape_query_context_end);
 IMAGE_FN(0x8045fd50, f_xlink_emit_event);
+/* gsys' model renderer (custom renderer 4): the model's resource, a model of the scene's pool made and given back */
+IMAGE_FN(0x83b50540, f_res_effect_model_request);
+IMAGE_FN(0x836d4de0, f_model_effect_model_create);
+IMAGE_FN(0x836d50b0, f_model_effect_model_release);
 IMAGE_FN(0x828a6360, f_math_matrix34_slerp);       /* gsys' blur module */
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */

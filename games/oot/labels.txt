@@ -1848,9 +1848,14 @@
 82be0e10 pcc_bcul_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses a .bcul (version, id, count, Hashes) into an open-addressing set at +0x40 (size +0x54), dropping 35 hard-coded Hashes (the compare tree 0x82be1230..0x82be1588); Hashes below 0x40 go to the mask +0x38
 82be7a40 vfx_emission_settings_res_init   # docs/graphics/vfx-sim.md "EmissionSettings": the game's EmissionSettings module (vtable 0x84b3ae30), slot +0x318: caches its 21 channel pointers by name (+0x38 EnableGroundEmission, +0x88 HeightOffset, ...)
 82be7d00 vfx_particle_set_world_pos      # docs/graphics/vfx-sim.md "EmissionSettings": writes a world position (x2) back as the particle position through the inverse emitter matrix (EnableFixedHeight)
+82be9970 vfx_model_renderer_start         # docs/graphics/vfx-sim.md "The model renderer": asks for the grass piece model by the set's name (.eset); +0x1a0 its index, +0x1a8 the main scene
+82be9b50 vfx_model_renderer_particle_init # docs/graphics/vfx-sim.md "The model renderer": a model of the scene's pool per particle (user data); identity, scale 1
+82be9d40 vfx_model_renderer_particle_calc # docs/graphics/vfx-sim.md "The model renderer": the model to the particle's world position (set matrix, then the emitter's transform); queued, else written
+82bea1b0 vfx_model_renderer_particle_kill # docs/graphics/vfx-sim.md "The model renderer": the model back to the pool
 82bea440 vfx_renderer_has_variation       # hr/port/vfx/renderer_module.h: renderer slot +0x300: bit v of the word bitmap at r+0x24
 82becaf0 libcxx_bad_optional_access_abort # docs/lifter2-abi-census.md: "bad_optional_access was thrown in -fno-exceptions mode": noreturn, 139 call sites
 82bed230 vfx_blur_module_dtor             # libs/include/gsys/gsys_VfxBlurModule.h: the blur module's destructor: releases its link
+82beda40 vfx_model_matrix_queue_push      # docs/graphics/vfx-sim.md "The model renderer": (queue, model, 3x4, scale) one of 64 entries of 0x48 from +8, count +0x1208; false when full
 82bedab0 vfx_blur_key_matrix              # libs/src/gsys/gsys_VfxBlurModule.cpp: SampleKey: a track key as a matrix (packed or not)
 82bedc90 vfx_blur_axis_angle_matrix       # libs/src/gsys/gsys_VfxBlurModule.cpp: MakeKeyMatrix: a matrix from an axis-angle rotation and a translation
 82bee380 vfx_step_write                  # docs/graphics/vfx-sim.md "Inputs a code-only run needs, and the patch points": writes the vfx group steps +0x1420.. (groups 0 / 2 = core record +0 plus [[g_84ca2cc0]+0x1c0], group 1 = T+0x10, group 3 = 0 or 1e-4) at 0x82beea78..0x82beeb04
@@ -2297,6 +2302,8 @@
 836ce750 gsys_system_task_post_draw       # "PostDraw(TV)"
 836ce9d0 dta_pool_config_read             # games/oot/patches/oot_probes.c: reads the render-target pool size, makes the pools
 836cf4b0 gfx_graphics_init                # games/oot/patches/oot_probes.c: the graphics init
+836d4de0 model_effect_model_create        # docs/graphics/vfx-sim.md "The model renderer": (pool, model index, name or null) a model instance of the pool, or null
+836d50b0 model_effect_model_release       # docs/graphics/vfx-sim.md "The model renderer": (pool, instance) back to the pool
 836dda20 thread_parallel_decomp_calc      # ParallelDecompThread's calc_
 836e9140 thread_general_format_calc       # GeneralFormatAsync_ and SceneLowPriority's calc_
 836f17a0 thread_audio_user_task_calc      # AudioUserTaskThread's calc_
@@ -2373,6 +2380,7 @@
 83b16e10 camera_layer_bound_slot          # docs/graphics/injection.md "The main view's camera binding": (cam mgr, &layer name): the camera slot bound to that layer's binding, or -1
 83b171e0 camera_slot_holder               # docs/graphics/injection.md "The main view's camera binding": (cam mgr, slot): the slot's holder [mgr+0x230+0x20*slot+0x18] (+8 camera, +0x10 projection)
 83b17390 layer_camera_get                 # docs/graphics/injection.md "The main view's camera binding": (cam mgr, layer index): the layer's camera by the engine's rule (+0x1f0+8, +0x78, or the default 0x84ea1c80)
+83b50540 res_effect_model_request         # docs/graphics/vfx-sim.md "The model renderer": (resources, archive, model, user name, bool) the entry of (archive, model), else a free one of 64 with its load started; null when none
 83b525b0 module_stage_a_last_job_b        # the other job that ends stage A; reads the system tick, light events (role)
 83b5e5c0 event_movie_component_start    # docs/direct/movie-player.md: takes the movie's path and its NDVE resource (component +0x228) and calls movie_module_play
 83b6b870 event_settings                   # work/assets/native/engine-layers.md: event settings

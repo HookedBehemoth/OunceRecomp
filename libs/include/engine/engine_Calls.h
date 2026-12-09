@@ -184,6 +184,11 @@ struct Addresses {
     void* pQueryContextEnd = nullptr;
     void* pEmissionRayCast = nullptr;
     void* pXLinkEmit = nullptr;
+    // gsys' model renderer: an effect model's resource asked for (found, else its load started), a model of the scene's
+    // pool made and given back
+    void* pEffectModelRequest = nullptr;
+    void* pEffectModelCreate = nullptr;
+    void* pEffectModelRelease = nullptr;
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture
