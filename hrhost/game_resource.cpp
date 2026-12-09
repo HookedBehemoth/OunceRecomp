@@ -369,6 +369,10 @@ bool FileDevice::DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 si
     constexpr usize kVirtual_DoRead = 0x90 / sizeof(void*);
     return engine::CallVirtual<bool>("sead_file_device_do_read", kVirtual_DoRead, this, pReadSize, pHandle, pBuffer, size);
 }
+bool FileDevice::DoGetFileSize(u32* pSize, FileHandle* pHandle) {
+    constexpr usize kVirtual_DoGetFileSize = 0xb8 / sizeof(void*);
+    return engine::CallVirtual<bool>("sead_file_device_do_get_file_size", kVirtual_DoGetFileSize, this, pSize, pHandle);
+}
 bool FileDevice::TryClose(FileHandle* pHandle) { return CallGame<bool>(GAME_FUNCTION(sead_file_device_try_close), this, pHandle); }
 
 void* TryAlloc(Heap* pHeap, usize size, s32 alignment) {
@@ -390,7 +394,7 @@ usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, cons
                            dictSize, pDDict);
 }
 s32 GetZstdErrorCode(usize result) { return CallGame<s32>(GAME_FUNCTION(zstd_get_error_code), result); }
-void SendDecompJob(void* pSender, ZstdDecompJob* pJob) {
+void SendDecompJob(void* pSender, void* pJob) {
     engine::CallVirtual<void>("sead_decomp_job_send", 0, pSender, pJob);
 }
 
@@ -428,6 +432,16 @@ extern "C" __attribute__((visibility("default"))) void hr_host_sead_file_device_
                                              *static_cast<const sead::SafeString*>(path));
 }
 
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_sead_file_handle_get_file_size(void* handle) {
+    return static_cast<sead::FileHandle*>(handle)->GetFileSize();
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_sead_szs_decomp_from_device(void* decompressor, void* arg, void* resource,
+                                                                                          void* out_size, void* out_alloc_size,
+                                                                                          void* out_allocated) {
+    return static_cast<sead::SzsDecompressor*>(decompressor)
+        ->TryDecompFromDevice(*static_cast<const sead::ResourceLoadArg*>(arg), static_cast<engine::res::Resource*>(resource),
+                              static_cast<u32*>(out_size), static_cast<u32*>(out_alloc_size), static_cast<bool*>(out_allocated));
+}
 extern "C" __attribute__((visibility("default"))) void* hr_host_sead_zstd_decomp_from_device(void* decompressor, void* arg, void* resource,
                                                                                            void* out_size, void* out_alloc_size,
                                                                                            void* out_allocated) {

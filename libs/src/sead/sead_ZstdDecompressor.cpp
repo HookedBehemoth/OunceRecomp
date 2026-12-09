@@ -29,15 +29,6 @@ constexpr s32 kZstdError_DstSizeTooSmall = 0x46;
 constexpr s32 kDecodeFailed = -1;
 constexpr s32 kDecodeOutputTooSmall = -2;
 
-/// The load status of a decoding's result: 0 at or above 0; -1, -2 and -3: 1, 2 and 3; else 11 (f_834ab2b0)
-s32 GetDecodeStatus(s32 result) {
-    constexpr s32 kStatuses[3] = {ZstdDecompressor::Status_DecodeFailed, ZstdDecompressor::Status_BufferTooSmall,
-                                  ZstdDecompressor::Status_FrameUnfinished};
-    if (result >= 0) return 0;
-    if (static_cast<u32>(result) < static_cast<u32>(-3)) return ZstdDecompressor::Status_DecodeError;
-    return kStatuses[~result];
-}
-
 template <typename T>
 void Put(u8* pBase, usize offset, T value) {
     std::memcpy(pBase + offset, &value, sizeof value);
@@ -61,16 +52,6 @@ void InitStaticDCtx(u8* pWorkspace) {
     Put<u64>(pWorkspace, 0x716c, 0);
 }
 
-/// The size rounded up to the multiple (an unsigned 32-bit product; past it the largest multiple that fits)
-u32 RoundUpToMultiple(u32 size, u32 multiple) {
-    if (multiple == 0) return (size + kReadAlignment - 1) & ~(kReadAlignment - 1);
-    u32 count = size / multiple;
-    if (size == count * multiple) return size;
-    ++count;
-    if ((static_cast<u64>(multiple) * count >> 32) != 0) count = ~u32{0} / multiple;
-    return count * multiple;
-}
-
 /// The buffer's alignment: the resource's (at least 32) unless the argument gives one; negative: from the heap's end
 s32 GetLoadDataAlignment(const ResourceLoadArg& arg, engine::res::Resource* pResource) {
     engine::res::BinaryResource* pBinary = pResource != nullptr ? engine::res::CastBinaryResource(pResource) : nullptr;
@@ -87,23 +68,13 @@ s32 GetLoadDataAlignment(const ResourceLoadArg& arg, engine::res::Resource* pRes
     return arg.loadDataAlignment < 0 ? -alignment : alignment;
 }
 
-/// The status, unless there is no place for it
-void SetStatus(const ResourceLoadArg& arg, s32 status) {
-    if (arg.pStatus != nullptr) *arg.pStatus = status;
-}
-
-/// The status of a failure the argument may keep quiet
-void SetDecodeStatus(const ResourceLoadArg& arg, s32 status) {
-    if ((arg.flags & ResourceLoadArg::Flag_Quiet) == 0) SetStatus(arg, status);
-}
-
 }  // namespace
 
 u8* ZstdDecompressor::TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize,
                                           u32* pOutAllocSize, bool* pOutAllocated) {
     Heap* pHeap = arg.pLoadDataHeap != nullptr ? arg.pLoadDataHeap : GetCurrentHeap();
     if ((arg.loadDataSizeMultiple & (kReadAlignment - 1)) != 0) {
-        SetStatus(arg, Status_BadSizeMultiple);
+        arg.SetStatus(Status_BadSizeMultiple);
         return nullptr;
     }
 
@@ -111,7 +82,7 @@ u8* ZstdDecompressor::TryDecompFromDevice(const ResourceLoadArg& arg, engine::re
     FileDevice* pOpened = arg.pDevice != nullptr ? arg.pDevice->TryOpen(&handle, arg.path, 0, arg.divSize)
                                                  : s_pFileDeviceMgr->TryOpen(&handle, arg.path, 0, arg.divSize);
     if (pOpened == nullptr) {
-        SetStatus(arg, Status_OpenFailed);
+        arg.SetStatus(Status_OpenFailed);
         return nullptr;
     }
 
@@ -120,7 +91,7 @@ u8* ZstdDecompressor::TryDecompFromDevice(const ResourceLoadArg& arg, engine::re
     if (pLoadWorkspace == nullptr) {
         pLoadWorkspace = new (pHeap, kWorkspaceAlignment, std::nothrow) u8[workspaceSize];
         if (pLoadWorkspace == nullptr) {
-            SetStatus(arg, Status_NoMemory);
+            arg.SetStatus(Status_NoMemory);
             return nullptr;
         }
     }
@@ -138,14 +109,14 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
     const s64 readRoom = static_cast<s64>(((workspace + workspaceSize) & ~uintptr_t{kReadAlignment - 1}) - readStart);
     if (workspaceSize < kDCtxSize + kStreamBufferSize + 1 || (workspace & 7) != 0 || readRoom < 1 ||
         (static_cast<u64>(readRoom) & 0xffffffe0u) == 0) {
-        SetStatus(arg, Status_NoMemory);
+        arg.SetStatus(Status_NoMemory);
         return nullptr;
     }
     u8* const pRead = reinterpret_cast<u8*>(readStart);
 
     u32 readSize = 0;
     if (!handle.TryRead(&readSize, pRead, chunkSize)) {
-        SetStatus(arg, Status_ReadFailed);
+        arg.SetStatus(Status_ReadFailed);
         return nullptr;
     }
 
@@ -155,11 +126,11 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
     u64 contentSize = header.frameType == ZstdFrameHeader::FrameType_Skippable ? 0 : header.frameContentSize;
     if (headerResult != 0) contentSize = kContentSizeError;
     if (contentSize == kContentSizeError) {
-        SetDecodeStatus(arg, Status_BadHeader);
+        arg.SetDecodeStatus(Status_BadHeader);
         return nullptr;
     }
     if (contentSize == kContentSizeUnknown) {
-        SetDecodeStatus(arg, Status_UnknownSize);
+        arg.SetDecodeStatus(Status_UnknownSize);
         return nullptr;
     }
     const void* pDDict = nullptr;
@@ -169,7 +140,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
 
     const u32 size = static_cast<u32>(contentSize);
     if (arg.loadDataBufferSize < size && arg.loadDataBufferSize != 0) {
-        SetDecodeStatus(arg, Status_BufferTooSmall);
+        arg.SetDecodeStatus(Status_BufferTooSmall);
         return nullptr;
     }
     const u32 allocSize = RoundUpToMultiple(size, arg.loadDataSizeMultiple);
@@ -183,13 +154,13 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
         } else {
             Heap* pAllocHeap = pHeap != nullptr ? pHeap : GetCurrentHeap();
             if (pAllocHeap == nullptr) {
-                SetStatus(arg, Status_NoMemory);
+                arg.SetStatus(Status_NoMemory);
                 return nullptr;
             }
             pBuffer = static_cast<u8*>(TryAlloc(pAllocHeap, allocSize, alignment));
         }
         if (pBuffer == nullptr) {
-            SetStatus(arg, Status_NoMemory);
+            arg.SetStatus(Status_NoMemory);
             return nullptr;
         }
         isAllocated = true;
@@ -249,7 +220,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
             } while (chunkBytes >= chunkSize);
         }
         if (isReadFailed) {
-            SetStatus(arg, Status_ReadFailed);
+            arg.SetStatus(Status_ReadFailed);
         } else if (job.result < 0) {
             failure = job.result;
         } else {
@@ -264,7 +235,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
                 if (job.state == ZstdDecompJob::State_Done) {
                     isDone = true;
                 } else {
-                    SetDecodeStatus(arg, job.state == ZstdDecompJob::State_Decoding ? Status_FrameUnfinished
+                    arg.SetDecodeStatus(job.state == ZstdDecompJob::State_Decoding ? Status_FrameUnfinished
                                                                                     : Status_DecodeFailed);
                 }
             }
@@ -277,7 +248,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
         if (pOutAllocated != nullptr) *pOutAllocated = isAllocated;
         return pBuffer;
     }
-    if (failure < 0) SetDecodeStatus(arg, GetDecodeStatus(failure));
+    if (failure < 0) arg.SetDecodeStatus(GetDecodeStatus(failure));
     if (isAllocated) DeleteArray(pBuffer);
     return nullptr;
 }

@@ -28,6 +28,8 @@ struct FileHandle {
 
     /// FileHandle::tryRead: the device's read (false with no device)
     bool TryRead(u32* pReadSize, u8* pBuffer, u32 size);
+    /// FileHandle::getFileSize (f_809d9c50): the device's answer, 0 with no device or one not taking calls
+    u32 GetFileSize();
 
     const void* pVirtuals;                 // +0x00
     FileDevice* pDevice = nullptr;         // +0x08: the device that opened the file
@@ -72,6 +74,8 @@ public:
     FileDevice* DoOpen(FileHandle* pHandle, const SafeString& path, s32 flag);
     /// Its virtual +0x90: one read
     bool DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
+    /// Its virtual +0xb8: the open file's size
+    bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
     /// FileDevice::tryClose (f_80108c90)
     bool TryClose(FileHandle* pHandle);
 

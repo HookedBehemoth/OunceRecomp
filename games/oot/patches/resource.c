@@ -49,7 +49,11 @@
      sead_file_device_mgr_try_open (FileDeviceMgr::TryOpen: the device the path's drive names opens the rest),
      sead_file_device_mgr_find_device (FindDeviceFromPath), sead_file_device_mgr_get_drive_name (GetDriveName),
      sead_file_device_mgr_get_path_without_drive (GetPathWithoutDrive) and sead_string_find_index
-     (SafeString::findIndex, libs/include/sead/sead_SafeString.h).
+     (SafeString::findIndex, libs/include/sead/sead_SafeString.h); sead_file_handle_get_file_size (FileHandle::GetFileSize).
+   - The Yaz0 files' load (libs/src/sead/sead_SzsDecompressor.cpp): sead_szs_decomp_from_device (SzsDecompressor::
+     TryDecompFromDevice: the first chunk read into the workspace and decoded at once when it is the whole file, else
+     chunk by chunk by the decoding thread; its decoding, the header's reads, the context's init, the handle's read
+     and the status map inlined). The thread's stream decoder is the game's.
 */
 #include "hos.h"
 #include "patches.h"
@@ -307,6 +311,14 @@ PATCH_FUNC(0x809d7c10, word(0xd503237f), body(0xcc07773acc972309), aapcs, w0, se
 PATCH_FUNC(0x80524c50, word(0xd503237f), body(0xcd6beb97d62f1186), aapcs, none, sead_file_device_mgr_get_path_without_drive,
            as(x0, no_drive_path), as(x1, path)) {
     hr_host_sead_file_device_mgr_get_path_without_drive(GP(no_drive_path), GP(path));
+}
+PATCH_FUNC(0x809d9c50, word(0xaa0003e2), body(0x2ba835a015bfc501), aapcs, w0, sead_file_handle_get_file_size, as(x0, handle)) {
+    return hr_host_sead_file_handle_get_file_size(GP(handle));
+}
+PATCH_FUNC(0x836de2b0, word(0xd503237f), body(0xfd5ad2c791e0c215), aapcs, x0, sead_szs_decomp_from_device, as(x0, decompressor),
+           as(x1, arg), as(x2, resource), as(x3, out_size), as(x4, out_alloc_size), as(x5, out_allocated)) {
+    return (uint64_t)(uintptr_t)hr_host_sead_szs_decomp_from_device(GP(decompressor), GP(arg), GP(resource), GP(out_size),
+                                                                    GP(out_alloc_size), GP(out_allocated));
 }
 PATCH_FUNC(0x80108da0, word(0xd503237f), body(0x3cd1321faa2ae535), aapcs, x0, sead_zstd_decomp_from_device, as(x0, decompressor),
            as(x1, arg), as(x2, resource), as(x3, out_size), as(x4, out_alloc_size), as(x5, out_allocated)) {

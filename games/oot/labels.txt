@@ -1092,6 +1092,7 @@
 809d7b00 sead_file_device_mgr_find_device # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::FindDeviceFromPath (replaced: games/oot/patches/resource.c): (mgr, path, out no-drive path) a drive (a 0x20 FixedSafeString): the listed device (mgr +0 list, node +0x10 device) whose drive name (+0x28) equals it, null when none; no drive: the default device (mgr +0x18); with a device and an out string, the path without its drive
 809d7c10 sead_file_device_mgr_get_drive_name # libs/src/sead/sead_FileDevice.cpp FileDeviceMgr::GetDriveName (replaced: games/oot/patches/resource.c): (out drive name, path) cleared; what precedes "://", false without one
 809d9a90 config_romconfig_load            # System/GameRomConfig
+809d9c50 sead_file_handle_get_file_size # libs/src/sead/sead_FileDevice.cpp FileHandle::GetFileSize (replaced: games/oot/patches/resource.c): (handle) 0 without a device (+8); with its +0x58 == 1 the device's virtual +0xb8 (size out, handle), else 0
 809db6a0 sead_framework_init_systems      # heap mgr, thread mgr, resource mgr, file device mgr (romfs mount)
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
 809ddf00 sead_heap_mgr_init               # the root heap on nninitStartup's arena, the ThreadMgr
@@ -1726,6 +1727,7 @@
 81503660 pass_texture_clear               # work/assets/native/engine-frame.md: ClearTexture (SMAA edge / blend weights)
 81503720 smaa_ndsr_blend_dispatch         # games/oot/patches/ndsr.c: SMAA_For_NDSR's blending pass: sizes, a quantization mask by the output's format, binds, the program; its output holds the colour's square root for the network # ?
 81503ce0 ndsr_networks_init               # work/assets/native/shader-stream.md: NDSR networks (InitializeFromBuilder)
+815044e0 sead_szs_decode # libs/src/sead/sead_SzsDecompressor.cpp SzsDecompressor::Decode (ported with its only caller): (out, Yaz0 file) the groups from +0x10: a flag bit set a byte as it is, clear a copy (4 bits length + 2, 0: a third byte + 0x12; 12 bits distance + 1); returns the header size (+4, big-endian) left: 0 done, negative past it
 81509ee0 ui_material_constants            # docs/graphics/ui.md: the material's matrix (+0x74), colours and texture SRTs into the builder
 8150a630 ui_material_setup                # docs/graphics/ui.md: binds the material's vertex constants, texture maps and samplers
 8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's state preset (+0x58 bits 5..6): polygon/multisample state at resources +0x140
@@ -2114,6 +2116,7 @@
 83488e60 heap_operator_delete_size_aligned # tools/re/image.py exports (main): operator delete
 83488e70 heap_operator_delete_array_size_aligned # tools/re/image.py exports (main): operator delete[]
 83489ad0 thread_vibration_calc            # VibrationThread's calc_
+8348ac50 sead_file_handle_try_read # libs/src/sead/sead_FileDevice.cpp FileHandle::TryRead (ported with its only caller, sead_szs_decomp_from_device): (handle, out read, buffer, size) FileDevice::tryRead inlined: +0x58 == 1, isMatch (virtual +0x48), div size (+0x38) loop
 8348be50 sead_framework_graphics_init     # docs/direct/boot-to-main-loop.md: the framework's graphics init: NVN device, vi, the window textures, the Presentation Thread
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
 8348c920 frame_wait_vsync                 # the vsync event, more vsyncs below the target rate
@@ -2128,7 +2131,7 @@
 834a5cc0 sead_persp_proj_update           # games/oot/patches/oot_probes.c (widescreen): sead's perspective projection's matrix update, ldp s0, s1, [x0, #0xac] first (aspect +0xb0; not patched: the main camera's ratio is set in camera_view_loop)
 834a6160 sead_frustum_proj_matrix_calc     # hr/port/shadow/sun_shadow_lispsm_fit.cpp (frustum_proj_matrix): the frustum projection's matrix (obj+0x98 near, far, top, bottom, left, right) at x1; near / far swapped when byte obj+0xa != 0; the depth row by obj+0xb (2: [[g_84ca5858]]): 0 -1..1, 1 0..1, else +0x28 / +0x2c left; vtable 0x84c18d60 +0x58
 834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0
-834ab2b0 zstd_load_status        # libs/src/sead/sead_ZstdDecompressor.cpp GetDecodeStatus (ported with its only caller, fs_ares_load_zstd): a decoding's result as a load status: 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f44d60); else 11
+834ab2b0 zstd_load_status        # libs/src/sead/sead_Decompressor.cpp GetDecodeStatus (ported with its only caller, fs_ares_load_zstd): a decoding's result as a load status: 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f44d60); else 11
 834ab420 zstd_free_ddict                  # work/assets/zstd.md: inferred
 834ab4a0 zstd_exec_sequence_end           # work/assets/zstd.md: ZSTD_execSequenceEnd
 834ab610 zstd_begin_using_ddict           # work/assets/zstd.md: inferred
@@ -2373,6 +2376,12 @@
 836dc5b0 resource_mgr_fill_request        # libs/src/engine/engine_Resource.cpp ResourceMgr::FillRequest (replaced: games/oot/patches/resource.c): (mgr, request, &packOwner, path, arg, checksLoader) the request from the argument (kind 1 or 2), the label the path when empty, a ready pack (the thread's or the manager's +0x560 counted at +0x588), +0x1f/+0x21 by the thread
 836dcb50 res_pack_path_make                # ? (mgr, fixed string, pack name) the file's path in the pack
 836dda20 thread_parallel_decomp_calc      # ParallelDecompThread's calc_
+836ddd90 sead_szs_get_decomp_size # libs/src/sead/sead_SzsDecompressor.cpp (inlined in the port): (Yaz0 header) +4 big-endian, the decoded size
+836ddda0 sead_szs_get_decomp_alignment # libs/src/sead/sead_SzsDecompressor.cpp (inlined in the port): (Yaz0 header) +8 big-endian, the decoded data's alignment (0: none)
+836dddb0 sead_szs_init_decomp_context # libs/include/sead/sead_Decompressor.h SzsDecompContext::Init (ported with its only caller): (context, output) +0 output, +8/+0xc counts 0, +0x10..+0x12 0, +0x14 0, +0x18 h 0, +0x1a header size 0x10
+836de0b0 sead_szs_decomp # libs/src/sead/sead_SzsDecompressor.cpp SzsDecompressor::Decomp (ported with its only caller): (out, out size, Yaz0 file) -1 not "Yaz0", -2 the size (+4) above the out size, else decoded (sead_szs_decode; negative aborts) and the size returned
+836de140 sead_szs_load_status # libs/src/sead/sead_Decompressor.cpp GetDecodeStatus (ported with its only caller, sead_szs_decomp_from_device; the same map as zstd_load_status): 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f785e4); else 11
+836de2b0 sead_szs_decomp_from_device # libs/src/sead/sead_SzsDecompressor.cpp SzsDecompressor::TryDecompFromDevice (replaced: games/oot/patches/resource.c): (decompressor, load arg, resource, out size, out alloc size, out allocated) the SZS decompressor's virtual 2 (table 0x84c37760 + 0x10): the file opened, its first chunk (+0x70) read into the workspace (+0x78, else 2 chunks allocated); header checks (statuses 4 short, 5 size 0, 6 alignment not a power of 2); the buffer (arg +0x20, else allocated: the file's alignment, the argument's, the resource's); the whole file decoded at once, else chunk by chunk by the job (+0x80: context +0x90, input +0x110, file size +0x118, chunk +0x11c, step +0x120, result +0x124; idle event +0xd0, step event +0x100) sent through +0x128's virtual 0
 836decd0 res_pack_skip_check               # ? (request +0x50, out {bool, s32}, path) whether the path is left out of the pack
 836e0860 res_extension_find                # libs/src/engine/engine_UnitTree.cpp FindExtension (replaced: games/oot/patches/resource.c): (mgr +0x48 table, pack name, extension) the entry {fixed string, +0x20 value} in the pack's group (table +0x10 sead::Buffer of 0x30 groups, binary search by name), else in the default group (+0x30); null
 836e2190 res_factories_rebuild             # ? (mgr +0 factory table) rebuilt when its registry's (+0x68) version (+0x48) moved

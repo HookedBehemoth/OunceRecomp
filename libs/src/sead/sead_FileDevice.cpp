@@ -30,6 +30,13 @@ bool FileHandle::TryRead(u32* pReadSize, u8* pBuffer, u32 size) {
     return pDevice->TryRead(pReadSize, this, pBuffer, size);
 }
 
+u32 FileHandle::GetFileSize() {
+    if (pDevice == nullptr) return 0;
+    u32 size = 0;
+    if (pDevice->isAvailable == 1) pDevice->DoGetFileSize(&size, this);
+    return size;
+}
+
 FileDevice* FileDevice::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
     if (pHandle == nullptr || (isAvailable & 1) == 0) return nullptr;
     const bool isWritable = IsWritable();
@@ -52,7 +59,7 @@ bool FileDevice::TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 s
         // (a signed comparison in the engine)
         const u32 part = static_cast<s32>(size) < static_cast<s32>(pHandle->divSize) ? size : pHandle->divSize;
         if (!DoRead(&readSize, pHandle, pBuffer, part)) {
-            *pReadSize = total;
+            if (pReadSize != nullptr) *pReadSize = total;
             return false;
         }
         total += readSize;
@@ -60,7 +67,7 @@ bool FileDevice::TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 s
         pBuffer += readSize;
         size -= part;
     } while (size != 0);
-    *pReadSize = total;
+    if (pReadSize != nullptr) *pReadSize = total;
     return true;
 }
 

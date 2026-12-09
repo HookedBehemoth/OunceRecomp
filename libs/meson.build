@@ -98,6 +98,8 @@ nn_lib = static_library('nn', files(
     'src/sead/sead_TreeMap.cpp',
     'src/sead/sead_Heap.cpp',
     'src/sead/sead_FileDevice.cpp',
+    'src/sead/sead_Decompressor.cpp',
+    'src/sead/sead_SzsDecompressor.cpp',
     'src/sead/sead_ZstdDecompressor.cpp',
     'src/vfx/vfx_EmitterCalc.cpp',
     'src/vfx/vfx_EmitterGpuData.cpp',

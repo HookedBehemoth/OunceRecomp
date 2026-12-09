@@ -6,10 +6,10 @@
 #include "nn/types.h"
 #include "sead/sead_SafeString.h"
 
-// The zstd decompressor the resource manager loads ".zs" files with (its loading threads, "ARes Loading"): the file
-// read a chunk at a time into its workspace and decoded with zstd, a file of one chunk at once, a larger one by its
-// decoding thread ("ParallelDecompThread") while the next chunk is read. zstd itself is the game's (nn_zstd.c's host
-// decoder at its two entry points).
+// The decompressors the resource manager loads files with (its loading threads, "ARes Loading"): the file read a chunk
+// at a time into a workspace and decoded, a file of one chunk at once, a larger one by the decompressor's decoding thread
+// ("ParallelDecompThread") while the next chunk is read. The zstd one loads ".zs" files (zstd itself is the game's:
+// nn_zstd.c's host decoder at its two entry points); the SZS one Yaz0 files (its thread's stream decoder is the game's).
 
 namespace engine::res {
 struct Resource;
@@ -40,12 +40,43 @@ struct ResourceLoadArg {
     u8 flags;                      // +0x45
     u8 unk46[0x50 - 0x46];
     s32* pStatus;                  // +0x50: null: not reported
+
+    /// The status, unless there is no place for it
+    void SetStatus(s32 status) const {
+        if (pStatus != nullptr) *pStatus = status;
+    }
+    /// The status of a failure the argument may keep quiet
+    void SetDecodeStatus(s32 status) const {
+        if ((flags & Flag_Quiet) == 0) SetStatus(status);
+    }
 };
 static_assert(offsetof(ResourceLoadArg, pLoadDataHeap) == 0x10);
 static_assert(offsetof(ResourceLoadArg, pLoadDataBuffer) == 0x20);
 static_assert(offsetof(ResourceLoadArg, pDevice) == 0x38);
 static_assert(offsetof(ResourceLoadArg, flags) == 0x45);
 static_assert(offsetof(ResourceLoadArg, pStatus) == 0x50);
+
+/// A load's statuses (in the argument's pStatus)
+struct DecompressorStatus {
+    static constexpr s32 Status_DecodeFailed = 1;
+    static constexpr s32 Status_BufferTooSmall = 2;
+    static constexpr s32 Status_FrameUnfinished = 3;
+    static constexpr s32 Status_BadHeader = 4;
+    static constexpr s32 Status_UnknownSize = 5;
+    static constexpr s32 Status_BadAlignment = 6;   // the file asks an alignment that is not a power of 2
+    static constexpr s32 Status_BadSizeMultiple = 7;
+    static constexpr s32 Status_OpenFailed = 8;
+    static constexpr s32 Status_ReadFailed = 9;
+    static constexpr s32 Status_NoMemory = 10;
+    static constexpr s32 Status_DecodeError = 11;
+};
+
+/// The load status of a decoding's result: 0 at or above 0; -1, -2 and -3: 1, 2 and 3; else 11 (each loader has its
+/// own copy: f_834ab2b0, f_836de140)
+s32 GetDecodeStatus(s32 result);
+/// The size rounded up to the multiple, 32 without one (an unsigned 32-bit product; past it the largest multiple that
+/// fits)
+u32 RoundUpToMultiple(u32 size, u32 multiple);
 
 /// zstd's frame header (ZSTD_frameHeader, zstd 1.4)
 struct ZstdFrameHeader {
@@ -100,19 +131,8 @@ static_assert(offsetof(ZstdDecompJob, pInput) == 0xa8);
 static_assert(offsetof(ZstdDecompJob, pDDict) == 0xc0);
 static_assert(sizeof(ZstdDecompJob) == 0xc8);
 
-/// The zstd decompressor (0x690 bytes)
-struct ZstdDecompressor {
-    static constexpr s32 Status_DecodeFailed = 1;
-    static constexpr s32 Status_BufferTooSmall = 2;
-    static constexpr s32 Status_FrameUnfinished = 3;
-    static constexpr s32 Status_BadHeader = 4;
-    static constexpr s32 Status_UnknownSize = 5;
-    static constexpr s32 Status_BadSizeMultiple = 7;
-    static constexpr s32 Status_OpenFailed = 8;
-    static constexpr s32 Status_ReadFailed = 9;
-    static constexpr s32 Status_NoMemory = 10;
-    static constexpr s32 Status_DecodeError = 11;
-
+/// The zstd decompressor (0x690 bytes; the first 0x70 sead::Decompressor's: its disposer and name)
+struct ZstdDecompressor : DecompressorStatus {
     /// Decompressor::tryDecompFromDevice: the file read and decoded into the argument's buffer, else one allocated
     /// (with the resource's alignment); null when it fails, the status in the argument's (fs_ares_load_zstd)
     u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
@@ -137,7 +157,77 @@ static_assert(offsetof(ZstdDecompressor, job) == 0x5a0);
 static_assert(offsetof(ZstdDecompressor, jobSender) == 0x668);
 static_assert(sizeof(ZstdDecompressor) == 0x690);
 
-// ---- engine calls (zstd and the decoding thread are the game's) ----
+/// sead::SZSDecompressor::DecompContext: the stream decoder's state over the output
+struct SzsDecompContext {
+    /// SZSDecompressor::initDecompContext: at the output's start, the header still to read
+    void Init(u8* pOutput);
+
+    u8* pDestination;    // +0x00
+    s32 destCount;       // +0x08
+    s32 forceDestCount;  // +0x0c: the most it writes (the load's size)
+    u8 flagMask;         // +0x10
+    u8 flags;            // +0x11
+    u8 packHigh;         // +0x12
+    u8 unk13;
+    u32 unk14;
+    u16 unk18;
+    u8 headerSize;       // +0x1a: the header's bytes still to skip
+    u8 unk1b[5];
+};
+static_assert(offsetof(SzsDecompContext, forceDestCount) == 0xc);
+static_assert(offsetof(SzsDecompContext, headerSize) == 0x1a);
+static_assert(sizeof(SzsDecompContext) == 0x20);
+
+/// The SZS decompressor's job for its decoding thread: the chunk of the step decoded with the context
+struct SzsDecompJob {
+    u8 unk00[0x10];
+    SzsDecompContext context;          // +0x10
+    u8 unk30[0x50 - 0x30];
+    nn::os::LightEventType idleEvent;  // +0x50: signalled while the job is free
+    u8 unk5c[0x80 - 0x5c];
+    nn::os::LightEventType stepEvent;  // +0x80: signalled when a step is decoded
+    u8 unk8c[4];
+    u8* pInput;                        // +0x90: two chunks: even steps' first, odd steps' second
+    u32 fileSize;                      // +0x98
+    u32 chunkSize;                     // +0x9c
+    s32 step;                          // +0xa0
+    s32 result;                        // +0xa4: negative: failed
+};
+static_assert(offsetof(SzsDecompJob, idleEvent) == 0x50);
+static_assert(offsetof(SzsDecompJob, stepEvent) == 0x80);
+static_assert(offsetof(SzsDecompJob, pInput) == 0x90);
+static_assert(offsetof(SzsDecompJob, result) == 0xa4);
+static_assert(sizeof(SzsDecompJob) == 0xa8);
+
+/// sead::SZSDecompressor (the first 0x70 bytes sead::Decompressor's)
+struct SzsDecompressor : DecompressorStatus {
+    /// Decompressor::tryDecompFromDevice: the Yaz0 file read and decoded into the argument's buffer, else one allocated
+    /// (with the file's alignment, the argument's or the resource's); null when it fails, the status in the
+    /// argument's (f_836de2b0)
+    u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
+                            bool* pOutAllocated);
+    /// SZSDecompressor::decomp: the whole file decoded; its size, -1 not Yaz0, -2 the output too small
+    /// (f_836de0b0)
+    static s32 Decomp(u8* pOutput, u32 outputSize, const u8* pSource);
+    /// The Yaz0 decoding: what is left of the header's size, 0 when it ended on it, negative past it (f_815044e0)
+    static s32 Decode(u8* pOutput, const u8* pSource);
+
+    u8 unk00[0x70];
+    u32 chunkSize;         // +0x70: the workspace holds two
+    u8 unk74[4];
+    u8* pWorkspace;        // +0x78: null: one for each load
+    SzsDecompJob job;      // +0x80
+    u8 jobSender[0x20];  // +0x128: gives the job to the decoding thread (its virtual 0)
+
+private:
+    u8* TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine::res::Resource* pResource, FileHandle& handle,
+                               u8* pLoadWorkspace, Heap* pHeap, u32* pOutSize, u32* pOutAllocSize, bool* pOutAllocated);
+};
+static_assert(offsetof(SzsDecompressor, chunkSize) == 0x70);
+static_assert(offsetof(SzsDecompressor, job) == 0x80);
+static_assert(offsetof(SzsDecompressor, jobSender) == 0x128);
+
+// ---- engine calls (zstd and the decoding threads are the game's) ----
 
 /// ZSTD_getFrameHeader_advanced: 0, else the bytes it needs or an error code
 usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
@@ -149,6 +239,6 @@ usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, cons
 /// ZSTD_getErrorCode
 s32 GetZstdErrorCode(usize result);
 /// The job given to the decoding thread (the delegate's virtual 0)
-void SendDecompJob(void* pSender, ZstdDecompJob* pJob);
+void SendDecompJob(void* pSender, void* pJob);
 
 }  // namespace sead
