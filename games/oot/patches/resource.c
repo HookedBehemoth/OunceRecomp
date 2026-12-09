@@ -4,8 +4,12 @@
    - The handle's release (libs/src/engine/engine_Resource.cpp): texres_handle_release (Handle::Finalize),
      resource_handle_unload (Handle::Unload) and resource_mgr_release_unit (ResourceMgr::ReleaseUnit: the unit's number back on
      the manager's free ring).
-   - texres_load_file is Handle::Load (the same file): a shared load argument's unit taken, else the manager's request
-     (resource_mgr_request, still the game's); then the resource when it is ready.
+   - texres_load_file is Handle::Load (the same file): a shared load argument's unit taken, else the manager's request;
+     then the resource when it is ready.
+   - The manager's request (the same file): resource_mgr_request (ResourceMgr::RequestLoad: the request's job submitted
+     to the job queue, waited for, the handle updated), resource_mgr_fill_request (ResourceMgr::FillRequest) and
+     resource_handle_wait_load (Handle::WaitLoad). The job queue (submit, waits) and the per-thread tables are still the
+     game's.
    - The handle's state (the same file): resource_handle_update (Handle::Update), resource_handle_is_load_done,
      resource_handle_is_failed, resource_handle_is_ready, resource_handle_report (Handle::ReportStatus) and
      resource_handle_take_failure. The ticket's wait and release (the job queue) and resource_unit_finish (the making of
@@ -54,4 +58,16 @@ PATCH_FUNC(0x80387ce0, word(0xd503237f), body(0xac24f62c9c1fa385), aapcs, none, 
 
 PATCH_FUNC(0x81038b90, word(0xd503237f), body(0x4b09597ea3065e3d), aapcs, none, res_handle_take_failure, as(x0, handle)) {
     hr_host_res_handle_take_failure(GP(handle));
+}
+
+PATCH_FUNC(0x80383e80, word(0xd503237f), body(0x54666607bfd53842), aapcs, w0, res_mgr_request, as(x0, mgr), as(x1, handle), as(x2, path), as(x3, arg)) {
+    return hr_host_res_mgr_request(GP(mgr), GP(handle), GP(path), arg ? GP(arg) : NULL);
+}
+
+PATCH_FUNC(0x836dc5b0, word(0xd503237f), body(0x71083f541d1636c3), aapcs, none, res_mgr_fill_request, as(x0, mgr), as(x1, request), as(x2, pack_owner), as(x3, path), as(x4, arg), as(w5, checks_loader)) {
+    hr_host_res_mgr_fill_request(GP(mgr), GP(request), GP(pack_owner), GP(path), arg ? GP(arg) : NULL, checks_loader);
+}
+
+PATCH_FUNC(0x8080c610, word(0xd503237f), body(0xeb79ea8efe88481a), aapcs, w0, res_handle_wait_load, as(x0, handle)) {
+    return hr_host_res_handle_wait_load(GP(handle));
 }

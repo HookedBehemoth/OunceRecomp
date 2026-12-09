@@ -47,12 +47,28 @@ void WakeWaiters(std::atomic_ref<u64>, u64&) {}
 namespace engine::res {
 void WaitTicket(ResourceTicket&) {}
 void ReleaseTicket(ResourceTicket&) {}
-// the manager's request: nothing loaded
-void RequestLoad(ResourceMgr*, Handle& handle, const sead::SafeString&, const LoadArg*) { handle.status = 0xf; }
+void WaitTicketDone(ResourceTicket&) {}
+void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
 void FinishUnit(Handle&, sead::Heap*) {}
 void ResourceListener::OnStatus(s32, const char* const*, s32) {}
+void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
 }  // namespace engine::res
-static engine::res::ResourceMgr s_ResourceMgr{};   // no loader threads, no units
+namespace engine {
+// the manager's load job: nothing loaded
+void SubmitJob(JobQueue*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
+void WaitJob(Job&) {}
+}  // namespace engine
+const char engine::pEmptyString[] = "";
+static engine::res::ThreadContextTable* const s_pNoContexts = nullptr;
+static engine::res::ResourceListener s_ResourceListener;
+static engine::res::ResourceMgr s_ResourceMgr = [] {   // no loader threads, no units, no pack
+    engine::res::ResourceMgr mgr{};
+    mgr.ppPriorityContexts = &s_pNoContexts;
+    mgr.ppHoldContexts = &s_pNoContexts;
+    mgr.ppPackContexts = &s_pNoContexts;
+    mgr.pListener = &s_ResourceListener;
+    return mgr;
+}();
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = &s_ResourceMgr;
 
 // The engine calls of the tested units: no memory for a new texture, nothing loaded

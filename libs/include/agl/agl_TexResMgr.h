@@ -262,30 +262,11 @@ struct TextureNameResolverCall : TextureMemberCall {};
 /// A file of the resource system, held open
 using TextureFileHandle = engine::res::Handle;
 
-/// How the resource system is asked for a texture file (the engine's load argument class)
-struct TextureFileLoadArg : engine::res::LoadArg {
-    const char* pOwnerName = nullptr;  // +0x10: "shaftTextureResourceMgr"
-    u8 second = 0;                     // +0x18: the request's
-    u8 unk19[3] = {1, 1, 1};
-    u8 unk1c = 0;
-    u8 unk1d = 1;
-    u8 unk1e = 0;
-    u8 unk1f[3] = {1, 1, 1};
-    u8 unk22[2] = {};
-    u32 unk24 = 0x1000;                // +0x24
-    u8 unk28[8] = {};
-    const void* pTarget = nullptr;     // +0x30: an object of the engine's (s_TextureLoadTarget)
-    u8 unk38[0x20] = {};
-    const void* unk58 = nullptr;
-    const char* pEmptyName = nullptr;  // +0x60: the engine's empty string
-
+/// How the resource system is asked for a texture file: owner "shaftTextureResourceMgr", settings +0x18 the
+/// request's, +0x1e 0, +0x24 0x1000, the target s_TextureLoadTarget
+struct TextureFileLoadArg : engine::res::FileLoadArg {
     TextureFileLoadArg(u8 secondRequest);
 };
-static_assert(NN_OFFSETOF(TextureFileLoadArg, pOwnerName) == 0x10);
-static_assert(NN_OFFSETOF(TextureFileLoadArg, second) == 0x18);
-static_assert(NN_OFFSETOF(TextureFileLoadArg, unk24) == 0x24);
-static_assert(NN_OFFSETOF(TextureFileLoadArg, pTarget) == 0x30);
-static_assert(NN_OFFSETOF(TextureFileLoadArg, pEmptyName) == 0x60);
 static_assert(sizeof(TextureFileLoadArg) == 0x68);
 
 /// What a loaded file is registered for
@@ -562,8 +543,7 @@ TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, cons
 /// texres_make_system_texture: the texture made of the info, else of its file; for an empty name none, its hash -1
 SystemTexture MakeSystemTexture(const SystemTextureArg& arg);
 
-/// The engine's objects a load of a texture file names (TextureFileLoadArg)
-__attribute__((weak)) extern const u8 s_TextureLoadArgVirtuals[];
+/// The engine's object a texture file's load targets (TextureFileLoadArg)
 __attribute__((weak)) extern const u8 s_TextureLoadTarget[];
 
 // ---- engine calls (not ported) ----

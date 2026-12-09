@@ -1,9 +1,11 @@
 // The resource system's handles and the manager's units (texres_load_file, texres_handle_release, f_801b4090,
-// f_80387170; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90)
+// f_80387170; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
+// the manager's request (f_80383e80, f_836dc5b0)
 #include "engine/engine_Resource.h"
 
 #include <cstring>
 
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/os/os_Thread.h"
 #include "sead/sead_SafeString.h"
@@ -81,14 +83,21 @@ void Handle::Finalize() {
 
 namespace {
 
+uintptr_t GetCurrentThread() { return static_cast<uintptr_t>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot)); }
+
+bool IsLoaderThread(const ResourceMgr* pMgr, uintptr_t thread) {
+    return reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsBegin) <= thread &&
+           thread <= reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsEnd);
+}
+
 u8 LoadByte(const u8& value) { return std::atomic_ref<u8>(const_cast<u8&>(value)).load(std::memory_order_relaxed); }
 s32 LoadWord(const s32& value) { return std::atomic_ref<s32>(const_cast<s32&>(value)).load(std::memory_order_relaxed); }
 
 /// A unit's load state that may still be settling: false while it is busy
 bool IsStateSettled(const u8& state) {
     const u8 value = LoadByte(state);
-    if (value <= ResourceUnit::Load_Done) return true;
-    if (value != ResourceUnit::Load_Settling) return false;
+    if (value <= engine::Job::State_Done) return true;
+    if (value != engine::Job::State_Settling) return false;
     std::atomic_thread_fence(std::memory_order_acquire);
     return true;
 }
@@ -115,7 +124,7 @@ void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStat
             status = 2;
             Update(pSharedArg->pHeap);
         } else {
-            RequestLoad(s_pResourceMgr, *this, path, pArg);
+            s_pResourceMgr->RequestLoad(*this, path, pArg);
         }
         if (pStatus != nullptr) *pStatus = status;
     }
@@ -129,20 +138,19 @@ bool Handle::IsTicketPending() const {
 bool Handle::IsUnitSettled() const {
     const ResourceMgr* pMgr = s_pResourceMgr;
     std::atomic_thread_fence(std::memory_order_acquire);
-    const uintptr_t thread = static_cast<uintptr_t>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
+    const uintptr_t thread = GetCurrentThread();
     const ResourceUnit* pLoadUnit = pUnit;
-    const bool isLoader = reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsBegin) <= thread &&
-                          thread <= reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsEnd);
+    const bool isLoader = IsLoaderThread(pMgr, thread);
     if (pLoadUnit == nullptr) return true;
-    u8 state = LoadByte(pLoadUnit->loadState);
-    if (state > ResourceUnit::Load_Done) {
-        if (state != ResourceUnit::Load_Settling) return false;
+    u8 state = LoadByte(pLoadUnit->loadJob.state);
+    if (state > engine::Job::State_Done) {
+        if (state != engine::Job::State_Settling) return false;
         std::atomic_thread_fence(std::memory_order_acquire);
         if (isLoader) return true;
-        state = LoadByte(pLoadUnit->loadState);
+        state = LoadByte(pLoadUnit->loadJob.state);
     }
-    if (isLoader || state == ResourceUnit::Load_Done) return true;
-    if ((pLoadUnit->flags04 & ResourceUnit::Flag04_SecondState) != 0) return IsStateSettled(pLoadUnit->secondState);
+    if (isLoader || state == engine::Job::State_Done) return true;
+    if ((pLoadUnit->flags04 & ResourceUnit::Flag04_SecondState) != 0) return IsStateSettled(pLoadUnit->secondJob.state);
     return LoadWord(pLoadUnit->status) != ResourceUnit::Status_Reading;
 }
 
@@ -233,7 +241,7 @@ bool Handle::Update(sead::Heap* pHeap) {
     std::atomic_thread_fence(std::memory_order_acquire);
     bool isEnded = false;
     if (LoadWord(ticket.state) == ResourceTicket::State_Failed ||
-        (pUnit != nullptr && LoadByte(pUnit->loadState) == ResourceUnit::Load_Done)) {
+        (pUnit != nullptr && LoadByte(pUnit->loadJob.state) == engine::Job::State_Done)) {
         status = Status_NoUnit;
         isEnded = true;
     } else if (static_cast<u32>(status - 5) < 9 || status == Status_NoUnit) {
@@ -266,6 +274,153 @@ bool Handle::Update(sead::Heap* pHeap) {
     }
     flags |= Flag_Done;
     return true;
+}
+
+bool Handle::WaitLoad() {
+    if (IsTicketPending()) WaitTicketDone(ticket);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    ResourceUnit* pLoadUnit = pUnit;
+    if (pLoadUnit == nullptr) return true;
+    pLoadUnit->pPath[pLoadUnit->pathCapacity - 1] = '\0';
+    const ResourceMgr* pMgr = s_pResourceMgr;
+    const uintptr_t thread = GetCurrentThread();
+    nn::os::WaitLightEvent(&pLoadUnit->loadJob.doneEvent);
+    if (IsLoaderThread(pMgr, thread)) {
+        engine::WaitJob(pLoadUnit->secondJob);
+    } else {
+        nn::os::WaitLightEvent(&pLoadUnit->secondJob.doneEvent);
+    }
+    return true;
+}
+
+FileLoadArg::FileLoadArg() : pOwnerName(engine::pEmptyString), pLabel(engine::pEmptyString) {
+    pVirtuals = s_FileLoadArgVirtuals;
+}
+
+void ResourceMgr::FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path,
+                              const LoadArg* pArg, bool checksLoaderThread) {
+    bool isFile = true;
+    if (pArg != nullptr) {
+        if (pArg->kind == LoadArg::Kind_Owned) {
+            const auto& owned = static_cast<const OwnedLoadArg&>(*pArg);
+            isFile = false;
+            request.settings.pHeap = owned.pHeap;
+            request.pOwnerName = owned.pOwnerName;
+            request.pLabel = owned.pLabel;
+            request.priority = owned.priority;
+        } else if (pArg->kind == LoadArg::Kind_File) {
+            const auto& file = static_cast<const FileLoadArg&>(*pArg);
+            request.kind = file.kind;
+            request.priority = file.priority;
+            request.unk0a = file.unk0a;
+            request.pOwnerName = file.pOwnerName;
+            request.settings = file.settings;
+            request.pLabel = file.pLabel;
+        } else {
+            isFile = false;
+        }
+    }
+    if (request.pLabel[0] == '\0') request.pLabel = path.cstr();
+
+    if (isFile && request.settings.unk38 == nullptr && request.settings.pPack == nullptr) {
+        const auto* pPack = static_cast<const Handle*>(GetThreadContext(*ppPackContexts));
+        if (pPack == nullptr || !pPack->IsReady()) {
+            pPack = nullptr;
+            if (request.settings.pPack == nullptr) {
+                // the manager's pack, while it has users: one more
+                ResourceMgr* pMgr = s_pResourceMgr;
+                std::atomic_ref<s32> users(pMgr->packUsers);
+                s32 seen = users.load(std::memory_order_relaxed);
+                while (seen != 0) {
+                    if (!users.compare_exchange_strong(seen, seen + 1, std::memory_order_relaxed)) continue;
+                    if (seen >= 1) *ppPackOwner = pMgr;
+                    break;
+                }
+                ResourceMgr* pOwner = *ppPackOwner;
+                if (pOwner != nullptr && pOwner->packHandle.IsReady()) pPack = &pOwner->packHandle;
+            }
+        }
+        if (pPack != nullptr) request.settings.pPack = pPack;
+    }
+
+    if (checksLoaderThread && IsLoaderThread(this, GetCurrentThread())) request.settings.unk1f = 0;
+    bool isListed = false;
+    if (checksListedThreads == 1) {
+        nn::os::LockMutex(&listedThreadsMutex);
+        if (pListedThreads != nullptr) {
+            const uintptr_t thread = GetCurrentThread();
+            const ThreadList& list = *pListedThreads;
+            for (s32 i = 0; i < list.count; ++i) {
+                if (reinterpret_cast<uintptr_t>(list.ppThreads[i]) == thread) {
+                    isListed = true;
+                    break;
+                }
+            }
+        }
+        nn::os::UnlockMutex(&listedThreadsMutex);
+    }
+    request.settings.unk21 = static_cast<u8>(request.settings.unk21 & (isListed ? 1 : 0));
+}
+
+s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
+    if (pArg != nullptr && pArg->kind == LoadArg::Kind_Shared) {
+        handle.status = Handle::Status_Busy;
+        handle.Update(static_cast<const SharedLoadArg*>(pArg)->pHeap);
+        return Handle::Status_Busy;
+    }
+
+    ResourceMgr* pPackOwner = nullptr;
+    FileLoadArg request;
+    FillRequest(request, &pPackOwner, path, pArg, true);
+    const auto* pPriority = static_cast<const PriorityContext*>(GetThreadContext(*ppPriorityContexts));
+    const bool isRaised = pPriority != nullptr && pPriority->depth > 0;
+    const auto* pHold = static_cast<const HoldContext*>(GetThreadContext(*ppHoldContexts));
+    bool isHeld = false;
+    bool isBlocked = false;
+    if (pHold != nullptr && pHold->state == 1) {
+        for (s32 i = 0; i < holdCount; ++i) {
+            if ((ppHolds[i]->flags & LoadHold::Flag_Blocks) != 0) {
+                isBlocked = true;
+                break;
+            }
+        }
+        isHeld = true;
+    }
+
+    s32 status = Handle::Status_Busy;
+    if (isBlocked) {
+        handle.status = Handle::Status_Busy;
+        handle.Update(request.settings.pHeap);
+    } else {
+        LoadJobArg job;
+        job.pVirtuals = s_LoadJobArgVirtuals;
+        job.priority = isRaised || isHeld ? 4 : request.priority;
+        job.pThread = pMainThread;
+        job.pGroup = loadJobGroup;
+        job.pName = "Load(ForSync)";
+        job.pHandle = &handle;
+        job.pLabel = request.pLabel;
+        job.pRequest = &request;
+        job.isOwned = pArg != nullptr && pArg->kind == LoadArg::Kind_Owned;
+        engine::JobSubmit submit;
+        submit.pJob = reinterpret_cast<uintptr_t>(pMainThread) == GetCurrentThread() ? pMainThreadJob : nullptr;
+        submit.pArg = &job;
+        submit.pTicket = &handle.ticket;
+        engine::SubmitJob(pJobQueue, submit);
+        // (the game builds two empty 32-byte strings in their places here, for a message it does not make)
+        handle.WaitLoad();
+        if (!handle.Update(request.settings.pHeap) && (handle.status & ~1) == 2) {
+            handle.Unload();
+            handle.status = Handle::Status_Busy;
+        }
+        pListener->OnRequest(path, request);
+        status = handle.status;
+    }
+
+    if (pPackOwner != nullptr && std::atomic_ref<s32>(pPackOwner->packUsers).fetch_sub(1, std::memory_order_relaxed) == 1) {
+        pPackOwner->packHandle.Unload();
+    }
+    return status;
 }
 
 }  // namespace engine::res

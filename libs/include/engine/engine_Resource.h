@@ -3,7 +3,10 @@
 #include <atomic>
 #include <cstddef>
 
+#include "engine/engine_Job.h"
 #include "engine/engine_Waits.h"
+#include "nn/os/os_LightEvent.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 
 namespace sead {
@@ -45,10 +48,8 @@ struct ResourceUnit {
     static constexpr s32 Status_Read = 8;          // the file is in; the resource is not made yet
     static constexpr s32 Status_Ready = 14;
     static constexpr u32 FailedStatuses = 0x9200;  // 9, 12 and 15
-    static constexpr u8 Load_Done = 1;             // loadState: 0 or 1 settled, 6 settling, others busy
-    static constexpr u8 Load_Settling = 6;
     static constexpr u8 Flag04_SetUp = 1u << 4;
-    static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with state163 instead of the status
+    static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with the second job instead of the status
     static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;
 
     u8 unk00[2];
@@ -65,11 +66,10 @@ struct ResourceUnit {
     u8 unk38[0x90 - 0x38];
     s32 holders;                // +0x90: the handles given it by a shared load argument
     s32 users;                  // +0x94: the handles that hold it, less one
-    u8 unk98[0xdb - 0x98];
-    u8 loadState;               // +0xdb: Load_*
-    u8 unkdc[0x163 - 0xdc];
-    u8 secondState;             // +0x163: the same, for Flag04_SecondState
-    u8 unk164[0x2e0 - 0x164];
+    u8 unk98[0xd0 - 0x98];
+    engine::Job loadJob;        // +0xd0: reads the file
+    engine::Job secondJob;      // +0x158
+    u8 unk1e0[0x2e0 - 0x1e0];
     char* pPath;                // +0x2e0
     s32 pathCapacity;           // +0x2e8
     u8 unk2ec[0x398 - 0x2ec];
@@ -81,8 +81,8 @@ static_assert(offsetof(ResourceUnit, pSource) == 0x18);
 static_assert(offsetof(ResourceUnit, pResource) == 0x30);
 static_assert(offsetof(ResourceUnit, holders) == 0x90);
 static_assert(offsetof(ResourceUnit, users) == 0x94);
-static_assert(offsetof(ResourceUnit, loadState) == 0xdb);
-static_assert(offsetof(ResourceUnit, secondState) == 0x163);
+static_assert(offsetof(ResourceUnit, loadJob) == 0xd0);
+static_assert(offsetof(ResourceUnit, secondJob) == 0x158);
 static_assert(offsetof(ResourceUnit, pPath) == 0x2e0);
 static_assert(offsetof(ResourceUnit, pathCapacity) == 0x2e8);
 static_assert(sizeof(ResourceUnit) == 0x398);
@@ -101,12 +101,13 @@ static_assert(sizeof(ResourceTicket) == 0x18);
 
 /// A load's argument: the engine's classes, the kind telling which (and the handle's kind)
 struct LoadArg {
-    static constexpr u8 Kind_File = 1;
+    static constexpr u8 Kind_File = 1;     // FileLoadArg
+    static constexpr u8 Kind_Owned = 2;    // OwnedLoadArg
     static constexpr u8 Kind_Shared = 3;   // another handle's unit (SharedLoadArg); its statuses are not reported
 
     const void* pVirtuals = nullptr;   // +0x00: the engine's class
     u8 kind = Kind_File;               // +0x08
-    u8 unk09 = 1;
+    u8 priority = 1;                   // +0x09: the load job's
     u8 unk0a = 1;
     u8 unk0b[5] = {};
 };
@@ -144,6 +145,8 @@ struct Handle {
     /// The unit no longer changes under it (inlined by the queries)
     bool IsUnitSettled() const;
 
+    /// Waits until the load's jobs have run: the ticket's, then the unit's two (f_8080c610)
+    bool WaitLoad();
     /// Lets the resource go: waits for a pending load's job; the unit goes back to the manager (f_801b4090)
     void Unload();
     /// Unload, then the ticket's job is waited for and let go (texres_handle_release)
@@ -169,6 +172,92 @@ struct SharedLoadArg : LoadArg {
 static_assert(offsetof(SharedLoadArg, pShared) == 0x18);
 static_assert(offsetof(SharedLoadArg, pHeap) == 0x20);
 
+/// LoadArg::Kind_Owned's
+struct OwnedLoadArg : LoadArg {
+    const char* pOwnerName = nullptr;   // +0x10
+    const char* pLabel = nullptr;       // +0x18
+    sead::Heap* pHeap = nullptr;        // +0x20: what the handle's update makes the resource with
+};
+static_assert(offsetof(OwnedLoadArg, pLabel) == 0x18);
+static_assert(offsetof(OwnedLoadArg, pHeap) == 0x20);
+
+/// A file load's settings (FileLoadArg's; a request copies them whole)
+struct FileLoadSettings {
+    u8 unk18 = 0;                   // +0x18
+    u8 unk19[3] = {1, 1, 1};
+    u8 unk1c = 0;
+    u8 unk1d = 1;
+    u8 unk1e = 1;
+    u8 unk1f = 1;                   // +0x1f: cleared on a loader thread
+    u8 unk20 = 1;
+    u8 unk21 = 1;                   // +0x21: kept only on a thread of the manager's list
+    u8 unk22[2] = {};
+    u32 unk24 = 0;                  // +0x24
+    u8 unk28[8] = {};
+    const void* pTarget = nullptr;  // +0x30
+    const void* unk38 = nullptr;    // +0x38: set: no pack is looked for
+    u8 unk40[8] = {};
+    const Handle* pPack = nullptr;  // +0x48: the pack's handle the file may be in
+    u8 unk50[8] = {};
+    sead::Heap* pHeap = nullptr;    // +0x58: what the handle's update makes the resource with
+};
+static_assert(sizeof(FileLoadSettings) == 0x48);
+
+/// LoadArg::Kind_File's, and the manager's request (0x68 bytes; the engine's constructor's values)
+struct FileLoadArg : LoadArg {
+    FileLoadArg();
+
+    const char* pOwnerName;      // +0x10: the engine's empty string
+    FileLoadSettings settings;   // +0x18
+    const char* pLabel;          // +0x60: the engine's empty string: the request takes the path
+};
+static_assert(offsetof(FileLoadArg, pOwnerName) == 0x10);
+static_assert(offsetof(FileLoadArg, settings) == 0x18);
+static_assert(offsetof(FileLoadArg, settings) + offsetof(FileLoadSettings, pPack) == 0x48);
+static_assert(offsetof(FileLoadArg, settings) + offsetof(FileLoadSettings, pHeap) == 0x58);
+static_assert(offsetof(FileLoadArg, pLabel) == 0x60);
+static_assert(sizeof(FileLoadArg) == 0x68);
+
+/// The manager's load job's description: the request run for the handle
+struct LoadJobArg : engine::JobArg {
+    Handle* pHandle = nullptr;           // +0x48
+    const char* pLabel = nullptr;        // +0x50
+    FileLoadArg* pRequest = nullptr;     // +0x58
+    bool isOwned = false;                // +0x60: the argument was an OwnedLoadArg
+};
+static_assert(offsetof(LoadJobArg, pHandle) == 0x48);
+static_assert(offsetof(LoadJobArg, isOwned) == 0x60);
+static_assert(sizeof(LoadJobArg) == 0x68);
+
+/// A table of objects, one per thread, made on a thread's first ask (not ported)
+struct ThreadContextTable;
+
+/// The manager's per-thread context that raises a load's priority while depth > 0
+struct PriorityContext {
+    u8 unk00[0x28];
+    s32 depth;   // +0x28
+};
+
+/// The manager's per-thread context that makes a load wait for the manager's holds when state is 1
+struct HoldContext {
+    u8 unk00[0x2c];
+    s32 state;   // +0x2c
+};
+
+/// What the manager's holds are (+0x78)
+struct LoadHold {
+    static constexpr u8 Flag_Blocks = 1u << 3;
+
+    u8 unk00[0xd4];
+    u8 flags;   // +0xd4
+};
+
+/// The threads of the manager's list (+0x160)
+struct ThreadList {
+    s32 count;
+    const void* const* ppThreads;   // +0x08
+};
+
 /// A ring of unit numbers (index + 1; 0 is none) many threads push to and pop from
 struct UnitRing {
     static constexpr u64 BusyBit = u64{1} << 63;   // in a sequence: the cell is being popped
@@ -192,49 +281,101 @@ private:
 static_assert(offsetof(UnitRing, pCells) == 0x08);
 static_assert(sizeof(UnitRing) == 0x20);
 
+class ResourceListener;
+
 /// The resource system's manager (one, s_pResourceMgr)
 class ResourceMgr {
 public:
     static constexpr u32 Failed_Audio = 0x800;
     static constexpr u32 Failed_Other = 0x1400;
 
+    /// The load of a file for the handle: a shared argument's handle updated, else the request filled from the
+    /// argument, its job run on the queue and waited for, the handle updated and the listener told; the status
+    /// (f_80383e80)
+    s32 RequestLoad(Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+    /// The request from the argument; a file's request gets a ready pack (the thread's or the manager's, which then
+    /// counts a user in *ppPackOwner) (f_836dc5b0)
+    void FillRequest(FileLoadArg& request, ResourceMgr** ppPackOwner, const sead::SafeString& path, const LoadArg* pArg,
+                     bool checksLoaderThread);
     /// The handle's unit taken from it; when it was its last holder the unit is free again (f_80387170)
     void ReleaseUnit(Handle& handle);
     /// The unit's number in the array, -1 for one outside it
     s32 GetUnitIndex(const ResourceUnit* pUnit) const;
 
-    u8 unk000[0x30];
+    u8 unk000[0x10];
+    ThreadContextTable* const* ppPriorityContexts;   // +0x010: PriorityContext
+    ThreadContextTable* const* ppHoldContexts;       // +0x018: HoldContext
+    u8 unk020[0x30 - 0x20];
     u32 failedKinds;          // +0x030: Failed_*
-    u8 unk034[0x98 - 0x34];
+    u8 unk034[0x40 - 0x34];
+    ResourceListener* pListener;   // +0x040
+    u8 unk048[0x70 - 0x48];
+    s32 holdCount;                 // +0x070
+    const LoadHold* const* ppHolds;   // +0x078
+    const void* pMainThread;       // +0x080: its loads fill the manager's own job (+0x1a0)
+    u8 unk088[0x98 - 0x88];
     const void* pLoaderThreadsBegin;   // +0x098: the loader threads (gsys::ThreadObject) lie in [begin, end]
     const void* pLoaderThreadsEnd;     // +0x0a0
-    u8 unk0a8[0x438 - 0xa8];
+    u8 unk0a8[0x160 - 0xa8];
+    const ThreadList* pListedThreads;  // +0x160
+    nn::os::MutexType listedThreadsMutex;   // +0x168
+    u8 checksListedThreads;        // +0x188: 1: a request keeps its +0x21 only on a listed thread
+    u8 unk189[7];
+    engine::JobQueue* pJobQueue;   // +0x190
+    u8 unk198[8];
+    engine::Job* pMainThreadJob;   // +0x1a0
+    u8 unk1a8[0x360 - 0x1a8];
+    u8 loadJobGroup[8];            // +0x360: the load jobs' group (its size not read)
+    u8 unk368[0x438 - 0x368];
     s32 unitCount;            // +0x438
     ResourceUnit* pUnits;     // +0x440
     u8 unk448[0x4d0 - 0x448];
     UnitRing freeUnits;       // +0x4d0
+    u8 unk4f0[0x558 - 0x4f0];
+    ThreadContextTable* const* ppPackContexts;   // +0x558: a thread's pack (Handle)
+    Handle packHandle;             // +0x560: the manager's pack
+    s32 packUsers;                 // +0x588: the requests that use it; 0: none may
 };
+static_assert(offsetof(ResourceMgr, ppPriorityContexts) == 0x10);
 static_assert(offsetof(ResourceMgr, failedKinds) == 0x30);
+static_assert(offsetof(ResourceMgr, pListener) == 0x40);
+static_assert(offsetof(ResourceMgr, holdCount) == 0x70);
+static_assert(offsetof(ResourceMgr, pMainThread) == 0x80);
 static_assert(offsetof(ResourceMgr, pLoaderThreadsBegin) == 0x98);
+static_assert(offsetof(ResourceMgr, pListedThreads) == 0x160);
+static_assert(offsetof(ResourceMgr, listedThreadsMutex) == 0x168);
+static_assert(offsetof(ResourceMgr, checksListedThreads) == 0x188);
+static_assert(offsetof(ResourceMgr, pJobQueue) == 0x190);
+static_assert(offsetof(ResourceMgr, pMainThreadJob) == 0x1a0);
+static_assert(offsetof(ResourceMgr, loadJobGroup) == 0x360);
 static_assert(offsetof(ResourceMgr, unitCount) == 0x438);
 static_assert(offsetof(ResourceMgr, pUnits) == 0x440);
 static_assert(offsetof(ResourceMgr, freeUnits) == 0x4d0);
+static_assert(offsetof(ResourceMgr, ppPackContexts) == 0x558);
+static_assert(offsetof(ResourceMgr, packHandle) == 0x560);
+static_assert(offsetof(ResourceMgr, packUsers) == 0x588);
 
 /// Hears of the loads' statuses (the manager's +0x40 too)
 class ResourceListener {
 public:
-    /// Its virtual function (not ported)
+    /// Its virtual functions (not ported)
     void OnStatus(s32 status, const char* const* ppPath, s32 unk);
+    /// After the manager's request (virtual +0xb0)
+    void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
 };
 
 __attribute__((weak)) extern ResourceMgr* s_pResourceMgr;
 __attribute__((weak)) extern ResourceListener* s_pResourceListener;
+/// The class tables of FileLoadArg and LoadJobArg
+__attribute__((weak)) extern const u8 s_FileLoadArgVirtuals[];
+__attribute__((weak)) extern const u8 s_LoadJobArgVirtuals[];
 
-// ---- engine calls (not ported: the job queue, the making of the resource) ----
+// ---- engine calls (not ported: the job queue, the per-thread tables, the making of the resource) ----
 
-/// The manager's load of a file for the handle: its request filled from the argument, run on the job queue, the
-/// handle updated and the listener told (f_80383e80)
-void RequestLoad(ResourceMgr* pMgr, Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
+/// This thread's object of the table, made on its first ask (f_801b3f60)
+void* GetThreadContext(ThreadContextTable* pTable);
+/// Waits until the ticket's job has signalled that it ran, the waiters counted; the last lets the job go (f_801b27a0)
+void WaitTicketDone(ResourceTicket& ticket);
 /// The unit's resource made from its file once, the others wait for it; then the handle's status (f_80387710)
 void FinishUnit(Handle& handle, sead::Heap* pHeap);
 /// Waits until the ticket's job has run (f_8071e280)

@@ -160,6 +160,9 @@ uint32_t hr_host_res_handle_is_failed(void *handle);
 uint32_t hr_host_res_handle_is_ready(void *handle);
 void hr_host_res_handle_report(void *handle);
 void hr_host_res_handle_take_failure(void *handle);
+uint32_t hr_host_res_mgr_request(void *mgr, void *handle, void *path, void *arg);
+void hr_host_res_mgr_fill_request(void *mgr, void *request, void *packOwner, void *path, void *arg, uint32_t checksLoaderThread);
+uint32_t hr_host_res_handle_wait_load(void *handle);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

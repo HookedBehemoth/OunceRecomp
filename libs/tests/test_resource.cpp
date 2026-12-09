@@ -1,11 +1,13 @@
 // The resource system's handles and units (engine_Resource.cpp): a handle let go, its unit back on the manager's free
 // ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring; the
-// handle's queries (settled, done, failed, ready), its update and its report
+// handle's queries (settled, done, failed, ready), its update and its report; the manager's request and the handle's wait
 #include <atomic>
 #include <cstring>
 #include <memory>
 
+#include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
+#include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Thread.h"
 #include "sead/sead_SafeString.h"
 #include "test_harness.h"
@@ -23,13 +25,34 @@ const char* g_pLastPath = nullptr;
 s32 g_Finishes = 0;
 s32 g_Requests = 0;
 const char* g_pRequestPath = nullptr;
-const engine::res::LoadArg* g_pRequestArg = nullptr;
 engine::res::ResourceUnit* g_pRequestUnit = nullptr;
+s32 g_RequestStatus = 4;                    // what the stub's job leaves in the handle with a unit
+s32 g_PackUsersAfterJob = -1;               // (the manager's pack users the job leaves; -1: untouched)
+engine::res::FileLoadArg g_Request;         // the request the job was given (copied)
+engine::res::LoadJobArg g_Job;              // its description
+engine::JobSubmit g_Submit;
+engine::JobQueue* g_pSubmitQueue = nullptr;
+s32 g_TicketDoneWaits = 0;
+s32 g_JobWaits = 0;
+engine::Job* g_pWaitedJob = nullptr;
+s32 g_ListenerRequests = 0;
+const char* g_pListenerPath = nullptr;
+// the manager's per-thread tables (priority, hold, pack) and this thread's object of each
+char g_TableStorage[3];
+engine::res::ThreadContextTable* const g_pTables[3] = {
+    reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[0]),
+    reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[1]),
+    reinterpret_cast<engine::res::ThreadContextTable*>(&g_TableStorage[2]),
+};
+void* g_pContexts[3] = {};
+engine::res::ResourceListener g_Listener;
 sead::Heap* g_pFinishHeap = nullptr;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
 using engine::res::ResourceUnit;
+using engine::res::HoldContext;
+using engine::res::PriorityContext;
 using engine::res::UnitRing;
 
 constexpr s32 kUnits = 4;
@@ -53,6 +76,17 @@ struct Fixture {
             units[i].pPath = paths[i];
             units[i].pathCapacity = sizeof(paths[i]);
         }
+        for (ResourceUnit& unit : units) {   // the jobs have run
+            nn::os::InitializeLightEvent(&unit.loadJob.doneEvent, true, nn::os::EventClearMode_ManualClear);
+            nn::os::InitializeLightEvent(&unit.secondJob.doneEvent, true, nn::os::EventClearMode_ManualClear);
+        }
+        pMgr->ppPriorityContexts = &g_pTables[0];
+        pMgr->ppHoldContexts = &g_pTables[1];
+        pMgr->ppPackContexts = &g_pTables[2];
+        pMgr->pListener = &g_Listener;
+        pMgr->pJobQueue = reinterpret_cast<engine::JobQueue*>(uintptr_t{0x90});
+        pMgr->pMainThreadJob = reinterpret_cast<engine::Job*>(uintptr_t{0xa0});
+        pMgr->pMainThread = reinterpret_cast<const void*>(uintptr_t{0x3000});
         pMgr->pLoaderThreadsBegin = reinterpret_cast<const void*>(uintptr_t{0x1000});
         pMgr->pLoaderThreadsEnd = reinterpret_cast<const void*>(uintptr_t{0x2000});
         nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);   // this thread: not a loader
@@ -80,8 +114,19 @@ void ResetCounts() {
     g_pFinishHeap = nullptr;
     g_Requests = 0;
     g_pRequestPath = nullptr;
-    g_pRequestArg = nullptr;
     g_pRequestUnit = nullptr;
+    g_RequestStatus = 4;
+    g_PackUsersAfterJob = -1;
+    g_Request = engine::res::FileLoadArg();
+    g_Job = engine::res::LoadJobArg();
+    g_Submit = engine::JobSubmit();
+    g_pSubmitQueue = nullptr;
+    g_TicketDoneWaits = 0;
+    g_JobWaits = 0;
+    g_pWaitedJob = nullptr;
+    g_ListenerRequests = 0;
+    g_pListenerPath = nullptr;
+    for (void*& pContext : g_pContexts) pContext = nullptr;
 }
 
 // The last holder's unload: state released, the unit's number + 1 pushed, the cell's sequence one more
@@ -222,29 +267,29 @@ void TestSettled() {
     Fixture::Hold(handle, unit, 1);
     unit.status = ResourceUnit::Status_Read;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadState = 2;
+    unit.loadJob.state = 2;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.loadState = ResourceUnit::Load_Settling;
+    unit.loadJob.state = engine::Job::State_Settling;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadState = 0;
+    unit.loadJob.state = 0;
     unit.status = ResourceUnit::Status_Reading;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.loadState = ResourceUnit::Load_Done;
+    unit.loadJob.state = engine::Job::State_Done;
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadState = 0;
+    unit.loadJob.state = 0;
     // a loader thread does not wait for the reading
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
     NN_TEST_CHECK(handle.IsLoadDone());
-    unit.loadState = 3;
+    unit.loadJob.state = 3;
     NN_TEST_CHECK(!handle.IsLoadDone());
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x2001);
-    unit.loadState = 0;
+    unit.loadJob.state = 0;
     NN_TEST_CHECK(!handle.IsLoadDone());
     // the second state instead of the status
     unit.flags04 = ResourceUnit::Flag04_SecondState;
-    unit.secondState = 2;
+    unit.secondJob.state = 2;
     NN_TEST_CHECK(!handle.IsLoadDone());
-    unit.secondState = ResourceUnit::Load_Settling;
+    unit.secondJob.state = engine::Job::State_Settling;
     NN_TEST_CHECK(handle.IsLoadDone());
     // a final handle is not done again; the ticket's pending job comes first
     handle.flags |= Handle::Flag_Done;
@@ -375,7 +420,7 @@ void TestUpdate() {
         Handle handle;
         Fixture::Hold(handle, f.units[3], 0);
         handle.status = 2;
-        f.units[3].loadState = ResourceUnit::Load_Done;
+        f.units[3].loadJob.state = engine::Job::State_Done;
         f.units[3].status = ResourceUnit::Status_Ready;
         NN_TEST_CHECK(handle.Update());
         NN_TEST_CHECK(handle.status == Handle::Status_NoUnit);
@@ -443,12 +488,14 @@ void TestLoad() {
     {
         Handle handle;
         handle.flags = 1 | Handle::Flag_Done;
-        NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);   // asked: not final yet
-        NN_TEST_CHECK(g_Requests == 1 && std::strcmp(g_pRequestPath, "Model/A.bfres") == 0 && g_pRequestArg == nullptr);
-        NN_TEST_CHECK(handle.flags == (Handle::Flag_Requested | 0));
+        NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);   // asked: no unit, reported and let go
+        NN_TEST_CHECK(g_Requests == 1 && std::strcmp(g_pRequestPath, "Model/A.bfres") == 0 && !g_Job.isOwned);
+        NN_TEST_CHECK(handle.flags == (Handle::State_Released | Handle::Flag_Done));
         NN_TEST_CHECK(handle.kind == engine::res::LoadArg::Kind_File);
-        NN_TEST_CHECK(status == Handle::Status_NoUnit);
+        NN_TEST_CHECK(status == Handle::Status_NoUnit && g_LastReport == Handle::Status_NoUnit);
+        NN_TEST_CHECK(g_ListenerRequests == 1 && g_pListenerPath == path.cstr());
         // asked again: busy, nothing asked of the manager
+        handle.flags = Handle::Flag_Requested;
         handle.pUnit = &unit;
         NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);
         NN_TEST_CHECK(status == Handle::Status_Busy && handle.status == Handle::Status_Busy);
@@ -459,14 +506,17 @@ void TestLoad() {
         handle.pUnit = nullptr;
     }
     {
-        // a request that gives a ready unit: the resource at once once final (the manager's request updates it)
+        // a request that gives a ready unit: the resource at once (the request updates the handle with the heap)
         ResetCounts();
         g_pRequestUnit = &unit;
-        engine::res::LoadArg arg;
-        arg.kind = 2;
+        engine::res::OwnedLoadArg arg;
+        arg.kind = engine::res::LoadArg::Kind_Owned;
+        arg.pLabel = "Owned";
+        arg.pHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x40});
         Handle handle;
-        NN_TEST_CHECK(handle.Load(path, &arg, &status) == nullptr);   // (the stub does not make it final)
-        NN_TEST_CHECK(g_pRequestArg == &arg && handle.kind == 2 && status == 4);
+        NN_TEST_CHECK(handle.Load(path, &arg, &status) == &resource);
+        NN_TEST_CHECK(g_Job.isOwned && handle.kind == engine::res::LoadArg::Kind_Owned && status == 1);
+        NN_TEST_CHECK(std::strcmp(g_pRequestPath, "Owned") == 0 && g_Request.settings.pHeap == arg.pHeap);
         handle.pUnit = nullptr;
     }
     {
@@ -485,15 +535,227 @@ void TestLoad() {
         NN_TEST_CHECK(handle.pUnit == &unit && unit.holders == 2 && unit.unk02 == 0);
         NN_TEST_CHECK(handle.kind == engine::res::LoadArg::Kind_Shared);
         NN_TEST_CHECK(status == 2 && (handle.flags & Handle::Flag_Done) != 0);
-        // a shared argument whose handle has no unit: the manager's request
+        // a shared argument whose handle has no unit: the manager's request, busy without a job
         Handle empty;
         arg.pShared = &empty;
         Handle other;
         other.Load(path, &arg, nullptr);
-        NN_TEST_CHECK(g_Requests == 1 && other.kind == engine::res::LoadArg::Kind_Shared);
+        NN_TEST_CHECK(g_Requests == 0 && other.kind == engine::res::LoadArg::Kind_Shared);
+        NN_TEST_CHECK(other.status == Handle::Status_Busy);
         handle.pUnit = nullptr;
         owner.pUnit = nullptr;
     }
+}
+
+/// The handle a pack context or the manager's pack is: final with a ready unit
+void MakeReady(Handle& handle, ResourceUnit& unit) {
+    handle.flags = Handle::Flag_Requested | Handle::Flag_Done;
+    handle.pUnit = &unit;
+    unit.status = ResourceUnit::Status_Ready;
+}
+
+// FillRequest: a file argument copied whole, an owned one's heap, owner, label and priority; the label is the path when
+// empty; a ready pack (the thread's, else the manager's while it has users, counted); a loader thread clears +0x1f; +0x21
+// stays only on a listed thread
+void TestFillRequest() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    const sead::SafeString path("Pack/B.pack");
+    s32 other = 0;
+    {
+        engine::res::FileLoadArg arg;
+        arg.priority = 3;
+        arg.unk0a = 0;
+        arg.pOwnerName = "Owner";
+        arg.settings.unk24 = 7;
+        arg.settings.unk38 = &other;   // no pack looked for
+        arg.pLabel = "Label";
+        engine::res::FileLoadArg request;
+        ResourceMgr* pOwner = nullptr;
+        mgr.FillRequest(request, &pOwner, path, &arg, false);
+        NN_TEST_CHECK(request.priority == 3 && request.unk0a == 0 && std::strcmp(request.pOwnerName, "Owner") == 0);
+        NN_TEST_CHECK(request.settings.unk24 == 7 && request.settings.unk38 == &other);
+        NN_TEST_CHECK(std::strcmp(request.pLabel, "Label") == 0 && request.settings.pPack == nullptr && pOwner == nullptr);
+        NN_TEST_CHECK(request.settings.unk1f == 1 && request.settings.unk21 == 0);   // (no list: +0x21 cleared)
+        arg.pLabel = "";
+        mgr.FillRequest(request, &pOwner, path, &arg, false);
+        NN_TEST_CHECK(request.pLabel == path.cstr());
+    }
+    {
+        // owned: heap, owner, label, priority; no pack
+        engine::res::OwnedLoadArg arg;
+        arg.kind = engine::res::LoadArg::Kind_Owned;
+        arg.priority = 2;
+        arg.pOwnerName = "O";
+        arg.pLabel = "L";
+        arg.pHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x50});
+        Handle pack;
+        MakeReady(pack, f.units[1]);
+        g_pContexts[2] = &pack;
+        engine::res::FileLoadArg request;
+        ResourceMgr* pOwner = nullptr;
+        mgr.FillRequest(request, &pOwner, path, &arg, false);
+        NN_TEST_CHECK(request.kind == engine::res::LoadArg::Kind_File && request.priority == 2);
+        NN_TEST_CHECK(request.settings.pHeap == arg.pHeap && std::strcmp(request.pLabel, "L") == 0);
+        NN_TEST_CHECK(std::strcmp(request.pOwnerName, "O") == 0 && request.settings.pPack == nullptr);
+        // no argument: the thread's ready pack
+        engine::res::FileLoadArg fileRequest;
+        mgr.FillRequest(fileRequest, &pOwner, path, nullptr, false);
+        NN_TEST_CHECK(fileRequest.settings.pPack == &pack && pOwner == nullptr && fileRequest.pLabel == path.cstr());
+        pack.pUnit = nullptr;
+        g_pContexts[2] = nullptr;
+    }
+    {
+        // the manager's pack: taken while it has users
+        engine::res::FileLoadArg request;
+        ResourceMgr* pOwner = nullptr;
+        mgr.FillRequest(request, &pOwner, path, nullptr, false);
+        NN_TEST_CHECK(pOwner == nullptr && request.settings.pPack == nullptr);
+        mgr.packUsers = 1;
+        mgr.FillRequest(request, &pOwner, path, nullptr, false);
+        NN_TEST_CHECK(pOwner == &mgr && mgr.packUsers == 2 && request.settings.pPack == nullptr);   // not ready
+        MakeReady(mgr.packHandle, f.units[2]);
+        engine::res::FileLoadArg readyRequest;
+        ResourceMgr* pReadyOwner = nullptr;
+        mgr.FillRequest(readyRequest, &pReadyOwner, path, nullptr, false);
+        NN_TEST_CHECK(pReadyOwner == &mgr && mgr.packUsers == 3 && readyRequest.settings.pPack == &mgr.packHandle);
+        mgr.packHandle.pUnit = nullptr;
+    }
+    {
+        // the threads: a loader clears +0x1f when asked to look; +0x21 stays on a listed thread
+        const void* const threads[] = {reinterpret_cast<const void*>(uintptr_t{0x1800})};
+        const engine::res::ThreadList list = {1, threads};
+        mgr.pListedThreads = &list;
+        mgr.checksListedThreads = 1;
+        nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
+        engine::res::FileLoadArg request;
+        ResourceMgr* pOwner = nullptr;
+        mgr.FillRequest(request, &pOwner, path, nullptr, false);
+        NN_TEST_CHECK(request.settings.unk1f == 1 && request.settings.unk21 == 1);
+        mgr.FillRequest(request, &pOwner, path, nullptr, true);
+        NN_TEST_CHECK(request.settings.unk1f == 0 && request.settings.unk21 == 1);
+        nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
+        engine::res::FileLoadArg unlisted;
+        mgr.FillRequest(unlisted, &pOwner, path, nullptr, true);
+        NN_TEST_CHECK(unlisted.settings.unk1f == 1 && unlisted.settings.unk21 == 0);
+        mgr.pListedThreads = nullptr;
+    }
+}
+
+// RequestLoad: a shared argument updates the handle and is busy; a hold that blocks makes it busy without a job; the
+// job's description (priority 4 when raised or held, the main thread's own job, the ticket); a load that did not settle
+// is let go (busy); the manager's pack let go by its last user
+void TestRequestLoad() {
+    const sead::SafeString path("Model/C.bfres");
+    {
+        ResetCounts();
+        Fixture f;
+        engine::res::SharedLoadArg arg;
+        arg.kind = engine::res::LoadArg::Kind_Shared;
+        Handle handle;
+        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, &arg) == Handle::Status_Busy);
+        NN_TEST_CHECK(handle.status == Handle::Status_Busy && g_Requests == 0 && g_ListenerRequests == 0);
+    }
+    {
+        ResetCounts();
+        Fixture f;
+        ResourceMgr& mgr = *f.pMgr;
+        g_pRequestUnit = &f.units[0];
+        f.units[0].status = ResourceUnit::Status_Ready;
+        engine::res::FileLoadArg arg;
+        arg.priority = 3;
+        Handle handle;
+        handle.flags = Handle::Flag_Requested;
+        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == 1);
+        NN_TEST_CHECK(g_Requests == 1 && g_pSubmitQueue == mgr.pJobQueue && g_Submit.pTicket == &handle.ticket);
+        NN_TEST_CHECK(g_Submit.pJob == nullptr && g_Job.priority == 3 && g_Job.pThread == mgr.pMainThread);
+        NN_TEST_CHECK(g_Job.pGroup == mgr.loadJobGroup && std::strcmp(g_Job.pName, "Load(ForSync)") == 0);
+        NN_TEST_CHECK(g_Job.isWaited == 1 && g_Job.unk08 == 1 && g_Job.pHandle == &handle && !g_Job.isOwned);
+        NN_TEST_CHECK(g_ListenerRequests == 1 && (handle.flags & Handle::Flag_Done) != 0);
+        // raised: priority 4; on the main thread: the manager's job
+        PriorityContext raised = {};
+        raised.depth = 1;
+        g_pContexts[0] = &raised;
+        nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x3000);
+        handle.flags = Handle::Flag_Requested;
+        mgr.RequestLoad(handle, path, &arg);
+        NN_TEST_CHECK(g_Job.priority == 4 && g_Submit.pJob == mgr.pMainThreadJob);
+        nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
+        g_pContexts[0] = nullptr;
+        // held: priority 4; a hold that blocks: busy, no job, the handle updated
+        HoldContext held = {};
+        held.state = 1;
+        g_pContexts[1] = &held;
+        engine::res::LoadHold open = {};
+        engine::res::LoadHold blocking = {};
+        blocking.flags = engine::res::LoadHold::Flag_Blocks;
+        const engine::res::LoadHold* holds[] = {&open, &blocking};
+        mgr.ppHolds = holds;
+        mgr.holdCount = 1;
+        handle.flags = Handle::Flag_Requested;
+        mgr.RequestLoad(handle, path, &arg);
+        NN_TEST_CHECK(g_Requests == 3 && g_Job.priority == 4);
+        mgr.holdCount = 2;
+        handle.flags = Handle::Flag_Requested;
+        handle.status = 0;
+        NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == Handle::Status_Busy);
+        NN_TEST_CHECK(g_Requests == 3 && g_ListenerRequests == 3 && handle.status == Handle::Status_Busy);
+        NN_TEST_CHECK((handle.flags & Handle::Flag_Done) != 0 && handle.pUnit == nullptr);   // busy ends it: let go
+        g_pContexts[1] = nullptr;
+        handle.pUnit = nullptr;
+    }
+    {
+        // the load did not settle (its job busy) with status 2: let go, busy
+        ResetCounts();
+        Fixture f;
+        ResourceUnit& unit = f.units[1];
+        unit.loadJob.state = 3;
+        unit.users = 1;
+        g_pRequestUnit = &unit;
+        g_RequestStatus = 2;
+        Handle handle;
+        handle.flags = Handle::Flag_Requested;
+        NN_TEST_CHECK(f.pMgr->RequestLoad(handle, path, nullptr) == Handle::Status_Busy);
+        NN_TEST_CHECK(handle.status == Handle::Status_Busy && handle.pUnit == nullptr && unit.users == 0);
+        NN_TEST_CHECK((handle.flags & Handle::StateMask) == Handle::State_Released);
+    }
+    {
+        // the manager's pack: its last user lets it go
+        ResetCounts();
+        Fixture f;
+        ResourceMgr& mgr = *f.pMgr;
+        MakeReady(mgr.packHandle, f.units[3]);
+        f.units[3].users = 1;
+        mgr.packUsers = 1;
+        g_PackUsersAfterJob = 1;   // (the others let it go meanwhile)
+        Handle handle;
+        handle.flags = Handle::Flag_Requested;
+        mgr.RequestLoad(handle, path, nullptr);
+        NN_TEST_CHECK(mgr.packUsers == 0 && mgr.packHandle.pUnit == nullptr && f.units[3].users == 0);
+        NN_TEST_CHECK(g_Request.settings.pPack == &mgr.packHandle);
+    }
+}
+
+// WaitLoad: a pending ticket waited; the unit's path ended; a loader thread runs the second job, the others wait for it
+void TestWaitLoad() {
+    ResetCounts();
+    Fixture f;
+    ResourceUnit& unit = f.units[0];
+    Handle handle;
+    NN_TEST_CHECK(handle.WaitLoad() && g_TicketDoneWaits == 0);
+    handle.ticket.pJob = &unit;
+    handle.ticket.state = engine::res::ResourceTicket::State_Pending;
+    handle.pUnit = &unit;
+    NN_TEST_CHECK(handle.WaitLoad());
+    NN_TEST_CHECK(g_TicketDoneWaits == 1 && g_JobWaits == 0 && f.paths[0][7] == '\0');
+    handle.ticket.state = 0;
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
+    NN_TEST_CHECK(handle.WaitLoad());
+    NN_TEST_CHECK(g_TicketDoneWaits == 1 && g_JobWaits == 1 && g_pWaitedJob == &unit.secondJob);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
+    handle.pUnit = nullptr;
+    handle.ticket.pJob = nullptr;
 }
 
 }  // namespace
@@ -512,17 +774,17 @@ void WaitTicket(ResourceTicket&) {
     if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
 }
 void ReleaseTicket(ResourceTicket&) { ++g_TicketReleases; }
-void RequestLoad(ResourceMgr* pMgr, Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
-    ++g_Requests;
-    g_pRequestPath = path.cstr();
-    g_pRequestArg = pArg;
-    NN_TEST_CHECK(pMgr == s_pResourceMgr);
-    if (g_pRequestUnit != nullptr) {
-        handle.pUnit = g_pRequestUnit;
-        handle.status = 4;
-    } else {
-        handle.status = Handle::Status_NoUnit;
+void* GetThreadContext(ThreadContextTable* pTable) {
+    for (s32 i = 0; i < 3; ++i) {
+        if (pTable == g_pTables[i]) return g_pContexts[i];
     }
+    NN_TEST_CHECK(false);
+    return nullptr;
+}
+void WaitTicketDone(ResourceTicket&) { ++g_TicketDoneWaits; }
+void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg&) {
+    ++g_ListenerRequests;
+    g_pListenerPath = path.cstr();
 }
 void FinishUnit(Handle&, sead::Heap* pHeap) {
     ++g_Finishes;
@@ -534,6 +796,31 @@ void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32) {
     g_pLastPath = *ppPath;
 }
 }  // namespace engine::res
+// the job queue: the load job runs at once; it gives the handle the test's unit, else no unit
+namespace engine {
+void SubmitJob(JobQueue* pQueue, JobSubmit& submit) {
+    ++g_Requests;
+    g_pSubmitQueue = pQueue;
+    g_Submit = submit;
+    const auto& job = static_cast<const engine::res::LoadJobArg&>(*submit.pArg);
+    g_Job = job;
+    g_Request = *job.pRequest;
+    g_pRequestPath = job.pLabel;
+    Handle& handle = *job.pHandle;
+    if (g_pRequestUnit != nullptr) {
+        handle.pUnit = g_pRequestUnit;
+        handle.status = g_RequestStatus;
+    } else {
+        handle.status = Handle::Status_NoUnit;
+    }
+    if (g_PackUsersAfterJob >= 0) engine::res::s_pResourceMgr->packUsers = g_PackUsersAfterJob;
+}
+void WaitJob(Job& job) {
+    ++g_JobWaits;
+    g_pWaitedJob = &job;
+}
+}  // namespace engine
+const char engine::pEmptyString[] = "";
 
 int main() {
     TestUnloadLastHolder();
@@ -546,5 +833,8 @@ int main() {
     TestUpdate();
     TestReport();
     TestLoad();
+    TestFillRequest();
+    TestRequestLoad();
+    TestWaitLoad();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

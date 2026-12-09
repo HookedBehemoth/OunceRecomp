@@ -1,4 +1,5 @@
 #include "nn/os/os_Event.h"
+#include "nn/os/os_LightEvent.h"
 #include "nn/os/os_SyncApi.h"
 #include "os_Futex.h"
 
@@ -19,9 +20,12 @@ static_assert(sizeof(FutexEvent) <= sizeof(EventType));
 static_assert(alignof(FutexEvent) <= alignof(EventType));
 static_assert(sizeof(FutexEvent) <= sizeof(SystemEventType));
 static_assert(alignof(FutexEvent) <= alignof(SystemEventType));
+static_assert(sizeof(FutexEvent) <= sizeof(LightEventType));
+static_assert(alignof(FutexEvent) <= alignof(LightEventType));
 
 FutexEvent* AsFutex(EventType* pEvent) { return reinterpret_cast<FutexEvent*>(pEvent->storage); }
 FutexEvent* AsFutex(SystemEventType* pEvent) { return reinterpret_cast<FutexEvent*>(pEvent->storage); }
+FutexEvent* AsFutex(LightEventType* pEvent) { return reinterpret_cast<FutexEvent*>(pEvent->storage); }
 
 void InitImpl(FutexEvent* e, bool initiallySignaled, EventClearMode clearMode) {
     e->autoclear = clearMode == EventClearMode_AutoClear ? 1u : 0u;
@@ -86,6 +90,15 @@ void SignalSystemEvent(SystemEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearSystemEvent(SystemEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
 void WaitSystemEvent(SystemEventType* pEvent) { WaitImpl(AsFutex(pEvent), 0, false); }
 bool TryWaitSystemEvent(SystemEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
+
+void InitializeLightEvent(LightEventType* pEvent, bool initiallySignaled, EventClearMode clearMode) {
+    InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
+}
+void FinalizeLightEvent(LightEventType* pEvent) { (void)pEvent; }
+void SignalLightEvent(LightEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
+void ClearLightEvent(LightEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
+void WaitLightEvent(LightEventType* pEvent) { WaitImpl(AsFutex(pEvent), 0, false); }
+bool TryWaitLightEvent(LightEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
 
 }  // namespace nn::os
 

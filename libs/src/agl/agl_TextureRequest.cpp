@@ -83,10 +83,12 @@ TextureRequestResult TextureRetryCall::Invoke(const TexRequest& req) const {
     return static_cast<TextureRetry*>(pOwner)->Request(req);
 }
 
-TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest)
-    : pOwnerName("shaftTextureResourceMgr"), second(secondRequest), pTarget(s_TextureLoadTarget),
-      pEmptyName(engine::pEmptyString) {
-    pVirtuals = s_TextureLoadArgVirtuals;
+TextureFileLoadArg::TextureFileLoadArg(u8 secondRequest) {
+    pOwnerName = "shaftTextureResourceMgr";
+    settings.unk18 = secondRequest;
+    settings.unk1e = 0;
+    settings.unk24 = 0x1000;
+    settings.pTarget = s_TextureLoadTarget;
 }
 
 TexData* TexResMgr::FindFallbackAlias(const TexNameKey& key) {
