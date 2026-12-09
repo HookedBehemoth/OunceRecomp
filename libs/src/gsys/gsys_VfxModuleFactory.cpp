@@ -1,5 +1,6 @@
 #include "gsys/gsys_VfxModuleFactory.h"
 
+#include <cstring>
 #include <memory>
 
 #include "gsys/gsys_VfxBlurModule.h"
@@ -7,6 +8,8 @@
 
 #include <memory>
 
+#include "nn/vfx/vfx_EmitterInit.h"
+#include "nn/vfx/vfx_Renderer.h"
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -49,9 +52,8 @@ public:
 // Custom4's module resource: the base's, which makes no module (f_8087d550)
 class BaseModuleResource final : public nn::vfx::ModuleResource {};
 
-// Custom3's and Custom4's renderer resources (vtables g_84b3e3b0, g_84b3c458): the base's Init and Finalize, no
-// renderer
-class BaseRendererResource final : public nn::vfx::ShaderResourceBase {
+// Custom3's and Custom4's renderer resources (vtables g_84b3e3b0, g_84b3c458): the base's Init and Finalize
+class BaseRendererResource : public nn::vfx::ShaderResourceBase {
 public:
     using nn::vfx::RendererResource::Init;
     bool Init(const char* pName, nn::vfx::RendererResourceInitInfo& info) override {   // f_8087fec0
@@ -59,6 +61,33 @@ public:
     }
     void Finalize(const nn::vfx::RendererFinalizeInfo& info) override { FinalizeModules(info); }   // f_8087fa20
 };
+
+// Custom3's renderer (vtable g_84b3e778): the base's, which draws nothing
+class Custom3Renderer final : public nn::vfx::Renderer {};
+
+class Custom3RendererResource final : public BaseRendererResource {
+public:
+    nn::vfx::AlignedSize GetRendererSize() override { return {sizeof(Custom3Renderer), 8}; }   // f_82becd90
+    // f_82becdb0: in the emitter's memory, else from the sets' heap
+    nn::vfx::Renderer* CreateRenderer(nn::vfx::RendererCreateInfo& info) override {
+        void* pMemory = nullptr;
+        if (info.pAllocator != nullptr) {
+            const nn::vfx::AlignedSize size = GetRendererSize();
+            pMemory = info.pAllocator->Allocate(size.size, size.alignment);
+        } else {
+            pMemory = info.pContext->GetHostSetHeap()->Allocate(sizeof(Custom3Renderer), 8);
+        }
+        if (pMemory == nullptr) return nullptr;
+        std::memset(pMemory, 0, sizeof(Custom3Renderer));
+        Custom3Renderer* pRenderer = std::construct_at(static_cast<Custom3Renderer*>(pMemory));
+        return pRenderer->Init(*this, info) ? pRenderer : nullptr;
+    }
+};
+static_assert(sizeof(Custom3Renderer) == 0x1a0);
+
+// Custom4's resource: its renderer (f_82be97b0, a game object per particle, 0x1c0 bytes) is not in libs, so it makes
+// none
+class Custom4RendererResource final : public BaseRendererResource {};
 
 class GsysPostRendererResource final : public nn::vfx::RendererResource {
 public:
@@ -157,8 +186,9 @@ nn::vfx::RendererResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext
         case CustomRendererKind::RadialBlur:
             return AllocateFromContext<GsysPostRendererResource>(pContext);
         case CustomRendererKind::Custom3:
+            return AllocateFromContext<Custom3RendererResource>(pContext);
         case CustomRendererKind::Custom4:
-            return AllocateFromContext<BaseRendererResource>(pContext);
+            return AllocateFromContext<Custom4RendererResource>(pContext);
         default: return nullptr;
     }
 }
