@@ -1021,6 +1021,10 @@ public:
     FindResult FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type);
     // One record's Float4 among the particle values (vtable +0x180, vfx_particle_set_vec4): marked dirty when it changes
     void SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, const nn::util::Float4& value);
+    // One record's value among the particle values (vtable +0x130, f_81264370; +0x158, f_812644e0). The engine aborts
+    // for an attribute of another buffer
+    f32 GetParticleFloat(const ParticleAttributeRef& attr, s32 index) const;
+    s32 GetParticleInt(const ParticleAttributeRef& attr, s32 index) const;
     u64 CalcChannelId(std::string_view name) const;
     void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_AttributeBuffer.FindChannel(pOut, id, AttributeType_Float3, 1); }
 

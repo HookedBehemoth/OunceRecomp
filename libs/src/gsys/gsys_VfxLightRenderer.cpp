@@ -557,10 +557,12 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     }
     const f32 cameraOffset = Float(LightValue_CameraOffset);
 
-    m_Color = m_HasColor ? m_ColorChannel.Evaluate() : kOnes;
-    m_Alpha = m_HasAlpha ? m_AlphaChannel.Evaluate() : 1.0f;
-    m_GlobalColor = m_HasGlobalColor ? m_GlobalColorChannel.Evaluate() : kOnes;
-    m_GlobalAlpha = m_HasGlobalAlpha ? m_GlobalAlphaChannel.Evaluate() : 1.0f;
+    // (the channels are curves per particle too: Navi's colour is one over its age)
+    const nn::vfx::ChannelParticle at{&emitter, particle.index};
+    m_Color = m_HasColor ? m_ColorChannel.Evaluate(at) : kOnes;
+    m_Alpha = m_HasAlpha ? m_AlphaChannel.Evaluate(at) : 1.0f;
+    m_GlobalColor = m_HasGlobalColor ? m_GlobalColorChannel.Evaluate(at) : kOnes;
+    m_GlobalAlpha = m_HasGlobalAlpha ? m_GlobalAlphaChannel.Evaluate(at) : 1.0f;
     const f32 colorScale = Float(LightValue_ColorScaleValue);
     m_Color = {colorScale * m_GlobalColor.x * m_Color.x, colorScale * m_GlobalColor.y * m_Color.y,
                colorScale * m_GlobalColor.z * m_Color.z};

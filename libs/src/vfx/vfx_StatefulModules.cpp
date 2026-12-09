@@ -197,7 +197,7 @@ f32 GpuNoiseModule::CalcWaveSum(f32 phase, f32 frequency) const {
 
 void GpuNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const ParticleCpuSlot& slot = *particle.pCpuSlot;
-    const nn::util::Float3 strength = m_NoiseStrength.Evaluate();
+    const nn::util::Float3 strength = m_NoiseStrength.Evaluate({info.pEmitter, particle.index});
     const f32 time = info.pEmitter->GetTime();
     const f32 speed = *m_pSpeed;
     const f32 distribution = *m_pDistribution;

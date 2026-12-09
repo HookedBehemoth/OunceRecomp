@@ -8,6 +8,13 @@
 
 namespace nn::vfx {
 
+/// The particle a value per particle is read for (a curve over the particle's age or life). The engine passes the
+/// module or renderer that asks and the particle's index; their particle readers are their emitter's.
+struct ChannelParticle {
+    const Emitter* pEmitter = nullptr;
+    s32 index = 0;
+};
+
 /// An animated integer
 class IntChannel {
 public:
@@ -15,7 +22,8 @@ public:
         const Module* pModule = nullptr;
         s32 particleIndex = 0;
     };
-    /// f_812c9aa0 (vfx_Curve.cpp, for the ways the game's effect files use)
+    /// f_812c9aa0 (vfx_Curve.cpp, for the ways the game's effect files use): a curve per particle reads the module's
+    /// emitter's particle
     s32 Evaluate(const Args& args) const;
 
 private:
@@ -30,6 +38,8 @@ struct FloatChannelRef {
 
     /// Its value now (f_812c6660; vfx_Curve.cpp, for the ways the game's effect files use)
     f32 Evaluate() const;
+    /// The same for a particle: a curve over its age or life reads its values
+    f32 Evaluate(const ChannelParticle& particle) const;
 };
 struct Float3ChannelRef {
     nn::util::Float3 range[2] = {};
@@ -37,6 +47,8 @@ struct Float3ChannelRef {
 
     /// Its value now (f_812c8760; vfx_Curve.cpp, for the ways the game's effect files use)
     nn::util::Float3 Evaluate() const;
+    /// The same for a particle: a curve over its age or life reads its values
+    nn::util::Float3 Evaluate(const ChannelParticle& particle) const;
 };
 struct IntChannelRef {
     s32 range[2] = {};

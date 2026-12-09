@@ -1,6 +1,7 @@
 // Storing a particle's values (ParticleAccessor) and finding a free particle record.
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_System.h"
@@ -95,6 +96,20 @@ void Emitter::SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, con
     *pValue = value;
     buffer.dirtyBegin = std::min(buffer.dirtyBegin, index);
     buffer.dirtyEnd = std::max(buffer.dirtyEnd, index);
+}
+
+f32 Emitter::GetParticleFloat(const ParticleAttributeRef& attr, s32 index) const {
+    if (const f32* pSlot = GetSlotFloat(attr.source, &m_pLifeSlots[index], &m_pCpuSlots[index])) return *pSlot;
+    if (attr.pBuffer != m_pParticleAttributes) std::abort();
+    const ParticleAttributeBuffer& buffer = *m_pParticleAttributes;
+    return *reinterpret_cast<const f32*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
+}
+
+s32 Emitter::GetParticleInt(const ParticleAttributeRef& attr, s32 index) const {
+    if (attr.source == ParticleAttributeSource_Lifespan) return m_pLifeSlots[index].lifespan;
+    if (attr.pBuffer != m_pParticleAttributes) std::abort();
+    const ParticleAttributeBuffer& buffer = *m_pParticleAttributes;
+    return *reinterpret_cast<const s32*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
 }
 
 s32 Emitter::FindDeadRecord(s32 start) const {

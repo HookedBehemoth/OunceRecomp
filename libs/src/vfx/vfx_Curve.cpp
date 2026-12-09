@@ -1,6 +1,7 @@
-// The values that change with the emitter's time, every frame (ParticleAttributeBuffer::UpdateAnimations, f_812f5340) and
-// an animated integer (IntChannel::Evaluate, f_812c9aa0). The engine has one case per number of keys, and cases for values
-// that nothing in the game's effect files uses: only the curves by keys are here.
+// The values that change with the emitter's time, every frame (ParticleAttributeBuffer::UpdateAnimations, f_812f5340),
+// the curves over a particle's age or life (the channel refs' and IntChannel's Evaluate with a particle) and an animated
+// integer (IntChannel::Evaluate, f_812c9aa0). The engine has one case per number of keys, and cases for values that
+// nothing in the game's effect files uses: only the curves by keys are here.
 #include <cmath>
 #include <cstdlib>
 #include <type_traits>
@@ -59,6 +60,17 @@ decltype(Key::value) EvaluateLooped(const Key* pKeys, f32 time, f32 random, f32 
     return Evaluate<Key, Style, Count>(pKeys, std::fmod(std::fma(period, start, time), period));
 }
 
+// A curve over a particle's life: its age as a part of its lifespan
+template <typename Key, CurveStyle Style, s32 Count>
+decltype(Key::value) EvaluateLife(const Key* pKeys, s32 lifespan, f32 time, f32 birthTime) {
+    return Evaluate<Key, Style, Count>(pKeys, (time - birthTime) / static_cast<f32>(lifespan));
+}
+
+template <typename Key, CurveStyle Style, s32 Count>
+AnyCurveFunction LifeFunction() {
+    return reinterpret_cast<AnyCurveFunction>(&EvaluateLife<Key, Style, Count>);
+}
+
 template <typename Key, CurveStyle Style, CurveLoop Loop, s32 Count>
 AnyCurveFunction Function() {
     if constexpr (Loop == CurveLoop::None) {
@@ -93,6 +105,11 @@ const CurveFunctionEntry CurveFunctions[] = {
     {0x34d6e7fcc2186045ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 7>()},
     {0x3f0644511b8758beull, Function<FloatKey, CurveStyle::Linear, CurveLoop::Loop, 8>()},
     {0x3b69dd265fd979b3ull, Function<FloatKey, CurveStyle::Linear, CurveLoop::RandomStart, 13>()},
+    {0x7e494d9c38cb9d5eull, LifeFunction<FloatKey, CurveStyle::Linear, 2>()},
+    {0xe23db7e95a8ec0aaull, LifeFunction<FloatKey, CurveStyle::Linear, 3>()},
+    {0xd409fb94d57bbb3aull, LifeFunction<FloatKey, CurveStyle::Linear, 4>()},
+    {0x21d7c608865122c3ull, LifeFunction<FloatKey, CurveStyle::Linear, 5>()},
+    {0x6bebb7adaf7abb58ull, LifeFunction<FloatKey, CurveStyle::Linear, 6>()},
     {0x742c2ded232b4fa9ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 3>()},
     {0xa4f4f8c577617d09ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 5>()},
     {0x6f3270a9ab9803bdull, Function<Float2Key, CurveStyle::Linear, CurveLoop::None, 6>()},
@@ -103,6 +120,8 @@ const CurveFunctionEntry CurveFunctions[] = {
     {0x82fc7960eaeadd86ull, Function<Float2Key, CurveStyle::Linear, CurveLoop::Loop, 5>()},
     {0x1b8a8a99feb47413ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 2>()},
     {0x9a7407a13394ad97ull, Function<Float3Key, CurveStyle::Step, CurveLoop::None, 2>()},
+    {0x45a4e0197e1a5f7dull, Function<Float3Key, CurveStyle::Step, CurveLoop::None, 3>()},
+    {0x734108a55983e535ull, Function<Float3Key, CurveStyle::Step, CurveLoop::None, 7>()},
     {0x53bffd5862ae32feull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 3>()},
     {0x6f0e13732da70b7eull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 4>()},
     {0x3555d6f899d6a3bbull, Function<Float3Key, CurveStyle::Linear, CurveLoop::None, 5>()},
@@ -127,10 +146,17 @@ const CurveFunctionEntry CurveFunctions[] = {
     {0xd1cd15ee67220a8aull, Function<Float3Key, CurveStyle::Linear, CurveLoop::Loop, 11>()},
     {0xa61027e8d3795ce9ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 2>()},
     {0x60f6e70e90fbfa6full, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 3>()},
+    {0x2989b99408db9084ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 5>()},
     {0xa757f0ed473a209bull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 7>()},
     {0xd2c14c18b5d18320ull, Function<Float3Key, CurveStyle::Linear, CurveLoop::RandomStart, 7>()},
     {0x1cab0fd7cd7ad6f4ull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 10>()},
     {0xca5fb33cb24c187bull, Function<Float3Key, CurveStyle::Step, CurveLoop::RandomStart, 11>()},
+    {0xfd22be1c4488f0bbull, LifeFunction<Float3Key, CurveStyle::Linear, 2>()},
+    {0xd836638eee370a96ull, LifeFunction<Float3Key, CurveStyle::Linear, 3>()},
+    {0x51d6c63d6720017bull, LifeFunction<Float3Key, CurveStyle::Linear, 4>()},
+    {0x5f23f4cb655220c3ull, LifeFunction<Float3Key, CurveStyle::Linear, 5>()},
+    {0x0414b60a056b4ddcull, LifeFunction<Float3Key, CurveStyle::Linear, 6>()},
+    {0x8b170981e2b97f92ull, LifeFunction<Float3Key, CurveStyle::Linear, 8>()},
     {0x43f31cd0c11ee14full, Function<IntKey, CurveStyle::Step, CurveLoop::None, 2>()},
     {0x47e500f73da9ac5cull, Function<IntKey, CurveStyle::Step, CurveLoop::None, 2>()},
     {0xf1b35ae9f8258eb3ull, Function<IntKey, CurveStyle::Step, CurveLoop::None, 3>()},
@@ -172,6 +198,65 @@ bool EvaluateKind(decltype(Key::value)* pOut, const ChannelAnimation& animation,
         return true;
     }
     return false;
+}
+
+// A curve over a particle's age or life: the kinds after the emitter's time ones (f_812dc3e0 and its siblings, through
+// f_812c6660 / f_812c8760 / f_812c9aa0). The particle's values are read the way the engine reads them (its
+// emitter's +0x130 and +0x158), in the engine's order. True: the kind is one of them. A function our table lacks gives
+// the value's zero (the engine has one for every id).
+template <typename Key>
+bool EvaluateParticleKind(decltype(Key::value)* pOut, const ChannelAnimation& animation, s32 firstKind,
+                          const ChannelParticle& particle) {
+    const s32 offset = animation.kind - firstKind;
+    constexpr s32 First = static_cast<s32>(CurveInputKind::ParticleAge) * CurveKindCount;
+    constexpr s32 End = (static_cast<s32>(CurveInputKind::ParticleLifeLooped) + 1) * CurveKindCount;
+    if (offset < First || offset >= End) return false;
+    const auto input = static_cast<CurveInputKind>(offset / CurveKindCount);
+    const s32 keyCount = offset % CurveKindCount + MinCurveKeyCount;
+    const auto& state = *static_cast<const CurveState<Key, AnyCurveFunction>*>(animation.pState);
+    const Key* pKeys = &state.firstKey;
+    const void* pInput = pKeys + keyCount;
+    const Emitter& emitter = *particle.pEmitter;
+    const s32 index = particle.index;
+    *pOut = {};
+    switch (input) {
+    case CurveInputKind::ParticleAge: {
+        const auto& in = *static_cast<const ParticleAgeInput*>(pInput);
+        const f32 birthTime = emitter.GetParticleFloat(in.birthTime, index);
+        if (state.pFunction == nullptr) return true;
+        *pOut = reinterpret_cast<CurveFunction<Key>>(state.pFunction)(pKeys, *in.pTime - birthTime);
+        return true;
+    }
+    case CurveInputKind::ParticleLife: {
+        const auto& in = *static_cast<const ParticleLifeInput*>(pInput);
+        const f32 birthTime = emitter.GetParticleFloat(in.birthTime, index);
+        const s32 lifespan = emitter.GetParticleInt(in.lifespan, index);
+        if (state.pFunction == nullptr) return true;
+        *pOut = reinterpret_cast<LifeCurveFunction<Key>>(state.pFunction)(pKeys, lifespan, *in.pTime, birthTime);
+        return true;
+    }
+    case CurveInputKind::ParticleAgeLooped: {
+        const auto& in = *static_cast<const LoopedParticleAgeInput*>(pInput);
+        const f32 birthTime = emitter.GetParticleFloat(in.birthTime, index);
+        const f32 random = emitter.GetParticleFloat(in.random, index);
+        // (the period is an optional the engine reads: not looped aborts)
+        if ((in.isLooped & 1) == 0) std::abort();
+        if (state.pFunction == nullptr) return true;
+        *pOut = reinterpret_cast<LoopedCurveFunction<Key>>(state.pFunction)(pKeys, *in.pTime - birthTime, random,
+                                                                            in.period);
+        return true;
+    }
+    default: {
+        const auto& in = *static_cast<const LoopedParticleLifeInput*>(pInput);
+        const f32 birthTime = emitter.GetParticleFloat(in.birthTime, index);
+        const s32 lifespan = emitter.GetParticleInt(in.lifespan, index);
+        const f32 random = emitter.GetParticleFloat(in.random, index);
+        if (state.pFunction == nullptr) return true;
+        *pOut = reinterpret_cast<LoopedLifeCurveFunction<Key>>(state.pFunction)(pKeys, lifespan, *in.pTime, birthTime,
+                                                                                random, in.period);
+        return true;
+    }
+    }
 }
 
 // The engine's value is a variant: a curve of another type than the value's aborts
@@ -226,7 +311,8 @@ AnyCurveFunction FindCurveFunction(u64 id) {
     return nullptr;
 }
 
-// The arguments are for values per particle, which no curve of the game's effect files is
+// The arguments are for values per particle: the curves over a particle's age or life are not in the list (IsAnimated,
+// vfx_Channel.cpp), their readers evaluate them with the particle
 void ParticleAttributeBuffer::UpdateAnimations(const AttributeUpdateArgs&) {
     if (isAnimatedValueListReady != 1) return;
     for (s32 i = 0; i < animatedValueCount; ++i) {
@@ -246,6 +332,12 @@ f32 FloatChannelRef::Evaluate() const {
     return result;
 }
 
+f32 FloatChannelRef::Evaluate(const ChannelParticle& particle) const {
+    f32 result = 0.0f;
+    if (EvaluateParticleKind<FloatKey>(&result, *pAnimation, AnimationKind_Float, particle)) return result;
+    return Evaluate();
+}
+
 nn::util::Float3 Float3ChannelRef::Evaluate() const {
     if (pAnimation->kind == AnimationKind_ConstantFloat3) return *static_cast<const nn::util::Float3*>(pAnimation->pState);
     nn::util::Float3 result{};
@@ -253,9 +345,19 @@ nn::util::Float3 Float3ChannelRef::Evaluate() const {
     return result;
 }
 
-s32 IntChannel::Evaluate(const Args&) const {
+nn::util::Float3 Float3ChannelRef::Evaluate(const ChannelParticle& particle) const {
+    nn::util::Float3 result{};
+    if (EvaluateParticleKind<Float3Key>(&result, *pAnimation, AnimationKind_Float3, particle)) return result;
+    return Evaluate();
+}
+
+s32 IntChannel::Evaluate(const Args& args) const {
     if (m_Animation.kind == AnimationKind_ConstantInt) return *static_cast<const s32*>(m_Animation.pState);
     s32 result = 0;
+    if (args.pModule != nullptr &&
+        EvaluateParticleKind<IntKey>(&result, m_Animation, AnimationKind_Int, {args.pModule->GetEmitter(), args.particleIndex})) {
+        return result;
+    }
     EvaluateKind<IntKey>(&result, m_Animation, AnimationKind_Int, AnimationKind_IntLooped);
     return result;
 }

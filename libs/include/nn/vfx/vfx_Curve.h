@@ -39,6 +39,13 @@ template <typename Key>
 using CurveFunction = decltype(Key::value) (*)(const Key* pKeys, f32 time);
 template <typename Key>
 using LoopedCurveFunction = decltype(Key::value) (*)(const Key* pKeys, f32 time, f32 random, f32 period);
+/// A curve over a particle's life: the function takes the lifespan, the time and the birth time and divides the age by
+/// the lifespan itself
+template <typename Key>
+using LifeCurveFunction = decltype(Key::value) (*)(const Key* pKeys, s32 lifespan, f32 time, f32 birthTime);
+template <typename Key>
+using LoopedLifeCurveFunction = decltype(Key::value) (*)(const Key* pKeys, s32 lifespan, f32 time, f32 birthTime,
+                                                          f32 random, f32 period);
 
 /// The curve functions' kinds (the id in the effect file picks one: f_81464fd0)
 enum class CurveStyle {

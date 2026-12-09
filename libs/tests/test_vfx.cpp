@@ -1059,7 +1059,38 @@ void TestVfxBlurPrimitive() {
 
 }  // namespace
 
+// The curves over a particle's life take the lifespan, the time and the birth time; the age is a part of the lifespan
+void TestParticleCurves() {
+    using nn::vfx::Float3Key;
+    using nn::vfx::FloatKey;
+    const auto pFloat3 = reinterpret_cast<nn::vfx::LifeCurveFunction<Float3Key>>(nn::vfx::FindCurveFunction(0xfd22be1c4488f0bbull));
+    NN_TEST_CHECK(pFloat3 != nullptr);
+    Float3Key keys3[2]{};
+    keys3[1].value = {1.0f, 2.0f, 4.0f};
+    keys3[1].time = 1.0f;
+    const nn::util::Float3 mid = pFloat3(keys3, 10, 15.0f, 10.0f);
+    NN_TEST_CHECK(mid.x == 0.5f && mid.y == 1.0f && mid.z == 2.0f);
+    const nn::util::Float3 end = pFloat3(keys3, 10, 40.0f, 10.0f);
+    NN_TEST_CHECK(end.x == 1.0f && end.z == 4.0f);
+
+    const auto pFloat = reinterpret_cast<nn::vfx::LifeCurveFunction<FloatKey>>(nn::vfx::FindCurveFunction(0x7e494d9c38cb9d5eull));
+    NN_TEST_CHECK(pFloat != nullptr);
+    const FloatKey keys[2] = {{2.0f, 0.0f}, {4.0f, 1.0f}};
+    NN_TEST_CHECK(pFloat(keys, 4, 3.0f, 2.0f) == 2.5f);
+
+    // Navi's colour: over the age, looped from a random start
+    const auto pLooped = reinterpret_cast<nn::vfx::LoopedCurveFunction<Float3Key>>(nn::vfx::FindCurveFunction(0x2989b99408db9084ull));
+    NN_TEST_CHECK(pLooped != nullptr);
+    Float3Key keys5[5]{};
+    for (int i = 0; i < 5; ++i) {
+        keys5[i].value = {static_cast<f32>(i), 0.0f, 0.0f};
+        keys5[i].time = static_cast<f32>(i);
+    }
+    NN_TEST_CHECK(pLooped(keys5, 1.0f, 0.5f, 4.0f).x == 3.0f);
+}
+
 int main() {
+    TestParticleCurves();
     TestTemporaryBufferUpload();
     TestVfxBlurPrimitive();
     TestVfxBlurModule();
