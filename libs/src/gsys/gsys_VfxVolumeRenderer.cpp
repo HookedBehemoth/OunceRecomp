@@ -22,7 +22,7 @@
 namespace gsys {
 namespace {
 
-// The resource (f_808807d0): the base resource's data, owner and variations at the engine's places, and the draw pass;
+// The resource (f_808807d0): the base resource's data, owner and variations' indexes, and the draw pass;
 // the states, variations and mesh it also sets up are for a draw the area does not need, and libs makes no draw
 // modules for it. libs' draw code reads it as a MeshResource (vfx_RendererResources.h)
 class VolumeResource final : public nn::vfx::MeshResource {
@@ -36,15 +36,15 @@ public:
             const u64 index = std::strtoul(pNumber, nullptr, 10);
             if (index < std::size(variationIndex)) variationIndex[index] = static_cast<s8>(i);
         }
-        Put(kDataOffset, &data);
-        Put(kOwnerOffset, info.pOwner);
+        pData = &data;
+        pOwner = info.pOwner;
         FindInt(&pDrawPass, "DrawPass/DrawPass");
         if (pDrawPass == nullptr) pDrawPass = &kNoDrawPass;
-        reservedEc[0] = 1;   // ready
+        SetSetUp(true);
         return true;
     }
-    std::string_view GetName() const override { return GetData().pTypeName; }
-    nn::vfx::EmitterOwner* GetOwner() const override { return Get<nn::vfx::EmitterOwner*>(kOwnerOffset); }
+    std::string_view GetName() const override { return pData->pTypeName; }
+    nn::vfx::EmitterOwner* GetOwner() const override { return pOwner; }
     nn::vfx::AlignedSize GetRendererSize() override;
     nn::vfx::Renderer* CreateRenderer(nn::vfx::RendererCreateInfo& info) override;
 
@@ -53,7 +53,7 @@ public:
     const nn::vfx::TextureResource* FindSamplerTexture(s32 index) const {
         char name[0x80];
         std::snprintf(name, sizeof(name), "NnVfx3SamplerTexture%d", index);
-        const nn::vfx::NameTable& table = GetData().textures;
+        const nn::vfx::NameTable& table = pData->textures;
         const s32 found = table.Find(name);
         if (found < 0 || GetOwner() == nullptr) return nullptr;
         const u64 id = std::strtoull(table.GetValue<const char*>(found), nullptr, 10);
@@ -61,21 +61,7 @@ public:
     }
 
 private:
-    static constexpr u32 kDataOffset = 0x28;    // the base resource's pData and pOwner (ShaderResourceBase's places)
-    static constexpr u32 kOwnerOffset = 0x30;
     static constexpr s32 kNoDrawPass = 0;       // when the file has none (the game would read null)
-
-    template <typename T>
-    void Put(u32 offset, T value) {
-        std::memcpy(reinterpret_cast<u8*>(this) + offset, &value, sizeof(T));
-    }
-    template <typename T>
-    T Get(u32 offset) const {
-        T value;
-        std::memcpy(&value, reinterpret_cast<const u8*>(this) + offset, sizeof(T));
-        return value;
-    }
-    const nn::vfx::RendererData& GetData() const { return *Get<const nn::vfx::RendererData*>(kDataOffset); }
 };
 
 // The renderer (vtable g_84b3f0a0, fluid_area_ctor): from +0x1c8 the fluid's record of the area, then what the area

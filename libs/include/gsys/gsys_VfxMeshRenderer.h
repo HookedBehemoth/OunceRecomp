@@ -4,6 +4,7 @@
 
 namespace nn::vfx {
 class Primitive;
+struct InitContext;
 }
 
 namespace gsys {
@@ -15,5 +16,7 @@ void BindVfxMeshResource(const nn::vfx::RendererResource& resource, const nn::vf
                          nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info);
 /// The radial blur's draw, after the binds (f_805e5bd0). The volumes' renderer only binds (vfx_volume_renderer_draw)
 void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer* pCmd, nn::vfx::RenderInfo& info);
+/// The radial blur's resource (RadialBlurRenderer; the engine's from the sets' heap), for VfxModuleFactory
+nn::vfx::RendererResource* CreateVfxRadialBlurResource(nn::vfx::InitContext* pContext);
 
 }  // namespace gsys

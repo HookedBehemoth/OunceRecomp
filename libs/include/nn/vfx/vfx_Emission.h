@@ -50,6 +50,16 @@ struct Float3ChannelRef {
     /// The same for a particle: a curve over its age or life, or a pick by its random number, reads its values
     nn::util::Float3 Evaluate(const ChannelParticle& particle) const;
 };
+struct Float2ChannelRef {
+    nn::util::Float2 range[2] = {};
+    const ChannelAnimation* pAnimation = nullptr;
+
+    /// Its value now (f_812c7610; vfx_Curve.cpp, for the ways the game's effect files use)
+    nn::util::Float2 Evaluate() const;
+    /// The same for a particle: a curve over its age or life reads its values
+    nn::util::Float2 Evaluate(const ChannelParticle& particle) const;
+};
+static_assert(sizeof(Float2ChannelRef) == 0x18);
 struct IntChannelRef {
     s32 range[2] = {};
     const IntChannel* pChannel = nullptr;

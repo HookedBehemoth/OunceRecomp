@@ -234,6 +234,7 @@ struct EmitterStateInfo;
 struct GpuWriteInfo;
 enum EmitterState : s32;
 struct FloatChannelRef;
+struct Float2ChannelRef;
 struct Float3ChannelRef;
 struct IntChannelRef;
 struct ParticleAttributeRef;
@@ -492,7 +493,10 @@ public:
     void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id);
     // A channel's range and animation by the same name (f_81254870 / f_81254a30, its vtable +0x210 / +0x220)
     FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);
+    FindResult FindFloat2Channel(Float2ChannelRef* pOut, std::string_view name);   // f_81254950 (+0x218)
     FindResult FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name);
+    /// A Float2 among its emitter's values that it writes (f_81253680, +0x1a8)
+    FindResult FindWritableFloat2(nn::util::Float2** ppOut, std::string_view name);
 
     /// The modules' events (vtable +0x4d0 to +0x4f0): the start of those with it, then each list's
     bool StartModules(RendererSecondStartInfo& info);

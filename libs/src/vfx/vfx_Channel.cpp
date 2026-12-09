@@ -874,6 +874,17 @@ void ReadFloatRange(f32* pOut, const AttributeChannelDesc& desc) {   // f_812c5d
     }
 }
 
+void ReadFloat2Range(nn::util::Float2* pOut, const AttributeChannelDesc& desc) {   // f_812c5e40
+    const ChannelKind kind = desc.GetChannelKind();
+    if (IsInGroup(kind, ChannelKind::Float2, 10)) {
+        pOut[0] = pOut[1] = ReadFloat2(desc);
+    } else if (kind == ChannelKind::Float2Curve + -1 || kind == ChannelKind::Float2Curve) {
+        const auto& curve = static_cast<const CurveDesc<Float2FileKey>&>(desc);
+        pOut[0] = curve.minimum;
+        pOut[1] = curve.maximum;
+    }
+}
+
 void ReadFloat3Range(nn::util::Float3* pOut, const AttributeChannelDesc& desc) {   // f_812c5fb0
     const ChannelKind kind = desc.GetChannelKind();
     if (IsInGroup(kind, ChannelKind::Float3, 22)) {

@@ -132,7 +132,7 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
     const u32 pictureHeight = picture.shape.type == k2dArray ? picture.shape.height : std::max<u32>(picture.shape.height, 1);
     const agl::record::Size size = {static_cast<f32>(pictureWidth), static_cast<f32>(pictureHeight)};
     const f32 side = std::min(size.width, size.height);
-    const agl::record::Size small = {view.angleScale * kPi * side, side * view.distanceScale};
+    const agl::record::Size small = {view.polarTexScale[0] * kPi * side, side * view.polarTexScale[1]};
     if (view.pTexture != nullptr) FreeTexture(view);
     agl::DynamicTextureDesc desc;
     desc.pName = "radial_blur_half_buffer";
@@ -152,8 +152,18 @@ void ColorCopyPass::EndTargets::Draw(agl::DrawHolder& holder, u32 viewSlot, cons
         agl::record::SetViewport(holder, buffer.viewport, buffer.buffer);
 
         view.block.FlipCopy();
-        const f32 values[12] = {size.width,    size.height,    small.width,   small.height,  view.center[0], view.center[1],
-                                view.unk10[0], view.unk10[1], view.unk18,     0.0f,          0.0f,           0.0f};
+        const f32 values[12] = {size.width,
+                                size.height,
+                                small.width,
+                                small.height,
+                                view.innerEllipseScale[0],
+                                view.innerEllipseScale[1],
+                                view.innerEllipseOffset[0],
+                                view.innerEllipseOffset[1],
+                                view.samplePixelScale,
+                                0.0f,
+                                0.0f,
+                                0.0f};
         nn::util::CopyMemory(view.block.GetMemberAddress(0), values, sizeof values);
         view.block.FlushCurrentCopy();
 

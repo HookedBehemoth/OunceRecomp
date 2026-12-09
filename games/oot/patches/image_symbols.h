@@ -242,6 +242,7 @@ IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
 IMAGE_ALIAS(0x84e5e258, gsys::s_pRmGraphicsState);
 IMAGE_DATA(0x84ea1b70, void *, hr_pLayerSystem);
 IMAGE_DATA(0x84eb50a8, void *, hr_pPipelineList);
+IMAGE_ALIAS(0x84eb50a8, gsys::s_pRmRoot);
 IMAGE_DATA(0x84ea1bc8, void *, hr_pPrimitiveVertexArrays);
 IMAGE_DATA(0x84ea1b98, void *, hr_pPrimitiveMeshes);
 IMAGE_ALIAS(0x83f28f8c, engine::pBlitUnkA);

@@ -8,6 +8,7 @@
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_RendererResources.h"
 
 namespace nn::vfx {
 namespace {
@@ -129,14 +130,19 @@ void FindVertexBufferSlot(VertexBufferSlot* pSlot, const nn::gfx::Shader* pShade
     }
 }
 
-void FindShaderSlots(VariationRecord* pVariation) {
+// The set's and the emitter's buffers (f_801a28b0)
+void FindEmitterBufferSlots(VariationRecord* pVariation) {
     const nn::gfx::Shader* pShader = pVariation->pShader;
     FindBufferSlots(&pVariation->esetOwnerBlock, pShader, "NnVfx3EmitterSetResourceChannel");
     FindBufferSlots(&pVariation->esetBlock, pShader, "NnVfx3EmitterSetInstanceChannel");
     FindBufferSlots(&pVariation->emitterOwnerBlock, pShader, "NnVfx3EmitterResourceChannel");
     FindBufferSlots(&pVariation->emitterBlock, pShader, "NnVfx3EmitterInstanceChannel");
     FindBufferSlots(&pVariation->emitterBlock4f0, pShader, "NnVfx3EmitterInstanceNativeChannel");
-    FindSlots(pVariation->viewSlots, pShader, SlotKind_ConstantBuffer, "NnVfx3ViewParam");
+}
+
+void FindShaderSlots(VariationRecord* pVariation) {
+    FindEmitterBufferSlots(pVariation);
+    FindSlots(pVariation->viewSlots, pVariation->pShader, SlotKind_ConstantBuffer, "NnVfx3ViewParam");
 }
 
 void FindCustomShaderSlots(VariationRecord* pVariation) {
@@ -154,6 +160,152 @@ void ClearBlocks(VariationRecord* pVariation) {
                                 &pVariation->emitterBlock, &pVariation->emitterBlock4f0, &pVariation->emitterBlock288}) {
         pSlots->kind = BufferKind_None;
     }
+}
+
+// f_8087fec0's modules: one for each of the renderer's names that is a draw module. The data and the owner must be set
+bool InitDrawModules(RendererResource& resource, ResourceArray<DrawModuleResource*>* pModules, const RendererData& data,
+                     const RendererResourceInitInfo& info) {
+    s32 moduleCount = 0;
+    for (s32 i = 0; i < data.modules.count; ++i) moduleCount += info.pFactory->IsDrawModule(data.modules[i]);
+    if (!InitArray(pModules, *info.pContext->GetHostHeap(), moduleCount, alignof(DrawModuleResource*))) return false;
+
+    const DrawModuleInitInfo moduleInfo{info.pContext, info.pGpuInfo, info.pOwner, &resource, info.unk20};
+    s32 moduleIndex = 0;
+    for (s32 i = 0; i < data.modules.count; ++i) {
+        const char* pName = data.modules[i];
+        if (!info.pFactory->IsDrawModule(pName)) continue;
+        DrawModuleResource* pModule =
+            info.pFactory->CreateDrawModule(info.pContext, pName, info.pGpuInfo, "RendererModuleResourceBase");
+        pModules->pItems[moduleIndex] = pModule;
+        if (pModule == nullptr || !pModule->Init(pName, moduleInfo)) return false;
+        ++moduleIndex;
+    }
+    return true;
+}
+
+// f_8087fa20's modules
+void FinalizeDrawModules(RendererResource& resource, ResourceArray<DrawModuleResource*>* pModules,
+                         const RendererFinalizeInfo& info) {
+    Heap& heap = *info.pContext->GetHostHeap();
+    if (pModules->isSetUp != 1) return;
+    const DrawModuleFinalizeInfo moduleInfo{info.pContext, &resource, info.userData};
+    for (s32 i = 0; i < pModules->count; ++i) {
+        DrawModuleResource* pModule = pModules->pItems[i];
+        if (pModule == nullptr) continue;
+        pModule->Finalize(moduleInfo);
+        heap.Free(pModule);
+    }
+    if (pModules->pItems != nullptr) heap.Free(pModules->pItems);
+    *pModules = {};
+}
+
+// The variations' indexes by the number in their names
+void InitVariationIndexes(s8 (&indexes)[ShaderResourceBase::MaxVariations], const RendererData& data) {
+    std::fill(std::begin(indexes), std::end(indexes), static_cast<s8>(-1));
+    for (s32 i = 0; i < data.variations.count; ++i) {
+        const char* pNumber = data.variations.ppNames[i] + 1;   // after the "_"
+        indexes[std::strtoul(pNumber, nullptr, 10)] = static_cast<s8>(i);
+    }
+}
+
+bool InitBlendState(RendererResource& resource, RenderStates* pStates, const RendererResourceInitInfo& info) {
+    constexpr u64 BlendStateAlignment = 0x10;
+    const u8* pIsBlendEnabled = nullptr;
+    const s32* pBlendType = nullptr;
+    const FindResult blendEnabled = resource.FindBool(&pIsBlendEnabled, "RenderSettings/IsBlendEnabled");
+    const FindResult blendType = resource.FindInt(&pBlendType, "RenderSettings/BlendType");
+    if (blendEnabled != FindResult::Found || blendType != FindResult::Found) return false;
+
+    nn::gfx::BlendTargetStateInfo targetInfo;
+    if (*pIsBlendEnabled) {
+        targetInfo.flags |= nn::gfx::BlendTargetStateInfo::Flag_Blend;
+        SetBlendType(&targetInfo, static_cast<u32>(*pBlendType));
+    }
+    nn::gfx::BlendStateInfo blendInfo;
+    blendInfo.targetCount = 1;
+    blendInfo.pTargets = &targetInfo;
+    const u64 memorySize = blendInfo.CalcMemorySize();
+    pStates->pBlendStateMemory = info.pContext->GetHostHeap()->Allocate(memorySize, BlendStateAlignment);
+    pStates->blendState.SetMemory(pStates->pBlendStateMemory, memorySize);
+    nn::gfx::InitializeState(&pStates->blendState, info.pContext->pDevice, blendInfo);
+    return true;
+}
+
+// The depth, blend and rasterizer states from the renderer's values. False: a value is missing
+bool InitRenderStates(RendererResource& resource, RenderStates* pStates, const RendererResourceInitInfo& info) {
+    const nn::gfx::Device* pDevice = info.pContext->pDevice;
+    const u8* pIsTestEnabled = nullptr;
+    const s32* pTestType = nullptr;
+    const u8* pIsWriteEnabled = nullptr;
+    const FindResult testEnabled = resource.FindBool(&pIsTestEnabled, "RenderSettings/IsZBufferTestEnabled");
+    const FindResult testType = resource.FindInt(&pTestType, "RenderSettings/ZBufferTestPassType");
+    const FindResult writeEnabled = resource.FindBool(&pIsWriteEnabled, "RenderSettings/IsZBufferWriteEnabled");
+    if (testEnabled != FindResult::Found || testType != FindResult::Found || writeEnabled != FindResult::Found) {
+        return false;
+    }
+    nn::gfx::DepthStencilStateInfo depthInfo;
+    if (*pIsTestEnabled) depthInfo.flags |= nn::gfx::DepthStencilStateInfo::Flag_DepthTest;
+    if (*pIsWriteEnabled) depthInfo.flags |= nn::gfx::DepthStencilStateInfo::Flag_DepthWrite;
+    depthInfo.compareFunction = ToCompareFunction(static_cast<u32>(*pTestType));
+    nn::gfx::InitializeState(&pStates->depthStencilState, pDevice, depthInfo);
+
+    if (!InitBlendState(resource, pStates, info)) return false;
+
+    const s32* pDisplaySurfaceType = nullptr;
+    if (resource.FindInt(&pDisplaySurfaceType, "DisplaySurfaceType/DisplaySurfaceType") != FindResult::Found) {
+        return false;
+    }
+    nn::gfx::RasterizerStateInfo rasterizerInfo;
+    rasterizerInfo.cullMode = ToCullMode(*pDisplaySurfaceType);
+    rasterizerInfo.flags |= nn::gfx::RasterizerStateInfo::Flag_Scissor;
+    nn::gfx::InitializeState(&pStates->rasterizerState, pDevice, rasterizerInfo);
+    return true;
+}
+
+// What the mesh's vertices look like for the variation's shader
+bool InitVertexInput(VariationRecord& variation, Primitive& primitive, const RendererResourceInitInfo& info) {
+    constexpr u64 VertexBufferInfoAlignment = 4;
+    constexpr u64 VertexStateAlignment = 8;
+    Allocator& allocator = *info.pContext->GetHostHeap();
+    const s32 bufferCount = primitive.GetVertexBufferCount();
+    if (!InitArray(&variation.vertexBuffers, allocator, bufferCount, VertexBufferInfoAlignment)) return false;
+    const s32 attributeCount = primitive.GetVertexAttributeCount(variation.pShader);
+    if (!InitArray(&variation.vertexAttributes, allocator, attributeCount,
+                   alignof(nn::gfx::VertexAttributeStateInfo))) {
+        return false;
+    }
+    primitive.GetVertexInput(variation.vertexAttributes.pItems, variation.vertexAttributes.count,
+                             variation.vertexBuffers.pItems, variation.vertexBuffers.count, variation.pShader);
+
+    nn::gfx::VertexStateInfo stateInfo;
+    stateInfo.attributeCount = static_cast<u16>(variation.vertexAttributes.count);
+    stateInfo.bufferCount = static_cast<u16>(variation.vertexBuffers.count);
+    stateInfo.pAttributes = variation.vertexAttributes.pItems;
+    stateInfo.pBuffers = variation.vertexBuffers.pItems;
+    const u64 memorySize = stateInfo.CalcMemorySize();
+    if (memorySize != 0) {
+        void* pMemory = allocator.Allocate(memorySize, VertexStateAlignment);
+        variation.pVertexStateMemory = pMemory;
+        variation.vertexStateMemorySize = memorySize;
+        variation.vertexState.SetMemory(pMemory, memorySize);
+    }
+    nn::gfx::InitializeState(&variation.vertexState, info.pContext->pDevice, stateInfo, nullptr);
+    return true;
+}
+
+// The first mesh of the renderer's file: its number, then the owner's set's file's mesh of it. Null: none
+Primitive* FindFirstMesh(const RendererData& data, const EmitterOwner& owner) {
+    if (data.meshes.count <= 0) return nullptr;
+    const s32 meshIndex = data.meshes.Find(data.meshes.ppNames[0]);
+    const u64 meshId = ParseNumber(data.meshes.GetValue<const char*>(meshIndex));
+    return FindPrimitive(owner, meshId);
+}
+
+template <typename T>
+void FreeArray(Heap& heap, ResourceArray<T>* pArray) {
+    if (pArray->isSetUp != 1) return;
+    if (pArray->pItems != nullptr) heap.Free(pArray->pItems);
+    *pArray = {};
 }
 
 }  // namespace
@@ -199,81 +351,18 @@ void ShaderResourceBase::InitBase(const RendererData& data, const RendererResour
 }
 
 bool ShaderResourceBase::InitModules(const RendererData& data, const RendererResourceInitInfo& info) {
-    std::fill(std::begin(variationIndex), std::end(variationIndex), static_cast<s8>(-1));
+    InitVariationIndexes(variationIndex, data);
     pData = &data;
     pOwner = info.pOwner;
-    for (s32 i = 0; i < data.variations.count; ++i) {
-        const char* pNumber = data.variations.ppNames[i] + 1;   // after the "_"
-        variationIndex[std::strtoul(pNumber, nullptr, 10)] = static_cast<s8>(i);
-    }
-
-    s32 moduleCount = 0;
-    for (s32 i = 0; i < data.modules.count; ++i) moduleCount += info.pFactory->IsDrawModule(data.modules[i]);
-    if (!InitArray(&modules, *info.pContext->GetHostHeap(), moduleCount, alignof(DrawModuleResource*))) return false;
-
-    const DrawModuleInitInfo moduleInfo{info.pContext, info.pGpuInfo, info.pOwner, this, info.unk20};
-    s32 moduleIndex = 0;
-    for (s32 i = 0; i < data.modules.count; ++i) {
-        const char* pName = data.modules[i];
-        if (!info.pFactory->IsDrawModule(pName)) continue;
-        DrawModuleResource* pModule =
-            info.pFactory->CreateDrawModule(info.pContext, pName, info.pGpuInfo, "RendererModuleResourceBase");
-        modules.pItems[moduleIndex] = pModule;
-        if (pModule == nullptr || !pModule->Init(pName, moduleInfo)) return false;
-        ++moduleIndex;
-    }
-    return true;
+    return InitDrawModules(*this, &modules, data, info);
 }
 
 bool ShaderResourceBase::InitStates(RenderStates* pStates, const RendererResourceInitInfo& info) {
-    const nn::gfx::Device* pDevice = info.pContext->pDevice;
-    const u8* pIsTestEnabled = nullptr;
-    const s32* pTestType = nullptr;
-    const u8* pIsWriteEnabled = nullptr;
-    const FindResult testEnabled = FindBool(&pIsTestEnabled, "RenderSettings/IsZBufferTestEnabled");
-    const FindResult testType = FindInt(&pTestType, "RenderSettings/ZBufferTestPassType");
-    const FindResult writeEnabled = FindBool(&pIsWriteEnabled, "RenderSettings/IsZBufferWriteEnabled");
-    if (testEnabled != FindResult::Found || testType != FindResult::Found || writeEnabled != FindResult::Found) {
-        return false;
-    }
-    nn::gfx::DepthStencilStateInfo depthInfo;
-    if (*pIsTestEnabled) depthInfo.flags |= nn::gfx::DepthStencilStateInfo::Flag_DepthTest;
-    if (*pIsWriteEnabled) depthInfo.flags |= nn::gfx::DepthStencilStateInfo::Flag_DepthWrite;
-    depthInfo.compareFunction = ToCompareFunction(static_cast<u32>(*pTestType));
-    nn::gfx::InitializeState(&pStates->depthStencilState, pDevice, depthInfo);
-
-    if (!InitBlendState(pStates, info)) return false;
-
-    const s32* pDisplaySurfaceType = nullptr;
-    if (FindInt(&pDisplaySurfaceType, "DisplaySurfaceType/DisplaySurfaceType") != FindResult::Found) return false;
-    nn::gfx::RasterizerStateInfo rasterizerInfo;
-    rasterizerInfo.cullMode = ToCullMode(*pDisplaySurfaceType);
-    rasterizerInfo.flags |= nn::gfx::RasterizerStateInfo::Flag_Scissor;
-    nn::gfx::InitializeState(&pStates->rasterizerState, pDevice, rasterizerInfo);
-    return true;
+    return InitRenderStates(*this, pStates, info);
 }
 
 bool ShaderResourceBase::InitBlendState(RenderStates* pStates, const RendererResourceInitInfo& info) {
-    constexpr u64 BlendStateAlignment = 0x10;
-    const u8* pIsBlendEnabled = nullptr;
-    const s32* pBlendType = nullptr;
-    const FindResult blendEnabled = FindBool(&pIsBlendEnabled, "RenderSettings/IsBlendEnabled");
-    const FindResult blendType = FindInt(&pBlendType, "RenderSettings/BlendType");
-    if (blendEnabled != FindResult::Found || blendType != FindResult::Found) return false;
-
-    nn::gfx::BlendTargetStateInfo targetInfo;
-    if (*pIsBlendEnabled) {
-        targetInfo.flags |= nn::gfx::BlendTargetStateInfo::Flag_Blend;
-        SetBlendType(&targetInfo, static_cast<u32>(*pBlendType));
-    }
-    nn::gfx::BlendStateInfo blendInfo;
-    blendInfo.targetCount = 1;
-    blendInfo.pTargets = &targetInfo;
-    const u64 memorySize = blendInfo.CalcMemorySize();
-    pStates->pBlendStateMemory = info.pContext->GetHostHeap()->Allocate(memorySize, BlendStateAlignment);
-    pStates->blendState.SetMemory(pStates->pBlendStateMemory, memorySize);
-    nn::gfx::InitializeState(&pStates->blendState, info.pContext->pDevice, blendInfo);
-    return true;
+    return nn::vfx::InitBlendState(*this, pStates, info);
 }
 
 bool ShaderResourceBase::InitVariationArray(const RendererData& data, const RendererResourceInitInfo& info) {
@@ -316,9 +405,7 @@ bool ParticleResource::InitVariations(const RendererData& data, const RendererRe
         FindVertexBufferSlot(&particleBlocks.pItems[i], variation.pShader, "NnVfx3ParticleContext");
 
         if (data.meshes.count <= 0) continue;
-        const s32 meshIndex = data.meshes.Find(data.meshes.ppNames[0]);
-        const u64 meshId = ParseNumber(data.meshes.GetValue<const char*>(meshIndex));
-        pPrimitive = FindPrimitive(*GetOwner(), meshId);
+        pPrimitive = FindFirstMesh(data, *GetOwner());
         if (pPrimitive != nullptr && !InitVertexInput(variation, info)) return false;
     }
     return true;
@@ -360,35 +447,8 @@ bool ShaderResourceBase::InitTextures(VariationRecord& variation, const Renderer
     return true;
 }
 
-// What the mesh's vertices look like for the shader
 bool ParticleResource::InitVertexInput(VariationRecord& variation, const RendererResourceInitInfo& info) {
-    constexpr u64 VertexBufferInfoAlignment = 4;
-    constexpr u64 VertexStateAlignment = 8;
-    Allocator& allocator = *info.pContext->GetHostHeap();
-    const s32 bufferCount = pPrimitive->GetVertexBufferCount();
-    if (!InitArray(&variation.vertexBuffers, allocator, bufferCount, VertexBufferInfoAlignment)) return false;
-    const s32 attributeCount = pPrimitive->GetVertexAttributeCount(variation.pShader);
-    if (!InitArray(&variation.vertexAttributes, allocator, attributeCount,
-                   alignof(nn::gfx::VertexAttributeStateInfo))) {
-        return false;
-    }
-    pPrimitive->GetVertexInput(variation.vertexAttributes.pItems, variation.vertexAttributes.count,
-                               variation.vertexBuffers.pItems, variation.vertexBuffers.count, variation.pShader);
-
-    nn::gfx::VertexStateInfo stateInfo;
-    stateInfo.attributeCount = static_cast<u16>(variation.vertexAttributes.count);
-    stateInfo.bufferCount = static_cast<u16>(variation.vertexBuffers.count);
-    stateInfo.pAttributes = variation.vertexAttributes.pItems;
-    stateInfo.pBuffers = variation.vertexBuffers.pItems;
-    const u64 memorySize = stateInfo.CalcMemorySize();
-    if (memorySize != 0) {
-        void* pMemory = allocator.Allocate(memorySize, VertexStateAlignment);
-        variation.pVertexStateMemory = pMemory;
-        variation.vertexStateMemorySize = memorySize;
-        variation.vertexState.SetMemory(pMemory, memorySize);
-    }
-    nn::gfx::InitializeState(&variation.vertexState, info.pContext->pDevice, stateInfo, nullptr);
-    return true;
+    return nn::vfx::InitVertexInput(variation, *pPrimitive, info);
 }
 
 // Looks elsewhere for the textures that the file does not have, and gives the first variation's textures to the others
@@ -502,18 +562,72 @@ void ShaderResourceBase::FinalizeBase(RenderStates* pStates, const RendererFinal
 }
 
 void ShaderResourceBase::FinalizeModules(const RendererFinalizeInfo& info) {
-    Heap& heap = *info.pContext->GetHostHeap();
-    if (modules.isSetUp == 1) {
-        const DrawModuleFinalizeInfo moduleInfo{info.pContext, this, info.userData};
-        for (s32 i = 0; i < modules.count; ++i) {
-            DrawModuleResource* pModule = modules.pItems[i];
-            if (pModule == nullptr) continue;
-            pModule->Finalize(moduleInfo);
-            heap.Free(pModule);
-        }
-        if (modules.pItems != nullptr) heap.Free(modules.pItems);
-        modules = {};
+    FinalizeDrawModules(*this, &modules, info);
+    pData = nullptr;
+    pOwner = nullptr;
+}
+
+bool MeshResource::InitMesh(const RendererData& data, const RendererResourceInitInfo& info) {
+    // The base's (f_8087fec0): the engine does not look at its result
+    InitVariationIndexes(variationIndex, data);
+    pData = &data;
+    pOwner = info.pOwner;
+    InitDrawModules(*this, &modules, data, info);
+    if (!InitRenderStates(*this, &states, info)) return false;
+
+    Allocator& allocator = *info.pContext->GetHostHeap();
+    const s32 count = data.variations.count;
+    if (count > 0) {
+        if (!InitArray(&variations, allocator, count, alignof(VariationRecord))) return false;
+        for (s32 i = 0; i < count; ++i) ClearBlocks(&variations.pItems[i]);
+        if (!InitArray(&particleBlocks, allocator, count, alignof(VertexBufferSlot))) return false;
+        for (s32 i = 0; i < count; ++i) particleBlocks.pItems[i].kind = BufferKind_None;
     }
+    for (s32 i = 0; i < count; ++i) {
+        // f_808814e0: the shader of the variation's key; no textures and no view block
+        VariationRecord& variation = variations.pItems[i];
+        const s32 keyIndex = data.variations.Find(data.variations.ppNames[i]);
+        variation.pShader = keyIndex >= 0 ? FindDrawShader(*pOwner, data.variations.GetValue<u64>(keyIndex)) : nullptr;
+        if (variation.pShader == nullptr) continue;
+        FindEmitterBufferSlots(&variation);
+        FindCustomShaderSlots(&variation);
+        FindBufferSlots(&variation.emitterBlock288, variation.pShader, "NnVfx3ParticleChannel");
+        FindVertexBufferSlot(&particleBlocks.pItems[i], variation.pShader, "NnVfx3ParticleContext");
+        if (data.meshes.count <= 0) continue;
+        pPrimitive = FindFirstMesh(data, *pOwner);
+        if (pPrimitive != nullptr && !InitVertexInput(variation, *pPrimitive, info)) return false;
+    }
+    FindInt(&pDrawPass, "DrawPass/DrawPass");
+    SetSetUp(true);
+    return true;
+}
+
+void MeshResource::FinalizeMesh(const RendererFinalizeInfo& info) {
+    SetSetUp(false);
+    Heap& heap = *info.pContext->GetHostHeap();
+    if (states.pBlendStateMemory != nullptr) {
+        heap.Free(states.pBlendStateMemory);
+        states.pBlendStateMemory = nullptr;
+    }
+    if (variations.isSetUp == 1) {
+        for (s32 i = 0; i < variations.count; ++i) {
+            VariationRecord& variation = variations.pItems[i];
+            FreeArray(heap, &variation.textures);
+            FreeArray(heap, &variation.textureSlots);
+            if (variation.vertexStateMemorySize != 0) {
+                heap.Free(variation.pVertexStateMemory);
+                variation.pVertexStateMemory = nullptr;
+                variation.vertexStateMemorySize = 0;
+                variation.vertexState.SetMemory(nullptr, 0);
+            }
+            FreeArray(heap, &variation.vertexBuffers);
+            FreeArray(heap, &variation.vertexAttributes);
+            variation.pShader = nullptr;
+        }
+        FreeArray(heap, &variations);
+    }
+    FreeArray(heap, &particleBlocks);
+    FinalizeDrawModules(*this, &modules, info);
     pData = nullptr;
     pOwner = nullptr;
 }

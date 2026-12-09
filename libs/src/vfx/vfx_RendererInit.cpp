@@ -282,6 +282,18 @@ FindResult Renderer::FindFloatChannel(FloatChannelRef* pOut, std::string_view na
     ReadFloatRange(pOut->range, *pChannel->pDesc);
     return result;
 }
+FindResult Renderer::FindFloat2Channel(Float2ChannelRef* pOut, std::string_view name) {
+    const AttributeChannel* pChannel = nullptr;
+    const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float2);
+    if (result != FindResult::Found) return result;
+    pOut->pAnimation = &pChannel->value.animation;
+    ReadFloat2Range(pOut->range, *pChannel->pDesc);
+    return result;
+}
+FindResult Renderer::FindWritableFloat2(nn::util::Float2** ppOut, std::string_view name) {
+    return m_pEmitter->FindWritableFloat2(ppOut, JoinChannelPath(m_pResource->GetName(), name));
+}
 FindResult Renderer::FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name) {
     const AttributeChannel* pChannel = nullptr;
     const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));

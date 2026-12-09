@@ -414,6 +414,20 @@ f32 FloatChannelRef::Evaluate(const ChannelParticle& particle) const {
     return Evaluate();
 }
 
+nn::util::Float2 Float2ChannelRef::Evaluate() const {
+    if (pAnimation->kind == AnimationKind_ConstantFloat2) return *static_cast<const nn::util::Float2*>(pAnimation->pState);
+    nn::util::Float2 result{};
+    EvaluateKind<Float2Key>(&result, *pAnimation, AnimationKind_Float2, AnimationKind_Float2Looped);
+    return result;
+}
+
+// (the engine's reader has no pick of Float2s that libs builds: CheckCurveFunction and the channels' set-up stop them)
+nn::util::Float2 Float2ChannelRef::Evaluate(const ChannelParticle& particle) const {
+    nn::util::Float2 result{};
+    if (EvaluateParticleKind<Float2Key>(&result, *pAnimation, AnimationKind_Float2, particle)) return result;
+    return Evaluate();
+}
+
 nn::util::Float3 Float3ChannelRef::Evaluate() const {
     if (pAnimation->kind == AnimationKind_ConstantFloat3) return *static_cast<const nn::util::Float3*>(pAnimation->pState);
     nn::util::Float3 result{};

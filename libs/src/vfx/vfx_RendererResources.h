@@ -175,27 +175,43 @@ private:
 };
 static_assert(NN_OFFSETOF(StripeCResource, pScale) == 0x158);
 
-/// gsys' resources
+/// gsys' resources: the base's fields (as ShaderResourceBase's, without its draw pass and surface), the variations, one
+/// mesh and the states
 struct MeshResource : public RendererResource {
     s8 variationIndex[ParticleResource::MaxVariations] = {};
-    u8 reserved10[0x38 - 0x10] = {};
-    ResourceArray<VariationRecord> variations{};
-    ResourceArray<VertexBufferSlot> particleBlocks{};
-    Primitive* pPrimitive = nullptr;
-    u8 reserved70[8] = {};
-    nn::gfx::BlendState blendState{};
-    nn::gfx::DepthStencilState depthStencilState{};
-    nn::gfx::RasterizerState rasterizerState{};
-    u8 reservedEc[4] = {};
-    const s32* pDrawPass = nullptr;
+    ResourceArray<DrawModuleResource*> modules{};       // +0x10
+    const RendererData* pData = nullptr;                // +0x28
+    EmitterOwner* pOwner = nullptr;                     // +0x30
+    ResourceArray<VariationRecord> variations{};        // +0x38
+    ResourceArray<VertexBufferSlot> particleBlocks{};   // +0x50
+    Primitive* pPrimitive = nullptr;                    // +0x68: the last variation's mesh
+    RenderStates states{};                              // +0x70; its +0x7c (+0xec): 1 once set up
+    const s32* pDrawPass = nullptr;                     // +0xf0
 
     /// gsys' radial blur and volume (f_802fd740, f_802fd370; gsys_VfxMeshRenderer.cpp)
     void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
+
+    bool IsSetUp() const { return states.reserved7c[0] != 0; }
+    void SetSetUp(bool isSetUp) { states.reserved7c[0] = isSetUp ? 1 : 0; }
+
+protected:
+    ~MeshResource() = default;
+
+    /// The radial blur's resource Init (f_80881980; the volume's f_808807d0 is the same): the base's modules, the
+    /// states, each variation's shader, slots and the mesh's vertex input, then the draw pass (vfx_ParticleResource.cpp).
+    /// False: a state's value is missing or there is no room
+    bool InitMesh(const RendererData& data, const RendererResourceInitInfo& info);
+    /// Its Finalize (f_82bec680): what InitMesh made goes back
+    void FinalizeMesh(const RendererFinalizeInfo& info);
 };
+static_assert(NN_OFFSETOF(MeshResource, modules) == 0x10);
+static_assert(NN_OFFSETOF(MeshResource, pData) == 0x28);
 static_assert(NN_OFFSETOF(MeshResource, variations) == 0x38);
 static_assert(NN_OFFSETOF(MeshResource, particleBlocks) == 0x50);
 static_assert(NN_OFFSETOF(MeshResource, pPrimitive) == 0x68);
-static_assert(NN_OFFSETOF(MeshResource, blendState) == 0x78);
+static_assert(NN_OFFSETOF(MeshResource, states) + NN_OFFSETOF(RenderStates, blendState) == 0x78);
+static_assert(NN_OFFSETOF(MeshResource, states) + NN_OFFSETOF(RenderStates, depthStencilState) == 0xa0);
+static_assert(NN_OFFSETOF(MeshResource, states) + NN_OFFSETOF(RenderStates, rasterizerState) == 0xbc);
 static_assert(NN_OFFSETOF(MeshResource, pDrawPass) == 0xf0);
 
 /// The particles' resource and the stripes' begin with the same fields, up to the variations

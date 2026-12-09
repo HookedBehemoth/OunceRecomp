@@ -1024,7 +1024,9 @@ public:
     FindResult FindChannel(const AttributeChannel** ppOut, u64 id, AttributeType type) const;
     FindResult FindParticleInt(ParticleAttributeRef* pOut, u64 id);   // f_81263ff0
     FindResult FindFloat2(const nn::util::Float2** ppOut, std::string_view name);   // vtable +0x20
-    // A writable Float4 (vtable +0x1b8, f_81264840): the particle values', then the emitter values'; no owner's
+    // A writable Float2 (vtable +0x1a8, f_812646a0) and Float4 (vtable +0x1b8, f_81264840): the particle values', then
+    // the emitter values'; no owner's
+    FindResult FindWritableFloat2(nn::util::Float2** ppOut, std::string_view name);
     FindResult FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name);
     // A particle value of this type (vtable +0xa0, f_81263970: type 5): the particle values', the emitter values',
     // then its owner's

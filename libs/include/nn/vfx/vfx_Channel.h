@@ -165,6 +165,7 @@ enum class CurveInputKind : s32 {
 /// A channel's smallest and largest values: of its curve, or its constant twice (vfx_Channel.cpp). Unchanged for
 /// other kinds
 void ReadFloatRange(f32* pOut, const AttributeChannelDesc& desc);
+void ReadFloat2Range(nn::util::Float2* pOut, const AttributeChannelDesc& desc);
 void ReadFloat3Range(nn::util::Float3* pOut, const AttributeChannelDesc& desc);
 void ReadIntRange(s32* pOut, const AttributeChannelDesc& desc);
 

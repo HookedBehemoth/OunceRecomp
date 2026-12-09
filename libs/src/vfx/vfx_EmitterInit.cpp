@@ -256,21 +256,38 @@ FindResult Emitter::FindWritableFloat(f32** ppOut, std::string_view name) {
     return const_cast<EmitterOwner*>(m_pInitOwner)->FindWritableFloat(ppOut, name);
 }
 
-FindResult Emitter::FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name) {
-    if (m_pInitOwner == nullptr) return FindResult::NotFound;
-    const u64 id = m_pInitOwner->CalcChannelId(name);
+namespace {
+
+// The particle values', then the emitter values'
+template <typename T>
+FindResult FindWritableValueOf(T** ppOut, const EmitterOwner* pOwner, ParticleAttributeBuffer* pParticles,
+                               ParticleAttributeBuffer* pValues, std::string_view name, AttributeType type) {
+    if (pOwner == nullptr) return FindResult::NotFound;
+    const u64 id = pOwner->CalcChannelId(name);
     void* pValue = nullptr;
     FindResult result = FindResult::NotFound;
-    for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
+    for (ParticleAttributeBuffer* pBuffer : {pParticles, pValues}) {
         if (pBuffer == nullptr) continue;
-        result = pBuffer->FindWritableValue(&pValue, id, AttributeType::Float4, 1);
+        result = pBuffer->FindWritableValue(&pValue, id, type, 1);
         if (result == FindResult::Found) {
-            *ppOut = static_cast<nn::util::Float4*>(pValue);
+            *ppOut = static_cast<T*>(pValue);
             return result;
         }
         if (result != FindResult::NotFound) return result;
     }
     return result;
+}
+
+}  // namespace
+
+FindResult Emitter::FindWritableFloat2(nn::util::Float2** ppOut, std::string_view name) {
+    return FindWritableValueOf(ppOut, m_pInitOwner, m_pParticleAttributes, m_pEmitterValueAttributes, name,
+                               AttributeType::Float2);
+}
+
+FindResult Emitter::FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name) {
+    return FindWritableValueOf(ppOut, m_pInitOwner, m_pParticleAttributes, m_pEmitterValueAttributes, name,
+                               AttributeType::Float4);
 }
 
 FindResult Emitter::FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type) {

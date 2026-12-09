@@ -164,15 +164,15 @@ struct ColorCopyPass {
     };
     static_assert(NN_OFFSETOF(CellDraw, pProgram) == 0x10);
     static_assert(NN_OFFSETOF(CellDraw, offset) == 0x18);
-    /// The radial blur's first step: the picture is drawn into a small texture, by angle and by distance from a center
-    /// (the texture's name says radial blur; what the values are is a guess)
+    /// The radial blur's first step: the picture is drawn into a small texture, by angle and by distance from a center.
+    /// The radial blur renderer of an effect sets its values every calc (gsys_VfxMeshRenderer.cpp: its values' names)
     struct EndTargets {
         struct View {
-            f32 center[2] = {};              // +0x00
-            f32 angleScale = 0.0f;           // +0x08: the texture's width, as a part of the picture's smaller side times pi
-            f32 distanceScale = 0.0f;        // +0x0c: its height, as a part of that side
-            f32 unk10[2] = {};
-            f32 unk18 = 0.0f;
+            f32 innerEllipseScale[2] = {};   // +0x00
+            f32 polarTexScale[2] = {};       // +0x08: the texture's width, as a part of the picture's smaller side times
+                                             // pi, and its height, as a part of that side
+            f32 innerEllipseOffset[2] = {};  // +0x10
+            f32 samplePixelScale = 0.0f;     // +0x18: the effect's, times 0.4
             u8 reserved1c[4] = {};
             void* pTexture = nullptr;        // +0x20: a dynamic texture
             u8 isWanted = 0;                 // +0x28: 1: drawn once, then 0

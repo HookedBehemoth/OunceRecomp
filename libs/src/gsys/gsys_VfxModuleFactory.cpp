@@ -1,4 +1,5 @@
 #include "gsys/gsys_VfxModuleFactory.h"
+#include "gsys/gsys_VfxMeshRenderer.h"
 
 #include <cstring>
 #include <memory>
@@ -32,13 +33,6 @@ T* AllocateFromContext(nn::vfx::InitContext* pContext) {
     if (pContext == nullptr || pContext->GetHostHeap() == nullptr) return nullptr;
     void* pMemory = pContext->GetHostHeap()->Allocate(sizeof(T), alignof(T));
     return pMemory != nullptr ? std::construct_at(static_cast<T*>(pMemory)) : nullptr;
-}
-
-template <typename T, typename Fn>
-void CacheOptional(nn::vfx::EmitterOwner* pOwner, const T** ppOut, std::string_view name, Fn find) {
-    if (pOwner != nullptr && ppOut != nullptr) {
-        (pOwner->*find)(ppOut, name);
-    }
 }
 
 // Custom4's module (vtable g_84b39660): the actor's two ELink parameters (its sets' user data) into the emitter's
@@ -150,32 +144,6 @@ static_assert(sizeof(Custom3Renderer) == 0x1a0);
 // none
 class Custom4RendererResource final : public BaseRendererResource {};
 
-class GsysPostRendererResource final : public nn::vfx::RendererResource {
-public:
-    bool Init(const char*, nn::vfx::RendererResourceInitInfo& info) override {
-        CacheOptional(info.pOwner, &pIsZBufferTestEnabled, "RenderSettings/IsZBufferTestEnabled",
-                      &nn::vfx::ValueSource::FindBool);
-        CacheOptional(info.pOwner, &pZBufferTestPassType, "RenderSettings/ZBufferTestPassType",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pIsZBufferWriteEnabled, "RenderSettings/IsZBufferWriteEnabled",
-                      &nn::vfx::ValueSource::FindBool);
-        CacheOptional(info.pOwner, &pIsBlendEnabled, "RenderSettings/IsBlendEnabled", &nn::vfx::ValueSource::FindBool);
-        CacheOptional(info.pOwner, &pBlendType, "RenderSettings/BlendType", &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pDisplaySurfaceType, "DisplaySurfaceType/DisplaySurfaceType",
-                      &nn::vfx::ValueSource::FindInt);
-        CacheOptional(info.pOwner, &pDrawPass, "DrawPass/DrawPass", &nn::vfx::ValueSource::FindInt);
-        return true;
-    }
-
-    const u8* pIsZBufferTestEnabled = nullptr;
-    const s32* pZBufferTestPassType = nullptr;
-    const u8* pIsZBufferWriteEnabled = nullptr;
-    const u8* pIsBlendEnabled = nullptr;
-    const s32* pBlendType = nullptr;
-    const s32* pDisplaySurfaceType = nullptr;
-    const s32* pDrawPass = nullptr;
-};
-
 // The blur module's resource (vtable g_84b3f600): made initialised
 class BlurDrawModuleResource final : public nn::vfx::DrawModuleResource {
 public:
@@ -246,7 +214,7 @@ nn::vfx::RendererResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext
         case CustomRendererKind::Volume:
             return CreateVfxVolumeResource(pContext);
         case CustomRendererKind::RadialBlur:
-            return AllocateFromContext<GsysPostRendererResource>(pContext);
+            return CreateVfxRadialBlurResource(pContext);
         case CustomRendererKind::Custom3:
             return AllocateFromContext<Custom3RendererResource>(pContext);
         case CustomRendererKind::Custom4:
