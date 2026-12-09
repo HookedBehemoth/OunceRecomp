@@ -1175,6 +1175,54 @@ void TestFindUnitTableIndex() {
     NN_TEST_CHECK(find("x.bfres") == 0);
 }
 
+/// A unit tree's check: in order by hash (above previous), each node's parent its own, no red node under a red one,
+/// as many black nodes on every path; the black nodes' count on a path, -1 when broken (the nodes counted)
+s32 CheckUnitTree(const sead::TreeNode* pNode, const sead::TreeNode* pParent, u32& previous, s32& count) {
+    if (pNode == nullptr) return 1;
+    if (pNode->GetParent() != pParent) return -1;
+    if (!pNode->IsBlack() && pParent != nullptr && !pParent->IsBlack()) return -1;
+    const s32 less = CheckUnitTree(pNode->pLess, pNode, previous, count);
+    const u32 hash = static_cast<const engine::res::UnitTreeNode*>(pNode)->hash;
+    if (less < 0 || hash <= previous) return -1;
+    previous = hash;
+    ++count;
+    const s32 greater = CheckUnitTree(pNode->pGreater, pNode, previous, count);
+    if (greater != less) return -1;
+    return less + (pNode->IsBlack() ? 1 : 0);
+}
+
+// The units' tree's erase: any node (a leaf, one child, two: the next in order takes its place) unlinked, the tree
+// still ordered and balanced, its count one less, the node's links and tree cleared
+void TestEraseUnitNode() {
+    constexpr s32 kNodes = 64;
+    engine::res::UnitTree tree = {};
+    engine::res::UnitTree* pTree = &tree;
+    engine::res::UnitTreeNode nodes[kNodes] = {};
+    for (s32 i = 0; i < kNodes; ++i) {
+        engine::res::UnitTreeNode& node = nodes[(i * 37) % kNodes];
+        node.hash = static_cast<u32>((i * 37) % kNodes) + 1;
+        node.pKey = "unit";
+        node.pTree = &tree;
+        engine::res::InsertUnitNode(&tree.pRoot, &node, &pTree);
+        tree.pRoot->SetBlack(true);
+        ++tree.count;
+    }
+    u32 previous = 0;
+    s32 count = 0;
+    NN_TEST_CHECK(CheckUnitTree(tree.pRoot, nullptr, previous, count) > 0 && count == kNodes);
+    bool isValid = true;
+    for (s32 i = 0; i < kNodes; ++i) {
+        engine::res::UnitTreeNode& node = nodes[(i * 23 + 5) % kNodes];
+        engine::res::EraseUnitNode(&tree.pRoot, &node, &pTree);
+        previous = 0;
+        count = 0;
+        if (CheckUnitTree(tree.pRoot, nullptr, previous, count) < 0) isValid = false;
+        if (count != kNodes - 1 - i || tree.count != count) isValid = false;
+        if (node.pTree != nullptr || node.pLess != nullptr || node.pGreater != nullptr) isValid = false;
+    }
+    NN_TEST_CHECK(isValid && tree.pRoot == nullptr && tree.count == 0);
+}
+
 // The calling thread's object of a table: the TLS slot's when cached, else the tree's node of the thread (cached when
 // it has one); none for a thread not in the tree or a node without one
 void TestThreadContextFind() {
@@ -1901,6 +1949,7 @@ int main() {
     TestDrainFreeUnits();
     TestClearCaches();
     TestFindUnitTableIndex();
+    TestEraseUnitNode();
     TestThreadContextFind();
     TestThreadPackScope();
     TestMakeAndSecondJob();

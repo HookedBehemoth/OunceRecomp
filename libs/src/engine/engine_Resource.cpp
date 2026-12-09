@@ -841,6 +841,16 @@ void* ThreadContextTable::Find() {
     if (pContext != nullptr) return pContext;
     const uintptr_t thread = static_cast<uintptr_t>(nn::os::GetTlsValue(pRegistry->threadSlot));
     nn::os::LockMutex(&mutex);
+    const ThreadContextNode* pNode = FindNode(thread);
+    if (pNode != nullptr) {
+        pContext = pNode->pContext;
+        if (pContext != nullptr) nn::os::SetTlsValue(slot, reinterpret_cast<uintptr_t>(pContext));
+    }
+    nn::os::UnlockMutex(&mutex);
+    return pContext;
+}
+
+const ThreadContextNode* ThreadContextTable::FindNode(uintptr_t thread) const {
     const ThreadContextNode* pNode = pRoot;
     while (pNode != nullptr) {
         if (pNode->thread > thread) {
@@ -848,13 +858,10 @@ void* ThreadContextTable::Find() {
         } else if (pNode->thread < thread) {
             pNode = static_cast<const ThreadContextNode*>(pNode->pGreater);
         } else {
-            pContext = pNode->pContext;
-            if (pContext != nullptr) nn::os::SetTlsValue(slot, reinterpret_cast<uintptr_t>(pContext));
-            break;
+            return pNode;
         }
     }
-    nn::os::UnlockMutex(&mutex);
-    return pContext;
+    return nullptr;
 }
 
 void ReleaseThreadPack(ThreadContextTable* const* ppPacks) {

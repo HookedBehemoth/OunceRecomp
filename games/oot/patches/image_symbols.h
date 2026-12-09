@@ -420,7 +420,7 @@ GAME_FN(0x806d1e30, x0, f_phys_collider_group_find, x0, x1);
 GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
-GAME_FN(0x801b3f60, x0, f_thread_context_get, x0);
+GAME_FN(0x80dbd050, x0, f_thread_context_make, x0, x1, w2);
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
 IMAGE_DATA(0x84ea2fc8, uint64_t, g_pool_job_class_guard);      /* its guard (GOT slot 0x84cb6040) */
 IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb6048) */
@@ -442,7 +442,6 @@ IMAGE_DATA(0x84e9f4a0, uint64_t, g_paged_heap_class);            /* the paged he
 IMAGE_DATA(0x84e9f4a8, uint64_t, g_paged_heap_class_guard);      /* its guard (GOT slot 0x84cb4948) */
 IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cac150) */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
-GAME_FN(0x801bb5c0, none, f_unit_tree_erase, x0, x1, x2);
 /* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
 IMAGE_FN(0x8071e270, f_job_queue_lock_own);
 IMAGE_FN(0x8071e260, f_job_queue_unlock_own);
@@ -468,8 +467,7 @@ GAME_FN(0x801b6840, w0, f_resource_count_ring_drain_b, x0);
 GAME_FN(0x801b7d30, w0, f_resource_unit_load, x0, x1);
 GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);
 GAME_FN(0x801b71b0, w0, f_resource_unit_teardown, x0);
-GAME_FN(0x801b50c0, none, f_resource_unit_change_holders, x0, w1);
-GAME_FN(0x801bc650, none, f_resource_mgr_queue_unit_release, x0, x1);
+GAME_FN(0x80b24b10, w0, f_job_queue_cancel, x0, x1, w2);
 GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
 /* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */
 GAME_FN(0x80108c90, w0, f_sead_file_device_try_close, x0, x1);

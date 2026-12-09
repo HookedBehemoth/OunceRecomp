@@ -215,7 +215,7 @@ static_assert(offsetof(UnitTreeNode, hash) == 0x18);
 static_assert(offsetof(UnitTreeNode, pTree) == 0x30);
 static_assert(sizeof(UnitTreeNode) == 0x38);
 
-/// The units of a table by path (the engine's tree: its own insert, InsertUnitNode, and erase, not ported)
+/// The units of a table by path (the engine's tree: its own insert, InsertUnitNode, and erase, EraseUnitNode)
 struct UnitTree {
     /// The node of the path (by its hash, then the path), or null (inlined by f_801bb8e0)
     UnitTreeNode* Find(u32 hash, const char* pPath) const;
@@ -259,6 +259,7 @@ struct ResourceUnit {
     static constexpr u32 Flag0c_Holds = 1u << 19;        // a failed resource lets one holder go
     static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;   // a binary resource: made of the file, then set up
     static constexpr u32 Flag0c_Dropped = 1u << 16;     // no longer found: a request allocates another
+    static constexpr u32 Flag0c_KeptUnheld = 1u << 17;  // stays in its tree with no holder (+5 bit 0, +6 bit 0, not failed)
     static constexpr u32 Flag0c_SecondQueued = 1u << 22;   // the second job's description's unk0a
     static constexpr u32 Flag0c_Released = 0x180;         // (bits 7, 8: why it failed) waited for, then let go
     static constexpr u8 Flag03_InTree = 1u << 0;
@@ -461,7 +462,7 @@ struct ThreadContextNode : sead::TreeNode {
 };
 static_assert(offsetof(ThreadContextNode, pContext) == 0x20);
 
-/// A table of objects, one per thread, made on a thread's first ask (thread_context_get, not ported): the calling
+/// A table of objects, one per thread, made on a thread's first ask (GetThreadContext): the calling
 /// thread's object cached in a TLS slot, else found in the tree by the thread under the mutex
 struct ThreadContextTable {
     nn::os::TlsSlot slot;                        // +0x00: the calling thread's object, once found
@@ -472,6 +473,8 @@ struct ThreadContextTable {
     /// The calling thread's object when it has one (not made; cached in the slot when found), else null (from
     /// f_801b2640)
     void* Find();
+    /// The thread's node in the tree, or null (under the mutex)
+    const ThreadContextNode* FindNode(uintptr_t thread) const;
 };
 static_assert(offsetof(ThreadContextTable, pRegistry) == 0x08);
 static_assert(offsetof(ThreadContextTable, mutex) == 0x10);
@@ -785,6 +788,7 @@ class ResourceListener;
 /// The resource system's manager (one, s_pResourceMgr)
 class ResourceMgr {
 public:
+    static constexpr u32 Failed_DropsHolder = 0x4;   // (not a failure) a failed resource's unit lets its holder go
     static constexpr u32 Failed_Audio = 0x800;
     static constexpr u32 Failed_Other = 0x1400;
 
@@ -979,11 +983,29 @@ void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppT
 /// (f_836e0860)
 ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pPackName,
                               const sead::SafeString* pExtension);
+/// The node unlinked from the tree (the next one in order takes its place when it has both children), the tree
+/// balanced by the turns up from the unlinked place (f_801bfff0, inlined here) and its count one less (f_801bb5c0)
+void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
+/// This thread's object of the table: found (ThreadContextTable::Find), else under the table's mutex found or made
+/// (MakeThreadContext) (f_801b3f60)
+void* GetThreadContext(ThreadContextTable* pTable);
+/// The unit's holders changed by the count under the units' trees' lock (-1 from 0: not held by itself either); the
+/// last of a unit settled by its second job: that job one user less, cancelled by the last; a failed resource's
+/// holder let go (Flag0c_Holds, with the manager's Failed_DropsHolder); a unit no one holds leaves its tree unless it
+/// is kept (Flag0c_KeptUnheld, +5 bit 0 and +6 bit 0, not failed) (f_801b50c0)
+void ChangeUnitHolders(ResourceUnit& unit, s32 count);
+/// The unloads queued so far submitted (SubmitUnloads, inlined), then the unit's taken mark cleared and its number put
+/// on the unload ring (a full ring: not) (f_801bc650)
+void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 
 // ---- engine calls (not ported: the job queue, the per-thread tables, the making of the resource) ----
 
-/// This thread's object of the table, made on its first ask (f_801b3f60)
-void* GetThreadContext(ThreadContextTable* pTable);
+/// The calling thread's object of the table made (a free node, or a tree's own made) and put in the tree, kept in the
+/// TLS slot when caches (f_80dbd050)
+void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool caches);
+/// The job taken off its queue (pQueue, its own) when queued; with waits a running one waited for; 0 no job, 4 another
+/// queue's, 5 settled, 1 taken off, 2 running, 3 waited (f_80b24b10)
+s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits);
 /// The calling thread's pack (a Handle of the table) let go when it is ready (f_801b2640)
 void ReleaseThreadPack(ThreadContextTable* const* ppPacks);
 /// The second job group's function: the message's unit (its tag) runs its second job (f_836db430)
@@ -1014,8 +1036,6 @@ u64 GetAllocatorSize(void* pAllocator);
 Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
 /// The queued job moved to the priority's place in its queue (f_8071de80)
 void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
-/// The node unlinked from the tree and balanced (f_801bb5c0)
-void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
 /// Whether the path is left out of the pack (f_836decd0)
 void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath);
 /// The pack's name (f_836d7e80); false: none
@@ -1036,11 +1056,6 @@ sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment);
 void DestroyPoolObject(sead::Heap* pObject);
 /// A unit's job told it was allocated (its virtual function +0x20; the engine's own answers true)
 bool PrepareUnitJob(engine::Job& job, void* pScratch);
-/// The unit's holders changed by the count under the units' trees' lock; with none left the unit leaves its tree
-/// (resource_unit_change_holders)
-void ChangeUnitHolders(ResourceUnit& unit, s32 count);
-/// The unit's release queued to the manager's release jobs (resource_mgr_queue_unit_release)
-void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 /// What the count ring's drain ends with: the unit of the message's tag torn down (resource_unit_teardown); its answer
 bool TeardownUnit(u64 tag);
 /// The allocator told before its memory is counted (its virtual function +0x28)

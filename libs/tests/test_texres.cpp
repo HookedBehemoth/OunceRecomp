@@ -46,6 +46,8 @@ void WakeWaiters(std::atomic_ref<u64>, u64&) {}
 }  // namespace engine
 namespace engine::res {
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
+void ChangeUnitHolders(ResourceUnit&, s32) {}
+void QueueUnitRelease(ResourceMgr&, ResourceUnit&) {}
 void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
 BinaryResource* CastBinaryResource(Resource*) { return nullptr; }

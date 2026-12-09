@@ -1,4 +1,4 @@
-// The resource units' trees (a table's units by path: f_836e3080 the insert), the extensions' lookup (f_836e0860)
+// The resource units' trees (a table's units by path: f_836e3080 the insert, f_801bb5c0 the erase), the extensions' lookup (f_836e0860)
 // and the unit table of a path's extension (f_836dc260); work/handover/asset-loading.md
 #include <cstring>
 
@@ -45,6 +45,85 @@ void RaiseChild(sead::TreeNode** ppRoot, sead::TreeNode* pNode, bool isGreater) 
         pParent->pGreater = pChild;
     }
     pChild->SetParent(pParent);
+}
+
+/// The turns of the path from a node up to the root: bit i the side (1: greater) taken at the i-th node above it
+struct TreeTurns {
+    u64 turns;
+    s32 depth;
+};
+
+/// The turns up from the child of pParent to the root
+TreeTurns TraceTurns(const sead::TreeNode* pParent, const sead::TreeNode* pChild) {
+    TreeTurns path = {0, 0};
+    while (pParent != nullptr) {
+        path.turns |= static_cast<u64>(pParent->pLess != pChild) << (path.depth & 0x3f);
+        ++path.depth;
+        pChild = pParent;
+        pParent = pParent->GetParent();
+    }
+    return path;
+}
+
+/// The parent's link to pOld (the root's when it has no parent) set to pNew
+void Relink(sead::TreeNode** ppRoot, sead::TreeNode* pParent, const sead::TreeNode* pOld, sead::TreeNode* pNew) {
+    if (pParent == nullptr) {
+        *ppRoot = pNew;
+    } else if (pParent->pLess == pOld) {
+        pParent->pLess = pNew;
+    } else {
+        pParent->pGreater = pNew;
+    }
+}
+
+/// A black node less on the path's side of pParent (wasBlack): a red child there blackened, else the sibling's side
+/// rotated or reddened up the turns (f_801bfff0)
+void BalanceAfterErase(sead::TreeNode** ppRoot, sead::TreeNode* pParent, TreeTurns& path, bool wasBlack) {
+    if (!wasBlack || path.depth <= 0) return;
+    sead::TreeNode* pChild = (path.turns & 1) != 0 ? pParent->pGreater : pParent->pLess;
+    if (pChild != nullptr && !pChild->IsBlack()) {
+        pChild->SetBlack(true);
+        return;
+    }
+    do {
+        const bool isGreater = (path.turns & 1) != 0;   // the side short of a black node
+        --path.depth;
+        path.turns >>= 1;
+        sead::TreeNode* pSibling = isGreater ? pParent->pLess : pParent->pGreater;
+        if (!pSibling->IsBlack()) {
+            pParent->SetBlack(false);
+            pSibling->SetBlack(true);
+            RaiseChild(ppRoot, pParent, !isGreater);
+            pSibling = isGreater ? pParent->pLess : pParent->pGreater;
+            path.turns = (path.turns << 1) | (isGreater ? 1 : 0);
+            ++path.depth;
+        }
+        sead::TreeNode* pNear = isGreater ? pSibling->pGreater : pSibling->pLess;
+        if (pNear != nullptr && !pNear->IsBlack()) {
+            const bool isParentBlack = pParent->IsBlack();
+            RaiseChild(ppRoot, pSibling, isGreater);
+            RaiseChild(ppRoot, pParent, !isGreater);
+            pNear->SetBlack(isParentBlack);
+            pParent->SetBlack(true);
+            pSibling->SetBlack(true);
+            return;
+        }
+        sead::TreeNode* pFar = isGreater ? pSibling->pLess : pSibling->pGreater;
+        if (pFar != nullptr && !pFar->IsBlack()) {
+            const bool isParentBlack = pParent->IsBlack();
+            RaiseChild(ppRoot, pParent, !isGreater);
+            pSibling->SetBlack(isParentBlack);
+            pParent->SetBlack(true);
+            pFar->SetBlack(true);
+            return;
+        }
+        pSibling->SetBlack(false);
+        if (!pParent->IsBlack()) {
+            pParent->SetBlack(true);
+            return;
+        }
+        pParent = pParent->GetParent();
+    } while (path.depth > 0);
 }
 
 /// The node takes an equal one's place (its children, parent and color); the old one is cut out
@@ -227,6 +306,56 @@ void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppT
         pParent = pGrand->GetParent();
         if (pParent == nullptr) return;
     }
+}
+
+void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree) {
+    sead::TreeNode* pParent;   // where a black node may be missing below
+    TreeTurns path;
+    bool wasBlack;
+    if (pNode->pGreater == nullptr || pNode->pLess == nullptr) {
+        sead::TreeNode* pChild = pNode->pGreater != nullptr ? pNode->pGreater : pNode->pLess;
+        pParent = pNode->GetParent();
+        path = TraceTurns(pParent, pNode);
+        Relink(ppRoot, pParent, pNode, pChild);
+        if (pChild != nullptr) pChild->SetParent(pParent);
+        wasBlack = pNode->IsBlack();
+    } else {
+        // the next node in order takes its place and its color
+        sead::TreeNode* pNext = pNode->pGreater;
+        while (pNext->pLess != nullptr) pNext = pNext->pLess;
+        wasBlack = pNext->IsBlack();
+        sead::TreeNode* pNextParent = pNext->GetParent();
+        pNext->SetBlack(pNode->IsBlack());
+        path = TraceTurns(pNextParent, pNext);
+        if (pNext == pNode->pGreater) {
+            sead::TreeNode* pOldParent = pNode->GetParent();
+            Relink(ppRoot, pOldParent, pNode, pNext);
+            pNext->SetParent(pOldParent);
+            pNext->pLess = pNode->pLess;
+            pNext->pLess->SetParent(pNext);
+            pParent = pNext;
+        } else {
+            sead::TreeNode* pChild = pNext->pGreater;
+            if (pChild == nullptr) {
+                pNextParent->pLess = nullptr;
+            } else {
+                Relink(ppRoot, pNextParent, pNext, pChild);
+                pChild->SetParent(pNextParent);
+            }
+            pNext->pGreater = pNode->pGreater;
+            pNext->pLess = pNode->pLess;
+            pNext->parentAndBlack = pNode->parentAndBlack;
+            Relink(ppRoot, pNode->GetParent(), pNode, pNext);
+            if (pNext->pLess != nullptr) pNext->pLess->SetParent(pNext);
+            if (pNext->pGreater != nullptr) pNext->pGreater->SetParent(pNext);
+            pParent = pNextParent;
+        }
+    }
+    BalanceAfterErase(ppRoot, pParent, path, wasBlack);
+    pNode->pTree = nullptr;
+    pNode->pLess = nullptr;
+    pNode->pGreater = nullptr;
+    --(*ppTree)->count;
 }
 
 ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pPackName,

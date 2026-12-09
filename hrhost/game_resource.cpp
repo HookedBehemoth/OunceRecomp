@@ -33,7 +33,12 @@ const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVir
 
 namespace engine::res {
 
-void* GetThreadContext(ThreadContextTable* pTable) { return CallGame<void*>(GAME_FUNCTION(thread_context_get), pTable); }
+void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool caches) {
+    return CallGame<void*>(GAME_FUNCTION(thread_context_make), pTable, thread, static_cast<u32>(caches));
+}
+s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits) {
+    return static_cast<s32>(CallGame<u32>(GAME_FUNCTION(job_queue_cancel), pQueue, pJob, static_cast<u32>(waits)));
+}
 BinaryResource* CastBinaryResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_binary_resource_class, g_binary_resource_class_guard, g_binary_resource_class_virtuals);
     return engine::CallVirtual<BinaryResource*>("binary_file_resource_cast", 0, pResource, pClass);
@@ -63,9 +68,6 @@ s32 BinaryResource::GetLoadDataAlignment() {
 void* Resource::FindFile(const sead::SafeString& name, void* pUnk) {
     constexpr usize kVirtual_FindFile = 0x30 / sizeof(void*);
     return engine::CallVirtual<void*>("pack_resource_find_file", kVirtual_FindFile, this, &name, pUnk);
-}
-void EraseUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree) {
-    CallGame<void>(GAME_FUNCTION(unit_tree_erase), ppRoot, pNode, ppTree);
 }
 void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath) {
     CallGame<void>(GAME_FUNCTION(res_pack_skip_check), pUnk50, pSkip, pPath);
@@ -103,12 +105,6 @@ sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment) 
 void DestroyPoolObject(sead::Heap* pObject) {
     constexpr usize kVirtual_Destroy = 0x10 / sizeof(void*);
     engine::CallVirtual<void>("resource_heap_pool_destroy", kVirtual_Destroy, pObject);
-}
-void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
-    CallGame<void>(GAME_FUNCTION(resource_unit_change_holders), &unit, count);
-}
-void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
-    CallGame<void>(GAME_FUNCTION(resource_mgr_queue_unit_release), &mgr, &unit);
 }
 bool TeardownUnit(u64 tag) { return (CallGame<u32>(GAME_FUNCTION(resource_unit_teardown), tag) & 1) != 0; }
 s32 ClearSourceCache(ResourceSource& source, s32 count) {
@@ -596,4 +592,18 @@ extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_mgr_find_u
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_ring_push(void* ring, uint64_t value, uint32_t fails_when_full) {
     return static_cast<engine::res::UnitRing*>(ring)->Push(value, (fails_when_full & 1) != 0) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_unit_tree_erase(void* root, void* node, void* tree) {
+    engine::res::EraseUnitNode(static_cast<sead::TreeNode**>(root), static_cast<engine::res::UnitTreeNode*>(node),
+                               static_cast<engine::res::UnitTree**>(tree));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_change_holders(void* unit, int32_t count) {
+    engine::res::ChangeUnitHolders(*static_cast<engine::res::ResourceUnit*>(unit), count);
+    return 1;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_queue_unit_release(void* mgr, void* unit) {
+    engine::res::QueueUnitRelease(*static_cast<engine::res::ResourceMgr*>(mgr), *static_cast<engine::res::ResourceUnit*>(unit));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_thread_context_get(void* table) {
+    return engine::res::GetThreadContext(static_cast<engine::res::ThreadContextTable*>(table));
 }

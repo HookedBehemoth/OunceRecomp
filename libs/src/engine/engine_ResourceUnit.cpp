@@ -2,7 +2,8 @@
 // (UnitPool::Take, engine_Resource.cpp), taken back (f_801bc280), released (f_836e48f0, f_836e4a50),
 // its load's priority raised (f_836e6350), a taker's heap given to it (f_836e4b00), its second job queued (f_836e4f20)
 // and its pack's resource taken (f_80c7b180); a load's unit found in its table's tree or allocated (f_801bb8e0);
-// the manager's load job (f_836db800, a member function of its group) and its unloads queued (f_801c0500);
+// the manager's load job (f_836db800, a member function of its group) and its unloads queued (f_801c0500); a unit's
+// holders changed (f_801b50c0) and its release queued (f_801bc650); a thread's object of a table (f_801b3f60);
 // work/handover/asset-loading.md
 #include <atomic>
 #include <cstring>
@@ -718,6 +719,86 @@ void ResourceMgr::SubmitUnloads() {
         arg.tag = reinterpret_cast<u64>(&unit);
         engine::QueueJob(unit.releaseJob, arg);
     }
+}
+
+
+// ---- the holders, the release's queue and the threads' objects ----
+
+void ChangeUnitHolders(ResourceUnit& unit, s32 count) {
+    unit.pPath[unit.pathCapacity - 1] = '\0';
+    nn::os::LockMutex(&s_UnitTreeMutex);
+    const s32 before = std::atomic_ref<s32>(unit.holders).fetch_add(count, std::memory_order_relaxed);
+    if (unit.holders == -1) {
+        unit.flags05 &= static_cast<u8>(~ResourceUnit::Flag05_SelfHeld);
+        unit.holders = 0;
+    }
+    if (before > 0 && (unit.flags04 & ResourceUnit::Flag04_SecondState) != 0 && unit.holders == 0) {
+        engine::JobQueue* pQueue = s_pResourceMgr->pSecondQueue;
+        pQueue->Lock();
+        const s32 users = std::atomic_ref<s32>(unit.secondJobUsers).fetch_add(-1, std::memory_order_relaxed);
+        if (users == 1) {
+            if (unit.secondJob.pQueue != nullptr) CancelJob(unit.secondJob.pQueue, &unit.secondJob, false);
+        } else if (users < 0) {
+            unit.secondJobUsers = -1;
+        }
+        pQueue->Unlock();
+    }
+    u32 flags = unit.flags0c;
+    unit.isUnheld = 0;
+    const u8 flags05 = unit.flags05;
+    const s32 selfHeld = (flags05 >> 1) & 1;
+    if ((flags & ResourceUnit::Flag0c_Holds) != 0 && unit.holders + selfHeld == 1 &&
+        (s_pResourceMgr->failedKinds & ResourceMgr::Failed_DropsHolder) != 0) {
+        flags &= ~ResourceUnit::Flag0c_Holds;
+        std::atomic_ref<s32>(unit.holders).fetch_add(-1, std::memory_order_relaxed);
+        unit.flags0c = flags;
+    }
+    if (unit.holders + selfHeld == 0) {
+        const s32 status = unit.status;
+        const bool isKept = (flags & ResourceUnit::Flag0c_KeptUnheld) != 0 &&
+                            (flags05 & ResourceUnit::Flag05_Unk0) != 0 && (unit.unk06 & 1) != 0 &&
+                            status != ResourceUnit::Status_SetUpFailed && status != ResourceUnit::Status_MakeFailed &&
+                            status != 9;
+        if (!isKept) {
+            unit.LeaveTree();
+            unit.flags05 &= static_cast<u8>(~ResourceUnit::Flag05_Unk0);
+        }
+    }
+    nn::os::UnlockMutex(&s_UnitTreeMutex);
+}
+
+void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
+    mgr.SubmitUnloads();
+    // the unit's index in the manager's units (-1: not one of them)
+    const uptr first = reinterpret_cast<uptr>(mgr.units.pUnits);
+    const uptr at = reinterpret_cast<uptr>(&unit);
+    s32 index = -1;
+    if (at >= first && at < first + static_cast<uptr>(static_cast<s64>(mgr.units.count) * sizeof(ResourceUnit))) {
+        index = static_cast<s32>((at - first) / sizeof(ResourceUnit));
+    }
+    nn::os::LockMutex(&mgr.takenMutex);
+    if (static_cast<u32>(index) < mgr.takenCount) {
+        mgr.pTakenBits[index >> 5] &= ~(1u << (static_cast<u32>(index) & 0x1f));
+    }
+    nn::os::UnlockMutex(&mgr.takenMutex);
+    if (index == -1) return;
+    mgr.unloadUnits.Push(static_cast<u64>(static_cast<s64>(index) + 1), true);
+}
+
+void* GetThreadContext(ThreadContextTable* pTable) {
+    void* pContext = pTable->Find();
+    if (pContext != nullptr) return pContext;
+    const uintptr_t thread = static_cast<uintptr_t>(nn::os::GetTlsValue(pTable->pRegistry->threadSlot));
+    nn::os::LockMutex(&pTable->mutex);
+    const ThreadContextNode* pNode = pTable->FindNode(thread);
+    if (pNode != nullptr && pNode->pContext != nullptr) {
+        pContext = pNode->pContext;
+        nn::os::SetTlsValue(pTable->slot, reinterpret_cast<uintptr_t>(pContext));
+    } else {
+        pContext = MakeThreadContext(pTable, thread, true);
+    }
+    nn::os::UnlockMutex(&pTable->mutex);
+    return pContext;
 }
 
 }  // namespace engine::res

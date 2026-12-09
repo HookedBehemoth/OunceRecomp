@@ -436,3 +436,21 @@ PATCH_FUNC(0x801bd840, word(0xb4000561), body(0x9e01b246a5d9cd74), aapcs, w0, re
            as(x1, value), as(w2, fails_when_full)) {
     return hr_host_res_unit_ring_push(GP(ring), value, fails_when_full);
 }
+
+/* The units' holders and release (libs/src/engine/engine_ResourceUnit.cpp), the units' trees' erase
+   (libs/src/engine/engine_UnitTree.cpp, its balance inlined) and a thread's object of a table */
+PATCH_FUNC(0x801bb5c0, word(0xd503237f), body(0xcffae762904dff1b), aapcs, none, unit_tree_erase, as(x0, root), as(x1, node),
+           as(x2, tree)) {
+    hr_host_unit_tree_erase(GP(root), GP(node), GP(tree));
+}
+PATCH_FUNC(0x801b50c0, word(0xd503237f), body(0x32db3851a76b802f), aapcs, w0, resource_unit_change_holders, as(x0, unit),
+           as(w1, count)) {
+    return hr_host_res_unit_change_holders(GP(unit), (int32_t)count);
+}
+PATCH_FUNC(0x801bc650, word(0xd503237f), body(0xbe83c0f1cfb432e5), aapcs, none, resource_mgr_queue_unit_release, as(x0, mgr),
+           as(x1, unit)) {
+    hr_host_res_mgr_queue_unit_release(GP(mgr), GP(unit));
+}
+PATCH_FUNC(0x801b3f60, word(0xd503237f), body(0xc1716086d6f36e66), aapcs, x0, thread_context_get, as(x0, table)) {
+    return (uint64_t)(uintptr_t)hr_host_thread_context_get(GP(table));
+}
