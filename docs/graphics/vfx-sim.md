@@ -257,6 +257,16 @@ are the base's.
 - Particle kill (f_82bea1b0): the link tested again, then the model back to the pool (model_effect_model_release
   0x836d50b0).
 
+### The radial blur draw, C
+
+`RctHit_Damage_Lethal_00_RadialBlur`, forced 2 units in front of the camera in `kokiri_outdoor` (presents 895, 995,
+...), blurs the picture: the foliage at the edges smears along the rays, the centre stays sharp, and the edge energy
+of the shot falls by a quarter to a third (left 4.6 to 3.5, right 4.1 to 2.7, top 10.0 to 7.0; centre 13.9 to 14.1).
+Before, the mesh (32 vertices, 96 indices) was recorded and never drawn: methods 6, 29 and 31 draw with the layer
+step's holder, which the engine made, and the `nn::gfx::CommandBuffer` laid over it (`VfxGfxContext`) has no host
+backend in its spare word. Every call on it returned at `if (!m_pBackend)`: no draw, no binding, nothing in the
+drawlog, not even a skip. `VfxManager::DrawMethodDispatch` now gives such a holder the default backend before it draws.
+
 ### The circle shape with divisions
 
 In libs: `EmitterDivideCircle` in `vfx_EmitterShapeDivided.cpp` (vtable 0x848953b8, I: EmitterShapeCircleEvenlyDivided).
