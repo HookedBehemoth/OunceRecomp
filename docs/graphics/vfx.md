@@ -5,8 +5,8 @@ This page keeps what the code does not show: the open `STOPGAP` ids, the channel
 draw checks. ELink (which effects exist) and ground emission are in [vfx-sim.md](vfx-sim.md). The fog pre-pass pair is in
 [fog.md](fog.md).
 
-Tools: `tools/dump/ptcl.py` (the file format; `--keys`, `--census`, `--extract`, `-v`), `tools/dump/elink.py`. Decompiled
-shaders: `work/handover/vfx_ir/` (made with `work/handover/tools/stagetool.cpp`).
+Tools: `tools/dump/ptcl.py` (the file format; `--keys`, `--census`, `--extract`, `-v`), `tools/dump/elink.py`. The words of
+its blocks a stage reads: `cbufreads` (`tools/shaders/cbufreads.cpp`, built by `tools/shaders/build.sh`).
 
 Marks: C = read in the code, the shaders, the files or a capture; I = inferred; U = unknown.
 
@@ -85,8 +85,8 @@ hold 0x6f bytes.
 The draw order is in the [reference](../../libs/docs/vfx.md). `vfx_random_property_init` 0x8127e430 makes the seed; type 1
 takes `[[ctx+0x18]+0x3b4]` (the eset's, drawn at `vfx_eset_create` 0x8126f500). Sage capture: system draw 7 = 0x9710aac8 =
 Navi's Glow_Outside's seed, 8 = 0xf7c38fb8 = Glow_Inside's. Glow_Outside's draws 6–9 and 16–19, and Glow_Inside's 6–9 and
-22–25 match the capture; the sparkle's seed 0x2a20cb72 gives 16–19. Tools: `work/handover/tools/vfx_tinymt.py <seed> <n>`,
-`vfx_tinymt_seed.c`, `vfx_tinymt_sys.c`. A seeded run: [vfx-sim.md](vfx-sim.md) "Inputs a code-only run needs".
+22–25 match the capture; the sparkle's seed 0x2a20cb72 gives 16–19. The generator
+is libs' (`nn::vfx::Random`, `libs/src/vfx/vfx_Random.cpp`, over `libs/src/util/util_TinyMt.cpp`). A seeded run: [vfx-sim.md](vfx-sim.md) "Inputs a code-only run needs".
 
 ## Open questions
 

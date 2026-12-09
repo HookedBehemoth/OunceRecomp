@@ -100,7 +100,8 @@ values can be curves over the emitter's time, the particle's age or its life. Wh
 ELink's own (see the other page).
 
 **Channel names.** A channel is found by the FarmHash64 of "owner/module/channel". About 60 per emitter can be named;
-shaders read the rest by offset. Names: `work/handover/tools/vfx_channel_names.py`.
+shaders read the rest by offset. `tools/dump/ptcl.py <file> --names <ids.txt>` names them: it tries
+`<owner>/<Module>/<id>` for each id of the list (the executable's identifier strings).
 
 **A rejected particle** keeps its slot as a dead record. That is why live lists of captures have dead entries.
 

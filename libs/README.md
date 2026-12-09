@@ -1,7 +1,7 @@
 # Engine libraries
 
-`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It runs in
-the game through the module `hookshot_hrhost.so` (`hrhost/`).
+`libs/` holds the game's renderer code as typed C++, shaped like the engine's own libraries. It is linked
+into the game's executable, with the translated frame (`hrhost/`).
 
 | Directory | Namespace | What |
 |---|---|---|
@@ -22,8 +22,11 @@ How each part works is in the [reference pages](docs/README.md).
 - Engine objects are typed structs; check their layouts with `static_assert` on size and offsets.
 - Name types, members and functions by meaning.
 - Engine functions that are not ported are plain declared functions or virtual functions on the typed objects. In
-  the game they bind to game code through `GUEST_FN` / `GUEST_VTABLE` (`docs/patches.md`); in tests, to fakes.
-- Not allowed, and checked by `tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
+  the game a declared function is defined by `hrhost/`, which calls the game's code with `GAME_FUNCTION`
+  (`hrhost/game_call.h`, the addresses in `games/oot/patches/image_symbols.h`), or by the executable itself; a
+  virtual function of a class that is not ported is called with `engine::CallVirtual`
+  (`include/engine/engine_Virtual.h`). In tests they bind to fakes.
+- Not allowed, and checked by `libs/tools/lint.py`: hook or delegate structs (`*Hooks`, `*Delegate`), AArch64
   arithmetic shims (`a64::`, `fcvtzs`, `frecpe` and similar), and raw guest addresses (`0x8xxxxxxx`).
 - System and standard library headers and containers are allowed. The library builds with `-fno-exceptions` and
   `-fno-rtti`.

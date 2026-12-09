@@ -17,7 +17,9 @@ Every agl post program (bloom, DOF, copies) reads its parameters from `RegisterU
 inline-update buffer (`0x623d0000`). The game fills it with `UpdateUniformBuffer` packets in the command stream, so
 guest memory holds zeros there. `debug.blockdump` writes such a buffer as type `U`: one record per draw, with every
 update so far applied (`renderer/vk_draw.cpp` `blockdump_draw`). The draw log ends each draw line with the blend
-constant (`bc r,g,b,a`). `work/handover/tools/` decodes them.
+constant (`bc r,g,b,a`). Each line of `blockdump.tsv` names a binding (list kind, pass, program, stage, type, slot,
+address, size) and where its bytes are in `blockdump.bin` (offset, length); a `U` record's bytes are RegisterUBO as
+that draw read it.
 
 It is one register file, not one block per pass: each pass updates only its own members, and the rest keeps what
 earlier passes wrote (C).
