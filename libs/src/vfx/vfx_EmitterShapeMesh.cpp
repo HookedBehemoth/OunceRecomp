@@ -9,18 +9,12 @@
 #include "nn/vfx/vfx_Resource.h"
 #include "nn/vfx/vfx_StatefulModules.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_VectorEst.h"
 
 namespace nn::vfx {
 namespace {
 
 u64 ParseMeshNumber(const char* pText) { return std::strtoull(pText, nullptr, 10); }
-
-nn::util::Float3 Normalize(const nn::util::Float3& v) {
-    const f32 lengthSq = v.x * v.x + v.y * v.y + v.z * v.z;
-    if (lengthSq == 0.0f) return {0.0f, 0.0f, 0.0f};
-    const f32 inverse = 1.0f / std::sqrt(lengthSq);
-    return {v.x * inverse, v.y * inverse, v.z * inverse};
-}
 
 }  // namespace
 
@@ -79,7 +73,7 @@ bool EmitterShapeMeshModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::uti
         const f32 x = pRandom->GetF32Signed();
         const f32 y = pRandom->GetF32Signed();
         const f32 z = pRandom->GetF32Signed();
-        *pOutDirection = Normalize(Normalize({x, y, z}));
+        *pOutDirection = NormalizeEst(NormalizeEst({x, y, z}));
         return true;
     }
 
@@ -95,13 +89,13 @@ bool EmitterShapeMeshModule::OnEmitShape(nn::util::Float3* pOutPosition, nn::uti
     const f32 jitter = *m_pPositionRandom;
     if (isRandom) {
         const nn::util::Float3 unit = GetRandomUnitVector(pRandom);
-        pOutPosition->x += unit.x * jitter;
-        pOutPosition->y += jitter * unit.y;
-        pOutPosition->z += jitter * unit.z;
+        pOutPosition->x = std::fma(jitter, unit.x, pOutPosition->x);
+        pOutPosition->y = std::fma(jitter, unit.y, pOutPosition->y);
+        pOutPosition->z = std::fma(jitter, unit.z, pOutPosition->z);
     } else {
-        pOutPosition->x += pRandom->GetF32Signed() * jitter;
-        pOutPosition->y += pRandom->GetF32Signed() * jitter;
-        pOutPosition->z += pRandom->GetF32Signed() * jitter;
+        pOutPosition->x = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->x);
+        pOutPosition->y = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->y);
+        pOutPosition->z = std::fma(jitter, pRandom->GetF32Signed(), pOutPosition->z);
     }
     nn::util::Float3 direction = pPrimitive->GetNormal(vertex);
     if (m_pIsInitialVelocityScaled != nullptr && *m_pIsInitialVelocityScaled == 1) {
