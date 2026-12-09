@@ -14,7 +14,7 @@ constexpr u64 ResourceFileDataOffset = 0x08;   // a binary file resource's file 
 }  // namespace
 
 const TexFileData* TextureFile::Load(const sead::SafeString& path, s32& error) {
-    void* pResource = LoadResource(m_Handle, path, m_Arg, error);
+    void* pResource = m_Handle.Load(path, &m_Arg, &error);
     if (pResource == nullptr) return nullptr;
     auto* pBinary = static_cast<u8*>(CastBinaryFileResource(pResource));
     if (pBinary == nullptr) return nullptr;

@@ -5,6 +5,7 @@
 #include "game_call.h"
 #include "hr_host.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
+#include "sead/sead_SafeString.h"
 
 using hrhost::CallGame;
 
@@ -12,6 +13,9 @@ namespace engine::res {
 
 void WaitTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_wait), &ticket); }
 void ReleaseTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_release), &ticket); }
+void RequestLoad(ResourceMgr* pMgr, Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
+    CallGame<u32>(GAME_FUNCTION(resource_mgr_request), pMgr, &handle, &path, pArg);
+}
 void FinishUnit(Handle& handle, sead::Heap* pHeap) { CallGame<void>(GAME_FUNCTION(resource_unit_finish), &handle, pHeap); }
 
 void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32 unk) {
@@ -32,6 +36,10 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_res_texture_file
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_res_handle_finalize(void* handle) { AsHandle(handle).Finalize(); }
 extern "C" __attribute__((visibility("default"))) void hr_host_res_handle_unload(void* handle) { AsHandle(handle).Unload(); }
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_handle_load(void* handle, void* path, void* arg, void* status) {
+    return AsHandle(handle).Load(*static_cast<const sead::SafeString*>(path), static_cast<const engine::res::LoadArg*>(arg),
+                                 static_cast<s32*>(status));
+}
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_handle_update(void* handle, void* heap) {
     return AsHandle(handle).Update(static_cast<sead::Heap*>(heap)) ? 1 : 0;
 }

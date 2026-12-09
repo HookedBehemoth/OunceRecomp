@@ -263,11 +263,7 @@ struct TextureNameResolverCall : TextureMemberCall {};
 using TextureFileHandle = engine::res::Handle;
 
 /// How the resource system is asked for a texture file (the engine's load argument class)
-struct TextureFileLoadArg {
-    const void* pVirtuals = nullptr;   // +0x00: the engine's class
-    u16 unk08 = 0x101;
-    u8 unk0a = 1;
-    u8 unk0b[5] = {};
+struct TextureFileLoadArg : engine::res::LoadArg {
     const char* pOwnerName = nullptr;  // +0x10: "shaftTextureResourceMgr"
     u8 second = 0;                     // +0x18: the request's
     u8 unk19[3] = {1, 1, 1};
@@ -572,8 +568,6 @@ __attribute__((weak)) extern const u8 s_TextureLoadTarget[];
 
 // ---- engine calls (not ported) ----
 
-/// The resource system's load of a file: the resource made of it, or null; error is its result
-void* LoadResource(TextureFileHandle& handle, const sead::SafeString& path, const TextureFileLoadArg& arg, s32& error);
 /// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
 /// description), or null
 void* CastBinaryFileResource(void* pResource);

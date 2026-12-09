@@ -153,6 +153,7 @@ void *hr_host_res_texture_file_cast(void *file);
 void hr_host_res_handle_finalize(void *handle);
 void hr_host_res_handle_unload(void *handle);
 void hr_host_res_mgr_release_unit(void *mgr, void *handle);
+void *hr_host_res_handle_load(void *handle, void *path, void *arg, void *status);
 uint32_t hr_host_res_handle_update(void *handle, void *heap);
 uint32_t hr_host_res_handle_is_load_done(void *handle);
 uint32_t hr_host_res_handle_is_failed(void *handle);

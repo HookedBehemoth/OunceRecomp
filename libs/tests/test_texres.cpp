@@ -47,14 +47,16 @@ void WakeWaiters(std::atomic_ref<u64>, u64&) {}
 namespace engine::res {
 void WaitTicket(ResourceTicket&) {}
 void ReleaseTicket(ResourceTicket&) {}
+// the manager's request: nothing loaded
+void RequestLoad(ResourceMgr*, Handle& handle, const sead::SafeString&, const LoadArg*) { handle.status = 0xf; }
+void FinishUnit(Handle&, sead::Heap*) {}
+void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 }  // namespace engine::res
+static engine::res::ResourceMgr s_ResourceMgr{};   // no loader threads, no units
+engine::res::ResourceMgr* engine::res::s_pResourceMgr = &s_ResourceMgr;
 
 // The engine calls of the tested units: no memory for a new texture, nothing loaded
 namespace agl {
-void* LoadResource(TextureFileHandle&, const sead::SafeString&, const TextureFileLoadArg&, s32& error) {
-    error = 0xf;
-    return nullptr;
-}
 void* CastBinaryFileResource(void*) { return nullptr; }
 bool IsMemberCallSet(const TextureMemberCall&) { return false; }
 void ResolveTextureName(const TextureNameResolverCall&, sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) {}

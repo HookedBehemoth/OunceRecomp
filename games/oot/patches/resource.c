@@ -4,6 +4,8 @@
    - The handle's release (libs/src/engine/engine_Resource.cpp): texres_handle_release (Handle::Finalize),
      resource_handle_unload (Handle::Unload) and resource_mgr_release_unit (ResourceMgr::ReleaseUnit: the unit's number back on
      the manager's free ring).
+   - texres_load_file is Handle::Load (the same file): a shared load argument's unit taken, else the manager's request
+     (resource_mgr_request, still the game's); then the resource when it is ready.
    - The handle's state (the same file): resource_handle_update (Handle::Update), resource_handle_is_load_done,
      resource_handle_is_failed, resource_handle_is_ready, resource_handle_report (Handle::ReportStatus) and
      resource_handle_take_failure. The ticket's wait and release (the job queue) and resource_unit_finish (the making of
@@ -24,6 +26,10 @@ PATCH_FUNC(0x801b4090, word(0xd503237f), body(0xc69d277f6cc8380c), aapcs, none, 
 }
 PATCH_FUNC(0x80387170, word(0xf9400428), body(0x862b66f68cb1da4c), aapcs, none, res_mgr_release_unit, as(x0, mgr), as(x1, handle)) {
     hr_host_res_mgr_release_unit(GP(mgr), GP(handle));
+}
+
+PATCH_FUNC(0x801b4260, word(0xd503237f), body(0xe7f03de407b40153), aapcs, x0, res_handle_load, as(x0, handle), as(x1, path), as(x2, arg), as(x3, status)) {
+    return (uint64_t)(uintptr_t)hr_host_res_handle_load(GP(handle), GP(path), arg ? GP(arg) : NULL, status ? GP(status) : NULL);
 }
 
 PATCH_FUNC(0x80383bc0, word(0xd503237f), body(0xe2101e5afeda31ba), aapcs, w0, res_handle_update, as(x0, handle), as(x1, heap)) {

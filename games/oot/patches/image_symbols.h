@@ -417,7 +417,7 @@ GAME_FN(0x806d1e30, x0, f_phys_collider_group_find, x0, x1);
 GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 
 /* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
-GAME_FN(0x801b4260, x0, f_texres_load_file, x0, x1, x2, x3);
+GAME_FN(0x80383e80, w0, f_resource_mgr_request, x0, x1, x2, x3);
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
 GAME_FN(0x80387710, none, f_resource_unit_finish, x0, x1);

@@ -13,9 +13,6 @@ using hrhost::CallVirtual;
 
 namespace agl {
 
-void* LoadResource(TextureFileHandle& handle, const sead::SafeString& path, const TextureFileLoadArg& arg, s32& error) {
-    return CallGame<void*>(GAME_FUNCTION(texres_load_file), &handle, &path, &arg, &error);
-}
 // The binary file resource class's description the cast checks against: the engine makes it at its first use (a
 // guarded static), and so does this
 void* CastBinaryFileResource(void* pResource) {

@@ -7,6 +7,7 @@
 
 #include "engine/engine_Resource.h"
 #include "nn/os/os_Thread.h"
+#include "sead/sead_SafeString.h"
 #include "test_harness.h"
 
 namespace {
@@ -20,6 +21,10 @@ s32 g_Reports = 0;
 s32 g_LastReport = -100;
 const char* g_pLastPath = nullptr;
 s32 g_Finishes = 0;
+s32 g_Requests = 0;
+const char* g_pRequestPath = nullptr;
+const engine::res::LoadArg* g_pRequestArg = nullptr;
+engine::res::ResourceUnit* g_pRequestUnit = nullptr;
 sead::Heap* g_pFinishHeap = nullptr;
 
 using engine::res::Handle;
@@ -73,6 +78,10 @@ void ResetCounts() {
     g_pLastPath = nullptr;
     g_Finishes = 0;
     g_pFinishHeap = nullptr;
+    g_Requests = 0;
+    g_pRequestPath = nullptr;
+    g_pRequestArg = nullptr;
+    g_pRequestUnit = nullptr;
 }
 
 // The last holder's unload: state released, the unit's number + 1 pushed, the cell's sequence one more
@@ -349,7 +358,7 @@ void TestUpdate() {
         Fixture f;
         Handle handle;
         Fixture::Hold(handle, f.units[1], 1);
-        handle.kind = Handle::Kind_Quiet;
+        handle.kind = engine::res::LoadArg::Kind_Shared;
         handle.status = 2;
         f.units[1].status = 9;
         f.units[1].flags0c = (1u << 10) | (1u << 15);
@@ -420,6 +429,73 @@ void TestReport() {
     NN_TEST_CHECK(g_Reports == 3 && g_LastReport == 7);
 }
 
+// Load: the manager's request (no argument: kind 1), the resource once ready; a second load is busy (8) and ends the
+// unit's path; a shared argument takes the other handle's unit (holders one more) and updates
+void TestLoad() {
+    ResetCounts();
+    Fixture f;
+    const sead::SafeString path("Model/A.bfres");
+    s32 resource = 0;
+    ResourceUnit& unit = f.units[0];
+    unit.status = ResourceUnit::Status_Ready;
+    unit.pResource = &resource;
+    s32 status = -1;
+    {
+        Handle handle;
+        handle.flags = 1 | Handle::Flag_Done;
+        NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);   // asked: not final yet
+        NN_TEST_CHECK(g_Requests == 1 && std::strcmp(g_pRequestPath, "Model/A.bfres") == 0 && g_pRequestArg == nullptr);
+        NN_TEST_CHECK(handle.flags == (Handle::Flag_Requested | 0));
+        NN_TEST_CHECK(handle.kind == engine::res::LoadArg::Kind_File);
+        NN_TEST_CHECK(status == Handle::Status_NoUnit);
+        // asked again: busy, nothing asked of the manager
+        handle.pUnit = &unit;
+        NN_TEST_CHECK(handle.Load(path, nullptr, &status) == nullptr);
+        NN_TEST_CHECK(status == Handle::Status_Busy && handle.status == Handle::Status_Busy);
+        NN_TEST_CHECK(g_Requests == 1);
+        NN_TEST_CHECK(f.paths[0][7] == '\0');
+        handle.flags |= Handle::Flag_Done;
+        NN_TEST_CHECK(handle.Load(path, nullptr, nullptr) == &resource);   // ready: the resource
+        handle.pUnit = nullptr;
+    }
+    {
+        // a request that gives a ready unit: the resource at once once final (the manager's request updates it)
+        ResetCounts();
+        g_pRequestUnit = &unit;
+        engine::res::LoadArg arg;
+        arg.kind = 2;
+        Handle handle;
+        NN_TEST_CHECK(handle.Load(path, &arg, &status) == nullptr);   // (the stub does not make it final)
+        NN_TEST_CHECK(g_pRequestArg == &arg && handle.kind == 2 && status == 4);
+        handle.pUnit = nullptr;
+    }
+    {
+        ResetCounts();
+        Handle owner;
+        Fixture::Hold(owner, unit, 1);
+        unit.holders = 1;
+        engine::res::SharedLoadArg arg;
+        arg.kind = engine::res::LoadArg::Kind_Shared;
+        arg.pShared = &owner;
+        arg.pHeap = reinterpret_cast<sead::Heap*>(uintptr_t{0x80});
+        unit.unk02 = 5;
+        Handle handle;
+        NN_TEST_CHECK(handle.Load(path, &arg, &status) == &resource);
+        NN_TEST_CHECK(g_Requests == 0);
+        NN_TEST_CHECK(handle.pUnit == &unit && unit.holders == 2 && unit.unk02 == 0);
+        NN_TEST_CHECK(handle.kind == engine::res::LoadArg::Kind_Shared);
+        NN_TEST_CHECK(status == 2 && (handle.flags & Handle::Flag_Done) != 0);
+        // a shared argument whose handle has no unit: the manager's request
+        Handle empty;
+        arg.pShared = &empty;
+        Handle other;
+        other.Load(path, &arg, nullptr);
+        NN_TEST_CHECK(g_Requests == 1 && other.kind == engine::res::LoadArg::Kind_Shared);
+        handle.pUnit = nullptr;
+        owner.pUnit = nullptr;
+    }
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
@@ -436,6 +512,18 @@ void WaitTicket(ResourceTicket&) {
     if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
 }
 void ReleaseTicket(ResourceTicket&) { ++g_TicketReleases; }
+void RequestLoad(ResourceMgr* pMgr, Handle& handle, const sead::SafeString& path, const LoadArg* pArg) {
+    ++g_Requests;
+    g_pRequestPath = path.cstr();
+    g_pRequestArg = pArg;
+    NN_TEST_CHECK(pMgr == s_pResourceMgr);
+    if (g_pRequestUnit != nullptr) {
+        handle.pUnit = g_pRequestUnit;
+        handle.status = 4;
+    } else {
+        handle.status = Handle::Status_NoUnit;
+    }
+}
 void FinishUnit(Handle&, sead::Heap* pHeap) {
     ++g_Finishes;
     g_pFinishHeap = pHeap;
@@ -457,5 +545,6 @@ int main() {
     TestFailedAndReady();
     TestUpdate();
     TestReport();
+    TestLoad();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

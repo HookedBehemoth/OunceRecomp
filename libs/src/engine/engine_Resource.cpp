@@ -1,11 +1,12 @@
-// The resource system's handles and the manager's units (texres_handle_release, f_801b4090, f_80387170; the queries
-// f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90)
+// The resource system's handles and the manager's units (texres_load_file, texres_handle_release, f_801b4090,
+// f_80387170; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90)
 #include "engine/engine_Resource.h"
 
 #include <cstring>
 
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/os/os_Thread.h"
+#include "sead/sead_SafeString.h"
 
 namespace engine::res {
 
@@ -93,6 +94,33 @@ bool IsStateSettled(const u8& state) {
 }
 
 }  // namespace
+
+void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
+    if ((flags & Flag_Requested) != 0) {
+        // (the game formats the previous and this file's paths here, for a message it does not show)
+        if (pUnit != nullptr) pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
+        status = Status_Busy;
+        if (pStatus != nullptr) *pStatus = Status_Busy;
+    } else {
+        flags = static_cast<u8>((flags & 0xf0) | Flag_Requested);
+        status = Status_None;
+        kind = pArg != nullptr ? pArg->kind : LoadArg::Kind_File;
+        const SharedLoadArg* pSharedArg =
+            pArg != nullptr && pArg->kind == LoadArg::Kind_Shared ? static_cast<const SharedLoadArg*>(pArg) : nullptr;
+        ResourceUnit* pShared = pSharedArg != nullptr ? pSharedArg->pShared->pUnit : nullptr;
+        if (pShared != nullptr) {
+            pUnit = pShared;
+            std::atomic_ref<s32>(pShared->holders).fetch_add(1, std::memory_order_relaxed);
+            pShared->unk02 = 0;
+            status = 2;
+            Update(pSharedArg->pHeap);
+        } else {
+            RequestLoad(s_pResourceMgr, *this, path, pArg);
+        }
+        if (pStatus != nullptr) *pStatus = status;
+    }
+    return IsReady() ? pUnit->pResource : nullptr;
+}
 
 bool Handle::IsTicketPending() const {
     return ticket.pJob != nullptr && LoadWord(ticket.state) == ResourceTicket::State_Pending;
@@ -193,7 +221,7 @@ void Handle::TakeFailure() {
             else status = -1;
         }
     }
-    if (kind != Kind_Quiet) ReportStatus();
+    if (kind != LoadArg::Kind_Shared) ReportStatus();
     Unload();
 }
 
@@ -227,13 +255,13 @@ bool Handle::Update(sead::Heap* pHeap) {
             break;
         case ResourceUnit::Status_Ready:
             if (status == 4) status = 1;
-            if (kind != Kind_Quiet) ReportStatus();
+            if (kind != LoadArg::Kind_Shared) ReportStatus();
             break;
         default: break;
         }
     }
     if (isEnded) {
-        if (kind != Kind_Quiet) ReportStatus();
+        if (kind != LoadArg::Kind_Shared) ReportStatus();
         Unload();
     }
     flags |= Flag_Done;

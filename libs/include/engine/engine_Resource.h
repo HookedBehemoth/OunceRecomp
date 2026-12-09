@@ -8,6 +8,7 @@
 
 namespace sead {
 class Heap;
+class SafeString;
 }
 
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
@@ -50,7 +51,9 @@ struct ResourceUnit {
     static constexpr u8 Flag04_SecondState = 1u << 7;   // the load settles with state163 instead of the status
     static constexpr u32 Flag0c_NeedsSetUp = 1u << 23;
 
-    u8 unk00[4];
+    u8 unk00[2];
+    u8 unk02;                   // +0x02: cleared when another handle takes the unit
+    u8 unk03;
     u8 flags04;                 // +0x04
     u8 unk05[7];
     u32 flags0c;                // +0x0c: bits 7..15 why it failed (Handle::TakeFailure); Flag0c_*
@@ -59,7 +62,8 @@ struct ResourceUnit {
     ResourceSource* pSource;    // +0x18
     u8 unk20[0x10];
     void* pResource;            // +0x30: what was made of the file
-    u8 unk38[0x94 - 0x38];
+    u8 unk38[0x90 - 0x38];
+    s32 holders;                // +0x90: the handles given it by a shared load argument
     s32 users;                  // +0x94: the handles that hold it, less one
     u8 unk98[0xdb - 0x98];
     u8 loadState;               // +0xdb: Load_*
@@ -75,6 +79,7 @@ static_assert(offsetof(ResourceUnit, flags0c) == 0x0c);
 static_assert(offsetof(ResourceUnit, status) == 0x10);
 static_assert(offsetof(ResourceUnit, pSource) == 0x18);
 static_assert(offsetof(ResourceUnit, pResource) == 0x30);
+static_assert(offsetof(ResourceUnit, holders) == 0x90);
 static_assert(offsetof(ResourceUnit, users) == 0x94);
 static_assert(offsetof(ResourceUnit, loadState) == 0xdb);
 static_assert(offsetof(ResourceUnit, secondState) == 0x163);
@@ -94,6 +99,19 @@ struct ResourceTicket {
 };
 static_assert(sizeof(ResourceTicket) == 0x18);
 
+/// A load's argument: the engine's classes, the kind telling which (and the handle's kind)
+struct LoadArg {
+    static constexpr u8 Kind_File = 1;
+    static constexpr u8 Kind_Shared = 3;   // another handle's unit (SharedLoadArg); its statuses are not reported
+
+    const void* pVirtuals = nullptr;   // +0x00: the engine's class
+    u8 kind = Kind_File;               // +0x08
+    u8 unk09 = 1;
+    u8 unk0a = 1;
+    u8 unk0b[5] = {};
+};
+static_assert(sizeof(LoadArg) == 0x10);
+
 /// What a game object keeps of a resource it asked for (0x28 bytes; the game's constructor leaves flags 1, the rest 0)
 struct Handle {
     static constexpr u8 StateMask = 7;
@@ -101,12 +119,14 @@ struct Handle {
     static constexpr u8 State_Released = 4;
     static constexpr u8 Flag_Requested = 1u << 1;   // (State_Loading's bit) a load was asked and not let go
     static constexpr u8 Flag_Done = 1u << 3;        // the state is final
-    static constexpr u8 Kind_Quiet = 3;             // its statuses are not reported
     static constexpr s32 Status_None = 0;
     static constexpr s32 Status_Busy = 8;
     static constexpr s32 Status_UnitFailed = 9;
     static constexpr s32 Status_NoUnit = 0xf;      // also: the load failed; 5..15 are failures
 
+    /// Asks for the file (or takes a shared load argument's unit) unless a load is asked already (status 8), then the
+    /// resource when it is ready, else null; pStatus gets the status (texres_load_file)
+    void* Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus);
     /// The load's state made final once it settled: true when it is (f_80383bc0). The resource is made with pHeap.
     bool Update(sead::Heap* pHeap = nullptr);
     /// A requested load that settled and is not final yet (f_836d7aa0)
@@ -139,6 +159,15 @@ static_assert(offsetof(Handle, status) == 0x04);
 static_assert(offsetof(Handle, pUnit) == 0x08);
 static_assert(offsetof(Handle, ticket) == 0x10);
 static_assert(sizeof(Handle) == 0x28);
+
+/// LoadArg::Kind_Shared's
+struct SharedLoadArg : LoadArg {
+    u8 unk10[8] = {};
+    const Handle* pShared = nullptr;   // +0x18: whose unit is taken
+    sead::Heap* pHeap = nullptr;       // +0x20: what the handle's update makes its resource with
+};
+static_assert(offsetof(SharedLoadArg, pShared) == 0x18);
+static_assert(offsetof(SharedLoadArg, pHeap) == 0x20);
 
 /// A ring of unit numbers (index + 1; 0 is none) many threads push to and pop from
 struct UnitRing {
@@ -203,6 +232,9 @@ __attribute__((weak)) extern ResourceListener* s_pResourceListener;
 
 // ---- engine calls (not ported: the job queue, the making of the resource) ----
 
+/// The manager's load of a file for the handle: its request filled from the argument, run on the job queue, the
+/// handle updated and the listener told (f_80383e80)
+void RequestLoad(ResourceMgr* pMgr, Handle& handle, const sead::SafeString& path, const LoadArg* pArg);
 /// The unit's resource made from its file once, the others wait for it; then the handle's status (f_80387710)
 void FinishUnit(Handle& handle, sead::Heap* pHeap);
 /// Waits until the ticket's job has run (f_8071e280)
