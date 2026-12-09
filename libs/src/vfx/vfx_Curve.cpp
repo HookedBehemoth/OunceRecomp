@@ -3,6 +3,7 @@
 // that nothing in the game's effect files uses: only the curves by keys are here.
 #include <cmath>
 #include <cstdlib>
+#include <type_traits>
 
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Curve.h"
@@ -11,12 +12,13 @@
 namespace nn::vfx {
 namespace {
 
-f32 Mix(f32 a, f32 b, f32 ratio) { return a * (1.0f - ratio) + b * ratio; }
+// The float curves fuse their mix (f_814838b0); the vector ones round each product (f_814d30f0, f_814d3180)
+f32 Mix(f32 a, f32 b, f32 ratio) { return std::fma(a, 1.0f - ratio, ratio * b); }
 nn::util::Float2 Mix(const nn::util::Float2& a, const nn::util::Float2& b, f32 ratio) {
-    return {Mix(a.x, b.x, ratio), Mix(a.y, b.y, ratio)};
+    return {a.x * (1.0f - ratio) + b.x * ratio, a.y * (1.0f - ratio) + b.y * ratio};
 }
 nn::util::Float3 Mix(const nn::util::Float3& a, const nn::util::Float3& b, f32 ratio) {
-    return {Mix(a.x, b.x, ratio), Mix(a.y, b.y, ratio), Mix(a.z, b.z, ratio)};
+    return {a.x * (1.0f - ratio) + b.x * ratio, a.y * (1.0f - ratio) + b.y * ratio, a.z * (1.0f - ratio) + b.z * ratio};
 }
 
 // The two keys around the time: the first of them
@@ -38,7 +40,12 @@ template <typename Key, CurveStyle Style, s32 Count>
 decltype(Key::value) Evaluate(const Key* pKeys, f32 time) {
     const Key* pKey = FindKeys(pKeys, Count, time);
     if constexpr (Style == CurveStyle::Step) {
-        return pKey[1].time <= time ? pKey[1].value : pKey[0].value;
+        // (a NaN time: the second key for floats and ints, f_814a06b0 / f_81485020; the first for Float3, f_814d33d0)
+        if constexpr (std::is_same_v<Key, Float3Key>) {
+            return pKey[1].time <= time ? pKey[1].value : pKey[0].value;
+        } else {
+            return time < pKey[1].time ? pKey[0].value : pKey[1].value;
+        }
     } else {
         if (time < pKey[0].time) return pKey[0].value;
         if (pKey[1].time <= time) return pKey[1].value;
@@ -49,7 +56,7 @@ decltype(Key::value) Evaluate(const Key* pKeys, f32 time) {
 template <typename Key, CurveStyle Style, CurveLoop Loop, s32 Count>
 decltype(Key::value) EvaluateLooped(const Key* pKeys, f32 time, f32 random, f32 period) {
     const f32 start = Loop == CurveLoop::RandomStart ? random : 0.0f;
-    return Evaluate<Key, Style, Count>(pKeys, std::fmod(start * period + time, period));
+    return Evaluate<Key, Style, Count>(pKeys, std::fmod(std::fma(period, start, time), period));
 }
 
 template <typename Key, CurveStyle Style, CurveLoop Loop, s32 Count>
