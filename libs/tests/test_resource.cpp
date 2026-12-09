@@ -15,8 +15,8 @@
 
 namespace {
 
-s32 g_TicketWaits = 0;
-s32 g_TicketReleases = 0;
+s32 g_QueueLocks = 0;     // the job queue's lock taken
+s32 g_QueueUnlocks = 0;
 s32 g_Wakes = 0;
 engine::res::ResourceUnit* g_pClearOnWait = nullptr;   // (a handle whose unit the wait takes)
 engine::res::Handle* g_pWaitHandle = nullptr;
@@ -40,8 +40,7 @@ s32 g_PackUsersAfterJob = -1;               // (the manager's pack users the job
 engine::res::FileLoadArg g_Request;         // the request the job was given (copied)
 engine::res::LoadJobArg g_Job;              // its description
 engine::JobSubmit g_Submit;
-engine::JobQueue* g_pSubmitQueue = nullptr;
-s32 g_TicketDoneWaits = 0;
+engine::JobPool* g_pSubmitPool = nullptr;
 s32 g_JobWaits = 0;
 engine::Job* g_pWaitedJob = nullptr;
 s32 g_ListenerRequests = 0;
@@ -97,7 +96,7 @@ struct Fixture {
         pMgr->ppHoldContexts = &g_pTables[1];
         pMgr->ppPackContexts = &g_pTables[2];
         pMgr->pListener = &g_Listener;
-        pMgr->pJobQueue = reinterpret_cast<engine::JobQueue*>(uintptr_t{0x90});
+        pMgr->pJobPool = reinterpret_cast<engine::JobPool*>(uintptr_t{0x90});
         pMgr->pMainThreadJob = reinterpret_cast<engine::Job*>(uintptr_t{0xa0});
         pMgr->pMainThread = reinterpret_cast<const void*>(uintptr_t{0x3000});
         pMgr->pLoaderThreadsBegin = reinterpret_cast<const void*>(uintptr_t{0x1000});
@@ -115,8 +114,8 @@ struct Fixture {
 };
 
 void ResetCounts() {
-    g_TicketWaits = 0;
-    g_TicketReleases = 0;
+    g_QueueLocks = 0;
+    g_QueueUnlocks = 0;
     g_Wakes = 0;
     g_pClearOnWait = nullptr;
     g_pWaitHandle = nullptr;
@@ -140,8 +139,7 @@ void ResetCounts() {
     g_Request = engine::res::FileLoadArg();
     g_Job = engine::res::LoadJobArg();
     g_Submit = engine::JobSubmit();
-    g_pSubmitQueue = nullptr;
-    g_TicketDoneWaits = 0;
+    g_pSubmitPool = nullptr;
     g_JobWaits = 0;
     g_pWaitedJob = nullptr;
     g_ListenerRequests = 0;
@@ -164,7 +162,7 @@ void TestUnloadLastHolder() {
     NN_TEST_CHECK(f.cells[0].value == 3);
     NN_TEST_CHECK(f.cells[0].sequence == 1);
     NN_TEST_CHECK(g_Wakes == 1);
-    NN_TEST_CHECK(g_TicketWaits == 0);
+    NN_TEST_CHECK(g_JobWaits == 0);
 
     // a second unload does nothing: the handle is no longer requested
     handle.Unload();
@@ -225,42 +223,91 @@ void TestFreeRing() {
 void TestTicket() {
     ResetCounts();
     Fixture f;
-    s32 job = 0;
-    s32 queue = 0;
+    engine::JobQueue queue;
+    engine::PoolJob job{};
+    job.pQueue = &queue;
     {
+        // the only waiter: the job waited for and let go (no ticket of its own: only cut)
         Handle handle;
         Fixture::Hold(handle, f.units[3], 0);
         handle.ticket.pJob = &job;
         handle.ticket.pQueue = &queue;
         handle.Unload();
-        NN_TEST_CHECK(g_TicketWaits == 1);
+        NN_TEST_CHECK(g_JobWaits == 1 && g_pWaitedJob == &job);
+        NN_TEST_CHECK(handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
+        NN_TEST_CHECK(g_QueueLocks == 3 && g_QueueUnlocks == 3);
         NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
         NN_TEST_CHECK(f.cells[0].value == 4);
-        handle.Finalize();
-        NN_TEST_CHECK(g_TicketWaits == 2);
-        NN_TEST_CHECK(g_TicketReleases == 1);
-        handle.ticket.pJob = nullptr;   // (the destructor's Finalize: nothing more)
+        handle.Finalize();   // its job gone: nothing more
+        NN_TEST_CHECK(g_JobWaits == 1);
     }
-    NN_TEST_CHECK(g_TicketWaits == 2);
+
+    // another waiter counted: the wait keeps the job; Finalize waits again and its release lets the job go
+    ResetCounts();
+    {
+        Handle handle;
+        handle.ticket.pJob = &job;
+        handle.ticket.pQueue = &queue;
+        handle.ticket.waiters = 1;
+        handle.ticket.Wait();
+        NN_TEST_CHECK(handle.ticket.pJob == &job && handle.ticket.waiters == 1);
+        handle.Finalize();
+        NN_TEST_CHECK(g_JobWaits == 2 && handle.ticket.pJob == nullptr && handle.ticket.waiters == 0);
+        NN_TEST_CHECK(g_QueueLocks == g_QueueUnlocks);
+    }
 
     ResetCounts();
     Handle cleared;
     Fixture::Hold(cleared, f.units[1], 0);
     cleared.ticket.pJob = &job;
+    cleared.ticket.pQueue = &queue;
     g_pWaitHandle = &cleared;   // the job's end takes the unit away
     cleared.Unload();
     NN_TEST_CHECK(cleared.status == Handle::Status_NoUnit);
     NN_TEST_CHECK(f.pMgr->freeUnits.tail == 1);
-    cleared.ticket.pJob = nullptr;
 
-    // no queue: waited, not released
+    // no queue: neither waited nor let go
     ResetCounts();
     Handle noQueue;
     noQueue.ticket.pJob = &job;
     noQueue.Finalize();
-    NN_TEST_CHECK(g_TicketWaits == 1);
-    NN_TEST_CHECK(g_TicketReleases == 0);
+    NN_TEST_CHECK(g_JobWaits == 0 && g_QueueLocks == 0 && noQueue.ticket.pJob == &job);
     noQueue.ticket.pJob = nullptr;
+
+    // a settled ticket's job goes back on its pool's other list, the pool signalled; a pending one's is only cut
+    engine::JobPool pool{};
+    pool.side = 1;
+    constexpr s32 kLinkOffset = 0x28;
+    pool.lists[0].init(kLinkOffset);
+    pool.lists[1].init(kLinkOffset);
+    nn::os::InitializeLightEvent(&pool.returnedEvent, false, nn::os::EventClearMode_ManualClear);
+    engine::JobTicket ticket{};
+    job.pPool = &pool;
+    job.pTicket = &ticket;
+    ticket.state = engine::JobTicket::State_Pending;
+    job.Release();
+    NN_TEST_CHECK(job.pTicket == nullptr && pool.lists[0].size() == 0 && !nn::os::TryWaitLightEvent(&pool.returnedEvent));
+    for (const s32 state : {engine::JobTicket::State_Done, engine::JobTicket::State_Failed}) {
+        job.pTicket = &ticket;
+        ticket.state = state;
+        pool.lists[0].init(kLinkOffset);
+        job.Release();
+        NN_TEST_CHECK(job.pTicket == nullptr && pool.lists[0].size() == 1 && *pool.lists[0].begin() == &job);
+        NN_TEST_CHECK(pool.lists[1].size() == 0 && nn::os::TryWaitLightEvent(&pool.returnedEvent));
+        nn::os::ClearLightEvent(&pool.returnedEvent);
+    }
+
+    // WaitDone: waits on the job's event, then lets it go as Release does; true
+    ResetCounts();
+    nn::os::InitializeLightEvent(&job.doneEvent, true, nn::os::EventClearMode_ManualClear);
+    job.pTicket = &ticket;
+    ticket.state = engine::JobTicket::State_Done;
+    ticket.pJob = &job;
+    ticket.pQueue = &queue;
+    pool.lists[0].init(kLinkOffset);
+    NN_TEST_CHECK(ticket.WaitDone());
+    NN_TEST_CHECK(ticket.pJob == nullptr && job.pTicket == nullptr && pool.lists[0].size() == 1 && g_JobWaits == 0);
+    NN_TEST_CHECK(ticket.WaitDone() && g_QueueLocks == 3 && g_QueueUnlocks == 3);   // (no job: nothing)
 }
 
 // No manager: the handle keeps its unit (the game's check of the manager pointer)
@@ -315,7 +362,7 @@ void TestSettled() {
     handle.flags |= Handle::Flag_Done;
     NN_TEST_CHECK(!handle.IsLoadDone());
     handle.flags &= static_cast<u8>(~Handle::Flag_Done);
-    s32 job = 0;
+    engine::PoolJob job{};
     handle.ticket.pJob = &job;
     handle.ticket.state = engine::res::ResourceTicket::State_Pending;
     NN_TEST_CHECK(!handle.IsLoadDone());
@@ -697,7 +744,7 @@ void TestRequestLoad() {
         Handle handle;
         handle.flags = Handle::Flag_Requested;
         NN_TEST_CHECK(mgr.RequestLoad(handle, path, &arg) == 1);
-        NN_TEST_CHECK(g_Requests == 1 && g_pSubmitQueue == mgr.pJobQueue && g_Submit.pTicket == &handle.ticket);
+        NN_TEST_CHECK(g_Requests == 1 && g_pSubmitPool == mgr.pJobPool && g_Submit.pTicket == &handle.ticket);
         NN_TEST_CHECK(g_Submit.pJob == nullptr && g_Job.priority == 3 && g_Job.pThread == mgr.pMainThread);
         NN_TEST_CHECK(g_Job.pGroup == mgr.loadJobGroup && std::strcmp(g_Job.pName, "Load(ForSync)") == 0);
         NN_TEST_CHECK(g_Job.isWaited == 1 && g_Job.unk08 == 1 && g_Job.pHandle == &handle && !g_Job.isOwned);
@@ -772,16 +819,21 @@ void TestWaitLoad() {
     Fixture f;
     ResourceUnit& unit = f.units[0];
     Handle handle;
-    NN_TEST_CHECK(handle.WaitLoad() && g_TicketDoneWaits == 0);
-    handle.ticket.pJob = &unit;
+    NN_TEST_CHECK(handle.WaitLoad() && g_QueueLocks == 0);
+    engine::JobQueue queue;
+    engine::PoolJob job{};
+    job.pQueue = &queue;
+    nn::os::InitializeLightEvent(&job.doneEvent, true, nn::os::EventClearMode_ManualClear);
+    handle.ticket.pJob = &job;
+    handle.ticket.pQueue = &queue;
     handle.ticket.state = engine::res::ResourceTicket::State_Pending;
     handle.pUnit = &unit;
     NN_TEST_CHECK(handle.WaitLoad());
-    NN_TEST_CHECK(g_TicketDoneWaits == 1 && g_JobWaits == 0 && f.paths[0][7] == '\0');
+    NN_TEST_CHECK(handle.ticket.pJob == nullptr && g_QueueLocks == 3 && g_JobWaits == 0 && f.paths[0][7] == '\0');
     handle.ticket.state = 0;
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0x1800);
     NN_TEST_CHECK(handle.WaitLoad());
-    NN_TEST_CHECK(g_TicketDoneWaits == 1 && g_JobWaits == 1 && g_pWaitedJob == &unit.secondJob);
+    NN_TEST_CHECK(g_QueueLocks == 3 && g_JobWaits == 1 && g_pWaitedJob == &unit.secondJob);
     nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
     handle.pUnit = nullptr;
     handle.ticket.pJob = nullptr;
@@ -974,11 +1026,6 @@ void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
 void WakeWaiters(std::atomic_ref<u64>, u64&) { ++g_Wakes; }
 }  // namespace engine
 namespace engine::res {
-void WaitTicket(ResourceTicket&) {
-    ++g_TicketWaits;
-    if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
-}
-void ReleaseTicket(ResourceTicket&) { ++g_TicketReleases; }
 void* GetThreadContext(ThreadContextTable* pTable) {
     for (s32 i = 0; i < 3; ++i) {
         if (pTable == g_pTables[i]) return g_pContexts[i];
@@ -986,7 +1033,6 @@ void* GetThreadContext(ThreadContextTable* pTable) {
     NN_TEST_CHECK(false);
     return nullptr;
 }
-void WaitTicketDone(ResourceTicket&) { ++g_TicketDoneWaits; }
 void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg&) {
     ++g_ListenerRequests;
     g_pListenerPath = path.cstr();
@@ -1015,9 +1061,9 @@ void ResourceListener::OnStatus(s32 status, const char* const* ppPath, s32) {
 }  // namespace engine::res
 // the job queue: the load job runs at once; it gives the handle the test's unit, else no unit
 namespace engine {
-void SubmitJob(JobQueue* pQueue, JobSubmit& submit) {
+void SubmitJob(JobPool* pPool, JobSubmit& submit) {
     ++g_Requests;
-    g_pSubmitQueue = pQueue;
+    g_pSubmitPool = pPool;
     g_Submit = submit;
     const auto& job = static_cast<const engine::res::LoadJobArg&>(*submit.pArg);
     g_Job = job;
@@ -1035,7 +1081,10 @@ void SubmitJob(JobQueue* pQueue, JobSubmit& submit) {
 void WaitJob(Job& job) {
     ++g_JobWaits;
     g_pWaitedJob = &job;
+    if (g_pWaitHandle != nullptr) g_pWaitHandle->pUnit = nullptr;
 }
+void JobQueue::Lock() { ++g_QueueLocks; }
+void JobQueue::Unlock() { ++g_QueueUnlocks; }
 }  // namespace engine
 const char engine::pEmptyString[] = "";
 

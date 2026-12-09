@@ -193,16 +193,7 @@ static_assert(offsetof(ResourceUnit, pathCapacity) == 0x2e8);
 static_assert(sizeof(ResourceUnit) == 0x398);
 
 /// A handle's wait for the job that loads its resource (the engine's job queue)
-struct ResourceTicket {
-    static constexpr s32 State_Pending = 1;
-    static constexpr s32 State_Failed = 3;
-
-    s32 state;
-    s32 waiters;
-    void* pJob;     // +0x08: the job, while there is one
-    void* pQueue;   // +0x10: its queue
-};
-static_assert(sizeof(ResourceTicket) == 0x18);
+using ResourceTicket = engine::JobTicket;
 
 /// A load's argument: the engine's classes, the kind telling which (and the handle's kind)
 struct LoadArg {
@@ -431,7 +422,7 @@ public:
     nn::os::MutexType listedThreadsMutex;   // +0x168
     u8 checksListedThreads;        // +0x188: 1: a request keeps its +0x21 only on a listed thread
     u8 unk189[7];
-    engine::JobQueue* pJobQueue;   // +0x190
+    engine::JobPool* pJobPool;     // +0x190: the load jobs
     u8 unk198[8];
     engine::Job* pMainThreadJob;   // +0x1a0
     u8 unk1a8[0x360 - 0x1a8];
@@ -456,7 +447,7 @@ static_assert(offsetof(ResourceMgr, pLoaderThreadsBegin) == 0x98);
 static_assert(offsetof(ResourceMgr, pListedThreads) == 0x160);
 static_assert(offsetof(ResourceMgr, listedThreadsMutex) == 0x168);
 static_assert(offsetof(ResourceMgr, checksListedThreads) == 0x188);
-static_assert(offsetof(ResourceMgr, pJobQueue) == 0x190);
+static_assert(offsetof(ResourceMgr, pJobPool) == 0x190);
 static_assert(offsetof(ResourceMgr, pMainThreadJob) == 0x1a0);
 static_assert(offsetof(ResourceMgr, loadJobGroup) == 0x360);
 static_assert(offsetof(ResourceMgr, unitCount) == 0x438);
@@ -470,7 +461,7 @@ static_assert(offsetof(ResourceMgr, packUsers) == 0x588);
 /// Hears of the loads' statuses (the manager's +0x40 too)
 class ResourceListener {
 public:
-    /// Its virtual functions (not ported)
+    /// A load's status (virtual +0xa8; the engine's listener's does nothing)
     void OnStatus(s32 status, const char* const* ppPath, s32 unk);
     /// After the manager's request (virtual +0xb0)
     void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
@@ -486,8 +477,6 @@ __attribute__((weak)) extern const u8 s_LoadJobArgVirtuals[];
 
 /// This thread's object of the table, made on its first ask (f_801b3f60)
 void* GetThreadContext(ThreadContextTable* pTable);
-/// Waits until the ticket's job has signalled that it ran, the waiters counted; the last lets the job go (f_801b27a0)
-void WaitTicketDone(ResourceTicket& ticket);
 /// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
 /// description), or null
 BinaryResource* CastBinaryResource(Resource* pResource);
@@ -495,9 +484,5 @@ BinaryResource* CastBinaryResource(Resource* pResource);
 PagedHeap* CastPagedHeap(void* pHeap);
 /// The allocator's size (its virtual function +0x78)
 u64 GetAllocatorSize(void* pAllocator);
-/// Waits until the ticket's job has run (f_8071e280)
-void WaitTicket(ResourceTicket& ticket);
-/// Lets the ticket's job go (f_80d99030)
-void ReleaseTicket(ResourceTicket& ticket);
 
 }  // namespace engine::res

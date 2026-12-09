@@ -420,12 +420,9 @@ GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
 GAME_FN(0x801b3f60, x0, f_thread_context_get, x0);
 GAME_FN(0x801b5590, none, f_job_queue_submit, x0, x1);
 GAME_FN(0x80036920, none, f_job_wait, x0);
-GAME_FN(0x801b27a0, none, f_resource_ticket_wait_done, x0);
 IMAGE_ALIAS(0x84c37660, engine::res::s_LoadJobArgVirtuals);   /* the manager's load job description's table */
 IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource system's manager* (GOT slot 0x84ca34c0) */
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
-GAME_FN(0x8071e280, none, f_resource_ticket_wait, x0);
-GAME_FN(0x80d99030, none, f_resource_ticket_release, x0);
 GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84b38d20, engine::res::s_FileLoadArgVirtuals);  /* a file load argument's table (GOT slot 0x84ca2af8, + 0x10) */

@@ -45,9 +45,6 @@ void WaitForChange(std::atomic_ref<u64>, u64&, u64) {}
 void WakeWaiters(std::atomic_ref<u64>, u64&) {}
 }  // namespace engine
 namespace engine::res {
-void WaitTicket(ResourceTicket&) {}
-void ReleaseTicket(ResourceTicket&) {}
-void WaitTicketDone(ResourceTicket&) {}
 void* GetThreadContext(ThreadContextTable*) { return nullptr; }   // no thread has a context
 void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
@@ -59,8 +56,10 @@ bool BinaryResource::Create(void*, u32, void*) { return false; }
 }  // namespace engine::res
 namespace engine {
 // the manager's load job: nothing loaded
-void SubmitJob(JobQueue*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
+void SubmitJob(JobPool*, JobSubmit& submit) { static_cast<const res::LoadJobArg*>(submit.pArg)->pHandle->status = 0xf; }
 void WaitJob(Job&) {}
+void JobQueue::Lock() {}
+void JobQueue::Unlock() {}
 }  // namespace engine
 const char engine::pEmptyString[] = "";
 static engine::res::ThreadContextTable* const s_pNoContexts = nullptr;

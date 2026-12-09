@@ -28,9 +28,6 @@ const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVir
 
 namespace engine::res {
 
-void WaitTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_wait), &ticket); }
-void ReleaseTicket(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_release), &ticket); }
-void WaitTicketDone(ResourceTicket& ticket) { CallGame<void>(GAME_FUNCTION(resource_ticket_wait_done), &ticket); }
 void* GetThreadContext(ThreadContextTable* pTable) { return CallGame<void*>(GAME_FUNCTION(thread_context_get), pTable); }
 BinaryResource* CastBinaryResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_binary_resource_class, g_binary_resource_class_guard, g_binary_resource_class_virtuals);
@@ -68,8 +65,17 @@ void ResourceListener::OnRequest(const sead::SafeString& path, const FileLoadArg
 
 namespace engine {
 
-void SubmitJob(JobQueue* pQueue, JobSubmit& submit) { CallGame<void>(GAME_FUNCTION(job_queue_submit), pQueue, &submit); }
+void SubmitJob(JobPool* pPool, JobSubmit& submit) { CallGame<void>(GAME_FUNCTION(job_queue_submit), pPool, &submit); }
 void WaitJob(Job& job) { CallGame<void>(GAME_FUNCTION(job_wait), &job); }
+
+void JobQueue::Lock() {
+    constexpr usize kVirtual_Lock = 0x20 / sizeof(void*);
+    engine::CallVirtual<void>("job_queue_lock", kVirtual_Lock, this);
+}
+void JobQueue::Unlock() {
+    constexpr usize kVirtual_Unlock = 0x28 / sizeof(void*);
+    engine::CallVirtual<void>("job_queue_unlock", kVirtual_Unlock, this);
+}
 
 }  // namespace engine
 
@@ -118,4 +124,16 @@ extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_queue_cou
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_count_memory(void* unit) {
     static_cast<engine::res::ResourceUnit*>(unit)->CountMemory();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_ticket_wait(void* ticket) {
+    static_cast<engine::JobTicket*>(ticket)->Wait();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_job_ticket_wait_done(void* ticket) {
+    return static_cast<engine::JobTicket*>(ticket)->WaitDone();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_ticket_release(void* ticket) {
+    static_cast<engine::JobTicket*>(ticket)->Release();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_job_release(void* job) {
+    static_cast<engine::PoolJob*>(job)->Release();
 }

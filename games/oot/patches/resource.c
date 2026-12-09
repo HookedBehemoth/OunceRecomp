@@ -12,10 +12,13 @@
      game's.
    - The handle's state (the same file): resource_handle_update (Handle::Update), resource_handle_is_load_done,
      resource_handle_is_failed, resource_handle_is_ready, resource_handle_report (Handle::ReportStatus) and
-     resource_handle_take_failure. The ticket's wait and release (the job queue) are still the game's.
+     resource_handle_take_failure.
    - The resource made of the file (the same file): resource_unit_finish (Handle::FinishUnit, with ResourceUnit::
      MakeResource), resource_unit_count_memory (ResourceUnit::CountMemory) and resource_mgr_queue_count
-     (ResourceMgr::QueueCount). The resource's virtual functions and the class checks are the game's. */
+     (ResourceMgr::QueueCount). The resource's virtual functions and the class checks are the game's.
+   - The job queue's tickets (libs/src/engine/engine_Job.cpp): resource_ticket_wait (JobTicket::Wait),
+     resource_ticket_wait_done (JobTicket::WaitDone), resource_ticket_release (JobTicket::Release) and job_release
+     (PoolJob::Release: a settled ticket's job back on its pool). The queue's lock is its virtual function. */
 #include "hos.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
@@ -84,4 +87,20 @@ PATCH_FUNC(0x803875b0, word(0xf9422009), body(0x747d60f75ba5bd29), aapcs, none, 
 
 PATCH_FUNC(0x801b6540, word(0xd503237f), body(0x5ba0cb483b74e57a), aapcs, none, res_unit_count_memory, as(x0, unit)) {
     hr_host_res_unit_count_memory(GP(unit));
+}
+
+PATCH_FUNC(0x8071e280, word(0xd503237f), body(0xaa9989f9036a0d8f), aapcs, none, job_ticket_wait, as(x0, ticket)) {
+    hr_host_job_ticket_wait(GP(ticket));
+}
+
+PATCH_FUNC(0x801b27a0, word(0xd503237f), body(0x3bb7886f4586fb05), aapcs, w0, job_ticket_wait_done, as(x0, ticket)) {
+    return hr_host_job_ticket_wait_done(GP(ticket));
+}
+
+PATCH_FUNC(0x80d99030, word(0xd503237f), body(0x1b426742cc0e1902), aapcs, none, job_ticket_release, as(x0, ticket)) {
+    hr_host_job_ticket_release(GP(ticket));
+}
+
+PATCH_FUNC(0x8002f420, word(0xd503237f), body(0x0af783a42d458c76), aapcs, none, job_release, as(x0, job)) {
+    hr_host_job_release(GP(job));
 }

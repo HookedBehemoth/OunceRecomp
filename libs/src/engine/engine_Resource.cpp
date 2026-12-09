@@ -64,7 +64,7 @@ void Handle::Unload() {
     if ((flags & Flag_Requested) == 0) return;
     flags = static_cast<u8>((flags & ~StateMask) | State_Released);
     if (ticket.pJob != nullptr) {
-        WaitTicket(ticket);
+        ticket.Wait();
         if (pUnit == nullptr) {
             status = Status_NoUnit;
             return;
@@ -78,8 +78,8 @@ void Handle::Unload() {
 void Handle::Finalize() {
     Unload();
     if (ticket.pJob == nullptr) return;
-    WaitTicket(ticket);
-    if (ticket.pQueue != nullptr) ReleaseTicket(ticket);
+    ticket.Wait();
+    if (ticket.pQueue != nullptr) ticket.Release();
 }
 
 namespace {
@@ -282,7 +282,7 @@ bool Handle::Update(sead::Heap* pHeap) {
 }
 
 bool Handle::WaitLoad() {
-    if (IsTicketPending()) WaitTicketDone(ticket);
+    if (IsTicketPending()) ticket.WaitDone();
     std::atomic_thread_fence(std::memory_order_acquire);
     ResourceUnit* pLoadUnit = pUnit;
     if (pLoadUnit == nullptr) return true;
@@ -411,7 +411,7 @@ s32 ResourceMgr::RequestLoad(Handle& handle, const sead::SafeString& path, const
         submit.pJob = reinterpret_cast<uintptr_t>(pMainThread) == GetCurrentThread() ? pMainThreadJob : nullptr;
         submit.pArg = &job;
         submit.pTicket = &handle.ticket;
-        engine::SubmitJob(pJobQueue, submit);
+        engine::SubmitJob(pJobPool, submit);
         // (the game builds two empty 32-byte strings in their places here, for a message it does not make)
         handle.WaitLoad();
         if (!handle.Update(request.settings.pHeap) && (handle.status & ~1) == 2) {
