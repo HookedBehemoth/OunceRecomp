@@ -137,11 +137,6 @@ static void parts_report(const PartRow *a, int na, const PartRow *b, int nb, int
 
 static int64_t fs_reads;   /* (the game's file reads, nn_fs.c) */
 void hos_bench_fs_read(void) { __atomic_add_fetch(&fs_reads, 1, __ATOMIC_RELAXED); }
-static int64_t play_present = -1000;   /* (the present of the last player update that was in play) */
-void hos_bench_player(int loading, int event_playing) {
-    if (!loading && !event_playing) __atomic_store_n(&play_present, hos_vi_present_number(), __ATOMIC_RELAXED);
-    else __atomic_store_n(&play_present, -1000, __ATOMIC_RELAXED);
-}
 
 /* A message the game's worker threads took from their queues (hos_bench_message, from the game's patches): counted by
    thread group (the name without its trailing digits) while on */
@@ -323,7 +318,7 @@ void hos_bench_present(int64_t now) {
     if (state == WAIT) {
         const long long present = hos_vi_present_number();
         unsigned settled = 0;
-        if (!need_play || present - __atomic_load_n(&play_present, __ATOMIC_RELAXED) <= 3) settled |= BENCH_PLAY;
+        if (!need_play || present - hos_player_play_present() <= 3) settled |= BENCH_PLAY;
         if (game_textures_settled()) settled |= BENCH_TEXTURES;
         if (!jobs && waiting == last_waiting) settled |= BENCH_SHADERS;
         if (reads == last_reads) settled |= BENCH_STREAMING;

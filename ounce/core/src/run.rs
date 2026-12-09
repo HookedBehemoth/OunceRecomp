@@ -40,6 +40,8 @@ pub struct Options {
     pub superluminal: Option<PathBuf>,
     /// keep the system's core dump of a crash (off: a crash ends the game at once, sys::core_dumps)
     pub core: bool,
+    /// a folder whose save/, temp/ and cache/ a headless run starts from (a test's saves), as a recording's user/
+    pub saves: Option<PathBuf>,
 }
 
 pub struct Outcome {
@@ -167,6 +169,15 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
             if rec.join("user").join(part).is_dir() {
                 copy_tree(&rec.join("user").join(part), &user.join(part))?;
             }
+        }
+    }
+    if let Some(from) = &o.saves {
+        let parts: Vec<&str> = ["save", "temp", "cache"].into_iter().filter(|p| from.join(p).is_dir()).collect();
+        if parts.is_empty() {
+            return Err(format!("the saves {} hold no save/, temp/ or cache/", from.display()));
+        }
+        for part in parts {
+            copy_tree(&from.join(part), &user.join(part))?;
         }
     }
     if o.headless {

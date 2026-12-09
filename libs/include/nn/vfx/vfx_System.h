@@ -1457,6 +1457,7 @@ public:
     const u8*& CullStateRef() { return m_pCullState; }
     const f32*& SortOffsetRef() { return m_pSortOffset; }
     const EmitterSetOwner*& OwnerRef() { return m_pOwner; }
+    const char* GetName() const { return m_pOwner != nullptr ? m_pOwner->pName : nullptr; }
     Emitter**& EmittersRef() { return m_ppEmitters; }
     s32 GetEmitterCount() const { return m_EmitterCount; }
     const f32 (*GetWorldMatrix() const)[4] { return m_World; }

@@ -59,6 +59,8 @@ file of their own in the run folder, so they never change yours; a window run us
 |---|---|
 | `input.script=<presses>` | Presses timed from the game's first controller read |
 | `input.live=<file>` | Reads lines of presses that a test appends, every 30 ms |
+| `input.scenario=<file>` | A scenario: what the player does and what must hold, in presents; it alone drives the game ([Drive a scene with a scenario](testing.md#drive-a-scene-with-a-scenario)) |
+| `game.hour=<H>[:MM]` | OoT: the time of day, set once the player is first in play (a new game without its intro is at night) |
 | `input.exclusive=1` | The script alone drives the game until 5 s after its last press; without it your devices add to the script |
 | `input.frame_clock=<off, presents, game>` | The script's time: the wall clock, 60 presents a second, or the game's clock |
 | `input.record=<dir>`, `input.replay=<dir>/input.rec` | Records or replays a session ([Test in the game](testing.md#record-and-replay-a-session)) |

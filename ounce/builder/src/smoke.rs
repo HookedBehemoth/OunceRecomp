@@ -18,12 +18,14 @@
 //!   off by DRAWS_LOW / DRAWS_HIGH of the golden runs' range fails) and libs' vfx totals ("vfx count: <what> <n>",
 //!   logged at each power of ten, so only the power of ten is compared: none where the golden runs have some, or more
 //!   than one power of ten outside their range, fails);
+//! - a scenario (input.scenario, runtime/scenario.c): its "scenario: FAIL" lines (an assert that did not hold, a game
+//!   command refused) and a run whose scenario did not reach its end ("scenario: done") fail;
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
 //!   ones (known.txt: one normalised line each, or `re:<regex>`; `#` comments). New ones are listed; new error-like
 //!   ones fail.
 //!
 //! `record` adds the run to the golden set instead (its hashes, its numbers and counts, the build from the log's runtime
-//! line, and its warning groups as known); a run that crashed or ended early is not recorded. The
+//! line, and its warning groups as known); a run that crashed, ended early or whose scenario failed is not recorded. The
 //! hash and the normalised lines are made exactly as the Python verdict before it made them, so older golden sets hold.
 
 use regex::Regex;
@@ -550,6 +552,41 @@ pub struct Span {
 
 /// `record`: the run joins the golden set (`reset`: the set starts anew with it). Returns the verdict's lines and
 /// whether it passed.
+/// a run's scenario (runtime/scenario.c's log lines): None without one; else what the verdict prints, and whether it
+/// failed: a FAIL line, or no "done" line (the scenario did not reach its end: the last step begun is named)
+fn scenario(run: &Path) -> Option<(Vec<String>, bool)> {
+    let (mut seen, mut fails, mut done, mut last) = (false, Vec::new(), None, None);
+    for l in lines(&run.join("log.txt")) {
+        let Some((_, t)) = l.split_once("] scenario: ") else { continue };
+        seen = true;
+        if t.starts_with("FAIL ") {
+            fails.push(t.to_string());
+        } else if t.starts_with("done ") {
+            done = Some(t.to_string());
+        } else if t.starts_with("line ") && t.contains(" at present ") {
+            last = Some(t.to_string());
+        }
+    }
+    if !seen {
+        return None;
+    }
+    let mut out = Vec::new();
+    match &done {
+        Some(d) if fails.is_empty() => out.push(format!("scenario: {d}")),
+        Some(d) => out.push(format!("SCENARIO: {d}:
+  {}", fails.join("
+  "))),
+        None => {
+            out.push(format!("SCENARIO: did not reach its end; the last step begun: {}", last.as_deref().unwrap_or("none")));
+            if !fails.is_empty() {
+                out.push(format!("  {}", fails.join("
+  ")));
+            }
+        }
+    }
+    Some((out, done.is_none() || !fails.is_empty()))
+}
+
 pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> Result<(Vec<String>, bool), String> {
     let p = Patterns::new();
     std::fs::create_dir_all(gd).map_err(|e| format!("{}: {e}", gd.display()))?;
@@ -562,7 +599,12 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     let status = lines(&run.join("run.out")).pop();
     let early = status.as_deref().filter(|s| !s.contains("stopped after"));
     let mut out = Vec::new();
+    let scen = scenario(run);
     if record {
+        if let Some((l, true)) = &scen {
+            out.push(format!("golden NOT recorded: the run's scenario failed: {}", l.join(" ")));
+            return Ok((out, false));
+        }
         if !crash.is_empty() || early.is_some() {
             out.push(format!("golden NOT recorded: the run {}", if crash.is_empty() { format!("ended early ({})", early.unwrap_or("")) } else { format!("crashed: {}", crash[0]) }));
             return Ok((out, false));
@@ -623,6 +665,12 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         out.push(format!("CRASH ({crash_lines} lines of crash report in the log):\n  {}", crash.join("\n  ")));
         if let Some(s) = crate::crash::summary(run) {
             out.push(format!("  {}: {}", run.join("crash.txt").display(), s.iter().skip(1).map(|l| format!("\n    {l}")).collect::<String>()));
+        }
+    }
+    if let Some((l, failed)) = &scen {
+        out.extend(l.iter().cloned());
+        if *failed {
+            fails.push("scenario");
         }
     }
     if !fatal.is_empty() {
@@ -954,6 +1002,34 @@ mod tests {
         logged_run(&tmp.join("o"), &log(&[1.0], &[]), stop);
         let (l, ok) = verdict(&tmp.join("o"), &old, span, false, false).unwrap();
         assert!(ok && l.iter().any(|x| x.contains("no golden run has counts")), "{l:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn scenarios_fail_on_a_fail_line_and_an_unfinished_end() {
+        let tmp = std::env::temp_dir().join(format!("ounce-smoke-scenario-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let gd = tmp.join("golden");
+        let stop = "run 't': 40 s, stopped after 40 s, peak RSS 1 MB";
+        let start = "[hos 3 p0 sead::MainThread] scenario: s.txt: 3 commands\n[hos 3 p0 sead::MainThread] scenario: line 1 at present 0: wait_until in_play\n";
+        let done = "[hos 9 p500 W] scenario: done at present 500: 1 asserts held, 0 failed\n";
+        let fail = "[hos 9 p480 W] scenario: FAIL line 3: particles[Wpn_Sword_Slash] = 0, wanted > 0 (present 480)\n";
+        logged_run(&tmp.join("g"), &format!("{start}{done}"), stop);
+        verdict(&tmp.join("g"), &gd, Span::default(), true, false).unwrap();
+        let check = |name: &str, log: String| {
+            logged_run(&tmp.join(name), &log, stop);
+            verdict(&tmp.join(name), &gd, Span::default(), false, false).unwrap()
+        };
+        let (l, ok) = check("ok", format!("{start}{done}"));
+        assert!(ok && l.iter().any(|x| x.starts_with("scenario: done")), "{l:?}");
+        let (l, ok) = check("failed", format!("{start}{fail}{done}"));
+        assert!(!ok && l.iter().any(|x| x.contains("Wpn_Sword_Slash")), "{l:?}");
+        let (l, ok) = check("unfinished", start.to_string());
+        assert!(!ok && l.iter().any(|x| x.contains("did not reach its end; the last step begun: line 1")), "{l:?}");
+        // (a failed scenario is no golden run)
+        logged_run(&tmp.join("g2"), &format!("{start}{fail}{done}"), stop);
+        let (l, ok) = verdict(&tmp.join("g2"), &gd, Span::default(), true, false).unwrap();
+        assert!(!ok && l[0].contains("golden NOT recorded"), "{l:?}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

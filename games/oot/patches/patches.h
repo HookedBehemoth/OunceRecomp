@@ -4,6 +4,8 @@
 #include "renderer.h"
 #include "game_hooks.h"
 
+/* determinism.c : MurmurHash3_x86_32 (also GameData's member hashes, seed 0) */
+uint32_t murmur3_32(const char *key, size_t len, uint32_t seed);
 /* assets.c : the host's asset patches are on (direct mode, and not debug.noassets) */
 int assets_on(void);
 #include "nvn_texels.h"

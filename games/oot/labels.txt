@@ -1387,6 +1387,7 @@
 80f03d40 sky_param_ground_color_get       # docs/graphics/sky.md STOPGAP(sky-ground): the reflected SkyParam struct's GroundColor (+0xf4, has-bit +0x1a2)
 80f04250 sky_param_list_apply             # hr/sky.h, sky.cpp: the agl__SkyParam binding's apply: copies the file's 48 fields into the sky object's "sky" parameter list by crc32 of each snake_case name (mode 0 all, mode 1 compare and notify (vtable +0x48), mode 2 one hash)
 80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
+80f401b0 player_equip_reload              # games/oot/patches/scenario.c: (status manager, flags): bit 0 clear: player_equip_load_slot of slots 0, 6-10, 13-16 of the equipment owner +0x470 from PlayerStatus
 80f404a0 heap_operator_new_array_size     # tools/re/image.py exports (main): operator new[]
 80f46f80 agl_init_params                  # work/assets/native/engine-layers.md: "AglWork", "AglFrame", "DynamicTextureAllocatorMem" ..
 80f471c0 heap_operator_new_size           # tools/re/image.py exports (main): operator new
@@ -2310,6 +2311,7 @@
 836f4410 thread_opus_decoder_calc         # OpusDecoder's calc_
 836f51d0 thread_audio_framework_calc      # AudioFrameworkThread's calc_
 8370bbc0 thread_aal_worker_calc           # aal::PathFindingThread and aal::LowPrioWorkerThread's calc_
+83756800 vfx_eset_find_by_name            # games/oot/patches/scenario.c: (unused, vfx system, name, &resource, &eset): the first loaded resource with an emitter set of that exact name (f_812ac200 per resource); 1 when found, both -1 else
 83794810 ui_button_set_enabled            # agent/gameui game-ui.md, not re-read: button +0x89 and its animation # ?
 83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
 83a6a850 tera_visit_nodes_breadth_first   # libs/src/tera/tera_SceneFolders.cpp (in MarkSecondFolder)

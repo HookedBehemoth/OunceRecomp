@@ -246,7 +246,8 @@ void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& vari
 
 void DrawPrimitive(nn::gfx::CommandBuffer* pCmd, const Primitive* pPrimitive, s32 instanceCount, s32 baseInstance,
                    const RenderInfo& info) {
-    engine::CountVfx(engine::VfxCount::ParticlesDrawn, instanceCount);
+    engine::CountVfx(engine::VfxCount::ParticlesDrawn, instanceCount,
+                     info.pEmitterSet != nullptr ? info.pEmitterSet->GetName() : nullptr);
     if (pPrimitive != nullptr) {
         PrimitiveDrawInfo primitiveInfo;
         SetupPrimitiveDrawInfo(&primitiveInfo, info);

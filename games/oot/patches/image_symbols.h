@@ -16,6 +16,11 @@ IMAGE_FN(0x8002a580, f_ubo_alignment_get);
 /* ---- data */
 IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (games/oot/patches/oot_probes.c; its GOT slot 0x84c9e180) */
 IMAGE_DATA(0x84eb4840, uint64_t, g_oot_event_mgr);      /* the event manager (oot_probes.c; its GOT slot 0x84c9e090) */
+IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (oot_scenario.c; its GOT slot 0x84c9e898) */
+IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (oot_scenario.c; its GOT slot 0x84c9e0d0) */
+IMAGE_DATA(0x84ea2ea8, uint64_t, g_oot_vfx_mgr);        /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
+IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (oot_scenario.c) */
+IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (oot_scenario.c) */
 IMAGE_DATA(0x84eb4b20, uint64_t, g_oot_ring_owner);     /* the object whose +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_DATA(0x84e9cfa8, uint64_t, g_ui_singleton);       /* the UI singleton (option_rows.c, +0x500 the option table; GOT slot 0x84c9e2a8) */
 IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */

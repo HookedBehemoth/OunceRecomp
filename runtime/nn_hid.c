@@ -233,14 +233,24 @@ static void live_input(void) {
     fclose(f);
 }
 
+/* the script's names: buttons (their bit), sticks pushed to an edge (b -1: the axis and its direction) and the
+   synthetic gyroscope (b -2) */
+static const struct { const char *name; int b; int axis; int dir; } names[] = {
+    {"A", B_A}, {"B", B_B}, {"X", B_X}, {"Y", B_Y}, {"LS", B_LS}, {"RS", B_RS}, {"L", B_L}, {"R", B_R},
+    {"ZL", B_ZL}, {"ZR", B_ZR}, {"PLUS", B_PLUS}, {"MINUS", B_MINUS}, {"LEFT", B_LEFT}, {"UP", B_UP},
+    {"RIGHT", B_RIGHT}, {"DOWN", B_DOWN}, {"LUP", -1, 1, 1}, {"LDOWN", -1, 1, -1}, {"LLEFT", -1, 0, -1},
+    {"LRIGHT", -1, 0, 1}, {"RUP", -1, 3, 1}, {"RDOWN", -1, 3, -1}, {"RLEFT", -1, 2, -1}, {"RRIGHT", -1, 2, 1},
+    /* (a pad's gyroscope turned, synthetic_motion below: about the up axis, and tilted) */
+    {"GYL", -2, 0, 1}, {"GYR", -2, 0, -1}, {"GYU", -2, 1, 1}, {"GYD", -2, 1, -1}};
+
+/* a button's bit by its name (the first n characters of name), -1 for none (also a scenario's, scenario.c) */
+int hos_hid_button(const char *name, size_t n) {
+    for (unsigned i = 0; i < sizeof names / sizeof *names; i++)
+        if (names[i].b >= 0 && strlen(names[i].name) == n && !strncmp(name, names[i].name, n)) return names[i].b;
+    return -1;
+}
+
 static int parse_presses(const char *s, int64_t base_ms, int live) {
-    static const struct { const char *name; int b; int axis; int dir; } names[] = {
-        {"A", B_A}, {"B", B_B}, {"X", B_X}, {"Y", B_Y}, {"LS", B_LS}, {"RS", B_RS}, {"L", B_L}, {"R", B_R},
-        {"ZL", B_ZL}, {"ZR", B_ZR}, {"PLUS", B_PLUS}, {"MINUS", B_MINUS}, {"LEFT", B_LEFT}, {"UP", B_UP},
-        {"RIGHT", B_RIGHT}, {"DOWN", B_DOWN}, {"LUP", -1, 1, 1}, {"LDOWN", -1, 1, -1}, {"LLEFT", -1, 0, -1},
-        {"LRIGHT", -1, 0, 1}, {"RUP", -1, 3, 1}, {"RDOWN", -1, 3, -1}, {"RLEFT", -1, 2, -1}, {"RRIGHT", -1, 2, 1},
-        /* (a pad's gyroscope turned, synthetic_motion below: about the up axis, and tilted) */
-        {"GYL", -2, 0, 1}, {"GYR", -2, 0, -1}, {"GYU", -2, 1, 1}, {"GYD", -2, 1, -1}};
     int got = 0;
     const int64_t now_ms = script_elapsed_ms(hos_now_ns());
     while (s && *s) {
@@ -281,8 +291,10 @@ static int parse_presses(const char *s, int64_t base_ms, int live) {
     return got;
 }
 
+static int scenario_running;   /* (a scenario drives the game: the player's devices count for nothing) */
 static void scripted_input(uint64_t *buttons, int32_t stick[4]) {
     if (npresses < 0) parse_script();
+    scenario_running = hos_scenario_input(buttons, stick);
     live_input();
     const int64_t ms = script_elapsed_ms(hos_now_ns());
     for (int i = 0; i < npresses; i++)
@@ -479,7 +491,7 @@ static void read_input(uint64_t *buttons, int32_t stick[4]) {
        the presses add to theirs. input.exclusive: the script alone until 5 s after its last press, as before */
     static int exclusive = -1;
     if (exclusive < 0) exclusive = setting_bool(SET_INPUT_EXCLUSIVE);
-    if (exclusive && npresses > 0 && script_elapsed_ms(hos_now_ns()) < script_end_ms + 5000)
+    if (scenario_running || (exclusive && npresses > 0 && script_elapsed_ms(hos_now_ns()) < script_end_ms + 5000))
         return;
     /* (runtime, issue 389) A scripted press (input.script, input.live) is the test's own, not the
        player's: it counts with the game's window behind another one, so a test run can drive the game on one

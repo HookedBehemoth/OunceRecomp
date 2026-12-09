@@ -19,13 +19,15 @@ void CountStep(s32 step) {
     if (k % 100 == 1 && (k == 1 || each)) hos_log("frame spine: %s: %d calls by libs", kNames[step], k);
 }
 
-// Logged when a count reaches the next power of ten, so a run says whether (and how much) vfx were made and drawn
-void CountVfx(s32 count, s64 amount) {
+// Logged when a count reaches the next power of ten, so a run says whether (and how much) vfx were made and drawn; and
+// added to the runtime's counts, which a scenario's asserts read (runtime/scenario.c), with the emitter set's name
+void CountVfx(s32 count, s64 amount, const char* pEffect) {
     static std::atomic<s64> totals[5]{};
     static const char* const kNames[5] = {
         "emitter sets created", "emitter sets drawn", "renderer draws", "particles drawn", "stripe draws",
     };
     if (count < 0 || count >= 5 || amount <= 0) return;
+    hos_count(count, amount, pEffect);
     const s64 before = totals[count].fetch_add(amount, std::memory_order_relaxed);
     s64 next = 1;
     while (next <= before) next *= 10;

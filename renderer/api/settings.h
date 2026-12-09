@@ -68,6 +68,8 @@ extern "C" {
     S(BENCH, "bench", DEV, "", "<frames>,<settled>[,...]: a benchmark (runtime/bench.c)")                                     \
     S(INPUT_SCRIPT, "input.script", DEV, "", "presses timed from the first controller read: <s>:<button>[+...][/<ms>],...")   \
     S(INPUT_LIVE, "input.live", DEV, "", "a file of presses a test appends to, read every 30 ms")                              \
+    S(INPUT_SCENARIO, "input.scenario", DEV, "", "a scenario file: what the player does and what must hold (runtime/scenario.c)") \
+    S(GAME_HOUR, "game.hour", DEV, "", "H[:MM]: the time of day set once the player is first in play (OoT: oot_scenario.c)")      \
     B(INPUT_EXCLUSIVE, "input.exclusive", DEV, 0, "the script alone drives the game until 5 s after its last press")          \
     E(INPUT_FRAME_CLOCK, "input.frame_clock", DEV, 0, "off|presents|game", "the script's time: the wall clock, 60 presents a second, or the game clock") \
     B(INPUT_SCRIPT_BACKGROUND, "input.script_background", DEV, 0, "scripted presses count with the window behind another")    \

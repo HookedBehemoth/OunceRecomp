@@ -28,14 +28,14 @@ engine_p_use	ui2d	3
 engine_p_use	vfx	3
 engine_place	engine_CallList	161
 engine_slot	engine_CallList	70
-extra_name	image_symbols	33
+extra_name	image_symbols	36
 game_fn	image_symbols	98
 get_virtual	agl	16
 get_virtual	engine	3
 get_virtual	gsys	7
 get_virtual	hrhost	1
 get_virtual	tera	1
-guest_fn	patches	21
+guest_fn	patches	30
 has_virtuals	agl	3
 has_virtuals	engine	1
 has_virtuals	gsys	9
@@ -46,7 +46,7 @@ hr_p_use	gsys	155
 hr_p_use	hrhost	7
 hr_p_use	tera	6
 image_alias	image_symbols	134
-image_data	image_symbols	100
+image_data	image_symbols	105
 image_fn	image_symbols	50
 is_engine_object	agl	2
 is_engine_object	engine	1

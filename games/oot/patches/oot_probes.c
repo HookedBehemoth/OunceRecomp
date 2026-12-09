@@ -285,8 +285,9 @@ PATCH_AT(0x80b723a4, word(0x52800024), after, x0, hos_oot_rt_rest, as(x0, size))
     return size > g ? size - g : size;
 }
 
-/* ---- the player's update, for bench's "in play" (runtime/bench.c hos_bench_player): Link updated, no map loading
-   and no event playing. Read by the game's own structures, no guest call */
+/* ---- the player's update: Link updated, with a map loading or an event playing or neither (runtime/scenario.c
+   hos_player_update: bench's and a scenario's "in play"), and a scenario's command of the game's run there
+   (oot_scenario.c), which calls guest code */
 
 typedef struct __attribute__((may_alias)) { uint64_t vtable; uint8_t _0[616]; uint64_t components; } OotPlayerActor;
 _Static_assert(offsetof(OotPlayerActor, components) == 624, "components");
@@ -342,9 +343,9 @@ static int gamedata_bool(uint32_t hash) {
 int game_loading(void) { return gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1; }
 
 /* f_82c415e0, the player actor's movement step (x19 the actor): once a frame Link is updated */
-PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, as(x19, actor)) {   /* str x10, [sp, #16] */
-    if (!hos_bench_on()) return;
-    void hos_bench_player(int loading, int event_playing);
+void oot_scenario_player(uint64_t actor, uint64_t sp, int in_play);
+PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, guest(computed), as(x19, actor), sp) {   /* str x10, [sp, #16] */
+    (void)g;
     if (!hos_guest_range(actor, sizeof(OotPlayerActor)) || GUEST(OotPlayerActor, actor)->vtable != (uint64_t)(uintptr_t)g_player_actor_vtbl) return;
     const uint64_t comp = GUEST(OotPlayerActor, actor)->components;
     if (!hos_guest_range(comp, sizeof(OotPlayerComponents))) return;
@@ -356,7 +357,9 @@ PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, as(x1
     if (!res || !hos_guest_range(res, sizeof(OotActorResource)) || memcmp(GUEST(OotActorResource, res)->name, "Player", 7)) return;
     const uint64_t ev = singleton(&g_oot_event_mgr);
     const int event = ev && hos_guest_range(ev, sizeof(OotEventMgr)) && GUEST(OotEventMgr, ev)->playing;
-    hos_bench_player(gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1, event);
+    const int loading = gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1;
+    hos_player_update(loading, event);
+    oot_scenario_player(actor, sp, !loading && !event);
 }
 
 /* ---- widescreen and ultrawide. The game draws a 2560x1440 picture whatever the screen and renders its scene at

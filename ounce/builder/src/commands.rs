@@ -306,6 +306,7 @@ pub fn run(args: &[String]) {
             "--set" => o.set.push(switch(&val())),
             "--build" => o.build = Some(PathBuf::from(val())),
             "--like" => o.like = Some(PathBuf::from(val())),
+            "--saves" => o.saves = Some(PathBuf::from(val())),
             "--superluminal" => o.superluminal = Some(PathBuf::from(val())),
             "--core" => o.core = true,
             _ => fail(format!("run: what is {a}? (ounce help)")),
@@ -399,6 +400,13 @@ pub fn test(args: &[String]) {
         // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
         let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
         settings.extend(t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))));
+        if let Some(s) = &t.scenario {
+            let f = game.dir.join("scenarios").join(s);
+            if !f.is_file() {
+                fail(format!("test: {name}: no scenario {}", f.display()));
+            }
+            settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
+        }
         settings.extend(set.iter().cloned());
         let o = ounce_core::run::Options {
             headless: true,
@@ -407,6 +415,7 @@ pub fn test(args: &[String]) {
             shot_every: Some(120),
             set: settings,
             core,
+            saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(s.replace("{golden}", &gds))),
             ..Default::default()
         };
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));

@@ -105,14 +105,60 @@ ounce run oot --set fs.overlay=$PWD/work/overlay/chisel_kokiri
 ```
 
 `--route load [--slot N]` continues a save instead, `--start <name>` picks a start position, and `--skip-title` and
-`--skip-fades` cut the title movie and the loading fades. A new game without its intro is at night; `--hour <H>[:MM]`
-sets the clock as the map loads (the intro's boot event, cut down to its clock). The new-game route saves, so run it
-headless, with the run's own saves. Maps that work include `KokiriForest_Child`, `HyruleField_Child`,
+`--skip-fades` cut the title movie and the loading fades. A new game without its intro is at night; run it with
+`--set game.hour=<H>[:MM]` to set the clock once the player is in play (no overlay sets it: a cut of the intro's boot
+event, the only event that sets the clock, keeps the player in that event, so he never takes input). The new-game
+route saves, so run it headless, with the run's own saves. Maps that work include `KokiriForest_Child`, `HyruleField_Child`,
 `HyruleField_Adult`, `KakarikoVillage_Child` and `InsideTheDekuTree`.
 
 The tool raises the game's resource size table entry of every file it makes larger. If you patch a game file by
 another way, raise its entry too (`tools/dump/rstb.py`): the game sizes the file's heap from that table, and a
 larger file overflows it.
+
+### Drive a scene with a scenario
+
+A scenario is a text file of what the player does and what must hold afterwards, one command a line, timed in presents
+(`runtime/scenario.c`). Run it with `--set input.scenario=<file>`. While it runs, it alone drives the game. To start
+from a save, give the run a folder that holds `save/` (and `temp/`, `cache/`) with `--saves <folder>`, such as a
+recording's `user/`, and an overlay of the load route (`make_chisel_overlay.py --route load --slot 0 [--banc <map>]`).
+
+```sh
+ounce run oot --headless --seconds 40 --exclusive --saves ~/.local/share/ounce/oot/rec/usersave_now/user \
+  --set fs.overlay=$PWD/work/overlay/kokiri_load --set input.scenario=$PWD/games/oot/scenarios/grass_cut.txt
+```
+
+| Command | Does |
+|---|---|
+| `wait_until in_play [<n>]` | Waits until Link is in play (no map loading, no event playing), for n presents in a row. It has no time limit: a scenario that never gets there does not end |
+| `wait <n>` | Waits n presents |
+| `press <button>[+<button>...] [<n>]` | Holds the buttons for n presents (6 by default), then lets go for one |
+| `hold <buttons>`, `release <buttons> \| all` | Holds buttons until they are released |
+| `stick L\|R <x> <y> [<n>]` | Puts a stick at x, y (-1 to 1, y up); with n, for n presents, then back at rest |
+| `repeat <n>` ... `end` | The lines between, n times |
+| `mark` | The counts start again from 0 |
+| `assert <count>[[<effect>]] <op> <n>` | A count since the start or the last `mark`. The counts are libs' vfx: `sets_created`, `sets_drawn`, `renderer_draws`, `particles`, `stripes`. `[<effect>]` counts only the emitter sets whose name starts with it. `<op>` is one of `> >= < <= == !=` |
+| `log <text>` | Writes the text to the log |
+| `effects` | From now on, logs each emitter set's name the first time one is made, to find what an action makes |
+
+The buttons are `A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN`. In OoT, Y swings the sword. Any other command
+goes to the game, which takes it while it updates Link (`games/oot/patches/oot_scenario.c`):
+
+| OoT command | Does |
+|---|---|
+| `where` | Logs Link's position |
+| `teleport <x> <y> <z>` | Moves Link there. A map's actor positions are in its banc (`Banc/<area>/<map>_{Static,Dynamic}.bcett.byml.zs`, `tools/dump/byml.py`) |
+| `time <h>[:<mm>]` | Sets the time of day |
+| `equip <slot> <item>` | Puts the item on an equipment slot, e.g. `equip Weapon Weapon_Sword_Kokiri`. It does not check that the save owns it |
+| `warp <map> [<start>]` | Changes the map as an entrance does, e.g. `warp InsideTheDekuTree Entrance` (the start is a StartPos's `Name` in the banc; without one Link can land out of bounds). Follow it with `wait_until in_play` |
+| `effect <set> [<x> <y> <z>]` | Makes an emitter set by name, at Link or at that place |
+
+The log names each step as it starts (`scenario: line N at present P: <command>`), each assert that held, each failure
+(`scenario: FAIL line N: <why>`: an assert that did not hold, or a game command refused), and the end
+(`scenario: done at present P: <a> asserts held, <f> failed`). A malformed file stops the game at its start.
+
+A smoke test runs a scenario with `scenario = "<file>"` (in `games/<game>/scenarios/`) and starts from a save with
+`saves = "<folder>"` (`{golden}` is its golden folder). The verdict fails a run with a `FAIL` line, and one whose
+scenario did not reach its `done` line. It never records either as a golden run.
 
 ### Run the smoke test
 

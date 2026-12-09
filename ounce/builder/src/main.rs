@@ -61,11 +61,12 @@ const HELP: &str = "ounce <command> ...
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
   run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
-            [--build <game folder>] [--like <run folder>] [--set key=value]... [--superluminal <capture>] [--core]
+            [--build <game folder>] [--like <run folder>] [--saves <folder>] [--set key=value]... [--superluminal <capture>] [--core]
                                          the game from its build (or a player's game folder, with its romfs/); runs
                                          write work/<game>/runs/<name>/; --set gives a setting for this run
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
                                          --like: an earlier run's settings and frame size (from its log)
+                                         --saves: a headless run starts from that folder's save/, temp/, cache/
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
                                          --core: keep the system's core dump of a crash (off: the game ends at
                                          once); a crash writes the run folder's crash.txt either way
@@ -209,7 +210,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
                 argv.drain(k..k + 2);
             }
             // (a flag's value is never taken for one of these)
-            "--set" | "--name" | "--record" | "--replay" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" => k += 2,
+            "--set" | "--name" | "--record" | "--replay" | "--saves" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" => k += 2,
             _ => k += 1,
         }
     }

@@ -62,11 +62,25 @@ void hos_log(const char *fmt, ...);
 void hos_log_flush(void);
 long long hos_vi_present_number(void);   /* (nn_vi.c) */
 int hos_log_switch(setting_id id);   /* (a debug log: on, or debug.logall) */
+/* scenarios and the player's state (runtime/scenario.c). The game's patches report each update of the player
+   (loading: a map loads; event_playing: an event plays): bench's and a scenario's "in play" is an update with neither
+   within the last presents. hos_player_play_present: the present of the last update in play (-1000 none) */
+void hos_player_update(int loading, int event_playing);
+long long hos_player_play_present(void);
+/* the counts a scenario's asserts read, added by libs as it makes and draws effects: kind HOS_COUNT_*, effect the
+   emitter set's name or NULL */
+enum { HOS_COUNT_SETS_CREATED, HOS_COUNT_SETS_DRAWN, HOS_COUNT_RENDERER_DRAWS, HOS_COUNT_PARTICLES, HOS_COUNT_STRIPES,
+       HOS_COUNT_KINDS };
+void hos_count(int kind, int64_t amount, const char *effect);
+/* the scenario's input at a controller read (nn_hid.c): 1 while one runs. A command of the game's: the game's patches
+   take it (1 and its text) where they can run it and answer it once, ok or not, with what happened */
+int hos_scenario_input(uint64_t *buttons, int32_t stick[4]);
+int hos_scenario_take(char *out, size_t cap);
+void hos_scenario_answer(int ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 /* bench (runtime/bench.c): the frames to measure, 0 when off; the game's file reads, its player updates, the presents */
 int hos_bench_on(void);
 void hos_bench_fs_read(void);
 void hos_bench_message(void);   /* (a message a worker thread of the game took, counted by its thread group) */
-void hos_bench_player(int loading, int event_playing);
 void hos_bench_present(int64_t now);
 void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1) and EndRecording (0) on this thread) */
 #define HOS_TRACE_CALL(name) do { if (hos_trace) hos_log("%s(%#llx, %#llx, %#llx, %#llx) lr %#llx", name, \

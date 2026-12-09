@@ -60,7 +60,7 @@ static void sead_expand(uint32_t s, uint32_t w[4]) {
     for (int i = 0; i < 4; i++) w[i] = v = (v ^ v >> 30) * 0x6c078965u + (uint32_t)(i + 1);
 }
 
-static uint32_t murmur3_32(const char *key, size_t len, uint32_t h) {
+uint32_t murmur3_32(const char *key, size_t len, uint32_t h) {
     const uint32_t c1 = 0xcc9e2d51, c2 = 0x1b873593;
     const uint8_t *p = (const uint8_t *)key;
     size_t i = 0;

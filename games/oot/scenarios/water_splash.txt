@@ -1,0 +1,12 @@
+# Water: Link dropped into the shallow water by Kokiri Forest's pond (Land_ShallowWaterPlane_A_02 at -40.2 111.61
+# 4.65) lands with a splash (RctFld_WaterSplash_Small_00), then runs through it (RctFld_WaterSplash_Run_*).
+wait_until in_play 60
+mark
+teleport -40.2 113.0 4.65
+wait 60
+assert sets_created[RctFld_WaterSplash] > 0
+assert particles[RctFld_WaterSplash] > 0
+mark
+stick L 0 1 45
+wait 15
+assert particles[RctFld_WaterSplash_Run] > 0

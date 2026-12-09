@@ -74,6 +74,14 @@ pub struct Test {
     /// the most glyph uploads a frame the test allows (OoT's `assets: glyphs` line)
     #[serde(default)]
     pub max_glyph_up: Option<f64>,
+    /// a scenario of games/<game>/scenarios/ (input.scenario, runtime/scenario.c): what the player does and what must
+    /// hold; the verdict fails its failed asserts and a scenario that did not reach its end
+    #[serde(default)]
+    pub scenario: Option<String>,
+    /// a folder whose save/, temp/ and cache/ the run starts from, as a recording's user/ (`{golden}` is the test's
+    /// golden folder): a save to continue
+    #[serde(default)]
+    pub saves: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

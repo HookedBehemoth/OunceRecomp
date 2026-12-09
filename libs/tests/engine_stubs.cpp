@@ -33,7 +33,7 @@ CodeResult RunCode(const char* pName, const void*, const CodeRegisters&) {
     std::abort();
 }
 
-void CountVfx(VfxCount, s64) {}
+void CountVfx(VfxCount, s64, const char*) {}
 void DeviationRan(const char*) {}
 
 }  // namespace engine

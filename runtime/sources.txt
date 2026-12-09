@@ -2,6 +2,7 @@
 # patch files (its game.toml's `patches`), and the lift's patch scan reads both.
 settings.c
 bench.c
+scenario.c
 game_hooks.c
 code_ptrs.c
 cxx_throw.c

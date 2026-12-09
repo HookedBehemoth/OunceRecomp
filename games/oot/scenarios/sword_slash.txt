@@ -1,0 +1,13 @@
+# The sword: Y swings it. The test's save (the user's, with the Kokiri sword) continued in Kokiri Forest, Link at the
+# map's default start, by his house. Each swing makes Wpn_Sword_Slash_00, whose blur module traces the blade.
+wait_until in_play 60
+equip Weapon Weapon_Sword_Kokiri
+wait 20
+mark
+repeat 4
+  press Y
+  wait 40
+end
+assert sets_created[Wpn_Sword_Slash] > 0
+assert particles[Wpn_Sword_Slash] > 0
+assert renderer_draws > 0
