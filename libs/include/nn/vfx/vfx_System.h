@@ -1887,6 +1887,10 @@ public:
     // f_812ac750, f_812ad3e0: the draw module's creation; false: no renderer
     bool HasDrawModuleCreateCallbacks() const { return m_DrawModuleCreate.count != 0; }
     // The destroy events of an emitter's parts (f_812ad0c0, f_812ad380, f_812ad480; the counts' tests f_812ac760 ...)
+    bool HasEmitterSetDestroyCallbacks() const { return m_EsetDestroy.count != 0; }   // f_812ac650
+    void InvokeEmitterSetDestroy(EmitterSet* pEmitterSet, const EmitterSetDestroyInfo& info);   // f_812acb40
+    /// f_812ac490: a destroyed set's reference to its resource, given back two swaps later
+    void ReleaseResourceLater(const Resource* pResource) { m_DeferredRefQueue.Push(pResource); }
     bool HasEmitterDestroyCallbacks() const { return m_EmitterDestroy.count != 0; }
     void InvokeEmitterDestroy(Emitter* pEmitter, const EmitterDestroyInfo& info);
     bool HasModuleDestroyCallbacks() const { return m_ModuleDestroy.count != 0; }
@@ -2078,7 +2082,7 @@ private:
         u8 ready = 0;                   // +0x52
         u8 reserved53[5] = {};
 
-        void Push(EmitterSetOwnerState* pState);
+        void Push(const Resource* pResource);   // f_812baa20
         void Swap();
     };
     static_assert(sizeof(DeferredReferenceCountQueue) == 0x58);

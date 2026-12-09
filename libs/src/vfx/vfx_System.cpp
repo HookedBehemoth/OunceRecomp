@@ -751,15 +751,13 @@ bool System::Initialize(const nn::gfx::Device* pDevice, Heap* pHeap, Heap* pSetH
     return true;
 }
 
-void System::DeferredReferenceCountQueue::Push(EmitterSetOwnerState* pState) {
-    if (ready != 1 || pState == nullptr) return;
+void System::DeferredReferenceCountQueue::Push(const Resource* pResource) {
     nn::os::LockMutex(&mutex);
-    if (pQueues != nullptr && pCounts != nullptr && writeIndex < queueCount) {
-        EntryArray& queue = pQueues[writeIndex];
-        s32& entryCount = pCounts[writeIndex];
-        if (entryCount < queue.count && queue.pEntries != nullptr) {
-            queue.pEntries[entryCount++] = reinterpret_cast<u64>(pState);
-        }
+    EntryArray& queue = pQueues[writeIndex];
+    s32& entryCount = pCounts[writeIndex];
+    if (entryCount < queue.count) {
+        queue.pEntries[entryCount] = reinterpret_cast<u64>(pResource);
+        ++entryCount;
     }
     nn::os::UnlockMutex(&mutex);
 }
@@ -771,8 +769,7 @@ void System::DeferredReferenceCountQueue::Swap() {
         EntryArray& queue = pQueues[readIndex];
         s32& entryCount = pCounts[readIndex];
         for (s32 i = 0; i < entryCount; ++i) {
-            auto* pState = reinterpret_cast<EmitterSetOwnerState*>(queue.pEntries[i]);
-            if (pState != nullptr && pState->referenceCount > 0) --pState->referenceCount;
+            reinterpret_cast<const Resource*>(queue.pEntries[i])->ReleaseReference();
             queue.pEntries[i] = 0;
         }
         entryCount = 0;
@@ -913,8 +910,12 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
     const Resource& resource = m_ResourceTable.pResources[resSlot];
     const EmitterSetOwner* pOwner = resource.FindEmitterSetOwner(emitterSetId);
     if (pOwner == nullptr || pOwner->pState == nullptr) return handle;
+    pOwner->pResource->AddReference();
 
-    if (m_EmitterSetPool.pSets == nullptr || m_EmitterSetPool.count <= 0) return handle;
+    if (m_EmitterSetPool.pSets == nullptr || m_EmitterSetPool.count <= 0) {
+        pOwner->pResource->ReleaseReference();
+        return handle;
+    }
     EmitterSet* pSet = nullptr;
     s32 setSlot = m_EmitterSetPool.nextCursor;
     for (s32 attempt = 0; attempt < m_EmitterSetPool.count; ++attempt) {
@@ -925,7 +926,10 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
             break;
         }
     }
-    if (pSet == nullptr) return handle;
+    if (pSet == nullptr) {
+        pOwner->pResource->ReleaseReference();
+        return handle;
+    }
     m_EmitterSetPool.nextCursor = (setSlot + 1) % m_EmitterSetPool.count;
 
     EmitterSetCreateInfo createInfo{};
@@ -941,10 +945,10 @@ EmitterSetHandle System::CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 
         destroyInfo.pContext = &m_Context;
         destroyInfo.pSystem = this;
         pSet->Destroy(destroyInfo);
+        pOwner->pResource->ReleaseReference();
         return handle;
     }
 
-    ++pOwner->pState->referenceCount;
     GroupEsets& group = m_pGroupEsets[groupIndex];
     GroupRange& range = m_pGroupRanges[groupIndex];
     if (group.ppEmitterSets != nullptr) {
@@ -982,7 +986,7 @@ EmitterSetHandle System::RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s3
     const EmitterSetOwner* pOwner = resource.FindEmitterSetOwner(emitterSetId);
     if (pOwner == nullptr || pOwner->pState == nullptr) return handle;
 
-    ++pOwner->pState->referenceCount;
+    pOwner->pResource->AddReference();
 
     const nn::util::MatrixColumnMajor4x3f savedMatrix = pSet->GetMatrix();
     const s32 savedIndex = pSet->GetIndex();
@@ -1006,7 +1010,7 @@ EmitterSetHandle System::RecreateEmitterSet(EmitterSet* pSet, s32 resourceId, s3
 
     if (!pSet->Create(*pOwner, savedNumber, createInfo)) {
         pSet->Destroy(destroyInfo);
-        --pOwner->pState->referenceCount;
+        pOwner->pResource->ReleaseReference();
         return handle;
     }
 

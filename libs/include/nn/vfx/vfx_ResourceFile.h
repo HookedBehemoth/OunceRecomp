@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -143,6 +144,9 @@ void FinalizeEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetOwnerFinal
 class Resource {
 public:
     virtual ~Resource() = default;
+    /// f_81275b50 / f_81275b60: the sets made of it (a set's reference goes two swaps after its destroy)
+    void AddReference() const { std::atomic_ref<u32>(m_ReferenceCount).fetch_add(1); }
+    void ReleaseReference() const { std::atomic_ref<u32>(m_ReferenceCount).fetch_sub(1); }
 
     /// False: no effects. name: for the memory's log
     bool Load(const ResourceData& data, const ResourceLoadInfo& info, u32 id, std::string_view name);
@@ -220,7 +224,7 @@ private:
 
     const ResourceData* m_pData = nullptr;
     ResourceArray<EmitterSetOwner*> m_EmitterSetOwners{};
-    u32 m_ReferenceCount = 0;   // (?)
+    mutable u32 m_ReferenceCount = 0;   // +0x28: of the live sets made of it
     u32 m_Id = 0;
     bool m_IsReady = false;
     u8 m_Unk31 = 0;
