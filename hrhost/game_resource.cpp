@@ -48,6 +48,11 @@ PagedHeap* CastPagedHeap(void* pHeap) {
     const u64* pClass = GetClassDescription(g_paged_heap_class, g_paged_heap_class_guard, g_paged_heap_class_virtuals);
     return engine::CallVirtual<PagedHeap*>("paged_heap_cast", kVirtual_Cast, pHeap, pClass);
 }
+PagedHeap* CastSourcePagedHeap(void* pHeap) {
+    constexpr usize kVirtual_Cast = 0x10 / sizeof(void*);
+    const u64* pClass = GetClassDescription(g_source_paged_heap_class, g_source_paged_heap_class_guard, g_paged_heap_class_virtuals);
+    return engine::CallVirtual<PagedHeap*>("source_paged_heap_cast", kVirtual_Cast, pHeap, pClass);
+}
 u64 GetAllocatorSize(void* pAllocator) {
     constexpr usize kVirtual_GetSize = 0x78 / sizeof(void*);
     return engine::CallVirtual<u64>("resource_allocator_size", kVirtual_GetSize, pAllocator);

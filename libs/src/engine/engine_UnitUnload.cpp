@@ -324,7 +324,7 @@ void ResourceSource::ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit) {
         isCast = heapKind != 2 && heapKind != 1;
     }
     void* pReleased = nullptr;
-    if (isCast && *ppAllocator != nullptr) pReleased = CastPagedHeap(*ppAllocator);
+    if (isCast && *ppAllocator != nullptr) pReleased = CastSourcePagedHeap(*ppAllocator);
     if (pReleased == nullptr) pReleased = *ppAllocator;
     freeSize = HeapRelease(pReleased, kHeapAlignment);
     *ppAllocator = nullptr;
@@ -374,7 +374,7 @@ s32 ResourceSource::ClearCache(s32 count) {
     } else {
         if (count == 0) {
             // the heap's free parts against the marks: done when one has the wanted size
-            PagedHeap* pPaged = pHeap != nullptr ? CastPagedHeap(pHeap) : nullptr;
+            PagedHeap* pPaged = pHeap != nullptr ? CastSourcePagedHeap(pHeap) : nullptr;
             if (pPaged == nullptr) {
                 const u64 free = GetAllocatableSize(pHeap, kHeapAlignment);
                 isBelowHigh = free < high;

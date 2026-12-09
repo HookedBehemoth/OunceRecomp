@@ -1114,6 +1114,10 @@ static_assert(offsetof(ThreadPackScope, saved) == 0x08);
 BinaryResource* CastBinaryResource(Resource* pResource);
 /// The heap as a PagedHeap (its class check, virtual function +0x10, against the class's description)
 PagedHeap* CastPagedHeap(void* pHeap);
+/// The cast a source's cache clear and allocator release make (their own guarded description, its table the paged heap
+/// class's: likely another heap class's, folded; the class check compares the description's address, so the paged
+/// heap's description does not stand in for it); its pages are read as PagedHeap's
+PagedHeap* CastSourcePagedHeap(void* pHeap);
 /// The allocator's size (its virtual function +0x78)
 u64 GetAllocatorSize(void* pAllocator);
 /// The pack's unit taken by the handle (a shared load) and its resource as a pack's, or null (f_80c7b180)

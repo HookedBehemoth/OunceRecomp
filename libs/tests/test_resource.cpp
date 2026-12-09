@@ -2075,6 +2075,7 @@ BinaryResource* CastBinaryResource(Resource* pResource) {
     return g_pBinary != nullptr && pResource == g_pBinary ? g_pBinary : nullptr;
 }
 PagedHeap* CastPagedHeap(void*) { return g_pPagedHeap; }
+PagedHeap* CastSourcePagedHeap(void*) { return g_pPagedHeap; }
 u64 GetAllocatorSize(void*) { return g_AllocatorSize; }
 bool Resource::SetUp() {
     ++g_SetUps;

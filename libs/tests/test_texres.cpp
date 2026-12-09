@@ -52,6 +52,7 @@ void ResourceListener::OnStatus(s32, const char* const*, s32) {}
 void ResourceListener::OnRequest(const sead::SafeString&, const FileLoadArg&) {}
 BinaryResource* CastBinaryResource(Resource*) { return nullptr; }
 PagedHeap* CastPagedHeap(void*) { return nullptr; }
+PagedHeap* CastSourcePagedHeap(void*) { return nullptr; }
 u64 GetAllocatorSize(void*) { return 0; }
 bool Resource::SetUp() { return false; }
 // a unit let go (engine_UnitUnload.cpp, through the manager's cache clears): never here

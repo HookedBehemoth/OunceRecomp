@@ -441,6 +441,8 @@ IMAGE_DATA(0x84b38c58, const uint8_t[], g_binary_resource_class_virtuals);   /* 
 IMAGE_DATA(0x84e9f4a0, uint64_t, g_paged_heap_class);            /* the paged heap class's description (GOT slot 0x84cb4940) */
 IMAGE_DATA(0x84e9f4a8, uint64_t, g_paged_heap_class_guard);      /* its guard (GOT slot 0x84cb4948) */
 IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cac150) */
+IMAGE_DATA(0x84e9f3a8, uint64_t, g_source_paged_heap_class);     /* the paged heap class's description as a source's cache clear and allocator release cast to it (GOT slot 0x84cb4700) */
+IMAGE_DATA(0x84e9f3b0, uint64_t, g_source_paged_heap_class_guard);   /* its guard (GOT slot 0x84cb4708); its table is the paged heap class's */
 IMAGE_DATA(0x84e9f4b0, uint64_t, g_source_heap_class);           /* the class a source's cache clear casts its heap to (GOT slot 0x84cb49e0) */
 IMAGE_DATA(0x84e9f4b8, uint64_t, g_source_heap_class_guard);     /* its guard (GOT slot 0x84cb49e8) */
 IMAGE_DATA(0x84c178b8, const uint8_t[], g_source_heap_class_virtuals);  /* its table, + 0x10 (GOT slot 0x84cb49f0) */
