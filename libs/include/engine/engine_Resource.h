@@ -106,7 +106,7 @@ static_assert(offsetof(ResourceOwner, pHeap) == 0x18);
 
 /// What a unit's file comes from (unit +0x18)
 struct ResourceSource {
-    static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported
+    static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported; its cache cleared first
     static constexpr u16 Flag_CountsKind = 1u << 2;   // such a load marks the manager's failed kinds
 
     u8 unk00[0x10];
@@ -572,7 +572,10 @@ struct UnitRing {
     u64 tail;       // +0x18
 
     /// False when it is full; waits for a cell that is still being pushed or popped
-    bool Push(u64 value);
+    bool Push(u64 value) { return Push(value, true); }
+    /// The number pushed at the tail (false for 0); a full ring fails when failsWhenFull, else waits for a pop
+    /// (f_801bd840)
+    bool Push(u64 value, bool failsWhenFull);
     /// The first number (0 when it is empty and stopsWhenEmpty, else it waits for one); *pRemaining the numbers left
     /// behind it (f_801ae2a0)
     u64 Pop(s32* pRemaining, bool stopsWhenEmpty);
@@ -608,8 +611,8 @@ struct HeapPool {
     s32 stride;             // +0x1c
     u8* pObjects;           // +0x20
 
-    /// The object destroyed (its virtual function +0x10) and its entry freed; one outside the pool is left
-    void Free(sead::Heap* pObject);
+    /// The object destroyed (its virtual function +0x10) and its entry freed; one outside the pool is left (false)
+    bool Free(sead::Heap* pObject);
 };
 static_assert(offsetof(HeapPool, count) == 0x18);
 static_assert(offsetof(HeapPool, pObjects) == 0x20);
@@ -739,11 +742,12 @@ static_assert(sizeof(ExtensionGroup) == 0x30);
 
 /// The manager's extensions (+0x48): the packs' groups, ordered by name, and the group of the files in none
 struct ExtensionTable {
-    u8 unk00[0x10];
+    sead::Buffer<const char*> tableNames;  // +0x00: the extensions with a unit table of their own, ordered (table i + 1)
     sead::Buffer<ExtensionGroup> groups;   // +0x10
     u8 unk20[0x10];
     ExtensionGroup* pDefault;              // +0x30
 };
+static_assert(offsetof(ExtensionTable, tableNames) == 0x00);
 static_assert(offsetof(ExtensionTable, groups) == 0x10);
 static_assert(offsetof(ExtensionTable, pDefault) == 0x30);
 
@@ -766,6 +770,15 @@ struct ThreadList {
     s32 count;
     const void* const* ppThreads;   // +0x08
 };
+
+/// The "ClearCaches" job's tag: how many units each source lets go, and the source's name (empty: any)
+struct ClearCachesTag {
+    const void* pVirtuals;
+    s32 count;           // +0x08
+    const char* pName;   // +0x10
+};
+static_assert(offsetof(ClearCachesTag, count) == 0x08);
+static_assert(offsetof(ClearCachesTag, pName) == 0x10);
 
 class ResourceListener;
 
@@ -798,6 +811,28 @@ public:
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty, then the message's tag given to
     /// TeardownUnit; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
     bool DrainCountRing(engine::JobRunMessage::Info& info);
+    /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty; true (f_801adae0: a member function
+    /// of the manager's group at +0x478; DrainCountRing and ClearCaches begin with it)
+    bool CountQueuedUnits();
+
+    /// The load job's work (the member function of the manager's group at +0x360; its message's tag the job's
+    /// UnitRequest): the free ring drained and the unloads queued first; the request's unit found in, or allocated
+    /// for, the unit table of its path's extension, the answer given to the request's handle; with an answer of 5 or
+    /// more the request's heap (one of the heap pool's) freed; true (f_836db800)
+    bool RunLoadJob(engine::JobRunMessage::Info& info);
+    /// The "ClearCaches" job's work (the member function of the group at +0x320; its tag a ClearCachesTag): the count
+    /// ring drained, then the sources of the tag's name have their caches cleared, the quiet ones first, until one lets
+    /// a unit go; true (f_836db580)
+    bool ClearCaches(engine::JobRunMessage::Info& info);
+    /// The units on the free ring (let go by their last user): their users handed to their holders
+    /// (ChangeUnitHolders), and a unit no one holds queued for release (f_801b4630)
+    void DrainFreeUnits();
+    /// The units on the unload ring given their release job ("Unload"), unless they were taken back meanwhile (that
+    /// unit's mark cleared); a unit whose second job is running on another thread goes back on the ring (f_801c0500)
+    void SubmitUnloads();
+    /// The unit table of the path's first extension (after a dot, without a space or slash) or a later one that has
+    /// one: its index in the extension table's tableNames + 1; 0 when none (f_836dc260)
+    s32 FindUnitTableIndex(const char* const* ppPath) const;
 
     FactoryTable* pFactories;                        // +0x000
     u8 unk008[8];
@@ -828,7 +863,9 @@ public:
     engine::Job* pMainThreadJob;   // +0x1a0
     u8 unk1a8[0x1c0 - 0x1a8];
     engine::Job* pClearCachesJob;  // +0x1c0
-    u8 unk1c8[0x1f0 - 0x1c8];
+    u8 unk1c8[0x1e0 - 0x1c8];
+    s32 unitTableCount;            // +0x1e0
+    UnitTable** ppUnitTables;      // +0x1e8: [0] for a path of no table's extension (ExtensionTable::tableNames)
     u8 unitLoadGroup[0x10];        // +0x1f0: the units' load jobs' group and listeners
     u8 unitLoadRunListener[0x10];  // +0x200
     u8 unitLoadDoneListener[0x10]; // +0x210
@@ -837,7 +874,9 @@ public:
     u8 unk250[0x260 - 0x250];
     u8 unloadGroup[0x10];          // +0x260: the "Unload(ForSync)" jobs' group and done listener
     u8 unloadDoneListener[0x10];   // +0x270
-    u8 unk280[0x2c0 - 0x280];
+    u8 unitUnloadGroup[0x10];      // +0x280: the "Unload" jobs' (a unit's release job, SubmitUnloads) group
+    u8 unloadUnitDoneListener[0x10];   // +0x290
+    u8 unk2a0[0x2c0 - 0x2a0];
     u8 releaseGroup[0x10];         // +0x2c0: the units' release jobs'
     u8 releaseDoneListener[0x10];  // +0x2d0
     u8 unk2e0[0x320 - 0x2e0];
@@ -851,7 +890,9 @@ public:
     nn::os::MutexType cacheMutex;   // +0x498
     sead::OffsetList<ResourceUnit> cache;   // +0x4b8: units no handle holds (their cacheNode)
     UnitRing freeUnits;       // +0x4d0
-    u8 unk4f0[0x520 - 0x4f0];
+    u8 unk4f0[8];
+    UnitRing unloadUnits;     // +0x4f8: units whose release job is to be queued (SubmitUnloads)
+    u8 unk518[0x520 - 0x518];
     nn::os::MutexType takenMutex;   // +0x520
     u32 takenCount;           // +0x540: the bits of takenBits
     u8 unk544[4];
@@ -860,6 +901,9 @@ public:
     ThreadContextTable* const* ppPackContexts;   // +0x558: a thread's pack (Handle)
     Handle packHandle;             // +0x560: the manager's pack
     s32 packUsers;                 // +0x588: the requests that use it; 0: none may
+    u8 unk58c[0x6f0 - 0x58c];
+    sead::OffsetList<ResourceSource> sources;   // +0x6f0: the units' sources (ClearCaches)
+    nn::os::MutexType sourcesMutex;             // +0x708
 };
 static_assert(offsetof(ResourceMgr, ppPriorityContexts) == 0x10);
 static_assert(offsetof(ResourceMgr, failedKinds) == 0x30);
@@ -895,6 +939,13 @@ static_assert(offsetof(ResourceMgr, freeUnits) == 0x4d0);
 static_assert(offsetof(ResourceMgr, ppPackContexts) == 0x558);
 static_assert(offsetof(ResourceMgr, packHandle) == 0x560);
 static_assert(offsetof(ResourceMgr, packUsers) == 0x588);
+static_assert(offsetof(ResourceMgr, unitTableCount) == 0x1e0);
+static_assert(offsetof(ResourceMgr, ppUnitTables) == 0x1e8);
+static_assert(offsetof(ResourceMgr, unitUnloadGroup) == 0x280);
+static_assert(offsetof(ResourceMgr, unloadUnitDoneListener) == 0x290);
+static_assert(offsetof(ResourceMgr, unloadUnits) == 0x4f8);
+static_assert(offsetof(ResourceMgr, sources) == 0x6f0);
+static_assert(offsetof(ResourceMgr, sourcesMutex) == 0x708);
 
 /// Hears of the loads' statuses (the manager's +0x40 too)
 class ResourceListener {
@@ -994,5 +1045,8 @@ void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit);
 bool TeardownUnit(u64 tag);
 /// The allocator told before its memory is counted (its virtual function +0x28)
 void SettleAllocator(void* pAllocator);
+/// The source's cache cleared: up to count of its units no one holds let go (0: until it is within its limits); how
+/// many (f_80fcabe0)
+s32 ClearSourceCache(ResourceSource& source, s32 count);
 
 }  // namespace engine::res

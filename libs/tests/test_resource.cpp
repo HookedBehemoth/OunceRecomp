@@ -83,6 +83,10 @@ u64 g_TeardownTag = 0;
 bool g_TeardownResult = true;
 s32 g_AllocatorSettles = 0;                 // SettleAllocator
 void* g_pSettledAllocator = nullptr;
+s32 g_CacheClears = 0;                      // ClearSourceCache: the sources in order, the count, the one that lets go
+const engine::res::ResourceSource* g_pClearedSources[8] = {};
+s32 g_ClearCount = 0;
+const engine::res::ResourceSource* g_pFreeingSource = nullptr;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
@@ -215,6 +219,9 @@ void ResetCounts() {
     g_TeardownResult = true;
     g_AllocatorSettles = 0;
     g_pSettledAllocator = nullptr;
+    g_CacheClears = 0;
+    g_ClearCount = 0;
+    g_pFreeingSource = nullptr;
     g_pListenerPath = nullptr;
     for (void*& pContext : g_pContexts) pContext = nullptr;
 }
@@ -304,7 +311,10 @@ void TestRingPop() {
     NN_TEST_CHECK(ring.Pop(nullptr, true) == 5 && ring.head == 2);
     remaining = -1;
     NN_TEST_CHECK(ring.Pop(&remaining, true) == 0 && remaining == 0 && ring.head == 2);
-    NN_TEST_CHECK(ring.Push(0) && ring.Push(9));
+    NN_TEST_CHECK(!ring.Push(0) && ring.tail == 2);   // no number 0
+    f.cells[2].sequence = 3;   // (a 0 there, as a cleared cell leaves it)
+    ring.tail = 3;
+    NN_TEST_CHECK(ring.Push(9));
     NN_TEST_CHECK(ring.Pop(&remaining, true) == 9 && remaining == 1 && ring.head == 4);
     NN_TEST_CHECK(f.cells[2].sequence == 2 + kRing && f.cells[3].sequence == 3 + kRing);
 }
@@ -1072,6 +1082,99 @@ void TestDrainCountRing() {
     NN_TEST_CHECK(mgr.DrainCountRing(info) && g_Teardowns == 2 && g_AllocatorSettles == 1);
 }
 
+// The free ring's units: their users (swapped out) handed to the holders; a unit no one holds (nor itself) has its path
+// ended and its release queued to the global manager; an empty ring: nothing
+void TestDrainFreeUnits() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    nn::os::InitializeMutex(&engine::res::s_UnitTreeMutex, true, 0);
+    mgr.DrainFreeUnits();
+    NN_TEST_CHECK(g_HolderChanges == 0);
+    f.units[1].users = -1;
+    NN_TEST_CHECK(mgr.freeUnits.Push(2));
+    g_HoldersAfter = 1;
+    mgr.DrainFreeUnits();
+    NN_TEST_CHECK(g_HolderChanges == 1 && g_HolderCount == -1 && f.units[1].users == 0);
+    NN_TEST_CHECK(g_UnitReleases == 0 && f.paths[1][7] == 'p');
+    f.units[2].users = -1;
+    f.units[3].users = 2;
+    f.units[3].flags05 = ResourceUnit::Flag05_SelfHeld;
+    NN_TEST_CHECK(mgr.freeUnits.Push(3) && mgr.freeUnits.Push(4));
+    g_HoldersAfter = 0;
+    mgr.DrainFreeUnits();
+    NN_TEST_CHECK(g_HolderChanges == 3 && g_HolderCount == 2 && f.units[3].users == 0);
+    NN_TEST_CHECK(g_UnitReleases == 1 && g_pReleasedUnit == &f.units[2] && g_pReleaseMgr == &mgr);
+    NN_TEST_CHECK(f.paths[2][7] == '\0' && f.paths[3][7] == 'p');
+    NN_TEST_CHECK(mgr.freeUnits.Pop(nullptr, true) == 0 && !nn::os::IsMutexLockedByCurrentThread(&engine::res::s_UnitTreeMutex));
+}
+
+// The "ClearCaches" job: the count ring drained, then the sources of the tag's name (any for an empty one; a source
+// without a description is of every name) cleared, the quiet ones first, until one lets a unit go
+void TestClearCaches() {
+    struct TestSource {
+        engine::res::ResourceSource source;
+        sead::ListNode node;
+    };
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    nn::os::InitializeMutex(&mgr.sourcesMutex, false, 0);
+    mgr.sources.init(static_cast<s32>(offsetof(TestSource, node)));
+    TestSource s[4] = {};
+    engine::res::ResourceSourceInfo infos[4] = {};
+    const char* const names[4] = {"Audio", "Model", "Audio", "Model"};
+    for (s32 i = 0; i < 4; ++i) {
+        infos[i].pName = names[i];
+        s[i].source.pInfo = &infos[i];
+        mgr.sources.pushBack(&s[i].source);
+    }
+    s[1].source.flags = engine::res::ResourceSource::Flag_Quiet;
+    s[2].source.flags = engine::res::ResourceSource::Flag_Quiet;
+    s[3].source.pInfo = nullptr;
+    char audio[] = "Audio";   // the same bytes, another string
+    engine::res::ClearCachesTag tag = {nullptr, 7, audio};
+    engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&tag)};
+    engine::res::ResourceSource counted = {};
+    s32 allocator = 0;
+    f.units[0].pSource = &counted;
+    f.units[0].pAllocator = &allocator;
+    NN_TEST_CHECK(mgr.countUnits.Push(1));
+    NN_TEST_CHECK(mgr.ClearCaches(info) && g_AllocatorSettles == 1 && mgr.countUnits.Pop(nullptr, true) == 0);
+    NN_TEST_CHECK(g_CacheClears == 3 && g_ClearCount == 7 && g_pClearedSources[0] == &s[2].source);
+    NN_TEST_CHECK(g_pClearedSources[1] == &s[0].source && g_pClearedSources[2] == &s[3].source);
+    g_CacheClears = 0;
+    g_pFreeingSource = &s[2].source;
+    NN_TEST_CHECK(mgr.ClearCaches(info) && g_CacheClears == 1);
+    g_CacheClears = 0;
+    g_pFreeingSource = &s[3].source;
+    tag.pName = "";
+    NN_TEST_CHECK(mgr.ClearCaches(info) && g_CacheClears == 4 && g_pClearedSources[0] == &s[1].source);
+    NN_TEST_CHECK(g_pClearedSources[1] == &s[2].source && g_pClearedSources[2] == &s[0].source && g_pClearedSources[3] == &s[3].source);
+    NN_TEST_CHECK(!nn::os::IsMutexLockedByCurrentThread(&mgr.sourcesMutex));
+}
+
+// The unit table of a path: its first extension (after a dot, no space or slash in it) when the table has it, else a
+// later dot's rest; the found index + 1, 0 when none
+void TestFindUnitTableIndex() {
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    const char* names[3] = {"bfres", "bntx", "sarc"};
+    engine::res::ExtensionTable table = {};
+    table.tableNames.mSize = 3;
+    table.tableNames.mBuffer = names;
+    mgr.pExtensions = &table;
+    auto find = [&](const char* pPath) { return mgr.FindUnitTableIndex(&pPath); };
+    NN_TEST_CHECK(find("") == 0 && find("noext") == 0 && find("file.") == 0);
+    NN_TEST_CHECK(find("Model/Link.bfres") == 1 && find("tex.bntx") == 2 && find("a/b.sarc") == 3);
+    NN_TEST_CHECK(find("x.zs") == 0 && find("x.bfres.zs") == 0 && find("x.zs.bfres") == 1);
+    NN_TEST_CHECK(find("dir.name/file.sarc") == 3 && find("a.b c.bntx") == 2);
+    table.tableNames.mSize = 1;
+    NN_TEST_CHECK(find("x.bfres") == 1 && find("x.sarc") == 0);
+    table.tableNames.mSize = 0;
+    NN_TEST_CHECK(find("x.bfres") == 0);
+}
+
 // The calling thread's object of a table: the TLS slot's when cached, else the tree's node of the thread (cached when
 // it has one); none for a thread not in the tree or a node without one
 void TestThreadContextFind() {
@@ -1766,6 +1869,13 @@ void SettleAllocator(void* pAllocator) {
     ++g_AllocatorSettles;
     g_pSettledAllocator = pAllocator;
 }
+s32 ClearSourceCache(ResourceSource& source, s32 count) {
+    if (g_CacheClears < 8) g_pClearedSources[g_CacheClears] = &source;
+    ++g_CacheClears;
+    g_ClearCount = count;
+    return &source == g_pFreeingSource ? 1 : 0;
+}
+nn::os::MutexType s_UnitTreeMutex;
 }  // namespace engine::res
 const char engine::pEmptyString[] = "";
 
@@ -1788,6 +1898,9 @@ int main() {
     TestRequestLoad();
     TestReleaseHandle();
     TestDrainCountRing();
+    TestDrainFreeUnits();
+    TestClearCaches();
+    TestFindUnitTableIndex();
     TestThreadContextFind();
     TestThreadPackScope();
     TestMakeAndSecondJob();

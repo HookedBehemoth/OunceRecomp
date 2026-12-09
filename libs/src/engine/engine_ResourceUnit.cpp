@@ -2,6 +2,7 @@
 // (UnitPool::Take, engine_Resource.cpp), taken back (f_801bc280), released (f_836e48f0, f_836e4a50),
 // its load's priority raised (f_836e6350), a taker's heap given to it (f_836e4b00), its second job queued (f_836e4f20)
 // and its pack's resource taken (f_80c7b180); a load's unit found in its table's tree or allocated (f_801bb8e0);
+// the manager's load job (f_836db800, a member function of its group) and its unloads queued (f_801c0500);
 // work/handover/asset-loading.md
 #include <atomic>
 #include <cstring>
@@ -22,6 +23,7 @@ namespace engine::res {
 namespace {
 
 constexpr u8 kTakesUrgentPriority = 7;   // the main thread's jobs run first when a unit is short
+constexpr u8 kUnloadPriority = 0xd;
 /// A found unit's status (2..6) when it is taken back
 constexpr s32 kTakenStatuses[5] = {8, 11, 11, 14, 14};
 
@@ -51,13 +53,6 @@ ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
     pQueue->Unlock();
     return pUnit;
 }
-
-/// The "ClearCaches" job's tag
-struct ClearCachesTag {
-    const void* pVirtuals;
-    s32 unk08;
-    const char* pName;   // +0x10
-};
 
 /// The shared load argument a unit's pack is taken with
 SharedLoadArg MakePackArg(const Handle* pPack) {
@@ -656,6 +651,73 @@ s32 UnitTable::FindOrAllocate(UnitRequest& request) {
     engine::QueueJob(pUnit->loadJob, jobArg);
     pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
     return 4;
+}
+
+// ---- the load job and the unloads (the manager's member functions) ----
+
+bool ResourceMgr::RunLoadJob(engine::JobRunMessage::Info& info) {
+    DrainFreeUnits();
+    SubmitUnloads();
+    UnitRequest& request = *reinterpret_cast<UnitRequest*>(info.tag);
+    Handle* pHandle = request.pHandle;
+    const s32 table = FindUnitTableIndex(&request.request.pLabel);
+    UnitTable* pTable = ppUnitTables[static_cast<u32>(table) < static_cast<u32>(unitTableCount) ? table : 0];
+    const s32 answer = pTable->FindOrAllocate(request);
+    if (pHandle != nullptr) pHandle->status = answer;
+    // (2..4: the unit took the request's heap)
+    if (static_cast<u32>(answer) < 5) return true;
+    sead::Heap* pHeap = request.request.settings.pHeap;
+    if (pHeap == nullptr) return true;
+    if (pHeapPool->Free(pHeap)) request.request.settings.pHeap = nullptr;
+    return true;
+}
+
+void ResourceMgr::SubmitUnloads() {
+    const u32 tail = static_cast<u32>(std::atomic_ref<u64>(unloadUnits.tail).load(std::memory_order_relaxed));
+    const u32 head = static_cast<u32>(std::atomic_ref<u64>(unloadUnits.head).load(std::memory_order_relaxed));
+    if (tail == head) return;
+    engine::JobArg arg;
+    arg.pVirtuals = engine::s_JobArgVirtuals;
+    arg.signals = 1;
+    arg.isWaited = 0;
+    arg.unk0a = 0;
+    arg.priority = kUnloadPriority;
+    arg.pThread = pLoadThread;
+    arg.pQueue = nullptr;
+    arg.pGroup = unitUnloadGroup;
+    arg.tag = 0;
+    arg.pRunListener = nullptr;
+    arg.pDoneListener = unloadUnitDoneListener;
+    arg.pName = "Unload";
+    // the units queued when it began, at most
+    const s32 queued = static_cast<s32>(tail - head);
+    for (s32 taken = 1; taken <= queued; ++taken) {
+        const u32 number = static_cast<u32>(unloadUnits.Pop(nullptr, true));
+        const s32 index = static_cast<s32>(number) - 1;
+        if (index < 0) return;
+        nn::os::LockMutex(&takenMutex);
+        u32& bits = pTakenBits[static_cast<u32>(index) >> 5];
+        const u32 bit = 1u << (static_cast<u32>(index) & 0x1f);
+        if ((bits & bit) != 0) {
+            // taken back meanwhile: its mark cleared, no release
+            if (static_cast<u32>(index) < takenCount) bits &= ~bit;
+            nn::os::UnlockMutex(&takenMutex);
+            continue;
+        }
+        nn::os::UnlockMutex(&takenMutex);
+        ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
+        const u8 state = LoadByte(unit.secondJob.state);
+        if (state > engine::Job::State_Done) {
+            if (state == engine::Job::State_Settling) {
+                std::atomic_thread_fence(std::memory_order_acquire);
+            } else if (!unit.secondJob.IsRunningHere()) {
+                unloadUnits.Push(number, true);
+                continue;
+            }
+        }
+        arg.tag = reinterpret_cast<u64>(&unit);
+        engine::QueueJob(unit.releaseJob, arg);
+    }
 }
 
 }  // namespace engine::res

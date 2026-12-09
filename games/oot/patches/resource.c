@@ -38,6 +38,12 @@
      resource_unit_queue_release, resource_unit_raise_priority, resource_unit_take_heap, resource_unit_submit_second and
      resource_pack_load (LoadPackResource); job_queue_from_arg (QueueJob) and job_is_running_here
      (libs/src/engine/engine_JobQueue.cpp).
+   - The manager's member groups (libs' JobMemberGroup::Tell, hrhost's CallJobGroupMember): resource_load_group_tell
+     (their virtual 0), resource_mgr_run_load_job (ResourceMgr::RunLoadJob), resource_mgr_clear_caches
+     (ResourceMgr::ClearCaches), resource_mgr_count_queued (ResourceMgr::CountQueuedUnits), resource_mgr_drain_free_units
+     (ResourceMgr::DrainFreeUnits), resource_mgr_submit_unloads (ResourceMgr::SubmitUnloads), resource_mgr_find_unit_table
+     (ResourceMgr::FindUnitTableIndex, libs/src/engine/engine_UnitTree.cpp) and resource_unit_ring_push (UnitRing::Push).
+     The manager's update (resource_mgr_update) and a source's cache clear are still the game's.
    - A load's unit (the same file): resource_unit_find_or_allocate (UnitTable::FindOrAllocate: the path's unit in its
      table's tree, else one allocated and its load job queued), unit_tree_insert (InsertUnitNode) and
      res_extension_find (FindExtension). The tree's erase and the pack's checks are still the game's.
@@ -397,4 +403,36 @@ PATCH_FUNC(0x8080bdf0, word(0xd503237f), body(0x7c4e60c83a78aad1), aapcs, none, 
 }
 PATCH_FUNC(0x801b2640, word(0xd503237f), body(0xfae6b668e2641ed1), aapcs, none, thread_pack_release, as(x0, packs)) {
     hr_host_thread_pack_release(GP(packs));
+}
+/* The resource manager's member function groups (libs/src/engine/engine_ResourceMgr.cpp): their virtual 0 is the member
+   group's Tell with the manager's members inlined (the load job's, the "ClearCaches" job's); those members, the free
+   ring's drain, the unloads' queue, the unit table's lookup, the count ring's drain and the units' rings' push */
+PATCH_FUNC(0x801b9180, word(0xd503237f), body(0xba48b07b5a25f3b9), aapcs, w0, resource_load_group_tell, as(x0, group),
+           as(x1, info)) {
+    return hr_host_job_member_group_tell(GP(group), GP(info));
+}
+PATCH_FUNC(0x836db800, word(0xd503237f), body(0x63a6405bb03d30f6), aapcs, w0, resource_mgr_run_load_job, as(x0, mgr),
+           as(x1, info)) {
+    return hr_host_res_mgr_run_load_job(GP(mgr), GP(info));
+}
+PATCH_FUNC(0x836db580, word(0xd503237f), body(0x169f765648a3f31e), aapcs, w0, resource_mgr_clear_caches, as(x0, mgr),
+           as(x1, info)) {
+    return hr_host_res_mgr_clear_caches(GP(mgr), GP(info));
+}
+PATCH_FUNC(0x801adae0, word(0xd503237f), body(0x96eb7aa586031d07), aapcs, w0, resource_mgr_count_queued, as(x0, mgr)) {
+    return hr_host_res_mgr_count_queued(GP(mgr));
+}
+PATCH_FUNC(0x801b4630, word(0xf9427408), body(0x2d59a2ff3f8bde4b), aapcs, none, resource_mgr_drain_free_units, as(x0, mgr)) {
+    hr_host_res_mgr_drain_free_units(GP(mgr));
+}
+PATCH_FUNC(0x801c0500, word(0xf9428808), body(0x48c33951f086e18d), aapcs, none, resource_mgr_submit_unloads, as(x0, mgr)) {
+    hr_host_res_mgr_submit_unloads(GP(mgr));
+}
+PATCH_FUNC(0x836dc260, word(0xf940002b), body(0x26bfc9a3e96f1f63), aapcs, w0, resource_mgr_find_unit_table, as(x0, mgr),
+           as(x1, path)) {
+    return (uint32_t)hr_host_res_mgr_find_unit_table(GP(mgr), GP(path));
+}
+PATCH_FUNC(0x801bd840, word(0xb4000561), body(0x9e01b246a5d9cd74), aapcs, w0, resource_unit_ring_push, as(x0, ring),
+           as(x1, value), as(w2, fails_when_full)) {
+    return hr_host_res_unit_ring_push(GP(ring), value, fails_when_full);
 }

@@ -458,6 +458,12 @@ IMAGE_FN(0x83bb8da0, f_job_member_group_tell);
 IMAGE_FN(0x81144d30, f_resource_count_ring_drain);
 IMAGE_FN(0x80d5ba70, f_resource_unit_load_of_tag);
 IMAGE_FN(0x836db430, f_resource_second_job_of_tag);
+IMAGE_FN(0x801b9180, f_resource_load_group_tell);      /* the manager's member groups' virtual 0 */
+IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
+IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
+IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
+GAME_FN(0x801bfc10, w0, f_resource_mgr_update, x0);
+GAME_FN(0x80fcabe0, w0, f_resource_source_clear_cache, x0, w1);
 GAME_FN(0x801b6840, w0, f_resource_count_ring_drain_b, x0);
 GAME_FN(0x801b7d30, w0, f_resource_unit_load, x0, x1);
 GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);

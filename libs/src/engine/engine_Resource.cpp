@@ -2,7 +2,8 @@
 // f_80387170, f_801adf90; the units' ring, free list and pool: f_801ae2a0, f_801aef70, the heap pool's free of
 // f_836e4b00; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
 // the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
-// (f_801b6540, f_803875b0; the count ring drained: resource_count_ring_drain, resource_unit_count_queued); a pool job's
+// (f_801b6540, f_803875b0; the count ring drained: resource_count_ring_drain, f_801adae0, resource_unit_count_queued;
+// the ring's push f_801bd840; the free ring drained f_801b4630; the "ClearCaches" job f_836db580); a pool job's
 // handle let go (job_release_handle); the unit made once (f_836e50d0) and its second job (f_836e6ca0, f_836db430);
 // the thread's pack (ThreadContextTable's search and f_801b2640; the ThreadLocalArchiveSetter scope f_8080bec0,
 // f_8080bdf0)
@@ -21,7 +22,8 @@ UnitRing::Cell& UnitRing::GetCell(u64 position) const {
     return pCells[capacity != 0 ? static_cast<s32>(static_cast<u32>(capacity - 1) & static_cast<u32>(position)) : 0];
 }
 
-bool UnitRing::Push(u64 value) {
+bool UnitRing::Push(u64 value, bool failsWhenFull) {
+    if (value == 0) return false;
     std::atomic_ref<u64> position(tail);
     u64 index = position.load(std::memory_order_relaxed);
     for (;;) {
@@ -37,7 +39,7 @@ bool UnitRing::Push(u64 value) {
         }
         if (seen < index) {
             const u64 lap = static_cast<u64>(static_cast<s64>(capacity));
-            if (index - std::atomic_ref<u64>(head).load(std::memory_order_relaxed) >= lap) return false;
+            if (failsWhenFull && index - std::atomic_ref<u64>(head).load(std::memory_order_relaxed) >= lap) return false;
             engine::WaitForChange(sequence, cell.sequence, seen);
         } else if ((seen & BusyBit) != 0) {
             engine::WaitForChange(sequence, cell.sequence, seen);
@@ -228,17 +230,18 @@ ResourceUnit* UnitPool::Take() {
     return pEntry != nullptr ? GetPoolUnit(*this, pEntry) : nullptr;
 }
 
-void HeapPool::Free(sead::Heap* pObject) {
-    if (freeList.pEntries == nullptr) return;
+bool HeapPool::Free(sead::Heap* pObject) {
+    if (freeList.pEntries == nullptr) return false;
     const s64 offset = reinterpret_cast<s64>(pObject) - reinterpret_cast<s64>(pObjects);
-    if (offset < 0) return;
+    if (offset < 0) return false;
     if (reinterpret_cast<s64>(pObjects) + static_cast<s64>(count) * static_cast<s64>(stride) <= reinterpret_cast<s64>(pObject)) {
-        return;
+        return false;
     }
     const s64 index = stride != 0 ? offset / stride : 0;
-    if (static_cast<s32>(index) < 0) return;
+    if (static_cast<s32>(index) < 0) return false;
     DestroyPoolObject(pObject);
     freeList.Push(freeList.pEntries + (static_cast<u64>(index) & 0x7fffffff));
+    return true;
 }
 
 void* Handle::Load(const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
@@ -659,14 +662,75 @@ void ResourceMgr::QueueCount(ResourceUnit& unit) {
     countUnits.Push(static_cast<u64>(static_cast<s64>(index)) + 1);
 }
 
+namespace {
+
+constexpr u32 kMaxNameSteps = 0x400001;   // the engine's bound on a name's walk
+
+/// Whether the source is of the name: any for an empty name or a source without a description; else its name's
+/// bytes up to the bound
+bool IsSourceNamed(const ResourceSource& source, const char* pName) {
+    if (pName[0] == '\0' || source.pInfo == nullptr) return true;
+    const char* pOwn = source.pInfo->pName;
+    if (pOwn == pName) return true;
+    for (u32 left = kMaxNameSteps;; ++pOwn, ++pName) {
+        if (*pOwn != *pName) return false;
+        if (*pOwn == '\0') return true;
+        if (--left == 0) return false;
+    }
+}
+
+/// The caches of the manager's sources of the tag's name (the quiet ones, or the others) cleared until one lets a unit
+/// go; whether one did
+bool ClearSourceCaches(ResourceMgr& mgr, const ClearCachesTag& tag, bool isQuiet) {
+    for (ResourceSource* pSource : mgr.sources) {
+        if (((pSource->flags & ResourceSource::Flag_Quiet) != 0) != isQuiet) continue;
+        if (!IsSourceNamed(*pSource, tag.pName)) continue;
+        if (ClearSourceCache(*pSource, tag.count) > 0) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
 bool ResourceMgr::DrainCountRing(engine::JobRunMessage::Info& info) {
+    CountQueuedUnits();
+    return TeardownUnit(info.tag);
+}
+
+bool ResourceMgr::CountQueuedUnits() {
     for (;;) {
         const s32 index = static_cast<s32>(countUnits.Pop(nullptr, true)) - 1;
-        if (index < 0) break;
+        if (index < 0) return true;
         const u32 unit = static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0;
         units.pUnits[unit].CountQueued();
     }
-    return TeardownUnit(info.tag);
+}
+
+bool ResourceMgr::ClearCaches(engine::JobRunMessage::Info& info) {
+    CountQueuedUnits();
+    const ClearCachesTag& tag = *reinterpret_cast<const ClearCachesTag*>(info.tag);
+    nn::os::LockMutex(&sourcesMutex);
+    if (!ClearSourceCaches(*this, tag, true)) ClearSourceCaches(*this, tag, false);
+    nn::os::UnlockMutex(&sourcesMutex);
+    return true;
+}
+
+void ResourceMgr::DrainFreeUnits() {
+    if (static_cast<u32>(std::atomic_ref<u64>(freeUnits.tail).load(std::memory_order_relaxed)) ==
+        static_cast<u32>(std::atomic_ref<u64>(freeUnits.head).load(std::memory_order_relaxed))) {
+        return;
+    }
+    nn::os::LockMutex(&s_UnitTreeMutex);
+    for (;;) {
+        const s32 index = static_cast<s32>(freeUnits.Pop(nullptr, true)) - 1;
+        if (index < 0) break;
+        ResourceUnit& unit = units.pUnits[static_cast<u32>(index) < static_cast<u32>(units.count) ? static_cast<u32>(index) : 0];
+        ChangeUnitHolders(unit, std::atomic_ref<s32>(unit.users).exchange(0, std::memory_order_relaxed));
+        if (unit.holders + ((unit.flags05 >> 1) & 1) > 0) continue;
+        unit.pPath[unit.pathCapacity - 1] = '\0';
+        QueueUnitRelease(*s_pResourceMgr, unit);
+    }
+    nn::os::UnlockMutex(&s_UnitTreeMutex);
 }
 
 bool ResourceUnit::CountQueued() {

@@ -236,6 +236,13 @@ uint32_t hr_host_resource_unit_make(void *unit, void *heap);
 void hr_host_thread_pack_scope_enter(void *scope, const void *pack);
 void hr_host_thread_pack_scope_leave(void *scope);
 void hr_host_thread_pack_release(void *packs);
+uint32_t hr_host_res_mgr_run_load_job(void *mgr, void *info);
+uint32_t hr_host_res_mgr_clear_caches(void *mgr, void *info);
+uint32_t hr_host_res_mgr_count_queued(void *mgr);
+void hr_host_res_mgr_drain_free_units(void *mgr);
+void hr_host_res_mgr_submit_unloads(void *mgr);
+int32_t hr_host_res_mgr_find_unit_table(void *mgr, void *path);
+uint32_t hr_host_res_unit_ring_push(void *ring, uint64_t value, uint32_t fails_when_full);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

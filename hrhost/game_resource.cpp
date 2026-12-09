@@ -111,6 +111,9 @@ void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
     CallGame<void>(GAME_FUNCTION(resource_mgr_queue_unit_release), &mgr, &unit);
 }
 bool TeardownUnit(u64 tag) { return (CallGame<u32>(GAME_FUNCTION(resource_unit_teardown), tag) & 1) != 0; }
+s32 ClearSourceCache(ResourceSource& source, s32 count) {
+    return static_cast<s32>(CallGame<u32>(GAME_FUNCTION(resource_source_clear_cache), &source, count));
+}
 void SettleAllocator(void* pAllocator) {
     constexpr usize kVirtual_Settle = 0x28 / sizeof(void*);
     engine::CallVirtual<void>("resource_allocator_settle", kVirtual_Settle, pAllocator);
@@ -170,13 +173,17 @@ void PoolJob::OnRun() {
     engine::CallVirtual<void>("pool_job_on_run", kVirtual_OnRun, this);
 }
 void TellJobGroup(void* pGroup, JobRunMessage::Info& info) {
-    // (the engine's code calls the units' load group's function, resource_load_group_tell, directly: it reads registers
-    // a typed call cannot give, so it is called through the table, which has it)
     if (HasVirtual(pGroup, 0, f_job_function_group_tell)) {
         static_cast<JobFunctionGroup*>(pGroup)->Tell(info);
         return;
     }
     if (HasVirtual(pGroup, 0, f_job_member_group_tell)) {
+        static_cast<JobMemberGroup*>(pGroup)->Tell(info);
+        return;
+    }
+    // (the resource manager's groups: the engine's code calls their function, resource_load_group_tell, which is the
+    // member group's with the manager's members inlined)
+    if (HasVirtual(pGroup, 0, f_resource_load_group_tell)) {
         static_cast<JobMemberGroup*>(pGroup)->Tell(info);
         return;
     }
@@ -194,6 +201,14 @@ bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
     return engine::CallCode<bool>("job_group_function", pFunction, &info);
 }
 bool CallJobGroupMember(const void* pFunction, void* pObject, JobRunMessage::Info& info) {
+    res::ResourceMgr* pMgr = static_cast<res::ResourceMgr*>(pObject);
+    if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_run_load_job)) return pMgr->RunLoadJob(info);
+    if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_clear_caches)) return pMgr->ClearCaches(info);
+    if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_count_queued)) return pMgr->CountQueuedUnits();
+    if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_update)) {
+        CallGame<u32>(GAME_FUNCTION(resource_mgr_update), pMgr);
+        return true;
+    }
     if (pFunction == reinterpret_cast<const void*>(f_resource_unit_release_run)) {
         return (CallGame<u32>(GAME_FUNCTION(resource_unit_release_run), pObject, &info) & 1) != 0;
     }
@@ -559,4 +574,26 @@ extern "C" __attribute__((visibility("default"))) void hr_host_thread_pack_scope
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_thread_pack_release(void* packs) {
     engine::res::ReleaseThreadPack(static_cast<engine::res::ThreadContextTable* const*>(packs));
+}
+
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_mgr_run_load_job(void* mgr, void* info) {
+    return static_cast<engine::res::ResourceMgr*>(mgr)->RunLoadJob(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_mgr_clear_caches(void* mgr, void* info) {
+    return static_cast<engine::res::ResourceMgr*>(mgr)->ClearCaches(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_mgr_count_queued(void* mgr) {
+    return static_cast<engine::res::ResourceMgr*>(mgr)->CountQueuedUnits() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_drain_free_units(void* mgr) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->DrainFreeUnits();
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_submit_unloads(void* mgr) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->SubmitUnloads();
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_mgr_find_unit_table(void* mgr, void* path) {
+    return static_cast<const engine::res::ResourceMgr*>(mgr)->FindUnitTableIndex(static_cast<const char* const*>(path));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_ring_push(void* ring, uint64_t value, uint32_t fails_when_full) {
+    return static_cast<engine::res::UnitRing*>(ring)->Push(value, (fails_when_full & 1) != 0) ? 1 : 0;
 }

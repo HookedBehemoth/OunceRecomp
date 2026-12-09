@@ -1,5 +1,5 @@
-// The resource units' trees (a table's units by path: f_836e3080 the insert) and the extensions' lookup
-// (f_836e0860); work/handover/asset-loading.md
+// The resource units' trees (a table's units by path: f_836e3080 the insert), the extensions' lookup (f_836e0860)
+// and the unit table of a path's extension (f_836dc260); work/handover/asset-loading.md
 #include <cstring>
 
 #include "engine/engine_Resource.h"
@@ -12,6 +12,8 @@ namespace engine::res {
 namespace {
 
 constexpr usize kMaxStringLength = 0x400000;   // the engine's bound on a string
+constexpr u32 kMaxPathSteps = 0x400001;        // the engine's bound on a path's walk
+constexpr u64 kNotInExtension = 0x1000000000008001;   // ' ', '/', '\\' (bit: the character - 0x20)
 
 /// The paths' order by their first differing byte (unsigned); equal up to the bound
 s32 ComparePaths(const char* pA, const char* pB) {
@@ -95,6 +97,33 @@ s32 SearchByName(sead::Buffer<T>& buffer, T& key) {
     T& item = buffer[low];
     if (IsLess(item.name, key.name) || IsLess(key.name, item.name)) return -1;
     return low;
+}
+
+/// The name's index in the ordered names (sead's binary search: the same pointer, or neither name before the other);
+/// -1 when none
+s32 FindName(const sead::Buffer<const char*>& names, const char* pName) {
+    const s32 count = names.size();
+    if (count == 0) return -1;
+    const char* const* ppNames = names.data();
+    s32 low = 0;
+    if (count >= 2) {
+        s32 high = count - 1;
+        do {
+            const s32 middle = (high + low) / 2;
+            const char* pAt = ppNames[middle];
+            if (pAt == pName) return middle;
+            if (ComparePaths(pAt, pName) < 0) {
+                low = middle + 1;
+            } else {
+                if (ComparePaths(pName, pAt) >= 0) return middle;
+                high = middle - 1;
+            }
+        } while (low < high);
+    }
+    const char* pAt = ppNames[low];
+    if (pAt == pName) return low;
+    if (ComparePaths(pAt, pName) < 0) return -1;
+    return ComparePaths(pName, pAt) >= 0 ? low : -1;
 }
 
 }  // namespace
@@ -222,6 +251,63 @@ ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pP
     if (pDefault == nullptr) return nullptr;
     const s32 index = SearchByName(pDefault->entries, key);
     return index >= 0 ? &pDefault->entries.get(index) : nullptr;
+}
+
+s32 ResourceMgr::FindUnitTableIndex(const char* const* ppPath) const {
+    const char* pScan = *ppPath;
+    char c = *pScan;
+    if (c == '\0') return 0;
+    const ExtensionTable* pTable = pExtensions;
+
+    // the first dot followed by an extension (no space or slash in it)
+    const char* pAt;
+    u32 steps = 0;
+    for (;;) {
+        s32 advance = 1;
+        if (c == '.') {
+            pAt = pScan + 1;
+            u8 e = static_cast<u8>(*pAt);
+            if (e == 0) return 0;
+            bool isExtension = true;
+            for (u32 i = 0; e != 0;) {
+                const u32 bit = e - 0x20u;
+                if (bit <= 0x3c && ((u64{1} << bit) & kNotInExtension) != 0) {
+                    isExtension = false;
+                    break;
+                }
+                if (i == kMaxStringLength) break;
+                e = static_cast<u8>(pScan[2 + i]);
+                ++i;
+            }
+            if (isExtension) break;
+            advance = 2;
+        } else if (c == '\0') {
+            return 0;
+        }
+        if (++steps == kMaxPathSteps) return 0;
+        pScan += advance;
+        c = *pScan;
+    }
+
+    // that extension, else each later dot's rest
+    for (u32 walked = 0;;) {
+        const char at = *pAt;
+        if (at == '\0') return 0;
+        bool isAfterDot = walked == 0;
+        if (!isAfterDot) {
+            ++pAt;
+            if (at == '.') {
+                if (*pAt == '\0') return 0;
+                isAfterDot = true;
+            }
+        }
+        if (isAfterDot) {
+            const s32 index = FindName(pTable->tableNames, pAt);
+            if (index != -1) return index + 1;
+            ++pAt;
+        }
+        if (++walked == kMaxPathSteps) return 0;
+    }
 }
 
 }  // namespace engine::res
