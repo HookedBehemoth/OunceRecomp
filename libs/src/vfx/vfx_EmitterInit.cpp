@@ -1016,6 +1016,10 @@ bool System::InvokeDrawModuleCreate(DrawModule* pModule, DrawModuleResource* pRe
     return true;
 }
 
+void System::InvokeEmitterDestroy(Emitter* pEmitter, const EmitterDestroyInfo& info) {
+    for (CallbackObject* pObj : m_EmitterDestroy) pObj->OnEmitterDestroy(pEmitter, info);
+}
+
 void System::InvokeModuleDestroy(Module* pModule, const ModuleDestroyInfo& info) {
     for (CallbackObject* pObj : m_ModuleDestroy) pObj->OnModuleDestroy(pModule, info);
 }

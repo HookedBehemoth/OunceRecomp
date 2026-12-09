@@ -68,6 +68,24 @@ void Emitter::KillAllParticles(const EmitterCalcInfo& info) {
     m_IsParticlesKilled = 1;
 }
 
+void Emitter::NotifyDestroyedParticles(const EmitterDestroyInfo& info) {
+    if (!m_AttributeBuffer.IsValid() || m_IsParticleUserDataCountKept != 1 || m_CalcType != EmitterCalcType_Cpu ||
+        m_SortValueAttribute.pBuffer == nullptr) {
+        return;
+    }
+    for (s32 i = 0; i < m_AttributeBuffer.recordCount; ++i) {
+        ParticleAccessor particle = MakeAccessor(m_AttributeBuffer, m_pLifeSlots, m_pCpuSlots, i);
+        if (!(m_pLifeSlots[i].birthTime >= 0.0f)) continue;
+        ParticleKillInfo kill;
+        kill.pSystem = info.pSystem;
+        kill.pEmitterSet = info.pEmitterSet;
+        kill.pEmitter = this;
+        kill.userData = m_pParticleUserData[i];
+        NotifyKill(particle, kill);
+        particle.SetFloat(m_SortValueAttribute, -1.0f);
+    }
+}
+
 void Emitter::Restart(const EmitterCalcInfo& info) {
     KillAllParticles(info);
 

@@ -1188,6 +1188,8 @@ private:
     void UpdateState(f32 step, EmitterSet* pEmitterSet, const EmitterSetCalcInfo& setInfo);
     void KillFinishedParticles(const EmitterCalcInfo& info);
     void NotifyKill(ParticleAccessor& particle, ParticleKillInfo& info);
+    /// Destroy's kill events: of a CPU emitter's live particles, which then say dead (no m_IsParticlesKilled)
+    void NotifyDestroyedParticles(const EmitterDestroyInfo& info);
     bool IsEndReached() const;
     bool CheckFinish(const EmitterCalcInfo& info);
     void KillNewParticle(ParticleAccessor& particle, const ParticleInitInfo& init);
@@ -1343,7 +1345,10 @@ private:
     s64 m_EmitterValueMemorySize = 0;
     u8* m_pParticleMemory = nullptr;               // the records of an emitter the CPU computes
     s64 m_ParticleMemorySize = 0;
-    u8 m_Reserveda68[0xa80 - 0xa68] = {};
+    u8* m_pHeapMemory = nullptr;                   // +0xa68: from the set heap
+    s64 m_HeapMemorySize = 0;
+    u8 m_IsHeapMemoryOwned = 0;                    // +0xa78: 1: Destroy frees it
+    u8 m_Reserveda79[7] = {};
     nn::util::MatrixColumnMajor4x3f m_LocalMatrix{};   // +0xa80: kept for the next frame
     nn::util::MatrixColumnMajor4x3f m_SetMatrix{};    // +0xac0: the set's matrix the emitter keeps (f_812620c0)
     nn::util::MatrixColumnMajor4x3f m_PreviousSetMatrix{};
@@ -1882,6 +1887,8 @@ public:
     // f_812ac750, f_812ad3e0: the draw module's creation; false: no renderer
     bool HasDrawModuleCreateCallbacks() const { return m_DrawModuleCreate.count != 0; }
     // The destroy events of an emitter's parts (f_812ad0c0, f_812ad380, f_812ad480; the counts' tests f_812ac760 ...)
+    bool HasEmitterDestroyCallbacks() const { return m_EmitterDestroy.count != 0; }
+    void InvokeEmitterDestroy(Emitter* pEmitter, const EmitterDestroyInfo& info);
     bool HasModuleDestroyCallbacks() const { return m_ModuleDestroy.count != 0; }
     void InvokeModuleDestroy(Module* pModule, const ModuleDestroyInfo& info);
     bool HasRendererDestroyCallbacks() const { return m_RendererDestroy.count != 0; }
@@ -2191,6 +2198,9 @@ struct SystemLayoutAssert {
     static_assert(NN_OFFSETOF(Emitter, m_IsInitialized) == 0x24);
     static_assert(NN_OFFSETOF(Emitter, m_MethodMask) == 0x28);
     static_assert(NN_OFFSETOF(Emitter, m_ppModules) == 0x38);
+    static_assert(NN_OFFSETOF(Emitter, m_pHeapMemory) == 0xa68);
+    static_assert(NN_OFFSETOF(Emitter, m_IsHeapMemoryOwned) == 0xa78);
+    static_assert(NN_OFFSETOF(Emitter, m_OwnGpuBuffer) == 0x9a0);
     static_assert(NN_OFFSETOF(Emitter, m_ppRenderers) == 0x50);
     static_assert(NN_OFFSETOF(Emitter, m_ComputeParticleCount) == 0x7c);
     static_assert(NN_OFFSETOF(Emitter, m_pOwner) == 0x88);

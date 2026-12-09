@@ -35,6 +35,7 @@ public:
 
     u64 GetSize() const { return m_Size; }
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
+    void Reset() { *this = EmitterBuffer{}; }   // f_812bce80: all of it 0
 
 private:
 
@@ -64,6 +65,7 @@ public:
     void BindComputeSlot(nn::gfx::CommandBuffer* pCmd, const BufferSlots& slots, s32 copy) const;
 
     nn::gfx::GpuAddress GetCopyAddress(s32 copy) const;
+    void Reset() { *this = EmitterBlock{}; }   // all of it 0
 
 private:
 

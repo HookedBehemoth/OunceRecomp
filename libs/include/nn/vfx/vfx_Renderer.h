@@ -392,8 +392,11 @@ public:
     bool HasEvent(ModuleEvent event) const { return (GetEventMask() >> event & 1) != 0; }
     bool HasEmitEvent(EmitEvent hook) const { return (m_EmitEvents & hook) != 0; }
 
+    /// The destructor of a module made in the emitter's memory (vtable +0x00): nothing is freed
+    void DestroyInPlace() { this->~Module(); }
+
 protected:
-    ~Module() = default;
+    virtual ~Module() = default;
 
     u8 m_CalcEvents = 0;       // +0x08 (CalcEvent)
     u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)
@@ -564,8 +567,11 @@ public:
     }
     bool HasEvent(ModuleEvent event) const { return (GetEventMask() >> event & 1) != 0; }
 
+    /// The destructor of a renderer made in the emitter's memory (vtable +0x00): nothing is freed
+    void DestroyInPlace() { this->~Renderer(); }
+
 protected:
-    ~Renderer() = default;
+    virtual ~Renderer() = default;
 
     u8 m_CalcEvents = 0;       // +0x08 (CalcEvent)
     u8 m_ParticleEvents = 0;   // +0x09 (ParticleEvent)

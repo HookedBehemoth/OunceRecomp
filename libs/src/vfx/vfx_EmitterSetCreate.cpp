@@ -302,50 +302,121 @@ bool EmitterSet::Create(const EmitterSetOwner& owner, s32 number, const EmitterS
     return true;
 }
 
+namespace {
+
+// A vector in the emitter's memory, forgotten when it is set up
+template <class T>
+void ForgetVector(T*& pData, s32& count, s32& capacity, u8& isSetUp) {
+    if (isSetUp != 1) return;
+    isSetUp = 0;
+    pData = nullptr;
+    count = 0;
+    capacity = 0;
+}
+
+void ForgetList(ModuleList& list) {
+    if (list.isCountKept != 1) return;
+    list.isCountKept = 0;
+    list.pIndices = nullptr;
+    list.count = 0;
+    list.capacity = 0;
+}
+
+}  // namespace
+
+// The modules and renderers are finalized, then freed (or only destroyed when they are in the emitter's memory); the
+// vectors in the emitter's memory are forgotten, its GPU memory given back
 void Emitter::Destroy(const EmitterDestroyInfo& info) {
-    if (m_ppRenderers != nullptr) {
+    NotifyDestroyedParticles(info);
+    m_IsInitialized = 0;
+    Heap& heap = *info.pContext->GetHostSetHeap();
+    GpuHeap* pGpuHeap = info.pContext->pGpuHeap;
+
+    ModuleDestroyInfo destroy;
+    destroy.pContext = info.pContext;
+    destroy.pSystem = info.pSystem;
+    destroy.pEmitterSet = info.pEmitterSet;
+    destroy.pEmitter = this;
+    destroy.userData = info.unk18;
+    if (m_IsRendererCountKept == 1) {
         for (s32 i = 0; i < m_RendererCount; ++i) {
             Renderer* pRenderer = m_ppRenderers[i];
             if (pRenderer == nullptr) continue;
-            if (engine::IsEngineObject(pRenderer)) {
-                engine::CallVirtual<void>("nn::vfx::Renderer::~Renderer", 0, pRenderer);
+            if (info.pSystem->HasRendererDestroyCallbacks()) info.pSystem->InvokeRendererDestroy(pRenderer, destroy);
+            const bool isAllocatorGiven = pRenderer->IsAllocatorGiven();
+            pRenderer->Finalize(destroy);
+            if (!isAllocatorGiven) {
+                heap.Free(pRenderer);
+            } else {
+                pRenderer->DestroyInPlace();
             }
         }
+        m_IsRendererCountKept = 0;
         m_ppRenderers = nullptr;
+        m_RendererCount = 0;
+        m_RendererCapacity = 0;
+        for (ModuleList* pList : {&m_Unk3Renderers, &m_CalcRenderers, &m_PostCalcRenderers, &m_Unk7Renderers,
+                                  &m_ParticleCalcRenderers, &m_GpuWriteRenderers, &m_ComputeRenderers, &m_CopyRenderers,
+                                  &m_GpuWriteSecondRenderers}) {
+            ForgetList(*pList);
+        }
     }
-    m_RendererCount = 0;
-
-    if (m_ppModules != nullptr) {
+    ForgetVector(m_pListEntries, m_ListEntryCount, m_ListEntryCapacity, m_IsListEntryCountKept);
+    if (m_IsModuleCountKept == 1) {
         for (s32 i = 0; i < m_ModuleCount; ++i) {
             Module* pModule = m_ppModules[i];
             if (pModule == nullptr) continue;
-            if (engine::IsEngineObject(pModule)) {
-                engine::CallVirtual<void>("nn::vfx::Module::~Module", 0, pModule);
+            if (info.pSystem->HasModuleDestroyCallbacks()) info.pSystem->InvokeModuleDestroy(pModule, destroy);
+            const bool isAllocatorGiven = pModule->IsAllocatorGiven();
+            pModule->Finalize(destroy);
+            if (!isAllocatorGiven) {
+                heap.Free(pModule);
+            } else {
+                pModule->DestroyInPlace();
             }
         }
+        m_IsModuleCountKept = 0;
         m_ppModules = nullptr;
+        m_ModuleCount = 0;
+        m_ModuleCapacity = 0;
+        for (ModuleList* pList : {&m_Unk3Modules, &m_CalcModules, &m_PostCalcModules, &m_Unk7Modules,
+                                  &m_ParticlePreCalcModules, &m_ParticleCalcModules, &m_GpuWriteModules,
+                                  &m_ParticlePostCalcModules, &m_StateModules}) {
+            ForgetList(*pList);
+        }
     }
-    m_ModuleCount = 0;
-
-    m_OwnGpuBuffer.Finalize();
-
-    // f_8125e860 +0x5d0, +0x64c: both value buffers go, so the next Init starts with no channels
-    if (m_EmitterAttributes.IsValid()) m_EmitterAttributes.Reset();
+    if (m_ParticleBuffer.IsValid()) m_ParticleBuffer.Reset();
+    if (m_EmitterBlock4f0.IsValid()) m_EmitterBlock4f0.Reset();
     if (m_AttributeBuffer.IsValid()) m_AttributeBuffer.Reset();
-
-    m_pListEntries = nullptr;
-    m_ListEntryCount = 0;
-    m_pLifeSlots = nullptr;
-    m_LifeSlotCount = 0;
-    m_pCpuSlots = nullptr;
-    m_CpuSlotCount = 0;
-    m_pEmitterValueMemory = nullptr;
-    m_EmitterValueMemorySize = 0;
-    m_pParticleMemory = nullptr;
-    m_ParticleMemorySize = 0;
-    m_LiveCount = 0;
-    m_IsInitialized = 0;
-    (void)info;
+    if (m_ParticleMemorySize != 0) {
+        m_pParticleMemory = nullptr;
+        m_ParticleMemorySize = 0;
+    }
+    ForgetVector(m_pLiveList, m_LiveListCapacity, m_LiveListMemoryCount, m_IsLiveListCountKept);
+    ForgetVector(m_pParticleUserData, m_ParticleUserDataCount, m_ParticleUserDataCapacity, m_IsParticleUserDataCountKept);
+    ForgetVector(m_pLifeSlots, m_LifeSlotCount, m_LifeSlotCapacity, m_IsLifeSlotCountKept);
+    ForgetVector(m_pCpuSlots, m_CpuSlotCount, m_CpuSlotCapacity, m_IsCpuSlotCountKept);
+    if (m_HeapMemorySize != 0) {
+        if (m_IsHeapMemoryOwned == 1) heap.Free(m_pHeapMemory);
+        m_pHeapMemory = nullptr;
+        m_HeapMemorySize = 0;
+    }
+    if (m_EmitterAttributes.IsValid()) m_EmitterAttributes.Reset();
+    if (m_EmitterValueMemorySize != 0) {
+        m_pEmitterValueMemory = nullptr;
+        m_EmitterValueMemorySize = 0;
+    }
+    if (m_Buffer288.IsValid()) m_Buffer288.Reset();
+    if (m_EmitterBuffer.IsValid()) m_EmitterBuffer.Reset();
+    if (m_pOwnerState != nullptr && info.pSystem->HasEmitterDestroyCallbacks()) info.pSystem->InvokeEmitterDestroy(this, info);
+    if (m_OwnGpuBuffer.IsValid()) {
+        pGpuHeap->Free(m_OwnGpuBuffer.GetPoolOffset());
+        m_OwnGpuBuffer.Finalize();
+    }
+    m_ComputeParticleCount = 0;
+    m_pOwner = nullptr;
+    m_pInitOwner = nullptr;
+    m_pOwnerState = nullptr;
 }
 
 void EmitterSet::Destroy(const EmitterSetDestroyInfo& info) {

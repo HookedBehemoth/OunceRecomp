@@ -43,6 +43,7 @@ public:
     const nn::gfx::Buffer& GetBuffer() const { return m_Buffer; }
     u64 GetSize() const { return m_Size; }
     u64 GetTotalSize() const { return m_FlushSize; }
+    s64 GetPoolOffset() const { return m_PoolOffset; }
 
 private:
     u8 m_IsValid = 0;                             // +0x00
