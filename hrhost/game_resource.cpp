@@ -39,6 +39,28 @@ void* MakeThreadContext(ThreadContextTable* pTable, uintptr_t thread, bool cache
 s32 CancelJob(engine::JobQueue* pQueue, engine::Job* pJob, bool waits) {
     return static_cast<s32>(CallGame<u32>(GAME_FUNCTION(job_queue_cancel), pQueue, pJob, static_cast<u32>(waits)));
 }
+BinaryResource* CastUnitResource(Resource* pResource) {
+    const u64* pClass = GetClassDescription(g_unit_resource_class, g_unit_resource_class_guard, g_pack_resource_class_virtuals);
+    return engine::CallVirtual<BinaryResource*>("unit_resource_cast", 0, pResource, pClass);
+}
+void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock) {
+    return CallGame<void*>(GAME_FUNCTION(sead_exp_heap_create_b), size, pName, pParent, alignment, direction,
+                           static_cast<u32>(enableLock));
+}
+void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock) {
+    return CallGame<void*>(GAME_FUNCTION(sead_frame_heap_create_b), size, pName, pParent, alignment, direction,
+                           static_cast<u32>(enableLock));
+}
+bool UnitPathCall::Invoke(bool inPack, const char* pPath, s32 compression) {
+    return engine::CallVirtual<bool>("unit_path_call", 0, this, static_cast<u32>(inPack), pPath, compression, 0);
+}
+ResourceSource* ResourceListener::FindSource(const SourceQuery& query) {
+    constexpr usize kVirtual_FindSource = 0x70 / sizeof(void*);
+    if (engine::GetVirtual(this, kVirtual_FindSource) == reinterpret_cast<const void*>(f_resource_listener_find_source)) {
+        return FindOwnSource(query);
+    }
+    return engine::CallVirtual<ResourceSource*>("resource_listener_find_source", kVirtual_FindSource, this, &query);
+}
 BinaryResource* CastBinaryResource(Resource* pResource) {
     const u64* pClass = GetClassDescription(g_binary_resource_class, g_binary_resource_class_guard, g_binary_resource_class_virtuals);
     return engine::CallVirtual<BinaryResource*>("binary_file_resource_cast", 0, pResource, pClass);
@@ -222,12 +244,10 @@ void TellJobGroup(void* pGroup, JobRunMessage::Info& info) {
 }
 bool CallJobGroupFunction(void* pFunction, JobRunMessage::Info& info) {
     if (pFunction == reinterpret_cast<const void*>(f_resource_count_ring_drain)) return res::s_pResourceMgr->DrainCountRing(info);
-    if (pFunction == reinterpret_cast<const void*>(f_resource_count_ring_drain_b)) {
-        return (CallGame<u32>(GAME_FUNCTION(resource_count_ring_drain_b), &info) & 1) != 0;
-    }
+    if (pFunction == reinterpret_cast<const void*>(f_resource_mgr_prepare_unit_load)) return res::s_pResourceMgr->PrepareUnitLoad(info);
     if (pFunction == reinterpret_cast<const void*>(f_resource_second_job_of_tag)) return res::RunSecondJobOfTag(info);
     if (pFunction == reinterpret_cast<const void*>(f_resource_unit_load_of_tag)) {
-        return (CallGame<u32>(GAME_FUNCTION(resource_unit_load), info.tag, static_cast<const void*>(nullptr)) & 1) != 0;
+        return reinterpret_cast<res::ResourceUnit*>(info.tag)->Load(nullptr);
     }
     return engine::CallCode<bool>("job_group_function", pFunction, &info);
 }
@@ -663,4 +683,43 @@ extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_cache_uni
 extern "C" __attribute__((visibility("default"))) void hr_host_res_source_release_allocator(void* source, void* allocator_ref, void* unit) {
     static_cast<engine::res::ResourceSource*>(source)->ReleaseAllocator(static_cast<void**>(allocator_ref),
                                                                         static_cast<engine::res::ResourceUnit*>(unit));
+}
+
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_mgr_prepare_unit_load(void* info) {
+    return engine::res::s_pResourceMgr->PrepareUnitLoad(*static_cast<engine::JobRunMessage::Info*>(info)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_find_file_size(void* mgr, void* hit, void* query) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->FindFileSize(static_cast<engine::res::FileSizeHit*>(hit),
+                                                               *static_cast<const engine::res::FileSizeQuery*>(query));
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_file_size_table_find(void* table, void* path) {
+    return static_cast<const engine::res::FileSizeTable*>(table)->Find(static_cast<const char* const*>(path));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_mgr_allocate_unit_memory(void* mgr, void* desc) {
+    return static_cast<engine::res::ResourceMgr*>(mgr)->AllocateUnitMemory(*static_cast<const engine::res::UnitMemoryDesc*>(desc));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_source_make_allocator(void* source, uint32_t heap_kind, uint64_t size,
+                                                                                        void* name, int32_t direction, void* unit) {
+    return static_cast<engine::res::ResourceSource*>(source)->MakeAllocator(static_cast<u8>(heap_kind), size,
+                                                                            static_cast<const sead::SafeString*>(name), direction,
+                                                                            static_cast<engine::res::ResourceUnit*>(unit));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_source_reclaim(void* source, uint64_t size) {
+    return static_cast<engine::res::ResourceSource*>(source)->Reclaim(size) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint64_t hr_host_res_unit_read_file_size(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->ReadFileSize();
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_find_file(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->FindFile() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_try_paths(void* unit, void* path, uint32_t in_pack, void* call) {
+    static_cast<engine::res::ResourceUnit*>(unit)->TryPaths(*static_cast<engine::res::PathString*>(path), (in_pack & 1) != 0,
+                                                            *static_cast<engine::res::UnitPathCall*>(call));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_load(void* unit, void* arg) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->Load(static_cast<const engine::res::LoadArg*>(arg)) ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_listener_find_own_source(void* listener, void* query) {
+    return static_cast<const engine::res::ResourceListener*>(listener)->FindOwnSource(*static_cast<const engine::res::SourceQuery*>(query));
 }

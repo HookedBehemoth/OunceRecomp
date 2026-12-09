@@ -467,8 +467,15 @@ IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x
 IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
 IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
 GAME_FN(0x801bfc10, w0, f_resource_mgr_update, x0);
-GAME_FN(0x801b6840, w0, f_resource_count_ring_drain_b, x0);
-GAME_FN(0x801b7d30, w0, f_resource_unit_load, x0, x1);
+IMAGE_FN(0x801b6840, f_resource_mgr_prepare_unit_load);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
+GAME_FN(0x809df710, x0, f_sead_exp_heap_create_b, x0, x1, x2, w3, w4, w5);
+GAME_FN(0x809e00b0, x0, f_sead_frame_heap_create_b, x0, x1, x2, w3, w4, w5);
+IMAGE_FN(0x83badcb0, f_resource_listener_find_source);   /* the listener's own FindSource (its virtual +0x70) */
+IMAGE_ALIAS(0x84c37a08, engine::res::s_UnitFileSizeCallVirtuals);   /* the units' path calls' tables (UnitPathCall) */
+IMAGE_ALIAS(0x84c37a40, engine::res::s_UnitLoadCallVirtuals);
+IMAGE_ALIAS(0x84c37a78, engine::res::s_UnitFindCallVirtuals);
+IMAGE_DATA(0x84e41150, uint64_t, g_unit_resource_class);         /* the class the units' make and read cast their resource to (GOT slot 0x84ca2ab0) */
+IMAGE_DATA(0x84e41158, uint64_t, g_unit_resource_class_guard);   /* its guard (GOT slot 0x84ca2ab8); its table (GOT slot 0x84ca2ac0) the pack resource class's */
 GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);
 GAME_FN(0x80b24b10, w0, f_job_queue_cancel, x0, x1, w2);
 GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);

@@ -75,6 +75,11 @@
      job_member_group_tell (JobMemberGroup::Tell), resource_count_ring_drain (ResourceMgr::DrainCountRing) and
      resource_unit_count_queued (ResourceUnit::CountQueued). The units' load group, the units' holders and release,
      their teardown and the allocator are the game's.
+   - The units readied and read (libs/src/engine/engine_UnitLoad.cpp): resource_mgr_prepare_unit_load
+     (ResourceMgr::PrepareUnitLoad: the units' load jobs' group function), resource_mgr_find_file_size,
+     resource_file_size_table_find (FileSizeTable::Find), resource_mgr_allocate_unit_memory, resource_source_make_allocator,
+     resource_source_reclaim (engine_UnitUnload.cpp), resource_unit_read_file_size, resource_unit_find_file,
+     resource_unit_try_paths, resource_unit_load (ResourceUnit::Load) and resource_listener_find_source (ResourceListener::FindOwnSource).
 */
 #include "hos.h"
 #include "patches.h"
@@ -487,4 +492,50 @@ PATCH_FUNC(0x801bd480, word(0xd503237f), body(0x4b33f3b67c695f8a), aapcs, none, 
 PATCH_FUNC(0x836d6160, word(0xf9400c08), body(0xd0800d043700d917), aapcs, none, resource_source_release_allocator,
            as(x0, source), as(x1, allocator_ref), as(x2, unit)) {
     hr_host_res_source_release_allocator(GP(source), GP(allocator_ref), unit ? GP(unit) : NULL);
+}
+
+/* The units readied and read (libs/src/engine/engine_UnitLoad.cpp): the units' load jobs' group function (the count ring
+   drained, the unit's file's size and allocator), the size tables' lookup, a unit's allocator from a source, a source's
+   cache reclaimed for it (engine_UnitUnload.cpp), the file's size and find through the pack or a device, the paths a file
+   is tried at and the unit's read; the listener's own source pick. The path calls' functions (the device's and the
+   pack's reads) and sead's heap creates are the game's */
+PATCH_FUNC(0x801b6840, word(0xd503237f), body(0xba62c1f9e6d9c44a), aapcs, w0, resource_mgr_prepare_unit_load, as(x0, info)) {
+    return hr_host_res_mgr_prepare_unit_load(GP(info));
+}
+PATCH_FUNC(0x801b6340, word(0xd503237f), body(0x5d8e2e0c877465fa), aapcs, none, resource_mgr_find_file_size, as(x0, mgr),
+           as(x1, hit), as(x2, query)) {
+    hr_host_res_mgr_find_file_size(GP(mgr), GP(hit), GP(query));
+}
+PATCH_FUNC(0x836e3d30, word(0xf9400029), body(0x829fcb8761d4a887), aapcs, w0, resource_file_size_table_find, as(x0, table),
+           as(x1, path)) {
+    return (uint32_t)hr_host_res_file_size_table_find(GP(table), GP(path));
+}
+PATCH_FUNC(0x801b6d70, word(0xd503237f), body(0x1428f9b8aa287dce), aapcs, x0, resource_mgr_allocate_unit_memory, as(x0, mgr),
+           as(x1, desc)) {
+    return (uint64_t)(uintptr_t)hr_host_res_mgr_allocate_unit_memory(GP(mgr), GP(desc));
+}
+PATCH_FUNC(0x836d5cd0, word(0xf9400c08), body(0x919885a1078cdf82), aapcs, x0, resource_source_make_allocator, as(x0, source),
+           as(w1, heap_kind), as(x2, size), as(x3, name), as(w4, direction), as(x5, unit)) {
+    return (uint64_t)(uintptr_t)hr_host_res_source_make_allocator(GP(source), heap_kind & 0xff, size, GP(name), (int32_t)direction,
+                                                                  unit ? GP(unit) : NULL);
+}
+PATCH_FUNC(0x836d5f30, word(0xd503237f), body(0x8de5f98edb17c36f), aapcs, w0, resource_source_reclaim, as(x0, source), as(x1, size)) {
+    return hr_host_res_source_reclaim(GP(source), size);
+}
+PATCH_FUNC(0x801b61a0, word(0xd503237f), body(0x311aca2ae897ddb0), aapcs, x0, resource_unit_read_file_size, as(x0, unit)) {
+    return hr_host_res_unit_read_file_size(GP(unit));
+}
+PATCH_FUNC(0x801b23b0, word(0x39403008), body(0x1c064a6f7b7d289c), aapcs, w0, resource_unit_find_file, as(x0, unit)) {
+    return hr_host_res_unit_find_file(GP(unit));
+}
+PATCH_FUNC(0x836e5fe0, word(0xd503237f), body(0xe435ce4af5f92c76), aapcs, none, resource_unit_try_paths, as(x0, unit), as(x1, path),
+           as(w2, in_pack), as(x3, call)) {
+    hr_host_res_unit_try_paths(GP(unit), GP(path), in_pack, GP(call));
+}
+PATCH_FUNC(0x801b7d30, word(0xd503237f), body(0x178c85bef9279710), aapcs, w0, resource_unit_load, as(x0, unit), as(x1, arg)) {
+    return hr_host_res_unit_load(GP(unit), arg ? GP(arg) : NULL);
+}
+PATCH_FUNC(0x83badcb0, word(0x39404029), body(0x8ab4f1e0aae2a876), aapcs, x0, resource_listener_find_source, as(x0, listener),
+           as(x1, query)) {
+    return (uint64_t)(uintptr_t)hr_host_res_listener_find_own_source(GP(listener), GP(query));
 }

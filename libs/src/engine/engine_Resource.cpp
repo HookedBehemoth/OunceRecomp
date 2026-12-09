@@ -765,7 +765,7 @@ bool ResourceUnit::MakeResource(sead::Heap* pHeap) {
         nn::os::SignalLightEvent(&madeEvent);
         return false;
     }
-    BinaryResource* pBinary = CastBinaryResource(static_cast<Resource*>(pResource));
+    BinaryResource* pBinary = CastUnitResource(static_cast<Resource*>(pResource));
     u32 flags = flags0c;
     if (pBinary == nullptr || (flags & Flag0c_NeedsSetUp) == 0) {
         nn::os::SignalLightEvent(&madeEvent);

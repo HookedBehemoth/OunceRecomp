@@ -1,7 +1,7 @@
 // The resource system's units let go: a unit's resource unloaded (f_801bdae0) and a unit torn down once its release
 // job ran (f_801b71b0), a unit off its tree when no one holds it (f_801b90b0), a cached unit discarded (f_836dca10) and
-// a source's cache cleared (f_80fcabe0); a unit back in the manager's cache (f_801bd480) and a unit's allocator given
-// back to its source (f_836d6160); work/handover/asset-loading.md
+// a source's cache cleared (f_80fcabe0) or reclaimed for a size (f_836d5f30); a unit back in the manager's cache
+// (f_801bd480) and a unit's allocator given back to its source (f_836d6160); work/handover/asset-loading.md
 #include <atomic>
 
 #include "engine/engine_Job.h"
@@ -436,6 +436,31 @@ s32 ResourceSource::ClearCache(s32 count) {
     }
     nn::os::UnlockMutex(&mutex);
     return count == 0 ? 0 : dropped;
+}
+
+bool ResourceSource::Reclaim(u64 size) {
+    if ((flags & Flag_CastsHeap) != 0) CastSourceHeap(pHeap);
+    ResourceMgr* pMgr = s_pResourceMgr;
+    nn::os::LockMutex(&mutex);
+    do {
+        ResourceUnit* pUnit = unheld.popFront();
+        for (; pUnit != nullptr; pUnit = unheld.popFront()) {
+            nn::os::LockMutex(&s_UnitTreeMutex);
+            if ((pUnit->unk02 & 1) != 0) break;
+            nn::os::UnlockMutex(&s_UnitTreeMutex);
+        }
+        if (pUnit == nullptr) {
+            nn::os::UnlockMutex(&mutex);
+            return false;
+        }
+        pUnit->LeaveTree();
+        nn::os::UnlockMutex(&s_UnitTreeMutex);
+        LeaveCache(*pMgr, *pUnit);
+        freeSize = 0;
+        pMgr->DiscardUnit(&pUnit);
+    } while (freeSize < size);
+    nn::os::UnlockMutex(&mutex);
+    return true;
 }
 
 }  // namespace engine::res

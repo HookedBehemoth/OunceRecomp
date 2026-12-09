@@ -15,17 +15,6 @@ constexpr usize kMaxStringLength = 0x400000;   // the engine's bound on a string
 constexpr u32 kMaxPathSteps = 0x400001;        // the engine's bound on a path's walk
 constexpr u64 kNotInExtension = 0x1000000000008001;   // ' ', '/', '\\' (bit: the character - 0x20)
 
-/// The paths' order by their first differing byte (unsigned); equal up to the bound
-s32 ComparePaths(const char* pA, const char* pB) {
-    for (usize i = 0; i != kMaxStringLength; ++i) {
-        const u8 a = static_cast<u8>(pA[i]);
-        const u8 b = static_cast<u8>(pB[i]);
-        if (a != b) return a < b ? -1 : 1;
-        if (a == '\0') return 0;
-    }
-    return 0;
-}
-
 /// The node's child on the side brought up in its place (the tree's rotation); the root moved when the node was it
 void RaiseChild(sead::TreeNode** ppRoot, sead::TreeNode* pNode, bool isGreater) {
     sead::TreeNode*& pChildLink = isGreater ? pNode->pGreater : pNode->pLess;
@@ -206,6 +195,16 @@ s32 FindName(const sead::Buffer<const char*>& names, const char* pName) {
 }
 
 }  // namespace
+
+s32 ComparePaths(const char* pA, const char* pB) {
+    for (usize i = 0; i != kMaxStringLength; ++i) {
+        const u8 a = static_cast<u8>(pA[i]);
+        const u8 b = static_cast<u8>(pB[i]);
+        if (a != b) return a < b ? -1 : 1;
+        if (a == '\0') return 0;
+    }
+    return 0;
+}
 
 usize GetBoundedLength(const char* pString) {
     if (pString == nullptr) return 0;

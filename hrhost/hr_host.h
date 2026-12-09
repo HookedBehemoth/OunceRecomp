@@ -254,6 +254,17 @@ uint32_t hr_host_res_unit_unload_resource(void *unit);
 uint32_t hr_host_res_unit_teardown(void *unit);
 void hr_host_res_mgr_cache_unit(void *mgr, void *unit);
 void hr_host_res_source_release_allocator(void *source, void *allocator_ref, void *unit);
+uint32_t hr_host_res_mgr_prepare_unit_load(void *info);
+void hr_host_res_mgr_find_file_size(void *mgr, void *hit, void *query);
+int32_t hr_host_res_file_size_table_find(void *table, void *path);
+void *hr_host_res_mgr_allocate_unit_memory(void *mgr, void *desc);
+void *hr_host_res_source_make_allocator(void *source, uint32_t heap_kind, uint64_t size, void *name, int32_t direction, void *unit);
+uint32_t hr_host_res_source_reclaim(void *source, uint64_t size);
+uint64_t hr_host_res_unit_read_file_size(void *unit);
+uint32_t hr_host_res_unit_find_file(void *unit);
+void hr_host_res_unit_try_paths(void *unit, void *path, uint32_t in_pack, void *call);
+uint32_t hr_host_res_unit_load(void *unit, void *arg);
+void *hr_host_res_listener_find_own_source(void *listener, void *query);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);

@@ -28,7 +28,9 @@ struct ThreadRegistry;
 namespace engine::res {
 
 struct Handle;
+struct PathString;
 struct UnitDesc;
+struct UnitPathCall;
 struct UnitRequest;
 struct UnitTree;
 class ResourceMgr;
@@ -152,6 +154,14 @@ struct ResourceSource {
     /// A unit's allocator given back to its heap (HeapRelease): the unit off its lists first, the allocator a paged heap
     /// unless the unit's factory says otherwise; freeSize what the heap answers, the allocator cleared (f_836d6160)
     void ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit);
+    /// An allocator of size made on its heap (a frame heap for heap kind 2, else an exp heap; aligned 8 a direction,
+    /// named), its cache reclaimed (Reclaim) and the make tried again when that let a unit go or the source casts its
+    /// heap, then while units go (100 times); a made one puts the unit (without Flag04_Unlisted) in its units. Null
+    /// without a heap (f_836d5cd0)
+    void* MakeAllocator(u8 heapKind, u64 size, const sead::SafeString* pName, s32 direction, ResourceUnit* pUnit);
+    /// Its cached units let go (the oldest first, as ClearCache's) until the heap answered at least size; false when
+    /// it ran out of them (f_836d5f30)
+    bool Reclaim(u64 size);
     /// What the engine reads of its heap: its name
     const ResourceSourceInfo* GetHeapInfo() const { return static_cast<const ResourceSourceInfo*>(pHeap); }
 
@@ -325,6 +335,15 @@ struct ResourceUnit {
     static constexpr u32 Flag0c_KeptUnheld = 1u << 17;  // stays in its tree with no holder (+5 bit 0, +6 bit 0, not failed)
     static constexpr u32 Flag0c_SecondQueued = 1u << 22;   // the second job's description's unk0a
     static constexpr u32 Flag0c_Released = 0x180;         // (bits 7, 8: why it failed) waited for, then let go
+    static constexpr u32 Flag0c_Probed = 1u << 5;        // its device is of the marked class: its file looked for
+                                                          // (FindFile) and read at once when found
+    static constexpr u32 Flag0c_NoAllocator = 1u << 7;   // (why it failed) no source gave its file's memory
+    static constexpr u32 Flag0c_NotFound = 1u << 8;      // (why it failed) its file's size or its file not found
+    static constexpr u32 Flag0c_NoOwnHeap = 1u << 13;    // (why it failed) its own heap not made of the allocator
+    static constexpr u32 Flag0c_PrefersAlt = 1u << 21;   // the listener's alternative source first (UnitMemoryDesc)
+    static constexpr u8 Flag04_Unlisted = 1u << 0;       // not in its source's units; its read keeps the thread's file priority
+    static constexpr u8 Flag04_HeapKindA = 1u << 5;      // (with bit 6: UnitDesc::unk0b) the allocator's heap kind
+    static constexpr u8 Flag04_HeapKindB = 1u << 6;
     static constexpr u8 Flag03_InTree = 1u << 0;
     static constexpr u8 Flag05_Unk0 = 1u << 0;
     static constexpr u8 Flag05_SelfHeld = 1u << 1;      // held by itself (no handle): a holder more
@@ -390,6 +409,25 @@ struct ResourceUnit {
     /// taken, as the engine's.) (f_801b90b0)
     bool LeaveTreeIfUnheld();
 
+    /// The heap kind its allocator is made as (UnitMemoryDesc::heapKind): 1 for Flag04_HeapKindA, else 2 for
+    /// Flag04_HeapKindB, else 0
+    u8 GetHeapKind() const { return (flags04 & Flag04_HeapKindA) != 0 ? 1 : (flags04 >> 5) & 2; }
+    /// The call tried with the compressed name its extension's entry says (".szs" for 1, ".zs" for 2; the entry of the
+    /// pack's group when inPack, else of the files in none), then with the path as it is, until the call answers true
+    /// (the path then keeps that name); nothing for an empty path (f_836e5fe0)
+    void TryPaths(PathString& path, bool inPack, UnitPathCall& call);
+    /// Its file's size: from its pack (when it has one and no device: the pack let go when the file is not there), else
+    /// from the manager's device; 0 when neither has it (f_801b61a0)
+    u64 ReadFileSize();
+    /// Whether its file is found (Flag0c_Probed): on its device (of the marked class), else in its pack; not found:
+    /// the pack let go and the flag cleared (f_801b23b0)
+    bool FindFile();
+    /// Its file read (fs priority 2, or 1 for the argument's priority; not with Flag04_Unlisted): from its device, else
+    /// from its pack (not there: the pack let go and the manager's device tried), else from the manager's device;
+    /// then a made unit resource (CastUnitResource) to be made later is status 8, a failed read 9, else its memory
+    /// counted and status 8, the made event signalled. True for status 8 (f_801b7d30)
+    bool Load(const LoadArg* pArg);
+
     u8 priority;                // +0x00: the highest a load asked (0..4)
     u8 isUnheld;                // +0x01: allocated without a handle
     u8 unk02;                   // +0x02: cleared when another handle takes the unit; bit 0: no second count
@@ -412,12 +450,14 @@ struct ResourceUnit {
     UnitTable* pTable;          // +0x68
     sead::Heap* pOwnHeap;       // +0x70: Kind_OwnHeapA / B's (the request's heap when allocated)
     const void* pFactory;       // +0x78
-    void* unk80;                // +0x80: the request's unk38
-    void* unk88;                // +0x88: the request's unk28
+    void* unk80;                // +0x80: the request's unk38: the device its file is read from (null: its pack's or
+                                //        the manager's)
+    void* unk88;                // +0x88: the request's unk28: its file's size (0: looked up when it is read)
     s32 holders;                // +0x90: the handles given it by a shared load argument
     s32 users;                  // +0x94: the handles that hold it, less one
-    u32 unk98;                  // +0x98: the request's unk24
-    u8 unk9c[0xc0 - 0x9c];
+    u32 unk98;                  // +0x98: the request's unk24: what a looked-up size adds (at least 32 either way)
+    u8 unk9c[0xb0 - 0x9c];
+    sead::ListNode unkb0;       // +0xb0: unlinked: its owner's unheld list may take it (PrepareUnitLoad)
     sead::ListNode cacheNode;   // +0xc0: in the manager's cache (+0x4b8)
     engine::Job loadJob;        // +0xd0: reads the file
     engine::Job secondJob;      // +0x158
@@ -457,6 +497,9 @@ static_assert(offsetof(ResourceUnit, pTable) == 0x68);
 static_assert(offsetof(ResourceUnit, pFactory) == 0x78);
 static_assert(offsetof(ResourceUnit, unk98) == 0x98);
 static_assert(offsetof(ResourceUnit, cacheNode) == 0xc0);
+static_assert(offsetof(ResourceUnit, unkb0) == 0xb0);
+static_assert(offsetof(ResourceUnit, unk80) == 0x80);
+static_assert(offsetof(ResourceUnit, unk88) == 0x88);
 static_assert(offsetof(ResourceUnit, releaseJob) == 0x1e0);
 static_assert(offsetof(ResourceUnit, treeNode) == 0x270);
 static_assert(offsetof(ResourceUnit, secondJobUsers) == 0x2ac);
@@ -862,6 +905,128 @@ struct ClearCachesTag {
 static_assert(offsetof(ClearCachesTag, count) == 0x08);
 static_assert(offsetof(ClearCachesTag, pName) == 0x10);
 
+/// The engine's string of a known length over a buffer (a path being built: the size tables' key, a unit's read)
+struct PathString {
+    char* pString;
+    s32 length;     // +0x08
+    s32 capacity;   // +0x0c
+
+    /// The string copied, cut to the buffer; its length (0..capacity - 1)
+    void Assign(const char* pOther);
+    /// The string's first characters (at most capacity - 1) copied: the length GetBoundedLength gives; nothing for none
+    void AssignBounded(const char* pOther);
+    /// The string appended, cut to the buffer
+    void Append(const char* pOther);
+    /// Its last characters (count, at most the length) cut off
+    void Cut(s32 count);
+};
+static_assert(sizeof(PathString) == 0x10);
+
+/// PathString with its buffer in the object (at +0x10), empty
+template <s32 N>
+struct FixedPathString : PathString {
+    FixedPathString() : PathString{buffer, 0, N} { buffer[0] = '\0'; }
+    FixedPathString(const FixedPathString&) = delete;
+    FixedPathString& operator=(const FixedPathString&) = delete;
+
+    char buffer[N];   // +0x10
+};
+
+/// A call a unit's path is tried with (ResourceUnit::TryPaths): the engine's lambda delegates over the unit, their
+/// answer and what they read through (their tables: s_UnitFileSizeCallVirtuals, s_UnitLoadCallVirtuals,
+/// s_UnitFindCallVirtuals). Their functions read the device or the pack and are the engine's
+struct UnitPathCall {
+    const void* pVirtuals;
+    ResourceUnit* pUnit;     // +0x08
+    void* pResult;           // +0x10: the size (u64), or whether it was found or read (bool)
+    void* pDevice = nullptr; // +0x18: a load's: the device read from (void*)
+
+    /// Its function (virtual 0) with the path: true when it is done
+    bool Invoke(bool inPack, const char* pPath, s32 compression);
+};
+static_assert(offsetof(UnitPathCall, pDevice) == 0x18);
+
+/// The manager's pack device (+0x598): a unit's pack resource read as a device
+struct PackDevice {
+    u8 unk00[0x60];
+    Resource* pPackResource;   // +0x60: the reading unit's pack's
+};
+static_assert(sizeof(PackDevice) == 0x68);
+
+/// A table of files' sizes: by the path's CRC-32 (sorted), then by the path (sorted)
+struct FileSizeTable {
+    struct HashEntry {
+        u32 hash;
+        s32 size;   // +0x04
+    };
+    struct NameEntry {
+        char name[0xa0];
+        s32 size;   // +0xa0
+    };
+
+    /// The size of the path's file: the hashes' entry when it is positive, else the names' entry (a negative one 0);
+    /// 0 when neither has it (f_836e3d30)
+    s32 Find(const char* const* ppPath) const;
+
+    u8 unk00[8];
+    s32 hashCount;               // +0x08
+    const HashEntry* pHashes;    // +0x10
+    s32 nameCount;               // +0x18
+    const NameEntry* pNames;     // +0x20
+};
+static_assert(offsetof(FileSizeTable, pHashes) == 0x10);
+static_assert(offsetof(FileSizeTable, pNames) == 0x20);
+static_assert(sizeof(FileSizeTable::NameEntry) == 0xa4);
+
+/// The manager's size tables' entry (+0x760)
+struct FileSizeTableEntry {
+    u8 unk00[0x10];
+    const FileSizeTable* pTable;   // +0x10
+};
+
+/// The manager's devices' path prefixes' entry (+0x7a8)
+struct DevicePrefixEntry {
+    u8 unk00[0x10];
+    const void* pDevice;   // +0x10
+    const char* pPrefix;   // +0x18
+};
+
+/// A file's size lookup (ResourceMgr::FindFileSize)
+struct FileSizeQuery {
+    const char* pPath;
+    const void* pDevice;   // +0x08: its prefix comes first (null: none)
+};
+
+/// Its answer
+struct FileSizeHit {
+    const FileSizeTable* pTable;
+    s32 size;   // +0x08
+};
+
+/// What a unit's allocator is made for (ResourceMgr::AllocateUnitMemory)
+struct UnitMemoryDesc {
+    u8 countsMemory = 0;               // +0x00: 1: the source's counts grow by the allocator's size
+    u8 unk01 = 0;
+    u8 prefersAlt = 0;                 // +0x02: SourceQuery::prefersAlt
+    u8 heapKind = 0;                   // +0x03: ResourceUnit::GetHeapKind
+    u32 size = 0;                      // +0x04
+    ResourceUnit* pUnit = nullptr;     // +0x08
+    const char* pName = nullptr;       // +0x10: the unit's path (the allocator's name)
+    ResourceSource* pSource = nullptr; // +0x18: this source, not the listener's
+    ResourceSource** ppSource = nullptr;   // +0x20: given the source
+    ResourceSource** ppOwner = nullptr;    // +0x28: with it, given the source too
+};
+static_assert(offsetof(UnitMemoryDesc, size) == 0x04);
+static_assert(offsetof(UnitMemoryDesc, ppOwner) == 0x28);
+
+/// What the listener picks a unit's source by (ResourceListener::FindSource)
+struct SourceQuery {
+    const char* pName;    // the unit's path (empty without a unit)
+    u64 size;             // +0x08
+    u8 prefersAlt;        // +0x10
+};
+static_assert(offsetof(SourceQuery, prefersAlt) == 0x10);
+
 class ResourceListener;
 
 /// The resource system's manager (one, s_pResourceMgr)
@@ -921,6 +1086,20 @@ public:
     /// The unit table of the path's first extension (after a dot, without a space or slash) or a later one that has
     /// one: its index in the extension table's tableNames + 1; 0 when none (f_836dc260)
     s32 FindUnitTableIndex(const char* const* ppPath) const;
+
+    /// The units' load jobs' group function: the count ring drained (CountQueuedUnits), then the message's unit (its
+    /// tag) readied for its read (status 7): its file's size (the request's, else the size tables' plus its unk98, else
+    /// ReadFileSize), its allocator from a source (AllocateUnitMemory) and, with an alignment, its own heap made in it;
+    /// put in its owner's unheld list when kept unheld; a probed unit whose file is found read at once. False (status
+    /// 9, the reason in flags0c) when that failed (f_801b6840)
+    bool PrepareUnitLoad(engine::JobRunMessage::Info& info);
+    /// The file's size in the size tables: the path behind its device's prefix (with a device), looked up in each
+    /// table until one has it; {null, 0} when none does (f_801b6340)
+    void FindFileSize(FileSizeHit* pHit, const FileSizeQuery& query);
+    /// A unit's allocator: the source of the description, else the listener's for its size and name, made there
+    /// (ResourceSource::MakeAllocator); the source given to the unit's fields, its counts grown by the allocator when
+    /// asked; null when no source or allocator (f_801b6d70)
+    void* AllocateUnitMemory(const UnitMemoryDesc& desc);
 
     FactoryTable* pFactories;                        // +0x000
     u8 unk008[8];
@@ -989,9 +1168,17 @@ public:
     ThreadContextTable* const* ppPackContexts;   // +0x558: a thread's pack (Handle)
     Handle packHandle;             // +0x560: the manager's pack
     s32 packUsers;                 // +0x588: the requests that use it; 0: none may
-    u8 unk58c[0x6f0 - 0x58c];
+    u8 unk58c[4];
+    void* pDevice;                 // +0x590: the device a unit with none of its own and no pack is read from
+    PackDevice packDevice;         // +0x598: a unit's pack read as a device (its resource set for each read)
+    u8 unk600[0x6f0 - 0x600];
     sead::OffsetList<ResourceSource> sources;   // +0x6f0: the units' sources (ClearCaches)
     nn::os::MutexType sourcesMutex;             // +0x708
+    u8 unk728[8];
+    nn::os::ReaderWriterLockType sizeTablesLock;   // +0x730
+    sead::OffsetList<FileSizeTableEntry> sizeTables;   // +0x760
+    nn::os::ReaderWriterLockType prefixesLock;     // +0x778
+    sead::OffsetList<DevicePrefixEntry> prefixes;  // +0x7a8: a device's path prefix
 };
 static_assert(offsetof(ResourceMgr, ppPriorityContexts) == 0x10);
 static_assert(offsetof(ResourceMgr, failedKinds) == 0x30);
@@ -1034,15 +1221,34 @@ static_assert(offsetof(ResourceMgr, unloadUnitDoneListener) == 0x290);
 static_assert(offsetof(ResourceMgr, unloadUnits) == 0x4f8);
 static_assert(offsetof(ResourceMgr, sources) == 0x6f0);
 static_assert(offsetof(ResourceMgr, sourcesMutex) == 0x708);
+static_assert(offsetof(ResourceMgr, pDevice) == 0x590);
+static_assert(offsetof(ResourceMgr, packDevice) == 0x598);
+static_assert(offsetof(ResourceMgr, sizeTablesLock) == 0x730);
+static_assert(offsetof(ResourceMgr, sizeTables) == 0x760);
+static_assert(offsetof(ResourceMgr, prefixesLock) == 0x778);
+static_assert(offsetof(ResourceMgr, prefixes) == 0x7a8);
 
-/// Hears of the loads' statuses (the manager's +0x40 too)
+/// Hears of the loads' statuses and picks the units' sources (the manager's +0x40 too)
 class ResourceListener {
 public:
+    /// A unit's source for the query (virtual +0x70; the engine's code runs the listener's own, FindOwnSource, inline)
+    ResourceSource* FindSource(const SourceQuery& query);
+    /// The listener's own: the alternative source when asked and set, else its source, else by the size (at most
+    /// 512 KB the small one) when both are set, else the default one (f_83badcb0)
+    ResourceSource* FindOwnSource(const SourceQuery& query) const;
     /// A load's status (virtual +0xa8; the engine's listener's does nothing)
     void OnStatus(s32 status, const char* const* ppPath, s32 unk);
     /// After the manager's request (virtual +0xb0)
     void OnRequest(const sead::SafeString& path, const FileLoadArg& request);
+
+    u8 unk00[0x20];
+    ResourceSource* pSource;          // +0x20
+    ResourceSource* pSmallSource;     // +0x28
+    ResourceSource* pLargeSource;     // +0x30
+    ResourceSource* pDefaultSource;   // +0x38
+    ResourceSource* pAltSource;       // +0x40
 };
+static_assert(offsetof(ResourceListener, pAltSource) == 0x40);
 
 __attribute__((weak)) extern ResourceMgr* s_pResourceMgr;
 __attribute__((weak)) extern ResourceListener* s_pResourceListener;
@@ -1057,9 +1263,15 @@ __attribute__((weak)) extern const char s_EmptyPath[];
 /// The units' trees' lock (recursive) and the lock of their kinds' heaps
 __attribute__((weak)) extern nn::os::MutexType s_UnitTreeMutex;
 __attribute__((weak)) extern nn::os::MutexType s_UnitHeapMutex;
+/// The tables of the units' path calls (UnitPathCall): the file size's, the read's and the find's
+__attribute__((weak)) extern const u8 s_UnitFileSizeCallVirtuals[];
+__attribute__((weak)) extern const u8 s_UnitLoadCallVirtuals[];
+__attribute__((weak)) extern const u8 s_UnitFindCallVirtuals[];
 
 /// The string's length; 0 for a null one or one past the engine's bound on a string
 usize GetBoundedLength(const char* pString);
+/// The paths' order by their first differing byte (unsigned); equal up to the engine's bound on a string
+s32 ComparePaths(const char* pA, const char* pB);
 /// The node linked in the tree by its hash, then its path, and the tree balanced; an equal node is replaced by it
 /// (cut out, the tree's count one less). The caller blackens the root (f_836e3080)
 void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
@@ -1112,6 +1324,14 @@ static_assert(offsetof(ThreadPackScope, saved) == 0x08);
 /// The resource as the engine's binary file resource (its own class check, virtual function 0, against the class's
 /// description), or null
 BinaryResource* CastBinaryResource(Resource* pResource);
+/// The resource as the class a unit's resource is made as (its class check against the description the units' make
+/// and read take: a class derived from the binary file resource's, its table shared with the pack resource class's),
+/// or null
+BinaryResource* CastUnitResource(Resource* pResource);
+/// sead::ExpHeap::create (f_809df710): (size, name, parent, alignment, direction, lock)
+void* MakeExpHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
+/// sead::FrameHeap::create's (f_809e00b0): (size, name, parent, alignment, direction, lock)
+void* MakeFrameHeap(u64 size, const sead::SafeString* pName, void* pParent, s32 alignment, s32 direction, bool enableLock);
 /// The heap as a PagedHeap (its class check, virtual function +0x10, against the class's description)
 PagedHeap* CastPagedHeap(void* pHeap);
 /// The cast a source's cache clear and allocator release make (their own guarded description, its table the paged heap

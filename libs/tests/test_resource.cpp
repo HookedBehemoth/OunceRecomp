@@ -1,6 +1,7 @@
 // The resource system's handles and units (engine_Resource.cpp): a handle let go, its unit back on the manager's free
 // ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring; the
 // handle's queries (settled, done, failed, ready), its update and its report; the manager's request and the handle's wait
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -2041,6 +2042,83 @@ void TestFactories() {
     NN_TEST_CHECK(std::strcmp(s.names[0].name.cstr(), "alpha") == 0);
 }
 
+void TestPathString() {
+    engine::res::FixedPathString<8> path;
+    NN_TEST_CHECK(path.length == 0 && path.capacity == 8 && path.pString[0] == '\0');
+    path.Assign("Pack/T");
+    NN_TEST_CHECK(path.length == 6 && std::strcmp(path.pString, "Pack/T") == 0);
+    path.Append(".szs");   // cut to the capacity
+    NN_TEST_CHECK(path.length == 7 && std::strcmp(path.pString, "Pack/T.") == 0);
+    path.Cut(1);
+    NN_TEST_CHECK(path.length == 6 && std::strcmp(path.pString, "Pack/T") == 0);
+    path.Assign("a/very/long/path");
+    NN_TEST_CHECK(path.length == 7 && std::strcmp(path.pString, "a/very/") == 0);
+    path.Assign("");
+    NN_TEST_CHECK(path.length == 0 && path.pString[0] == '\0');
+    path.AssignBounded("xyz");
+    NN_TEST_CHECK(path.length == 3 && std::strcmp(path.pString, "xyz") == 0);
+    path.AssignBounded("");   // an empty path: the string as it was
+    NN_TEST_CHECK(path.length == 3);
+}
+
+void TestFileSizeTable() {
+    auto crc = [](const char* p) {
+        u32 value = nn::util::Crc32InitialValue;
+        for (; *p != '\0'; ++p) value = nn::util::UpdateCrc32(value, static_cast<u8>(*p));
+        return ~value;
+    };
+    const char* const hashed[3] = {"Model/Link.bfres", "Pack/Title.pack", "Map/Field.bcett"};
+    engine::res::FileSizeTable::HashEntry hashes[3];
+    for (s32 i = 0; i < 3; ++i) hashes[i] = {crc(hashed[i]), 0x100 * (i + 1)};
+    std::sort(hashes, hashes + 3, [](const auto& a, const auto& b) { return a.hash < b.hash; });
+    engine::res::FileSizeTable::NameEntry names[3] = {};
+    std::strcpy(names[0].name, "Collided/A.bin");
+    names[0].size = 0x40;
+    std::strcpy(names[1].name, "Collided/B.bin");
+    names[1].size = -5;
+    std::strcpy(names[2].name, "Collided/C.bin");
+    names[2].size = 0x80;
+    engine::res::FileSizeTable table = {};
+    table.hashCount = 3;
+    table.pHashes = hashes;
+    table.nameCount = 3;
+    table.pNames = names;
+    auto find = [&](const char* pPath) { return table.Find(&pPath); };
+    NN_TEST_CHECK(find("Model/Link.bfres") == 0x100 && find("Pack/Title.pack") == 0x200 && find("Map/Field.bcett") == 0x300);
+    NN_TEST_CHECK(find("Collided/A.bin") == 0x40 && find("Collided/C.bin") == 0x80);
+    NN_TEST_CHECK(find("Collided/B.bin") == 0);   // a negative size: none
+    NN_TEST_CHECK(find("Missing/File") == 0 && find("") == 0);
+    table.hashCount = 1;
+    table.nameCount = 1;
+    NN_TEST_CHECK(find(hashed[0]) == (hashes[0].hash == crc(hashed[0]) ? hashes[0].size : 0));
+    NN_TEST_CHECK(find("Collided/A.bin") == 0x40 && find("Collided/C.bin") == 0);
+    table.hashCount = 0;
+    table.nameCount = 0;
+    NN_TEST_CHECK(find("Collided/A.bin") == 0);
+}
+
+void TestFindOwnSource() {
+    engine::res::ResourceListener listener = {};
+    engine::res::ResourceSource sources[5] = {};
+    engine::res::SourceQuery query = {"x", 0x80000, 0};
+    NN_TEST_CHECK(listener.FindOwnSource(query) == nullptr);
+    listener.pDefaultSource = &sources[0];
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[0]);
+    listener.pLargeSource = &sources[1];
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[0]);   // the large one alone: the default
+    listener.pSmallSource = &sources[2];
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[2]);
+    query.size = 0x80001;
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[1]);
+    query.prefersAlt = 1;
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[1]);   // no alternative: as the others
+    listener.pAltSource = &sources[3];
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[3]);
+    query.prefersAlt = 0;
+    listener.pSource = &sources[4];
+    NN_TEST_CHECK(listener.FindOwnSource(query) == &sources[4]);
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
@@ -2074,6 +2152,7 @@ void DestroyPoolObject(sead::Heap* pObject) {
 BinaryResource* CastBinaryResource(Resource* pResource) {
     return g_pBinary != nullptr && pResource == g_pBinary ? g_pBinary : nullptr;
 }
+BinaryResource* CastUnitResource(Resource* pResource) { return CastBinaryResource(pResource); }
 PagedHeap* CastPagedHeap(void*) { return g_pPagedHeap; }
 PagedHeap* CastSourcePagedHeap(void*) { return g_pPagedHeap; }
 u64 GetAllocatorSize(void*) { return g_AllocatorSize; }
@@ -2227,6 +2306,9 @@ int main() {
     TestCountMemory();
     TestUnitTreeInsert();
     TestFindExtension();
+    TestPathString();
+    TestFileSizeTable();
+    TestFindOwnSource();
     TestFactories();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }
