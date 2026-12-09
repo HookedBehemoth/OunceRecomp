@@ -222,7 +222,14 @@ nn::util::Float3 CurlNoiseValue(s64 cell) {
 }
 
 nn::util::Float3 Lerp(const nn::util::Float3& a, const nn::util::Float3& b, f32 t) {
-    return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+    return {std::fma(b.x - a.x, t, a.x), std::fma(b.y - a.y, t, a.y), std::fma(b.z - a.z, t, a.z)};
+}
+
+// fma(c2, p.z, fma(c1, p.y, c0 * p.x)) + c3, per lane (f_81285730)
+nn::util::Float3 TransformPointFused(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& p) {
+    const auto lane = [&](f32 a, f32 b, f32 c, f32 d) { return std::fma(c, p.z, std::fma(b, p.y, a * p.x)) + d; };
+    return {lane(m.c[0].x, m.c[1].x, m.c[2].x, m.c[3].x), lane(m.c[0].y, m.c[1].y, m.c[2].y, m.c[3].y),
+            lane(m.c[0].z, m.c[1].z, m.c[2].z, m.c[3].z)};
 }
 
 // f_81285a30: the eight cells around p, blended along x, then y, then z
@@ -254,11 +261,11 @@ void CurlNoiseModule::OnParticleCalc(f32 step, ParticleAccessor& particle, Parti
     const f32 offset = m_IsRandomOffsetEnabled == 0 ? *m_pInitialValue : slot.random0 * *m_pInitialValue;
     nn::util::Float3 position = slot.position;
     if (m_IsWorldCoordinates == 1) {
-        position = TransformPoint(emitter.CalcParticleEmitterMatrix(particle), position);
+        position = TransformPointFused(emitter.CalcParticleEmitterMatrix(particle), position);
     }
-    const nn::util::Float3 sample = {offset + speed.x * time + position.x * scale,
-                                     offset + speed.y * time + position.y * scale,
-                                     offset + speed.z * time + position.z * scale};
+    const nn::util::Float3 sample = {offset + ((speed.x * time) + (position.x * scale)),
+                                     offset + ((speed.y * time) + (position.y * scale)),
+                                     offset + ((speed.z * time) + (position.z * scale))};
     nn::util::Float3 noise;
     if (m_IsInterpolationEnabled == 1) {
         noise = SampleCurlNoiseInterpolated(sample);
@@ -269,7 +276,7 @@ void CurlNoiseModule::OnParticleCalc(f32 step, ParticleAccessor& particle, Parti
     if ((m_IsWorldCoordinates & 1) != 0) {
         const nn::util::MatrixColumnMajor4x3f rotation = emitter.CalcParticleEmitterRotation(particle);
         const auto dot = [&](const nn::util::Float4& axis) {
-            return axis.x * noise.x + axis.y * noise.y + axis.z * noise.z;
+            return std::fma(axis.z, noise.z, std::fma(axis.y, noise.y, axis.x * noise.x));
         };
         noise = {dot(rotation.c[0]), dot(rotation.c[1]), dot(rotation.c[2])};
     }
