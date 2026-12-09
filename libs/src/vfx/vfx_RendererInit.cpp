@@ -260,6 +260,9 @@ s32 Renderer::GetPriority() const {
 FindResult Renderer::FindFloat(const f32** ppOut, std::string_view name) {
     return m_pEmitter->FindFloat(ppOut, JoinChannelPath(m_pResource->GetName(), name));
 }
+FindResult Renderer::FindFloat2(const nn::util::Float2** ppOut, std::string_view name) {
+    return m_pEmitter->FindFloat2(ppOut, JoinChannelPath(m_pResource->GetName(), name));
+}
 FindResult Renderer::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
     return m_pEmitter->FindFloat3(ppOut, JoinChannelPath(m_pResource->GetName(), name));
 }

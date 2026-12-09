@@ -121,6 +121,8 @@ const u32 s_FrameParity = 0;
 static const ArenaGlobals s_StubArenaGlobals{};
 const ArenaGlobals* const s_pArena = &s_StubArenaGlobals;
 void ReportVfxLightPools(void*) {}
+void CalcFluidArea(void*) {}
+void UnregisterFluidArea(void*) {}
 
 }  // namespace gsys
 

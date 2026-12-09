@@ -34,6 +34,8 @@ void FilterCubeMap(void* pEntry, agl::DrawHolder& holder) { CallGame<void>(GAME_
 void ReleaseEnvCubeEntry(void* pEntry, u32 keeps) { CallGame<void>(GAME_FUNCTION(env_cube_entry_release), pEntry, keeps); }
 void RestartLightActor(void* pActor) { CallGame<void>(GAME_FUNCTION(light_actor_restart), pActor); }
 void ReportVfxLightPools(void* pManager) { CallGame<void>(GAME_FUNCTION(vfx_light_pools_report), pManager); }
+void CalcFluidArea(void* pRenderer) { CallGame<void>(GAME_FUNCTION(fluid_area_calc), pRenderer); }
+void UnregisterFluidArea(void* pRenderer) { CallGame<void>(GAME_FUNCTION(fluid_area_unregister), pRenderer); }
 bool UpdateResourceHandle(void* pHandle, u64 unk) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_update), pHandle, unk) & 1) != 0; }
 bool IsResourceFailed(const void* pHandle) { return (CallGame<u32>(GAME_FUNCTION(resource_handle_is_failed), pHandle) & 1) != 0; }
 void ReleaseResourceHandle(void* pHandle) { CallGame<void>(GAME_FUNCTION(resource_handle_release), pHandle); }

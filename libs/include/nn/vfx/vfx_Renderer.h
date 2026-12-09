@@ -486,6 +486,7 @@ public:
     FindResult FindFloat3(const nn::util::Float3** ppOut, std::string_view name);
     FindResult FindInt(const s32** ppOut, std::string_view name);
     FindResult FindBool(const u8** ppOut, std::string_view name);
+    FindResult FindFloat2(const nn::util::Float2** ppOut, std::string_view name);   // the engine's vtable +0x20
     void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id);
     // A channel's range and animation by the same name (f_81254870 / f_81254a30, its vtable +0x210 / +0x220)
     FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);

@@ -214,6 +214,11 @@ FindResult Emitter::FindFloat(const f32** ppOut, std::string_view name) {
                             AttributeType_Float, &ValueSource::FindFloat);
 }
 
+FindResult Emitter::FindFloat2(const nn::util::Float2** ppOut, std::string_view name) {
+    return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
+                            AttributeType_Float2, &EmitterOwner::FindFloat2);
+}
+
 FindResult Emitter::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
                             AttributeType_Float3, &ValueSource::FindFloat3);

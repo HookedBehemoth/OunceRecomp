@@ -6,6 +6,7 @@
 #include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxLightRenderer.h"
+#include "gsys/gsys_VfxVolumeRenderer.h"
 
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -251,6 +252,7 @@ nn::vfx::RendererResource* VfxModuleFactory::CreateRenderer(nn::vfx::InitContext
         case CustomRendererKind::Light:
             return CreateVfxLightResource(pContext);
         case CustomRendererKind::Volume:
+            return CreateVfxVolumeResource(pContext);
         case CustomRendererKind::RadialBlur:
             return AllocateFromContext<GsysPostRendererResource>(pContext);
         case CustomRendererKind::Custom3:

@@ -57,8 +57,7 @@ struct FluidArea {
     u8 preCalc = 0;                      // +0x203
     f32 forcedY = 0.0f;                  // +0x204
     f32 worldWindMultiplier = 0.0f;      // +0x208
-    u8 forceCalc = 0;                    // +0x20c
-    u8 reserved20d[3] = {};
+    f32 forceCalc = 0.0f;                // +0x20c: ForceCalc (a float in the file)
     u8 overwriteCameraRadius = 0;        // +0x210
     u8 reserved211[3] = {};
     f32 cameraRadius = 0.0f;             // +0x214

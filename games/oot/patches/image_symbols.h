@@ -176,6 +176,8 @@ GAME_FN(0x8086e790, none, f_pass_cubemap_filter_caller, x0, x1);
 GAME_FN(0x808a9970, none, f_env_cube_entry_release, x0, w1);
 GAME_FN(0x82e3e830, none, f_light_actor_restart, x0);
 GAME_FN(0x831e9600, none, f_vfx_light_pools_report, x0);
+GAME_FN(0x811417c0, none, f_fluid_area_calc, x0);
+GAME_FN(0x80e0ed90, none, f_fluid_area_unregister, x0);
 GAME_FN(0x80383bc0, w0, f_resource_handle_update, x0, x1);
 GAME_FN(0x80717dd0, w0, f_resource_handle_is_failed, x0);
 GAME_FN(0x801b4090, none, f_resource_handle_release, x0);

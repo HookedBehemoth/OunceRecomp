@@ -759,6 +759,7 @@ struct EmitterOwner final : public ValueSource {
     // A channel's range and animation among its own values (the engine's vtable +0x210 / +0x238)
     FindResult FindFloatChannel(FloatChannelRef* pOut, std::string_view name);
     FindResult FindIntChannel(IntChannelRef* pOut, std::string_view name);
+    FindResult FindFloat2(const nn::util::Float2** ppOut, std::string_view name);   // the engine's vtable +0x20
 
     u8 reserved08[0x10] = {};
     u8 isSetUp = 0;                    // +0x18
@@ -1012,6 +1013,7 @@ public:
     /// The channel with this id among its values, then its owner's (f_81265670, f_812657b0, f_81265990, f_81263ff0)
     FindResult FindChannel(const AttributeChannel** ppOut, u64 id, AttributeType type) const;
     FindResult FindParticleInt(ParticleAttributeRef* pOut, u64 id);   // f_81263ff0
+    FindResult FindFloat2(const nn::util::Float2** ppOut, std::string_view name);   // vtable +0x20
     // A writable Float4 (vtable +0x1b8, f_81264840): the particle values', then the emitter values'; no owner's
     FindResult FindWritableFloat4(nn::util::Float4** ppOut, std::string_view name);
     // A particle value of this type (vtable +0xa0, f_81263970: type 5): the particle values', the emitter values',

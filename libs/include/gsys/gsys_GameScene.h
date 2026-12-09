@@ -34,7 +34,9 @@ bool HasVfxMethod(const void* pView, u32 method);   // vfx_view_has_method
 void FilterCubeMap(void* pEntry, agl::DrawHolder& holder);   // pass_cubemap_filter_caller
 void ReleaseEnvCubeEntry(void* pEntry, u32 keeps);   // env_cube_entry_release
 void RestartLightActor(void* pActor);   // light_actor_restart
-void ReportVfxLightPools(void* pManager);   // f_831e9600: when an effect's light could not be made: counts the pools'
+void ReportVfxLightPools(void* pManager);
+void CalcFluidArea(void* pRenderer);         // fluid_area_calc: a volume renderer's area, registered, interpolated
+void UnregisterFluidArea(void* pRenderer);   // fluid_area_unregister: and given back   // f_831e9600: when an effect's light could not be made: counts the pools'
 bool UpdateResourceHandle(void* pHandle, u64 unk);   // resource_handle_update
 bool IsResourceFailed(const void* pHandle);   // resource_handle_is_failed
 void ReleaseResourceHandle(void* pHandle);   // resource_handle_release

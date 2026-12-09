@@ -122,6 +122,10 @@ FindResult EmitterOwner::FindFloat(const f32** ppOut, std::string_view name) {
     return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Float);
 }
 
+FindResult EmitterOwner::FindFloat2(const nn::util::Float2** ppOut, std::string_view name) {
+    return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Float2);
+}
+
 FindResult EmitterOwner::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
     return FindOwnerValue(attributes, CalcChannelId(name), ppOut, AttributeType_Float3);
 }
