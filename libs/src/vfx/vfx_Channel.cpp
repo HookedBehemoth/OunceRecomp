@@ -46,10 +46,12 @@ constexpr u64 MatrixSize = 0x40;
 constexpr struct {
     ChannelKind kind;
     s32 animationKind;
+    ValueType type;
 } FunctionKinds[] = {
-    {ChannelKind::FloatFunction, 0x7},   {ChannelKind::Float2Function, 0x23}, {ChannelKind::Float3Function, 0x2d},
-    {ChannelKind::Float4Function, 0x37}, {ChannelKind::MatrixFunction, 0x41}, {ChannelKind::IntFunction, 0x4b},
-    {ChannelKind::BoolFunction, 0x70},
+    {ChannelKind::FloatFunction, 0x7, ValueType::Float},    {ChannelKind::Float2Function, 0x23, ValueType::Float2},
+    {ChannelKind::Float3Function, 0x2d, ValueType::Float3}, {ChannelKind::Float4Function, 0x37, ValueType::Float4},
+    {ChannelKind::MatrixFunction, 0x41, ValueType::Matrix}, {ChannelKind::IntFunction, 0x4b, ValueType::Int},
+    {ChannelKind::BoolFunction, 0x70, ValueType::Bool},
 };
 
 bool IsFunctionKind(ChannelKind kind) {
@@ -274,6 +276,31 @@ void CopyKey(IntKey& out, const IntFileKey& key) {
     out.time = key.time;
 }
 
+// What the curve's function is checked against (CheckCurveFunction): the keys' value type, and how its inputs call it
+template <typename Key>
+constexpr ValueType CurveValueType = ValueType::Float;
+template <>
+constexpr ValueType CurveValueType<Float2Key> = ValueType::Float2;
+template <>
+constexpr ValueType CurveValueType<Float3Key> = ValueType::Float3;
+template <>
+constexpr ValueType CurveValueType<IntKey> = ValueType::Int;
+
+CurveFunctionUse GetCurveUse(CurveInputKind input) {
+    switch (input) {
+    case CurveInputKind::EmitterTime:
+    case CurveInputKind::ParticleAge:
+        return CurveFunctionUse::Time;
+    case CurveInputKind::EmitterTimeLooped:
+    case CurveInputKind::ParticleAgeLooped:
+        return CurveFunctionUse::Looped;
+    case CurveInputKind::ParticleLife:
+        return CurveFunctionUse::Life;
+    default:
+        return CurveFunctionUse::LifeLooped;
+    }
+}
+
 constexpr s32 CalcCurveKind(s32 firstKind, CurveInputKind input, s32 keyCount) {
     return firstKind + static_cast<s32>(input) * CurveKindCount + keyCount - MinCurveKeyCount;
 }
@@ -374,6 +401,7 @@ void MakeCurve(ChannelAnimation& animation, const CurveDesc<FileKey>& desc, cons
     ResetInput(input);
     *reinterpret_cast<AnyCurveFunction*>(pState) = info.functions.Find(desc.functionId, desc.GetChannelKind());
     const CurveInputKind kind = FindInputs(input, info.values, desc.period);
+    CheckCurveFunction(desc.functionId, CurveValueType<Key>, GetCurveUse(kind));
     animation.pState = pState;
     animation.kind = CalcCurveKind(firstKind, kind, desc.keyCount);
 }
@@ -411,6 +439,7 @@ void MakePick(ChannelAnimation& animation, const AttributeChannelDesc& channel, 
     }
     ResetRef(random);
     *reinterpret_cast<AnyCurveFunction*>(pState) = info.functions.Find(desc.functionId, desc.GetChannelKind());
+    CheckCurveFunction(desc.functionId, ValueType::Float3, CurveFunctionUse::Pick);
     FindParticleRandom(&random, info.values);
     animation.pState = pState;
     animation.kind = AnimationKind_Float3Pick + desc.valueCount - MinCurveKeyCount;
@@ -433,7 +462,9 @@ void MakeAnimation(ChannelAnimation& animation, const AttributeChannelDesc& desc
     for (const auto& entry : FunctionKinds) {
         if (entry.kind != kind) continue;
         auto* pState = static_cast<AnyCurveFunction*>(info.allocator.Allocate(sizeof(AnyCurveFunction), alignof(AnyCurveFunction)));
-        *pState = info.functions.Find(static_cast<const CurveDesc<FloatFileKey>&>(desc).functionId, kind);
+        const u64 id = static_cast<const CurveDesc<FloatFileKey>&>(desc).functionId;
+        *pState = info.functions.Find(id, kind);
+        CheckCurveFunction(id, entry.type, CurveFunctionUse::Function);
         animation.pState = pState;
         animation.kind = entry.animationKind;
         return;

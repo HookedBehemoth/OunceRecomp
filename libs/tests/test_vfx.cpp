@@ -1,3 +1,4 @@
+#include <cmath>
 #include <memory>
 #include <cstring>
 #include "gsys/gsys_VfxBlurModule.h"
@@ -654,7 +655,8 @@ void TestGsysVfxFactoryAndModules() {
 
     struct TestCurveSource final : nn::vfx::CurveFunctionSource {};
     TestCurveSource curveSource;
-    (void)curveSource.Find(0, static_cast<nn::vfx::ChannelKind>(0));
+    NN_TEST_CHECK(curveSource.Find(0x2f7067fc728f6b79ull, static_cast<nn::vfx::ChannelKind>(0)) ==
+                  nn::vfx::FindCurveFunction(0x2f7067fc728f6b79ull));
 
     nn::vfx::ModuleResourceInitInfo resInit;
     resInit.pOwner = &owner;
@@ -1087,6 +1089,26 @@ void TestParticleCurves() {
         keys5[i].time = static_cast<f32>(i);
     }
     NN_TEST_CHECK(pLooped(keys5, 1.0f, 0.5f, 4.0f).x == 3.0f);
+
+    // The whole table: a pick of three (a half goes to the second), two values split at a half (to the first)
+    const auto pPick3 = reinterpret_cast<nn::vfx::PickFunction<FloatKey>>(nn::vfx::FindCurveFunction(0xe34c9b44ae31e7e4ull));
+    const f32 picks[3] = {1.0f, 2.0f, 3.0f};
+    NN_TEST_CHECK(pPick3(picks, 0.2f) == 1.0f && pPick3(picks, 0.5f) == 2.0f && pPick3(picks, 0.9f) == 3.0f);
+    const auto pPick2 = reinterpret_cast<nn::vfx::PickFunction<FloatKey>>(nn::vfx::FindCurveFunction(0x1940be588e563154ull));
+    NN_TEST_CHECK(pPick2(picks, 0.5f) == 1.0f && pPick2(picks, 0.51f) == 2.0f);
+    // Looped over the life: a step function's loop is the length itself, a linear one's a part of the lifespan
+    const FloatKey halves[2] = {{0.0f, 0.0f}, {1.0f, 0.5f}};
+    const auto pStepLoop =
+        reinterpret_cast<nn::vfx::LoopedLifeCurveFunction<FloatKey>>(nn::vfx::FindCurveFunction(0xd86ae4d7d350e81dull));
+    NN_TEST_CHECK(pStepLoop(halves, 10, 7.0f, 0.0f, 0.0f, 5.0f) == 1.0f);
+    const FloatKey ramp[2] = {{0.0f, 0.0f}, {1.0f, 1.0f}};
+    const auto pLinearLoop =
+        reinterpret_cast<nn::vfx::LoopedLifeCurveFunction<FloatKey>>(nn::vfx::FindCurveFunction(0x9a2e1dbd7a09a4d5ull));
+    NN_TEST_CHECK(std::fabs(pLinearLoop(ramp, 10, 7.0f, 0.0f, 0.0f, 5.0f) - 0.2f) < 1e-5f);
+    // An int's linear function gives the last key's value
+    const nn::vfx::IntKey ints[2] = {{3, 0.0f}, {7, 1.0f}};
+    const auto pInt = reinterpret_cast<nn::vfx::CurveFunction<nn::vfx::IntKey>>(nn::vfx::FindCurveFunction(0x43f31cd0c11ee14full));
+    NN_TEST_CHECK(pInt(ints, 0.5f) == 3 && pInt(ints, 1.0f) == 7);
 }
 
 int main() {
