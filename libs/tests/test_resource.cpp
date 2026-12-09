@@ -2,9 +2,11 @@
 // ring when it was the last holder; the ticket's wait and release; the ring's positions, laps and a full ring; the
 // handle's queries (settled, done, failed, ready), its update and its report; the manager's request and the handle's wait
 #include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
@@ -1175,6 +1177,140 @@ void TestCountMemory() {
     NN_TEST_CHECK(f.countCells[0].value == 4 && f.pMgr->countUnits.tail == 1);
 }
 
+// The units' tree: nodes linked by hash, then path (some hashes shared), in several orders; after each insert (and
+// the caller's blackened root) the tree is ordered, its parents right, no red node has a red child and every path has
+// as many black nodes; an equal path's node replaces the old one, which is cut out
+struct TreeCheck {
+    s32 nodes = 0;
+    bool isValid = true;
+
+    /// The black height below the node (0 for none), checking it and its children
+    s32 Walk(const sead::TreeNode* pNode, const sead::TreeNode* pParent, const engine::res::UnitTreeNode* pLow,
+             const engine::res::UnitTreeNode* pHigh) {
+        if (pNode == nullptr) return 1;
+        ++nodes;
+        const auto* pUnit = static_cast<const engine::res::UnitTreeNode*>(pNode);
+        const auto before = [](const engine::res::UnitTreeNode* a, const engine::res::UnitTreeNode* b) {
+            return a->hash != b->hash ? a->hash < b->hash : std::strcmp(a->pKey, b->pKey) < 0;
+        };
+        if (pNode->GetParent() != pParent) isValid = false;
+        if ((pLow != nullptr && !before(pLow, pUnit)) || (pHigh != nullptr && !before(pUnit, pHigh))) isValid = false;
+        if (!pNode->IsBlack()) {
+            for (const sead::TreeNode* pChild : {pNode->pLess, pNode->pGreater}) {
+                if (pChild != nullptr && !pChild->IsBlack()) isValid = false;
+            }
+        }
+        const s32 less = Walk(pNode->pLess, pNode, pLow, pUnit);
+        const s32 greater = Walk(pNode->pGreater, pNode, pUnit, pHigh);
+        if (less != greater) isValid = false;
+        return less + (pNode->IsBlack() ? 1 : 0);
+    }
+};
+
+void TestUnitTreeInsert() {
+    constexpr s32 kNodes = 64;
+    static char keys[kNodes][8];
+    for (s32 i = 0; i < kNodes; ++i) std::snprintf(keys[i], sizeof(keys[i]), "k%03d", i);
+    for (u32 seed = 1; seed <= 12; ++seed) {
+        engine::res::UnitTreeNode nodes[kNodes] = {};
+        engine::res::UnitTree tree = {};
+        s32 order[kNodes];
+        for (s32 i = 0; i < kNodes; ++i) order[i] = i;
+        u32 random = seed;
+        for (s32 i = kNodes - 1; i > 0; --i) {   // a seeded shuffle; seed 1 keeps the sorted order
+            random = random * 1103515245u + 12345u;
+            if (seed != 1) std::swap(order[i], order[(random >> 8) % static_cast<u32>(i + 1)]);
+        }
+        bool isValid = true;
+        for (s32 i = 0; i < kNodes; ++i) {
+            engine::res::UnitTreeNode& node = nodes[order[i]];
+            node.hash = static_cast<u32>(order[i] % 5);   // shared hashes: the paths order them
+            node.pKey = keys[order[i]];
+            node.pTree = &tree;
+            engine::res::UnitTree* pTree = &tree;
+            ++tree.count;
+            engine::res::InsertUnitNode(&tree.pRoot, &node, &pTree);
+            tree.pRoot->parentAndBlack = 1;
+            TreeCheck check;
+            check.Walk(tree.pRoot, nullptr, nullptr, nullptr);
+            isValid = isValid && check.isValid && check.nodes == i + 1;
+        }
+        NN_TEST_CHECK(isValid && tree.count == kNodes);
+
+        // an equal path (another string) replaces its node in place
+        char copy[8];
+        std::strcpy(copy, keys[7]);
+        engine::res::UnitTreeNode replacement = {};
+        replacement.hash = 7 % 5;
+        replacement.pKey = copy;
+        replacement.pTree = &tree;
+        engine::res::UnitTreeNode& old = nodes[7];
+        const sead::TreeNode* pOldParent = old.GetParent();
+        const bool wasBlack = old.IsBlack();
+        engine::res::UnitTree* pTree = &tree;
+        ++tree.count;
+        engine::res::InsertUnitNode(&tree.pRoot, &replacement, &pTree);
+        tree.pRoot->parentAndBlack = 1;
+        TreeCheck check;
+        check.Walk(tree.pRoot, nullptr, nullptr, nullptr);
+        NN_TEST_CHECK(check.isValid && check.nodes == kNodes && tree.count == kNodes);
+        NN_TEST_CHECK(old.pTree == nullptr && old.pLess == nullptr && old.pGreater == nullptr);
+        NN_TEST_CHECK(replacement.GetParent() == pOldParent && (replacement.IsBlack() == wasBlack || pOldParent == nullptr));
+        // the same node again: nothing changes
+        ++tree.count;
+        engine::res::InsertUnitNode(&tree.pRoot, &replacement, &pTree);
+        NN_TEST_CHECK(tree.count == kNodes + 1);
+    }
+
+    // an empty tree takes the node as its root, as it is
+    engine::res::UnitTree tree = {};
+    engine::res::UnitTreeNode node = {};
+    engine::res::UnitTree* pTree = &tree;
+    engine::res::InsertUnitNode(&tree.pRoot, &node, &pTree);
+    NN_TEST_CHECK(tree.pRoot == &node && tree.count == 0);
+}
+
+// The extensions: the pack's group's entry first, else the default group's; a pack without the extension, an unknown
+// pack or no pack name looks in the default group; none: null
+void TestFindExtension() {
+    engine::res::ExtensionEntry defaults[5] = {};
+    const char* const defaultNames[5] = {"bars", "bfres", "bntx", "sarc", "zs"};
+    for (s32 i = 0; i < 5; ++i) {
+        defaults[i].name.copy(defaultNames[i]);
+        defaults[i].unk20 = i + 1;
+    }
+    engine::res::ExtensionEntry packEntries[2] = {};
+    packEntries[0].name.copy("bfres");
+    packEntries[0].unk20 = 9;
+    packEntries[1].name.copy("byml");
+    packEntries[1].unk20 = 8;
+    engine::res::ExtensionGroup groups[3] = {};
+    groups[0].name.copy("Alpha");
+    groups[1].name.copy("Pack1");
+    groups[1].entries.setBuffer(2, packEntries);
+    groups[2].name.copy("Zeta");
+    engine::res::ExtensionGroup defaultGroup = {};
+    defaultGroup.entries.setBuffer(5, defaults);
+    engine::res::ExtensionTable table = {};
+    table.groups.setBuffer(3, groups);
+    table.pDefault = &defaultGroup;
+
+    const auto find = [&table](const char* pPack, const char* pExtension) {
+        const sead::SafeString pack(pPack);
+        const sead::SafeString extension(pExtension);
+        const engine::res::ExtensionEntry* pEntry = engine::res::FindExtension(&table, &pack, &extension);
+        return pEntry != nullptr ? pEntry->unk20 : -1;
+    };
+    NN_TEST_CHECK(find("Pack1", "bfres") == 9 && find("Pack1", "byml") == 8);
+    NN_TEST_CHECK(find("Pack1", "sarc") == 4);   // not the pack's: the default group's
+    NN_TEST_CHECK(find("Alpha", "bntx") == 3 && find("Other", "bars") == 1 && find("", "zs") == 5);
+    for (s32 i = 0; i < 5; ++i) NN_TEST_CHECK(find("Zeta", defaultNames[i]) == i + 1);
+    NN_TEST_CHECK(find("Pack1", "txt") == -1 && find("", "") == -1 && find("", "bfresx") == -1);
+    NN_TEST_CHECK(find("", "a-very-long-extension") == -1);   // cut to 15 characters: still none
+    table.pDefault = nullptr;
+    NN_TEST_CHECK(find("Pack1", "bfres") == 9 && find("Pack1", "sarc") == -1);
+}
+
 }  // namespace
 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = nullptr;
@@ -1287,5 +1423,7 @@ int main() {
     TestWaitLoad();
     TestFinishUnit();
     TestCountMemory();
+    TestUnitTreeInsert();
+    TestFindExtension();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

@@ -50,6 +50,7 @@ nn_lib = static_library('nn', files(
     'src/engine/engine_JobThread.cpp',
     'src/engine/engine_Resource.cpp',
     'src/engine/engine_ResourceUnit.cpp',
+    'src/engine/engine_UnitTree.cpp',
     'src/gfx/gfx_StateInfo.cpp',
     'src/gfx/gfx_VulkanShim.cpp',
     'src/g3d/g3d_ResShaderParam.cpp',

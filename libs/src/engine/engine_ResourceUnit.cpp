@@ -1,7 +1,8 @@
 // The resource system's units allocated for a load (f_801ae480): the manager's pool of units
 // (UnitPool::Take, engine_Resource.cpp), taken back (f_801bc280), released (f_836e48f0, f_836e4a50),
 // its load's priority raised (f_836e6350), a taker's heap given to it (f_836e4b00), its second job queued (f_836e4f20)
-// and its pack's resource taken (f_80c7b180); work/handover/asset-loading.md
+// and its pack's resource taken (f_80c7b180); a load's unit found in its table's tree or allocated (f_801bb8e0);
+// work/handover/asset-loading.md
 #include <atomic>
 #include <cstring>
 
@@ -20,25 +21,15 @@ namespace engine::res {
 
 namespace {
 
-constexpr usize kMaxStringLength = 0x400000;   // the engine's bound on a string
 constexpr u8 kTakesUrgentPriority = 7;   // the main thread's jobs run first when a unit is short
+/// A found unit's status (2..6) when it is taken back
+constexpr s32 kTakenStatuses[5] = {8, 11, 11, 14, 14};
 
 const engine::JobThread* GetCurrentThread() {
     return reinterpret_cast<const engine::JobThread*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
 }
 
 u8 LoadByte(const u8& value) { return std::atomic_ref<u8>(const_cast<u8&>(value)).load(std::memory_order_relaxed); }
-
-/// The string's length; 0 for a null one or one past the bound
-usize GetBoundedLength(const char* pString) {
-    if (pString == nullptr) return 0;
-    usize length = 0;
-    while (pString[length] != '\0') {
-        if (length == kMaxStringLength) return 0;
-        ++length;
-    }
-    return length;
-}
 
 /// The main thread's urgent queued jobs (priority 7 and above) waited for and run there, then a unit taken
 ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
@@ -392,6 +383,280 @@ void ResourceUnit::SubmitSecondJob(u8 newPriority, bool isLoaded, const Handle* 
 Resource* LoadPackResource(Handle& handle, const sead::SafeString& path, const LoadArg* pArg, s32* pStatus) {
     void* pResource = handle.Load(path, pArg, pStatus);
     return pResource != nullptr ? CastPackResource(pResource) : nullptr;
+}
+
+// ---- a load's unit found or allocated ----
+
+namespace {
+
+/// A unit found for the request (one lock of the trees' held; let go on return): its status, or -1 when a unit is to
+/// be allocated
+s32 TakeFoundUnit(ResourceUnit& unit, UnitRequest& request) {
+    const bool isReleased = (unit.flags0c & ResourceUnit::Flag0c_Released) != 0;
+    if (isReleased || ((unit.flags0c & ResourceUnit::Flag0c_Dropped) == 0 && unit.status == 0)) {
+        // a released (or never loaded) unit: let go once its release ran
+        nn::os::UnlockMutex(&s_UnitTreeMutex);
+        nn::os::WaitLightEvent(&unit.releaseJob.doneEvent);
+        unit.LeaveTree();
+        unit.Release();
+        return -1;
+    }
+    if ((unit.flags0c & ResourceUnit::Flag0c_Dropped) == 0) {
+        if (request.isOwned == 1) {
+            // an owned load takes only a settled unit
+            u8 state = LoadByte(unit.loadJob.state);
+            if (state > engine::Job::State_Done) {
+                if (state != engine::Job::State_Settling) {
+                    nn::os::UnlockMutex(&s_UnitTreeMutex);
+                    return Handle::Status_Busy;
+                }
+                std::atomic_thread_fence(std::memory_order_acquire);
+                state = LoadByte(unit.loadJob.state);
+            }
+            if (state != engine::Job::State_Done) {
+                if ((unit.flags04 & ResourceUnit::Flag04_SecondState) != 0) {
+                    const u8 secondState = LoadByte(unit.secondJob.state);
+                    if (secondState > engine::Job::State_Done) {
+                        if (secondState != engine::Job::State_Settling) {
+                            nn::os::UnlockMutex(&s_UnitTreeMutex);
+                            return Handle::Status_Busy;
+                        }
+                        std::atomic_thread_fence(std::memory_order_acquire);
+                    }
+                } else if (unit.status == ResourceUnit::Status_Reading) {
+                    nn::os::UnlockMutex(&s_UnitTreeMutex);
+                    return Handle::Status_Busy;
+                }
+            }
+        }
+        const bool isTaken = unit.TakeBack();
+        if (!unit.cacheNode.isLinked()) {
+            if (!isTaken) {
+                nn::os::UnlockMutex(&s_UnitTreeMutex);
+                return -1;
+            }
+            const u32 busy = static_cast<u32>(unit.status - 2);
+            if (busy < 5) unit.status = kTakenStatuses[busy];
+            Handle* pHandle = request.pHandle;
+            if (pHandle != nullptr) {
+                ResourceMgr* pMgr = s_pResourceMgr;
+                pHandle->pUnit = &unit;
+                std::atomic_ref<s32>(unit.holders).fetch_add(1, std::memory_order_relaxed);
+                unit.unk02 = 0;
+                unit.RaisePriority(pMgr->pLoadThread->pQueue, pMgr->ppThreads[0]->pQueue, request.priority);
+                const s32 holderCount = unit.holders + ((unit.flags05 >> 1) & 1);
+                nn::os::UnlockMutex(&s_UnitTreeMutex);
+                if (holderCount < 1) return 2;
+                unit.TakeHeap(request.priority, request.request.settings.pHeap, request.request.settings.pPack);
+                return holderCount == 1 ? 3 : 2;
+            }
+            if ((unit.flags05 & ResourceUnit::Flag05_SelfHeld) == 0) {
+                unit.unk02 = 0;
+                unit.flags05 |= ResourceUnit::Flag05_SelfHeld;
+                s_pResourceMgr->ReleaseUnit(unit);
+            }
+            nn::os::UnlockMutex(&s_UnitTreeMutex);
+            return Handle::Status_Busy;
+        }
+    }
+    // dropped, or cached: off the tree, another is allocated
+    unit.LeaveTree();
+    nn::os::UnlockMutex(&s_UnitTreeMutex);
+    return -1;
+}
+
+}  // namespace
+
+s32 UnitTable::FindOrAllocate(UnitRequest& request) {
+    FileLoadArg& arg = request.request;
+    FileLoadSettings& settings = arg.settings;
+    Handle* pHandle = request.pHandle;
+    const char* pPath = arg.pLabel;
+    const sead::SafeString label(arg.pLabel);
+
+    nn::os::LockMutex(&s_UnitTreeMutex);
+    const u32 hash = sead::HashCRC32::calcStringHash(pPath);
+    nn::os::LockMutex(&s_UnitTreeMutex);
+    UnitTreeNode* pNode = tree.Find(hash, pPath);
+    if (pNode == nullptr) {
+        nn::os::UnlockMutex(&s_UnitTreeMutex);
+        nn::os::UnlockMutex(&s_UnitTreeMutex);
+    } else {
+        ResourceUnit* pFound = pNode->pUnit;
+        nn::os::UnlockMutex(&s_UnitTreeMutex);
+        if (pFound == nullptr) {
+            nn::os::UnlockMutex(&s_UnitTreeMutex);
+        } else {
+            const s32 status = TakeFoundUnit(*pFound, request);
+            if (status >= 0) return status;
+        }
+    }
+
+    if ((request.isOwned & 1) != 0) return Handle::Status_Busy;
+    ResourceMgr* pMgr = s_pResourceMgr;
+    if (settings.pPack != nullptr && settings.unk50 != nullptr && static_cast<const u8*>(settings.unk50)[0x10] != 0) {
+        PackSkip skip = {};
+        CheckPackSkip(settings.unk50, &skip, &label);
+        if (skip.isSkipped == 1) settings.pPack = nullptr;
+    }
+
+    // the file in the pack: by its path in the pack, else by the label
+    if ((settings.unk19[2] & 1) == 0 && settings.pPack != nullptr) {
+        const Handle* pPack = settings.pPack;
+        Resource* pPackResource = static_cast<Resource*>(pPack->pUnit->pResource);
+        const char* pName = arg.pLabel;
+        PathBuffer packPath;
+        packPath.pString = packPath.buffer;
+        packPath.length = 0;
+        packPath.capacity = sizeof(packPath.buffer);
+        packPath.buffer[0] = '\0';
+        if (settings.unk1d == 1) {
+            if (packPath.buffer != pName) {
+                s32 length = static_cast<s32>(std::strlen(pName));
+                if (length < 1) {
+                    length = 0;
+                } else {
+                    if (length > static_cast<s32>(sizeof(packPath.buffer)) - 2) length = sizeof(packPath.buffer) - 1;
+                    std::memcpy(packPath.buffer, pName, static_cast<usize>(length));
+                    packPath.buffer[length] = '\0';
+                }
+                packPath.length = length;
+            }
+            sead::SafeString packName(engine::pEmptyString);
+            GetPackName(&packName, pPack);
+            MakePackPath(pMgr, &packPath, &packName);
+            pName = packPath.pString;
+        }
+        const sead::SafeString name(pName);
+        if (pPackResource->FindFile(name, nullptr) == nullptr && pPackResource->FindFile(label, nullptr) == nullptr) return 5;
+    }
+
+    // the extension's entry
+    s32 extensionValue = 0;
+    if (settings.unk1d == 1) {
+        const char* pLabel = arg.pLabel;
+        s64 end = static_cast<s64>(GetBoundedLength(pLabel));
+        const char* pExtension = s_EmptyPath;
+        for (; end >= 1; --end) {
+            if (pLabel[end - 1] != '.') continue;
+            const s64 dot = end - 1;
+            pExtension = engine::pEmptyString;
+            if ((dot >> 22) == 0) {
+                bool hasEnd = false;
+                for (s64 i = 0; i != end; ++i) {
+                    if (pLabel[i] == '\0') {
+                        hasEnd = true;
+                        break;
+                    }
+                }
+                if (!hasEnd) pExtension = pLabel + dot + 1;
+            }
+            break;
+        }
+        sead::SafeString packName(engine::pEmptyString);
+        if (settings.pPack != nullptr && !GetPackName(&packName, settings.pPack)) return 5;
+        const sead::SafeString extension(pExtension);
+        const ExtensionEntry* pEntry = FindExtension(pMgr->pExtensions, &packName, &extension);
+        if (pEntry != nullptr) extensionValue = pEntry->unk20;
+    }
+
+    // the factory's settings
+    u8 noSetUp;
+    u8 unk85;
+    u8 unk84;
+    s32 alignment;
+    if (settings.pFactory == nullptr) {
+        FactoryTable* pTable = pMgr->pFactories;
+        const s32 version = std::atomic_ref<s32>(*reinterpret_cast<s32*>(const_cast<u8*>(pTable->pRegistry) + 0x48))
+                                .load(std::memory_order_acquire);
+        if (version != pTable->version) {
+            pTable->version = version;
+            RebuildFactories(pTable);
+        }
+        const FactoryEntry* pEntry = FindFactory(s_pResourceMgr->pFactories, &label);
+        settings.pFactory = pEntry->pFactory;
+        if (settings.unk24 == 0) settings.unk24 = pEntry->unk08;
+        unk85 = pEntry->unk11;
+        noSetUp = pEntry->noSetUp;
+        alignment = pEntry->alignment;
+        unk84 = pEntry->unk10;
+    } else if (const ResourceFactory* pFactory = CastFactory(settings.pFactory); pFactory != nullptr) {
+        if (settings.unk24 == 0) settings.unk24 = pFactory->unk7c;
+        unk85 = pFactory->unk85;
+        noSetUp = pFactory->noSetUp;
+        alignment = pFactory->alignment;
+        unk84 = pFactory->unk84;
+    } else {
+        noSetUp = 0;
+        unk85 = 0;
+        if (settings.unk24 == 0) settings.unk24 = 8;
+        unk84 = 2;
+        alignment = 0;
+    }
+    if (alignment == 0) alignment = settings.pHeap != nullptr ? GetHeapAlignment(settings.pHeap) : 0;
+
+    u8 settlesSecond = 0;
+    if (settings.unk1f == 1 && (noSetUp & 1) == 0 && s_pResourceMgr->pSecondQueue != nullptr) {
+        settlesSecond = 1;
+        if (pHandle != nullptr && alignment != 0) settlesSecond = settings.pHeap != nullptr;
+    }
+
+    UnitDesc desc = {};
+    desc.needsSetUp = static_cast<u8>((noSetUp & 1) ^ 1);
+    desc.settlesSecond = settlesSecond;
+    desc.unk02 = unk85 & 1;
+    desc.unk06 = settings.unk1e;
+    desc.holds = settings.unk21;
+    desc.isUnheld = pHandle == nullptr;
+    desc.unk09 = settings.unk22[0];
+    desc.priority = request.priority;
+    desc.unk0b = unk84;
+    desc.unk0c = extensionValue;
+    desc.alignment = alignment;
+    desc.pHandle = pHandle;
+    desc.pTable = this;
+    desc.pRequest = &arg;
+    desc.unk40 = settings.unk40;
+    desc.unk48 = settings.unk28;
+    desc.pPath = arg.pLabel;
+    desc.pName = engine::pEmptyString;
+    const UnitAllocArg allocArg = {&desc, settings.unk40};
+    ResourceUnit* pUnit = s_pResourceMgr->AllocateUnit(allocArg);
+    if (pUnit == nullptr) return 7;
+
+    nn::os::LockMutex(&s_UnitTreeMutex);
+    UnitTree* pTree = &tree;
+    pUnit->treeNode.pTree = pTree;
+    ++tree.count;
+    InsertUnitNode(&tree.pRoot, &pUnit->treeNode, &pTree);
+    tree.pRoot->parentAndBlack = 1;
+    pUnit->flags03 |= ResourceUnit::Flag03_InTree;
+    nn::os::UnlockMutex(&s_UnitTreeMutex);
+
+    // the load job: two levels a priority, the lower one for a unit without flags0c bit 5
+    u8 jobPriority = 0xff;
+    if (request.priority <= 4) {
+        jobPriority = static_cast<u8>(request.priority * 2 + 1 + ((pUnit->flags0c & 0x20) == 0 ? 1 : 0));
+    }
+    ResourceMgr* pOwner = s_pResourceMgr;
+    pUnit->status = ResourceUnit::Status_Reading;
+    engine::JobArg jobArg;
+    jobArg.pVirtuals = engine::s_JobArgVirtuals;
+    jobArg.signals = 1;
+    jobArg.isWaited = 0;
+    jobArg.unk0a = 0;
+    jobArg.priority = jobPriority;
+    jobArg.pThread = pOwner->pLoadThread;
+    jobArg.pQueue = nullptr;
+    jobArg.pGroup = pOwner->unitLoadGroup;
+    jobArg.tag = reinterpret_cast<u64>(pUnit);
+    jobArg.pRunListener = pOwner->unitLoadRunListener;
+    jobArg.pDoneListener = pOwner->unitLoadDoneListener;
+    pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
+    jobArg.pName = pUnit->pPath;
+    engine::QueueJob(pUnit->loadJob, jobArg);
+    pUnit->pPath[pUnit->pathCapacity - 1] = '\0';
+    return 4;
 }
 
 }  // namespace engine::res

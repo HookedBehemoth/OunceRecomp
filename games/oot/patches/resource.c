@@ -37,7 +37,10 @@
      resource_mgr_release_unit_of (ResourceMgr::ReleaseUnit of a unit), resource_unit_take_back, resource_unit_release,
      resource_unit_queue_release, resource_unit_raise_priority, resource_unit_take_heap, resource_unit_submit_second and
      resource_pack_load (LoadPackResource); job_queue_from_arg (QueueJob) and job_is_running_here
-     (libs/src/engine/engine_JobQueue.cpp). The find-or-allocate (f_801bb8e0) and the units' tree are still the game's.
+     (libs/src/engine/engine_JobQueue.cpp).
+   - A load's unit (the same file): resource_unit_find_or_allocate (UnitTable::FindOrAllocate: the path's unit in its
+     table's tree, else one allocated and its load job queued), unit_tree_insert (InsertUnitNode) and
+     res_extension_find (FindExtension). The tree's erase, the pack's checks and the factories are still the game's.
 */
 #include "hos.h"
 #include "patches.h"
@@ -259,4 +262,16 @@ PATCH_FUNC(0x836e4f20, word(0x39c01008), body(0xa672a43258ce97c7), aapcs, none, 
 
 PATCH_FUNC(0x80c7b180, word(0xd503237f), body(0xc581ded2041e9043), aapcs, x0, res_pack_resource_load, as(x0, handle), as(x1, path), as(x2, arg), as(x3, status)) {
     return (uint64_t)(uintptr_t)hr_host_res_pack_resource_load(GP(handle), GP(path), arg ? GP(arg) : NULL, status ? GP(status) : NULL);
+}
+
+PATCH_FUNC(0x801bb8e0, word(0xd503237f), body(0x2f1ee1151e2d17c6), aapcs, w0, res_unit_table_find_or_allocate, as(x0, table), as(x1, request)) {
+    return hr_host_res_unit_table_find_or_allocate(GP(table), GP(request));
+}
+
+PATCH_FUNC(0x836e3080, word(0xf940000d), body(0xd19861489bf8e2a8), aapcs, none, res_unit_tree_insert, as(x0, root), as(x1, node), as(x2, tree)) {
+    hr_host_res_unit_tree_insert(GP(root), GP(node), GP(tree));
+}
+
+PATCH_FUNC(0x836e0860, word(0xd503237f), body(0x2df4b2f611f041f0), aapcs, x0, res_extension_find, as(x0, table), as(x1, pack_name), as(x2, extension)) {
+    return (uint64_t)(uintptr_t)hr_host_res_extension_find(GP(table), GP(pack_name), GP(extension));
 }

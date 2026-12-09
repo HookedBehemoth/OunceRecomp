@@ -186,6 +186,9 @@ void hr_host_res_unit_raise_priority(void *unit, void *load_queue, void *queue, 
 void hr_host_res_unit_take_heap(void *unit, uint32_t priority, void *heap, void *pack);
 void hr_host_res_unit_submit_second(void *unit, uint32_t priority, uint32_t loaded, void *pack);
 void *hr_host_res_pack_resource_load(void *handle, void *path, void *arg, void *status);
+uint32_t hr_host_res_unit_table_find_or_allocate(void *table, void *request);
+void hr_host_res_unit_tree_insert(void *root, void *node, void *tree);
+void *hr_host_res_extension_find(void *table, void *pack_name, void *extension);
 uint32_t hr_host_job_queue_push(void *queue, void *push);
 void hr_host_job_queue_move_level(void *queue, void *moved, uint32_t direction);
 void hr_host_job_queue_wake_threads(void *queue, uint32_t level, void *thread);

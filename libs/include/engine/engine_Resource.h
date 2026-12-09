@@ -8,12 +8,13 @@
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_SafeString.h"
 #include "sead/sead_TreeMap.h"
 
 namespace sead {
 class Heap;
-class SafeString;
 }
 
 // The engine's resource system: handles, the units that hold loaded resources, and the manager's free units
@@ -207,8 +208,11 @@ static_assert(offsetof(UnitTreeNode, hash) == 0x18);
 static_assert(offsetof(UnitTreeNode, pTree) == 0x30);
 static_assert(sizeof(UnitTreeNode) == 0x38);
 
-/// The units of a table by path (the engine's tree: its own insert and erase, not ported)
+/// The units of a table by path (the engine's tree: its own insert, InsertUnitNode, and erase, not ported)
 struct UnitTree {
+    /// The node of the path (by its hash, then the path), or null (inlined by f_801bb8e0)
+    UnitTreeNode* Find(u32 hash, const char* pPath) const;
+
     void* unk00;
     sead::TreeNode* pRoot;   // +0x08
     s32 count;               // +0x10
@@ -218,9 +222,13 @@ static_assert(offsetof(UnitTree, count) == 0x10);
 
 /// The units of one share of the paths (the owner picks it by the path)
 struct UnitTable {
+    /// The unit of the request's path: one in the tree taken for the handle (2: another holds it too, 3: the
+    /// handle is its first holder) or made its own holder (8, also: busy, or an owned load without one); else one
+    /// allocated (7: none), put in the tree and its load job queued (4); 5: the file is not in the pack (f_801bb8e0)
+    s32 FindOrAllocate(UnitRequest& request);
+
     u8 unk00[8];
     UnitTree tree;   // +0x08
-
 };
 static_assert(offsetof(UnitTable, tree) == 0x08);
 
@@ -589,11 +597,31 @@ struct FactoryTable {
 };
 static_assert(offsetof(FactoryTable, pRegistry) == 0x68);
 
-/// An extension's entry (FindExtension)
+/// An extension's entry in its group (FindExtension)
 struct ExtensionEntry {
-    u8 unk00[0x20];
-    s32 unk20;
+    sead::FixedSafeString<16> name;   // +0x00: the extension (no dot)
+    s32 unk20;                        // +0x20: a unit's flags04 bits 1..3 (UnitDesc::unk0c)
 };
+static_assert(offsetof(ExtensionEntry, unk20) == 0x20);
+static_assert(sizeof(ExtensionEntry) == 0x28);
+
+/// A pack's extensions (by the pack's name), ordered by name
+struct ExtensionGroup {
+    sead::FixedSafeString<16> name;           // +0x00
+    sead::Buffer<ExtensionEntry> entries;     // +0x20: ordered by name
+};
+static_assert(offsetof(ExtensionGroup, entries) == 0x20);
+static_assert(sizeof(ExtensionGroup) == 0x30);
+
+/// The manager's extensions (+0x48): the packs' groups, ordered by name, and the group of the files in none
+struct ExtensionTable {
+    u8 unk00[0x10];
+    sead::Buffer<ExtensionGroup> groups;   // +0x10
+    u8 unk20[0x10];
+    ExtensionGroup* pDefault;              // +0x30
+};
+static_assert(offsetof(ExtensionTable, groups) == 0x10);
+static_assert(offsetof(ExtensionTable, pDefault) == 0x30);
 
 /// The engine's fixed string of the pack's path (f_836dcb50)
 struct PathBuffer {
@@ -653,7 +681,7 @@ public:
     u32 failedKinds;          // +0x030: Failed_*
     u8 unk034[0x40 - 0x34];
     ResourceListener* pListener;   // +0x040
-    void* pExtensions;             // +0x048
+    ExtensionTable* pExtensions;   // +0x048
     u8 unk050[0x70 - 0x50];
     s32 threadCount;                         // +0x070
     engine::JobThread* const* ppThreads;     // +0x078: a paused one holds the requests back
@@ -758,6 +786,16 @@ __attribute__((weak)) extern const char s_EmptyPath[];
 /// The units' trees' lock (recursive) and the lock of their kinds' heaps
 __attribute__((weak)) extern nn::os::MutexType s_UnitTreeMutex;
 __attribute__((weak)) extern nn::os::MutexType s_UnitHeapMutex;
+
+/// The string's length; 0 for a null one or one past the engine's bound on a string
+usize GetBoundedLength(const char* pString);
+/// The node linked in the tree by its hash, then its path, and the tree balanced; an equal node is replaced by it
+/// (cut out, the tree's count one less). The caller blackens the root (f_836e3080)
+void InsertUnitNode(sead::TreeNode** ppRoot, UnitTreeNode* pNode, UnitTree** ppTree);
+/// The extension's entry in the named pack's group, else in the table's default group; null when neither has it
+/// (f_836e0860)
+ExtensionEntry* FindExtension(ExtensionTable* pTable, const sead::SafeString* pPackName,
+                              const sead::SafeString* pExtension);
 
 // ---- engine calls (not ported: the job queue, the per-thread tables, the making of the resource) ----
 

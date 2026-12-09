@@ -324,6 +324,18 @@ extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_take_hea
 extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_submit_second(void* unit, uint32_t priority, uint32_t loaded, void* pack) {
     AsUnit(unit).SubmitSecondJob(static_cast<u8>(priority), (loaded & 1) != 0, static_cast<const engine::res::Handle*>(pack));
 }
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_table_find_or_allocate(void* table, void* request) {
+    return static_cast<uint32_t>(
+        static_cast<engine::res::UnitTable*>(table)->FindOrAllocate(*static_cast<engine::res::UnitRequest*>(request)));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_unit_tree_insert(void* root, void* node, void* tree) {
+    engine::res::InsertUnitNode(static_cast<sead::TreeNode**>(root), static_cast<engine::res::UnitTreeNode*>(node),
+                                static_cast<engine::res::UnitTree**>(tree));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_res_extension_find(void* table, void* pack_name, void* extension) {
+    return engine::res::FindExtension(static_cast<engine::res::ExtensionTable*>(table), static_cast<const sead::SafeString*>(pack_name),
+                                      static_cast<const sead::SafeString*>(extension));
+}
 extern "C" __attribute__((visibility("default"))) void* hr_host_res_pack_resource_load(void* handle, void* path, void* arg, void* status) {
     return engine::res::LoadPackResource(AsHandle(handle), *static_cast<const sead::SafeString*>(path),
                                          static_cast<const engine::res::LoadArg*>(arg), static_cast<s32*>(status));
