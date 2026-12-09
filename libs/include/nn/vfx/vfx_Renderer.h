@@ -514,6 +514,8 @@ public:
     void ProgramBindModules(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pProgram, RenderInfo& info);
     void DrawSetupModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     void AfterDrawModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// vfx_renderer_after_draw: the modules' after-draw, then the RendererPost callbacks
+    void AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// The mesh a module makes, or null
     Primitive* FindModulePrimitive(RenderInfo& info) const;
     s32 ModifyInstanceCount(s32 count, RenderInfo& info) const;
@@ -635,7 +637,6 @@ public:
     const u32*& SortEnabledRef() { return m_pSortEnabled; }
     const s32*& FollowTypeRef() { return m_pFollowType; }
     Primitive* GetPrimitive() const { return m_pPrimitive; }
-    bool IsMeshReady() const { return m_pMeshReady && *m_pMeshReady != 0; }
     bool IsSorted() const { return m_pSortEnabled && *m_pSortEnabled != 0; }
 
 protected:

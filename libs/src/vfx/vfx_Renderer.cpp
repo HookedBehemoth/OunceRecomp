@@ -2,6 +2,8 @@
 // number of instances.
 #include "nn/vfx/vfx_Renderer.h"
 
+#include <cstdlib>
+
 #include "engine/engine_Calls.h"
 #include "engine/engine_Virtual.h"
 #include "gsys/gsys_VfxCallback.h"
@@ -260,6 +262,13 @@ Primitive* Renderer::FindModulePrimitive(RenderInfo& info) const {
     return nullptr;
 }
 
+// vfx_renderer_after_draw
+void Renderer::AfterDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    AfterDrawModules(pCmd, info);
+    // vfx_callback_renderer_post
+    for (CallbackObject* pObj : info.pSystem->RendererPostCallbacksRef()) pObj->OnRendererPost(pCmd, this, info);
+}
+
 void Renderer::PrepareModules(RenderInfo& info) {
     for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)]) m_ppModules[index]->OnPrepare(this, info);
 }
@@ -350,15 +359,26 @@ void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, R
 
 bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     const Emitter& emitter = *info.pEmitter;
+    switch (emitter.GetCalcType()) {
+        case EmitterCalcType_Cpu:
+        case EmitterCalcType_Compute:
+        case EmitterCalcType_Gpu: break;
+        default: std::abort();   // (UnexpectedDefault)
+    }
     const s32 live = emitter.GetLiveCount();
     if (live == 0 || !SetupDraw(pCmd, info)) return false;
 
-    // (A mesh that is not ready: a quad. The module is asked in any case: it keeps its mesh from one call to the next)
-    const Primitive* pModulePrimitive = FindModulePrimitive(info);
-    const Primitive* pPrimitive = nullptr;
-    if (IsMeshReady()) pPrimitive = pModulePrimitive != nullptr ? pModulePrimitive : GetPrimitive();
+    // A module's mesh, else the renderer's. Without one, or while the mesh is not ready: a quad
+    const Primitive* pPrimitive = FindModulePrimitive(info);
+    if (pPrimitive == nullptr) pPrimitive = m_pPrimitive;
     nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-
+    const auto draw = [&](s32 instanceCount, s32 baseInstance) {
+        if (pPrimitive != nullptr && *m_pMeshReady != 0) {
+            DrawPrimitive(&command, pPrimitive, instanceCount, baseInstance, info);
+        } else {
+            DrawPrimitive(&command, nullptr, instanceCount, baseInstance, info);
+        }
+    };
     if (IsSorted()) {
         const s32 instanceCount = ModifyInstanceCount(1, info);
         SortRuns runs{};
@@ -370,12 +390,12 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
         SortParticles(runs, &count, info, CallSort);
         const auto* pEntries = reinterpret_cast<const SortRunEntry*>(info.pSortRunStorage->pBuffer);
         for (s32 i = 0; i < count; ++i) {
-            DrawPrimitive(&command, pPrimitive, instanceCount,
-                          static_cast<s32>(pEntries[i].index * static_cast<u32>(instanceCount)), info);
+            draw(instanceCount, static_cast<s32>(pEntries[i].index * static_cast<u32>(instanceCount)));
         }
     } else {
-        DrawPrimitive(&command, pPrimitive, ModifyInstanceCount(live, info), 0, info);
+        draw(ModifyInstanceCount(live, info), 0);
     }
+    AfterDraw(pCmd, info);
     return true;
 }
 
