@@ -1,5 +1,6 @@
 #include <memory>
 #include <cstring>
+#include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxModuleFactory.h"
@@ -959,6 +960,18 @@ void TestResourceLoadAndRelease() {
     nn::gfx::SetResourceBackend(nullptr);
 }
 
+// gsys' blur module: without an emitter, or a link, it makes nothing
+void TestVfxBlurModule() {
+    // (made and freed as the engine does: its destructor, which tells the game, does not run)
+    alignas(gsys::VfxBlurDrawModule) static unsigned char storage[sizeof(gsys::VfxBlurDrawModule)];
+    gsys::VfxBlurDrawModule& module = *std::construct_at(reinterpret_cast<gsys::VfxBlurDrawModule*>(storage));
+    nn::vfx::RenderInfo info{};
+    NN_TEST_CHECK(module.FindPrimitive(info) == nullptr);
+    game::ProcLink link;
+    NN_TEST_CHECK(!link.IsSet() && !link.IsAlive());
+    NN_TEST_CHECK(module.HasPrimitiveOverrideEvent() && module.HasCalcEvent());
+}
+
 // gsys' blur mesh: a record of the game's pool becomes an object of libs with its values; its vertex input
 void TestVfxBlurPrimitive() {
     static gsys::VfxBlurPrimitiveRecord record;
@@ -995,6 +1008,7 @@ void TestVfxBlurPrimitive() {
 int main() {
     TestTemporaryBufferUpload();
     TestVfxBlurPrimitive();
+    TestVfxBlurModule();
     TestEmitterBuffersAndMesh();
     TestGpuHeapAndValueSources();
     TestGsysVfxFactoryAndModules();

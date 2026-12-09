@@ -153,6 +153,12 @@ struct Addresses {
     void* pVfxTextureViewInit = nullptr;
     void* pVfxTextureFinalize = nullptr;
     void* pVfxTextureViewFinalize = nullptr;
+    // The game's links to procs (game::ProcLink), and what gsys' blur module asks the game
+    void* pProcLinkCopy = nullptr;
+    void* pProcLinkAcquire = nullptr;
+    void* pProcLinkRelease = nullptr;
+    void* pAnimationName = nullptr;
+    void* pMatrixSlerp = nullptr;
 };
 
 /// A place where the game's code and the translated code allocate the same dynamic texture

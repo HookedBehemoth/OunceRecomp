@@ -74,7 +74,7 @@ bool CullVfxEmitterSet(const nn::vfx::EmitterSet* pEmitterSet,
     if (pCullRadius && *pCullRadius != 0.0f) {
         rad = *pCullRadius;
     } else {
-        rad = s_VfxGsysDefaults.defaultCullRadius;
+        rad = s_pVfxGsysDefaults->defaultCullRadius;
     }
 
     const f32* scale = pEmitterSet->GetScale();

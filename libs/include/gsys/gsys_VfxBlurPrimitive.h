@@ -2,6 +2,8 @@
 
 // gsys' blur trail mesh (vtable g_84b3fdd8): made each frame from a model's animation by the blur draw module, drawn
 // in place of its renderer's mesh. The meshes live in a pool of the gsys vfx state, three frames of 64.
+#include <new>
+
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/vfx/vfx_Primitive.h"
@@ -66,6 +68,8 @@ struct VfxBlurPrimitiveRecord {
 
     /// The mesh, as an object of libs with the values that are there (the game's constructor made the record)
     VfxBlurPrimitive* AdoptPrimitive();
+    /// The mesh made earlier
+    VfxBlurPrimitive* GetPrimitive() { return std::launder(reinterpret_cast<VfxBlurPrimitive*>(primitiveStorage)); }
 };
 static_assert(sizeof(VfxBlurPrimitiveRecord) == 0x118);
 

@@ -343,7 +343,7 @@ void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", m
 void hr_host_fatal(const char *message) { hr_engine_fatal(message); }
 uint32_t hr_host_worker_index(void) { return hr_engine_worker_index(); }
 
-struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pVfxShaderFileInit, *pVfxShaderFileFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize; };
+struct spine_addresses { void *image_begin, *image_end, *shadow_bias, *debug_shape_draw, *vfx_bind_function, *scene_prepare, *scene_before_water, *scene_phase, *scene_end, *scene_color_copy, *static_shadow_bias, *pCascadeJobCall, *pObserverNothing, *pVfxNothingA, *pVfxNothingB, *pDirectCameraUpdate, *pNotBoundA, *pNotBoundB, *pNotBoundC, *pStubShapeCount, *pStubBlendDraw, *pStubNothingA, *pStubNothingB, *pStubNothingC, *pStubNothingD, *pVfxShaderFileInit, *pVfxShaderFileFinalize, *pVfxTextureInit, *pVfxTextureViewInfoDefault, *pVfxTextureViewInit, *pVfxTextureFinalize, *pVfxTextureViewFinalize, *pProcLinkCopy, *pProcLinkAcquire, *pProcLinkRelease, *pAnimationName, *pMatrixSlerp; };
 
 /* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
 static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
@@ -436,6 +436,11 @@ void frame_spine_init(void) {
     a.pVfxTextureViewInit = (void *)CODE_PTR(f_gfx_texture_view_initialize);
     a.pVfxTextureFinalize = (void *)CODE_PTR(f_texdata_finalize_texture);
     a.pVfxTextureViewFinalize = (void *)CODE_PTR(f_texdata_finalize_view);
+    a.pProcLinkCopy = (void *)CODE_PTR(f_event_copy_link);
+    a.pProcLinkAcquire = (void *)CODE_PTR(f_event_acquire_link);
+    a.pProcLinkRelease = (void *)CODE_PTR(f_event_release_link);
+    a.pAnimationName = (void *)CODE_PTR(f_vfx_blur_animation_name);
+    a.pMatrixSlerp = (void *)CODE_PTR(f_math_matrix34_slerp);
     extern uint8_t hr_pInlineCommands[];
     const uint32_t inlined = *(const uint32_t *)hr_pInlineCommands;
     if (inlined)

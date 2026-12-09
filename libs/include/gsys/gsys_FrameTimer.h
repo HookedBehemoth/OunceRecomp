@@ -47,11 +47,17 @@ static_assert(NN_OFFSETOF(JobThreadIds, extraThreadId) == 0x68);
 struct ThreadSystem {
     u8 reserved000[0x80] = {};
     const JobThreadIds* pJobThreads = nullptr;   // +0x080
-    u8 reserved088[0x3c8] = {};
+    u8 reserved088[0x2b0 - 0x88] = {};
+    const u32* pProcThreadIds = nullptr;         // +0x2b0: a ring of the threads that run procs
+    s32 procThreadCapacity = 0;                  // +0x2b8
+    s32 procThreadStart = 0;                     // +0x2bc
+    u32 procThreadCount = 0;                     // +0x2c0
+    u8 reserved2c4[0x450 - 0x2c4] = {};
     u32 mainThreadId = 0;                        // +0x450
 };
 static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
 static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
+static_assert(NN_OFFSETOF(ThreadSystem, procThreadCount) == 0x2c0);
 
 /// A thread's object, in the thread slot
 struct ThreadObject {

@@ -226,6 +226,7 @@
 8021f7c0 heap_operator_delete_array       # tools/re/image.py exports (main): operator delete[]
 8022b6f0 event_release_link               # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (release_link)
 8022d9c0 gamedata_get_bool                # docs/parked-patches.md: GameDataMgr bool by MurMur3 name hash
+8022e220 event_acquire_link               # libs/src/game/game_ProcLink.cpp: ProcLink::Acquire: the linked proc for use, or null; sets *arg2 when the holder's use lock (+0x20) must be held while it is used
 80247fb0 phys_filter_shape_test          # docs/graphics/vfx-sim.md "The collision filter": the game collision filter's +0x30 (shape level); mesh shapes go through f_80249b00 (per-shapeTag userData entries)
 80249b00 phys_filter_mesh_tag            # docs/graphics/vfx-sim.md "The collision filter": reads a mesh shape's userData table of 16-byte entries by shapeTag & 0x1fff (0x80249c88) for phys_filter_shape_test # ?
 80253750 phys_filter_body_test           # docs/graphics/vfx-sim.md "The collision filter": the game collision filter's +0x20 (vtable 0x84c74480); query type 1: ignore list, groups, then layer matrix row, query FI+0x10 & (1 << target layer) (0x80253ba0), target +0x10 bit, sublayers (0x80253b80..0x80253bf0)
@@ -380,6 +381,7 @@
 802c8520 anim_skeletal_apply_records     # docs/graphics/injection.md "Where a pose crosses the seam": (anim, SK) evaluated per-bone results into [SK+0x18] records
 802ce300 model_world_matrix_set          # docs/graphics/blocks-camera.md "Recipe: the shape block's world offset": the root 3x4 and scale; with +0x2fc bit 7, splits the translation into the 10-unit cell offset +0x2d0 and the remainder
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
+802dc200 event_copy_link                  # libs/src/game/game_ProcLink.cpp: ProcLink::CopyFrom: releases the old link, then event_set_link to the source's proc when it is alive
 802dc440 event_set_link                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (set_link)
 802eaa40 sead_task_mgr_prepare_next       # a queued task's prepare on the calling thread
 802eabd0 frame_proc_calc                  # task create, the calc tree
@@ -1411,6 +1413,8 @@
 80f8ef70 layer_3d_ctor                    # docs/graphics/injection.md "The three roots of 3D recording": the 3D layer's constructor (vtable 0x84c2b9f0): +0x888 the scene = 0, +0x8e8 the view, the draw method at +0x890 with the delegate at +0x8c8 (vtable 0x84c2bb18, object +0x8d0 = this, target +0x8d8 = layer_3d_draw_method)
 80f8f010 layer_base_create                # docs/graphics/injection.md "Presenting hr's picture": a 0x888-byte base (2D) layer, vtable 0x84ba9c48, then layer_register
 80f8f5b0 layer_register                   # docs/graphics/injection.md "Presenting hr's picture": stores a layer in [g_84ea1cf0]+0x28 by id (+0x94), its kind 0 / 1 "Layer(SubDraw)" / 3 "Layer(GPUCalc)" job entries
+80f95b30 vfx_blur_module_calc             # libs/src/gsys/gsys_VfxBlurModule.cpp: VfxBlurDrawModule::OnCalc: the set's actor's model, bone, animation track and frame
+80f96870 vfx_blur_animation_name          # libs/src/gsys/gsys_VfxBlurModule.cpp: the name (+0x40) of an animation resource, or of the parent its +0x10 finds unless +0x69 bit 0
 80f99810 ui_part_controller_init          # agent/gameui game-ui.md, not re-read: a row object's base: its screen layout at +0x18, its part layout at +0x20
 80fd6b40 elink_system_get_or_create     # Deep RE 12: creates the 0x1370-byte ELink2 System once into g_84ea40e0 (pointer at 0x84ca2bd0); +0x12ec/f0/f4 is the G offset in elink_asset_matrix_update
 80fd6c70 elink_system_ctor               # Deep RE 12: memsets +0x1238..+0x12d8, +0x12e8 h = 1; does not write +0x12ec..+0x12f4
@@ -1444,6 +1448,7 @@
 81222cd0 sys_nn_main                      # tools/re/image.py exports (main): nnMain
 81222ce0 sys_nn_main_body                 # games/oot/patches/oot_probes.c: nnMain per the patch notes (display size into the framework create arg) # ? the export table puts nnMain at 0x81222cd0
 81227610 game_banc_param_visit_b          # docs/graphics/shadows.md "The rendering mode": a second GameBancParam field visitor with the same field list (vtable 0x84c14f48 +0x90)
+8122ce20 vfx_blur_module_primitive        # libs/src/gsys/gsys_VfxBlurModule.cpp: VfxBlurDrawModule::FindPrimitive: the frame's trail from the track's keys, in the pool of VfxGsysState +0x868
 812342c0 cull_cpu_occlusion_reader        # libs/docs/gsys-culling.md: table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list), all compared equal to the out-of-line bodies (hr/port/cull/instances_view.h, hr/port/README.md row 21); also reads the shapes' occlusion report slots
 81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
 8124dcc0 vfx_view_block_upload            # hr/port/vfx/view_block_upload.cpp: copies 0x210 bytes at the aligned cursor of the core ring buffer, flushes, returns the GPU range; false when it does not fit
@@ -1821,6 +1826,7 @@
 82678f80 camera_env_elink_update          # docs/graphics/vfx-sim.md "The Camera user": the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...
 82849ab0 volume_fog_area_param_load       # hr/palette.cpp: FogParams name -> resource at a0+0x20
 8284c6f0 libcxx_bad_variant_access_abort  # docs/lifter2-abi-census.md: "bad_variant_access was thrown in -fno-exceptions mode": noreturn, 603 call sites
+828a6360 math_matrix34_slerp              # libs/src/gsys/gsys_VfxBlurModule.cpp: (t, out, a, b): out's rotation the slerp of a's and b's quaternions at t, its translation 0
 828a90d0 seq_wait_load_screen_name        # tools/shadercensus/shadermap.py (scene loads): the name of the AI action "ExecuteWaitLoadScreen" (vtable pointer at 0x84a00758) # ?
 828d4a70 ui_pouch_add_remove              # docs/parked-patches.md: OneShotAddOrRemovePouchContent
 829df380 event_banc_change_arg            # docs/parked-patches.md: QueryBancChangeEventRequestArg: fills an EventRequestArg
@@ -1835,6 +1841,9 @@
 82be7d00 vfx_particle_set_world_pos      # docs/graphics/vfx-sim.md "EmissionSettings": writes a world position (x2) back as the particle position through the inverse emitter matrix (EnableFixedHeight)
 82bea440 vfx_renderer_has_variation       # hr/port/vfx/renderer_module.h: renderer slot +0x300: bit v of the word bitmap at r+0x24
 82becaf0 libcxx_bad_optional_access_abort # docs/lifter2-abi-census.md: "bad_optional_access was thrown in -fno-exceptions mode": noreturn, 139 call sites
+82bed230 vfx_blur_module_dtor             # libs/include/gsys/gsys_VfxBlurModule.h: the blur module's destructor: releases its link
+82bedab0 vfx_blur_key_matrix              # libs/src/gsys/gsys_VfxBlurModule.cpp: SampleKey: a track key as a matrix (packed or not)
+82bedc90 vfx_blur_axis_angle_matrix       # libs/src/gsys/gsys_VfxBlurModule.cpp: MakeKeyMatrix: a matrix from an axis-angle rotation and a translation
 82bee380 vfx_step_write                  # docs/graphics/vfx-sim.md "Inputs a code-only run needs, and the patch points": writes the vfx group steps +0x1420.. (groups 0 / 2 = core record +0 plus [[g_84ca2cc0]+0x1c0], group 1 = T+0x10, group 3 = 0 or 1e-4) at 0x82beea78..0x82beeb04
 82bf1020 vfx_gsys_eset_cull               # hr/port/vfx/gsys_cull.cpp; docs/graphics/vfx.md "The eset cull": gsys VfxSystemCallback vtable 0x84b3ffb8 slot +0xf8: the emitter set's bounding-sphere frustum cull
 82bf1860 scene_env_param_parent_b         # hr/port/water/surface_sim_update.h: an env node's parent (called with node + 0x10; kEnvParam cast, type static 0x84e41658 via g_84ca2d68)

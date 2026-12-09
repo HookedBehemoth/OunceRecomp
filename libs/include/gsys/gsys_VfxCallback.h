@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/game_ProcLink.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Occluder.h"
@@ -140,7 +141,8 @@ struct VfxGsysState {
     u8 reservedDab0[0xeea0 - 0xdab0] = {};
     u32 unkEea0 = 0;                         // +0xeea0: 1: method 14 writes the third channel
     nn::util::MatrixRowMajor4x4f unkEea4{};  // +0xeea4
-    u8 reservedEee4[0xeef8 - 0xeee4] = {};
+    u8 isBlurDisabled = 0;                   // +0xeee4: 1: the blur modules turn themselves off
+    u8 reservedEee5[0xeef8 - 0xeee5] = {};
     nn::gfx::DepthStencilState opaqueDepthState{};       // +0xeef8
     u8 reservedEf14[4] = {};
     nn::gfx::BlendState fogBlendStates[3]{};             // +0xef18
@@ -165,6 +167,7 @@ static_assert(NN_OFFSETOF(VfxGsysState, translatedViewProjection) == 0x35c);
 static_assert(NN_OFFSETOF(VfxGsysState, velocity) == 0x3d8);
 static_assert(NN_OFFSETOF(VfxGsysState, unk478) == 0x478);
 static_assert(NN_OFFSETOF(VfxGsysState, unkEea4) == 0xeea4);
+static_assert(NN_OFFSETOF(VfxGsysState, isBlurDisabled) == 0xeee4);
 static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) == 0x868);
 static_assert(NN_OFFSETOF(VfxGsysState, blurPrimitives) + NN_OFFSETOF(VfxBlurPrimitivePool, counts) == 0xda68);
 static_assert(NN_OFFSETOF(VfxGsysState, opaqueDepthState) == 0xeef8);
@@ -174,12 +177,15 @@ static_assert(NN_OFFSETOF(VfxGsysState, dofRecords) == 0xf2d0);
 static_assert(NN_OFFSETOF(VfxGsysState, points) == 0xf2e8);
 
 struct VfxGsysDefaults {
-    u8 reserved000[0x13c] = {};
+    u8 reserved000[0x120] = {};
+    void* pBlurHeap = nullptr;               // +0x120: the heap of the blur modules' meshes
+    u8 reserved128[0x13c - 0x128] = {};
     f32 defaultCullRadius = 0.0f;            // +0x13c
 };
+static_assert(NN_OFFSETOF(VfxGsysDefaults, pBlurHeap) == 0x120);
 static_assert(NN_OFFSETOF(VfxGsysDefaults, defaultCullRadius) == 0x13c);
 
-__attribute__((weak)) extern const VfxGsysDefaults s_VfxGsysDefaults;
+__attribute__((weak)) extern const VfxGsysDefaults* const s_pVfxGsysDefaults;
 
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
                            u64 passBit,
@@ -207,9 +213,19 @@ void BindVfxPass(nn::vfx::Renderer& renderer, u64 passBit, const nn::vfx::Callba
 
 /// What gsys keeps for an effect set (EmitterSet +0x380): its owner, shared by the owner's sets
 struct VfxSetUserDataOwner {
-    u8 reserved00[0x4c] = {};
+    u8 reserved00[0x08] = {};
+    game::ProcLink link;      // +0x08: the actor the sets are for
+    u8 reserved20[0x08] = {};
+    f32 scale = 1.0f;         // +0x28
+    s32 animationId = 0;      // +0x2c: whose animation tracks the blur follows
+    u8 reserved30[0x08] = {};
+    void* pInfo = nullptr;    // +0x38
+    u8 reserved40[0x0c] = {};
     s32 referenceCount = 0;   // +0x4c: of the sets that keep it
 };
+static_assert(NN_OFFSETOF(VfxSetUserDataOwner, link) == 0x08);
+static_assert(NN_OFFSETOF(VfxSetUserDataOwner, scale) == 0x28);
+static_assert(NN_OFFSETOF(VfxSetUserDataOwner, pInfo) == 0x38);
 static_assert(NN_OFFSETOF(VfxSetUserDataOwner, referenceCount) == 0x4c);
 
 struct VfxSetUserData {

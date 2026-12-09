@@ -79,6 +79,11 @@ IMAGE_FN(0x807988f0, f_texview_info_default);
 IMAGE_FN(0x80798a20, f_gfx_texture_view_initialize);
 IMAGE_FN(0x8079c480, f_texdata_finalize_texture);
 IMAGE_FN(0x8079c470, f_texdata_finalize_view);
+IMAGE_FN(0x802dc200, f_event_copy_link);           /* game::ProcLink::CopyFrom */
+IMAGE_FN(0x8022e220, f_event_acquire_link);        /* game::ProcLink::Acquire */
+IMAGE_FN(0x8022b6f0, f_event_release_link);        /* game::ProcLink::Release */
+IMAGE_FN(0x80f96870, f_vfx_blur_animation_name);   /* gsys' blur module */
+IMAGE_FN(0x828a6360, f_math_matrix34_slerp);       /* gsys' blur module */
 
 /* ---- functions that the module calls (hrhost/game_*.cpp) */
 GAME_FN(0x815020a0, none, f_smaa_graphics, x0, x1, x2);
@@ -364,7 +369,9 @@ IMAGE_DATA(0x84eb0f80, void *, hr_pProbeAddresses);
 IMAGE_DATA(0x84ea2de0, void *, hr_pLayerRenderer);
 IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
-IMAGE_ALIAS(0x84eb3030, gsys::s_VfxGsysDefaults);
+IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
+IMAGE_ALIAS(0x84994a90, game::s_ProcLinkVtable);       /* the links' vtable 0x84994a80, its address point */
+IMAGE_ALIAS(0x84994b20, game::s_ProcLinkBaseVtable);   /* the base link's address point */
 IMAGE_ALIAS(0x84c1b000, engine::pComputeListNames);
 IMAGE_DATA(0x84ea1dc0, void *, hr_pScaledDrawPrograms);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
