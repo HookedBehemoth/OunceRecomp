@@ -48,19 +48,20 @@ static_assert(NN_OFFSETOF(VertexBufferRecord, stride) == 0x14);
 /// A mesh the renderers draw and the mesh shape emits from (the engine's vtable order; f_812724a0 the dtor)
 class Primitive {
 public:
-    virtual ~Primitive() = default;
+    virtual ~Primitive() = default;   // f_812724a0
     virtual s32 GetVertexCount() const = 0;                                          // +0x10
     virtual s32 GetVertexBufferCount() const = 0;                                    // +0x18
     virtual s32 GetVertexAttributeCount(const nn::gfx::Shader* pShader) const = 0;   // +0x20
-    virtual nn::util::Float3 GetPosition(s32 index) const = 0;                       // +0x28
-    virtual nn::util::Float3 GetNormal(s32 index) const = 0;                         // +0x30
-    virtual nn::util::Float3 GetTangent(s32 index) const = 0;                        // +0x38
-    virtual nn::util::Float3 GetBinormal(s32 index) const = 0;                       // +0x40
-    virtual nn::util::Float2 GetUv0(s32 index) const = 0;                            // +0x48
-    virtual nn::util::Float2 GetUv1(s32 index) const = 0;                            // +0x50
-    virtual nn::util::Float4 GetColor0(s32 index) const = 0;                         // +0x58
-    virtual nn::util::Float4 GetColor1(s32 index) const = 0;                         // +0x60
-    virtual const void* const* GetIndexData() const = 0;                             // +0x68
+    // The base's defaults (f_81272510 ... f_81272590)
+    virtual nn::util::Float3 GetPosition(s32) const { return {0.0f, 0.0f, 0.0f}; }       // +0x28
+    virtual nn::util::Float3 GetNormal(s32) const { return {0.0f, 0.0f, 1.0f}; }         // +0x30
+    virtual nn::util::Float3 GetTangent(s32) const { return {1.0f, 0.0f, 0.0f}; }        // +0x38
+    virtual nn::util::Float3 GetBinormal(s32) const { return {0.0f, 1.0f, 0.0f}; }       // +0x40
+    virtual nn::util::Float2 GetUv0(s32) const { return {0.0f, 0.0f}; }                  // +0x48
+    virtual nn::util::Float2 GetUv1(s32) const { return {0.0f, 0.0f}; }                  // +0x50
+    virtual nn::util::Float4 GetColor0(s32) const { return {1.0f, 1.0f, 1.0f, 1.0f}; }   // +0x58
+    virtual nn::util::Float4 GetColor1(s32) const { return {1.0f, 1.0f, 1.0f, 1.0f}; }   // +0x60
+    virtual const void* const* GetIndexData() const { return nullptr; }                 // +0x68
     /// +0x70: its vertex input for a shader
     virtual void GetVertexInput(nn::gfx::VertexAttributeStateInfo* pAttributes, s32 attributeCount,
                                 nn::gfx::VertexBufferStateInfo* pBuffers, s32 bufferCount,
