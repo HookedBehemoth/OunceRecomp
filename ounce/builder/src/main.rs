@@ -12,6 +12,7 @@ mod cache;
 mod checks;
 mod commands;
 mod compile;
+mod crash;
 mod dump;
 mod elf;
 mod exclusive;
@@ -59,13 +60,15 @@ const HELP: &str = "ounce <command> ...
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
   run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
-            [--build <game folder>] [--like <run folder>] [--set key=value]... [--superluminal <capture>]
+            [--build <game folder>] [--like <run folder>] [--set key=value]... [--superluminal <capture>] [--core]
                                          the game from its build (or a player's game folder, with its romfs/); runs
                                          write work/<game>/runs/<name>/; --set gives a setting for this run
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
                                          --like: an earlier run's settings and frame size (from its log)
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
-  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--set key=value]...
+                                         --core: keep the system's core dump of a crash (off: the game ends at
+                                         once); a crash writes the run folder's crash.txt either way
+  test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]

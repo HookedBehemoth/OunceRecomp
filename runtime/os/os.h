@@ -167,7 +167,8 @@ void os_mem_use_get(os_mem_use *out);
 int os_mem_available(uint64_t *ram, uint64_t *swap);
 
 /* ---- faults: access violations, illegal instructions, division by zero, traps ---------------------------------------- */
-enum { OS_FAULT_ACCESS = 1, OS_FAULT_ILLEGAL, OS_FAULT_DIVIDE, OS_FAULT_TRAP };
+/* OS_FAULT_ABORT: abort() (SIGABRT on Linux), asked of the last handler only: nothing resumes it */
+enum { OS_FAULT_ACCESS = 1, OS_FAULT_ILLEGAL, OS_FAULT_DIVIDE, OS_FAULT_TRAP, OS_FAULT_ABORT };
 typedef struct { int kind, write; uintptr_t addr, pc; } os_fault;   /* (addr, write: for OS_FAULT_ACCESS) */
 enum { OS_FAULT_PASS = 0, OS_FAULT_RESUME = 1 };   /* a handler's answer: not mine / handled, run on */
 typedef int (*os_fault_fn)(const os_fault *f);

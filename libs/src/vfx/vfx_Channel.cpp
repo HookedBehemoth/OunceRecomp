@@ -781,7 +781,10 @@ void ParticleAttributeBuffer::CopyConstants() {
         const s32 kind = value.animation.kind;
         if (kind < 0 || kind >= static_cast<s32>(std::size(ConstantSizes)) || value.animation.pState == nullptr) continue;
         // The engine visits a variant of the value's type: another type aborts
-        if (value.type != kind) std::abort();
+        if (value.type != kind) {
+            engine::Fatal("vfx: ParticleAttributeBuffer::CopyConstants: a constant channel of another type than its value's");
+            std::abort();
+        }
         nn::util::CopyMemory(value.pValue, value.animation.pState, ConstantSizes[kind]);
     }
 }

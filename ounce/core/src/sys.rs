@@ -86,6 +86,30 @@ pub fn tie_to_parent(cmd: &mut Command) {
     let _ = cmd;
 }
 
+/// No core dump of the child unless `keep` (Linux). A crashed game otherwise goes on for ten seconds and more while
+/// systemd-coredump takes its address space, and a run timed by --seconds stops it first: its crash read as a clean
+/// stop. RLIMIT_CORE 1, not 0: with a core_pattern that pipes (systemd-coredump) the kernel ignores 0 and takes 1 as
+/// "no dump"; with a file pattern one byte is below the smallest dump.
+pub fn core_dumps(cmd: &mut Command, keep: bool) {
+    #[cfg(target_os = "linux")]
+    if !keep {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: getrlimit and setrlimit are async-signal-safe
+        unsafe {
+            cmd.pre_exec(|| {
+                let mut l = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+                if libc::getrlimit(libc::RLIMIT_CORE, &mut l) == 0 && l.rlim_max >= 1 {
+                    l.rlim_cur = 1;
+                    libc::setrlimit(libc::RLIMIT_CORE, &l);
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (cmd, keep);
+}
+
 /// What keeps a child tied to ounce once it runs (Windows: the job object, whose last handle closing kills it; Linux:
 /// nothing, tie_to_parent did it)
 pub struct Tie {

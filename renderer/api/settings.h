@@ -172,6 +172,7 @@ extern "C" {
     B(DBG_DUMPRAW, "debug.dumpraw", DEV, 0, "the dumps' raw texels too")                                                      \
     B(DBG_FRAMES, "debug.frames", DEV, 0, "frames.csv: a row per present")                                                    \
     B(DBG_GPUTIME, "debug.gputime", DEV, 0, "the GPU's busy and idle time per present")                                       \
+    S(DBG_CRASH, "debug.crash", DEV, "", "<segv|abort|fatal|threads>@<present>: a crash on purpose (the crash report's check)") \
     B(DBG_MARKS, "debug.marks", DEV, 0, "GPU breadcrumbs for a lost device")                                                  \
     B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
     S(DBG_FAULTAT, "debug.faultat", DEV, "", "with debug.fault: <address> looked up as well")                                 \

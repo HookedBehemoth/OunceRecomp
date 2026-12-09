@@ -7,6 +7,7 @@
 #include <string>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "engine/engine_Virtual.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/util/util_BinaryFormat.h"
@@ -356,7 +357,8 @@ s32 InitializePrograms(const nn::gfx::Device* pDevice, nn::gfx::ResShaderFile* p
         const s32 result = initialize(ppPrograms[2]);
         if (result == 0) continue;
         if (static_cast<u32>(result - 1) < 3) return result;
-        std::abort();   // nn::detail::UnexpectedDefaultImpl
+        engine::Fatal("vfx: InitializePrograms: a shader program's initialization gave an unknown result");   // nn::detail::UnexpectedDefaultImpl
+        std::abort();
     }
     return 0;
 }

@@ -380,7 +380,7 @@ int os_mem_resident(const void *addr, size_t size, uint8_t *out) {
     return mincore((void *)addr, size, out) ? err_of(errno) : 0;
 }
 
-/* ---- faults: on SIGSEGV, SIGBUS, SIGILL, SIGFPE ---- */
+/* ---- faults: on SIGSEGV, SIGBUS, SIGILL, SIGFPE, and abort()'s SIGABRT ---- */
 /* the handlers as one list, replaced whole by a registration (one pointer store) and never changed or freed after, so
    a fault on any thread walks a complete list without a lock */
 typedef struct { int n; os_fault_fn fn[16]; } handler_list;
@@ -426,7 +426,7 @@ static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
     os_fault f;
     memset(&f, 0, sizeof f);
     f.kind = sig == SIGSEGV || sig == SIGBUS ? OS_FAULT_ACCESS : sig == SIGILL ? OS_FAULT_ILLEGAL
-           : sig == SIGFPE ? OS_FAULT_DIVIDE : OS_FAULT_TRAP;
+           : sig == SIGFPE ? OS_FAULT_DIVIDE : sig == SIGABRT ? OS_FAULT_ABORT : OS_FAULT_TRAP;
 #if defined(__x86_64__)
     const ucontext_t *uc = (const ucontext_t *)uctx;
     f.pc = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
@@ -436,9 +436,9 @@ static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
     f.pc = (uintptr_t)uc->uc_mcontext.pc;
 #endif
     if (f.kind == OS_FAULT_ACCESS) f.addr = (uintptr_t)si->si_addr;
-    const os_fault_fn watch = __atomic_load_n(&watch_handler, __ATOMIC_ACQUIRE);
+    const os_fault_fn watch = f.kind == OS_FAULT_ABORT ? NULL : __atomic_load_n(&watch_handler, __ATOMIC_ACQUIRE);
     if (watch && watch(&f) == OS_FAULT_RESUME) return;
-    const handler_list *h = __atomic_load_n(&handlers, __ATOMIC_ACQUIRE);
+    const handler_list *h = f.kind == OS_FAULT_ABORT ? NULL : __atomic_load_n(&handlers, __ATOMIC_ACQUIRE);
     for (int i = 0; h && i < h->n; i++)
         if (h->fn[i](&f) == OS_FAULT_RESUME) {
 #if defined(__x86_64__)
@@ -453,6 +453,8 @@ static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
     if ((p->sa_flags & SA_SIGINFO) && p->sa_sigaction) { p->sa_sigaction(sig, si, uctx); return; }
     if (p->sa_handler != SIG_IGN && p->sa_handler != SIG_DFL && p->sa_handler) { p->sa_handler(sig); return; }
     signal(sig, SIG_DFL);
+    /* (abort() raises again by itself; a SIGABRT sent from outside would otherwise be returned from) */
+    if (sig == SIGABRT) raise(SIGABRT);
 }
 static void on_signal(int sig, siginfo_t *si, void *uctx) {   /* (errno kept for the code the fault interrupted) */
     const int saved = errno;
@@ -464,7 +466,7 @@ static void install_signals(void) {
     if (done) return;
     done = 1;
     alt_stack_install();   /* (the installing thread's, usually the main thread's) */
-    const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
+    const int sigs[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
     for (size_t i = 0; i < sizeof sigs / sizeof sigs[0]; i++) {
         struct sigaction sa;
         memset(&sa, 0, sizeof sa);

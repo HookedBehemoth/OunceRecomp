@@ -202,7 +202,10 @@ const std::array<CurveFunctionEntry, CurveFunctionCount>& GetCurveFunctions() {
         std::array<CurveFunctionEntry, CurveFunctionCount> entries{};
         std::size_t count = 0;
         const auto add = [&](const CurveFunctionEntry& entry) {
-            if (count == entries.size()) std::abort();
+            if (count == entries.size()) {
+                engine::Fatal("vfx: the curve function table holds more entries than CurveFunctionCount");
+                std::abort();
+            }
             entries[count++] = entry;
         };
         add({0x8ea655ed48b48f27ull, reinterpret_cast<AnyCurveFunction>(&FunctionOf42), ValueType::Float,
@@ -217,7 +220,10 @@ const std::array<CurveFunctionEntry, CurveFunctionCount>& GetCurveFunctions() {
                 add({group.ids[i], group.pFunction(i + MinCurveKeyCount), group.type, GetUse(group.style, group.input)});
             }
         }
-        if (count != entries.size()) std::abort();
+        if (count != entries.size()) {
+            engine::Fatal("vfx: the curve function table holds fewer entries than CurveFunctionCount");
+            std::abort();
+        }
         std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
         return entries;
     }();
@@ -311,7 +317,10 @@ bool EvaluateParticleKind(decltype(Key::value)* pOut, const ChannelAnimation& an
         const f32 birthTime = emitter.GetParticleFloat(in.birthTime, index);
         const f32 random = emitter.GetParticleFloat(in.random, index);
         // (the period is an optional the engine reads: not looped aborts)
-        if ((in.isLooped & 1) == 0) std::abort();
+        if ((in.isLooped & 1) == 0) {
+            engine::Fatal("vfx: a looped particle-age curve whose input has no period");
+            std::abort();
+        }
         *pOut = reinterpret_cast<LoopedCurveFunction<Key>>(state.pFunction)(pKeys, *in.pTime - birthTime, random,
                                                                             in.period);
         return true;
@@ -352,7 +361,10 @@ template <typename Key>
 void UpdateKind(const ChannelValue& value, s32 firstKind, s32 firstLoopedKind, ValueType type) {
     decltype(Key::value) result{};
     if (!EvaluateKind<Key>(&result, value.animation, firstKind, firstLoopedKind)) return;
-    if (value.type != static_cast<s32>(type)) std::abort();
+    if (value.type != static_cast<s32>(type)) {
+        engine::Fatal("vfx: a curve of another type than its channel value's");
+        std::abort();
+    }
     *static_cast<decltype(Key::value)*>(value.pValue) = result;
 }
 
@@ -368,7 +380,10 @@ bool UpdateFunctionKind(const ChannelValue& value) {
     if (kind != FloatFunctionKind) return false;
     const AnyCurveFunction pFunction = *static_cast<const AnyCurveFunction*>(value.animation.pState);
     const f32 result = reinterpret_cast<FloatFunction>(pFunction)(&value);
-    if (value.type != static_cast<s32>(ValueType::Float)) std::abort();
+    if (value.type != static_cast<s32>(ValueType::Float)) {
+        engine::Fatal("vfx: a FloatFunction channel whose value is not a float");
+        std::abort();
+    }
     *static_cast<f32*>(value.pValue) = result;
     return true;
 }

@@ -369,7 +369,9 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
         case EmitterCalcType_Cpu:
         case EmitterCalcType_Compute:
         case EmitterCalcType_Gpu: break;
-        default: std::abort();   // (UnexpectedDefault)
+        default:   // (UnexpectedDefault)
+            engine::Fatal("vfx: ParticleRenderer::DrawParticles: an emitter of an unknown calc type");
+            std::abort();
     }
     const s32 live = emitter.GetLiveCount();
     if (live == 0 || !SetupDraw(pCmd, info)) return false;

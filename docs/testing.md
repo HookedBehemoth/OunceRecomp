@@ -73,6 +73,27 @@ made with `ounce build <game> --out <folder> --dump <dump>`) with its own `romfs
 The first run of a build is cold: shaders and pipelines are prepared. Run once more before you compare timings.
 Delete the screenshots once you have looked at them; they reach gigabytes.
 
+### Read a crash
+
+When the game crashes (a fault, `abort()`, or a fatal error of the runtime or libs), the runtime writes one crash
+report into `log.txt` as `CRASH:` lines, after the `FATAL:` line of a fatal error: what and where, the host stack, the
+thread, its guest registers and frame chain. One thread reports; others that crash meanwhile wait, and the report's
+last line counts them. Every `std::abort()` in libs says why first (`engine::Fatal`).
+
+After the run, `ounce run` and `ounce test` write the run folder's `crash.txt`:
+
+- the host frames from the faulting one on, symbolized: the function, then `file:line` from the checkout's root
+  (`libs/`, `runtime/`, `hrhost/`, `games/<game>/patches/`), inlined frames under the frame they are inlined into;
+- the guest frames: each address of the lr chain as the lifted function that holds it (`f_<address>+offset`), its label
+  and note from `games/<game>/labels.txt`, and `[replaced by a PATCH_FUNC]` when a patch replaces that function;
+- the code pointers in the registers, the guest registers, and the memory they point to.
+
+Its first lines, up to the first empty one, are a summary, which `ounce test`'s verdict prints. Read that before the
+log. A crash ends the game at once: a run turns off the system's core dump, which took ten seconds and more for the
+game's address space (and a run timed by `--seconds` stopped it first, as if nothing had happened). `--core` keeps the
+dump (`coredumpctl list`). To check the report itself, crash on purpose with `--set debug.crash=segv@300` (or `abort`,
+`fatal`, `threads`: [Switches](switches.md)).
+
 ### Start in a scene
 
 The title menu and the opening take minutes. A *chiseled boot* skips them: patched sequence graphs go straight into a

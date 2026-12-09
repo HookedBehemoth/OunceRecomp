@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "engine/engine_System.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_System.h"
 
@@ -100,14 +101,20 @@ void Emitter::SetParticleFloat4(const ParticleAttributeRef& attr, s32 index, con
 
 f32 Emitter::GetParticleFloat(const ParticleAttributeRef& attr, s32 index) const {
     if (const f32* pSlot = GetSlotFloat(attr.source, &m_pLifeSlots[index], &m_pCpuSlots[index])) return *pSlot;
-    if (attr.pBuffer != m_pParticleAttributes) std::abort();
+    if (attr.pBuffer != m_pParticleAttributes) {
+        engine::Fatal("vfx: a particle attribute read through another emitter's attribute buffer");
+        std::abort();
+    }
     const ParticleAttributeBuffer& buffer = *m_pParticleAttributes;
     return *reinterpret_cast<const f32*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
 }
 
 s32 Emitter::GetParticleInt(const ParticleAttributeRef& attr, s32 index) const {
     if (attr.source == ParticleAttributeSource_Lifespan) return m_pLifeSlots[index].lifespan;
-    if (attr.pBuffer != m_pParticleAttributes) std::abort();
+    if (attr.pBuffer != m_pParticleAttributes) {
+        engine::Fatal("vfx: a particle attribute read through another emitter's attribute buffer");
+        std::abort();
+    }
     const ParticleAttributeBuffer& buffer = *m_pParticleAttributes;
     return *reinterpret_cast<const s32*>(buffer.pData + buffer.stride * static_cast<s64>(index) + attr.offset);
 }

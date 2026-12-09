@@ -20,31 +20,47 @@ void hos_commit(uint64_t addr, uint64_t size) {
                   "page file)", (unsigned long long)size, (unsigned long long)addr);
 }
 
-/* A crash nothing handles: what, where (<exe>+offset: tools/re/samap.py names the lifted function), and the guest
-   state of the thread, as of its last call out of lifted code, with its frame chain from x29. */
+/* A crash nothing handles (a fault, abort(), hos_fatal): what, where (<exe>+offset: after the run ounce writes the run
+   folder's crash.txt, these lines symbolized), and the guest state of the thread, as of its last call out of lifted
+   code, with its frame chain from x29. */
 static uint64_t peek_guest(uint64_t a) {
     if (!hos_mapped_range((const void *)(uintptr_t)a, 8)) return 0;
     return G64(a);
 }
 
-static int report_crash(const os_fault *f) {
-    static const char *const kinds[] = {"?", "access violation", "illegal instruction", "division by zero", "trap"};
+/* One report at a time: the first thread to crash writes it; one that crashes meanwhile waits here until the process
+   ends (counted, and named at the report's end), so two reports never mix their lines. A crash inside the report
+   itself ends the process at once. */
+static volatile int32_t crash_reporting, crash_others;
+static _Thread_local int crash_mine;
+int hos_crash_begin(void) {
+    if (crash_mine) return 0;
+    if (__atomic_exchange_n(&crash_reporting, 1, __ATOMIC_ACQ_REL)) {
+        os_atomic_inc(&crash_others);
+        for (;;) os_sleep_ns(1000000000);
+    }
+    crash_mine = 1;
+    return 1;
+}
+
+void hos_crash_report(const char *what, uintptr_t pc) {
     char name[OS_PATH_MAX] = "?";
-    const uintptr_t mod = os_module_of((const void *)f->pc, name, sizeof name);
-    if (!mod) snprintf(name, sizeof name, "?");   /* (the offset is then the address itself) */
-    const char *base = strrchr(name, '/');
-    const uint64_t addr = f->addr;
-    hos_log("CRASH: %s (%s %#llx) at %s+%#llx", kinds[f->kind >= 1 && f->kind <= 4 ? f->kind : 0],
-            f->write ? "write" : "read", (unsigned long long)addr,
-            base ? base + 1 : name, (unsigned long long)(f->pc - mod));
-    if (!mod && (uint64_t)f->pc >> 32 == 0)   /* (the lifted BLR / BR call a code pointer as it is: no host function) */
-        hos_log("CRASH: the host jumped to %#llx, a code pointer that is no host function (a guest address: a code "
-                "pointer the lift did not translate where it was made); the guest lr below is the call's return",
-                (unsigned long long)f->pc);
-    {   /* (runtime) the host stack as module+offset (the frames above the fault's included) */
-        void *pcs[24];
-        const int got = os_backtrace(pcs, 24);
-        char hb[1024];
+    if (pc) {
+        const uintptr_t mod = os_module_of((const void *)pc, name, sizeof name);
+        if (!mod) snprintf(name, sizeof name, "?");   /* (the offset is then the address itself) */
+        const char *base = strrchr(name, '/');
+        hos_log("CRASH: %s at %s+%#llx", what, base ? base + 1 : name, (unsigned long long)(pc - mod));
+        if (!mod && (uint64_t)pc >> 32 == 0)   /* (the lifted BLR / BR call a code pointer as it is: no host function) */
+            hos_log("CRASH: the host jumped to %#llx, a code pointer that is no host function (a guest address: a code "
+                    "pointer the lift did not translate where it was made); the guest lr below is the call's return",
+                    (unsigned long long)pc);
+    } else {
+        hos_log("CRASH: %s", what);
+    }
+    {   /* (runtime) the host stack as module+offset (the report's own frames first; ounce's crash.txt names them) */
+        void *pcs[48];
+        const int got = os_backtrace(pcs, 48);
+        char hb[2048];
         int n = snprintf(hb, sizeof hb, "CRASH: host backtrace:");
         for (int i = 0; i < got && n < (int)sizeof hb - 48; i++) {
             char mn[OS_PATH_MAX] = "?";
@@ -56,9 +72,11 @@ static int report_crash(const os_fault *f) {
         }
         hos_log("%s", hb);
     }
+    HosThread *self = hos_self();
     Ctx *c = hos_ctx();
+    if (!c) hos_log("CRASH: thread %s, no guest state (a host thread)", self ? hos_thread_name(self) : "host");
     if (c) {
-        hos_log("CRASH: thread %s, sp %#llx", hos_thread_name(hos_self()), (unsigned long long)c->x[31]);
+        hos_log("CRASH: thread %s, sp %#llx", hos_thread_name(self), (unsigned long long)c->x[31]);
         for (int i = 0; i < 31; i += 4)
             hos_log("CRASH:   x%-2d %016llx  x%-2d %016llx  x%-2d %016llx  x%-2d %016llx", i,
                     (unsigned long long)c->x[i], i + 1, (unsigned long long)c->x[i + 1], i + 2,
@@ -88,10 +106,59 @@ static int report_crash(const os_fault *f) {
                         (unsigned long long)peek_guest(base + row + 16), (unsigned long long)peek_guest(base + row + 24));
         }
     }
+    hos_log("CRASH: end of the report (%d other threads crashed while it was written)",
+            (int)__atomic_load_n(&crash_others, __ATOMIC_ACQUIRE));
     hos_log_flush();
     void hos_hostcall_stats(void);
     hos_hostcall_stats();   /* (hostcall.stats: the host calls made, and the last 256 of them) */
+}
+
+static int report_crash(const os_fault *f) {
+    if (!hos_crash_begin()) return OS_FAULT_PASS;
+    static const char *const kinds[] = {"?", "access violation", "illegal instruction", "division by zero", "trap",
+                                        "abort"};
+    char what[160];
+    const char *kind = kinds[f->kind >= 1 && f->kind <= 5 ? f->kind : 0];
+    if (f->kind == OS_FAULT_ACCESS)
+        snprintf(what, sizeof what, "%s (%s %#llx)", kind, f->write ? "write" : "read", (unsigned long long)f->addr);
+    else if (f->kind == OS_FAULT_ABORT)
+        snprintf(what, sizeof what, "abort (std::abort or abort() with no message before it: the host backtrace and "
+                 "crash.txt name the caller)");
+    else
+        snprintf(what, sizeof what, "%s", kind);
+    hos_crash_report(what, f->pc);
     return OS_FAULT_PASS;
+}
+
+/* debug.crash=<kind>@<present>: a crash on purpose at that present, on the presenting thread (a game thread), for
+   checking the crash report and ounce's verdict: segv (a write to an unmapped address), abort (abort() with nothing
+   said), fatal (hos_fatal), threads (four threads fault at once: one report) */
+static volatile int32_t crash_go;
+static void crash_thread(void *p) {
+    (void)p;
+    while (!__atomic_load_n(&crash_go, __ATOMIC_ACQUIRE)) os_yield();
+    *(volatile int *)(uintptr_t)24 = 1;
+}
+void hos_debug_crash(int64_t present) {
+    static int64_t at = -1;
+    static char kind[16];
+    if (at == -1) {
+        const char *s = setting_str(SET_DBG_CRASH);
+        at = -2;
+        if (s && *s && sscanf(s, "%15[a-z]@%lld", kind, (long long *)&at) != 2) at = -2;
+        if (s && *s && at < 0) hos_log("debug.crash: %s is not <segv|abort|fatal|threads>@<present>", s);
+    }
+    if (present != at) return;
+    hos_log("debug.crash: %s at present %lld, on purpose", kind, (long long)present);
+    hos_log_flush();
+    if (!strcmp(kind, "abort")) abort();
+    if (!strcmp(kind, "fatal")) hos_fatal(NULL, "debug.crash: a fatal error on purpose");
+    if (!strcmp(kind, "threads")) {
+        for (int i = 0; i < 3; i++) os_thread_release(os_thread_start(crash_thread, NULL, 0, "debug.crash"));
+        os_sleep_ns(50000000);
+        __atomic_store_n(&crash_go, 1, __ATOMIC_RELEASE);
+    }
+    *(volatile int *)(uintptr_t)16 = 1;
 }
 
 /* (hos_prof.c's, for hos_fatal) the current thread's guest frame chain from x29 */

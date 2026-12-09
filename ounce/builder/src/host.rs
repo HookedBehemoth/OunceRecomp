@@ -38,7 +38,8 @@ pub fn host_jobs(root: &Path, rt64: &Path, sources: &[PathBuf], version: &str, f
     let mut fl = target();
     fl.extend([format!("-I{}", s(&rt.join("os"))), "-D_GNU_SOURCE".into(), format!("-I{}", s(&rt)), format!("-I{}", s(&rt.join("media")))]);
     fl.extend([format!("-I{}", s(&root.join("libs/include"))), format!("-I{}", s(&root.join("renderer/api"))), format!("-I{}", s(&root.join("third_party"))), format!("-I{}", s(rt64))]);
-    fl.extend(["-Wno-everything", "-O2", "-g0", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));
+    // (line tables: a crash report's frames in the runtime and the patches get their file:line, crash.rs)
+    fl.extend(["-Wno-everything", "-O2", "-gline-tables-only", "-mcx16", "-Werror=implicit-function-declaration", "-Werror=incompatible-pointer-types"].map(String::from));
     if cfg!(windows) {
         // (the POSIX names the host's C calls, as the UCRT spells them: runtime/os/os_crt_windows.h)
         fl.extend([format!("-I{}", s(&rt.join("os/win"))), "-include".into(), s(&rt.join("os/os_crt_windows.h"))]);

@@ -5,13 +5,6 @@
 #include <cstdio>
 #include <cstring>
 
-extern "C" {
-
-void hos_backtrace(void);
-void hos_hostcall_stats(void);
-
-}  // extern "C"
-
 namespace {
 
 int log_queue(const char* line) {
@@ -63,44 +56,50 @@ void hos_log(const char* fmt, ...) {
     std::fflush(stderr);
 }
 
+// A fatal error: the FATAL: line (why, and the guest lr and sp when the thread has a guest context), then the crash
+// report (hos_process.c: the host and guest stacks, the registers; one report at a time), then exit 3
+namespace {
+
+[[noreturn]] void Fatal(Ctx* c, uint64_t lr, const char* why) {
+    if (!hos_crash_begin()) os_exit(3);
+    char stamp[160];
+    char line[1400];
+    log_flush();
+    log_stamp(stamp, sizeof(stamp));
+    stamp[std::strlen(stamp) - 2] = 0;
+    if (c) {
+        std::snprintf(line, sizeof(line), "%s] FATAL: %s (lr %#llx sp %#llx)\n", stamp, why,
+                      static_cast<unsigned long long>(c->x[30]), static_cast<unsigned long long>(c->x[31]));
+    } else if (lr) {
+        std::snprintf(line, sizeof(line), "%s] FATAL: %s (lr %#llx)\n", stamp, why, static_cast<unsigned long long>(lr));
+    } else {
+        std::snprintf(line, sizeof(line), "%s] FATAL: %s\n", stamp, why);
+    }
+    std::fputs(line, stderr);
+    std::fflush(stderr);
+    hos_crash_report("fatal error (the FATAL: line above)", 0);
+    os_exit(3);
+    __builtin_unreachable();
+}
+
+}  // namespace
+
 void hos_fatal(Ctx* c, const char* fmt, ...) {
     char buf[1024];
-    char stamp[160];
     va_list ap;
     va_start(ap, fmt);
     std::vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (!c) c = hos_ctx();
-    log_flush();
-    log_stamp(stamp, sizeof(stamp));
-    stamp[std::strlen(stamp) - 2] = 0;
-    std::fprintf(stderr, "%s] FATAL: %s", stamp, buf);
-    if (c) {
-        std::fprintf(stderr, " (lr %#llx sp %#llx)", static_cast<unsigned long long>(c->x[30]),
-                     static_cast<unsigned long long>(c->x[31]));
-    }
-    std::fprintf(stderr, "\n");
-    std::fflush(stderr);
-    hos_backtrace();
-    hos_hostcall_stats();
-    os_exit(3);
+    Fatal(c ? c : hos_ctx(), 0, buf);
 }
 
 void hos_fatal_lr(uint64_t lr, const char* fmt, ...) {
     char buf[1024];
-    char stamp[160];
     va_list ap;
     va_start(ap, fmt);
     std::vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    log_flush();
-    log_stamp(stamp, sizeof(stamp));
-    stamp[std::strlen(stamp) - 2] = 0;
-    std::fprintf(stderr, "%s] FATAL: %s (lr %#llx)\n", stamp, buf, static_cast<unsigned long long>(lr));
-    std::fflush(stderr);
-    hos_backtrace();
-    hos_hostcall_stats();
-    os_exit(3);
+    Fatal(nullptr, lr, buf);
 }
 
 }  // extern "C"

@@ -2,6 +2,8 @@
 #include "nvn_handles.h"
 #include "os.h"
 
+#include <cstdarg>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -9,7 +11,11 @@ namespace {
 
 void (*g_fatal_fn)(const char* fmt, ...) = nullptr;
 void FatalAbort(const char* fmt, ...) {
-    (void)fmt;
+    std::va_list ap;
+    va_start(ap, fmt);
+    std::vfprintf(stderr, fmt, ap);
+    std::fputs("\n", stderr);
+    va_end(ap);
     std::abort();
 }
 

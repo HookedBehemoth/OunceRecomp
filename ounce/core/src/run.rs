@@ -38,6 +38,8 @@ pub struct Options {
     /// a Superluminal CPU capture of the whole run into this file (`paths.superluminal`, run through its passwordless
     /// `sudo -n` rule; the game itself runs as the user)
     pub superluminal: Option<PathBuf>,
+    /// keep the system's core dump of a crash (off: a crash ends the game at once, sys::core_dumps)
+    pub core: bool,
 }
 
 pub struct Outcome {
@@ -222,6 +224,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
         .stderr(file("log.txt")?);
     // (the game dies with ounce: killed or interrupted, it would otherwise go on holding the GPU)
     crate::sys::tie_to_parent(&mut cmd);
+    crate::sys::core_dumps(&mut cmd, o.core);
     let start_epoch = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let t0 = Instant::now();
     if o.headless || o.replay.is_some() {

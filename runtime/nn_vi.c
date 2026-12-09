@@ -277,6 +277,7 @@ void hos_vi_native_presented(void) {
         shown_count = n + 1;
     }
     const int64_t n = os_atomic_inc(&presents);
+    hos_debug_crash(n);
     if (n % 600 == 0) {
         void hos_cpu_line(long long presents_now, int frames);
         hos_cpu_line(n, 600);   /* (above) */

@@ -307,6 +307,7 @@ pub fn run(args: &[String]) {
             "--build" => o.build = Some(PathBuf::from(val())),
             "--like" => o.like = Some(PathBuf::from(val())),
             "--superluminal" => o.superluminal = Some(PathBuf::from(val())),
+            "--core" => o.core = true,
             _ => fail(format!("run: what is {a}? (ounce help)")),
         }
     }
@@ -315,6 +316,10 @@ pub fn run(args: &[String]) {
     }
     let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
     println!("{}; the log is {}", r.summary, r.dir.join("log.txt").display());
+    if let Some(c) = crate::crash::write(&layout, &game, &r.dir, Some(&r.summary)) {
+        let first = crate::crash::summary(&r.dir).and_then(|s| s.into_iter().next()).unwrap_or_default();
+        println!("{first}; the crash report is {}", c.display());
+    }
     if o.bench.is_some() {
         let log = std::fs::read_to_string(r.dir.join("log.txt")).unwrap_or_default();
         for l in log.lines().filter(|l| l.contains("bench: ") && !l.contains("not ready") && !l.contains("bench: messages")) {
@@ -332,7 +337,7 @@ pub fn test(args: &[String]) {
     let (layout, game, rest) = game_args("test", args);
     let config = config();
     let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
-    let mut kept = false;
+    let (mut kept, mut core) = (false, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -342,6 +347,7 @@ pub fn test(args: &[String]) {
             "--golden-reset" => (golden, reset) = (true, true),
             "--keep-shots" => keep = true,
             "--golden-kept" => kept = true,
+            "--core" => core = true,
             "--set" => set.push(switch(&val())),
             _ => fail(format!("test: what is {a}? (ounce help)")),
         }
@@ -394,10 +400,12 @@ pub fn test(args: &[String]) {
             name: Some(format!("test-{name}")),
             shot_every: Some(120),
             set: settings,
+            core,
             ..Default::default()
         };
         let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
         std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
+        crate::crash::write(&layout, &game, &r.dir, Some(&r.summary));
         // (the saves and caches the run made)
         let _ = std::fs::remove_dir_all(r.dir.join("user"));
         let (lines, ok) = crate::smoke::verdict(&r.dir, &gd, span, golden, reset).unwrap_or_else(|e| fail(e));

@@ -75,6 +75,12 @@ void hos_bench_recording(int begin);   /* (a command buffer's BeginRecording (1)
 void hos_fatal(Ctx *c, const char *fmt, ...);
 /* (the same without a context: the guest address it reports, an SVC's or a caller's) */
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
+/* (hos_process.c) The crash report, one at a time: hos_crash_begin is 1 for the thread that reports, 0 for a crash
+   inside its own report (end at once); a thread that crashes while another reports waits there for the end. Then
+   hos_crash_report writes the CRASH: lines (what, at pc when known, the host and guest stacks, the guest registers) */
+int hos_crash_begin(void);
+void hos_crash_report(const char *what, uintptr_t pc);
+void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present) */
 
 /* ---- guest memory (hos_mem.c) */
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */

@@ -5,6 +5,7 @@
 #include <initializer_list>
 
 #include "engine/engine_Calls.h"
+#include "engine/engine_System.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterShape.h"
@@ -199,7 +200,10 @@ bool EmitterDivideSphereModule<Is64>::OnEmitShape(nn::util::Float3* pOutPosition
     // (a count without a table: the centre; an index outside the table aborts, std::array::at)
     nn::util::Float3 vertex{0.0f, 0.0f, 0.0f};
     if (pVertices != nullptr) {
-        if (m_Division < 0 || m_Division >= count) std::abort();
+        if (m_Division < 0 || m_Division >= count) {
+            engine::Fatal("vfx: a divided emitter shape's division index is outside its vertex table");
+            std::abort();
+        }
         vertex = pVertices[m_Division];
     }
     const bool isEmitted = IsInsideLatitude(*m_pLatitudeArc, vertex);

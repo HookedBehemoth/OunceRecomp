@@ -5,6 +5,7 @@
 #include <cstring>
 #include <memory>
 
+#include "engine/engine_System.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Shader.h"
@@ -70,7 +71,10 @@ s64 AttributeLoopCount(const MeshFileHeader& header) {
 const MeshVertexAttribute& AttributeAt(const MeshFileHeader& header, s64 index) { return header.pAttributes[index]; }
 
 const void* AttributeData(const MeshFileHeader& header, u8 slot) {
-    if (slot >= MeshFileHeader::MaxAttributeSlots) std::abort();   // (UnexpectedDefault)
+    if (slot >= MeshFileHeader::MaxAttributeSlots) {   // (UnexpectedDefault)
+        engine::Fatal("vfx: a primitive's vertex attribute names a slot past the mesh file's slots");
+        std::abort();
+    }
     return header.attributeData[slot].pData;
 }
 
@@ -174,7 +178,9 @@ bool MeshPrimitive::Init(const nn::gfx::Device* pDevice, Heap* pHeap, const Mesh
             case 2: size = static_cast<u64>(vertexCount * 12); break;
             case 3: size = static_cast<u64>(vertexCount * 16); break;
             case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: continue;   // no buffer
-            default: std::abort();   // (UnexpectedDefault)
+            default:   // (UnexpectedDefault)
+                engine::Fatal("vfx: a primitive's vertex attribute of an unknown buffer format");
+                std::abort();
         }
         if (!InitBuffer(&m_VertexRings.pItems[i], &m_VertexPoolMemories.pItems[i], pDevice, allocator,
                         AttributeData(header, attribute.slot), size, VertexBufferAccess, name)) {

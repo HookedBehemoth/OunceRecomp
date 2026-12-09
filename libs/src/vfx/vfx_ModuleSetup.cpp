@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <limits>
 
+#include "engine/engine_System.h"
 #include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
@@ -209,6 +210,7 @@ bool RandomnessModule::OnCreate(ModuleResource&, ModuleCreateInfo& info) {
         break;
     }
     default:
+        engine::Fatal("vfx: RandomnessModule::OnCreate: an unknown random type");
         std::abort();
     }
     m_Random.Seed(m_Seed);

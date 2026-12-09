@@ -87,6 +87,7 @@ branch while off. These are the ones you reach for first:
 | `hr.compare=<present>`, `hr.compare_every=<N>` | The frame comparison: the selected pass targets of the frame after that present (and every N presents after it), copied in their own format, hashed (XXH64) and logged (`renderer/vk_fence.h`) |
 | `debug.frames=1`, `debug.gputime=1` | `frames.csv`: a row per present, with the GPU's busy and idle time |
 | `debug.marks=1` | GPU breadcrumbs for a lost device: the unfinished draws are logged |
+| `debug.crash=<kind>@<present>` | A crash on purpose at that present, to check the crash report and the verdict: `segv` (a write to an unmapped address), `abort` (abort() with nothing said), `fatal` (a FATAL: error), `threads` (four threads fault at once: one report) |
 | `debug.crit=<first>[:<presents>]` | A trace of every guest thread over a window of presents, for `tools/crit_path.py` |
 | `debug.resize=<w>x<h>@<present>[+...]` | Resizes the window (or the headless image) at that present, as a drag would |
 | `debug.noassets=1` | Turns off the prepared-asset patches, for a before-and-after comparison |
