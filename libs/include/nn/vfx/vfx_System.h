@@ -341,8 +341,8 @@ public:
     virtual void OnEmitterCalcEnd(Emitter*, EmitterCalcInfo&) {}  // +0x188: EmitterCalcEnd
     virtual void OnEmitterSetDrawBegin(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}  // +0x190: EsetBegin
     virtual void OnEmitterSetDrawEnd(nn::gfx::CommandBuffer*, EmitterSet*, EmitterSetInfo&) {}  // +0x198: EsetEnd
-    virtual void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, Emitter*, RenderInfo&) {}  // +0x1a0: EmitterBegin
-    virtual void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, Emitter*, RenderInfo&) {}  // +0x1a8: EmitterEnd
+    virtual void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}  // +0x1a0: EmitterBegin
+    virtual void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, Emitter*, EmitterInfo&) {}  // +0x1a8: EmitterEnd
     virtual void OnEvent49(void*, void*, void*) {}  // +0x1b0: Event49
     virtual void OnEvent50(void*, void*, void*) {}  // +0x1b8: Event50
     virtual void OnComputeBegin(nn::gfx::CommandBuffer*, Emitter*, ComputeInfo&) {}  // +0x1c0: ComputeBegin

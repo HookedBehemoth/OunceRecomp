@@ -360,8 +360,8 @@ public:
                     nn::vfx::CallbackDrawArgs& args) override;
     void OnEmitterSetDrawBegin(nn::gfx::CommandBuffer*, nn::vfx::EmitterSet*, nn::vfx::EmitterSetInfo&) override {}
     void OnEmitterSetDrawEnd(nn::gfx::CommandBuffer*, nn::vfx::EmitterSet*, nn::vfx::EmitterSetInfo&) override {}
-    void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::RenderInfo&) override {}
-    void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::RenderInfo&) override {}
+    void OnEmitterDrawBegin(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::EmitterInfo&) override {}   // f_82bf16b0
+    void OnEmitterDrawEnd(nn::gfx::CommandBuffer*, nn::vfx::Emitter*, nn::vfx::EmitterInfo&) override {}     // f_82bf16c0
 
     bool UsesPassBind() const override { return true; }
     bool UsesEmitterSetDestroy() const override { return true; }

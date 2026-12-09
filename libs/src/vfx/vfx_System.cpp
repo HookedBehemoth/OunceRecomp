@@ -54,6 +54,15 @@ bool CheckRenderer(System& system, Renderer& renderer, RenderInfo& info) {
     return true;
 }
 
+// vfx_callback_renderer_check_cmd: every object is asked
+bool CheckRendererCommand(System& system, nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info) {
+    bool isOk = true;
+    for (CallbackObject* pObj : system.RendererCheckCmdCallbacksRef()) {
+        isOk = pObj->CheckRendererCommand(pCmd, &renderer, info) && isOk;
+    }
+    return isOk;
+}
+
 }  // namespace
 
 namespace {
@@ -291,6 +300,8 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
     if (emi.pEmitterSet->IsOwnerGated()) {
         if (!m_pOwner || !m_pOwner->IsReady()) return;
     }
+    // vfx_callback_emitter_begin
+    for (CallbackObject* pObj : emi.pSystem->EmitterBeginCallbacksRef()) pObj->OnEmitterDrawBegin(pCmd, this, emi);
 
     RenderInfo ri;
     nn::util::FillMemory(&ri, 0, sizeof(ri));
@@ -319,10 +330,16 @@ void Emitter::Draw(nn::gfx::CommandBuffer* pCmd, EmitterInfo& emi) {
         ri.variation = static_cast<s32>(emi.variation);
         ri.rendererPass = pR->GetDrawPass();
         if (!pR->HasVariation(ri.variation)) ri.variation = 0;
+        pR->PrepareModules(ri);
         PrepareRenderer(*ri.pSystem, *pR, ri);
-        if (CheckRenderer(*ri.pSystem, *pR, ri)) pR->Draw(pCmd, ri);
+        if (pR->CheckModules(ri) && CheckRenderer(*ri.pSystem, *pR, ri) && pR->CheckCommandModules(pCmd, ri) &&
+            CheckRendererCommand(*ri.pSystem, pCmd, *pR, ri)) {
+            pR->Draw(pCmd, ri);
+        }
     }
     emi.cache = ri.cache;
+    // vfx_callback_emitter_end
+    for (CallbackObject* pObj : emi.pSystem->EmitterEndCallbacksRef()) pObj->OnEmitterDrawEnd(pCmd, this, emi);
 }
 
 void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawContext& ctx, s32 core) {
