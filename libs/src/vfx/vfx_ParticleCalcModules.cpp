@@ -93,18 +93,10 @@ nn::util::MatrixColumnMajor4x3f InvertRigidOrAffine(const nn::util::MatrixColumn
     return inv;
 }
 
-// f_81262490 then the dot products of f_8127ea50: the vector into the emitter's frame by its rotation alone (each
-// axis normalized, so its scale is not undone)
+// The dot products of f_8127ea50: lane i is the rotation's column i times the vector, fused
 nn::util::Float3 RotateIntoEmitter(const nn::util::MatrixColumnMajor4x3f& m, const nn::util::Float3& v) {
-    nn::util::Float3 out{};
-    f32* pOut[3] = {&out.x, &out.y, &out.z};
-    for (s32 i = 0; i < 3; ++i) {
-        const auto& axis = m.c[i];
-        const f32 lengthSq = axis.x * axis.x + axis.y * axis.y + axis.z * axis.z;
-        const f32 inverse = lengthSq != 0.0f ? 1.0f / std::sqrt(lengthSq) : 0.0f;
-        *pOut[i] = axis.x * inverse * v.x + axis.y * inverse * v.y + axis.z * inverse * v.z;
-    }
-    return out;
+    const auto dot = [&](const nn::util::Float4& c) { return std::fma(c.z, v.z, std::fma(c.y, v.y, c.x * v.x)); };
+    return {dot(m.c[0]), dot(m.c[1]), dot(m.c[2])};
 }
 
 nn::util::MatrixColumnMajor4x3f GetWorldMatrix(const Emitter& emitter) {
@@ -134,9 +126,18 @@ void PositionAddonModule::OnParticleCalc(f32 step, ParticleAccessor& particle, P
         step * (momentum * m_pAddonValue->y),
         step * (momentum * m_pAddonValue->z),
     };
-    if (m_IsWorldCoordinates) delta = RotateIntoEmitter(GetWorldMatrix(*info.pEmitter), delta);
     const nn::util::Float3 pos = particle.pCpuSlot->position;
-    particle.SetFloat3(info.pEmitter->GetPositionAttribute(), {pos.x + delta.x, pos.y + delta.y, pos.z + delta.z});
+    nn::util::Float3 moved;
+    if (m_IsWorldCoordinates) {
+        // (f_81262490: the particle's emitter rotation, by its follow type)
+        delta = RotateIntoEmitter(info.pEmitter->CalcParticleEmitterRotation(particle), delta);
+        moved = {pos.x + delta.x, pos.y + delta.y, pos.z + delta.z};
+    } else {
+        const f32 m = momentum;
+        moved = {std::fma(m * m_pAddonValue->x, step, pos.x), std::fma(m * m_pAddonValue->y, step, pos.y),
+                 std::fma(m * m_pAddonValue->z, step, pos.z)};
+    }
+    particle.SetFloat3(info.pEmitter->GetPositionAttribute(), moved);
 }
 
 // --- SpinModule ---
@@ -158,21 +159,21 @@ void SpinModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCa
     const f32 momentum = GetParticleFloat(particle, info.pEmitter->GetRandomMomentumAttribute());
     f32 sin = 0.0f;
     f32 cos = 0.0f;
-    nn::util::VectorSinCosEst(&sin, &cos, step * momentum * *m_pSpinSpeed * 0.017453292f);
+    nn::util::VectorSinCosEst(&sin, &cos, step * (momentum * (*m_pSpinSpeed * 0.017453292f)));
     const f32 diffusion = *m_pDiffusionSpeed;
 
     // a' = sin b + cos a, b' = cos b - sin a
     auto turn = [&](f32& a, f32& b) {
-        const f32 na = sin * b + cos * a;
-        const f32 nb = cos * b - sin * a;
+        const f32 na = std::fma(a, cos, sin * b);
+        const f32 nb = std::fma(-a, sin, cos * b);
         a = na;
         b = nb;
         if (diffusion == 0.0f) return;
-        const f32 lengthSq = nb * nb + na * na;
+        const f32 lengthSq = std::fma(na, na, nb * nb);
         if (lengthSq <= 0.0f) return;
-        const f32 k = step * momentum * diffusion * (1.0f / std::sqrt(lengthSq));
-        a = na + k * na;
-        b = nb + k * nb;
+        const f32 k = step * (momentum * (diffusion * (1.0f / std::sqrt(lengthSq))));
+        a = std::fma(na, k, na);
+        b = std::fma(nb, k, nb);
     };
     switch (m_SpinAxisType) {
         case 0: turn(pos.y, pos.z); break;
