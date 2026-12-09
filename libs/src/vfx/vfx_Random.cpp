@@ -29,7 +29,7 @@ u32 Random::GetU32Below(u32 end) {
 
 nn::util::Float3 GetRandomUnitVector(Random* pRandom) {
     const f32 y = pRandom->GetF32Signed();
-    const f32 radius = std::sqrt(1.0f - y * y);
+    const f32 radius = std::sqrt(std::fma(-y, y, 1.0f));
     const f32 unit = pRandom->GetF32();
     f32 sine, cosine;
     nn::util::VectorSinCosEst(&sine, &cosine, (unit + unit) * 3.1415927f);

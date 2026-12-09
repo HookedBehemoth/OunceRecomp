@@ -4,24 +4,13 @@
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
+#include "vfx_VectorEst.h"
 
 namespace nn::vfx {
 namespace {
 
 constexpr f32 MinMove = 1e-5f;       // a shorter move has no direction of its own
 constexpr f32 SmallMove = 0.01f;
-
-// The squared length as the engine adds it: (x² + z²) + y²
-f32 CalcLengthSquared(const nn::util::Float3& v) {
-    return (v.x * v.x + v.z * v.z) + v.y * v.y;
-}
-
-// The vector over its length, by the refined reciprocal square root estimate; zero when the length is
-nn::util::Float3 NormalizeEst(const nn::util::Float3& v, f32 lengthSquared) {
-    if (lengthSquared == 0.0f) return {0.0f, 0.0f, 0.0f};
-    const f32 inverse = nn::util::VectorReciprocalSqrt(lengthSquared);
-    return {v.x * inverse, v.y * inverse, v.z * inverse};
-}
 
 nn::util::Float3 Scale(const nn::util::Float3& v, f32 scale) {
     return {v.x * scale, v.y * scale, v.z * scale};

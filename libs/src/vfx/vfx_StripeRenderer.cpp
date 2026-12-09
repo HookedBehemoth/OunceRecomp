@@ -1,5 +1,6 @@
 // The stripes: the curves through their points, written to the GPU's buffers in each frame, and their draws.
 #include "vfx_StripeRenderer.h"
+#include "vfx_VectorEst.h"
 
 #include <algorithm>
 #include <bit>
@@ -753,21 +754,12 @@ constexpr Float3 kAxisX{1.0f, 0.0f, 0.0f};
 // i % n as the engine's divide leaves it when n is 0
 s32 WrapIndex(s32 i, s32 n) { return n != 0 ? i % n : i; }
 
-f32 Len2(const Float3& v) { return (v.z * v.z + v.x * v.x) + v.y * v.y; }
-
 Float3 Cross(const Float3& a, const Float3& b) {
     return {std::fma(-a.z, b.y, a.y * b.z), std::fma(-a.x, b.z, a.z * b.x), std::fma(-a.y, b.x, a.x * b.y)};
 }
 
 Float3 Negate(const Float3& v) { return {-v.x, -v.y, -v.z}; }
 
-// Normalized by the reciprocal square root estimate (refined twice); a zero length gives +0
-Float3 NormEst(const Float3& v, f32 lengthSquared) {
-    if (lengthSquared == 0.0f) return {0.0f, 0.0f, 0.0f};
-    const f32 r = nn::util::VectorReciprocalSqrt(lengthSquared);
-    return {v.x * r, v.y * r, v.z * r};
-}
-Float3 NormEst(const Float3& v) { return NormEst(v, Len2(v)); }
 
 Float4 Mul(const Float4& a, f32 s) { return {a.x * s, a.y * s, a.z * s, a.w * s}; }
 Float4 MulAdd(const Float4& a, f32 s, const Float4& acc) {
@@ -876,18 +868,18 @@ Float3 CalcFallbackDirection(const Float3& d) {
     r.x = std::fma(-p.y, q2.z, (q2.w * p.x + q2.x * p.w) + q2.y * p.z);
     r.y = std::fma(-p.z, q2.x, (q2.w * p.y + q2.y * p.w) + q2.z * p.x);
     r.z = std::fma(-p.x, q2.y, (q2.w * p.z + q2.z * p.w) + q2.x * p.y);
-    return NormEst(r);
+    return NormalizeEst(r);
 }
 
 // d normalized, or the newest point's / the up axis when it is too short (the writers' first steps)
 template <typename Stripe>
 Float3 PrepareDirection(const Stripe& stripe, const Float3& up, Float3 d, s32 calculationType) {
     const s32 count = stripe.pointCount;
-    if (count >= 2 && Len2(d) < kStripeEpsilon) {
+    if (count >= 2 && CalcLengthSquared(d) < kStripeEpsilon) {
         d = stripe.pPoints[(stripe.nextPoint != 0 ? stripe.nextPoint : count) - 1].direction;
     }
-    if (Len2(d) < kStripeEpsilon && calculationType != 3) d = up;
-    return NormEst(d);
+    if (CalcLengthSquared(d) < kStripeEpsilon && calculationType != 3) d = up;
+    return NormalizeEst(d);
 }
 
 template <typename Stripe>
@@ -900,13 +892,13 @@ void WriteDirectionsB3(const StripeBRenderer& renderer, ParticleStripe<StripeBPo
                        Float3* pOutA, Float3* pOutB) {
     const s32 count = stripe.pointCount;
     const auto alongY = [&](const Float3& direction) {
-        *pOutA = NormEst(direction);
+        *pOutA = NormalizeEst(direction);
         const Float3 across = Cross(*pOutA, kAxisY);
-        *pOutB = Len2(across) == 0.0f ? kAxisX : NormEst(across);
+        *pOutB = CalcLengthSquared(across) == 0.0f ? kAxisX : NormalizeEst(across);
     };
     if (count == 0) {
         const Float3 a = d + *renderer.pHistoryAcceleration * static_cast<f32>(static_cast<s32>(lifespan));
-        if (Len2(a) < kStripeEpsilon) {
+        if (CalcLengthSquared(a) < kStripeEpsilon) {
             *pOutA = kAxisY;
             *pOutB = kAxisX;
         } else {
@@ -914,11 +906,11 @@ void WriteDirectionsB3(const StripeBRenderer& renderer, ParticleStripe<StripeBPo
         }
     } else {
         const StripeBPoint& newest = stripe.pPoints[(stripe.nextPoint != 0 ? stripe.nextPoint : count) - 1];
-        if (!(Len2(d) < kStripeEpsilon)) {
-            const Float3 e = NormEst(Cross(newest.secondDirection, newest.direction));
-            *pOutB = NormEst(Cross(d, e));
+        if (!(CalcLengthSquared(d) < kStripeEpsilon)) {
+            const Float3 e = NormalizeEst(Cross(newest.secondDirection, newest.direction));
+            *pOutB = NormalizeEst(Cross(d, e));
             *pOutA = d;
-        } else if (!(Len2(newest.velocity) < kStripeEpsilon)) {
+        } else if (!(CalcLengthSquared(newest.velocity) < kStripeEpsilon)) {
             alongY(newest.velocity);
         } else {
             *pOutA = newest.direction;
@@ -944,16 +936,16 @@ void WriteDirectionsB(const StripeBRenderer& renderer, ParticleStripe<StripeBPoi
         return;
     case 1: {
         *pOutA = d;
-        const Float3 n = NormEst(Cross(d, up));
-        const f32 nLength = Len2(n);
-        *pOutB = !(nLength < kStripeEpsilon) && !(Len2(Cross(n, d)) < kStripeEpsilon) ? NormEst(n, nLength)
+        const Float3 n = NormalizeEst(Cross(d, up));
+        const f32 nLength = CalcLengthSquared(n);
+        *pOutB = !(nLength < kStripeEpsilon) && !(CalcLengthSquared(Cross(n, d)) < kStripeEpsilon) ? NormalizeEst(n, nLength)
                                                                                      : CalcFallbackDirection(d);
         return;
     }
     case 2: {
         *pOutA = d;
         const Float3 down = Negate(up);
-        *pOutB = !(Len2(up) < kStripeEpsilon) && !(Len2(Cross(down, d)) < kStripeEpsilon) ? NormEst(down)
+        *pOutB = !(CalcLengthSquared(up) < kStripeEpsilon) && !(CalcLengthSquared(Cross(down, d)) < kStripeEpsilon) ? NormalizeEst(down)
                                                                                        : CalcFallbackDirection(d);
         return;
     }
@@ -973,9 +965,9 @@ void WriteDirectionsC(const StripeCRenderer& renderer, ParticleStripe<StripeCPoi
         *pOutB = {0.0f, 0.0f, 0.0f};
         return;
     }
-    const Float3 n = type == 1 ? NormEst(Cross(d, up)) : NormEst(Negate(up), Len2(up));
-    const f32 nLength = Len2(n);
-    *pOutB = !(nLength < kStripeEpsilon) && !(Len2(Cross(n, d)) < kStripeEpsilon) ? NormEst(n, nLength)
+    const Float3 n = type == 1 ? NormalizeEst(Cross(d, up)) : NormalizeEst(Negate(up), CalcLengthSquared(up));
+    const f32 nLength = CalcLengthSquared(n);
+    *pOutB = !(nLength < kStripeEpsilon) && !(CalcLengthSquared(Cross(n, d)) < kStripeEpsilon) ? NormalizeEst(n, nLength)
                                                                                  : CalcFallbackDirection(d);
 }
 
@@ -1069,7 +1061,7 @@ void AppendPointB(StripeBRenderer& r, ParticleStripe<StripeBPoint>& stripe, u32 
     f32 distance = 0.0f;
     if (stripe.pointCount != 0) {
         const StripeBPoint& newest = stripe.pPoints[(stripe.nextPoint != 0 ? stripe.nextPoint : stripe.pointCount) - 1];
-        distance = newest.distance - std::sqrt(Len2(lastPosition - position));
+        distance = newest.distance - std::sqrt(CalcLengthSquared(lastPosition - position));
     }
 
     // The history's wave
@@ -1234,7 +1226,7 @@ void StripeBRenderer::OnPostCalc(f32 step, RendererPostCalcInfo& info) {
         for (s32 j = stripe.pointCount - 2; j >= 0; --j) {
             StripeBPoint& a = pointAt(first + j);
             const StripeBPoint& b = pointAt(first + j + 1);
-            a.distance = b.distance + std::sqrt(Len2(b.position - a.position));
+            a.distance = b.distance + std::sqrt(CalcLengthSquared(b.position - a.position));
         }
     });
     EndStripeFrame(*this, info);
