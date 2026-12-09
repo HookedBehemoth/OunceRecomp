@@ -391,6 +391,10 @@ void TestGpuHeapAndValueSources() {
         pFinalized->Finalize(destroy);
         NN_TEST_CHECK(pFinalized->GetResource() == nullptr && pFinalized->GetEmitter() == nullptr);
         nn::vfx::Renderer* pFinalizedRenderer = pRenRes->CreateRenderer(renCreate);
+        // No draw module: the checks pass, the base draw draws nothing
+        nn::vfx::RenderInfo renderInfo{};
+        NN_TEST_CHECK(pFinalizedRenderer->CheckModules(renderInfo) &&
+                      pFinalizedRenderer->CheckCommandModules(nullptr, renderInfo));
         pFinalizedRenderer->SetDrawPass(3);
         pFinalizedRenderer->SetMethodMask(5);
         pFinalizedRenderer->Finalize(destroy);

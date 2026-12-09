@@ -1945,6 +1945,7 @@ public:
     CallbackList& RendererCheckCallbacksRef() { return m_RendererCheck; }
     CallbackList& RendererCheckCmdCallbacksRef() { return m_RendererCheckCmd; }
     CallbackList& ProgramBindCallbacksRef() { return m_ProgramBind; }
+    bool HasProgramBindCallbacks() const { return m_ProgramBind.count != 0; }   // f_812ac800
     CallbackList& RendererBindCallbacksRef() { return m_RendererBind; }
     CallbackList& RendererPostCallbacksRef() { return m_RendererPost; }
     CallbackList& EsetBeginCallbacksRef() { return m_EsetBegin; }

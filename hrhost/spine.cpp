@@ -388,9 +388,9 @@ extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_calc_jo
 }
 extern "C" __attribute__((visibility("default"))) void hr_host_spine_vfx_particle_renderer_draw(
     const void* resource, void* cmd, void* renderer, void* info) {
-    nn::vfx::BindParticleResource(*static_cast<const nn::vfx::ParticleResource*>(resource),
-                                  static_cast<nn::gfx::CommandBuffer*>(cmd), static_cast<nn::vfx::Renderer*>(renderer),
-                                  *static_cast<nn::vfx::RenderInfo*>(info));
+    static_cast<const nn::vfx::ParticleResource*>(resource)->Bind(
+        static_cast<nn::gfx::CommandBuffer*>(cmd), static_cast<nn::vfx::Renderer*>(renderer),
+        *static_cast<nn::vfx::RenderInfo*>(info));
 }
 extern "C" __attribute__((visibility("default"))) uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
     const auto* h = static_cast<const nn::vfx::EmitterSetHandle*>(handle);

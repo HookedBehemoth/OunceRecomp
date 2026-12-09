@@ -78,6 +78,7 @@ public:
     AlignedSize GetRendererSize() override { return rendererSize; }         // f_81297fa0
     AlignedSize GetGpuMemorySize() override { return gpuMemorySize; }       // f_81297fb0
     Renderer* CreateRenderer(RendererCreateInfo& info) override;            // f_81297fd0 (vfx_StripeRenderer.cpp)
+    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;   // f_81297ea0
 
 private:
     bool FindValues();   // f_81297730
@@ -108,6 +109,7 @@ struct StripeBResource : public ShaderResourceBase {
     const u8* pIsPerfectlyFollowEmitterEnabled = nullptr;   // +0x140
 
     AlignedSize GetRendererSize() override { return rendererSize; }         // f_812a0460, f_812a6020
+    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;   // f_812a0360, f_812a5f20
     AlignedSize GetGpuMemorySize() override { return gpuMemorySize; }       // f_812a0470, f_812a6030
     void Finalize(const RendererFinalizeInfo& info) override;               // f_8129ff20, f_812a5ae0
 
@@ -178,6 +180,9 @@ struct MeshResource : public RendererResource {
     nn::gfx::RasterizerState rasterizerState{};
     u8 reservedEc[4] = {};
     const s32* pDrawPass = nullptr;
+
+    /// gsys' radial blur and volume (f_802fd740, f_802fd370; gsys_VfxMeshRenderer.cpp)
+    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
 };
 static_assert(NN_OFFSETOF(MeshResource, variations) == 0x38);
 static_assert(NN_OFFSETOF(MeshResource, particleBlocks) == 0x50);
@@ -198,12 +203,6 @@ inline const ShaderResourceBase* GetCommonResource(const RendererResource& resou
     }
 }
 
-/// Whether its file's renderer can draw
-inline bool IsResourceReady(const RendererResource& resource) {
-    const RendererData* pData = GetRendererData(resource);
-    return pData != nullptr && (pData->flags & RendererData::Flag_Ready) != 0;
-}
-
 /// The draw pass in the resource's file
 inline u32 GetResourceDrawPass(const RendererResource& resource) {
     if (const ShaderResourceBase* pCommon = GetCommonResource(resource)) return static_cast<u32>(pCommon->drawPass);
@@ -215,6 +214,9 @@ inline u32 GetResourceDrawPass(const RendererResource& resource) {
             return 0;
     }
 }
+
+/// vfx_renderer_program_bind (vfx_Renderer.cpp): the program, then the draw modules' and the callbacks' binds
+void BindProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pProgram, RenderInfo& info);
 
 /// vfx_Renderer.cpp: the buffers of an emitter and its set
 void BindEmitterC14Buffers(nn::gfx::CommandBuffer* pCmd, const RenderInfo& info, const VariationRecord& variation, s32 copy);

@@ -502,10 +502,18 @@ public:
         return ((m_VariationBits >> (static_cast<u32>(variation) & 31u)) & 1u) != 0;
     }
 
-    /// The draw of its kind (vtable +0x2b8); the base draws what gsys' renderers and the stripes B and C draw
-    virtual void Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// The draw of its kind (vtable +0x2b8; the base's f_81252340 draws nothing)
+    virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
     /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    /// The draw modules' draw events, each over its list (vtable +0x500 to +0x528; the modules' +0x340 to +0x368):
+    /// the checks stop at the first false and say true for none
+    void PrepareModules(RenderInfo& info);
+    bool CheckModules(RenderInfo& info);
+    bool CheckCommandModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    void ProgramBindModules(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pProgram, RenderInfo& info);
+    void DrawSetupModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    void AfterDrawModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     /// The mesh a module makes, or null
     Primitive* FindModulePrimitive(RenderInfo& info) const;
     s32 ModifyInstanceCount(s32 count, RenderInfo& info) const;
@@ -666,7 +674,6 @@ void BindResourceTextures(nn::gfx::CommandBuffer* pCmd, const ResourceArray<Text
 bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
 
 /// vfx_particle_renderer_draw
-void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info);
 
 struct RendererLayoutAssert {
     static_assert(NN_OFFSETOF(ParticleRenderer, m_pParticleRotate) == 0x1a0);

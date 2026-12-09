@@ -365,12 +365,13 @@ void StripeCRenderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
 namespace {
 
 template <typename Resource>
-void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    constexpr u32 kAllStages = 0x1ff;
+void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pEngineCmd, Renderer* pRenderer, RenderInfo& info) {
     const s8 variationIndex = resource.variationIndex[info.variation];
     if (variationIndex < 0) return;
     const VariationRecord& variation = resource.variations.pItems[variationIndex];
-    pCmd->SetShader(variation.pShader, kAllStages);
+    BindProgram(pEngineCmd, pRenderer, variation.pShader, info);
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pEngineCmd);
+    nn::gfx::CommandBuffer* pCmd = &command;
     BindRenderState(pCmd, &resource.states.blendState, &resource.states.depthStencilState, &resource.states.rasterizerState);
     if (!BindViewBlock(pCmd, info, variation.viewSlots, resource.viewBlockAlignment)) return;
     BindSystemTextures(pCmd, info, variation.frameBufferSlots, variation.depthBufferSlots, variation.curlNoiseSlots);
@@ -380,12 +381,12 @@ void BindStripe(const Resource& resource, nn::gfx::CommandBuffer* pCmd, RenderIn
 
 }  // namespace
 
-void BindStripeResource(const RendererResource& resource, nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    if (GetRendererKind(resource) == RendererKind::StripeA) {
-        BindStripe(static_cast<const StripeAResource&>(resource), pCmd, info);
-    } else {
-        BindStripe(static_cast<const StripeBResource&>(resource), pCmd, info);
-    }
+void StripeAResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const {
+    BindStripe(*this, pCmd, pRenderer, info);
+}
+
+void StripeBResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const {
+    BindStripe(*this, pCmd, pRenderer, info);
 }
 
 // f_81297fd0: the renderer and its points in the emitter's memory (else 0x400 bytes from the sets' heap)

@@ -11,6 +11,10 @@
 #include "nn/vfx/vfx_LinearAllocator.h"
 #include "nn/vfx/vfx_ValueSource.h"
 
+namespace nn::gfx {
+class CommandBuffer;
+}
+
 namespace nn::vfx {
 
 class Primitive;
@@ -168,6 +172,10 @@ public:
     // Whether a module or a variation reads the frame (+0x340) or the depth buffer (+0x348)
     virtual bool UsesFrameBuffer() const { return false; }
     virtual bool UsesDepthBuffer() const { return false; }
+    /// Whether its file's renderer can draw (+0x320, f_81255190 in every resource: the base's below)
+    virtual bool IsReady() const { return false; }
+    /// Its program, states and buffers for a draw (+0x358; the base's f_81255280 binds nothing)
+    virtual void Bind(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) const {}
 
     // Its values: "<its class>/<name>" among its owner's (vfx_RendererInit.cpp)
     FindResult FindFloat(const f32** ppOut, std::string_view name) override;
@@ -219,6 +227,9 @@ struct ShaderResourceBase : public RendererResource {
     s32 GetDrawPass() const override { return drawPass; }                     // f_81290e10
     bool UsesFrameBuffer() const override;                                    // f_81290b20
     bool UsesDepthBuffer() const override;                                    // f_81290c00
+    bool IsReady() const override {                                           // f_81255190
+        return pData != nullptr && (pData->flags & RendererData::Flag_Ready) != 0;
+    }
 
 protected:
     ~ShaderResourceBase() = default;
@@ -278,6 +289,8 @@ struct ParticleResource : public ShaderResourceBase {
     bool Init(const RendererData& data, const RendererResourceInitInfo& info);
 
     bool IsDisabled() const override { return isDisabled != 0; }              // f_81290730
+    /// vfx_particle_renderer_draw (vfx_Renderer.cpp): the variation's program, states, buffers and mesh
+    void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
 
 protected:
     ~ParticleResource() = default;

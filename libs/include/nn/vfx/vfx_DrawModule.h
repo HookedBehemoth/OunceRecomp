@@ -7,6 +7,11 @@
 #include "nn/types.h"
 #include "nn/vfx/vfx_ValueSource.h"
 
+namespace nn::gfx {
+class CommandBuffer;
+class Shader;
+}
+
 namespace nn::vfx {
 
 class Renderer;
@@ -86,6 +91,13 @@ public:
     virtual void OnCalc(f32 step, RendererCalcInfo&) {}                // +0x318
     virtual void OnPostCalc(f32 step, RendererPostCalcInfo&) {}        // +0x320
     virtual void OnGpuWrite(GpuWriteInfo&) {}                          // +0x330
+    // The draw events (the base's f_81257680, f_81257690, f_812576a0 ...; no module of the game has them)
+    virtual void OnPrepare(Renderer*, RenderInfo&) {}                                        // +0x340
+    virtual bool Check(Renderer*, RenderInfo&) { return false; }                             // +0x348
+    virtual bool CheckCommand(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) { return true; }   // +0x350
+    virtual void OnProgramBind(nn::gfx::CommandBuffer*, Renderer*, const nn::gfx::Shader*, RenderInfo&) {}   // +0x358
+    virtual void OnDrawSetup(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}             // +0x360
+    virtual void OnAfterDraw(nn::gfx::CommandBuffer*, Renderer*, RenderInfo&) {}             // +0x368
     virtual Primitive* FindPrimitive(RenderInfo&) { return nullptr; }       // +0x370: the mesh it makes
     virtual s32 ModifyInstanceCount(s32 count, RenderInfo&) { return count; }      // +0x378
 

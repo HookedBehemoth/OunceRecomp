@@ -207,31 +207,27 @@ bool BindParticleState(const ParticleResource* pRes, s32 variationIndex, nn::gfx
     return true;
 }
 
-namespace {
-
-/// Binds what the renderer's resource has (the kinds not here have nothing)
-void BindResource(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info) {
-    const RendererResource& resource = *renderer.GetResource();
+// vfx_renderer_program_bind: the program, then the draw modules' and the callbacks' program binds
+void BindProgram(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, const nn::gfx::Shader* pProgram, RenderInfo& info) {
+    constexpr u32 kAllStages = 0x1ff;
     nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-    switch (GetRendererKind(resource)) {
-        case RendererKind::Particle:
-            BindParticleResource(static_cast<const ParticleResource&>(resource), pCmd, &renderer, info);
-            break;
-        case RendererKind::StripeA:
-        case RendererKind::StripeB:
-        case RendererKind::StripeC:
-            BindStripeResource(resource, &command, info);
-            break;
-        case RendererKind::RadialBlur:
-        case RendererKind::Volume:
-            gsys::BindVfxMeshResource(resource, renderer.FindModulePrimitive(info), &command, info);
-            break;
-        case RendererKind::Other:
-            break;
+    command.SetShader(pProgram, kAllStages);
+    pRenderer->ProgramBindModules(pCmd, pProgram, info);
+    System& system = *info.pSystem;
+    if (!system.HasProgramBindCallbacks()) return;
+    // vfx_callback_program_bind: each object's two binds, the second with the draw's arguments
+    for (CallbackObject* pObj : system.ProgramBindCallbacksRef()) {
+        pObj->OnProgramBind(pCmd, pRenderer, const_cast<nn::gfx::Shader*>(pProgram), info);
+        CallbackDrawArgs args = System::BuildCallbackDrawArgs(info);
+        pObj->OnProgramBindArgs(pCmd, pRenderer, const_cast<nn::gfx::Shader*>(pProgram), args);
     }
 }
 
-}  // namespace
+// f_802fd740 / f_802fd370
+void MeshResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const {
+    nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
+    gsys::BindVfxMeshResource(*this, pRenderer->FindModulePrimitive(info), &command, info);
+}
 
 void BindVertexBuffers(nn::gfx::CommandBuffer* pCmd, const VariationRecord& variation, const Primitive* pPrimitive,
                        const RenderInfo& info) {
@@ -264,6 +260,42 @@ Primitive* Renderer::FindModulePrimitive(RenderInfo& info) const {
     return nullptr;
 }
 
+void Renderer::PrepareModules(RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::Prepare)]) m_ppModules[index]->OnPrepare(this, info);
+}
+
+bool Renderer::CheckModules(RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::Check)]) {
+        if (!m_ppModules[index]->Check(this, info)) return false;
+    }
+    return true;
+}
+
+bool Renderer::CheckCommandModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::CheckCommand)]) {
+        if (!m_ppModules[index]->CheckCommand(pCmd, this, info)) return false;
+    }
+    return true;
+}
+
+void Renderer::ProgramBindModules(nn::gfx::CommandBuffer* pCmd, const nn::gfx::Shader* pProgram, RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::ProgramBind)]) {
+        m_ppModules[index]->OnProgramBind(pCmd, this, pProgram, info);
+    }
+}
+
+void Renderer::DrawSetupModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::DrawSetup)]) {
+        m_ppModules[index]->OnDrawSetup(pCmd, this, info);
+    }
+}
+
+void Renderer::AfterDrawModules(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
+    for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::AfterDraw)]) {
+        m_ppModules[index]->OnAfterDraw(pCmd, this, info);
+    }
+}
+
 s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) const {
     for (const u8 index : m_ModuleLists[static_cast<u8>(ModuleSlot::InstanceCount)]) {
         count = m_ppModules[index]->ModifyInstanceCount(count, info);
@@ -273,8 +305,9 @@ s32 Renderer::ModifyInstanceCount(s32 count, RenderInfo& info) const {
 
 bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     if (!TestBit64(info.methodMask, info.rendererPass)) return false;
-    if (info.pEmitterSet->IsOwnerGated() && (m_pResource == nullptr || !IsResourceReady(*m_pResource))) return false;
-    BindResource(pCmd, *this, info);
+    if (info.pEmitterSet->IsOwnerGated() && (m_pResource == nullptr || !m_pResource->IsReady())) return false;
+    m_pResource->Bind(pCmd, this, info);
+    DrawSetupModules(pCmd, info);
 
     System& system = *info.pSystem;
     // vfx_callback_renderer_bind: each object's two binds, the second with the draw's arguments
@@ -302,20 +335,17 @@ bool Renderer::SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
     return true;
 }
 
-void BindParticleResource(const ParticleResource& resource, nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) {
-    constexpr u32 kAllStages = 0x1ff;
-    const s8 variationIndex = resource.variationIndex[info.variation];
-    if (variationIndex < 0) return;
-    const VariationRecord& variation = resource.variations.pItems[variationIndex];
-
-    // (No module and no callback of the game does anything when a program is bound)
+void ParticleResource::Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const {
+    const s8 index = variationIndex[info.variation];
+    if (index < 0) return;
+    const VariationRecord& variation = variations.pItems[index];
+    BindProgram(pCmd, pRenderer, variation.pShader, info);
     nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-    command.SetShader(variation.pShader, kAllStages);
-    if (!BindParticleState(&resource, variationIndex, &command, info)) return;
+    if (!BindParticleState(this, index, &command, info)) return;
 
     // A module's mesh, else the renderer's own
     const Primitive* pModulePrimitive = pRenderer->FindModulePrimitive(info);
-    BindVertexBuffers(&command, variation, pModulePrimitive != nullptr ? pModulePrimitive : resource.pPrimitive, info);
+    BindVertexBuffers(&command, variation, pModulePrimitive != nullptr ? pModulePrimitive : pPrimitive, info);
 }
 
 bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
@@ -347,21 +377,6 @@ bool ParticleRenderer::DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& i
         DrawPrimitive(&command, pPrimitive, ModifyInstanceCount(live, info), 0, info);
     }
     return true;
-}
-
-void Renderer::Draw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info) {
-    const RendererKind kind = GetRendererKind(*m_pResource);
-    if (kind == RendererKind::Other) return;
-    if (!SetupDraw(pCmd, info)) return;
-    void* pNvnCommands = pCmd->GetNativeCommandBuffer();
-    switch (kind) {
-        case RendererKind::RadialBlur: {
-            nn::gfx::CommandBuffer command = nn::gfx::CommandBuffer::Wrap(*pCmd);
-            gsys::DrawVfxRadialBlur(*this, &command, info);
-            break;
-        }
-        default: break;   // (a volume's draw is its set-up)
-    }
 }
 
 }  // namespace nn::vfx
