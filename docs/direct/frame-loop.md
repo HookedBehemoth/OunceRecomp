@@ -6,6 +6,10 @@ mark in the frame. For the path from process start to the first frame, see [boot
 
 The function names below are labels from `games/oot/labels.txt`; search that file for a label to find its address.
 
+The loop, its threads and its stages are the game's. The render jobs, the layer lists and the functions of steps 3 to 5
+and of the Presentation Thread run libs' code ([the frame spine](../graphics/seam/frame-spine.md),
+`libs/include/agl/agl_DisplayFrame.h`), in the same order.
+
 ## The threads that do the frame's work
 
 Steady play has about 84 guest threads, but the frame's work runs on a few of them:
@@ -51,8 +55,7 @@ queue heads and the gate primary, places a fence, then polls the gate event in 1
 signal. Then it presents (`frame_queue_present`) and signals the present-done event that step 3 of the next frame
 waits for.
 
-In the back end, everything is recorded by the time the Presentation Thread submits. The submit only orders the chunks
-and hands them to the sender thread; see [the back end's architecture](architecture.md#submission).
+In the back end, everything is recorded by then; see [the back end's architecture](architecture.md#submission).
 
 ## Inside stage C
 
@@ -64,7 +67,7 @@ calc jobs -> join -> render-job loops (x6) -> join -> layer lists (x6) -> join
 
 The layer phase opens only when every render-job loop has ended. It must: the layers change view state the jobs read; see
 [render jobs](jobs.md#the-layers-wait-for-the-jobs). One layer, the 3D layer, is much longer than the others and records
-alone at the end of the stage (about 2 ms of 7.4 in the market).
+alone at the end of the stage.
 
 **The calc jobs** run one function on all six threads. The occlusion grid is built by one thread while the other five
 poll with 20 µs sleeps; the shape culling then spreads over all six.
@@ -82,9 +85,6 @@ tasks on the BaseProc executors; see [Havok](havok.md).
 | a frame | entry of `frame_global_step` |
 | the frame's CPU work ends | the tail `nvnEventSignal(value 1)` of `frame_end_wait_and_gate` |
 | a job stage | entry and return of `job_graph_run_and_join` on the main thread |
-| one render job | `render_job_record` (already hooked by `games/oot/patches/eng_jobs.c`) |
+| one render job | `render_job_record` (replaced by `games/oot/patches/eng_jobs.c`, which runs libs' recorder) |
 | present wait and acquire | `frame_wait_present_acquire` |
 | present | `frame_present_submit` on the Presentation Thread |
-
-To see the frame's critical path, run with `debug.crit`: it writes `crit.bin` in the run folder, and
-`tools/crit_path.py` reads it.

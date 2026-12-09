@@ -5,7 +5,8 @@ follow those events without keeping a CPU copy of any texel. Read it before you 
 `games/oot/patches/texdata.c`, `games/oot/patches/tex_dedup.c` or the back end's image lifetime (`renderer/vk_image.cpp`).
 
 The game's texture code is agl's `TextureDataMgr`. Its functions carry the prefixes `texdata_`, `texheap_`, `texres_`
-and `gfx_texture_` in `games/oot/labels.txt`.
+and `gfx_texture_` in `games/oot/labels.txt`. It is still the game's code; libs has its types
+(`libs/include/agl/agl_TextureData.h`).
 
 ## How the game streams textures
 

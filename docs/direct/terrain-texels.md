@@ -5,7 +5,7 @@ font glyph cache and the textures the game fills through NVN's texel calls. Read
 garbage or a placeholder, or before you add a patch that hands texels to the back end.
 
 The rule behind all of them: the back end never reads texture storage in guest memory. Texels reach an image only
-through an NVN call the host forwards or through a game patch that hands the bytes over (`gpu_texels`).
+through an NVN call or through a game patch that hands the bytes over (`gpu_texels`).
 
 ## Terrain tiles
 
@@ -31,22 +31,11 @@ at boot, 6 at each scene load).
 
 ## The font glyph cache
 
-Each text box has its own small pitch-linear R8 glyph texture. When the box is laid out again,
-`ui_text_box_glyphs_update` resets the texture's shelf packer and plots every glyph again (`ui_text_glyphs_rebuild`):
-it clears each cell and plots the glyph into it with plain CPU stores. No NVN call carries those bytes, and on the
-console a rebuild costs no GPU work.
-
-The patches in `games/oot/patches/assets.c` work like this:
-
-- The shelf packer and the plot note each cell. When the update returns, all the cells of a texture go up as one
-  region upload.
-- `ui_text_box_set_string` lays the box out again even when the text is the one the box already holds. The Options
-  screen's button rows (amiibo, ZELDA NOTES) set their text every frame, so their boxes were rebuilt and uploaded
-  every frame. A set of the same text (the same pointer and length, and the same bytes as at the box's last set) now
-  returns the way the setter does when a relayout is already pending, and raises nothing.
-
-The labels start with `font_` and `ui_text_`. The 10 s `assets:` line counts the glyph cells, the uploads, the
-updates that plotted, and the texts set again unchanged.
+Each text box has its own small R8 glyph texture. The game plots its glyphs with plain CPU stores, which no NVN call
+carries. libs plots them into its own memory instead and sends the texels that changed with an NVN copy
+(`GlyphTexture`, `libs/include/ui2d/ui2d_GlyphTexture.h`; hooked in `games/oot/patches/ui_spine.c`; see
+[ui2d](../../libs/docs/ui2d.md)). The labels start with `font_` and `ui_text_`. The 10 s `assets:` line counts the
+glyph cells and the uploads.
 
 ## Texels through NVN calls
 
@@ -58,9 +47,8 @@ These need nothing special: the bytes arrive linear in the call, and the back en
 
 ## Texture storage used as plain memory
 
-The SMAA pass allocates `ndsr::smaa_edge_list` as a texture only for its memory: it takes the texture's storage
-address with `nvnTextureGetTextureAddress` and uses it as a buffer, and never binds the handle. No patch handles this
-yet; it is on the open-work list in [the direct back end plan](../direct-backend-plan.md).
+The SMAA pass uses the storage of a texture, `ndsr::smaa_edge_list`, as a buffer and never binds the handle. It is on
+the open-work list in [the direct back end plan](../direct-backend-plan.md).
 
 ## Find a new CPU writer
 

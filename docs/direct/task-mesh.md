@@ -18,7 +18,7 @@ pieces of work:
 A compute step cannot run inside a rendering. In a job, the step is recorded into two plain secondaries that the layer
 list executes at the job's call, before the job; in a layer list, the rendering is ended before the step and begun
 again after it. For an indirect draw the task count is known only on the GPU, so a one-invocation compute step
-(`shaders/task_prep.comp`) reads the game's record first.
+(`renderer/shaders/task_prep.comp`) reads the game's record first.
 
 Folding the task stage into the mesh stage is not possible: one task workgroup feeds up to 32 mesh workgroups of up to
 126 vertices each, past the mesh output limits.

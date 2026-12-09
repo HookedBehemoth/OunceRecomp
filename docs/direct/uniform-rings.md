@@ -13,8 +13,8 @@ This page describes how OoT's uniform data reaches the GPU. How the pools are ba
 
 `cull_query_block_alloc` (0x8366d570, also inlined at 0x83647b20) makes report slots and storage, not uniform buffers.
 
-**Object blocks.** A block holds copies × elements members. The byte at +0x4a holds the copy count (low nibble) and the current
-copy (high nibble). An owner flips the copy right before it writes, so it never writes the copy bound last frame. Static
+**Object blocks** (`agl::UniformBlock`, `libs/include/agl/agl_DrawContext.h`). An owner flips the copy right before it
+writes, so it never writes the copy bound last frame. Static
 models have one copy. Blocks at 60 fps:
 
 | Block | Size | Writers |
@@ -29,7 +29,7 @@ models have one copy. Blocks at 60 fps:
 Camera, shape and skeleton blocks are written after their binds are recorded and before the frame's gate. Code that reads
 uniform contents when a bind is recorded gets them wrong.
 
-**The ring.** `ubo_ring_16mb` bumps an offset with a compare-and-swap and starts again at 0 when a request does not fit. Nothing
+**The ring** (`agl::UniformRing`, `libs/include/agl/agl_UniformRing.h`). `ubo_ring_16mb` bumps an offset with a compare-and-swap and starts again at 0 when a request does not fit. Nothing
 fences it against the GPU: 16 MB lasts several hundred frames. The data is complete when the call returns.
 
 ## How far the GPU runs behind

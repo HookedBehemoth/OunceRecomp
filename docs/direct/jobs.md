@@ -1,7 +1,7 @@
 # Render jobs
 
-This page explains how the game's render jobs become Vulkan secondary command buffers, and which game patches make
-that possible. Read it before you change the job recorder hook, the pass format table or any of the job patches.
+This page explains how the game's render jobs become Vulkan secondary command buffers, and what makes that possible.
+Read it before you change the job recorder, the pass format table or any of the job patches.
 
 ## What a render job is
 
@@ -25,8 +25,10 @@ its pass even allocates its targets. Everything on this page follows from that.
   and records the pass itself through the game's inline path, on its own thread. The next frame records jobs. No job is
   ever recorded against a guessed format.
 
-Code: `games/oot/patches/eng_jobs.c` (the recorder hook), `games/oot/patches/passes.c` (the key and the inline path), the job half of
-`renderer/vk_pass.cpp`. Log lines: "direct patch passes" and the back end's "jobs a frame" line.
+Code: `games/oot/patches/eng_jobs.c` replaces the recorder and runs libs' (`libs/src/gsys/gsys_RenderJob.cpp`);
+`libs/src/ounce/ounce_Passes.cpp` has the miss and the inline path (`passes_recorder`), `libs/src/ounce/ounce_RenderLists.cpp`
+the job lists' tracking, and `renderer/vk_pass.cpp` the format table (`key_put`). Log lines: "direct patch passes" and
+the back end's "jobs a frame" line.
 
 ## What a job inherits
 
@@ -46,7 +48,9 @@ Vulkan secondary starts from nothing. The game's jobs set almost everything them
 ## Work moved out of jobs
 
 A few jobs record work that a rendering secondary cannot hold: event waits, barriers and the occlusion-grid dispatch.
-`games/oot/patches/job_sync.c` keeps that work out of the job and records it on the layer list that calls the job:
+That work is kept out of the job and recorded on the layer list that calls the job: by `agl::JobWork`
+(`libs/include/agl/agl_JobWork.h`) for libs' jobs, by `games/oot/patches/job_sync.c` for the game's functions
+that libs' jobs still call:
 
 | Work | Where it goes |
 |---|---|
@@ -62,21 +66,17 @@ The kept work belongs to the job's view record until that view's next job call, 
 a game frame's recording can straddle a present. Kept work that is dropped instead lets the job's draws run before the
 culling they wait for, and the culled vegetation is drawn from the list copy the culling has not written yet.
 
-Log line: "direct patch job sync" (work kept and placed a frame, by kind).
-
 ## The layers wait for the jobs
 
-The layer lists open only after every render-job loop has ended, as the game orders it. A patch (`layer_ahead.c`,
-removed) once ran the 3D layer while the jobs were still recording. That is wrong: the layer changes the main view while
-the jobs read it. For example, `pass_snapshot` puts its own light cluster block into the view's +0x540 for a while. Jobs
-bound that small block with the main camera's grid, and their shaders read far past its end (the Forest Temple's GPU page
-faults).
+The layer lists open only after every render-job loop has ended, as the game orders it. Do not run the 3D layer while
+the jobs still record (a removed patch did): the layer changes the main view while the jobs read it. For example,
+`pass_snapshot` puts its own light cluster block into the view's +0x540 for a while. Jobs bound that small block with
+the main camera's grid, and their shaders read far past its end (the Forest Temple's GPU page faults).
 
 ## Check that the job patches apply
 
-Run with `debug.logpatch`. Every 600 presents each patch logs one line ("direct patch passes", "mesh
-binds", "job sync"). In steady play, the "passes" line shows no inline passes of keys a recorder asked
-for, except on a key's first frame.
+Run with `debug.logpatch`. In steady play, the "direct patch passes" line shows no inline passes of keys a recorder
+asked for, except on a key's first frame.
 
 ## Things that will surprise you
 

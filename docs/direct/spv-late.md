@@ -36,7 +36,7 @@ command) but off: it made some stages spill more.
 
 | Switch | Effect |
 |---|---|
-| `debug.nolate` | the translator's order, unchanged (a diagnosis) |
+| `debug.nolate` | the translator's order, unchanged (a diagnosis); refused unless `debug.nolate_unsafe` is set too |
 | `debug.latevertex` | the pass on vertex stages too (a trial; off by default) |
 
 The pass runs before the driver compiles a stage, so its result is in the driver binaries the caches keep. The pass's source is part of the shader stamp, and both

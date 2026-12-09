@@ -12,18 +12,18 @@ point, on the calling thread, the record goes to the back end in the format of `
 interface is `renderer/api/vk_list_api.h` on its side and `runtime/renderer.h` on the host's.
 
 NVN alone does not say everything the back end needs. For example, a render job's command list is anonymous. Each
-missing fact comes from a hook on the engine function that has it:
+missing fact comes from the engine code that has it: libs' code, or a hook on the game's function:
 
 | NVN lacks | Taken from |
 |---|---|
 | which pass a render job belongs to | the job recorder's pass key ([render jobs](jobs.md)) |
-| the job's target formats | a table keyed by the pass key, filled where the layer lists call their jobs |
+| the job's target formats | a table keyed by the pass key, filled where the layer lists call their jobs (`renderer/vk_pass.cpp`) |
 | what kind of list a recording is | the caller of `BeginRecording` |
 | final deferred texture handles | a copy at the guest's submit |
-| whether a texture's image exists | the texture loader and the render-target allocator hooks, at registration |
+| whether a texture's image exists | the texture loader hooks and libs' render-target allocator, at registration |
 | report values | the GPU, written to guest memory |
 
-When a command needs something NVN does not carry, hook the engine function that has it. Never infer it at submit.
+When a command needs something NVN does not carry, take it from the engine code that has it. Never infer it at submit.
 
 ## What a command list becomes
 
@@ -104,8 +104,9 @@ the background.
 - **Asset textures** are images made at registration from the prepared pack (`ounce tool textures`). The loader
   hook skips the game's texel copy, so guest texel pages stay unbacked. The back end follows the game's own texture
   events and frees an image when the game destroys its texture. See [texture streaming](texture-streaming.md).
-- **Render targets** have an image per stable slot of the game's allocator (`games/oot/patches/rt_slots.c`). Transient targets live
-  in one constant allocation; see [the transient pool](transient-pool.md) and [render targets](render-targets.md).
+- **Render targets** have an image per stable slot of libs' allocator (`libs/src/agl/agl_DynamicTexturePlaces.cpp`).
+  Transient targets live in one constant allocation; see [the transient pool](transient-pool.md) and
+  [render targets](render-targets.md).
 - **Terrain tiles and other CPU-written texels** arrive linear and are copied into the image at the call; see
   [terrain tiles and CPU texels](terrain-texels.md).
 
@@ -143,12 +144,11 @@ Each recording thread has a command pool, a frame arena, query pools and a task 
 rotation. A slot is reset as a whole once the GPU is past its last submission. A list kept alive longer (a pause, for
 example) sets its slot aside, and the thread gets one slot more (`renderer/vk_cmd.h`).
 
-## Engine code replaced above NVN
+## Engine code above NVN
 
-| What | Why NVN cannot stay |
-|---|---|
-| texture loading | it keeps a resident CPU copy of every texel |
-| render-target placement (`games/oot/patches/rt_slots.c`) | the game makes new objects at new addresses every frame |
+The frame above NVN is libs' code, run by `hrhost/` ([the frame spine](../graphics/seam/frame-spine.md)). Texture
+loading stays a hook on the game (`games/oot/patches/assets.c`), because the game's loader keeps a resident CPU copy of
+every texel.
 
 The game patches the back end relies on are declared in `games/oot/patches`. To list every patch and the site it
 applies to, run `ounce/target/release/ounce-lift scan --game games/oot`.

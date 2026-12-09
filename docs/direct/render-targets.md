@@ -2,7 +2,7 @@
 
 This page explains where the game's render targets come from, what sets their sizes and formats, which switches change
 them, and where the host can take control. Read it before you change an output size, the shadow resolution, the
-upscaling path or `games/oot/patches/rt_slots.c`. How transient targets get device memory is in
+upscaling path or libs' render-target allocator. How transient targets get device memory is in
 [the transient pool](transient-pool.md).
 
 ## Sizes
@@ -37,14 +37,10 @@ Every render target the game makes in play comes from agl's dynamic texture allo
 `games/oot/labels.txt`). Its descriptor carries the target's name, format, type, size, depth or layers and levels. A
 flag marks a target as transient: it is freed within the frame (`dta_free`). Without the flag it is persistent.
 
-The host hooks the allocator in `games/oot/patches/rt_slots.c`:
-
-- Transient targets get a stable slot each, so a logical target lands at the same address every frame. In direct mode
-  the slots are the [transient pool](transient-pool.md).
-- Local shadow maps get their size rounded up to a size class (below).
-- Persistent targets are left to the game.
-
-To log every slot made, with its name, size and format, run with `rt.log`.
+libs has the allocator (`agl::DynamicTextureAllocator`, `libs/src/agl/agl_DynamicTextureAllocator.cpp`). Transient
+targets get a stable slot each (`libs/src/agl/agl_DynamicTexturePlaces.cpp`), so a logical target lands at the same
+address every frame; the slots are the [transient pool](transient-pool.md). Persistent targets are placed as the game
+places them.
 
 ## What the targets are
 
@@ -72,15 +68,16 @@ target is a screen-space mask, not a normals target.
 
 A local shadow map lives for one frame: it is allocated when the local-shadow pass records, sampled by the deferred
 lighting in the same frame, and freed at the view's last pipeline stage. Its viewport comes from the target's own
-width, so a larger map is drawn whole. The host rounds each light's map up to a size class (256, 384, 512, 640, 768,
-1024, 1280, 1536, 2048, 2432) and keeps a light in its class until it needs a larger one or falls to 90% of the class
-below. That keeps the number of distinct shapes small. `rt.quant=0` turns the classes off.
+width, so a larger map is drawn whole. libs rounds each light's map up to a size class (`kSizeClasses` in
+`libs/src/gsys/gsys_LocalShadowMap.cpp`) and keeps a light in its class until it needs a larger one or falls to 90% of the
+class below. That keeps the number of distinct shapes small. `rt.quant=0` turns the classes off.
 
 Shadow filter widths are in texels, so a larger map gives a narrower penumbra unless the filter scales with it.
 
-The graphics options scale both kinds (`games/oot/patches/graphics.c`). The sun's scale multiplies the six cascade
-sizes of the quality table, and the next frame's array has the new size. The local lights' scale multiplies the size
-a light wants before its size class, up to 4096. Both change live. The static sun shadow keeps its size.
+The graphics options scale both kinds (`games/oot/patches/graphics.c`; libs applies them). The sun's scale multiplies
+the six cascade sizes of the quality table. The local lights' scale multiplies the size a light wants before its size
+class, up to 4096. A scale above the boot one waits for the next start, because the render-target pool is sized at
+boot for it. The static sun shadow keeps its size.
 
 ## Upscaling
 

@@ -1,8 +1,10 @@
 # Engine classes behind the GPU memory blocks
 
 This page describes the agl and gsys classes that hold GPU memory, in OoT, DKB and MKW. Their users are in
-[pool users](pool-users.md); how a pool is backed is in [memory](../graphics/memory.md). libs has the classes themselves
-(`UniformBlock` in `libs/include/agl/agl_DrawContext.h`).
+[pool users](pool-users.md); how a pool is backed is in [memory](../graphics/memory.md). libs has OoT's classes
+themselves: `UniformBlock` and `ShaderStorageBlock` (`libs/include/agl/agl_DrawContext.h`), `UniformRing`
+(`agl_UniformRing.h`), `DepthBufferEx` (`agl_OcclusionDepth.h`) and `gsys::GpuCull` (`gsys_GpuCull.h`). This page keeps
+what holds across the games.
 
 Class names come from the games' `getName` strings and from the TOTK headers in
 [aquacluck/ghidra_scripts](https://github.com/aquacluck/ghidra_scripts) (`dt_totk_gdt_export`). That export has no licence:
@@ -43,7 +45,7 @@ and a count that the CPU sets. A list declares up to 12 members: mesh draw recor
 
 ## agl::utl::DynamicUniformBlockAllocator
 
-A 16 MB ring, an array of slot objects, a slot index and the ring's offset, at the same places in OoT, DKB and TOTK.
+libs: `agl::UniformRing`. The ring, its slots, the slot index and the offset are at the same places in OoT, DKB and TOTK.
 `agl_dynamic_uniform_block_init` makes it. `ubo_ring_16mb` (DKB: `ubo_ring_alloc`) bumps the offset, copies the caller's data
 in and hands out a slot: 72 calls in OoT, 101 in DKB. See [uniform data](uniform-rings.md).
 

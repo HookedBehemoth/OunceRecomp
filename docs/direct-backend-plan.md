@@ -10,8 +10,10 @@ works, see [the back end's architecture](direct/architecture.md); for what is kn
 The direct back end is the only renderer in the tree. It records the game's NVN commands as Vulkan commands. NVN is the
 console's graphics API; the back end replaces it on a PC with Vulkan.
 
-- It lives in `renderer` and builds as `ounce_renderer.so`, which `runtime/rx_backend.c` loads.
-- It shares its interface with the host through `renderer/api` (`vk_api.h`, `rx_nvn.h`) and `renderer/api/vk_list_api.h`.
+- It lives in `renderer`. It shares its interface with the host through `renderer/api` (`vk_api.h`, `rx_nvn.h`,
+  `vk_list_api.h`); the host's side of `vk_api.h` is `libs/src/ounce/ounce_RxBackend.cpp`.
+- The engine code above NVN is libs' (`libs/`), run in the game by `hrhost/` ([the module in the game's
+  process](graphics/hr-in-process.md)).
 - It targets one PC: an AMD RX 6950 XT on Mesa's RADV driver, with every extension Mesa offers. RADV is Mesa's Vulkan
   driver for AMD GPUs.
 - It runs one game build, the one `games/oot/game.toml` names.
@@ -27,12 +29,12 @@ again, and no step looks back to decide what an earlier command was.
 3. **Known when recorded.** If a command needs data that is not final when it is recorded, move the data: to load time,
    to a read on the GPU, or to one flat copy at the guest's submit. Never add a per-draw step at submit.
 4. **Prepare offline.** The romfs can be changed. If a build-time tool can remove a problem, don't solve it at run time.
-5. **Cut at the NVN call.** Replace engine code above NVN only where NVN's semantics force a CPU readback, a copy or a
-   serial order.
+5. **Cut at the NVN call.** The back end starts at the NVN call. What it needs from above NVN comes from libs or a game
+   patch, never from looking back at earlier commands.
 6. **No second renderer in the process.** Checks use stored reference pictures, the Vulkan validation layers, counters
    and GPU asserts.
 7. **Patch the game, not the back end.** The back end implements what Vulkan needs, plainly. When the game does
-   something awkward for it, fix it with a patch of the game (a patch declaration from `runtime/patch.h` in
+   something awkward for it, fix it in libs, with a patch of the game (a patch declaration from `runtime/patch.h` in
    `games/<game>/patches/`), a replaced shader, or changed romfs data. The back end gets no special case for one pass, one
    program or one call site.
 
@@ -47,15 +49,11 @@ Each item is open at the time of writing. Remove an item when you close it.
 - **Eviction destroys textures still drawn.** The VRAM eviction patch (`games/oot/patches/texdata.c`, a 1.5 GB margin) can
   destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
   image sampled"). Fix the patch so it does not, or lower the margin.
-- **A frame at each step up of the dynamic resolution** (the game's own path, no longer reachable: the 3D stays at the fixed scale). The first frame at a larger 3D
-  scale shows the previous picture at the old scale in the top-left part of the screen. Find which image the final
-  upscale reads on that frame: either the game's own one-frame lag, or a target made again at the larger size over the
-  old target's storage while the pass still reads the old image.
-- **The SMAA edge list.** The SMAA pass uses a transient render target's storage address as a buffer
-  (`ndsr::smaa_edge_list`). No patch gives it a buffer of its own; check what the pass reads and writes there, and give
-  it a host-owned buffer.
+- **The SMAA edge list.** libs' SMAA pass (`SmaaRenderer::DrawCompute`, `libs/src/gsys/gsys_Smaa.cpp`) allocates
+  `ndsr::smaa_edge_list` as a transient texture and uses its storage address as a buffer, as the game does. Give it a
+  buffer of its own.
 - **The dump's three damaged terrain files** draw a placeholder and stop strict mode in the market. Give them a
-  neutral record at the tile patch.
+  neutral record at the tile patch (`games/oot/patches/assets.c`).
 
 ### Stability
 
