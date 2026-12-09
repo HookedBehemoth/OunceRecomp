@@ -601,13 +601,13 @@ bool InitEmitterSetOwner(EmitterSetOwner* pOwner, const EmitterSetData& data, co
     // What sets read from it
     const ParticleAttributeBuffer& values = pOwner->attributes;
     values.FindValue(reinterpret_cast<const void**>(&pOwner->pIsBoundingDisabled),
-                     CalcNameHash("BoundingSphereInfo/IsBoundingDisabled"), AttributeType_Bool, 1);
+                     CalcNameHash("BoundingSphereInfo/IsBoundingDisabled"), AttributeType::Bool, 1);
     values.FindValue(reinterpret_cast<const void**>(&pOwner->pBoundingRadius),
-                     CalcNameHash("BoundingSphereInfo/BoundingRadius"), AttributeType_Float, 1);
+                     CalcNameHash("BoundingSphereInfo/BoundingRadius"), AttributeType::Float, 1);
     values.FindValue(reinterpret_cast<const void**>(&pOwner->pBoundingOffset),
-                     CalcNameHash("BoundingSphereInfo/BoundingOffset"), AttributeType_Float3, 1);
+                     CalcNameHash("BoundingSphereInfo/BoundingOffset"), AttributeType::Float3, 1);
     values.FindValue(reinterpret_cast<const void**>(&pOwner->pSortingOffset),
-                     CalcNameHash("EmitterSetRenderSettings/SortingOffset"), AttributeType_Float, 1);
+                     CalcNameHash("EmitterSetRenderSettings/SortingOffset"), AttributeType::Float, 1);
     if (!InitIndexSpan(&pOwner->recordIndices, allocator, data.layout)) return finish(false);
     pOwner->memorySize = CalcSetMemorySize(*pOwner);
     pOwner->gpuMemorySize = {};

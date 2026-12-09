@@ -25,10 +25,10 @@ constexpr f32 kTiny = std::bit_cast<f32>(0x29a00000u);   // g_83e604ac
 
 bool IsSet(const u8* pValue) { return pValue != nullptr && *pValue == 1; }
 
-// The particle value types the emitter's finders +0x88 / +0x90 / +0xa0 ask for (the engine numbers them 1, 2, 5)
-constexpr s32 kTypeFloat = nn::vfx::AttributeType_Float;
-constexpr s32 kTypeFloat2 = nn::vfx::AttributeType_Float2;
-constexpr s32 kTypeFloat4 = nn::vfx::AttributeType_Float4;
+// The particle value types of the module's finders +0x88 / +0x90 / +0xa0
+constexpr nn::vfx::AttributeType kTypeFloat = nn::vfx::AttributeType::Float;
+constexpr nn::vfx::AttributeType kTypeFloat2 = nn::vfx::AttributeType::Float2;
+constexpr nn::vfx::AttributeType kTypeFloat4 = nn::vfx::AttributeType::Float4;
 
 // The cut leaves of the frame before ([[foliage system]+0xf0]+0x338's gather list: the buffer not being filled)
 const FoliageGatherList* FindCutLeaves() {
@@ -147,7 +147,7 @@ public:
     bool HasParticleInitEvent() const override { return true; }   // f_82be7950
 
 private:
-    u8 Find(nn::vfx::ParticleAttributeRef* pOut, std::string_view name, s32 type) {
+    u8 Find(nn::vfx::ParticleAttributeRef* pOut, std::string_view name, nn::vfx::AttributeType type) {
         return FindParticleValue(pOut, name, type) == nn::vfx::FindResult::Found ? 1 : 0;
     }
 

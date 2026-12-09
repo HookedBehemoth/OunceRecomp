@@ -501,6 +501,22 @@ struct AttributeUpdateArgs {
 
 enum class ChannelKind : u32;   // vfx_Channel.h
 
+// A channel's type: the engine's own code, the one in the files' descriptors (AttributeChannelDesc) and the one its
+// finders compare against. Each engine finder is fixed to one type: an emitter's particle finders f_812f0b30..f_812f0e30
+// (its vtable +0x88 Float, +0x90 Float2, +0x98 Float3, +0xa0 Float4, +0xa8 Matrix, +0xb0 Int, +0xb8 Bool) and its
+// value finders f_812f0510..f_812f0a50 ask for 0, 1, 2, 3, 5, 6, 7. Scoped, so a number cannot stand in for a type.
+// (A ChannelValue's ValueType numbers the same types differently: Matrix 4, Int 5, Bool 6.)
+enum class AttributeType : s32 {
+    Float = 0,
+    Float2 = 1,
+    Float3 = 2,
+    Float4 = 3,
+    Matrix34 = 4,   // 48 bytes in the engine's size table; no finder asks for it
+    Matrix = 5,
+    Int = 6,
+    Bool = 7,
+};
+
 // One channel's description in the effect file
 struct AttributeChannelDesc {
     u64 id = 0;
@@ -508,7 +524,7 @@ struct AttributeChannelDesc {
     u32 value = 0;
 
     s32 GetKind() const { return static_cast<s32>(flags & 3); }
-    s32 GetType() const { return static_cast<s32>(flags >> 2 & 0x1f); }
+    AttributeType GetType() const { return static_cast<AttributeType>(flags >> 2 & 0x1f); }
     u32 GetOffset() const { return flags >> 7 & 0xfffff; }
     u8 GetUnk27() const { return static_cast<u8>(flags >> 27); }
     ChannelKind GetChannelKind() const { return ChannelKind(value & 0x3ff); }
@@ -542,20 +558,10 @@ struct AttributeChannel {
 };
 static_assert(sizeof(AttributeChannel) == 0x30);
 
-enum AttributeType : s32 {
-    AttributeType_Float = 0,
-    AttributeType_Float2 = 1,
-    AttributeType_Float3 = 2,
-    AttributeType_Float4 = 3,
-    AttributeType_Matrix = 5,
-    AttributeType_Int = 6,
-    AttributeType_Bool = 7,
-};
-
 class Emitter;
 
 // The bytes a value of this attribute type takes in a record (vfx_Channel.cpp)
-u32 CalcRecordSize(s32 attributeType);
+u32 CalcRecordSize(AttributeType type);
 
 // What an attribute buffer is set up for (vfx_attr_buffer_init)
 struct AttributeBufferInitInfo {
@@ -1030,7 +1036,7 @@ public:
     f32 GetParticleFloat(const ParticleAttributeRef& attr, s32 index) const;
     s32 GetParticleInt(const ParticleAttributeRef& attr, s32 index) const;
     u64 CalcChannelId(std::string_view name) const;
-    void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_AttributeBuffer.FindChannel(pOut, id, AttributeType_Float3, 1); }
+    void FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_AttributeBuffer.FindChannel(pOut, id, AttributeType::Float3, 1); }
 
     EmitterCalcType GetCalcType() const { return m_CalcType; }
     bool IsCpuEmitter() const { return m_CalcType == EmitterCalcType_Cpu; }

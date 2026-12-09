@@ -119,20 +119,20 @@ FindResult Module::FindBool(const u8** ppOut, std::string_view name) {
 }
 void Module::FindFloatChannel(FloatChannelRef* pOut, u64 id) {
     const AttributeChannel* pChannel = nullptr;
-    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float) != FindResult::Found) return;
+    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float) != FindResult::Found) return;
     pOut->pAnimation = &pChannel->value.animation;
     ReadFloatRange(pOut->range, *pChannel->pDesc);
 }
 void Module::FindFloat3Channel(Float3ChannelRef* pOut, u64 id) {
     const AttributeChannel* pChannel = nullptr;
-    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float3) != FindResult::Found) return;
+    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float3) != FindResult::Found) return;
     pOut->pAnimation = &pChannel->value.animation;
     ReadFloat3Range(pOut->range, *pChannel->pDesc);
 }
 FindResult Module::FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name) {
     const AttributeChannel* pChannel = nullptr;
     const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(GetName(), name));
-    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float3);
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float3);
     if (result != FindResult::Found) return result;
     pOut->pAnimation = &pChannel->value.animation;
     ReadFloat3Range(pOut->range, *pChannel->pDesc);
@@ -140,7 +140,7 @@ FindResult Module::FindFloat3Channel(Float3ChannelRef* pOut, std::string_view na
 }
 void Module::FindIntChannel(IntChannelRef* pOut, u64 id) {
     const AttributeChannel* pChannel = nullptr;
-    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType_Int) != FindResult::Found) return;
+    if (m_pEmitter->FindChannel(&pChannel, id, AttributeType::Int) != FindResult::Found) return;
     pOut->pChannel = reinterpret_cast<const IntChannel*>(&pChannel->value.animation);
     ReadIntRange(pOut->range, *pChannel->pDesc);
 }
@@ -159,8 +159,8 @@ FindResult Module::FindWritableFloat4(nn::util::Float4** ppOut, std::string_view
     return m_pEmitter->FindWritableFloat4(ppOut, JoinChannelPath(GetName(), name));
 }
 
-FindResult Module::FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, s32 type) {
-    return m_pEmitter->FindParticleValue(pOut, JoinChannelPath(GetName(), name), AttributeType(type));
+FindResult Module::FindParticleValue(ParticleAttributeRef* pOut, std::string_view name, AttributeType type) {
+    return m_pEmitter->FindParticleValue(pOut, JoinChannelPath(GetName(), name), type);
 }
 
 bool ModuleResource::Init(const char* pData, ModuleResourceInitInfo& info) {
@@ -276,7 +276,7 @@ void Renderer::FindParticleFloat3(ParticleAttributeRef* pOut, u64 id) { m_pEmitt
 FindResult Renderer::FindFloatChannel(FloatChannelRef* pOut, std::string_view name) {
     const AttributeChannel* pChannel = nullptr;
     const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));
-    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float);
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float);
     if (result != FindResult::Found) return result;
     pOut->pAnimation = &pChannel->value.animation;
     ReadFloatRange(pOut->range, *pChannel->pDesc);
@@ -285,7 +285,7 @@ FindResult Renderer::FindFloatChannel(FloatChannelRef* pOut, std::string_view na
 FindResult Renderer::FindFloat3Channel(Float3ChannelRef* pOut, std::string_view name) {
     const AttributeChannel* pChannel = nullptr;
     const u64 id = m_pEmitter->CalcChannelId(JoinChannelPath(m_pResource->GetName(), name));
-    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType_Float3);
+    const FindResult result = m_pEmitter->FindChannel(&pChannel, id, AttributeType::Float3);
     if (result != FindResult::Found) return result;
     pOut->pAnimation = &pChannel->value.animation;
     ReadFloat3Range(pOut->range, *pChannel->pDesc);

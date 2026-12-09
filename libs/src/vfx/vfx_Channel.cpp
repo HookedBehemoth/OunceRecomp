@@ -509,21 +509,21 @@ constexpr u64 ConstantSizes[] = {
 };
 
 // The type of a channel's value by the type in the file. < 0: none
-s32 ToValueType(s32 attributeType) {
+s32 ToValueType(AttributeType attributeType) {
     switch (attributeType) {
-    case AttributeType_Float:
+    case AttributeType::Float:
         return static_cast<s32>(ValueType::Float);
-    case AttributeType_Float2:
+    case AttributeType::Float2:
         return static_cast<s32>(ValueType::Float2);
-    case AttributeType_Float3:
+    case AttributeType::Float3:
         return static_cast<s32>(ValueType::Float3);
-    case AttributeType_Float4:
+    case AttributeType::Float4:
         return static_cast<s32>(ValueType::Float4);
-    case AttributeType_Matrix:
+    case AttributeType::Matrix:
         return static_cast<s32>(ValueType::Matrix);
-    case AttributeType_Int:
+    case AttributeType::Int:
         return static_cast<s32>(ValueType::Int);
-    case AttributeType_Bool:
+    case AttributeType::Bool:
         return static_cast<s32>(ValueType::Bool);
     default:
         return -1;
@@ -533,9 +533,10 @@ s32 ToValueType(s32 attributeType) {
 }  // namespace
 
 // The bytes a value takes in the record (the types 4 to 7 of the file are larger or smaller)
-u32 CalcRecordSize(s32 attributeType) {
+u32 CalcRecordSize(AttributeType type) {
     constexpr u32 Sizes[] = {4, 8, 12, 16, 48, 64, 4, 1};
-    return attributeType < static_cast<s32>(std::size(Sizes)) ? Sizes[attributeType] : 4;
+    const auto index = static_cast<u32>(type);
+    return index < std::size(Sizes) ? Sizes[index] : 4;
 }
 
 u64 CalcNameHash(std::string_view name) { return nn::util::CalculateFarmHashXo64(name.data(), name.size()); }

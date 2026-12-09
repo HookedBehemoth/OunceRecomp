@@ -154,7 +154,7 @@ FindResult ParticleAttributeBuffer::FindWritableValue(void** ppOut, u64 id, Attr
 
 FindResult ParticleAttributeBuffer::FindFloat(const f32** ppOut, u64 id) const {
     const void* pValue = nullptr;
-    const FindResult result = FindValue(&pValue, id, AttributeType_Float, 1);
+    const FindResult result = FindValue(&pValue, id, AttributeType::Float, 1);
     if (result == FindResult::Found) *ppOut = static_cast<const f32*>(pValue);
     return result;
 }
@@ -187,11 +187,11 @@ FindResult Emitter::FindChannel(const AttributeChannel** ppOut, u64 id, Attribut
 FindResult Emitter::FindParticleInt(ParticleAttributeRef* pOut, u64 id) {
     for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
         if (pBuffer == nullptr) continue;
-        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType_Int);
+        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType::Int);
         if (result != FindResult::NotFound) return result;
     }
     if (m_pInitOwner == nullptr) return FindResult::NotFound;
-    return const_cast<EmitterOwner*>(m_pInitOwner)->attributes.FindParticleAttribute(pOut, id, AttributeType_Int);
+    return const_cast<EmitterOwner*>(m_pInitOwner)->attributes.FindParticleAttribute(pOut, id, AttributeType::Int);
 }
 
 u64 Emitter::CalcChannelId(std::string_view name) const { return m_pInitOwner->CalcChannelId(name); }
@@ -217,27 +217,27 @@ FindResult FindEmitterValue(const ParticleAttributeBuffer* pPrimary, const Parti
 
 FindResult Emitter::FindFloat(const f32** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
-                            AttributeType_Float, &ValueSource::FindFloat);
+                            AttributeType::Float, &ValueSource::FindFloat);
 }
 
 FindResult Emitter::FindFloat2(const nn::util::Float2** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
-                            AttributeType_Float2, &EmitterOwner::FindFloat2);
+                            AttributeType::Float2, &EmitterOwner::FindFloat2);
 }
 
 FindResult Emitter::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
-                            AttributeType_Float3, &ValueSource::FindFloat3);
+                            AttributeType::Float3, &ValueSource::FindFloat3);
 }
 
 FindResult Emitter::FindInt(const s32** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
-                            AttributeType_Int, &ValueSource::FindInt);
+                            AttributeType::Int, &ValueSource::FindInt);
 }
 
 FindResult Emitter::FindBool(const u8** ppOut, std::string_view name) {
     return FindEmitterValue(m_pParticleAttributes, m_pEmitterValueAttributes, m_pInitOwner, ppOut, name,
-                            AttributeType_Bool, &ValueSource::FindBool);
+                            AttributeType::Bool, &ValueSource::FindBool);
 }
 
 FindResult Emitter::FindWritableFloat(f32** ppOut, std::string_view name) {
@@ -246,7 +246,7 @@ FindResult Emitter::FindWritableFloat(f32** ppOut, std::string_view name) {
     void* pValue = nullptr;
     for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
         if (pBuffer == nullptr) continue;
-        const FindResult result = pBuffer->FindWritableValue(&pValue, id, AttributeType_Float, 1);
+        const FindResult result = pBuffer->FindWritableValue(&pValue, id, AttributeType::Float, 1);
         if (result == FindResult::Found) {
             *ppOut = static_cast<f32*>(pValue);
             return FindResult::Found;
@@ -263,7 +263,7 @@ FindResult Emitter::FindWritableFloat4(nn::util::Float4** ppOut, std::string_vie
     FindResult result = FindResult::NotFound;
     for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
         if (pBuffer == nullptr) continue;
-        result = pBuffer->FindWritableValue(&pValue, id, AttributeType_Float4, 1);
+        result = pBuffer->FindWritableValue(&pValue, id, AttributeType::Float4, 1);
         if (result == FindResult::Found) {
             *ppOut = static_cast<nn::util::Float4*>(pValue);
             return result;
@@ -289,7 +289,7 @@ FindResult Emitter::FindParticleFloat(ParticleAttributeRef* pOut, std::string_vi
     const u64 id = m_pInitOwner->CalcChannelId(name);
     for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
         if (pBuffer == nullptr) continue;
-        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType_Float);
+        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType::Float);
         if (result != FindResult::NotFound) return result;
     }
     return const_cast<EmitterOwner*>(m_pInitOwner)->FindParticleFloat(pOut, name);
@@ -300,7 +300,7 @@ FindResult Emitter::FindParticleInt(ParticleAttributeRef* pOut, std::string_view
     const u64 id = m_pInitOwner->CalcChannelId(name);
     for (ParticleAttributeBuffer* pBuffer : {m_pParticleAttributes, m_pEmitterValueAttributes}) {
         if (pBuffer == nullptr) continue;
-        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType_Int);
+        const FindResult result = pBuffer->FindParticleAttribute(pOut, id, AttributeType::Int);
         if (result != FindResult::NotFound) return result;
     }
     return const_cast<EmitterOwner*>(m_pInitOwner)->FindParticleInt(pOut, name);
@@ -320,21 +320,21 @@ FindResult Emitter::FindRendererValue(const void** ppOut, const RendererData& re
 
 FindResult Emitter::FindRendererFloat(const f32** ppOut, const RendererData& renderer, std::string_view name) const {
     const void* pValue = nullptr;
-    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Float);
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType::Float);
     if (result == FindResult::Found) *ppOut = static_cast<const f32*>(pValue);
     return result;
 }
 
 FindResult Emitter::FindRendererInt(const s32** ppOut, const RendererData& renderer, std::string_view name) const {
     const void* pValue = nullptr;
-    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Int);
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType::Int);
     if (result == FindResult::Found) *ppOut = static_cast<const s32*>(pValue);
     return result;
 }
 
 FindResult Emitter::FindRendererBool(const u8** ppOut, const RendererData& renderer, std::string_view name) const {
     const void* pValue = nullptr;
-    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType_Bool);
+    const FindResult result = FindRendererValue(&pValue, renderer, name, AttributeType::Bool);
     if (result == FindResult::Found) *ppOut = static_cast<const u8*>(pValue);
     return result;
 }
@@ -849,9 +849,9 @@ void Emitter::BindAttributes() {
     if (!m_AttributeBuffer.IsValid()) return;
     const EmitterOwner& owner = *m_pOwner;
     ParticleAttributeBuffer& attributes = m_AttributeBuffer;
-    attributes.FindChannel(&m_RecordLifespan, owner.lifespanId, AttributeType_Int, 1);
+    attributes.FindChannel(&m_RecordLifespan, owner.lifespanId, AttributeType::Int, 1);
     SetSlotAttribute(&m_LifespanAttribute, attributes, ParticleAttributeSource_Lifespan);
-    attributes.FindChannel(&m_RecordBirthTime, owner.birthTimeId, AttributeType_Float, 1);
+    attributes.FindChannel(&m_RecordBirthTime, owner.birthTimeId, AttributeType::Float, 1);
     SetSlotAttribute(&m_SortValueAttribute, attributes, ParticleAttributeSource_LifeSlot);
 
     ParticleAccessor particle;
@@ -865,24 +865,24 @@ void Emitter::BindAttributes() {
         particle.SetFloat(m_SortValueAttribute, -1.0f);
     }
 
-    attributes.FindChannel(&m_RecordSlot00, owner.positionId, AttributeType_Float3, 1);
+    attributes.FindChannel(&m_RecordSlot00, owner.positionId, AttributeType::Float3, 1);
     SetSlotAttribute(&m_PositionAttribute, attributes, ParticleAttributeSource_CpuSlot00);
-    attributes.FindChannel(&m_RecordSlot0c, owner.directionId, AttributeType_Float3, 1);
+    attributes.FindChannel(&m_RecordSlot0c, owner.directionId, AttributeType::Float3, 1);
     SetSlotAttribute(&m_DirectionAttribute, attributes, ParticleAttributeSource_CpuSlot0c);
-    attributes.FindChannel(&m_RecordSlot28, owner.deltaId, AttributeType_Float3, 1);
+    attributes.FindChannel(&m_RecordSlot28, owner.deltaId, AttributeType::Float3, 1);
     SetSlotAttribute(&m_DeltaAttribute, attributes, ParticleAttributeSource_CpuSlot28);
-    attributes.FindChannel(&m_RecordSlot18, owner.randomValueIds[0], AttributeType_Float, 1);
+    attributes.FindChannel(&m_RecordSlot18, owner.randomValueIds[0], AttributeType::Float, 1);
     SetSlotAttribute(&m_Slot18Attribute, attributes, ParticleAttributeSource_CpuSlot18);
-    attributes.FindChannel(&m_RecordSlot1c, owner.randomValueIds[1], AttributeType_Float, 1);
+    attributes.FindChannel(&m_RecordSlot1c, owner.randomValueIds[1], AttributeType::Float, 1);
     SetSlotAttribute(&m_Slot1cAttribute, attributes, ParticleAttributeSource_CpuSlot1c);
-    attributes.FindChannel(&m_RecordSlot20, owner.randomValueIds[2], AttributeType_Float, 1);
+    attributes.FindChannel(&m_RecordSlot20, owner.randomValueIds[2], AttributeType::Float, 1);
     SetSlotAttribute(&m_Slot20Attribute, attributes, ParticleAttributeSource_CpuSlot20);
-    attributes.FindChannel(&m_RecordSlot24, owner.randomValueIds[3], AttributeType_Float, 1);
+    attributes.FindChannel(&m_RecordSlot24, owner.randomValueIds[3], AttributeType::Float, 1);
     SetSlotAttribute(&m_Slot24Attribute, attributes, ParticleAttributeSource_CpuSlot24);
-    attributes.FindChannel(&m_EmitterMatrixRow0Attribute, owner.emitterMatrixRowIds[0], AttributeType_Float4, 1);
-    attributes.FindChannel(&m_EmitterMatrixRow1Attribute, owner.emitterMatrixRowIds[1], AttributeType_Float4, 1);
-    attributes.FindChannel(&m_EmitterMatrixRow2Attribute, owner.emitterMatrixRowIds[2], AttributeType_Float4, 1);
-    attributes.FindChannel(&m_RandomMomentumAttribute, owner.randomMomentumId, AttributeType_Float, 1);
+    attributes.FindChannel(&m_EmitterMatrixRow0Attribute, owner.emitterMatrixRowIds[0], AttributeType::Float4, 1);
+    attributes.FindChannel(&m_EmitterMatrixRow1Attribute, owner.emitterMatrixRowIds[1], AttributeType::Float4, 1);
+    attributes.FindChannel(&m_EmitterMatrixRow2Attribute, owner.emitterMatrixRowIds[2], AttributeType::Float4, 1);
+    attributes.FindChannel(&m_RandomMomentumAttribute, owner.randomMomentumId, AttributeType::Float, 1);
 }
 
 void Emitter::BindModuleAttributes(const EmitterInitInfo& info) {

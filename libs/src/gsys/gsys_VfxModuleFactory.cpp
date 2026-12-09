@@ -99,8 +99,8 @@ public:
     bool HasParticleInitEvent() const override { return true; }   // f_82be73a0
 
 private:
-    // (the engine numbers this type 5; libs' attribute types number it 3, as the files' descriptors do)
-    static constexpr s32 kParticleFloat4Type = nn::vfx::AttributeType_Float4;
+    // the module's Float4 particle finder (+0xa0)
+    static constexpr nn::vfx::AttributeType kParticleFloat4Type = nn::vfx::AttributeType::Float4;
 
     nn::util::Float4* m_pParam0 = nullptr;              // +0x30
     nn::util::Float4* m_pParam1 = nullptr;              // +0x38

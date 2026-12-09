@@ -82,33 +82,33 @@ EmitterSet::EmitterSet()
 }
 
 FindResult EmitterSet::FindFloat(const f32** ppOut, std::string_view name) {
-    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float, &ValueSource::FindFloat);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType::Float, &ValueSource::FindFloat);
 }
 
 FindResult EmitterSet::FindFloat3(const nn::util::Float3** ppOut, std::string_view name) {
-    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float3, &ValueSource::FindFloat3);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType::Float3, &ValueSource::FindFloat3);
 }
 
 FindResult EmitterSet::FindInt(const s32** ppOut, std::string_view name) {
-    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Int, &ValueSource::FindInt);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType::Int, &ValueSource::FindInt);
 }
 
 FindResult EmitterSet::FindBool(const u8** ppOut, std::string_view name) {
-    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Bool, &ValueSource::FindBool);
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType::Bool, &ValueSource::FindBool);
 }
 
 FindResult EmitterSet::FindWritableFloat(f32** ppOut, std::string_view name) {
-    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType_Float,
+    return FindSetValue(*m_pValueAttributes, m_pValueOwner, ppOut, name, AttributeType::Float,
                         &ValueSource::FindWritableFloat);
 }
 
 FindResult EmitterSet::FindParticleFloat(ParticleAttributeRef* pOut, std::string_view name) {
-    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType_Float,
+    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType::Float,
                                 &ValueSource::FindParticleFloat);
 }
 
 FindResult EmitterSet::FindParticleInt(ParticleAttributeRef* pOut, std::string_view name) {
-    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType_Int,
+    return FindSetParticleValue(*m_pValueAttributes, m_pValueOwner, pOut, name, AttributeType::Int,
                                 &ValueSource::FindParticleInt);
 }
 
