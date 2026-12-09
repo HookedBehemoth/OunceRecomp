@@ -132,7 +132,8 @@ f32 CalcWaveStep(f32 from, f32 to, f32 startFrom, f32 startTo, f32 rate, f32 wei
 f32 CalcFixedWavesStep(f32 from, f32 to) {
     const auto step = [&](f32 rate) { return Sin(to * rate) - Sin(from * rate); };
     const f32 third = step(4.347826f);
-    return step(1.6666666f) * 4.0f + step(2.3809524f) * 3.0f + third + third + step(6.6666665f) * 1.5f;
+    // (the doubled third wave is added as one value)
+    return ((step(1.6666666f) * 4.0f + step(2.3809524f) * 3.0f) + (third + third)) + step(6.6666665f) * 1.5f;
 }
 
 }  // namespace
@@ -186,8 +187,11 @@ bool GpuNoiseModule::OnStart(ModuleStartInfo& info) {
 
 f32 GpuNoiseModule::CalcWaveSum(f32 phase, f32 frequency) const {
     const f32 angle = phase * frequency;
-    f32 sum = 0.0f;
-    for (s32 i = 0; i < 4; ++i) sum += *m_pWaveAddParams[i] * Sin(angle / *m_pWaveCycleRates[i]);
+    f32 s[4];
+    for (s32 i = 0; i < 4; ++i) s[i] = Sin(angle / *m_pWaveCycleRates[i]);
+    // (fused from the first)
+    const f32 sum = std::fma(s[3], *m_pWaveAddParams[3],
+                             std::fma(s[2], *m_pWaveAddParams[2], std::fma(s[1], *m_pWaveAddParams[1], *m_pWaveAddParams[0] * s[0])));
     return sum;
 }
 
