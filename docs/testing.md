@@ -123,7 +123,7 @@ Link's house (`kokiri`) and the bridge out of Kokiri Forest (`kokiri_outdoor`, w
 A at the mode select, then Y through the punching tutorial into the mining tunnel.
 
 1. Once per build, with no switches, record a golden run of each test. Record two or three for a scene that moves
-   while you stand still.
+   while you stand still. To record a clean set, see [Re-record the goldens](#re-record-the-goldens).
 
    ```sh
    ounce test oot --name <test> --golden --exclusive
@@ -187,6 +187,29 @@ picture's shapes, such as Kokiri's grass, which the hash misses; golden runs rec
 and are compared by hash only. `--keep-shots` keeps the screenshots, and `--golden-reset` starts the golden
 set anew. When a run fails on a view the golden set lacks (the scene moved another way) and its screenshots are right,
 `ounce test <game> --golden-kept` adds that kept run to the set without a new run. The golden data is in `~/.local/share/ounce/<game>/golden/<test>/`.
+
+### Re-record the goldens
+
+The goldens are what every agent's test compares with, so record them from a build of one commit, never from a working
+tree that holds someone's unfinished changes. Re-record them when a change alters what a test draws on purpose (in the
+same series of commits, saying why), or when the verdict's `golden:` line names old builds. A golden run must not have
+crashed or ended early: the verdict refuses to record one that did.
+
+```sh
+git worktree add --detach work/wt/golden HEAD
+mkdir -p work/wt/golden/ounce/target/release
+cp ounce/target/release/ounce work/wt/golden/ounce/target/release/   # (ounce finds its checkout from where it lies)
+cd work/wt/golden
+./ounce/target/release/ounce build oot --exclusive
+./ounce/target/release/ounce test oot --name kokiri --golden-reset --exclusive   # the set starts anew
+./ounce/target/release/ounce test oot --name kokiri --golden --exclusive         # a second run: Navi flies about
+./ounce/target/release/ounce test oot --name kokiri_outdoor --golden-reset --exclusive
+./ounce/target/release/ounce test oot --name kokiri_outdoor --golden --exclusive
+cd - && git worktree remove --force work/wt/golden
+```
+
+`--golden-reset` keeps the old `golden.json` and `known.txt` beside the new ones as `*.before-reset`. Then run
+`ounce test oot --exclusive` from your checkout: its `golden:` line names the build `v0.9-<n>-g<commit>`, with no `-dirty`.
 
 ### Benchmark a scene
 
