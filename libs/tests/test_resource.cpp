@@ -15,6 +15,7 @@
 #include "nn/os/os_LightEvent.h"
 #include "nn/os/os_Thread.h"
 #include "nn/util/util_Hash.h"
+#include "sead/sead_Heap.h"
 #include "sead/sead_SafeString.h"
 #include "test_harness.h"
 
@@ -76,17 +77,29 @@ s32 g_HolderChanges = 0;                    // ChangeUnitHolders: the calls, the
 s32 g_HolderCount = 0;
 s32 g_HoldersAfter = 0;
 s32 g_UnitReleases = 0;                     // QueueUnitRelease
+s32 g_TakeBacks = 0;                        // ResourceUnit::TakeBack, LeaveTree
+s32 g_TreeLeaves = 0;
 engine::res::ResourceMgr* g_pReleaseMgr = nullptr;
 engine::res::ResourceUnit* g_pReleasedUnit = nullptr;
-s32 g_Teardowns = 0;                        // TeardownUnit: the calls, the tag, the answer
-u64 g_TeardownTag = 0;
-bool g_TeardownResult = true;
 s32 g_AllocatorSettles = 0;                 // SettleAllocator
 void* g_pSettledAllocator = nullptr;
-s32 g_CacheClears = 0;                      // ClearSourceCache: the sources in order, the count, the one that lets go
-const engine::res::ResourceSource* g_pClearedSources[8] = {};
-s32 g_ClearCount = 0;
-const engine::res::ResourceSource* g_pFreeingSource = nullptr;
+s32 g_SourceCasts = 0;                      // CastSourceHeap: the heaps in order (a cache clear of a source of the flag)
+const void* g_pCastHeaps[8] = {};
+u64 g_Allocatable = 0;                      // GetAllocatableSize's answer and the alignment asked
+s32 g_AllocatableAlignment = 0;
+s32 g_Cancels = 0;                          // CancelJob: the calls and the answer
+s32 g_CancelAnswer = 0;
+s32 g_CleanUps = 0;                         // the resource's clean-up: the calls and the answer
+bool g_CleanUpResult = true;
+s32 g_Finalizes = 0;                        // the resource's finalize and destroy: the calls and the current heap then
+sead::Heap* g_pFinalizeHeap = nullptr;
+s32 g_ResourceDestroys = 0;
+sead::Heap* g_pDestroyHeap = nullptr;
+s32 g_HeapDestroys = 0;                     // DestroyHeap
+bool g_HeapHoldsAnswer = false;             // HeapHolds
+s32 g_HeapReleases = 0;                     // HeapRelease: the calls, the allocator, the answer
+void* g_pReleasedAllocator = nullptr;
+u64 g_HeapReleaseAnswer = 0;
 
 using engine::res::Handle;
 using engine::res::ResourceMgr;
@@ -105,6 +118,7 @@ struct Fixture {
     ResourceUnit units[kUnits] = {};
     UnitRing::Cell cells[kRing] = {};
     UnitRing::Cell countCells[kRing] = {};
+    UnitRing::Cell recycledCells[kRing] = {};
     char paths[kUnits][8] = {};
 
     Fixture() {
@@ -117,6 +131,9 @@ struct Fixture {
         pMgr->countUnits.capacity = kRing;
         pMgr->countUnits.pCells = countCells;
         for (s32 i = 0; i < kRing; ++i) countCells[i].sequence = static_cast<u64>(i);
+        pMgr->units.recycled.capacity = kRing;
+        pMgr->units.recycled.pCells = recycledCells;
+        for (s32 i = 0; i < kRing; ++i) recycledCells[i].sequence = static_cast<u64>(i);
         for (s32 i = 0; i < kUnits; ++i) {
             std::memset(paths[i], 'p', sizeof(paths[i]));   // unterminated: the report ends it
             units[i].pPath = paths[i];
@@ -212,16 +229,28 @@ void ResetCounts() {
     g_HolderCount = 0;
     g_HoldersAfter = 0;
     g_UnitReleases = 0;
+    g_TakeBacks = 0;
+    g_TreeLeaves = 0;
     g_pReleaseMgr = nullptr;
     g_pReleasedUnit = nullptr;
-    g_Teardowns = 0;
-    g_TeardownTag = 0;
-    g_TeardownResult = true;
     g_AllocatorSettles = 0;
     g_pSettledAllocator = nullptr;
-    g_CacheClears = 0;
-    g_ClearCount = 0;
-    g_pFreeingSource = nullptr;
+    g_SourceCasts = 0;
+    g_Allocatable = 0;
+    g_AllocatableAlignment = 0;
+    g_Cancels = 0;
+    g_CancelAnswer = 0;
+    g_CleanUps = 0;
+    g_CleanUpResult = true;
+    g_Finalizes = 0;
+    g_pFinalizeHeap = nullptr;
+    g_ResourceDestroys = 0;
+    g_pDestroyHeap = nullptr;
+    g_HeapDestroys = 0;
+    g_HeapHoldsAnswer = false;
+    g_HeapReleases = 0;
+    g_pReleasedAllocator = nullptr;
+    g_HeapReleaseAnswer = 0;
     g_pListenerPath = nullptr;
     for (void*& pContext : g_pContexts) pContext = nullptr;
 }
@@ -717,7 +746,7 @@ void TestReport() {
     model.pName = "Audi";
     engine::res::ResourceSource source = {};
     source.flags = engine::res::ResourceSource::Flag_CountsKind;
-    source.pInfo = &audio;
+    source.pHeap = &audio;
     Handle handle;
     Fixture::Hold(handle, f.units[0], 1);
     f.units[0].pSource = &source;
@@ -732,12 +761,12 @@ void TestReport() {
     NN_TEST_CHECK(f.pMgr->failedKinds == ResourceMgr::Failed_Audio);
     NN_TEST_CHECK(source.hasFailed == 1);
     source.flags |= engine::res::ResourceSource::Flag_Quiet;
-    source.pInfo = &sound;
+    source.pHeap = &sound;
     f.pMgr->failedKinds = 0;
     handle.ReportStatus();
     NN_TEST_CHECK(g_Reports == 1);
     NN_TEST_CHECK(f.pMgr->failedKinds == ResourceMgr::Failed_Audio);
-    source.pInfo = &model;
+    source.pHeap = &model;
     handle.ReportStatus();
     NN_TEST_CHECK(f.pMgr->failedKinds == (ResourceMgr::Failed_Audio | ResourceMgr::Failed_Other));
     // no unit: the path is "***"; another status is passed on as it is
@@ -1058,12 +1087,35 @@ void TestReleaseHandle() {
     NN_TEST_CHECK(g_Job.pVirtuals == engine::res::s_LoadJobArgVirtuals);
 }
 
-// The count ring drained: each unit with an allocator told, marked and counted; then the message's tag torn down, its
+// The units' mutexes (the trees' a recursive one), the manager's cache and the source's lists (nodes in the unit's
+// unknown bytes at +0x2b0)
+constexpr s32 kSourceUnitsLink = static_cast<s32>(offsetof(ResourceUnit, unk2b0));
+constexpr s32 kSourceUnheldLink = kSourceUnitsLink + static_cast<s32>(sizeof(sead::ListNode));
+void InitUnitLocks(ResourceMgr& mgr) {
+    nn::os::InitializeMutex(&engine::res::s_UnitTreeMutex, true, 0);
+    nn::os::InitializeMutex(&mgr.takenMutex, false, 0);
+    nn::os::InitializeMutex(&mgr.cacheMutex, false, 0);
+    mgr.cache.init(static_cast<s32>(offsetof(ResourceUnit, cacheNode)));
+}
+void InitSource(engine::res::ResourceSource& source) {
+    nn::os::InitializeMutex(&source.mutex, false, 0);
+    source.units.init(kSourceUnitsLink);
+    source.unheld.init(kSourceUnheldLink);
+}
+// A cached unit no one holds, its file read
+void MakeCached(ResourceUnit& unit, engine::res::UnitTable& table) {
+    unit.unk02 = 1;
+    unit.status = ResourceUnit::Status_Read;
+    unit.pTable = &table;
+}
+
+// The count ring drained: each unit with an allocator told, marked and counted; then the message's unit torn down, its
 // answer given back
 void TestDrainCountRing() {
     ResetCounts();
     Fixture f;
     ResourceMgr& mgr = *f.pMgr;
+    InitUnitLocks(mgr);
     engine::res::ResourceSource source = {};
     s32 allocator = 0;
     f.units[1].pSource = &source;
@@ -1071,15 +1123,194 @@ void TestDrainCountRing() {
     f.units[3].pSource = &source;   // no allocator: untouched
     g_AllocatorSize = 0x40;
     NN_TEST_CHECK(mgr.countUnits.Push(2) && mgr.countUnits.Push(4));
-    engine::JobRunMessage::Info info = {0x1234, 3, 1};
-    g_TeardownResult = false;
-    NN_TEST_CHECK(!mgr.DrainCountRing(info));
+    // the unit: kept with no holder, its second job running (not done)
+    ResourceUnit& unit = f.units[0];
+    unit.flags0c = ResourceUnit::Flag0c_KeptUnheld;
+    unit.flags05 = ResourceUnit::Flag05_Unk0;
+    unit.unk06 = 1;
+    unit.secondJob.pQueue = reinterpret_cast<engine::JobQueue*>(uintptr_t{0x40});
+    g_CancelAnswer = 2;
+    engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&unit), 3, 1};
+    NN_TEST_CHECK(!mgr.DrainCountRing(info) && g_Cancels == 1 && unit.unk06 == 0 && unit.unk02 == 1);
     NN_TEST_CHECK(g_AllocatorSettles == 1 && g_pSettledAllocator == &allocator && f.paths[1][7] == '\0');
     NN_TEST_CHECK((f.units[1].flags0c & ResourceUnit::Flag0c_Counted) != 0 && source.countedSizes[0] == 0x40);
-    NN_TEST_CHECK(f.units[3].flags0c == 0 && f.paths[3][7] == 'p' && g_Teardowns == 1 && g_TeardownTag == 0x1234);
+    NN_TEST_CHECK(f.units[3].flags0c == 0 && f.paths[3][7] == 'p');
     NN_TEST_CHECK(mgr.countUnits.Pop(nullptr, true) == 0);
-    g_TeardownResult = true;
-    NN_TEST_CHECK(mgr.DrainCountRing(info) && g_Teardowns == 2 && g_AllocatorSettles == 1);
+    // not kept: its status cleared, then (out of its tree) dropped and unloaded
+    unit.status = ResourceUnit::Status_Failed;
+    g_CancelAnswer = 0;
+    NN_TEST_CHECK(mgr.DrainCountRing(info) && unit.status == ResourceUnit::Status_Unloaded && g_AllocatorSettles == 1);
+    NN_TEST_CHECK((unit.flags0c & ResourceUnit::Flag0c_Dropped) != 0 && g_Cancels == 3 && unit.unk02 == 1);
+}
+
+// A source's cache cleared: count of its cached units let go (one no longer marked cached only taken off), all of
+// them for a negative count, or (0) until its heap has the wanted free size, the marks then left
+void TestClearSourceCache() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    InitUnitLocks(mgr);
+    engine::res::UnitTable table = {};
+    engine::res::ResourceSource source = {};
+    InitSource(source);
+    for (s32 i = 0; i < 3; ++i) {
+        MakeCached(f.units[i], table);
+        source.unheld.pushBack(&f.units[i]);
+    }
+    f.units[0].unk02 = 0;
+    NN_TEST_CHECK(source.ClearCache(0) == 0 && source.unheld.size() == 3);   // no count, no wanted size: nothing
+    NN_TEST_CHECK(source.ClearCache(1) == 1 && f.units[0].status == ResourceUnit::Status_Read && source.unheld.size() == 1);
+    NN_TEST_CHECK(f.units[1].status == ResourceUnit::Status_Unloaded && (f.units[1].flags0c & ResourceUnit::Flag0c_Dropped) != 0);
+    NN_TEST_CHECK(mgr.units.recycled.Pop(nullptr, true) == 2 && f.paths[1][7] == '\0' && g_TakeBacks == 1 && g_TreeLeaves == 2);
+    NN_TEST_CHECK(source.ClearCache(-1) == 1 && f.units[2].status == ResourceUnit::Status_Unloaded && source.unheld.size() == 0);
+    NN_TEST_CHECK(mgr.units.recycled.Pop(nullptr, true) == 3 && !nn::os::IsMutexLockedByCurrentThread(&source.mutex));
+
+    // (0): the heap's free size against the marks
+    u8 heap[0x10] = {};
+    source.pHeap = heap;
+    source.wantedFree = 0x100;
+    source.highFree = 0x200;
+    g_Allocatable = 0x180;
+    NN_TEST_CHECK(source.ClearCache(0) == 0 && g_AllocatableAlignment == 8);
+    NN_TEST_CHECK(source.flags == (engine::res::ResourceSource::Flag_HasWanted | engine::res::ResourceSource::Flag_BelowHigh));
+    g_Allocatable = 0x80;   // too little and none to let go
+    NN_TEST_CHECK(source.ClearCache(0) == 0 && source.flags == engine::res::ResourceSource::Flag_BelowHigh);
+    // a paged heap: its pages' free sizes, one with the wanted size (above the high mark)
+    struct TestPage {
+        engine::res::PagedHeap::Page page;
+        engine::res::PagedHeap::PageNode node;
+    };
+    auto pPaged = std::make_unique<engine::res::PagedHeap>();
+    std::memset(pPaged.get(), 0, sizeof(engine::res::PagedHeap));
+    pPaged->flags = engine::res::PagedHeap::Flag_Locked;
+    nn::os::InitializeMutex(&pPaged->mutex, false, 0);
+    TestPage pages[2] = {};
+    pages[0].page.freeSize = 0x80;
+    pages[1].page.freeSize = 0x300;
+    pPaged->pageNodeOffset = static_cast<s32>(offsetof(TestPage, node));
+    pPaged->pages.pNext = &pages[0].node;
+    pPaged->pages.pPrev = &pages[1].node;
+    pages[0].node.pNext = &pages[1].node;
+    pages[1].node.pNext = &pPaged->pages;
+    g_pPagedHeap = pPaged.get();
+    source.pHeap = pPaged.get();
+    NN_TEST_CHECK(source.ClearCache(0) == 0 && source.flags == engine::res::ResourceSource::Flag_HasWanted);
+    NN_TEST_CHECK(!nn::os::IsMutexLockedByCurrentThread(&pPaged->mutex));
+    // none has it: a cached unit let go, then unmarked
+    pages[1].page.freeSize = 0x90;
+    MakeCached(f.units[3], table);
+    source.unheld.pushBack(&f.units[3]);
+    source.freeSize = 0x55;
+    NN_TEST_CHECK(source.ClearCache(0) == 0 && f.units[3].status == ResourceUnit::Status_Unloaded && source.freeSize == 0);
+    NN_TEST_CHECK(source.flags == engine::res::ResourceSource::Flag_BelowHigh && !nn::os::IsMutexLockedByCurrentThread(&source.mutex));
+    g_pPagedHeap = nullptr;
+}
+
+// A unit's resource let go: not while held or once unloaded; a set-up resource cleaned up (not yet: status 5), its
+// count dropped, finalized and destroyed with the allocator current, its own heap destroyed, its memory uncounted and
+// its allocator given back to its owner's heap; a running second job puts it back in the manager's cache
+void TestUnloadResource() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    InitUnitLocks(mgr);
+    gsys::ThreadObject thread;
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, reinterpret_cast<uintptr_t>(&thread));
+    ResourceUnit& unit = f.units[1];
+    unit.holders = 1;
+    NN_TEST_CHECK(!unit.UnloadResource() && f.paths[1][7] == '\0');
+    unit.holders = 0;
+    unit.status = ResourceUnit::Status_Unloaded;
+    NN_TEST_CHECK(!unit.UnloadResource());
+
+    engine::res::HeapHeader allocator = {};
+    engine::res::ResourceSource counted = {};
+    engine::res::ResourceSource owner = {};
+    InitSource(owner);
+    u8 ownerHeap = 0;
+    owner.pHeap = &ownerHeap;
+    owner.units.pushBack(&unit);
+    Resource resource = {};
+    u8 ownHeap = 0;
+    unit.status = ResourceUnit::Status_Ready;
+    unit.pResource = &resource;
+    unit.flags0c = ResourceUnit::Flag0c_NeedsSetUp | ResourceUnit::Flag0c_CountedFirst;
+    unit.flags04 = ResourceUnit::Flag04_SetUp;
+    unit.pAllocator = &allocator;
+    unit.pSource = &counted;
+    unit.pOwner = &owner;
+    unit.kind = ResourceUnit::Kind_OwnHeapB;
+    unit.pOwnHeap = reinterpret_cast<sead::Heap*>(&ownHeap);
+    unit.finishers = 3;
+    counted.countedSizes[0] = 0x100;
+    g_AllocatorSize = 0x40;
+    NN_TEST_CHECK(mgr.countUnits.Push(2) && mgr.countUnits.Push(3));
+    g_CleanUpResult = false;
+    NN_TEST_CHECK(!unit.UnloadResource() && unit.status == ResourceUnit::Status_CleanUpPending && g_CleanUps == 1);
+    NN_TEST_CHECK(f.countCells[0].value == 0 && f.countCells[1].value == 3 && unit.finishers == 3);
+    g_CleanUpResult = true;
+    g_HeapHoldsAnswer = true;
+    g_HeapReleaseAnswer = 0x500;
+    NN_TEST_CHECK(unit.UnloadResource() && unit.status == ResourceUnit::Status_Unloaded && g_CleanUps == 2 && unit.finishers == 0);
+    sead::Heap* const pAllocatorHeap = reinterpret_cast<sead::Heap*>(&allocator);
+    NN_TEST_CHECK(g_Finalizes == 1 && g_pFinalizeHeap == pAllocatorHeap && thread.pCurrentHeap == nullptr);
+    NN_TEST_CHECK(g_ResourceDestroys == 1 && g_pDestroyHeap == pAllocatorHeap && g_HeapDestroys == 1);
+    NN_TEST_CHECK(unit.pResource == nullptr && unit.pOwnHeap == nullptr && unit.kind == ResourceUnit::Kind_NoHeap);
+    NN_TEST_CHECK((allocator.flags & engine::res::HeapHeader::Flag_Disposing) != 0 && counted.countedSizes[0] == 0xc0);
+    NN_TEST_CHECK((unit.flags0c & ResourceUnit::Flag0c_CountedFirst) == 0 && unit.pAllocator == nullptr);
+    NN_TEST_CHECK(g_HeapReleases == 1 && g_pReleasedAllocator == &allocator && owner.freeSize == 0x500 && owner.units.size() == 0);
+
+    // the second job runs: back in the manager's cache
+    unit.status = ResourceUnit::Status_Read;
+    unit.secondJob.pQueue = reinterpret_cast<engine::JobQueue*>(uintptr_t{0x40});
+    g_CancelAnswer = 2;
+    NN_TEST_CHECK(!unit.UnloadResource() && mgr.cache.size() == 1 && unit.cacheNode.isLinked());
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
+}
+
+// A unit torn down: its second count dropped; one in its tree and kept with no holder cleaned up, left made, and put
+// last in its owner's cache; its clean-up or second job not done: false
+void TestTeardown() {
+    ResetCounts();
+    Fixture f;
+    ResourceMgr& mgr = *f.pMgr;
+    InitUnitLocks(mgr);
+    gsys::ThreadObject thread;
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, reinterpret_cast<uintptr_t>(&thread));
+    engine::res::ResourceSource counted = {};
+    engine::res::ResourceSource owner = {};
+    InitSource(owner);
+    Resource resource = {};
+    ResourceUnit& unit = f.units[2];
+    unit.flags03 = ResourceUnit::Flag03_InTree;
+    unit.flags0c = ResourceUnit::Flag0c_KeptUnheld | ResourceUnit::Flag0c_NeedsSetUp | ResourceUnit::Flag0c_CountedSecond;
+    unit.flags04 = ResourceUnit::Flag04_SetUp;
+    unit.flags05 = ResourceUnit::Flag05_Unk0;
+    unit.unk06 = 1;
+    unit.status = ResourceUnit::Status_Ready;
+    unit.pResource = &resource;
+    unit.pSource = &counted;
+    unit.pOwner = &owner;
+    s32 allocator = 0;
+    unit.pAllocator = &allocator;
+    counted.countedSizes[1] = 0x100;
+    g_AllocatorSize = 0x40;
+    owner.units.pushBack(&unit);
+    owner.unheld.pushBack(&f.units[0]);
+    g_CleanUpResult = false;
+    NN_TEST_CHECK(!unit.Teardown() && unit.status == ResourceUnit::Status_CleanUpPending && counted.countedSizes[1] == 0xc0);
+    NN_TEST_CHECK((unit.flags0c & ResourceUnit::Flag0c_CountedSecond) == 0 && owner.unheld.size() == 1);
+    unit.status = ResourceUnit::Status_Ready;
+    g_CleanUpResult = true;
+    NN_TEST_CHECK(unit.Teardown() && unit.status == ResourceUnit::Status_Made && unit.unk02 == 1 && unit.unk06 == 1);
+    NN_TEST_CHECK(counted.countedSizes[1] == 0xc0 && g_Finalizes == 0 && owner.unheld.size() == 2);
+    NN_TEST_CHECK(owner.unheld.head.prev == owner.unheld.nodeOf(&unit));
+    NN_TEST_CHECK(unit.Teardown() && owner.unheld.size() == 2 && owner.unheld.head.prev == owner.unheld.nodeOf(&unit));
+    // set up and failed: cleaned up, finalized and cleared; no longer kept
+    unit.status = ResourceUnit::Status_SetUpFailed;
+    NN_TEST_CHECK(unit.Teardown() && unit.status == ResourceUnit::Status_None && unit.unk06 == 0 && g_Finalizes == 1);
+    NN_TEST_CHECK(g_pFinalizeHeap == reinterpret_cast<sead::Heap*>(&allocator) && unit.pAllocator == &allocator);
+    nn::os::SetTlsValue(nn::os::TlsSlot{0}, 0);
 }
 
 // The free ring's units: their users (swapped out) handed to the holders; a unit no one holds (nor itself) has its path
@@ -1110,7 +1341,8 @@ void TestDrainFreeUnits() {
 }
 
 // The "ClearCaches" job: the count ring drained, then the sources of the tag's name (any for an empty one; a source
-// without a description is of every name) cleared, the quiet ones first, until one lets a unit go
+// without a heap is of every name) cleared, the quiet ones first, until one lets a unit go (each clear seen by its
+// heap's cast)
 void TestClearCaches() {
     struct TestSource {
         engine::res::ResourceSource source;
@@ -1119,6 +1351,7 @@ void TestClearCaches() {
     ResetCounts();
     Fixture f;
     ResourceMgr& mgr = *f.pMgr;
+    InitUnitLocks(mgr);
     nn::os::InitializeMutex(&mgr.sourcesMutex, false, 0);
     mgr.sources.init(static_cast<s32>(offsetof(TestSource, node)));
     TestSource s[4] = {};
@@ -1126,12 +1359,14 @@ void TestClearCaches() {
     const char* const names[4] = {"Audio", "Model", "Audio", "Model"};
     for (s32 i = 0; i < 4; ++i) {
         infos[i].pName = names[i];
-        s[i].source.pInfo = &infos[i];
+        s[i].source.pHeap = &infos[i];
+        s[i].source.flags = engine::res::ResourceSource::Flag_CastsHeap;
+        InitSource(s[i].source);
         mgr.sources.pushBack(&s[i].source);
     }
-    s[1].source.flags = engine::res::ResourceSource::Flag_Quiet;
-    s[2].source.flags = engine::res::ResourceSource::Flag_Quiet;
-    s[3].source.pInfo = nullptr;
+    s[1].source.flags |= engine::res::ResourceSource::Flag_Quiet;
+    s[2].source.flags |= engine::res::ResourceSource::Flag_Quiet;
+    s[3].source.pHeap = nullptr;
     char audio[] = "Audio";   // the same bytes, another string
     engine::res::ClearCachesTag tag = {nullptr, 7, audio};
     engine::JobRunMessage::Info info = {reinterpret_cast<u64>(&tag)};
@@ -1141,16 +1376,20 @@ void TestClearCaches() {
     f.units[0].pAllocator = &allocator;
     NN_TEST_CHECK(mgr.countUnits.Push(1));
     NN_TEST_CHECK(mgr.ClearCaches(info) && g_AllocatorSettles == 1 && mgr.countUnits.Pop(nullptr, true) == 0);
-    NN_TEST_CHECK(g_CacheClears == 3 && g_ClearCount == 7 && g_pClearedSources[0] == &s[2].source);
-    NN_TEST_CHECK(g_pClearedSources[1] == &s[0].source && g_pClearedSources[2] == &s[3].source);
-    g_CacheClears = 0;
-    g_pFreeingSource = &s[2].source;
-    NN_TEST_CHECK(mgr.ClearCaches(info) && g_CacheClears == 1);
-    g_CacheClears = 0;
-    g_pFreeingSource = &s[3].source;
+    NN_TEST_CHECK(g_SourceCasts == 3 && g_pCastHeaps[0] == &infos[2] && g_pCastHeaps[1] == &infos[0] && g_pCastHeaps[2] == nullptr);
+    // the first quiet one lets a unit go: the last cleared
+    engine::res::UnitTable table = {};
+    MakeCached(f.units[1], table);
+    s[2].source.unheld.pushBack(&f.units[1]);
+    g_SourceCasts = 0;
+    NN_TEST_CHECK(mgr.ClearCaches(info) && g_SourceCasts == 1 && f.units[1].status == ResourceUnit::Status_Unloaded);
+    // any name: every one, the quiet first, until the last lets a unit go
+    MakeCached(f.units[2], table);
+    s[3].source.unheld.pushBack(&f.units[2]);
+    g_SourceCasts = 0;
     tag.pName = "";
-    NN_TEST_CHECK(mgr.ClearCaches(info) && g_CacheClears == 4 && g_pClearedSources[0] == &s[1].source);
-    NN_TEST_CHECK(g_pClearedSources[1] == &s[2].source && g_pClearedSources[2] == &s[0].source && g_pClearedSources[3] == &s[3].source);
+    NN_TEST_CHECK(mgr.ClearCaches(info) && g_SourceCasts == 4 && g_pCastHeaps[0] == &infos[1] && g_pCastHeaps[1] == &infos[2]);
+    NN_TEST_CHECK(g_pCastHeaps[2] == &infos[0] && g_pCastHeaps[3] == nullptr && f.units[2].status == ResourceUnit::Status_Unloaded);
     NN_TEST_CHECK(!nn::os::IsMutexLockedByCurrentThread(&mgr.sourcesMutex));
 }
 
@@ -1504,8 +1743,8 @@ void TestCountMemory() {
     std::memset(pHeap.get(), 0, sizeof(engine::res::PagedHeap));
     pHeap->flags = engine::res::PagedHeap::Flag_Locked;
     g_pPagedHeap = pHeap.get();
-    engine::res::ResourceOwner owner = {};
-    owner.flags = engine::res::ResourceOwner::Flag_PagedHeap;
+    engine::res::ResourceSource owner = {};
+    owner.flags = engine::res::ResourceSource::Flag_PagedHeap;
     unit.pOwner = &owner;
     pPages[0x14 + 1] = 0x20;   // cell 3 (the high nibble of byte 1): 2 cells
     unit.pAllocator = reinterpret_cast<void*>(page + 0x3000);
@@ -1908,20 +2147,46 @@ void QueueUnitRelease(ResourceMgr& mgr, ResourceUnit& unit) {
     g_pReleaseMgr = &mgr;
     g_pReleasedUnit = &unit;
 }
-bool TeardownUnit(u64 tag) {
-    ++g_Teardowns;
-    g_TeardownTag = tag;
-    return g_TeardownResult;
+bool ResourceUnit::TakeBack() {
+    ++g_TakeBacks;
+    return false;
+}
+void ResourceUnit::LeaveTree() { ++g_TreeLeaves; }
+s32 CancelJob(engine::JobQueue*, engine::Job*, bool) {
+    ++g_Cancels;
+    return g_CancelAnswer;
+}
+bool Resource::CleanUp() {
+    ++g_CleanUps;
+    return g_CleanUpResult;
+}
+void Resource::Finalize() {
+    ++g_Finalizes;
+    g_pFinalizeHeap = sead::GetCurrentHeap();
+}
+void Resource::Destroy() {
+    ++g_ResourceDestroys;
+    g_pDestroyHeap = sead::GetCurrentHeap();
+}
+void DestroyHeap(sead::Heap*) { ++g_HeapDestroys; }
+bool HeapHolds(void*, void*) { return g_HeapHoldsAnswer; }
+u64 HeapRelease(void* pAllocator, s32) {
+    ++g_HeapReleases;
+    g_pReleasedAllocator = pAllocator;
+    return g_HeapReleaseAnswer;
+}
+void* CastSourceHeap(void* pHeap) {
+    if (g_SourceCasts < 8) g_pCastHeaps[g_SourceCasts] = pHeap;
+    ++g_SourceCasts;
+    return nullptr;
+}
+u64 GetAllocatableSize(void*, s32 alignment) {
+    g_AllocatableAlignment = alignment;
+    return g_Allocatable;
 }
 void SettleAllocator(void* pAllocator) {
     ++g_AllocatorSettles;
     g_pSettledAllocator = pAllocator;
-}
-s32 ClearSourceCache(ResourceSource& source, s32 count) {
-    if (g_CacheClears < 8) g_pClearedSources[g_CacheClears] = &source;
-    ++g_CacheClears;
-    g_ClearCount = count;
-    return &source == g_pFreeingSource ? 1 : 0;
 }
 nn::os::MutexType s_UnitTreeMutex;
 }  // namespace engine::res
@@ -1946,6 +2211,9 @@ int main() {
     TestRequestLoad();
     TestReleaseHandle();
     TestDrainCountRing();
+    TestClearSourceCache();
+    TestUnloadResource();
+    TestTeardown();
     TestDrainFreeUnits();
     TestClearCaches();
     TestFindUnitTableIndex();

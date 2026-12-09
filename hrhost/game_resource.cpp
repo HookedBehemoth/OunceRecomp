@@ -106,9 +106,39 @@ void DestroyPoolObject(sead::Heap* pObject) {
     constexpr usize kVirtual_Destroy = 0x10 / sizeof(void*);
     engine::CallVirtual<void>("resource_heap_pool_destroy", kVirtual_Destroy, pObject);
 }
-bool TeardownUnit(u64 tag) { return (CallGame<u32>(GAME_FUNCTION(resource_unit_teardown), tag) & 1) != 0; }
-s32 ClearSourceCache(ResourceSource& source, s32 count) {
-    return static_cast<s32>(CallGame<u32>(GAME_FUNCTION(resource_source_clear_cache), &source, count));
+bool Resource::CleanUp() {
+    constexpr usize kVirtual_CleanUp = 0x60 / sizeof(void*);
+    return engine::CallVirtual<bool>("resource_clean_up", kVirtual_CleanUp, this);
+}
+void Resource::Finalize() {
+    constexpr usize kVirtual_Finalize = 0x50 / sizeof(void*);
+    engine::CallVirtual<void>("resource_finalize", kVirtual_Finalize, this);
+}
+void Resource::Destroy() {
+    constexpr usize kVirtual_Destroy = 0x18 / sizeof(void*);
+    engine::CallVirtual<void>("resource_destroy", kVirtual_Destroy, this);
+}
+void* CastSourceHeap(void* pHeap) {
+    const u64* pClass = GetClassDescription(g_source_heap_class, g_source_heap_class_guard, g_source_heap_class_virtuals);
+    if (pHeap == nullptr) return nullptr;
+    constexpr usize kVirtual_Cast = 0x10 / sizeof(void*);
+    return engine::CallVirtual<void*>("source_heap_cast", kVirtual_Cast, pHeap, pClass);
+}
+u64 GetAllocatableSize(void* pHeap, s32 alignment) {
+    constexpr usize kVirtual_GetAllocatableSize = 0x90 / sizeof(void*);
+    return engine::CallVirtual<u64>("source_heap_allocatable_size", kVirtual_GetAllocatableSize, pHeap, alignment);
+}
+bool HeapHolds(void* pHeap, void* pAllocator) {
+    constexpr usize kVirtual_Holds = 0xa0 / sizeof(void*);
+    return engine::CallVirtual<bool>("source_heap_holds", kVirtual_Holds, pHeap, pAllocator);
+}
+u64 HeapRelease(void* pAllocator, s32 alignment) {
+    constexpr usize kVirtual_Release = 0xf0 / sizeof(void*);
+    return engine::CallVirtual<u64>("resource_allocator_release", kVirtual_Release, pAllocator, alignment);
+}
+void DestroyHeap(sead::Heap* pHeap) {
+    constexpr usize kVirtual_Destroy = 0x18 / sizeof(void*);
+    engine::CallVirtual<void>("resource_own_heap_destroy", kVirtual_Destroy, pHeap);
 }
 void SettleAllocator(void* pAllocator) {
     constexpr usize kVirtual_Settle = 0x28 / sizeof(void*);
@@ -606,4 +636,26 @@ extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_queue_uni
 }
 extern "C" __attribute__((visibility("default"))) void* hr_host_thread_context_get(void* table) {
     return engine::res::GetThreadContext(static_cast<engine::res::ThreadContextTable*>(table));
+}
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_res_source_clear_cache(void* source, int32_t count) {
+    return static_cast<engine::res::ResourceSource*>(source)->ClearCache(count);
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_discard_unit(void* mgr, void* unit_ref) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->DiscardUnit(static_cast<engine::res::ResourceUnit**>(unit_ref));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_leave_tree_if_unheld(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->LeaveTreeIfUnheld() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_unload_resource(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->UnloadResource() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_res_unit_teardown(void* unit) {
+    return static_cast<engine::res::ResourceUnit*>(unit)->Teardown() ? 1 : 0;
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_mgr_cache_unit(void* mgr, void* unit) {
+    static_cast<engine::res::ResourceMgr*>(mgr)->CacheUnit(*static_cast<engine::res::ResourceUnit*>(unit));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_res_source_release_allocator(void* source, void* allocator_ref, void* unit) {
+    static_cast<engine::res::ResourceSource*>(source)->ReleaseAllocator(static_cast<void**>(allocator_ref),
+                                                                        static_cast<engine::res::ResourceUnit*>(unit));
 }

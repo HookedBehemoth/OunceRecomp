@@ -54,6 +54,18 @@ BinaryResource* CastBinaryResource(Resource*) { return nullptr; }
 PagedHeap* CastPagedHeap(void*) { return nullptr; }
 u64 GetAllocatorSize(void*) { return 0; }
 bool Resource::SetUp() { return false; }
+// a unit let go (engine_UnitUnload.cpp, through the manager's cache clears): never here
+bool ResourceUnit::TakeBack() { return false; }
+void ResourceUnit::LeaveTree() {}
+s32 CancelJob(engine::JobQueue*, engine::Job*, bool) { return 0; }
+bool Resource::CleanUp() { return true; }
+void Resource::Finalize() {}
+void Resource::Destroy() {}
+void* CastSourceHeap(void*) { return nullptr; }
+u64 GetAllocatableSize(void*, s32) { return 0; }
+bool HeapHolds(void*, void*) { return false; }
+u64 HeapRelease(void*, s32) { return 0; }
+void DestroyHeap(sead::Heap*) {}
 bool BinaryResource::Create(void*, u32, void*) { return false; }
 }  // namespace engine::res
 namespace engine {

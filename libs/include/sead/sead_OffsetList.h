@@ -86,6 +86,14 @@ struct OffsetList {
         nodeOf(item)->unlink();
         count--;
     }
+    /// The first item taken off, null when the count is below 1
+    T* popFront() {
+        if (static_cast<s32>(count) < 1) return nullptr;
+        ListNode* pNode = head.next;
+        pNode->unlink();
+        count--;
+        return itemOf(pNode);
+    }
 
     u32 size() const { return count; }
     bool empty() const { return head.next == &head; }

@@ -24,6 +24,20 @@ s64 GetFreeSize(const Heap& heap);
 /// engine asks)
 Heap* GetCurrentHeap();
 
+/// The thread's current heap set for a scope (sead's ScopedCurrentHeapSetter, inlined where the engine sets it): a null
+/// heap sets none
+class ScopedCurrentHeapSetter {
+public:
+    explicit ScopedCurrentHeapSetter(Heap* pHeap);
+    ~ScopedCurrentHeapSetter();
+    ScopedCurrentHeapSetter(const ScopedCurrentHeapSetter&) = delete;
+    ScopedCurrentHeapSetter& operator=(const ScopedCurrentHeapSetter&) = delete;
+
+private:
+    Heap* m_pPrevious = nullptr;
+    bool m_IsSet = false;
+};
+
 // ---- engine calls (sead's heaps are not ported) ----
 
 /// sead::Heap's tryAlloc (its virtual +0x30): null when it is full

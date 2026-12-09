@@ -33,7 +33,7 @@ struct UnitRequest;
 struct UnitTree;
 class ResourceMgr;
 
-/// Its source's (unit +0x18) description
+/// What the engine reads of a source's heap (ResourceSource::pHeap): its name
 struct ResourceSourceInfo {
     u8 unk00[0x20];
     const char* pName;   // +0x20: "Audio...", "Sound..." mark failures by kind
@@ -50,6 +50,12 @@ struct Resource {
 
     /// Its virtual function +0x58: what the file holds set up (false: failed)
     bool SetUp();
+    /// Its virtual function +0x60: its set-up undone (false: not yet; the unit tries again later)
+    bool CleanUp();
+    /// Its virtual function +0x50: what was made of the file let go, with the unit's allocator the current heap
+    void Finalize();
+    /// Its virtual function +0x18: destroyed (deleted)
+    void Destroy();
     /// A pack's file of the name (its virtual function +0x30), or null
     void* FindFile(const sead::SafeString& name, void* pUnk);
 };
@@ -64,6 +70,19 @@ struct BinaryResource : Resource {
     s32 GetLoadDataAlignment();
 };
 
+/// What the engine reads and sets of a heap of its own (a sead heap: a unit's allocator, a paged heap): its lock and
+/// flags
+struct HeapHeader {
+    static constexpr u32 Flag_Locked = 1u << 0;
+    static constexpr u32 Flag_Disposing = 1u << 1;   // set before what was made in it is destroyed or finalized
+
+    u8 unk00[0x88];
+    nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
+    u32 flags;                   // +0xa8
+};
+static_assert(offsetof(HeapHeader, mutex) == 0x88);
+static_assert(offsetof(HeapHeader, flags) == 0xa8);
+
 /// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class)
 struct PagedHeap {
     static constexpr u32 Flag_Locked = 1u << 0;
@@ -76,54 +95,91 @@ struct PagedHeap {
         uintptr_t address;       // +0x18
         u64 size;                // +0x20
     };
+    /// A page's link in the heap's ring of pages (at pageNodeOffset in the page)
+    struct PageNode {
+        const PageNode* pNext;
+        const PageNode* pPrev;   // +0x08
+    };
+    /// What the engine reads of a page
+    struct Page {
+        u8 unk00[0x18];
+        u64 freeSize;            // +0x18
+    };
 
     /// The size of the block at the address: a cell's count (4 KB each) in its page's table at +0x14 (a nibble a cell),
     /// else the tree's block, which is there
     u64 GetBlockSize(uintptr_t address);
+    /// The page of a node of the ring
+    const Page* GetPage(const PageNode* pNode) const {
+        return reinterpret_cast<const Page*>(reinterpret_cast<const u8*>(pNode) - pageNodeOffset);
+    }
 
     u8 unk00[0x88];
     nn::os::MutexType mutex;     // +0x88: taken when Flag_Locked
     u32 flags;                   // +0xa8
-    u8 unkac[0xf8 - 0xac];
+    u8 unkac[0xb0 - 0xac];
+    PageNode pages;              // +0xb0: the ring's root (pNext the first page)
+    u8 unkc0[4];
+    s32 pageNodeOffset;          // +0xc4
+    u8 unkc8[0xf8 - 0xc8];
     const Block* pBlocks;        // +0xf8
 };
 static_assert(offsetof(PagedHeap, mutex) == 0x88);
 static_assert(offsetof(PagedHeap, flags) == 0xa8);
+static_assert(offsetof(PagedHeap, pages) == 0xb0);
+static_assert(offsetof(PagedHeap, pageNodeOffset) == 0xc4);
 static_assert(offsetof(PagedHeap, pBlocks) == 0xf8);
 static_assert(offsetof(PagedHeap::Block, address) == 0x18);
+static_assert(offsetof(PagedHeap::Page, freeSize) == 0x18);
 
-/// Whose memory a unit's resource takes (unit +0x20)
-struct ResourceOwner {
-    static constexpr u16 Flag_PagedHeap = 1u << 5;   // its heap is a PagedHeap
+struct ResourceUnit;
 
-    u8 unk00[0x10];
-    u16 flags;           // +0x10
-    u8 unk12[6];
-    void* pHeap;         // +0x18
-};
-static_assert(offsetof(ResourceOwner, flags) == 0x10);
-static_assert(offsetof(ResourceOwner, pHeap) == 0x18);
-
-/// What a unit's file comes from (unit +0x18)
+/// A heap the units' files are loaded into and the units whose memory it holds (a unit's pSource, whose memory counts,
+/// and pOwner, whose heap holds its allocator; the manager's sources, +0x6f0): those no handle holds are its cache,
+/// let go when it is cleared
 struct ResourceSource {
     static constexpr u16 Flag_Quiet = 1u << 0;        // a load that does not end is not reported; its cache cleared first
     static constexpr u16 Flag_CountsKind = 1u << 2;   // such a load marks the manager's failed kinds
+    static constexpr u16 Flag_CastsHeap = 1u << 4;    // a clear casts its heap (CastSourceHeap) and drops the answer
+    static constexpr u16 Flag_PagedHeap = 1u << 5;    // its heap is a PagedHeap
+    static constexpr u16 Flag_HasWanted = 1u << 6;    // a clear (of no count) found the wanted free size
+    static constexpr u16 Flag_BelowHigh = 1u << 7;    // and every free part it saw was below highFree
+
+    /// Its units no handle holds let go (ResourceMgr::DiscardUnit), the oldest first: count of them, or all for a
+    /// negative count, or (0) until its heap has wantedFree; how many (count, all the let go ones for a negative
+    /// count; 0 for 0) (f_80fcabe0)
+    s32 ClearCache(s32 count);
+    /// A unit's allocator given back to its heap (HeapRelease): the unit off its lists first, the allocator a paged heap
+    /// unless the unit's factory says otherwise; freeSize what the heap answers, the allocator cleared (f_836d6160)
+    void ReleaseAllocator(void** ppAllocator, ResourceUnit* pUnit);
+    /// What the engine reads of its heap: its name
+    const ResourceSourceInfo* GetHeapInfo() const { return static_cast<const ResourceSourceInfo*>(pHeap); }
 
     u8 unk00[0x10];
     u16 flags;                          // +0x10
     u8 unk12[6];
-    const ResourceSourceInfo* pInfo;    // +0x18
-    u8 unk20[0x48];
+    void* pHeap;                        // +0x18
+    u64 wantedFree;                     // +0x20: a clear of no count lets units go until the heap has this (0: none)
+    u64 highFree;                       // +0x28
+    u8 unk30[8];
+    sead::OffsetList<ResourceUnit> units;    // +0x38: the units whose allocator its heap holds
+    sead::OffsetList<ResourceUnit> unheld;   // +0x50: those of them no handle holds (its cache), the oldest first
     s32 hasFailed;                      // +0x68: set once (0 to 1)
-    u8 unk6c[0xa0 - 0x6c];
+    u8 unk6c[4];
+    nn::os::MutexType mutex;            // +0x70
+    u64 freeSize;                       // +0x90: what the heap answered when a unit's allocator was last given back
+    u8 unk98[8];
     u64 countedSizes[2];                // +0xa0: its units' allocators' memory (ResourceUnit::CountMemory)
 };
 static_assert(offsetof(ResourceSource, flags) == 0x10);
-static_assert(offsetof(ResourceSource, pInfo) == 0x18);
+static_assert(offsetof(ResourceSource, pHeap) == 0x18);
+static_assert(offsetof(ResourceSource, wantedFree) == 0x20);
+static_assert(offsetof(ResourceSource, units) == 0x38);
+static_assert(offsetof(ResourceSource, unheld) == 0x50);
 static_assert(offsetof(ResourceSource, hasFailed) == 0x68);
+static_assert(offsetof(ResourceSource, mutex) == 0x70);
+static_assert(offsetof(ResourceSource, freeSize) == 0x90);
 static_assert(offsetof(ResourceSource, countedSizes) == 0xa0);
-
-struct ResourceUnit;
 
 /// A handle's wait for the job that loads its resource (the engine's job queue)
 using ResourceTicket = engine::JobTicket;
@@ -241,9 +297,16 @@ static_assert(offsetof(UnitTable, tree) == 0x08);
 
 /// A unit: one loaded (or loading) resource; the manager's array holds them
 struct ResourceUnit {
+    static constexpr s32 Status_None = 0;
+    static constexpr s32 Status_Unloaded = 1;     // its resource let go (UnloadResource)
+    static constexpr s32 Status_Finalizing = 4;
+    static constexpr s32 Status_CleanUpPending = 5;   // its resource's clean-up said not yet
+    static constexpr s32 Status_CleaningUp = 6;
     static constexpr s32 Status_Reading = 7;
     static constexpr s32 Status_Read = 8;          // the file is in; the resource is not made yet
+    static constexpr s32 Status_Failed = 9;
     static constexpr s32 Status_Making = 10;
+    static constexpr s32 Status_Made = 11;          // made, not set up (or its set-up cleaned up)
     static constexpr s32 Status_MakeFailed = 12;
     static constexpr s32 Status_SettingUp = 13;
     static constexpr s32 Status_Ready = 14;
@@ -312,6 +375,20 @@ struct ResourceUnit {
     bool CountQueued();
     /// Its allocator's memory: the owner's paged heap's block, else the allocator's own size
     u64 GetMemorySize() const;
+    /// Its resource let go when no one holds it (false: held, already let go, or its clean-up not done): its load
+    /// waited for and its pack let go; unless the load settled, its second job taken off (running: the unit back in the
+    /// manager's cache, false) and a made resource cleaned up and finalized; then, with an allocator, its counts
+    /// dropped, the resource destroyed with the allocator current and the allocator given back to its owner
+    /// (f_801bdae0)
+    bool UnloadResource();
+    /// Once its release job ran (the count ring's drain): its second count dropped; a unit kept with no holder
+    /// (Flag0c_KeptUnheld) has its resource cleaned up but stays loaded, others are let go as UnloadResource's first
+    /// part; a unit out of its tree is then unloaded (Flag0c_Dropped), one in it goes on its owner's cache; false when
+    /// its clean-up or second job is not done (f_801b71b0)
+    bool Teardown();
+    /// Off its table's tree when no one holds it; whether no one does. (A held unit's return leaves the trees' lock
+    /// taken, as the engine's.) (f_801b90b0)
+    bool LeaveTreeIfUnheld();
 
     u8 priority;                // +0x00: the highest a load asked (0..4)
     u8 isUnheld;                // +0x01: allocated without a handle
@@ -327,7 +404,7 @@ struct ResourceUnit {
     s32 status;                 // +0x10
     s32 alignment;              // +0x14: the request's, else the factory's, else its heap's
     ResourceSource* pSource;    // +0x18
-    ResourceOwner* pOwner;      // +0x20
+    ResourceSource* pOwner;     // +0x20: its allocator is of this source's heap; in its lists
     void* unk28;                // +0x28: the request's unk40
     void* pResource;            // +0x30: what was made of the file (Resource)
     Handle packHandle;          // +0x38: the pack's unit, taken (a shared load)
@@ -582,6 +659,8 @@ struct UnitRing {
     /// The first number (0 when it is empty and stopsWhenEmpty, else it waits for one); *pRemaining the numbers left
     /// behind it (f_801ae2a0)
     u64 Pop(s32* pRemaining, bool stopsWhenEmpty);
+    /// The first of its numbers (head to tail) that is the value cleared to 0 (a unit's count dropped)
+    void Clear(u64 value);
 
 private:
     Cell& GetCell(u64 position) const;
@@ -806,6 +885,11 @@ public:
     void ReleaseUnit(Handle& handle);
     /// The unit's number in the array, -1 for one outside it
     s32 GetUnitIndex(const ResourceUnit* pUnit) const;
+    /// A cached unit no one holds let go: marked dropped, taken back, off its tree and its resource unloaded; an
+    /// unloaded one's pack let go and its number back on the pool's ring of released units; *ppUnit cleared (f_836dca10)
+    void DiscardUnit(ResourceUnit** ppUnit);
+    /// The unit put back at the end of the cache (f_801bd480)
+    void CacheUnit(ResourceUnit& unit);
 
     /// A unit for the request (the pool's, else after the main thread ran its queue's urgent jobs, else after the
     /// caches were cleared), filled from the description (f_801ae480)
@@ -813,7 +897,7 @@ public:
     /// The unit let go by a holder: the last one puts it back on the free ring (f_801adf90)
     void ReleaseUnit(ResourceUnit& unit);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty, then the message's tag given to
-    /// TeardownUnit; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
+    /// ResourceUnit::Teardown; its answer (resource_count_ring_drain: a JobFunctionGroup's function)
     bool DrainCountRing(engine::JobRunMessage::Info& info);
     /// The count ring's units counted (ResourceUnit::CountQueued) until it is empty; true (f_801adae0: a member function
     /// of the manager's group at +0x478; DrainCountRing and ClearCaches begin with it)
@@ -1056,12 +1140,19 @@ sead::Heap* MakeOwnHeap(sead::Heap* pHeap, sead::Heap* pOwnHeap, s32 alignment);
 void DestroyPoolObject(sead::Heap* pObject);
 /// A unit's job told it was allocated (its virtual function +0x20; the engine's own answers true)
 bool PrepareUnitJob(engine::Job& job, void* pScratch);
-/// What the count ring's drain ends with: the unit of the message's tag torn down (resource_unit_teardown); its answer
-bool TeardownUnit(u64 tag);
 /// The allocator told before its memory is counted (its virtual function +0x28)
 void SettleAllocator(void* pAllocator);
-/// The source's cache cleared: up to count of its units no one holds let go (0: until it is within its limits); how
-/// many (f_80fcabe0)
-s32 ClearSourceCache(ResourceSource& source, s32 count);
+/// A source's heap cast to the class a cache clear casts it to (Flag_CastsHeap; the class's description made first, as
+/// the engine's guarded static): null for none
+void* CastSourceHeap(void* pHeap);
+/// What a source's heap could still give at the alignment (its virtual function +0x90)
+u64 GetAllocatableSize(void* pHeap, s32 alignment);
+/// Whether the allocator is of the heap (its virtual function +0xa0)
+bool HeapHolds(void* pHeap, void* pAllocator);
+/// A unit's allocator (or the paged heap it is) given back (its virtual function +0xf0, the alignment); what its heap
+/// could give after
+u64 HeapRelease(void* pAllocator, s32 alignment);
+/// A unit's own heap destroyed (its virtual function +0x18)
+void DestroyHeap(sead::Heap* pHeap);
 
 }  // namespace engine::res

@@ -43,7 +43,11 @@
      (ResourceMgr::ClearCaches), resource_mgr_count_queued (ResourceMgr::CountQueuedUnits), resource_mgr_drain_free_units
      (ResourceMgr::DrainFreeUnits), resource_mgr_submit_unloads (ResourceMgr::SubmitUnloads), resource_mgr_find_unit_table
      (ResourceMgr::FindUnitTableIndex, libs/src/engine/engine_UnitTree.cpp) and resource_unit_ring_push (UnitRing::Push).
-     The manager's update (resource_mgr_update) and a source's cache clear are still the game's.
+     The manager's update (resource_mgr_update) is still the game's.
+   - The units let go (libs/src/engine/engine_UnitUnload.cpp): resource_source_clear_cache (ResourceSource::ClearCache),
+     resource_mgr_discard_unit (ResourceMgr::DiscardUnit), resource_unit_unload (ResourceUnit::UnloadResource),
+     resource_unit_teardown (ResourceUnit::Teardown), resource_unit_leave_tree_if_unheld, resource_mgr_cache_unit and
+     resource_source_release_allocator.
    - A load's unit (the same file): resource_unit_find_or_allocate (UnitTable::FindOrAllocate: the path's unit in its
      table's tree, else one allocated and its load job queued), unit_tree_insert (InsertUnitNode) and
      res_extension_find (FindExtension). The tree's erase and the pack's checks are still the game's.
@@ -453,4 +457,34 @@ PATCH_FUNC(0x801bc650, word(0xd503237f), body(0xbe83c0f1cfb432e5), aapcs, none, 
 }
 PATCH_FUNC(0x801b3f60, word(0xd503237f), body(0xc1716086d6f36e66), aapcs, x0, thread_context_get, as(x0, table)) {
     return (uint64_t)(uintptr_t)hr_host_thread_context_get(GP(table));
+}
+
+/* The units let go (libs/src/engine/engine_UnitUnload.cpp): a unit's resource unloaded and its teardown, off its tree
+   when unheld, a cached unit discarded, a source's cache cleared, a unit back in the manager's cache and an allocator
+   given back to its source */
+PATCH_FUNC(0x80fcabe0, word(0xd503237f), body(0xdb52507dc1803b13), aapcs, w0, resource_source_clear_cache, as(x0, source),
+           as(w1, count)) {
+    return (uint32_t)hr_host_res_source_clear_cache(GP(source), (int32_t)count);
+}
+PATCH_FUNC(0x836dca10, word(0xb40009a1), body(0x90814b2a39079c92), aapcs, none, resource_mgr_discard_unit, as(x0, mgr),
+           as(x1, unit_ref)) {
+    hr_host_res_mgr_discard_unit(GP(mgr), unit_ref ? GP(unit_ref) : NULL);
+}
+PATCH_FUNC(0x801b90b0, word(0xd503237f), body(0xd1675ea609cfd0e1), aapcs, w0, resource_unit_leave_tree_if_unheld,
+           as(x0, unit)) {
+    return hr_host_res_unit_leave_tree_if_unheld(GP(unit));
+}
+PATCH_FUNC(0x801bdae0, word(0xd503237f), body(0x4bb1e4ed70be3779), aapcs, w0, resource_unit_unload, as(x0, unit)) {
+    return hr_host_res_unit_unload_resource(GP(unit));
+}
+PATCH_FUNC(0x801b71b0, word(0xd503237f), body(0x23aab43febbbeab3), aapcs, w0, resource_unit_teardown, as(x0, unit)) {
+    return hr_host_res_unit_teardown(GP(unit));
+}
+PATCH_FUNC(0x801bd480, word(0xd503237f), body(0x4b33f3b67c695f8a), aapcs, none, resource_mgr_cache_unit, as(x0, mgr),
+           as(x1, unit)) {
+    hr_host_res_mgr_cache_unit(GP(mgr), GP(unit));
+}
+PATCH_FUNC(0x836d6160, word(0xf9400c08), body(0xd0800d043700d917), aapcs, none, resource_source_release_allocator,
+           as(x0, source), as(x1, allocator_ref), as(x2, unit)) {
+    hr_host_res_source_release_allocator(GP(source), GP(allocator_ref), unit ? GP(unit) : NULL);
 }

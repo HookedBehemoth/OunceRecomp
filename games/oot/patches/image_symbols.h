@@ -441,6 +441,9 @@ IMAGE_DATA(0x84b38c58, const uint8_t[], g_binary_resource_class_virtuals);   /* 
 IMAGE_DATA(0x84e9f4a0, uint64_t, g_paged_heap_class);            /* the paged heap class's description (GOT slot 0x84cb4940) */
 IMAGE_DATA(0x84e9f4a8, uint64_t, g_paged_heap_class_guard);      /* its guard (GOT slot 0x84cb4948) */
 IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cac150) */
+IMAGE_DATA(0x84e9f4b0, uint64_t, g_source_heap_class);           /* the class a source's cache clear casts its heap to (GOT slot 0x84cb49e0) */
+IMAGE_DATA(0x84e9f4b8, uint64_t, g_source_heap_class_guard);     /* its guard (GOT slot 0x84cb49e8) */
+IMAGE_DATA(0x84c178b8, const uint8_t[], g_source_heap_class_virtuals);  /* its table, + 0x10 (GOT slot 0x84cb49f0) */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
 /* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
 IMAGE_FN(0x8071e270, f_job_queue_lock_own);
@@ -462,11 +465,9 @@ IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x
 IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
 IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
 GAME_FN(0x801bfc10, w0, f_resource_mgr_update, x0);
-GAME_FN(0x80fcabe0, w0, f_resource_source_clear_cache, x0, w1);
 GAME_FN(0x801b6840, w0, f_resource_count_ring_drain_b, x0);
 GAME_FN(0x801b7d30, w0, f_resource_unit_load, x0, x1);
 GAME_FN(0x801b2a00, w0, f_resource_unit_release_run, x0, x1);
-GAME_FN(0x801b71b0, w0, f_resource_unit_teardown, x0);
 GAME_FN(0x80b24b10, w0, f_job_queue_cancel, x0, x1, w2);
 GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
 /* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */

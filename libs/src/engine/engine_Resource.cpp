@@ -348,7 +348,7 @@ void Handle::ReportStatus() {
         if (pUnit == nullptr || (pSource = pUnit->pSource) == nullptr) return;
     }
     if ((pSource->flags & ResourceSource::Flag_CountsKind) != 0) {
-        const char* pName = pSource->pInfo->pName;
+        const char* pName = pSource->GetHeapInfo()->pName;
         const bool isAudio = std::strncmp(pName, "Audio", 5) == 0 || std::strncmp(pName, "Sound", 5) == 0;
         s_pResourceMgr->failedKinds |= isAudio ? ResourceMgr::Failed_Audio : ResourceMgr::Failed_Other;
     }
@@ -635,8 +635,8 @@ u64 PagedHeap::GetBlockSize(uintptr_t address) {
 
 u64 ResourceUnit::GetMemorySize() const {
     if (pAllocator == nullptr) return 0;
-    const ResourceOwner* pMemoryOwner = pOwner;
-    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceOwner::Flag_PagedHeap) == 0) return GetAllocatorSize(pAllocator);
+    const ResourceSource* pMemoryOwner = pOwner;
+    if (pMemoryOwner == nullptr || (pMemoryOwner->flags & ResourceSource::Flag_PagedHeap) == 0) return GetAllocatorSize(pAllocator);
     PagedHeap* pHeap = CastPagedHeap(pMemoryOwner->pHeap);
     return pHeap->GetBlockSize(reinterpret_cast<uintptr_t>(pAllocator));
 }
@@ -666,11 +666,11 @@ namespace {
 
 constexpr u32 kMaxNameSteps = 0x400001;   // the engine's bound on a name's walk
 
-/// Whether the source is of the name: any for an empty name or a source without a description; else its name's
+/// Whether the source is of the name: any for an empty name or a source without a heap; else its heap's name's
 /// bytes up to the bound
 bool IsSourceNamed(const ResourceSource& source, const char* pName) {
-    if (pName[0] == '\0' || source.pInfo == nullptr) return true;
-    const char* pOwn = source.pInfo->pName;
+    if (pName[0] == '\0' || source.pHeap == nullptr) return true;
+    const char* pOwn = source.GetHeapInfo()->pName;
     if (pOwn == pName) return true;
     for (u32 left = kMaxNameSteps;; ++pOwn, ++pName) {
         if (*pOwn != *pName) return false;
@@ -685,7 +685,7 @@ bool ClearSourceCaches(ResourceMgr& mgr, const ClearCachesTag& tag, bool isQuiet
     for (ResourceSource* pSource : mgr.sources) {
         if (((pSource->flags & ResourceSource::Flag_Quiet) != 0) != isQuiet) continue;
         if (!IsSourceNamed(*pSource, tag.pName)) continue;
-        if (ClearSourceCache(*pSource, tag.count) > 0) return true;
+        if (pSource->ClearCache(tag.count) > 0) return true;
     }
     return false;
 }
@@ -694,7 +694,7 @@ bool ClearSourceCaches(ResourceMgr& mgr, const ClearCachesTag& tag, bool isQuiet
 
 bool ResourceMgr::DrainCountRing(engine::JobRunMessage::Info& info) {
     CountQueuedUnits();
-    return TeardownUnit(info.tag);
+    return reinterpret_cast<ResourceUnit*>(info.tag)->Teardown();
 }
 
 bool ResourceMgr::CountQueuedUnits() {

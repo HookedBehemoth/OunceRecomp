@@ -247,6 +247,13 @@ void hr_host_unit_tree_erase(void *root, void *node, void *tree);
 uint32_t hr_host_res_unit_change_holders(void *unit, int32_t count);
 void hr_host_res_mgr_queue_unit_release(void *mgr, void *unit);
 void *hr_host_thread_context_get(void *table);
+int32_t hr_host_res_source_clear_cache(void *source, int32_t count);
+void hr_host_res_mgr_discard_unit(void *mgr, void *unit_ref);
+uint32_t hr_host_res_unit_leave_tree_if_unheld(void *unit);
+uint32_t hr_host_res_unit_unload_resource(void *unit);
+uint32_t hr_host_res_unit_teardown(void *unit);
+void hr_host_res_mgr_cache_unit(void *mgr, void *unit);
+void hr_host_res_source_release_allocator(void *source, void *allocator_ref, void *unit);
 /* (the texture manager: game_texture.cpp) */
 void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
 void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);
