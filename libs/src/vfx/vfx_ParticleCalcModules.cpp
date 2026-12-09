@@ -15,6 +15,7 @@
 #include "nn/vfx/vfx_Random.h"
 #include "nn/vfx/vfx_StatefulModules.h"
 #include "nn/vfx/vfx_System.h"
+#include "vfx_VectorEst.h"
 
 namespace nn::vfx {
 namespace {
@@ -596,11 +597,8 @@ void Vfx2PhysicsModule::OnCalc(f32 step, ModuleCalcInfo& info) {
     const f32 gravity = *m_pGravity;
     nn::util::Float3 direction = *m_pGravityDirection;
     if (m_IsWorldCoordinates == 1) {
-        nn::util::MatrixColumnMajor4x3f set = info.pEmitterSet->GetMatrix();
-        set.c[3] = {0.0f, 0.0f, 0.0f, 0.0f};
-        nn::util::MatrixColumnMajor4x3f local = info.pEmitter->CalcLocalMatrix();
-        local.c[3] = {0.0f, 0.0f, 0.0f, 0.0f};
-        direction = TransformVec3(InvertRigidOrAffine(local), TransformVec3(InvertRigidOrAffine(set), direction));
+        direction = TransformDirectionIntoEmitter(info.pEmitterSet->GetMatrix(), info.pEmitter->CalcLocalMatrix(),
+                                                  direction);
     }
     const f32 scale = step * (gravity * 0.01f);
     m_GravityStep = {scale * direction.x, scale * direction.y, scale * direction.z};
@@ -618,8 +616,8 @@ void Vfx2PhysicsModule::OnParticleCalc(f32 step, ParticleAccessor& particle, Par
     const f32 momentum = GetParticleFloat(particle, m_MomentumAttribute);
     const nn::util::Float3& pos = particle.pCpuSlot->position;
     const nn::util::Float3& vel = particle.pCpuSlot->velocity;
-    const nn::util::Float3 newPos = {pos.x + step * vel.x * momentum, pos.y + step * vel.y * momentum,
-                                     pos.z + step * vel.z * momentum};
+    const nn::util::Float3 newPos = {std::fma(vel.x * momentum, step, pos.x), std::fma(vel.y * momentum, step, pos.y),
+                                     std::fma(vel.z * momentum, step, pos.z)};
     const f32 damping = m_Damping;
     const nn::util::Float3 newVel = {vel.x * damping + m_GravityStep.x, vel.y * damping + m_GravityStep.y,
                                      vel.z * damping + m_GravityStep.z};
