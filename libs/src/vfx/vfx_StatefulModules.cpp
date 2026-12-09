@@ -103,7 +103,7 @@ bool VelocityDeltaModule::OnStart(ModuleStartInfo&) {
 }
 
 // f_8128c070: after the modules' and the renderers' per-particle calc. A young particle's zero is overwritten.
-void VelocityDeltaModule::OnParticlePostCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void VelocityDeltaModule::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
     const f32 age = info.pEmitter->GetTime() - particle.pLifeSlot->birthTime;
     if (age < 1.0f) particle.SetFloat3(m_VelocityDeltaAttr, {0.0f, 0.0f, 0.0f});
     const nn::util::Float3 vel = particle.pCpuSlot->velocity;
@@ -195,7 +195,7 @@ f32 GpuNoiseModule::CalcWaveSum(f32 phase, f32 frequency) const {
     return sum;
 }
 
-void GpuNoiseModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void GpuNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const ParticleCpuSlot& slot = *particle.pCpuSlot;
     const nn::util::Float3 strength = m_NoiseStrength.Evaluate();
     const f32 time = info.pEmitter->GetTime();

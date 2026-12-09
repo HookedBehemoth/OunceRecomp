@@ -52,8 +52,8 @@ void Emitter::DispatchCompute(nn::gfx::CommandBuffer& command, ComputeInfo& info
         BindComputeBuffer(nvnCommand, owner.computeBuffer288Slots, m_Buffer288.GetCopyAddress(0),
                           m_Buffer288.GetSize());
         InvokeComputeBind(system, &command, this, info);
-        // The modules of event 14 (+0x668): a CPU emitter's particle post-calc, a GPU emitter's compute
-        for (const u8 index : m_ParticlePostCalcModules) m_ppModules[index]->OnCompute(&command, info);
+        // The modules of event 14 (+0x668)
+        for (const u8 index : m_ComputeModules) m_ppModules[index]->OnCompute(&command, info);
         for (const u8 index : m_ComputeRenderers) {
             m_ppRenderers[index]->OnCompute(&command, info);
             m_ppRenderers[index]->ComputeModules(&command, info);

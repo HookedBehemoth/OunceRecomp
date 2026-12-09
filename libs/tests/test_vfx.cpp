@@ -680,12 +680,12 @@ void TestGsysVfxFactoryAndModules() {
     nn::vfx::SimpleCollisionModule collisionMod;
     NN_TEST_CHECK(!collisionMod.HasAttributeBindEvent());
     NN_TEST_CHECK(collisionMod.HasParticleInitEvent());
-    NN_TEST_CHECK(collisionMod.HasParticleCalcEvent());
+    NN_TEST_CHECK(collisionMod.HasParticlePreCalcEvent());
 
     nn::vfx::VelocityDeltaModule velDeltaMod;
     NN_TEST_CHECK(velDeltaMod.HasStartEvent());
     NN_TEST_CHECK(!velDeltaMod.HasAttributeBindEvent());
-    NN_TEST_CHECK(velDeltaMod.HasParticlePostCalcEvent());
+    NN_TEST_CHECK(velDeltaMod.HasParticleCalcEvent());
 
     nn::vfx::FadeInModule fadeInMod;
     NN_TEST_CHECK(fadeInMod.HasStartEvent());

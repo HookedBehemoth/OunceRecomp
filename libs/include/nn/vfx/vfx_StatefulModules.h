@@ -36,7 +36,7 @@ private:
 };
 
 /// Vfx2Physics (0x405aae24d2dfd8f6): gravity, air resistance and the particle's random momentum. Resource f_812812b0;
-/// module OnStart f_81281620, OnAttributeBind f_812817d0, OnCalc f_81281850, OnParticleInit f_81281db0, OnParticleCalc
+/// module OnStart f_81281620, OnAttributeBind f_812817d0, OnCalc f_81281850, OnParticleInit f_81281db0, OnParticlePreCalc
 /// f_81281e00 (0xa8 bytes, f_81281f70)
 struct Vfx2PhysicsResource : public ModuleResource {
     bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
@@ -54,12 +54,12 @@ public:
     void OnAttributeBind(AttributeBindInfo& info) override;
     void OnCalc(f32 step, ModuleCalcInfo& info) override;
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
     bool HasAttributeBindEvent() const override { return true; }
     bool HasCalcEvent() const override { return true; }
     bool HasParticleInitEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const nn::util::Float3* m_pGravityDirection = nullptr;   // +0x30
@@ -98,16 +98,16 @@ struct VelocityDeltaResource : public ModuleResource {
 class VelocityDeltaModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticlePostCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticlePostCalcEvent() const override { return true; }
+    bool HasParticleCalcEvent() const override { return true; }
 
 private:
     ParticleAttributeRef m_VelocityDeltaAttr{};
 };
 
 /// GpuNoise (0x33ae232530dd08c3): moves the particles by a sum of sine waves per axis, with a period, a phase per
-/// particle and an animated strength. Resource OnInit f_81285d90; module OnStart f_812863d0, OnParticleCalc f_812868a0
+/// particle and an animated strength. Resource OnInit f_81285d90; module OnStart f_812863d0, OnParticlePreCalc f_812868a0
 struct GpuNoiseResource : public ModuleResource {
     bool OnInit(const char* pData, ModuleResourceInitInfo& info) override;
     const s32* pFundamentalPeriod = nullptr;                 // +0x20
@@ -125,9 +125,9 @@ struct GpuNoiseResource : public ModuleResource {
 class GpuNoiseModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     f32 CalcWaveSum(f32 phase, f32 frequency) const;   // f_81287630

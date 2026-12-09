@@ -378,7 +378,7 @@ void Emitter::Destroy(const EmitterDestroyInfo& info) {
         m_ModuleCapacity = 0;
         for (ModuleList* pList : {&m_Unk3Modules, &m_CalcModules, &m_PostCalcModules, &m_Unk7Modules,
                                   &m_ParticlePreCalcModules, &m_ParticleCalcModules, &m_GpuWriteModules,
-                                  &m_ParticlePostCalcModules, &m_StateModules}) {
+                                  &m_ComputeModules, &m_StateModules}) {
             ForgetList(*pList);
         }
     }

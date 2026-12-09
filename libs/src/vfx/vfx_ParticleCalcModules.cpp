@@ -73,7 +73,7 @@ bool PositionAddonModule::OnStart(ModuleStartInfo&) {
     return true;
 }
 
-void PositionAddonModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void PositionAddonModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const f32 momentum = GetParticleFloat(particle, info.pEmitter->GetRandomMomentumAttribute());
     // f_8127ea50
     nn::util::Float3 delta = {
@@ -109,7 +109,7 @@ bool SpinModule::OnStart(ModuleStartInfo&) {
 
 // f_8127bbb0: turns the position about the axis (0 x, 1 y, 2 z), from the second of the plane's axes towards the
 // first, then moves it out from the axis
-void SpinModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void SpinModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     nn::util::Float3 pos = particle.pCpuSlot->position;
     const f32 momentum = GetParticleFloat(particle, info.pEmitter->GetRandomMomentumAttribute());
     f32 sin = 0.0f;
@@ -206,7 +206,7 @@ nn::util::Float3 SampleCurlNoiseInterpolated(const nn::util::Float3& p) {
 // f_81285730: samples the field at offset + speed * time + position * scale (the position in the particle's emitter
 // matrix, in world coordinates), and adds influence * 0.1 * noise * step to the velocity (the noise brought back by
 // the matrix's unit axes in world coordinates)
-void CurlNoiseModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void CurlNoiseModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const Emitter& emitter = *info.pEmitter;
     const ParticleCpuSlot& slot = *particle.pCpuSlot;
     const f32 time = emitter.GetTime();
@@ -319,7 +319,7 @@ bool WindModule::OnStart(ModuleStartInfo& info) {
 // f_81288500 / f_81288590: the system's wind, brought into the particle's frame. With follow type 0 that is the set's
 // world, then the emitter's rotation (no scale); else the emitter matrix the particle kept.
 // (The engine's start also keeps System::GetWindCalcOverride, which calc would call instead; nothing sets it.)
-void WindModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void WindModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const f32 windImpact = *m_pWindImpact;
     const f32 randomImpact = *m_pRandomImpact;
     f32 impact = windImpact;
@@ -364,7 +364,7 @@ bool RandomPositionModule::OnStart(ModuleStartInfo&) {
     return m_pRandomWidth != nullptr && m_pApplyInterval != nullptr;
 }
 
-void RandomPositionModule::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void RandomPositionModule::OnParticlePreCalc(f32, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     nn::util::Float3 vel = particle.pCpuSlot->velocity;
     // f_81289430: every interval's frame; an interval of 0 divides to 0 on the console, so only frame 0
     const u32 frame = static_cast<u32>(info.pEmitter->GetTime());
@@ -402,7 +402,7 @@ bool SimpleCollisionModule::OnParticleInit(ParticleAccessor& particle, ParticleI
     return true;
 }
 
-void SimpleCollisionModule::OnParticleCalc(f32, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void SimpleCollisionModule::OnParticlePreCalc(f32, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     nn::util::Float3 pos = particle.pCpuSlot->position;
     nn::util::Float3 vel = particle.pCpuSlot->velocity;
     const f32 birthTime = particle.pLifeSlot->birthTime;
@@ -473,7 +473,7 @@ bool ConvergeModule::OnStart(ModuleStartInfo& info) {
 // f_8128c460: the target (the set's target point, or the module's Position) into the particle's emitter frame; with
 // IsFollowEmitterEnabled and follow type 1, plus the emitter's world position in that frame. The particle moves
 // toward it by strength · momentum · step.
-void ConvergeModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void ConvergeModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     const Emitter& emitter = *info.pEmitter;
     nn::util::Float3 target;
     if (m_IsTargetPositionReferenceEnabled) {
@@ -560,7 +560,7 @@ bool Vfx2PhysicsModule::OnParticleInit(ParticleAccessor& particle, ParticleInitI
 }
 
 // f_81281e00: moves by the old velocity times the particle's momentum, then damps the velocity and adds gravity
-void Vfx2PhysicsModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo&) {
+void Vfx2PhysicsModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo&) {
     const f32 momentum = GetParticleFloat(particle, m_MomentumAttribute);
     const nn::util::Float3& pos = particle.pCpuSlot->position;
     const nn::util::Float3& vel = particle.pCpuSlot->velocity;
@@ -604,7 +604,7 @@ bool MagnetModule::OnStart(ModuleStartInfo&) {
 
 // f_81285040: the target (with the emitter following: plus the emitter's position seen from the particle's emitter
 // matrix), then on each enabled axis the velocity moves toward target - position by the force
-void MagnetModule::OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) {
+void MagnetModule::OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) {
     nn::util::Float3 target;
     if (m_IsTargetPositionReferenceEnabled == 1) {
         const nn::util::Float4 setTarget = info.pEmitterSet->GetVector330();

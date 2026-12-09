@@ -8,13 +8,13 @@ namespace nn::vfx {
 class NoopModule final : public Module {};
 
 /// Magnet (0x1b8422e5e27fa8d0): pulls the velocity toward a target, on the axes it is enabled for. OnStart f_81284e90,
-/// OnParticleCalc f_81285040 (0x48 bytes)
+/// OnParticlePreCalc f_81285040 (0x48 bytes)
 class MagnetModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const f32* m_pMagneticForce = nullptr;          // +0x30
@@ -39,9 +39,9 @@ struct MagnetLayoutAssert {
 class PositionAddonModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const nn::util::Float3* m_pAddonValue = nullptr;
@@ -52,9 +52,9 @@ private:
 class SpinModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const f32* m_pSpinSpeed = nullptr;
@@ -63,13 +63,13 @@ private:
 };
 
 /// CurlNoise (0x4c638ccd5eb30fc3): pushes the velocity by a baked noise field (engine::pCurlNoiseTable). OnStart
-/// f_812855a0, OnParticleCalc f_81285730
+/// f_812855a0, OnParticlePreCalc f_81285730
 class CurlNoiseModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const nn::util::Float3* m_pInfluence = nullptr;   // +0x30: CurlNoiseInfluence
@@ -93,9 +93,9 @@ struct CurlNoiseLayoutAssert {
 class WindModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const f32* m_pWindImpact = nullptr;
@@ -108,9 +108,9 @@ private:
 class RandomPositionModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const nn::util::Float3* m_pRandomWidth = nullptr;
@@ -122,10 +122,10 @@ class SimpleCollisionModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
     bool OnParticleInit(ParticleAccessor& particle, ParticleInitInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
     bool HasParticleInitEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     bool m_IsWorldCoordinates = false;
@@ -141,9 +141,9 @@ private:
 class ConvergeModule final : public Module {
 public:
     bool OnStart(ModuleStartInfo& info) override;
-    void OnParticleCalc(f32 step, ParticleAccessor& particle, ParticleCalcInfo& info) override;
+    void OnParticlePreCalc(f32 step, ParticleAccessor& particle, ParticlePreCalcInfo& info) override;
     bool HasStartEvent() const override { return true; }
-    bool HasParticleCalcEvent() const override { return true; }
+    bool HasParticlePreCalcEvent() const override { return true; }
 
 private:
     const f32* m_pConvergeStrength = nullptr;
