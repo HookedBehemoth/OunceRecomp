@@ -7,6 +7,10 @@
 #include "game_call.h"
 #include "hr_host.h"
 #include "nn/gfx/gfx_ResTextureFile.h"
+#include "sead/sead_Decompressor.h"
+#include "sead/sead_Delegate1.h"
+#include "sead/sead_FileDevice.h"
+#include "sead/sead_Heap.h"
 #include "sead/sead_SafeString.h"
 
 #include <atomic>
@@ -50,6 +54,10 @@ bool Resource::SetUp() {
 bool BinaryResource::Create(void* pFileData, u32 fileSize, void* pAllocator) {
     constexpr usize kVirtual_Create = 0x48 / sizeof(void*);
     return engine::CallVirtual<bool>("binary_resource_create", kVirtual_Create, this, pFileData, fileSize, pAllocator);
+}
+s32 BinaryResource::GetLoadDataAlignment() {
+    constexpr usize kVirtual_GetLoadDataAlignment = 0x20 / sizeof(void*);
+    return engine::CallVirtual<s32>("binary_resource_load_data_alignment", kVirtual_GetLoadDataAlignment, this);
 }
 
 void* Resource::FindFile(const sead::SafeString& name, void* pUnk) {
@@ -339,4 +347,67 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_res_extension_fi
 extern "C" __attribute__((visibility("default"))) void* hr_host_res_pack_resource_load(void* handle, void* path, void* arg, void* status) {
     return engine::res::LoadPackResource(AsHandle(handle), *static_cast<const sead::SafeString*>(path),
                                          static_cast<const engine::res::LoadArg*>(arg), static_cast<s32*>(status));
+}
+
+// ---- sead's files, heaps and zstd (sead_FileDevice.h, sead_Heap.h, sead_Decompressor.h): the game's ----
+
+namespace sead {
+
+void FileDevice::TraceFilePath(const SafeString& path) {
+    constexpr usize kVirtual_TraceFilePath = 0x20 / sizeof(void*);
+    engine::CallVirtual<void>("sead_file_device_trace_path", kVirtual_TraceFilePath, this, &path);
+}
+bool FileDevice::IsMatchDevice(const FileHandle* pHandle) {
+    constexpr usize kVirtual_IsMatchDevice = 0x48 / sizeof(void*);
+    return engine::CallVirtual<bool>("sead_file_device_is_match", kVirtual_IsMatchDevice, this, pHandle);
+}
+FileDevice* FileDevice::DoOpen(FileHandle* pHandle, const SafeString& path, s32 flag) {
+    constexpr usize kVirtual_DoOpen = 0x68 / sizeof(void*);
+    return engine::CallVirtual<FileDevice*>("sead_file_device_do_open", kVirtual_DoOpen, this, pHandle, &path, flag);
+}
+bool FileDevice::DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size) {
+    constexpr usize kVirtual_DoRead = 0x90 / sizeof(void*);
+    return engine::CallVirtual<bool>("sead_file_device_do_read", kVirtual_DoRead, this, pReadSize, pHandle, pBuffer, size);
+}
+bool FileDevice::TryClose(FileHandle* pHandle) { return CallGame<bool>(GAME_FUNCTION(sead_file_device_try_close), this, pHandle); }
+FileDevice* FileDeviceMgr::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
+    return engine::CallCode<FileDevice*>("sead_file_device_mgr_try_open", engine::addresses.pFileDeviceMgrTryOpen, this, pHandle, &path,
+                                         flag, divSize);
+}
+
+void* TryAlloc(Heap* pHeap, usize size, s32 alignment) {
+    constexpr usize kVirtual_TryAlloc = 0x30 / sizeof(void*);
+    return engine::CallVirtual<void*>("sead_heap_try_alloc", kVirtual_TryAlloc, pHeap, size, alignment);
+}
+void* AlignedAlloc(s64 alignment, usize size) { return CallGame<void*>(GAME_FUNCTION(heap_aligned_alloc), alignment, size); }
+void DeleteArray(void* pMemory) { CallGame<void>(GAME_FUNCTION(heap_operator_delete_array), pMemory); }
+
+usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format) {
+    return CallGame<usize>(GAME_FUNCTION(zstd_get_frame_header), pHeader, pSource, size, format);
+}
+const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID) {
+    return CallGame<const void*>(GAME_FUNCTION(zstd_ddict_lookup), pDecompressor, dictID);
+}
+usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
+                           const void* pDict, usize dictSize, const void* pDDict) {
+    return CallGame<usize>(GAME_FUNCTION(zstd_decompress_multi_frame), pDCtx, pDestination, capacity, pSource, size, pDict,
+                           dictSize, pDDict);
+}
+s32 GetZstdErrorCode(usize result) { return CallGame<s32>(GAME_FUNCTION(zstd_get_error_code), result); }
+void SendDecompJob(void* pSender, ZstdDecompJob* pJob) {
+    engine::CallVirtual<void>("sead_decomp_job_send", 0, pSender, pJob);
+}
+
+}  // namespace sead
+
+void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept {
+    return CallGame<void*>(GAME_FUNCTION(heap_operator_new_array_heap_nothrow), size, pHeap, alignment);
+}
+
+extern "C" __attribute__((visibility("default"))) void* hr_host_sead_zstd_decomp_from_device(void* decompressor, void* arg, void* resource,
+                                                                                           void* out_size, void* out_alloc_size,
+                                                                                           void* out_allocated) {
+    return static_cast<sead::ZstdDecompressor*>(decompressor)
+        ->TryDecompFromDevice(*static_cast<const sead::ResourceLoadArg*>(arg), static_cast<engine::res::Resource*>(resource),
+                              static_cast<u32*>(out_size), static_cast<u32*>(out_alloc_size), static_cast<bool*>(out_allocated));
 }

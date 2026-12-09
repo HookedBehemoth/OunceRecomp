@@ -96,6 +96,9 @@ nn_lib = static_library('nn', files(
     'src/vfx/vfx_EmitterShapeMesh.cpp',
     'src/sead/sead_StringUtil.cpp',
     'src/sead/sead_TreeMap.cpp',
+    'src/sead/sead_Heap.cpp',
+    'src/sead/sead_FileDevice.cpp',
+    'src/sead/sead_ZstdDecompressor.cpp',
     'src/vfx/vfx_EmitterCalc.cpp',
     'src/vfx/vfx_EmitterGpuData.cpp',
     'src/vfx/vfx_EmitterInit.cpp',
@@ -481,7 +484,7 @@ nn_dep = declare_dependency(
   link_with: [nn_lib, ounce_lib],
   include_directories: nn_inc)
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp'],
       cpp_args: nn_cpp_args,

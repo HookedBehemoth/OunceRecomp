@@ -41,6 +41,10 @@
    - A load's unit (the same file): resource_unit_find_or_allocate (UnitTable::FindOrAllocate: the path's unit in its
      table's tree, else one allocated and its load job queued), unit_tree_insert (InsertUnitNode) and
      res_extension_find (FindExtension). The tree's erase, the pack's checks and the factories are still the game's.
+   - The ".zs" files' load (libs/src/sead/sead_ZstdDecompressor.cpp): fs_ares_load_zstd (ZstdDecompressor::
+     TryDecompFromDevice: the file opened, read a chunk at a time into the decompressor's workspace and decoded; its
+     status map zstd_load_status inlined). zstd itself (nn_zstd.c's host decoder), the file devices, the heaps and the
+     decoding thread are the game's.
 */
 #include "hos.h"
 #include "patches.h"
@@ -274,4 +278,10 @@ PATCH_FUNC(0x836e3080, word(0xf940000d), body(0xd19861489bf8e2a8), aapcs, none, 
 
 PATCH_FUNC(0x836e0860, word(0xd503237f), body(0x2df4b2f611f041f0), aapcs, x0, res_extension_find, as(x0, table), as(x1, pack_name), as(x2, extension)) {
     return (uint64_t)(uintptr_t)hr_host_res_extension_find(GP(table), GP(pack_name), GP(extension));
+}
+
+PATCH_FUNC(0x80108da0, word(0xd503237f), body(0x3cd1321faa2ae535), aapcs, x0, sead_zstd_decomp_from_device, as(x0, decompressor),
+           as(x1, arg), as(x2, resource), as(x3, out_size), as(x4, out_alloc_size), as(x5, out_allocated)) {
+    return (uint64_t)(uintptr_t)hr_host_sead_zstd_decomp_from_device(GP(decompressor), GP(arg), GP(resource), GP(out_size),
+                                                                     GP(out_alloc_size), GP(out_allocated));
 }

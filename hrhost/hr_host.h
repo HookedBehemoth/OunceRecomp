@@ -189,6 +189,8 @@ void *hr_host_res_pack_resource_load(void *handle, void *path, void *arg, void *
 uint32_t hr_host_res_unit_table_find_or_allocate(void *table, void *request);
 void hr_host_res_unit_tree_insert(void *root, void *node, void *tree);
 void *hr_host_res_extension_find(void *table, void *pack_name, void *extension);
+void *hr_host_sead_zstd_decomp_from_device(void *decompressor, void *arg, void *resource, void *out_size, void *out_alloc_size,
+                                           void *out_allocated);
 uint32_t hr_host_job_queue_push(void *queue, void *push);
 void hr_host_job_queue_move_level(void *queue, void *moved, uint32_t direction);
 void hr_host_job_queue_wake_threads(void *queue, uint32_t level, void *thread);

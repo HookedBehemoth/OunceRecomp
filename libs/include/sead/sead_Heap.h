@@ -1,14 +1,36 @@
 #pragma once
 
+#include <cstddef>
+
 #include "nn/types.h"
 
 namespace sead {
 
 class Heap;
 
+/// sead::HeapMgr, as its instance's pointer holds it
+struct HeapMgr {
+    u8 unk00[8];
+    Heap* pUnk08;   // +0x08: the current heap of a thread that is not one of sead's
+};
+static_assert(offsetof(HeapMgr, pUnk08) == 0x08);
+
+/// The heap manager (null until it is made)
+__attribute__((weak)) extern HeapMgr* const s_pHeapMgr;
+
 /// The heap's free size (its virtual +0x80; not ported)
 s64 GetFreeSize(const Heap& heap);
-/// The thread's current heap (the heap manager's; not ported)
+/// The thread's current heap: a sead thread's own, else the heap manager's (HeapMgr::getCurrentHeap, inlined where the
+/// engine asks)
 Heap* GetCurrentHeap();
+
+// ---- engine calls (sead's heaps are not ported) ----
+
+/// sead::Heap's tryAlloc (its virtual +0x30): null when it is full
+void* TryAlloc(Heap* pHeap, usize size, s32 alignment);
+/// The game's aligned_alloc (what sead allocates with before the heap manager is made)
+void* AlignedAlloc(s64 alignment, usize size);
+/// The game's operator delete[]: the block back to the heap that holds it
+void DeleteArray(void* pMemory);
 
 }  // namespace sead

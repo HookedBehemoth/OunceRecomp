@@ -55,6 +55,8 @@ static_assert(offsetof(Resource, pHeap) == 0x20);
 struct BinaryResource : Resource {
     /// Its virtual function +0x48: the resource made of the file with the allocator (false: failed)
     bool Create(void* pFileData, u32 fileSize, void* pAllocator);
+    /// Its virtual function +0x20: the alignment its file wants
+    s32 GetLoadDataAlignment();
 };
 
 /// A heap that keeps its blocks in 64 KB pages of 4 KB cells, larger blocks in a tree (an engine class)

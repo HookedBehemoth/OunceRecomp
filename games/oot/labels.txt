@@ -164,7 +164,8 @@
 80105fa0 gfx_bind_colour_write_mask       # hr/port/vfx/hooks.h colour_write_mask: x0 = gfx + 8; target k (0..7) takes w1 bits 4k..4k+3 as r, g, b, a (nvnChannelMaskStateSetChannelMask 0x80105fe4..0x801060c4), then nvnCommandBufferBindChannelMaskState on [x0+0xd0]
 801060f0 sysbind_slot                     # games/oot/patches/mesh_system.c, libs gsys_RenderJob.cpp (BindInheritedStorages): binds a block at a system slot (storage slots 0-2)
 80106f40 sysbind_slot_texture             # docs/graphics/shadows.md "The shadow mask's target and view swizzle": (binder, slot, locations, stage mask) binds the texture object [[binder+0xe0]+8+8*slot+0x20]; applies its swizzle bytes +0xe8 when +0xec is dirty
-80108da0 fs_ares_load_zstd                # work/assets/native/asset-loading.md, games/oot/patches/nn_zstd.c: the ARes loader (virtual): reads a file, zstd-decodes it
+80108c90 sead_file_device_try_close # libs/include/sead/sead_FileDevice.h FileDevice::TryClose: (device, handle) bit 0 of +0x58 and the handle the device's (virtual +0x48, default handle +8 == device): closed (virtual +0x70; the nn::fs default flushes a writable file, then CloseFile), handle +8/+0x10 cleared; the FileHandle destructor's close
+80108da0 fs_ares_load_zstd       # libs/src/sead/sead_ZstdDecompressor.cpp ZstdDecompressor::TryDecompFromDevice (replaced: games/oot/patches/resource.c): (decompressor, load arg, resource, out size, out alloc size, out allocated) the ARes loader (virtual 2 of the zs decompressor): the file opened (arg device +0x38, else the file device manager), its first chunk (+0x590) read into the workspace (+0x598, else one allocated), the zstd frame header checked, the buffer (arg +0x20, else allocated with the resource's alignment) decoded at once (zstd_decompress_multi_frame) or by the decoding thread's job (+0x5a0) chunk by chunk; statuses to arg +0x50
 80109790 zstd_get_frame_header            # work/assets/zstd.md: ZSTD_getFrameHeader_advanced
 801099a0 zstd_helper_e                    # work/assets/zstd.md: HUF/literals/seq-header helper
 8010ad60 zstd_huf_read_dtable             # work/assets/zstd.md: HUF_readDTableX*, inferred
@@ -1084,6 +1085,7 @@
 809d0690 lens_flare_draw  # libs: LensFlare::Draw
 809d3ba0 gamedata_struct_set_enum         # games/oot/patches/option_rows.c: (mgr, value hash, &handle, member hash): refuses member 0
 809d3eb0 gamedata_struct_handle           # agent/gameui game-ui.md, not re-read: (mgr, &handle, hash of the struct's name)
+809d79d0 sead_file_device_mgr_try_open # libs/include/sead/sead_FileDevice.h FileDeviceMgr::TryOpen: (mgr, handle, path, flag, div size) the path's device (f_809d7b00, by its drive) opens it (f_80108a40, FileDevice::tryOpen)
 809d9a90 config_romconfig_load            # System/GameRomConfig
 809db6a0 sead_framework_init_systems      # heap mgr, thread mgr, resource mgr, file device mgr (romfs mount)
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
@@ -2095,6 +2097,7 @@
 83488cc0 heap_operator_new_array_size_aligned # tools/re/image.py exports (main): operator new[]
 83488ce0 heap_operator_new_size_aligned_nothrow # tools/re/image.py exports (main): operator new
 83488d00 heap_operator_new_array_size_aligned_nothrow # tools/re/image.py exports (main): operator new[]
+83488d20 heap_operator_new_array_heap_nothrow # libs/include/sead/sead_Delegate1.h: operator new[](size, heap, alignment, nothrow): no heap manager: aligned_alloc; a null heap: the current heap (none: null); the heap's tryAlloc (virtual +0x30)
 83488de0 heap_operator_delete             # tools/re/image.py exports (main): operator delete
 83488df0 heap_operator_delete_nothrow     # tools/re/image.py exports (main): operator delete
 83488e00 heap_operator_delete_array_nothrow # tools/re/image.py exports (main): operator delete[]
@@ -2120,6 +2123,7 @@
 834a5cc0 sead_persp_proj_update           # games/oot/patches/oot_probes.c (widescreen): sead's perspective projection's matrix update, ldp s0, s1, [x0, #0xac] first (aspect +0xb0; not patched: the main camera's ratio is set in camera_view_loop)
 834a6160 sead_frustum_proj_matrix_calc     # hr/port/shadow/sun_shadow_lispsm_fit.cpp (frustum_proj_matrix): the frustum projection's matrix (obj+0x98 near, far, top, bottom, left, right) at x1; near / far swapped when byte obj+0xa != 0; the depth row by obj+0xb (2: [[g_84ca5858]]): 0 -1..1, 1 0..1, else +0x28 / +0x2c left; vtable 0x84c18d60 +0x58
 834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0
+834ab2b0 zstd_load_status        # libs/src/sead/sead_ZstdDecompressor.cpp GetDecodeStatus (ported with its only caller, fs_ares_load_zstd): a decoding's result as a load status: 0 at or above 0; -1, -2, -3: 1, 2, 3 (table 0x83f44d60); else 11
 834ab420 zstd_free_ddict                  # work/assets/zstd.md: inferred
 834ab4a0 zstd_exec_sequence_end           # work/assets/zstd.md: ZSTD_execSequenceEnd
 834ab610 zstd_begin_using_ddict           # work/assets/zstd.md: inferred

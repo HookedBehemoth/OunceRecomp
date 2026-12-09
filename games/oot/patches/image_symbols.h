@@ -349,6 +349,9 @@ IMAGE_DATA(0x84eb4b20, void *, hr_pFrameTimer);
 IMAGE_ALIAS(0x84eb4b20, gsys::s_pFrameTimer);
 IMAGE_ALIAS(0x84eb0d90, gsys::s_pThreadSystem);
 IMAGE_ALIAS(0x84e9f668, gsys::s_pThreadRegistry);
+IMAGE_ALIAS(0x84e9f498, sead::s_pHeapMgr);            /* sead::HeapMgr's instance (GOT slot 0x84c9dff0) */
+IMAGE_ALIAS(0x84e9f248, sead::s_pFileDeviceMgr);      /* sead::FileDeviceMgr's instance (GOT slot 0x84ca3188) */
+IMAGE_ALIAS(0x84b3fda8, sead::pFileHandleVtable);     /* sead::FileHandle's table (GOT slot 0x84ca2d18) */
 IMAGE_DATA(0x84eb0f80, void *, hr_pSceneStorage);
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
 IMAGE_DATA(0x84ea2840, void *, hr_pSystemPrograms);
@@ -441,6 +444,16 @@ IMAGE_DATA(0x84bf8668, const uint8_t[], g_paged_heap_class_virtuals);   /* its t
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
 GAME_FN(0x801bb5c0, none, f_unit_tree_erase, x0, x1, x2);
 GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
+/* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */
+GAME_FN(0x80108c90, w0, f_sead_file_device_try_close, x0, x1);
+IMAGE_FN(0x809d79d0, f_sead_file_device_mgr_try_open);   /* (no GAME_FN: the device lookup it calls is demoted, x18 live in; engine::addresses) */
+GAME_FN(0x8005eca0, x0, f_heap_aligned_alloc, x0, x1);
+GAME_FN(0x8021f7c0, none, f_heap_operator_delete_array, x0);
+GAME_FN(0x83488d20, x0, f_heap_operator_new_array_heap_nothrow, x0, x1, w2);
+GAME_FN(0x80109790, x0, f_zstd_get_frame_header, x0, x1, x2, w3);
+GAME_FN(0x834ac540, x0, f_zstd_ddict_lookup, x0, w1);
+GAME_FN(0x8010b380, x0, f_zstd_decompress_multi_frame, x0, x1, x2, x3, x4, x5, x6, x7);
+GAME_FN(0x80d5ba00, w0, f_zstd_get_error_code, x0);
 GAME_FN(0x836d7e80, w0, f_res_pack_name_get, x0, x1);
 GAME_FN(0x836dcb50, none, f_res_pack_path_make, x0, x1, x2);
 GAME_FN(0x836e2190, none, f_res_factories_rebuild, x0);

@@ -3,6 +3,10 @@
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 
+namespace sead {
+class Heap;
+}  // namespace sead
+
 namespace gsys {
 
 /// *[g_84c9e890]: the frame's time steps. A worker core has its own record while usesCoreRecords is set.
@@ -59,15 +63,18 @@ static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
 static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
 static_assert(NN_OFFSETOF(ThreadSystem, procThreadCount) == 0x2c0);
 
-/// A thread's object, in the thread slot
+/// A thread's object, in the thread slot (a sead::Thread)
 struct ThreadObject {
     static constexpr u32 Kind_Unk10 = 0x10;
 
-    u8 reserved00[0xa8] = {};
+    u8 reserved00[0x88] = {};
+    sead::Heap* pCurrentHeap = nullptr;   // +0x88: the heap its allocations take by default
+    u8 reserved90[0xa8 - 0x90] = {};
     u32 id = 0;                       // +0xa8
     u8 reservedac[0x24] = {};
     u32 kind = 0;                     // +0xd0
 };
+static_assert(NN_OFFSETOF(ThreadObject, pCurrentHeap) == 0x88);
 static_assert(NN_OFFSETOF(ThreadObject, id) == 0xa8);
 static_assert(NN_OFFSETOF(ThreadObject, kind) == 0xd0);
 
