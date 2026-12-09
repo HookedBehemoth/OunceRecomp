@@ -47,7 +47,7 @@ struct Float3ChannelRef {
 
     /// Its value now (f_812c8760; vfx_Curve.cpp, for the ways the game's effect files use)
     nn::util::Float3 Evaluate() const;
-    /// The same for a particle: a curve over its age or life reads its values
+    /// The same for a particle: a curve over its age or life, or a pick by its random number, reads its values
     nn::util::Float3 Evaluate(const ChannelParticle& particle) const;
 };
 struct IntChannelRef {

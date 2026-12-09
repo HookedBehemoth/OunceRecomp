@@ -4,10 +4,12 @@
 #include "nn/vfx/vfx_Channel.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 
+#include "engine/engine_System.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "nn/vfx/vfx_EmitterInit.h"
@@ -426,6 +428,17 @@ void MakeCurve(ChannelAnimation& animation, const AttributeChannelDesc& channel,
     }
 }
 
+// The picks of floats, float2s, float4s, matrices, ints and bools, and the curves of float4s, matrices and bools
+bool IsUnbuiltPickOrCurve(ChannelKind kind) {
+    switch (static_cast<u32>(kind)) {
+    case 0x44: case 0x4a: case 0x56: case 0x5c: case 0x6b: case 0x7b:
+    case 0x57: case 0x5d: case 0x7c:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void MakePick(ChannelAnimation& animation, const AttributeChannelDesc& channel, const StateInfo& info) {
     const auto& desc = static_cast<const PickDesc&>(channel);
     if (!IsCurveKeyCount(desc.valueCount)) return;
@@ -498,6 +511,13 @@ void MakeAnimation(ChannelAnimation& animation, const AttributeChannelDesc& desc
     case ChannelKind::IntCurve:
         return MakeCurve<IntKey, IntFileKey>(animation, desc, info, AnimationKind_Int);
     default:
+        // The other picks and curves: no effect file of the game has one (a census of romfs/Effect), so their file
+        // layouts are not known here
+        if (IsUnbuiltPickOrCurve(kind)) {
+            char text[64];
+            std::snprintf(text, sizeof(text), "vfx: channel kind %#x is not built", static_cast<u32>(kind));
+            engine::Fatal(text);
+        }
         return;
     }
 }

@@ -328,6 +328,25 @@ bool EvaluateParticleKind(decltype(Key::value)* pOut, const ChannelAnimation& an
     }
 }
 
+// A pick: its values (0x10 after the function), then the particle's random number's reference; the function gets the
+// values and the particle's random number, read the way the engine reads it (its emitter's +0x130). The engine reads
+// them only with a particle (f_812c8760's kinds 0x15b.. -> f_812d8800, f_812d8880 and their siblings). True: the
+// kind is one of them
+template <typename Key>
+bool EvaluatePickKind(PickValue<Key>* pOut, const ChannelAnimation& animation, s32 firstKind,
+                      const ChannelParticle& particle) {
+    constexpr u64 ValuesOffset = 0x10;
+    const s32 offset = animation.kind - firstKind;
+    if (offset < 0 || offset >= CurveKindCount) return false;
+    const s32 count = offset + MinCurveKeyCount;
+    const auto* pState = static_cast<const u8*>(animation.pState);
+    const auto* pValues = reinterpret_cast<const PickValue<Key>*>(pState + ValuesOffset);
+    const auto& random = *reinterpret_cast<const ParticleAttributeRef*>(pValues + count);
+    const f32 value = particle.pEmitter->GetParticleFloat(random, particle.index);
+    *pOut = (*reinterpret_cast<const PickFunction<Key>*>(pState))(pValues, value);
+    return true;
+}
+
 // The engine's value is a variant: a curve of another type than the value's aborts
 template <typename Key>
 void UpdateKind(const ChannelValue& value, s32 firstKind, s32 firstLoopedKind, ValueType type) {
@@ -405,6 +424,10 @@ nn::util::Float3 Float3ChannelRef::Evaluate() const {
 nn::util::Float3 Float3ChannelRef::Evaluate(const ChannelParticle& particle) const {
     nn::util::Float3 result{};
     if (EvaluateParticleKind<Float3Key>(&result, *pAnimation, AnimationKind_Float3, particle)) return result;
+    nn::util::Float4 picked{};
+    if (EvaluatePickKind<Float3Key>(&picked, *pAnimation, AnimationKind_Float3Pick, particle)) {
+        return {picked.x, picked.y, picked.z};
+    }
     return Evaluate();
 }
 

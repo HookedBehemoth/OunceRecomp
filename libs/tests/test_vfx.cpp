@@ -1,11 +1,14 @@
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <cstring>
 #include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_VfxModuleFactory.h"
+#include "nn/vfx/vfx_Channel.h"
 #include "nn/vfx/vfx_Curve.h"
+#include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_ParticleCalcModules.h"
 #include "nn/vfx/vfx_StatefulModules.h"
 #include "gsys/gsys_VfxDraw.h"
@@ -1109,6 +1112,42 @@ void TestParticleCurves() {
     const nn::vfx::IntKey ints[2] = {{3, 0.0f}, {7, 1.0f}};
     const auto pInt = reinterpret_cast<nn::vfx::CurveFunction<nn::vfx::IntKey>>(nn::vfx::FindCurveFunction(0x43f31cd0c11ee14full));
     NN_TEST_CHECK(pInt(ints, 0.5f) == 3 && pInt(ints, 1.0f) == 7);
+
+    // A Float3 pick read with a particle: its state is the function, the values from +0x10 (0x10 apart) and then the
+    // particle's random number's reference (here the CPU slot's first random)
+    struct PickState {
+        nn::vfx::AnyCurveFunction pFunction;
+        u64 reserved08;
+        nn::util::Float4 values[3];
+        nn::vfx::ParticleAttributeRef random;
+    };
+    static_assert(offsetof(PickState, values) == 0x10 && offsetof(PickState, random) == 0x40);
+    alignas(0x10) PickState pick{};
+    pick.pFunction = nn::vfx::FindCurveFunction(0xb2e6d76842f89cf5ull);   // Float3, uniform, three values
+    NN_TEST_CHECK(pick.pFunction != nullptr);
+    pick.values[0] = {1.0f, 0.0f, 0.0f, 0.0f};
+    pick.values[1] = {0.0f, 2.0f, 0.0f, 0.0f};
+    pick.values[2] = {0.0f, 0.0f, 3.0f, 0.0f};
+    pick.random.source = nn::vfx::ParticleAttributeSource_CpuSlot18;
+    nn::vfx::ChannelAnimation animation{};
+    animation.pState = &pick;
+    animation.kind = nn::vfx::AnimationKind_Float3Pick + 3 - nn::vfx::MinCurveKeyCount;
+    nn::vfx::Float3ChannelRef ref{};
+    ref.pAnimation = &animation;
+    nn::vfx::EmitterOwner owner;
+    nn::vfx::Emitter emitter(&owner);
+    nn::vfx::ParticleLifeSlot lifeSlots[2]{};
+    nn::vfx::ParticleCpuSlot cpuSlots[2]{};
+    cpuSlots[0].random0 = 0.1f;
+    cpuSlots[1].random0 = 0.9f;
+    emitter.LifeSlotsRef() = lifeSlots;
+    emitter.CpuSlotsRef() = cpuSlots;
+    const nn::util::Float3 first = ref.Evaluate(nn::vfx::ChannelParticle{&emitter, 0});
+    const nn::util::Float3 last = ref.Evaluate(nn::vfx::ChannelParticle{&emitter, 1});
+    NN_TEST_CHECK(first.x == 1.0f && first.y == 0.0f && first.z == 0.0f);
+    NN_TEST_CHECK(last.x == 0.0f && last.y == 0.0f && last.z == 3.0f);
+    emitter.LifeSlotsRef() = nullptr;
+    emitter.CpuSlotsRef() = nullptr;
 }
 
 int main() {
