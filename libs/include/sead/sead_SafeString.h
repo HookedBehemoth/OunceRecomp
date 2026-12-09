@@ -17,10 +17,60 @@ public:
     SafeString() : m_pStringTop(&cNullChar) {}
     explicit SafeString(const char* pString) : m_pStringTop(pString) {}
 
+    /// The longest string the engine measures (a longer one counts as empty)
+    static constexpr s32 cMaximumLength = 0x400000;
+
     const char* cstr() const { return m_pStringTop; }
-    s32 calcLength() const { return static_cast<s32>(std::strlen(m_pStringTop)); }
-    bool isEqual(const SafeString& other) const { return std::strcmp(m_pStringTop, other.m_pStringTop) == 0; }
+    /// The length: 0 with no string and for one longer than cMaximumLength
+    s32 calcLength() const {
+        if (m_pStringTop == nullptr) return 0;
+        s32 length = 0;
+        while (m_pStringTop[length] != '\0') {
+            if (length == cMaximumLength) return 0;
+            ++length;
+        }
+        return length;
+    }
+    /// Equal strings (the same one, or equal within cMaximumLength characters and their end)
+    bool isEqual(const SafeString& other) const {
+        if (m_pStringTop == other.m_pStringTop) return true;
+        for (s32 i = 0; i <= cMaximumLength; ++i) {
+            if (m_pStringTop[i] != other.m_pStringTop[i]) return false;
+            if (m_pStringTop[i] == '\0') return true;
+        }
+        return false;
+    }
     bool isEmpty() const { return m_pStringTop[0] == '\0'; }
+
+    /// The first n characters compared (at most cMaximumLength): 0 when equal (or the same string), else the sign of
+    /// the first difference, a string that ends first being the lesser
+    s32 comparen(const SafeString& other, s32 n) const {
+        if (n > cMaximumLength) n = cMaximumLength;
+        if (m_pStringTop == other.m_pStringTop) return 0;
+        for (s32 i = 0; i < n; ++i) {
+            const u8 c = static_cast<u8>(m_pStringTop[i]);
+            const u8 otherC = static_cast<u8>(other.m_pStringTop[i]);
+            if (c != otherC) return c < otherC ? -1 : 1;
+            if (c == '\0') return 0;
+        }
+        return 0;
+    }
+
+    /// SafeString::findIndex (f_809d78c0): where the string first holds the other, or -1
+    s32 findIndex(const SafeString& other) const {
+        const s32 length = calcLength();
+        const s32 otherLength = other.calcLength();
+        for (s32 i = 0; i <= length - otherLength; ++i) {
+            if (SafeString(m_pStringTop + i).comparen(other, otherLength) == 0) return i;
+        }
+        return -1;
+    }
+
+    /// The string from a character on (empty when that is past its end)
+    SafeString getPart(s32 at) const {
+        if (at < 0 || at > calcLength()) return SafeString();
+        return SafeString(m_pStringTop + at);
+    }
 
 protected:
     static constexpr char cNullChar = '\0';
@@ -87,6 +137,20 @@ public:
         va_start(args, pFormat);
         std::vsnprintf(getBuffer() + end, static_cast<usize>(m_BufferSize - end), pFormat, args);
         va_end(args);
+    }
+
+    /// Copies the other string from a character on, cut to the buffer; ends the string after it only when it was
+    /// shorter. Returns the length copied (nothing is written when that is 0)
+    s32 copyAt(s32 at, const SafeString& other) {
+        terminate();
+        char* pBuffer = getBuffer();
+        const s32 length = calcLength();
+        s32 copyLength = other.calcLength();
+        if (copyLength >= m_BufferSize - at) copyLength = m_BufferSize - at - 1;
+        if (copyLength <= 0) return 0;
+        std::memcpy(pBuffer + at, other.cstr(), static_cast<usize>(copyLength));
+        if (at + copyLength > length) pBuffer[at + copyLength] = '\0';
+        return copyLength;
     }
 
     void clear() { getBuffer()[0] = '\0'; }

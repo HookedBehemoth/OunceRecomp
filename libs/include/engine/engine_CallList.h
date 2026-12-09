@@ -246,9 +246,7 @@
     /* pool made and given back */ \
     ENGINE_ADDRESS(pEffectModelRequest) \
     ENGINE_ADDRESS(pEffectModelCreate) \
-    ENGINE_ADDRESS(pEffectModelRelease) \
-    /* sead::FileDeviceMgr::tryOpen (its path's device found by code the lift demotes: no typed call) */ \
-    ENGINE_ADDRESS(pFileDeviceMgrTryOpen)
+    ENGINE_ADDRESS(pEffectModelRelease)
 
 // Addresses in the game's image that its global offset table holds, one a line (games/oot/patches/spine_addresses.h: where)
 #define ENGINE_SLOT_LIST(ENGINE_SLOT) \

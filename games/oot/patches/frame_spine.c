@@ -463,7 +463,6 @@ void frame_spine_init(void) {
     a.pEffectModelRequest = (void *)CODE_PTR(f_res_effect_model_request);
     a.pEffectModelCreate = (void *)CODE_PTR(f_model_effect_model_create);
     a.pEffectModelRelease = (void *)CODE_PTR(f_model_effect_model_release);
-    a.pFileDeviceMgrTryOpen = (void *)CODE_PTR(f_sead_file_device_mgr_try_open);
 #define ENGINE_ADDRESS(name) \
     if (!a.name) hos_fatal(NULL, "frame spine: engine::Addresses::%s is not filled (engine_CallList.h's row without its line here)", #name);
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)

@@ -353,9 +353,9 @@ extern "C" __attribute__((visibility("default"))) void* hr_host_res_pack_resourc
 
 namespace sead {
 
-void FileDevice::TraceFilePath(const SafeString& path) {
-    constexpr usize kVirtual_TraceFilePath = 0x20 / sizeof(void*);
-    engine::CallVirtual<void>("sead_file_device_trace_path", kVirtual_TraceFilePath, this, &path);
+bool FileDevice::IsWritable() {
+    constexpr usize kVirtual_IsWritable = 0x20 / sizeof(void*);
+    return engine::CallVirtual<bool>("sead_file_device_is_writable", kVirtual_IsWritable, this);
 }
 bool FileDevice::IsMatchDevice(const FileHandle* pHandle) {
     constexpr usize kVirtual_IsMatchDevice = 0x48 / sizeof(void*);
@@ -370,10 +370,6 @@ bool FileDevice::DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 si
     return engine::CallVirtual<bool>("sead_file_device_do_read", kVirtual_DoRead, this, pReadSize, pHandle, pBuffer, size);
 }
 bool FileDevice::TryClose(FileHandle* pHandle) { return CallGame<bool>(GAME_FUNCTION(sead_file_device_try_close), this, pHandle); }
-FileDevice* FileDeviceMgr::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
-    return engine::CallCode<FileDevice*>("sead_file_device_mgr_try_open", engine::addresses.pFileDeviceMgrTryOpen, this, pHandle, &path,
-                                         flag, divSize);
-}
 
 void* TryAlloc(Heap* pHeap, usize size, s32 alignment) {
     constexpr usize kVirtual_TryAlloc = 0x30 / sizeof(void*);
@@ -402,6 +398,34 @@ void SendDecompJob(void* pSender, ZstdDecompJob* pJob) {
 
 void* operator new[](std::size_t size, sead::Heap* pHeap, s32 alignment, const std::nothrow_t&) noexcept {
     return CallGame<void*>(GAME_FUNCTION(heap_operator_new_array_heap_nothrow), size, pHeap, alignment);
+}
+
+extern "C" __attribute__((visibility("default"))) int32_t hr_host_sead_string_find_index(void* string, void* other) {
+    return static_cast<const sead::SafeString*>(string)->findIndex(*static_cast<const sead::SafeString*>(other));
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_sead_file_device_try_open(void* device, void* handle, void* path,
+                                                                                        uint32_t flag, uint32_t div_size) {
+    return static_cast<sead::FileDevice*>(device)->TryOpen(static_cast<sead::FileHandle*>(handle),
+                                                            *static_cast<const sead::SafeString*>(path), static_cast<s32>(flag),
+                                                            div_size);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_sead_file_device_mgr_try_open(void* mgr, void* handle, void* path,
+                                                                                            uint32_t flag, uint32_t div_size) {
+    return static_cast<sead::FileDeviceMgr*>(mgr)->TryOpen(static_cast<sead::FileHandle*>(handle),
+                                                           *static_cast<const sead::SafeString*>(path), static_cast<s32>(flag),
+                                                           div_size);
+}
+extern "C" __attribute__((visibility("default"))) void* hr_host_sead_file_device_mgr_find_device(void* mgr, void* path, void* no_drive_path) {
+    return static_cast<sead::FileDeviceMgr*>(mgr)->FindDeviceFromPath(*static_cast<const sead::SafeString*>(path),
+                                                                      static_cast<sead::BufferedSafeString*>(no_drive_path));
+}
+extern "C" __attribute__((visibility("default"))) uint32_t hr_host_sead_file_device_mgr_get_drive_name(void* drive_name, void* path) {
+    return sead::FileDeviceMgr::GetDriveName(static_cast<sead::BufferedSafeString*>(drive_name),
+                                             *static_cast<const sead::SafeString*>(path));
+}
+extern "C" __attribute__((visibility("default"))) void hr_host_sead_file_device_mgr_get_path_without_drive(void* no_drive_path, void* path) {
+    sead::FileDeviceMgr::GetPathWithoutDrive(static_cast<sead::BufferedSafeString*>(no_drive_path),
+                                             *static_cast<const sead::SafeString*>(path));
 }
 
 extern "C" __attribute__((visibility("default"))) void* hr_host_sead_zstd_decomp_from_device(void* decompressor, void* arg, void* resource,

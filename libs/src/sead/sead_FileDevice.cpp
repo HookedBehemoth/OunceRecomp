@@ -1,4 +1,4 @@
-// sead's file handle and the parts of FileDevice the engine's loaders inline
+// sead's file handle, FileDevice's open and read, and FileDeviceMgr's open by the path's drive
 #include "sead/sead_FileDevice.h"
 
 namespace sead {
@@ -7,6 +7,14 @@ namespace {
 
 /// The handle class's address point in its table
 constexpr usize kVtableAddressPoint = 0x10;
+
+/// What ends a path's drive
+constexpr char kDriveSeparator[] = "://";
+constexpr s32 kDriveSeparatorLength = sizeof(kDriveSeparator) - 1;
+/// A drive name's longest (with its end)
+constexpr s32 kDriveNameSize = 32;
+/// A path's longest without its drive (with its end)
+constexpr s32 kPathSize = 0x100;
 
 }  // namespace
 
@@ -23,8 +31,9 @@ bool FileHandle::TryRead(u32* pReadSize, u8* pBuffer, u32 size) {
 }
 
 FileDevice* FileDevice::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
-    if (isAvailable != 1) return nullptr;
-    TraceFilePath(path);
+    if (pHandle == nullptr || (isAvailable & 1) == 0) return nullptr;
+    const bool isWritable = IsWritable();
+    if (flag != cFileOpenFlag_ReadOnly && !isWritable) return nullptr;
     pHandle->divSize = divSize;
     FileDevice* pDevice = DoOpen(pHandle, path, flag);
     pHandle->pDevice = pDevice;
@@ -53,6 +62,53 @@ bool FileDevice::TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 s
     } while (size != 0);
     *pReadSize = total;
     return true;
+}
+
+FileDevice* FileDeviceMgr::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
+    FixedSafeString<kPathSize> noDrivePath;
+    FileDevice* pDevice = FindDeviceFromPath(path, &noDrivePath);
+    if (pDevice == nullptr) return nullptr;
+    noDrivePath.terminate();
+    return pDevice->TryOpen(pHandle, noDrivePath, flag, divSize);
+}
+
+FileDevice* FileDeviceMgr::FindDeviceFromPath(const SafeString& path, BufferedSafeString* pNoDrivePath) {
+    FixedSafeString<kDriveNameSize> driveName;
+    FileDevice* pDevice = nullptr;
+    if (!GetDriveName(&driveName, path)) {
+        pDevice = pDefaultDevice;
+    } else {
+        driveName.terminate();
+        for (ListNode* pNode = deviceList.next;; pNode = pNode->next) {
+            if (pNode == &deviceList) return nullptr;
+            FileDevice* pListed = static_cast<FileDeviceListNode*>(pNode)->pData;
+            pListed->driveName.terminate();
+            if (pListed->driveName.isEqual(driveName)) {
+                pDevice = pListed;
+                break;
+            }
+        }
+    }
+    if (pDevice != nullptr && pNoDrivePath != nullptr) GetPathWithoutDrive(pNoDrivePath, path);
+    return pDevice;
+}
+
+bool FileDeviceMgr::GetDriveName(BufferedSafeString* pDriveName, const SafeString& path) {
+    pDriveName->clear();
+    const s32 index = path.findIndex(SafeString(kDriveSeparator));
+    if (index == -1) return false;
+    pDriveName->copy(path.cstr(), index);
+    return true;
+}
+
+void FileDeviceMgr::GetPathWithoutDrive(BufferedSafeString* pNoDrivePath, const SafeString& path) {
+    pNoDrivePath->clear();
+    const s32 index = path.findIndex(SafeString(kDriveSeparator));
+    if (index == -1) {
+        pNoDrivePath->copyAt(0, path);
+    } else {
+        pNoDrivePath->copyAt(0, path.getPart(index + kDriveSeparatorLength));
+    }
 }
 
 }  // namespace sead

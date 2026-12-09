@@ -446,7 +446,6 @@ GAME_FN(0x801bb5c0, none, f_unit_tree_erase, x0, x1, x2);
 GAME_FN(0x836decd0, none, f_res_pack_skip_check, x0, x1, x2);
 /* sead's files, heaps and zstd as the zstd decompressor's load calls them (libs/src/sead/sead_ZstdDecompressor.cpp) */
 GAME_FN(0x80108c90, w0, f_sead_file_device_try_close, x0, x1);
-IMAGE_FN(0x809d79d0, f_sead_file_device_mgr_try_open);   /* (no GAME_FN: the device lookup it calls is demoted, x18 live in; engine::addresses) */
 GAME_FN(0x8005eca0, x0, f_heap_aligned_alloc, x0, x1);
 GAME_FN(0x8021f7c0, none, f_heap_operator_delete_array, x0);
 GAME_FN(0x83488d20, x0, f_heap_operator_new_array_heap_nothrow, x0, x1, w2);

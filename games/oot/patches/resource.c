@@ -43,8 +43,13 @@
      res_extension_find (FindExtension). The tree's erase, the pack's checks and the factories are still the game's.
    - The ".zs" files' load (libs/src/sead/sead_ZstdDecompressor.cpp): fs_ares_load_zstd (ZstdDecompressor::
      TryDecompFromDevice: the file opened, read a chunk at a time into the decompressor's workspace and decoded; its
-     status map zstd_load_status inlined). zstd itself (nn_zstd.c's host decoder), the file devices, the heaps and the
-     decoding thread are the game's.
+     status map zstd_load_status inlined). zstd itself (nn_zstd.c's host decoder), the file devices' virtual functions,
+     the heaps and the decoding thread are the game's.
+   - sead's file open (libs/src/sead/sead_FileDevice.cpp): sead_file_device_try_open (FileDevice::TryOpen),
+     sead_file_device_mgr_try_open (FileDeviceMgr::TryOpen: the device the path's drive names opens the rest),
+     sead_file_device_mgr_find_device (FindDeviceFromPath), sead_file_device_mgr_get_drive_name (GetDriveName),
+     sead_file_device_mgr_get_path_without_drive (GetPathWithoutDrive) and sead_string_find_index
+     (SafeString::findIndex, libs/include/sead/sead_SafeString.h).
 */
 #include "hos.h"
 #include "patches.h"
@@ -280,6 +285,29 @@ PATCH_FUNC(0x836e0860, word(0xd503237f), body(0x2df4b2f611f041f0), aapcs, x0, re
     return (uint64_t)(uintptr_t)hr_host_res_extension_find(GP(table), GP(pack_name), GP(extension));
 }
 
+PATCH_FUNC(0x809d78c0, word(0xf9400008), body(0x5b16a7719bb66af0), aapcs, w0, sead_string_find_index, as(x0, string), as(x1, other)) {
+    return (uint32_t)hr_host_sead_string_find_index(GP(string), GP(other));
+}
+PATCH_FUNC(0x80108a40, word(0xd503237f), body(0xc6028ff00fca40d9), aapcs, x0, sead_file_device_try_open, as(x0, device), as(x1, handle),
+           as(x2, path), as(w3, flag), as(w4, div_size)) {
+    return (uint64_t)(uintptr_t)hr_host_sead_file_device_try_open(GP(device), GP(handle), GP(path), flag, div_size);
+}
+PATCH_FUNC(0x809d79d0, word(0xd503237f), body(0x967291f1f7e7bab3), aapcs, x0, sead_file_device_mgr_try_open, as(x0, mgr), as(x1, handle),
+           as(x2, path), as(w3, flag), as(w4, div_size)) {
+    return (uint64_t)(uintptr_t)hr_host_sead_file_device_mgr_try_open(GP(mgr), GP(handle), GP(path), flag, div_size);
+}
+PATCH_FUNC(0x809d7b00, word(0xd503237f), body(0x679a306b1d5a0337), aapcs, x0, sead_file_device_mgr_find_device, as(x0, mgr), as(x1, path),
+           as(x2, no_drive_path)) {
+    return (uint64_t)(uintptr_t)hr_host_sead_file_device_mgr_find_device(GP(mgr), GP(path), GP(no_drive_path));
+}
+PATCH_FUNC(0x809d7c10, word(0xd503237f), body(0xcc07773acc972309), aapcs, w0, sead_file_device_mgr_get_drive_name, as(x0, drive_name),
+           as(x1, path)) {
+    return hr_host_sead_file_device_mgr_get_drive_name(GP(drive_name), GP(path));
+}
+PATCH_FUNC(0x80524c50, word(0xd503237f), body(0xcd6beb97d62f1186), aapcs, none, sead_file_device_mgr_get_path_without_drive,
+           as(x0, no_drive_path), as(x1, path)) {
+    hr_host_sead_file_device_mgr_get_path_without_drive(GP(no_drive_path), GP(path));
+}
 PATCH_FUNC(0x80108da0, word(0xd503237f), body(0x3cd1321faa2ae535), aapcs, x0, sead_zstd_decomp_from_device, as(x0, decompressor),
            as(x1, arg), as(x2, resource), as(x3, out_size), as(x4, out_alloc_size), as(x5, out_allocated)) {
     return (uint64_t)(uintptr_t)hr_host_sead_zstd_decomp_from_device(GP(decompressor), GP(arg), GP(resource), GP(out_size),

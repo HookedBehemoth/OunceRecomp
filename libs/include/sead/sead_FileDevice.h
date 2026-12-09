@@ -3,10 +3,12 @@
 #include <cstddef>
 
 #include "nn/types.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_SafeString.h"
 
-// sead's files as the engine's loaders open and read them: the handle (on the loader's stack) and the parts of
-// FileDevice the engine inlines (tryOpen, tryRead, the handle's destructor). The devices' own functions are the game's
+// sead's files as the engine's loaders open and read them: the handle (on the loader's stack), FileDevice's open and
+// read (tryOpen, tryRead, the handle's destructor) and FileDeviceMgr's open by the path's drive. The devices' own
+// functions (their virtual functions, the close) are the game's
 
 namespace sead {
 
@@ -38,18 +40,32 @@ static_assert(offsetof(FileHandle, pOriginalDevice) == 0x10);
 static_assert(offsetof(FileHandle, divSize) == 0x38);
 static_assert(sizeof(FileHandle) == 0x40);
 
-/// sead::FileDevice: what the inlined code reads (its virtual functions are engine calls)
+/// The read-only open flag (the others write)
+constexpr s32 cFileOpenFlag_ReadOnly = 0;
+
+/// sead::TListNode<FileDevice*>: a device's link in the manager's list
+struct FileDeviceListNode : ListNode {
+    FileDevice* pData;  // +0x10
+    void* pList;        // +0x18
+};
+static_assert(sizeof(FileDeviceListNode) == 0x20);
+
+/// sead::FileDevice: its fields the engine's code reads (its virtual functions are engine calls)
 class FileDevice {
 public:
-    /// FileDevice::tryOpen as the engine inlines it: the device that opened the file (also the handle's), or null
+    FileDevice() = delete;
+
+    /// FileDevice::tryOpen (f_80108a40, also inlined): the device that opened the file (also the handle's), or null;
+    /// none without a handle, and an open other than read-only only on a writable device
     FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
     /// FileDevice::tryRead as the engine inlines it: at most divSize at once, until a read comes back short
     bool TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
 
     // ---- engine calls ----
 
-    /// Its virtual +0x20: the path told (a trace; nothing by default)
-    void TraceFilePath(const SafeString& path);
+    /// Its virtual +0x20: whether it opens files other than read-only (? asked on every open, used only for such
+    /// an open; the content device's reads a byte of the file device manager)
+    bool IsWritable();
     /// Its virtual +0x48: whether the handle is this device's
     bool IsMatchDevice(const FileHandle* pHandle);
     /// Its virtual +0x68: the file opened, the device that opened it or null
@@ -60,16 +76,33 @@ public:
     bool TryClose(FileHandle* pHandle);
 
     const void* pVirtuals;
-    u8 unk08[0x58 - 0x08];
-    u8 isAvailable;   // +0x58: 1 when it takes calls
+    FileDeviceListNode listNode;  // +0x08: in the manager's list
+    FixedSafeString<32> driveName;  // +0x28: what a path names before "://"
+    u8 isAvailable;  // +0x58: bit 0 when it takes calls
 };
+static_assert(offsetof(FileDevice, driveName) == 0x28);
 static_assert(offsetof(FileDevice, isAvailable) == 0x58);
 
-/// sead::FileDeviceMgr
+/// sead::FileDeviceMgr: its device list and its default device
 struct FileDeviceMgr {
-    /// FileDeviceMgr::tryOpen: the path's device (by its drive) opens it (f_809d79d0)
+    FileDeviceMgr() = delete;
+
+    /// FileDeviceMgr::tryOpen (f_809d79d0): the path's device (by its drive) opens the path without its drive
     FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
+    /// FileDeviceMgr::findDeviceFromPath (f_809d7b00): the device the path's drive names (none when no device has
+    /// that drive), the default device for a path without one; with a device, the path without its drive written
+    FileDevice* FindDeviceFromPath(const SafeString& path, BufferedSafeString* pNoDrivePath);
+    /// FileDeviceMgr::getDriveName (f_809d7c10): what the path has before "://" (empty and false without it)
+    static bool GetDriveName(BufferedSafeString* pDriveName, const SafeString& path);
+    /// FileDeviceMgr::getPathWithoutDrive (f_80524c50): the path after "://", the whole path without it
+    static void GetPathWithoutDrive(BufferedSafeString* pNoDrivePath, const SafeString& path);
+
+    ListNode deviceList;        // +0x00: the devices (FileDevice::listNode)
+    s32 deviceCount;            // +0x10
+    u8 unk14[4];
+    FileDevice* pDefaultDevice;  // +0x18: a path's without a drive
 };
+static_assert(offsetof(FileDeviceMgr, pDefaultDevice) == 0x18);
 
 /// The file device manager
 __attribute__((weak)) extern FileDeviceMgr* const s_pFileDeviceMgr;

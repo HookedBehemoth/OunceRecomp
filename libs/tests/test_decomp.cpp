@@ -1,9 +1,11 @@
 // The zstd decompressor's load (sead_ZstdDecompressor.cpp) with the file device, the heaps and zstd mocked: a file of one
 // chunk decoded at once, a larger one chunk by chunk through the decoding thread's job (both halves of the read space),
-// reads split by the handle's div size, and each failure's status (reported or kept quiet) with what it frees and closes
+// reads split by the handle's div size, and each failure's status (reported or kept quiet) with what it frees and closes;
+// the file device manager's open by the path's drive (sead_FileDevice.cpp) and the string search it uses
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <string>
 #include <vector>
 
 #include "engine/engine_Resource.h"
@@ -27,7 +29,10 @@ struct Mock {
     std::vector<u8*> readBuffers;
     bool openFails = false;
     bool readFails = false;
-    s32 traces = 0;
+    bool writable = true;
+    s32 writableAsks = 0;
+    std::string openedPath;       // the last DoOpen's path
+    sead::FileDevice* pOpenedDevice = nullptr;
     s32 closes = 0;
     sead::FileDevice* pClosedDevice = nullptr;
     // zstd
@@ -63,6 +68,8 @@ alignas(16) u8 s_Device[0x100];
 alignas(16) u8 s_MgrDevice[0x100];
 sead::FileDevice& Device() { return *reinterpret_cast<sead::FileDevice*>(s_Device); }
 sead::FileDevice& MgrDevice() { return *reinterpret_cast<sead::FileDevice*>(s_MgrDevice); }
+alignas(16) u8 s_Mgr[0x40];
+sead::FileDeviceMgr& Mgr() { return *reinterpret_cast<sead::FileDeviceMgr*>(s_Mgr); }
 alignas(16) u8 s_Heap[0x100];
 sead::Heap* TestHeap() { return reinterpret_cast<sead::Heap*>(s_Heap); }
 sead::HeapMgr s_HeapMgr{};
@@ -74,6 +81,10 @@ void Reset() {
     std::memset(s_MgrDevice, 0, sizeof s_MgrDevice);
     Device().isAvailable = 1;
     MgrDevice().isAvailable = 1;
+    std::memset(s_Mgr, 0, sizeof s_Mgr);
+    Mgr().deviceList.prev = &Mgr().deviceList;
+    Mgr().deviceList.next = &Mgr().deviceList;
+    Mgr().pDefaultDevice = &MgrDevice();
 }
 
 }  // namespace
@@ -84,11 +95,18 @@ namespace sead {
 
 alignas(16) unsigned char pFileHandleVtable[0x40] = {};
 HeapMgr* const s_pHeapMgr = &s_HeapMgr;
-FileDeviceMgr* const s_pFileDeviceMgr = nullptr;
+FileDeviceMgr* const s_pFileDeviceMgr = &Mgr();
 
-void FileDevice::TraceFilePath(const SafeString&) { ++g.traces; }
+bool FileDevice::IsWritable() {
+    ++g.writableAsks;
+    return g.writable;
+}
 bool FileDevice::IsMatchDevice(const FileHandle* pHandle) { return pHandle->pDevice == this; }
-FileDevice* FileDevice::DoOpen(FileHandle*, const SafeString&, s32) { return g.openFails ? nullptr : this; }
+FileDevice* FileDevice::DoOpen(FileHandle*, const SafeString& path, s32) {
+    g.openedPath = path.cstr();
+    g.pOpenedDevice = this;
+    return g.openFails ? nullptr : this;
+}
 bool FileDevice::DoRead(u32* pReadSize, FileHandle*, u8* pBuffer, u32 size) {
     g.readSizes.push_back(size);
     g.readBuffers.push_back(pBuffer);
@@ -106,9 +124,6 @@ bool FileDevice::TryClose(FileHandle* pHandle) {
     pHandle->pDevice = nullptr;
     pHandle->pOriginalDevice = nullptr;
     return true;
-}
-FileDevice* FileDeviceMgr::TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize) {
-    return MgrDevice().TryOpen(pHandle, path, flag, divSize);
 }
 
 void* TryAlloc(Heap*, usize size, s32 alignment) {
@@ -242,7 +257,7 @@ void TestSmallFile() {
     // the resource's alignment, its own workspace kept, the file closed through its device
     NN_TEST_CHECK(g.allocs == 1 && g.lastAlignment == 0x1000 && g.lastAllocSize == 64);
     NN_TEST_CHECK(g.arrayNews == 0 && g.arrayDeletes == 0);
-    NN_TEST_CHECK(g.closes == 1 && g.pClosedDevice == &Device() && g.traces == 1);
+    NN_TEST_CHECK(g.closes == 1 && g.pClosedDevice == &Device() && g.writableAsks == 1);
     f.Free(pBuffer);
 }
 
@@ -342,7 +357,7 @@ void TestFailures() {
     {
         Fixture f(true);
         f.arg.loadDataSizeMultiple = 0x30;
-        NN_TEST_CHECK(f.Load() == nullptr && f.status == D::Status_BadSizeMultiple && g.traces == 0 && g.closes == 0);
+        NN_TEST_CHECK(f.Load() == nullptr && f.status == D::Status_BadSizeMultiple && g.writableAsks == 0 && g.closes == 0);
     }
     // the open fails (also an unavailable device)
     Reset();
@@ -355,7 +370,7 @@ void TestFailures() {
     Device().isAvailable = 0;
     {
         Fixture f(false);
-        NN_TEST_CHECK(f.Load() == nullptr && f.status == D::Status_OpenFailed && g.traces == 0 && g.arrayNews == 0);
+        NN_TEST_CHECK(f.Load() == nullptr && f.status == D::Status_OpenFailed && g.writableAsks == 0 && g.arrayNews == 0);
     }
     // a bad header (quiet: not reported), the load's workspace freed
     Reset();
@@ -448,9 +463,125 @@ void TestAlignment() {
     }
 }
 
+// ---- the file device manager ----
+
+alignas(16) u8 s_ContentDevice[0x100];
+alignas(16) u8 s_SaveDevice[0x100];
+
+/// A device with its drive name, listed in the manager
+sead::FileDevice& ListDevice(u8* pMemory, const char* pDrive) {
+    std::memset(pMemory, 0, 0x100);
+    auto& device = *reinterpret_cast<sead::FileDevice*>(pMemory);
+    new (&device.driveName) sead::FixedSafeString<32>(pDrive);
+    device.isAvailable = 1;
+    device.listNode.pData = &device;
+    device.listNode.insertBefore(Mgr().deviceList);
+    ++Mgr().deviceCount;
+    return device;
+}
+
+void TestFindIndex() {
+    using sead::SafeString;
+    NN_TEST_CHECK(SafeString("abc").findIndex(SafeString("")) == 0);
+    NN_TEST_CHECK(SafeString("abc").findIndex(SafeString("bc")) == 1);
+    NN_TEST_CHECK(SafeString("abc").findIndex(SafeString("abcd")) == -1);
+    NN_TEST_CHECK(SafeString("abcb").findIndex(SafeString("cd")) == -1);
+    NN_TEST_CHECK(SafeString("content://a://b").findIndex(SafeString("://")) == 7);
+    const char* pText = "xyz";
+    NN_TEST_CHECK(SafeString(pText).findIndex(SafeString(pText + 1)) == 1);  // the same characters
+    NN_TEST_CHECK(SafeString("ab").comparen(SafeString("abc"), 3) == -1);
+    NN_TEST_CHECK(SafeString("abd").comparen(SafeString("abc"), 3) == 1);
+    NN_TEST_CHECK(SafeString("abd").comparen(SafeString("abc"), 2) == 0);
+    NN_TEST_CHECK(SafeString("ab").getPart(2).isEmpty() && SafeString("ab").getPart(3).cstr()[0] == '\0');
+
+    // copyAt: cut to the buffer, nothing written for an empty string
+    sead::FixedSafeString<4> cut;
+    NN_TEST_CHECK(cut.copyAt(0, SafeString("abcdef")) == 3 && SafeString(cut.cstr()).isEqual(SafeString("abc")));
+    NN_TEST_CHECK(cut.copyAt(0, SafeString("")) == 0 && SafeString(cut.cstr()).isEqual(SafeString("abc")));
+    NN_TEST_CHECK(cut.copyAt(0, SafeString("x")) == 1 && SafeString(cut.cstr()).isEqual(SafeString("xbc")));
+}
+
+void TestFileDeviceMgr() {
+    using sead::SafeString;
+    Reset();
+    sead::FileDevice& content = ListDevice(s_ContentDevice, "content");
+    sead::FileDevice& save = ListDevice(s_SaveDevice, "save");
+
+    // the drive's device opens the path without it
+    {
+        sead::FileHandle handle;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("content://Model/a.bfres.zs"), 0, 0x100) == &content);
+        NN_TEST_CHECK(g.openedPath == "Model/a.bfres.zs" && handle.pOriginalDevice == &content && handle.divSize == 0x100);
+    }
+    {
+        sead::FileHandle handle;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("save://x"), 0, 0) == &save && g.openedPath == "x");
+    }
+    // no drive: the default device, the whole path
+    {
+        sead::FileHandle handle;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("Shader/b.zs"), 0, 0) == &MgrDevice());
+        NN_TEST_CHECK(g.openedPath == "Shader/b.zs" && g.pOpenedDevice == &MgrDevice());
+    }
+    // an unknown drive: none, nothing opened
+    g.pOpenedDevice = nullptr;
+    {
+        sead::FileHandle handle;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("rom://x"), 0, 0) == nullptr && g.pOpenedDevice == nullptr);
+    }
+    // a drive name that only starts like a device's is another drive
+    NN_TEST_CHECK(Mgr().FindDeviceFromPath(SafeString("cont://x"), nullptr) == nullptr);
+    NN_TEST_CHECK(Mgr().FindDeviceFromPath(SafeString("contents://x"), nullptr) == nullptr);
+
+    // the found device's path without the drive, only with a device
+    sead::FixedSafeString<32> noDrive("unchanged");
+    NN_TEST_CHECK(Mgr().FindDeviceFromPath(SafeString("rom://x"), &noDrive) == nullptr);
+    NN_TEST_CHECK(SafeString(noDrive.cstr()).isEqual(SafeString("unchanged")));
+    NN_TEST_CHECK(Mgr().FindDeviceFromPath(SafeString("save://"), &noDrive) == &save && noDrive.isEmpty());
+    // no default device
+    Mgr().pDefaultDevice = nullptr;
+    NN_TEST_CHECK(Mgr().FindDeviceFromPath(SafeString("a"), &noDrive) == nullptr);
+    Mgr().pDefaultDevice = &MgrDevice();
+
+    // the drive name and the path without it
+    sead::FixedSafeString<32> drive("old");
+    NN_TEST_CHECK(sead::FileDeviceMgr::GetDriveName(&drive, SafeString("content://a")) &&
+                  SafeString(drive.cstr()).isEqual(SafeString("content")));
+    NN_TEST_CHECK(!sead::FileDeviceMgr::GetDriveName(&drive, SafeString("a/b")) && drive.isEmpty());
+    sead::FixedSafeString<8> path;
+    sead::FileDeviceMgr::GetPathWithoutDrive(&path, SafeString("d://abcdefghij"));
+    NN_TEST_CHECK(SafeString(path.cstr()).isEqual(SafeString("abcdefg")));
+    sead::FileDeviceMgr::GetPathWithoutDrive(&path, SafeString("xy"));
+    NN_TEST_CHECK(SafeString(path.cstr()).isEqual(SafeString("xy")));
+
+    // the device's open: no handle, not available, a write to a device that is not writable
+    NN_TEST_CHECK(content.TryOpen(nullptr, SafeString("a"), 0, 0) == nullptr);
+    g.writableAsks = 0;
+    {
+        sead::FileHandle handle;
+        g.writable = false;
+        NN_TEST_CHECK(content.TryOpen(&handle, SafeString("a"), 1, 0) == nullptr && g.writableAsks == 1);
+        NN_TEST_CHECK(handle.pDevice == nullptr && handle.pOriginalDevice == nullptr);
+        NN_TEST_CHECK(content.TryOpen(&handle, SafeString("a"), 0, 0) == &content && g.writableAsks == 2);
+    }
+    {
+        sead::FileHandle handle;
+        g.writable = true;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("save://w"), 1, 0) == &save);
+    }
+    {
+        sead::FileHandle handle;
+        save.isAvailable = 0;
+        NN_TEST_CHECK(Mgr().TryOpen(&handle, SafeString("save://w"), 0, 0) == nullptr);
+    }
+    Reset();
+}
+
 }  // namespace
 
 int main() {
+    TestFindIndex();
+    TestFileDeviceMgr();
     TestSmallFile();
     TestArgBufferAndDictionary();
     TestParallel();
