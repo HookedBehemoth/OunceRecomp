@@ -15,10 +15,6 @@ bool IsRuntimeTexture(const char* pName) {
 
 }  // namespace
 
-TextureRequestResult TextureRetryCall::Request(const TexRequest& req) {
-    return pOwner->Request(req);
-}
-
 TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
     sead::FixedSafeString<0x100> path;
     path.format("Tex/%s.bntx", req.pName);

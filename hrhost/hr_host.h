@@ -148,6 +148,16 @@ void hr_host_spine_textures_drain(void *manager, uint32_t list);
 void hr_host_spine_texture_measure(void *shape);
 void hr_host_spine_texture_reset_swizzle(void *texture);
 void hr_host_spine_texture_set_memory(void *texture, const void *memory, uint32_t flags);
+/* (the texture manager: game_texture.cpp) */
+void *hr_host_spine_texres_request(void *mgr, const void *req, uint32_t flags, uint32_t *status);
+void *hr_host_spine_texres_acquire(void *textures, const void *description, const void *key, void *listener, int32_t *result);
+int32_t hr_host_spine_texres_release(void *textures, const void *key, void *listener);
+void hr_host_spine_texres_init(void *mgr, const void *arg);
+uint32_t hr_host_spine_texres_bind(void *mgr, const void *arg);
+uint32_t hr_host_spine_texres_bind_anim(void *mgr, const void *anim, int32_t index, const void *file, void *listener, uint32_t second,
+                                        uint64_t arg40, uint64_t dummy_owner);
+void hr_host_spine_texres_unbind(void *mgr, const void *arg, uint32_t bound);
+void hr_host_spine_texres_anim_release(void *mgr, const void *anim, int32_t index, const void *file, void *listener);
 void hr_host_spine_texture_reregister(void *texture, const void *view, uint32_t forced);
 int32_t hr_host_spine_texture_view_register(void *manager, const void *memory, const void *shape, const void *view, const char *name);
 uint32_t hr_host_spine_image_bind(void *image, void *holder, uint32_t location, int32_t slot);

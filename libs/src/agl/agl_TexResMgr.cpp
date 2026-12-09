@@ -25,23 +25,16 @@ bool NamesEqual(const char* a, const char* b) {
 
 // The game asks the resolver object at +0x1b8 (its slots +0x08, then +0x00: g3d_res_unbind_textures)
 bool TexResMgr::IsNameResolverEnabled() const {
-    OUNCE_DEVIATION(texres-name-resolver-off);
-    return false;
+    return IsMemberCallSet(nameResolver);
 }
 
 void TexResMgr::ResolveName(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                             const ResFileTex* pFile) {
-    OUNCE_DEVIATION(texres-name-resolver-off);
-    if (ppTextureName && *ppTextureName && name.cstr() != *ppTextureName) name.copy(*ppTextureName);
+    ResolveTextureName(nameResolver, name, ppFileName, ppTextureName, pFile);
 }
 
-TexData* TexResMgr::RequestTexture(const TexRequest& req, u32 flags) {
-    return Request(req, flags).pTexture;
-}
-
-// The game counts the texture down (texres_release) and moves it to the LRU cache at 0
 void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener) {
-    OUNCE_DEVIATION(texres-release-empty);
+    GetTextureDataMgr().Release(key, pListener);
 }
 
 u32 TexResMgr::BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
@@ -167,7 +160,7 @@ u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
     s32 bound = 0;
     const bool ok = (arg.bindMaterials != 1 || BindMaterialTextures(arg, bound)) &&
                     (arg.bindAnims != 1 || BindAnimTextures(arg, bound));
-    if (!ok) Rollback(arg, bound);
+    if (!ok) Rollback(arg, static_cast<u32>(bound));
     return ok;
 }
 

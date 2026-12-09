@@ -89,6 +89,37 @@ static_assert(NN_OFFSETOF(TextureData, texture) == 0x58);
 static_assert(NN_OFFSETOF(TextureData, shareLink) == 0x188);
 static_assert(sizeof(TextureData) == 0x210);
 
+/// What a texture is made of without a file (texdata_from_texture_info's argument)
+struct TextureInfoArg {
+    const char* pName = nullptr;   // +0x00
+    u32 width = 0;                 // +0x08
+    u32 height = 0;                // +0x0c
+    u32 unk10 = 1;
+    u32 depth = 0;                 // +0x14
+    u32 unk18 = 0;
+    u64 unk20 = 0;
+    u64 unk28 = 0;
+    u32 unk30 = 0;
+    u32 dimension = 0;             // +0x34
+    u32 unk38[4] = {};
+    const void* pTexels = nullptr; // +0x48
+    const void* pTexels2 = nullptr;   // +0x50
+    u8 unk58[0x68] = {};
+    u32 unkC0 = 1;
+    u8 unkC4[4] = {};
+    const void* pUserData = nullptr;  // +0xc8
+    s32 userDataCount = 0;         // +0xd0
+    u8 unkD4 = 0;
+    u8 unkD5[0xb] = {};
+};
+static_assert(NN_OFFSETOF(TextureInfoArg, depth) == 0x14);
+static_assert(NN_OFFSETOF(TextureInfoArg, dimension) == 0x34);
+static_assert(NN_OFFSETOF(TextureInfoArg, pTexels) == 0x48);
+static_assert(NN_OFFSETOF(TextureInfoArg, unkC0) == 0xc0);
+static_assert(NN_OFFSETOF(TextureInfoArg, pUserData) == 0xc8);
+static_assert(NN_OFFSETOF(TextureInfoArg, unkD4) == 0xd4);
+static_assert(sizeof(TextureInfoArg) == 0xe0);
+
 /// agl::TextureDataMgr: the textures by name. Without references a texture stays, in the cache, until memory is needed.
 struct TextureDataMgr {
     static constexpr s32 Result_NotFound = -2;
@@ -101,11 +132,23 @@ struct TextureDataMgr {
     u8 unk48[0x3d0 - 0x48] = {};
     nn::os::MutexType mutex;                            // +0x3d0
 
+    static constexpr s32 Result_Found = 2;
+
     TexData* Find(const char* pName);
+    /// The texture of the key, without a reference
+    TexData* Find(const TexNameKey& key);
     /// Takes a reference to a texture; waits until it is ready, unless the thread holds the manager. Null when there is none.
     TextureData* Take(const TexNameKey& key, TextureListener* pListener);
+    /// texres_acquire: the texture of the key with a reference (Result_Found), or one made of the file's description
+    /// (what making it gave: positive when it was made; Result_NoUnit without memory)
+    TexData* Acquire(const TexFileData& description, const TexNameKey& key, TextureListener* pListener, s32* pResult);
+    /// texres_release: gives a reference back. Without references a texture goes to the cache, and one that shares
+    /// another's memory is evicted. The references left; -1 for a texture that is unknown or in the cache.
+    s32 Release(const TexNameKey& key, TextureListener* pListener);
     /// A second name for a texture, which has the texture's memory. A texture that has the name already gets the
     /// memory instead of its own, and its listeners are told. The result is positive when the texture was made.
+    /// A texture made of a texture info (texdata_from_texture_info_caller): the one by the key if there is one (result 2)
+    TexData* AcquireFromInfo(const TextureInfoArg& info, const TexNameKey& key, TextureListener* pListener, s32* pResult);
     TexData* MakeAlias(const TexNameKey& alias, const TexNameKey& target, TextureListener* pListener, s32* pResult);
 
 private:
@@ -116,9 +159,15 @@ static_assert(NN_OFFSETOF(TextureDataMgr, cache) == 0x20);
 static_assert(NN_OFFSETOF(TextureDataMgr, pHeap) == 0x40);
 static_assert(NN_OFFSETOF(TextureDataMgr, mutex) == 0x3d0);
 
+/// The engine's texture data manager
+__attribute__((weak)) extern TextureDataMgr* const s_pTextureDataMgr;
+inline TextureDataMgr& GetTextureDataMgr() { return *s_pTextureDataMgr; }
+
+/// The bytes a texture's user data takes beside it (nn::gfx::ResUserData's entries, 0x40 bytes each)
+u64 CalcUserDataSize(const void* pUserData, s32 count);
+
 // ---- engine calls (not ported) ----
 
-TextureDataMgr& GetTextureDataMgr();
 /// Memory for a texture's object and its resource's data of a size; null when there is none
 TextureData* AllocateTextureData(TextureDataMgr& mgr, u64 resourceSize);
 /// Makes the texture's object from a description, with texels or without, and puts it into the manager. It may take
@@ -131,5 +180,12 @@ void DropTextureReplace(TextureDataMgr& mgr, TextureData& data);
 void FreeTextureMemoryLater(TextureDataMgr& mgr, TextureData& data);
 /// Lets the heap take a memory back when it needs some, or no longer
 void MarkTextureMemoryEvictable(TextureMemory& memory, bool evictable);
+/// Destroys a texture without references: out of the manager, its memory freed
+void EvictTexture(TextureDataMgr& mgr, TextureData& data);
+/// The texture's object made of a texture info (texdata_from_texture_info): positive when it was made
+s32 CreateTextureFromInfo(TextureDataMgr& mgr, TextureData*& pData, const TextureInfoArg& info, const void* pTexels, const TexNameKey& key,
+                          TextureListener* pListener);
+/// Starts the Replace of a texture's content with a newly loaded file's; true when it was started
+bool StartTextureReplace(TextureDataMgr& mgr, void* pDevice, const TexNameKey& key, const TexFileData& description, u64 owner);
 
 }  // namespace agl

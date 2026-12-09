@@ -44,7 +44,9 @@ PATCH_AT(0x834a3060, word(0xd503237f), before, none, bench_msg_taken, w1) {
     if (!w1) hos_bench_message();
 }
 int game_textures_settled(void) {
-    const uint64_t mgr = (uint64_t)(uintptr_t)g_texture_data_mgr;   /* (+0x338 its Replace thread's "work pending") */
+    /* g_texture_data_mgr holds the TextureDataMgr* (it is made on the heap, 0x430 bytes: f_83536e30 deletes it); +0x338 its
+       Replace thread's "work pending" (texdata_replace_start swaps 1 into it) */
+    const uint64_t mgr = *(const uint64_t *)g_texture_data_mgr;
     return mgr && !*(const uint8_t *)GP(mgr + 0x338);
 }
 

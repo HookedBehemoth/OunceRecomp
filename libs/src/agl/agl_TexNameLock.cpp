@@ -21,7 +21,11 @@ s32 TexNameKey::Compare(const TexNameKey& other) const {
 TexNameLock* TexNameLocks::FindOrCreate(const TexNameKey& key) {
     if (auto* pNode = locks.Find(key)) return &pNode->value;
 
-    TexLockName* pName = names.emplaceBack();
+    // (the engine's list has no offset of its own: the link is TexLockName::link, always)
+    TexLockName* pName = nullptr;
+    if (static_cast<s32>(names.count) < names.capacity) pName = new (names.freeObjects.get()) TexLockName;
+    pName->link.insertBefore(names.head);
+    ++names.count;
     pName->text.copy(key.pName);
     pName->text.terminate();
     TexNameKey ownKey;
@@ -52,7 +56,9 @@ void TexNameLocks::Release(TexNameLock* pLock) {
             nn::os::FinalizeMutex(&pNode->value.mutex);
             locks.Erase(*pNode);
         }
-        names.destroy(pName);
+        pName->link.unlink();
+        --names.count;
+        names.freeObjects.put(pName);
     }
     nn::os::UnlockMutex(&mutex);
 }

@@ -25,7 +25,7 @@ IMAGE_DATA(0x84eb4b20, uint64_t, g_oot_ring_owner);     /* the object whose +0x2
 IMAGE_DATA(0x84e9cfa8, uint64_t, g_ui_singleton);       /* the UI singleton (option_rows.c, +0x500 the option table; GOT slot 0x84c9e2a8) */
 IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
-IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* agl::TextureDataMgr (hooks.c: +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
+IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
 IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
 IMAGE_DATA(0x83dc7779, const char[12], g_str_t_option);   /* "T_Option_00" (option_rows.c) */
 IMAGE_DATA(0x83de2306, const char[10], g_str_t_text);     /* "T_Text_00" */
@@ -418,3 +418,32 @@ IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
 IMAGE_FN(0x80a475c0, f_phys_box_shape_default_radius);
 GAME_FN(0x806d1e30, x0, f_phys_collider_group_find, x0, x1);
 GAME_FN(0x82dc8d90, x0, f_player_atk_ripple_velocity_scale, x0);
+
+/* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp; work/handover/texture-manager.md) */
+GAME_FN(0x801b4260, x0, f_texres_load_file, x0, x1, x2, x3);
+GAME_FN(0x80792df0, x0, f_gfx_res_texture_file, x0);
+GAME_FN(0x8080b4c0, none, f_texres_handle_release, x0);
+GAME_FN(0x811552e0, none, f_texres_note_requested_path, x0);
+GAME_FN(0x8051d820, x0, f_texdata_alloc, x0, x1);
+GAME_FN(0x80798d00, w0, f_texdata_create, x0, x1, x2, x3, x4, x5);
+GAME_FN(0x8079c220, none, f_texdata_destroy, x0, w1);
+GAME_FN(0x8079c110, none, f_texdata_drop_replace, x0, x1);
+GAME_FN(0x83537870, none, f_texdata_slot_delayed_free, x0, x1);
+GAME_FN(0x8079aa20, none, f_texheap_mark_evictable, x0, w1);
+GAME_FN(0x8079bbe0, none, f_texdata_evict, x0, x1);
+GAME_FN(0x83537e30, w0, f_texdata_replace_start, x0, x1, x2, x3, x4);
+IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
+IMAGE_ALIAS(0x84b38d20, agl::s_TextureLoadArgVirtuals);       /* a texture file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
+IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
+IMAGE_DATA(0x84e41170, uint64_t, g_texture_file_class);       /* the texture file resource's class description (GOT slot 0x84ca2ac8) */
+IMAGE_DATA(0x84e41178, uint64_t, g_texture_file_class_guard); /* its guard (GOT slot 0x84ca2ad0) */
+IMAGE_DATA(0x84b38c58, const uint8_t[], g_texture_file_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84ca2ad8) */
+GAME_FN(0x809ee930, w0, f_texdata_from_texture_info, x0, x1, x2, x3, x4, x5);
+GAME_FN(0x809df700, x0, f_sead_exp_heap_create, x0, x1, x2, w3, w4, w5);
+GAME_FN(0x8005ebe0, x0, f_heap_alloc_ptr, x0, x1, w2);
+GAME_FN(0x8069dbe0, none, f_thread_sead_construct, x0, x1, x2, w3, w4, x5, w6, w7);
+GAME_FN(0x80ed84a0, none, f_sead_thread_set_affinity, x0, x1);
+IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* texres_init's +0x258 member call table */
+IMAGE_ALIAS(0x83ad18e0, agl::s_RetryThreadMain);           /* the retry thread's member function */
+IMAGE_ALIAS(0x84c188d0, agl::s_DelegateThreadVirtuals);    /* sead::DelegateThread's table (f_8069db80) */
+IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owner (+0x288) */

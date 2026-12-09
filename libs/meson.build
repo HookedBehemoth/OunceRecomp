@@ -175,6 +175,7 @@ nn_lib = static_library('nn', files(
     'src/agl/agl_TexResMgr.cpp',
     'src/agl/agl_TextureData.cpp',
     'src/agl/agl_TextureRequest.cpp',
+    'src/agl/agl_TexResInit.cpp',
     'src/agl/agl_TextureRetry.cpp',
     'src/agl/agl_TextureRollback.cpp',
     'src/agl/agl_UniformBlockAlloc.cpp',
@@ -469,7 +470,7 @@ nn_dep = declare_dependency(
   link_with: [nn_lib, ounce_lib],
   include_directories: nn_inc)
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp'],
       cpp_args: nn_cpp_args,

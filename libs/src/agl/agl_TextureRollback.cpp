@@ -48,12 +48,12 @@ void TexResMgr::ReleaseNamedTexture(const BindTexturesArg& arg, const ResString&
         // the texture it stood for, unless that was the one
         if (pUnified && pUnified[0] != '\0') {
             const TexNameKey unified = TexNameKey::Make(pUnified);
-            if (!(unified == bound) && !(bound == defaultTexture)) ReleaseTexture(unified, 0);
+            if (!(unified == bound) && !(bound == defaultTexture.key)) ReleaseTexture(unified, 0);
         }
     }
 }
 
-void TexResMgr::ReleaseMaterialTextures(const BindTexturesArg& arg, s32& released, s32 bound) {
+void TexResMgr::ReleaseMaterialTextures(const BindTexturesArg& arg, u32& released, u32 bound) {
     for (u32 m = 0; m < arg.pFile->modelCount && released <= bound; ++m) {
         const ResModelTex& model = arg.pFile->pModels[m];
         for (u32 i = 0; i < model.materialCount && released <= bound; ++i) {
@@ -70,7 +70,15 @@ void TexResMgr::ReleaseAnimTexture(const BindTexturesArg& arg, const ResMaterial
     ReleaseNamedTexture(arg, *anim.ppTextureNames[texture], anim.ppViews[texture]);
 }
 
-void TexResMgr::ReleaseAnimTextures(const BindTexturesArg& arg, s32& released, s32 bound) {
+void TexResMgr::ReleaseMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile,
+                                           TextureListener* pListener) {
+    BindTexturesArg arg;
+    arg.pFile = pFile;
+    arg.pListener = pListener;
+    ReleaseAnimTexture(arg, *pAnim, index);
+}
+
+void TexResMgr::ReleaseAnimTextures(const BindTexturesArg& arg, u32& released, u32 bound) {
     for (u32 i = 0; i < arg.pFile->materialAnimCount; ++i) {
         const ResMaterialAnim& anim = arg.pFile->pMaterialAnims[i];
         bool listed = false;
@@ -87,8 +95,8 @@ void TexResMgr::ReleaseAnimTextures(const BindTexturesArg& arg, s32& released, s
     }
 }
 
-void TexResMgr::Rollback(const BindTexturesArg& arg, s32 bound) {
-    s32 released = 0;
+void TexResMgr::Rollback(const BindTexturesArg& arg, u32 bound) {
+    u32 released = 0;
     if (arg.bindMaterials == 1) ReleaseMaterialTextures(arg, released, bound);
     if (arg.bindAnims == 1) ReleaseAnimTextures(arg, released, bound);
 }

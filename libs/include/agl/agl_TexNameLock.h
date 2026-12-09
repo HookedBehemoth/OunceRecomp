@@ -48,7 +48,7 @@ static_assert(NN_OFFSETOF(TexNameLock, holders) == 0x38);
 struct TexNameLocks {
     nn::os::MutexType mutex;
     sead::TreeMap<TexNameKey, TexNameLock> locks;   // +0x20
-    sead::ObjList<TexLockName> names;               // +0x40
+    sead::ObjList<TexLockName> names;               // +0x40: its offset is not kept (the engine's code knows the link's)
 
     TexNameLock* Acquire(const TexNameKey& key);
     void Release(TexNameLock* pLock);
