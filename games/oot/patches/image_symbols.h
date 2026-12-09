@@ -76,9 +76,9 @@ IMAGE_FN(0x83acbdb0, f_stub_nothing_d);
 IMAGE_FN(0x812c3d60, f_gfx_shader_binary_pool_init);
 IMAGE_FN(0x812c42c0, f_gfx_shader_initialize);
 IMAGE_FN(0x812c4f00, f_gfx_shader_finalize);
-IMAGE_FN(0x80798920, f_gfx_texture_initialize);
+GAME_FN(0x80798920, none, f_gfx_texture_initialize, x0, x1, x2, x3, x4, w5);   /* (also agl_TextureData.cpp) */
 IMAGE_FN(0x807988f0, f_texview_info_default);
-IMAGE_FN(0x80798a20, f_gfx_texture_view_initialize);
+GAME_FN(0x80798a20, none, f_gfx_texture_view_initialize, x0, x1, x2);   /* (also agl_TextureData.cpp) */
 IMAGE_FN(0x8079c480, f_texdata_finalize_texture);
 IMAGE_FN(0x8079c470, f_texdata_finalize_view);
 IMAGE_FN(0x802dc200, f_event_copy_link);           /* game::ProcLink::CopyFrom */
@@ -444,8 +444,6 @@ IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
 IMAGE_ALIAS(0x83537580, agl::s_ReplaceThreadFunction);        /* texdata_replace_thread (frame_spine_textures.c: libs' OnReplaceMessage) */
 IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */
-GAME_FN(0x80798920, none, f_gfx_texture_initialize, x0, x1, x2, x3, x4, w5);
-GAME_FN(0x80798a20, none, f_gfx_texture_view_initialize, x0, x1, x2);
 GAME_FN(0x80c4bd70, none, f_agl_memory_pool_construct, x0);
 GAME_FN(0x80b5b7a0, none, f_agl_memory_pool_destruct, x0);
 GAME_FN(0x80f6c9d0, none, f_agl_memory_pool_create, x0, x1, x2, x3, w4);
